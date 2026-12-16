@@ -1,0 +1,25 @@
+/* Kestrel · local HUD */
+#fps {
+  x: 386px;
+  y: 196px;
+  font-size: 19px;
+  padding: 12px;
+  color: #ffffff;
+  background: #151920ee;
+  border-radius: 7px;
+  opacity: 0.98;
+}
+#keystrokes {
+  x: 386px;
+  y: 274px;
+  font-size: 20px;
+  scale: 1.1;
+  color: #ffffff;
+  background: #151920ed;
+  border-radius: 7px;
+  opacity: 0.96;
+  &:pressed {
+    background: #ffa567;
+    color: #201209;
+  }
+}

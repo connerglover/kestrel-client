@@ -1,0 +1,289 @@
+use kestrel_store::{
+    Error, PersonalOptions, References, SharedProfile, Sources, Store, preview_options,
+};
+use std::{fs, io::Write};
+
+#[test]
+fn portable_move_preserves_selection_and_edits() {
+    let d = tempfile::tempdir().unwrap();
+    let first = d.path().join("portable");
+    let mut store = Store::open(&first).unwrap();
+    assert!(!first.exists());
+    assert_eq!(store.selected().id, 1);
+    let p = store.create("PvP", "/* β */").unwrap();
+    store.select(p).unwrap();
+    store.set_kss(1, "/* untouched */").unwrap();
+    store.save().unwrap();
+    assert!(store.select(999).is_err());
+    assert_eq!(store.selected().id, p);
+    let second = d.path().join("moved");
+    fs::rename(&first, &second).unwrap();
+    let mut reopened = Store::open(second).unwrap();
+    assert_eq!(reopened.selected(), store.selected());
+    reopened.select(1).unwrap();
+    assert_eq!(reopened.selected().kss, "/* untouched */");
+    assert!(reopened.create("DEFAULT", "").is_err());
+}
+
+#[test]
+fn explicit_links_update_and_local_edits_detach_without_cycles() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = Store::open(d.path()).unwrap();
+    let parent = s.create("shared", "initial").unwrap();
+    let child = s.create("variant", "local").unwrap();
+    let link = |id| Sources {
+        style: Some(id),
+        ..Default::default()
+    };
+    s.set_sources(parent, link(1)).unwrap();
+    s.set_sources(child, link(parent)).unwrap();
+    s.select(child).unwrap();
+    assert!(s.set_sources(1, link(child)).is_err());
+    assert!(s.set_sources(1, link(990)).is_err());
+    s.set_kss(1, "linked").unwrap();
+    assert_eq!(s.selected().kss, "linked");
+    let copy = s.duplicate(child, "detached", None).unwrap();
+    s.set_kss(child, "custom").unwrap();
+    s.set_kss(1, "new").unwrap();
+    assert_eq!(s.selected().kss, "custom");
+    s.select(copy).unwrap();
+    assert_eq!(s.selected().kss, "linked");
+    s.save().unwrap();
+    assert_eq!(Store::open(d.path()).unwrap().selected(), s.selected());
+}
+
+#[test]
+fn arbitrarily_deep_logical_paths_have_no_filesystem_counterpart() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = Store::open(d.path()).unwrap();
+    let root = s.create_folder(None, "top").unwrap();
+    let mut last = root;
+    for _ in 0..1024 {
+        last = s.create_folder(Some(last), "nested").unwrap();
+    }
+    assert!(s.create_folder(None, "..").is_err());
+    assert!(s.create_folder(None, "C:\\data").is_err());
+    assert!(s.move_folder(root, Some(last)).is_err());
+    assert!(s.move_folder(root, Some(123456)).is_err());
+    s.move_profile(1, Some(last)).unwrap();
+    let other = s.create("Default", "").unwrap();
+    assert!(s.move_profile(other, Some(last)).is_err());
+    s.save().unwrap();
+    assert!(!d.path().join("top").exists());
+    assert_eq!(Store::open(d.path()).unwrap().selected().folder, Some(last));
+}
+
+#[test]
+fn stale_and_locked_writers_cannot_clobber_changes() {
+    let d = tempfile::tempdir().unwrap();
+    let mut first = Store::open(d.path()).unwrap();
+    let mut stale = Store::open(d.path()).unwrap();
+    first.save().unwrap();
+    assert!(matches!(stale.save(), Err(Error::Conflict)));
+    let lock = fs::File::options()
+        .read(true)
+        .write(true)
+        .open(d.path().join("profiles.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    first.set_kss(1, "a").unwrap();
+    assert!(matches!(first.save(), Err(Error::Conflict)));
+    drop(lock);
+    let mut competing = Store::open(d.path()).unwrap();
+    first.save().unwrap();
+    competing.set_kss(1, "b").unwrap();
+    assert!(matches!(competing.save(), Err(Error::Conflict)));
+    fs::write(d.path().join(".tmp-uncommitted"), b"truncated").unwrap();
+    assert_eq!(Store::open(d.path()).unwrap().selected().kss, "a");
+}
+
+#[test]
+fn unsupported_corrupt_and_oversized_files_are_never_reset() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("profiles.json");
+    let future = br#"{"schema":1000,"some":"future data"}"#;
+    fs::write(&file, future).unwrap();
+    assert!(matches!(
+        Store::open(d.path()),
+        Err(Error::UnsupportedSchema)
+    ));
+    assert_eq!(fs::read(&file).unwrap(), future);
+    fs::write(&file, b"bad").unwrap();
+    assert!(Store::open(d.path()).is_err());
+    assert_eq!(fs::read(&file).unwrap(), b"bad");
+    fs::File::create(&file)
+        .unwrap()
+        .set_len(4 * 1024 * 1024 + 1)
+        .unwrap();
+    assert!(matches!(Store::open(d.path()), Err(Error::TooLarge)));
+}
+
+#[test]
+fn over_budget_publication_preserves_last_commit() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = Store::open(d.path()).unwrap();
+    s.save().unwrap();
+    let max = "k".repeat(256 * 1024);
+    assert!(matches!(
+        s.set_kss(1, &format!("{max}!")),
+        Err(Error::TooLarge)
+    ));
+    for i in 0..16 {
+        s.create(&i.to_string(), &max).unwrap();
+    }
+    assert!(matches!(s.save(), Err(Error::TooLarge)));
+    assert_eq!(Store::open(d.path()).unwrap().profiles().len(), 1);
+}
+
+#[test]
+fn exchange_has_no_local_links_credentials_or_grants() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = Store::open(d.path()).unwrap();
+    s.set_references(
+        1,
+        References {
+            plugins: vec!["org.example.fps".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let id = s.create("shared", "/*custom*/").unwrap();
+    s.set_sources(
+        id,
+        Sources {
+            references: Some(1),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let data = s.share(id).unwrap().encode().unwrap();
+    let mut preview = SharedProfile::preview(&data).unwrap();
+    assert_eq!(preview.references.plugins, ["org.example.fps"]);
+    let mut wire: serde_json::Value = serde_json::from_slice(&data).unwrap();
+    for key in [
+        "folder",
+        "sources",
+        "id",
+        "instance",
+        "credentials",
+        "token",
+        "expert",
+        "grants",
+        "repositories",
+        "modules",
+    ] {
+        assert!(wire.get(key).is_none());
+        wire[key] = true.into();
+        assert!(SharedProfile::preview(&serde_json::to_vec(&wire).unwrap()).is_err());
+        wire.as_object_mut().unwrap().remove(key);
+    }
+    wire["options"]["expert"] = true.into();
+    assert!(SharedProfile::preview(&serde_json::to_vec(&wire).unwrap()).is_err());
+    preview.name = "Imported".into();
+    preview.references.plugins.push("../package".into());
+    assert!(s.add(None, preview.clone()).is_err());
+    preview.references.plugins.clear();
+    let added = s.add(None, preview).unwrap();
+    assert_eq!(s.selected().id, 1);
+    s.select(added).unwrap();
+    assert!(s.selected().references.plugins.is_empty());
+    assert_eq!(s.selected().sources, Sources::default());
+}
+
+#[test]
+fn explicit_migration_is_selective_and_source_is_untouched() {
+    let d = tempfile::tempdir().unwrap();
+    let source = d.path().join("options.txt");
+    let fixture = "\u{feff}fov:0.5\r\nmouseSensitivity:0.625\ninvertYMouse:true\nguiScale:2\nkey_key.forward:17\nkey_key.attack:-100\nlastServer:hidden.invalid\ntoken:secret\nresourcePacks:[\"private\"]\nkey_key.arbitrary:sensitive\n";
+    fs::write(&source, fixture).unwrap();
+    let root = d.path().join("portable");
+    let mut s = Store::open(&root).unwrap();
+    let mut p = preview_options(&source).unwrap();
+    assert_eq!(p.skipped, 4);
+    assert_eq!(p.options.fov_degrees, Some(90.));
+    assert_eq!(p.options.keys["attack"], -100);
+    assert_eq!(s.selected().options, PersonalOptions::default());
+    assert!(!root.exists());
+    p.options.sensitivity = None;
+    s.apply_options(1, &p.options).unwrap();
+    s.save().unwrap();
+    assert_eq!(fs::read_to_string(&source).unwrap(), fixture);
+    let exported = fs::read_to_string(root.join("profiles.json")).unwrap();
+    for secret in ["hidden.invalid", "secret", "private", "sensitive", "0.625"] {
+        assert!(!exported.contains(secret));
+    }
+    assert_eq!(Store::open(root).unwrap().selected().options, p.options);
+}
+
+#[test]
+fn unsupported_files_and_malformed_options_fail_closed() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("options.txt");
+    let other = d.path().join("anything.txt");
+    fs::write(&other, "fov:0").unwrap();
+    assert!(preview_options(&other).is_err());
+    for src in [
+        "fov:110",
+        "fov:NaN",
+        "fov:0\nfov:0",
+        "mouseSensitivity:inf",
+        "key_key.forward:900",
+        "guiScale:-1",
+        "invertYMouse:1",
+    ] {
+        fs::write(&file, src).unwrap();
+        assert!(preview_options(&file).is_err(), "{src}");
+    }
+    let mut f = fs::File::create(&file).unwrap();
+    f.write_all(&[0xff]).unwrap();
+    assert!(preview_options(&file).is_err());
+    f.set_len(256 * 1024 + 1).unwrap();
+    assert!(matches!(preview_options(&file), Err(Error::TooLarge)));
+}
+
+#[test]
+fn removal_preserves_selection_and_dependents() {
+    let d = tempfile::tempdir().unwrap();
+    let mut store = Store::open(d.path()).unwrap();
+    let f = store.create_folder(None, "Folder").unwrap();
+    let linked = store.create("Other", "").unwrap();
+    store.rename(f, "Group").unwrap();
+    store.rename(1, "Personal").unwrap();
+    assert_eq!(store.selected().name, "Personal");
+    assert!(store.rename(linked, "PERSONAL").is_err());
+    store.move_profile(linked, Some(f)).unwrap();
+    store
+        .set_sources(
+            1,
+            Sources {
+                style: Some(linked),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(store.remove_profile(1).is_err());
+    assert!(store.remove_profile(linked).is_err());
+    assert!(store.remove_empty_folder(f).is_err());
+    store.set_sources(1, Sources::default()).unwrap();
+    store.remove_profile(linked).unwrap();
+    store.remove_empty_folder(f).unwrap();
+    store.save().unwrap();
+    let mut reopened = Store::open(d.path()).unwrap();
+    assert_eq!(reopened.profiles().len(), 1);
+    assert!(reopened.folders().is_empty());
+    assert_ne!(reopened.create("Other", "").unwrap(), linked);
+}
+
+#[test]
+fn corrupt_local_references_cannot_enter_resolution() {
+    let d = tempfile::tempdir().unwrap();
+    let mut store = Store::open(d.path()).unwrap();
+    store.save().unwrap();
+    let path = d.path().join("profiles.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    for id in [1, 999] {
+        json["profiles"][0]["sources"]["controls"] = id.into();
+        fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+        assert!(matches!(Store::open(d.path()), Err(Error::Invalid(_))));
+    }
+}

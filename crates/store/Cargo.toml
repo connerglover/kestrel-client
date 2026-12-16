@@ -1,0 +1,11 @@
+[package]
+name = "kestrel-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local profiles, safe profile exchange and explicit personal settings import"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
