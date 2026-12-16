@@ -1,0 +1,10 @@
+/target/
+/out/
+.impeccable/
+*.log
+*.tmp
+*.pem
+.env*
+__pycache__/
+.DS_Store
+Thumbs.db
