@@ -165,6 +165,67 @@ function Test-ShaderProfiles([string] $Install, [string] $Report) {
     }
 }
 
+function Test-ShaderTimings([string] $Tool, [string] $Report, [object[]] $Frames) {
+    $output = Join-Path $Report 'GPU timings'
+    $file = Join-Path $output 'timings.json'
+    & $Tool $output --gpu-timings
+    if ($LASTEXITCODE) { throw 'GPU timing capture failed' }
+    $log = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    if ($log.schema -ne 1 -or $log.width -ne 1280 -or $log.height -ne 720 -or
+        $log.warmup -ne 12 -or $log.frames -ne 60 -or $log.presets.Count -ne $Frames.Count -or
+        'period_ns' -cnotin $log.PSObject.Properties.Name) {
+        throw 'Unexpected GPU timing workload or schema'
+    }
+    $timed = $null -ne $log.period_ns
+    if ($timed -and ($log.period_ns -le 0 -or ![double]::IsFinite($log.period_ns))) {
+        throw 'Invalid GPU timestamp period'
+    }
+    $chains = 'scene','scene,grade,sharpen','scene,grade','scene,grade,sharpen,vignette'
+    for ($i = 0; $i -lt $Frames.Count; $i++) {
+        $frame = $Frames[$i]
+        $preset = $log.presets[$i]
+        $id = $frame.id
+        if ($preset.id -cne $id -or ($preset.passes -join ',') -cne $chains[$i] -or
+            $preset.draws -ne $frame.draws -or $preset.triangles -ne $frame.triangles -or
+            $preset.scratch_bytes -ne $frame.scratch_bytes -or
+            (Get-FileHash -LiteralPath "$output/$id.png").Hash -ne (Get-FileHash -LiteralPath "$Report/daylight-$id.png").Hash) {
+            throw "Profiling changed the workload or image for $id"
+        }
+        if ($preset.samples_ns -isnot [array] -or $preset.summary -isnot [array]) {
+            throw "Missing GPU timing arrays for $id"
+        }
+        if (!$timed) {
+            if ($preset.samples_ns.Count -or $preset.summary.Count) { throw "Unexpected timings without GPU support for $id" }
+            continue
+        }
+        $passes = $preset.passes.Count
+        if ($preset.samples_ns.Count -ne $log.frames -or $preset.summary.Count -ne $passes) {
+            throw "Incomplete GPU timing capture for $id"
+        }
+        foreach ($row in $preset.samples_ns) {
+            if ($row -isnot [array] -or $row.Count -ne $passes) { throw "Incomplete GPU timing row for $id" }
+            foreach ($ns in $row) {
+                if (($ns -isnot [long] -and $ns -isnot [int]) -or $ns -lt 0) { throw "Invalid GPU duration for $id" }
+            }
+        }
+        for ($pass = 0; $pass -lt $passes; $pass++) {
+            $sorted = $preset.samples_ns | ForEach-Object { $_[$pass] } | Sort-Object
+            foreach ($percent in 50,95,99) {
+                $rank = [math]::Ceiling($percent * $sorted.Count / 100)
+                if ($preset.summary[$pass]."p${percent}_ns" -ne $sorted[$rank - 1]) {
+                    throw "Incorrect p$percent for $id pass $pass"
+                }
+            }
+        }
+    }
+    $digest = (Get-FileHash -LiteralPath $file).Hash
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $Tool $output --gpu-timings 2> "$Report/reused-timings.log"
+    if (!$LASTEXITCODE -or (Get-FileHash -LiteralPath $file).Hash -ne $digest) {
+        throw 'GPU timings accepted a reused directory or replaced an earlier capture'
+    }
+}
+
 function Test-ShaderPreviews([string] $Install, [string] $Report) {
     $tool = Join-Path $Install 'kestrel-shaders.exe'
     $plan = & $tool --check "$Install/daylight.json" 2> "$Report/shader-check.log"
@@ -187,6 +248,7 @@ function Test-ShaderPreviews([string] $Install, [string] $Report) {
     foreach ($id in 'potato','competitive','balanced','cinematic') {
         Copy-Item -LiteralPath "$comparison/$id.png" -Destination "$Report/daylight-$id.png"
     }
+    Test-ShaderTimings $tool $Report $frames
     $copy = Join-Path $Report 'Local pack'
     & $tool $copy --shader-pack "$Install/daylight.json" cinematic
     if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$copy/preview.png").Hash -ne

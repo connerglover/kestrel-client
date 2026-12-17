@@ -81,6 +81,9 @@ impl Prepared {
     pub fn passes(&self) -> usize {
         self.plan.effects.len()
     }
+    pub fn effects(&self) -> &[graph::Effect] {
+        &self.plan.effects
+    }
 }
 
 impl Pack {

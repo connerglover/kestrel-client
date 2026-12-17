@@ -57,6 +57,12 @@ For throughput compute log(K/L) per pair then average within case, equally acros
 
 For stratified uncertainty, resample whole pair IDs within each rig and case, retaining all metric correlations. Use the percentile interval at 2.5% and 97.5% of the recomputed aggregate. Record the implementation, random generator and seed in the analysis artifact. Trial frames are autocorrelated, so individual frames must never stand in for independent runs.
 
+## Offscreen GPU diagnostics v1
+
+Run the Windows release tool on the same synthetic gallery overview at 1280×720 sRGB for Potato, Competitive, Balanced and Cinematic in that order. Use one device and queue. Check a reference capture for each preset. Retain identical camera, geometry, materials and uploaded meshes. For each preset discard the first 12 instrumented frames for warmup, then collect 60 consecutive samples with one submission in flight. Keep every measured row in local JSON and compute nearest ranks 30, 57 and 60 for median, p95 and p99 on each pass independently. No outlier trimming or replacement. A backwards tick pair or invalid period invalidates a measurement. Record zero deltas at device resolution. If timestamp queries are unavailable, produce captures and counters with timing marked unavailable.
+
+Write timestamps at the start and end of each render pass. Convert differences to nanoseconds with the queue period before rounding. Geometry includes surface lighting, cutouts and glass. Report enabled post effects separately in execution order. Exclude HUD, setup, transfers outside passes, CPU work and presentation. Do not add percentiles or convert these serialized diagnostics to FPS. These runs can locate costly passes on one device. They cannot determine comparative speed, frame pacing or input latency. Use the paired protocol above for performance claims.
+
 ## Current gaps
 
 No Kestrel integration, paired Lunar capture, approved game fixture, collector parity evidence, hardware enrollment or optical measurements were available for this review. Missing baselines, unpaired hardware, inaccessible scenes, drivers or instruments keep the corresponding requirements open. Record exactly which cells are missing. Never remove them from the denominator and present the partial result as a full-suite win. Do not claim comparative performance until resolved.

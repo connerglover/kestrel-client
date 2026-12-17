@@ -18,6 +18,15 @@ impl Offscreen {
         Self::rgba8(true)
     }
     pub fn rgba8(srgb: bool) -> Result<Self, Box<dyn Error>> {
+        Self::open(srgb, false)
+    }
+
+    /// Only the explicit profiler opts into hardware timestamp collection.
+    pub fn profiling() -> Result<Self, Box<dyn Error>> {
+        Self::open(true, true)
+    }
+
+    fn open(srgb: bool, timings: bool) -> Result<Self, Box<dyn Error>> {
         let format = if srgb {
             FORMAT
         } else {
@@ -27,7 +36,15 @@ impl Offscreen {
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
         let info = adapter.get_info();
         eprintln!("GPU: {} ({:?})", info.name, info.backend);
-        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+        let timestamps = gpu::Features::TIMESTAMP_QUERY;
+        let (device, queue) = if timings && adapter.features().contains(timestamps) {
+            pollster::block_on(adapter.request_device(&gpu::DeviceDescriptor {
+                required_features: timestamps,
+                ..Default::default()
+            }))?
+        } else {
+            pollster::block_on(adapter.request_device(&Default::default()))?
+        };
         let painter = Painter::new(&device, &queue, format);
         Ok(Self {
             device,

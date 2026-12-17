@@ -156,7 +156,12 @@ impl Post {
         }))
     }
 
-    pub fn encode(&self, encoder: &mut g::CommandEncoder, target: &g::TextureView) {
+    pub fn encode(
+        &self,
+        encoder: &mut g::CommandEncoder,
+        target: &g::TextureView,
+        queries: Option<&g::QuerySet>,
+    ) {
         for (i, stage) in self.stages.iter().enumerate() {
             let view = if i + 1 == self.stages.len() {
                 target
@@ -165,6 +170,7 @@ impl Post {
             };
             let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
                 label: Some("Daylight post-process"),
+                timestamp_writes: crate::gpu::pass_times(queries, i as u32 + 1),
                 color_attachments: &[Some(g::RenderPassColorAttachment {
                     view,
                     resolve_target: None,

@@ -268,7 +268,9 @@ impl Scene {
             stats.completed += 1;
         }
         stats.pending = self.cache.pending();
-        stats.geometry = self.renderer.encode(queue, encoder, target, size, frustum);
+        stats.geometry = self
+            .renderer
+            .encode(queue, encoder, target, size, frustum, None);
         self.frame = Some(number);
         Ok(stats)
     }

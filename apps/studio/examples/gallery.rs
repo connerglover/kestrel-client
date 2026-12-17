@@ -24,6 +24,8 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 #[path = "gallery/profiles.rs"]
 mod profiles;
+#[path = "gallery/timings.rs"]
+mod timings;
 #[path = "gallery/watch.rs"]
 mod watch;
 const SKY: u32 = 0xffdf9c;
@@ -513,6 +515,7 @@ const SIZE: [u32; 2] = [1280, 720];
 const SCRATCH_BUDGET: u64 = 96 << 20;
 const USAGE: &str =
     "Usage: kestrel-shaders NEW_DIR [--shader-presets | --shader-pack FILE.json PRESET [--watch]]
+       kestrel-shaders NEW_DIR --gpu-timings [FILE.json PRESET]
        kestrel-shaders --check FILE.json
        kestrel-shaders --save-profile DATA ID daylight|FILE.json PRESET [KEY=VALUE ...]
        kestrel-shaders --show-profile DATA ID
@@ -607,14 +610,14 @@ fn shots(options: &[OsString]) -> Result<Vec<Shot>> {
             shader: None,
         })
         .collect()),
-        [flag] if flag == "--shader-presets" => {
+        [flag] if flag == "--shader-presets" || flag == "--gpu-timings" => {
             let pack = Pack::builtin()?;
             ["potato", "competitive", "balanced", "cinematic"]
                 .into_iter()
                 .map(|id| preview(&pack, id, id))
                 .collect()
         }
-        [flag, file, preset] if flag == "--shader-pack" => {
+        [flag, file, preset] if flag == "--shader-pack" || flag == "--gpu-timings" => {
             let pack = read_pack(file)?;
             // Never construct an output filename from a user-supplied identifier.
             Ok(vec![preview(
@@ -635,6 +638,9 @@ struct Preview {
 
 impl Preview {
     fn new() -> Result<Self> {
+        Self::with_device(capture::Offscreen::new()?)
+    }
+    fn with_device(gpu: capture::Offscreen) -> Result<Self> {
         let mut world = Landscape {
             regions: BTreeMap::new(),
             materials: HashMap::new(),
@@ -647,7 +653,6 @@ impl Preview {
         world.bridge();
         world.lookout();
 
-        let gpu = capture::Offscreen::new()?;
         let mut renderer = Renderer::new(gpu.device(), capture::FORMAT);
         let materials = world.textures()?;
         renderer.set_materials(gpu.queue(), &materials);
@@ -733,6 +738,7 @@ pub fn main() -> Result<()> {
         return watch::run(dir, pack_path(file)?, preset.to_str().ok_or(USAGE)?);
     }
     let shots = shots(options)?;
+    let profile = options.first().is_some_and(|flag| flag == "--gpu-timings");
     let compare = shots.len() > 1 && shots[0].shader.is_some();
     kestrel_store::check_new_file(dir)?;
     fs::create_dir(dir)?;
@@ -740,15 +746,38 @@ pub fn main() -> Result<()> {
         mut renderer,
         mut gpu,
         canvas,
-    } = Preview::new()?;
+    } = if profile {
+        Preview::with_device(capture::Offscreen::profiling()?)?
+    } else {
+        Preview::new()?
+    };
+    let mut timings = profile.then(|| timings::Report::new(&gpu)).transpose()?;
     let mut frames = Vec::new();
     let mut previous = Vec::new();
     for Shot { id, camera, shader } in shots {
+        let effects = shader
+            .as_ref()
+            .map(|s| s.effects().to_vec())
+            .unwrap_or_default();
         let expected = shader.as_ref().map(cost);
         if let Some(prepared) = shader {
             renderer.set_shader(prepared)?;
         }
         let (pixels, stats) = render(&mut gpu, &mut renderer, &canvas, camera, expected)?;
+        if let Some(report) = &mut timings {
+            report.record(
+                &mut gpu,
+                &mut renderer,
+                &canvas,
+                timings::Reference {
+                    id,
+                    camera,
+                    effects: &effects,
+                    pixels: &pixels,
+                    stats: &stats,
+                },
+            )?;
+        }
         let mut metrics = String::new();
         if let Some((passes, bytes, samples)) = expected {
             eprintln!(
@@ -775,5 +804,8 @@ pub fn main() -> Result<()> {
     }
     let mut summary = fs::File::create_new(dir.join("summary.json"))?;
     writeln!(summary, "{{\"frames\":[{}]}}", frames.join(","))?;
+    if let Some(report) = timings {
+        report.save(dir)?;
+    }
     Ok(())
 }

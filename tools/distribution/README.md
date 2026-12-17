@@ -19,9 +19,22 @@ Copy-Item .\daylight.json .\MyLight.json
 .\kestrel-shaders.exe .\Custom --shader-pack .\MyLight.json balanced
 ```
 
-Open the PNGs in Comparison. Potato renders directly. Competitive lifts exposure and sharpens edges. Balanced adds subtle grading. Cinematic combines a lower sun and blue distance haze with warm grading, sharpening and a vignette. These names describe visual choices. The tool does not measure performance. The summary records draw calls, estimated intermediate texture bytes and planned texture reads for the color passes actually encoded. The costs exclude geometry, depth, final output and driver overhead.
+Open the PNGs in Comparison. Potato renders directly. Competitive lifts exposure and sharpens edges. Balanced adds subtle grading. Cinematic combines a lower sun and blue distance haze with warm grading, sharpening and a vignette. These names describe visual choices. The summary records draw calls, estimated intermediate texture bytes and planned texture reads for the color passes actually encoded. The costs exclude geometry, depth, final output and driver overhead.
 
 Edit the copy in a text editor. For a monochrome look, set `saturation` in the Balanced preset to `0`, save and preview it in another new directory. The built-in pack never changes. Review third-party data before use. A pack can affect visibility, GPU load and compliance with server rules.
+
+### Measure GPU time by pass
+
+Run either command in the extracted directory. Use a fresh output folder for each run. The first command measures the four included presets. The second measures one preset from your own pack.
+
+```powershell
+.\kestrel-shaders.exe .\Timings --gpu-timings
+.\kestrel-shaders.exe .\MyTimings --gpu-timings .\MyLight.json balanced
+```
+
+Check the preview first. The tool compares every instrumented frame against that preset's reference pixels. It discards 12 warmups, then records 60 frames. The console lists the median, p95 and p99 in nanoseconds. Divide by one million for milliseconds. If a color effect takes longer than expected, disable it in a copy and repeat with the same camera. Inspect the image for lost detail before choosing the change.
+
+Each local `timings.json` keeps the raw rows in `samples_ns`. The columns and the `summary` entries follow `passes` in order. The first entry covers geometry including sunlight and fog. A null `period_ns` and empty timing arrays mean hardware timestamps were unavailable. Counts and previews still work. The tool waits for each frame and checks the pixels outside the measured passes. These numbers exclude desktop presentation and input. They cannot establish gameplay FPS or end-to-end latency.
 
 ### Save a shader with a profile
 

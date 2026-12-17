@@ -9,6 +9,17 @@ use wgpu::{self as g, util::DeviceExt};
 
 mod transaction;
 
+pub(crate) fn pass_times(
+    queries: Option<&g::QuerySet>,
+    index: u32,
+) -> Option<g::RenderPassTimestampWrites<'_>> {
+    queries.map(|query_set| g::RenderPassTimestampWrites {
+        query_set,
+        beginning_of_pass_write_index: Some(index * 2),
+        end_of_pass_write_index: Some(index * 2 + 1),
+    })
+}
+
 const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 const LIMIT: usize = 16384;
 const BYTES: u64 = 256 << 20;
@@ -784,7 +795,37 @@ impl Renderer {
         camera: Camera,
     ) -> Result<Stats, Error> {
         let frustum = self.validate(target, size, camera)?;
-        Ok(self.encode(queue, encoder, target, size, frustum))
+        Ok(self.encode(queue, encoder, target, size, frustum, None))
+    }
+
+    /// Explicit diagnostics. Supply a fresh or resolved timestamp set on this
+    /// device. Slots 0/1 bracket geometry, then two slots per enabled effect.
+    /// Resolve only 2 * (1 + stats.post_passes) after a successful encode.
+    pub fn render_timed(
+        &mut self,
+        queue: &g::Queue,
+        encoder: &mut g::CommandEncoder,
+        target: &g::TextureView,
+        size: [u32; 2],
+        camera: Camera,
+        queries: &g::QuerySet,
+    ) -> Result<Stats, Error> {
+        let frustum = self.validate(target, size, camera)?;
+        let effects = self
+            .shader
+            .as_ref()
+            .filter(|s| s.prepared.size() == size)
+            .map_or(0, |s| s.prepared.passes());
+        if !self
+            .device
+            .features()
+            .contains(g::Features::TIMESTAMP_QUERY)
+            || !matches!(queries.ty(), g::QueryType::Timestamp)
+            || queries.count() < 2 * (1 + effects as u32)
+        {
+            return Err(Error::Target);
+        }
+        Ok(self.encode(queue, encoder, target, size, frustum, Some(queries)))
     }
 
     pub(crate) fn validate(
@@ -823,6 +864,7 @@ impl Renderer {
         target: &g::TextureView,
         size: [u32; 2],
         frustum: Frustum,
+        queries: Option<&g::QuerySet>,
     ) -> Stats {
         let view = frustum.view;
         let [width, height] = size;
@@ -901,7 +943,7 @@ impl Renderer {
                 }),
                 stencil_ops: None,
             }),
-            timestamp_writes: None,
+            timestamp_writes: pass_times(queries, 0),
             occlusion_query_set: None,
             multiview_mask: None,
         });
@@ -983,7 +1025,7 @@ impl Renderer {
             ..
         }) = shader
         {
-            post.encode(encoder, target);
+            post.encode(encoder, target, queries);
             stats.post_passes = prepared.passes();
             stats.post_bytes = prepared.bytes();
             stats.post_samples = prepared.samples();
