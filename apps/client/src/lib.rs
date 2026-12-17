@@ -53,6 +53,7 @@ pub enum Error {
     Capacity,
     Order,
     Coordinates,
+    Readback(kestrel_scene::readback::Error),
     Presentation(session::Error),
 }
 

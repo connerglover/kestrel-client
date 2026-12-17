@@ -11,19 +11,19 @@ const START: [f64; 3] = [8.5, 3.0, 15.4];
 const ADJUST_Z: f64 = -0.96;
 
 // Two adjacent columns have stone at y=2, known air above and full skylight.
-// A blue dirt marker at (8, 4, 20) faces the player walking along +Z.
-pub(super) fn column(z: i32, loaded: bool) -> Vec<u8> {
+// A colored marker at (8, 4, 20) faces the player walking along +Z.
+pub(super) fn column(z: i32, marker: Option<u8>) -> Vec<u8> {
     let mut body = vec![0x21];
     body.extend(0i32.to_be_bytes());
     body.extend(z.to_be_bytes());
-    body.extend([1, 0, u8::from(loaded)]);
-    if loaded {
+    body.extend([1, 0, u8::from(marker.is_some())]);
+    if let Some(state) = marker {
         let mut section = vec![0; 12_288 + 256];
         for word in section[2 * 512..2 * 768].as_chunks_mut::<2>().0 {
             word[0] = 16;
         }
         if z == 1 {
-            section[2 * (8 + 16 * 4 + 256 * 4)] = 48;
+            section[2 * (8 + 16 * 4 + 256 * 4)] = state;
         }
         section[10_240..12_288].fill(255);
         body.extend(sized(section.len()));
@@ -41,13 +41,13 @@ pub(super) fn transcript() -> Vec<Vec<u8>> {
             zipped(SUCCESS),
             zipped(JOIN),
             zipped(&correction(START, 0., 0)),
-            column(0, true),
-            column(1, true),
+            column(0, Some(48)),
+            column(1, Some(48)),
         ]
         .concat(),
         zipped(&correction([0., 0., ADJUST_Z], 0., 31)),
-        column(1, false),
-        column(1, true),
+        column(1, None),
+        column(1, Some(48)),
         zipped(BYE),
     ]
 }

@@ -21,7 +21,18 @@ Each transcript supplies a camera correction, 49 columns in 11 bulk packets, a s
 
 ## Check forward input and reconnect
 
-Run `python -B tools/parity/run_trial.py` from the repository root. The test uses the encrypted in-memory peer, four fresh Rust viewports and no accounts or sockets. Each pair moves from Z 15.4 across the column boundary to Z 16.6, releases forward and reconnects at the scripted destination. The Rust test checks the peer's actual decoded bytes and retains a fixture-only `trial.json` under the printed `out/trial-*` directory. Python checks both runs against the fixed lane and each other. The synthetic reconnect starts from a supplied coordinate. It cannot establish a real save or server-side acceptance.
+Run `python -B tools/parity/run_trial.py` from the repository root. The test uses the encrypted in-memory peer, four fresh Rust viewports and no accounts or sockets. Each pair moves from Z 15.4 across the column boundary to Z 16.6, releases forward and reconnects at the scripted destination. The Rust test checks the peer's decoded bytes and retains a fixture-only `trial.json` and twelve 128×96 PNGs under the printed `out/trial-*` directory. Python checks both runs against the fixed lane and each other. The synthetic reconnect starts from a supplied coordinate and updated terrain. It cannot establish a real save or server-side acceptance.
+
+|Frame suffix|Required evidence in each pair|
+|---|---|
+|before|Blue block at the center and visible actor on the right|
+|after|Red block, newer section revision and unchanged actor pixels|
+|hidden|Only the actor disappears after its metadata update|
+|walked|The approaching red block now covers pixel (75, 48)|
+|empty|A fresh session at the destination reproduces the entire walked frame before actor spawn|
+|restored|The newly spawned actor occupies the expected larger region|
+
+The client captures the world directly and checks the rendered pose at each stage. It deliberately withholds the actor upload on reconnect for one extra draw. That incomplete draw can resemble an empty scene and is excluded from evidence. Python verifies PNG digests, decodes the RGB values and checks the ordered metadata within each session. Settlement can take different numbers of frames across runs. Compare corresponding pixels, never global frame numbers.
 
 The observer is opt-in for each connection. The trusted supervisor can supply a fresh capacity-one channel in `host::Launch::trial`. A host driving the viewport directly calls `begin_trial()` before polling, then `take_trial()` after disconnect or boundary EOF, or `close_trial()` on local close. A release needs a subsequent stationary flush. The idle reconnect also needs one full idle sample. A failed session, interrupted hold, second press, other direction, turn or respawn invalidates the trial. Record initial facing using the fixture setup. Avoid mouse motion during the straight lane.
 

@@ -95,18 +95,11 @@ fn draw<T: Read + Write>(
     now: Instant,
     options: &Options,
 ) -> (Vec<u8>, Result<Option<Encoded>, Error>) {
-    let mut canvas = Canvas::new();
-    canvas.reset(WIDTH as u32, HEIGHT as u32);
-    let mut result = None;
-    let (pixels, _) = gpu
-        .readback_with(&canvas, |q, e, t, _| {
-            let frame = session.encode(q, e, t, now, options);
-            let drawn = matches!(frame, Ok(Some(_)));
-            result = Some(frame);
-            Ok(drawn)
-        })
-        .unwrap();
-    (pixels, result.unwrap())
+    match session.capture(gpu.queue(), [WIDTH as u32, HEIGHT as u32], now, options) {
+        Ok(Some(frame)) => (frame.rgba, Ok(Some(frame.encoded))),
+        Ok(None) => (Vec::new(), Ok(None)),
+        Err(error) => (Vec::new(), Err(error)),
+    }
 }
 
 fn settle<T: Read + Write>(
@@ -118,7 +111,7 @@ fn settle<T: Read + Write>(
     for _ in 0..150 {
         let (pixels, result) = draw(gpu, session, now, options);
         let frame = result.unwrap().unwrap();
-        if frame.gpu.pending == 0 && frame.sections.pending == 0 && frame.gpu.deferred_bytes == 0 {
+        if frame.settled() {
             return (pixels, frame);
         }
         assert!(frame.observation.is_none());
@@ -147,8 +140,8 @@ fn sha(bytes: &[u8]) -> String {
     hex
 }
 
-fn record(path: &Path, pixels: &[u8], frame: Encoded) -> Value {
-    let obs = frame.observation.expect("missing submitted target");
+fn save_png(path: &Path, pixels: &[u8]) -> String {
+    assert_eq!(pixels.len(), WIDTH * HEIGHT * 4);
     let mut bytes = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut bytes, WIDTH as u32, HEIGHT as u32);
@@ -158,8 +151,13 @@ fn record(path: &Path, pixels: &[u8], frame: Encoded) -> Value {
         writer.finish().unwrap();
     }
     std::fs::write(path, &bytes).unwrap();
+    sha(&bytes)
+}
+
+fn record(path: &Path, pixels: &[u8], frame: Encoded) -> Value {
+    let obs = frame.observation.expect("missing submitted target");
     json!({
-        "frame_sha256":sha(&bytes),"marker":sha(&rgb(pixels,MARKER)),
+        "frame_sha256":save_png(path, pixels),"marker":sha(&rgb(pixels,MARKER)),
         "block":sha(&rgb(pixels,UPDATE)),"state":obs.state,"number":frame.number,
         "section_revision":obs.section_revision,"entity_revision":obs.entity_revision
     })
@@ -266,6 +264,19 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
     let (before, frame) = settle(&mut gpu, &mut session, now, &options);
     let observation = frame.observation.unwrap();
     assert_eq!(observation.state, 16);
+    assert!(matches!(
+        session.capture(gpu.queue(), [0, 97], now, &options),
+        Err(Error::Readback(kestrel_scene::readback::Error::Dimensions))
+    ));
+    let odd = session
+        .capture(gpu.queue(), [129, 97], now, &options)
+        .unwrap()
+        .unwrap();
+    assert_eq!(odd.size, [129, 97]);
+    assert_eq!(odd.encoded.number, frame.number + 1);
+    assert_eq!(odd.rgba.len(), 129 * 97 * 4);
+    assert!(odd.encoded.settled());
+    assert_eq!(odd.encoded.observation, Some(observation));
     session
         .window_event(window, &WindowEvent::Focused(true))
         .unwrap();
@@ -274,7 +285,11 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
 
     let mut replacement = Offscreen::new().unwrap();
     session
-        .rebind(replacement.device(), replacement.queue(), capture::FORMAT)
+        .rebind(
+            replacement.device(),
+            replacement.queue(),
+            wgpu::TextureFormat::Bgra8UnormSrgb,
+        )
         .unwrap();
     drop(gpu);
     assert!(!session.is_captured());
@@ -289,6 +304,15 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
     assert_eq!(before, after);
     assert_eq!(restored.observation, Some(observation));
     assert!(restored.number > frame.number);
+    let odd_bgra = session
+        .capture(replacement.queue(), odd.size, now, &options)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        odd_bgra.rgba, odd.rgba,
+        "device switch changed RGBA readback"
+    );
+    assert_eq!(odd_bgra.encoded.pose, odd.encoded.pose);
     assert_eq!(host::poll_turn(&mut session).unwrap().steps, 0);
     session.close().unwrap();
 }
@@ -745,6 +769,38 @@ mod look;
 
 #[path = "trial.rs"]
 mod trial;
+
+mod trial_frames {
+    use super::*;
+
+    pub(super) fn save(
+        dir: &Path,
+        run: usize,
+        stage: &str,
+        pixels: &[u8],
+        frame: &Encoded,
+    ) -> Value {
+        assert_eq!(frame.sections.pending, 0);
+        assert_eq!(frame.gpu.pending, 0);
+        assert_eq!(frame.gpu.deferred_bytes, 0);
+        let expected_z = if matches!(stage, "walked" | "empty" | "restored") {
+            16.6
+        } else {
+            15.4
+        };
+        assert_eq!(frame.pose.feet[..2], [8.5, 3.0]);
+        assert!((frame.pose.feet[2] - expected_z).abs() < 1e-10);
+        assert_eq!((frame.pose.yaw, frame.pose.pitch), (0., 0.));
+        let observation = frame.observation.map(|obs| {
+            json!({
+                "state":obs.state, "section_revision":obs.section_revision,
+                "entity_revision":obs.entity_revision
+            })
+        });
+        let hash = save_png(&dir.join(format!("{run}-{stage}.png")), pixels);
+        json!({"number":frame.number, "frame_sha256":hash, "observation":observation})
+    }
+}
 
 pub(super) fn walk_transcript() -> Vec<Vec<u8>> {
     walk::transcript()

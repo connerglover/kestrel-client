@@ -64,6 +64,7 @@ pub mod lighting;
 pub mod material;
 pub mod mesh;
 pub mod pacing;
+pub mod readback;
 pub mod session;
 pub mod shader;
 pub mod stream;

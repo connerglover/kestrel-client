@@ -21,6 +21,8 @@ use winit::{
 };
 
 pub struct Viewport<T> {
+    device: wgpu::Device,
+    format: wgpu::TextureFormat,
     scene: Scene,
     pump: Pump<T>,
     input: DesktopInput,
@@ -45,10 +47,27 @@ pub struct Options {
 /// submit and read back this exact target before retaining any observation.
 pub struct Encoded {
     pub number: u64,
+    /// Exact local camera basis for this draw, including an unsampled turn.
+    pub pose: kestrel_protocol::pose::Pose,
     pub sections: Progress,
     pub gpu: Metrics,
     pub animation_bytes: usize,
     pub observation: Option<Observation>,
+}
+
+/// Owned pixels and metadata from the same submitted command buffer. Never
+/// exposed to plugins. Color channels retain the render target's encoding.
+pub struct CapturedFrame {
+    pub size: [u32; 2],
+    pub rgba: Vec<u8>,
+    pub encoded: Encoded,
+}
+
+impl Encoded {
+    /// A missing observation on an unsettled draw cannot establish absence.
+    pub fn settled(&self) -> bool {
+        self.sections.pending == 0 && self.gpu.pending == 0 && self.gpu.deferred_bytes == 0
+    }
 }
 
 /// Run on a host worker. The account service owns all authorization and
@@ -79,6 +98,8 @@ pub(crate) fn connect_until<A: Account>(
     let mut scene = Scene::new(device, format, crate::SECTIONS, *terrain.palette());
     let pump = online::login_until(&mut scene, service, deadline, cancel)?;
     Ok(Viewport {
+        device: device.clone(),
+        format,
         scene,
         pump,
         terrain,
@@ -119,6 +140,8 @@ impl<T: Read + Write> Viewport<T> {
         self.pump.session(&self.scene)?;
         self.set_captured(false)?;
         self.scene.rebind(device, queue, format);
+        self.device = device.clone();
+        self.format = format;
         Ok(())
     }
 
@@ -220,24 +243,51 @@ impl<T: Read + Write> Viewport<T> {
             )
             .map_err(Error::Presentation)?;
         self.frame = number;
-        let observation = if sections.pending == 0
-            && gpu.pending == 0
-            && gpu.deferred_bytes == 0
-            && let Some((pos, actor)) = options.observe
-        {
-            self.pump
-                .session(&self.scene)?
-                .observation(&self.scene, pos, actor)
-                .ok()
-        } else {
-            None
-        };
-        Ok(Some(Encoded {
+        let mut frame = Encoded {
             number,
+            pose,
             sections,
             gpu,
             animation_bytes,
-            observation,
+            observation: None,
+        };
+        if frame.settled()
+            && let Some((pos, actor)) = options.observe
+        {
+            frame.observation = self
+                .pump
+                .session(&self.scene)?
+                .observation(&self.scene, pos, actor)
+                .ok();
+        }
+        Ok(Some(frame))
+    }
+
+    /// Explicit blocking draw for a trusted local harness. Use the queue of
+    /// the current device. Never run this on the interactive presentation path.
+    /// No desktop, file system or network access. An unfinished frame can be
+    /// inspected for upload diagnostics, but cannot prove visibility.
+    pub fn capture(
+        &mut self,
+        queue: &wgpu::Queue,
+        size: [u32; 2],
+        now: Instant,
+        options: &Options,
+    ) -> Result<Option<CapturedFrame>, Error> {
+        if !self.has_position()? {
+            return Ok(None);
+        }
+        let target = kestrel_scene::readback::Target::new(&self.device, self.format, size)
+            .map_err(Error::Readback)?;
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let Some(encoded) = self.encode(queue, &mut encoder, target.view(), now, options)? else {
+            return Ok(None);
+        };
+        let rgba = target.read(queue, encoder).map_err(Error::Readback)?;
+        Ok(Some(CapturedFrame {
+            size,
+            rgba,
+            encoded,
         }))
     }
 
