@@ -1,5 +1,5 @@
 {
-  "checkpoint": "797039e", "verified": "2026-12-17", "tests": 446, "gpuTests": 57,
+  "checkpoint": "26265eb", "verified": "2026-12-17", "tests": 452, "gpuTests": 58,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -183,7 +183,8 @@
         ["done",3,"Block-state materials","Mapped 98 opaque states to 118 texture names. Vulkan readback verified all six faces, animation and pack replacement without mesh uploads on generated input."],
         ["done",3,"Encrypted viewport fixtures","Two fresh in-memory sessions each loaded 49 columns. Four Vulkan frames matched their section and entity records. Python independently checked eight pixel regions."],
         ["done",2,"Viewport device recovery","A second Vulkan device reproduced the same frame and revisions from the 49-column session. No physical surface or real driver failure was tested."],
-        ["active",78,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
+        ["done",3,"Spawn area streaming","A 169-column encrypted fixture displayed the nearby marker within eight section submissions. Swapped 13 columns, checked exact replies under stalled uploads and suppressed stale pixels during replacement. No stock traffic."],
+        ["active",75,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
         ["done",2,"Flat-ground movement fixtures","Scripted focus and direction changes produced encrypted steps on supported terrain. Tests checked walls, unknown sections, corrections, focus loss and respawn. No real server observations."],
         ["done",2,"Native input routing tests","Checked physical key mappings, mouse deltas, focus loss, menu entry and respawn headlessly. No physical keyboard or server observations."],
         ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
