@@ -12,7 +12,7 @@ const ADJUST_Z: f64 = -0.96;
 
 // Two adjacent columns have stone at y=2, known air above and full skylight.
 // A blue dirt marker at (8, 4, 20) faces the player walking along +Z.
-fn column(z: i32, loaded: bool) -> Vec<u8> {
+pub(super) fn column(z: i32, loaded: bool) -> Vec<u8> {
     let mut body = vec![0x21];
     body.extend(0i32.to_be_bytes());
     body.extend(z.to_be_bytes());

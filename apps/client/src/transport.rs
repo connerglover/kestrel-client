@@ -5,6 +5,7 @@ use crate::{
     Error, Progress,
     controls::{Controls, Key},
     play::{Event, Session},
+    trial::{Report, Trial},
 };
 use kestrel_protocol::{
     admission::{ExpectedProfile, Reply},
@@ -62,13 +63,17 @@ struct Live<T> {
     last_sample: Instant,
     last_position: Instant,
     controls: Controls,
+    trial: Option<Box<Trial>>,
     incoming: u8,
 }
 
 /// Owns one connection. The caller must poll on the trusted host and call
 /// close on local cancellation, before replacing the player or scene.
 /// EOF, peer disconnect and errors close automatically.
-pub struct Pump<T>(Option<Live<T>>);
+pub struct Pump<T> {
+    live: Option<Live<T>>,
+    finished: Option<Box<Report>>,
+}
 
 impl<T: Read + Write> Pump<T> {
     /// After service authorization and stream protection, check the selected
@@ -93,23 +98,54 @@ impl<T: Read + Write> Pump<T> {
         framing: kestrel_protocol::framing::Framing,
         now: Instant,
     ) -> Self {
-        Self(Some(Live {
-            stream,
-            session: Session::new(scene, framing),
-            buffer: Box::new([0; READ_SIZE]),
-            unread: 0..0,
-            sending: None,
-            last_frame: now,
-            last_poll: now,
-            last_sample: now,
-            last_position: now,
-            controls: Controls::default(),
-            incoming: 0,
-        }))
+        Self {
+            live: Some(Live {
+                stream,
+                session: Session::new(scene, framing),
+                buffer: Box::new([0; READ_SIZE]),
+                unread: 0..0,
+                sending: None,
+                last_frame: now,
+                last_poll: now,
+                last_sample: now,
+                last_position: now,
+                controls: Controls::default(),
+                trial: None,
+                incoming: 0,
+            }),
+            finished: None,
+        }
+    }
+
+    pub(crate) fn begin_trial(&mut self, scene: &Scene) -> Result<(), Error> {
+        let live = self.live.as_mut().ok_or(Error::Closed)?;
+        live.session.check(scene)?;
+        if live.trial.is_some()
+            || live.session.dimension().is_some()
+            || !live.unread.is_empty()
+            || live.session.partial_frame()
+        {
+            return Err(Error::Phase);
+        }
+        live.trial = Some(Box::default());
+        Ok(())
+    }
+
+    pub(crate) fn take_trial(&mut self) -> Option<Report> {
+        self.finished.take().map(|report| *report)
+    }
+
+    pub(crate) fn close_trial(&mut self, scene: &mut Scene) -> Result<Option<Report>, Error> {
+        let live = self.live.as_mut().ok_or(Error::Closed)?;
+        let clean =
+            live.sending.is_none() && live.unread.is_empty() && !live.session.partial_frame();
+        let trial = live.trial.take();
+        self.close(scene)?;
+        Ok(trial.filter(|_| clean).and_then(|t| t.finish()))
     }
 
     pub fn session(&self, scene: &Scene) -> Result<&Session, Error> {
-        let live = self.0.as_ref().ok_or(Error::Closed)?;
+        let live = self.live.as_ref().ok_or(Error::Closed)?;
         live.session.check(scene)?;
         Ok(&live.session)
     }
@@ -117,7 +153,7 @@ impl<T: Read + Write> Pump<T> {
     /// Render the latest turn without sampling input or publishing a new
     /// position. A partially written step already owns its sampled angles.
     pub fn display_pose(&self, scene: &Scene) -> Result<Option<Pose>, Error> {
-        let live = self.0.as_ref().ok_or(Error::Closed)?;
+        let live = self.live.as_ref().ok_or(Error::Closed)?;
         live.session.check(scene)?;
         let Some(pose) = live.session.pose() else {
             return Ok(None);
@@ -139,8 +175,11 @@ impl<T: Read + Write> Pump<T> {
     }
 
     pub fn input(&mut self, scene: &Scene, input: Input) -> Result<(), Error> {
-        let live = self.0.as_mut().ok_or(Error::Closed)?;
+        let live = self.live.as_mut().ok_or(Error::Closed)?;
         live.session.check(scene)?;
+        if let Some(trial) = &mut live.trial {
+            trial.input(&input);
+        }
         match input {
             Input::Focus(focused) => {
                 live.controls.focus(focused);
@@ -168,7 +207,7 @@ impl<T: Read + Write> Pump<T> {
         budget: usize,
         terrain: &crate::terrain::Terrain,
     ) -> Result<Progress, Error> {
-        self.0
+        self.live
             .as_mut()
             .ok_or(Error::Closed)?
             .session
@@ -176,16 +215,20 @@ impl<T: Read + Write> Pump<T> {
     }
 
     pub fn close(&mut self, scene: &mut Scene) -> Result<(), Error> {
-        let mut live = self.0.take().ok_or(Error::Closed)?;
+        let mut live = self.live.take().ok_or(Error::Closed)?;
         live.session.close(scene)
     }
 
     /// At most one nonblocking adapter call and one decoded event per poll.
     /// Never apply an old epoch's input or write its queued replies.
     pub fn poll(&mut self, scene: &mut Scene, now: Instant) -> Result<Step, Error> {
-        let live = self.0.as_mut().ok_or(Error::Closed)?;
+        let live = self.live.as_mut().ok_or(Error::Closed)?;
         let result = live.step(scene, now);
-        if result.is_err() || matches!(result, Ok(Step::Eof | Step::Event(Event::Disconnect))) {
+        let ended = matches!(result, Ok(Step::Eof | Step::Event(Event::Disconnect)));
+        if ended && let Some(trial) = live.trial.take() {
+            self.finished = trial.finish().map(Box::new);
+        }
+        if result.is_err() || ended {
             // A decoder error can already have retired the epoch. Preserve
             // the original error and never reset a newer scene in its place.
             let _ = self.close(scene);
@@ -214,9 +257,13 @@ impl<T: Read + Write> Live<T> {
         let refresh = now.duration_since(self.last_position) >= REFRESH;
         // With no known support there is no safe movement packet yet.
         // Keep the pending turn visible across ticks until it can be sent.
-        if let Some(intent) = self.controls.intent()
-            && let Some((bytes, next)) = self.session.walk(intent, refresh)?
-        {
+        let Some(intent) = self.controls.intent() else {
+            return Ok(());
+        };
+        if let Some(trial) = &mut self.trial {
+            trial.sample(intent.forward);
+        }
+        if let Some((bytes, next)) = self.session.walk(intent, refresh)? {
             self.controls.clear_look();
             self.sending = Some(Sending {
                 bytes,
@@ -265,6 +312,9 @@ impl<T: Read + Write> Live<T> {
                         self.last_position = now;
                     }
                     self.session.predicted(next);
+                    if let Some(trial) = &mut self.trial {
+                        trial.flushed(next);
+                    }
                 }
                 self.sending = None;
                 // A burst of keepalives can occupy every event boundary.
@@ -300,6 +350,9 @@ impl<T: Read + Write> Live<T> {
             return Ok(Step::Progress);
         };
         self.last_frame = now;
+        if let Some(trial) = &mut self.trial {
+            trial.event(event, self.session.pose());
+        }
         if event == Event::Respawn {
             self.controls.reset_held();
         } else if event == Event::Correction {

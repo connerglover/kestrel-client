@@ -20,6 +20,7 @@ mod step;
 pub mod surface;
 pub mod terrain;
 pub mod transport;
+pub mod trial;
 pub mod viewport;
 
 use kestrel_protocol::{

@@ -58,8 +58,25 @@ def fixture():
     return manifest, captures
 
 
+def client_traces(manifest, captures):
+    digest = sha256(json.dumps(manifest).encode()).hexdigest()
+    traces = []
+    for capture in captures[1:3]:
+        spawn = capture["spawn"]
+        initial = {key: deepcopy(spawn[key]) for key in ("dimension", "mode", "feet", "facing")}
+        initial.update(held_ticks=12, steps=12, released=True, corrections=0,
+                       final_feet=capture["movement"]["saved_feet"].copy())
+        end = capture["reconnect"]["feet"]
+        reconnect = {**deepcopy(initial), "feet": end.copy(), "final_feet": end.copy(),
+                     "held_ticks": 0, "steps": 0, "released": False}
+        traces.append({"schema": 1, "evidence": "fixture", "manifest_sha256": digest,
+                       "sequence": capture["sequence"], "initial": initial, "reconnect": reconnect})
+    return traces
+
+
 class LocalSessionTest(unittest.TestCase):
-    def run_case(self, manifest, captures, *, trailer=b"", saves=(), frames=(), markers=None):
+    def run_case(self, manifest, captures, *, trailer=b"", saves=(), frames=(), markers=None,
+                 traces=()):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             manifest_path = root / "manifest.json"
@@ -81,8 +98,112 @@ class LocalSessionTest(unittest.TestCase):
                     plan = root / "markers.json"
                     plan.write_bytes(markers if isinstance(markers, bytes) else json.dumps(markers).encode())
                     paths.extend(["--markers", str(plan)])
+                if traces:
+                    paths.append("--client-traces")
+                    for index, trace in enumerate(traces):
+                        path = root / f"private-trace-{index}.json"
+                        path.write_bytes(trace if isinstance(trace, bytes) else json.dumps(trace).encode())
+                        paths.append(str(path))
                 code = main(paths)
             return code, output.getvalue()
+
+    def test_client_traces_are_separate_from_server_saves(self):
+        manifest, captures = fixture()
+        traces = client_traces(manifest, captures)
+        traces[0]["initial"]["facing"][0] += 360
+        traces[1]["initial"]["final_feet"][2] += 1 / 32
+        code, report = self.run_case(manifest, captures, traces=traces)
+        self.assertEqual(code, 0, report)
+        self.assertIn("Matched fixture records", report)
+        self.assertIn("client traces checked", report)
+        self.assertIn("no server saves checked", report)
+        self.assertNotIn("client traces checked", self.run_case(manifest, captures)[1])
+
+    def test_client_trace_tolerances_cannot_hide_bad_travel(self):
+        # Each value is individually near its capture, but the trace itself
+        # must still show forward travel, a level lane and a stable reconnect.
+        for start, end, reconnect, field in (
+            ([0, 65, -.03], [0, 65, -.01], [0, 65, -.04], "initial.final_feet[2]"),
+            ([0, 65, -.02], [0, 65, -.02], [0, 65, -.04], "initial.final_feet[2]"),
+            ([0, 64.97, 0], [0, 65.03, -.04], [0, 65, -.04], "initial.final_feet[1]"),
+            ([0, 65, 0], [0, 65, -.07], [0, 65, -.01], "reconnect.feet[2]"),
+        ):
+            with self.subTest(start=start, end=end):
+                manifest, captures = fixture()
+                for capture in captures:
+                    capture["movement"]["saved_feet"] = capture["reconnect"]["feet"] = [0, 65, -.04]
+                traces = client_traces(manifest, captures)
+                traces[1]["initial"].update(feet=start, final_feet=end)
+                traces[1]["reconnect"].update(feet=reconnect, final_feet=reconnect)
+                code, report = self.run_case(manifest, captures, traces=traces)
+                self.assertEqual(code, 1, report)
+                self.assertIn(f"client trace 3: {field}", report)
+
+    def test_missing_inputs_do_not_disclose_paths(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        manifest, _ = fixture()
+        plan = root / "manifest.json"
+        plan.write_bytes(json.dumps(manifest).encode())
+        missing = str(root / "private-observation.json")
+        for first, context in ((missing, "manifest"), (str(plan), "capture 1")):
+            output = StringIO()
+            with redirect_stdout(output):
+                code = main([first] + [missing] * 4)
+            self.assertEqual(code, 2)
+            self.assertIn(context, output.getvalue())
+            self.assertNotIn(root.name, output.getvalue())
+            self.assertNotIn("private-observation", output.getvalue())
+
+    def test_client_trace_binding_and_shape(self):
+        manifest, captures = fixture()
+        traces = client_traces(manifest, captures)
+        # The manifest must match byte-for-byte, even if only whitespace changes.
+        changed = sha256(json.dumps(manifest, indent=2).encode()).hexdigest()
+        for bad in (traces[::-1], traces[:1] * 2, [traces[0], b'{"schema":1,"schema":1}']):
+            code, report = self.run_case(manifest, captures, traces=bad)
+            self.assertEqual(code, 2, report)
+            self.assertNotIn("private-trace", report)
+        for part, key, value in (
+            (None, "schema", True), (None, "sequence", 3.0),
+            (None, "manifest_sha256", changed), (None, "evidence", "local-observation"),
+            (None, "extra", 1), (None, "reconnect", None),
+            ("initial", "extra", 1), ("initial", "feet", [0, 65]),
+            ("initial", "facing", [0, 91]), ("initial", "mode", False),
+            ("initial", "held_ticks", 12.0), ("initial", "released", 1),
+            ("reconnect", "dimension", False), ("reconnect", "steps", False),
+            ("reconnect", "final_feet", [False, 65, -3]), ("reconnect", "corrections", -1),
+            ("reconnect", "released", None),
+        ):
+            with self.subTest(part=part, key=key):
+                bad = deepcopy(traces)
+                obj = bad[1] if part is None else bad[1][part]
+                if value is None:
+                    del obj[key]
+                else:
+                    obj[key] = value
+                code, report = self.run_case(manifest, captures, traces=bad)
+                self.assertEqual(code, 2, report)
+                self.assertIn("Invalid evidence: client trace 3", report)
+
+    def test_client_trace_session_divergences(self):
+        manifest, captures = fixture()
+        for part, key, value in (
+            ("initial", "dimension", -1), ("initial", "mode", 1),
+            ("initial", "feet", [1, 65, 0]), ("initial", "facing", [-178.75, 0]),
+            ("initial", "held_ticks", 11), ("initial", "steps", 11),
+            ("initial", "released", False), ("initial", "corrections", 1),
+            ("initial", "final_feet", [0, 65, -2]),
+            ("reconnect", "dimension", -1), ("reconnect", "mode", 1),
+            ("reconnect", "feet", [0, 65, 0]), ("reconnect", "held_ticks", 1),
+            ("reconnect", "steps", 1), ("reconnect", "released", True),
+            ("reconnect", "corrections", 1), ("reconnect", "final_feet", [0, 65, -3.001]),
+        ):
+            with self.subTest(part=part, key=key):
+                traces = client_traces(manifest, captures)
+                traces[0][part][key] = value
+                code, report = self.run_case(manifest, captures, traces=traces)
+                self.assertEqual(code, 1, report)
+                self.assertIn(f"Diverged at client trace 2: {part}.{key}", report)
 
     def test_wrap_boundary_and_reversed_order(self):
         manifest, captures = fixture()
@@ -117,7 +238,8 @@ class LocalSessionTest(unittest.TestCase):
             for capture in captures:
                 capture["spawn"]["facing"] = [yaw, 0]
                 capture["movement"]["saved_feet"] = capture["reconnect"]["feet"] = end
-            self.assertEqual(self.run_case(manifest, captures)[0], 0)
+            traces = client_traces(manifest, captures)
+            self.assertEqual(self.run_case(manifest, captures, traces=traces)[0], 0)
 
     def frame_files(self, folder, captures):
         names = [f"private{i}.png" for i in range(8)]

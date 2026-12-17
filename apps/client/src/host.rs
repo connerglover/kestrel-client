@@ -8,6 +8,7 @@ use crate::{
     schedule,
     surface::{self, Skip},
     terrain::Terrain,
+    trial::Report,
     viewport::{self, Options, Viewport},
 };
 use std::{
@@ -15,6 +16,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
+        mpsc::SyncSender,
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -128,6 +130,9 @@ pub struct Launch<A> {
     pub terrain: Terrain,
     pub options: Options,
     pub deadline: Instant,
+    /// Trusted local harness only. Supply a fresh capacity-one channel per
+    /// observed session. No reporting is inherited by a reconnect.
+    pub trial: Option<SyncSender<Report>>,
 }
 
 impl<A> Launch<A> {
@@ -196,6 +201,7 @@ where
             terrain,
             options,
             deadline,
+            trial: None,
         },
         |_, _| {},
     )
@@ -231,6 +237,7 @@ where
             },
             launch.options,
             launch.deadline,
+            launch.trial,
         )
     };
     let mut driver = Driver {
@@ -302,6 +309,7 @@ struct App<F, T> {
     recovery: Recovery,
     position_deadline: Option<Instant>,
     ended: Option<Ended>,
+    trial: Option<SyncSender<Report>>,
 }
 
 impl<F, T> App<F, T>
@@ -309,7 +317,12 @@ where
     F: FnOnce(WindowId, &Display) -> Result<Pending<T>>,
     T: Read + Write,
 {
-    fn new(start: F, options: Options, deadline: Instant) -> Self {
+    fn new(
+        start: F,
+        options: Options,
+        deadline: Instant,
+        trial: Option<SyncSender<Report>>,
+    ) -> Self {
         Self {
             start: Some((start, deadline)),
             pending: None,
@@ -327,6 +340,7 @@ where
             recovery: Recovery::default(),
             position_deadline: None,
             ended: None,
+            trial,
         }
     }
 
@@ -348,12 +362,23 @@ where
     fn shutdown(&mut self) -> Result<()> {
         self.pending = None;
         let released = self.release();
-        if let Some(play) = self.play.take() {
-            let _ = play.close();
-        }
+        let report = self.play.take().and_then(|mut play| match self.ended {
+            Some(Ended::Disconnected) => play.take_trial(),
+            Some(Ended::WindowClosed) if self.trial.is_some() => play.close_trial().ok().flatten(),
+            _ => {
+                let _ = play.close();
+                None
+            }
+        });
         self.display = None;
         self.window = None;
-        released
+        released?;
+        if let (Some(sender), Some(report)) = (self.trial.take(), report) {
+            // The consumer may have cancelled. Never stall shutdown or a
+            // later session waiting for evidence collection.
+            let _ = sender.try_send(report);
+        }
+        Ok(())
     }
 
     fn deferred_deadline(&self, now: Instant) -> Result<Option<Instant>> {
@@ -504,6 +529,9 @@ where
         {
             self.pending = None;
             let window = self.window.as_ref().ok_or(Error::Window)?;
+            if self.trial.is_some() {
+                play.begin_trial()?;
+            }
             play.window_event(
                 window.id(),
                 &WindowEvent::Focused(self.focused && !self.suspended),
@@ -639,10 +667,13 @@ where
     T: Read + Write,
 {
     fn shutdown(&mut self) {
-        if let Some(mut app) = self.active.take()
-            && let Err(error) = app.shutdown()
-        {
-            self.error.get_or_insert(error);
+        if let Some(mut app) = self.active.take() {
+            if self.error.is_some() {
+                app.trial = None;
+            }
+            if let Err(error) = app.shutdown() {
+                self.error.get_or_insert(error);
+            }
         }
     }
 
@@ -753,6 +784,7 @@ mod tests {
     fn launch(sections: usize) -> Launch<()> {
         Launch {
             account: (),
+            trial: None,
             terrain: Terrain::load(None, &[]).unwrap(),
             deadline: Instant::now() + Duration::from_secs(30),
             options: Options {
@@ -772,6 +804,7 @@ mod tests {
             |_, _| panic!("no worker before resume"),
             launch.options,
             launch.deadline,
+            launch.trial,
         )
     }
 

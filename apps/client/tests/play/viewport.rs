@@ -458,6 +458,7 @@ fn gpu_host_reconnect_same_world_discards_queued_motion() {
     let (account, disconnect, writes) = reconnect_fixture(false);
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut session = begin_reconnect(window, &mut gpu, base.path(), account, deadline, &options);
+    assert_eq!(session.begin_trial(), Err(kestrel_client::Error::Phase));
     let (before, frame) = settle(&mut gpu, &mut session, Instant::now(), &options);
     assert_eq!(frame.observation.unwrap().state, 16);
     let written = writes.lock().unwrap().len();
@@ -468,6 +469,7 @@ fn gpu_host_reconnect_same_world_discards_queued_motion() {
     disconnect.store(true, Ordering::Release);
     let due = Instant::now() + Duration::from_millis(50);
     assert_eq!(sample(&mut session, due), Step::Event(Event::Disconnect));
+    assert!(session.take_trial().is_none());
     assert_eq!(writes.lock().unwrap().len(), written);
     assert!(!session.is_captured());
     drop(session);
@@ -499,6 +501,85 @@ fn gpu_host_reconnect_same_world_discards_queued_motion() {
     assert_eq!(sample(&mut session, due), Step::Eof);
     session.set_captured(false).unwrap();
     assert!(!session.is_captured());
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_idle_trial_requires_sample_and_clean_end() {
+    use std::sync::atomic::Ordering;
+
+    enum End {
+        EarlyClose,
+        Close,
+        Eof,
+        Failed,
+    }
+
+    let gpu = Offscreen::new().unwrap();
+    for end in [End::EarlyClose, End::Close, End::Eof, End::Failed] {
+        let (mut account, disconnect, writes) = same_profile_fixture();
+        let window = WindowId::dummy();
+        let mut session = viewport::connect(
+            window,
+            gpu.device(),
+            capture::FORMAT,
+            Terrain::load(None, &[]).unwrap(),
+            &mut account,
+            Instant::now() + Duration::from_secs(15),
+        )
+        .unwrap();
+        session.begin_trial().unwrap();
+        let now = Instant::now();
+        assert!(matches!(next(&mut session, now), Event::Join(_)));
+        assert_eq!(next(&mut session, now), Event::Correction);
+        for _ in 0..11 {
+            assert_eq!(next(&mut session, now), Event::Terrain);
+        }
+        assert_eq!(next(&mut session, now), Event::Object);
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert!(session.take_trial().is_none());
+
+        if matches!(end, End::EarlyClose) {
+            assert!(session.close_trial().unwrap().is_none());
+            continue;
+        }
+
+        session
+            .window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        session.set_captured(true).unwrap();
+        assert!(session.is_captured());
+        let before = writes.lock().unwrap().len();
+        let due = now + Duration::from_millis(50);
+        assert_eq!(sample(&mut session, due), Step::Pending);
+        assert_eq!(writes.lock().unwrap().len() - before, zipped(&[3, 1]).len());
+
+        let report = match end {
+            End::Close => session
+                .close_trial()
+                .unwrap()
+                .expect("idle report on close"),
+            End::Eof => {
+                disconnect.store(true, Ordering::Release);
+                assert_eq!(sample(&mut session, due), Step::Eof);
+                let report = session.take_trial().expect("idle report on EOF");
+                assert!(session.take_trial().is_none());
+                report
+            }
+            End::Failed => {
+                assert_eq!(session.poll(now), Err(kestrel_client::Error::Order));
+                assert!(session.take_trial().is_none());
+                continue;
+            }
+            End::EarlyClose => unreachable!("handled before idle sample"),
+        };
+        assert_eq!(report.final_feet, report.spawn.feet);
+        assert_eq!(
+            (report.held_ticks, report.steps, report.corrections),
+            (0, 0, 0)
+        );
+        assert!(!report.released);
+    }
 }
 
 #[test]
@@ -661,6 +742,9 @@ mod walk;
 
 #[path = "look.rs"]
 mod look;
+
+#[path = "trial.rs"]
+mod trial;
 
 pub(super) fn walk_transcript() -> Vec<Vec<u8>> {
     walk::transcript()

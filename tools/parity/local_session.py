@@ -8,7 +8,8 @@ Supply distinct plain .png filenames under out/local-189 in capture order.
 Only noninterlaced 8-bit RGB/RGBA with IHDR, IDAT+ and IEND are supported.
 Add --markers PATH with --frames to compare RGB rectangle SHA-256 digests.
 Freeze the local marker plan and put its SHA-256 in manifest.marker_plan_sha256.
-Record-only comparisons cannot establish server movement.
+Append --client-traces TRACE2 TRACE3 to check the two Kestrel client traces.
+Client traces and record-only comparisons cannot establish server movement.
 See the test fixture for the v1 JSON shape. Freeze the manifest before capture.
 Its digests identify the claimed server snapshot, input and artifacts. The
 manifest digest in each capture binds the exact manifest bytes. The tool
@@ -229,6 +230,19 @@ def compare(manifest, captures):
             raise Divergence(f"{context} {error}") from error
 
 
+def check_lane(manifest, spawn, end, stage, endpoint):
+    axis = {"x": 0, "z": 2}[manifest["forward_axis"]]
+    yaw = {("x", 1): -90, ("x", -1): 90, ("z", 1): 0, ("z", -1): 180}
+    near(spawn["facing"][:1], [yaw[manifest["forward_axis"], manifest["forward_sign"]]],
+         ANGLE_TOLERANCE, f"{stage}.facing", wrap=True)
+    if abs(end[1] - spawn["feet"][1]) > POSITION_TOLERANCE:
+        raise Divergence(f"{endpoint}[1]: expected a level lane")
+    travel = (end[axis] - spawn["feet"][axis]) * manifest["forward_sign"]
+    # An apparent advance within the spawn observation error could be stationary.
+    if travel <= POSITION_TOLERANCE:
+        raise Divergence(f"{endpoint}[{axis}]: expected forward travel beyond spawn tolerance, got {travel}")
+
+
 def compare_capture(manifest, reference, subject):
     spawn = subject["spawn"]
     match(spawn["accepted"], True, "spawn.accepted")
@@ -253,16 +267,7 @@ def compare_capture(manifest, reference, subject):
     match(movement["settled"], True, "movement.settled")
     match(movement["flushed"], True, "movement.flushed")
     match(movement["corrected_to_start"], False, "movement.corrected_to_start")
-    axis = {"x": 0, "z": 2}[manifest["forward_axis"]]
-    yaw = {("x", 1): -90, ("x", -1): 90, ("z", 1): 0, ("z", -1): 180}
-    near(spawn["facing"][:1], [yaw[manifest["forward_axis"], manifest["forward_sign"]]],
-         ANGLE_TOLERANCE, "spawn.facing", wrap=True)
-    if abs(movement["saved_feet"][1] - spawn["feet"][1]) > POSITION_TOLERANCE:
-        raise Divergence("movement.saved_feet[1]: expected a level lane")
-    travel = (movement["saved_feet"][axis] - spawn["feet"][axis]) * manifest["forward_sign"]
-    # An apparent advance within the spawn observation error could be stationary.
-    if travel <= POSITION_TOLERANCE:
-        raise Divergence(f"movement.saved_feet[{axis}]: expected forward travel beyond spawn tolerance, got {travel}")
+    check_lane(manifest, spawn, movement["saved_feet"], "spawn", "movement.saved_feet")
     near(movement["saved_feet"], reference["movement"]["saved_feet"], POSITION_TOLERANCE,
          "movement.saved_feet")
     match(subject["resource"]["marker"], manifest["resource"], "resource.marker")
@@ -277,6 +282,59 @@ def compare_capture(manifest, reference, subject):
         match(reconnect[key], False, f"reconnect.{key}")
 
 
+def verify_client_trace(trace, capture, manifest):
+    """Compare one client trace to a validated Kestrel capture."""
+    fields(trace, "schema evidence manifest_sha256 sequence initial reconnect",
+           "client trace fields")
+    integer(trace["schema"], 1, 1, "client trace.schema")
+    require(trace["evidence"] in ("fixture", "local-observation")
+            and trace["evidence"] == manifest["evidence"], "client trace.evidence")
+    digest(trace["manifest_sha256"], "client trace.manifest_sha256")
+    require(trace["manifest_sha256"] == capture["manifest_sha256"],
+            "client trace.manifest_sha256")
+    integer(trace["sequence"], 2, 3, "client trace.sequence")
+    require(trace["sequence"] == capture["sequence"], "client trace.sequence")
+
+    for stage in ("initial", "reconnect"):
+        session = trace[stage]
+        fields(session, "dimension mode feet facing held_ticks steps released corrections final_feet",
+               f"{stage} fields")
+        integer(session["dimension"], -1, 1, f"{stage}.dimension")
+        integer(session["mode"], 0, 3, f"{stage}.mode")
+        for key in ("feet", "final_feet"):
+            vector(session[key], 3, 30_000_000, f"{stage}.{key}")
+        vector(session["facing"], 2, 360_000, f"{stage}.facing")
+        require(-90 <= session["facing"][1] <= 90, f"{stage}.pitch")
+        for key in ("held_ticks", "steps", "corrections"):
+            integer(session[key], 0, 2**31 - 1, f"{stage}.{key}")
+        require(type(session["released"]) is bool, f"{stage}.released")
+
+    initial = trace["initial"]
+    spawn = capture["spawn"]
+    for key in ("dimension", "mode"):
+        match(initial[key], spawn[key], f"initial.{key}")
+    near(initial["feet"], spawn["feet"], POSITION_TOLERANCE, "initial.feet")
+    near(initial["facing"], spawn["facing"], ANGLE_TOLERANCE, "initial.facing", wrap=True)
+    match(initial["held_ticks"], 12, "initial.held_ticks")
+    match(initial["steps"], 12, "initial.steps")
+    match(initial["released"], True, "initial.released")
+    match(initial["corrections"], 0, "initial.corrections")
+    check_lane(manifest, initial, initial["final_feet"], "initial", "initial.final_feet")
+    near(initial["final_feet"], capture["movement"]["saved_feet"], POSITION_TOLERANCE,
+         "initial.final_feet")
+
+    reconnect = trace["reconnect"]
+    match(reconnect["dimension"], capture["reconnect"]["dimension"], "reconnect.dimension")
+    match(reconnect["dimension"], initial["dimension"], "reconnect.dimension")
+    match(reconnect["mode"], initial["mode"], "reconnect.mode")
+    near(reconnect["feet"], capture["reconnect"]["feet"], POSITION_TOLERANCE, "reconnect.feet")
+    near(reconnect["feet"], initial["final_feet"], POSITION_TOLERANCE, "reconnect.feet")
+    for key in ("held_ticks", "steps", "corrections"):
+        match(reconnect[key], 0, f"reconnect.{key}")
+    match(reconnect["released"], False, "reconnect.released")
+    match(reconnect["final_feet"], reconnect["feet"], "reconnect.final_feet")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("manifest", type=Path)
@@ -287,10 +345,15 @@ def main(argv=None):
                         help="four before/after retained PNG pairs in capture order")
     parser.add_argument("--markers", type=Path, metavar="PATH",
                         help="frozen marker rectangle plan (requires --frames)")
+    parser.add_argument("--client-traces", nargs=2, type=Path, metavar="PATH",
+                        help="client traces for the Kestrel captures at sequences 2 and 3")
     args = parser.parse_args(argv)
     try:
         require(args.markers is None or args.frames, "--markers requires --frames")
-        manifest, manifest_sha256 = read(args.manifest)
+        try:
+            manifest, manifest_sha256 = read(args.manifest)
+        except OSError:
+            raise ValueError("could not read manifest JSON") from None
         validate_manifest(manifest)
         expected_plan_sha256 = manifest.get("marker_plan_sha256")
         if expected_plan_sha256 is not None:
@@ -309,7 +372,9 @@ def main(argv=None):
             try:
                 capture, _ = read(path)
                 validate(capture, role, sequence, manifest, manifest_sha256)
-            except (ValueError, OSError) as error:
+            except OSError:
+                raise ValueError(f"capture {sequence}: could not read capture JSON") from None
+            except ValueError as error:
                 raise ValueError(f"capture {sequence}: {error}") from error
             captures.append(capture)
         compare(manifest, captures)
@@ -328,6 +393,19 @@ def main(argv=None):
                     require(fingerprint == baseline, "different initial player state")
                 except (ValueError, OSError, zlib.error):
                     raise ValueError(f"capture {index + 1}: invalid or inconsistent server saves") from None
+        if args.client_traces:
+            for path, capture in zip(args.client_traces, captures[1:3]):
+                context = f"client trace {capture['sequence']}"
+                try:
+                    trace, _ = read(path)
+                except (ValueError, OSError, RecursionError):
+                    raise ValueError(f"{context}: could not read trace JSON") from None
+                try:
+                    verify_client_trace(trace, capture, manifest)
+                except Divergence as error:
+                    raise Divergence(f"{context}: {error}") from error
+                except ValueError as error:
+                    raise ValueError(f"{context}: {error}") from error
     except Divergence as error:
         print(f"Diverged at {error}")
         return 1
@@ -344,6 +422,8 @@ def main(argv=None):
         scope += ", no retained frames checked"
         if not args.saves:
             scope = "record-only, " + scope
+    if args.client_traces:
+        scope += ", client traces checked"
     print(f"Matched {manifest['evidence']} records ({scope}). Independent capture verification required.")
     return 0
 

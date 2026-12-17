@@ -19,9 +19,19 @@ From the repository root on a GPU host run `python -B tools/parity/run_viewport.
 
 Each transcript supplies a camera correction, 49 columns in 11 bulk packets, a stationary actor, a changed block, an actor visibility change and disconnect. The test deliberately defers section submission and GPU uploads. It records observations only on settled frames. Rust checks that the changed block swaps from red to blue and that hiding the actor removes its pixels without changing that block. Python decodes the PNGs independently, checks their exact bytes and RGB regions, verifies revision order and requires both runs to agree. This fixture uses an original actor as its stationary marker. For a cross-client trial choose a shared controlled landmark and check the actor separately. Keep these fixture records separate from the four-run contract below.
 
+## Check forward input and reconnect
+
+Run `python -B tools/parity/run_trial.py` from the repository root. The test uses the encrypted in-memory peer, four fresh Rust viewports and no accounts or sockets. Each pair moves from Z 15.4 across the column boundary to Z 16.6, releases forward and reconnects at the scripted destination. The Rust test checks the peer's actual decoded bytes and retains a fixture-only `trial.json` under the printed `out/trial-*` directory. Python checks both runs against the fixed lane and each other. The synthetic reconnect starts from a supplied coordinate. It cannot establish a real save or server-side acceptance.
+
+The observer is opt-in for each connection. The trusted supervisor can supply a fresh capacity-one channel in `host::Launch::trial`. A host driving the viewport directly calls `begin_trial()` before polling, then `take_trial()` after disconnect or boundary EOF, or `close_trial()` on local close. A release needs a subsequent stationary flush. The idle reconnect also needs one full idle sample. A failed session, interrupted hold, second press, other direction, turn or respawn invalidates the trial. Record initial facing using the fixture setup. Avoid mouse motion during the straight lane.
+
 ## Compare four offline local sessions
 
 Use identical starting player records from the frozen fixture. With `--saves`, the comparator checks the decompressed bytes across all four runs in memory. It never exports the private fingerprints. Check the world and build provenance separately.
+
+Append `--client-traces TRACE2 TRACE3` to check the two Kestrel pairs in capture order. Each trace is one JSON object with `schema` equal to 1, `sequence` equal to 2 or 3, the manifest's `evidence` category, the exact frozen `manifest_sha256`, and `initial` and `reconnect` reports. Each report contains exactly `dimension`, `mode`, `feet`, `facing` (initial yaw and pitch in degrees), `held_ticks`, `steps`, `released`, `corrections` and `final_feet`. See [the serialization example](../../apps/client/tests/play/trial.rs). Both coordinates and orientation are private local evidence.
+
+The checker requires twelve forward samples and twelve completed translations, a release, a level advance in the declared direction, no corrections after spawn and a fresh stationary reconnect at the expected position. These are local samples, not a measurement of server ticks. Combine with `--saves` for independent position evidence and `--frames` for retained pixels. Never relabel the fixture as an observed session.
 
 Run the synthetic checks from the repository root without a server or account.
 

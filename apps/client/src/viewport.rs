@@ -90,6 +90,24 @@ pub(crate) fn connect_until<A: Account>(
 }
 
 impl<T: Read + Write> Viewport<T> {
+    /// Opt in before polling. No observation is recorded by default.
+    pub fn begin_trial(&mut self) -> Result<(), Error> {
+        self.pump.begin_trial(&self.scene)
+    }
+
+    /// Retrieve a completed forward trial or idle session once after a
+    /// disconnect or packet-boundary EOF. Errors and interrupted walks
+    /// produce no usable observation.
+    pub fn take_trial(&mut self) -> Option<crate::trial::Report> {
+        self.pump.take_trial()
+    }
+
+    /// End a local trial by closing the viewport. Incomplete transfers
+    /// invalidate the observation. Server-side leave still needs proof.
+    pub fn close_trial(mut self) -> Result<Option<crate::trial::Report>, Error> {
+        self.pump.close_trial(&mut self.scene)
+    }
+
     /// A new graphics device needs fresh GPU resources. Reuse the live
     /// CPU snapshots and network stream, never an old device's buffers.
     pub fn rebind(
