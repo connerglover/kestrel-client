@@ -1,5 +1,5 @@
 {
-  "checkpoint": "8b2a259", "verified": "2026-12-17", "tests": 236, "gpuTests": 12,
+  "checkpoint": "be4442d", "verified": "2026-12-17", "tests": 249, "gpuTests": 12,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "004136-681",
-      "detail": "Windows Studio 004136-681. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
+      "build": "005409-009",
+      "detail": "Windows Studio 005409-009. Export either display or both with kestrel theme. Preview without saving, then import into a new profile. Sample captures use 60 FPS and idle keys."
     },
     "home": {
       "title": "Local profile checks",
@@ -147,7 +147,7 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","004136-681 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","005409-009 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
@@ -194,7 +194,8 @@
         ["done",5,"Shared visual and KSS edits","Tested visual changes, invalid drafts, undo, drag, scale and profile saves."],
         ["done",4,"GPU styles and local font","Gradients, outlines, shadows and selected bitmap glyphs checked by pixel readback."],
         ["active",11,"Complete visual editor","Finish shortcuts, panel placement, snapping, layer selection and keyboard access."],
-        ["active",12,"Full KSS and theme packs","Finish selectors, animation, effects, reusable themes, asset import and export."],
+        ["done",3,"Local HUD theme packs","Share FPS and keystrokes as a folder or ZIP. A GPU preview matched the imported copy. Immediate undo preserved the original profiles."],
+        ["active",9,"Full KSS and theme packs","Finish selectors, animation, effects, custom image assets and theme editing across all screens."],
         ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, opaque tiles, host-selected animated cutouts and blended cells, HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
         ["todo",26,"All in-game screens","Chat, tab, hotbar, scoreboard, inventory, menus and settings need native integration."],
         ["active",7,"Click and layout parity","Packed and themed grids retained their slot IDs after resizing. Stale frames and focus loss reject clicks. Actual slot actions need a game host."],
@@ -259,7 +260,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","004136-681 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","005409-009 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

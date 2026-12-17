@@ -178,23 +178,8 @@
  "team": [
   [
    "Lead",
-   "report.py",
-   "Verify scoped reviewer comparisons and render a theme from the packaged Windows tools."
-  ],
-  [
-   "Studio",
-   "main.rs",
-   "Render a theme on a profile without modifying it."
-  ],
-  [
-   "Theme validation",
-   "theme.rs",
-   "Test malformed themes and private PNG metadata."
-  ],
-  [
-   "Package checks",
-   "windows.ps1",
-   "Verify selective theme import and rollback in the Windows package."
+   "client.json",
+   "Verified Windows Studio 005409-009, scoped theme import and undo. Checked all three reviewer briefs and the comparison display."
   ]
  ],
  "finished": [
@@ -208,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Compare native preview pixels to the confirmed profile, then verify that rollback preserves the source.",
+ "next": "Extend HUD theme packs with optional image backgrounds. Keep the next panel focused on changed tasks and its saved client comparisons.",
  "activeAgents": [],
  "ready": [
   [

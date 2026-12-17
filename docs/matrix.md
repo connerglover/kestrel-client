@@ -18,10 +18,10 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [profile transfer](#selective-profile-transfer) and [Studio results](#native-studio)|
 |FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Partial [1.8.9 options import](#selective-profile-transfer) and [private profile backups](#profile-backups-and-safe-mode). Other content, retention and file management pending.|
 |REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery) and [plugin-free startup](#profile-backups-and-safe-mode). Trusted launcher and emergency UI still pending.|
-|STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio)|
+|STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio) and [style snapshots](#portable-hud-themes)|
 |EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
 |MAP|87|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Partial [slot mapping](#slot-mapping-and-local-fps-packages). Native game actions remain unverified.|
-|PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks) and [blended surfaces](#blended-surfaces-and-offline-recovery). Themes and full pack coverage pending.|
+|PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks), [blended surfaces](#blended-surfaces-and-offline-recovery) and [HUD theme exchange](#portable-hud-themes). Custom image assets and wider coverage pending.|
 |HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
 |SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages), [managed library](#local-plugin-library) and [Rust author tools](#local-rust-authoring)|
@@ -186,6 +186,8 @@ The frame tracker records the last 2,000 application presentation intervals, wit
 
 ### Timeline and review continuity
 
+In 99e5957, each role receives a task-specific comparison prompt, a named client and a three-client typical-screen estimate. Every new final records one tested field, Kestrel's relative result and an observation. Uncertain comparisons require an explanation too. Follow-ups restrict comparisons to retested fields. Run `python -B tools/review/report.py basic html 17 brief --element welcome` to inspect a brief without submitting a score. The headless watcher test checked an isolated Feather comparison. All three roles kept the same 8.2 score for identical synthetic 82% inputs despite different clients. A modified competitor average was rejected. These numbers have no votes and historical scores remain intact.
+
 The round 16 and 17 panels gave full verdicts on differing routes. Their difference alone cannot establish a regression. Run `python -B tools/review/test_welcome.py out/w16-control/prototypes --measure` on the 93afdda archive and `python -B tools/review/test_welcome.py` on e50a121. After removing an assumption about starting focus, both runs at 1280×800 and 720×480 in fresh headless Chromium agreed. Reopening the controls took two actions before and one after. Starting focus, the first editor field and Tab to menu met expectations in the newer draft. Both retained the four choices and recovered an accidental change. Automated checks have no vote.
 
 The [review procedure](../tools/review/README.md) supplies each role with compatible history for the same screen and surface, its previous criticism, a fixed comparison client and the estimated three-client average. Follow-ups carry forward all 13 inputs except fields explicitly retested with evidence. `test_scoped_reviews` checks wrong baselines, unauthorized changes, missing observations, unaltered scores, changed visual facets and tampering. The 13 compatible welcome rounds per role were read without changing historical verdicts. A temporary six-event browser fixture changed navigation alone and showed 12 inputs retained for every role. The actual watcher retained 24.994. No new human or agent verdict is implied.
@@ -239,6 +241,14 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Portable HUD themes
+
+Windows x64 Studio 20261217-005409-009 from clean be4442d. ZIP SHA-256 `C45918BF32A11BB0CC67D91BCB5130C7D9DD592099CA1EA1F05737B0B5F7D2DC`. Source ZIP SHA-256 `0A2164C496B68A926D5D4E89DDADF4EED9FA56753FFA23650ACEFC70687D5322`. Rebuild via `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. Follow [Share a HUD theme](../tools/distribution/README.md#share-a-hud-theme).
+
+After fresh extraction, the Minimal folder and ZIP produced the same sample image. An FPS-only preview on Competitive left the store untouched. The confirmed profile in a separate capture store rendered the same PNG as the preview (SHA-256 `e5dbd7b1106033f80de8755a8d5201c9053c12fccca411a6d7351ea7783eed48`) and differed from the original. Immediate undo in the original store preserved selection and profiles. All five prior gallery frames matched. These Vulkan captures use idle inputs and sample FPS. The regular editor keeps its live signals.
+
+The store, runtime and Studio tests cover strict names, size and CRC checks, metadata removal, malformed PNGs, selection limits, normal and pressed rules, visibility, stale confirmation and undo. Folder contents must remain stable during import. Windows hard links are not detected. This milestone covers offline CLI exchange for two HUD elements. Image backgrounds, broader selectors, visual theme management and integrated gameplay remain open.
 
 ### Local Rust authoring
 
