@@ -1,5 +1,5 @@
 {
-  "checkpoint": "901c207", "verified": "2026-12-16", "tests": 160, "gpuTests": 6,
+  "checkpoint": "6385554", "verified": "2026-12-16", "tests": 173, "gpuTests": 7,
   "observations": {
     "render-view": {
       "cases": ["baseline","wide","square","odd","narrow","wide-angle","left-fringe","right-fringe","downward","rear"],
@@ -21,13 +21,13 @@
   "demoPoints": 10,
   "evidence": {
     "hud": {
-      "build": "215011-184",
-      "detail": "Native Studio captures from a fresh Windows install. The editor and preview use the same KSS style data."
+      "build": "224132-352",
+      "detail": "Windows Studio 224132-352. Ctrl+Shift+Z and Ctrl+Y redo visual and KSS changes. Both editors use the same style data."
     },
     "home": {
       "title": "Local profile checks",
       "rows": [
-        ["Create and reopen","Verified","Competitive and Minimal load from the portable package."],
+        ["Create and reopen","Verified","Competitive and Minimal load from the portable package. A blocked replacement kept the last save intact and a retry succeeded."],
         ["Share selected settings","Verified","Profile imports reject imported permissions and account information."],
         ["Switch profiles","Verified in Studio","A failed switch keeps the current selection and saved data intact."],
         ["Launcher and accounts","Draft","Explore the launcher with sample profiles. No live account is used."]
@@ -55,11 +55,11 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","215011-184 · Fresh extraction, profile persistence and missing-plugin recovery passed."],
+        ["Portable package","Verified","224132-352 · Fresh extraction, profile persistence and missing-plugin recovery passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"6760DF22AB78EF387E00EC815BAA3339EDD9F053C3E5229952E0A8CCF53A16F0"
+      "checksum":"F13F26E097616950867453FAEC27B3FD04ADEBEEDA60EF7791B7127AEB8FD56F"
     }
   },
   "areas": [
@@ -79,7 +79,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "Rust and wgpu. Tests use controlled scenes on Vulkan. Gameplay performance is still unmeasured.",
+      "note": "The lookout now uses cutout foliage. Gaps between the needles reveal the surfaces behind them. This adds 2.71 MB of geometry with the same draw counts in all three views.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -87,7 +87,7 @@
         ["done",4,"Opaque texture arrays","22f384b · A local tile repeated across both axes on a single merged draw."],
         ["done",5,"Recovery and frame budgets","Device replacement, stale sessions and deferred geometry tested."],
         ["active",14,"Optimize frame delivery","Frame interval tracking works. Real input-to-display measurements remain."],
-        ["active",45,"World geometry and lighting","Opaque strips passed frame order, interpolation and restart tests. Varied surfaces, transparency and lighting still need validation."],
+        ["active",45,"World geometry and lighting","Animated cutouts, visible backgrounds and dense two-draw meshes passed Vulkan readback. Blended transparency and lighting still need validation."],
         ["todo",20,"Long-distance rendering","Measure streaming, memory and visibility across distances on real worlds."]
       ]
     },
@@ -100,7 +100,7 @@
         ["done",4,"GPU styles and local font","Gradients, outlines, shadows and selected bitmap glyphs checked by pixel readback."],
         ["active",11,"Complete visual editor","Finish shortcuts, panel placement, snapping, layer selection and keyboard access."],
         ["active",12,"Full KSS and theme packs","Finish selectors, animation, effects, reusable themes, asset import and export."],
-        ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, animated opaque tiles, static HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
+        ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, opaque tiles, host-selected animated cutouts, HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
         ["todo",26,"All in-game screens","Chat, tab, hotbar, scoreboard, inventory, menus and settings need native integration."],
         ["active",7,"Click and layout parity","Verified scaled pointer mapping and stale-frame rejection. Actual slot actions need a game host."],
         ["todo",4,"Native workflow verification","Check the integrated native interfaces against the approved walkthrough."]
@@ -157,7 +157,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","215011-184 · Fresh extraction, local profile checks, guest runs, GPU captures and resource font fallback passed."],
+        ["done",2,"Windows Studio package","224132-352 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

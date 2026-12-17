@@ -148,13 +148,13 @@
  "team": [
   [
    "Lead",
-   "gallery.rs",
-   "Packaging the Windows build and refreshing all three camera captures with cutout foliage."
+   "gpu.rs",
+   "All 40 renderer checks repeated on 6385554. Pixel records matched the previous build."
   ],
   [
    "HUD input",
    "window.rs",
-   "Seven keyboard checks passed in the shared Studio dispatcher."
+   "Ctrl+Shift+Z and Ctrl+Y passed visual and KSS editor tests. The Windows build is available."
   ],
   [
    "Profiles",
@@ -164,7 +164,7 @@
   [
    "First launch",
    "gui.js",
-   "Round 14 is testing compact setup, custom colors and saved drafts."
+   "Round 14 scored 26.379 / 30. Reviewers found compact text and saved look details unclear."
   ]
  ],
  "finished": [
@@ -178,7 +178,7 @@
   "flow",
   "access"
  ],
- "next": "Verify the packaged editor and updated gallery from the watcher.",
+ "next": "Extend the native resource and presentation checks, including stable slot mapping and inventory panel placement.",
  "activeAgents": [],
  "ready": [
   [
