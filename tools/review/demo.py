@@ -8,12 +8,19 @@ from report import ROOT, ROLES, ELEMENTS
 STAGE = (ROOT.parents[1] / "prototypes" / "stage.html").as_uri()
 
 
+def trace_path(role, element, revision, attempt=1):
+    if (role not in ROLES or element not in ELEMENTS or type(revision) is not int
+            or not 1 <= revision <= 10000 or type(attempt) is not int or not 1 <= attempt <= 99):
+        raise ValueError("Invalid review or attempt")
+    suffix = "" if attempt == 1 else f"-attempt{attempt}"
+    return ROOT.parent / f"gui{revision}-{role}-{element}{suffix}.zip"
+
+
 @contextmanager
-def review(role, element, revision):
-    assert role in ROLES and element in ELEMENTS and isinstance(revision, int)
-    trace = ROOT.parent / f"gui{revision}-{role}-{element}.zip"
+def review(role, element, revision, *, attempt=1):
+    trace = trace_path(role, element, revision, attempt)
     if trace.exists():
-        raise FileExistsError(trace)
+        raise FileExistsError(f"Preserve {trace.name}. Use another attempt on this same frozen draft.")
     with sync_playwright() as w:
         browser = w.chromium.launch(channel="chromium", headless=True)
         context = browser.new_context(offline=True, viewport={"width": 1280, "height": 800})
@@ -22,6 +29,7 @@ def review(role, element, revision):
         page.set_default_timeout(3500)
         try:
             page.goto(STAGE + "#" + element)
+            page.locator("#app > *").first.wait_for(state="attached")
             yield page
         finally:
             context.tracing.stop(path=trace)
