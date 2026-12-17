@@ -140,6 +140,14 @@ def events():
                                     facets != item["visual"] or other != ratings[1:]):
                                 continue
                             item["retest"] = expected
+                        if "comparison" in e and ("field" in ref or "match" in ref):
+                            scope = ({k: ctx["changes"][k] for k in audit["tests"]}
+                                     if "retest" in e else None)
+                            comparison = retest.benchmark(role, client, ref["field"], ref["match"],
+                                                          ref["note"], scope)
+                            if ref != comparison:
+                                continue
+                            item["comparison"] = comparison
                     points = e.get("points")
                     if points is not None:
                         caps = LEGACY_CAPS[role]

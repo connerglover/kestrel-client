@@ -19,7 +19,8 @@ ELEMENTS = [row[0] for row in json.loads(PLAN.read_text("utf-8"))["tasks"]]
 
 def record(role, surface, revision, state, note, ratings=None, reasons=None,
            element=None, reaction=None, design=None, stress=None, visual=None,
-           base=None, checks=None, adjust=None, prior=None, against=None, comparison=None):
+           base=None, checks=None, adjust=None, prior=None, against=None, comparison=None,
+           compare_on=None, match=None):
     audit = reference = None
     if state in ("estimate", "final"):
         ctx = retest.context(ROOT, PLAN, role, surface, element, revision, against, writing=True)
@@ -29,9 +30,9 @@ def record(role, surface, revision, state, note, ratings=None, reasons=None,
             visual, ratings, reasons, audit = retest.apply(ctx, base, checks, adjust, prior, state == "final")
         elif any(v is not None for v in (base, checks, adjust, prior)):
             raise ValueError("First review requires the complete baseline.")
-        if state == "final" or comparison:
-            reference = dict(client=ctx["client"], score=ctx["client_score"],
-                             average=ctx["average"]["total"], note=retest.text(comparison, 400))
+        if state == "final" or comparison or compare_on or match:
+            scope = {key: ctx["changes"][key] for key in audit["tests"]} if audit else None
+            reference = retest.benchmark(role, ctx["client"], compare_on, match, comparison, scope)
     if state == "final" and (not stress or not 20 <= len(stress.strip()) <= 400):
         raise ValueError("Record the persona-specific stress action, expected outcome and actual result.")
     if state == "final" and (not reasons or (element and design not in ("clear","revise"))):
@@ -81,6 +82,8 @@ if __name__ == "__main__":
     p.add_argument("note", nargs="?", default="")
     p.add_argument("--against", choices=("Lunar", "Badlion", "Feather"))
     p.add_argument("--comparison", help="How the tested task compares with the chosen client")
+    p.add_argument("--compare-on", choices=retest.FIELDS)
+    p.add_argument("--match", choices=retest.MATCHES)
     p.add_argument("--base", type=int)
     p.add_argument("--retest", dest="checks", action="append", nargs=2, metavar=("CHANGE", "OBSERVED"))
     p.add_argument("--adjust", action="append", nargs=4, metavar=("CHANGE", "FIELD", "PERCENT", "WHY"))

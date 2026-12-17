@@ -6,6 +6,26 @@ import rubric
 FIELDS = ("composition", "type", "imagery", "identity", "states", "ease", "navigation",
           "feedback", "customization", "efficiency", "precision", "recovery", "readability")
 LABELS = (*rubric.VISUAL, *rubric.CRITERIA[1:])
+MATCHES = ("stronger", "comparable", "weaker", "uncertain")
+PROMPTS = {
+    "basic": "Would a first-time player know what to choose and how to undo a mistake?",
+    "advanced": "How much work does repeating the task take? Check whether your choices survive a round trip.",
+    "expert": "Compare precise control, keyboard focus and recovery of the exact prior state.",
+}
+
+
+def benchmark(role, client, field, match, note, changes=None):
+    check(field in FIELDS and match in MATCHES, "Give a tested --compare-on field and --match verdict.")
+    if changes is not None:
+        check(any(field in task["fields"] for task in changes.values()),
+              "Compare a field covered by an assigned retest.")
+    pos = FIELDS.index(field)
+    index = max(0, pos - 4)  # All five facets share the overall visual reference.
+    values = rubric.ESTIMATES[role][client]
+    avg = rubric.public()["competitor"][role]
+    return dict(client=client, score=rubric.score(role, values), average=avg["total"],
+                field=field, match=match, note=text(note, 400), criterion=rubric.CRITERIA[index],
+                estimate=values[index], mean=avg["values"][index])
 
 
 def check(condition, message):
@@ -75,7 +95,10 @@ def brief(ctx):
     yield (f"Estimated references for this player across typical screens: {client} "
            f"{ctx['client_score']:.3f}/10, Competitor {avg['total']:.3f}/10 "
            "(Badlion, Lunar and Feather). These are estimates, not live measurements.")
-    yield "Compare the same choice, feedback and recovery. State what felt easier, equivalent or harder and why."
+    yield f"Picture the same task in {client}. " + PROMPTS[ctx["role"]]
+    yield "Compare the observed action and outcome with your expectation. Use uncertain if no fair analogy exists."
+    yield "Use --compare-on FIELD --match stronger|comparable|weaker|uncertain --comparison 'Observation and expected difference'."
+    yield "Reference estimates never set Kestrel scores. Only observed changes can move a rating."
     yield "100% means sufficient for this player. 80-89 means good with a specific compromise. A score above 89 needs direct stress evidence."
     yield f"Criterion | Previous | Weight | {client} | Competitor"
     for i, field in enumerate(rubric.CRITERIA):
@@ -91,6 +114,9 @@ def brief(ctx):
     yield "Previous test: " + old["stress"]
     if old.get("comparison"):
         yield "Previous client comparison: " + old["comparison"]["note"]
+        if "field" in old["comparison"]:
+            ref = old["comparison"]
+            yield f"Prior task judgment vs {client}: {ref['field']} / {ref['match']}"
     if old.get("retest"):
         yield "Previous issues: " + old["retest"]["prior"]
         for field, change in old["retest"]["updates"].items():

@@ -816,6 +816,13 @@ roles.forEach((role,i)=>{
  let tr=add(a,'div','');tr.className='track';let bar=add(tr,'div','');bar.className='bar';bar.style.width=(rating?.score||0)*10+'%';
  add(a,'small',last?cap(last.state)+(rating&&!done?' · provisional':'')+' · '+new Date(last.time).toLocaleTimeString():'Awaiting review');
  const follow=rating?.retest
+ const benchmark=rating?.comparison
+ if(benchmark?.match){
+  const summary=add(a,'p','')
+  add(summary,'strong',cap(benchmark.field)+' · '+(benchmark.match==='uncertain'?'Uncertain':'Kestrel '+benchmark.match)+' vs '+benchmark.client)
+  add(summary,'br','')
+  add(summary,'small','Estimated · '+benchmark.client+' '+fmt(benchmark.score)+' / 10 · Competitor '+fmt(benchmark.average)+' / 10')
+ }
  const previous=rating?.rubric===4&&records.find(e=>e.role===role&&e.rubric===4&&e.state==='final'&&e.revision<rating.revision)
  if(follow||previous||rating?.comparison){
   const changes=add(a,'details','');changes.className='why'
@@ -846,7 +853,9 @@ roles.forEach((role,i)=>{
   }
   if(rating?.comparison){
    const comparison=rating.comparison
-   add(changes,'p',comparison.client+' · '+fmt(comparison.score)+'/10 estimated')
+   add(changes,'p',comparison.match
+    ? comparison.criterion+' estimates · '+comparison.client+' '+comparison.estimate+'% · Competitor '+comparison.mean+'%'
+    : comparison.client+' · '+fmt(comparison.score)+'/10 estimated')
    add(changes,'p',comparison.note)
   }
  }

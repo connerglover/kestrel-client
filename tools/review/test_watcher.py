@@ -198,8 +198,15 @@ class Watcher(unittest.TestCase):
         with patch.object(server, "PORT", http.server_port), TemporaryDirectory() as directory, \
                 patch.object(server, "OUTPUT", Path(directory).resolve()), \
                 patch.object(server, "STUDIO", server.OUTPUT / "fixture"), \
+                patch.object(server, "ROOT", server.OUTPUT / "reviews"), \
+                patch.object(report, "ROOT", server.ROOT), \
                 patch.dict(server.STUDIO_FRAMES, dict.fromkeys(server.STUDIO_FRAMES, DIGEST)), \
                 patch.object(server, "gallery_checks", {}), sync_playwright() as browser:
+            report.record("advanced", "html", 1, "final", "Tested the visible preset.", element="welcome",
+                          ratings=[82]*8, visual=[82]*5, reasons=["Visible on first open"]*9,
+                          design="clear", stress="Tried a mistaken choice and returned.",
+                          against="Feather", compare_on="navigation", match="comparable",
+                          comparison="One click reopened my choices as I would expect in Feather.")
             smoke = server.STUDIO.parent / "smoke test"
             smoke.mkdir()
             for route in server.STUDIO_FRAMES:
@@ -219,6 +226,13 @@ class Watcher(unittest.TestCase):
             page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base)
                        and r.request.method == "GET" else r.abort())
             page.goto(base + "#parity")
+            comparison = page.locator("#people article").filter(has_text="Kestrel comparable vs Feather")
+            comparison.wait_for(state="attached")
+            self.assertIn("Competitor 8.15", comparison.text_content())
+            comparison.get_by_text("Client comparison", exact=True).click()
+            self.assertIn("Navigation estimates", comparison.inner_text())
+            self.assertIn("One click reopened", comparison.inner_text())
+            comparison.get_by_text("Client comparison", exact=True).click()
             page.wait_for_selector("#cases details")
             total_cases = page.locator("#cases section").count()
             self.assertGreater(total_cases, 0)
@@ -460,6 +474,7 @@ class Watcher(unittest.TestCase):
             initial = dict(element="welcome", ratings=[80]*8, visual=[80]*5,
                            reasons=["My prior observations"]*9, design="revise",
                            stress="Reopened my saved setup and saw an extra chooser.",
+                           compare_on="navigation", match="weaker",
                            comparison="The previous chooser took longer than the estimated Lunar path.")
             for role in report.ROLES:
                 report.record(role, "html", 16, "final", "My prior critique for "+role, **initial)
@@ -468,6 +483,10 @@ class Watcher(unittest.TestCase):
                 self.assertIn("My prior critique for "+role, brief)
                 self.assertIn("8.000/10", brief)
                 self.assertIn("Competitor", brief)
+                self.assertIn(retest.PROMPTS[role], brief)
+                self.assertIn("navigation / weaker", brief)
+                self.assertIn(f"Lunar {ctx['client_score']:.3f}/10", brief)
+                self.assertIn(f"Competitor {ctx['average']['total']:.3f}/10", brief)
                 self.assertIn(ctx["changes"]["reopen"]["task"], brief)
                 self.assertIsNone(retest.context(report.ROOT, report.PLAN, role, "native", "welcome", 17)["base"])
                 self.assertIsNone(retest.context(report.ROOT, report.PLAN, role, "html", "home", 17)["base"])
@@ -480,8 +499,10 @@ class Watcher(unittest.TestCase):
             args = ("basic", "html", 17, "final", "Tested the same task at both sizes.")
             opts = dict(element="welcome", base=16, checks=checks, adjust=updates,
                         prior="The extra chooser was removed. The profile wording remains unclear.",
-                        design="revise", stress=initial["stress"], comparison=initial["comparison"])
+                        design="revise", stress=initial["stress"], compare_on="navigation", match="comparable",
+                        comparison="Edit look now opens the controls directly as I would expect from Lunar.")
             for invalid in [dict(base=15),dict(visual=[80]*5),dict(ratings=[85]*8),
+                            dict(match=None),dict(match="best"),dict(compare_on="identity"),
                             dict(checks=checks[:1]),dict(checks=checks*2),dict(adjust=updates*2),
                             dict(adjust=[("reopen","identity","88","Unrelated identity edit.")]),
                             dict(adjust=[("scope","type","85","")]),dict(prior=None),dict(comparison=None)]:
@@ -498,6 +519,8 @@ class Watcher(unittest.TestCase):
             self.assertEqual(latest["advanced"]["score"], 8.0)
             self.assertEqual(latest["basic"]["retest"]["updates"]["type"]["before"], 80)
             self.assertEqual(latest["basic"]["comparison"]["client"], "Lunar")
+            self.assertEqual(latest["basic"]["comparison"]["estimate"], 91)
+            self.assertEqual(latest["basic"]["comparison"]["match"], "comparable")
             self.assertEqual(latest["basic"]["reasons"][8], initial["reasons"][8])
             # An edited record with an internally valid weighted total still cannot
             # award points for an untouched field.
@@ -509,6 +532,29 @@ class Watcher(unittest.TestCase):
             log.write_text(rows[0]+"\n"+json.dumps(bogus)+"\n", "utf-8")
             self.assertFalse(any(e["role"]=="basic" and e["revision"]==17 for e in server.events()))
 
+    def test_client_choice_is_personal_and_independent_of_score(self):
+        with TemporaryDirectory() as temp, patch.object(report, "ROOT", Path(temp)), \
+                patch.object(server, "ROOT", Path(temp)):
+            for role, client in zip(report.ROLES, ("Feather", "Badlion", "Lunar")):
+                report.record(role, "html", 1, "final", "Testing a visible preset.", element="welcome",
+                              ratings=[82]*8, visual=[82]*5, reasons=["Visible on first open"]*9,
+                              design="clear", stress="Tried a mistaken choice and returned.",
+                              against=client, compare_on="states", match="uncertain",
+                              comparison="I found the checkmark, but cannot recall a comparable control.")
+                ctx = retest.context(report.ROOT, report.PLAN, role, "html", "welcome", 2)
+                self.assertEqual(ctx["client"], client)
+                self.assertEqual(ctx["base"]["score"], 8.2)
+            self.assertEqual(len(server.events()), 3)
+            for event in server.events():
+                ref = event["comparison"]
+                self.assertEqual(ref["criterion"], "Visual design")
+                self.assertEqual(ref["estimate"], rubric.ESTIMATES[event["role"]][ref["client"]][0])
+            file = report.ROOT / "basic.jsonl"
+            forged = json.loads(file.read_text("utf8"))
+            forged["comparison"]["average"] = 10
+            file.write_text(json.dumps(forged), "utf8")
+            self.assertEqual(len(server.events()), 2)
+
     def test_reports(self):
         with TemporaryDirectory() as temp, patch.object(report, "ROOT", Path(temp)), \
                 patch.object(server, "ROOT", Path(temp)):
@@ -516,6 +562,7 @@ class Watcher(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report.record(*args, element="welcome", ratings=[100]*8, visual=[100]*5, design="clear")
             report.record(*args, element="welcome", ratings=[90]*8, visual=[90]*5, reasons=["Observed"]*9,
+                          compare_on="composition", match="comparable",
                           comparison="The first choice was as visible as the expected Lunar preset.",
                            design="revise", stress="Tried a mistaken choice and returned.")
             report.record("basic", "html", 2, "moment", "I pressed Back and saw my choice.",
