@@ -503,6 +503,15 @@ fn gpu_host_budget_session_and_device_recovery() {
         }
         assert!(Instant::now() < deadline);
     };
+    let tile = tile_png(&[164, 164, 164, 255].repeat(4));
+    let materials =
+        Arc::new(kestrel_scene::material::Materials::decode([(1, tile.as_slice())]).unwrap());
+    presenter
+        .set_materials(&epoch, gpu.queue(), materials.clone())
+        .unwrap();
+    let (stats, textured) = render(&mut gpu, &mut presenter, &epoch, budget, None);
+    assert!(textured > 80 && textured + 30 < before_rebind);
+    assert_eq!(stats.uploaded, 0);
     presenter.update(&epoch, 5, b, None).unwrap();
     let mut second = capture::Offscreen::rgba8(false).unwrap();
     presenter.rebind(
@@ -514,14 +523,17 @@ fn gpu_host_budget_session_and_device_recovery() {
     loop {
         let (stats, r) = render(&mut second, &mut presenter, &epoch, budget, None);
         if stats.pending == 0 {
-            assert!(r > 120);
-            assert!(before_rebind.abs_diff(r) <= 1);
-            assert_eq!(stats.uploaded, 828);
+            assert!(textured.abs_diff(r) <= 1);
+            assert_eq!(stats.uploaded, 636);
             break;
         }
         assert!(Instant::now() < deadline);
     }
     let next = presenter.reset();
+    assert_eq!(
+        presenter.set_materials(&epoch, second.queue(), materials),
+        Err(Error::WrongSession)
+    );
     assert_eq!(
         presenter.update(&epoch, 6, a, None),
         Err(Error::WrongSession)
@@ -532,6 +544,108 @@ fn gpu_host_budget_session_and_device_recovery() {
     assert_eq!((stats.pending, stats.geometry.resident_bytes), (0, 0));
     assert!(r < 80);
     assert!(presenter.editor().signals.keys.unwrap_or_default() == 0);
+    presenter
+        .update(&next, 1, a, Some(Arc::new([1; 4096])))
+        .unwrap();
+    loop {
+        let (stats, r) = render(&mut second, &mut presenter, &next, budget, None);
+        if stats.pending == 0 {
+            assert!(before_rebind.abs_diff(r) <= 1, "tile survived detach");
+            break;
+        }
+        assert!(Instant::now() < deadline);
+    }
+}
+
+fn tile_png(data: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 2, 2);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(data)
+        .unwrap();
+    bytes
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_repeating_materials() {
+    use kestrel_scene::{
+        gpu::{Camera, Renderer},
+        material::Materials,
+        mesh::mesh,
+        stream::Ready,
+    };
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut scene = Renderer::new(gpu.device(), capture::FORMAT);
+    let mut canvas = Canvas::new();
+    canvas.reset(512, 512);
+    // One merged front face projects to 256 square pixels per cell.
+    let camera = Camera {
+        eye: [8., 8., 32.],
+        yaw: 0.,
+        pitch: 0.,
+        fov_y: std::f32::consts::FRAC_PI_2,
+        near: 0.1,
+        far: 90.,
+    };
+    let batch = Ready {
+        region: [0; 3],
+        revision: 1,
+        mesh: mesh(&[255; 4096], &[[255; 4]; 256], [None; 6]),
+    };
+    assert_eq!(scene.upload(&batch), Ok(636));
+    let render = |gpu: &mut capture::Offscreen, scene: &mut Renderer| {
+        gpu.readback_with(&canvas, |q, e, t, size| {
+            let stats = scene.render(q, e, t, size, camera).unwrap();
+            assert_eq!(
+                (stats.draws, stats.triangles, stats.resident_bytes),
+                (1, 12, 636)
+            );
+            Ok(true)
+        })
+        .unwrap()
+        .0
+    };
+    let tile = tile_png(&[
+        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+    ]);
+    let other = tile_png(&[0; 4].map(|_| [0, 0, 0, 255]).concat());
+    let layers = Materials::decode([(2, other.as_slice()), (255, tile.as_slice())]).unwrap();
+    scene.set_materials(gpu.queue(), &layers);
+    let pixels = render(&mut gpu, &mut scene);
+    let pixel = |x: usize, y: usize| {
+        let i = 4 * (y * 512 + x);
+        &pixels[i..i + 3]
+    };
+    assert!(pixel(132, 132)[0] > 150 && pixel(132, 132)[1..] == [0, 0]);
+    assert!(pixel(140, 132)[1] > 150 && pixel(132, 140)[2] > 150);
+    assert_eq!(pixel(132, 132), pixel(148, 148));
+    if let Some(path) = std::env::var_os("KESTREL_TEST_TILE") {
+        let bytes = kestrel_store::read_local_png(std::path::Path::new(&path)).unwrap();
+        let local = Materials::decode([(255, bytes.as_slice())]).unwrap();
+        scene.set_materials(gpu.queue(), &local);
+        let image = render(&mut gpu, &mut scene);
+        let rows = image.as_chunks::<2048>().0;
+        let mut colors = std::collections::HashSet::new();
+        for y in 128..144 {
+            let cell = &rows[y][512..576];
+            assert_eq!(cell, &rows[y][576..640]);
+            assert_eq!(cell, &rows[y + 16][512..576]);
+            colors.extend(cell.as_chunks::<4>().0.iter().copied());
+        }
+        assert!(colors.len() > 1);
+        eprintln!(
+            "Local tile repeated on both axes with {} colors in one draw",
+            colors.len()
+        );
+    }
+    scene.clear_materials();
+    let restored = render(&mut gpu, &mut scene);
+    let i = 4 * (132 * 512 + 132);
+    assert_eq!(&restored[i..i + 3], pixel(140, 140));
 }
 
 #[test]

@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let mut studio = Studio::open(&data, &guests)?;
     if let Some(path) = bitmap {
-        let bytes = kestrel_store::read_bitmap_font(&path)?;
+        let bytes = kestrel_store::read_local_png(&path)?;
         let font = kestrel_studio::bitmap::BitmapFont::decode(&bytes)?;
         studio.set_hud_font(Some(font));
     }

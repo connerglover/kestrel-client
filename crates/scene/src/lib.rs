@@ -11,7 +11,9 @@ pub type Palette = [[u8; 4]; 256];
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
     pub position: [f32; 3],
-    pub normal: [f32; 3],
+    // The signed normal and unsigned ID share a single four-byte vertex attribute.
+    pub normal: [i8; 3],
+    pub material: u8,
     pub color: [u8; 4],
 }
 
@@ -35,6 +37,7 @@ impl Mesh {
 
 pub mod cache;
 pub mod gpu;
+pub mod material;
 pub mod mesh;
 pub mod pacing;
 pub mod session;

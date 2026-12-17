@@ -1,8 +1,9 @@
 //! Opaque geometry pass. The host provides a matching single-sample color view
 //! and submits the encoder before the next frame. No window or event loop.
+use crate::material::Materials;
 use crate::{EDGE, Region, Vertex, stream::Ready};
 use std::{collections::BTreeMap, mem::size_of_val};
-use wgpu as g;
+use wgpu::{self as g, util::DeviceExt};
 
 const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 const LIMIT: usize = 16384;
@@ -146,7 +147,66 @@ pub struct Stats {
     pub resident_bytes: u64,
 }
 
+// Bindings are rebuilt on pack change or device loss only. The empty group
+// contains a zero index table: untextured materials use their palette color.
+fn bind_tiles(
+    device: &g::Device,
+    pipeline: &g::RenderPipeline,
+    source: Option<(&g::Queue, &Materials)>,
+) -> g::BindGroup {
+    let mut lookup = [0u32; 256];
+    let mut desc = g::TextureDescriptor {
+        label: Some("Opaque material array"),
+        size: g::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: g::TextureDimension::D2,
+        format: g::TextureFormat::Rgba8UnormSrgb,
+        usage: g::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    };
+    let texture = if let Some((queue, materials)) = source {
+        lookup = materials.lookup;
+        desc.size.width = materials.side;
+        desc.size.height = materials.side;
+        desc.size.depth_or_array_layers =
+            materials.layers.len() as u32 / (4 * materials.side * materials.side);
+        device.create_texture_with_data(queue, &desc, Default::default(), &materials.layers)
+    } else {
+        device.create_texture(&desc)
+    };
+    let index = device.create_buffer_init(&g::util::BufferInitDescriptor {
+        label: Some("Opaque material indices"),
+        contents: bytemuck::cast_slice(&lookup),
+        usage: g::BufferUsages::UNIFORM,
+    });
+    let view = texture.create_view(&g::TextureViewDescriptor {
+        dimension: Some(g::TextureViewDimension::D2Array),
+        ..Default::default()
+    });
+    device.create_bind_group(&g::BindGroupDescriptor {
+        label: Some("Scene materials"),
+        layout: &pipeline.get_bind_group_layout(1),
+        entries: &[
+            g::BindGroupEntry {
+                binding: 0,
+                resource: g::BindingResource::TextureView(&view),
+            },
+            g::BindGroupEntry {
+                binding: 1,
+                resource: index.as_entire_binding(),
+            },
+        ],
+    })
+}
+
 pub struct Renderer {
+    empty_tiles: g::BindGroup,
+    tiles: g::BindGroup,
     device: g::Device,
     format: g::TextureFormat,
     pipeline: g::RenderPipeline,
@@ -172,7 +232,7 @@ impl Renderer {
                     Some(g::VertexBufferLayout {
                         array_stride: size_of::<Vertex>() as u64,
                         step_mode: g::VertexStepMode::Vertex,
-                        attributes: &g::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Unorm8x4],
+                        attributes: &g::vertex_attr_array![0=>Float32x3,1=>Sint8x4,2=>Unorm8x4],
                     }),
                     Some(g::VertexBufferLayout {
                         array_stride: 12,
@@ -216,7 +276,10 @@ impl Renderer {
                 resource: view.as_entire_binding(),
             }],
         });
+        let empty_tiles = bind_tiles(device, &pipeline, None);
         Self {
+            tiles: empty_tiles.clone(),
+            empty_tiles,
             device: device.clone(),
             format,
             pipeline,
@@ -227,6 +290,14 @@ impl Renderer {
             batches: BTreeMap::new(),
             bytes: 0,
         }
+    }
+
+    /// Upload an entire validated material table, independently of resident meshes.
+    pub fn set_materials(&mut self, queue: &g::Queue, materials: &Materials) {
+        self.tiles = bind_tiles(&self.device, &self.pipeline, Some((queue, materials)));
+    }
+    pub fn clear_materials(&mut self) {
+        self.tiles = self.empty_tiles.clone();
     }
 
     /// Consume the stream's latest results in order. A stale revision is a no-op.
@@ -253,7 +324,7 @@ impl Renderer {
             || indices.iter().any(|&i| i as usize >= vertices.len())
             || vertices.iter().any(|v| {
                 !v.position.iter().all(|x| (0.0..=EDGE as f32).contains(x))
-                    || !v.normal.iter().all(|x| (-1.0..=1.0).contains(x))
+                    || v.normal.iter().map(|n| i32::from(*n).abs()).sum::<i32>() != 1
             })
         {
             return Err(Error::Mesh);
@@ -431,6 +502,7 @@ impl Renderer {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bindings, &[]);
+        pass.set_bind_group(1, &self.tiles, &[]);
         for (&region, batch) in &self.batches {
             let Some(data) = &batch.data else { continue };
             if !frustum.visible(region) {

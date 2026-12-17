@@ -5,5 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+png = "0.18"
 wgpu = { version = "=30.0.2", default-features=false, features=["std","wgsl","vulkan","dx12","metal","parking_lot"] }
 bytemuck = { version = "1", features=["derive"] }

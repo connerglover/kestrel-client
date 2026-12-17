@@ -88,6 +88,7 @@ fn sweep<const D: usize>(
                         col..col + width,
                         row..end,
                         palette[id as usize],
+                        id,
                     );
                 }
             }
@@ -102,9 +103,10 @@ fn quad<const D: usize>(
     cols: Range<usize>,
     rows: Range<usize>,
     color: [u8; 4],
+    material: u8,
 ) {
-    let mut normal = [0.0; 3];
-    normal[D] = if positive { 1.0 } else { -1.0 };
+    let mut normal = [0; 3];
+    normal[D] = if positive { 1 } else { -1 };
     let vertex = |col, row| {
         let mut position = [0.0; 3];
         position[D] = (depth + usize::from(positive)) as f32;
@@ -113,6 +115,7 @@ fn quad<const D: usize>(
         Vertex {
             position,
             normal,
+            material,
             color,
         }
     };
@@ -180,18 +183,20 @@ mod tests {
             let Vertex {
                 position: origin,
                 normal,
+                material,
                 color,
             } = corners[0];
-            let axis = normal.iter().position(|x| x.abs() == 1.0).unwrap();
-            let positive = normal[axis] > 0.0;
+            let axis = normal.iter().position(|x| x.abs() == 1).unwrap();
+            let positive = normal[axis] > 0;
             let side = 2 * axis + usize::from(positive);
             let u = (axis + 1) % 3;
             let v = (axis + 2) % 3;
-            assert_eq!([normal[u], normal[v]], [0.0; 2]);
+            assert_eq!([normal[u], normal[v]], [0; 2]);
             let far = corners[2].position;
             assert!(far[u] > origin[u] && far[v] > origin[v]);
             for (k, vertex) in corners.iter().enumerate() {
                 assert_eq!(vertex.normal, normal);
+                assert_eq!(vertex.material, material);
                 assert_eq!(vertex.color, color);
                 let p = vertex.position;
                 assert!(
@@ -220,7 +225,7 @@ mod tests {
                     assert!(tri.contains(&((4 * n + k) as u32)));
                 }
                 let cross = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]);
-                assert!(cross * normal[axis] > 0.0);
+                assert!(cross * f32::from(normal[axis]) > 0.0);
             }
 
             // Consume each expected unit face once. Duplicates read back zero.
@@ -234,6 +239,7 @@ mod tests {
                     let id = std::mem::take(&mut faces[index(p)][side]);
                     assert_ne!(id, 0, "unexpected face at {p:?} side {side}");
                     assert_eq!(color, palette[id as usize]);
+                    assert_eq!(material, id);
                 }
             }
         }

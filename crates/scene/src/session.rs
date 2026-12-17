@@ -4,6 +4,7 @@ use crate::{
     Cells, Palette, Region,
     cache::Cache,
     gpu::{self, Camera, Renderer},
+    material::Materials,
     stream::SubmitError,
 };
 use std::sync::Arc;
@@ -57,6 +58,7 @@ pub struct Metrics {
 }
 
 pub struct Scene {
+    materials: Option<Arc<Materials>>,
     cache: Cache,
     renderer: Renderer,
     epoch: Epoch,
@@ -67,6 +69,7 @@ pub struct Scene {
 impl Scene {
     pub fn new(device: &Device, format: TextureFormat, capacity: usize, palette: Palette) -> Self {
         Self {
+            materials: None,
             cache: Cache::new(capacity, palette),
             renderer: Renderer::new(device, format),
             epoch: Epoch(Arc::new(())),
@@ -90,12 +93,38 @@ impl Scene {
         self.sequence = None;
         self.cache.reset();
         self.renderer.clear();
+        self.renderer.clear_materials();
+        self.materials = None;
         self.epoch()
     }
 
+    /// Activate host-selected opaque materials outside the per-frame mesh
+    /// budget. The table is retained until reset for graphics recovery.
+    pub fn set_materials(
+        &mut self,
+        epoch: &Epoch,
+        queue: &Queue,
+        materials: Arc<Materials>,
+    ) -> Result<(), Error> {
+        if !self.is_current(epoch) {
+            return Err(Error::WrongSession);
+        }
+        if self
+            .materials
+            .as_ref()
+            .is_none_or(|old| !Arc::ptr_eq(old, &materials))
+        {
+            self.renderer.set_materials(queue, &materials);
+            self.materials = Some(materials);
+        }
+        Ok(())
+    }
     /// Device loss invalidates GPU data but need not discard CPU snapshots.
-    pub fn rebind(&mut self, device: &Device, format: TextureFormat) {
+    pub fn rebind(&mut self, device: &Device, queue: &Queue, format: TextureFormat) {
         self.renderer = Renderer::new(device, format);
+        if let Some(materials) = &self.materials {
+            self.renderer.set_materials(queue, materials);
+        }
         self.cache.rebuild();
     }
 

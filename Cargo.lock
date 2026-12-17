@@ -711,6 +711,7 @@ name = "kestrel-scene"
 version = "0.1.0-dev.1"
 dependencies = [
  "bytemuck",
+ "png",
  "wgpu",
 ]
 

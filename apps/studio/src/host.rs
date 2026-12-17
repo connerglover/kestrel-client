@@ -67,7 +67,7 @@ impl Presenter {
 
     /// Recreate device-bound resources, preserving current CPU snapshots.
     pub fn rebind(&mut self, device: &Device, queue: &Queue, format: TextureFormat) {
-        self.scene.rebind(device, format);
+        self.scene.rebind(device, queue, format);
         self.painter = Painter::for_overlay(device, queue, format);
         self.pacing.reset();
         self.hud.signals.reset();
@@ -77,6 +77,15 @@ impl Presenter {
     /// Route only trusted editor events here. Gameplay input stays in the host.
     pub fn editor(&mut self) -> &mut Studio {
         &mut self.hud
+    }
+
+    pub fn set_materials(
+        &mut self,
+        epoch: &Epoch,
+        queue: &Queue,
+        materials: Arc<kestrel_scene::material::Materials>,
+    ) -> Result<(), Error> {
+        self.scene.set_materials(epoch, queue, materials)
     }
 
     pub fn update(

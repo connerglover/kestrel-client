@@ -18,7 +18,7 @@ use std::{
 
 /// One explicitly chosen file under a trusted local directory. A theme or
 /// plugin must never provide this path. Read once, before starting the renderer.
-pub fn read_bitmap_font(path: &Path) -> Result<Vec<u8>> {
+pub fn read_local_png(path: &Path) -> Result<Vec<u8>> {
     let path = disk::local_path(path)?;
     disk::read(&path, 4 * 1024 * 1024)
 }
