@@ -172,19 +172,22 @@
   }
   function setupAppearance(){
     const {look,profile,wallpaper,accent}=window.K.previewLook()
-    const colors=['#ffa567','#93c5fd','#8ee2c4','#d6adff','#ffa8bb']
+    const colors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adff':'Lavender','#ffa8bb':'Pink'}
+    const tabColor=Object.hasOwn(colors,accent)?accent:Object.keys(colors)[0]
     const options=(key,label,items,value)=>`<label>${label}<select data-pref="${key}">${items.map(x=>`<option ${x===value?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`
     return `<div class="kstart"><section>
      <header class="spread"><div class="kbrand">${icon('palette')} Appearance</div><button data-action="go:welcome">${icon('back')} Back to setup</button></header>
      <div class="kbody"><div class="kcustom">
      <h1>${look}</h1>
-     <div>Accent color<div class="row">${colors.map(color=>`<button data-color="${color}" aria-label="Use ${color}" aria-pressed="${accent===color}" style="background:${color}">${accent===color?icon('check'):''}</button>`).join('')}
+     <div>Accent color<div class="row">
+     <div role="radiogroup" aria-label="Preset colors">${Object.entries(colors).map(([color,name])=>`
+      <button role="radio" data-color="${color}" aria-label="${name} ${color}" aria-checked="${accent===color}" tabindex="${tabColor===color?0:-1}" style="background:${color}">${accent===color?icon('check'):''}</button>`).join('')}</div>
      <input type="color" data-pref="setupAccent" aria-label="Accent color" value="${esc(accent)}"></div></div>
-     ${options('setupWallpaper','Background',inputs.wallpaper[1],wallpaper)}
-     ${options('setupProfile','HUD profile',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
+     ${options('setupWallpaper','Home and game menu background',inputs.wallpaper[1],wallpaper)}
+     ${options('setupProfile','On-screen stats (HUD profile)',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
      </div><div class="kexample">${window.K.lookPreview(look,profile,wallpaper)}
-     <div class="kcaption"><span>${esc(profile)} HUD</span><span><i></i>${esc(accent.toUpperCase())}</span></div></div></div>
-     <footer class="spread"><p>Fine-tune your HUD in Appearance after setup.</p><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></footer>
+     <div class="kcaption"><span>${esc(profile)} HUD</span><span><i></i>Accent ${esc(accent.toUpperCase())}</span></div></div></div>
+     <footer class="spread"><p>FPS counts frames per second. CPS counts clicks per second.</p><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></footer>
     </section></div>`
   }
   function themes(){
@@ -280,6 +283,18 @@
     refresh()
   })
   document.addEventListener('keydown',e=>{
+    if(e.target.matches('[data-color]')){
+      const colors=[...e.target.parentElement.querySelectorAll('[data-color]')]
+      const i=colors.indexOf(e.target)
+      const next={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:colors.length-1}[e.key]
+      if(next!=null){
+        e.preventDefault()
+        const swatch=colors[(next+colors.length)%colors.length]
+        swatch.focus({preventScroll:true})
+        swatch.click()
+      }
+      return
+    }
     if(e.target===find('search')){
       if(e.key==='Enter')find('results').querySelector('button')?.click()
       if(e.key==='Escape'&&e.target.value){

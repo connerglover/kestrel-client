@@ -140,10 +140,14 @@
   }
 
   window.K.lookPreview=(look,profile,wallpaper)=>`
-    <div class="kland" role="img" aria-label="${esc(look)} menu and ${esc(profile)} HUD with ${esc(wallpaper)} background">
-      ${scene(window.K.hudIndex(profile),true)}
+    <div class="kpreviews" role="img" aria-label="${esc(profile)} on-screen stats. ${esc(look)} game menu with ${esc(wallpaper)} background.">
+      <div class="kland">
+        <div class="kpreview-title">During play</div>
+        ${scene(window.K.hudIndex(profile),true)}
+      </div>
       <div class="kinset p-title ${titleStyle(look,wallpaper)}">
-        <div><strong>Kestrel</strong>${shortcuts().map(([,name,glyph])=>`<span>${icon(glyph)}${name}</span>`).join('')}</div>
+        <div class="kpreview-title">Game menu <span>${esc(wallpaper)}</span></div>
+        <div class="kshortcuts"><strong>Kestrel</strong>${shortcuts().map(([,name,glyph])=>`<span>${icon(glyph)}${name}</span>`).join('')}</div>
       </div>
     </div>`
   function scene(index=s.hud.index,mini=false) {
@@ -167,7 +171,7 @@
     return `<div class="p-scene">
       ${layer('fps',layers?.fps?.position === 'before' ? fps+' 248' : '248 '+fps)}
       ${layer('keystrokes','<b>W</b><b>A</b><b>S</b><b>D</b>'+(layers.keystrokes.mouse === false ? '' : `<div><span>LMB${cps}</span><span>RMB${cps}</span></div>`)+'<b></b>')}
-      ${s.crosshair !== false ? '<i class="p-reticle"></i>' : ''}
+      ${!mini && s.crosshair !== false ? '<i class="p-reticle"></i>' : ''}
       ${s.coords ? '<div class="p-location">X 28 &nbsp; Y 74 &nbsp; Z −14</div>' : ''}
     </div>`;
   }

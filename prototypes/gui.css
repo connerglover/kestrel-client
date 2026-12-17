@@ -59,15 +59,38 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kcheck svg.gicon{height:15px;stroke-width:3}
 .kstart :focus-visible,.return-setup button:focus-visible{outline:2px solid #b1dfff;outline-offset:3px}
 .kexample{display:flex;flex-direction:column;min-width:0}
-.kland{flex:1;position:relative;border-radius:13px;isolation:isolate;overflow:hidden;background:linear-gradient(#0409113b,transparent 30%,#07101941),url(valley.png) center/cover}
-.kland .p-scene{position:absolute;container-type:size;zoom:.78}
-.kland .p-reticle{width:16px;height:16px}
-.kland .kinset{display:flex;position:absolute;right:3%;bottom:5%;width:45%;aspect-ratio:1.65;border:1px solid #ffffff70;border-radius:9px;padding:4%;align-items:center;box-shadow:0 6px 19px #080d1a75;container-type:inline-size}
-.kinset>div{display:grid;gap:2cqw;min-width:57%;max-width:80%}
-.kinset strong{font-size:clamp(15px,10cqw,25px);line-height:1.1;letter-spacing:-.05em;text-shadow:0 1px 6px #000}
-.kinset span{display:flex;justify-content:start;align-items:center;gap:3cqw;padding:1.5cqw 4cqw;border-radius:4px;background:#131920f2;font-size:clamp(9px,5.3cqw,12px);font-weight:800}
-.kinset .gicon{color:var(--hot);width:1em;height:1em;stroke-width:2.3}
-.kinset.p-classic span{justify-content:center;background:#353d48;border:1px solid #ffffff38;border-radius:1px}
+.kpreviews{display:grid;flex:1;grid-template-columns:39% 1fr;gap:10px;container:previews / inline-size}
+.kland,.kinset{position:relative;border-radius:12px;isolation:isolate;overflow:hidden}
+.kland{background:linear-gradient(#0409113b,transparent 30%,#07101941),url(valley.png) 42% center/cover}
+.kland .p-scene{position:absolute;container-type:size;zoom:.92}
+.kland .p-layer small{font-size:.85em}
+.kland .p-keystrokes span{font-size:.8em}
+.kpreview-title{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;background:#232933;border-bottom:1px solid #ffffff24;font-weight:750;font-size:14px;padding:10px 14px}
+.kpreview-title span{color:#c4cdd8;font-size:13px;font-weight:600}
+.kinset{display:flex;align-items:center;padding:42px 5% 0;container-type:inline-size}
+.kshortcuts{display:grid;gap:2.3cqw;width:63%}
+.kshortcuts strong{font-size:clamp(20px,11cqw,36px);line-height:1.2;letter-spacing:-.05em;text-shadow:0 1px 6px #000;margin-bottom:1cqw}
+.kshortcuts span{display:flex;justify-content:start;align-items:center;gap:2.7cqw;padding:2cqw 3cqw;border-radius:5px;background:#131920f2;border:1px solid #ffffff20;font-size:clamp(11px,4.9cqw,15px);font-weight:750}
+.kinset .gicon{color:var(--hot);width:1.05em;height:1.05em;stroke-width:2.3}
+.kinset.p-classic .kshortcuts span{justify-content:center;background:#353d48;border:1px solid #ffffff38;border-radius:2px}
+@container previews (max-width:480px){
+ .kpreview-title{padding:7px 10px;font-size:12px}
+ .kpreview-title span{font-size:12px}
+ .kinset{padding-top:33px}
+ .kland .p-scene{zoom:.72}
+}
+@container previews (max-width:355px){
+ .kland .p-scene{zoom:.60}
+ .kpreview-title{padding:6px 8px}
+}
+@container previews (max-width:290px){
+ .kland .p-scene{zoom:.51}
+ .kpreview-title{padding:5px 7px;font-size:11px}
+ .kpreview-title span{font-size:inherit}
+}
+@container (max-width:175px){
+ .kshortcuts{width:76%}
+}
 .kcaption{display:flex;justify-content:space-between;color:var(--dim);font-size:13px;gap:10px;flex-wrap:wrap;padding-top:12px;overflow-wrap:anywhere}
 .kcaption span{display:flex;align-items:center;gap:7px}
 .kcaption i{background:var(--hot);width:12px;height:12px;border-radius:50%;border:1px solid #fff4}
@@ -79,8 +102,11 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kcustom{display:grid;gap:16px}
 .kcustom label{display:grid;gap:6px}
 .kcustom .row{margin-top:8px;flex-wrap:wrap;gap:9px}
+.kcustom input{margin-left:5px;cursor:pointer}
+.kmodes button>span:first-of-type{overflow-wrap:anywhere}
 .kcustom .row button,.kcustom input{border-radius:8px;width:34px;height:34px;min-height:0;padding:0;color:#12161b}
-.kcustom [aria-pressed=true]{box-shadow:0 0 0 2px var(--bg),0 0 0 3px #fff}
+.kcustom [role=radiogroup]{display:flex;gap:inherit}
+.kcustom [aria-checked=true]{box-shadow:0 0 0 2px var(--bg),0 0 0 3px #fff}
 .return-setup+.klib .kl-tabs{display:none}
 .kh-page{max-width:940px;gap:20px}.kh-entry{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.kh-entry>div{flex:1;overflow-wrap:anywhere;min-width:100px}.kh-entry b{color:var(--hot)}
 .kh-icon span{display:none}#kcreate label:not(.row){display:grid;gap:6px}#kh-frame{display:block;width:100%;height:100dvh;border:0}
@@ -110,7 +136,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kstart header{margin-bottom:12px}
  .kbody{gap:20px;grid-template-columns:minmax(278px,1fr) 1.36fr}
  .kbody h1{font-size:28px;margin-bottom:2px}
- .kbody p{font-size:13px}
+ .kbody p{font-size:12px}
  .kmodes{gap:9px;margin-top:16px}
  .kmodes button{padding:9px 11px;gap:10px}
  .kmodes strong{font-size:15px}
@@ -120,16 +146,14 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kimport{margin-top:14px}
  .kstart footer{padding-top:12px;margin-top:12px}
  .kstart footer .primary{min-height:40px;padding-inline:14px}
- .kland .p-scene{zoom:.58}
- .kland .kinset{width:46%;max-width:228px}
+ .kpreviews{gap:7px}
+ .kland .p-scene{zoom:.64}
  .kcustom{gap:7px}
 }
 @media(max-width:619px){
  .kstart section{padding:15px}
  .kbody{grid-template-columns:1fr;gap:16px}
- .kland{min-height:216px}
- .kland .kinset{min-width:128px}
- .kland .p-scene{zoom:.52}
+ .kpreviews{min-height:238px}
  .kstart footer{flex-wrap:wrap}
  .kstart footer .primary{flex:1 0 auto}
  .kstart .kbrand{font-size:18px;gap:5px}
@@ -139,7 +163,8 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kmodes button>svg.gicon{display:none}
  .kcustom .row{gap:7px}
  .kcustom .row button,.kcustom input{width:30px;height:30px}
- .kland .p-scene{zoom:.46}
+ .kcustom input{margin-left:0}
+ .kland .p-scene{zoom:.51}
  .kstart header,.kcaption{gap:6px}
  .kstart header button,.kcaption{font-size:12px}
 }
@@ -157,8 +182,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 @media(min-width:620px) and (max-width:705px){
  .kbody{gap:14px}
  .kstart section{padding-inline:15px}
- .kland .kinset{width:49%}
- .kland .p-scene{zoom:.52}
+ .kland .p-scene{zoom:.56}
 }
 @media(min-width:620px) and (max-height:460px){
  .kstart{padding-block:3px}

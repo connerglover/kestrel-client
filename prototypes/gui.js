@@ -106,19 +106,20 @@ function onAccent(hex){
  const channels=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
  return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722>.18?'#101419':'#fff'
 }
-const experiences=[
- ['monitor','Centered menu · FPS only'],
- ['keyboard','Left menu · FPS, keys and clicks'],
- ['sliders','Right menu · Choose color & HUD']
-]
 views.welcome=()=>{
- const {look,profile,wallpaper}=previewLook()
+ const {look,profile,wallpaper,accent}=previewLook()
+ const customProfile=s.setupProfile??profile
+ const experiences=[
+  ['monitor','Centered · Frame rate only (FPS)'],
+  ['keyboard','Left menu · FPS, keys and clicks'],
+  ['sliders',`Right menu · Edit ${esc(customProfile)} HUD`]
+ ]
  const restore=s.profiles.includes(profile)?'':'Restore '
  const custom=look==='Custom'
  return `<div class="kstart"><section>
  <header class="spread"><div class="kbrand">${mark} Kestrel</div>${act('go:home','Skip setup','','quiet')}</header>
  <div class="kbody">
- <div><h1>Choose your look</h1><p>Change it anytime in Appearance.</p>
+ <div><h1>Choose your look</h1><p>Choose a menu and on-screen stats (HUD).</p>
  <div class="kmodes" role="group" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
  <button aria-pressed="${look===looks[i]}" data-action="exp:${i}">${icon(symbol)}
  <span><strong>${looks[i]}</strong><small>${description}</small></span>
@@ -126,7 +127,7 @@ views.welcome=()=>{
  </div>
  <div class="kexample" aria-live="polite">
  ${window.K.lookPreview(look,profile,wallpaper)}
- <div class="kcaption"><span>${restore}${esc(profile)} HUD</span><span><i></i>${esc(wallpaper)} background</span></div>
+ <div class="kcaption"><span>${restore}${esc(profile)} HUD</span><span><i></i>Accent ${esc(accent.toUpperCase())}</span></div>
  </div></div>
  <div class="kimport">${act('go:migration','Import','folder')}<p>${s.importSummary?'Last preview · '+esc(s.importSummary):'Optional · Preview settings and files from another launcher.'}</p></div>
  <footer class="spread"><p>${icon('shield')} Local preview · No login or telemetry ${tip('Only sample data is used. No files are scanned or copied. Play uses an offline player and a still scene.')}</p>
@@ -176,7 +177,12 @@ document.addEventListener('click',e=>{
  switch(a){
  case 'go':return go(id)
  case 'back':return back()
- case 'exp':s.setupLook=looks[i];render();document.querySelector('.kmodes button[aria-pressed=true]').focus({preventScroll:true});break
+ case 'exp':
+  if(looks[i]==='Custom')s.setupProfile??=previewLook().profile
+  s.setupLook=looks[i]
+  render()
+  document.querySelector('.kmodes button[aria-pressed=true]').focus({preventScroll:true})
+  break
  case 'finish':return finishSetup()
  case 'custom':return go('themes')
  case 'browse':s.game=true;go('servers');break
