@@ -76,6 +76,10 @@ Use [surface presentation](../apps/client/src/surface.rs) with the current physi
 
 ### Paired local observations
 
+The trusted supervisor opts in per launch with a fresh local, capacity-one report channel. Direct viewport drivers may instead use the [trial API](../tools/parity/README.md#check-forward-input-and-reconnect). The recorder has constant space and keeps no raw keystrokes or player identifiers. It starts before the first play packet. Record the first corrected pose, then count later corrections. A held direction is sampled separately from completed movement writes. Require one uninterrupted forward hold, release and a subsequent stationary flush, or one idle flush on reconnect. Invalid input or failed transport yields no usable pair. The observer never changes the simulation, packet scheduling or the login decision.
+
+Verify these reports with `--client-traces` independently of the retained frame and save checks. The client can establish which position it transmitted. A server record is required to establish which position the server saved. First corrected pose and settled spawn may differ. Reject the pair when that difference exceeds the stated tolerance. Local tick counts cannot independently establish vanilla input duration.
+
 Freeze the fixture manifest, observer versions, exact inputs, camera, resource choices, evidence limits and tolerances before either run. Use unmodified vanilla Java Edition 1.8.9 separately as reference. Give each client a fresh copy of the same stopped disposable server snapshot with the same starting player state. Reconnect to that client's existing copy before restoring anything. Repeat each pair with the order reversed. Keep anonymized local observations, expected and actual values and first divergence with the [harness records](../tools/parity/README.md). Missing evidence, unequal inputs or divergent starting snapshots leave the case unverified. Track these cases apart from synthetic repeats and unrelated singleplayer tests.
 
 |Observation|Predeclared check for the isolated fixture|

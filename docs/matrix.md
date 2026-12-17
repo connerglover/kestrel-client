@@ -147,6 +147,14 @@ Windows · 2026-12-17 · `3fc9bb8`. The [owner procedure](design.md#owner-status
 - `cargo test --offline --locked -p kestrel-client --lib online::status` passed all four [stream tests](../apps/client/src/online/status/tests.rs). A fragmented in-memory peer received the exact handshake, status request and ping. Tests checked the decreasing time budget, wrong peer and expired deadline before any write, read timeouts before ping, incorrect pong and stream retirement.
 - `cargo test --offline --locked -p kestrel-client --bin kestrel-status` passed two tests with an injected checker. Actual executable help returned 0. Missing or invalid arguments returned 2. The real socket path and a stock advertisement are unverified.
 
+### Movement trial recorder
+
+Windows, RTX 5070 Ti Vulkan · 2026-12-17 · `65a4b53`. [Recorder](../apps/client/src/trial.rs), [encrypted trial](../apps/client/tests/play/trial.rs) and [offline comparator](../tools/parity/local_session.py). No real socket or reference client participated.
+
+- `python -B tools/parity/run_trial.py` retained `out/trial-6wfF7o/trial.json`. Two independent pairs each completed 12 forward samples and 12 independently decoded positions, moving from Z 15.4 to 16.6 across a column boundary. A stationary frame followed release. Each new session received a scripted correction at the destination and flushed one idle frame without moving. Both reports matched across runs. The test peer supplied the reconnect location. No server save was observed.
+- Five recorder unit tests and the offscreen lifecycle tests exercised blocked writes, absent support, repeated presses, focus loss, respawn, release, corrections, premature close, EOF, invalid time, disabled collection and one-time retrieval. The native host channel compiles. Physical play and actual supervisor delivery still need verification.
+- `python -B -W error -m unittest discover -s tools/parity -p 'test_*.py'` passed 47 cases. The comparator checks shape, run order, frozen manifest, evidence type, level forward travel, release, corrections and reconnect consistency. Fixed a counterexample where independently tolerated start and end points allowed backward travel. Missing manifest and capture paths now stay private. The separate viewport driver verified four frames and eight RGB regions in `out/viewport-lua0rK`.
+
 ### GPU pass timings
 
 Clean Windows build `20261217-131052-809` at `d4f32f8ce7e8affa5ad435ce60cc894e4b5ecffe` passed fresh extraction and 20-file archive verification. ZIP SHA-256 `20d7d56bd8d056bb45e6cf6528f0f6a9b98bf28ad5bac64d932976e37f02da7f`. Embedded source SHA-256 `4e1b12343695e4306b7941a3436504172e2638a90fa96395cae54da801e4db96`. The archived Rust client, protocol and render sources matched the checkout. Neither archive includes JARs. The executables remain Studio, its offline management CLI and the author preview.
