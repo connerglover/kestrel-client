@@ -77,9 +77,23 @@ fn check_file(meta: &fs::Metadata) -> Result<()> {
 // The operator selects a stable local directory. Never interpret a pathname
 // received in a package. This is not a sandbox for concurrently swapped trees.
 pub(super) fn selected(path: &Path) -> Result<std::path::PathBuf> {
+    checked_path(path, false)
+}
+
+/// Validate an explicitly selected, existing local directory, including its
+/// final component. The caller must keep the directory tree stable during use.
+pub fn selected_directory(path: &Path) -> Result<std::path::PathBuf> {
+    checked_path(path, true)
+}
+
+fn checked_path(path: &Path, directory: bool) -> Result<std::path::PathBuf> {
     use std::path::Component;
-    let invalid = || Error::Invalid("Select a regular file under an existing local directory.");
-    if path.file_name().is_none() || path.components().any(|c| c == Component::ParentDir) {
+    let invalid =
+        || Error::Invalid("Select an existing local directory or a regular file inside one.");
+    if path.as_os_str().is_empty()
+        || (!directory && path.file_name().is_none())
+        || path.components().any(|c| c == Component::ParentDir)
+    {
         return Err(invalid());
     }
     #[cfg(windows)]
@@ -124,7 +138,7 @@ pub(super) fn selected(path: &Path) -> Result<std::path::PathBuf> {
     let mut parent = std::path::PathBuf::new();
     for component in absolute.components() {
         parent.push(component);
-        if !matches!(component, Component::Normal(_)) || parent == absolute {
+        if !matches!(component, Component::Normal(_)) || (!directory && parent == absolute) {
             continue;
         }
         let meta = fs::symlink_metadata(&parent)?;
@@ -138,6 +152,9 @@ pub(super) fn selected(path: &Path) -> Result<std::path::PathBuf> {
                 return Err(invalid());
             }
         }
+    }
+    if directory && absolute.parent().is_none() {
+        return Err(invalid());
     }
     Ok(absolute)
 }

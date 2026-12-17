@@ -9,7 +9,7 @@ mod options;
 pub mod pack;
 
 pub use backup::ProfileBackup;
-pub use disk::{check_new_file, read_selected_file, write_new_file};
+pub use disk::{check_new_file, read_selected_file, selected_directory, write_new_file};
 pub use exchange::ProfileParts;
 pub use options::{OptionsPreview, PersonalOptions, preview_options};
 

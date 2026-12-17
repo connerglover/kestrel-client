@@ -3,11 +3,72 @@
 use std::process::Command;
 
 #[test]
+fn managed_session_checks_the_requested_version_before_opening_a_store() {
+    use kestrel_runtime::{library::Library, package};
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let module = wat::parse_str(
+        r#"(module (func (export "kestrel_fps_v1") (param i32) (result i32) local.get 0))"#,
+    )
+    .unwrap();
+    let mut metadata = package::Metadata {
+        id: "fixture.fps".into(),
+        name: "Counter".into(),
+        publisher: "Test".into(),
+        version: "1.0.0".into(),
+        sdk_version: package::SDK_VERSION.into(),
+        host_requirement: format!("={}", package::HOST_VERSION),
+    };
+    let bytes = package::encode(&metadata, &module).unwrap();
+    let digest = package::sha256_hex(&bytes);
+    let source = dir.join("source.kplugin");
+    fs::write(&source, &bytes).unwrap();
+    let library = Library::open(dir).unwrap();
+    let name = library.install(&source, &digest).unwrap();
+    metadata.version = "2.0.0".into();
+    let other = package::encode(&metadata, &module).unwrap();
+    fs::write(dir.join(&name), &other).unwrap();
+
+    let reject = |extra: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_kestrel-studio"))
+            .current_dir(dir)
+            .args([
+                "--data",
+                "data",
+                "--capture",
+                "unexpected.png",
+                "--plugins",
+                ".",
+                "--allow-installed-fps",
+                &digest,
+            ])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(!dir.join("data").exists());
+        assert!(!dir.join("unexpected.png").exists());
+        String::from_utf8(out.stderr).unwrap()
+    };
+    assert!(reject(&[]).contains("differs from the approved"));
+    assert!(
+        reject(&["--fps-plugin", "source.kplugin", "--sha256", &digest]).contains("Choose one")
+    );
+    assert!(reject(&["--allow-installed-fps", &digest]).contains("Usage"));
+    library
+        .remove(&digest, Some(&package::sha256_hex(&other)))
+        .unwrap();
+    assert!(reject(&[]).contains("absent"));
+}
+
+#[test]
 fn safe_mode_refuses_external_inputs_in_both_orders_before_opening_a_store() {
     let root = tempfile::tempdir().unwrap();
     for flag in [
         "--plugins",
         "--fps-plugin",
+        "--allow-installed-fps",
         "--sha256",
         "--resource-pack",
         "--hud-font",

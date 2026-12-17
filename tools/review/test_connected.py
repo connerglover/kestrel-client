@@ -91,6 +91,83 @@ def exercise_recovery(page):
     expect(frame_counter).to_be_checked()
 
 
+def exercise_plugin_permissions(page):
+    launcher = page.get_by_role("navigation", name="Launcher")
+    main = page.get_by_role("main")
+    dialog = page.get_by_role("dialog")
+
+    def button(name, scope=main):
+        return scope.get_by_role("button", name=name, exact=True)
+
+    def row(name, scope=main):
+        return scope.locator(".kl-row").filter(has=page.get_by_text(name, exact=True))
+
+    button("Plugins", launcher).click()
+    button("Sources").click()
+    button("Add source").click()
+    button("Cancel", dialog).click()
+    expect(row("Northlight")).to_have_count(0)
+    button("Add source").click()
+    button("Add source", dialog).click()
+    expect(row("Northlight")).to_be_visible()
+    button("Refresh", row("Northlight")).click()
+    expect(page.get_by_text("Offline · Showing cached samples", exact=True)).to_be_visible()
+
+    button("Installed").click()
+    button("Add plugin").click()
+    button("Review", row("Tide", dialog)).click()
+    expect(dialog.get_by_text("Source unknown · Correspondence unverified")).to_be_visible()
+    button("Install disabled", dialog).click()
+    tide = main.get_by_role("switch", name="Tide", exact=True)
+    expect(tide).not_to_be_checked()
+    tide.click()
+    button("Sources").click()
+    button("Remove", row("Northlight")).click()
+    expect(row("Northlight")).to_have_count(0)
+    button("Installed").click()
+    expect(tide).to_be_checked()
+
+    button("Details for Tide").click()
+    button("Permissions", dialog).click()
+    button("Review request").click()
+    allow_session = button("Allow for session", dialog)
+    expect(allow_session).to_be_disabled()
+    button("Deny", dialog).click()
+    expect(main.get_by_text("Tide · Deny", exact=True)).to_be_visible()
+    button("Expert Mode").click()
+    enable = button("Enable Expert Mode")
+    expect(enable).to_be_disabled()
+    main.get_by_role("checkbox", name="I understand the risks to my device and data.").check()
+    main.get_by_role("checkbox", name="I understand the privacy, account and server risks.").check()
+    main.get_by_role("checkbox", name="I know how to activate Emergency lockdown.").check()
+    phrase = main.get_by_role("textbox", name="Type EXPERT")
+    phrase.fill("expert")
+    expect(enable).to_be_disabled()
+    phrase.fill("EXPERT")
+    enable.click()
+    button("Firewall").click()
+    button("Review request").click()
+    allow_session.click()
+    expect(button("Revoke")).to_be_visible()
+
+    button("Home", launcher).click()
+    profile = main.get_by_role("combobox", name="Play profile")
+    profile.select_option("Competitive")
+    button("Firewall", launcher).click()
+    expect(button("Review request")).to_be_visible()
+    expect(button("Revoke")).to_have_count(0)
+    button("Home", launcher).click()
+    profile.select_option("Minimal")
+    button("Firewall", launcher).click()
+    expect(button("Revoke")).to_be_visible()
+    button("Revoke").click()
+    expect(button("Review request")).to_be_visible()
+    expect(main.get_by_text("Profile decision revoked", exact=True)).to_be_visible()
+    button("Expert Mode").click()
+    button("Turn off").click()
+    expect(enable).to_be_disabled()
+
+
 def exercise_graphics(page):
     main = page.get_by_role("main")
 
@@ -216,6 +293,7 @@ def exercise(browser, stage, width, height):
         expect(home_profile).to_have_value("Minimal")
         exercise_profiles(page)
         exercise_recovery(page)
+        exercise_plugin_permissions(page)
         assert not errors, errors
     finally:
         page.close()
@@ -231,7 +309,7 @@ def main():
         try:
             for width, height in SIZES:
                 exercise(browser, stage, width, height)
-                print(f"{width}x{height}: connected walkthrough, profiles, recovery and graphics passed")
+                print(f"{width}x{height}: connected walkthrough, profiles, recovery, graphics and plugin permissions passed")
         finally:
             browser.close()
 

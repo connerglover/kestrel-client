@@ -250,11 +250,51 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
     }
     $keysOnly = New-Item -ItemType Directory -Path "$Report/keys only"
     Copy-Item -LiteralPath "$Install/plugins/keystrokes.wasm" -Destination $keysOnly.FullName
+    $keysPath = Join-Path $keysOnly.FullName 'keystrokes.wasm'
+    $keysHash = (Get-FileHash -LiteralPath $keysPath).Hash
     & $exe --plugins $keysOnly.FullName --capture "$Report/keys-only.png"
     if ($LASTEXITCODE) { throw 'Keystrokes-only capture failed' }
     & $exe --plugins $keysOnly.FullName --fps-plugin $fpsPackage --sha256 $packageHash `
         --capture "$Report/selected-fps.png"
     if ($LASTEXITCODE) { throw 'Selected FPS package capture failed' }
+
+    & $cli plugin install $fpsPackage --dir $keysOnly.FullName --sha256 $packageHash
+    if ($LASTEXITCODE) { throw 'Extracted CLI plugin install failed' }
+    $managedName = "kestrel-$packageHash.kplugin"
+    $managed = Join-Path $keysOnly.FullName $managedName
+    $libraryFiles = @(Get-ChildItem -LiteralPath $keysOnly.FullName -Force)
+    if ($libraryFiles.Count -ne 2 -or $managedName -cnotin $libraryFiles.Name -or
+        (Get-FileHash -LiteralPath $managed).Hash.ToLowerInvariant() -cne $packageHash) {
+        throw 'Plugin install did not copy the exact package under its managed digest name'
+    }
+    $listed = & $cli plugin list --dir $keysOnly.FullName
+    if ($LASTEXITCODE) { throw 'Extracted CLI plugin list failed' }
+    $listing = $listed -join "`n"
+    if (!$listing.Contains('local.bundle-fps') -or !$listing.Contains($Version) -or
+        !$listing.Contains($packageHash)) {
+        throw 'Plugin list did not report the installed package ID, version and digest'
+    }
+    $keysOnlyHash = (Get-FileHash -LiteralPath "$Report/keys-only.png").Hash
+    & $exe --plugins $keysOnly.FullName --capture "$Report/library-inert.png"
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$Report/library-inert.png").Hash -ne $keysOnlyHash) {
+        throw 'Installing the managed package changed the frame without explicit activation'
+    }
+    & $exe --plugins $keysOnly.FullName --allow-installed-fps $packageHash `
+        --capture "$Report/library-active.png"
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$Report/library-active.png").Hash -ne
+        (Get-FileHash -LiteralPath "$Report/selected-fps.png").Hash) {
+        throw 'Managed and standalone activation produced different frames'
+    }
+    & $exe --plugins $keysOnly.FullName --capture "$Report/library-reopened.png"
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$Report/library-reopened.png").Hash -ne $keysOnlyHash) {
+        throw 'The FPS permission persisted across launches'
+    }
+    & $cli plugin remove $packageHash --dir $keysOnly.FullName
+    if ($LASTEXITCODE -or (Test-Path -LiteralPath $managed) -or
+        (Get-FileHash -LiteralPath $fpsPackage).Hash.ToLowerInvariant() -cne $packageHash -or
+        (Get-FileHash -LiteralPath $keysPath).Hash -ne $keysHash) {
+        throw 'Plugin removal did not remove only the managed copy'
+    }
     if ($hash -ne (Get-FileHash -LiteralPath $profile).Hash) { throw 'Read-only launches changed profiles' }
     $before = & $cli profile list --data "$Install/data"
     if ($LASTEXITCODE -or '1 "Competitive" (selected)' -cnotin $before -or '2 "Minimal"' -cnotin $before) {
@@ -271,7 +311,8 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
     }
     Test-PortableProfileExchange $Install $Report
     Test-ProfileRecovery $Install $Report
-    foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps', 'imported-style') {
+    foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps', 'imported-style',
+        'library-inert', 'library-active') {
         $image = [Drawing.Bitmap]::FromFile("$Report/$shot.png")
         try {
             $expected = if ($shot -eq 'compact') { '900x640' } else { '1320x790' }

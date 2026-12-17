@@ -77,7 +77,9 @@ fn preflight(bytes: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-pub(super) fn load(bytes: &[u8], capability: Capability) -> Result<Plugin, Error> {
+// Compile and check the exact entry ABI without creating a store or instance.
+// Installation stops here. Activation repeats validation on its own pinned bytes.
+pub(super) fn compile(bytes: &[u8], capability: Capability) -> Result<(Engine, Module), Error> {
     preflight(bytes)?;
     let mut config = Config::default();
     config
@@ -91,15 +93,30 @@ pub(super) fn load(bytes: &[u8], capability: Capability) -> Result<Plugin, Error
         .set_max_stack_height(256 * 1024);
     let engine = Engine::new(&config);
     let module = Module::new(&engine, bytes).map_err(|_| Error::InvalidModule)?;
+    let mut found = false;
     for export in module.exports() {
         match (export.name(), export.ty()) {
             ("memory", ExternType::Memory(_)) => {}
             ("__data_end" | "__heap_base", ExternType::Global(g))
                 if g.mutability() == Mutability::Const && g.content() == ValType::I32 => {}
-            (name, ExternType::Func(_)) if name == capability.entry() => {}
+            (name, ExternType::Func(ty))
+                if name == capability.entry()
+                    && ty.params() == [ValType::I32]
+                    && ty.results() == [ValType::I32] =>
+            {
+                found = true
+            }
             _ => return Err(Error::Abi),
         }
     }
+    if !found {
+        return Err(Error::Abi);
+    }
+    Ok((engine, module))
+}
+
+pub(super) fn load(bytes: &[u8], capability: Capability) -> Result<Plugin, Error> {
+    let (engine, module) = compile(bytes, capability)?;
     let limits = StoreLimitsBuilder::new()
         .memory_size(MAX_MEMORY_BYTES)
         .memories(1)

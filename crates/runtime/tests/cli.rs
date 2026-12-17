@@ -506,3 +506,191 @@ fn package_creation_requires_the_fps_grant_and_full_runtime_admission() {
     );
     assert!(!dir.0.join(PACKAGE).exists());
 }
+
+const LIBRARY: &str = "offline plugins";
+
+#[test]
+fn offline_library_never_instantiates_and_can_remove_unparseable_bytes() {
+    let dir = Fixture::new();
+    fs::create_dir(dir.0.join(LIBRARY)).unwrap();
+    // An active data segment outside the one-page memory traps at instantiation.
+    // Static validation may accept it, but no management action may instantiate it.
+    let (id, _) = library_package(
+        &dir,
+        PACKAGE,
+        "1.0.0",
+        r#"(memory 1 1) (data (i32.const 65536) "x")"#,
+    );
+    failure(dir.run(&["test", PACKAGE]));
+    success(install_plugin(&dir, PACKAGE, &id));
+    let managed = dir.0.join(LIBRARY).join(format!("kestrel-{id}.kplugin"));
+    let broken = b"bad header, private text";
+    fs::write(&managed, broken).unwrap();
+    let current = kestrel_runtime::package::sha256_hex(broken);
+    let listing = success(dir.run(&["plugin", "list", "--dir", LIBRARY]));
+    assert!(listing.contains(&current));
+    assert!(!listing.contains("private text"));
+    failure(remove_plugin(&dir, &id, &[]));
+    success(remove_plugin(&dir, &id, &["--sha256", &current]));
+    assert!(!managed.exists());
+}
+
+#[test]
+fn offline_library_stops_before_exceeding_its_package_limit() {
+    let dir = Fixture::new();
+    let folder = dir.0.join(LIBRARY);
+    fs::create_dir(&folder).unwrap();
+    for i in 0..256 {
+        fs::write(folder.join(format!("kestrel-{i:064x}.kplugin")), []).unwrap();
+    }
+    let (pin, _) = library_package(&dir, PACKAGE, "1.0.0", "");
+    assert!(failure(install_plugin(&dir, PACKAGE, &pin)).contains("256"));
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 256);
+}
+
+fn library_package(
+    dir: &Fixture,
+    filename: &str,
+    version: &str,
+    declarations: &str,
+) -> (String, Vec<u8>) {
+    use kestrel_runtime::package::{self, HOST_VERSION, Metadata, SDK_VERSION};
+    dir.guest(declarations, "kestrel_fps_v1", "unreachable");
+    let module = fs::read(dir.0.join(GUEST)).unwrap();
+    let bytes = package::encode(
+        &Metadata {
+            id: "fixture.fps-counter".into(),
+            name: "Offline fixture".into(),
+            publisher: "Test author".into(),
+            version: version.into(),
+            sdk_version: SDK_VERSION.into(),
+            host_requirement: format!("={HOST_VERSION}"),
+        },
+        &module,
+    )
+    .unwrap();
+    fs::write(dir.0.join(filename), &bytes).unwrap();
+    (format!("{:x}", Sha256::digest(&bytes)), bytes)
+}
+
+fn install_plugin(dir: &Fixture, file: &str, digest: &str) -> Output {
+    dir.run(&[
+        "plugin", "install", file, "--dir", LIBRARY, "--sha256", digest,
+    ])
+}
+
+fn remove_plugin(dir: &Fixture, digest: &str, extra: &[&str]) -> Output {
+    let mut args = vec!["plugin", "remove", digest, "--dir", LIBRARY];
+    args.extend_from_slice(extra);
+    dir.run(&args)
+}
+
+#[test]
+fn offline_library_keeps_multiple_versions_inert_and_removes_only_the_selected_digest() {
+    let dir = Fixture::new();
+    let library = dir.0.join(LIBRARY);
+    fs::create_dir(&library).unwrap();
+    let unknown = library.join("private.kplugin");
+    fs::write(&unknown, b"keep unknown files").unwrap();
+
+    let (old_digest, old_bytes) = library_package(&dir, "old.kplugin", "1.2.3", "");
+    let (new_digest, new_bytes) = library_package(&dir, "new.kplugin", "1.2.4", "");
+    let old_path = library.join(format!("kestrel-{old_digest}.kplugin"));
+    let new_path = library.join(format!("kestrel-{new_digest}.kplugin"));
+    failure(install_plugin(&dir, "old.kplugin", &new_digest));
+    assert!(!old_path.exists());
+    assert!(!new_path.exists());
+
+    // Loading either guest's update function would trap.
+    success(install_plugin(&dir, "old.kplugin", &old_digest));
+    success(install_plugin(&dir, "new.kplugin", &new_digest));
+    failure(install_plugin(&dir, "old.kplugin", &old_digest));
+    assert_eq!(fs::read(&old_path).unwrap(), old_bytes);
+    assert_eq!(fs::read(&new_path).unwrap(), new_bytes);
+    let list = success(dir.run(&["plugin", "list", "--dir", LIBRARY]));
+    for (version, digest) in [("1.2.3", &old_digest), ("1.2.4", &new_digest)] {
+        for expected in ["fixture.fps-counter", version, digest] {
+            assert!(list.contains(expected), "{list}");
+        }
+    }
+
+    success(remove_plugin(&dir, &old_digest, &[]));
+    assert!(!old_path.exists());
+    assert_eq!(fs::read(&new_path).unwrap(), new_bytes);
+    assert_eq!(fs::read(&unknown).unwrap(), b"keep unknown files");
+    success(install_plugin(&dir, "old.kplugin", &old_digest));
+    assert_eq!(fs::read(old_path).unwrap(), old_bytes);
+    assert_eq!(fs::read_dir(library).unwrap().count(), 3);
+    let names: Vec<_> = fs::read_dir(&dir.0)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names.len(), 4, "{names:?}");
+}
+
+#[test]
+fn offline_library_requires_the_current_digest_before_removing_damaged_content() {
+    let dir = Fixture::new();
+    let library = dir.0.join(LIBRARY);
+    fs::create_dir(&library).unwrap();
+    let (installed, _) = library_package(&dir, "original.kplugin", "1.2.3", "");
+    let (replacement, altered) = library_package(&dir, "substitution.kplugin", "1.2.4", "");
+    success(install_plugin(&dir, "original.kplugin", &installed));
+    let entry = library.join(format!("kestrel-{installed}.kplugin"));
+    fs::write(&entry, &altered).unwrap();
+    let list = success(dir.run(&["plugin", "list", "--dir", LIBRARY]));
+    assert!(list.to_ascii_lowercase().contains("damaged"), "{list}");
+    assert!(list.contains(&installed), "{list}");
+    assert!(list.contains(&replacement), "{list}");
+
+    failure(install_plugin(&dir, "original.kplugin", &installed));
+    failure(remove_plugin(&dir, &installed, &[]));
+    failure(remove_plugin(&dir, &installed, &["--sha256", &installed]));
+    assert_eq!(fs::read(&entry).unwrap(), altered);
+    success(remove_plugin(&dir, &installed, &["--sha256", &replacement]));
+    assert!(!entry.exists());
+
+    let forbidden = r#"(import "fixture" "authority" (func))"#;
+    let (hash, _) = library_package(&dir, "forbidden.kplugin", "1.2.3", forbidden);
+    failure(install_plugin(&dir, "forbidden.kplugin", &hash));
+    assert_eq!(fs::read_dir(library).unwrap().count(), 0);
+}
+
+#[test]
+fn offline_library_rejects_path_aliases_and_never_creates_a_directory() {
+    let dir = Fixture::new();
+    let library = dir.0.join(LIBRARY);
+    let (hash, bytes) = library_package(&dir, "original.kplugin", "1.2.3", "");
+    failure(install_plugin(&dir, "original.kplugin", &hash));
+    assert!(!library.exists());
+    fs::create_dir(&library).unwrap();
+
+    failure(dir.run(&[
+        "plugin",
+        "install",
+        "original.kplugin",
+        "--dir",
+        "offline plugins/../offline plugins",
+        "--sha256",
+        &hash,
+    ]));
+    failure(install_plugin(
+        &dir,
+        "offline plugins/../original.kplugin",
+        &hash,
+    ));
+    let attempted_escape = format!("../{hash}");
+    failure(remove_plugin(&dir, &attempted_escape, &[]));
+    assert_eq!(fs::read(dir.0.join("original.kplugin")).unwrap(), bytes);
+    assert_eq!(fs::read_dir(&library).unwrap().count(), 0);
+
+    #[cfg(unix)]
+    {
+        let path = library.join(format!("kestrel-{hash}.kplugin"));
+        std::os::unix::fs::symlink(dir.0.join("original.kplugin"), &path).unwrap();
+        failure(install_plugin(&dir, "original.kplugin", &hash));
+        failure(remove_plugin(&dir, &hash, &[]));
+        assert!(fs::symlink_metadata(path).unwrap().is_symlink());
+        assert_eq!(fs::read(dir.0.join("original.kplugin")).unwrap(), bytes);
+    }
+}

@@ -1,4 +1,4 @@
-use kestrel_runtime::package;
+use kestrel_runtime::{library::Library, package};
 use kestrel_studio::{Studio, capture, paint::Canvas, profile::FrameLog, window};
 use std::{error::Error, path::PathBuf};
 
@@ -20,6 +20,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut output = None;
     let mut package_path = None;
     let mut approved_hash = None;
+    let mut installed = None;
     let mut bitmap = None;
     let mut base = None;
     let mut packs = Vec::new();
@@ -37,6 +38,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             Some("--sha256") if approved_hash.is_none() => {
                 approved_hash = Some(value("Expected package SHA-256")?
+                    .into_string().map_err(|_| "Expected a hexadecimal digest")?)
+            }
+            Some("--allow-installed-fps") if installed.is_none() => {
+                installed = Some(value("Expected installed package SHA-256")?
                     .into_string().map_err(|_| "Expected a hexadecimal digest")?)
             }
             Some("--base-assets") => base = Some(PathBuf::from(value("Expected a folder containing assets")?)),
@@ -58,11 +63,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                 output = Some(Output::CpuLog(value("Expected a new local file after --cpu-log")?.into()));
             }
             Some("--compact") => size = [900, 640],
-            _=>return Err("Usage: kestrel-studio [--data DIR] [--safe-mode | [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...]] [--capture NEW.png | --frame-log NEW_FILE | --cpu-log NEW_FILE] [--compact]".into()),
+            _=>return Err("Usage: kestrel-studio [--data DIR] [--safe-mode | [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX | --allow-installed-fps HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...]] [--capture NEW.png | --frame-log NEW_FILE | --cpu-log NEW_FILE] [--compact]".into()),
         }
     }
     if safe_mode
         && (guests.is_some()
+            || installed.is_some()
             || package_path.is_some()
             || approved_hash.is_some()
             || bitmap.is_some()
@@ -79,6 +85,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(Output::CpuLog(path)) => (None, Some(FrameLog::with_cpu(path)?)),
         None => (None, None),
     };
+    let guest_dir = guests.unwrap_or_else(|| root.join("plugins"));
+    if let Some(pin) = installed {
+        if package_path.is_some() || approved_hash.is_some() {
+            return Err("Choose one installed or standalone FPS package.".into());
+        }
+        package_path = Some(Library::open(&guest_dir)?.package_path(&pin)?);
+        approved_hash = Some(pin);
+    }
     let bytes;
     let requested = match (package_path, approved_hash) {
         (None, None) => None,
@@ -126,7 +140,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut studio = if safe_mode {
         Studio::open_safe_mode(&data)?
     } else {
-        Studio::open(&data, &guests.unwrap_or_else(|| root.join("plugins")))?
+        Studio::open(&data, &guest_dir)?
     };
     studio.set_hud_font(font);
     if let Some((package, digest)) = requested {

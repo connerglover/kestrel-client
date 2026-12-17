@@ -118,6 +118,33 @@ After reviewing the package, use its package SHA-256 from `inspect` in the Studi
 
 Studio checks the pinned bytes and grants only FPS display access for that launch. With a profile that enables FPS, the selection replaces the bundled FPS guest for the session. The choice stays out of profile data. Omit both flags to use the bundled guest again.
 
+### Keep multiple versions locally
+
+To save the reviewed package for later, replace `PACKAGE_SHA256` with the full package digest from `inspect`. Run these commands from the extracted Studio folder.
+
+```powershell
+.\kestrel.exe plugin install .\sample-fps.kplugin --dir .\plugins --sha256 PACKAGE_SHA256
+.\kestrel.exe plugin list --dir .\plugins
+```
+
+Installation checks the selected bytes, manifest, Wasm instructions and FPS interface, then copies the original file as `kestrel-PACKAGE_SHA256.kplugin`. The plugin stays disabled. No guest instance is created. A valid file can still fail during startup or use. Every package is considered third-party here, including packages that claim a familiar publisher. A matching digest identifies the exact bytes. Review the source, publisher and server rules before allowing the plugin to run.
+
+Approve one version for **one session** with the following command. Studio checks its bytes again. To roll back, close Studio and choose the previous version's digest. A normal launch keeps these installed copies inactive.
+
+```powershell
+.\kestrel-studio.exe --allow-installed-fps PACKAGE_SHA256
+```
+
+To remove a version, close Studio and run the following command. Your original input file and profiles stay in place.
+
+```powershell
+.\kestrel.exe plugin remove PACKAGE_SHA256 --dir .\plugins
+```
+
+If the stored copy has changed, review `plugin list` again. To remove that exact damaged copy, append `--sha256 CURRENT_SHA256` to the removal command. Removal never loads the plugin. You can also delete the file manually with Studio closed, including when it is unreadable or larger than the 2 MiB recovery limit. Removing a file cannot stop a guest already in memory.
+
+Use an existing, stable local directory with at most 4,096 entries and 256 managed packages. Keep other writers out of the directory during changes. The list includes only managed filenames in this folder. You can choose another directory with `--dir` and point Studio at it with `--plugins`. Studio then also looks there for the two pinned bundled displays. Only the FPS package interface is currently available to third parties.
+
 ## Local HUD font
 
 Run `.\kestrel-studio.exe --hud-font "C:\path\to\ascii.png"` with a local font you can use. Studio reads the selected file at launch. The path and pixels stay out of profiles and exports. Removing the option restores the built-in typeface. The input is a static square PNG with an alpha channel, 128 to 1024 pixels per side, in a 16 by 16 grid in character-code order. File size is limited to 4 MiB. The initial implementation uses printable ASCII and falls back to the interface font for unavailable glyphs. The editor controls retain the interface typeface.

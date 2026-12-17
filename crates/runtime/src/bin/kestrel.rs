@@ -7,6 +7,7 @@ mod transfer;
 
 use kestrel_runtime::{
     Capability, Display, Frame, MAX_MODULE_BYTES, Plugin, bundled,
+    library::{Library, State},
     package::{
         self, FORMAT_VERSION, FPS_PERMISSION, HOST_VERSION, MAX_PACKAGE_BYTES, Metadata,
         SDK_VERSION,
@@ -19,6 +20,9 @@ const HELP: &str = "Usage\n  \
 kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
 kestrel inspect <package.kplugin>\n  \
 kestrel test <package.kplugin>\n  \
+kestrel plugin install <package.kplugin> --dir <library> --sha256 <reviewed-digest>\n  \
+kestrel plugin list --dir <library>\n  \
+kestrel plugin remove <installed-digest> --dir <library> [--sha256 <current-digest>]\n  \
 kestrel timings <file.json>\n  \
 kestrel profile list --data <studio-data-dir>\n  \
 kestrel profile select <id> --data <studio-data-dir>\n  \
@@ -33,6 +37,8 @@ kestrel restore --list\n  \
 kestrel restore <fps|keystrokes> --from <distribution-root> --to <existing-plugins-dir>\n\n\
 Choose files in a trusted, stable local directory. Package accepts a compiled FPS Wasm module.\n\
 Inspect checks package metadata and integrity. Test runs fixed synthetic FPS samples.\n\
+Plugin install copies verified bytes into an existing folder without activating anything.\n\
+Plugin remove deletes only the selected managed copy. Close Studio before removal.\n\
 List shows saved profile IDs and names. Close Studio before changing profiles.\n\
 Select sets the profile for next launch. Undo-copy removes an imported copy before the next save.\n\
 Duplicate copies effective settings and dependency IDs to a new profile in the same folder.\n\
@@ -116,6 +122,7 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
             println!("Created profile {copy} {name:?}. Selection unchanged.");
         }
         [command, fields @ ..] if command == "profile" => transfer::run(fields)?,
+        [command, fields @ ..] if command == "plugin" => manage_plugins(fields)?,
         [command, list] if command == "restore" && list == "--list" => {
             println!("{}", bundled::manifest());
         }
@@ -144,6 +151,59 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
             }
         }
         _ => return Err("Invalid command or arguments. Run kestrel --help for usage.".into()),
+    }
+    Ok(())
+}
+
+fn manage_plugins(fields: &[OsString]) -> Result<(), Box<dyn Error>> {
+    let digest = |arg: &OsString| {
+        arg.clone()
+            .into_string()
+            .map_err(|_| "Invalid package SHA-256.")
+    };
+    match fields {
+        [op, input, dir, root, pin, hash]
+            if op == "install" && dir == "--dir" && pin == "--sha256" =>
+        {
+            let name = Library::open(Path::new(root))?.install(Path::new(input), &digest(hash)?)?;
+            println!("Installed {name} without activation or permissions.");
+            println!(
+                "Unverified publisher. Only approve a session after reviewing the package and server rules."
+            );
+        }
+        [op, dir, root] if op == "list" && dir == "--dir" => {
+            let entries = Library::open(Path::new(root))?.list()?;
+            println!(
+                "{} managed packages. No automatic activation. All publisher labels are unverified.",
+                entries.len()
+            );
+            for entry in entries {
+                println!("Package SHA-256 {}", entry.digest);
+                match entry.state {
+                    State::Inspected(m) => println!(
+                        "  {} {} {:?} by {:?} requests {FPS_PERMISSION}",
+                        m.id, m.version, m.name, m.publisher
+                    ),
+                    State::Damaged { current } => println!("  Damaged. Current SHA-256 {current}"),
+                    State::Unsupported => println!("  Unsupported or invalid package."),
+                    State::Unreadable => {
+                        println!("  Unreadable, linked or too large. Check the file manually.")
+                    }
+                }
+            }
+        }
+        [op, installed, dir, root, extra @ ..] if op == "remove" && dir == "--dir" => {
+            let current = match extra {
+                [] => None,
+                [pin, hash] if pin == "--sha256" => Some(digest(hash)?),
+                _ => return Err("Expected an optional --sha256 and the current digest.".into()),
+            };
+            Library::open(Path::new(root))?.remove(&digest(installed)?, current.as_deref())?;
+            println!(
+                "Removed the managed copy. Close any running Studio session to end its grant."
+            );
+        }
+        _ => return Err("Invalid plugin command. Run kestrel --help for usage.".into()),
     }
     Ok(())
 }

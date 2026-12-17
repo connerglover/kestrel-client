@@ -178,23 +178,23 @@
  "team": [
   [
    "Lead",
-   "profile.rs",
-   "Windows Studio 002428-061 passed fresh extraction. Its native report reader reproduced 21 CPU percentiles from eight offscreen submissions."
+   "library.rs",
+   "Check the Windows package against the plugin library tests. All 232 workspace tests and 12 Vulkan tests passed."
   ],
   [
-   "Studio options",
-   "main.rs",
-   "All nine flag combinations and nine invalid filename cases failed safely. Existing logs stayed intact."
+   "Library tests",
+   "cli.rs",
+   "Five library tests and three Studio argument checks passed, including inert installation, wrong pins and removal without loading Wasm."
   ],
   [
-   "Local profiler",
-   "timing.rs",
-   "The native timings command now reports seven groups of measurements, missing samples and incomplete runs."
+   "Windows packaging",
+   "windows.ps1",
+   "Fresh-extraction checks are ready to compare frames before installation, while disabled and after activation."
   ],
   [
-   "GUI walkthrough",
+   "Connected walkthrough",
    "test_connected.py",
-   "Settings search, video presets, profiler sample export and display reset passed twice at both window sizes."
+   "Source removal, Expert Mode, profile-scoped session approvals and revocation passed in the sample walkthrough."
   ]
  ],
  "finished": [
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Build the local plugin installation and removal workflow. Verify that installing a package cannot activate it, and removal works without loading it.",
+ "next": "Compare the installed, activated and reopened frames and verify the plugin library from a fresh extraction.",
  "activeAgents": [],
  "ready": [
   [

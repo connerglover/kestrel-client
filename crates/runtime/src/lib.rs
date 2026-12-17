@@ -8,6 +8,7 @@
 
 mod admission;
 pub mod bundled;
+pub mod library;
 pub mod package;
 mod worker;
 
