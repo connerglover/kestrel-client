@@ -39,7 +39,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Native viewport and pixel evidence](docs/matrix.md#native-viewport-and-pixel-evidence) on encrypted fixture sessions. Bind markers to scene revisions and verify focus and movement routing headlessly.
 - [x] [Desktop host and recovery](docs/matrix.md#desktop-host-and-recovery). Compile the native loop. Check cancellation, bounded polling, grab cleanup and replacement-device rendering headlessly.
 - [x] [Offline account checks](docs/matrix.md#offline-account-checks). Bind single-use browser approval and expiry to the worker, reject invalid sessions and exercise the encrypted GPU handoff in memory.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Exercise disconnect and reconnect through the host. Connect the supervisor to an approved live provider. Check physical presentation, stream capacity, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [Supervised reconnect](docs/matrix.md#supervised-reconnect). Test host decisions and two fresh encrypted viewport pairs headlessly. Verify same-world pixels, changed profiles, pending input disposal and clean EOF.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Exercise full spawn stream capacity and unloads. Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -50,6 +51,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 ## Checkpoints
 
 ### Reload handoff · 2026-12-17
+
+Source `797039e` adds [supervised reconnect](docs/matrix.md#supervised-reconnect) with explicit user decisions. Three subagents finished. No pending writers. Next exercise the isolated view-distance 6 configuration with a synthetic 13 by 13 column burst, traversal, unload and replacement under GPU backpressure. Verify that position corrections and movement still progress. The owner controls application registration, service approval, account access, EULA and startup. Physical window testing, live connection and paired observations remain outstanding.
+
+Locked offline fmt, warnings-denied Clippy, workspace build, examples and tests passed. Cargo reported 447 successes, 446 credited after confirming the denied Windows symlink fixture. All 57 GPU checks, 42 parity-tool tests and 15 watcher tests passed. The cached audit covered 322 dependencies against 1,659 advisories and retained the ttf-parser 0.25.1 maintenance warning. Refreshed the unchanged renderer gallery and rechecked the viewport frames. Checked nine watcher areas at five widths, the new reconnect entry and zero paired results. Task-weight estimates are 7.2% for 1.8.9 and 16.01% overall.
+
+### Account adapter checkpoint · 2026-12-17
 
 Source `10a4698` connects the [offline account adapter](docs/matrix.md#offline-account-checks) to the worker. Three agents finished their assignments. No pending writers. Resume the active goal here. Next prove a full host disconnect and new worker login with clean world, input, profile and graphics state on a second in-memory connection. Implement live provider operations only after confirming the service contract. The owner controls registration, service approval, live account permission, EULA and startup. No live service, physical window test, stock session or paired observations.
 
