@@ -1,0 +1,463 @@
+//! Capture three camera angles on an original synthetic scene. Supply a new output directory.
+//! All imagery, including the sky, is meshed geometry. No HUD or post-readback painting.
+use kestrel_scene::{
+    Cells, EDGE, Palette, Region,
+    gpu::{Camera, Renderer, Stats},
+    mesh::mesh,
+    stream::Ready,
+};
+use kestrel_studio::{capture, paint::Canvas};
+use std::{
+    collections::{BTreeMap, HashMap},
+    error::Error,
+    fs,
+    io::Write,
+    path::PathBuf,
+};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+const SKY: u32 = 0xffdf9c;
+const LIGHT: u32 = 0xfff8ad;
+const TIMBER: u32 = 0x612f38;
+const CEDAR: u32 = 0xcd6140;
+const BRASS: u32 = 0xffb854;
+
+// Deterministic variation, without a random stream tied to meshing order.
+fn noise(x: i32, z: i32) -> i32 {
+    let n = (x as u32).wrapping_mul(0xa22555b9) ^ (z as u32).wrapping_mul(0x9e3779b9);
+    let n = (n ^ (n >> 16)).wrapping_mul(0x7feb352d);
+    ((n ^ (n >> 15)) & 0x7fff) as i32
+}
+
+fn rgb(c: u32) -> [u8; 4] {
+    let [_, r, g, b] = c.to_be_bytes();
+    [r, g, b, 255]
+}
+
+fn tint(color: &mut [u8; 4], target: u32, amount: f32) {
+    for (a, b) in color.iter_mut().zip(rgb(target)) {
+        *a = ((*a as f32) * (1. - amount) + (b as f32) * amount).round() as u8;
+    }
+}
+
+struct Landscape {
+    regions: BTreeMap<Region, Cells>,
+    materials: HashMap<u32, u8>,
+    palette: Palette,
+    // A height field projected along the light direction, for baked cast shadows.
+    shade: HashMap<(i32, i32), i32>,
+}
+
+impl Landscape {
+    fn voxel(&mut self, x: i32, y: i32, z: i32, color: u32) {
+        let next = u8::try_from(self.materials.len() + 1).expect("scene palette overflow");
+        let id = *self.materials.entry(color).or_insert(next);
+        self.palette[id as usize] = rgb(color);
+        let region = [x, y, z].map(|v| v.div_euclid(EDGE as i32));
+        let [i, j, k] = [x, y, z].map(|v| v.rem_euclid(EDGE as i32) as usize);
+        self.regions
+            .entry(region)
+            .or_insert_with(|| [0; EDGE.pow(3)])[i + EDGE * (j + EDGE * k)] = id;
+        if z > -90 {
+            self.shade
+                .entry((x + y, z))
+                .and_modify(|h| *h = (*h).max(y))
+                .or_insert(y);
+        }
+    }
+
+    fn block(&mut self, [x, y, z]: Region, [w, h, d]: Region, color: u32) {
+        for i in x..x + w {
+            for k in z..z + d {
+                for j in y..y + h {
+                    self.voxel(i, j, k, color);
+                }
+            }
+        }
+    }
+
+    fn upload(&self, renderer: &mut Renderer) -> Result<()> {
+        for (&region, cells) in &self.regions {
+            let neighbors = std::array::from_fn(|i| {
+                let mut p = region;
+                p[i / 2] += if i % 2 == 0 { -1 } else { 1 };
+                self.regions.get(&p)
+            });
+            let mut mesh = mesh(cells, &self.palette, neighbors);
+            if mesh.indices.is_empty() {
+                continue;
+            }
+            for v in &mut mesh.vertices {
+                let [x, y, z]: Region =
+                    std::array::from_fn(|i| region[i] * EDGE as i32 + i32::from(v.position()[i]));
+                if v.color == rgb(SKY) {
+                    tint(
+                        &mut v.color,
+                        0xfa809f,
+                        ((y - 48) as f32 / 40.).clamp(0., 1.),
+                    );
+                    tint(
+                        &mut v.color,
+                        0x575598,
+                        ((y - 83) as f32 / 42.).clamp(0., 1.),
+                    );
+                    let distance = ((x * x + (y - 74).pow(2)) as f32).sqrt();
+                    tint(&mut v.color, 0xffd575, (1. - distance / 57.).max(0.));
+                } else if z > -90 && v.color != rgb(LIGHT) && v.color != rgb(BRASS) {
+                    // Average four samples to soften the edge of each projected shadow.
+                    let shadow = [(0, 0), (-1, 0), (0, -1), (-1, -1)]
+                        .into_iter()
+                        .filter(|&(i, k)| {
+                            self.shade
+                                .get(&(x + y + i, z + k))
+                                .is_some_and(|h| *h > y + 1)
+                        })
+                        .count();
+                    tint(&mut v.color, 0x18245a, shadow as f32 * 0.11);
+                    tint(&mut v.color, 0x9b92c8, (-z as f32 / 105.).clamp(0., 1.));
+                }
+            }
+            renderer
+                .upload(&Ready {
+                    region,
+                    revision: 1,
+                    mesh,
+                })
+                .map_err(|e| format!("Upload {region:?} failed: {e:?}"))?;
+        }
+        Ok(())
+    }
+
+    fn horizon(&mut self) {
+        self.block([-436, 0, -180], [1072, 160, 1], SKY);
+        for dx in -15_i32..=15 {
+            let r = ((240 - dx * dx) as f32).sqrt() as i32;
+            self.block([dx, 74 - r, -175], [1, 2 * r + 1, 1], LIGHT);
+        }
+        for (x, y, w) in [
+            (-224, 76, 43),
+            (-207, 80, 25),
+            (-12, 62, 44),
+            (10, 65, 32),
+            (63, 77, 22),
+            (77, 78, 18),
+        ] {
+            self.block([x, y, -161], [w, 2, 1], 0xffd291);
+        }
+        // Distant birds silhouetted above the saddle.
+        for (x, y) in [(-26, 66), (-39, 72), (-48, 68), (-55, 71)] {
+            for i in -3_i32..=3 {
+                self.voxel(x + i, y + i.abs() / 2, -122, 0x64334b);
+            }
+        }
+        // Two receding ridges, the farther with snowcaps above the tree line.
+        for x in -335..515 {
+            let t = x as f32;
+            let h = (43. + 14. * (t / 21.).sin() + 7. * (t / 8.).cos() + 4. * (t / 3.5).sin())
+                as i32
+                + noise(x, 0) % 3;
+            let snow = (h - 53 + noise(x, 4) % 6).max(0);
+            self.block([x, 0, -139], [1, h - snow, 1], 0xd298ab);
+            self.block([x, h - snow, -139], [1, snow, 1], 0xffcfb5);
+            let h = (26. + 7. * (t / 9.).sin() + 6. * (t / 5.).sin()) as i32 + noise(x, 13) % 5;
+            self.block([x, 0, -98], [1, h, 1], 0x907ea9);
+        }
+    }
+
+    fn pine(&mut self, x: i32, y: i32, z: i32, h: i32) {
+        self.block([x, y, z], [1, h, 1], TIMBER);
+        let leaves = match noise(x, z) % 8 {
+            0 => [0xb73f37, 0xe87829, 0xffbd39],
+            1 => [0x226271, 0x288578, 0x99af59],
+            _ => [0x123c55, 0x146362, 0x209070],
+        };
+        for i in 0..h - 2 {
+            let r = ((i + 2) / 5 + i % 4 / 2).min(i);
+            for dx in -r..=r {
+                for dz in -r..=r {
+                    if dx.abs() + dz.abs() <= r + r / 2
+                        && (dx.abs() + dz.abs() < r || noise(x + dx, z + dz + i) % 7 != 0)
+                    {
+                        self.voxel(x + dx, y + h - i, z + dz, leaves[(2 - 3 * i / h) as usize]);
+                    }
+                }
+            }
+        }
+    }
+
+    fn valley(&mut self) {
+        // Overlapping stepped outcrops, with flatter shelves near the lookout and stream.
+        let islands = [
+            (-29, 0, 30, 26, 28),
+            (-48, -22, 36, 37, 32),
+            (-61, 14, 23, 29, 19),
+            (0, -13, 25, 27, 22),
+            (38, -7, 20, 27, 21),
+            (57, -21, 30, 42, 32),
+            (61, 15, 18, 28, 13),
+            (44, 47, 14, 13, 6),
+            (-23, 53, 16, 12, 9),
+            (-41, 51, 26, 14, 15),
+            (-76, -53, 67, 29, 37),
+            (-122, -58, 41, 48, 23),
+            (-1, -67, 67, 21, 27),
+            (90, -54, 58, 41, 51),
+        ];
+        let mut trees = Vec::new();
+        for z in -97..116 {
+            for x in -270..417 {
+                let n = noise(x, z);
+                let ripple = noise(x.div_euclid(4), z) % 18;
+                let water = match ripple {
+                    0 => 0x43c9d4,
+                    1..=4 => 0x2396b7,
+                    _ => 0x177399,
+                };
+                self.voxel(x, 0, z, water);
+                if !(-154..=149).contains(&x) {
+                    continue;
+                }
+                let roughness = noise(x.div_euclid(4), z.div_euclid(4)) % 4 - 2;
+                let mut h = 0;
+                for (cx, cz, w, d, top) in islands {
+                    let dist =
+                        ((x - cx) as f32 / w as f32).powi(2) + ((z - cz) as f32 / d as f32).powi(2);
+                    let drop = ((dist - 0.25).max(0.) * top as f32 * 1.25) as i32;
+                    h = h.max(top - drop + roughness);
+                }
+                if (x + 29).abs() <= 11 && z.abs() <= 11 {
+                    h = 28;
+                }
+                if (26..=39).contains(&x) && (z - 3).abs() <= 4 {
+                    h = h.max(21 + (x - 26) / 3);
+                }
+                if x.abs() <= 7 && (-22..=11).contains(&z) {
+                    h = 22;
+                }
+                if x.abs() <= 8 && (12..32).contains(&z) {
+                    h = 0;
+                }
+                if h <= 0 {
+                    continue;
+                }
+                for y in 1..=h {
+                    let rock = match (y + roughness).div_euclid(4).rem_euclid(4) {
+                        0 => 0x62445e,
+                        1 => 0x996273,
+                        2 => 0xaf6862,
+                        _ => 0x82526a,
+                    };
+                    let c = if y < h - 1 {
+                        rock
+                    } else if y < h {
+                        0xad583e
+                    } else if h <= 2 {
+                        0xffb863
+                    } else {
+                        [0xf5a441, 0xe78233, 0xe78c31, 0xf6bd46][(n % 4) as usize]
+                    };
+                    self.voxel(x, y, z, c);
+                }
+                let clearing = (x + 29).abs() < 18 && z.abs() < 17
+                    || x.abs() < 10 && z >= -26
+                    || (-22..=40).contains(&x) && (z - 3).abs() < 6;
+                if h > 3 && !clearing && n % 63 == 0 {
+                    trees.push((x, h, z, 9 + noise(z, x) % 12));
+                }
+            }
+        }
+        for (x, y, z, h) in trees {
+            self.pine(x, y, z, h);
+        }
+    }
+
+    fn falls(&mut self) {
+        for x in -6..=6 {
+            let front = 12 + noise(x, 1) % 2;
+            self.block([x, 23, -21], [1, 1, front + 22], 0x46c8d1);
+            for y in 1..24 {
+                let streak = (noise(x, 5) % 4 + noise(x, y / 6) % 2) as usize;
+                let col = [0xbdfcf7, 0x6af2f4, 0x36c6f6, 0x68deff, 0xbbfaff][streak];
+                self.block([x, y, 12], [1, 1, front - 11], col);
+            }
+        }
+        for x in -10..=10 {
+            for z in 12..25 {
+                let r = (x * x + (z - 12) * (z - 12)) as f32;
+                let n = noise(x, z);
+                if r < 65. {
+                    self.block([x, 1, z], [1, 1 + n % 3, 1], 0xd5fffd);
+                } else if r < 100. || n % 4 == 0 {
+                    self.voxel(x, 0, z, 0x6cf2ee);
+                }
+            }
+        }
+    }
+
+    fn bridge(&mut self) {
+        for x in -19_i32..=36 {
+            let y = 24 + (x - 9).pow(2) / 160;
+            self.block(
+                [x, y, 1],
+                [1, 1, 6],
+                if x % 2 == 0 { CEDAR } else { 0xff9752 },
+            );
+            for z in [1, 6] {
+                self.voxel(x, y - 1, z, TIMBER);
+                self.voxel(x, y + 3, z, CEDAR);
+                if (x - 2) % 5 == 0 {
+                    self.block([x, y, z], [1, 4, 1], TIMBER);
+                }
+            }
+        }
+        for x in 33..=36 {
+            self.block([x, 21, 1], [1, 7, 6], TIMBER);
+        }
+        for x in [-12, 27] {
+            for z in [1, 6] {
+                self.block([x, 1, z], [2, 33, 2], TIMBER);
+                self.block([x, 33, z], [2, 2, 2], LIGHT);
+                self.block([x, 35, z], [2, 1, 2], CEDAR);
+            }
+        }
+    }
+
+    fn lookout(&mut self) {
+        let cx = -29;
+        for x in [cx - 7, cx + 6] {
+            for z in [-7, 6] {
+                self.block([x, 29, z], [2, 18, 2], TIMBER);
+                self.block([x, 29, z], [2, 2, 2], 0xc69385);
+            }
+        }
+        for i in -6..=6 {
+            for side in [-7, 7] {
+                for dy in [i, -i] {
+                    self.block([cx + i, 37 + dy, side], [1, 2, 1], 0xa04e33);
+                    self.block([cx + side, 37 + dy, i], [1, 2, 1], 0xa04e33);
+                }
+            }
+        }
+        for (y, w, col) in [
+            (44, 9, TIMBER),
+            (45, 12, CEDAR),
+            (46, 12, BRASS),
+            (56, 11, TIMBER),
+        ] {
+            self.block([cx - w, y, -w], [2 * w + 1, 1, 2 * w + 1], col);
+        }
+        self.block([cx - 8, 47, -8], [17, 3, 17], CEDAR);
+        for side in [-1, 1] {
+            for i in -12..=12 {
+                let h = if i % 4 == 0 { 4 } else { 1 };
+                self.block([cx + i, 51 - h, 12 * side], [1, h, 1], TIMBER);
+                self.block([cx + 12 * side, 51 - h, i], [1, h, 1], TIMBER);
+                if i.abs() <= 8 {
+                    for y in 50..=55 {
+                        let color = if i % 4 == 0 {
+                            TIMBER
+                        } else if y >= 54 {
+                            BRASS
+                        } else {
+                            LIGHT
+                        };
+                        self.voxel(cx + i, y, 8 * side, color);
+                        self.voxel(cx + 8 * side, y, i, color);
+                    }
+                }
+            }
+        }
+        // Access ladder and warm eaves.
+        for dy in 29..46 {
+            for x in [cx - 7, cx - 4] {
+                self.voxel(x, dy, 9, 0xc77940);
+            }
+            if dy % 2 == 0 {
+                self.block([cx - 6, dy, 9], [2, 1, 1], 0xffb768);
+            }
+        }
+        for layer in 0..6 {
+            let w = 11 - layer * 2;
+            let color = if layer % 2 == 0 { 0xc9342c } else { 0xf25124 };
+            self.block([cx - w, 57 + layer, -w], [2 * w + 1, 1, 2 * w + 1], color);
+        }
+        self.block([cx - 7, 58, -4], [2, 7, 2], TIMBER);
+        self.block([cx, 63, 0], [1, 9, 1], TIMBER);
+        self.block([cx + 1, 68, 0], [6, 4, 1], 0xff5027);
+        self.block([cx + 3, 68, 0], [2, 4, 1], LIGHT);
+        self.block([cx + 7, 67, 0], [4, 4, 1], 0xff6c2a);
+    }
+}
+
+fn view(eye: [f64; 3], target: [f64; 3], degrees: f32) -> Camera {
+    let [x, y, z]: [f32; 3] = std::array::from_fn(|i| (target[i] - eye[i]) as f32);
+    Camera {
+        eye,
+        yaw: x.atan2(-z),
+        pitch: y.atan2(x.hypot(z)),
+        fov_y: degrees.to_radians(),
+        near: 0.2,
+        far: 800.,
+    }
+}
+
+fn main() -> Result<()> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let [folder] = args.as_slice() else {
+        return Err("Expected one new output directory".into());
+    };
+    let dir = PathBuf::from(folder);
+    fs::create_dir(&dir)?;
+    let mut world = Landscape {
+        regions: BTreeMap::new(),
+        materials: HashMap::new(),
+        palette: [[0; 4]; 256],
+        shade: HashMap::new(),
+    };
+    world.horizon();
+    world.valley();
+    world.falls();
+    world.bridge();
+    world.lookout();
+
+    let mut gpu = capture::Offscreen::new()?;
+    let mut renderer = Renderer::new(gpu.device(), capture::FORMAT);
+    world.upload(&mut renderer)?;
+    let mut canvas = Canvas::new();
+    canvas.reset(1280, 720);
+    let mut frames = Vec::new();
+    for (id, camera) in [
+        ("overview", view([57., 48., 144.], [-2., 31., 0.], 34.)),
+        ("detail", view([10., 58., 76.], [-25., 49., 0.], 36.)),
+        ("wide", view([-88., 65., 162.], [-1., 27., 0.], 38.)),
+    ] {
+        let mut stats = Stats::default();
+        let (pixels, _) = gpu.readback_with(&canvas, |queue, encoder, target, size| {
+            stats = renderer
+                .render(queue, encoder, target, size, camera)
+                .map_err(|e| format!("Render failed: {e:?}"))?;
+            Ok(true)
+        })?;
+        if pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 255) {
+            return Err(format!("Unexpected transparency in {id}").into());
+        }
+        let file = fs::File::create_new(dir.join(format!("{id}.png")))?;
+        let mut png = png::Encoder::new(file, 1280, 720);
+        png.set_color(png::ColorType::Rgba);
+        png.set_depth(png::BitDepth::Eight);
+        let mut writer = png.write_header()?;
+        writer.write_image_data(&pixels)?;
+        writer.finish()?;
+        let Stats {
+            draws,
+            triangles,
+            culled,
+            resident_bytes,
+            ..
+        } = stats;
+        frames.push(format!(r#"{{"id":"{id}","draws":{draws},"triangles":{triangles},"culled":{culled},"resident_bytes":{resident_bytes}}}"#));
+    }
+    let mut summary = fs::File::create_new(dir.join("summary.json"))?;
+    writeln!(summary, "{{\"frames\":[{}]}}", frames.join(","))?;
+    Ok(())
+}
