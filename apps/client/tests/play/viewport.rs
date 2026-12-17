@@ -204,7 +204,7 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
         gpu.device(),
         capture::FORMAT,
         pack,
-        service,
+        account::wrap(service),
         deadline,
     )
     .unwrap();

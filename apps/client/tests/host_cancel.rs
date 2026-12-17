@@ -1,6 +1,7 @@
 //! Exercise a pending host login with an offscreen device and no sockets.
 use kestrel_client::{
     Error,
+    account::{Approval, Failure, Identity, Limit, LocalAccount, Provider},
     host::{self, Pending},
     online::{Account, LocalStream, Player},
     terrain::Terrain,
@@ -20,6 +21,9 @@ const WAIT: Duration = Duration::from_secs(10);
 #[derive(Debug, PartialEq, Eq)]
 enum Action {
     Authorize(Instant),
+    Reviewed(Result<(), Failure>),
+    Browser,
+    Redeem,
     Open,
     Join,
     Retired,
@@ -70,6 +74,51 @@ impl Account for Service {
     }
 }
 
+impl Provider for Service {
+    type Channel = NoStream;
+    type Session = ();
+
+    fn review(&mut self, limit: &Limit) -> Result<Approval, Failure> {
+        let player = self
+            .authorize(limit.deadline())
+            .map_err(|_| Failure::Denied)?;
+        // Even a provider returning approval after cancellation must not start a browser.
+        self.actions.send(Action::Reviewed(limit.check())).unwrap();
+        Ok(Approval {
+            client_id: [1; 16],
+            redirect_port: 49612,
+            selected_profile: player.uuid,
+            expires: limit.deadline(),
+            service_approved: true,
+            account_consent: true,
+            isolated_server: true,
+        })
+    }
+
+    fn browser(
+        &mut self,
+        _: &str,
+        _: u16,
+        _: &Limit,
+    ) -> Result<zeroize::Zeroizing<Vec<u8>>, Failure> {
+        self.actions.send(Action::Browser).unwrap();
+        Err(Failure::Denied)
+    }
+
+    fn redeem(&mut self, _: &str, _: &str, _: &Limit) -> Result<Identity<()>, Failure> {
+        self.actions.send(Action::Redeem).unwrap();
+        Err(Failure::Denied)
+    }
+
+    fn open(&mut self, address: SocketAddr, limit: &Limit) -> Result<NoStream, Failure> {
+        Account::open(self, address, limit.deadline()).map_err(|_| Failure::Denied)
+    }
+
+    fn join(&mut self, (): (), player: &Player, hash: &str, limit: &Limit) -> Result<(), Failure> {
+        Account::join(self, player, hash, limit.deadline()).map_err(|_| Failure::Denied)
+    }
+}
+
 impl Drop for Service {
     fn drop(&mut self) {
         let _ = self.actions.send(Action::Retired);
@@ -109,11 +158,12 @@ impl LocalStream for NoStream {
     }
 }
 
-fn start(
+fn start<A: Account<Channel = NoStream> + Send + 'static>(
     gpu: &Offscreen,
     budget: Duration,
     allow: bool,
-) -> (Pending<impl Read + Write + Send + use<>>, Login, Instant) {
+    wrap: fn(Service) -> A,
+) -> (Pending<impl Read + Write + Send + use<A>>, Login, Instant) {
     let (report, actions) = mpsc::channel();
     let (proceed, decision) = mpsc::channel();
     let service = Service {
@@ -128,7 +178,7 @@ fn start(
         gpu.device(),
         FORMAT,
         terrain,
-        service,
+        wrap(service),
         deadline,
     )
     .unwrap();
@@ -139,9 +189,24 @@ fn start(
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_dropping_pending_login_cancels_review_before_browser() {
+    let gpu = Offscreen::new().unwrap();
+    let (pending, login, deadline) = start(&gpu, WAIT, true, LocalAccount::new);
+    drop(pending);
+    login.proceed.send(()).unwrap();
+    assert_eq!(login.next(), Action::Reviewed(Err(Failure::Cancelled)));
+    assert_eq!(login.next(), Action::Retired);
+    assert!(
+        Instant::now() < deadline,
+        "cancellation must precede expiry"
+    );
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_dropping_pending_login_prevents_open_after_authorization() {
     let gpu = Offscreen::new().unwrap();
-    let (mut pending, login, deadline) = start(&gpu, WAIT, true);
+    let (mut pending, login, deadline) = start(&gpu, WAIT, true, std::convert::identity);
     assert!(matches!(pending.take_ready(), Ok(None)));
 
     drop(pending);
@@ -157,7 +222,8 @@ fn gpu_dropping_pending_login_prevents_open_after_authorization() {
 #[ignore = "requires wgpu"]
 fn gpu_pending_login_expires_while_authorization_is_in_flight() {
     let gpu = Offscreen::new().unwrap();
-    let (mut pending, login, deadline) = start(&gpu, Duration::from_secs(2), true);
+    let (mut pending, login, deadline) =
+        start(&gpu, Duration::from_secs(2), true, std::convert::identity);
     assert!(matches!(pending.take_ready(), Ok(None)));
 
     thread::sleep(deadline.saturating_duration_since(Instant::now()));
@@ -177,7 +243,7 @@ fn gpu_pending_login_expires_while_authorization_is_in_flight() {
 #[ignore = "requires wgpu"]
 fn gpu_pending_login_hands_off_denial_once() {
     let gpu = Offscreen::new().unwrap();
-    let (mut pending, login, deadline) = start(&gpu, WAIT, false);
+    let (mut pending, login, deadline) = start(&gpu, WAIT, false, std::convert::identity);
     assert!(matches!(pending.take_ready(), Ok(None)));
 
     login.proceed.send(()).unwrap();

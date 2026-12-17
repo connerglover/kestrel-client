@@ -2,6 +2,7 @@
 //! No world generation, physics or simulated server authority.
 #![forbid(unsafe_code)]
 
+pub mod account;
 mod blocks;
 mod clearance;
 pub mod controls;

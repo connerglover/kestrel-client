@@ -1,6 +1,8 @@
 //! One in-memory duplex script, including the plaintext-to-encrypted cutover.
 //! The test service has no account, network backend or production registration.
 use super::*;
+#[path = "account.rs"]
+mod account;
 #[path = "viewport.rs"]
 mod viewport;
 use aes::{Aes128, cipher::KeyIvInit};

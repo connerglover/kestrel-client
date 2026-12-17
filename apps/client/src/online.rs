@@ -17,7 +17,19 @@ use std::{
     time::Instant,
 };
 
-const LOCAL: SocketAddr = SocketAddr::V4(std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, 25565));
+pub(crate) const LOCAL: SocketAddr =
+    SocketAddr::V4(std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, 25565));
+
+/// A worker can observe host cancellation but cannot clear it.
+#[derive(Clone, Default)]
+pub struct Cancellation(Option<Arc<AtomicBool>>);
+impl Cancellation {
+    pub fn cancelled(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+    }
+}
 
 /// Identity of the selected entitled player. Tokens stay in the service.
 pub struct Player {
@@ -29,9 +41,14 @@ pub struct Player {
 /// All calls must respect the same monotonic deadline and account selection.
 pub trait Account {
     type Channel: LocalStream;
+    fn set_cancellation(&mut self, _: Cancellation) {}
     /// Check owner consent, isolated server, application approval, valid
     /// Microsoft session, ownership and selected Java profile before dialing.
     fn authorize(&mut self, deadline: Instant) -> Result<Player, Error>;
+    /// A shorter grant must bound the wire handshake as well as service calls.
+    fn login_expiry(&self) -> Option<Instant> {
+        None
+    }
     /// Open a fresh authorized connection. Never reuse a status connection.
     fn open(&mut self, endpoint: SocketAddr, deadline: Instant) -> Result<Self::Channel, Error>;
     /// Succeed only on confirmed game-service join for this exact profile
@@ -134,7 +151,11 @@ pub(crate) fn login_until<A: Account>(
     cancel: Option<Arc<AtomicBool>>,
 ) -> Result<Pump<impl Read + Write + use<A>>, Error> {
     guard(deadline, &cancel)?;
+    service.set_cancellation(Cancellation(cancel.clone()));
     let player = service.authorize(deadline)?;
+    let deadline = service
+        .login_expiry()
+        .map_or(deadline, |expiry| deadline.min(expiry));
     let profile = ExpectedProfile::new(player.uuid, &player.name)?;
     let start = LoginStart::new(&player.name)?;
     guard(deadline, &cancel)?;

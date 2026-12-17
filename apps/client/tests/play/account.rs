@@ -1,0 +1,189 @@
+//! Synthetic browser and token exchange for the encrypted host transcript.
+use super::{Account, Channel, Player, Service, SocketAddr, UUID};
+use kestrel_client::account::{Approval, Failure, Identity, Limit, LocalAccount, Provider};
+use sha2::{Digest, Sha256};
+use zeroize::Zeroizing;
+
+pub(super) fn wrap(service: Service) -> impl Account<Channel = Channel> {
+    LocalAccount::new(Fixture {
+        service,
+        challenge: None,
+    })
+}
+
+struct Fixture {
+    service: Service,
+    challenge: Option<String>,
+}
+
+fn check_parameter(value: &str) {
+    assert_eq!(value.len(), 43);
+    assert!(
+        value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    );
+}
+
+#[test]
+fn one_approval_cannot_change_server_profile_or_challenge_or_be_reused() {
+    use super::{Arc, Duration, Error, Instant, Mode, PrivateKey};
+    let key = Arc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap());
+    let fresh = |mode| {
+        LocalAccount::new(Fixture {
+            service: Service {
+                key: key.clone(),
+                mode,
+                writes: Default::default(),
+                joins: 0,
+                hash: String::new(),
+                opens: 0,
+            },
+            challenge: None,
+        })
+    };
+    let endpoint = "127.0.0.1:25565".parse().unwrap();
+    let until = Instant::now() + Duration::from_secs(15);
+    let mut local = fresh(Mode::Host);
+    local.authorize(until).unwrap();
+    assert!(
+        local
+            .open("127.0.0.1:25566".parse().unwrap(), until)
+            .is_err()
+    );
+    assert!(local.open(endpoint, until).is_err());
+    let mut wrong_peer = fresh(Mode::WrongPeer);
+    wrong_peer.authorize(until).unwrap();
+    assert!(wrong_peer.open(endpoint, until).is_err());
+
+    for case in ["identity", "name", "invalid", "expired", "denied", "valid"] {
+        let mut local = fresh(if case == "denied" {
+            Mode::RefuseJoin
+        } else {
+            Mode::Host
+        });
+        let mut player = local.authorize(until).unwrap();
+        let _channel = local.open(endpoint, until).unwrap();
+        let mut hash = "-ae12";
+        let mut deadline = until;
+        match case {
+            "identity" => player.uuid[0] ^= 1,
+            "name" => player.name.make_ascii_lowercase(),
+            "invalid" => hash = "+ae12",
+            "expired" => deadline = Instant::now(),
+            _ => {}
+        }
+        let result = local.join(&player, hash, deadline);
+        assert_eq!(
+            result,
+            match case {
+                "valid" => Ok(()),
+                "expired" => Err(Error::Timeout),
+                _ => Err(Error::Authorization),
+            }
+        );
+        assert_eq!(
+            local.join(&player, "-ae12", until),
+            Err(Error::Authorization)
+        );
+        assert!(local.authorize(until).is_err());
+    }
+}
+
+impl Provider for Fixture {
+    type Channel = Channel;
+    type Session = ();
+
+    fn review(&mut self, limit: &Limit) -> Result<Approval, Failure> {
+        Ok(Approval {
+            client_id: 0x11223344_5566_4788_99aa_bbccddeeff00_u128.to_be_bytes(),
+            redirect_port: 49612,
+            selected_profile: UUID,
+            expires: limit.deadline(),
+            service_approved: true,
+            account_consent: true,
+            isolated_server: true,
+        })
+    }
+
+    fn browser(
+        &mut self,
+        url: &str,
+        port: u16,
+        limit: &Limit,
+    ) -> Result<Zeroizing<Vec<u8>>, Failure> {
+        assert_eq!(port, 49612);
+        let prefix = concat!(
+            "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?",
+            "client_id=11223344-5566-4788-99aa-bbccddeeff00&response_type=code&response_mode=query",
+            "&redirect_uri=http%3A%2F%2F127.0.0.1%3A49612%2Fkestrel%2Fcallback",
+            "&scope=XboxLive.signin&state=",
+        );
+        let (state, challenge) = url
+            .strip_prefix(prefix)
+            .unwrap()
+            .strip_suffix("&code_challenge_method=S256&prompt=select_account")
+            .unwrap()
+            .split_once("&code_challenge=")
+            .unwrap();
+        check_parameter(state);
+        check_parameter(challenge);
+        assert!(self.challenge.replace(challenge.to_owned()).is_none());
+        let request = format!(
+            "GET /kestrel/callback?code=fixture%2b%3d&state={state} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+        );
+        kestrel_client::account::read_callback(&mut request.as_bytes(), limit)
+    }
+
+    fn redeem(
+        &mut self,
+        endpoint: &str,
+        form: &str,
+        limit: &Limit,
+    ) -> Result<Identity<()>, Failure> {
+        assert_eq!(
+            endpoint,
+            "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"
+        );
+        let verifier = form
+            .strip_prefix(concat!(
+                "client_id=11223344-5566-4788-99aa-bbccddeeff00&grant_type=authorization_code",
+                "&redirect_uri=http%3A%2F%2F127.0.0.1%3A49612%2Fkestrel%2Fcallback",
+                "&scope=XboxLive.signin&code=fixture%2B%3D&code_verifier=",
+            ))
+            .unwrap();
+        check_parameter(verifier);
+        // Check the challenge against the digest in six-bit groups, including the final padding bits.
+        let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let digest = Sha256::digest(verifier.as_bytes());
+        for (index, byte) in self.challenge.take().unwrap().bytes().enumerate() {
+            let bits = (6 * index..6 * index + 6).fold(0usize, |value, bit| {
+                let b = digest.get(bit / 8).copied().unwrap_or(0);
+                value * 2 + usize::from((b >> (7 - bit % 8)) & 1)
+            });
+            assert_eq!(byte, alphabet[bits]);
+        }
+        Ok(Identity {
+            session: (),
+            profile: self
+                .service
+                .authorize(limit.deadline())
+                .map_err(|_| Failure::Denied)?,
+            expires: limit.deadline(),
+            owns_java: true,
+            multiplayer: true,
+        })
+    }
+
+    fn open(&mut self, endpoint: SocketAddr, limit: &Limit) -> Result<Channel, Failure> {
+        self.service
+            .open(endpoint, limit.deadline())
+            .map_err(|_| Failure::Denied)
+    }
+
+    fn join(&mut self, (): (), player: &Player, hash: &str, limit: &Limit) -> Result<(), Failure> {
+        self.service
+            .join(player, hash, limit.deadline())
+            .map_err(|_| Failure::Denied)
+    }
+}
