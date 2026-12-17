@@ -8,6 +8,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 1b. Native usability fixes, input latency evidence and cross-platform proof remain. Independent development continues without claiming a live host.
 - [x] Independent renderer proof. Verify worker → geometry → GPU → HUD and CPU visibility in [the ledger](docs/matrix.md#scene-pipeline). No game parity implied.
 - [x] Integrate [shared presentation and recovery](docs/matrix.md#shared-presenter-and-recovery) with explicit stale-work and frame-budget checks. A real provider and physical latency evidence are still required.
+- [x] Exercise ten Kestrel-side [static resource selection cases](docs/matrix.md#local-resource-stacks) across folders and ZIPs. No paired gameplay runs yet.
+- [ ] Extend static packs to mapped HUD sprites and whole-panel fallback. Verify layout, hit targets, animation and nonstandard extensions separately.
 - [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2. Launcher, profiles, migration, independent recovery and authorized native game integration. Keep game adapter blocked until positive authorization and compatibility evidence.

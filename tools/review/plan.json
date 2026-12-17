@@ -149,22 +149,22 @@
   [
    "Lead",
    "gpu.rs",
-   "Verifying two observations per case on the same build, then packaging for Windows."
+   "The packaged build passed the resource stack check. Preparing the next native integration tests."
   ],
   [
-   "Archive",
-   "",
-   "Five ZIP tests passed. Directory traversal, corrupt input and duplicates are rejected."
-  ],
-  [
-   "Fixtures",
-   "",
-   "All 28 swatches matched the Kestrel fixture. Vanilla gameplay remains untested."
+   "Renderer",
+   "session.rs",
+   "Two independent GPU runs matched for all 10 Kestrel resource-selection cases. No vanilla pairs yet."
   ],
   [
    "GUI",
    "gui.js",
-   "Checking round 9 report evidence and keeping unresolved findings open."
+   "First launch scored 27.437. All three reviewers requested changes, including low contrast and unclear preset labels."
+  ],
+  [
+   "Build",
+   "server.py",
+   "Studio 215011-184 verified with the existing portable profile location."
   ]
  ],
  "finished": [
@@ -178,7 +178,7 @@
   "flow",
   "access"
  ],
- "next": "Test the packaged build with the local font and resource overrides. Watcher package selection updates after verification.",
+ "next": "Test additional resource layouts and resolve first-launch design issues. Native host, live accounts and server tests remain unverified.",
  "activeAgents": [],
  "ready": [
   [

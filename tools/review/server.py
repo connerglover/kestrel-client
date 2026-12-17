@@ -24,10 +24,10 @@ HERE = Path(__file__).resolve().parent
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
 DISTRIBUTION = HERE.parents[1] / "out/distribution"
 PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
-STUDIO = DISTRIBUTION / "20261216-211737-793" / PACKAGE
+STUDIO = DISTRIBUTION / "20261216-215011-184" / PACKAGE
 PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
 ARTIFACTS = {
-    "kestrel-studio.exe": "80c93623e9e030f13e864be7a4be227bb01e5f8987d0574f89f6dfb97ceeffe9",
+    "kestrel-studio.exe": "5d98b17562c495009bbb79472dfe2fed3c08c87445a8d88022fc1e366c6380c3",
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }

@@ -1,5 +1,11 @@
 {
-  "checkpoint": "22f384b", "verified": "2026-12-16", "tests": 137, "gpuTests": 5,
+  "checkpoint": "1e3a3ea", "verified": "2026-12-16", "tests": 145, "gpuTests": 5,
+  "observations": {
+    "render-pack": {
+      "cases": ["base","single","zip","precedence","reverse","partial","default-fallback","disable","resolution","repeat"],
+      "note": "Kestrel only · Two Vulkan runs on one build produced identical GPU samples across 14 pack selections. The default layer was synthetic."
+    }
+  },
   "demoPoints": 10,
   "areas": [
     {
@@ -39,7 +45,7 @@
         ["done",4,"GPU styles and local font","Gradients, outlines, shadows and selected bitmap glyphs checked by pixel readback."],
         ["active",11,"Complete visual editor","Finish shortcuts, panel placement, snapping, layer selection and keyboard access."],
         ["active",12,"Full KSS and theme packs","Finish selectors, animation, effects, reusable themes, asset import and export."],
-        ["todo",8,"Resource pack overrides","Validate stack order, per-element artwork and panel fallback."],
+        ["active",8,"Resource pack overrides","Static font and opaque texture stacks passed folder, ZIP, order, mixed resolution and fallback checks. Per-element panels and extensions remain."],
         ["todo",26,"All in-game screens","Chat, tab, hotbar, scoreboard, inventory, menus and settings need native integration."],
         ["todo",7,"Click and layout parity","Check transformed targets and every action against real gameplay."],
         ["todo",4,"Native workflow verification","Check the integrated native interfaces against the approved walkthrough."]
@@ -96,7 +102,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","211737-793 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","215011-184 · Fresh extraction, local profile checks, guest runs, GPU captures and resource font fallback passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

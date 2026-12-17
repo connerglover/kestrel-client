@@ -161,7 +161,7 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 <p id="verifiedTests"></p><small id="asOf"></small></section></div>
 <section id="parity">
 <div class="row"><h2>Minecraft 1.8.9 comparisons</h2><div class="spacer"></div><strong id="catalogCount">Loading cases…</strong></div>
-<small id="scope">Planned differential tests · No paired gameplay runs yet. These add no points to the build.</small>
+<small id="scope">No paired gameplay runs yet. One-sided checks add no parity credit.</small>
 <details id="parityBrowse"><summary>Browse harness specifications</summary>
 <small>Start from the same fixture in both clients. Compare the named observations in order. A match only covers that input.</small>
 <div id="parityTools"><input id="searchCase" type="search" placeholder="Search sprint, hit timing, redstone…" aria-label="Search harnesses"><select id="suite" aria-label="Test suite"><option value="">All suites</option></select><small id="matched" role="status"></small></div>
@@ -279,6 +279,10 @@ function selectArea(id){
 function project(active){
  const c=plan.client, src=plan.source
  if(!c)return
+ if(JSON.stringify(c.observations)!==JSON.stringify(observations)){
+  observations=c.observations||{}
+  if(Object.keys(catalog).length)listCases()
+ }
  $('focusText').textContent=plan.team[0][2]
  const key=JSON.stringify([c,plan.tasks,plan.finished,plan.active,plan.tasks.map(t=>!!assessment(t[0]))])
  if(buildKey!==key){
@@ -490,8 +494,12 @@ if(!$('log').children.length)add($('log'),'p','No activity reported yet.');
 for(const id of ['html','native'])$(id).onclick=()=>{surface=id;revision='latest';for(const k of ['html','native'])$(k).setAttribute('aria-pressed',k===id);render()};
 $('version').onchange=e=>{revision=e.target.value;render()};$('filter').onchange=render;
 const labels={pvp:'PvP',client:'Client',world:'World',render:'Rendering'}
-let catalog={}
+let catalog={},observations={}
 function listCases(){
+ const groups=Object.values(catalog).flat()
+ const count=sumBy(groups,g=>g.cases.length)
+ const observed=sumBy(groups,g=>g.cases.filter(([slug])=>observations[g.id]?.cases.includes(slug)).length)
+ $('catalogCount').textContent=count+' planned · '+observed+' Kestrel checks · 0 paired'
  const filter=$('suite').value,terms=$('searchCase').value.toLowerCase().split(/\s+/)
  const target=$('cases')
  target.replaceChildren();target.scrollTop=0
@@ -506,6 +514,11 @@ function listCases(){
    if(!cases.length)continue
    const d=add(target,'details','');d.className='suite'
    add(add(d,'summary',g.name),'small',labels[id]+' · '+cases.length)
+   const evidence=observations[g.id]
+   if(evidence&&cases.every(([slug])=>evidence.cases.includes(slug))){
+    add(d.querySelector('summary'),'small','Kestrel tested')
+    add(d,'p',evidence.note)
+   }
    d.open=!!terms[0]&&!matched
    add(d,'p',g.fixture)
    for(const [slug,action,fields] of cases){
@@ -527,13 +540,11 @@ async function loadCatalog(){
    catalog=data
    const selected=$('suite').value
    $('suite').replaceChildren(new Option('All suites',''))
-   let total=0
    for(const [key,groups] of Object.entries(data)){
-    const n=sumBy(groups,g=>g.cases.length);total+=n
+    const n=sumBy(groups,g=>g.cases.length)
     $('suite').add(new Option(labels[key]+' · '+n,key))
    }
    $('suite').value=selected
-   $('catalogCount').textContent=total+' planned · 0 verified'
    listCases()
   }
  }catch{if(!Object.keys(catalog).length)$('catalogCount').textContent='Catalog unavailable · Retrying'}

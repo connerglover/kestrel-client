@@ -39,6 +39,8 @@ class Watcher(unittest.TestCase):
             weights[a["id"]] = sum(i[1] for i in a["items"])
         self.assertEqual(sum(weights.values()) + client["demoPoints"], 1000)
         self.assertGreater(weights["game"], client["demoPoints"])
+        self.assertTrue(all(len(v["cases"])==len(set(v["cases"])) and v["note"]
+                           for v in client["observations"].values()))
         self.assertTrue(plan["tasks"])
         self.assertEqual(len(set(t[0] for t in plan["tasks"])), len(plan["tasks"]))
 
@@ -185,6 +187,9 @@ class Watcher(unittest.TestCase):
             suites = json.loads(request("/parity"))
             self.assertEqual(set(suites), {"pvp", "client", "world", "render"})
             self.assertTrue(all(groups and groups[0]["cases"] for groups in suites.values()))
+            available = {g["id"]: {c[0] for c in g["cases"]} for groups in suites.values() for g in groups}
+            for key, data in plan["client"]["observations"].items():
+                self.assertTrue(set(data["cases"]) <= available[key])
             request("/parity/compare.py", 404)
             request("/parity?file=world.json", 404)
             self.assertTrue(set(plan["finished"]) <= set(x[0] for x in plan["tasks"]))
@@ -210,7 +215,7 @@ class Watcher(unittest.TestCase):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
             package = "Kestrel-Studio-0.1.0-dev.1-win64"
-            current = server.DISTRIBUTION / "20261216-211737-793" / package
+            current = server.DISTRIBUTION / "20261216-215011-184" / package
             previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
             self.assertEqual(server.STUDIO, current)
             self.assertEqual(server.PREVIOUS_DATA, previous)
