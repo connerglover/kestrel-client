@@ -42,11 +42,11 @@ fn surroundings() -> Vec<u8> {
     payload
 }
 
-pub(super) fn transcript() -> Vec<u8> {
+pub(super) fn transcript(include_edit: bool) -> Vec<u8> {
     let mut actor = animal(9, 91, 15);
     actor[3..7].copy_from_slice(&(-224i32).to_be_bytes());
     let edit = [&[0x23][..], &packed(POS), &[48]].concat();
-    [
+    let mut start = [
         frame(&[3, 0]),
         zipped(SUCCESS),
         zipped(JOIN),
@@ -54,11 +54,14 @@ pub(super) fn transcript() -> Vec<u8> {
         zipped(&bulk()),
         surroundings(),
         zipped(&actor),
-        zipped(&edit),
-        zipped(&[0x1c, 9, 0, 32, 127]),
-        zipped(BYE),
     ]
-    .concat()
+    .concat();
+    if include_edit {
+        start.extend(zipped(&edit));
+        start.extend(zipped(&[0x1c, 9, 0, 32, 127]));
+        start.extend(zipped(BYE));
+    }
+    start
 }
 
 fn draw<T: Read + Write>(
@@ -180,11 +183,98 @@ fn gpu_small_scene_cannot_absorb_the_viewport_burst() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
+    use kestrel_client::host;
+    let window = WindowId::dummy();
+    let mut gpu = Offscreen::new().unwrap();
+    let service = Service {
+        key: Arc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap()),
+        mode: Mode::Host,
+        writes: Default::default(),
+        joins: 0,
+        hash: String::new(),
+        opens: 0,
+    };
+    let base = tempfile::tempdir().unwrap();
+    write_tile(base.path(), "blocks/stone", &[[255, 0, 0]]);
+    let pack = Terrain::load(Some(base.path()), &[]).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut task = host::begin(
+        window,
+        gpu.device(),
+        capture::FORMAT,
+        pack,
+        service,
+        deadline,
+    )
+    .unwrap();
+    let mut session = loop {
+        if let Some(viewport) = task.take_ready().unwrap() {
+            break viewport;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    assert!(matches!(task.take_ready(), Err(host::Error::Worker)));
+    drop(task);
+    let mut steps = 0;
+    let mut ready = false;
+    for _ in 0..1024 {
+        let turn = host::poll_turn(&mut session).unwrap();
+        assert!(turn.steps <= 64 && !turn.disconnected);
+        steps += turn.steps;
+        ready |= turn.ready;
+        if !turn.exhausted {
+            break;
+        }
+    }
+    assert!(ready && steps > 64);
+    assert_eq!(host::poll_turn(&mut session).unwrap().steps, 0);
+    let now = Instant::now();
+    let mut options = Options {
+        eye_height: 1.5,
+        fov_y: 1.,
+        far: 128.,
+        sections: 8,
+        upload: Budget::default(),
+        observe: Some((POS, 9)),
+    };
+    let (before, frame) = settle(&mut gpu, &mut session, now, &options);
+    let observation = frame.observation.unwrap();
+    assert_eq!(observation.state, 16);
+    session
+        .window_event(window, &WindowEvent::Focused(true))
+        .unwrap();
+    session.set_captured(true).unwrap();
+    assert!(session.is_captured());
+
+    let mut replacement = Offscreen::new().unwrap();
+    session
+        .rebind(replacement.device(), replacement.queue(), capture::FORMAT)
+        .unwrap();
+    drop(gpu);
+    assert!(!session.is_captured());
+    options.upload.bytes = 0;
+    let pending = draw(&mut replacement, &mut session, now, &options)
+        .1
+        .unwrap()
+        .unwrap();
+    assert!(pending.gpu.pending > 0 && pending.observation.is_none());
+    options.upload = Budget::default();
+    let (after, restored) = settle(&mut replacement, &mut session, now, &options);
+    assert_eq!(before, after);
+    assert_eq!(restored.observation, Some(observation));
+    assert!(restored.number > frame.number);
+    assert_eq!(host::poll_turn(&mut session).unwrap().steps, 0);
+    session.close().unwrap();
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_encrypted_viewport_captures() {
     let window = WindowId::dummy();
     let mut gpu = Offscreen::new().unwrap();
     let mut service = Service {
-        key: Rc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap()),
+        key: Arc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap()),
         mode: Mode::Capture,
         writes: Default::default(),
         joins: 0,
@@ -211,7 +301,7 @@ fn gpu_encrypted_viewport_captures() {
     std::fs::write(dir.join("markers.json"), plan.to_string()).unwrap();
     let mut runs = Vec::new();
     for run in 1..=2 {
-        service.writes.borrow_mut().clear();
+        service.writes.lock().unwrap().clear();
         let pack = Terrain::load(Some(base.path()), &[]).unwrap();
         let mut session = viewport::connect(
             window,

@@ -11,10 +11,9 @@ use kestrel_client::{
 };
 use rsa::{PrivateKey, pkcs8::EncodePublicKey};
 use std::{
-    cell::RefCell,
     io::{self, Read},
     net::SocketAddr,
-    rc::Rc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -28,21 +27,22 @@ enum Mode {
     PlayFailure,
     Accept(u8),
     Capture,
+    Host,
 }
 
 struct Service {
-    key: Rc<PrivateKey>,
+    key: Arc<PrivateKey>,
     mode: Mode,
-    writes: Rc<RefCell<Vec<u8>>>,
+    writes: Arc<Mutex<Vec<u8>>>,
     joins: usize,
     hash: String,
     opens: usize,
 }
 struct Channel {
     tail: usize,
-    key: Rc<PrivateKey>,
+    key: Arc<PrivateKey>,
     mode: Mode,
-    writes: Rc<RefCell<Vec<u8>>>,
+    writes: Arc<Mutex<Vec<u8>>>,
     reads: io::Cursor<Vec<u8>>,
     flushes: usize,
     play: bool,
@@ -78,7 +78,7 @@ impl Account for Service {
     fn join(&mut self, player: &Player, hash: &str, _: Instant) -> Result<(), Error> {
         self.joins += 1;
         assert_eq!((player.uuid, player.name.as_str()), (UUID, NAME));
-        assert!(self.writes.borrow().is_empty());
+        assert!(self.writes.lock().unwrap().is_empty());
         assert!(!hash.is_empty() && hash.len() <= 41);
         self.hash = hash.to_owned();
         if self.mode == Mode::RefuseJoin {
@@ -123,17 +123,23 @@ impl Read for Channel {
             }
             limit = limit.min(available);
         }
+        if self.mode == Mode::Host
+            && self.play
+            && self.reads.position() as usize == self.reads.get_ref().len()
+        {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
         self.reads.read(&mut b[..limit])
     }
 }
 impl Write for Channel {
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
         let n = b.len().min(7);
-        self.writes.borrow_mut().extend_from_slice(&b[..n]);
+        self.writes.lock().unwrap().extend_from_slice(&b[..n]);
         Ok(n)
     }
     fn flush(&mut self) -> io::Result<()> {
-        let mut bytes = self.writes.borrow_mut();
+        let mut bytes = self.writes.lock().unwrap();
         self.flushes += 1;
         match self.flushes {
             1 => {
@@ -206,9 +212,9 @@ impl Write for Channel {
                 // encrypted movement. The stream cipher continues across it.
                 payload.extend(encode(&correction([-8.5, 3., 0.25], 180., 4)));
                 payload.extend(encode(BYE));
-                if self.mode == Mode::Capture {
+                if matches!(self.mode, Mode::Capture | Mode::Host) {
                     self.tail = 0;
-                    payload = viewport::transcript();
+                    payload = viewport::transcript(self.mode == Mode::Capture);
                 }
                 cfb8::Encryptor::<Aes128>::new((&key).into(), (&key).into()).encrypt(&mut payload);
                 self.reads = io::Cursor::new(payload);
@@ -227,7 +233,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
     let pack = kestrel_client::terrain::Terrain::load(Some(base.path()), &[]).unwrap();
     let mut h = Harness::with_palette(true, *pack.palette());
     let empty = h.center();
-    let key = Rc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap());
+    let key = Arc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap());
     let mut previous_key = None;
     for mode in [
         Mode::Deny,
@@ -281,7 +287,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
                 ));
             } else {
                 assert!(matches!(login, Err(Error::Authorization)));
-                assert!(svc.writes.borrow().is_empty());
+                assert!(svc.writes.lock().unwrap().is_empty());
             }
             continue;
         };
@@ -355,7 +361,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
         assert_ne!(objects[2], empty);
         assert_eq!(objects[3..], [wall, wall]);
         assert_eq!(h.center(), empty);
-        let mut bytes = svc.writes.borrow_mut();
+        let mut bytes = svc.writes.lock().unwrap();
         let secret: [u8; 16] = key
             .pkcs1v15_decrypt(&bytes[5..133])
             .unwrap()

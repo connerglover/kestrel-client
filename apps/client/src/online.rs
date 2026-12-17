@@ -10,6 +10,10 @@ use kestrel_scene::session::Scene;
 use std::{
     io::{self, Read, Write},
     net::{Ipv4Addr, SocketAddr, TcpStream},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Instant,
 };
 
@@ -60,10 +64,18 @@ impl LocalStream for TcpStream {
 struct Channel<T> {
     inner: T,
     deadline: Option<Instant>,
+    cancel: Option<Arc<AtomicBool>>,
 }
 impl<T: LocalStream> Channel<T> {
     fn bound(&mut self) -> io::Result<()> {
         if let Some(until) = self.deadline {
+            if self
+                .cancel
+                .as_ref()
+                .is_some_and(|flag| flag.load(Ordering::Acquire))
+            {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Err(io::ErrorKind::TimedOut.into());
@@ -90,8 +102,13 @@ impl<T: LocalStream> Write for Channel<T> {
     }
 }
 
-fn guard(end: Instant) -> Result<(), Error> {
-    if Instant::now() >= end {
+fn guard(end: Instant, cancel: &Option<Arc<AtomicBool>>) -> Result<(), Error> {
+    if cancel
+        .as_ref()
+        .is_some_and(|flag| flag.load(Ordering::Acquire))
+    {
+        Err(Error::Closed)
+    } else if Instant::now() >= end {
         Err(Error::Timeout)
     } else {
         Ok(())
@@ -105,18 +122,31 @@ pub fn login_local<A: Account>(
     service: &mut A,
     deadline: Instant,
 ) -> Result<Pump<impl Read + Write + use<A>>, Error> {
-    guard(deadline)?;
+    login_until(scene, service, deadline, None)
+}
+
+/// Recheck cancellation between account operations and individual transfers.
+/// Already executing service calls remain subject to the original deadline.
+pub(crate) fn login_until<A: Account>(
+    scene: &mut Scene,
+    service: &mut A,
+    deadline: Instant,
+    cancel: Option<Arc<AtomicBool>>,
+) -> Result<Pump<impl Read + Write + use<A>>, Error> {
+    guard(deadline, &cancel)?;
     let player = service.authorize(deadline)?;
     let profile = ExpectedProfile::new(player.uuid, &player.name)?;
     let start = LoginStart::new(&player.name)?;
-    guard(deadline)?;
+    guard(deadline, &cancel)?;
     let inner = service.open(LOCAL, deadline)?;
+    guard(deadline, &cancel)?;
     if inner.peer().map_err(kestrel_protocol::Error::from)? != LOCAL {
         return Err(Error::Authorization);
     }
     let mut stream = Channel {
         inner,
         deadline: Some(deadline),
+        cancel: cancel.clone(),
     };
     stream
         .write_all(start.bytes())
@@ -126,9 +156,9 @@ pub fn login_local<A: Account>(
         return Err(Error::Closed);
     };
     let prepared = exchange::prepare(challenge)?;
-    guard(deadline)?;
+    guard(deadline, &cancel)?;
     service.join(&player, &prepared.server_hash, deadline)?;
-    guard(deadline)?;
+    guard(deadline, &cancel)?;
     stream
         .write_all(&prepared.response)
         .map_err(kestrel_protocol::Error::from)?;
@@ -138,13 +168,14 @@ pub fn login_local<A: Account>(
     let admission::Reply::ProfileMatched(framing) = profile.read_reply(&mut protected)? else {
         return Err(Error::Closed);
     };
-    guard(deadline)?;
+    guard(deadline, &cancel)?;
     let channel = protected.inner_mut();
     channel
         .inner
         .start_play()
         .map_err(kestrel_protocol::Error::from)?;
     channel.deadline = None;
-    guard(deadline)?;
+    channel.cancel = None;
+    guard(deadline, &cancel)?;
     Ok(Pump::start(scene, protected, framing, Instant::now()))
 }

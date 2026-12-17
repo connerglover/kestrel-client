@@ -944,6 +944,7 @@ dependencies = [
  "kestrel-store",
  "kestrel-studio",
  "png",
+ "pollster",
  "rsa",
  "serde_json",
  "sha1",

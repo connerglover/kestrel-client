@@ -12,6 +12,7 @@ use crate::{
 use kestrel_scene::session::{Budget, Frame, Metrics, Scene};
 use std::{
     io::{Read, Write},
+    sync::{Arc, atomic::AtomicBool},
     time::Instant,
 };
 use winit::{
@@ -60,11 +61,23 @@ pub fn connect<A: Account>(
     service: &mut A,
     deadline: Instant,
 ) -> Result<Viewport<impl Read + Write + use<A>>, Error> {
+    connect_until(window, device, format, terrain, service, deadline, None)
+}
+
+pub(crate) fn connect_until<A: Account>(
+    window: WindowId,
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    terrain: Terrain,
+    service: &mut A,
+    deadline: Instant,
+    cancel: Option<Arc<AtomicBool>>,
+) -> Result<Viewport<impl Read + Write + use<A>>, Error> {
     // A mesh worker finishing a job doesn't free its resident section.
     // Match the view limit so a legal initial burst cannot fill the cache
     // permanently. Scene allocates only for the actual received sections.
     let mut scene = Scene::new(device, format, crate::SECTIONS, *terrain.palette());
-    let pump = online::login_local(&mut scene, service, deadline)?;
+    let pump = online::login_until(&mut scene, service, deadline, cancel)?;
     Ok(Viewport {
         scene,
         pump,
@@ -77,6 +90,20 @@ pub fn connect<A: Account>(
 }
 
 impl<T: Read + Write> Viewport<T> {
+    /// A new graphics device needs fresh GPU resources. Reuse the live
+    /// CPU snapshots and network stream, never an old device's buffers.
+    pub fn rebind(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+    ) -> Result<(), Error> {
+        self.pump.session(&self.scene)?;
+        self.set_captured(false)?;
+        self.scene.rebind(device, queue, format);
+        Ok(())
+    }
+
     pub(crate) fn has_position(&self) -> Result<bool, Error> {
         Ok(self.pump.session(&self.scene)?.pose().is_some())
     }
