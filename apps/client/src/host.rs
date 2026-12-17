@@ -32,6 +32,7 @@ pub enum Error {
     Window,
     Worker,
     Display,
+    UploadBudget,
     RecoveryLimit,
     Release,
     Client(crate::Error),
@@ -129,6 +130,23 @@ pub struct Launch<A> {
     pub deadline: Instant,
 }
 
+impl<A> Launch<A> {
+    fn validate(&self) -> Result<()> {
+        if Instant::now() >= self.deadline {
+            return Err(Error::Client(crate::Error::Timeout));
+        }
+        // A standalone test viewport can hold a zero budget. A play window
+        // has no external caller to resume publication after such a pause.
+        if self.options.sections == 0
+            || self.options.upload.regions == 0
+            || self.options.upload.bytes == 0
+        {
+            return Err(Error::UploadBudget);
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ended {
     WindowClosed,
@@ -194,9 +212,7 @@ where
     A: Account + Send + 'static,
     A::Channel: Send + 'static,
 {
-    if Instant::now() >= first.deadline {
-        return Err(Error::Client(crate::Error::Timeout));
-    }
+    first.validate()?;
     let events = EventLoop::<Option<Box<Launch<A>>>>::with_user_event()
         .build()
         .map_err(|_| Error::Window)?;
@@ -422,6 +438,12 @@ where
         };
         match play.present(&target, now, &self.options, || window.pre_present_notify()) {
             Ok(Ok(frame)) => {
+                // A deferred batch may fit on a fresh frame. If an individual
+                // batch exceeds the entire budget, report it to the supervisor
+                // instead of leaving the mesh queue permanently blocked.
+                if frame.encoded.gpu.deferred_bytes > self.options.upload.bytes {
+                    return Err(Error::UploadBudget);
+                }
                 self.recovery.submitted();
                 self.resize = frame.suboptimal;
             }
@@ -664,9 +686,7 @@ where
         if self.active.is_some() || self.error.is_some() {
             return Err(Error::Worker);
         }
-        if Instant::now() >= launch.deadline {
-            return Err(Error::Client(crate::Error::Timeout));
-        }
+        launch.validate()?;
         self.active = Some((self.build)(launch));
         Ok(())
     }
@@ -753,6 +773,20 @@ mod tests {
             launch.options,
             launch.deadline,
         )
+    }
+
+    #[test]
+    fn standalone_launch_requires_nonzero_publication_and_upload_limits() {
+        let mut request = launch(0);
+        assert_eq!(request.validate(), Err(Error::UploadBudget));
+        request.options.sections = 1;
+        request.options.upload.regions = 0;
+        assert_eq!(request.validate(), Err(Error::UploadBudget));
+        request.options.upload.regions = 1;
+        request.options.upload.bytes = 0;
+        assert_eq!(request.validate(), Err(Error::UploadBudget));
+        request.options.upload.bytes = 4096;
+        assert_eq!(request.validate(), Ok(()));
     }
 
     #[test]

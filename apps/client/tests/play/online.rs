@@ -17,7 +17,7 @@ use std::{
     net::SocketAddr,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -33,6 +33,7 @@ enum Mode {
     Accept(u8),
     Capture,
     Host,
+    Burst,
     Reconnect(Reconnect),
 }
 
@@ -53,14 +54,23 @@ struct Service {
 }
 pub(super) struct Channel {
     tail: usize,
-    disconnect: Option<Arc<AtomicBool>>,
+    gate: Option<Gate>,
     key: Arc<PrivateKey>,
     mode: Mode,
     writes: Arc<Mutex<Vec<u8>>>,
     reads: io::Cursor<Vec<u8>>,
+    play_capture: Option<Box<cfb8::Decryptor<Aes128>>>,
     flushes: usize,
     play: bool,
 }
+enum Gate {
+    Disconnect(Arc<AtomicBool>),
+    Burst {
+        phase: Arc<AtomicUsize>,
+        ends: Vec<usize>,
+    },
+}
+
 const NAME: &str = "Test_123";
 const SUCCESS: &[u8] = b"\x02\x2400112233-4455-4677-8899-aabbccddeeff\x08Test_123";
 const UUID: [u8; 16] = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
@@ -80,6 +90,21 @@ impl Mode {
 }
 
 type ReconnectFixture<A> = (A, Arc<AtomicBool>, Arc<Mutex<Vec<u8>>>);
+type BurstFixture<A> = (A, Arc<AtomicUsize>, Arc<Mutex<Vec<u8>>>);
+
+pub(super) fn burst_fixture() -> BurstFixture<impl Account<Channel = Channel> + Send + 'static> {
+    let phase = Arc::new(AtomicUsize::new(0));
+    let service = fixture_service(Mode::Burst);
+    let writes = Arc::clone(&service.writes);
+    let account = account::wrap_with_gate(
+        service,
+        Some(Gate::Burst {
+            phase: Arc::clone(&phase),
+            ends: Vec::new(),
+        }),
+    );
+    (account, phase, writes)
+}
 
 pub(super) fn reconnect_fixture(
     second: bool,
@@ -99,17 +124,21 @@ pub(super) fn same_profile_fixture()
 
 fn fixture(kind: Reconnect) -> ReconnectFixture<impl Account<Channel = Channel> + Send + 'static> {
     let disconnect = Arc::new(AtomicBool::new(false));
-    let writes = Arc::new(Mutex::new(Vec::new()));
-    let service = Service {
+    let service = fixture_service(Mode::Reconnect(kind));
+    let writes = Arc::clone(&service.writes);
+    let account = account::wrap_with_gate(service, Some(Gate::Disconnect(Arc::clone(&disconnect))));
+    (account, disconnect, writes)
+}
+
+fn fixture_service(mode: Mode) -> Service {
+    Service {
         key: Arc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap()),
-        mode: Mode::Reconnect(kind),
-        writes: writes.clone(),
+        mode,
+        writes: Default::default(),
         joins: 0,
         hash: String::new(),
         opens: 0,
-    };
-    let account = account::wrap_with_disconnect(service, Some(disconnect.clone()));
-    (account, disconnect, writes)
+    }
 }
 
 impl Account for Service {
@@ -129,11 +158,12 @@ impl Account for Service {
         self.opens += 1;
         Ok(Channel {
             tail: 0,
-            disconnect: None,
+            gate: None,
             key: self.key.clone(),
             mode: self.mode,
             writes: self.writes.clone(),
             reads: io::Cursor::default(),
+            play_capture: None,
             flushes: 0,
             play: false,
         })
@@ -180,10 +210,20 @@ impl Read for Channel {
             return Err(io::ErrorKind::TimedOut.into());
         }
         let mut limit = b.len().min(if self.play { 13 } else { 3 });
-        let gate_closed = self
-            .disconnect
-            .as_ref()
-            .map_or(self.flushes < 5, |flag| !flag.load(Ordering::Acquire));
+        if let Some(Gate::Burst { phase, ends }) = &self.gate
+            && self.flushes >= 2
+        {
+            let index = phase.load(Ordering::Acquire).min(ends.len() - 1);
+            let available = ends[index].saturating_sub(self.reads.position() as usize);
+            if available == 0 {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+            return self.reads.read(&mut b[..limit.min(available)]);
+        }
+        let gate_closed = match &self.gate {
+            Some(Gate::Disconnect(flag)) => !flag.load(Ordering::Acquire),
+            _ => self.flushes < 5,
+        };
         if self.tail > 0 && gate_closed {
             let available = self.tail.saturating_sub(self.reads.position() as usize);
             if available == 0 {
@@ -203,7 +243,12 @@ impl Read for Channel {
 impl Write for Channel {
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
         let n = b.len().min(7);
-        self.writes.lock().unwrap().extend_from_slice(&b[..n]);
+        let mut writes = self.writes.lock().unwrap();
+        let start = writes.len();
+        writes.extend_from_slice(&b[..n]);
+        if let Some(receive) = &mut self.play_capture {
+            receive.decrypt(&mut writes[start..]);
+        }
         Ok(n)
     }
     fn flush(&mut self) -> io::Result<()> {
@@ -243,6 +288,23 @@ impl Write for Channel {
                 let (_, _, success) = self.mode.profile();
                 let mut payload = match self.mode {
                     Mode::Capture | Mode::Host => viewport::transcript(self.mode == Mode::Capture),
+                    Mode::Burst => {
+                        let Some(Gate::Burst { ends, .. }) = &mut self.gate else {
+                            panic!("burst transcript requires a release gate");
+                        };
+                        // Keep the RSA response and capture the authored peer's decoded play.
+                        self.play_capture =
+                            Some(Box::new(cfb8::Decryptor::new((&key).into(), (&key).into())));
+                        let segments = viewport::burst_transcript();
+                        assert!(!segments.is_empty());
+                        let mut payload = Vec::with_capacity(segments.iter().map(Vec::len).sum());
+                        for mut segment in segments {
+                            assert!(!segment.is_empty());
+                            payload.append(&mut segment);
+                            ends.push(payload.len());
+                        }
+                        payload
+                    }
                     Mode::Reconnect(kind) => {
                         let mut payload =
                             viewport::reconnect_transcript(kind == Reconnect::Second, success);

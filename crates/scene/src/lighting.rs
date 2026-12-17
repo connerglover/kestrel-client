@@ -56,6 +56,49 @@ impl Section {
         Some(result)
     }
 
+    /// Import X-fastest packed light (sky high, block low). Neighbor order is
+    /// -X, +X, -Y, +Y, -Z, +Z. Only face samples are used, so missing
+    /// neighbors and all diagonal halo cells remain dark.
+    pub fn from_packed(center: &crate::Cells, neighbors: [Option<&crate::Cells>; 6]) -> Self {
+        use crate::EDGE;
+        let mut result = Section([0; PAD * PAD * PAD]);
+        let rows = result.0.as_chunks_mut::<PAD>().0;
+        let [left, right, below, above, back, front] = neighbors;
+        for z in 0..EDGE {
+            let plane = (z + 1) * PAD;
+            for y in 0..EDGE {
+                let start = (z * EDGE + y) * EDGE;
+                let row = &mut rows[plane + y + 1];
+                row[1..=EDGE].copy_from_slice(&center[start..start + EDGE]);
+                if let Some(src) = left {
+                    row[0] = src[start + EDGE - 1];
+                }
+                if let Some(src) = right {
+                    row[PAD - 1] = src[start];
+                }
+            }
+            if let Some(src) = below {
+                let end = (z + 1) * EDGE * EDGE;
+                rows[plane][1..=EDGE].copy_from_slice(&src[end - EDGE..end]);
+            }
+            if let Some(src) = above {
+                let start = z * EDGE * EDGE;
+                rows[plane + PAD - 1][1..=EDGE].copy_from_slice(&src[start..start + EDGE]);
+            }
+        }
+        for y in 0..EDGE {
+            if let Some(src) = back {
+                let start = ((EDGE - 1) * EDGE + y) * EDGE;
+                rows[y + 1][1..=EDGE].copy_from_slice(&src[start..start + EDGE]);
+            }
+            if let Some(src) = front {
+                let start = y * EDGE;
+                rows[(PAD - 1) * PAD + y + 1][1..=EDGE].copy_from_slice(&src[start..start + EDGE]);
+            }
+        }
+        result
+    }
+
     pub(crate) fn face(&self, index: usize, side: usize) -> u8 {
         let x = index % crate::EDGE;
         let y = index / crate::EDGE % crate::EDGE;
@@ -226,6 +269,51 @@ impl Volume {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packed_faces_match_coordinate_samples_with_missing_neighbors() {
+        use crate::{Cells, EDGE};
+        let cells: [Cells; 7] = std::array::from_fn(|n| {
+            std::array::from_fn(|i| {
+                (n * 53 + i * 17 + (i / EDGE) * 7 + (i / EDGE.pow(2)) * 29) as u8
+            })
+        });
+        for mask in [0, 0b111111, 0b101010, 0b010101] {
+            let neighbors =
+                std::array::from_fn(|side| (mask & (1 << side) != 0).then_some(&cells[side + 1]));
+            let packed = Section::from_packed(&cells[0], neighbors);
+            let sampled = Section::from_samples(|xyz| {
+                let width = EDGE as i32;
+                let src = match xyz.map(|v| v.div_euclid(width)) {
+                    [0, 0, 0] => Some(&cells[0]),
+                    [-1, 0, 0] => neighbors[0],
+                    [1, 0, 0] => neighbors[1],
+                    [0, -1, 0] => neighbors[2],
+                    [0, 1, 0] => neighbors[3],
+                    [0, 0, -1] => neighbors[4],
+                    [0, 0, 1] => neighbors[5],
+                    _ => None,
+                };
+                let [x, y, z] = xyz.map(|v| v.rem_euclid(width) as usize);
+                let byte = src.map_or(0, |s| s[x + EDGE * (y + EDGE * z)]);
+                Light {
+                    sky: byte >> 4,
+                    block: byte & 15,
+                }
+            })
+            .unwrap();
+            for i in 0..cells[0].len() {
+                for side in 0..6 {
+                    assert_eq!(
+                        packed.face(i, side),
+                        sampled.face(i, side),
+                        "{mask:b} cell {i} side {side}"
+                    );
+                }
+            }
+            assert!(packed == sampled);
+        }
+    }
 
     #[test]
     fn bounds_and_dirty_reads() {

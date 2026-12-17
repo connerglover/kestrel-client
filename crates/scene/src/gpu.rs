@@ -912,7 +912,7 @@ impl Renderer {
         camera: Camera,
     ) -> Result<Stats, Error> {
         let frustum = self.validate(target, size, camera)?;
-        Ok(self.encode(queue, encoder, target, size, frustum, None))
+        Ok(self.encode(queue, encoder, target, frustum, None, |_| true))
     }
 
     /// Explicit diagnostics. Supply a fresh or resolved timestamp set on this
@@ -942,7 +942,7 @@ impl Renderer {
         {
             return Err(Error::Target);
         }
-        Ok(self.encode(queue, encoder, target, size, frustum, Some(queries)))
+        Ok(self.encode(queue, encoder, target, frustum, Some(queries), |_| true))
     }
 
     pub(crate) fn validate(
@@ -979,10 +979,11 @@ impl Renderer {
         queue: &g::Queue,
         encoder: &mut g::CommandEncoder,
         target: &g::TextureView,
-        size: [u32; 2],
         frustum: Frustum,
         queries: Option<&g::QuerySet>,
+        current: impl Fn(Region) -> bool,
     ) -> Stats {
+        let size = [target.texture().width(), target.texture().height()];
         let view = frustum.view;
         let [width, height] = size;
         if self.depth.as_ref().is_none_or(|d| d.0 != size) {
@@ -1075,7 +1076,7 @@ impl Renderer {
         self.sorted_regions.clear();
         for (&region, batch) in &mut self.batches {
             let Some(data) = &batch.data else { continue };
-            if !frustum.visible(region) {
+            if !frustum.visible(region) || !current(region) {
                 stats.culled += 1;
                 continue;
             }

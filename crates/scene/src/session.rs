@@ -266,6 +266,11 @@ impl Scene {
         Ok(())
     }
 
+    /// Regions awaiting meshing or upload, independent of moving instances.
+    pub fn pending_regions(&self) -> usize {
+        self.cache.pending()
+    }
+
     /// Encode once per host submission. Append the separate HUD pass before
     /// submitting. Frame numbers increase independently of snapshot sequences.
     pub fn render(
@@ -273,6 +278,19 @@ impl Scene {
         queue: &Queue,
         encoder: &mut CommandEncoder,
         frame: Frame<'_>,
+    ) -> Result<Metrics, Error> {
+        self.render_filtered(queue, encoder, frame, |_| true)
+    }
+
+    /// Hide superseded terrain while its replacement or removal awaits submission.
+    /// Filtering affects both opaque and blended draws, without evicting batches
+    /// or blocking mesh uploads. Moving instances are independent of terrain.
+    pub fn render_filtered(
+        &mut self,
+        queue: &Queue,
+        encoder: &mut CommandEncoder,
+        frame: Frame<'_>,
+        current: impl Fn(Region) -> bool,
     ) -> Result<Metrics, Error> {
         let Frame {
             epoch,
@@ -322,10 +340,10 @@ impl Scene {
             }
             stats.completed += 1;
         }
-        stats.pending = self.cache.pending() + usize::from(self.moving_dirty);
+        stats.pending = self.pending_regions() + usize::from(self.moving_dirty);
         stats.geometry = self
             .renderer
-            .encode(queue, encoder, target, size, frustum, None);
+            .encode(queue, encoder, target, frustum, None, current);
         self.frame = Some(number);
         Ok(stats)
     }

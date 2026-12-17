@@ -191,7 +191,39 @@ pub struct Cell {
 }
 
 impl Section<'_> {
-    /// All coordinates are local to this 16³ section.
+    /// Expand wire XZY rows into XYZ order for direct scene indexing.
+    /// Each output light stores block light low and sky light high, with zero
+    /// in the sky nibble when the wire section has no skylight plane.
+    pub fn unpack_xyz(&self, states: &mut [u16; 4096], light: &mut [u8; 4096]) {
+        let wire_states = self.states.as_chunks::<32>().0;
+        let wire_block = self.block.as_chunks::<8>().0;
+        let wire_sky = self.sky.unwrap_or(&[0; LIGHT]).as_chunks::<8>().0;
+        let states = states.as_chunks_mut::<16>().0;
+        let light = light.as_chunks_mut::<16>().0;
+        for z in 0..16 {
+            for y in 0..16 {
+                let src = y * 16 + z;
+                let dst = z * 16 + y;
+                let state_pairs = wire_states[src].as_chunks::<4>().0;
+                let block_row = &wire_block[src];
+                let sky_row = &wire_sky[src];
+                let states = &mut states[dst];
+                let light = &mut light[dst];
+                for pair in 0..8 {
+                    let x = pair * 2;
+                    let [a0, a1, b0, b1] = state_pairs[pair];
+                    states[x] = u16::from_le_bytes([a0, a1]);
+                    states[x + 1] = u16::from_le_bytes([b0, b1]);
+                    let block = block_row[pair];
+                    let sky = sky_row[pair];
+                    light[x] = (sky << 4) | (block & 15);
+                    light[x + 1] = (sky & 0xf0) | (block >> 4);
+                }
+            }
+        }
+    }
+
+    /// All coordinates are local to this 16Â³ section.
     pub fn cell(&self, x: u8, y: u8, z: u8) -> Option<Cell> {
         if (x | y | z) >= 16 {
             return None;
@@ -203,5 +235,47 @@ impl Section<'_> {
             block_light: light(self.block),
             sky_light: self.sky.map(light),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unpack_matches_each_cell_with_and_without_sky() {
+        let mut wire_states = [0; STATES];
+        for (i, word) in wire_states.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            *word = ((i as u16).wrapping_mul(40507) ^ 0xbcde).to_le_bytes();
+        }
+        let block: [u8; LIGHT] =
+            std::array::from_fn(|i| ((i ^ (i >> 8)) as u8).wrapping_mul(91) ^ 0x3b);
+        let sky: [u8; LIGHT] =
+            std::array::from_fn(|i| ((i ^ (i >> 8)) as u8).rotate_left(3).wrapping_add(0x47));
+        for sky in [Some(sky.as_slice()), None] {
+            let section = Section {
+                states: &wire_states,
+                block: &block,
+                sky,
+            };
+            let mut states = [0; 4096];
+            let mut light = [0xff; 4096];
+            section.unpack_xyz(&mut states, &mut light);
+            for z in 0..16 {
+                for y in 0..16 {
+                    for x in 0..16 {
+                        let cell = section.cell(x, y, z).unwrap();
+                        let i = usize::from(x) + 16 * usize::from(y) + 256 * usize::from(z);
+                        assert_eq!(states[i], cell.state, "state at ({x}, {y}, {z})");
+                        assert_eq!(light[i] & 15, cell.block_light, "block at ({x}, {y}, {z})");
+                        assert_eq!(
+                            light[i] >> 4,
+                            cell.sky_light.unwrap_or(0),
+                            "sky at ({x}, {y}, {z})"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

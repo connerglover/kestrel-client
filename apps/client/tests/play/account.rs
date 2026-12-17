@@ -1,27 +1,27 @@
 //! Synthetic browser and token exchange for the encrypted host transcript.
-use super::{Account, Arc, AtomicBool, Channel, Player, Service, SocketAddr};
+use super::{Account, Channel, Gate, Player, Service, SocketAddr};
 use kestrel_client::account::{Approval, Failure, Identity, Limit, LocalAccount, Provider};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 pub(super) fn wrap(service: Service) -> impl Account<Channel = Channel> {
-    wrap_with_disconnect(service, None)
+    wrap_with_gate(service, None)
 }
 
-pub(super) fn wrap_with_disconnect(
+pub(super) fn wrap_with_gate(
     service: Service,
-    disconnect: Option<Arc<AtomicBool>>,
+    gate: Option<Gate>,
 ) -> impl Account<Channel = Channel> {
     LocalAccount::new(Fixture {
         service,
-        disconnect,
+        gate,
         challenge: None,
     })
 }
 
 struct Fixture {
     service: Service,
-    disconnect: Option<Arc<AtomicBool>>,
+    gate: Option<Gate>,
     challenge: Option<String>,
 }
 
@@ -48,7 +48,7 @@ fn one_approval_cannot_change_server_profile_or_challenge_or_be_reused() {
                 hash: String::new(),
                 opens: 0,
             },
-            disconnect: None,
+            gate: None,
             challenge: None,
         })
     };
@@ -207,7 +207,7 @@ impl Provider for Fixture {
             .service
             .open(endpoint, limit.deadline())
             .map_err(|_| Failure::Denied)?;
-        channel.disconnect = self.disconnect.take();
+        channel.gate = self.gate.take();
         Ok(channel)
     }
 

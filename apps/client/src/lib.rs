@@ -7,6 +7,7 @@ mod blocks;
 mod clearance;
 pub mod controls;
 pub mod desktop;
+mod dirty;
 mod display;
 mod exchange;
 mod grab;
@@ -27,7 +28,7 @@ use kestrel_protocol::{
 };
 use kestrel_scene::{
     Cells, EDGE, Region,
-    lighting::{Light, Section},
+    lighting::Section,
     session::{self, Epoch, Scene},
 };
 use std::{
@@ -60,6 +61,7 @@ impl From<kestrel_protocol::Error> for Error {
     }
 }
 
+#[derive(PartialEq, Eq)]
 struct Data {
     // A single block change can allocate a section with unknown neighbors.
     received: bool,
@@ -90,7 +92,7 @@ pub struct View {
     submitted: u64,
     biomes: BTreeMap<[i32; 2], [u8; 256]>,
     data: BTreeMap<Region, Data>,
-    dirty: BTreeSet<Region>,
+    dirty: dirty::Dirty,
     // Last successful scene submission per section, including sections
     // awaiting removal. Never retain history after a successful unload.
     resident: BTreeMap<Region, u64>,
@@ -104,7 +106,7 @@ impl View {
             submitted: 0,
             biomes: BTreeMap::new(),
             data: BTreeMap::new(),
-            dirty: BTreeSet::new(),
+            dirty: dirty::Dirty::default(),
             resident: BTreeMap::new(),
         }
     }
@@ -118,7 +120,7 @@ impl View {
     fn submitted_state(&self, position: [i32; 3]) -> Option<(u16, u64)> {
         let region = position.map(|v| v.div_euclid(16));
         let data = self.data.get(&region)?;
-        if !self.dirty.is_empty() || !data.received {
+        if self.dirty.len() != 0 || !data.received {
             return None;
         }
         let local = position.map(|v| v.rem_euclid(16) as usize);
@@ -166,13 +168,13 @@ impl View {
             return Err(Error::Capacity);
         }
         for column in columns {
-            self.install(column);
+            self.install(column, sequence);
         }
         self.last = Some(sequence);
         Ok(())
     }
 
-    fn install(&mut self, column: &Column<'_>) {
+    fn install(&mut self, column: &Column<'_>, sequence: u64) {
         let (x, z) = (column.x(), column.z());
         let touched = |y: u8| column.kind() != Kind::Partial || (column.mask() & (1 << y)) != 0;
         if let Some(biomes) = column.biomes() {
@@ -185,29 +187,27 @@ impl View {
             if let Some(section) = column.section(y) {
                 let mut data = Data::empty();
                 data.received = true;
-                for i in 0..4096 {
-                    let cell = section
-                        .cell((i % 16) as u8, (i / 16 % 16) as u8, (i / 256) as u8)
-                        .expect("validated section coordinate");
-                    data.states[i] = cell.state;
-                    data.light[i] = cell.sky_light.unwrap_or(0) << 4 | cell.block_light;
+                section.unpack_xyz(&mut data.states, &mut data.light);
+                if self.data.get(&region) == Some(&data) {
+                    continue;
                 }
                 self.data.insert(region, data);
             } else if self.data.remove(&region).is_none() {
                 continue;
             }
             // Only retain pending removals for sections actually sent to the renderer.
-            if self.data.contains_key(&region) || self.resident.contains_key(&region) {
-                self.dirty.insert(region);
+            if self.data.contains_key(&region) {
+                self.dirty.update(region, sequence, true);
             } else {
-                self.dirty.remove(&region);
+                self.dirty
+                    .unload(region, self.resident.contains_key(&region));
             }
             for axis in 0..3 {
                 for delta in [-1, 1] {
                     let mut neighbor = region;
                     neighbor[axis] += delta;
                     if self.data.contains_key(&neighbor) {
-                        self.dirty.insert(neighbor);
+                        self.dirty.update(neighbor, sequence, false);
                     }
                 }
             }
@@ -242,7 +242,7 @@ impl View {
                 let i = index(c.position.map(|v| v.rem_euclid(16) as usize));
                 if data.states[i] != c.state {
                     data.states[i] = c.state;
-                    self.dirty.insert(region);
+                    self.dirty.update(region, sequence, true);
                 }
             }
         }
@@ -251,25 +251,12 @@ impl View {
     }
 
     fn lighting(&self, region: Region) -> Section {
-        let center = &self.data[&region];
-        Section::from_samples(|xyz| {
-            let offset = xyz.map(|v| v.div_euclid(16));
-            let data = if offset == [0; 3] {
-                center
-            } else {
-                let neighbor = std::array::from_fn(|i| region[i] + offset[i]);
-                let Some(adjacent) = self.data.get(&neighbor) else {
-                    return Light::default();
-                };
-                adjacent
-            };
-            let sample = data.light[index(xyz.map(|v| v.rem_euclid(16) as usize))];
-            Light {
-                sky: sample >> 4,
-                block: sample & 15,
-            }
-        })
-        .expect("packed sky and block nibbles")
+        let neighbors = std::array::from_fn(|side| {
+            let mut key = region;
+            key[side / 2] += if side % 2 == 0 { -1 } else { 1 };
+            self.data.get(&key).map(|data| data.light.as_ref())
+        });
+        Section::from_packed(&self.data[&region].light, neighbors)
     }
 
     /// Drain at most budget sections, removing old GPU residents first. The
@@ -285,13 +272,10 @@ impl View {
             return Err(Error::Presentation(session::Error::WrongSession));
         }
         let mut progress = Progress::default();
-        let removals = self
-            .dirty
-            .iter()
-            .filter(|key| !self.data.contains_key(*key));
-        let updates = self.dirty.iter().filter(|key| self.data.contains_key(*key));
-        let work: Vec<_> = removals.chain(updates).take(budget).copied().collect();
-        for region in work {
+        while progress.sent < budget {
+            let Some(region) = self.dirty.next() else {
+                break;
+            };
             let next = self.submitted.checked_add(1).ok_or(Error::Order)?;
             let (cells, light) = if let Some(data) = self.data.get(&region) {
                 let cells = std::array::from_fn(|i| match data.states[i] {
@@ -317,7 +301,7 @@ impl View {
                 self.resident.remove(&region);
             }
             self.submitted = next;
-            self.dirty.remove(&region);
+            self.dirty.accepted(region);
             progress.sent += 1;
         }
         progress.pending = self.dirty.len();

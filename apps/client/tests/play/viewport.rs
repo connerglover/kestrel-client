@@ -644,3 +644,10 @@ fn gpu_encrypted_viewport_captures() {
         );
     }
 }
+
+#[path = "burst.rs"]
+mod burst;
+
+pub(super) fn burst_transcript() -> Vec<Vec<u8>> {
+    burst::transcript()
+}

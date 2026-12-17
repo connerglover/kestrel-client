@@ -499,6 +499,12 @@ impl Session {
         material: impl Fn(u16) -> Option<u8>,
         palette: &kestrel_scene::Palette,
     ) -> Result<Progress, Error> {
+        if budget > 0 {
+            let focus = self
+                .pose
+                .map(|pose| pose.feet.map(|v| (v / 16.).floor() as i32));
+            self.view.dirty.focus(focus);
+        }
         let mut progress = self.view.publish(scene, budget, &material)?;
         if self.objects_dirty {
             let mut batch = Vec::new();

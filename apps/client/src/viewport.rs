@@ -160,9 +160,16 @@ impl<T: Read + Write> Viewport<T> {
             .ok_or(Error::Coordinates)?;
         let number = self.frame.checked_add(1).ok_or(Error::Order)?;
         let epoch = self.scene.epoch();
-        let sections =
-            self.pump
-                .present(&mut self.scene, queue, options.sections, &self.terrain)?;
+        // Keep deferred snapshots in the reprioritizable view instead of
+        // filling a second FIFO behind a blocked GPU. Removals still advance.
+        const AHEAD: usize = 16;
+        let available = AHEAD.saturating_sub(self.scene.pending_regions());
+        let budget = options
+            .sections
+            .min(available + session.view().dirty.removals());
+        let sections = self
+            .pump
+            .present(&mut self.scene, queue, budget, &self.terrain)?;
         let start = *self.animation_start.get_or_insert(now);
         self.last_draw = Some(now);
         let ticks =
@@ -171,9 +178,10 @@ impl<T: Read + Write> Viewport<T> {
             .scene
             .texture_tick(&epoch, queue, ticks)
             .map_err(Error::Presentation)?;
+        let view = self.pump.session(&self.scene)?.view();
         let gpu = self
             .scene
-            .render(
+            .render_filtered(
                 queue,
                 encoder,
                 Frame {
@@ -183,6 +191,7 @@ impl<T: Read + Write> Viewport<T> {
                     camera,
                     budget: options.upload,
                 },
+                |region| view.dirty.current(region),
             )
             .map_err(Error::Presentation)?;
         self.frame = number;
