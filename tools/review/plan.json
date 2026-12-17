@@ -284,7 +284,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Verified focused input routing and two 49-column encrypted viewport fixtures at c8329d9. No stock session yet."
+   "Verified worker handoff and replacement-device rendering at f8bb5d5. No physical play window or stock join yet."
   ]
  ],
  "finished": [
@@ -298,7 +298,7 @@
   "flow",
   "access"
  ],
- "next": "Integrate the desktop event loop, bounded network polling and surface recovery. Live multiplayer still needs owner startup and service approval.",
+ "next": "Verify sign-in and game-service requirements, then integrate the account service with the supervisor. Live testing requires owner authorization and startup.",
  "activeAgents": [],
  "ready": [
   [

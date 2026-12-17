@@ -1,5 +1,5 @@
 {
-  "checkpoint": "c8329d9", "verified": "2026-12-17", "tests": 409, "gpuTests": 49,
+  "checkpoint": "f8bb5d5", "verified": "2026-12-17", "tests": 423, "gpuTests": 54,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -181,10 +181,12 @@
         ["done",3,"Living entity rendering fixtures","GPU readback verified original player and animal models, movement, head turns, crouching, invisibility, depth and removal. Scripted packets only."],
         ["done",3,"Block-state materials","Mapped 98 opaque states to 118 texture names. Vulkan readback verified all six faces, animation and pack replacement without mesh uploads on generated input."],
         ["done",3,"Encrypted viewport fixtures","Two fresh in-memory sessions each loaded 49 columns. Four Vulkan frames matched their section and entity records. Python independently checked eight pixel regions."],
-        ["active",80,"World and entity updates","Test a physical window and stock connection. Expand entity and material coverage."],
+        ["done",2,"Viewport device recovery","A second Vulkan device reproduced the same frame and revisions from the 49-column session. No physical surface or real driver failure was tested."],
+        ["active",78,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
         ["done",2,"Flat-ground movement fixtures","Scripted focus and direction changes produced encrypted steps on supported terrain. Tests checked walls, unknown sections, corrections, focus loss and respawn. No real server observations."],
         ["done",2,"Native input routing tests","Checked physical key mappings, mouse deltas, focus loss, menu entry and respawn headlessly. No physical keyboard or server observations."],
-        ["active",106,"Movement, combat and interaction","Connect the play window and verify ordinary movement on a real server. Test clicks, inventory actions and timing against 1.8.9."],
+        ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
+        ["active",103,"Movement, combat and interaction","Verify the play window, ordinary movement on a real server, clicks, inventory actions and timing against 1.8.9."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["todo",60,"Multiplayer session","Verify join, play, disconnect and reconnect on a permitted test server."],
