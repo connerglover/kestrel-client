@@ -179,7 +179,7 @@
   [
    "Lead",
    "author.rs",
-   "Live preview recovered after Rust and manifest errors. Checking end-to-end authoring in the extracted Windows package."
+   "Windows Studio 004136-681 passed fresh extraction. Compiling the edited Rust counter twice produced identical package bytes."
   ],
   [
    "Project template",
@@ -189,7 +189,7 @@
   [
    "Windows packaging",
    "windows.ps1",
-   "Ready to check the compiled package and rendered result from a fresh Windows ZIP."
+   "All four preview samples matched the compiled guest. The edited display appeared for one session only."
   ],
   [
    "Connected walkthrough",
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Compare an edited plugin in preview and in the compiled package, then verify session-only activation.",
+ "next": "Build portable KSS theme packs for the native HUD. Preview selected styles before applying them and keep rollback separate from plugin permissions.",
  "activeAgents": [],
  "ready": [
   [

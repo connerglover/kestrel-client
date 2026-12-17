@@ -24,7 +24,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks) and [blended surfaces](#blended-surfaces-and-offline-recovery). Themes and full pack coverage pending.|
 |HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
-|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages) and [managed library](#local-plugin-library)|
+|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages), [managed library](#local-plugin-library) and [Rust author tools](#local-rust-authoring)|
 |SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|[Offline restore](#blended-surfaces-and-offline-recovery) for two bundled displays. External builder verification pending.|
 |POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Pending|
 |NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
@@ -239,6 +239,15 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Local Rust authoring
+
+Windows x64 local Studio 20261217-004136-681 from clean 8b2a259. ZIP SHA-256 `FEBB301C5FAF1CF94B0594353BAFB141DE34AD35FD704A31621651380D668DCE`. Source ZIP SHA-256 `A06FEEBE166013AFD8130B9D10C109C8622D7B586380F79A1DE94AB948F7A148`. Rebuild via `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. Follow [Write a counter in Rust](../tools/distribution/README.md#write-a-counter-in-rust).
+
+- `kestrel new` writes a fresh directory containing a GPL-3.0-only template, local MIT OR Apache-2.0 SDK and their licenses. Offline Cargo metadata recognized both packages. `dev` and `compile` take a 4 KiB manifest and single 64 KiB UTF-8 source file, use the embedded SDK with a local trusted Rust compiler, and never install the result. The fixed compiler invocation ignores project Cargo settings, extra dependencies, build scripts and the editable SDK copy. The explicit `--trusted-local` flag is a declaration by the author. Rust can read local files during compilation. This workflow has no compiler confinement, network enforcement or verification of source origin. Keep untrusted source builds disabled. The synthetic sample runner uses the bounded FPS guest API.
+- Windows fresh-extraction smoke edited the identity counter to divide by two and add seven. Both `dev` and `test` returned 7, 37, 79 and 32774 for 0, 60, 144 and 65535. The packaged tool produced identical bytes on a second build with the same compiler. Package SHA-256 `50724AE3C542A50FC85AAC86F6A4BC5B7125D83BDF6F5607A8F01AF4B8AFB1E5`. See `smoke test/developer workflow.txt` under that build. Explicitly approved capture differed from the keys-only and standard FPS captures. Relaunch without approval restored keys-only exactly. No automatic installation. The five pinned images were unchanged.
+- Live console checks on debug and extracted tools changed the Rust function, broke and fixed compilation, broke and fixed the JSON, and stopped with Enter. Unchanged files produced no rerun. The invalid Cargo config, build script and local SDK edits in the test directory did not affect the build. Four CLI tests cover the scaffold, invalid metadata, missing consent, collisions, malformed input, watch exit status and existing output protection. Remaining work includes live Studio reload, broader ABI coverage, permission simulation, author profiling, migration and isolated repository builds.
+- The separate connected HTML regression ran at 1280×800 and 720×480. It verified Shader Workshop field ordering and omission in Video, KSS last-valid preview, style reset and navigation out of the embedded HUD editor. These checks use prototype state. No new visual design or panel verdict.
 
 ### Local plugin library
 
