@@ -24,6 +24,9 @@ kestrel dev <directory> --trusted-local [--sysroot <dir>] [--watch]\n  \
 kestrel compile <directory> <new.kplugin> --trusted-local [--sysroot <dir>]\n  \
 kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
 kestrel inspect <package.kplugin>\n  \
+kestrel theme export <id> <new.ktheme> --elements <ids> --data <dir> [--preview <file.png>]\n  \
+kestrel theme inspect <folder-or-archive> [--preview <new.png>]\n  \
+kestrel theme import <id> <folder-or-archive> --name <new-name> --elements <ids> --data <dir> [--confirm <digest>]\n  \
 kestrel test <package.kplugin>\n  \
 kestrel plugin install <package.kplugin> --dir <library> --sha256 <reviewed-digest>\n  \
 kestrel plugin list --dir <library>\n  \
@@ -45,6 +48,7 @@ Dev runs four synthetic FPS samples. Watch reruns after edits until you press En
 Compile writes one package. Neither command installs it or authorizes a session.\n\
 Choose files in a trusted, stable local directory. Package accepts a compiled FPS Wasm module.\n\
 Inspect checks package metadata and integrity. Test runs fixed synthetic FPS samples.\n\
+Themes use fps, keystrokes or fps,keystrokes. Preview the changes before confirming a copy.\n\
 Plugin install copies verified bytes into an existing folder without activating anything.\n\
 Plugin remove deletes only the selected managed copy. Close Studio before removal.\n\
 List shows saved profile IDs and names. Close Studio before changing profiles.\n\
@@ -133,6 +137,7 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
             println!("Created profile {copy} {name:?}. Selection unchanged.");
         }
         [command, fields @ ..] if command == "profile" => transfer::run(fields)?,
+        [command, fields @ ..] if command == "theme" => transfer::theme(fields)?,
         [command, fields @ ..] if command == "plugin" => manage_plugins(fields)?,
         [command, list] if command == "restore" && list == "--list" => {
             println!("{}", bundled::manifest());

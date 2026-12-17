@@ -134,6 +134,108 @@ function Test-PortableProfileExchange([string] $Install, [string] $Report) {
     }
 }
 
+function Test-ThemeExchange([string] $Install, [string] $Report) {
+    $cli = Join-Path $Install 'kestrel.exe'
+    $studio = Join-Path $Install 'kestrel-studio.exe'
+    $data = (New-Item -ItemType Directory -Path "$Report/theme exchange").FullName
+    $store = Join-Path $data 'profiles.json'
+    Copy-Item -LiteralPath "$Install/data/profiles.json" -Destination $store
+
+    & $cli profile select 2 --data $data
+    if ($LASTEXITCODE) { throw 'Could not select Minimal for the theme thumbnail' }
+    $thumbnail = Join-Path $Report 'theme-minimal.png'
+    & $studio --data $data --capture $thumbnail --hud-only
+    if ($LASTEXITCODE) { throw 'Could not capture the source HUD theme' }
+    $theme = Join-Path $Report 'minimal.ktheme'
+    & $cli theme export 2 $theme --elements 'fps,keystrokes' --data $data --preview $thumbnail
+    if ($LASTEXITCODE) { throw 'Theme export failed' }
+    $themeHash = (Get-FileHash -LiteralPath $theme).Hash
+    $extracted = Join-Path $Report 'theme-bundled-preview.png'
+    & $cli theme inspect $theme --preview $extracted
+    if ($LASTEXITCODE) { throw 'Could not inspect the exported theme and extract its preview' }
+    $image = [Drawing.Bitmap]::FromFile($extracted)
+    try {
+        if ($image.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid -or
+            $image.Width -lt 1 -or $image.Height -lt 1) {
+            throw 'Theme inspection did not extract a valid PNG'
+        }
+    } finally { $image.Dispose() }
+    $themeFolder = Join-Path $Report 'theme unpacked'
+    [IO.Compression.ZipFile]::ExtractToDirectory($theme, $themeFolder)
+    $folderPreview = Join-Path $Report 'theme-folder-preview.png'
+    & $cli theme inspect $themeFolder --preview $folderPreview
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $folderPreview).Hash -ne
+        (Get-FileHash -LiteralPath $extracted).Hash) {
+        throw 'Folder and ZIP theme inspection extracted different previews'
+    }
+
+    & $cli profile select 1 --data $data
+    if ($LASTEXITCODE) { throw 'Could not select Competitive for the theme baseline' }
+    $before = Get-Content -LiteralPath $store -Raw | ConvertFrom-Json
+    $beforeHash = (Get-FileHash -LiteralPath $store).Hash
+    if ($before.selected -ne 1) { throw 'Incorrect active profile for the theme baseline' }
+    $baseline = Join-Path $Report 'theme-original-competitive.png'
+    $preview = Join-Path $Report 'theme-preview-fps.png'
+    & $studio --data $data --capture $baseline --hud-only
+    if ($LASTEXITCODE) { throw 'Competitive HUD capture failed' }
+    & $studio --data $data --capture $preview --preview-theme $theme --elements fps
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $store).Hash -ne $beforeHash) {
+        throw 'Theme preview failed or changed stored profiles or selection'
+    }
+    $previewHash = (Get-FileHash -LiteralPath $preview).Hash
+    if ($previewHash -eq (Get-FileHash -LiteralPath $baseline).Hash) {
+        throw 'Theme preview did not change the Competitive HUD'
+    }
+
+    $importArgs = @('theme', 'import', '1', $theme, '--name', 'Imported FPS theme', '--elements', 'fps', '--data', $data)
+    $confirmation = & $cli @importArgs
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $store).Hash -ne $beforeHash) {
+        throw 'Unconfirmed theme import failed or changed stored profiles or selection'
+    }
+    $digest = Get-ProfileConfirmation $confirmation
+    $committed = & $cli @importArgs --confirm $digest
+    if ($LASTEXITCODE) { throw 'Confirmed theme import failed' }
+    $after = Get-Content -LiteralPath $store -Raw | ConvertFrom-Json
+    $imported = @($after.profiles | Where-Object name -CEQ 'Imported FPS theme')
+    if ($after.selected -ne 1 -or $after.profiles.Count -ne ($before.profiles.Count + 1) -or
+        $imported.Count -ne 1 -or $imported[0].id -in $before.profiles.id) {
+        throw 'Confirmed theme import did not create a distinct copy while preserving selection'
+    }
+    foreach ($original in $before.profiles) {
+        $unchanged = $after.profiles | Where-Object id -EQ $original.id
+        if (($unchanged | ConvertTo-Json -Depth 10 -Compress) -cne
+            ($original | ConvertTo-Json -Depth 10 -Compress)) {
+            throw "Theme import changed original profile $($original.id)"
+        }
+    }
+
+    # Selection saves the store and would expire the undo receipt.
+    $captureData = (New-Item -ItemType Directory -Path "$Report/theme capture data").FullName
+    $captureStore = Join-Path $captureData 'profiles.json'
+    Copy-Item -LiteralPath $store -Destination $captureStore
+    & $cli profile select $imported[0].id --data $captureData
+    if ($LASTEXITCODE -or
+        (Get-Content -LiteralPath $captureStore -Raw | ConvertFrom-Json).selected -ne $imported[0].id) {
+        throw 'Could not select the imported HUD theme copy in the capture store'
+    }
+    $capture = Join-Path $Report 'theme-imported-fps.png'
+    & $studio --data $captureData --capture $capture --hud-only
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $capture).Hash -ne $previewHash) {
+        throw 'Imported HUD theme capture differed from the uncommitted preview'
+    }
+
+    $undo = @($committed | Select-String -CaseSensitive '^Undo receipt ([0-9a-f]{64})$')
+    if ($undo.Count -ne 1) { throw 'Missing theme import undo receipt' }
+    $receipt = $undo[0].Matches[0].Groups[1].Value
+    & $cli profile undo-copy $imported[0].id --receipt $receipt --data $data
+    $afterUndo = Get-Content -LiteralPath $store -Raw | ConvertFrom-Json
+    if ($LASTEXITCODE -or $afterUndo.selected -ne 1 -or
+        $afterUndo.profiles.Count -ne $before.profiles.Count -or $imported[0].id -in $afterUndo.profiles.id -or
+        (Get-FileHash -LiteralPath $theme).Hash -ne $themeHash) {
+        throw 'Theme undo did not remove only the imported copy or changed the theme package'
+    }
+}
+
 function Test-ProfileRecovery([string] $Install, [string] $Report) {
     # Exercise recovery from a separate installation with no plugin folder.
     $bare = (New-Item -ItemType Directory -Path "$Report/bare recovery").FullName
@@ -368,6 +470,7 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
         throw 'Unexpected stored profiles after reopening'
     }
     Test-PortableProfileExchange $Install $Report
+    Test-ThemeExchange $Install $Report
     Test-ProfileRecovery $Install $Report
     foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps', 'imported-style',
         'library-inert', 'library-active', 'developed-fps', 'developed-inert') {
@@ -511,6 +614,6 @@ try {
     }
     Test-PortableInstall $install $report $version
     "$((Get-FileHash -LiteralPath $zip).Hash)  $name.zip" | Set-Content "$zip.sha256" -PassThru
-    Write-Host "Passed fresh extraction, guest validation, FPS packaging and development, offline captures and profile checks."
+    Write-Host "Passed fresh extraction, guest validation, FPS packaging and development, offline captures, profile checks and HUD theme exchange."
     Write-Host "Run  & '$(Join-Path $package 'kestrel-studio.exe')'"
 } finally { Pop-Location }

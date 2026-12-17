@@ -17,6 +17,13 @@ const MAX_EXPANDED: u64 = 256 << 20;
 const MAX_DIRECTORY: u64 = 8 << 20;
 const INVALID: Error = Error::Invalid("Invalid resource ZIP.");
 
+pub(super) struct Limits {
+    pub(super) archive: usize,
+    pub(super) entries: usize,
+    pub(super) expanded: u64,
+    pub(super) directory: u64,
+}
+
 pub(super) struct Archive {
     bytes: Cursor<Vec<u8>>,
     entries: HashMap<String, OwnedZipFileEntry>,
@@ -24,7 +31,24 @@ pub(super) struct Archive {
 
 impl Archive {
     pub(super) fn open(path: &Path) -> Result<Self> {
-        let bytes = disk::read(path, 128 << 20)?;
+        Self::open_bounded(
+            path,
+            Limits {
+                archive: 128 << 20,
+                entries: MAX_ENTRIES,
+                expanded: MAX_EXPANDED,
+                directory: MAX_DIRECTORY,
+            },
+            None,
+        )
+    }
+
+    pub(super) fn open_bounded(
+        path: &Path,
+        limits: Limits,
+        allowlist: Option<&[(&str, usize)]>,
+    ) -> Result<Self> {
+        let bytes = disk::read(path, limits.archive)?;
         // Read the footer before building an index. Preserve duplicate entries
         // and compare every local header with its central directory record.
         let config = Config {
@@ -37,16 +61,34 @@ impl Archive {
         let files = zip.files().map_err(|_| INVALID)?;
         let directory = files.reader_mut().position();
         // Bound index memory even for entries with large comments or extra fields.
-        if count > MAX_ENTRIES || (bytes.len() as u64).saturating_sub(directory) > MAX_DIRECTORY {
+        if count > limits.entries
+            || (bytes.len() as u64).saturating_sub(directory) > limits.directory
+        {
             return Err(Error::TooLarge);
         }
 
         let mut entries = HashMap::<String, OwnedZipFileEntry>::with_capacity(count);
         let mut ranges = Vec::with_capacity(count);
-        let mut remaining = MAX_EXPANDED;
+        let mut remaining = limits.expanded;
         for item in files.by_ref() {
             let entry = item.map_err(|_| INVALID)?;
             let name = check_entry(&entry)?;
+            if let Some(allowlist) = allowlist {
+                if entry.is_dir()
+                    || entry.external_attributes() & 0x18 != 0
+                    || entry.name().map_err(|_| INVALID)? != name
+                    || entry.flags().as_u16() & 8 != 0
+                {
+                    return Err(INVALID);
+                }
+                let (_, limit) = allowlist
+                    .iter()
+                    .find(|(allowed, _)| *allowed == name)
+                    .ok_or(Error::Invalid("Unexpected file in theme ZIP."))?;
+                if entry.size() > *limit as u64 {
+                    return Err(Error::TooLarge);
+                }
+            }
             remaining = remaining.checked_sub(entry.size()).ok_or(Error::TooLarge)?;
             let start = entry.get_metadata().data_start.get().ok_or(INVALID)?;
             let end = start.checked_add(entry.compressed_size()).ok_or(INVALID)?;
@@ -64,13 +106,29 @@ impl Archive {
         if !footer.starts_with(b"PK\x05\x06") && !footer.starts_with(b"PK\x06\x06") {
             return Err(INVALID);
         }
+        // Restricted packages have at most three ordinary local records and
+        // a standard ZIP32 footer. Reject orphaned records and trailing bytes.
+        if allowlist.is_some()
+            && (!footer.starts_with(b"PK\x05\x06")
+                || footer.get(20..22).is_none_or(|size| {
+                    footer.len() != 22 + usize::from(u16::from_le_bytes([size[0], size[1]]))
+                }))
+        {
+            return Err(INVALID);
+        }
         ranges.sort_unstable();
         let mut previous_end = 0;
         for (start, end) in ranges {
-            if start < previous_end || end > directory {
+            if start < previous_end
+                || end > directory
+                || (allowlist.is_some() && start != previous_end)
+            {
                 return Err(INVALID);
             }
             previous_end = end;
+        }
+        if allowlist.is_some() && previous_end != directory {
+            return Err(INVALID);
         }
         for name in entries.keys() {
             for (i, _) in name.match_indices('/') {

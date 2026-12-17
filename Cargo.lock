@@ -762,6 +762,7 @@ dependencies = [
  "crossbeam-queue",
  "kestrel-store",
  "kestrel-styles",
+ "png",
  "semver",
  "serde",
  "serde_json",

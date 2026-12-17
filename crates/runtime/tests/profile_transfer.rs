@@ -532,3 +532,277 @@ fn backup_rejects_invalid_styles_and_recovery_preserves_damaged_stores() {
     assert!(!fixture.0.join("damaged.kbackup").exists());
     assert_eq!(fixture.saved(), b"damaged source");
 }
+
+fn theme(fixture: &Fixture, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_kestrel"))
+        .current_dir(&fixture.0)
+        .arg("theme")
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn theme_import(
+    fixture: &Fixture,
+    file: &str,
+    name: &str,
+    elements: &str,
+    extra: &[&str],
+) -> Output {
+    let mut args = vec![
+        "import",
+        "1",
+        file,
+        "--name",
+        name,
+        "--elements",
+        elements,
+        "--data",
+        "local data",
+    ];
+    args.extend_from_slice(extra);
+    theme(fixture, &args)
+}
+
+fn undo_receipt(result: &str) -> &str {
+    result
+        .lines()
+        .find_map(|line| line.strip_prefix("Undo receipt "))
+        .unwrap_or_else(|| panic!("missing undo receipt: {result}"))
+}
+
+#[test]
+fn theme_export_is_scoped_and_private_and_zip_import_is_read_only_until_confirmed() {
+    use kestrel_styles::Sheet;
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    let folder = store.create_folder(None, "Private folder label").unwrap();
+    store.move_profile(1, Some(folder)).unwrap();
+    let source = store
+        .create(
+            "Confidential source profile",
+            "* { --private-accent: #33669988; color: var(--private-accent); }
+             /* confidential style comment */ #fps { x: 42px; &:pressed { x: 43px; } }
+             #private_widget { y: 414px; }",
+        )
+        .unwrap();
+    store
+        .set_sources(
+            1,
+            Sources {
+                style: Some(source),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store
+        .set_references(
+            1,
+            References {
+                plugins: vec!["private.plugin".into()],
+                resources: vec!["private.resource".into()],
+                shader: Some("private.shader".into()),
+            },
+        )
+        .unwrap();
+    store
+        .apply_options(
+            1,
+            &PersonalOptions {
+                gui_scale: Some(3),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store.save().unwrap();
+    let original = fixture.saved();
+    let package = "exported theme.ktheme";
+    let export = [
+        "export",
+        "1",
+        package,
+        "--elements",
+        "fps,keystrokes",
+        "--data",
+        "local data",
+    ];
+    success(theme(&fixture, &export));
+    let path = fixture.0.join(package);
+    let bytes = fs::read(&path).unwrap();
+    failure(theme(&fixture, &export));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let inspected = success(theme(&fixture, &["inspect", package]));
+    for element in ["fps", "keystrokes"] {
+        assert!(inspected.contains(element), "{inspected}");
+    }
+    for private in [
+        "Private folder label",
+        "Confidential source profile",
+        "confidential style comment",
+        "--private-accent",
+        "private_widget",
+        "private.plugin",
+        "private.resource",
+        "private.shader",
+    ] {
+        assert!(!inspected.contains(private), "{inspected}");
+        assert!(
+            !String::from_utf8_lossy(&bytes).contains(private),
+            "{private}"
+        );
+    }
+    let preview = success(theme_import(&fixture, package, "Exported copy", "fps", &[]));
+    assert_eq!(fixture.saved(), original);
+    let confirmed = ["--confirm", digest(&preview)];
+    let result = success(theme_import(
+        &fixture,
+        package,
+        "Exported copy",
+        "fps",
+        &confirmed,
+    ));
+    let reopened = fixture.store();
+    let copy = reopened
+        .profiles()
+        .iter()
+        .find(|profile| profile.name == "Exported copy")
+        .unwrap();
+    let expected = store.resolved(1).unwrap();
+    assert_eq!(reopened.selected(), store.selected());
+    assert_eq!(&reopened.profiles()[..2], store.profiles());
+    assert_eq!(copy.folder, expected.folder);
+    assert_eq!(copy.options, expected.options);
+    assert_eq!(copy.references, expected.references);
+    assert_eq!(copy.sources, Sources::default());
+    let base = Sheet::parse(&expected.kss).unwrap();
+    let copied = Sheet::parse(&copy.kss).unwrap();
+    for id in ["fps", "keystrokes", "private_widget", "unexpected"] {
+        for pressed in [false, true] {
+            assert_eq!(copied.resolve(id, pressed), base.resolve(id, pressed));
+        }
+    }
+    success(fixture.profile(&[
+        "undo-copy",
+        &copy.id.to_string(),
+        "--receipt",
+        undo_receipt(&result),
+    ]));
+    assert_eq!(fixture.store().profiles(), store.profiles());
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[test]
+fn theme_folder_import_overlays_only_selected_elements_and_binds_confirm_and_undo() {
+    use kestrel_styles::Sheet;
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    store
+        .set_kss(
+            1,
+            "* { x: 11px; } #fps:pressed { y: 77px; } #keystrokes { y: 31px; }",
+        )
+        .unwrap();
+    store.save().unwrap();
+    let baseline = fixture.saved();
+    let folder = fixture.0.join("theme folder");
+    fs::create_dir(&folder).unwrap();
+    let manifest = br#"{"format":1,"elements":["fps","keystrokes"],"preview":false}"#;
+    let manifest_path = folder.join("theme.json");
+    fs::write(&manifest_path, manifest).unwrap();
+    let style_path = folder.join("style.kss");
+    fs::write(&style_path, "* { x: 90px; }").unwrap();
+    success(theme(&fixture, &["inspect", "theme folder"]));
+    let preview = success(theme_import(
+        &fixture,
+        "theme folder",
+        "Folder copy",
+        "fps",
+        &[],
+    ));
+    assert_eq!(fixture.saved(), baseline);
+    let confirmed = ["--confirm", digest(&preview)];
+    let source = "* { x: 91px; } #keystrokes { y: 400px; } #fps:pressed { x: 92px; }";
+    fs::write(&style_path, source).unwrap();
+    failure(theme_import(
+        &fixture,
+        "theme folder",
+        "Folder copy",
+        "fps",
+        &confirmed,
+    ));
+    failure(theme_import(
+        &fixture,
+        "theme folder",
+        "Folder copy",
+        "other",
+        &[],
+    ));
+    assert_eq!(fixture.saved(), baseline);
+
+    let preview = success(theme_import(
+        &fixture,
+        "theme folder",
+        "Folder copy",
+        "fps",
+        &[],
+    ));
+    let confirmed = ["--confirm", digest(&preview)];
+    store
+        .apply_options(
+            1,
+            &PersonalOptions {
+                gui_scale: Some(2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store.save().unwrap();
+    let edited = fixture.saved();
+    failure(theme_import(
+        &fixture,
+        "theme folder",
+        "Folder copy",
+        "fps",
+        &confirmed,
+    ));
+    assert_eq!(fixture.saved(), edited);
+    let preview = success(theme_import(
+        &fixture,
+        "theme folder",
+        "Folder copy",
+        "fps",
+        &[],
+    ));
+    let result = success(theme_import(
+        &fixture,
+        "theme folder",
+        "Folder copy",
+        "fps",
+        &["--confirm", digest(&preview)],
+    ));
+    let mut reopened = fixture.store();
+    let copy = reopened
+        .profiles()
+        .iter()
+        .find(|profile| profile.name == "Folder copy")
+        .unwrap();
+    let id = copy.id.to_string();
+    let copied = Sheet::parse(&copy.kss).unwrap();
+    assert_eq!(copied.resolve("fps", false).x, 91.);
+    assert_eq!(copied.resolve("fps", true).x, 92.);
+    assert_eq!(copied.resolve("fps", true).y, 0.);
+    let original = Sheet::parse(&store.selected().kss).unwrap();
+    for id in ["keystrokes", "other"] {
+        for pressed in [false, true] {
+            assert_eq!(copied.resolve(id, pressed), original.resolve(id, pressed));
+        }
+    }
+    assert_eq!(copy.options.gui_scale, Some(2));
+    reopened.set_kss(1, "#fps { x: 98px; }").unwrap();
+    reopened.save().unwrap();
+    let changed = fixture.saved();
+    failure(fixture.profile(&["undo-copy", &id, "--receipt", undo_receipt(&result)]));
+    assert_eq!(fixture.saved(), changed);
+    assert_eq!(fs::read(manifest_path).unwrap(), manifest);
+    assert_eq!(fs::read_to_string(style_path).unwrap(), source);
+}

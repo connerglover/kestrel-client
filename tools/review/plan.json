@@ -178,23 +178,23 @@
  "team": [
   [
    "Lead",
-   "author.rs",
-   "Windows Studio 004136-681 passed fresh extraction. Compiling the edited Rust counter twice produced identical package bytes."
+   "report.py",
+   "Verify scoped reviewer comparisons and render a theme from the packaged Windows tools."
   ],
   [
-   "Project template",
-   "project.rs",
-   "Four authoring tests cover local project creation, invalid input, existing files and failed preview exit status."
+   "Studio",
+   "main.rs",
+   "Render a theme on a profile without modifying it."
   ],
   [
-   "Windows packaging",
+   "Theme validation",
+   "theme.rs",
+   "Test malformed themes and private PNG metadata."
+  ],
+  [
+   "Package checks",
    "windows.ps1",
-   "All four preview samples matched the compiled guest. The edited display appeared for one session only."
-  ],
-  [
-   "Connected walkthrough",
-   "test_connected.py",
-   "Shader control order, KSS recovery and returning from HUD editing passed at both window sizes."
+   "Verify selective theme import and rollback in the Windows package."
   ]
  ],
  "finished": [
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Build portable KSS theme packs for the native HUD. Preview selected styles before applying them and keep rollback separate from plugin permissions.",
+ "next": "Compare native preview pixels to the confirmed profile, then verify that rollback preserves the source.",
  "activeAgents": [],
  "ready": [
   [

@@ -281,6 +281,43 @@ def exercise_authoring(page):
 
     button("Edit HUD").click()
     editor = page.frame_locator('iframe[title="HUD editor"]')
+    theme_library = editor.get_by_role("dialog", name="Themes")
+    themes = editor.get_by_role("button", name="Themes", exact=True)
+    fps = editor.locator("#fps")
+    themes.click()
+    button("Apply Glacier", theme_library).click()
+    expect(fps).to_have_css("color", "rgb(183, 255, 255)")
+    themes.click()
+    theme_name = theme_library.get_by_role("textbox", name="Theme name")
+    theme_name.fill("Ice preview")
+    expect(theme_library.get_by_role("combobox", name="Include")).to_have_value("all")
+    button("Save theme", theme_library).click()
+    with page.expect_download() as exported:
+        theme_library.get_by_title("Export Ice preview", exact=True).click()
+    download = exported.value
+    assert download.suggested_filename == "Ice_preview.hud.json"
+    data = json.loads(download.path().read_bytes())
+    assert data["name"] == "Ice preview" and data["version"] == 1 and data["scope"] == "all"
+    assert set(data["data"]) == {"fps", "keystrokes"}
+
+    def import_theme():
+        with page.expect_file_chooser() as chooser:
+            button("Import JSON", theme_library).click()
+        chooser.value.set_files(download.path())
+
+    save = theme_library.get_by_role("button", name="Apply Ice preview", exact=True)
+    import_theme()
+    expect(theme_library.get_by_role("status")).to_contain_text("Name already saved")
+    expect(save).to_have_count(1)
+    theme_library.get_by_title("Remove Ice preview", exact=True).click()
+    expect(save).to_have_count(0)
+    import_theme()
+    expect(save).to_be_visible()
+    button("Apply Ember", theme_library).click()
+    expect(fps).to_have_css("color", "rgb(255, 206, 148)")
+    themes.click()
+    save.click()
+    expect(fps).to_have_css("color", "rgb(183, 255, 255)")
     button("Done", editor).click()
     expect(main.locator('iframe[title="HUD editor"]')).to_have_count(0)
     expect(page.get_by_text("HUD saved in this preview", exact=True)).to_be_visible()
@@ -350,6 +387,12 @@ def exercise(browser, stage, width, height):
         exercise_graphics(page)
         exercise_authoring(page)
         button("Back").click()
+        button("Singleplayer").click()
+        button("Play Pine Ridge").click()
+        expect(page.locator(".p-fps")).to_have_css("color", "rgb(183, 255, 255)")
+        expect(location).to_be_visible()
+        button(re.compile(r"^Pause")).click()
+        button("Save and quit to title").click()
         button("Back to launcher").click()
         expect(home_profile).to_have_value("Minimal")
         exercise_profiles(page)

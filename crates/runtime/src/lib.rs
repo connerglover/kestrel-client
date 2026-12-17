@@ -10,6 +10,7 @@ mod admission;
 pub mod bundled;
 pub mod library;
 pub mod package;
+pub mod theme;
 mod worker;
 
 use std::fmt;

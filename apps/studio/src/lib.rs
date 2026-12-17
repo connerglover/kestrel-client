@@ -105,6 +105,24 @@ impl Studio {
                 store.save()?;
             }
         }
+        Self::from_store(store, plugins)
+    }
+
+    /// Open a saved profile for a clean capture without creating a store.
+    pub fn open_capture(data: &Path, plugins: Option<&Path>) -> Result<Self> {
+        Self::from_store(Store::open_existing(data)?, plugins)
+    }
+
+    /// Preview reviewed theme elements using only local style and sample HUD data.
+    pub fn preview_theme(data: &Path, theme: &Path, elements: &str) -> Result<Self> {
+        let mut studio = Self::open_capture(data, None)?;
+        let theme = kestrel_runtime::theme::Theme::read(theme)?;
+        let merged = theme.apply(studio.editor.source(), elements)?;
+        studio.editor = Editor::new(&merged)?;
+        Ok(studio)
+    }
+
+    fn from_store(store: Store, plugins: Option<&Path>) -> Result<Self> {
         let editor = Editor::new(&store.selected().kss)?;
         let visible = IDS.map(|id| store.selected().references.plugins.iter().any(|p| p == id));
         let signals = plugins.map_or_else(Signals::disabled, |dir| Signals::load(dir, visible));
@@ -781,19 +799,35 @@ impl Studio {
 
     pub fn draw(&mut self, c: &mut Canvas) {
         c.backdrop();
-        self.draw_elements(c, true);
+        self.draw_elements(c, true, false);
     }
 
     /// Build the same HUD over a host-rendered scene. No background quad.
     pub fn draw_overlay(&mut self, c: &mut Canvas) {
-        self.draw_elements(c, false);
+        self.draw_elements(c, false, false);
     }
 
-    fn draw_elements(&mut self, c: &mut Canvas, standalone: bool) {
+    /// Draw just the HUD on the canonical backdrop, with sample values when
+    /// this capture does not use guests.
+    pub fn draw_clean_capture(&mut self, c: &mut Canvas, font: Option<bitmap::BitmapFont>) {
+        self.hud_font = font.map(std::sync::Arc::new);
+        c.backdrop();
+        self.draw_elements(c, false, true);
+    }
+
+    fn draw_elements(&mut self, c: &mut Canvas, standalone: bool, clean: bool) {
         c.hud_font.clone_from(&self.hud_font);
         self.screen = [c.width, c.height];
-        self.signals.update();
-        let available = self.signals.available();
+        let (available, fps, keys) = if clean && self.plugins.is_none() {
+            ([true; 2], Some(60), 0)
+        } else {
+            self.signals.update();
+            (
+                self.signals.available(),
+                self.signals.fps,
+                self.signals.keys.unwrap_or(0),
+            )
+        };
         for (i, id) in IDS.iter().enumerate() {
             if !self.visible[i] || !available[i] {
                 self.bounds[i] = [0.; 4];
@@ -820,10 +854,7 @@ impl Studio {
             let y = fit_axis(s.y, s.offset_y, c.height - h);
             self.bounds[i] = [x, y, w, h];
             if i == 0 {
-                let value = self
-                    .signals
-                    .fps
-                    .map_or_else(|| "– FPS".to_string(), |n| format!("{n} FPS"));
+                let value = fps.map_or_else(|| "– FPS".to_string(), |n| format!("{n} FPS"));
                 tile(c, self.bounds[i], s, &value, px);
             } else {
                 let step = unit + gap;
@@ -837,7 +868,7 @@ impl Studio {
                 .into_iter()
                 .enumerate()
                 {
-                    let on = self.signals.keys.unwrap_or(0) & (1 << j) != 0;
+                    let on = keys & (1 << j) != 0;
                     let k = self.editor.style(id, on);
                     let (bw, bh) = if j == 4 {
                         (w, unit * 0.55)
@@ -847,7 +878,7 @@ impl Studio {
                     tile(c, [x + dx * step, y + dy * step, bw, bh], k, t, px);
                 }
             }
-            if self.edit && i == self.selected {
+            if !clean && self.edit && i == self.selected {
                 for a in [x - 7., x + w + 6.] {
                     c.rect([a, y - 7., 1., h + 14.], 0., ORANGE);
                 }
@@ -862,6 +893,9 @@ impl Studio {
                     c.rect([x - 7., b, w + 14., 1.], 0., ORANGE)
                 }
             }
+        }
+        if clean {
+            return;
         }
         if self.edit && !self.hidden_panels && self.drag.is_none() && self.resize.is_none() {
             let resized = self.panels.prepare(self.screen);

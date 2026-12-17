@@ -1940,3 +1940,49 @@ fn gpu_local_bitmap_selection_cache_and_fallback() {
     let (standard, _) = session.readback(&c).unwrap();
     assert!(fallback == standard);
 }
+
+#[test]
+fn theme_capture_uses_an_existing_profile_without_enabling_guests_or_saving() {
+    use std::fs;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let data = root.join("data");
+    let folder = root.join("theme");
+    fs::create_dir(&folder).unwrap();
+    fs::write(
+        folder.join("theme.json"),
+        br#"{"format":1,"elements":["fps"],"preview":false}"#,
+    )
+    .unwrap();
+    fs::write(folder.join("style.kss"), "#fps { x: 88px; y: 54px; }").unwrap();
+    assert!(Studio::preview_theme(&data, &folder, "fps").is_err());
+    assert!(!data.exists());
+
+    let mut store = Store::open(&data).unwrap();
+    store
+        .set_kss(1, "#fps { x: 12px; } #keystrokes { x: 400px; }")
+        .unwrap();
+    store
+        .set_references(
+            1,
+            References {
+                plugins: vec!["keystrokes".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store.save().unwrap();
+    let saved = fs::read(data.join("profiles.json")).unwrap();
+    let mut studio = Studio::preview_theme(&data, &folder, "fps").unwrap();
+    assert_eq!(studio.signals.available(), [false, false]);
+    assert_eq!(studio.visible, [false, true]);
+    assert_eq!(studio.editor.style("fps", false).x, 88.);
+    assert_eq!(studio.editor.style("keystrokes", false).x, 400.);
+    let mut canvas = Canvas::new();
+    canvas.reset(900, 640);
+    studio.draw_clean_capture(&mut canvas, None);
+    assert_eq!(studio.bounds[0], [0.; 4]);
+    assert_eq!(studio.bounds[1][0], 400.);
+    assert_eq!(fs::read(data.join("profiles.json")).unwrap(), saved);
+    assert!(Studio::preview_theme(&data, &folder, "keystrokes").is_err());
+}

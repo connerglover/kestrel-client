@@ -106,3 +106,57 @@ fn missing_directory_cannot_swallow_safe_mode_and_launch_with_guests_enabled() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("Expected local data directory"));
     assert_eq!(root.path().read_dir().unwrap().count(), 0);
 }
+
+#[test]
+fn clean_capture_args_reject_conflicts_and_missing_store_without_creating_output() {
+    let root = tempfile::tempdir().unwrap();
+    let capture = ["--capture", "unused.png"];
+    let theme = ["--preview-theme", "unused.ktheme", "--elements", "fps"];
+    for (args, expected) in [
+        ([capture.as_slice(), &theme[..2]].concat(), "together"),
+        ([capture.as_slice(), &theme[2..]].concat(), "together"),
+        (
+            [capture.as_slice(), theme.as_slice(), &["--safe-mode"]].concat(),
+            "reject",
+        ),
+        (
+            [
+                capture.as_slice(),
+                theme.as_slice(),
+                &["--fps-plugin", "unused"],
+            ]
+            .concat(),
+            "reject",
+        ),
+        (
+            [
+                capture.as_slice(),
+                theme.as_slice(),
+                &["--plugins", "unused"],
+            ]
+            .concat(),
+            "reject",
+        ),
+        (
+            [theme.as_slice(), &["--cpu-log", "unused.json"]].concat(),
+            "require --capture",
+        ),
+        (theme.to_vec(), "require --capture"),
+        (["--hud-only"].to_vec(), "require --capture"),
+        ([capture.as_slice(), &["--hud-only"]].concat(), ""),
+        ([capture.as_slice(), theme.as_slice()].concat(), ""),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_kestrel-studio"))
+            .current_dir(root.path())
+            .args(["--data", "data"])
+            .args(&args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{args:?} {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(expected),
+            "{args:?} {out:?}"
+        );
+        assert_eq!(root.path().read_dir().unwrap().count(), 0);
+    }
+}

@@ -25,6 +25,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut base = None;
     let mut packs = Vec::new();
     let mut size = [1320, 790];
+    let mut hud_only = false;
+    let mut theme = None;
+    let mut elements = None;
     while let Some(arg) = args.next() {
         // A missing option argument must never consume a following --safe-mode.
         let mut value = |message: &'static str| {
@@ -62,9 +65,31 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some("--cpu-log") => {
                 output = Some(Output::CpuLog(value("Expected a new local file after --cpu-log")?.into()));
             }
+            Some("--hud-only") if !hud_only => hud_only = true,
+            Some("--preview-theme") if theme.is_none() => {
+                theme = Some(PathBuf::from(value("Expected local theme file or directory")?));
+            }
+            Some("--elements") if elements.is_none() => {
+                elements = Some(value("Expected theme elements")?
+                    .into_string().map_err(|_| "Expected theme elements")?);
+            }
             Some("--compact") => size = [900, 640],
-            _=>return Err("Usage: kestrel-studio [--data DIR] [--safe-mode | [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX | --allow-installed-fps HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...]] [--capture NEW.png | --frame-log NEW_FILE | --cpu-log NEW_FILE] [--compact]".into()),
+            _=>return Err("Usage: kestrel-studio [--data DIR] [--safe-mode | [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX | --allow-installed-fps HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...]] [--capture NEW.png [--hud-only] [--preview-theme FILE_OR_FOLDER --elements LIST] | --frame-log NEW_FILE | --cpu-log NEW_FILE] [--compact]".into()),
         }
+    }
+    let clean = hud_only || theme.is_some();
+    if theme.is_some() != elements.is_some() {
+        return Err("Use --preview-theme and --elements together".into());
+    }
+    if clean && !matches!(output, Some(Output::Capture(_))) {
+        return Err("HUD-only and theme previews require --capture".into());
+    }
+    let guest_override = guests.is_some()
+        || installed.is_some()
+        || package_path.is_some()
+        || approved_hash.is_some();
+    if theme.is_some() && (guest_override || safe_mode) {
+        return Err("Theme previews reject guest overrides and safe mode".into());
     }
     if safe_mode
         && (guests.is_some()
@@ -85,6 +110,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(Output::CpuLog(path)) => (None, Some(FrameLog::with_cpu(path)?)),
         None => (None, None),
     };
+    if clean && let Some(path) = &shot {
+        kestrel_store::check_new_file(path)?;
+    }
     let guest_dir = guests.unwrap_or_else(|| root.join("plugins"));
     if let Some(pin) = installed {
         if package_path.is_some() || approved_hash.is_some() {
@@ -137,12 +165,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
-    let mut studio = if safe_mode {
+    let mut studio = if let (Some(theme), Some(elements)) = (theme, elements) {
+        Studio::preview_theme(&data, &theme, &elements)?
+    } else if clean {
+        Studio::open_capture(&data, guest_override.then_some(guest_dir.as_path()))?
+    } else if safe_mode {
         Studio::open_safe_mode(&data)?
     } else {
         Studio::open(&data, &guest_dir)?
     };
-    studio.set_hud_font(font);
+    let mut font = font;
+    if !clean {
+        studio.set_hud_font(font.take());
+    }
     if let Some((package, digest)) = requested {
         eprintln!(
             "Unverified publisher. Granting FPS display access for this profile session only."
@@ -155,7 +190,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(output) = shot {
         let mut canvas = Canvas::new();
         canvas.reset(size[0], size[1]);
-        studio.draw(&mut canvas);
+        if clean {
+            studio.draw_clean_capture(&mut canvas, font);
+        } else {
+            studio.draw(&mut canvas);
+        }
         capture::capture(&canvas, &output)?;
         eprintln!("Offscreen output: {}", output.display());
         return Ok(());

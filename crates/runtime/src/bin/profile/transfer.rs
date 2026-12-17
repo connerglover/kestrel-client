@@ -1,5 +1,6 @@
 //! Local, user-directed transfers. Never activate plugins or change the current profile.
 use super::{hex, profile_id, require_extension};
+use kestrel_runtime::theme::Theme;
 use kestrel_store::{
     PersonalOptions, ProfileBackup, ProfileParts, SharedProfile, Store, preview_options,
     read_selected_file, write_new_file,
@@ -114,6 +115,111 @@ fn validate_style(kss: &str) -> kestrel_store::Result<()> {
     Sheet::parse(kss)
         .map(|_| ())
         .map_err(|_| kestrel_store::Error::Invalid("A profile contains invalid KSS."))
+}
+
+pub(super) fn theme(args: &[OsString]) -> Result<()> {
+    const USAGE: &str = "Invalid theme arguments. See kestrel --help.";
+    let preview_path = |tail: &[OsString]| -> Result<Option<std::path::PathBuf>> {
+        match tail {
+            [] => Ok(None),
+            [flag, path] if flag == "--preview" => {
+                require_extension(Path::new(path), "png")?;
+                Ok(Some(path.into()))
+            }
+            _ => Err(USAGE.into()),
+        }
+    };
+    match args {
+        [op, file, tail @ ..] if op == "inspect" => {
+            let dest = preview_path(tail)?;
+            let theme = Theme::read(Path::new(file))?;
+            let ids = theme.ids().join(",");
+            println!(
+                "Theme format 1. Elements {ids}. Bundled preview {}",
+                theme.preview().is_some()
+            );
+            println!("{}", theme.selected(&ids)?);
+            if let Some(path) = dest {
+                write_new_file(
+                    &path,
+                    theme.preview().ok_or("No preview image in this theme.")?,
+                )?;
+                println!("Saved the author's sample image. Use Studio to render your actual HUD.");
+            }
+        }
+        [op, id, out, e, list, d, root, tail @ ..]
+            if op == "export" && e == "--elements" && d == "--data" =>
+        {
+            let base = Store::open_existing(root)?.resolved(profile_id(id)?)?;
+            let preview = preview_path(tail)?
+                .map(|p| read_selected_file(&p, 4 << 20))
+                .transpose()?;
+            Theme::export(
+                Path::new(out),
+                &base.kss,
+                list.to_str().ok_or(USAGE)?,
+                preview.as_deref(),
+            )?;
+            println!(
+                "Exported the selected styles and layout. Check any included image before sharing."
+            );
+        }
+        [op, id, file, n, name, e, list, d, root, tail @ ..]
+            if op == "import" && n == "--name" && e == "--elements" && d == "--data" =>
+        {
+            let expected = match tail {
+                [] => None,
+                [flag, digest] if flag == "--confirm" => Some(digest.to_str().ok_or(USAGE)?),
+                _ => return Err(USAGE.into()),
+            };
+            let (id, name, list) = (
+                profile_id(id)?,
+                name.to_str().ok_or(USAGE)?,
+                list.to_str().ok_or(USAGE)?,
+            );
+            let mut store = Store::open_existing(root)?;
+            let base = store.resolved(id)?;
+            let theme = Theme::read(Path::new(file))?;
+            let mut copy = store.share(id)?;
+            copy.name = name.into();
+            copy.kss = theme.apply(&base.kss, list)?;
+            let digest = confirmation(&[
+                b"theme-v1",
+                std::path::absolute(root)?.as_os_str().as_encoded_bytes(),
+                std::path::absolute(file)?.as_os_str().as_encoded_bytes(),
+                &store.selected().id.to_le_bytes(),
+                &store.revision().to_le_bytes(),
+                &serde_json::to_vec(&base)?,
+                list.as_bytes(),
+                theme.digest(),
+                &copy.encode()?,
+            ]);
+            let new_id = store.add(base.folder, copy)?;
+            if let Some(pin) = expected {
+                if pin != digest {
+                    return Err("Theme or destination changed. Preview this import again.".into());
+                }
+                store.save()?;
+                println!("Created profile {new_id} {name:?}. Selection unchanged.");
+                println!(
+                    "Before the next save use profile undo-copy {new_id} with this receipt and the same data folder."
+                );
+                println!("Undo receipt {}", receipt(&store, Path::new(root), new_id)?);
+            } else {
+                println!(
+                    "Copy profile {id} as {name:?}. Replace layout and appearance for {list}."
+                );
+                println!("{}", theme.selected(list)?);
+                println!(
+                    "Other styles, preferences and plugin choices stay unchanged. No permission grants."
+                );
+                println!("Repeat with --confirm and the digest to save a separate copy.");
+                println!("Confirmation SHA-256 {digest}");
+            }
+        }
+        _ => return Err(USAGE.into()),
+    }
+    Ok(())
 }
 
 fn backup(args: &[OsString]) -> Result<()> {

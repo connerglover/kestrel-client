@@ -1,6 +1,7 @@
 //! Explicit local resource selection. No discovery, extraction, execution or remote assets.
 //! Use a trusted, stable local directory during selection. Reopen for each reload.
 mod archive;
+mod theme;
 use crate::{Error, Result, disk};
 use archive::Archive;
 use serde::Deserialize;
@@ -9,6 +10,7 @@ use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
 };
+pub use theme::ThemeFiles;
 
 const MAX_STACK: usize = 16;
 const MAX_ARCHIVES: u64 = 128 << 20;

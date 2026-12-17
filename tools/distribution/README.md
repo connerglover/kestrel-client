@@ -194,6 +194,30 @@ This build supports up to 16 overrides. Stored and DEFLATE ZIPs are read in memo
 
 The shared renderer accepts animated strips and a static HUD sheet with explicit crops or registered panels. With `PreparedResources::with_alpha`, the host lists cutout and translucent IDs separately. Cutouts below 50% leave the surface behind visible. Translucent faces blend in order after the opaque pass. Other IDs require opaque pixels. A change to those lists queues a mesh rebuild. Custom models and server packs remain unverified.
 
+## Share a HUD theme
+
+After the first launch, close Studio and work from the extracted folder. Choose the source profile with `profile list`. These examples export the layout and normal and pressed styles of both displays from profile 1. To share only one, specify `fps` or `keystrokes`. Each export needs a new filename.
+
+```powershell
+.\kestrel.exe profile list --data .\data
+.\kestrel.exe theme export 1 .\Arena.ktheme --elements 'fps,keystrokes' --data .\data
+.\kestrel.exe theme inspect .\Arena.ktheme
+```
+
+The export resolves variables and removes comments, unrelated rules and profile information. To include an optional example image, append `--preview .\example.png` to export. Studio strips PNG metadata. Check the visible pixels for anything private. On inspect, `--preview .\sample.png` saves the bundled image to a new file. That image comes from the author.
+
+To see the actual effect on your **currently selected** profile, render before and after with Studio. These captures use sample values (60 FPS and idle keys) and keep disabled displays hidden. They leave your profiles alone. The following import previews a copy of **profile 1** with just the FPS style changed. Use the same ID as your selected profile for a matching result.
+
+```powershell
+.\kestrel-studio.exe --data .\data --capture before.png --hud-only
+.\kestrel-studio.exe --data .\data --capture after.png --preview-theme .\Arena.ktheme --elements fps
+.\kestrel.exe theme import 1 .\Arena.ktheme --name 'Arena FPS' --elements fps --data .\data
+```
+
+Review the proposed import, then repeat the last command with `--confirm DIGEST` using the printed digest. A changed pack or profile requires another preview. The copy keeps local settings and dependencies. No plugins, permissions or account information travel with a theme. Selection stays unchanged. For immediate undo, use `.\kestrel.exe profile undo-copy ID --receipt RECEIPT --data .\data` with the returned values **before the next profile save**. Selecting a different profile also expires the receipt. You can always return to the original with `.\kestrel.exe profile select 1 --data .\data`.
+
+Format 1 accepts a stable local folder or a `.ktheme` ZIP with only root files. Include `theme.json` (4 KiB maximum, for example `{"format":1,"elements":["fps"],"preview":false}`) and UTF-8 `style.kss` (256 KiB maximum). Include `preview.png` exactly when `preview` is true. Use a static PNG up to 4 MiB, 2048 pixels per axis and 2,097,152 pixels in total. The re-encoded image must also fit. This version supports the two built-in HUD displays and a preview image. Custom background image assets remain pending.
+
 ## Trying KSS
 
 Choose Appearance → KSS. Ctrl+A selects the entire profile stylesheet. The two declarations below can be typed in a disposable profile. Put the second declaration on its own line. Edits preview as they become valid. Escape drops an invalid draft. Ctrl+Z undoes an edit. Ctrl+Shift+Z and Ctrl+Y both redo it. There is no clipboard integration yet.

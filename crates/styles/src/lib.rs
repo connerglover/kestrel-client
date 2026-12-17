@@ -32,6 +32,7 @@
 
 mod editor;
 mod parser;
+mod snapshot;
 
 pub use editor::Editor;
 use std::{collections::BTreeMap, fmt, ops::Range};
@@ -394,6 +395,13 @@ impl Sheet {
         }
         let d = self.winner(id, pressed, Property::parse(property)?)?;
         Some((d.level, d.span.clone()))
+    }
+
+    /// Whether a named or universal rule supplies a visible property in either state.
+    pub fn has_style(&self, id: &str) -> bool {
+        [false, true]
+            .into_iter()
+            .any(|state| self.candidates(id, state).next().is_some())
     }
 
     /// Supply a bare stable element ID, without the selector's hash.
