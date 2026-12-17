@@ -148,23 +148,23 @@
  "team": [
   [
    "Lead",
+   "gpu.rs",
+   "Verified the Rust scene and HUD on Vulkan. Checking 1.8.9 reference options."
+  ],
+  [
+   "Geometry",
+   "mesh.rs",
+   "Merged faces, checked seams and corrected long-range visibility."
+  ],
+  [
+   "Streaming",
+   "stream.rs",
+   "Tested snapshot updates, cancellation and stale mesh rejection."
+  ],
+  [
+   "GUI",
    "gui.js",
-   "Verified the new rating breakdown, first-person reactions and reduced-motion transitions. Eight screens have outstanding design feedback."
-  ],
-  [
-   "Game menus",
-   "play.js",
-   "Tested world creation, server editing, pause and quick settings."
-  ],
-  [
-   "Settings",
-   "settings.js",
-   "Tested video, audio, controls, themes, packs and profiler."
-  ],
-  [
-   "Library",
-   "library.js",
-   "Tested plugin, update, firewall, migration and recovery flows."
+   "Checked preset previews and HUD handoff in offline Chromium. Draft awaits review."
   ]
  ],
  "finished": [
@@ -178,7 +178,7 @@
   "flow",
   "access"
  ],
- "next": "Next is a more faithful onboarding preview with clearer selection, keyboard focus and import status. The launcher and in-game screens are available as drafts.",
+ "next": "Use a verified 1.8.9 reference for compatibility claims. Run the next independent first-launch panel in parallel.",
  "activeAgents": [],
  "ready": [
   [

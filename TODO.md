@@ -6,7 +6,9 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] 0. Reconcile [FO](docs/fabulously-optimized.md), [clients](docs/clients.md), [graphics](docs/rendering.md), [comparisons](docs/benchmarks.md) and [external gates](docs/research.md). Review dependency ordering and contradictions.
 - [x] 1a. Approved HUD direction, typed profiles, initial KSS, logical actions, isolated FPS and keystrokes, GPU proof and packaged Windows harness.
 - [ ] 1b. Native usability fixes, input latency evidence and cross-platform proof remain. Independent development continues without claiming a live host.
-- [ ] **Current** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
+- [x] Independent renderer proof. Verify worker → geometry → GPU → HUD and CPU visibility in [the ledger](docs/matrix.md#scene-pipeline). No game parity implied.
+- [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
+- [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2. Launcher, profiles, migration, independent recovery and authorized native game integration. Keep game adapter blocked until positive authorization and compatibility evidence.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
 - [ ] 4. Package ecosystem, official inventory, SDK, permission broker, source builder and recovery tests.
