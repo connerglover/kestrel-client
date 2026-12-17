@@ -33,7 +33,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] Prepare the [isolated stock 1.8.9 folder](docs/matrix.md#local-189-connection), verify the pinned files, and draft the [owner application checklist](docs/research.md#owner-application-checklist). The owner controls terms and startup.
 - [x] Test the socket-free protocol 47 status and initial login boundaries and route validated single-column fixtures through the client view to actual wgpu readback.
 - [x] [Ordered play fixtures](docs/matrix.md#ordered-play-fixtures) through wgpu, including bulk terrain, camera changes, falling objects and session resets.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect bounded streaming input and framed replies to the session supervisor. Verify owner-started stock server and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [Encrypted stream and focused walk fixtures](docs/matrix.md#encrypted-play-and-walking). Test the account service boundary in memory, render terrain, encode focused steps and honor corrections.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Expand visible entity coverage and collect independent server-side movement evidence. Implement the approved live account adapter and trusted controls. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -44,6 +45,14 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 ## Checkpoints
 
 ### Reload handoff · 2026-12-17
+
+Keep the same thread, checkout and goal. Source `9dad9f9` builds on `cde0473`. Integrated [encrypted input, replies and movement fixtures](docs/matrix.md#encrypted-play-and-walking) from three parallel agent slots plus lead. Local config says 20, active runtime reported four total slots. Recheck after reload. No outstanding writer. Next handle clientbound living entity metadata and independent movement observation for the separate stock server. Keep owner EULA decision, startup and real account access separate. No live session or paired evidence yet.
+
+Format, warnings-denied all-target Clippy, workspace tests, builds and examples passed locked offline. 391 Cargo successes, 390 credited given Windows symlink permissions. 38 additional Vulkan tests. Refreshed audit checked 322 locked packages against 1,659 advisories and retained RUSTSEC-2026-0192 (ttf-parser). Corrected a frame test borrow and length, Rust 2024 return lifetime capture and a Clippy chunk conversion. A concurrent module declaration preceded its source and initially blocked two focused builds. Final suite passed after integration. Review caught slow-poll starvation, miscounted refresh after delayed flush and respawn focus loss. Added regressions and reran them.
+
+The live watcher verified 3% in the game area and 13.91% overall, weighted engineering estimates. Three refreshed views use renderer inputs at cde0473. Checked the image, new milestones, 15 watcher tests and all nine areas at five widths. No new package or design review.
+
+### Prior checkpoint · 2026-12-17
 
 Keep the same thread, goal and checkout. Source `4e1a877` passed offline format, all-target Clippy with warnings denied, workspace and example builds, 368 Cargo successes (367 credited given the Windows symlink limitation), 21 additional Vulkan tests and 11 Python comparator tests. Cached audit retains one ttf-parser maintenance warning. Fixed a temporary GPU layout lifetime and reused login name validation after a missing helper. A watcher check assumed the latest tested revision was packaged. Pinned Studio separately and reran all 15 successfully. Three refreshed gallery views, nine watcher areas at five widths, 2% game engineering and 13.41% weighted overall. Zero paired results.
 

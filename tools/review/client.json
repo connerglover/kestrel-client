@@ -1,5 +1,5 @@
 {
-  "checkpoint": "4e1a877", "verified": "2026-12-17", "tests": 367, "gpuTests": 21,
+  "checkpoint": "9dad9f9", "verified": "2026-12-17", "tests": 390, "gpuTests": 38,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -159,7 +159,7 @@
       "revision": "d4f32f8ce7e8affa5ad435ce60cc894e4b5ecffe",
       "rows": [
         ["Portable package","Verified","131052-809 · Studio build d4f32f8. Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
-        ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
+        ["Dependency audit","1 warning","The refreshed audit of 322 dependencies flags ttf-parser in build tooling. The Studio archive was built separately."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
       "checksum":"20D7D56BD8D056BB45E6CF6528F0F6A9B98BF28AD5BAC64D932976E37F02DA7F"
@@ -172,13 +172,15 @@
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
-        ["active",6,"Session negotiation","Add partial stream assembly, typed reply framing, authorized session encryption and transport."],
+        ["done",3,"Encrypted stream to GPU","Two in-memory sessions used fresh keys, compressed terrain, encrypted replies and a cleared scene on disconnect. Tests also rejected denied access and a wrong player identity."],
+        ["active",3,"Session negotiation","Connect the approved account service and test deadlines and encrypted transport with a live authorized session."],
         ["blocked",50,"Native game connection","Prepared the stock server folder for owner startup on 127.0.0.1:25565. Verify service access and connect through the normal login path."],
         ["blocked",35,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
         ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
         ["active",89,"World and entity updates","Expand entity and material coverage. Verify the renderer with real server data."],
-        ["todo",110,"Movement, combat and interaction","Compare movement, clicks, inventory actions and timing against 1.8.9."],
+        ["done",2,"Flat-ground movement fixtures","Scripted focus and direction changes produced encrypted steps on supported terrain. Tests checked walls, unknown sections, corrections, focus loss and respawn. No real server observations."],
+        ["active",108,"Movement, combat and interaction","Connect native controls and verify actual movement, clicks, inventory actions and timing against 1.8.9."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["todo",60,"Multiplayer session","Verify join, play, disconnect and reconnect on a permitted test server."],
