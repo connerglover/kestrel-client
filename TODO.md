@@ -36,7 +36,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Encrypted stream and focused walk fixtures](docs/matrix.md#encrypted-play-and-walking). Test the account service boundary in memory, render terrain, encode focused steps and honor corrections.
 - [x] [Living entity rendering and server movement comparator](docs/matrix.md#living-entities-and-saved-positions) with authored packets and synthetic player records.
 - [x] [Resolve terrain materials and check retained frames](docs/matrix.md#block-state-materials-and-retained-frames) with synthetic captures. Preserve input sampling during sustained replies.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect capture records to rendered markers and client revisions. Implement trusted controls and the approved live account adapter. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [Native viewport and pixel evidence](docs/matrix.md#native-viewport-and-pixel-evidence) on encrypted fixture sessions. Bind markers to scene revisions and verify focus and movement routing headlessly.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Wire the trusted native event loop, presentation recovery and approved account adapter. Check stream capacity, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -47,6 +48,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 ## Checkpoints
 
 ### Reload handoff · 2026-12-17
+
+Source `c8329d9` connects [trusted controls and frame submission](docs/design.md#native-play-viewport). Run `python -B tools/parity/run_viewport.py` for fresh encrypted fixture captures. Three parallel workers finished. No pending writers. Next integrate bounded poll scheduling, surface recovery and a trusted desktop event loop. Keep owner EULA and startup, registration, service approval and live account permissions separate. No stock join, physical surface test or paired vanilla evidence yet.
+
+Locked offline fmt, Clippy with warnings denied, workspace tests, builds and examples passed. Cargo reported 410 passes. Credit 409 after independently confirming Windows denied the symlink fixture. All 49 targeted GPU tests, 42 parity-tool tests and 15 watcher tests passed. Cached audit of 322 dependencies against 1,659 advisories retained the ttf-parser 0.25.1 maintenance warning. Fixed initial missing test module, digest formatting, fixed-size chunk lint and large surface result enum. Reproduced 32-slot exhaustion and verified 49-column loading. Refreshed three benchmark views and checked nine watcher areas at five widths, both new game milestones and zero paired results. Weighted estimates are 5.2% for 1.8.9 and 15.01% overall.
+
+### Terrain checkpoint · 2026-12-17
 
 Same checkout and active goal. Source `a4d8184` integrates the [block catalog, material bindings, movement fix and retained PNG checks](docs/matrix.md#block-state-materials-and-retained-frames). Three parallel workers finished. The runtime reported four total slots including the lead. No pending writers. Next bind rendered markers and section/entity revisions to capture records. Owner EULA and startup, service registration and approval, live sign-in, playable controls and all paired vanilla evidence remain open.
 

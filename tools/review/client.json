@@ -1,5 +1,5 @@
 {
-  "checkpoint": "a4d8184", "verified": "2026-12-17", "tests": 406, "gpuTests": 44,
+  "checkpoint": "c8329d9", "verified": "2026-12-17", "tests": 409, "gpuTests": 49,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -180,9 +180,11 @@
         ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
         ["done",3,"Living entity rendering fixtures","GPU readback verified original player and animal models, movement, head turns, crouching, invisibility, depth and removal. Scripted packets only."],
         ["done",3,"Block-state materials","Mapped 98 opaque states to 118 texture names. Vulkan readback verified all six faces, animation and pack replacement without mesh uploads on generated input."],
-        ["active",83,"World and entity updates","Expand entity and material coverage. Verify the renderer with real server data."],
+        ["done",3,"Encrypted viewport fixtures","Two fresh in-memory sessions each loaded 49 columns. Four Vulkan frames matched their section and entity records. Python independently checked eight pixel regions."],
+        ["active",80,"World and entity updates","Test a physical window and stock connection. Expand entity and material coverage."],
         ["done",2,"Flat-ground movement fixtures","Scripted focus and direction changes produced encrypted steps on supported terrain. Tests checked walls, unknown sections, corrections, focus loss and respawn. No real server observations."],
-        ["active",108,"Movement, combat and interaction","Tested input under sustained replies. The four-run tool checks saved positions and retained PNGs. Verify native controls, movement, clicks, inventory actions and timing against 1.8.9."],
+        ["done",2,"Native input routing tests","Checked physical key mappings, mouse deltas, focus loss, menu entry and respawn headlessly. No physical keyboard or server observations."],
+        ["active",106,"Movement, combat and interaction","Connect the play window and verify ordinary movement on a real server. Test clicks, inventory actions and timing against 1.8.9."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["todo",60,"Multiplayer session","Verify join, play, disconnect and reconnect on a permitted test server."],
