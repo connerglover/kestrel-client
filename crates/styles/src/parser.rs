@@ -396,6 +396,11 @@ impl<'a> Parser<'a> {
             X | Y | OffsetX | OffsetY => Value::Scalar(self.number(Numeric::Offset)?),
             Padding => Value::Scalar(self.number(Numeric::Length)?),
             FontSize => Value::Scalar(self.number(Numeric::FontSize)?),
+            Family if self.eat("resource") => Value::Font(crate::FontFamily::Resource),
+            Family => {
+                self.expect("interface", "expected resource or interface")?;
+                Value::Font(crate::FontFamily::Interface)
+            }
             Scale => Value::Scalar(self.number(Numeric::Scale)?),
             Opacity => Value::Scalar(self.number(Numeric::Opacity)?),
             Radius => self.radii()?,

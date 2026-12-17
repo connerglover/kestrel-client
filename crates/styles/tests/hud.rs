@@ -267,3 +267,20 @@ fn one_drag_is_one_reversible_transaction() {
     assert!(editor.redo());
     assert_eq!(editor.source(), good);
 }
+
+#[test]
+fn font_choice_follows_the_cascade_and_never_opens_paths() {
+    use kestrel_styles::FontFamily::*;
+    let mut ed = Editor::new(
+        "* { --face: interface; font-family: var(--face); } #fps { font-family:resource; }",
+    )
+    .unwrap();
+    assert_eq!(ed.style("keys", false).font_family, Interface);
+    assert_eq!(ed.style("fps", false).font_family, Resource);
+    ed.set("fps", false, "font-family", "interface").unwrap();
+    assert_eq!(ed.style("fps", false).font_family, Interface);
+    for name in ["../font", "url(test)", "unknown", "interface2"] {
+        assert!(ed.edit(&format!("#fps {{ font-family:{name}; }}")).is_err());
+        assert_eq!(ed.style("fps", false).font_family, Interface);
+    }
+}

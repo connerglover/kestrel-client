@@ -533,3 +533,67 @@ fn gpu_host_budget_session_and_device_recovery() {
     assert!(r < 80);
     assert!(presenter.editor().signals.keys.unwrap_or_default() == 0);
 }
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_local_bitmap_selection_cache_and_fallback() {
+    use kestrel_styles::FontFamily::{Interface, Resource};
+    let mut rgba = vec![0u8; 128 * 128 * 4];
+    // A synthetic asymmetrical mask at ASCII A. The adjacent tile is blank.
+    for y in 0..8 {
+        for x in 0..3 {
+            rgba[4 * ((32 + y) * 128 + 8 + x) + 3] = 255;
+        }
+    }
+    let mut png = vec![];
+    let mut encoder = png::Encoder::new(&mut png, 128, 128);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&rgba)
+        .unwrap();
+    let font = bitmap::BitmapFont::decode(&png).unwrap();
+    let mut c = Canvas::new();
+    c.reset(128, 64);
+    c.hud_font = Some(std::sync::Arc::new(font));
+    assert_eq!(c.hud_measure("A ", 16., Resource), 16.);
+    assert_eq!(
+        c.hud_measure("B–", 16., Resource),
+        Canvas::measure("B–", 16.)
+    );
+    assert_eq!(
+        c.hud_measure("A", 16., Interface),
+        Canvas::measure("A", 16.)
+    );
+    let measured = c.hud_measure("A B", 16., Resource);
+    assert_eq!(
+        c.hud_text([4., 4.], "A B", 16., [255, 0, 0, 255], Resource),
+        measured
+    );
+    let mut session = capture::Offscreen::new().unwrap();
+    let (pixels, first) = session.readback(&c).unwrap();
+    assert_eq!(
+        (first.font_bytes, first.draws, first.instances),
+        (128 * 128, 1, 2)
+    );
+    for y in 0..24 {
+        for x in 0..16 {
+            let on = (4..10).contains(&x) && (4..20).contains(&y);
+            assert_eq!(pixels[(y * 128 + x) * 4], if on { 255 } else { 0 });
+        }
+    }
+    let (again, steady) = session.readback(&c).unwrap();
+    assert_eq!(steady.font_bytes + steady.uploaded_bytes, 0);
+    assert!(pixels == again);
+    c.reset(128, 64);
+    c.hud_text([4., 4.], "A B", 16., [255, 0, 0, 255], Resource);
+    let (fallback, removed) = session.readback(&c).unwrap();
+    assert_eq!(removed.font_bytes, 1);
+    assert!(fallback != pixels);
+    c.reset(128, 64);
+    c.text([4., 4.], "A B", 16., [255, 0, 0, 255]);
+    let (standard, _) = session.readback(&c).unwrap();
+    assert!(fallback == standard);
+}

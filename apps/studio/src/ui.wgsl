@@ -39,6 +39,7 @@ struct Fragment {
     return o;
 }
 
+@group(1) @binding(0) var hud_bitmap: texture_2d<f32>;
 @group(0) @binding(0) var atlas: texture_2d<f32>;
 @group(0) @binding(1) var photo: texture_2d<f32>;
 @group(0) @binding(2) var linear_sample: sampler;
@@ -60,6 +61,13 @@ fn distance_to_box(p:vec2f, half_size:vec2f, r:vec4f) -> f32 {
 fn shade(f:Fragment) -> vec4f {
     let dx=dpdx(f.uv)*.25;
     let dy=dpdy(f.uv)*.25;
+    if f.params.y > 3.5 {
+        // Source UVs are in integer texel space. Clamp each glyph independently
+        // to avoid bleeding from the next cell at fractional scales.
+        let texel=clamp(floor(f.uv),f.radii.xy,f.radii.xy+f.radii.zw-1.);
+        let mask=textureLoad(hud_bitmap,vec2i(texel),0).r;
+        return vec4f(f.rgba.rgb,f.rgba.a*mask);
+    }
     if f.params.y > 2.5 {
         let blur=f.params.x;
         let distance=distance_to_box(f.local,f.size*.5-blur,f.radii);

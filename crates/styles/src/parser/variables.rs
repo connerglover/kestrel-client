@@ -94,7 +94,11 @@ impl<'a> Parser<'a> {
             } else {
                 if !math && self.rest().starts_with('#') {
                     self.color()?;
-                } else if math || (!self.eat("none") && !self.eat("solid")) {
+                } else if math
+                    || !["none", "solid", "resource", "interface"]
+                        .into_iter()
+                        .any(|word| self.eat(word))
+                {
                     self.literal()?;
                 }
                 tokens.push(Token::Text(&self.source[start..self.pos]));

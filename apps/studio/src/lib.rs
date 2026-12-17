@@ -1,5 +1,6 @@
 //! Native, isolated HUD development surface. No game session or networking.
 #![forbid(unsafe_code)]
+pub mod bitmap;
 pub mod capture;
 mod caret;
 mod history;
@@ -37,6 +38,7 @@ struct Drag {
     at: [f32; 2],
 }
 pub struct Studio {
+    hud_font: Option<std::sync::Arc<bitmap::BitmapFont>>,
     dir: PathBuf,
     store: Store,
     editor: Editor,
@@ -93,6 +95,7 @@ impl Studio {
         let visible = IDS.map(|id| store.selected().references.plugins.iter().any(|p| p == id));
         let signals = Signals::load(plugins, visible);
         Ok(Self {
+            hud_font: None,
             dir: plugins.into(),
             store,
             editor,
@@ -120,6 +123,10 @@ impl Studio {
             uncover: false,
             status: None,
         })
+    }
+    /// Host-selected data only. KSS chooses a family, never a path.
+    pub fn set_hud_font(&mut self, font: Option<bitmap::BitmapFont>) {
+        self.hud_font = font.map(std::sync::Arc::new);
     }
     pub fn presented(&mut self) {
         self.signals.presented()
@@ -685,11 +692,16 @@ impl Studio {
 
     pub fn draw(&mut self, c: &mut Canvas) {
         c.backdrop();
-        self.draw_overlay(c);
+        self.draw_elements(c, true);
     }
 
     /// Build the same HUD over a host-rendered scene. No background quad.
     pub fn draw_overlay(&mut self, c: &mut Canvas) {
+        self.draw_elements(c, false);
+    }
+
+    fn draw_elements(&mut self, c: &mut Canvas, standalone: bool) {
+        c.hud_font.clone_from(&self.hud_font);
         self.screen = [c.width, c.height];
         self.signals.update();
         let available = self.signals.available();
@@ -770,15 +782,17 @@ impl Studio {
             }
             self.panel(Some(c), [0.; 2], false, false);
         }
-        let msg = if self.visible.iter().zip(available).any(|(v, a)| *v && !a) {
-            "Plugin missing or suspended"
-        } else if self.edit {
-            "HUD lab · Offline"
-        } else {
-            "HUD lab · Right Shift to edit"
-        };
-        c.rect([18., c.height - 45., 182., 28.], 6., [10, 15, 20, 223]);
-        c.text([27., c.height - 38.], msg, 12., [255; 4]);
+        if standalone {
+            let msg = if self.visible.iter().zip(available).any(|(v, a)| *v && !a) {
+                "Plugin missing or suspended"
+            } else if self.edit {
+                "HUD lab · Offline"
+            } else {
+                "HUD lab · Right Shift to edit"
+            };
+            c.rect([18., c.height - 45., 182., 28.], 6., [10, 15, 20, 223]);
+            c.text([27., c.height - 38.], msg, 12., [255; 4]);
+        }
         if let Some((msg, t)) = &self.status
             && t.elapsed() < Duration::from_secs(3)
         {
@@ -813,8 +827,20 @@ fn tile(c: &mut Canvas, r: [f32; 4], s: Style, t: &str, size: f32) {
     if t.is_empty() {
         c.rect([x + w * 0.38, y + h * 0.46, w * 0.24, 3.], 1.5, color)
     } else {
-        let tw = Canvas::measure(t, size);
-        c.text([x + (w - tw) / 2., y + (h - size) / 2.], t, size, color);
+        let tw = c.hud_measure(t, size, s.font_family);
+        let size = if tw > w && tw > 0. {
+            size * w / tw
+        } else {
+            size
+        };
+        let width = tw.min(w);
+        c.hud_text(
+            [x + (w - width) / 2., y + (h - size) / 2.],
+            t,
+            size,
+            color,
+            s.font_family,
+        );
     }
 }
 

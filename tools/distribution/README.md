@@ -9,6 +9,12 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 - Add `--compact` for a smaller window. To render a single frame without a window, run `.\kestrel-studio.exe --capture first.png` with a new filename. A capture does not measure live frame rate.
 - Profiles live beside the executable in `data\profiles.json`. Back up that folder before removing the install. To test a fresh profile separately, use `--data .\fresh-data` with an unused local path. Close Studio before moving it.
 
+## Local HUD font
+
+Run `.\kestrel-studio.exe --hud-font "C:\path\to\ascii.png"` with a local font you can use. Studio reads the selected file at launch. The path and pixels stay out of profiles and exports. Removing the option restores the built-in typeface. The input is a static square PNG with an alpha channel, 128 to 1024 pixels per side, in a 16 by 16 grid in character-code order. File size is limited to 4 MiB. The initial implementation uses printable ASCII and falls back to the interface font for unavailable glyphs. The editor controls retain the interface typeface.
+
+Use `#fps { font-family: interface; }` for built-in text and `#keystrokes { font-family: resource; }` to prefer the selected bitmap. Resource is the default. A theme cannot specify a file path.
+
 ## Trying KSS
 
 Choose Appearance → KSS. Ctrl+A selects the entire profile stylesheet. The two declarations below can be typed in a disposable profile. Put the second declaration on its own line. Edits preview as they become valid. Escape drops an invalid draft. Ctrl+Z and Ctrl+Y step through edit history. There is no clipboard integration yet.

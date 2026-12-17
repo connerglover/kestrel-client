@@ -75,6 +75,15 @@ pub struct Shadow {
     pub color: [u8; 4],
 }
 
+/// Symbolic choices only. A stylesheet cannot open files or fetch fonts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontFamily {
+    /// Prefer the host-selected local font, falling back per glyph.
+    Resource,
+    /// Always use the built-in, antialiased interface typeface.
+    Interface,
+}
+
 /// Coordinates and lengths are in logical pixels. Colors are straight sRGB
 /// with a linear alpha channel. Apply group opacity separately when drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,6 +94,7 @@ pub struct Style {
     pub offset_x: f32,
     pub offset_y: f32,
     pub font_size: f32,
+    pub font_family: FontFamily,
     pub padding: f32,
     /// Uniform radius, or the top-left radius in a multi-corner shorthand.
     pub border_radius: f32,
@@ -108,6 +118,7 @@ impl Default for Style {
             offset_x: 0.,
             offset_y: 0.,
             font_size: 16.,
+            font_family: FontFamily::Resource,
             padding: 8.,
             border_radius: 4.,
             corner_radii: None,
@@ -187,6 +198,7 @@ enum Property {
     OffsetX,
     OffsetY,
     FontSize,
+    Family,
     Padding,
     Radius,
     Opacity,
@@ -207,6 +219,7 @@ impl Property {
             "offset-x" => Self::OffsetX,
             "offset-y" => Self::OffsetY,
             "font-size" => Self::FontSize,
+            "font-family" => Self::Family,
             "padding" => Self::Padding,
             "border-radius" => Self::Radius,
             "opacity" => Self::Opacity,
@@ -222,6 +235,7 @@ impl Property {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Value {
+    Font(FontFamily),
     Scalar(f32),
     Color([u8; 4]),
     Radii([f32; 4]),
@@ -254,6 +268,7 @@ impl Declaration {
             (OffsetX, Value::Scalar(x)) => s.offset_x = x,
             (OffsetY, Value::Scalar(x)) => s.offset_y = x,
             (FontSize, Value::Scalar(x)) => s.font_size = x,
+            (Family, Value::Font(x)) => s.font_family = x,
             (Padding, Value::Scalar(x)) => s.padding = x,
             (Radius, Value::Radii(corners)) => {
                 s.border_radius = corners[0];

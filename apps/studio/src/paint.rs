@@ -1,7 +1,9 @@
 //! A single, order-preserving instanced pass. The CPU keeps the glyph metrics,
 //! and the GPU retains the atlas, backdrop, pipeline and instance buffer.
+use crate::bitmap::BitmapFont;
 use bytemuck::{Pod, Zeroable};
-use kestrel_styles::Style;
+use kestrel_styles::{FontFamily, Style};
+use std::sync::Arc;
 use wgpu::{self as gpu, util::DeviceExt};
 
 const MAX: usize = 16_384;
@@ -32,6 +34,7 @@ pub struct Canvas {
     pub width: f32,
     pub height: f32,
     quads: Vec<Quad>,
+    pub(crate) hud_font: Option<Arc<BitmapFont>>,
 }
 fn glyph_index(ch: char) -> usize {
     match ch {
@@ -51,12 +54,14 @@ impl Canvas {
             width: 1.,
             height: 1.,
             quads: Vec::with_capacity(1024),
+            hud_font: None,
         }
     }
     pub fn reset(&mut self, width: u32, height: u32) {
         self.width = width.max(1) as f32;
         self.height = height.max(1) as f32;
         self.quads.clear();
+        self.hud_font = None;
     }
     pub fn backdrop(&mut self) {
         let ratio = (self.width / self.height) / (1672. / 941.);
@@ -142,6 +147,64 @@ impl Canvas {
             q.stroke = fade(border.color);
         }
     }
+    /// Layout and painting use exactly the same advances. The fixed grid
+    /// carries only a mask. KSS still controls color, opacity and scale.
+    fn hud_glyph(&self, ch: char, size: f32, family: FontFamily) -> (f32, Option<[f32; 4]>) {
+        if family == FontFamily::Resource
+            && let Some(font) = self.hud_font.as_ref()
+        {
+            let tile = font.side / 16;
+            if ch == ' ' {
+                return (size * 0.5, None);
+            }
+            if let Some(w) = font.width(ch) {
+                let code = ch as u32;
+                let uv = [
+                    ((code % 16) * tile) as f32,
+                    ((code / 16) * tile) as f32,
+                    w as f32,
+                    tile as f32,
+                ];
+                return (size * (w as f32 / tile as f32 + 0.125), Some(uv));
+            }
+        }
+        (GLYPHS[glyph_index(ch)].advance_width * (size / BASE), None)
+    }
+
+    pub fn hud_measure(&self, s: &str, size: f32, family: FontFamily) -> f32 {
+        s.chars()
+            .take(4096)
+            .map(|ch| self.hud_glyph(ch, size, family).0)
+            .sum()
+    }
+
+    pub fn hud_text(
+        &mut self,
+        [x, y]: [f32; 2],
+        s: &str,
+        size: f32,
+        color: [u8; 4],
+        family: FontFamily,
+    ) -> f32 {
+        let mut dx = 0.;
+        for ch in s.chars().take(4096) {
+            let (advance, uv) = self.hud_glyph(ch, size, family);
+            if let Some(uv) = uv {
+                self.emit(
+                    [(x + dx).round(), y.round(), size * uv[2] / uv[3], size],
+                    0.,
+                    4.,
+                    color,
+                    uv,
+                );
+            } else if ch != ' ' {
+                self.text([x + dx, y], ch.encode_utf8(&mut [0; 4]), size, color);
+            }
+            dx += advance;
+        }
+        dx
+    }
+
     pub fn measure(s: &str, size: f32) -> f32 {
         s.chars()
             .take(4096)
@@ -178,6 +241,7 @@ pub struct DrawStats {
     pub instances: usize,
     pub draws: usize,
     pub uploaded_bytes: usize,
+    pub font_bytes: usize,
 }
 
 fn dirty_range(previous: &[Quad], next: &[Quad]) -> std::ops::Range<usize> {
@@ -193,7 +257,46 @@ fn dirty_range(previous: &[Quad], next: &[Quad]) -> std::ops::Range<usize> {
     first..end
 }
 
+fn bind_font(
+    device: &gpu::Device,
+    queue: &gpu::Queue,
+    pipeline: &gpu::RenderPipeline,
+    font: Option<&BitmapFont>,
+) -> gpu::BindGroup {
+    let (side, bytes) = font.map_or((1, &[0u8][..]), |f| (f.side, f.alpha.as_slice()));
+    let mask = device.create_texture_with_data(
+        queue,
+        &gpu::TextureDescriptor {
+            label: Some("Local HUD font mask"),
+            size: gpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+            dimension: gpu::TextureDimension::D2,
+            format: gpu::TextureFormat::R8Unorm,
+            mip_level_count: 1,
+            sample_count: 1,
+            usage: gpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        },
+        Default::default(),
+        bytes,
+    );
+    device.create_bind_group(&gpu::BindGroupDescriptor {
+        label: Some("HUD font"),
+        layout: &pipeline.get_bind_group_layout(1),
+        entries: &[gpu::BindGroupEntry {
+            binding: 0,
+            resource: gpu::BindingResource::TextureView(&mask.create_view(&Default::default())),
+        }],
+    })
+}
+
 pub struct Painter {
+    device: gpu::Device,
+    font: Option<Arc<BitmapFont>>,
+    font_binding: gpu::BindGroup,
     pipeline: gpu::RenderPipeline,
     bindings: gpu::BindGroup,
     buffer: gpu::Buffer,
@@ -307,6 +410,9 @@ impl Painter {
             mapped_at_creation: false,
         });
         Self {
+            device: device.clone(),
+            font: None,
+            font_binding: bind_font(device, queue, &pipeline, None),
             pipeline,
             bindings,
             buffer,
@@ -346,6 +452,18 @@ impl Painter {
         c: &Canvas,
         load: gpu::LoadOp<gpu::Color>,
     ) -> DrawStats {
+        let same = match (&self.font, &c.hud_font) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        let mut font_bytes = 0;
+        if !same {
+            self.font_binding =
+                bind_font(&self.device, queue, &self.pipeline, c.hud_font.as_deref());
+            self.font.clone_from(&c.hud_font);
+            font_bytes = self.font.as_ref().map_or(1, |font| font.alpha.len());
+        }
         let changed = dirty_range(&self.last, &c.quads);
         self.last.truncate(c.quads.len());
         let updated = &c.quads[changed.clone()];
@@ -373,6 +491,7 @@ impl Painter {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bindings, &[]);
+        pass.set_bind_group(1, &self.font_binding, &[]);
         pass.set_vertex_buffer(0, self.buffer.slice(..));
         if !c.quads.is_empty() {
             pass.draw(0..6, 0..c.quads.len() as u32);
@@ -381,6 +500,7 @@ impl Painter {
             draws: usize::from(!c.quads.is_empty()),
             instances: c.quads.len(),
             uploaded_bytes: std::mem::size_of_val(updated),
+            font_bytes,
         }
     }
 }
