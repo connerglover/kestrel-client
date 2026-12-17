@@ -9,6 +9,26 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 - Add `--compact` for a smaller window. To render a single frame without a window, run `.\kestrel-studio.exe --capture first.png` with a new filename. A capture does not measure live frame rate.
 - Profiles live beside the executable in `data\profiles.json`. Back up that folder before removing the install. To test a fresh profile separately, use `--data .\fresh-data` with an unused local path. Close Studio before moving it.
 
+## Local FPS plugins
+
+Use the bundled `kestrel.exe` to package a compiled FPS Wasm module. This example uses the included guest. Choose a new output filename in a trusted, stable local directory.
+
+```powershell
+.\kestrel.exe package .\plugins\fps.wasm .\sample-fps.kplugin --id local.sample-fps --name 'Sample FPS' --publisher 'Local author' --version 1.0.0
+.\kestrel.exe inspect .\sample-fps.kplugin
+.\kestrel.exe test .\sample-fps.kplugin
+```
+
+Inspection displays the package's requested `read_fps` permission, compatibility and both SHA-256 digests. The publisher label is self-declared. Testing runs four synthetic FPS samples through the restricted interpreter. The package workflow accepts precompiled modules.
+
+After reviewing the package, use its package SHA-256 from `inspect` in the Studio launch command. Replace `PACKAGE_SHA256` with the 64-digit value.
+
+```powershell
+.\kestrel-studio.exe --fps-plugin .\sample-fps.kplugin --sha256 PACKAGE_SHA256
+```
+
+Studio checks the pinned bytes and grants only FPS display access for that launch. With a profile that enables FPS, the selection replaces the bundled FPS guest for the session. The choice stays out of profile data. Omit both flags to use the bundled guest again.
+
 ## Local HUD font
 
 Run `.\kestrel-studio.exe --hud-font "C:\path\to\ascii.png"` with a local font you can use. Studio reads the selected file at launch. The path and pixels stay out of profiles and exports. Removing the option restores the built-in typeface. The input is a static square PNG with an alpha channel, 128 to 1024 pixels per side, in a 16 by 16 grid in character-code order. File size is limited to 4 MiB. The initial implementation uses printable ASCII and falls back to the interface font for unavailable glyphs. The editor controls retain the interface typeface.
@@ -63,12 +83,12 @@ Unpack `source.zip` separately. Use PowerShell 7.2+, the x64 MSVC Rust toolchain
 pwsh -NoProfile -File tools/distribution/windows.ps1
 ```
 
-If the matching Wasm sysroot is unpacked separately, append `-Sysroot <path>` pointing at the directory containing `lib\rustlib\wasm32-unknown-unknown`. Use only trusted local source and tools. The script builds offline, validates the packaged guests and runs offscreen checks in a separate extraction. Look under `out\distribution` for a new timestamped folder. A sibling `.zip.sha256` is written after checks pass. Compare with `Get-FileHash` to detect accidental changes. These hashes do not authenticate a publisher.
+If the matching Wasm sysroot is unpacked separately, append `-Sysroot <path>` pointing at the directory containing `lib\rustlib\wasm32-unknown-unknown`. Use only trusted local source and tools. The script builds both executables offline with path remapping and the reproducible-link flag. It verifies the two raw guest digests against pins, then uses a separate extraction to validate the guests, package and test the bundled FPS guest, and verify that its pinned package changes Studio's offscreen frame. The temporary package and captures stay outside the ZIP. Look under `out\distribution` for a new timestamped folder. A sibling `.zip.sha256` is written after checks pass. Compare with `Get-FileHash` to detect accidental changes. These hashes do not authenticate a publisher.
 
-`build.json` identifies the source ZIP by SHA-256. A dirty revision includes local edits. `SHA256SUMS` covers the shipped files except itself. The source snapshot covers Kestrel build inputs. Cargo dependencies remain pinned by the lockfile. No bit-for-bit reproducibility or clean-machine verification is claimed.
+`build.json` identifies the source ZIP and bundled Wasm guests by SHA-256. A dirty revision includes local edits. `SHA256SUMS` covers the shipped files except itself. The source snapshot covers both executables' Kestrel build inputs. Cargo dependencies remain pinned by the lockfile. No bit-for-bit reproducibility or clean-machine verification is claimed.
 
 ## Notices
 
-Copyright 2026 Kestrel contributors. Original Studio, official plugins and tooling use GPL-3.0-only. The plugin SDK uses MIT OR Apache-2.0. Original documentation uses CC BY-SA 4.0. See `LICENSES` for these terms, the bundled Manrope typeface's SIL Open Font License and Rust standard library notices. `THIRD-PARTY.txt` lists third-party Cargo packages from the release build, including build-time dependencies, with their published notices.
+Copyright 2026 Kestrel contributors. Original Studio, official plugins and tooling use GPL-3.0-only. The plugin SDK uses MIT OR Apache-2.0. Original documentation uses CC BY-SA 4.0. See `LICENSES` for these terms, the bundled Manrope typeface's SIL Open Font License and Rust standard library notices. `THIRD-PARTY.txt` lists third-party Cargo packages from both release executables, including build-time dependencies, with their published notices.
 
 The project-generated backdrop in `prototypes/valley.png` first appeared in 9ad5157. Its metadata identifies ChatGPT image generation. No separate express license was identified for this development artwork. Confirm redistribution terms before publishing.

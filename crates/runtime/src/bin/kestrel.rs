@@ -1,0 +1,150 @@
+#![forbid(unsafe_code)]
+
+use kestrel_runtime::{
+    Capability, Display, Frame, MAX_MODULE_BYTES, Plugin,
+    package::{
+        self, FORMAT_VERSION, FPS_PERMISSION, HOST_VERSION, MAX_PACKAGE_BYTES, Metadata,
+        SDK_VERSION,
+    },
+};
+use kestrel_store::{read_selected_file, write_new_file};
+use std::{env, error::Error, ffi::OsString, fmt::Write as _, path::Path, process::ExitCode};
+
+const HELP: &str = "Usage\n  \
+kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
+kestrel inspect <package.kplugin>\n  \
+kestrel test <package.kplugin>\n\n\
+Choose files in a trusted, stable local directory. Package accepts a compiled FPS Wasm module.\n\
+Inspect checks package metadata and integrity. Test runs fixed synthetic FPS samples.";
+
+fn main() -> ExitCode {
+    let args: Vec<_> = env::args_os().skip(1).take(12).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("kestrel: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
+    match args {
+        [] => println!("{HELP}"),
+        [help] if matches!(help.to_str(), Some("--help" | "-h" | "help")) => {
+            println!("{HELP}");
+        }
+        [command, module, output, fields @ ..] if command == "package" => {
+            package_module(Path::new(module), Path::new(output), fields)?;
+        }
+        [command, input] if command == "inspect" || command == "test" => {
+            let input = Path::new(input);
+            require_extension(input, "kplugin")?;
+            let bytes = read_selected_file(input, MAX_PACKAGE_BYTES)?;
+            let package = package::inspect(&bytes)?;
+            if command == "inspect" {
+                inspect_package(&package);
+            } else {
+                test_package(&package)?;
+            }
+        }
+        _ => return Err("Invalid command or arguments. Run kestrel --help for usage.".into()),
+    }
+    Ok(())
+}
+
+fn require_extension(path: &Path, extension: &str) -> Result<(), Box<dyn Error>> {
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+    {
+        return Ok(());
+    }
+    Err(format!("Select a .{extension} file.").into())
+}
+
+fn package_module(module: &Path, output: &Path, fields: &[OsString]) -> Result<(), Box<dyn Error>> {
+    require_extension(module, "wasm")?;
+    require_extension(output, "kplugin")?;
+    let metadata = parse_metadata(fields)?;
+    let module = read_selected_file(module, MAX_MODULE_BYTES)?;
+    let bytes = package::encode(&metadata, &module)?;
+    Plugin::load(&module, Capability::Fps)?;
+    write_new_file(output, &bytes)?;
+    println!("FPS plugin package created.");
+    Ok(())
+}
+
+fn parse_metadata(fields: &[OsString]) -> Result<Metadata, Box<dyn Error>> {
+    let error = "Provide --id, --name, --publisher and --version exactly once.";
+    if fields.len() != 8 {
+        return Err(error.into());
+    }
+    let (mut id, mut name, mut publisher, mut version) = (None, None, None, None);
+    for [flag, value] in fields.as_chunks::<2>().0 {
+        let value = value.to_str().ok_or("Metadata must be valid Unicode.")?;
+        let slot = match flag.to_str() {
+            Some("--id") => &mut id,
+            Some("--name") => &mut name,
+            Some("--publisher") => &mut publisher,
+            Some("--version") => &mut version,
+            _ => return Err(error.into()),
+        };
+        if slot.replace(value.to_owned()).is_some() {
+            return Err(error.into());
+        }
+    }
+    Ok(Metadata {
+        id: id.ok_or(error)?,
+        name: name.ok_or(error)?,
+        publisher: publisher.ok_or(error)?,
+        version: version.ok_or(error)?,
+        sdk_version: SDK_VERSION.to_owned(),
+        host_requirement: format!("={HOST_VERSION}"),
+    })
+}
+
+fn hex(digest: [u8; 32]) -> String {
+    let mut output = String::with_capacity(64);
+    for byte in digest {
+        write!(output, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    output
+}
+
+fn inspect_package(package: &package::Package<'_>) {
+    let metadata = package.metadata();
+    let digest = hex(package.package_sha256());
+    println!("Package format {FORMAT_VERSION}");
+    println!("ID {}", metadata.id);
+    println!("Name {:?}", metadata.name);
+    println!("Publisher (self-declared) {:?}", metadata.publisher);
+    println!("Version {}", metadata.version);
+    println!("SDK version {}", metadata.sdk_version);
+    println!("Required host {}", metadata.host_requirement);
+    println!("Requested permission {FPS_PERMISSION}");
+    println!("Module SHA-256 {}", hex(package.module_sha256()));
+    println!("Package SHA-256 {digest}");
+    println!(
+        "Studio session command\n  kestrel-studio --fps-plugin FILE.kplugin --sha256 {digest}"
+    );
+}
+
+fn test_package(package: &package::Package<'_>) -> Result<(), Box<dyn Error>> {
+    let mut plugin = Plugin::load(package.module(), Capability::Fps)?;
+    for fps in [0, 60, 144, u16::MAX] {
+        let frame = Frame {
+            fps,
+            ..Frame::default()
+        };
+        let result = plugin
+            .update(frame)
+            .map_err(|error| format!("Synthetic FPS sample {fps} failed. {error}"))?;
+        let Display::Fps(display) = result else {
+            return Err("FPS grant produced a different display type.".into());
+        };
+        println!("Synthetic FPS {fps} -> {display}");
+    }
+    println!("FPS plugin passed 4 synthetic samples.");
+    Ok(())
+}

@@ -15,6 +15,9 @@ use kestrel_scene::{
 use std::{sync::Arc, time::Duration};
 use wgpu::{CommandEncoder, Device, Queue, TextureFormat};
 
+mod slots;
+pub use slots::{DrawnSlots, PanelOrigin, Slot, SlotPanel};
+
 #[derive(Debug)]
 pub struct Report {
     pub scene: Metrics,

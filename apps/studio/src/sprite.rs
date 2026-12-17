@@ -174,7 +174,7 @@ pub(crate) fn valid([x, y, w, h]: [f32; 4]) -> bool {
     [x, y, w, h, x + w, y + h].into_iter().all(f32::is_finite) && x + w > x && y + h > y
 }
 
-fn contains([x, y, w, h]: [f32; 4], [px, py]: [f32; 2]) -> bool {
+pub(crate) fn contains([x, y, w, h]: [f32; 4], [px, py]: [f32; 2]) -> bool {
     px >= x && py >= y && px < x + w && py < y + h
 }
 

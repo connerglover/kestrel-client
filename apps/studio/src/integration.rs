@@ -5,11 +5,8 @@ use tempfile::TempDir;
 fn setup() -> (TempDir, Studio, Canvas) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    for (file, entry) in [("fps", "fps"), ("keystrokes", "keys")] {
-        let guest = wat::parse_str(format!(
-            "(module (func (export \"kestrel_{entry}_v1\") (param i32) (result i32) local.get 0))"
-        ))
-        .unwrap();
+    for (index, file) in ["fps", "keystrokes"].into_iter().enumerate() {
+        let guest = signals::fixture(index);
         std::fs::write(dir.join(format!("{file}.wasm")), guest).unwrap();
     }
     let mut studio = Studio::open(dir, dir).unwrap();
@@ -18,6 +15,80 @@ fn setup() -> (TempDir, Studio, Canvas) {
     studio.draw(&mut c);
     assert_eq!(studio.signals.available(), [true, true]);
     (tmp, studio, c)
+}
+
+fn fps_package(body: &str) -> Vec<u8> {
+    use kestrel_runtime::package::*;
+    let module = wat::parse_str(format!(
+        r#"(module (func (export "kestrel_fps_v1") (param i32) (result i32) {body}))"#
+    ))
+    .unwrap();
+    encode(
+        &Metadata {
+            id: "test.display".into(),
+            name: "Test".into(),
+            publisher: "Local".into(),
+            version: "1.0.0".into(),
+            sdk_version: SDK_VERSION.into(),
+            host_requirement: format!("={HOST_VERSION}"),
+        },
+        &module,
+    )
+    .unwrap()
+}
+
+#[test]
+fn explicit_fps_grant_expires_on_hide_or_profile_change() {
+    let (tmp, mut s, _) = setup();
+    let bytes = fps_package("i32.const 77");
+    let plugin = kestrel_runtime::package::inspect(&bytes).unwrap();
+    let digest = plugin.package_sha256();
+    s.activate_fps_package(&plugin, digest).unwrap();
+    assert!(s.activate_fps_package(&plugin, [0; 32]).is_err());
+    s.command(Command::Toggle("keystrokes")).unwrap();
+    s.prepare_fps_capture().unwrap();
+    assert_eq!(s.signals.fps, Some(77));
+    s.command(Command::Toggle("fps")).unwrap();
+    assert!(!s.signals.session_active());
+    assert!(s.activate_fps_package(&plugin, digest).is_err());
+    s.command(Command::Undo).unwrap();
+    assert!(!s.signals.session_active());
+    s.activate_fps_package(&plugin, digest).unwrap();
+    s.choose(2).unwrap();
+    assert!(!s.signals.session_active());
+    s.choose(1).unwrap();
+    assert!(!s.signals.session_active());
+    assert!(
+        !Studio::open(tmp.path(), tmp.path())
+            .unwrap()
+            .signals
+            .session_active()
+    );
+}
+
+#[test]
+fn trap_reverts_to_bundled_fps_and_substituted_keys_are_never_loaded() {
+    let (tmp, mut s, _) = setup();
+    let replacement = wat::parse_str(
+        r#"(module (func (export "kestrel_keys_v1") (param i32) (result i32) i32.const 1))"#,
+    )
+    .unwrap();
+    std::fs::write(tmp.path().join("keystrokes.wasm"), replacement).unwrap();
+    s.restart();
+    assert_eq!(s.signals.available(), [true, false]);
+    let bytes = fps_package("unreachable");
+    let package = kestrel_runtime::package::inspect(&bytes).unwrap();
+    s.activate_fps_package(&package, package.package_sha256())
+        .unwrap();
+    assert!(s.prepare_fps_capture().is_err());
+    assert!(!s.signals.session_active());
+    s.signals.input.fps = 123;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while s.signals.fps != Some(123) && Instant::now() < deadline {
+        s.signals.update();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(s.signals.fps, Some(123));
 }
 
 #[test]
@@ -974,6 +1045,206 @@ fn gpu_resource_artwork_and_presented_pointer() {
     assert!(render(&mut host, &mut linear, 7, 0).is_none());
     host.reset();
     assert!(render(&mut host, &mut linear, 1, 0).is_none());
+}
+
+#[test]
+fn invalid_slot_layouts_fail_before_drawing() {
+    use host::{PanelOrigin::Fixed, Slot, SlotPanel};
+    let layout = sprite::PanelLayout {
+        id: 9,
+        size: [16; 2],
+    };
+    let first = Slot {
+        id: 41,
+        bounds: [0, 0, 8, 8],
+    };
+    let open =
+        |slots: &[Slot], scale| SlotPanel::open(layout, slots, Fixed([0.; 2]), scale, [320, 200]);
+    assert!(open(&[], 1.).is_none());
+    for scale in [0., -1., f32::NAN, f32::INFINITY, 0.01] {
+        assert!(open(&[first], scale).is_none());
+    }
+    for bounds in [
+        [7, 7, 2, 2],
+        [0, 0, 0, 1],
+        [15, 0, 2, 1],
+        [u32::MAX, 0, 8, 8],
+    ] {
+        assert!(open(&[first, Slot { id: 5, bounds }], 1.).is_none());
+    }
+    assert!(
+        open(
+            &[
+                first,
+                Slot {
+                    id: 41,
+                    bounds: [8, 0, 8, 8]
+                }
+            ],
+            1.
+        )
+        .is_none()
+    );
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_trusted_slots_match_theme_and_whole_sheet_across_presentations() {
+    use host::{PanelOrigin, Slot, SlotPanel};
+    use kestrel_scene::{gpu::Camera, session::Frame};
+    use sprite::PanelLayout;
+    let (tmp, mut hud, mut canvas) = setup();
+    hud.visible = [false; 2];
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut host = host::Presenter::new(
+        gpu.device(),
+        gpu.queue(),
+        capture::FORMAT,
+        hud,
+        1,
+        [[255; 4]; 256],
+    );
+    host.editor().focus(true);
+    let epoch = host.epoch();
+    let path = tmp.path().join("assets/minecraft/textures/gui");
+    std::fs::create_dir_all(&path).unwrap();
+    std::fs::write(
+        path.join("sheet.png"),
+        tile_png(
+            &[
+                [255, 0, 0, 255],
+                [0, 255, 0, 255],
+                [0, 0, 255, 255],
+                [255; 4],
+            ]
+            .concat(),
+        ),
+    )
+    .unwrap();
+    let assets =
+        resources::PreparedResources::with_artwork(Some(tmp.path()), &[], &[], Some("gui/sheet"))
+            .unwrap();
+    host.activate_resources(&epoch, gpu.queue(), assets)
+        .unwrap();
+    let layout = PanelLayout {
+        id: 12,
+        size: [20; 2],
+    };
+    let slots = [
+        Slot {
+            id: 31,
+            bounds: [10, 0, 10, 10],
+        },
+        Slot {
+            id: 9,
+            bounds: [0, 0, 10, 10],
+        },
+        Slot {
+            id: 100,
+            bounds: [1, 12, 8, 7],
+        },
+    ];
+    let viewport = [320, 200];
+    let panel = SlotPanel::open(
+        layout,
+        &slots,
+        PanelOrigin::BesideCursor {
+            at_open: [310., 190.],
+            gap: 8.,
+        },
+        2.5,
+        viewport,
+    )
+    .unwrap();
+    let style=Editor::new("#back { background:#123456; opacity:1; border-radius:0px; } #slot { background:#ff00ff; opacity:1; border-radius:0px; }").unwrap();
+    let clip = [0., 0., 320., 200.];
+    let mut last = None;
+    for (number, size, registered) in [
+        (1, viewport, Some(layout)),
+        (2, viewport, None),
+        (3, [220, 150], Some(PanelLayout { id: 13, ..layout })),
+        (4, viewport, Some(layout)),
+    ] {
+        canvas.reset(size[0], size[1]);
+        let mut receipt = None;
+        let (pixels, _) = gpu
+            .readback_with(&canvas, |q, e, t, _| {
+                let frame = Frame {
+                    epoch: &epoch,
+                    number,
+                    target: t,
+                    camera: Camera {
+                        eye: [8., 8., 32.],
+                        yaw: 0.,
+                        pitch: 0.,
+                        fov_y: 1.,
+                        near: 0.1,
+                        far: 90.,
+                    },
+                    budget: Default::default(),
+                };
+                host.encode_with_artwork(q, e, frame, None, |pass| {
+                    receipt = pass.draw_slots(
+                        &panel,
+                        registered,
+                        style.style("back", false),
+                        style.style("slot", false),
+                    );
+                })
+                .unwrap();
+                Ok(true)
+            })
+            .unwrap();
+        let map = receipt.unwrap();
+        let [x, y, w, h] = map.panel_rect();
+        assert_eq!([w, h], [50., 50.]);
+        assert_eq!(
+            [x, y],
+            if number == 3 {
+                [170., 100.]
+            } else {
+                [252., 150.]
+            }
+        );
+        assert_eq!(map.using_pack(), registered == Some(layout));
+        let hit = |host: &host::Presenter, dx, dy| host.slot_at(&map, size, [x + dx, y + dy], clip);
+        assert_eq!(hit(&host, 5., 5.), None);
+        assert!(host.presented(&epoch, number, Duration::from_millis(number)));
+        if let Some(old) = last.take() {
+            assert_eq!(host.slot_at(&old, size, [x + 5., y + 5.], clip), None);
+        }
+        assert_eq!(hit(&host, 0., 0.), Some(9));
+        assert_eq!(hit(&host, 24.99, 5.), Some(9));
+        assert_eq!(hit(&host, 25., 5.), Some(31));
+        assert_eq!(hit(&host, 50., 5.), None);
+        assert_eq!(hit(&host, 5., 35.), Some(100));
+        assert_eq!(hit(&host, 35., 35.), None);
+        assert_eq!(
+            host.slot_at(&map, size, [x + 5., y + 5.], [x + 6., y, 44., 50.]),
+            None
+        );
+        assert_eq!(host.slot_at(&map, [320, 199], [x + 5., y + 5.], clip), None);
+        let rgb = |dx: usize, dy: usize| {
+            let i = ((y as usize + dy) * size[0] as usize + x as usize + dx) * 4;
+            &pixels[i..i + 3]
+        };
+        if map.using_pack() {
+            assert_eq!(rgb(5, 5), [255, 0, 0]);
+            assert_eq!(rgb(35, 5), [0, 255, 0]);
+        } else {
+            assert_eq!(rgb(5, 5), [255, 0, 255]);
+            assert_eq!(rgb(35, 35), [18, 52, 86]);
+        }
+        host.editor().focus(false);
+        assert_eq!(hit(&host, 5., 5.), None);
+        host.editor().focus(true);
+        last = Some(map);
+    }
+    host.reset();
+    assert_eq!(
+        host.slot_at(&last.unwrap(), viewport, [257., 155.], clip),
+        None
+    );
 }
 
 fn tile_png(data: &[u8]) -> Vec<u8> {

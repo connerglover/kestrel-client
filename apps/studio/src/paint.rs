@@ -67,6 +67,9 @@ impl Canvas {
         self.hud_font = None;
         self.sprite_atlas = None;
     }
+    pub(crate) fn can_fit(&self, count: usize) -> bool {
+        count <= MAX - self.quads.len()
+    }
     /// Draw one mapped crop. All sprite quads between resets share an atlas.
     /// Returns false if the placement belongs to another atlas or is culled.
     pub fn sprite(&mut self, atlas: Arc<SpriteAtlas>, placement: Placement) -> bool {

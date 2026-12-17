@@ -4,6 +4,27 @@ use kestrel_store::{
 use std::{fs, io::Write};
 
 #[test]
+fn selected_files_are_bounded_and_never_overwritten() {
+    use kestrel_store::{read_selected_file, write_new_file};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("fixture.kplugin");
+    write_new_file(&file, b"first").unwrap();
+    assert!(write_new_file(&file, b"second").is_err());
+    assert_eq!(read_selected_file(&file, 5).unwrap(), b"first");
+    assert!(matches!(read_selected_file(&file, 4), Err(Error::TooLarge)));
+    assert!(read_selected_file(dir.path(), 5).is_err());
+    assert!(write_new_file(&dir.path().join("x/../y"), b"invalid").is_err());
+    #[cfg(windows)]
+    for name in ["a:b", "nul.pkg", "Lpt1.data", "conout$", "name."] {
+        assert!(matches!(
+            read_selected_file(&dir.path().join(name), 4),
+            Err(Error::Invalid(_))
+        ));
+    }
+    assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+}
+
+#[test]
 fn portable_move_preserves_selection_and_edits() {
     let d = tempfile::tempdir().unwrap();
     let first = d.path().join("portable");

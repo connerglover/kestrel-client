@@ -73,6 +73,100 @@ fn check_file(meta: &fs::Metadata) -> Result<()> {
     }
     Ok(())
 }
+
+// The operator selects a stable local directory. Never interpret a pathname
+// received in a package. This is not a sandbox for concurrently swapped trees.
+fn selected(path: &Path) -> Result<std::path::PathBuf> {
+    use std::path::Component;
+    let invalid = || Error::Invalid("Select a regular file under an existing local directory.");
+    if path.file_name().is_none() || path.components().any(|c| c == Component::ParentDir) {
+        return Err(invalid());
+    }
+    #[cfg(windows)]
+    for part in path.components() {
+        match part {
+            Component::Prefix(prefix)
+                if !path.has_root()
+                    || !matches!(
+                        prefix.kind(),
+                        std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)
+                    ) =>
+            {
+                return Err(invalid());
+            }
+            Component::Normal(name) => {
+                let name = name.to_string_lossy();
+                let stem = name
+                    .split('.')
+                    .next()
+                    .unwrap_or_default()
+                    .trim_end()
+                    .to_ascii_uppercase();
+                let device_port = ["COM", "LPT"].into_iter().any(|p| {
+                    stem.strip_prefix(p)
+                        .is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n))
+                });
+                if device_port
+                    || name.contains(':')
+                    || name.ends_with([' ', '.'])
+                    || matches!(
+                        stem.as_str(),
+                        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+                    )
+                {
+                    return Err(invalid());
+                }
+            }
+            _ => {}
+        }
+    }
+    let absolute = local_path(path)?;
+    let mut parent = std::path::PathBuf::new();
+    for component in absolute.components() {
+        parent.push(component);
+        if !matches!(component, Component::Normal(_)) || parent == absolute {
+            continue;
+        }
+        let meta = fs::symlink_metadata(&parent)?;
+        if !meta.is_dir() {
+            return Err(invalid());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                return Err(invalid());
+            }
+        }
+    }
+    Ok(absolute)
+}
+
+/// Read one explicitly selected file in a trusted, stable local tree. The
+/// caller sets a format-specific byte limit, capped at 32 MiB.
+pub fn read_selected_file(path: &Path, limit: usize) -> Result<Vec<u8>> {
+    read(&selected(path)?, limit.min(32 << 20))
+}
+
+/// Publish a complete new file alongside its temporary file, never replacing
+/// an existing path. The caller supplies an operator-selected destination.
+pub fn write_new_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    if bytes.len() > 32 << 20 {
+        return Err(Error::TooLarge);
+    }
+    let dest = selected(path)?;
+    let mut staged = tempfile::NamedTempFile::new_in(
+        dest.parent()
+            .ok_or(Error::Invalid("Missing destination directory."))?,
+    )?;
+    staged.write_all(bytes)?;
+    staged.as_file().sync_all()?;
+    staged
+        .persist_noclobber(dest)
+        .map_err(|e| Error::Io(e.error))?;
+    Ok(())
+}
+
 pub(crate) fn read(path: &Path, limit: usize) -> Result<Vec<u8>> {
     let meta = fs::symlink_metadata(path)?;
     check_file(&meta)?;

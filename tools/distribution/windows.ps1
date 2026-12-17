@@ -19,8 +19,9 @@ function Get-BuildInputs {
     }
 }
 
-function Test-PortableInstall([string] $Install, [string] $Report) {
+function Test-PortableInstall([string] $Install, [string] $Report, [string] $Version) {
     $exe = Join-Path $Install 'kestrel-studio.exe'
+    $cli = Join-Path $Install 'kestrel.exe'
     $profile = Join-Path $Install 'data/profiles.json'
     if (Test-Path -LiteralPath "$Install/data") { throw 'Unexpected packaged data' }
     cargo run --locked --offline -p kestrel-runtime --example check-official -- "$Install/plugins"
@@ -39,8 +40,33 @@ function Test-PortableInstall([string] $Install, [string] $Report) {
     $empty = New-Item -ItemType Directory -Path "$Report/empty"
     & $exe --plugins $empty.FullName --capture "$Report/no-plugins.png"
     if ($LASTEXITCODE) { throw 'Missing-plugin launch failed' }
+
+    $fpsPackage = Join-Path $Report 'selected fps.kplugin'
+    & $cli package "$Install/plugins/fps.wasm" $fpsPackage --id local.bundle-fps `
+        --name 'Bundled FPS' --publisher 'Kestrel contributors' --version $Version
+    if ($LASTEXITCODE) { throw 'Extracted CLI package failed' }
+    $packageHash = (Get-FileHash -LiteralPath $fpsPackage).Hash.ToLowerInvariant()
+    $moduleHash = (Get-FileHash -LiteralPath "$Install/plugins/fps.wasm").Hash.ToLowerInvariant()
+    $inspection = & $cli inspect $fpsPackage
+    if ($LASTEXITCODE -or "Package SHA-256 $packageHash" -cnotin $inspection -or
+        "Module SHA-256 $moduleHash" -cnotin $inspection -or
+        "  kestrel-studio --fps-plugin FILE.kplugin --sha256 $packageHash" -cnotin $inspection) {
+        throw 'Extracted CLI inspect did not confirm the independently computed digests'
+    }
+    $samples = & $cli test $fpsPackage
+    if ($LASTEXITCODE) { throw 'Extracted CLI FPS test failed' }
+    foreach ($fps in 0, 60, 144, 65535) {
+        if ("Synthetic FPS $fps -> $fps" -cnotin $samples) { throw "Unexpected smoke sample $fps" }
+    }
+    $keysOnly = New-Item -ItemType Directory -Path "$Report/keys only"
+    Copy-Item -LiteralPath "$Install/plugins/keystrokes.wasm" -Destination $keysOnly.FullName
+    & $exe --plugins $keysOnly.FullName --capture "$Report/keys-only.png"
+    if ($LASTEXITCODE) { throw 'Keystrokes-only capture failed' }
+    & $exe --plugins $keysOnly.FullName --fps-plugin $fpsPackage --sha256 $packageHash `
+        --capture "$Report/selected-fps.png"
+    if ($LASTEXITCODE) { throw 'Selected FPS package capture failed' }
     if ($hash -ne (Get-FileHash -LiteralPath $profile).Hash) { throw 'Read-only launches changed profiles' }
-    foreach ($shot in 'first', 'compact', 'no-plugins') {
+    foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps') {
         $image = [Drawing.Bitmap]::FromFile("$Report/$shot.png")
         try {
             $expected = if ($shot -eq 'compact') { '900x640' } else { '1320x790' }
@@ -50,6 +76,10 @@ function Test-PortableInstall([string] $Install, [string] $Report) {
     }
     if ((Get-FileHash "$Report/first.png").Hash -eq (Get-FileHash "$Report/no-plugins.png").Hash) {
         throw 'Removing both guests left the offscreen frame unchanged'
+    }
+    if ((Get-FileHash -LiteralPath "$Report/selected-fps.png").Hash -eq
+        (Get-FileHash -LiteralPath "$Report/keys-only.png").Hash) {
+        throw 'The selected FPS package left the keystrokes-only offscreen frame unchanged'
     }
 }
 
@@ -74,7 +104,17 @@ try {
     $package = "$out/$name"
     New-Item -ItemType Directory -Path "$package/plugins" | Out-Null
     & "$PSScriptRoot/../build-plugins.ps1" -Output "$out/guests" -Sysroot $Sysroot | Out-Null
-    Copy-Item -LiteralPath "$out/guests/fps.wasm","$out/guests/keystrokes.wasm" -Destination "$package/plugins"
+    $guestHashes = [ordered]@{
+        'fps.wasm' = '7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea'
+        'keystrokes.wasm' = 'efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69'
+    }
+    foreach ($guest in $guestHashes.Keys) {
+        $sourceGuest = "$out/guests/$guest"
+        if ((Get-FileHash -LiteralPath $sourceGuest).Hash -ne $guestHashes[$guest]) {
+            throw "Unexpected SHA-256 for bundled guest $guest. Check the pinned Rust and Wasm toolchain."
+        }
+        Copy-Item -LiteralPath $sourceGuest -Destination "$package/plugins"
+    }
 
     # Keep the local account name out of Rust panic locations. Isolate this cache
     # from ordinary builds and restore the calling environment even on failure.
@@ -83,13 +123,20 @@ try {
         $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$env:USERPROFILE=/user",
             "--remap-path-prefix=$PWD=/kestrel") -join [char]31
         # Pass /Brepro only at final link so timestamps and debug IDs are stable.
-        $events = cargo rustc --offline --locked --release --package kestrel-studio --bin kestrel-studio `
-            --target-dir target/distribution --message-format=json-render-diagnostics -- -C link-arg=/Brepro |
-            ConvertFrom-Json -AsHashtable | Where-Object reason -EQ 'compiler-artifact'
-        if ($LASTEXITCODE) { throw 'Studio build failed' }
+        $binaries = [ordered]@{ 'kestrel-studio' = 'kestrel-studio'; 'kestrel' = 'kestrel-runtime' }
+        $events = foreach ($executable in $binaries.Keys) {
+            cargo rustc --offline --locked --release --package ($binaries[$executable]) --bin $executable `
+                --target-dir target/distribution --message-format=json-render-diagnostics -- -C link-arg=/Brepro |
+                ConvertFrom-Json -AsHashtable | Where-Object reason -EQ 'compiler-artifact'
+            if ($LASTEXITCODE) { throw "$executable build failed" }
+        }
     } finally { $env:CARGO_ENCODED_RUSTFLAGS = $previous }
-    $bin = $events | Where-Object { $_.target.name -eq 'kestrel-studio' }
-    Copy-Item -LiteralPath $bin.executable -Destination $package
+    $bins = foreach ($executable in $binaries.Keys) {
+        $artifact = @($events | Where-Object { $_.target.name -eq $executable -and $_.executable })
+        if ($artifact.Count -ne 1) { throw "Missing or ambiguous Cargo executable $executable" }
+        Copy-Item -LiteralPath ($artifact[0].executable) -Destination $package
+        $artifact[0]
+    }
     $external = $events.package_id | Where-Object { $_ -notin $meta.workspace_members } | Sort-Object -Unique
     $deps = @($meta.packages | Where-Object { $_.id -in $external })
     if (!$deps.Count -or $deps.Count -ne $external.Count) { throw 'Unidentified Cargo dependencies' }
@@ -99,12 +146,14 @@ try {
     # Check Cargo's dep-info against the allowlist. A new embedded asset
     # must be explicitly reviewed before it can enter the source archive.
     $paths = $inputs | ForEach-Object { $_.Substring(66) }
-    $rule = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($bin.executable, 'd')) -First 1
-    foreach ($dep in (($rule -split ': ',2)[1] -split '(?<!\\) ')) {
-        $path = [IO.Path]::GetRelativePath($PWD.Path, $dep.Replace('\ ',' ')).Replace('\','/')
-        # These two assets are generated from the explicitly packaged fallback font.
-        if ($path -cmatch '^target/distribution/release/build/kestrel-studio-[0-9a-f]+/out/studio-(glyphs\.rs|atlas\.bin)$') { continue }
-        if ($path -cnotin $paths) { throw "Missing source input $path" }
+    foreach ($bin in $bins) {
+        $rule = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($bin.executable, 'd')) -First 1
+        foreach ($dep in (($rule -split ': ',2)[1] -split '(?<!\\) ')) {
+            $path = [IO.Path]::GetRelativePath($PWD.Path, $dep.Replace('\ ',' ')).Replace('\','/')
+            # These two assets are generated from the explicitly packaged fallback font.
+            if ($path -cmatch '^target/distribution/release/build/kestrel-studio-[0-9a-f]+/out/studio-(glyphs\.rs|atlas\.bin)$') { continue }
+            if ($path -cnotin $paths) { throw "Missing source input $path" }
+        }
     }
     $source = [IO.Compression.ZipFile]::Open("$package/source.zip", 'Create')
     try {
@@ -125,6 +174,8 @@ try {
         source_sha256 = $digest
         rustc = rustc -V
         cargo = cargo -V
+        executables = @('kestrel-studio.exe', 'kestrel.exe')
+        bundled_guest_sha256 = $guestHashes
         third_party_crates = $deps.Count
     } | ConvertTo-Json | Set-Content "$package/build.json"
     $checksums = foreach ($file in (Get-ChildItem $package -Recurse -File | Sort-Object FullName)) {
@@ -141,8 +192,8 @@ try {
         $file = "$install/$($line.Substring(66))"
         if ((Get-FileHash -LiteralPath $file).Hash -cne $line.Substring(0,64)) { throw "Mismatch in $file" }
     }
-    Test-PortableInstall $install $report
+    Test-PortableInstall $install $report $version
     "$((Get-FileHash -LiteralPath $zip).Hash)  $name.zip" | Set-Content "$zip.sha256" -PassThru
-    Write-Host "Passed fresh extraction, guest validation, offline captures and profile checks."
+    Write-Host "Passed fresh extraction, guest validation, FPS package workflow, offline captures and profile checks."
     Write-Host "Run  & '$(Join-Path $package 'kestrel-studio.exe')'"
 } finally { Pop-Location }

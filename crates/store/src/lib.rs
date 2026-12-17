@@ -7,6 +7,7 @@ mod exchange;
 mod options;
 pub mod pack;
 
+pub use disk::{read_selected_file, write_new_file};
 pub use exchange::ProfileParts;
 pub use options::{OptionsPreview, PersonalOptions, preview_options};
 

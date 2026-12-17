@@ -225,8 +225,35 @@ impl Studio {
         self.all = false;
         self.signals.focus(self.focused && !edit)
     }
+    /// Approve only the inspected bytes for this profile session. No stored grant.
+    pub fn activate_fps_package(
+        &mut self,
+        package: &kestrel_runtime::package::Package<'_>,
+        approved: [u8; 32],
+    ) -> Result<()> {
+        if package.package_sha256() != approved {
+            return Err("FPS package differs from the approved SHA-256".into());
+        }
+        if !self.visible[0] {
+            return Err("Enable the FPS display before activating a package".into());
+        }
+        self.signals.activate(package)?;
+        Ok(())
+    }
+    /// Only offscreen captures may wait for the first interpreter result.
+    pub fn prepare_fps_capture(&mut self) -> Result<()> {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while self.signals.session_active() && Instant::now() < deadline {
+            self.signals.update();
+            if self.signals.session_active() && self.signals.fps.is_some() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Err("No FPS package response for capture".into())
+    }
     fn restart(&mut self) {
-        self.signals = Signals::load(&self.dir, self.visible);
+        self.signals.reload(&self.dir, self.visible);
         self.signals.focus(self.focused && !self.edit);
     }
     fn persist<T>(
@@ -268,7 +295,9 @@ impl Studio {
         self.selected = usize::from(self.visible[1]);
         self.locate();
         self.uncover = true;
-        self.restart();
+        // Never move a session grant into a different profile.
+        self.signals = Signals::load(&self.dir, self.visible);
+        self.signals.focus(self.focused && !self.edit);
         Ok(())
     }
     fn command(&mut self, cmd: Command) -> Result<()> {

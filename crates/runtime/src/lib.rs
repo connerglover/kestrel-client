@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod admission;
+pub mod package;
 mod worker;
 
 use std::fmt;

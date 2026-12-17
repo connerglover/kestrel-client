@@ -1,3 +1,4 @@
+use kestrel_runtime::package;
 use kestrel_studio::{Studio, capture, paint::Canvas, window};
 use std::{error::Error, path::PathBuf};
 fn main() -> Result<(), Box<dyn Error>> {
@@ -9,12 +10,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut data = root.join("data");
     let mut guests = root.join("plugins");
     let mut shot = None;
+    let mut package_path = None;
+    let mut approved_hash = None;
     let mut bitmap = None;
     let mut base = None;
     let mut packs = Vec::new();
     let mut size = [1320, 790];
     while let Some(arg) = args.next() {
         match arg.to_str(){
+            Some("--fps-plugin") if package_path.is_none()=>package_path=Some(PathBuf::from(args.next().ok_or("Expected an FPS .kplugin file")?)),
+            Some("--sha256") if approved_hash.is_none()=>approved_hash=Some(args.next().ok_or("Expected package SHA-256")?.into_string().map_err(|_|"Expected a hexadecimal digest")?),
             Some("--base-assets")=>base=Some(PathBuf::from(args.next().ok_or("Expected a folder containing assets")?)),
             Some("--resource-pack")=>packs.push(PathBuf::from(args.next().ok_or("Expected a local resource pack folder or ZIP")?)),
             Some("--hud-font")=>bitmap=Some(PathBuf::from(args.next().ok_or("Expected a local bitmap font PNG")?)),
@@ -22,9 +27,35 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some("--plugins")=>guests=PathBuf::from(args.next().ok_or("Expected trusted plugin directory")?),
             Some("--capture")=>shot=Some(PathBuf::from(args.next().ok_or("Expected PNG path")?)),
             Some("--compact")=>size=[900,640],
-            _=>return Err("Usage: kestrel-studio [--data DIR] [--plugins DIR] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...] [--capture NEW.png] [--compact]".into()),
+            _=>return Err("Usage: kestrel-studio [--data DIR] [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...] [--capture NEW.png] [--compact]".into()),
         }
     }
+    let bytes;
+    let requested = match (package_path, approved_hash) {
+        (None, None) => None,
+        (Some(path), Some(hash)) => {
+            if !path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("kplugin"))
+            {
+                return Err("Expected a .kplugin file".into());
+            }
+            if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+                return Err("Expected 64 hexadecimal digits for SHA-256".into());
+            }
+            let mut approved = [0u8; 32];
+            for (index, byte) in approved.iter_mut().enumerate() {
+                *byte = u8::from_str_radix(&hash[index * 2..index * 2 + 2], 16)?;
+            }
+            bytes = kestrel_store::read_selected_file(&path, package::MAX_PACKAGE_BYTES)?;
+            let inspected = package::inspect(&bytes)?;
+            if inspected.package_sha256() != approved {
+                return Err("FPS package differs from the approved SHA-256".into());
+            }
+            Some((inspected, approved))
+        }
+        _ => return Err("Use --fps-plugin and --sha256 together".into()),
+    };
     let font = if let Some(path) = bitmap {
         if base.is_some() || !packs.is_empty() {
             return Err("Choose a font or a resource stack".into());
@@ -45,6 +76,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut studio = Studio::open(&data, &guests)?;
     studio.set_hud_font(font);
+    if let Some((package, digest)) = requested {
+        eprintln!(
+            "Unverified publisher. Granting FPS display access for this profile session only."
+        );
+        studio.activate_fps_package(&package, digest)?;
+        if shot.is_some() {
+            studio.prepare_fps_capture()?;
+        }
+    }
     if let Some(output) = shot {
         let mut canvas = Canvas::new();
         canvas.reset(size[0], size[1]);
