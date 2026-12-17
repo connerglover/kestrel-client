@@ -6,9 +6,12 @@ import json
 from urllib.parse import urlsplit
 import hashlib
 import os
+import re
 import secrets
+import stat
 import subprocess
 import threading
+import time
 from report import ROLES, SURFACES, STATES, ROOT, MOODS, PLAN, ELEMENTS
 
 import rubric
@@ -128,21 +131,136 @@ def events():
     return results
 
 
+SOURCE_LOCK = threading.Lock()
+SOURCE_TTL = 10
+SOURCE_ENTRIES = 4096
+SOURCE_BYTES = 32 * 1024 * 1024
+SOURCE_FILE_BYTES = 2 * 1024 * 1024
+SOURCE_STAMPS = {"apps/studio/src/paint.rs", "apps/studio/src/bitmap.rs",
+                 "crates/scene/src/gpu.rs", "crates/scene/src/session.rs",
+                 "crates/scene/src/pacing.rs"}
+source_cache = None
+
+
+def local_entry(path):
+    info = path.lstat()
+    # Python 3.10 has no Path.is_junction(). Reject all Windows reparse points.
+    if (stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise OSError("Redirected source path")
+    if stat.S_ISREG(info.st_mode) and info.st_nlink != 1:
+        raise OSError("Linked source file")
+    return info
+
+
+def source_files(root, totals):
+    """Mirror Cargo.toml's apps/* and crates/* members plus standalone plugins."""
+    remaining = SOURCE_ENTRIES
+    pending = [root / folder for folder in ("apps", "crates", "plugins")]
+    while pending:
+        folder = pending.pop()
+        parts = folder.relative_to(root).parts
+        try:
+            if not stat.S_ISDIR(local_entry(folder).st_mode):
+                raise OSError("Expected source directory")
+            if len(parts) == 2:
+                if not stat.S_ISREG(local_entry(folder / "Cargo.toml").st_mode):
+                    raise OSError("Expected member manifest")
+                totals["packages"] += 1
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if not remaining:
+                        totals["complete"] = False
+                        return
+                    remaining -= 1
+                    name = entry.name
+                    if name.lower() in ("out", "target") or name.startswith("."):
+                        continue
+                    if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", name):
+                        totals["complete"] = False
+                        continue
+                    path = folder / name
+                    try:
+                        info = local_entry(path)
+                    except OSError:
+                        totals["complete"] = False
+                        continue
+                    if stat.S_ISDIR(info.st_mode):
+                        if parts[0] == "plugins":
+                            continue
+                        if len(parts) == 2 and name not in ("src", "tests", "examples", "benches"):
+                            continue
+                        if len(parts) >= 16:
+                            totals["complete"] = False
+                        else:
+                            pending.append(path)
+                        continue
+                    if len(parts) == 1 and parts[0] != "plugins":
+                        continue
+                    if len(parts) == 2 and name != "build.rs":
+                        continue
+                    if path.suffix in (".rs", ".wgsl") and stat.S_ISREG(info.st_mode):
+                        yield path, info
+        except OSError:
+            totals["complete"] = False
+
+
+def scan_source(root):
+    totals = dict(files=0, lines=0, rust=0, shaders=0, packages=0, latest=0, recent=[], complete=True)
+    stamps = {}
+    budget = SOURCE_BYTES
+    for path, info in source_files(root, totals):
+        if info.st_size > min(SOURCE_FILE_BYTES, budget):
+            totals["complete"] = False
+            continue
+        budget -= info.st_size
+        try:
+            with path.open("rb") as f:
+                data = f.read(info.st_size + 1)
+            if len(data) != info.st_size:
+                totals["complete"] = False
+                continue
+            count = sum(bool(line.strip()) for line in data.decode("utf-8-sig").splitlines())
+        except (OSError, UnicodeError):
+            totals["complete"] = False
+            continue
+        totals["files"] += 1
+        totals["rust" if path.suffix == ".rs" else "shaders"] += count
+        relative = path.relative_to(root).as_posix()
+        totals["recent"].append(dict(path=relative, time=info.st_mtime))
+        if relative in SOURCE_STAMPS:
+            stamps[path.name] = info.st_mtime
+    totals["lines"] = totals["rust"] + totals["shaders"]
+    totals["recent"] = sorted(totals["recent"], key=lambda x: (-x["time"], x["path"]))[:5]
+    if totals["recent"]:
+        totals["latest"] = totals["recent"][0]["time"]
+    return totals, stamps
+
+
+def source_inventory():
+    global source_cache
+    with SOURCE_LOCK:
+        if source_cache is None or time.monotonic() >= source_cache[0]:
+            result = scan_source(HERE.parents[1])
+            source_cache = (time.monotonic() + SOURCE_TTL, result)
+        return source_cache[1]
+
+
 def snapshot():
     plan = json.loads(PLAN.read_text("utf-8"))
+    plan["client"] = json.loads((HERE / "client.json").read_text("utf-8"))
+    plan["client"]["updated"] = (HERE / "client.json").stat().st_mtime
+    for name in ("index.html", "server.py", "client.json"):
+        plan.setdefault("changed", {})[name] = (HERE / name).stat().st_mtime
     base = HERE.parents[1] / "prototypes"
-    stamps = {}
+    stamps = plan["changed"]
     for name in ("gui", "library", "settings", "play"):
         changed = [p.stat().st_mtime for p in (base / (name + ".js"), base / (name + ".css"))
                    if p.is_file() and not p.is_symlink()]
         if changed:
             stamps[name + ".js"] = max(changed)
-    for source in ("apps/studio/src/paint.rs", "apps/studio/src/bitmap.rs",
-                   "crates/scene/src/gpu.rs", "crates/scene/src/session.rs",
-                   "crates/scene/src/pacing.rs"):
-        path = HERE.parents[1] / source
-        if path.is_file() and not path.is_symlink():
-            stamps[path.name] = path.stat().st_mtime
+    plan["source"], native_stamps = source_inventory()
+    stamps.update(native_stamps)
     plan["changed"] = stamps
     plan["frames"] = {r: (ROOT / (r + ".jpg")).stat().st_mtime for r in ROLES
                       if (ROOT / (r + ".jpg")).is_file()}

@@ -1,5 +1,7 @@
 """Isolated loopback smoke test. Never opens a desktop window."""
 import json
+import os
+import stat
 import threading
 import unittest
 from unittest.mock import patch
@@ -15,6 +17,95 @@ from tempfile import TemporaryDirectory
 
 
 class Watcher(unittest.TestCase):
+    def test_build_weights_and_ledger_coverage(self):
+        plan = server.snapshot()
+        client = plan["client"]
+        areas = client["areas"]
+        ledger = (server.HERE.parents[1] / "docs/matrix.md").read_text("utf-8")
+        expected = {s.split("|")[1] for s in ledger.splitlines()
+                    if s.startswith("|") and s.split("|")[1].isupper()} - {"ID"}
+        self.assertEqual({ref for a in areas for ref in a["refs"].split()}, expected)
+        self.assertEqual(len(areas), len({a["color"] for a in areas}))
+        self.assertEqual(len(areas), len({a["id"] for a in areas}))
+        self.assertNotIn("demo", [a["id"] for a in areas])
+        weights = {}
+        for a in areas:
+            self.assertRegex(a["color"], "^#[a-f0-9]{6}$")
+            self.assertTrue(a["items"])
+            for state, weight, name, detail in a["items"]:
+                self.assertIn(state, ("done", "active", "todo", "blocked"))
+                self.assertGreater(weight, 0)
+                self.assertTrue(name and detail)
+            weights[a["id"]] = sum(i[1] for i in a["items"])
+        self.assertEqual(sum(weights.values()) + client["demoPoints"], 1000)
+        self.assertGreater(weights["game"], client["demoPoints"])
+        self.assertTrue(plan["tasks"])
+        self.assertEqual(len(set(t[0] for t in plan["tasks"])), len(plan["tasks"]))
+
+    def test_native_source(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+
+            def write(name, text="one"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+                return path
+
+            write("apps/studio/Cargo.toml")
+            write("crates/demo/Cargo.toml")
+            files = [
+                write("apps/studio/build.rs"),
+                write("apps/studio/src/paint.rs", "// comment\n \t\nfn main() {}\n"),
+                write("apps/studio/src/main.wgsl", "\n// shader\n\ncode"),
+                write("crates/demo/src/inner/mod.rs"),
+                write("crates/demo/tests/test.rs"),
+                write("crates/demo/examples/example.rs"),
+                write("plugins/fps.rs"),
+            ]
+            for i, path in enumerate(files):
+                os.utime(path, (1700000000+i, 1700000000+i))
+            for ignored in ("out/demo.rs", "apps/studio/target/build.rs", "plugins/target/test.rs",
+                            "apps/studio/src/out/test.rs", "crates/demo/private/test.rs",
+                            "apps/studio/src/readme.txt", "apps/studio/src/.hidden/data.rs"):
+                write(ignored)
+            totals, stamps = server.scan_source(root)
+            self.assertEqual(totals, dict(files=7, rust=7, shaders=2, lines=9, packages=2,
+                complete=True, latest=1700000006, recent=[
+                    dict(path=p.relative_to(root).as_posix(), time=p.stat().st_mtime)
+                    for p in reversed(files[-5:])]))
+            self.assertEqual(stamps, {"paint.rs": 1700000001})
+            for limit in ("SOURCE_ENTRIES", "SOURCE_FILE_BYTES", "SOURCE_BYTES"):
+                with self.subTest(limit=limit), patch.object(server, limit, 0):
+                    partial, _ = server.scan_source(root)
+                    self.assertFalse(partial["complete"])
+                    self.assertEqual((partial["files"], partial["latest"], partial["recent"]), (0, 0, []))
+            write("crates/not-a-package/src/lib.rs")
+            write("plugins/bad name.rs")
+            write("plugins/invalid.rs").write_bytes(b"\xff")
+            os.link(write("out/original.rs"), root / "plugins/linked.rs")
+            partial, _ = server.scan_source(root)
+            self.assertEqual(partial, {**totals, "complete": False})
+
+    def test_redirected_source(self):
+        with patch.object(Path, "lstat") as lookup:
+            for mode, attributes in ((stat.S_IFLNK, 0), (stat.S_IFDIR, stat.FILE_ATTRIBUTE_REPARSE_POINT)):
+                lookup.return_value.st_mode = mode
+                lookup.return_value.st_file_attributes = attributes
+                with self.assertRaises(OSError):
+                    server.local_entry(Path("source"))
+
+    def test_source_cache(self):
+        with patch.object(server, "source_cache", None), patch.object(server, "scan_source") as scan, \
+                patch.object(server.time, "monotonic", return_value=10) as clock:
+            server.source_inventory()
+            clock.return_value += 1
+            server.source_inventory()
+            scan.assert_called_once()
+            clock.return_value += server.SOURCE_TTL
+            server.source_inventory()
+            self.assertEqual(scan.call_count, 2)
+
     def test_personal_fit(self):
         self.assertEqual(rubric.compose([100, 90, 60, 80, 95], [70]*8), [85]+[70]*8)
         with self.assertRaises(ValueError):
@@ -92,6 +183,11 @@ class Watcher(unittest.TestCase):
             self.assertIn(server.TOKEN.encode(), request("/"))
             plan = json.loads(request("/plan"))
             self.assertTrue(set(plan["finished"]) <= set(x[0] for x in plan["tasks"]))
+            source = plan["source"]
+            self.assertTrue(source["complete"])
+            self.assertGreater(source["rust"], 0)
+            self.assertGreater(source["shaders"], 0)
+            self.assertEqual(source["lines"], source["rust"] + source["shaders"])
             for name in ("paint.rs", "bitmap.rs", "gpu.rs", "session.rs", "pacing.rs"):
                 self.assertGreater(plan["changed"][name], 0)
             for path in server.PREVIEWS:

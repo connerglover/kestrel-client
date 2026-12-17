@@ -148,23 +148,23 @@
  "team": [
   [
    "Lead",
-   "gpu.rs",
-   "Checking texture repetition, geometry reuse and graphics recovery on Vulkan."
+   "index.html",
+   "Building the 1.8.9 comparison catalog, renderer cases and result checks."
   ],
   [
-   "GUI",
-   "gui.js",
-   "First launch round 8 is in hands-on review. Custom can finish directly, Skip confirms draft changes."
+   "PvP",
+   "pvp.json",
+   "Designing repeatable movement, combat and timing comparisons."
   ],
   [
-   "Resources",
-   "bitmap.rs",
-   "Verified the selected font atlas and six material decoder tests."
+   "World",
+   "world.json",
+   "Defining world, save, entity, redstone and command fixtures."
   ],
   [
-   "Build",
-   "paint.rs",
-   "Tested the Windows package after extraction. Watcher checks its files before launch."
+   "Client",
+   "client.json",
+   "Specifying inventory, HUD behavior, controls, audio and local sessions."
   ]
  ],
  "finished": [
@@ -178,8 +178,12 @@
   "flow",
   "access"
  ],
- "next": "Verify the three first-launch traces and test a locally selected texture. Native gameplay and multiplayer remain open.",
- "activeAgents": [],
+ "next": "Add searchable comparisons to the watcher. Every case starts unverified and needs independent observations from both builds.",
+ "activeAgents": [
+  "PvP",
+  "World",
+  "Client"
+ ],
  "ready": [
   [
    "home",

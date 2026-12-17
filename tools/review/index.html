@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang=en><head><meta charset=utf-8><title>Kestrel · Demo progress</title>
+<html lang=en><head><meta charset=utf-8><title>Kestrel · Client progress</title>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:Manrope;src:url(/manrope.ttf)}
@@ -54,17 +54,104 @@ table{border-collapse:collapse;width:100%;font-size:13px;margin:16px 0 5px}th,td
 @media(max-width:1060px) and (min-width:801px){#people{grid-template-columns:1fr 1fr}}@media(max-width:380px){#people th,#refs th{font-size:10px}#people td,#refs td{font-size:11px}}
 blockquote{margin:14px 0 18px;padding:3px 0 4px 13px;border-left:2px solid var(--tone)}blockquote strong{font-size:13px;color:var(--tone)}article blockquote p{font-size:14px;line-height:1.5;margin-top:6px;color:#f0f2f6}#feeds p{color:#e2e6eb;line-height:1.5}
 .facets{font-size:13px;margin-block:10px}.facets>div{display:flex;justify-content:space-between;gap:8px;padding-block:3px}.facets b{color:var(--tone)}blockquote .why summary{margin-bottom:9px}
+html{scroll-padding-top:18px}header a,.jump{font-size:13px;font-weight:750;color:#d5dfec;text-decoration:none}
+header a:hover,.jump:hover{text-decoration:underline;color:white}
+header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
+#build .row{margin:28px 0 16px}#build h1{font-size:clamp(27px,3.6vw,40px)}
+#overall{font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.1;letter-spacing:-.05em}
+#totalTrack{display:flex;position:relative;border-radius:6px;background:#303640;height:23px;isolation:isolate}
+#totalTrack button{appearance:none;border:0;position:relative;padding:0;border-radius:0;background:var(--swatch);flex:none;box-shadow:inset -1px 0 0 #10121670}
+#totalTrack button:first-child{border-radius:6px 0 0 6px}
+#totalTrack button:hover,#totalTrack button:focus-visible{z-index:2;box-shadow:0 0 0 2px white}
+#totalTrack button:is(:focus-visible,:hover):after{content:attr(aria-label);position:absolute;left:-3px;top:calc(100% + 7px);background:#fff;color:#11161e;border-radius:6px;padding:6px 10px;width:max-content;max-width:min(215px,56vw);font-size:13px;font-weight:800;box-shadow:0 4px 12px #0006;pointer-events:none}
+.trackText{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin-top:9px;font-size:13px;color:#bcc5d0}
+.trackText summary,#inventory summary{cursor:pointer;color:#d0dae7}
+.trackText details[open]{width:100%}.trackText p{max-width:85ch}
+#projectStats{grid-template-columns:1.3fr 1fr 1fr 1fr 1fr;margin:22px 0 26px}
+#projectStats b{font-size:23px;line-height:1.22}#projectStats small{margin-top:4px}
+#projectStats>div{padding-left:12px}
+.breakdown{display:grid;grid-template-columns:minmax(380px,.98fr) minmax(0,1.32fr);gap:32px;margin-bottom:22px}
+.breakdown h2,#activity h2,#inventory h2{font-size:19px}
+#areas{display:grid;gap:2px}
+#areas button,.keyrow{display:grid;grid-template-columns:minmax(145px,1fr) 57px 74px;align-items:center;gap:10px;text-align:right;font-size:13px;padding:9px 11px}
+#areas button{color:#cbd3df;font-weight:700}#areas button:hover{background:#20252c;color:white}
+#areas button[aria-pressed=true]{background:color-mix(in srgb,var(--swatch) 13%,#101216);color:#fff}
+#areas b,.keyrow span:first-child{text-align:left}#areas b{display:flex;align-items:center;gap:10px;font-size:14px}
+#areas b:before{content:"";height:10px;width:10px;flex-shrink:0;border-radius:3px;background:var(--swatch)}
+#areas strong{color:var(--swatch)}.keyrow{padding-top:0;padding-bottom:5px;color:var(--muted);font-size:12px}
+#areaInfo{border-radius:14px;background:#191e25;padding:20px 24px;min-width:0;align-self:start}
+#areaInfo .row{margin:0;gap:7px}#areaInfo .track{margin:12px 0 7px;height:5px}
+#areaInfo p{font-size:14px;color:#d4dbe4;margin:12px 0}
+#areaInfo>small{display:block}#areaInfo .jump{display:inline-block;padding:4px 0 10px;color:var(--tone)}
+#items{max-height:285px;overflow:auto;scrollbar-color:#46505c transparent;padding-right:7px}
+#items details{border-top:1px solid #313843}
+#items summary{display:flex;align-items:center;gap:10px;padding:9px 0;cursor:pointer;list-style:none;font-size:13px;font-weight:700}
+#items summary:before{content:"›";font-size:17px;color:var(--muted);line-height:1;transition:transform .15s}
+#items details[open] summary:before{transform:rotate(90deg)}
+#items summary span{margin-left:auto;font-size:12px;white-space:nowrap;color:var(--muted)}
+#items [data-state=done] span{color:#8fe3c5}#items [data-state=active] span{color:#ffb982}#items [data-state=blocked] span{color:#ff9eac}
+#items p{font-size:13px;margin:0 4px 12px 17px;color:var(--muted)}
+#activity{border-top:1px solid var(--line);padding-top:20px}
+#inventory{background:#191e25;border-radius:12px;padding:18px 22px}#inventory p{font-size:13px;color:#d1dbe9}
+#recent div{display:flex;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line);gap:5px;padding:6px 0;font-size:13px}
+#recent code{overflow-wrap:anywhere;font:12px/1.7 Consolas,monospace}
+#demo{border-top:1px solid var(--line);padding-top:22px;margin-top:28px}#demo .row{margin:0 0 14px}
+#steps{max-height:290px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}
+#statusText{display:flex;align-items:baseline;gap:10px;font-size:14px;line-height:1.5;margin:18px 0}
+#statusText b{color:#a8dcca;white-space:nowrap}#statusText span{color:#e1e6ee}
+#build .jump{font-size:14px}
+@media(max-width:890px){.breakdown{grid-template-columns:1fr;gap:18px}#areas button{padding-block:6px}#projectStats{grid-template-columns:repeat(3,1fr)}#build h1{width:auto;margin-bottom:0}header #live{margin-left:auto}header a{display:none}#steps{grid-template-columns:1fr}}
+@media(max-width:500px){#projectStats{grid-template-columns:repeat(2,1fr)}#projectStats b{font-size:20px}#areaInfo{padding:16px}#areas button,.keyrow{grid-template-columns:1fr 45px 54px;gap:5px;padding-inline:5px}#areas b{font-size:13px;gap:6px}#build h1{font-size:22px}#statusText{display:block}#statusText b{display:block}#items summary{gap:6px}#totalTrack button:is(:focus-visible,:hover):after{max-width:42vw}}
+@media(prefers-reduced-motion:reduce){#items summary:before{transition:none}}
+#areaInfo [hidden]{display:none}
+.trackText{justify-content:flex-start;align-items:baseline;gap:5px 15px}
+.trackText details{margin-left:auto}
+#zoom{color:#d9e6f7;font-size:13px;padding:3px 8px;background:#242b35}
+#zoom[aria-pressed=true]{color:#131a21;background:#c3dae9}
+#totalTrack.expanded button{width:auto!important;flex-basis:0;flex-grow:var(--points)}
+#totalTrack.expanded button:last-child{border-radius:0 6px 6px 0}
+#totalTrack button:hover:after,#totalTrack button:focus-visible:after{left:clamp(calc(-1 * var(--offset)), 0px, calc(var(--available) - min(235px,60vw)));right:auto}
+@media(min-width:501px){
+#areas button,.keyrow{grid-template-columns:1fr 50px 62px 57px;gap:6px}
+}
+@media(max-width:500px){
+#areas button em,.keyrow span:last-child{display:none}
+.trackText details{margin:0}
+}
+#areas em{font-style:normal;color:#d4dbe4}
 </style></head><body>
-<header><svg width="34" height="34" viewBox="0 0 44 40"><path fill="#ffa567" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><strong>Kestrel</strong><span>Demo progress</span><div id="live" role="status">Connecting</div></header>
+<header><svg width="34" height="34" viewBox="0 0 44 40"><path fill="#ffa567" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><strong>Kestrel</strong><span>Client progress</span><a href="#activity">Activity</a><a href="#demo">Demos</a><a href="#panel">Panel</a><div id="live" role="status">Connecting</div></header>
 <main>
-<div class="row"><h1>First GUI walkthrough</h1><strong id="meter"></strong></div>
+<section id="build">
+<div class="row"><h1>Development build</h1><strong id="overall">—</strong></div>
+<div id="totalTrack" role="group" aria-label="Completed share by area"></div>
+<div class="trackText"><span id="earned"></span><button id="zoom" aria-pressed="false" aria-controls="totalTrack">Expand completed portion</button><details><summary>How the estimate works</summary>
+<p>Each milestone has an estimated share of the full build. Only verified milestones earn their share. Select a row and expand a milestone to see its weight and evidence. Gray is remaining work, including partial and blocked milestones.</p>
+<p>Minecraft gameplay accounts for half the estimate. All HTML walkthrough tasks together contribute 1%, split evenly. Production interfaces count separately. Code volume, test counts and review scores carry no points on their own. This is a planning estimate, not a measure of elapsed time.</p></details></div>
+<div id="statusText"><b>Current focus</b><span id="focusText"></span></div>
+<div class="stats" id="projectStats"></div>
+<div class="breakdown"><section aria-label="Build breakdown">
+<div class="keyrow"><span>Area</span><span title="Share of the whole build">Weight</span><span title="Verified within this area">Verified</span><span title="Verified contribution to the whole build">Earned</span></div>
+<div id="areas"></div><small>Choose an area for milestones and evidence.</small>
+</section>
+<section id="areaInfo" aria-labelledby="areaName">
+<div class="row"><h2 id="areaName"></h2><div class="spacer"></div><strong id="areaPercent"></strong></div>
+<div class="track" role="progressbar" aria-label="Area completion" id="areaProgress"><div class="bar" id="areaBar"></div></div>
+<small id="areaCount"></small><p id="areaNote"></p><a class="jump" id="demoJump" href="#demo" hidden>Go to the interactive demos ↓</a>
+<div id="items"></div></section></div>
+<div id="actual" hidden><button id="launchNative">Open native HUD Studio ↗</button><small id="nativeStatus" role="status"></small></div>
+</section>
+<div class="desk" id="activity"><section><h2>Team activity</h2><div id="work"></div><p id="next"></p><small>Assignments and recent review reports count toward active agents. Reviewers expire after 10 minutes of inactivity.</small></section>
+<section id="inventory"><h2>Native source</h2><p id="sourceText"></p><small>Most recent file saves · Local time</small><div id="recent"></div>
+<details><summary>What the counter includes</summary><p>Nonblank Rust and WGSL lines, including comments, tests, examples, build scripts and bundled plugins. HTML prototypes, downloads and compiled output are excluded. The local scan refreshes every 10 seconds.</p></details>
+<p id="verifiedTests"></p><small id="asOf"></small></section></div>
+<section id="demo">
+<div class="row"><h2>GUI walkthrough</h2><div class="spacer"></div><strong id="meter"></strong></div>
 <div class="track" style="height:10px" role="progressbar" aria-label="Verified demo steps" id="goal"><div class="bar" id="percent"></div></div>
 <div class="stats" id="stats"></div>
 <small id="summary" style="display:block;margin:14px 0"></small>
 <div id="open"></div><small id="availability"></small>
-<div id="actual" hidden><button id="launchNative">Open native HUD Studio ↗</button><small id="nativeStatus" role="status"></small></div>
-<div class="desk"><section><h2>Team activity</h2><div id="work"></div><p id="next"></p><small>Active counts use assignments and reviewer updates. Inactive reports expire after 10 minutes. File times are local.</small></section>
-<section><h2>Before the first demo</h2><div id="steps" tabindex="0" aria-label="Demo checklist"></div></section></div>
+<h3>Before the first demo</h3><div id="steps" tabindex="0" aria-label="Demo checklist"></div></section>
 <section id="panel"><h2>Review panel</h2><small id="session"></small>
 <details id="run" hidden><summary>Live review · Last shared test frames</summary><div id="feeds"></div></details>
 <select aria-label="Interface" id="all"></select><div class="row"><nav><button id="html" aria-pressed=true>Interactive HTML</button><button id="native" aria-pressed=false>Native</button></nav>
@@ -131,6 +218,110 @@ function assessment(id){
 function testimony(list){
  return list.flatMap(e=>(e.moments||[]).slice().reverse())[0]
 }
+let chosenArea='game',buildKey='',sourceKey='',areas=[]
+const pc=value=>Number(value.toFixed(2))+'%'
+const states={done:'Verified',active:'In progress',todo:'Pending',blocked:'Blocked'}
+function describeBar(){
+ const expanded=$('totalTrack').classList.contains('expanded')
+ $('earned').textContent=expanded?'Expanded view · Only completed work':'Estimated completion · '+pc(100-sumBy(areas,a=>a.earned)/10)+' remaining'
+ $('zoom').textContent=expanded?'Show full bar':'Expand completed portion'
+ $('zoom').setAttribute('aria-pressed',expanded)
+}
+$('zoom').onclick=()=>{$('totalTrack').classList.toggle('expanded');describeBar()}
+const sumBy=(list,fn)=>list.reduce((n,x)=>n+fn(x),0)
+function selectArea(id){
+ const area=areas.find(a=>a.id===id)
+ chosenArea=id
+ for(const b of $('areas').children)b.setAttribute('aria-pressed',b.dataset.area===id)
+ const open=new Set([...$('items').querySelectorAll('details[open]')].map(el=>el.dataset.item))
+ const scroll=$('items').scrollTop, same=$('areaInfo').dataset.area===id
+ $('areaInfo').dataset.area=id
+ $('areaInfo').style.setProperty('--tone',area.color)
+ $('areaName').textContent=area.name
+ $('areaPercent').textContent=pc(area.percent)
+ $('areaBar').style.width=area.percent+'%'
+ $('areaProgress').setAttribute('aria-valuenow',area.percent.toFixed(2))
+ $('areaCount').textContent=area.items.filter(x=>x[0]==='done').length+' / '+area.items.length+' verified · '+pc(area.earned/10)+' of the full build earned · '+pc(area.weight/10)+' weight'
+ $('areaNote').textContent=area.note
+ $('demoJump').hidden=id!=='demo'
+ $('items').replaceChildren()
+ for(const [state,weight,label,note] of area.items){
+  const d=add($('items'),'details','')
+  d.dataset.item=label;d.dataset.state=state;d.open=same&&open.has(label)
+  const s=add(d,'summary',label);add(s,'span',states[state])
+  add(d,'p',note+' · '+pc(weight/10)+' of the full build')
+ }
+ $('items').scrollTop=same?scroll:0
+}
+function project(active){
+ const c=plan.client, src=plan.source
+ if(!c)return
+ $('focusText').textContent=plan.team[0][2]
+ const key=JSON.stringify([c,plan.tasks,plan.finished,plan.active,plan.tasks.map(t=>!!assessment(t[0]))])
+ if(buildKey!==key){
+  const demo={id:'demo',name:'GUI walkthrough',color:'#e7a6f5',note:'HTML prototypes use sample data. Final delivery requires the hands-on reviews and a connected walkthrough.',items:plan.tasks.map(([id,name,desc])=>[plan.finished.includes(id)?'done':plan.active.includes(id)||assessment(id)?'active':'todo',c.demoPoints/plan.tasks.length,name,desc])}
+  areas=[...c.areas,demo].map(a=>{
+   const weight=sumBy(a.items,i=>i[1]),earned=sumBy(a.items,i=>i[0]==='done'?i[1]:0)
+   return {...a,weight,earned,percent:100*earned/weight}
+  })
+  const total=sumBy(areas,a=>a.earned)
+  if(Math.abs(sumBy(areas,a=>a.weight)-1000)>.0001)throw Error('Invalid build weights')
+  $('overall').textContent=pc(total/10)
+  if(!total)$('totalTrack').classList.remove('expanded')
+  $('zoom').disabled=!total
+  describeBar()
+  const focused=document.activeElement
+  const prevItem=focused.closest('#items details')?.dataset.item
+  const prevArea=focused.closest('#areas button')?.dataset.area
+  const prevSegment=focused.closest('#totalTrack button')?.dataset.area
+  $('totalTrack').replaceChildren();$('areas').replaceChildren()
+  for(const a of areas){
+   if(a.earned>0){
+    const seg=add($('totalTrack'),'button','')
+    seg.dataset.area=a.id
+    seg.style.width=(a.earned/10)+'%';seg.style.setProperty('--swatch',a.color)
+    seg.setAttribute('aria-label',a.name+' · '+pc(a.earned/10)+' of build')
+    seg.setAttribute('aria-controls','areaInfo')
+    seg.style.setProperty('--points',a.earned)
+    seg.onpointerenter=seg.onfocus=()=>{
+     seg.style.setProperty('--available',($('totalTrack').clientWidth-seg.offsetLeft)+'px')
+     seg.style.setProperty('--offset',seg.offsetLeft+'px')
+    }
+    seg.onclick=()=>selectArea(a.id)
+   }
+   const row=add($('areas'),'button','')
+   row.style.setProperty('--swatch',a.color);row.dataset.area=a.id
+   row.setAttribute('aria-label',a.name+', '+pc(a.weight/10)+' weight, '+pc(a.percent)+' verified')
+   row.setAttribute('aria-controls','areaInfo')
+   add(row,'b',a.name);add(row,'span',pc(a.weight/10));add(row,'strong',pc(a.percent))
+   add(row,'em',pc(a.earned/10))
+   row.onclick=()=>selectArea(a.id)
+  }
+  selectArea(chosenArea);buildKey=key
+  const restore=prevItem?[...$('items').children].find(d=>d.dataset.item===prevItem)?.firstElementChild:
+   [...$(prevSegment?'totalTrack':'areas').children].find(b=>b.dataset.area===(prevSegment||prevArea))
+  restore?.focus({preventScroll:true})
+  $('verifiedTests').textContent=c.tests+' workspace tests and '+c.gpuTests+' Vulkan tests passed at '+c.checkpoint+' on '+c.verified+'.'
+  $('asOf').textContent='Milestones updated '+new Date(c.updated*1000).toLocaleString()+' · Updated by the team after verification.'
+ }
+ const items=c.areas.flatMap(a=>a.items)
+ const count=state=>items.filter(i=>i[0]===state).length
+ const game=areas.find(a=>a.id==='game')
+ const values=[[pc(game.percent),'Minecraft 1.8.9'],[count('done')+' / '+items.length,'Native milestones'],[count('blocked'),'Blocked milestones'],[active,'Active subagents'],[src?src.lines.toLocaleString()+(src.complete?'':'+'):'—','Native source lines']]
+ if($('projectStats').dataset.key!==JSON.stringify(values)){
+  $('projectStats').replaceChildren()
+  for(const [num,label] of values){const stat=add($('projectStats'),'div','');add(stat,'b',num);add(stat,'small',label)}
+  $('projectStats').dataset.key=JSON.stringify(values)
+ }
+ if(src&&sourceKey!==JSON.stringify(src)){
+  sourceKey=JSON.stringify(src)
+  $('sourceText').textContent=(src.complete?'':'Partial scan · ')+src.rust.toLocaleString()+' Rust lines · '+src.shaders.toLocaleString()+' shader lines · '+src.files+' files · '+src.packages+' Cargo packages'
+  $('recent').replaceChildren()
+  for(const file of src.recent){
+   const row=add($('recent'),'div','');add(row,'code',file.path);add(row,'time',new Date(file.time*1000).toLocaleTimeString())
+  }
+ }
+}
 function overview(){
  const current=$('all').value
  const latest=entries.findLast(e=>e.element)
@@ -154,6 +345,7 @@ function overview(){
  const live=roles.map(role=>entries.findLast(e=>e.role===role&&e.element)).filter(active)
  const checks=plan.tasks.map(t=>assessment(t[0])),drafts=plan.ready.length
  const n=plan.activeAgents.length+live.length
+ project(n)
  $('goal').setAttribute('aria-valuenow',Math.round(100*finished/plan.tasks.length))
  $('stats').replaceChildren()
  for(const [value,title] of [[n,'Active subagents'],[drafts,'Design previews'],[checks.filter(v=>v.startsWith('Passed')).length,'Panel passes'],[checks.filter(v=>v.startsWith('Revise')).length,'Need changes'],[plan.tasks.length-finished,'Steps left']]){
