@@ -14,6 +14,7 @@ from http.server import ThreadingHTTPServer
 import server
 import rubric
 import report
+import retest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -453,6 +454,61 @@ class Watcher(unittest.TestCase):
         with patch.dict(rubric.ESTIMATES, {}, clear=True):
             self.assertEqual(rubric.score("basic", [80]*count), 8)
 
+    def test_scoped_reviews(self):
+        with TemporaryDirectory() as temp, patch.object(report, "ROOT", Path(temp)), \
+                patch.object(server, "ROOT", Path(temp)):
+            initial = dict(element="welcome", ratings=[80]*8, visual=[80]*5,
+                           reasons=["My prior observations"]*9, design="revise",
+                           stress="Reopened my saved setup and saw an extra chooser.",
+                           comparison="The previous chooser took longer than the estimated Lunar path.")
+            for role in report.ROLES:
+                report.record(role, "html", 16, "final", "My prior critique for "+role, **initial)
+                ctx = retest.context(report.ROOT, report.PLAN, role, "html", "welcome", 17)
+                brief = "\n".join(retest.brief(ctx))
+                self.assertIn("My prior critique for "+role, brief)
+                self.assertIn("8.000/10", brief)
+                self.assertIn("Competitor", brief)
+                self.assertIn(ctx["changes"]["reopen"]["task"], brief)
+                self.assertIsNone(retest.context(report.ROOT, report.PLAN, role, "native", "welcome", 17)["base"])
+                self.assertIsNone(retest.context(report.ROOT, report.PLAN, role, "html", "home", 17)["base"])
+                with self.assertRaises(ValueError):
+                    retest.context(report.ROOT, report.PLAN, role, "html", "welcome", 17, "Feather")
+            checks = [("reopen","Home reopened the controls with one action."),
+                      ("scope","The profile was visible at compact width.")]
+            updates = [("reopen","navigation","90","The second chooser is gone at both sizes."),
+                       ("scope","type","85","The profile name fits without wrapping.")]
+            args = ("basic", "html", 17, "final", "Tested the same task at both sizes.")
+            opts = dict(element="welcome", base=16, checks=checks, adjust=updates,
+                        prior="The extra chooser was removed. The profile wording remains unclear.",
+                        design="revise", stress=initial["stress"], comparison=initial["comparison"])
+            for invalid in [dict(base=15),dict(visual=[80]*5),dict(ratings=[85]*8),
+                            dict(checks=checks[:1]),dict(checks=checks*2),dict(adjust=updates*2),
+                            dict(adjust=[("reopen","identity","88","Unrelated identity edit.")]),
+                            dict(adjust=[("scope","type","85","")]),dict(prior=None),dict(comparison=None)]:
+                with self.assertRaises(ValueError):
+                    report.record(*args, **(opts | invalid))
+            report.record(*args, **opts)
+            with self.assertRaises(ValueError):
+                report.record(*args, **opts)
+            report.record("advanced", *args[1:], **(opts | dict(adjust=None)))
+            latest = {e["role"]: e for e in server.events() if e["revision"] == 17}
+            self.assertEqual(latest["basic"]["visual"], [80,85,80,80,80])
+            self.assertEqual(latest["basic"]["ratings"], [81,80,90]+[80]*6)
+            self.assertEqual(latest["advanced"]["ratings"], [80]*9)
+            self.assertEqual(latest["advanced"]["score"], 8.0)
+            self.assertEqual(latest["basic"]["retest"]["updates"]["type"]["before"], 80)
+            self.assertEqual(latest["basic"]["comparison"]["client"], "Lunar")
+            self.assertEqual(latest["basic"]["reasons"][8], initial["reasons"][8])
+            # An edited record with an internally valid weighted total still cannot
+            # award points for an untouched field.
+            log = report.ROOT / "basic.jsonl"
+            rows = log.read_text("utf-8").splitlines()
+            bogus = json.loads(rows[-1])
+            bogus["ratings"][8] += 1
+            bogus["score"] = rubric.score("basic", bogus["ratings"])
+            log.write_text(rows[0]+"\n"+json.dumps(bogus)+"\n", "utf-8")
+            self.assertFalse(any(e["role"]=="basic" and e["revision"]==17 for e in server.events()))
+
     def test_reports(self):
         with TemporaryDirectory() as temp, patch.object(report, "ROOT", Path(temp)), \
                 patch.object(server, "ROOT", Path(temp)):
@@ -460,6 +516,7 @@ class Watcher(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report.record(*args, element="welcome", ratings=[100]*8, visual=[100]*5, design="clear")
             report.record(*args, element="welcome", ratings=[90]*8, visual=[90]*5, reasons=["Observed"]*9,
+                          comparison="The first choice was as visible as the expected Lunar preset.",
                            design="revise", stress="Tried a mistaken choice and returned.")
             report.record("basic", "html", 2, "moment", "I pressed Back and saw my choice.",
                           element="welcome", reaction="relieved")
@@ -534,7 +591,7 @@ class Watcher(unittest.TestCase):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
             package = "Kestrel-Studio-0.1.0-dev.1-win64"
-            current = server.DISTRIBUTION / "20261216-232232-166" / package
+            current = server.DISTRIBUTION / "20261216-234442-041" / package
             previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
             self.assertEqual(server.STUDIO, current)
             self.assertEqual(server.PREVIOUS_DATA, previous)

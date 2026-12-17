@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import retest
 from pathlib import Path
 from rubric import CRITERIA, VISUAL, compose, score
 
@@ -17,7 +18,20 @@ PLAN = Path(__file__).with_name("plan.json")
 ELEMENTS = [row[0] for row in json.loads(PLAN.read_text("utf-8"))["tasks"]]
 
 def record(role, surface, revision, state, note, ratings=None, reasons=None,
-           element=None, reaction=None, design=None, stress=None, visual=None):
+           element=None, reaction=None, design=None, stress=None, visual=None,
+           base=None, checks=None, adjust=None, prior=None, against=None, comparison=None):
+    audit = reference = None
+    if state in ("estimate", "final"):
+        ctx = retest.context(ROOT, PLAN, role, surface, element, revision, against, writing=True)
+        if ctx["base"]:
+            if any(v is not None for v in (ratings, visual, reasons)):
+                raise ValueError("Follow-ups inherit scores. Use --base, --retest and optional --adjust.")
+            visual, ratings, reasons, audit = retest.apply(ctx, base, checks, adjust, prior, state == "final")
+        elif any(v is not None for v in (base, checks, adjust, prior)):
+            raise ValueError("First review requires the complete baseline.")
+        if state == "final" or comparison:
+            reference = dict(client=ctx["client"], score=ctx["client_score"],
+                             average=ctx["average"]["total"], note=retest.text(comparison, 400))
     if state == "final" and (not stress or not 20 <= len(stress.strip()) <= 400):
         raise ValueError("Record the persona-specific stress action, expected outcome and actual result.")
     if state == "final" and (not reasons or (element and design not in ("clear","revise"))):
@@ -49,6 +63,10 @@ def record(role, surface, revision, state, note, ratings=None, reasons=None,
                  role=role, surface=surface, revision=revision, state=state,
                  note=note.strip(), score=result, rubric=4, visual=visual, ratings=ratings, reasons=reasons, stress=stress,
                  element=element, reaction=reaction, design=design)
+    if audit:
+        event["retest"] = audit
+    if reference:
+        event["comparison"] = reference
     ROOT.mkdir(parents=True, exist_ok=True)
     with (ROOT / (role + ".jsonl")).open("a", encoding="utf-8") as out:
         out.write(json.dumps(event, ensure_ascii=False) + "\n")
@@ -59,8 +77,14 @@ if __name__ == "__main__":
     p.add_argument("role", choices=ROLES)
     p.add_argument("surface", choices=SURFACES)
     p.add_argument("revision", type=int)
-    p.add_argument("state", choices=STATES)
-    p.add_argument("note")
+    p.add_argument("state", choices=STATES + ("brief",))
+    p.add_argument("note", nargs="?", default="")
+    p.add_argument("--against", choices=("Lunar", "Badlion", "Feather"))
+    p.add_argument("--comparison", help="How the tested task compares with the chosen client")
+    p.add_argument("--base", type=int)
+    p.add_argument("--retest", dest="checks", action="append", nargs=2, metavar=("CHANGE", "OBSERVED"))
+    p.add_argument("--adjust", action="append", nargs=4, metavar=("CHANGE", "FIELD", "PERCENT", "WHY"))
+    p.add_argument("--prior", help="Which earlier concerns were resolved or remain open")
     p.add_argument("--stress", help="What happened under a realistic stress case?")
     p.add_argument("--visual", nargs=len(VISUAL), type=int, help=", ".join(VISUAL))
     p.add_argument("--ratings", nargs=len(CRITERIA)-1, type=int, help=", ".join(CRITERIA[1:]))
@@ -68,4 +92,12 @@ if __name__ == "__main__":
     p.add_argument("--element",choices=ELEMENTS)
     p.add_argument("--reaction",choices=MOODS)
     p.add_argument("--design",choices=("clear","revise"))
-    record(**vars(p.parse_args()))
+    args = p.parse_args()
+    try:
+        if args.state == "brief":
+            context = retest.context(ROOT, PLAN, args.role, args.surface, args.element, args.revision, args.against)
+            print("\n".join(retest.brief(context)))
+        else:
+            record(**vars(args))
+    except (ValueError, OSError, KeyError) as err:
+        p.error(str(err))

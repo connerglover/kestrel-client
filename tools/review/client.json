@@ -1,5 +1,5 @@
 {
-  "checkpoint": "f6640be", "verified": "2026-12-16", "tests": 201, "gpuTests": 10,
+  "checkpoint": "f8ced80", "verified": "2026-12-16", "tests": 207, "gpuTests": 11,
   "observations": {
     "render-view": {
       "cases": ["baseline","wide","square","odd","narrow","wide-angle","left-fringe","right-fringe","downward","rear"],
@@ -12,6 +12,10 @@
     "render-animation": {
       "cases": ["default","slow","sequence","repeat","partial","vary","one","interpolate","restart","two-strips"],
       "note": "Kestrel only · Two Vulkan runs matched all 264 RGB samples across ten animated texture cases."
+    },
+    "render-light": {
+      "cases": ["sealed","torch","remove","glow","two","occlude","opening","glass","water","reseal"],
+      "note": "Kestrel only · Two CPU runs each verified 58,956 block light, skylight and occupancy readings. Synthetic rooms use a one-cell shell and treat all non-air materials as occupied."
     },
     "render-visibility": {
       "cases": ["center-gap","fence","full-wall","glass","horizontal-slot","lower-half","unobstructed","vertical-slot","wall-remove","water"],
@@ -97,13 +101,13 @@
       ]
     },
     "hud": {
-      "build": "232232-166",
-      "detail": "Windows Studio 232232-166. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
+      "build": "234442-041",
+      "detail": "Windows Studio 234442-041. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
     },
     "home": {
       "title": "Local profile checks",
       "rows": [
-        ["Create and reopen","Verified","Competitive and Minimal load from the portable package. A blocked replacement kept the last save intact and a retry succeeded."],
+        ["Create and reopen","Verified","The extracted build listed Competitive and Minimal. Duplicating Competitive as Practice preserved the original selection after reopening."],
         ["Share selected settings","Verified","Profile imports reject imported permissions and account information."],
         ["Switch profiles","Verified in Studio","A failed switch keeps the current selection and saved data intact."],
         ["Launcher and accounts","Draft","Explore the launcher with sample profiles. No live account is used."]
@@ -136,11 +140,11 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","232232-166 · Fresh extraction, profile persistence, missing-plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","234442-041 · Fresh extraction, profile persistence, missing-plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"BF340E5CF39B56C4C7C9712E49110832E260D331E0D36AD4182B8E35B7EA7A3F"
+      "checksum":"8F4D7C5AF1985B7FC665640CEFABD0BD3C851473BD3DF81F3485BF31A331A412"
     }
   },
   "areas": [
@@ -160,7 +164,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "Look through the amber glass at the lantern in Detail. The glass added 5,976 bytes of geometry and four draws per camera.",
+      "note": "Detail shows light spreading from the lantern and shade under its roof. The new lighting added 306,592 bytes of geometry with no additional draws.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -169,7 +173,8 @@
         ["done",5,"Recovery and frame budgets","Device replacement, stale sessions and deferred geometry tested."],
         ["active",14,"Optimize frame delivery","Studio can save local frame intervals with --frame-log. Real input-to-display measurements remain."],
         ["done",5,"Blended cell surfaces","Vulkan readback verified camera order, occlusion and animated glass on both display formats."],
-        ["active",40,"World geometry and lighting","Animated cutouts and dense meshes passed Vulkan readback. Lighting and integration with real worlds remain."],
+        ["done",5,"Local block and sky lighting","Checked ten synthetic room cases twice. GPU pixels changed when a nearby light was added and returned to the same color after removal."],
+        ["active",35,"World geometry and lighting","Connect the bounded lighting field to authorized world updates and measure larger scenes."],
         ["todo",20,"Long-distance rendering","Measure streaming, memory and visibility across distances on real worlds."]
       ]
     },
@@ -241,7 +246,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","232232-166 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","234442-041 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

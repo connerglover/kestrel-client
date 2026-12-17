@@ -1,4 +1,34 @@
 {
+ "reviewChanges": {
+  "html/welcome/17": {
+   "from": 16,
+   "changes": {
+    "reopen": {
+     "fields": [
+      "ease",
+      "navigation",
+      "efficiency",
+      "recovery"
+     ],
+     "basic": "Edit look now opens your current settings directly. Choose a look, continue to Home and use Edit look. Can you get right back to your choices without picking a look again?",
+     "advanced": "Edit look now skips the preset chooser and opens the active setup. Save a custom background and mouse display. From Home use Edit look, verify both values and count the actions to reach the controls.",
+     "expert": "Edit look now focuses the first field of the active look, preserving earlier drafts. Reopen a saved variant with the keyboard. Verify the initial field, Tab destination and saved values across the Home round trip."
+    },
+    "scope": {
+     "fields": [
+      "type",
+      "states",
+      "feedback",
+      "precision",
+      "readability"
+     ],
+     "basic": "The movement setting now names the play profile. Try turning the movement keys off. Before continuing, see if you know which setup will be used when you play.",
+     "advanced": "The setup preview and profile description now distinguish movement from mouse display. Change movement while keeping mouse buttons visible. Compare the named profile and preview with Home at 720 by 480.",
+     "expert": "The movement selector now describes its effect on the active play profile. Check whether the movement selector discloses its profile side effect and whether the active override stays legible at compact size."
+    }
+   }
+  }
+ },
  "tasks": [
   [
    "baseline",
@@ -149,7 +179,7 @@
   [
    "Lead",
    "lighting.rs",
-   "Checking the Windows build, renderer captures and fixed review tasks."
+   "Reviewers inherit their last scorecard and competitor estimates. Only retested parts may change."
   ],
   [
    "Lighting fixtures",
@@ -159,7 +189,7 @@
   [
    "Profiles",
    "profiles.rs",
-   "Local list and duplicate commands passed scoped tests. Checking the extracted Windows package next."
+   "The Windows package duplicated a profile and reopened with the original still selected."
   ],
   [
    "First launch",
@@ -178,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Move to connected setup, Home and in-game settings. Keep review opinions separate from repeatable action checks.",
+ "next": "Test the connected workflow from setup through Home and game settings, and keep subjective findings separate from reproducible test results.",
  "activeAgents": [],
  "ready": [
   [

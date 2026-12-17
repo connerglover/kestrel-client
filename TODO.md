@@ -12,7 +12,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] Verify [registered panels, explicit HUD crops, animated tiles and mesh storage](docs/matrix.md#offscreen-renderer-checkpoint). Check 40 Kestrel observations twice over four groups. No paired comparisons yet.
 - [x] [Host-approved animated cutouts](docs/matrix.md#animated-cutouts-and-windows-studio), paged dense meshes, Studio redo and Windows profile recovery.
 - [x] [Blended cell surfaces and offline display recovery](docs/matrix.md#blended-surfaces-and-offline-recovery). Repeat 50 local Kestrel cases across five groups. Show successful repeats in the watcher automatically.
-- [ ] Extend resource coverage to lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
+- [x] [Bounded local lighting and portable profile duplication](docs/matrix.md#light-transport-and-portable-profiles). Repeat 60 Kestrel cases across six groups.
+- [ ] Extend resource coverage to live lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
 - [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2. Launcher, profiles, migration, independent recovery and authorized native game integration. Keep game adapter blocked until positive authorization and compatibility evidence.
@@ -22,6 +23,10 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+2026-12-16 • 27f2d54 through f8ced80. [Windows Studio 234442-041 and renderer evidence](docs/matrix.md#light-transport-and-portable-profiles). Format, locked offline all-target Clippy with warnings denied, locked debug build, examples, 207 workspace tests, 11 explicit Vulkan tests, four lighting tests, six comparator tests and fresh extraction passed. The remaining ignored test measures CPU timing. Fixed two Clippy findings and used the local audit binary after a PATH miss. Cached audit covered 291 dependencies and 1,654 advisories with the existing ttf-parser maintenance warning. No paired game results.
+
+2026-12-16 • [Timeline, fixed tasks and reviewer continuity](docs/matrix.md#timeline-and-review-continuity). All 14 watcher tests passed with headless Chromium after an earlier transient invalid-body socket failure. Nine live areas passed at five widths. The previous full review remains 24.994. Extra reviewer sessions hit the thread limit. No replacement scores were recorded. The next changed screen needs a saved change list and three hands-on retests.
 
 2026-12-16 • f6640be. [Windows Studio 232232-166 and real offscreen captures](docs/matrix.md#blended-surfaces-and-offline-recovery). Format, locked offline all-target Clippy with warnings denied, 201 workspace tests, debug build, examples, 10 explicit Vulkan tests, six comparator tests, 13 watcher tests with Chromium and fresh ZIP extraction passed. CPU timing probe remains opt-in. Cached audit checked 291 dependencies against 1,654 advisories with one ttf-parser maintenance warning. Corrected an invalid cutout neighbor expectation, an integer width mismatch and a lint. A transient doctest dependency failure cleared on rerun. Replaced a browser test's blocked string evaluation with a locator, preserving the content security policy. [Round 16](docs/matrix.md#first-launch-review-follow-up) remains a draft at 26.590. No paired gameplay results.
 

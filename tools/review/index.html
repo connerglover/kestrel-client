@@ -322,7 +322,7 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 <details id="run" hidden><summary>Live review · Last shared test frames</summary><div id="feeds"></div></details>
 <select aria-label="Interface" id="all"></select><div class="row"><nav><button id="html" aria-pressed=true>Interactive HTML</button><button id="native" aria-pressed=false>Native</button></nav>
 <select id="version" aria-label="Iteration"></select></div>
-<small>Three independent perspectives on the same interface.</small>
+<small>Each reviewer gets their own previous verdict and a list of changes to retest. Unaffected ratings carry forward.</small>
 <div class="gate"><b id="total"></b><div class="spacer"><div class="track"><div class="bar" id="progress"></div></div><small id="delta"></small></div><strong id="verdict"></strong></div>
 <small id="rubricNote"></small>
 <details class="bench"><summary>How scoring works · Competitor estimates</summary>
@@ -339,6 +339,7 @@ let rubric;
 let surface='html',entries=[],previous='',revision='latest';
 const cap=s=>s[0].toUpperCase()+s.slice(1);
 const expanded=new Set()
+const showChanges=new Set()
 const openComments=new Set()
 const fmt=n=>Number(n.toFixed(3)).toString();
 function reference(){
@@ -814,6 +815,41 @@ roles.forEach((role,i)=>{
  add(head,'h2',cap(role));add(head,'div',rating?fmt(rating.score):'—').className='score';
  let tr=add(a,'div','');tr.className='track';let bar=add(tr,'div','');bar.className='bar';bar.style.width=(rating?.score||0)*10+'%';
  add(a,'small',last?cap(last.state)+(rating&&!done?' · provisional':'')+' · '+new Date(last.time).toLocaleTimeString():'Awaiting review');
+ const follow=rating?.retest
+ const previous=rating?.rubric===4&&records.find(e=>e.role===role&&e.rubric===4&&e.state==='final'&&e.revision<rating.revision)
+ if(follow||previous||rating?.comparison){
+  const changes=add(a,'details','');changes.className='why'
+  changes.open=showChanges.has(role)
+  changes.ontoggle=()=>{if(changes.isConnected)changes.open?showChanges.add(role):showChanges.delete(role)}
+  const from=follow?.previous??previous?.score
+  add(changes,'summary',from==null?'Client comparison':'Round '+(follow?.base??previous.revision)+' · '+fmt(from)+' → '+fmt(rating.score))
+  if(follow){
+   const updates=Object.entries(follow.updates)
+   add(changes,'p',updates.length+' of 13 ratings changed · '+(13-updates.length)+' carried forward')
+   if(follow.prior)add(changes,'p',follow.prior)
+   for(const [key,observed] of Object.entries(follow.tests)){
+    const why=add(changes,'p','')
+    add(why,'b',follow.tasks[key]);add(why,'span',observed)
+    for(const [field,change] of updates.filter(([,v])=>v.change===key)){
+     const detail=add(changes,'p','')
+     add(detail,'b',cap(field)+' · '+change.before+'% → '+change.after+'%')
+     add(detail,'span',change.reason)
+    }
+   }
+  }else if(previous){
+   add(changes,'p','Historical full reviews. Differences may reflect different tasks or reviewers.')
+   const rows=add(changes,'div','');rows.className='facets'
+   rating.ratings.forEach((v,j)=>{
+    if(previous.ratings[j]===v)return
+    const row=add(rows,'div','');add(row,'span',rubric.criteria[j]);add(row,'b',previous.ratings[j]+'% → '+v+'%')
+   })
+  }
+  if(rating?.comparison){
+   const comparison=rating.comparison
+   add(changes,'p',comparison.client+' · '+fmt(comparison.score)+'/10 estimated')
+   add(changes,'p',comparison.note)
+  }
+ }
  const comments=list.flatMap(e=>(e.moments||[]).slice().reverse())
  const moment=comments[0]
  if(moment || last?.reaction){

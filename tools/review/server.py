@@ -16,6 +16,7 @@ import time
 from report import ROLES, SURFACES, STATES, ROOT, MOODS, PLAN, ELEMENTS
 
 import rubric
+import retest
 LEGACY_CAPS = {"basic": (4,5,1,0), "advanced": (3.5,2,3.5,1), "expert": (3,1,4,2)}
 PORT = 47891
 HERE = Path(__file__).resolve().parent
@@ -26,11 +27,11 @@ OUTPUT = HERE.parents[1] / "out"
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
 DISTRIBUTION = OUTPUT / "distribution"
 PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
-STUDIO = DISTRIBUTION / "20261216-232232-166" / PACKAGE
+STUDIO = DISTRIBUTION / "20261216-234442-041" / PACKAGE
 PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
 ARTIFACTS = {
-    "kestrel-studio.exe": "3d3dc34473ba607da45b98098ec679d142d8b13b033359bea2620f8ec1cc3c4c",
-    "kestrel.exe": "0d2ca98d8f7bec1bbd9af9981361671dca085f9c279e4d0bfedcefa55d319e7e",
+    "kestrel-studio.exe": "26bde9206bc409a52e6c88b76b01badaf450bca606de31fd78a904a2da1eca82",
+    "kestrel.exe": "3493a585a41c5d60bfe1baccac3075bd50fc686befde06f793f1492f3da7b664",
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }
@@ -118,6 +119,27 @@ def events():
                                 or any(not isinstance(x,str) or not 1 <= len(x.strip()) <= 200 for x in reasons)):
                             continue
                         item.update(rubric=e["rubric"], ratings=ratings, reasons=reasons, stress=stress)
+                        if "comparison" in e:
+                            ref = e["comparison"]
+                            client = ref["client"]
+                            if (client not in rubric.ESTIMATES[role] or
+                                    ref["score"] != rubric.score(role, rubric.ESTIMATES[role][client])):
+                                continue
+                            item["comparison"] = dict(client=client, score=ref["score"],
+                                                      note=retest.text(ref["note"], 400))
+                        if "retest" in e:
+                            audit = e["retest"]
+                            ctx = retest.context(ROOT, PLAN, role, e["surface"], e.get("element"),
+                                                 e["revision"], item.get("comparison", {}).get("client"))
+                            changes = [(v["change"], k, v["after"], v["reason"])
+                                       for k, v in audit["updates"].items()]
+                            facets, other, reasons, expected = retest.apply(
+                                ctx, audit["base"], audit["tests"].items(), changes,
+                                audit["prior"], e["state"] == "final")
+                            if (expected != audit or reasons != item["reasons"] or
+                                    facets != item["visual"] or other != ratings[1:]):
+                                continue
+                            item["retest"] = expected
                     points = e.get("points")
                     if points is not None:
                         caps = LEGACY_CAPS[role]
@@ -132,7 +154,7 @@ def events():
                     if e.get("design") in ("clear", "revise"):
                         item["design"] = e["design"]
                     entries.append(item)
-                except (UnicodeError, TypeError, KeyError, ValueError):
+                except (UnicodeError, TypeError, KeyError, ValueError, AttributeError, OSError):
                     continue
     # A follow-up comment describes an interaction. It must not replace a
     # verdict, add an active reviewer or affect the numeric gate.
