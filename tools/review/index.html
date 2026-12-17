@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang=en><head><meta charset=utf-8><title>Kestrel · Design reviews</title>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Manrope;src:url(/manrope.ttf)}
+*{box-sizing:border-box}body{margin:0;background:#101216;color:#f4f5f6;font:550 15px/1.55 Manrope,sans-serif;--muted:#acb3bf;--line:#2b3038;--hot:#ffab77;font-variant-numeric:tabular-nums}
+main,header{width:min(1140px,90%);margin:auto}header,.row,label,nav,.person{display:flex;align-items:center;gap:12px}header{height:78px;border-bottom:1px solid var(--line)}header strong{font-size:22px;letter-spacing:-.06em}header span{color:var(--muted);padding-left:16px;border-left:1px solid var(--line)}
+#live{margin-left:auto;font-size:13px;color:#bdd7cd}#live:before{content:"";display:inline-block;margin:0 8px;width:7px;height:7px;border-radius:8px;background:currentColor}#live.bad{color:var(--hot)}
+h1{font-size:clamp(30px,4vw,44px);letter-spacing:-.045em;margin:0 auto 0 0;line-height:1.15}h2{font-size:22px;letter-spacing:-.03em;margin:0}
+.row{margin:42px 0 20px;flex-wrap:wrap}.row+small{display:block;margin-top:-10px}
+small,time,footer,label{color:var(--muted);font-size:13px}button,select{border:none;color:inherit;font:inherit;cursor:pointer;background:transparent;padding:8px 14px;border-radius:7px}
+nav,select{background:#1b1f25;border-radius:10px;padding:4px;gap:0;font-size:14px;font-weight:750}select{padding:12px}
+button{color:var(--muted)}button[aria-pressed=true]{background:#343941;color:white}button:hover{color:white}
+.gate{display:flex;align-items:center;gap:26px;background:#1a1e24;padding:22px 28px;border-radius:14px;margin:28px 0 0}
+#total{font-size:40px;letter-spacing:-.045em;line-height:1.2}#total small{font-size:18px;letter-spacing:0}
+.track{height:7px;border-radius:8px;background:#353c46;position:relative;margin:8px 0 12px}
+.bar{background:var(--tone,var(--hot));height:100%;border-radius:8px;transition:width .3s}
+.gate .track:after{content:'';width:2px;background:white;height:13px;top:-3px;position:absolute;left:90%}
+#verdict{font-size:16px;margin-left:auto;color:var(--hot);font-weight:800}
+#people{display:grid;grid-template-columns:repeat(3,1fr);gap:36px;margin:32px 0 40px}
+article{min-width:0}article+article{border-left:1px solid var(--line);padding-left:32px}
+.person svg{width:30px;stroke:var(--tone);stroke-width:1.7;fill:none}.score{margin-left:auto;font-size:24px;letter-spacing:-.03em;font-weight:800}
+article p{font-size:14px;line-height:1.65;margin:10px 0 0;color:#dbe1e9;overflow-wrap:anywhere}article .track{height:4px;margin:16px 0}
+.line{display:grid;grid-template-columns:92px 110px 90px 1fr;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+.line strong{color:var(--tone)}
+#log{margin-top:10px;border-top:1px solid var(--line)}
+footer{padding:24px 0 40px}.spacer{flex:1}
+:focus-visible{outline:2px solid var(--hot)}
+@media(max-width:800px){#people{grid-template-columns:1fr;gap:26px}article+article{border:0;padding:0}h1{width:100%;margin-bottom:12px}.gate{flex-wrap:wrap;padding:18px;gap:14px}.gate .spacer{flex-basis:100%;order:4}.line{grid-template-columns:1fr 1fr 1fr;gap:4px}.line div{grid-column:1/-1}header span{display:none}header{height:60px}.row{margin-top:24px}}
+@media(prefers-reduced-motion:reduce){.bar{transition:none}}
+</style></head><body>
+<header><svg width="34" height="34" viewBox="0 0 44 40"><path fill="#ffa567" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><strong>Kestrel</strong><span>Design reviews</span><div id="live" role="status">Connecting</div></header>
+<main><div class="row"><h1>HUD review</h1><nav><button id="html" aria-pressed=true>Interactive HTML</button><button id="native" aria-pressed=false>Native</button></nav>
+<select id="version" aria-label="Iteration"></select></div>
+<small>Three independent perspectives on the same interface.</small>
+<div class="gate"><b id="total"></b><div class="spacer"><div class="track"><div class="bar" id="progress"></div></div><small id="delta"></small></div><strong id="verdict"></strong></div>
+<div id="people"></div>
+<div class="row"><h2>Activity</h2><div class="spacer"></div><label>Reviewer <select id="filter"><option value="">Everyone</option><option value="basic">Basic</option><option value="advanced">Advanced</option><option value="expert">Expert</option></select></label></div>
+<div id="log"></div>
+<footer>Local only · Checks for new reports every second. Times show when updates were logged. Scores come directly from reviewers. A passing review needs three final scores totaling 27 or more with a spread of at most 1.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), roles=['basic','advanced','expert'], colors=['#8ec6ff','#f7ad7b','#c3b0ff'], paths=['M4 20v-6h5v6m2 0V9h5v11m2 0V4h5v16','M2 8h8m5 0h8M2 17h11m5 0h5M10 5v6m8 3v6','M8 6l-6 6 6 6M17 6l6 6-6 6M14 3l-4 18'];
+let surface='html',entries=[],previous='',revision='latest';
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+const fmt=n=>n.toFixed(1);
+function add(root,tag,text){const el=document.createElement(tag);el.textContent=text;root.append(el);return el}
+function render(){
+const records=entries.filter(e=>e.surface===surface).reverse(),vs=[...new Set(records.map(e=>e.revision))].sort((a,b)=>b-a);
+const latest=vs[0]||1;
+$('version').replaceChildren(new Option('Latest · '+latest,'latest'),...vs.map(n=>new Option('Iteration '+n,n)));$('version').value=revision;
+const events=records.filter(e=>e.revision===(revision==='latest'?latest:+revision));
+$('people').replaceChildren();let scores=[];
+roles.forEach((role,i)=>{
+ const list=events.filter(e=>e.role===role),last=list[0],rating=list.find(e=>e.score!==null);
+ const done=last?.state==='final';
+ if(done)scores.push(last.score);
+ const a=add($('people'),'article','');a.style.setProperty('--tone',colors[i]);
+ const head=add(a,'div','');head.className='person';
+ head.innerHTML='<svg viewBox="0 0 26 26"><path d="'+paths[i]+'"/></svg>';
+ add(head,'h2',cap(role));add(head,'div',rating?fmt(rating.score):'—').className='score';
+ let tr=add(a,'div','');tr.className='track';let bar=add(tr,'div','');bar.className='bar';bar.style.width=(rating?.score||0)*10+'%';
+ add(a,'small',last?cap(last.state)+(rating&&!done?' · provisional':'')+' · '+new Date(last.time).toLocaleTimeString():'Awaiting review');
+ add(a,'p',last?.note||'No report for this iteration yet.');
+});
+const sum=scores.reduce((x,y)=>x+y,0),spread=Math.max(...scores)-Math.min(...scores),passed=scores.length===3&&sum>=27-1e-8&&spread<=1+1e-8;
+$('total').textContent=scores.length===3?fmt(sum):scores.length;add($('total'),'small',scores.length===3?' / 30':' / 3 final');
+$('progress').style.width=sum/30*100+'%';
+$('delta').textContent=scores.length===3?'Target 27 · Spread '+fmt(spread)+' of 1 allowed':'Only final scores count toward the target';
+$('verdict').textContent=passed?'Ready for review':scores.length===3?'Revision needed':'Review pending';
+$('verdict').style.color=passed?'#9bdfc1':'';
+$('log').replaceChildren();
+for(const e of events.filter(e=>!$('filter').value||$('filter').value===e.role)){
+ const l=add($('log'),'div','');l.className='line';l.style.setProperty('--tone',colors[roles.indexOf(e.role)]);
+ add(l,'time',new Date(e.time).toLocaleTimeString());add(l,'strong',cap(e.role));add(l,'small',cap(e.state)+(e.score!==null?' '+fmt(e.score):''));add(l,'div',e.note)
+}
+if(!$('log').children.length)add($('log'),'p','No activity reported yet.');
+}
+for(const id of ['html','native'])$(id).onclick=()=>{surface=id;revision='latest';for(const k of ['html','native'])$(k).setAttribute('aria-pressed',k===id);render()};
+$('version').onchange=e=>{revision=e.target.value;render()};$('filter').onchange=render;
+async function tick(){
+try{const res=await fetch('/events',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!res.ok)throw Error();let raw=await res.text();if(raw!==previous){entries=JSON.parse(raw);render();previous=raw}
+$('live').className='';$('live').textContent='Live · Local'
+}catch{$('live').className='bad';$('live').textContent='Disconnected · Retrying'}
+setTimeout(tick,1000)}
+tick()
+</script></body></html>
