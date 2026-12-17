@@ -13,6 +13,7 @@ pub mod framing;
 pub mod login;
 pub mod outbound;
 pub mod pose;
+pub mod stream;
 
 pub const PROTOCOL: i32 = 47;
 const SERVER: &[u8] = b"127.0.0.1";

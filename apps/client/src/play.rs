@@ -8,13 +8,19 @@ use kestrel_protocol::{
     entity::{self, Object},
     framing::{Framing, Packet},
     login,
+    outbound::Outbound,
     pose::{self, Join, Pose},
+    stream::Assembler,
 };
 use kestrel_scene::{
     gpu::{Camera, FallingBlock, MAX_FALLING},
     session::{self, Scene},
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+
+// Each reply is a framed, optionally compressed message of at most 34 raw
+// bytes. Do not let a peer that refuses to read accumulate unlimited work.
+const MAX_REPLIES: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -37,6 +43,8 @@ pub struct Session {
     spawn: Option<[i32; 3]>,
     pose: Option<Pose>,
     framing: Framing,
+    assembler: Assembler,
+    replies: VecDeque<Vec<u8>>,
     sequence: u64,
     objects: BTreeMap<i32, Object>,
     objects_dirty: bool,
@@ -51,6 +59,8 @@ impl Session {
             spawn: None,
             pose: None,
             framing,
+            assembler: Assembler::default(),
+            replies: VecDeque::new(),
             sequence: 0,
             objects: BTreeMap::new(),
             objects_dirty: false,
@@ -89,7 +99,7 @@ impl Session {
         Some(camera)
     }
 
-    fn check(&self, scene: &Scene) -> Result<(), Error> {
+    pub(crate) fn check(&self, scene: &Scene) -> Result<(), Error> {
         if self.closed {
             return Err(Error::Closed);
         }
@@ -112,6 +122,8 @@ impl Session {
         self.clear_world(scene);
         self.dimension = None;
         self.framing = Framing::default();
+        self.assembler = Assembler::default();
+        self.replies.clear();
         self.closed = true;
         Ok(())
     }
@@ -120,15 +132,62 @@ impl Session {
     /// reads off the render thread. Any malformed frame retires this epoch.
     pub fn receive(&mut self, scene: &mut Scene, input: &mut &[u8]) -> Result<Event, Error> {
         self.check(scene)?;
-        let result = self
-            .framing
-            .read(input)
-            .map_err(Error::Wire)
-            .and_then(|packet| self.apply(scene, packet));
-        if result.is_err() || result == Ok(Event::Disconnect) {
+        match self.ingest(scene, input)? {
+            Some(event) => Ok(event),
+            None => {
+                self.close(scene)?;
+                Err(kestrel_protocol::Error::FrameSize.into())
+            }
+        }
+    }
+
+    /// Consume at most one event. A partial frame remains bound to this
+    /// session. The caller owns any unconsumed suffix of the input.
+    pub fn ingest(&mut self, scene: &mut Scene, input: &mut &[u8]) -> Result<Option<Event>, Error> {
+        self.check(scene)?;
+        let result = self.ingest_inner(scene, input);
+        if result.is_err() || result == Ok(Some(Event::Disconnect)) {
             self.close(scene)?;
         }
         result
+    }
+
+    fn ingest_inner(
+        &mut self,
+        scene: &mut Scene,
+        input: &mut &[u8],
+    ) -> Result<Option<Event>, Error> {
+        let Some(frame) = self.assembler.push(input)? else {
+            return Ok(None);
+        };
+        let packet = self.framing.read(&mut frame.as_slice())?;
+        let event = self.apply(scene, packet)?;
+        // Encode now so a later threshold change cannot reframe an older reply.
+        // Protocol 47 has no teleport ID. The ground value is provisional
+        // pending observation of an authorized reference session.
+        let response = match event {
+            Event::KeepAlive(id) => Outbound::KeepAlive(id),
+            Event::Correction => Outbound::PositionLook {
+                pose: self.pose.ok_or(Error::Phase)?,
+                on_ground: false,
+            },
+            _ => return Ok(Some(event)),
+        };
+        if self.replies.len() >= MAX_REPLIES {
+            return Err(Error::Capacity);
+        }
+        self.replies.push_back(self.framing.encode(&response)?);
+        Ok(Some(event))
+    }
+
+    /// The host writes these bytes through the protected stream, in order.
+    pub fn take_reply(&mut self, scene: &Scene) -> Result<Option<Vec<u8>>, Error> {
+        self.check(scene)?;
+        Ok(self.replies.pop_front())
+    }
+
+    pub(crate) fn partial_frame(&self) -> bool {
+        !self.assembler.is_empty()
     }
 
     fn apply(&mut self, scene: &mut Scene, packet: Packet) -> Result<Event, Error> {

@@ -2,7 +2,11 @@
 //! No world generation, physics or simulated server authority.
 #![forbid(unsafe_code)]
 
+mod exchange;
+pub mod online;
 pub mod play;
+mod protected;
+pub mod transport;
 
 use kestrel_protocol::{
     changes::Change,
@@ -26,6 +30,9 @@ const COLUMNS: usize = 512;
 pub enum Error {
     Wire(kestrel_protocol::Error),
     Closed,
+    Timeout,
+    Challenge,
+    Authorization,
     Phase,
     MissingColumn,
     Capacity,

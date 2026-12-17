@@ -1,4 +1,6 @@
 //! Authored packet transcripts, never a stock session or paired evidence.
+#[path = "play/online.rs"]
+mod online;
 use flate2::{Compression, write::ZlibEncoder};
 use kestrel_client::{
     Error,

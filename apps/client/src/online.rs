@@ -1,0 +1,150 @@
+//! Protocol 47 online-mode handoff. Only the trusted host can supply the
+//! approved account service. There is no live service implementation yet.
+//! <https://c4k3.github.io/wiki.vg/Protocol_Encryption.html>
+use crate::{Error, exchange, protected::Protected, transport::Pump};
+use kestrel_protocol::{
+    admission::{self, ExpectedProfile},
+    login::{self, LoginStart},
+};
+use kestrel_scene::session::Scene;
+use std::{
+    io::{self, Read, Write},
+    net::{Ipv4Addr, SocketAddr, TcpStream},
+    time::Instant,
+};
+
+const LOCAL: SocketAddr = SocketAddr::V4(std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, 25565));
+
+/// Identity of the selected entitled player. Tokens stay in the service.
+pub struct Player {
+    pub uuid: [u8; 16],
+    pub name: String,
+}
+
+/// Trusted host contract. Never implement on a plugin, UI or theme.
+/// All calls must respect the same monotonic deadline and account selection.
+pub trait Account {
+    type Channel: LocalStream;
+    /// Check owner consent, isolated server, application approval, valid
+    /// Microsoft session, ownership and selected Java profile before dialing.
+    fn authorize(&mut self, deadline: Instant) -> Result<Player, Error>;
+    /// Open a fresh authorized connection. Never reuse a status connection.
+    fn open(&mut self, endpoint: SocketAddr, deadline: Instant) -> Result<Self::Channel, Error>;
+    /// Succeed only on confirmed game-service join for this exact profile
+    /// and signed server hash. No retries under another account.
+    fn join(&mut self, player: &Player, hash: &str, deadline: Instant) -> Result<(), Error>;
+}
+
+pub trait LocalStream: Read + Write {
+    fn peer(&self) -> io::Result<SocketAddr>;
+    fn set_limit(&mut self, remaining: std::time::Duration) -> io::Result<()>;
+    fn start_play(&mut self) -> io::Result<()>;
+}
+
+impl LocalStream for TcpStream {
+    fn peer(&self) -> io::Result<SocketAddr> {
+        self.peer_addr()
+    }
+    fn set_limit(&mut self, remaining: std::time::Duration) -> io::Result<()> {
+        self.set_read_timeout(Some(remaining))?;
+        self.set_write_timeout(Some(remaining))
+    }
+    fn start_play(&mut self) -> io::Result<()> {
+        self.set_nonblocking(true)?;
+        self.set_nodelay(true)
+    }
+}
+
+// A socket's per-operation timeout alone allows a slow sender to keep the
+// handshake open indefinitely. Recompute the remaining time on each transfer.
+struct Channel<T> {
+    inner: T,
+    deadline: Option<Instant>,
+}
+impl<T: LocalStream> Channel<T> {
+    fn bound(&mut self) -> io::Result<()> {
+        if let Some(until) = self.deadline {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            self.inner.set_limit(left)?;
+        }
+        Ok(())
+    }
+}
+impl<T: LocalStream> Read for Channel<T> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.bound()?;
+        self.inner.read(buf)
+    }
+}
+impl<T: LocalStream> Write for Channel<T> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.bound()?;
+        self.inner.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.bound()?;
+        self.inner.flush()
+    }
+}
+
+fn guard(end: Instant) -> Result<(), Error> {
+    if Instant::now() >= end {
+        Err(Error::Timeout)
+    } else {
+        Ok(())
+    }
+}
+
+/// Run off the render thread. The first Join Game packet, actual spawn and
+/// a rendered world still have to be observed after this returns.
+pub fn login_local<A: Account>(
+    scene: &mut Scene,
+    service: &mut A,
+    deadline: Instant,
+) -> Result<Pump<impl Read + Write + use<A>>, Error> {
+    guard(deadline)?;
+    let player = service.authorize(deadline)?;
+    let profile = ExpectedProfile::new(player.uuid, &player.name)?;
+    let start = LoginStart::new(&player.name)?;
+    guard(deadline)?;
+    let inner = service.open(LOCAL, deadline)?;
+    if inner.peer().map_err(kestrel_protocol::Error::from)? != LOCAL {
+        return Err(Error::Authorization);
+    }
+    let mut stream = Channel {
+        inner,
+        deadline: Some(deadline),
+    };
+    stream
+        .write_all(start.bytes())
+        .map_err(kestrel_protocol::Error::from)?;
+    stream.flush().map_err(kestrel_protocol::Error::from)?;
+    let login::Reply::Challenge(challenge) = start.read_response(&mut stream)? else {
+        return Err(Error::Closed);
+    };
+    let prepared = exchange::prepare(challenge)?;
+    guard(deadline)?;
+    service.join(&player, &prepared.server_hash, deadline)?;
+    guard(deadline)?;
+    stream
+        .write_all(&prepared.response)
+        .map_err(kestrel_protocol::Error::from)?;
+    stream.flush().map_err(kestrel_protocol::Error::from)?;
+    let mut protected = Protected::new(stream, &prepared.secret);
+    drop(prepared);
+    let admission::Reply::ProfileMatched(framing) = profile.read_reply(&mut protected)? else {
+        return Err(Error::Closed);
+    };
+    guard(deadline)?;
+    let channel = protected.inner_mut();
+    channel
+        .inner
+        .start_play()
+        .map_err(kestrel_protocol::Error::from)?;
+    channel.deadline = None;
+    guard(deadline)?;
+    Ok(Pump::start(scene, protected, framing, Instant::now()))
+}

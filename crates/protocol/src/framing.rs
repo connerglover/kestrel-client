@@ -1,9 +1,9 @@
 //! Protocol 47 framing on an already decrypted stream. Reading one packet at a
 //! time keeps a threshold change from affecting the frame which carried it.
 //! <https://c4k3.github.io/wiki.vg/Protocol.html#With_compression>
-use crate::{Error, Result, frame, integer};
-use flate2::{Decompress, FlushDecompress, Status};
-use std::io::Read;
+use crate::{Error, Result, frame, integer, outbound::Outbound, put, send};
+use flate2::{Compression, Decompress, FlushDecompress, Status, write::ZlibEncoder};
+use std::io::{Read, Write};
 
 pub const MAX_DECODED: usize = 2 * 1024 * 1024;
 const MAX_WIRE: usize = (1 << 21) - 1;
@@ -49,6 +49,31 @@ impl Framing {
         Ok(Self {
             threshold: usize::try_from(threshold).ok(),
         })
+    }
+
+    /// Encode one validated serverbound play packet for the current framing mode.
+    pub fn encode(self, packet: &Outbound) -> Result<Vec<u8>> {
+        let body = packet.body()?;
+        let mut wire = Vec::new();
+        if let Some(threshold) = self.threshold {
+            let mut envelope = Vec::new();
+            if body.len() < threshold {
+                put(&mut envelope, 0);
+                envelope.extend_from_slice(&body);
+            } else {
+                if body.len() > MAX_DECODED {
+                    return Err(Error::Compression);
+                }
+                put(&mut envelope, body.len() as i32);
+                let mut encoder = ZlibEncoder::new(envelope, Compression::fast());
+                encoder.write_all(&body).map_err(|_| Error::Compression)?;
+                envelope = encoder.finish().map_err(|_| Error::Compression)?;
+            }
+            send(&mut wire, &envelope)?;
+        } else {
+            send(&mut wire, &body)?;
+        }
+        Ok(wire)
     }
 
     pub fn read(self, stream: &mut impl Read) -> Result<Packet> {

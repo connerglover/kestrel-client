@@ -5,6 +5,7 @@ use flate2::{Compression, write::ZlibEncoder};
 use kestrel_protocol::{
     Error,
     framing::{Framing, MAX_DECODED},
+    outbound::Outbound,
 };
 use std::io::{self, Read, Write};
 
@@ -199,5 +200,64 @@ fn exact_wire_and_decoded_limits_are_distinct() {
             mode.read(&mut compressed(n, &zlib).as_slice()).err(),
             Some(Error::Compression)
         );
+    }
+}
+
+#[test]
+fn encode_keepalive_at_the_compression_boundary() {
+    let packet = Outbound::KeepAlive(-1);
+    let raw = [6, 0, 255, 255, 255, 255, 15];
+    for mode in [Framing::default(), Framing::negotiated(OFF).unwrap()] {
+        assert_eq!(mode.encode(&packet).unwrap(), raw);
+    }
+    let mode = Framing::negotiated(&[7]).unwrap();
+    assert_eq!(
+        mode.encode(&packet).unwrap(),
+        [7, 0, 0, 255, 255, 255, 255, 15]
+    );
+
+    for threshold in [0, 5, 6] {
+        let mode = Framing::negotiated(&[threshold]).unwrap();
+        let wire = mode.encode(&packet).unwrap();
+        assert_eq!(usize::from(wire[0]), wire.len() - 1);
+        assert_eq!(wire[1], 6);
+        let mut decoded = Vec::new();
+        flate2::read::ZlibDecoder::new(&wire[2..])
+            .read_to_end(&mut decoded)
+            .unwrap();
+        assert_eq!(decoded, raw[1..]);
+        let mut stream = wire.as_slice();
+        let received = mode.read(&mut stream).unwrap();
+        assert_eq!(received.id(), 0);
+        assert_eq!(received.number().unwrap(), -1);
+        assert!(stream.is_empty());
+    }
+}
+
+#[test]
+fn encode_movement_preserves_body_validation_in_all_modes() {
+    let valid = Outbound::Look {
+        yaw: 90.0,
+        pitch: -45.0,
+        on_ground: true,
+    };
+    let invalid = Outbound::Look {
+        yaw: f32::NAN,
+        pitch: 0.0,
+        on_ground: false,
+    };
+    let raw = [10, 5, 0x42, 0xb4, 0, 0, 0xc2, 0x34, 0, 0, 1];
+    assert_eq!(Framing::default().encode(&valid).unwrap(), raw);
+    for mode in [
+        Framing::default(),
+        Framing::negotiated(&[0]).unwrap(),
+        Framing::negotiated(&[10]).unwrap(),
+        Framing::negotiated(&[11]).unwrap(),
+    ] {
+        assert_eq!(mode.encode(&invalid), Err(Error::Packet));
+        let wire = mode.encode(&valid).unwrap();
+        let received = mode.read(&mut wire.as_slice()).unwrap();
+        assert_eq!(received.id(), 5);
+        assert_eq!(received.payload(), &raw[2..]);
     }
 }
