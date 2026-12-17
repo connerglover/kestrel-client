@@ -1,5 +1,5 @@
-//! Trial a prepared color chain without discarding the last good GPU objects.
-use super::{Post, Prepared, Renderer, g};
+//! Trial world settings and color passes together. Keep the last good GPU objects.
+use super::{Prepared, Renderer, Shader, g};
 use crate::shader::MAX_SCRATCH;
 use std::task::{Context, Poll, Waker};
 
@@ -29,14 +29,14 @@ fn finish_scope(scope: g::ErrorScopeGuard) -> Result<(), String> {
 
 struct Trial<'a> {
     renderer: &'a mut Renderer,
-    previous: Option<Post>,
+    previous: Option<Shader>,
     committed: bool,
 }
 
 impl Drop for Trial<'_> {
     fn drop(&mut self) {
         if !self.committed {
-            self.renderer.post = self.previous.take();
+            self.renderer.shader = self.previous.take();
         }
     }
 }
@@ -56,10 +56,10 @@ impl Renderer {
         prepared: Prepared,
         trial: impl FnOnce(&mut Self) -> Result<T, E>,
     ) -> Result<T, E> {
-        let current = self.post.as_ref().map_or(0, |p| p.prepared.bytes());
+        let current = self.shader.as_ref().map_or(0, |p| p.prepared.bytes());
         check_budget(current, prepared.bytes())?;
         let mut swap = Trial {
-            previous: self.post.take(),
+            previous: self.shader.take(),
             renderer: self,
             committed: false,
         };

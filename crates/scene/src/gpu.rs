@@ -1,7 +1,7 @@
 //! Solid, cutout and sorted translucent geometry. The host provides a matching single-sample color view
 //! and submits the encoder before the next frame. No window or event loop.
 use crate::material::{Coverage, Materials, Track};
-use crate::shader::{Post, Prepared};
+use crate::shader::{Post, Prepared, World};
 use crate::{EDGE, Mesh, Region, Vertex, stream::Ready};
 use std::sync::Arc;
 use std::{collections::BTreeMap, mem::size_of_val};
@@ -41,6 +41,60 @@ struct View {
     anchor: [i32; 4],
     // Rows of the camera-relative clip transform.
     rows: [[f32; 4]; 4],
+}
+
+// Match the three vec4s after the projection in solid.wgsl. The fog range
+// is stored as a reciprocal. Zero disables the fragment work entirely.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+struct Environment {
+    sun: [f32; 4],
+    fog: [f32; 4],
+    params: [f32; 4],
+}
+
+// Resolve once per plan or display format change, never per vertex or frame.
+struct Lighting {
+    environment: Environment,
+    clear: g::Color,
+}
+
+impl Lighting {
+    fn new(world: World, linear: bool) -> Self {
+        let [x, y, z] = world.sun;
+        let unit = (x * x + y * y + z * z).sqrt().recip();
+        let (start, fog) = world.fog.map_or((0., [0.; 4]), |f| {
+            let [r, g, b] = f.color;
+            (f.start, [r, g, b, f.span.recip()])
+        });
+        let environment = Environment {
+            sun: [x * unit, y * unit, z * unit, world.ambient],
+            fog,
+            params: [world.strength, start, 0., 0.],
+        };
+        let color = world.fog.map_or([0.018, 0.032, 0.057], |f| f.color);
+        let [r, g, b] = color.map(|v| {
+            let v = f64::from(v);
+            if linear {
+                v
+            } else if v <= 0.0031308 {
+                12.92 * v
+            } else {
+                1.055 * v.powf(1. / 2.4) - 0.055
+            }
+        });
+        Self {
+            environment,
+            clear: g::Color { r, g, b, a: 1. },
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+struct Frame {
+    view: View,
+    environment: Environment,
 }
 
 impl Camera {
@@ -316,8 +370,17 @@ impl DisplayCopy {
     }
 }
 
-pub struct Renderer {
+// World uniforms belong to the same transaction as optional post-process
+// resources. Even a direct-to-display preset can have lighting and fog.
+struct Shader {
+    prepared: Prepared,
+    lighting: Lighting,
     post: Option<Post>,
+}
+
+pub struct Renderer {
+    shader: Option<Shader>,
+    default_light: Lighting,
     display: Option<DisplayCopy>,
     empty_tiles: Tiles,
     tiles: Tiles,
@@ -331,7 +394,7 @@ pub struct Renderer {
     sorted_regions: Vec<(std::cmp::Reverse<u64>, Region)>,
     masked: bool,
     view: g::Buffer,
-    prev: Option<View>,
+    prev: Option<Frame>,
     depth: Option<([u32; 2], g::TextureView)>,
     batches: BTreeMap<Region, Batch>,
     bytes: u64,
@@ -341,16 +404,26 @@ pub struct Renderer {
 impl Renderer {
     /// Activate between submissions. Never compile authored source on the device.
     pub fn set_shader(&mut self, prepared: Prepared) -> Result<(), String> {
-        let next = Post::build(&self.device, self.format, self.display.is_some(), prepared)?;
-        if let Some(copy) = &mut self.display {
+        let post = Post::build(&self.device, self.format, self.display.is_some(), &prepared)?;
+        if post.is_some()
+            && let Some(copy) = &mut self.display
+        {
             copy.targets = None;
         }
-        self.post = next;
+        let lighting = Lighting::new(
+            prepared.world(),
+            self.display.is_some() || self.format.is_srgb(),
+        );
+        self.shader = Some(Shader {
+            prepared,
+            lighting,
+            post,
+        });
         Ok(())
     }
 
     pub fn clear_shader(&mut self) {
-        self.post = None;
+        self.shader = None;
     }
 
     pub fn new(device: &g::Device, format: g::TextureFormat) -> Self {
@@ -451,8 +524,8 @@ impl Renderer {
 
     fn pipeline(device: &g::Device, format: g::TextureFormat, fragment: &'static str) -> Self {
         let view = device.create_buffer(&g::BufferDescriptor {
-            label: Some("Scene camera"),
-            size: size_of::<View>() as u64,
+            label: Some("Scene camera and environment"),
+            size: size_of::<Frame>() as u64,
             usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -460,7 +533,8 @@ impl Renderer {
         let empty_tiles = bind_tiles(device, &solid.pipeline, None, None);
         Self {
             tiles: empty_tiles.clone(),
-            post: None,
+            shader: None,
+            default_light: Lighting::new(World::default(), format.is_srgb()),
             display: None,
             empty_tiles,
             device: device.clone(),
@@ -495,7 +569,7 @@ impl Renderer {
             return;
         }
         let output = self.format;
-        let previous = self.post.take();
+        let previous = self.shader.take();
         if needs_copy {
             *self = Self::new(&self.device, g::TextureFormat::Rgba8UnormSrgb);
             self.format = output;
@@ -506,9 +580,9 @@ impl Renderer {
         } else {
             *self = Self::new(&self.device, output);
         }
-        if let Some(post) = previous {
+        if let Some(shader) = previous {
             // Device, display format and dimensions are unchanged.
-            self.set_shader(post.prepared)
+            self.set_shader(shader.prepared)
                 .expect("previously accepted shader dimensions");
         }
     }
@@ -773,14 +847,31 @@ impl Renderer {
             resident_bytes: self.bytes,
             ..Default::default()
         };
-        if self.prev != Some(view) {
-            queue.write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
-            self.prev = Some(view);
-            stats.uniform_bytes = size_of::<View>();
+        let shader = self.shader.as_ref().filter(|s| s.prepared.size() == size);
+        stats.post_bypassed = self.shader.is_some() && shader.is_none();
+        let light = shader.map_or(&self.default_light, |s| &s.lighting);
+        let frame = Frame {
+            view,
+            environment: light.environment,
+        };
+        if self.prev != Some(frame) {
+            // Keep the original camera-only transfer on moving frames. A
+            // stationary author preview normally changes just the final 48 B.
+            let (offset, bytes) = match &self.prev {
+                Some(prev) if prev.environment == frame.environment => {
+                    (0, bytemuck::bytes_of(&view))
+                }
+                Some(prev) if prev.view == view => (
+                    std::mem::offset_of!(Frame, environment) as u64,
+                    bytemuck::bytes_of(&frame.environment),
+                ),
+                _ => (0, bytemuck::bytes_of(&frame)),
+            };
+            queue.write_buffer(&self.view, offset, bytes);
+            self.prev = Some(frame);
+            stats.uniform_bytes = bytes.len();
         }
-        let post = self.post.as_ref().filter(|post| post.matches(size));
-        stats.post_bypassed = self.post.is_some() && post.is_none();
-        let linear = self.display.is_some() || self.format.is_srgb();
+        let post = shader.and_then(|s| s.post.as_ref());
         let buffer = self
             .display
             .as_mut()
@@ -798,21 +889,7 @@ impl Renderer {
                 resolve_target: None,
                 depth_slice: None,
                 ops: g::Operations {
-                    load: g::LoadOp::Clear(if linear {
-                        g::Color {
-                            r: 0.018,
-                            g: 0.032,
-                            b: 0.057,
-                            a: 1.,
-                        }
-                    } else {
-                        g::Color {
-                            r: 0.142826,
-                            g: 0.196435,
-                            b: 0.264793,
-                            a: 1.,
-                        }
-                    }),
+                    load: g::LoadOp::Clear(light.clear),
                     store: g::StoreOp::Store,
                 },
             })],
@@ -900,11 +977,16 @@ impl Renderer {
             }
         }
         drop(pass);
-        if let Some(post) = post {
+        if let Some(Shader {
+            post: Some(post),
+            prepared,
+            ..
+        }) = shader
+        {
             post.encode(encoder, target);
-            stats.post_passes = post.prepared.passes();
-            stats.post_bytes = post.prepared.bytes();
-            stats.post_samples = post.prepared.samples();
+            stats.post_passes = prepared.passes();
+            stats.post_bytes = prepared.bytes();
+            stats.post_samples = prepared.samples();
             stats.draws += stats.post_passes;
             stats.triangles += stats.post_passes;
         } else if let Some((_, encoded)) = buffer {

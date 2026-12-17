@@ -19,7 +19,7 @@ Copy-Item .\daylight.json .\MyLight.json
 .\kestrel-shaders.exe .\Custom --shader-pack .\MyLight.json balanced
 ```
 
-Open the PNGs in Comparison. Potato renders directly. Competitive lifts exposure and sharpens edges. Balanced adds subtle grading. Cinematic combines warmer grading, edge sharpening and a vignette. These names describe visual choices. The tool does not measure performance. The summary records draw calls, estimated intermediate texture bytes and planned texture reads for the passes actually encoded. The costs exclude geometry, depth, final output and driver overhead.
+Open the PNGs in Comparison. Potato renders directly. Competitive lifts exposure and sharpens edges. Balanced adds subtle grading. Cinematic combines a lower sun and blue distance haze with warm grading, sharpening and a vignette. These names describe visual choices. The tool does not measure performance. The summary records draw calls, estimated intermediate texture bytes and planned texture reads for the color passes actually encoded. The costs exclude geometry, depth, final output and driver overhead.
 
 Edit the copy in a text editor. For a monochrome look, set `saturation` in the Balanced preset to `0`, save and preview it in another new directory. The built-in pack never changes. Review third-party data before use. A pack can affect visibility, GPU load and compliance with server rules.
 
@@ -35,6 +35,31 @@ Use the editable copy from the previous example. The first command checks the do
 Open `Live\preview.png` after `Applied 1`. Save a change to the Balanced preset. Each applied edit replaces the PNG in place. Reopen it if your viewer caches images. Press Enter to stop. The tool reads just the selected file about every 150 ms and waits for two matching reads. Saving identical bytes does nothing. No connection or background service is required.
 
 If the file disappears, exceeds 128 KiB or contains a bad edit, the tool prints `Rejected` and keeps the last working preview. Save a corrected version to resume. During a reload, the current and trial shader targets share a 128 MiB limit. The tool checks the input again before publishing and drops superseded frames. Keep the source and output in stable local folders. If another application replaces the PNG, keep your changes and restart with a new output folder. The empty `preview.lock` coordinates writes. The watch command updates only the PNG and terminal, without accumulating frame history.
+
+### Change the light and atmosphere
+
+While watching Balanced, replace its `values` object with the following JSON. This example switches off the color filter, lights surfaces from the right and fades distant scenery to blue.
+
+```json
+{
+  "grading": false,
+  "sunlight": true, "sun_azimuth": 65, "sun_elevation": 32,
+  "ambient": 0.32, "sun_strength": 0.86,
+  "fog": true, "fog_start": 96, "fog_span": 260,
+  "fog_red": 0.17, "fog_green": 0.31, "fog_blue": 0.51
+}
+```
+
+The terminal should report zero post passes. Surface lighting and fog run while drawing the geometry. They require no intermediate color textures of their own. The lighting changes how faces respond to the sun. This scene's baked shadows and the painted sun on its distant geometry stay in place.
+
+| Control | Range | Effect |
+|---|---|---|
+| `sunlight` | true or false | Enable the pack's sun controls. Off restores the default light. |
+| `sun_azimuth`, `sun_elevation` | −180° to 180°, 0° to 90° | Azimuth points toward +Z at zero and +X at 90°. Elevation reaches overhead at 90°. |
+| `ambient`, `sun_strength` | 0–1, 0–2 | Set the baseline and directional brightness. Local light values still apply. |
+| `fog` | true or false | Enable distance fog and use its color for the empty background. |
+| `fog_start`, `fog_span` | 0–8192, 1–8192 | Start and transition length in scene units along the camera's forward axis. The transition eases in and out. |
+| `fog_red`, `fog_green`, `fog_blue` | 0–1 per channel | Linear RGB values. Each surface fades before transparency blending and display conversion. |
 
 ### Authoring schema 1
 

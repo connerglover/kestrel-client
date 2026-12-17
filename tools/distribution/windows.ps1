@@ -30,6 +30,12 @@ function Test-ShaderWatch([string] $Install, [string] $Report) {
     Copy-Item -LiteralPath $original -Destination "$Report/restored.json"
     $pack = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json
     $balanced = $pack.settings.presets | Where-Object id -CEQ 'balanced'
+    $balanced.values | Add-Member -NotePropertyMembers @{grading=$false; sunlight=$true; fog=$true; fog_span=240}
+    $pack | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath "$Report/world.json" -Encoding utf8NoBOM
+    $balanced.values.fog_span = 0
+    $pack | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath "$Report/bad-range.json" -Encoding utf8NoBOM
+    $pack = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json
+    $balanced = $pack.settings.presets | Where-Object id -CEQ 'balanced'
     $balanced.values.saturation = 0
     $pack | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath "$Report/grayscale.json" -Encoding utf8NoBOM
     Set-Content -LiteralPath "$Report/incomplete.json" -Value '{"schema":1,'
@@ -65,8 +71,16 @@ function Test-ShaderWatch([string] $Install, [string] $Report) {
         if ((Wait-ShaderEvent 'Rejected') -ne $expected) { throw 'Missing file changed the preview' }
         [IO.File]::Move("$Report/grayscale.json", $source)
         if ((Wait-ShaderEvent 'Applied 2') -eq $expected) { throw 'Edited shader did not change the frame' }
+        [IO.File]::Move("$Report/world.json", $source, $true)
+        $world = Wait-ShaderEvent 'Applied 3'
+        if ($world -in $expected,(Get-FileHash -LiteralPath "$Report/daylight-potato.png").Hash) {
+            throw 'Direct sun and fog were dropped on reload'
+        }
+        Copy-Item -LiteralPath $preview -Destination "$Report/world-only.png"
+        [IO.File]::Move("$Report/bad-range.json", $source, $true)
+        if ((Wait-ShaderEvent 'Rejected') -ne $world) { throw 'Invalid fog span replaced the last working preview' }
         [IO.File]::Move("$Report/restored.json", $source, $true)
-        if ((Wait-ShaderEvent 'Applied 3') -ne $expected) { throw 'Restoring the shader did not restore the frame' }
+        if ((Wait-ShaderEvent 'Applied 4') -ne $expected) { throw 'Restoring the shader did not restore the frame' }
         $process.StandardInput.WriteLine()
         if (!$process.WaitForExit(10000) -or $process.ExitCode) { throw 'Shader watch did not stop cleanly' }
     } finally {

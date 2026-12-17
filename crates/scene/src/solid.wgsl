@@ -1,6 +1,9 @@
 struct View {
     anchor: vec4i,
     x: vec4f, y: vec4f, z: vec4f, w: vec4f,
+    sun: vec4f, // direction toward light, ambient
+    fog: vec4f, // linear RGB, inverse span (zero disables fog)
+    params: vec4f, // directional strength, fog start
 }
 @group(0) @binding(0) var<uniform> camera: View;
 
@@ -47,7 +50,7 @@ fn surface(packed:vec4u,color:vec4f,origin:vec3i,pos:vec3f)->Surface {
     var uv = vec2f(pos.x*normal.z, -pos.y);
     if normal.y!=0.0 { uv=vec2f(pos.x, pos.z*normal.y); }
     if normal.x!=0.0 { uv=vec2f(-pos.z*normal.x, -pos.y); }
-    let light = 0.30 + 0.70 * max(dot(normal, normalize(vec3f(-0.4, 0.85, 0.35))), 0.0);
+    let light = camera.sun.w + camera.params.x * max(dot(normal, camera.sun.xyz), 0.0);
     let linear = select(pow((color.rgb + 0.055) / 1.055, vec3f(2.4)), color.rgb / 12.92, color.rgb <= vec3f(0.04045));
     var illumination=vec3f(light);
     if (packed.x & 128u)!=0u {
@@ -95,12 +98,23 @@ fn tile_color(in: Surface)->vec4f {
 @fragment fn fs_probe(in: Surface)->@location(0) vec4f {
     return tile_color(in);
 }
+fn shade(in: Surface) -> vec4f {
+    let tile = tile_color(in);
+    var rgb = tile.rgb * in.color;
+    if camera.fog.w > 0.0 {
+        // Fragment position.w is reciprocal clip W. The perspective matrix
+        // gives forward distance independent of reversed depth and near/far.
+        let t = (1.0 / in.clip.w - camera.params.y) * camera.fog.w;
+        rgb = mix(rgb, camera.fog.xyz, smoothstep(0.0, 1.0, t));
+    }
+    return vec4f(rgb, tile.a);
+}
 @fragment fn fs(in: Surface) -> @location(0) vec4f {
-    return tile_color(in)*vec4f(in.color,1.0);
+    return shade(in);
 }
 
 // Unorm swap chains do not apply an automatic sRGB transfer function.
 @fragment fn fs_display(in: Surface) -> @location(0) vec4f {
-    let tile=tile_color(in);
-    return vec4f(display_rgb(tile.rgb*in.color), tile.a);
+    let lit = shade(in);
+    return vec4f(display_rgb(lit.rgb), lit.a);
 }

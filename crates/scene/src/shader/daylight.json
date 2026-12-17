@@ -13,13 +13,26 @@
         {"id":"sharpness","label":"Sharpness","kind":"slider","min":0,"max":1,"step":0.01,"default":0.18,"when":{"id":"sharpening","equals":true}},
         {"id":"falloff","label":"Vignette","kind":"toggle","default":false},
         {"id":"vignette","label":"Corner shading","kind":"slider","min":0,"max":0.8,"step":0.01,"default":0.25,"when":{"id":"falloff","equals":true}}
+      ]},
+      {"id":"world","label":"Sun and atmosphere","controls":[
+        {"id":"sunlight","label":"Custom sunlight","kind":"toggle","default":false},
+        {"id":"sun_azimuth","label":"Sun azimuth (degrees)","kind":"slider","min":-180,"max":180,"step":1,"default":-49,"when":{"id":"sunlight","equals":true}},
+        {"id":"sun_elevation","label":"Sun elevation (degrees)","kind":"slider","min":0,"max":90,"step":1,"default":39,"when":{"id":"sunlight","equals":true}},
+        {"id":"ambient","label":"Ambient light","kind":"slider","min":0,"max":1,"step":0.01,"default":0.24,"when":{"id":"sunlight","equals":true}},
+        {"id":"sun_strength","label":"Sun strength","kind":"slider","min":0,"max":2,"step":0.01,"default":0.94,"when":{"id":"sunlight","equals":true}},
+        {"id":"fog","label":"Distance fog","kind":"toggle","default":false},
+        {"id":"fog_start","label":"Fog start distance","kind":"number","min":0,"max":8192,"step":1,"default":138,"when":{"id":"fog","equals":true}},
+        {"id":"fog_span","label":"Fog transition length","kind":"number","min":1,"max":8192,"step":1,"default":496,"when":{"id":"fog","equals":true}},
+        {"id":"fog_red","label":"Fog red (linear)","kind":"slider","min":0,"max":1,"step":0.01,"default":0.16,"when":{"id":"fog","equals":true}},
+        {"id":"fog_green","label":"Fog green (linear)","kind":"slider","min":0,"max":1,"step":0.01,"default":0.27,"when":{"id":"fog","equals":true}},
+        {"id":"fog_blue","label":"Fog blue (linear)","kind":"slider","min":0,"max":1,"step":0.01,"default":0.47,"when":{"id":"fog","equals":true}}
       ]}
     ],
     "presets": [
       {"id":"potato","label":"Potato","values":{"grading":false}},
       {"id":"competitive","label":"Competitive","values":{"exposure":0.16,"saturation":0.94,"sharpening":true,"sharpness":0.23}},
       {"id":"balanced","label":"Balanced","values":{"exposure":0.04,"saturation":1.04,"warmth":0.1}},
-      {"id":"cinematic","label":"Cinematic","values":{"exposure":-0.08,"saturation":1.15,"warmth":0.42,"sharpening":true,"sharpness":0.12,"falloff":true,"vignette":0.41}}
+      {"id":"cinematic","label":"Cinematic","values":{"exposure":-0.08,"saturation":1.15,"warmth":0.42,"sharpening":true,"sharpness":0.12,"falloff":true,"vignette":0.41,"sunlight":true,"fog":true}}
     ]
   },
   "passes": [

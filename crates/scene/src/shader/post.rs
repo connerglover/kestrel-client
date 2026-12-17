@@ -8,7 +8,6 @@ struct Stage {
 
 /// Immutable frame resources. Only the final external target changes per frame.
 pub(crate) struct Post {
-    pub prepared: Prepared,
     pub scene: g::TextureView,
     buffers: Vec<g::TextureView>,
     stages: Vec<Stage>,
@@ -47,8 +46,14 @@ impl Post {
         device: &g::Device,
         output: g::TextureFormat,
         linear_blend: bool,
-        prepared: Prepared,
+        prepared: &Prepared,
     ) -> Result<Option<Self>, String> {
+        let [width, height] = prepared.size;
+        if width.max(height) > device.limits().max_texture_dimension_2d
+            || u64::from(width) * u64::from(height) > 32 * 1024 * 1024
+        {
+            return Err("Shader size exceeds the renderer limits".into());
+        }
         if prepared.passes() == 0 {
             return Ok(None);
         }
@@ -58,12 +63,6 @@ impl Post {
             Rgba8Unorm | Rgba8UnormSrgb | Bgra8Unorm | Bgra8UnormSrgb
         ) {
             return Err("Shader path requires an 8-bit RGB or BGR display".into());
-        }
-        let [width, height] = prepared.size;
-        if width.max(height) > device.limits().max_texture_dimension_2d
-            || u64::from(width) * u64::from(height) > 32 * 1024 * 1024
-        {
-            return Err("Shader size exceeds the renderer limits".into());
         }
         // Keep the raw scene attachment compatible with the current geometry
         // pipeline. Its sRGB view decodes the stored display bytes exactly once.
@@ -151,15 +150,10 @@ impl Post {
             });
         }
         Ok(Some(Self {
-            prepared,
             scene,
             buffers,
             stages,
         }))
-    }
-
-    pub fn matches(&self, size: [u32; 2]) -> bool {
-        size == self.prepared.size
     }
 
     pub fn encode(&self, encoder: &mut g::CommandEncoder, target: &g::TextureView) {

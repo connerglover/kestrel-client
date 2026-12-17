@@ -211,8 +211,8 @@
  "team": [
   [
    "Lead",
-   "Verification",
-   "Verified all three Lunar comparisons and 32 unchanged ratings. Tested shader reload and recovery in the Windows package."
+   "Shader verification",
+   "Test the direct lighting path, translucent surfaces and safe preset changes on the packaged renderer."
   ]
  ],
  "finished": [
@@ -226,7 +226,7 @@
   "flow",
   "access"
  ],
- "next": "Keep first launch in draft. Clarify saved Custom versus its source, check compact profile spacing and extend scene shading beyond color passes.",
+ "next": "Capture the new Cinematic preset and verify the other three against the previous Windows build.",
  "activeAgents": [],
  "ready": [
   [

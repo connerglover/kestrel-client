@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SIZES = [(1280, 800), (720, 480)]
 
 
-def exercise(browser, folder, width, height):
+def exercise(browser, folder, width, height, *, measure=False):
     page = browser.new_page(offline=True, reduced_motion="reduce", viewport=dict(width=width, height=height))
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -41,8 +41,21 @@ def exercise(browser, folder, width, height):
         expect(field("Mouse")).to_have_value("Hidden")
         field("Mouse").select_option("Buttons only")
         recovered = values() == intended
+        if not measure:
+            expect(field("Profile")).to_have_accessible_name("Play profile")
+            expect(field("Profile")).to_have_accessible_description("Your profile shows or hides WASD on the HUD.")
+            expect(field("Wallpaper")).to_have_accessible_name("Background · Home and game menu only")
+            expect(page.get_by_text("Continue saves this copy as Custom.", exact=True)).to_be_in_viewport(ratio=1)
+            expect(page.get_by_text("HUD during play", exact=True)).to_be_in_viewport(ratio=1)
+            expect(page.locator(".kinset .kpreview-title")).to_contain_text("Dusk")
+            expect(page.locator(".kreadout")).to_contain_text("Minimal")
         button("finish").click()
         expect(page.locator("#pickProfile")).to_have_value("Minimal")
+        if not measure:
+            expect(page.locator(".kh-look")).to_contain_text("Game menu · Custom")
+            expect(page.locator(".kh-look")).to_contain_text("Dusk background")
+            for name in ("Edit look", "Theme studio"):
+                expect(page.get_by_role("button", name=name, exact=True)).to_be_in_viewport(ratio=1)
         page.get_by_role("button", name="Edit look", exact=True).click()
         clicks = 1
         if not field("Mouse").is_visible():
@@ -52,6 +65,12 @@ def exercise(browser, folder, width, height):
         first_focused = page.locator("select:visible").first.evaluate("b=>b===document.activeElement")
         page.keyboard.press("Tab")
         tab_to_menu = field("Menu").evaluate("b=>b===document.activeElement")
+        if not measure:
+            # Check the other shortcut only after recording the saved setup's focus path.
+            button("finish").click()
+            page.get_by_role("button", name="Theme studio", exact=True).click()
+            expect(page.get_by_role("button", name="KSS", exact=True)).to_be_visible()
+            expect(field("Mouse")).not_to_be_visible()
         if errors:
             raise AssertionError(errors)
         return dict(size=[width, height], initial_focus=initial_focus, tab_to_customize=tab_to_edit, corrected_mouse=recovered,
@@ -73,7 +92,7 @@ def main():
             fingerprint.update(path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chromium", headless=True)
-        runs = [[exercise(browser, folder, *size) for size in SIZES] for _ in range(2)]
+        runs = [[exercise(browser, folder, *size, measure=args.measure) for size in SIZES] for _ in range(2)]
         print(json.dumps(dict(browser=browser.version, prototype=fingerprint.hexdigest(), runs=runs)))
         browser.close()
     if runs[0] != runs[1]:

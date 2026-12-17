@@ -1121,6 +1121,99 @@ fn gpu_shader_changes_only_world_color_and_handles_resize() {
 
 #[test]
 #[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_world_controls_light_and_fog_without_post_processing() {
+    use kestrel_scene::{
+        gpu::{Camera, Renderer},
+        mesh::mesh,
+        shader::Pack,
+        stream::Ready,
+    };
+    let pack = Pack::builtin().unwrap();
+    let plan = |azimuth, width| {
+        let values = serde_json::from_value(serde_json::json!({
+            "sunlight": true, "sun_azimuth": azimuth, "sun_elevation": 0,
+            "ambient": 0, "sun_strength": 1,
+            "fog": true, "fog_start": 16, "fog_span": 8,
+            "fog_red": 0, "fog_green": 0, "fog_blue": 1
+        }))
+        .unwrap();
+        pack.prepare("potato", &values, [width, 64], 0).unwrap()
+    };
+    let camera = Camera {
+        eye: [8., 8., 32.],
+        yaw: 0.,
+        pitch: 0.,
+        fov_y: std::f32::consts::FRAC_PI_2,
+        near: 0.1,
+        far: 100.,
+    };
+    // Three red faces with +Z normals at forward depths 16, 18 and 28.
+    let mut cells = [0; 4096];
+    for (x, z) in [(0, 15), (6, 13), (12, 3)] {
+        for y in 6..10 {
+            let start = x + 16 * (y + 16 * z);
+            cells[start..start + 4].fill(1);
+        }
+    }
+    let ready = Ready {
+        region: [0; 3],
+        revision: 1,
+        mesh: mesh(&cells, &[[255, 0, 0, 255]; 256], [None; 6]),
+    };
+    let mut canvas = Canvas::new();
+    canvas.reset(64, 64);
+    for format in [capture::FORMAT, wgpu::TextureFormat::Rgba8Unorm] {
+        let mut gpu = capture::Offscreen::rgba8(format.is_srgb()).unwrap();
+        let mut renderer = Renderer::new(gpu.device(), format);
+        renderer.upload(&ready).unwrap();
+        let mut draw = |r: &mut Renderer, stale| {
+            let mut upload = None;
+            let (pixels, _) = gpu
+                .readback_with(&canvas, |q, e, t, size| {
+                    let s = r.render(q, e, t, size, camera).unwrap();
+                    assert_eq!((s.post_passes, s.post_bytes, s.post_samples), (0, 0, 0));
+                    assert_eq!(s.post_bypassed, stale);
+                    upload = Some(s.uniform_bytes);
+                    Ok(true)
+                })
+                .unwrap();
+            (pixels, upload.unwrap())
+        };
+        let pixel = |frame: &[u8], x: usize| -> [u8; 4] {
+            let i = 4 * (32 * 64 + x);
+            frame[i..i + 4].try_into().unwrap()
+        };
+        let (direct, first_upload) = draw(&mut renderer, false);
+        assert_eq!(first_upload, 128);
+        // Establish that the far sample is geometry before fog hides it.
+        assert_eq!(pixel(&direct, 39), pixel(&direct, 20));
+        assert_ne!(pixel(&direct, 39), pixel(&direct, 0));
+        renderer.set_shader(plan(0, 64)).unwrap();
+        let (lit, light_upload) = draw(&mut renderer, false);
+        assert_eq!(light_upload, 48);
+        assert_eq!(pixel(&lit, 20), [255, 0, 0, 255]);
+        // smoothstep(16, 24, 18) = 5/32. Mix in linear light before encoding.
+        let [r, g, b, a] = pixel(&lit, 32);
+        assert_eq!((g, a), (0, 255));
+        assert!(r.abs_diff(237) <= 2 && b.abs_diff(110) <= 2, "{r} {b}");
+        assert_eq!(pixel(&lit, 39), [0, 0, 255, 255]);
+        assert_eq!(pixel(&lit, 0), pixel(&lit, 39));
+        let rejected: std::result::Result<(), String> = renderer.try_shader(plan(180, 64), |r| {
+            assert_eq!(pixel(&draw(r, false).0, 20), [0, 0, 0, 255]);
+            Err("discard trial".into())
+        });
+        assert_eq!(rejected.unwrap_err(), "discard trial");
+        assert_eq!(draw(&mut renderer, false).0, lit);
+        assert_eq!(draw(&mut renderer, false).1, 0);
+        renderer.set_shader(plan(0, 65)).unwrap();
+        assert_eq!(draw(&mut renderer, true).0, direct);
+        renderer.clear_shader();
+        assert_eq!(draw(&mut renderer, false).0, direct);
+    }
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
 fn gpu_host_budget_session_and_device_recovery() {
     use kestrel_scene::{
         gpu::Camera,
@@ -1838,14 +1931,27 @@ fn gpu_blended_color_matches_across_display_formats_and_resizes() {
         );
         let mut c = Canvas::new();
         let mut values = Vec::new();
-        for (i, width) in [64, 65, 65, 64, 64].into_iter().enumerate() {
+        for (i, width) in [64, 65, 65, 64, 64, 64].into_iter().enumerate() {
+            if i == 4 {
+                // Change display paths while a world-only plan is installed.
+                // Fog replaces the blue rear face at z=15, leaving the red
+                // animated face at z=16 and its alpha untouched.
+                let options = serde_json::from_value(serde_json::json!({
+                    "fog": true, "fog_start": 16, "fog_span": 1,
+                    "fog_red": 0, "fog_green": 1, "fog_blue": 0
+                }))
+                .unwrap();
+                let pack = kestrel_scene::shader::Pack::builtin().unwrap();
+                r.set_shader(pack.prepare("potato", &options, [64, 64], 0).unwrap())
+                    .unwrap();
+            }
             if i == 0 || i == 4 {
                 r.set_materials(gpu.queue(), &m);
                 r.upload(&ready).unwrap();
             } else if i == 3 {
                 r.clear_materials();
             }
-            r.texture_tick(gpu.queue(), i as u64);
+            r.texture_tick(gpu.queue(), if i == 5 { 2 } else { i as u64 });
             c.reset(width as u32, 64);
             let (pixels, _) = gpu
                 .readback_with(&c, |q, e, t, size| {
@@ -1881,6 +1987,9 @@ fn gpu_blended_color_matches_across_display_formats_and_resizes() {
     assert!(srgb[2][0].abs_diff(srgb[2][2]) <= 1);
     assert_eq!(srgb[4][2], 0);
     assert_eq!(srgb[4][0], srgb[0][2]);
+    assert_eq!(srgb[5][0], srgb[2][0]);
+    assert!(srgb[5][1].abs_diff(188) <= 1);
+    assert_eq!(srgb[5][2], 0);
 }
 
 #[test]
@@ -1977,6 +2086,7 @@ fn gpu_blend_orders_faces_and_regions_and_keeps_solid_depth() {
     assert_eq!((stats.order_bytes, stats.uniform_bytes), (0, 0));
     let (back, stats) = sample(&mut renderer, false);
     check(back, [138, 189, 32]);
+    assert_eq!(stats.uniform_bytes, 80);
     assert!(stats.order_bytes > 0);
     // Separate regions, deliberately uploaded in reverse order.
     renderer.clear();
