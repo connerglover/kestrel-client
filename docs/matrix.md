@@ -149,3 +149,16 @@ Windows local checkpoint 2a010ae, 2026-12-16. The workspace passed formatting, l
 - This is an offscreen integration test with a dev dependency. The packaged Studio still uses its own background. No live host, game frame, network, physical latency, gameplay compatibility or FPS comparison has been demonstrated.
 - Supporting checkpoint 309858e covers revocable policy dispatch and redirects (18 policy tests), nested creation and atomic profile changes (21 store tests), bounded custom property resolution, fallbacks and rollback (29 style checks including the doctest). Transport shutdown, persistent decisions and complete native editing remain open.
 - Delegated first-launch HTML candidate passed local headless Chromium checks for preset preview, import summary, return from Appearance, narrow screens and isolated HUD storage. No panel result or approval claimed.
+
+### Shared presenter and recovery
+
+Windows checkpoint d7b3f5a. The Studio library now depends on the scene crate in regular builds. The host supplies its own device, queue, encoder, matching single-level color view and resolved movement bits. The host still owns presentation. Studio's standalone executable retains its development backdrop.
+
+Locked offline workspace format, Clippy (all targets, warnings denied), build and 124 standard tests passed. All three explicit Studio GPU tests passed on NVIDIA RTX 5070 Ti Vulkan. The opt-in mesh timing test remains separate. Regression cases from independent review covered cancellation in a distant side plane and obsolete geometry stuck behind a deferred mesh. The session test rejected old epochs, out-of-order frames and duplicate present callbacks, enforced a 1,024-byte upload limit while an unrelated large mesh waited, cleared changed geometry before replacement and recovered CPU snapshots on a second device with a different output format. The center color matched within one channel step. The test exercised device replacement, not an actual hardware failure. A waiting region can be temporarily blank and requires a sufficiently large eventual budget.
+
+The frame tracker records the last 2,000 application presentation intervals, with explicit reset on device or scene change. Its six tests use synthetic timestamps. No claims about physical latency, gameplay fidelity, authenticated sessions, FPS superiority or cross-platform operation.
+
+### First launch review follow-up
+
+- Round 5 • 3645e55. Basic 9.060, Advanced 8.801, Expert 8.985. Total 26.846. Each called for revision. Independent offline traces verified 12/3, 22/13 and 15/39 pointer or control / keyboard actions respectively. The menu inset, accent and background were easy to confuse.
+- Round 6 • 4c5777e. Basic 9.016, Advanced 8.297, Expert 8.522. Total 25.835. All called for revision. Traces verified 24/25, 23/37 and 9/51 actions. No failed browser calls in either round. Keep the paired previews. Make Custom HUD and menu position independent, avoid arrow navigation changing the starting HUD, label shared preferences and resolve counter/key overlap. Recheck reload behavior. Both drafts remain unqualified.
