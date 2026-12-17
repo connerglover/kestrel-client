@@ -41,7 +41,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Offline account checks](docs/matrix.md#offline-account-checks). Bind single-use browser approval and expiry to the worker, reject invalid sessions and exercise the encrypted GPU handoff in memory.
 - [x] [Supervised reconnect](docs/matrix.md#supervised-reconnect). Test host decisions and two fresh encrypted viewport pairs headlessly. Verify same-world pixels, changed profiles, pending input disposal and clean EOF.
 - [x] [Spawn area streaming](docs/matrix.md#spawn-area-streaming). Prioritize nearby sections, exercise 169 synthetic columns, suppress obsolete geometry and verify exact replies under GPU pressure.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Exercise focused walking across a section boundary through the encrypted viewport. Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [Encrypted walking](docs/matrix.md#encrypted-walking). Cross a column boundary with held W, verify packets and pixels, stop on missing support and handle delayed writes.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Check camera response between network samples. Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -52,6 +53,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 ## Checkpoints
 
 ### Reload handoff · 2026-12-17
+
+Code `146d16d` passes the [encrypted walk](docs/matrix.md#encrypted-walking). Three workers finished, no outstanding edits. Resume in this checkout with the same active goal. Recheck the runtime agent limit before dividing work. Next test immediate camera response between network samples without advancing the transmitted pose, including focus loss, correction and reconnect. The real sign-in provider, service approval, owner consent, server EULA and startup, physical presentation and paired vanilla checks remain open.
+
+Fixed an initial test packet ID type mismatch, a duplicate step after a stalled flush and premature acceptance of encrypted writes. Format, locked offline Clippy with warnings denied, build, examples and workspace tests passed. Cargo reported 453 successes, 452 credited because Windows denied the symlink fixture. Passed 60 Vulkan checks, 42 parity-tool tests and 15 watcher tests. Cached audit checked 322 dependencies against 1,659 advisories and warned about unmaintained ttf-parser 0.25.1. Verified four viewport frames, eight RGB regions, the gallery and nine watcher areas at five widths. Estimates are 8.2% for the client and 16.51% overall. Zero paired runs.
+
+### Spawn streaming checkpoint · 2026-12-17
 
 Source `26265eb` passes the [169-column encrypted fixture](docs/matrix.md#spawn-area-streaming). Three workers finished. No pending writers. Next check actual directional intent through the trusted desktop adapter and encrypted viewport across a chunk boundary, including a held key, focus loss, corrected position and unloaded support. Preserve the separation between synthetic traffic and verified server observations. Live provider approval, owner account consent, EULA, startup, physical window testing and paired runs remain open.
 

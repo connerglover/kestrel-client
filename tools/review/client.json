@@ -1,5 +1,5 @@
 {
-  "checkpoint": "26265eb", "verified": "2026-12-17", "tests": 452, "gpuTests": 58,
+  "checkpoint": "146d16d", "verified": "2026-12-17", "tests": 452, "gpuTests": 60,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -188,7 +188,8 @@
         ["done",2,"Flat-ground movement fixtures","Scripted focus and direction changes produced encrypted steps on supported terrain. Tests checked walls, unknown sections, corrections, focus loss and respawn. No real server observations."],
         ["done",2,"Native input routing tests","Checked physical key mappings, mouse deltas, focus loss, menu entry and respawn headlessly. No physical keyboard or server observations."],
         ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
-        ["active",103,"Movement, combat and interaction","Verify the play window, ordinary movement on a real server, clicks, inventory actions and timing against 1.8.9."],
+        ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
+        ["active",101,"Movement, combat and interaction","Verify the play window, ordinary movement on a real server, clicks, inventory actions and timing against 1.8.9."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A different test profile rendered changed terrain and entity positions. The native supervisor requires a fresh decision. Desktop and live server checks remain open."],
