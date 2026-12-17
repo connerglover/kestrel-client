@@ -42,7 +42,9 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Supervised reconnect](docs/matrix.md#supervised-reconnect). Test host decisions and two fresh encrypted viewport pairs headlessly. Verify same-world pixels, changed profiles, pending input disposal and clean EOF.
 - [x] [Spawn area streaming](docs/matrix.md#spawn-area-streaming). Prioritize nearby sections, exercise 169 synthetic columns, suppress obsolete geometry and verify exact replies under GPU pressure.
 - [x] [Encrypted walking](docs/matrix.md#encrypted-walking). Cross a column boundary with held W, verify packets and pixels, stop on missing support and handle delayed writes.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Check camera response between network samples. Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [Camera between network samples](docs/matrix.md#camera-between-network-samples). Check the first drawn frame, delayed writes, corrections, focus loss and reconnect on the encrypted peer.
+- [x] [Local status command](docs/matrix.md#local-status-command). Verify offline argument handling and deadline-bounded stream behavior. Real server status remains pending.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect the comparison harness to actual client-side session evidence and the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -53,6 +55,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 ## Checkpoints
 
 ### Reload handoff · 2026-12-17
+
+Code `ac38cba` and `3fc9bb8` cover camera feedback and manual status. Three workers finished both rounds. Resume this same goal and checkout. Next capture opt-in, session-scoped join, spawn, input duration and reconnect observations for the local comparison harness. Keep fixture evidence distinct from independently observed server saves and vanilla runs. The owner controls terms and startup. No sign-in provider, service grant, live connection, physical latency evidence or paired runs yet.
+
+Fixed a moved test error before the focused run. Format, locked offline all-target Clippy with warnings denied, build and examples passed. Cargo reported 459 successes, 458 credited because Windows denied the symlink fixture. Passed 63 Vulkan, 42 parity-tool and 15 watcher checks. Verified four viewport frames, eight RGB regions, the gallery, both new entries and nine watcher areas at five widths. Cached audit checked 322 dependencies against 1,659 advisories with the existing ttf-parser 0.25.1 maintenance warning. Weighted estimates are 8.8% for the client and 16.81% overall.
+
+### Encrypted walking checkpoint · 2026-12-17
 
 Code `146d16d` passes the [encrypted walk](docs/matrix.md#encrypted-walking). Three workers finished, no outstanding edits. Resume in this checkout with the same active goal. Recheck the runtime agent limit before dividing work. Next test immediate camera response between network samples without advancing the transmitted pose, including focus loss, correction and reconnect. The real sign-in provider, service approval, owner consent, server EULA and startup, physical presentation and paired vanilla checks remain open.
 

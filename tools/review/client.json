@@ -1,5 +1,5 @@
 {
-  "checkpoint": "146d16d", "verified": "2026-12-17", "tests": 452, "gpuTests": 60,
+  "checkpoint": "3fc9bb8", "verified": "2026-12-17", "tests": 458, "gpuTests": 63,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -174,7 +174,8 @@
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
         ["done",3,"Encrypted stream to GPU","Two in-memory sessions used fresh keys, compressed terrain, encrypted replies and a cleared scene on disconnect. Tests also rejected denied access and a wrong player identity."],
         ["active",3,"Session negotiation","Connect the approved account service and test deadlines and encrypted transport with a live authorized session."],
-        ["blocked",50,"Native game connection","Prepared the stock server folder for owner startup on 127.0.0.1:25565. Verify service access and connect through the normal login path."],
+        ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
+        ["blocked",49,"Native game connection","Prepared the stock server folder for owner startup on 127.0.0.1:25565. Verify service access and connect through the normal login path."],
         ["done",3,"Offline account checks","18 synthetic tests covered browser handoff, ownership and multiplayer denials, profile changes, expiry and reuse. An in-memory provider reached the encrypted GPU session. No Microsoft or stock server connection."],
         ["blocked",32,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
@@ -189,7 +190,8 @@
         ["done",2,"Native input routing tests","Checked physical key mappings, mouse deltas, focus loss, menu entry and respawn headlessly. No physical keyboard or server observations."],
         ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
-        ["active",101,"Movement, combat and interaction","Verify the play window, ordinary movement on a real server, clicks, inventory actions and timing against 1.8.9."],
+        ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
+        ["active",99,"Movement, combat and interaction","Verify the play window, ordinary movement on a real server, clicks, inventory actions and timing against 1.8.9."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A different test profile rendered changed terrain and entity positions. The native supervisor requires a fresh decision. Desktop and live server checks remain open."],

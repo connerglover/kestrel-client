@@ -38,6 +38,20 @@ The first walk trial uses 50 ms samples and provisional 0.10-block horizontal st
 
 The [protocol FAQ](https://c4k3.github.io/wiki.vg/Protocol_FAQ.html) is a community reference. The ground flag, speed, cadence, footprint and correction response still need independent observation. Unknown terrain, synthesized air and unsupported shapes cannot authorize movement. Physical input delivery, physics and stock server acceptance remain unverified.
 
+### Displaying mouse turns
+
+Build the camera at encode time. Start at the latest flushed feet. Use the sampled orientation if a movement packet is in flight, otherwise use the current session orientation. Add the pending mouse deltas and clamp pitch to ±90° using the same calculation as the next movement sample. Drawing consumes no input and sends no packet. Retain the pending turn while there is no verified footing. Focus loss clears uncommitted input, subject to completing any frame already started. A server correction replaces unsampled angles. Resolve relative corrections against the session pose only. Clear pending turns on respawn and start a reconnect with fresh controls.
+
+### Owner status check
+
+The standalone [status command](../apps/client/src/bin/kestrel-status.rs) is optional. First verify the prerequisites under [first local session](#first-local-session). The owner can run `pwsh -NoProfile -File out/local-189/server/Start-Reference.ps1 -CheckOnly` to verify the expected files and selected configuration. This leaves EULA and startup to the owner. Separately verify that the isolated process is the one listening on the selected loopback address. Only then, if a status check is wanted, run the following from the repository root.
+
+```powershell
+cargo run --locked --offline -p kestrel-client --bin kestrel-status -- --check-my-local-server
+```
+
+Cargo's offline flag applies to dependencies. The command explicitly contacts only `127.0.0.1:25565`. It uses a five-second budget across one connect, the version advertisement and a random ping echo. It closes that socket on every outcome. There is no browser, account, login attempt, retry or server content in the output. A success establishes the advertised version and matching echo only. Process verification and permission remain the owner's responsibility. For instructions without connecting, replace the final flag with `--help`.
+
 ### Native play viewport
 
 For one session the supervisor calls [`host::run_local`](../apps/client/src/host.rs). For repeated sessions it calls `host::run_supervised` once on the main thread. Each `Launch` carries a freshly approved account service, resolved terrain, rendering options and a monotonic deadline. The supervisor must supply the approved account implementation. There is no standalone login command in this checkpoint.

@@ -133,6 +133,20 @@ Windows, RTX 5070 Ti Vulkan · 2026-12-17 · `146d16d`. Headless, using the shar
 - `cargo test --offline --locked -p kestrel-client --test walking gpu_ -- --ignored --nocapture` passed eight checks. [Delayed translation](../apps/client/tests/walking.rs) initially produced a second step at 200 ms when a flush started at 50 ms finally succeeded. The fix produced no additional frame at 200 or 249 ms and one step at 250 ms.
 - `cargo test --offline --locked -p kestrel-client --lib protected::tests` passed both [stream checks](../apps/client/src/protected.rs). Previously buffered ciphertext counted as accepted before the first socket write. A blocked first attempt now allows replacement plaintext. Zero and short writes preserve the independent wire vector. The separate walking tests check cancellation on lost focus and completion once a prefix is accepted.
 
+### Camera between network samples
+
+Windows, RTX 5070 Ti Vulkan · 2026-12-17 · `ac38cba`. Tests use a simulated clock. They demonstrate which frame consumes input, with no measurement of physical input latency or display scanout.
+
+- `cargo test --offline --locked -p kestrel-client --test play gpu_look_ -- --ignored --nocapture` passed. After relative motion (100, −60), [GPU readback](../apps/client/tests/play/look.rs) showed the marker at (40, 62) instead of (64, 48) at simulated +1 ms. No peer bytes through +49 ms. The queued, partially written and flushed frames matched exactly. At +50 ms the peer decoded one look packet with yaw 15° and pitch −9°. Blur dropped the inverse turn. The [same-world reconnect](../apps/client/tests/play/viewport.rs) restored the original pixels, then fresh input reproduced the prior turn.
+- [Walking](../apps/client/tests/walking.rs) and [focus](../apps/client/tests/focus_session.rs) passed. A sampled pitch of +95° clamped to 90° and a fresh −5° previewed 85° during a blocked write. Translation waited for flush. Absolute and relative corrections removed pending turns and produced the expected acknowledgements. Missing terrain held the preview through four samples without sending a movement frame. Scene replacement, respawn and blur cleared old input.
+
+### Local status command
+
+Windows · 2026-12-17 · `3fc9bb8`. The [owner procedure](design.md#owner-status-check) requires separate verification of the isolated process before the owner requests a connection. Rechecked the local preparation script with `-CheckOnly`. The server EULA setting remained false. No server startup, network request, account or sign-in occurred.
+
+- `cargo test --offline --locked -p kestrel-client --lib online::status` passed all four [stream tests](../apps/client/src/online/status/tests.rs). A fragmented in-memory peer received the exact handshake, status request and ping. Tests checked the decreasing time budget, wrong peer and expired deadline before any write, read timeouts before ping, incorrect pong and stream retirement.
+- `cargo test --offline --locked -p kestrel-client --bin kestrel-status` passed two tests with an injected checker. Actual executable help returned 0. Missing or invalid arguments returned 2. The real socket path and a stock advertisement are unverified.
+
 ### GPU pass timings
 
 Clean Windows build `20261217-131052-809` at `d4f32f8ce7e8affa5ad435ce60cc894e4b5ecffe` passed fresh extraction and 20-file archive verification. ZIP SHA-256 `20d7d56bd8d056bb45e6cf6528f0f6a9b98bf28ad5bac64d932976e37f02da7f`. Embedded source SHA-256 `4e1b12343695e4306b7941a3436504172e2638a90fa96395cae54da801e4db96`. The archived Rust client, protocol and render sources matched the checkout. Neither archive includes JARs. The executables remain Studio, its offline management CLI and the author preview.
