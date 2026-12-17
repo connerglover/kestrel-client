@@ -13,6 +13,20 @@ The [watcher inventory](../review/client.json) records which of the 347 cases ha
 
 Successful CLI `--repeat` checks atomically replace one local receipt per group under `out/harness-status/`. The watcher shows the time of the latest success and the observer build prefix. It accepts a receipt only for the exact group specification. Reruns count each case once. A failed check leaves the last success in place. These local records complement the checked-in inventory and never establish paired gameplay results or award milestone points.
 
+## Check five-view shape coverage
+
+```powershell
+cargo build --locked --offline -p kestrel-studio --example observe_geometry
+python -B tools/parity/test_geometry.py
+python -B tools/parity/run_geometry.py out/geometry-a
+python -B tools/parity/run_geometry.py out/geometry-b
+python -B tools/parity/compare.py render-geometry --repeat out/geometry-a out/geometry-b
+```
+
+The ten shape cases use original synthetic boxes. Each input manifest specifies all geometry, a dark red support and neighbors, and a white target. Each fixture unit spans a 16³ mesh region. The observer sends replacement regions and removals through a single scene, waits for pending work to settle, then reads five 256×256 RGBA8 frames. Each camera faces the center from four units away with a 60° vertical field of view. The white coverage must match an independent CPU projection at every pixel. It uses eight fractional raster bits, top-left edge ownership and ray depth for occluders.
+
+The compressed frames in `frames.rgba8.zlib` are ordered by catalog case, each stage in the input manifest, then −X, +X, −Z, +Z and +Y. One stage digest covers the five ASCII masks as canonical JSON. The hinged panel has separate closed and open digests. The layer case reports seven digests in increasing height order. The opaque cross deliberately measures shape without glass transparency. These tests measure drawing and replacement of supplied geometry. They cannot verify the shape descriptions, placement, neighbor rules or artwork of a game.
+
 ## Run the Kestrel lighting observer
 
 ```
