@@ -1,67 +1,45 @@
 //! A single, order-preserving instanced pass. The CPU keeps the glyph metrics,
 //! and the GPU retains the atlas, backdrop, pipeline and instance buffer.
 use bytemuck::{Pod, Zeroable};
-use std::sync::OnceLock;
+use kestrel_styles::Style;
 use wgpu::{self as gpu, util::DeviceExt};
 
 const MAX: usize = 16_384;
-const SIZE: usize = 1024;
-const CELL: usize = 64;
-const BASE: f32 = 40.;
-const EXTRA: &str = "–←→↑↓×−·✓⌘›‹▲▼⊕◉●○…↩↪↔⌃⌄◆";
 #[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
+#[derive(Clone, Copy, Pod, Zeroable, PartialEq)]
 struct Quad {
     clip: [f32; 4],
     pixels: [f32; 4],
-    rgba: [f32; 4],
+    // Color stops, stroke and direction share one 16-byte attribute block.
+    rgba: [u8; 4],
+    end: [u8; 4],
+    stroke: [u8; 4],
+    direction: [i16; 2],
+    // Texture coordinates for images and glyphs, TL/TR/BR/BL radii for boxes.
     uv: [f32; 4],
 }
 struct Glyph {
-    m: fontdue::Metrics,
+    width: usize,
+    height: usize,
+    xmin: i32,
+    ymin: i32,
+    advance_width: f32,
     uv: [f32; 4],
 }
-struct Atlas {
-    glyphs: Vec<Glyph>,
-    data: Vec<u8>,
-}
-fn atlas() -> &'static Atlas {
-    static ATLAS: OnceLock<Atlas> = OnceLock::new();
-    ATLAS.get_or_init(|| {
-        let font = fontdue::Font::from_bytes(
-            include_bytes!("../../../prototypes/Manrope.ttf").as_slice(),
-            fontdue::FontSettings::default(),
-        )
-        .expect("bundled OFL typeface");
-        let mut data = vec![0u8; SIZE * SIZE];
-        let glyphs = (' '..='~')
-            .chain(EXTRA.chars())
-            .enumerate()
-            .map(|(i, ch)| {
-                let (m, bytes) = font.rasterize(ch, BASE);
-                let x = i % 16 * CELL + 2;
-                let y = i / 16 * CELL + 2;
-                assert!(m.width < CELL - 3 && m.height < CELL - 3 && y + m.height < SIZE);
-                for row in 0..m.height {
-                    let from = row * m.width;
-                    let dest = (y + row) * SIZE + x;
-                    data[dest..dest + m.width].copy_from_slice(&bytes[from..from + m.width]);
-                }
-                Glyph {
-                    m,
-                    uv: [x, y, m.width, m.height].map(|v| v as f32 / SIZE as f32),
-                }
-            })
-            .collect();
-        Atlas { glyphs, data }
-    })
-}
+include!(concat!(env!("OUT_DIR"), "/studio-glyphs.rs"));
 
 pub struct Canvas {
     pub width: f32,
     pub height: f32,
     quads: Vec<Quad>,
 }
+fn glyph_index(ch: char) -> usize {
+    match ch {
+        ' '..='~' => ch as usize - 32,
+        _ => EXTRA.chars().position(|c| c == ch).map_or(31, |i| 95 + i),
+    }
+}
+
 impl Default for Canvas {
     fn default() -> Self {
         Self::new()
@@ -90,7 +68,7 @@ impl Canvas {
             2.,
             [255; 4],
             [(1. - u) / 2., (1. - v) / 2., u, v],
-        )
+        );
     }
     fn emit(
         &mut self,
@@ -99,7 +77,7 @@ impl Canvas {
         kind: f32,
         rgba: [u8; 4],
         uv: [f32; 4],
-    ) {
+    ) -> Option<&mut Quad> {
         if self.quads.len() >= MAX
             || w <= 0.
             || h <= 0.
@@ -108,7 +86,7 @@ impl Canvas {
             || x + w <= 0.
             || y + h <= 0.
         {
-            return;
+            return None;
         }
         self.quads.push(Quad {
             clip: [
@@ -118,40 +96,63 @@ impl Canvas {
                 -h * 2. / self.height,
             ],
             pixels: [w, h, radius.max(0.), kind],
-            rgba: rgba.map(|v| f32::from(v) / 255.),
+            rgba,
+            end: rgba,
+            stroke: [0; 4],
+            direction: [0; 2],
             uv,
-        })
+        });
+        self.quads.last_mut()
     }
     pub fn rect(&mut self, r: [f32; 4], radius: f32, color: [u8; 4]) {
-        self.emit(r, radius, 0., color, [0.; 4])
+        self.emit(r, 0., 0., color, [radius.max(0.); 4]);
+    }
+    /// Paint an ordered KSS box without a pipeline switch or intermediate texture.
+    pub fn styled_box(&mut self, r: [f32; 4], style: Style) {
+        let [x, y, w, h] = r;
+        let scale = style.scale;
+        let corners = style.radii(w / scale, h / scale).map(|v| v * scale);
+        let fade = |mut color: [u8; 4]| {
+            color[3] = (f32::from(color[3]) * style.opacity).round() as u8;
+            color
+        };
+        if let Some(shadow) = style.shadow {
+            // Analytic distance falloff stays constant-cost per pixel. The extra
+            // footprint is capped independently of the logical HUD scale.
+            let blur = (shadow.blur * scale).min(16.);
+            let outer = [
+                x + shadow.x * scale - blur,
+                y + shadow.y * scale - blur,
+                w + blur * 2.,
+                h + blur * 2.,
+            ];
+            self.emit(outer, blur, 3., fade(shadow.color), corners);
+        }
+        let Some(q) = self.emit(r, 0., 0., fade(style.background), corners) else {
+            return;
+        };
+        if let Some(g) = style.gradient {
+            let (sin, cos) = g.angle.to_radians().sin_cos();
+            q.direction = [sin, -cos].map(|v| (v * 32767.).round() as i16);
+            q.rgba = fade(g.start);
+            q.end = fade(g.end);
+        }
+        if let Some(border) = style.border {
+            q.pixels[2] = (border.width * scale).min(w.min(h) * 0.5);
+            q.stroke = fade(border.color);
+        }
     }
     pub fn measure(s: &str, size: f32) -> f32 {
-        let atlas = atlas();
         s.chars()
-            .map(|v| {
-                atlas.glyphs[if v.is_ascii_graphic() || v == ' ' {
-                    v as usize - 32
-                } else {
-                    31
-                }]
-                .m
-                .advance_width
-                    * size
-                    / BASE
-            })
+            .take(4096)
+            .map(|ch| GLYPHS[glyph_index(ch)].advance_width * (size / BASE))
             .sum()
     }
     pub fn text(&mut self, [x, y]: [f32; 2], s: &str, size: f32, color: [u8; 4]) -> f32 {
-        let atlas = atlas();
         let factor = size / BASE;
         let mut dx = 0.;
         for ch in s.chars().take(4096) {
-            let i = match ch {
-                ' '..='~' => ch as usize - 32,
-                _ => EXTRA.chars().position(|c| c == ch).map_or(31, |i| 95 + i),
-            };
-            let g = &atlas.glyphs[i];
-            let m = g.m;
+            let m = &GLYPHS[glyph_index(ch)];
             if m.width > 0 {
                 self.emit(
                     [
@@ -163,7 +164,7 @@ impl Canvas {
                     0.,
                     1.,
                     color,
-                    g.uv,
+                    m.uv,
                 );
             }
             dx += m.advance_width * factor;
@@ -171,10 +172,32 @@ impl Canvas {
         dx
     }
 }
+/// One ordered draw, including text. Uploaded bytes exclude immutable resources.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DrawStats {
+    pub instances: usize,
+    pub draws: usize,
+    pub uploaded_bytes: usize,
+}
+
+fn dirty_range(previous: &[Quad], next: &[Quad]) -> std::ops::Range<usize> {
+    let first = previous
+        .iter()
+        .zip(next)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut end = next.len();
+    while end > first && previous.get(end - 1) == Some(&next[end - 1]) {
+        end -= 1;
+    }
+    first..end
+}
+
 pub struct Painter {
     pipeline: gpu::RenderPipeline,
     bindings: gpu::BindGroup,
     buffer: gpu::Buffer,
+    last: Vec<Quad>,
 }
 impl Painter {
     pub fn new(device: &gpu::Device, queue: &gpu::Queue, format: gpu::TextureFormat) -> Self {
@@ -202,10 +225,10 @@ impl Painter {
                 .create_view(&Default::default())
         };
         let glyphs = image(
-            SIZE as u32,
-            SIZE as u32,
+            WIDTH,
+            HEIGHT,
             gpu::TextureFormat::R8Unorm,
-            &atlas().data,
+            include_bytes!(concat!(env!("OUT_DIR"), "/studio-atlas.bin")),
         );
         let scene = {
             let data = include_bytes!("../../../prototypes/valley.png");
@@ -237,7 +260,7 @@ impl Painter {
             label:Some("Kestrel ordered compositor"),layout:None,
             vertex:gpu::VertexState{module:&module,entry_point:Some("vs"),compilation_options:Default::default(),buffers:&[Some(gpu::VertexBufferLayout{
                 array_stride:std::mem::size_of::<Quad>() as u64,step_mode:gpu::VertexStepMode::Instance,
-                attributes:&gpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Float32x4,3=>Float32x4]})]},
+                attributes:&gpu::vertex_attr_array![0=>Float32x4,1=>Float32x4,2=>Unorm8x4,3=>Unorm8x4,4=>Unorm8x4,5=>Snorm16x2,6=>Float32x4]})]},
             fragment:Some(gpu::FragmentState{module:&module,entry_point:Some(if format.is_srgb(){"fs_srgb"}else{"fs"}),compilation_options:Default::default(),targets:&[Some(gpu::ColorTargetState{format,blend:Some(gpu::BlendState::ALPHA_BLENDING),write_mask:gpu::ColorWrites::ALL})]}),
             depth_stencil:None,primitive:Default::default(),multisample:Default::default(),multiview_mask:None,cache:None
         });
@@ -269,17 +292,24 @@ impl Painter {
             pipeline,
             bindings,
             buffer,
+            last: Vec::with_capacity(1024),
         }
     }
     pub fn render(
-        &self,
+        &mut self,
         queue: &gpu::Queue,
         encoder: &mut gpu::CommandEncoder,
         view: &gpu::TextureView,
         c: &Canvas,
-    ) {
-        if !c.quads.is_empty() {
-            queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&c.quads))
+    ) -> DrawStats {
+        let changed = dirty_range(&self.last, &c.quads);
+        self.last.truncate(c.quads.len());
+        let updated = &c.quads[changed.clone()];
+        if !updated.is_empty() {
+            let offset = changed.start * std::mem::size_of::<Quad>();
+            queue.write_buffer(&self.buffer, offset as u64, bytemuck::cast_slice(updated));
+            self.last.resize(c.quads.len(), Quad::zeroed());
+            self.last[changed].copy_from_slice(updated);
         }
         let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
             label: Some("Development surface"),
@@ -300,6 +330,13 @@ impl Painter {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bindings, &[]);
         pass.set_vertex_buffer(0, self.buffer.slice(..));
-        pass.draw(0..6, 0..c.quads.len() as u32);
+        if !c.quads.is_empty() {
+            pass.draw(0..6, 0..c.quads.len() as u32);
+        }
+        DrawStats {
+            draws: usize::from(!c.quads.is_empty()),
+            instances: c.quads.len(),
+            uploaded_bytes: std::mem::size_of_val(updated),
+        }
     }
 }

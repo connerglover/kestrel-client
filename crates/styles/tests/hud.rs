@@ -19,6 +19,7 @@ fn typed_values_and_selector_lists() {
                 scale: 2.,
                 color: [187, 170, 221, 255],
                 background: [16, 34, 51, 64],
+                ..Style::default()
             }
         );
     }

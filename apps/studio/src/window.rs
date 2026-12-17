@@ -23,10 +23,11 @@ use winit::{
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-pub fn run(studio: Studio) -> Result<()> {
+pub fn run(studio: Studio, compact: bool) -> Result<()> {
     let events = EventLoop::new()?;
     let mut app = App {
         studio,
+        compact,
         canvas: Canvas::new(),
         gpu: None,
         window: None,
@@ -144,6 +145,7 @@ impl Graphics {
 }
 
 struct App {
+    compact: bool,
     studio: Studio,
     canvas: Canvas,
     gpu: Option<Graphics>,
@@ -232,7 +234,11 @@ impl ApplicationHandler for App {
         if self.window.is_none() {
             let attributes = Window::default_attributes()
                 .with_title("Kestrel Studio")
-                .with_inner_size(LogicalSize::new(1280.0, 800.0))
+                .with_inner_size(if self.compact {
+                    LogicalSize::new(900., 640.)
+                } else {
+                    LogicalSize::new(1280., 800.)
+                })
                 .with_min_inner_size(LogicalSize::new(720.0, 480.0));
             match events.create_window(attributes) {
                 Ok(window) => self.window = Some(Arc::new(window)),

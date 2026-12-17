@@ -9,8 +9,13 @@ kestrel-store = { path = "../../crates/store" }
 kestrel-styles = { path = "../../crates/styles" }
 wgpu = { version = "=30.0.2", default-features=false, features=["std","wgsl","vulkan","dx12","metal","parking_lot"] }
 winit = { version = "0.30.13", default-features = false, features = ["x11","wayland","wayland-dlopen","rwh_06"] }
-fontdue = "0.9.5"
 pollster = "0.4"
 bytemuck = { version = "1", features=["derive"] }
 png = "0.18"
 
+[build-dependencies]
+fontdue = "0.9.5"
+
+[dev-dependencies]
+tempfile = "3"
+wat = {version="1.263",default-features=false}

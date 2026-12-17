@@ -28,5 +28,5 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("Offscreen output: {}", output.display());
         return Ok(());
     }
-    window::run(studio)
+    window::run(studio, size == [900, 640])
 }

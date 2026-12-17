@@ -29,12 +29,22 @@ fn color(s: &str) -> Option<[u8; 4]> {
     Some(rgba)
 }
 
-// Stage 1 supports logical lengths and dimensionless values. A separate tag
-// prevents accidentally combining e.g. two lengths as a length product.
+// Keep arithmetic dimension-safe before checking the property's value range.
 #[derive(Clone, Copy, PartialEq)]
 enum Unit {
     Scalar,
     Px,
+    Deg,
+}
+
+enum Numeric {
+    Offset,
+    Length,
+    FontSize,
+    Scale,
+    Opacity,
+    Angle,
+    Blur,
 }
 
 #[derive(Clone, Copy)]
@@ -45,9 +55,12 @@ struct Number {
 
 impl Number {
     fn parse(s: &str) -> Result<Self, &'static str> {
-        let (digits, unit) = match s.strip_suffix("px") {
-            Some(d) => (d, Unit::Px),
-            None => (s, Unit::Scalar),
+        let (digits, unit) = if let Some(d) = s.strip_suffix("px") {
+            (d, Unit::Px)
+        } else if let Some(d) = s.strip_suffix("deg") {
+            (d, Unit::Deg)
+        } else {
+            (s, Unit::Scalar)
         };
         let unsigned = digits.strip_prefix(['+', '-']).unwrap_or(digits);
         if unsigned.ends_with('.') || !unsigned.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
@@ -65,37 +78,41 @@ impl Number {
         Ok(Self { n, unit })
     }
 
-    fn checked(self, property: Property) -> Result<Value, &'static str> {
-        use Property::*;
+    fn checked(self, kind: Numeric) -> Result<f32, &'static str> {
+        use Numeric::*;
         let Self { n, unit } = self;
         if !n.is_finite() || n.abs() > 1_000_000. || (n != 0. && n as f32 == 0.) {
             return Err("number outside supported range");
         }
-        if matches!(property, Opacity | Scale) {
-            if unit != Unit::Scalar {
-                return Err("expected a dimensionless number");
+        match kind {
+            Opacity | Scale if unit != Unit::Scalar => Err("expected a dimensionless number"),
+            Angle if unit != Unit::Deg => Err("expected an angle in degrees (deg)"),
+            Offset | Length | FontSize | Blur
+                if unit != Unit::Px && !(unit == Unit::Scalar && n == 0.) =>
+            {
+                Err("expected logical pixels (px)")
             }
-        } else if n != 0. && unit != Unit::Px {
-            return Err("expected logical pixels (px)");
-        }
-        match property {
-            Color | Background => Err("expected a color"),
             FontSize if n <= 0. || n > 256. => Err("font size must be positive and at most 256px"),
             Scale if n <= 0. || n > 32. => Err("scale must be positive and at most 32"),
-            Padding | Radius if n < 0. => Err("expected a nonnegative length"),
+            Length if n < 0. => Err("expected a nonnegative length"),
+            Blur if !(0.0..=16.).contains(&n) => Err("shadow blur must be between 0 and 16px"),
             Opacity if !(0.0..=1.).contains(&n) => Err("opacity must be between 0 and 1"),
-            _ => Ok(Value::Scalar(n as f32)),
+            _ => Ok(n as f32),
         }
     }
 }
 
-pub(super) fn value(property: Property, s: &str) -> Result<Value, &'static str> {
-    if matches!(property, Property::Color | Property::Background) {
-        return color(s)
-            .map(Value::Color)
-            .ok_or("expected #RGB, #RGBA, #RRGGBB or #RRGGBBAA");
+/// Visual controls use the stylesheet grammar with an explicit end-of-input
+/// check. A control may supply exactly one complete value.
+pub(super) fn value(property: Property, source: &str) -> Result<Value, Diagnostic> {
+    let mut p = Parser::new(source, Layer::User);
+    p.whitespace()?;
+    let parsed = p.property_value(property)?;
+    p.whitespace()?;
+    if !p.rest().is_empty() {
+        return Err(p.error("unexpected text after value"));
     }
-    Number::parse(s)?.checked(property)
+    Ok(parsed)
 }
 
 #[derive(Clone, Copy)]
@@ -185,11 +202,11 @@ impl Parser<'_> {
             self.whitespace()?;
             if self.eat("*") {
                 let b = self.term(depth)?;
-                if a.unit == Unit::Px && b.unit == Unit::Px {
+                if a.unit != Unit::Scalar && b.unit != Unit::Scalar {
                     return Err(self.error("multiplication needs a scalar"));
                 }
-                if b.unit == Unit::Px {
-                    a.unit = Unit::Px
+                if b.unit != Unit::Scalar {
+                    a.unit = b.unit
                 }
                 a.n *= b.n;
             } else if self.eat("/") {
@@ -215,6 +232,9 @@ impl Parser<'_> {
         if self.eat("(") {
             return self.call(Function::Calc, depth + 1);
         }
+        self.literal()
+    }
+    fn literal(&mut self) -> Result<Number, Diagnostic> {
         let start = self.pos;
         if self.rest().starts_with(['+', '-']) {
             self.pos += 1;
@@ -224,7 +244,12 @@ impl Parser<'_> {
             .bytes()
             .take_while(|b| b.is_ascii_digit() || *b == b'.')
             .count();
-        self.eat("px");
+        if !self.eat("px") {
+            self.eat("deg");
+        }
+        if self.pos == start {
+            return Err(self.error("expected a decimal value"));
+        }
         Number::parse(&self.source[start..self.pos])
             .map_err(|msg| Diagnostic::new(self.source, self.layer, start..self.pos, msg))
     }
@@ -239,9 +264,18 @@ struct Parser<'a> {
     source: &'a str,
     layer: Layer,
     pos: usize,
+    has_math: bool,
 }
 
 impl<'a> Parser<'a> {
+    fn new(source: &'a str, layer: Layer) -> Self {
+        Self {
+            source,
+            layer,
+            pos: 0,
+            has_math: false,
+        }
+    }
     fn rest(&self) -> &'a str {
         &self.source[self.pos..]
     }
@@ -280,6 +314,118 @@ impl<'a> Parser<'a> {
         } else {
             Err(self.error(message))
         }
+    }
+    fn gap(&mut self) -> Result<(), Diagnostic> {
+        let start = self.pos;
+        self.whitespace()?;
+        if self.pos == start {
+            return Err(self.error("expected space between values"));
+        }
+        Ok(())
+    }
+    fn number(&mut self, kind: Numeric) -> Result<f32, Diagnostic> {
+        let start = self.pos;
+        let number = if let Some(func) = self.function() {
+            self.has_math = true;
+            self.call(func, 1)?
+        } else {
+            self.literal()?
+        };
+        number
+            .checked(kind)
+            .map_err(|msg| Diagnostic::new(self.source, self.layer, start..self.pos, msg))
+    }
+    fn color(&mut self) -> Result<[u8; 4], Diagnostic> {
+        let start = self.pos;
+        self.pos += self
+            .rest()
+            .bytes()
+            .take_while(|b| {
+                !b.is_ascii_whitespace() && !matches!(b, b'/' | b';' | b'}' | b',' | b')')
+            })
+            .count();
+        color(&self.source[start..self.pos]).ok_or_else(|| {
+            Diagnostic::new(
+                self.source,
+                self.layer,
+                start..self.pos,
+                "expected #RGB, #RGBA, #RRGGBB or #RRGGBBAA",
+            )
+        })
+    }
+    fn gradient(&mut self) -> Result<Value, Diagnostic> {
+        self.whitespace()?;
+        let angle = self.number(Numeric::Angle)?;
+        self.expect(",", "expected a comma before gradient start color")?;
+        self.whitespace()?;
+        let start = self.color()?;
+        self.expect(",", "expected a comma before gradient end color")?;
+        self.whitespace()?;
+        let end = self.color()?;
+        self.expect(")", "expected a closing parenthesis after two colors")?;
+        Ok(Value::Gradient(LinearGradient { angle, start, end }))
+    }
+    fn radii(&mut self) -> Result<Value, Diagnostic> {
+        let mut corners = [self.number(Numeric::Length)?; 4];
+        for i in 1..4 {
+            let end = self.pos;
+            self.whitespace()?;
+            if self.pos == end || self.rest().is_empty() || self.rest().starts_with(';') {
+                // Keep the trailing comment or whitespace outside the edit span.
+                self.pos = end;
+                break;
+            }
+            corners[i] = self.number(Numeric::Length)?;
+            if i == 1 {
+                corners[3] = corners[1];
+            }
+        }
+        Ok(Value::Radii(corners))
+    }
+    fn property_value(&mut self, property: Property) -> Result<Value, Diagnostic> {
+        use Property::*;
+        Ok(match property {
+            X | Y | OffsetX | OffsetY => Value::Scalar(self.number(Numeric::Offset)?),
+            Padding => Value::Scalar(self.number(Numeric::Length)?),
+            FontSize => Value::Scalar(self.number(Numeric::FontSize)?),
+            Scale => Value::Scalar(self.number(Numeric::Scale)?),
+            Opacity => Value::Scalar(self.number(Numeric::Opacity)?),
+            Radius => self.radii()?,
+            Background if self.eat("linear-gradient(") => self.gradient()?,
+            Background | Color => Value::Color(self.color()?),
+            Border if self.eat("none") => Value::Border(None),
+            Border => {
+                let width = self.number(Numeric::Length)?;
+                self.gap()?;
+                if self.eat("solid") {
+                    self.gap()?;
+                }
+                Value::Border(Some(crate::Border {
+                    width,
+                    color: self.color()?,
+                }))
+            }
+            BoxShadow if self.eat("none") => Value::Shadow(None),
+            BoxShadow => {
+                let x = self.number(Numeric::Offset)?;
+                self.gap()?;
+                let y = self.number(Numeric::Offset)?;
+                self.gap()?;
+                let blur = if self.rest().starts_with('#') {
+                    0.
+                } else {
+                    let px = self.number(Numeric::Blur)?;
+                    self.gap()?;
+                    px
+                };
+                Value::Shadow(Some(Shadow {
+                    x,
+                    y,
+                    blur,
+                    color: self.color()?,
+                }))
+            }
+        })
     }
     fn ident(&mut self) -> Result<&'a str, Diagnostic> {
         let n = self
@@ -356,21 +502,12 @@ impl<'a> Parser<'a> {
             self.expect(":", "expected a colon after property")?;
             self.whitespace()?;
             let start = self.pos;
-            let formula = self.function();
-            let parsed = if let Some(func) = formula {
-                self.call(func, 1)?
-                    .checked(property)
-                    .map_err(|m| Diagnostic::new(self.source, self.layer, start..self.pos, m))?
-            } else {
-                self.pos += self
-                    .rest()
-                    .bytes()
-                    .take_while(|b| !b.is_ascii_whitespace() && !matches!(b, b'/' | b';' | b'}'))
-                    .count();
-                value(property, &self.source[start..self.pos])
-                    .map_err(|m| Diagnostic::new(self.source, self.layer, start..self.pos, m))?
-            };
+            self.has_math = false;
+            let parsed = self.property_value(property)?;
             let span = start..self.pos;
+            // Preserve comments and expressions inside compound values by
+            // appending an override instead of replacing the authored text.
+            let patchable = !self.has_math && !self.source[span.clone()].contains("/*");
             self.expect(";", "expected a semicolon after value")?;
             // Charge expansion before creating any declarations or map entries.
             budget.declarations += list.len();
@@ -389,10 +526,7 @@ impl<'a> Parser<'a> {
                     level: self.layer,
                     pressed: nested || selector.pressed,
                     named: selector.id.is_some(),
-                    single_target: list.len() == 1
-                        && !nested
-                        && selector.id.is_some()
-                        && formula.is_none(),
+                    single_target: list.len() == 1 && !nested && selector.id.is_some() && patchable,
                 });
             }
         }
@@ -405,11 +539,7 @@ pub(super) fn compile(
     budget: &mut Budget,
     sheet: &mut Sheet,
 ) -> Result<(), Diagnostic> {
-    let mut p = Parser {
-        source,
-        layer,
-        pos: 0,
-    };
+    let mut p = Parser::new(source, layer);
     p.whitespace()?;
     while !p.rest().is_empty() {
         let selectors = p.selectors()?;

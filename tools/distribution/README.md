@@ -1,0 +1,54 @@
+# Kestrel Studio for Windows
+
+This unsigned development build is an offline HUD editor. It has no game host, accounts, multiplayer or update service. Kestrel is independent of Mojang and Microsoft. The FPS reading measures Studio itself.
+
+Extract the entire ZIP to a new writable local folder. Keep the two bundled WebAssembly files in `plugins`. In the extracted Studio directory run `.\kestrel-studio.exe` in PowerShell. Use an x64 Windows machine with a supported Vulkan or DX12 driver.
+
+- Select Competitive for both displays or Minimal for FPS alone. Drag a layer or edit its KSS, then press Ctrl+S to save.
+- Leave the text editor and press Right Shift to switch between editing and preview. Try W, A, S, D and Space with the preview focused. Ctrl+S saves in place. Done saves and previews. In the visual editor, H hides or shows the panels. Arrow keys nudge by one pixel and Shift+arrow nudges by ten.
+- Add `--compact` for a smaller window. To render a single frame without a window, run `.\kestrel-studio.exe --capture first.png` with a new filename. A capture does not measure live frame rate.
+- Profiles live beside the executable in `data\profiles.json`. Back up that folder before removing the install. To test a fresh profile separately, use `--data .\fresh-data` with an unused local path. Close Studio before moving it.
+
+## Trying KSS
+
+Choose Appearance → KSS. Ctrl+A selects the entire profile stylesheet. The two declarations below can be typed in a disposable profile. Put the second declaration on its own line. Edits preview as they become valid. Escape drops an invalid draft. Ctrl+Z and Ctrl+Y step through edit history. There is no clipboard integration yet.
+
+```css
+#fps {
+  x: 365px;
+  y: 175px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #103c6b, #101828);
+  border: 2px solid #72d5ff;
+  border-radius: 14px 2px 14px 2px;
+  box-shadow: 0 4px 8px #0008;
+}
+#keystrokes {
+  x: 365px;
+  y: 255px;
+  background: #101828ee;
+  &:pressed { background: #107196; }
+}
+```
+
+Corner values run clockwise from the top left. Angles run clockwise from up. The Visual controls edit the first color stop and top-left corner of compound styles. KSS controls the remaining values. Shadow softness uses a bounded distance approximation. This build has no backdrop blur, refraction, imported fonts or arbitrary theme assets.
+
+The numeric position controls show the fitted on-screen position. If the layout is larger than the window, the additional KSS readout shows the original coordinates. Fine edits can add `offset-x` or `offset-y` after fitting. Dragging sets a new absolute position. Switches between profiles save current work. Closing the window without saving can discard edits.
+
+## Local build
+
+Unpack `source.zip` separately. Use PowerShell 7.2+, the x64 MSVC Rust toolchain recorded in `build.json`, its Rust documentation and matching wasm32-unknown-unknown standard library, the MSVC linker, Windows SDK and a local Cargo cache populated for Cargo.lock. From the source root run
+
+```powershell
+pwsh -NoProfile -File tools/distribution/windows.ps1
+```
+
+If the matching Wasm sysroot is unpacked separately, append `-Sysroot <path>` pointing at the directory containing `lib\rustlib\wasm32-unknown-unknown`. Use only trusted local source and tools. The script builds offline, validates the packaged guests and runs offscreen checks in a separate extraction. Look under `out\distribution` for a new timestamped folder. A sibling `.zip.sha256` is written after checks pass. Compare with `Get-FileHash` to detect accidental changes. These hashes do not authenticate a publisher.
+
+`build.json` identifies the source ZIP by SHA-256. A dirty revision includes local edits. `SHA256SUMS` covers the shipped files except itself. The source snapshot covers Kestrel build inputs. Cargo dependencies remain pinned by the lockfile. No bit-for-bit reproducibility or clean-machine verification is claimed.
+
+## Notices
+
+Copyright 2026 Kestrel contributors. Original Studio, official plugins and tooling use GPL-3.0-only. The plugin SDK uses MIT OR Apache-2.0. Original documentation uses CC BY-SA 4.0. See `LICENSES` for these terms, the bundled Manrope typeface's SIL Open Font License and Rust standard library notices. `THIRD-PARTY.txt` lists third-party Cargo packages from the release build, including build-time dependencies, with their published notices.
+
+The project-generated backdrop in `prototypes/valley.png` first appeared in 9ad5157. Its metadata identifies ChatGPT image generation. No separate express license was identified for this development artwork. Confirm redistribution terms before publishing.

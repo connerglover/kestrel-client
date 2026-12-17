@@ -5,11 +5,17 @@ use kestrel_styles::Style;
 pub struct Ui<'a> {
     pub selected: &'a str,
     pub style: Style,
+    pub placed: Rect,
     pub showing: [bool; 2],
     pub profile: &'a str,
+    pub profile_id: u64,
     pub source: &'a str,
     pub error: Option<&'a str>,
     pub code: bool,
+    pub profiles: &'a [kestrel_store::Profile],
+    pub caret: usize,
+    pub all: bool,
+    pub history: [bool; 2],
 }
 
 #[derive(Debug, PartialEq)]
@@ -17,7 +23,8 @@ pub enum Command {
     Consumed,
     Select(&'static str),
     Toggle(&'static str),
-    CycleProfile,
+    Profile(u64),
+    Caret(usize),
     Set(&'static str, String),
     Reset,
     Undo,
@@ -30,14 +37,14 @@ pub enum Command {
 type Color = [u8; 4];
 type Rect = [f32; 4];
 type Point = [f32; 2];
-const SHELL: Color = [19, 23, 28, 246];
+const SHELL: Color = [19, 23, 28, 253];
 const PAPER: Color = [250, 250, 250, 255];
 const DIM: Color = [182, 189, 199, 255];
 const ACCENT: Color = [255, 165, 103, 255];
-const ACTIVE: Color = [255, 165, 103, 30];
-const HOVER: Color = [255, 255, 255, 23];
-const FIELD: Color = [255, 255, 255, 14];
-const DIVIDER: Color = [255, 255, 255, 25];
+const ACTIVE: Color = [52, 38, 31, 255];
+const HOVER: Color = [255, 255, 255, 6];
+const FIELD: Color = [33, 37, 43, 255];
+const DIVIDER: Color = [255, 255, 255, 5];
 const INK: Color = [32, 22, 14, 255];
 
 fn contains([x, y, w, h]: Rect, [u, v]: Point) -> bool {
@@ -252,6 +259,10 @@ enum Control {
     Save,
     Reset,
     Profile,
+    Back,
+    Switch(u64),
+    Page(usize),
+    Caret(usize),
     Choose(&'static str),
     Show(&'static str),
     Code(bool),
@@ -275,6 +286,7 @@ struct Hit {
 pub struct Panels {
     screen: Point,
     positions: [Option<Point>; 2],
+    inspector_x: Option<f32>,
     unpinned: [bool; 2],
     peek: Option<usize>,
     front: usize,
@@ -285,6 +297,10 @@ pub struct Panels {
     start: Point,
     picker: Option<&'static str>,
     initialized: bool,
+    menu: Option<usize>,
+    focus: Option<Control>,
+    source_top: usize,
+    blocked: bool,
 }
 
 fn hex(color: Color) -> String {
@@ -303,12 +319,245 @@ fn field_color(ui: &Ui<'_>, key: &str) -> Color {
     }
 }
 
+// Measure actual glyph advances, including the suffix, before truncating.
+fn fitted(c: &mut Canvas, pos: Point, text: &str, max_width: f32, size: f32, color: Color) {
+    if Canvas::measure(text, size) <= max_width {
+        c.text(pos, text, size, color);
+        return;
+    }
+    let budget = max_width - Canvas::measure("...", size);
+    let mut width = 0.;
+    let end = text
+        .char_indices()
+        .find_map(|(i, ch)| {
+            width += Canvas::measure(&text[i..i + ch.len_utf8()], size);
+            (width > budget).then_some(i)
+        })
+        .unwrap_or(text.len());
+    c.text(pos, &format!("{}...", &text[..end]), size, color);
+}
+fn same_control(a: Control, b: Control) -> bool {
+    match (a, b) {
+        (Control::Number(k, _, v), Control::Number(l, _, w)) => k == l && v == w,
+        _ => a == b,
+    }
+}
+const PAGE_SIZE: usize = 5;
 impl Panels {
+    fn profile_menu(&mut self, c: &mut Canvas, x: f32, y: f32, w: f32, page: usize, ui: &Ui<'_>) {
+        let pages = ui.profiles.len().div_ceil(PAGE_SIZE).max(1);
+        let page = page.min(pages - 1);
+        if ui.profiles.is_empty() {
+            label(c, x + 24., y + 157., "No local profiles", DIM);
+        }
+        for (i, profile) in ui
+            .profiles
+            .iter()
+            .skip(page * PAGE_SIZE)
+            .take(PAGE_SIZE)
+            .enumerate()
+        {
+            let top = y + 138. + i as f32 * 34.;
+            let row = [x + 16., top, w - 32., 32.];
+            let selected = ui.profile_id == profile.id;
+            if selected {
+                c.rect(row, 6., ACTIVE);
+            }
+            self.button(c, row, Control::Switch(profile.id));
+            fitted(
+                c,
+                [x + 27., top + 8.],
+                &profile.name,
+                w - 80.,
+                13.,
+                if selected { ACCENT } else { PAPER },
+            );
+            if selected {
+                icon(c, [x + w - 35., top + 16.], "check", ACCENT);
+            }
+        }
+        let top = y + 314.;
+        if pages > 1 {
+            for (pos, title, dest) in [
+                (x + 16., "Prev", page.checked_sub(1)),
+                (x + w - 69., "Next", (page + 1 < pages).then_some(page + 1)),
+            ] {
+                if let Some(next) = dest {
+                    self.button(c, [pos, top, 53., 30.], Control::Page(next));
+                }
+                label(
+                    c,
+                    pos + 10.,
+                    top + 7.,
+                    title,
+                    if dest.is_some() { PAPER } else { DIM },
+                );
+            }
+            let count = format!("{} / {}", page + 1, pages);
+            c.text(
+                [x + (w - Canvas::measure(&count, 12.)) / 2., top + 8.],
+                &count,
+                12.,
+                DIM,
+            );
+        } else {
+            self.button(c, [x + 16., top, w - 32., 30.], Control::Back);
+            label(c, x + 27., top + 7., "Back to layers", DIM);
+        }
+    }
+
     pub fn cancel(&mut self) {
         self.down = false;
         self.capture = None;
         self.picker = None;
         self.peek = None;
+        self.focus = None;
+        self.menu = None;
+    }
+    /// Hide any panel covering newly positioned content. Edge tabs keep the
+    /// panels accessible. Only change the editor workspace, never HUD geometry.
+    pub fn prepare(&mut self, screen: Point) -> bool {
+        let resized = self.screen != screen || !self.initialized;
+        if resized {
+            self.inspector_x = None;
+            self.screen = screen;
+        }
+        if !self.initialized {
+            self.unpinned = [screen[0] < 730.; 2];
+            self.initialized = true;
+        }
+        resized
+    }
+    pub fn uncover(&mut self, [left, top, width, height]: Rect) {
+        if !self.initialized {
+            return;
+        }
+        for i in 0..2 {
+            let [x, y, w, h] = self.bounds(i);
+            if x < left + width + 8.
+                && x + w > left - 8.
+                && y < top + height + 8.
+                && y + h > top - 8.
+            {
+                if i == 1 && self.positions[i].is_none() {
+                    let layers = self.bounds(0);
+                    // Preserve the panel's height and keep it usable beside a
+                    // fitted widget. Never overwrite a user's dragged position.
+                    let from_left = left - w - 18.;
+                    let from_right = left + width + 18.;
+                    if let Some(next) = [from_left, from_right].into_iter().find(|x| {
+                        *x >= 6.
+                            && x + w <= self.screen[0] - 6.
+                            && (self.unpinned[0]
+                                || *x >= layers[0] + layers[2] + 6.
+                                || *x + w <= layers[0] - 6.)
+                    }) {
+                        self.inspector_x = Some(next);
+                        continue;
+                    }
+                }
+                self.unpinned[i] = true;
+                if self.peek == Some(i) {
+                    self.peek = None;
+                }
+                if i == 0 {
+                    self.menu = None;
+                } else {
+                    self.picker = None;
+                }
+            }
+        }
+    }
+    pub fn has_focus(&self) -> bool {
+        self.focused().is_some()
+    }
+    fn focused(&self) -> Option<Hit> {
+        let action = self.focus?;
+        self.hits
+            .iter()
+            .copied()
+            .find(|h| same_control(h.action, action))
+    }
+    pub fn tab(&mut self, back: bool) {
+        if self.capture.is_some() {
+            return;
+        }
+        let mut controls = Vec::new();
+        for (index, hit) in self.hits.iter().enumerate() {
+            if self.blocked
+                || matches!(
+                    hit.action,
+                    Control::Block
+                        | Control::Caret(_)
+                        | Control::Drag(_)
+                        | Control::Number(_, _, 0.)
+                )
+            {
+                continue;
+            }
+            let [x, y, w, h] = hit.bounds;
+            if self.hits[index + 1..]
+                .iter()
+                .any(|higher| contains(higher.bounds, [x + w / 2., y + h / 2.]))
+            {
+                continue;
+            }
+            controls.push(hit.action);
+        }
+        let n = controls.len();
+        if n == 0 {
+            self.focus = None;
+            return;
+        }
+        let current = self
+            .focus
+            .and_then(|a| controls.iter().position(|&b| same_control(a, b)));
+        let idx = match (current, back) {
+            (Some(i), true) => (i + n - 1) % n,
+            (Some(i), false) => (i + 1) % n,
+            (None, true) => n - 1,
+            (None, false) => 0,
+        };
+        self.focus = Some(controls[idx]);
+    }
+    pub fn activate(&mut self, ui: &Ui<'_>) -> Option<Command> {
+        if self.capture.is_some() || (ui.code && ui.error.is_some()) {
+            return None;
+        }
+        let hit = self.focused()?;
+        let [x, y, w, h] = hit.bounds;
+        let pos = [x + w / 2., y + h / 2.];
+        let cmd = match hit.action {
+            Control::Slide("scale") => {
+                let v = if ui.style.scale >= 1.8 {
+                    0.6
+                } else {
+                    (ui.style.scale + 0.05).min(1.8)
+                };
+                Command::Set("scale", format!("{v:.2}"))
+            }
+            Control::Slide("opacity") => {
+                let v = if ui.style.opacity >= 1. {
+                    0.1
+                } else {
+                    (ui.style.opacity + 0.05).min(1.)
+                };
+                Command::Set("opacity", format!("{v:.2}"))
+            }
+            Control::Channel(key, i) => {
+                let mut value = field_color(ui, key);
+                value[i] = value[i].wrapping_add(1);
+                Command::Set(key, hex(value))
+            }
+            Control::Open(i) => {
+                self.peek = Some(i);
+                self.front = i;
+                self.focus = Some(Control::Pin(i));
+                Command::Consumed
+            }
+            _ => self.dispatch(hit, pos, ui),
+        };
+        Some(cmd)
     }
     fn bounds(&self, i: usize) -> Rect {
         let [w, h] = self.screen;
@@ -328,8 +577,14 @@ impl Panels {
         let top = if h < 635. { 68. } else { 102. };
         let max_x = (w - width).max(0.);
         let max_y = (h - height - 4.).max(0.);
-        let [x, y] =
-            self.positions[i].unwrap_or([if i == 0 { margin } else { max_x - margin }, top]);
+        let [x, y] = self.positions[i].unwrap_or([
+            if i == 0 {
+                margin
+            } else {
+                self.inspector_x.unwrap_or(max_x - margin)
+            },
+            top,
+        ]);
         [
             x.clamp(0., max_x),
             y.clamp(58f32.min(max_y), max_y),
@@ -346,7 +601,7 @@ impl Panels {
         }
         self.region(r, action);
     }
-    fn top(&mut self, c: &mut Canvas) {
+    fn top(&mut self, c: &mut Canvas, ui: &Ui<'_>) {
         let [w, h] = self.screen;
         let wide = w > 980.;
         let margin = if wide { 24. } else { 12. };
@@ -396,8 +651,16 @@ impl Panels {
             .enumerate()
         {
             let left = x + 5. + i as f32 * 41.;
-            self.button(c, [left, top + 5., 40., 36.], action);
-            icon(c, [left + 20., cy], name, PAPER);
+            let enabled = ui.history[i] && !self.blocked;
+            if enabled {
+                self.button(c, [left, top + 5., 40., 36.], action);
+            }
+            icon(
+                c,
+                [left + 20., cy],
+                name,
+                if enabled { PAPER } else { [99, 104, 112, 255] },
+            );
         }
         c.rect([x + 93., cy - 10., 1., 20.], 0., DIVIDER);
         let done = [x + 103., top + 5., 100., 36.];
@@ -447,13 +710,17 @@ impl Panels {
         let r = [x + 16., y + 93., w - 32., 37.];
         c.rect(r, 8., FIELD);
         self.button(c, r, Control::Profile);
-        let chars = ((w - 88.) / 12.) as usize;
-        let mut name = ui.profile.chars().take(chars).collect::<String>();
-        if ui.profile.len() > name.len() {
-            name.push_str("...");
+        fitted(c, [x + 27., y + 103.], ui.profile, w - 80., 14., PAPER);
+        icon(
+            c,
+            [x + w - 35., y + 111.],
+            "down",
+            if self.menu.is_some() { ACCENT } else { DIM },
+        );
+        if let Some(page) = self.menu {
+            self.profile_menu(c, x, y, w, page, ui);
+            return;
         }
-        c.text([x + 27., y + 103.], &name, 14., PAPER);
-        icon(c, [x + w - 35., y + 111.], "down", DIM);
         c.rect([x, y + 147., w, 1.], 0., DIVIDER);
         c.text([x + 16., y + 163.], "HUD elements", 12., DIM);
         for (i, (id, title, glyph)) in [
@@ -566,7 +833,21 @@ impl Panels {
             12.,
             DIM,
         );
-        for (left, key, title, v) in [(l, "x", "X", style.x), (r - 104., "y", "Y", style.y)] {
+        let [sx, sy, bw, ..] = ui.placed;
+        let (sx, sy) = if bw > 0. {
+            (sx, sy)
+        } else {
+            (style.x, style.y)
+        };
+        if sx != style.x || sy != style.y {
+            c.text(
+                [r - 124., row(1.)],
+                &format!("KSS  {:.0}, {:.0}", style.x, style.y),
+                11.,
+                ACCENT,
+            );
+        }
+        for (left, key, title, v) in [(l, "x", "X", sx), (r - 104., "y", "Y", sy)] {
             label(c, left, row(30.) + 6., title, DIM);
             self.number(c, left + 18., row(30.), key, v);
         }
@@ -587,7 +868,18 @@ impl Panels {
             self.track(c, [l, row(at + 33.), width, 0.], Control::Slide(key), t);
         }
         c.rect([x, row(142.), w, 1.], 0., DIVIDER);
-        for (name, key, at) in [("Text", "color", 166.), ("Background", "background", 209.)] {
+        for (name, key, at) in [
+            ("Text", "color", 166.),
+            (
+                if style.gradient.is_some() {
+                    "Gradient start"
+                } else {
+                    "Background"
+                },
+                "background",
+                209.,
+            ),
+        ] {
             let color = field_color(ui, key);
             let mut display = color;
             display[3] = 255;
@@ -597,7 +889,17 @@ impl Panels {
             c.rect([r - 25., row(at) - 5., 25., 25.], 5., [255, 255, 255, 64]);
             c.rect([r - 24., row(at) - 4., 23., 23.], 4., display);
         }
-        label(c, l, row(322.), "Corner radius", PAPER);
+        label(
+            c,
+            l,
+            row(322.),
+            if style.corner_radii.is_some() {
+                "Top left radius"
+            } else {
+                "Corner radius"
+            },
+            PAPER,
+        );
         self.number(
             c,
             r - 108.,
@@ -651,33 +953,107 @@ impl Panels {
             self.button(c, b, Control::Swatch(key, pick));
         }
     }
-    fn source(&self, c: &mut Canvas, [x, y, w, h]: Rect, ui: &Ui<'_>) {
+    fn source(&mut self, c: &mut Canvas, [x, y, w, h]: Rect, ui: &Ui<'_>) {
         let footer_height = if ui.error.is_some() { 76. } else { 37. };
         let rows = ((h - footer_height - 21.) / 19.) as usize;
         let cols = ((w - 20.) / 11.) as usize;
         c.rect([x, y, w, rows as f32 * 19. + 16.], 8., [16, 20, 25, 255]);
-        // Read only a tail window. The integration editor appends at the end.
-        let len = ui.source.len();
-        let from = ui.source.ceil_char_boundary(len.saturating_sub(4096));
-        let lines: Vec<_> = ui.source[from..].rsplit('\n').take(rows).collect();
-        let mut caret = [x + 8., y + 8.];
-        for (i, line) in lines.iter().rev().enumerate() {
-            let line = line.trim_end_matches('\r');
-            let offset = line
-                .char_indices()
-                .rev()
-                .nth(cols - 1)
-                .map_or(0, |(pos, _)| pos);
+        // Scroll by source bytes, snapping to line boundaries. Changes above the
+        // previous viewport may invalidate the old offset or split a code point.
+        let src = ui.source;
+        let caret = src.floor_char_boundary(ui.caret.min(src.len()));
+        let current = src[..caret].rfind('\n').map_or(0, |at| at + 1);
+        let first = src[..caret]
+            .rmatch_indices('\n')
+            .nth(rows - 1)
+            .map_or(0, |(at, _)| at + 1);
+        let old = src.floor_char_boundary(self.source_top.min(src.len()));
+        self.source_top = src[..old]
+            .rfind('\n')
+            .map_or(0, |at| at + 1)
+            .clamp(first, current);
+        let mut base = self.source_top;
+        let mut drawn = 0;
+        for (i, raw) in src[base..].split('\n').take(rows).enumerate() {
+            let line = raw.strip_suffix('\r').unwrap_or(raw);
             let top = y + 8. + 19. * i as f32;
+            let end = base + line.len();
+            let target = caret.clamp(base, end);
+            let active = base == current;
+            let mut start = base;
+            if active {
+                // Find a suffix before the caret that fits. Only visible glyphs
+                // are walked even for a single extremely long source line.
+                let mut length = 0.;
+                for (offset, ch) in src[base..target].char_indices().rev() {
+                    let to = base + offset + ch.len_utf8();
+                    length += Canvas::measure(&src[base + offset..to], 12.);
+                    if length > w - 32. {
+                        start = to;
+                        break;
+                    }
+                }
+            }
             let mut left = x + 8.;
-            if offset > 0 {
+            if ui.all {
+                c.rect([left - 2., top - 2., w - 12., 18.], 2., [66, 83, 111, 255]);
+            }
+            if start > base {
                 left += c.text([left, top], "...", 12., DIM);
             }
-            let width =
-                c.text([left, top], &line[offset..], 12., [255, 204, 172, 255]) + left - x - 8.;
-            caret = [(x + 9. + width).min(x + w - 5.), top];
+            let mut last_x = x;
+            let mut last_offset = start;
+            let mut right = left;
+            let mut caret_x = left;
+            for (offset, ch) in src[start..end].char_indices() {
+                let from = start + offset;
+                let to = from + ch.len_utf8();
+                let advance = Canvas::measure(&src[from..to], 12.);
+                if right + advance > x + w - 7. {
+                    break;
+                }
+                let midpoint = right + advance / 2.;
+                self.region(
+                    [last_x, top - 2., midpoint - last_x, 19.],
+                    Control::Caret(from),
+                );
+                last_x = midpoint;
+                last_offset = to;
+                right += advance;
+                if to <= target {
+                    caret_x = right;
+                }
+            }
+            self.region(
+                [last_x, top - 2., x + w - last_x, 19.],
+                Control::Caret(last_offset),
+            );
+            c.text(
+                [left, top],
+                &src[start..last_offset],
+                12.,
+                if ui.all { PAPER } else { [255, 204, 172, 255] },
+            );
+            if last_offset < end {
+                c.rect([x + w - 4., top, 1.5, 13.], 0., DIM);
+            }
+            if active && !ui.all {
+                c.rect([caret_x, top - 1., 1.5, 16.], 0., ACCENT);
+            }
+            base += raw.len() + 1;
+            drawn += 1;
         }
-        c.rect([caret[0], caret[1], 1.5, 15.], 0., ACCENT);
+        if drawn < rows {
+            self.region(
+                [
+                    x,
+                    y + 6. + 19. * drawn as f32,
+                    w,
+                    19. * (rows - drawn) as f32,
+                ],
+                Control::Caret(src.len()),
+            );
+        }
         let footer = y + h - footer_height;
         if let Some(msg) = ui.error {
             let mut rest = msg;
@@ -704,19 +1080,29 @@ impl Panels {
             }
             c.text([x, footer + 55.], "Esc to discard changes", 12., DIM);
         } else {
-            c.text([x, footer], "Edit at end of source", 12., DIM);
+            c.text(
+                [x, footer],
+                if ui.all {
+                    "All KSS selected"
+                } else {
+                    "Click to position cursor"
+                },
+                12.,
+                DIM,
+            );
             c.text([x, footer + 18.], "Ctrl+A to replace all", 12., DIM);
         }
     }
 
     pub fn draw(&mut self, c: &mut Canvas, ui: &Ui<'_>) {
-        self.screen = [c.width, c.height];
-        if !self.initialized {
-            self.unpinned = [c.width < 730.; 2];
-            self.initialized = true;
-        }
+        self.prepare([c.width, c.height]);
         self.hits.clear();
-        if self.screen[1] >= 540. && (self.screen[0] > 980. || self.screen[1] > 645.) {
+        self.blocked = ui.error.is_some() && ui.code;
+        if self.blocked {
+            self.menu = None;
+            self.focus = None;
+        }
+        if self.screen[1] >= 540. && (self.screen[0] > 1060. || self.screen[1] > 650.) {
             let w = 376.;
             let x = (self.screen[0] - w) / 2.;
             let y = self.screen[1] - 66.;
@@ -737,7 +1123,17 @@ impl Panels {
         for i in [1 - self.front, self.front] {
             self.panel(c, i, ui);
         }
-        self.top(c);
+        self.top(c, ui);
+        if let Some(hit) = self.focused() {
+            let [x, y, w, h] = hit.bounds;
+            let ring = [255, 211, 178, 255];
+            c.rect([x, y, w, 1.5], 0., ring);
+            c.rect([x, y + h - 1.5, w, 1.5], 0., ring);
+            c.rect([x, y, 1.5, h], 0., ring);
+            c.rect([x + w - 1.5, y, 1.5, h], 0., ring);
+        } else {
+            self.focus = None;
+        }
     }
 
     fn edit_value(&self, hit: Hit, pos: Point, ui: &Ui<'_>) -> Command {
@@ -804,7 +1200,21 @@ impl Panels {
                 self.peek = None;
                 if i == 1 {
                     self.picker = None;
+                } else {
+                    self.menu = None;
                 }
+            }
+        }
+        if pressed {
+            self.focus = None;
+            if self.menu.is_some()
+                && !matches!(
+                    hit.map(|h| h.action),
+                    Some(Control::Profile | Control::Back | Control::Switch(_) | Control::Page(_))
+                )
+            {
+                self.menu = None;
+                return Some(Command::Consumed);
             }
         }
         let hit = hit?;
@@ -827,13 +1237,24 @@ impl Panels {
         self.start = pos;
         if ui.error.is_some()
             && ui.code
-            && !matches!(hit.action, Control::Drag(_) | Control::Pin(_))
+            && !matches!(
+                hit.action,
+                Control::Drag(_) | Control::Pin(_) | Control::Caret(_)
+            )
         {
             return Some(Command::Consumed);
         }
-        Some(match hit.action {
+        Some(self.dispatch(hit, pos, ui))
+    }
+    fn dispatch(&mut self, hit: Hit, pos: Point, ui: &Ui<'_>) -> Command {
+        match hit.action {
             Control::Block | Control::Open(_) => Command::Consumed,
+            Control::Caret(offset) => {
+                self.focus = None;
+                Command::Caret(ui.source.floor_char_boundary(offset.min(ui.source.len())))
+            }
             Control::Arrange | Control::Reset => {
+                self.menu = None;
                 self.positions = [None; 2];
                 self.unpinned = [false; 2];
                 self.picker = None;
@@ -848,9 +1269,34 @@ impl Panels {
             Control::Undo => Command::Undo,
             Control::Redo => Command::Redo,
             Control::Save => Command::Save,
-            Control::Profile => {
+            Control::Profile | Control::Back => {
                 self.picker = None;
-                Command::CycleProfile
+                self.front = 0;
+                self.menu = if self.menu.is_some() {
+                    None
+                } else {
+                    Some(
+                        ui.profiles
+                            .iter()
+                            .position(|p| p.id == ui.profile_id)
+                            .unwrap_or(0)
+                            / PAGE_SIZE,
+                    )
+                };
+                if self.focus.is_some() {
+                    self.focus = Some(Control::Profile)
+                }
+                Command::Consumed
+            }
+            Control::Switch(id) => {
+                self.menu = None;
+                self.focus = None;
+                Command::Profile(id)
+            }
+            Control::Page(index) => {
+                self.menu = Some(index);
+                self.focus = Some(Control::Profile);
+                Command::Consumed
             }
             Control::Choose(id) => {
                 self.picker = None;
@@ -858,10 +1304,12 @@ impl Panels {
             }
             Control::Show(id) => Command::Toggle(id),
             Control::Code(code) => {
+                self.focus = None;
                 self.picker = None;
                 Command::Code(code)
             }
             Control::Pin(i) => {
+                self.menu = None;
                 self.unpinned[i] = !self.unpinned[i];
                 self.peek = None;
                 if i == 1 {
@@ -890,7 +1338,7 @@ impl Panels {
                 color[3] = field_color(ui, key)[3];
                 Command::Set(key, hex(color))
             }
-        })
+        }
     }
 }
 
@@ -902,11 +1350,17 @@ mod tests {
         Ui {
             selected: "fps",
             style: Style::default(),
+            placed: [0.; 4],
             showing: [true, true],
             profile: "Competitive",
+            profile_id: 1,
             source: "#fps { y: 0; }",
             error: None,
             code: false,
+            profiles: &[],
+            caret: 0,
+            history: [true, true],
+            all: false,
         }
     }
     fn render(p: &mut Panels, u: &Ui<'_>, w: u32, h: u32) {
@@ -941,10 +1395,8 @@ mod tests {
             click(&mut p, &u, Control::Show("fps")),
             Some(Command::Toggle("fps"))
         );
-        assert_eq!(
-            click(&mut p, &u, Control::Profile),
-            Some(Command::CycleProfile)
-        );
+        assert_eq!(click(&mut p, &u, Control::Profile), Some(Command::Consumed));
+        click(&mut p, &u, Control::Profile);
         assert_eq!(click(&mut p, &u, Control::Reset), Some(Command::Reset));
         assert_eq!(
             click(&mut p, &u, Control::Code(true)),
@@ -973,10 +1425,7 @@ mod tests {
         p.pointer(point(&p, Control::Open(0)), false, &u);
         render(&mut p, &u, 720, 480);
         assert_eq!(p.peek, Some(0));
-        assert_eq!(
-            click(&mut p, &u, Control::Profile),
-            Some(Command::CycleProfile)
-        );
+        assert_eq!(click(&mut p, &u, Control::Profile), Some(Command::Consumed));
         p.pointer([400., 200.], false, &u);
         assert!(p.peek.is_none());
     }
@@ -1020,5 +1469,109 @@ mod tests {
         for action in [Control::Save, Control::Profile, Control::Code(false)] {
             assert_eq!(click(&mut p, &u, action), Some(Command::Consumed));
         }
+    }
+
+    #[test]
+    fn profile_menu_uses_ids_across_pages() {
+        let choices: Vec<_> = (0u64..7)
+            .map(|idx| kestrel_store::Profile {
+                id: 10 + idx,
+                name: format!("Profile {idx}"),
+                folder: None,
+                kss: String::new(),
+                options: Default::default(),
+                references: Default::default(),
+                sources: Default::default(),
+            })
+            .collect();
+        let u = Ui {
+            profiles: &choices,
+            profile: &choices[0].name,
+            profile_id: choices[0].id,
+            ..ui()
+        };
+        let mut p = Panels::default();
+        render(&mut p, &u, 900, 600);
+        assert_eq!(click(&mut p, &u, Control::Profile), Some(Command::Consumed));
+        render(&mut p, &u, 900, 600);
+        assert_eq!(click(&mut p, &u, Control::Page(1)), Some(Command::Consumed));
+        render(&mut p, &u, 900, 600);
+        assert_eq!(
+            click(&mut p, &u, Control::Switch(16)),
+            Some(Command::Profile(16))
+        );
+        assert!(p.menu.is_none());
+    }
+
+    #[test]
+    fn focus_skips_disabled_actions_and_obeys_keyboard_order() {
+        let u = Ui {
+            history: [false, false],
+            ..ui()
+        };
+        let mut p = Panels::default();
+        render(&mut p, &u, 900, 600);
+        assert!(
+            !p.hits
+                .iter()
+                .any(|h| matches!(h.action, Control::Undo | Control::Redo))
+        );
+        assert_eq!(p.activate(&u), None);
+        p.tab(true);
+        assert_eq!(p.activate(&u), Some(Command::Save));
+        p.tab(true);
+        assert_eq!(p.activate(&u), Some(Command::Preview));
+        p.tab(false);
+        assert_eq!(p.activate(&u), Some(Command::Save));
+    }
+
+    #[test]
+    fn source_clicks_follow_unicode_bytes_even_with_invalid_selection() {
+        let mut p = Panels::default();
+        let mut source = "🍂\r\n".repeat(40);
+        source.push_str("éx");
+        let u = Ui {
+            caret: source.len(),
+            all: true,
+            error: Some("Incomplete input"),
+            source: &source,
+            code: true,
+            ..ui()
+        };
+        render(&mut p, &u, 900, 600);
+        assert!(p.source_top > 0);
+        assert!(p.hits.iter().all(|h| match h.action {
+            Control::Caret(n) => source.is_char_boundary(n),
+            _ => true,
+        }));
+        let before_x = source.len() - 1;
+        assert_eq!(
+            click(&mut p, &u, Control::Caret(before_x)),
+            Some(Command::Caret(before_x))
+        );
+        let u = Ui {
+            caret: 0,
+            all: false,
+            ..u
+        };
+        render(&mut p, &u, 900, 600);
+        assert_eq!(p.source_top, 0);
+        assert_eq!(
+            click(&mut p, &u, Control::Caret(4)),
+            Some(Command::Caret(4))
+        );
+    }
+
+    #[test]
+    fn uncover_collapses_only_overlapping_surfaces() {
+        let u = ui();
+        let mut p = Panels::default();
+        render(&mut p, &u, 1280, 800);
+        p.uncover([300., 300., 30., 30.]);
+        assert_eq!(p.unpinned, [false, false]);
+        p.uncover([100., 170., 20., 30.]);
+        assert_eq!(p.unpinned, [true, false]);
+        render(&mut p, &u, 1280, 800);
+        assert!(p.hits.iter().any(|h| h.action == Control::Open(0)));
     }
 }

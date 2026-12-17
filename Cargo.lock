@@ -730,6 +730,8 @@ dependencies = [
  "kestrel-styles",
  "png",
  "pollster",
+ "tempfile",
+ "wat",
  "wgpu",
  "winit",
 ]

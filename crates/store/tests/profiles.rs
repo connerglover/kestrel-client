@@ -275,6 +275,22 @@ fn removal_preserves_selection_and_dependents() {
 }
 
 #[test]
+fn ambiguous_binding_in_local_or_shared_data_is_rejected() {
+    let d = tempfile::tempdir().unwrap();
+    let mut s = Store::open(d.path()).unwrap();
+    s.save().unwrap();
+    let path = d.path().join("profiles.json");
+    let corrupt =
+        |json: String| json.replace(r#""keys":{}"#, r#""keys":{"jump":34,"ju\u006dp":22}"#);
+    let shared = String::from_utf8(s.share(1).unwrap().encode().unwrap()).unwrap();
+    assert!(SharedProfile::preview(corrupt(shared).as_bytes()).is_err());
+    let local = corrupt(fs::read_to_string(&path).unwrap());
+    fs::write(&path, &local).unwrap();
+    assert!(Store::open(d.path()).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), local);
+}
+
+#[test]
 fn corrupt_local_references_cannot_enter_resolution() {
     let d = tempfile::tempdir().unwrap();
     let mut store = Store::open(d.path()).unwrap();

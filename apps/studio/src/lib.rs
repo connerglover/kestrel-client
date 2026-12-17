@@ -1,8 +1,11 @@
 //! Native, isolated HUD development surface. No game session or networking.
 #![forbid(unsafe_code)]
 pub mod capture;
+mod caret;
+mod history;
 pub mod paint;
 mod panels;
+use history::{History, Snapshot};
 mod signals;
 pub mod window;
 
@@ -28,6 +31,7 @@ const IDS: [&str; 2] = ["fps", "keystrokes"];
 const ORANGE: [u8; 4] = [255, 165, 103, 255];
 
 struct Drag {
+    origin: [f32; 2],
     delta: [f32; 2],
     at: [f32; 2],
 }
@@ -48,12 +52,21 @@ pub struct Studio {
     screen: [f32; 2],
     drag: Option<Drag>,
     down: bool,
+    shift: bool,
+    shift_alone: bool,
+    hidden_panels: bool,
+    caret: usize,
+    history: History,
+    prior: Option<Snapshot>,
+    typing: Option<Snapshot>,
+    resize: Option<([f32; 2], f32)>,
+    uncover: bool,
     status: Option<(String, Instant)>,
 }
 impl Studio {
     pub fn open(data: &Path, plugins: &Path) -> Result<Self> {
         let mut store = Store::open(data)?;
-        if !data.join("profiles.json").try_exists()? {
+        if store.is_new() {
             let id = store.selected().id;
             store.rename(id, "Competitive")?;
             store.set_kss(id, DEFAULT)?;
@@ -64,10 +77,7 @@ impl Studio {
                     ..Default::default()
                 },
             )?;
-            let minimal = store.create(
-                "Minimal",
-                &DEFAULT.replace("386px", "30px").replace("196px", "30px"),
-            )?;
+            let minimal = store.create("Minimal", &DEFAULT.replace("196px", "142px"))?;
             store.set_references(
                 minimal,
                 References {
@@ -98,6 +108,15 @@ impl Studio {
             screen: [1280., 800.],
             drag: None,
             down: false,
+            shift: false,
+            shift_alone: false,
+            hidden_panels: false,
+            caret: 0,
+            history: History::default(),
+            prior: None,
+            typing: None,
+            resize: None,
+            uncover: false,
             status: None,
         })
     }
@@ -114,18 +133,80 @@ impl Studio {
             self.drag = None;
             self.down = false;
             self.ctrl = false;
+            self.shift = false;
+            self.shift_alone = false;
+            self.resize = None;
+            self.finish_gesture();
             self.panels.cancel()
         }
     }
     fn notice(&mut self, s: impl Into<String>) {
         self.status = Some((s.into(), Instant::now()))
     }
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            source: self.editor.source().into(),
+            visible: self.visible,
+            selected: self.selected,
+        }
+    }
+    // A typed replacement can pass through several syntactically valid
+    // prefixes. Only commit the final one to undo history.
+    fn finish_typing(&mut self) {
+        if self.editor.diagnostic().is_none()
+            && let Some(old) = self.typing.take()
+        {
+            self.history.record(old, self.editor.source(), self.visible);
+        }
+    }
+    fn cancel_typing(&mut self) {
+        if let Some(old) = self.typing.take() {
+            self.editor = Editor::new(&old.source).expect("last validated stylesheet");
+        } else {
+            self.editor.discard_draft();
+        }
+        self.locate();
+    }
+    fn finish_gesture(&mut self) {
+        if let Some(old) = self.prior.take() {
+            self.history.record(old, self.editor.source(), self.visible);
+        }
+    }
+    fn step(&mut self, redo: bool) -> Result<()> {
+        if self.editor.diagnostic().is_some() {
+            return Ok(());
+        }
+        if let Some(state) = self.history.step(self.snapshot(), redo) {
+            self.editor = Editor::new(&state.source)?;
+            self.selected = state.selected;
+            if state.visible != self.visible {
+                self.visible = state.visible;
+                self.restart()
+            }
+            self.caret = self.editor.source().len();
+            self.uncover = true;
+        }
+        Ok(())
+    }
+    fn locate(&mut self) {
+        self.all = false;
+        self.caret = self
+            .editor
+            .draft()
+            .find(&format!("#{}", IDS[self.selected]))
+            .unwrap_or_default();
+    }
     fn mode(&mut self, edit: bool) {
         if self.editor.diagnostic().is_some() {
             self.notice("Fix KSS or press Esc to discard the draft");
             return;
         }
+        self.finish_typing();
         self.edit = edit;
+        self.hidden_panels = false;
+        self.shift_alone = false;
+        self.resize = None;
+        self.finish_gesture();
         self.drag = None;
         self.panels.cancel();
         self.down = false;
@@ -136,45 +217,34 @@ impl Studio {
         self.signals = Signals::load(&self.dir, self.visible);
         self.signals.focus(self.focused && !self.edit);
     }
-    fn save(&mut self) -> Result<()> {
+    fn persist<T>(
+        &mut self,
+        next: u64,
+        prepare: impl FnOnce(&kestrel_store::Profile) -> kestrel_store::Result<T>,
+    ) -> Result<T> {
         if self.editor.diagnostic().is_some() {
             return Err("Fix the KSS draft before saving".into());
         }
-        let id = self.store.selected().id;
-        let mut refs = self.store.selected().references.clone();
-        for (i, name) in IDS.iter().enumerate() {
-            refs.plugins.retain(|s| s != name);
-            if self.visible[i] {
-                refs.plugins.push(name.to_string())
-            }
-        }
-        self.store.set_kss(id, self.editor.source())?;
-        self.store.set_references(id, refs)?;
-        self.store.save()?;
-        Ok(())
+        let plugins = [(IDS[0], self.visible[0]), (IDS[1], self.visible[1])];
+        Ok(self
+            .store
+            .save_presentation(self.editor.source(), &plugins, next, prepare)?)
     }
-    fn cycle(&mut self) -> Result<()> {
-        self.save()?;
-        let current = self.store.selected().id;
-        let list = self.store.profiles();
-        let i = list
-            .iter()
-            .position(|p| p.id == current)
-            .ok_or("Unknown profile")?;
-        let next = list[(i + 1) % list.len()].id;
-        self.store.select(next)?;
-        let editor = match Editor::new(&self.store.selected().kss) {
-            Ok(e) => e,
-            Err(e) => {
-                self.store.select(current)?;
-                return Err(e.into());
-            }
-        };
-        if let Err(e) = self.store.save() {
-            self.store.select(current)?;
-            return Err(e.into());
+    fn save(&mut self) -> Result<()> {
+        self.persist(self.store.selected().id, |_| Ok(()))
+    }
+    fn choose(&mut self, next: u64) -> Result<()> {
+        if next == self.store.selected().id {
+            return self.save();
         }
-        self.editor = editor;
+        // The destination may inherit the source's unsaved style. Validate that
+        // effective style in the same transaction that publishes the switch.
+        self.editor = self.persist(next, |profile| {
+            Editor::new(&profile.kss)
+                .map_err(|_| kestrel_store::Error::Invalid("Invalid profile stylesheet."))
+        })?;
+        self.history = History::default();
+        self.prior = None;
         self.visible = IDS.map(|id| {
             self.store
                 .selected()
@@ -184,11 +254,30 @@ impl Studio {
                 .any(|p| p == id)
         });
         self.selected = usize::from(self.visible[1]);
+        self.locate();
+        self.uncover = true;
         self.restart();
         Ok(())
     }
     fn command(&mut self, cmd: Command) -> Result<()> {
+        if cmd != Command::Consumed {
+            self.finish_typing();
+        }
         let id = IDS[self.selected];
+        let old = if matches!(
+            cmd,
+            Command::Set(..) | Command::Toggle(_) | Command::Reset | Command::Select(_)
+        ) && self.prior.is_none()
+        {
+            if self.down {
+                self.prior = Some(self.snapshot());
+                None
+            } else {
+                Some(self.snapshot())
+            }
+        } else {
+            None
+        };
         match cmd {
             Command::Consumed => {}
             Command::Save => {
@@ -199,40 +288,107 @@ impl Studio {
             Command::Preview => self.mode(false),
             Command::Reset => {
                 self.editor.edit(DEFAULT)?;
-                self.visible = [true, true];
+                self.visible = [true, self.store.selected().name != "Minimal"];
+                self.selected = usize::from(self.visible[1]);
+                self.locate();
                 self.restart()
             }
-            Command::Undo => {
-                self.editor.undo();
+            Command::Undo => self.step(false)?,
+            Command::Redo => self.step(true)?,
+            Command::Caret(n) => {
+                self.caret = self
+                    .editor
+                    .draft()
+                    .floor_char_boundary(n.min(self.editor.draft().len()));
+                self.all = false
             }
-            Command::Redo => {
-                self.editor.redo();
-            }
-            Command::CycleProfile => self.cycle()?,
+            Command::Profile(id) => self.choose(id)?,
             Command::Code(code) => {
                 if self.editor.diagnostic().is_none() {
                     self.code = code;
-                    self.all = false
+                    self.locate()
                 }
             }
-            Command::Select(s) => self.selected = usize::from(s == "keystrokes"),
+            Command::Select(s) => {
+                self.selected = usize::from(s == "keystrokes");
+                if !self.visible[self.selected] {
+                    self.visible[self.selected] = true;
+                    self.restart()
+                }
+                self.locate();
+                self.uncover = true;
+            }
             Command::Toggle(s) => {
                 let i = usize::from(s == "keystrokes");
                 self.visible[i] = !self.visible[i];
+                if !self.visible[self.selected] && self.visible[1 - self.selected] {
+                    self.selected = 1 - self.selected;
+                    self.locate();
+                }
                 self.restart()
             }
-            Command::Set(prop, value) => self.editor.set(id, false, prop, &value)?,
+            Command::Set(prop, value) => {
+                if matches!(prop, "x" | "y") {
+                    self.set_screen(prop, &value)?;
+                } else {
+                    self.editor.set_visual(id, false, prop, &value)?;
+                }
+                self.uncover = true
+            }
+        }
+        if let Some(old) = old {
+            self.history.record(old, self.editor.source(), self.visible)
         }
         Ok(())
     }
-    fn panel(&mut self, c: Option<&mut Canvas>, p: [f32; 2], down: bool) -> Option<Command> {
+    fn set_screen(&mut self, prop: &str, value: &str) -> Result<()> {
+        let i = self.selected;
+        let a = usize::from(prop == "y");
+        let style = self.editor.style(IDS[i], false);
+        let base = [style.x, style.y][a];
+        let offset = [style.offset_x, style.offset_y][a];
+        let limit = (self.screen[a] - self.bounds[i][a + 2]).max(0.).floor();
+        let next = value
+            .trim_end_matches("px")
+            .parse::<f32>()?
+            .clamp(0., limit);
+        let fitted = base.clamp(0., limit);
+        if offset != 0. || fitted != base {
+            self.editor.set(
+                IDS[i],
+                false,
+                ["offset-x", "offset-y"][a],
+                &format!("{}px", next - fitted),
+            )?;
+        } else {
+            self.editor.set(IDS[i], false, prop, &format!("{next}px"))?;
+        }
+        Ok(())
+    }
+    fn panel(
+        &mut self,
+        c: Option<&mut Canvas>,
+        p: [f32; 2],
+        down: bool,
+        activate: bool,
+    ) -> Option<Command> {
         let selected = IDS[self.selected];
         let err = self.editor.diagnostic().map(ToString::to_string);
         let ui = Ui {
             selected,
             style: self.editor.style(selected, false),
+            placed: self.bounds[self.selected],
             showing: self.visible,
             profile: &self.store.selected().name,
+            profile_id: self.store.selected().id,
+            profiles: self.store.profiles(),
+            caret: self.caret,
+            all: self.all,
+            history: if self.typing.is_some() {
+                [true, false]
+            } else {
+                self.history.status()
+            },
             source: self.editor.draft(),
             error: err.as_deref(),
             code: self.code,
@@ -241,15 +397,48 @@ impl Studio {
             self.panels.draw(c, &ui);
             None
         } else {
-            self.panels.pointer(p, down, &ui)
+            if activate {
+                self.panels.activate(&ui)
+            } else {
+                self.panels.pointer(p, down, &ui)
+            }
         }
     }
     pub fn pointer(&mut self, pos: [f32; 2], down: bool) {
         if !self.edit {
+            if down
+                && pos[0] >= 18.
+                && pos[0] <= 200.
+                && pos[1] >= self.screen[1] - 45.
+                && pos[1] <= self.screen[1] - 17.
+            {
+                self.mode(true)
+            }
             return;
         }
+        if !down {
+            self.finish_gesture();
+        }
+        if down {
+            self.shift_alone = false;
+        }
         let start = down && !self.down;
+        if start {
+            self.finish_typing();
+        }
         self.down = down;
+        if let Some(([sx, sy], base)) = self.resize {
+            if !down {
+                self.resize = None;
+                self.panels.cancel();
+                return;
+            }
+            let val = (base + ((pos[0] - sx) + (pos[1] - sy)) / 260.).clamp(0.6, 1.8);
+            if let Err(e) = self.command(Command::Set("scale", format!("{val:.2}"))) {
+                self.notice(e.to_string())
+            }
+            return;
+        }
         if let Some(d) = self.drag.as_mut() {
             let [_, _, w, h] = self.bounds[self.selected];
             d.at = [
@@ -262,18 +451,35 @@ impl Studio {
             ];
             if !down {
                 let [x, y] = d.at;
+                let [from_x, from_y, ..] = d.origin;
+                if (x - from_x).abs() < 1. && (y - from_y).abs() < 1. {
+                    self.drag = None;
+                    self.panels.cancel();
+                    return;
+                }
+                let old = self.snapshot();
                 if let Err(e) = self.editor.set_many(
                     IDS[self.selected],
                     false,
-                    &[("x", &format!("{x}px")), ("y", &format!("{y}px"))],
+                    &[
+                        ("x", &format!("{x}px")),
+                        ("y", &format!("{y}px")),
+                        ("offset-x", "0px"),
+                        ("offset-y", "0px"),
+                    ],
                 ) {
                     self.notice(e.to_string())
                 }
                 self.drag = None;
+                self.history.record(old, self.editor.source(), self.visible);
+                self.panels.cancel();
+                self.uncover = true;
             }
             return;
         }
-        if let Some(cmd) = self.panel(None, pos, down) {
+        if !self.hidden_panels
+            && let Some(cmd) = self.panel(None, pos, down, false)
+        {
             if let Err(e) = self.command(cmd) {
                 self.notice(e.to_string())
             }
@@ -282,11 +488,23 @@ impl Studio {
         if !start || self.editor.diagnostic().is_some() {
             return;
         }
+        let [x, y, w, h] = self.bounds[self.selected];
+        let grip = resize_grip([x, y, w, h], self.screen);
+        if self.visible[self.selected]
+            && w > 0.
+            && (pos[0] - grip[0] - 6.).abs() < 11.
+            && (pos[1] - grip[1] - 6.).abs() < 11.
+        {
+            self.resize = Some((pos, self.editor.style(IDS[self.selected], false).scale));
+            return;
+        }
         for i in (0..2).rev() {
             let [x, y, w, h] = self.bounds[i];
             if self.visible[i] && pos[0] >= x && pos[0] < x + w && pos[1] >= y && pos[1] < y + h {
                 self.selected = i;
+                self.locate();
                 self.drag = Some(Drag {
+                    origin: [x, y],
                     delta: [pos[0] - x, pos[1] - y],
                     at: [x, y],
                 });
@@ -298,19 +516,64 @@ impl Studio {
         let PhysicalKey::Code(k) = e.physical_key else {
             return;
         };
-        let pressed = e.state.is_pressed();
+        self.keyboard(k, e.state.is_pressed(), e.repeat, e.text.as_deref())
+    }
+    /// Inputs terminate in Studio. Only a focused preview can publish logical
+    /// actions to the bounded guest worker. No OS or game events are emitted.
+    pub fn keyboard(&mut self, k: K, pressed: bool, repeat: bool, typed: Option<&str>) {
+        if !self.focused {
+            return;
+        }
+        if k != K::ShiftRight && pressed {
+            self.shift_alone = false;
+        }
         if matches!(k, K::ControlLeft | K::ControlRight) {
             self.ctrl = pressed;
             return;
         }
-        if k == K::ShiftRight && pressed && !e.repeat {
-            self.mode(!self.edit);
+        if matches!(k, K::ShiftLeft | K::ShiftRight) {
+            self.shift = pressed;
+        }
+        if k == K::ShiftRight && !(self.code && self.edit) {
+            if pressed {
+                if !repeat {
+                    self.shift_alone = !self.down;
+                }
+            } else if self.shift_alone {
+                self.mode(!self.edit)
+            }
+            return;
+        }
+        if self.edit && !self.code && !self.ctrl && pressed && k == K::KeyH {
+            if !repeat && !self.down {
+                self.hidden_panels = !self.hidden_panels;
+                self.panels.cancel();
+                if self.hidden_panels {
+                    self.notice("H to show editor")
+                }
+            }
+            return;
+        }
+        if self.edit && !self.hidden_panels && pressed && k == K::Tab {
+            self.panels.tab(self.shift);
+            return;
+        }
+        if self.edit
+            && !self.hidden_panels
+            && pressed
+            && k == K::Enter
+            && let Some(cmd) = self.panel(None, [0.; 2], false, true)
+        {
+            if let Err(e) = self.command(cmd) {
+                self.notice(e.to_string())
+            }
             return;
         }
         if k == K::Escape && pressed {
             if self.editor.diagnostic().is_some() {
-                self.editor.discard_draft()
+                self.cancel_typing()
             } else if self.code && self.edit {
+                self.finish_typing();
                 self.code = false
             } else {
                 self.mode(!self.edit)
@@ -341,8 +604,16 @@ impl Studio {
             let cmd = match k {
                 K::KeyZ => Command::Undo,
                 K::KeyY => Command::Redo,
-                K::KeyS => Command::Save,
+                K::KeyS => {
+                    self.finish_typing();
+                    match self.save() {
+                        Ok(()) => self.notice("Saved on this device"),
+                        Err(e) => self.notice(e.to_string()),
+                    }
+                    return;
+                }
                 K::KeyA if self.code => {
+                    self.finish_typing();
                     self.all = true;
                     self.notice("All KSS selected");
                     return;
@@ -356,30 +627,54 @@ impl Studio {
         }
         if self.code {
             let mut source = self.editor.draft().to_owned();
+            let at = source.floor_char_boundary(self.caret.min(source.len()));
+            if let Some(next) = caret::move_to(&source, at, k) {
+                self.all = false;
+                self.finish_typing();
+                self.caret = next;
+                return;
+            }
             let text = match k {
-                K::Backspace => "",
+                K::Backspace | K::Delete => "",
                 K::Enter => "\n",
-                _ => match &e.text {
-                    Some(t) if !t.chars().any(char::is_control) => t.as_str(),
+                _ => match typed {
+                    Some(t) if !t.chars().any(char::is_control) => t,
                     _ => return,
                 },
             };
-            if self.all {
-                source.clear();
-                self.all = false
-            } else if k == K::Backspace {
-                source.pop();
+            let range = if self.all {
+                0..source.len()
+            } else {
+                match k {
+                    K::Backspace => source.floor_char_boundary(at.saturating_sub(1))..at,
+                    K::Delete => at..source.ceil_char_boundary((at + 1).min(source.len())),
+                    _ => at..at,
+                }
+            };
+            self.caret = range.start + text.len();
+            self.all = false;
+            source.replace_range(range, text);
+            if self.typing.is_none() {
+                self.typing = Some(self.snapshot());
             }
-            source.push_str(text);
             let _ = self.editor.edit(&source);
+            self.caret = self.caret.min(self.editor.draft().len());
             return;
         }
-        let style = self.editor.style(IDS[self.selected], false);
+        if self.panels.has_focus() || self.down || !self.visible[self.selected] {
+            return;
+        }
+        let step = if self.shift { 10. } else { 1. };
+        let mut style = self.editor.style(IDS[self.selected], false);
+        // Window systems may deliver several repeats before the next redraw.
+        let [_, _, w, h] = self.bounds[self.selected];
+        style.x = fit_axis(style.x, style.offset_x, self.screen[0] - w);
+        style.y = fit_axis(style.y, style.offset_y, self.screen[1] - h);
         let (field, val) = match k {
-            K::ArrowUp => ("y", style.y - 1.),
-            K::ArrowDown => ("y", style.y + 1.),
-            K::ArrowLeft => ("x", style.x - 1.),
-            K::ArrowRight => ("x", style.x + 1.),
+            K::ArrowUp => ("y", style.y - step),
+            K::ArrowDown => ("y", style.y + step),
+            K::ArrowLeft => ("x", style.x - step),
+            K::ArrowRight => ("x", style.x + step),
             _ => return,
         };
         if let Err(e) = self.command(Command::Set(field, format!("{}px", val.max(0.)))) {
@@ -401,7 +696,9 @@ impl Studio {
             if i == self.selected
                 && let Some(d) = &self.drag
             {
-                [s.x, s.y] = d.at
+                [s.x, s.y] = d.at;
+                s.offset_x = 0.;
+                s.offset_y = 0.;
             }
             let px = s.font_size * s.scale;
             let pad = s.padding * s.scale;
@@ -412,8 +709,8 @@ impl Studio {
             } else {
                 (3. * unit + gap * 2., unit * 2.55 + gap * 2.)
             };
-            let x = s.x.clamp(0., (c.width - w).max(0.));
-            let y = s.y.clamp(0., (c.height - h).max(0.));
+            let x = fit_axis(s.x, s.offset_x, c.width - w);
+            let y = fit_axis(s.y, s.offset_y, c.height - h);
             self.bounds[i] = [x, y, w, h];
             if i == 0 {
                 let value = self
@@ -446,17 +743,26 @@ impl Studio {
             if self.edit && i == self.selected {
                 for a in [x - 7., x + w + 6.] {
                     c.rect([a, y - 7., 1., h + 14.], 0., ORANGE);
-                    for b in [y - 7., y + h + 6.] {
-                        c.rect([a - 3., b - 3., 7., 7.], 0., ORANGE)
-                    }
                 }
+                let grip = resize_grip(self.bounds[i], self.screen);
+                c.rect(
+                    [grip[0] - 1., grip[1] - 1., 15., 15.],
+                    3.,
+                    [18, 23, 29, 255],
+                );
+                c.rect(grip, 2., ORANGE);
                 for b in [y - 7., y + h + 6.] {
                     c.rect([x - 7., b, w + 14., 1.], 0., ORANGE)
                 }
             }
         }
-        if self.edit {
-            self.panel(Some(c), [0.; 2], false);
+        if self.edit && !self.hidden_panels && self.drag.is_none() && self.resize.is_none() {
+            let resized = self.panels.prepare(self.screen);
+            if (resized || self.uncover) && !self.down {
+                self.panels.uncover(self.bounds[self.selected]);
+                self.uncover = false;
+            }
+            self.panel(Some(c), [0.; 2], false, false);
         }
         let msg = if self.visible.iter().zip(available).any(|(v, a)| *v && !a) {
             "Plugin missing or suspended"
@@ -477,12 +783,25 @@ impl Studio {
     }
 }
 
+fn fit_axis(v: f32, offset: f32, limit: f32) -> f32 {
+    let max = limit.max(0.).floor();
+    (v.clamp(0., max) + offset).clamp(0., max)
+}
+fn resize_grip([x, y, w, h]: [f32; 4], screen: [f32; 2]) -> [f32; 4] {
+    [
+        (x + w).min(screen[0] - 15.),
+        (y + h).min(screen[1] - 15.),
+        13.,
+        13.,
+    ]
+}
+
 fn tile(c: &mut Canvas, r: [f32; 4], s: Style, t: &str, size: f32) {
     let fade = |mut color: [u8; 4]| {
         color[3] = (f32::from(color[3]) * s.opacity).round() as u8;
         color
     };
-    c.rect(r, s.border_radius * s.scale, fade(s.background));
+    c.styled_box(r, s);
     let [x, y, w, h] = r;
     let color = fade(s.color);
     if t.is_empty() {
@@ -492,3 +811,6 @@ fn tile(c: &mut Canvas, r: [f32; 4], s: Style, t: &str, size: f32) {
         c.text([x + (w - tw) / 2., y + (h - size) / 2.], t, size, color);
     }
 }
+
+#[cfg(test)]
+mod integration;

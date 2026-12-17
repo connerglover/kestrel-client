@@ -14,8 +14,37 @@ pub struct PersonalOptions {
     pub sensitivity: Option<f32>,
     pub invert_y: Option<bool>,
     pub gui_scale: Option<u8>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "read_bindings")]
     pub keys: BTreeMap<String, i16>,
+}
+
+// A plain map silently keeps the last value when the same action appears
+// twice. Reject ambiguous previews and bound allocations to known actions.
+fn read_bindings<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<BTreeMap<String, i16>, D::Error> {
+    use serde::de::{Error, MapAccess, Visitor};
+
+    struct Bindings;
+    impl<'de> Visitor<'de> for Bindings {
+        type Value = BTreeMap<String, i16>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("unique action bindings")
+        }
+        fn visit_map<A: MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut bindings = BTreeMap::new();
+            while let Some((key, code)) = map.next_entry::<String, i16>()? {
+                if !allowed_key(&key) || bindings.insert(key, code).is_some() {
+                    return Err(A::Error::custom("Unknown or duplicate action."));
+                }
+            }
+            Ok(bindings)
+        }
+    }
+    deserializer.deserialize_map(Bindings)
 }
 
 fn allowed_key(name: &str) -> bool {

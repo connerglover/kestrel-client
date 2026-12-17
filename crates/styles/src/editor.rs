@@ -92,6 +92,42 @@ impl Editor {
         self.set_many(id, pressed, &[(property, value)])
     }
 
+    /// A single swatch edits the first gradient stop. A uniform radius control
+    /// edits the top-left of an asymmetric shape. Use set to replace either
+    /// compound property outright.
+    pub fn set_visual(
+        &mut self,
+        id: &str,
+        pressed: bool,
+        property: &str,
+        value: &str,
+    ) -> Result<(), Diagnostic> {
+        let Some(p @ (Property::Background | Property::Radius)) = Property::parse(property) else {
+            return self.set(id, pressed, property, value);
+        };
+        if self.invalid.is_some() || !parser::valid_id(id) || value.len() > MAX_SOURCE_BYTES {
+            return self.set(id, pressed, property, value);
+        }
+        let old = self.sheet.winner(id, pressed, p).map(|d| d.value);
+        let next = match (old, parser::value(p, value)?) {
+            (Some(Value::Gradient(gradient)), Value::Color(_)) => {
+                let [r, g, b, a] = gradient.end;
+                format!(
+                    "linear-gradient({}deg, {value}, #{r:02x}{g:02x}{b:02x}{a:02x})",
+                    gradient.angle
+                )
+            }
+            (Some(Value::Radii(corners)), Value::Radii(input))
+                if corners != [corners[0]; 4] && input == [input[0]; 4] =>
+            {
+                let [_, tr, br, bl] = corners;
+                format!("{}px {tr}px {br}px {bl}px", input[0])
+            }
+            _ => return self.set(id, pressed, property, value),
+        };
+        self.set(id, pressed, property, &next)
+    }
+
     /// Group related values, such as both axes of one drag, into one parse,
     /// one history entry and one all-or-nothing change.
     pub fn set_many(
@@ -117,10 +153,7 @@ impl Editor {
             if bytes > MAX_SOURCE_BYTES {
                 return Err(bad("value byte limit exceeded"));
             }
-            if expected
-                .insert(p, parser::value(p, value).map_err(bad)?)
-                .is_some()
-            {
+            if expected.insert(p, parser::value(p, value)?).is_some() {
                 return Err(bad("duplicate property in edit"));
             }
             let old = self.sheet.winner(id, pressed, p);

@@ -7,6 +7,10 @@ struct Fragment {
     @location(2) rgba: vec4f,
     @location(3) uv: vec2f,
     @location(4) params: vec3f,
+    @location(5) @interpolate(flat) radii: vec4f,
+    @location(6) @interpolate(flat) end: vec4f,
+    @location(7) @interpolate(flat) stroke: vec4f,
+    @location(8) @interpolate(flat) direction: vec2f,
 }
 
 @vertex fn vs(
@@ -14,7 +18,10 @@ struct Fragment {
     @location(0) clip: vec4f,
     @location(1) pixels: vec4f,
     @location(2) color: vec4f,
-    @location(3) tex: vec4f
+    @location(3) end: vec4f,
+    @location(4) stroke: vec4f,
+    @location(5) direction: vec2f,
+    @location(6) tex: vec4f
 ) -> Fragment {
     let corners = array<vec2f,6>(vec2f(0,0),vec2f(1,0),vec2f(0,1),vec2f(1,0),vec2f(1,1),vec2f(0,1));
     let q = corners[i];
@@ -24,6 +31,10 @@ struct Fragment {
     o.size=pixels.xy;
     o.rgba=color;
     o.uv=tex.xy+tex.zw*q;
+    o.radii=tex;
+    o.end=end;
+    o.stroke=stroke;
+    o.direction=direction;
     o.params=vec3f(pixels.zw,q.y);
     return o;
 }
@@ -34,7 +45,27 @@ struct Fragment {
 fn srgb_to_linear(rgb:vec3f) -> vec3f {
     return select(pow((rgb + .055)/1.055,vec3f(2.4)),rgb/12.92,rgb<=vec3f(.04045));
 }
+// Each arc owns its corner square. A radius may cross the midline
+// when the adjacent corner is small, so quadrant selection is insufficient.
+fn distance_to_box(p:vec2f, half_size:vec2f, r:vec4f) -> f32 {
+    let l=half_size+p;
+    let h=half_size-p;
+    if l.x<r.x && l.y<r.x { return length(l-r.x)-r.x; }
+    if h.x<r.y && l.y<r.y { return length(vec2f(h.x,l.y)-r.y)-r.y; }
+    if h.x<r.z && h.y<r.z { return length(h-r.z)-r.z; }
+    if l.x<r.w && h.y<r.w { return length(vec2f(l.x,h.y)-r.w)-r.w; }
+    let d=abs(p)-half_size;
+    return length(max(d,vec2f(0.)))+min(max(d.x,d.y),0.);
+}
 fn shade(f:Fragment) -> vec4f {
+    let dx=dpdx(f.uv)*.25;
+    let dy=dpdy(f.uv)*.25;
+    if f.params.y > 2.5 {
+        let blur=f.params.x;
+        let distance=distance_to_box(f.local,f.size*.5-blur,f.radii);
+        let extent=max(.5,blur);
+        return vec4f(f.rgba.rgb,f.rgba.a*(1.-smoothstep(-extent,extent,distance)));
+    }
     if f.params.y > 1.5 {
         let sky=textureSampleLevel(photo,linear_sample,f.uv,0.);
         let brightness=.76+.24*smoothstep(0.,.36,f.params.z)-.28*smoothstep(.62,1.,f.params.z);
@@ -42,12 +73,21 @@ fn shade(f:Fragment) -> vec4f {
     }
     var coverage=1.;
     if f.params.y > .5 {
-        coverage=textureSampleLevel(atlas,linear_sample,f.uv,0.).r;
+        coverage=(textureSampleLevel(atlas,linear_sample,f.uv-dx-dy,0.).r
+                +textureSampleLevel(atlas,linear_sample,f.uv+dx-dy,0.).r
+                +textureSampleLevel(atlas,linear_sample,f.uv+dx+dy,0.).r
+                +textureSampleLevel(atlas,linear_sample,f.uv-dx+dy,0.).r)*.25;
     } else {
-        let radius=min(f.params.x,min(f.size.x,f.size.y)*.5);
-        let delta=abs(f.local)-f.size*.5+radius;
-        let dist=length(max(delta,vec2f(0.)))+min(max(delta.x,delta.y),0.)-radius;
+        let dist=distance_to_box(f.local,f.size*.5,f.radii);
         coverage=clamp(.5-dist,0.,1.);
+        let extent=max(.0001,dot(f.size,abs(f.direction)));
+        let t=clamp(.5+dot(f.local,f.direction)/extent,0.,1.);
+        let fill=mix(f.rgba,f.end,t);
+        let inside=clamp(.5-dist-f.params.x,0.,1.);
+        let edge=coverage-inside;
+        let alpha=inside*fill.a+edge*f.stroke.a;
+        let rgb=inside*fill.rgb*fill.a+edge*f.stroke.rgb*f.stroke.a;
+        return vec4f(rgb/max(alpha,.00001),alpha);
     }
     return vec4f(f.rgba.rgb,coverage*f.rgba.a);
 }

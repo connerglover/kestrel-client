@@ -1,6 +1,27 @@
 //! Stage 1 KSS: ID and universal selectors, pressed states, typed HUD properties
 //! and reversible changes. Unsupported syntax produces a diagnostic rather than
 //! silently changing how a theme appears.
+//!
+//! A background is a hex color or a two-stop gradient. Corner radii take one
+//! to four lengths clockwise from the top left, repeating opposite corners.
+//! Use `none` to clear a border or shadow. Shadow blur defaults to zero and
+//! accepts up to 16 logical pixels. Check physical limits after device scaling.
+//!
+//! ```
+//! use kestrel_styles::Editor;
+//! let mut theme = Editor::new("
+//!     #panel {
+//!         background: linear-gradient(90deg, #286, #101820cc);
+//!         border: 1px solid #fff6;
+//!         border-radius: 8px 2px;
+//!         box-shadow: -2px 4px 6px #0008;
+//!     }
+//! ")?;
+//! theme.set("panel", true, "box-shadow", "none")?;
+//! assert!(theme.style("panel", false).shadow.is_some());
+//! assert!(theme.style("panel", true).shadow.is_none());
+//! # Ok::<(), kestrel_styles::Diagnostic>(())
+//! ```
 #![forbid(unsafe_code)]
 
 mod editor;
@@ -24,19 +45,53 @@ pub enum Layer {
     User,
 }
 
+/// A solid stroke drawn inside the border box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Border {
+    pub width: f32,
+    pub color: [u8; 4],
+}
+
+/// A two-stop linear fill. The angle is in degrees clockwise from up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LinearGradient {
+    pub angle: f32,
+    pub start: [u8; 4],
+    pub end: [u8; 4],
+}
+
+/// An outer shadow. Positive offsets point right and down.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub x: f32,
+    pub y: f32,
+    pub blur: f32,
+    pub color: [u8; 4],
+}
+
 /// Coordinates and lengths are in logical pixels. Colors are straight sRGB
 /// with a linear alpha channel. Apply group opacity separately when drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
     pub x: f32,
     pub y: f32,
+    /// Translation in logical pixels after fitting the layout to the viewport.
+    pub offset_x: f32,
+    pub offset_y: f32,
     pub font_size: f32,
     pub padding: f32,
+    /// Uniform radius, or the top-left radius in a multi-corner shorthand.
     pub border_radius: f32,
+    /// Clockwise from top left. None uses border_radius for every corner.
+    pub corner_radii: Option<[f32; 4]>,
+    pub border: Option<Border>,
+    pub shadow: Option<Shadow>,
     pub opacity: f32,
     pub scale: f32,
     pub color: [u8; 4],
+    /// Solid fill or the first stop of a linear gradient.
     pub background: [u8; 4],
+    pub gradient: Option<LinearGradient>,
 }
 
 impl Default for Style {
@@ -44,14 +99,36 @@ impl Default for Style {
         Self {
             x: 0.,
             y: 0.,
+            offset_x: 0.,
+            offset_y: 0.,
             font_size: 16.,
             padding: 8.,
             border_radius: 4.,
+            corner_radii: None,
+            border: None,
+            shadow: None,
             opacity: 1.,
             scale: 1.,
             color: [255; 4],
             background: [28, 34, 44, 238],
+            gradient: None,
         }
+    }
+}
+
+impl Style {
+    /// Fit adjacent corner pairs to each edge with one common factor.
+    /// Pass the unscaled border box in logical pixels.
+    pub fn radii(&self, width: f32, height: f32) -> [f32; 4] {
+        if !(width > 0. && height > 0.) {
+            return [0.; 4];
+        }
+        let corners = self.corner_radii.unwrap_or([self.border_radius; 4]);
+        let [tl, tr, br, bl] = corners;
+        let horizontal = (tl + tr).max(bl + br);
+        let vertical = (tl + bl).max(tr + br);
+        let factor = (width / horizontal.max(width)).min(height / vertical.max(height));
+        corners.map(|r| r * factor)
     }
 }
 
@@ -101,6 +178,8 @@ impl std::error::Error for Diagnostic {}
 enum Property {
     X,
     Y,
+    OffsetX,
+    OffsetY,
     FontSize,
     Padding,
     Radius,
@@ -108,13 +187,19 @@ enum Property {
     Scale,
     Color,
     Background,
+    Border,
+    BoxShadow,
 }
 
 impl Property {
+    const COUNT: usize = Self::BoxShadow as usize + 1;
+
     fn parse(name: &str) -> Option<Self> {
         Some(match name {
             "x" => Self::X,
             "y" => Self::Y,
+            "offset-x" => Self::OffsetX,
+            "offset-y" => Self::OffsetY,
             "font-size" => Self::FontSize,
             "padding" => Self::Padding,
             "border-radius" => Self::Radius,
@@ -122,6 +207,8 @@ impl Property {
             "scale" => Self::Scale,
             "color" => Self::Color,
             "background" => Self::Background,
+            "border" => Self::Border,
+            "box-shadow" => Self::BoxShadow,
             _ => return None,
         })
     }
@@ -131,6 +218,10 @@ impl Property {
 enum Value {
     Scalar(f32),
     Color([u8; 4]),
+    Radii([f32; 4]),
+    Border(Option<Border>),
+    Gradient(LinearGradient),
+    Shadow(Option<Shadow>),
 }
 
 #[derive(Clone, Debug)]
@@ -154,13 +245,24 @@ impl Declaration {
         match (self.property, self.value) {
             (X, Value::Scalar(x)) => s.x = x,
             (Y, Value::Scalar(x)) => s.y = x,
+            (OffsetX, Value::Scalar(x)) => s.offset_x = x,
+            (OffsetY, Value::Scalar(x)) => s.offset_y = x,
             (FontSize, Value::Scalar(x)) => s.font_size = x,
             (Padding, Value::Scalar(x)) => s.padding = x,
-            (Radius, Value::Scalar(x)) => s.border_radius = x,
+            (Radius, Value::Radii(corners)) => {
+                s.border_radius = corners[0];
+                s.corner_radii = (corners != [corners[0]; 4]).then_some(corners);
+            }
+            (Border, Value::Border(border)) => s.border = border,
+            (BoxShadow, Value::Shadow(shadow)) => s.shadow = shadow,
             (Opacity, Value::Scalar(x)) => s.opacity = x,
             (Scale, Value::Scalar(x)) => s.scale = x,
             (Color, Value::Color(x)) => s.color = x,
             (Background, Value::Color(x)) => s.background = x,
+            (Background, Value::Gradient(gradient)) => {
+                s.background = gradient.start;
+                s.gradient = Some(gradient);
+            }
             _ => unreachable!("validated declarations are typed"),
         }
     }
@@ -263,7 +365,7 @@ impl Sheet {
 
     /// Supply a bare stable element ID, without the selector's hash.
     pub fn resolve(&self, id: &str, pressed: bool) -> Style {
-        let mut winners = [None::<&Declaration>; 9];
+        let mut winners = [None::<&Declaration>; Property::COUNT];
         for d in self.candidates(id, pressed) {
             let entry = &mut winners[d.property as usize];
             if entry.is_none_or(|old| old.priority() <= d.priority()) {

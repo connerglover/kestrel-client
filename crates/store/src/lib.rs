@@ -3,8 +3,10 @@
 //! All mutations are staged until save. Re-open on conflict and review changes before retrying.
 
 mod disk;
+mod exchange;
 mod options;
 
+pub use exchange::ProfileParts;
 pub use options::{OptionsPreview, PersonalOptions, preview_options};
 
 use serde::{Deserialize, Serialize};
@@ -16,6 +18,7 @@ use std::{
 
 const SCHEMA: u32 = 1;
 const PROFILE_LIMIT: usize = 256;
+const REFERENCE_LIMIT: usize = 256;
 const FOLDER_LIMIT: usize = 8192;
 const SHARE_LIMIT: usize = 512 * 1024;
 const KSS_LIMIT: usize = 256 * 1024;
@@ -79,7 +82,7 @@ pub struct References {
 impl References {
     fn check(&self) -> Result<()> {
         for ids in [&self.plugins, &self.resources] {
-            if ids.len() > 256 {
+            if ids.len() > REFERENCE_LIMIT {
                 return Err(Error::TooLarge);
             }
             let mut seen = HashSet::new();
@@ -188,7 +191,7 @@ impl SharedProfile {
 }
 
 /// Flat links support deeply nested logical folders without recursive file paths or stacks.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Data {
     schema: u32,
@@ -241,6 +244,16 @@ fn walk_parents(edges: impl Iterator<Item = (u64, Option<u64>)>) -> Result<()> {
 }
 
 impl Data {
+    fn publish(&mut self, root: &Path, snapshot: Option<&[u8]>) -> Result<Vec<u8>> {
+        self.check()?;
+        let rev = self.revision;
+        self.revision = rev.checked_add(1).ok_or(Error::TooLarge)?;
+        let result = disk::publish(root, self, snapshot);
+        if result.is_err() {
+            self.revision = rev;
+        }
+        result
+    }
     fn check(&self) -> Result<()> {
         if self.schema != SCHEMA {
             return Err(Error::UnsupportedSchema);
@@ -366,6 +379,15 @@ impl Store {
     fn refresh(&mut self) -> Result<()> {
         self.effective = self.data.resolve(self.data.selected)?;
         Ok(())
+    }
+    /// True only for an initially absent profile file until the first successful save.
+    /// Use this snapshot instead of checking the filesystem again when seeding defaults.
+    pub fn is_new(&self) -> bool {
+        self.snapshot.is_none()
+    }
+    /// Inspect another profile's effective categories without changing the selection.
+    pub fn resolved(&self, id: u64) -> Result<Profile> {
+        self.data.resolve(id)
     }
     /// Resolved and cached, including all linked categories.
     pub fn selected(&self) -> &Profile {
@@ -573,21 +595,58 @@ impl Store {
         }
         self.refresh()
     }
-    /// Acquire the single writer lock, compare to the original snapshot and atomically publish.
-    pub fn save(&mut self) -> Result<()> {
-        self.data.check()?;
-        let rev = self.data.revision;
-        self.data.revision = rev.checked_add(1).ok_or(Error::TooLarge)?;
-        let result = disk::publish(&self.root, &self.data, self.snapshot.as_deref());
-        match result {
-            Ok(bytes) => {
-                self.snapshot = Some(bytes);
-                Ok(())
+    /// Save validated KSS and the caller's visible plugin subset, optionally switching
+    /// profiles in the same publication. Unchanged categories retain their links.
+    /// `prepare` must only validate or prepare the next presentation, never activate it.
+    /// It sees inherited edits. On any failure the store retains all pre-call state.
+    pub fn save_presentation<T>(
+        &mut self,
+        kss: &str,
+        plugins: &[(&str, bool)],
+        next: u64,
+        prepare: impl FnOnce(&Profile) -> Result<T>,
+    ) -> Result<T> {
+        check_style(kss)?;
+        if plugins.len() > REFERENCE_LIMIT {
+            return Err(Error::TooLarge);
+        }
+        let mut references = self.effective.references.clone();
+        let mut seen = HashSet::new();
+        for &(id, enabled) in plugins {
+            check_ref(id)?;
+            if !seen.insert(id) {
+                return Err(Error::Invalid("Duplicate plugin setting."));
             }
-            Err(e) => {
-                self.data.revision = rev;
-                Err(e)
+            match (references.plugins.iter().position(|s| s == id), enabled) {
+                (Some(index), false) => {
+                    references.plugins.remove(index);
+                }
+                (None, true) => references.plugins.push(id.into()),
+                _ => {}
             }
         }
+        let mut staged = self.data.clone();
+        let current = staged.profile_mut(self.effective.id)?;
+        if kss != self.effective.kss {
+            current.kss = kss.into();
+            current.sources.style = None;
+        }
+        if references != self.effective.references {
+            references.check()?;
+            current.references = references;
+            current.sources.references = None;
+        }
+        staged.selected = next;
+        let effective = staged.resolve(next)?;
+        let prepared = prepare(&effective)?;
+        self.snapshot = Some(staged.publish(&self.root, self.snapshot.as_deref())?);
+        self.data = staged;
+        self.effective = effective;
+        Ok(prepared)
+    }
+    /// Acquire the single writer lock, compare to the original snapshot and atomically publish.
+    pub fn save(&mut self) -> Result<()> {
+        self.snapshot = Some(self.data.publish(&self.root, self.snapshot.as_deref())?);
+        Ok(())
     }
 }
