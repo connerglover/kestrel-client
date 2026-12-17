@@ -1,18 +1,27 @@
 //! Synthetic browser and token exchange for the encrypted host transcript.
-use super::{Account, Channel, Player, Service, SocketAddr, UUID};
+use super::{Account, Arc, AtomicBool, Channel, Player, Service, SocketAddr};
 use kestrel_client::account::{Approval, Failure, Identity, Limit, LocalAccount, Provider};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 pub(super) fn wrap(service: Service) -> impl Account<Channel = Channel> {
+    wrap_with_disconnect(service, None)
+}
+
+pub(super) fn wrap_with_disconnect(
+    service: Service,
+    disconnect: Option<Arc<AtomicBool>>,
+) -> impl Account<Channel = Channel> {
     LocalAccount::new(Fixture {
         service,
+        disconnect,
         challenge: None,
     })
 }
 
 struct Fixture {
     service: Service,
+    disconnect: Option<Arc<AtomicBool>>,
     challenge: Option<String>,
 }
 
@@ -39,6 +48,7 @@ fn one_approval_cannot_change_server_profile_or_challenge_or_be_reused() {
                 hash: String::new(),
                 opens: 0,
             },
+            disconnect: None,
             challenge: None,
         })
     };
@@ -90,6 +100,23 @@ fn one_approval_cannot_change_server_profile_or_challenge_or_be_reused() {
     }
 }
 
+#[test]
+fn reconnect_authorizes_two_distinct_profiles() {
+    use super::{Duration, Instant, reconnect_fixture, same_profile_fixture};
+
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let (mut first, _, _) = reconnect_fixture(false);
+    let (mut second, _, _) = reconnect_fixture(true);
+    let (mut same, _, _) = same_profile_fixture();
+    let first = first.authorize(deadline).unwrap();
+    let second = second.authorize(deadline).unwrap();
+    let same = same.authorize(deadline).unwrap();
+    assert_ne!(first.uuid, second.uuid);
+    assert_ne!(first.name, second.name);
+    assert_eq!(first.uuid, same.uuid);
+    assert_eq!(first.name, same.name);
+}
+
 impl Provider for Fixture {
     type Channel = Channel;
     type Session = ();
@@ -98,7 +125,7 @@ impl Provider for Fixture {
         Ok(Approval {
             client_id: 0x11223344_5566_4788_99aa_bbccddeeff00_u128.to_be_bytes(),
             redirect_port: 49612,
-            selected_profile: UUID,
+            selected_profile: self.service.mode.profile().0,
             expires: limit.deadline(),
             service_approved: true,
             account_consent: true,
@@ -176,9 +203,12 @@ impl Provider for Fixture {
     }
 
     fn open(&mut self, endpoint: SocketAddr, limit: &Limit) -> Result<Channel, Failure> {
-        self.service
+        let mut channel = self
+            .service
             .open(endpoint, limit.deadline())
-            .map_err(|_| Failure::Denied)
+            .map_err(|_| Failure::Denied)?;
+        channel.disconnect = self.disconnect.take();
+        Ok(channel)
     }
 
     fn join(&mut self, (): (), player: &Player, hash: &str, limit: &Limit) -> Result<(), Failure> {

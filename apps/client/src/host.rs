@@ -120,32 +120,124 @@ where
     })
 }
 
-/// Launch once on the main thread, after the supervisor has confirmed
-/// permission for this exact isolated server and normal account path.
-/// The host never retries a failed login or changes accounts on its own.
+/// Owned by the supervisor. Each connection needs a new account approval,
+/// terrain selection, presentation settings and absolute login deadline.
+pub struct Launch<A> {
+    pub account: A,
+    pub terrain: Terrain,
+    pub options: Options,
+    pub deadline: Instant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    WindowClosed,
+    Disconnected,
+}
+
+/// One reply to the supervisor after complete teardown. Drop to exit.
+/// The supervisor may transfer this to its own worker or UI thread.
+pub struct Reconnect<A> {
+    reply: Option<Reply<A>>,
+}
+
+type Reply<A> = Box<dyn FnOnce(Option<Launch<A>>) -> Result<()> + Send>;
+
+impl<A> Reconnect<A> {
+    fn new(reply: impl FnOnce(Option<Launch<A>>) -> Result<()> + Send + 'static) -> Self {
+        Self {
+            reply: Some(Box::new(reply)),
+        }
+    }
+
+    /// Only after a new explicit user decision. No previous selection is retained.
+    pub fn open(mut self, next: Launch<A>) -> Result<()> {
+        let reply = self.reply.take().ok_or(Error::Worker)?;
+        reply(Some(next))
+    }
+}
+
+impl<A> Drop for Reconnect<A> {
+    fn drop(&mut self) {
+        if let Some(reply) = self.reply.take() {
+            let _ = reply(None);
+        }
+    }
+}
+
+/// One session. A supervisor which supports returning to the launcher uses
+/// run_supervised instead. Both functions own the process's single winit loop.
 pub fn run_local<A>(account: A, terrain: Terrain, options: Options, deadline: Instant) -> Result<()>
 where
     A: Account + Send + 'static,
     A::Channel: Send + 'static,
 {
-    let events = EventLoop::new().map_err(|_| Error::Window)?;
-    let mut app = App::new(
-        move |window, display: &Display| {
-            begin(
-                window,
-                &display.device,
-                display.format,
-                terrain,
-                account,
-                deadline,
-            )
+    run_supervised(
+        Launch {
+            account,
+            terrain,
+            options,
+            deadline,
         },
-        options,
-    );
-    let result = events.run_app(&mut app);
-    app.shutdown();
+        |_, _| {},
+    )
+}
+
+/// Run on the main thread. The callback must return promptly. Send the
+/// one-use reply to the trusted supervisor and let the event loop sleep
+/// until it decides. Neither a failed login nor a host fault permits retry.
+pub fn run_supervised<A>(
+    first: Launch<A>,
+    mut on_end: impl FnMut(Ended, Reconnect<A>),
+) -> Result<()>
+where
+    A: Account + Send + 'static,
+    A::Channel: Send + 'static,
+{
+    if Instant::now() >= first.deadline {
+        return Err(Error::Client(crate::Error::Timeout));
+    }
+    let events = EventLoop::<Option<Box<Launch<A>>>>::with_user_event()
+        .build()
+        .map_err(|_| Error::Window)?;
+    let proxy = events.create_proxy();
+    let build = |launch: Launch<A>| {
+        App::new(
+            move |window, display: &Display| {
+                begin(
+                    window,
+                    &display.device,
+                    display.format,
+                    launch.terrain,
+                    launch.account,
+                    launch.deadline,
+                )
+            },
+            launch.options,
+            launch.deadline,
+        )
+    };
+    let mut driver = Driver {
+        active: Some(build(first)),
+        build,
+        resumed: false,
+        notify: &mut |reason| {
+            let sender = proxy.clone();
+            on_end(
+                reason,
+                Reconnect::new(move |next| {
+                    sender
+                        .send_event(next.map(Box::new))
+                        .map_err(|_| Error::Window)
+                }),
+            );
+        },
+        error: None,
+    };
+    let result = events.run_app(&mut driver);
+    driver.shutdown();
     result.map_err(|_| Error::Window)?;
-    app.error.map_or(Ok(()), Err)
+    driver.error.map_or(Ok(()), Err)
 }
 
 #[derive(Default)]
@@ -178,7 +270,7 @@ impl Recovery {
 }
 
 struct App<F, T> {
-    start: Option<F>,
+    start: Option<(F, Instant)>,
     pending: Option<Pending<T>>,
     play: Option<Viewport<T>>,
     options: Options,
@@ -192,7 +284,8 @@ struct App<F, T> {
     rebind: bool,
     resize: bool,
     recovery: Recovery,
-    error: Option<Error>,
+    position_deadline: Option<Instant>,
+    ended: Option<Ended>,
 }
 
 impl<F, T> App<F, T>
@@ -200,9 +293,9 @@ where
     F: FnOnce(WindowId, &Display) -> Result<Pending<T>>,
     T: Read + Write,
 {
-    fn new(start: F, options: Options) -> Self {
+    fn new(start: F, options: Options, deadline: Instant) -> Self {
         Self {
-            start: Some(start),
+            start: Some((start, deadline)),
             pending: None,
             play: None,
             options,
@@ -216,7 +309,8 @@ where
             rebind: false,
             resize: false,
             recovery: Recovery::default(),
-            error: None,
+            position_deadline: None,
+            ended: None,
         }
     }
 
@@ -235,30 +329,30 @@ where
         Ok(())
     }
 
-    fn shutdown(&mut self) {
+    fn shutdown(&mut self) -> Result<()> {
         self.pending = None;
-        if let Err(e) = self.release() {
-            self.error.get_or_insert(e);
-        }
+        let released = self.release();
         if let Some(play) = self.play.take() {
             let _ = play.close();
         }
         self.display = None;
         self.window = None;
+        released
     }
 
-    fn stop(&mut self, events: &ActiveEventLoop, error: Option<Error>) {
-        if let Some(e) = error {
-            self.error.get_or_insert(e);
+    fn deferred_deadline(&self, now: Instant) -> Result<Option<Instant>> {
+        match &self.start {
+            Some((_, end)) if now >= *end => Err(Error::Client(crate::Error::Timeout)),
+            Some((_, end)) => Ok(Some(*end)),
+            None => Ok(None),
         }
-        self.shutdown();
-        events.exit();
     }
 
     fn resume(&mut self, events: &ActiveEventLoop) -> Result<()> {
         if !self.suspended {
             return Ok(());
         }
+        self.deferred_deadline(Instant::now())?;
         if self.window.is_none() {
             let attrs = Window::default_attributes()
                 .with_title("Kestrel")
@@ -269,7 +363,7 @@ where
         }
         let window = self.window.as_ref().ok_or(Error::Window)?;
         let display = Display::new(window.clone(), events).map_err(|_| Error::Display)?;
-        if let Some(start) = self.start.take() {
+        if let Some((start, _)) = self.start.take() {
             self.pending = Some(start(window.id(), &display)?);
         } else {
             self.rebind = true;
@@ -362,7 +456,27 @@ where
         Ok(())
     }
 
+    // Keepalives may arrive forever without a spawn or respawn position.
+    // Only an actual position makes the hidden play window usable.
+    fn check_position(&mut self, ready: bool, now: Instant) -> Result<()> {
+        if ready {
+            self.position_deadline = None;
+        } else if now
+            >= *self
+                .position_deadline
+                .get_or_insert_with(|| now + Duration::from_secs(30))
+        {
+            return Err(Error::Client(crate::Error::Timeout));
+        }
+        Ok(())
+    }
+
     fn turn(&mut self, events: &ActiveEventLoop) -> Result<()> {
+        // A launch received during OS suspension has no worker or stream yet.
+        if let Some(end) = self.deferred_deadline(Instant::now())? {
+            events.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(end));
+            return Ok(());
+        }
         if let Some(worker) = &mut self.pending
             && let Some(mut play) = worker.take_ready()?
         {
@@ -394,12 +508,14 @@ where
             let play = self.play.as_mut().ok_or(Error::Worker)?;
             let turn = poll_turn(play)?;
             if turn.disconnected {
-                self.stop(events, None);
+                self.ended = Some(Ended::Disconnected);
                 return Ok(());
             }
             exhausted = turn.exhausted;
             let ready = play.has_position()?;
-            if turn.respawned || (self.grab.is_some() && !play.is_captured()) {
+            let release = turn.respawned || (self.grab.is_some() && !play.is_captured());
+            self.check_position(ready, Instant::now())?;
+            if release {
                 self.release()?;
             }
             if !ready && self.shown {
@@ -435,7 +551,12 @@ where
         };
         match event {
             WindowEvent::CloseRequested | WindowEvent::Destroyed => {
-                self.stop(events, None);
+                if self.play.is_some() && matches!(event, WindowEvent::CloseRequested) {
+                    self.ended = Some(Ended::WindowClosed);
+                } else {
+                    // Never start another attempt on top of a cancelling worker.
+                    events.exit();
+                }
                 return Ok(());
             }
             WindowEvent::Focused(value) => self.focused = value,
@@ -480,47 +601,125 @@ where
     }
 }
 
-impl<F, T> ApplicationHandler for App<F, T>
+// Keep the winit loop alive across sessions, but no old window, surface,
+// input state, login worker or viewport survives a handoff.
+struct Driver<'a, A, F, T> {
+    active: Option<App<F, T>>,
+    build: fn(Launch<A>) -> App<F, T>,
+    resumed: bool,
+    notify: &'a mut dyn FnMut(Ended),
+    error: Option<Error>,
+}
+
+impl<A, F, T> Driver<'_, A, F, T>
 where
     F: FnOnce(WindowId, &Display) -> Result<Pending<T>>,
     T: Read + Write,
 {
-    fn resumed(&mut self, events: &ActiveEventLoop) {
-        if !events.exiting()
-            && let Err(e) = self.resume(events)
+    fn shutdown(&mut self) {
+        if let Some(mut app) = self.active.take()
+            && let Err(error) = app.shutdown()
         {
-            self.stop(events, Some(e));
+            self.error.get_or_insert(error);
         }
+    }
+
+    fn dispatch(
+        &mut self,
+        events: &ActiveEventLoop,
+        operation: impl FnOnce(&mut App<F, T>) -> Result<()>,
+    ) {
+        if events.exiting() {
+            return;
+        }
+        let Some(app) = &mut self.active else {
+            return;
+        };
+        let result = operation(app);
+        self.finish_turn(result, events.exiting());
+        if self.error.is_some() {
+            events.exit();
+        } else if self.active.is_none() && !events.exiting() {
+            events.set_control_flow(winit::event_loop::ControlFlow::Wait);
+        }
+    }
+
+    fn finish_turn(&mut self, result: Result<()>, exiting: bool) {
+        if let Err(error) = result {
+            self.error.get_or_insert(error);
+        }
+        let ended = self.active.as_ref().and_then(|app| app.ended);
+        if exiting || self.error.is_some() || ended.is_some() {
+            self.shutdown();
+            if let Some(reason) = ended
+                && !exiting
+                && self.error.is_none()
+            {
+                (self.notify)(reason);
+            }
+        }
+    }
+
+    fn accept(&mut self, launch: Launch<A>) -> Result<()> {
+        if self.active.is_some() || self.error.is_some() {
+            return Err(Error::Worker);
+        }
+        if Instant::now() >= launch.deadline {
+            return Err(Error::Client(crate::Error::Timeout));
+        }
+        self.active = Some((self.build)(launch));
+        Ok(())
+    }
+}
+
+impl<A: 'static, F, T> ApplicationHandler<Option<Box<Launch<A>>>> for Driver<'_, A, F, T>
+where
+    F: FnOnce(WindowId, &Display) -> Result<Pending<T>>,
+    T: Read + Write,
+{
+    fn user_event(&mut self, events: &ActiveEventLoop, next: Option<Box<Launch<A>>>) {
+        if events.exiting() {
+            return;
+        }
+        let Some(launch) = next else {
+            events.exit();
+            return;
+        };
+        if let Err(error) = self.accept(*launch) {
+            self.error = Some(error);
+            events.exit();
+        } else if self.resumed {
+            // No second OS resume notification is required after a disconnect.
+            self.dispatch(events, |app| app.resume(events));
+        }
+    }
+    fn resumed(&mut self, events: &ActiveEventLoop) {
+        self.resumed = true;
+        self.dispatch(events, |app| app.resume(events));
     }
     fn suspended(&mut self, events: &ActiveEventLoop) {
-        self.suspended = true;
-        self.focused = false;
-        if let Err(e) = self.release() {
-            self.stop(events, Some(e));
-        }
-        self.display = None;
+        self.resumed = false;
+        self.dispatch(events, |app| {
+            app.suspended = true;
+            app.focused = false;
+            app.release()?;
+            app.display = None;
+            Ok(())
+        });
     }
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
-        if !events.exiting()
-            && let Err(e) = self.turn(events)
-        {
-            self.stop(events, Some(e));
-        }
+        self.dispatch(events, |app| app.turn(events));
     }
     fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        if !events.exiting()
-            && let Err(e) = self.event(events, id, event)
-        {
-            self.stop(events, Some(e));
-        }
+        self.dispatch(events, |app| app.event(events, id, event));
     }
     fn device_event(&mut self, events: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
-        if !events.exiting()
-            && let Some(play) = &mut self.play
-            && let Err(e) = play.device_event(&event)
-        {
-            self.stop(events, Some(e.into()));
-        }
+        self.dispatch(events, |app| {
+            if let Some(play) = &mut app.play {
+                play.device_event(&event)?;
+            }
+            Ok(())
+        });
     }
     fn exiting(&mut self, _: &ActiveEventLoop) {
         self.shutdown();
@@ -530,6 +729,144 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn launch(sections: usize) -> Launch<()> {
+        Launch {
+            account: (),
+            terrain: Terrain::load(None, &[]).unwrap(),
+            deadline: Instant::now() + Duration::from_secs(30),
+            options: Options {
+                eye_height: 1.5,
+                fov_y: 1.,
+                far: 128.,
+                sections,
+                upload: Default::default(),
+                observe: None,
+            },
+        }
+    }
+
+    type Stub = fn(WindowId, &Display) -> Result<Pending<std::io::Cursor<Vec<u8>>>>;
+    fn build(launch: Launch<()>) -> App<Stub, std::io::Cursor<Vec<u8>>> {
+        App::new(
+            |_, _| panic!("no worker before resume"),
+            launch.options,
+            launch.deadline,
+        )
+    }
+
+    #[test]
+    fn one_shot_reply_wakes_once_on_accept_drop_or_failed_send() {
+        for accept in [false, true] {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let reply = Reconnect::new(move |next| {
+                tx.send(next.map(|l: Launch<()>| l.options.sections))
+                    .unwrap();
+                Ok(())
+            });
+            if accept {
+                reply.open(launch(7)).unwrap();
+            } else {
+                drop(reply);
+            }
+            assert_eq!(rx.into_iter().collect::<Vec<_>>(), [accept.then_some(7)]);
+        }
+        let reply = Reconnect::new(|next| {
+            assert!(next.is_some());
+            Err(Error::Window)
+        });
+        assert_eq!(reply.open(launch(3)), Err(Error::Window));
+    }
+
+    #[test]
+    fn clean_handoff_resets_session_and_bounds_suspended_launch() {
+        let notices = std::cell::RefCell::new(Vec::new());
+        let mut host = Driver {
+            active: Some(build(launch(1))),
+            build,
+            resumed: false,
+            notify: &mut |reason| notices.borrow_mut().push(reason),
+            error: None,
+        };
+        assert_eq!(host.accept(launch(2)), Err(Error::Worker));
+        let old = host.active.as_mut().unwrap();
+        old.focused = true;
+        old.shown = true;
+        old.recovery.submitted();
+        old.ended = Some(Ended::Disconnected);
+        host.finish_turn(Ok(()), false);
+        assert!(host.active.is_none());
+        assert_eq!(*notices.borrow(), [Ended::Disconnected]);
+        let mut expired = launch(3);
+        expired.deadline = Instant::now();
+        assert_eq!(
+            host.accept(expired),
+            Err(Error::Client(crate::Error::Timeout))
+        );
+        let next = launch(4);
+        let end = next.deadline;
+        host.accept(next).unwrap();
+        let app = host.active.as_mut().unwrap();
+        assert!(app.suspended && !app.focused && !app.shown && !app.recovery.presented);
+        assert!(app.play.is_none() && app.grab.is_none() && app.display.is_none());
+        assert_eq!(app.options.sections, 4);
+        assert_eq!(app.deferred_deadline(Instant::now()), Ok(Some(end)));
+        assert_eq!(
+            app.deferred_deadline(end),
+            Err(Error::Client(crate::Error::Timeout))
+        );
+        app.start.take();
+        assert_eq!(app.deferred_deadline(end), Ok(None));
+        app.ended = Some(Ended::WindowClosed);
+        host.finish_turn(Ok(()), false);
+        assert_eq!(
+            *notices.borrow(),
+            [Ended::Disconnected, Ended::WindowClosed]
+        );
+    }
+
+    #[test]
+    fn invisible_session_cannot_wait_forever_for_spawn_or_respawn() {
+        let mut app = build(launch(1));
+        let start = Instant::now();
+        app.check_position(false, start).unwrap();
+        let end = start + Duration::from_secs(30);
+        app.check_position(false, end - Duration::from_millis(1))
+            .unwrap();
+        assert_eq!(
+            app.check_position(false, end),
+            Err(Error::Client(crate::Error::Timeout))
+        );
+        let mut app = build(launch(2));
+        app.check_position(false, start).unwrap();
+        app.check_position(true, start + Duration::from_secs(5))
+            .unwrap();
+        app.check_position(false, end).unwrap();
+        assert_eq!(
+            app.check_position(false, end + Duration::from_secs(30)),
+            Err(Error::Client(crate::Error::Timeout))
+        );
+    }
+
+    #[test]
+    fn errors_and_process_exit_suppress_reconnect() {
+        for exiting in [true, false] {
+            let mut host = Driver {
+                active: Some(build(launch(1))),
+                build,
+                resumed: true,
+                notify: &mut |_| panic!("unexpected reconnect request"),
+                error: None,
+            };
+            host.active.as_mut().unwrap().ended = Some(Ended::Disconnected);
+            host.finish_turn(if exiting { Ok(()) } else { Err(Error::Release) }, exiting);
+            assert!(host.active.is_none());
+            if !exiting {
+                assert_eq!(host.error, Some(Error::Release));
+                assert_eq!(host.accept(launch(2)), Err(Error::Worker));
+            }
+        }
+    }
 
     #[test]
     fn recovery_requires_a_fresh_frame_and_has_a_retry_limit() {

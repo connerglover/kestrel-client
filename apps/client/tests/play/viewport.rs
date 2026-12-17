@@ -6,7 +6,10 @@ use kestrel_client::viewport::{self, Encoded, Options, Viewport};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::Path;
-use winit::{event::WindowEvent, window::WindowId};
+use winit::{
+    event::{DeviceEvent, WindowEvent},
+    window::WindowId,
+};
 
 const WIDTH: usize = 128;
 const HEIGHT: usize = 96;
@@ -42,25 +45,47 @@ fn surroundings() -> Vec<u8> {
     payload
 }
 
-pub(super) fn transcript(include_edit: bool) -> Vec<u8> {
+fn start_transcript(success: &[u8], actor_x: i32, terrain: &[u8]) -> Vec<u8> {
     let mut actor = animal(9, 91, 15);
-    actor[3..7].copy_from_slice(&(-224i32).to_be_bytes());
-    let edit = [&[0x23][..], &packed(POS), &[48]].concat();
-    let mut start = [
+    actor[3..7].copy_from_slice(&actor_x.to_be_bytes());
+    [
         frame(&[3, 0]),
-        zipped(SUCCESS),
+        zipped(success),
         zipped(JOIN),
         zipped(&correction([-8.5, 3., 20.], 180., 0)),
-        zipped(&bulk()),
+        zipped(terrain),
         surroundings(),
         zipped(&actor),
     ]
-    .concat();
+    .concat()
+}
+
+fn block_edit() -> Vec<u8> {
+    zipped(&[&[0x23][..], &packed(POS), &[48]].concat())
+}
+
+pub(super) fn transcript(include_edit: bool) -> Vec<u8> {
+    let mut start = start_transcript(SUCCESS, -224, &bulk());
     if include_edit {
-        start.extend(zipped(&edit));
+        start.extend(block_edit());
         start.extend(zipped(&[0x1c, 9, 0, 32, 127]));
         start.extend(zipped(BYE));
     }
+    start
+}
+
+pub(super) fn reconnect_transcript(second: bool, success: &[u8]) -> Vec<u8> {
+    // Move the marker to the opposite side of the optical axis on reconnect.
+    let mut terrain = bulk();
+    // Solid footing at y=2 below the correction's footprint in column (-1, 1).
+    let support = 23 + 12288 + 256 + 2 * (7 + 16 * 4 + 256 * 2);
+    terrain[support - 32] = 16;
+    terrain[support] = 16;
+    let mut start = start_transcript(success, if second { -320 } else { -224 }, &terrain);
+    if second {
+        start.extend(block_edit());
+    }
+    start.extend(zipped(BYE));
     start
 }
 
@@ -266,6 +291,210 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
     assert!(restored.number > frame.number);
     assert_eq!(host::poll_turn(&mut session).unwrap().steps, 0);
     session.close().unwrap();
+}
+
+fn reconnect_options() -> Options {
+    Options {
+        eye_height: 1.5,
+        fov_y: 1.,
+        far: 128.,
+        sections: 8,
+        upload: Budget::default(),
+        observe: Some((POS, 9)),
+    }
+}
+
+fn begin_reconnect<A: Account + Send + 'static>(
+    window: WindowId,
+    gpu: &mut Offscreen,
+    base: &Path,
+    account: A,
+    deadline: Instant,
+    options: &Options,
+) -> Viewport<impl Read + Write + Send + use<A>>
+where
+    A::Channel: Send + 'static,
+{
+    use kestrel_client::host;
+
+    let pack = Terrain::load(Some(base), &[]).unwrap();
+    let mut pending = host::begin(
+        window,
+        gpu.device(),
+        capture::FORMAT,
+        pack,
+        account,
+        deadline,
+    )
+    .unwrap();
+    let mut session = loop {
+        if let Some(viewport) = pending.take_ready().unwrap() {
+            break viewport;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+
+    session
+        .window_event(window, &WindowEvent::Focused(true))
+        .unwrap();
+    assert!(!session.is_captured());
+    session.set_captured(true).unwrap();
+    assert!(!session.is_captured());
+    assert!(
+        draw(gpu, &mut session, Instant::now(), options)
+            .1
+            .unwrap()
+            .is_none()
+    );
+
+    let mut ready = false;
+    loop {
+        assert!(Instant::now() < deadline);
+        let turn = host::poll_turn(&mut session).unwrap();
+        assert!(!turn.disconnected);
+        ready |= turn.ready;
+        if !turn.exhausted {
+            break;
+        }
+    }
+    assert!(ready);
+    session.set_captured(true).unwrap();
+    assert!(session.is_captured());
+    session
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_host_reconnect_starts_with_fresh_viewport() {
+    use kestrel_client::host;
+    use std::sync::atomic::Ordering;
+
+    let window = WindowId::dummy();
+    let mut gpu = Offscreen::new().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    write_tile(base.path(), "blocks/stone", &[[255, 0, 0]]);
+    write_tile(base.path(), "blocks/dirt", &[[0, 0, 255]]);
+    let mut options = reconnect_options();
+    let mut frames = Vec::new();
+    for second in [false, true] {
+        let (account, disconnect, _) = reconnect_fixture(second);
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut session =
+            begin_reconnect(window, &mut gpu, base.path(), account, deadline, &options);
+        let now = Instant::now();
+        options.sections = 0;
+        let first = draw(&mut gpu, &mut session, now, &options)
+            .1
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.number, 1);
+        assert_eq!(first.sections.pending, 49);
+        assert!(first.observation.is_none());
+        options.sections = 8;
+        let (pixels, frame) = settle(&mut gpu, &mut session, now, &options);
+        assert_eq!(
+            frame.observation.unwrap().state,
+            if second { 48 } else { 16 }
+        );
+        let block = rgb(&pixels, UPDATE);
+        let color = if second { 2 } else { 0 };
+        assert!(
+            block
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .all(|px| { px[color] > 100 && px[1] == 0 && px[2 - color] == 0 })
+        );
+        frames.push(pixels);
+
+        disconnect.store(true, Ordering::Release);
+        loop {
+            assert!(Instant::now() < deadline);
+            if host::poll_turn(&mut session).unwrap().disconnected {
+                break;
+            }
+        }
+        assert!(!session.is_captured());
+        session.set_captured(false).unwrap();
+        assert!(matches!(
+            draw(&mut gpu, &mut session, Instant::now(), &options).1,
+            Err(Error::Closed)
+        ));
+    }
+    let mirror = [
+        WIDTH - MARKER[0] - MARKER[2],
+        MARKER[1],
+        MARKER[2],
+        MARKER[3],
+    ];
+    assert_ne!(rgb(&frames[0], MARKER), rgb(&frames[1], MARKER));
+    assert_ne!(rgb(&frames[0], mirror), rgb(&frames[1], mirror));
+}
+
+fn sample<T: Read + Write>(session: &mut Viewport<T>, now: Instant) -> Step {
+    for _ in 0..128 {
+        let step = session.poll(now).unwrap();
+        if step != Step::Progress {
+            return step;
+        }
+    }
+    panic!("sample did not finish");
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_host_reconnect_same_world_discards_queued_motion() {
+    use std::sync::atomic::Ordering;
+
+    let window = WindowId::dummy();
+    let mut gpu = Offscreen::new().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    write_tile(base.path(), "blocks/stone", &[[255, 0, 0]]);
+    let options = reconnect_options();
+    let motion = DeviceEvent::MouseMotion {
+        delta: (200.0, 0.0),
+    };
+
+    let (account, disconnect, writes) = reconnect_fixture(false);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut session = begin_reconnect(window, &mut gpu, base.path(), account, deadline, &options);
+    let (before, frame) = settle(&mut gpu, &mut session, Instant::now(), &options);
+    assert_eq!(frame.observation.unwrap().state, 16);
+    let written = writes.lock().unwrap().len();
+    session.device_event(&motion).unwrap();
+    disconnect.store(true, Ordering::Release);
+    let due = Instant::now() + Duration::from_millis(50);
+    assert_eq!(sample(&mut session, due), Step::Event(Event::Disconnect));
+    assert_eq!(writes.lock().unwrap().len(), written);
+    assert!(!session.is_captured());
+    drop(session);
+
+    let (account, disconnect, writes) = same_profile_fixture();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut session = begin_reconnect(window, &mut gpu, base.path(), account, deadline, &options);
+    let written = writes.lock().unwrap().len();
+    let due = Instant::now() + Duration::from_millis(50);
+    assert_eq!(sample(&mut session, due), Step::Pending);
+    // Idle sends just the ground flag. A retained look would choose a different packet.
+    assert_eq!(
+        writes.lock().unwrap().len() - written,
+        zipped(&[3, 1]).len()
+    );
+    let (after, frame) = settle(&mut gpu, &mut session, due, &options);
+    assert_eq!(frame.observation.unwrap().state, 16);
+    assert_eq!(before, after);
+
+    // Fresh motion still works when a sample is due.
+    session.device_event(&motion).unwrap();
+    let due = due + Duration::from_millis(50);
+    assert_eq!(sample(&mut session, due), Step::Pending);
+    let (turned, _) = settle(&mut gpu, &mut session, due, &options);
+    assert_ne!(rgb(&turned, MARKER), rgb(&after, MARKER));
+
+    disconnect.store(true, Ordering::Release);
+    assert_eq!(sample(&mut session, due), Step::Eof);
+    session.set_captured(false).unwrap();
+    assert!(!session.is_captured());
 }
 
 #[test]

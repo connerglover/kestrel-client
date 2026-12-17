@@ -15,7 +15,10 @@ use rsa::{PrivateKey, pkcs8::EncodePublicKey};
 use std::{
     io::{self, Read},
     net::SocketAddr,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -30,6 +33,14 @@ enum Mode {
     Accept(u8),
     Capture,
     Host,
+    Reconnect(Reconnect),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Reconnect {
+    First,
+    Second,
+    SameProfile,
 }
 
 struct Service {
@@ -40,8 +51,9 @@ struct Service {
     hash: String,
     opens: usize,
 }
-struct Channel {
+pub(super) struct Channel {
     tail: usize,
+    disconnect: Option<Arc<AtomicBool>>,
     key: Arc<PrivateKey>,
     mode: Mode,
     writes: Arc<Mutex<Vec<u8>>>,
@@ -53,15 +65,63 @@ const NAME: &str = "Test_123";
 const SUCCESS: &[u8] = b"\x02\x2400112233-4455-4677-8899-aabbccddeeff\x08Test_123";
 const UUID: [u8; 16] = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
 
+const SECOND_NAME: &str = "Test_456";
+const SECOND_SUCCESS: &[u8] = b"\x02\x2411223344-5566-4788-99aa-bbccddeeff01\x08Test_456";
+const SECOND_UUID: [u8; 16] = 0x11223344_5566_4788_99aa_bbccddeeff01_u128.to_be_bytes();
+
+impl Mode {
+    fn profile(self) -> ([u8; 16], &'static str, &'static [u8]) {
+        if self == Self::Reconnect(Reconnect::Second) {
+            (SECOND_UUID, SECOND_NAME, SECOND_SUCCESS)
+        } else {
+            (UUID, NAME, SUCCESS)
+        }
+    }
+}
+
+type ReconnectFixture<A> = (A, Arc<AtomicBool>, Arc<Mutex<Vec<u8>>>);
+
+pub(super) fn reconnect_fixture(
+    second: bool,
+) -> ReconnectFixture<impl Account<Channel = Channel> + Send + 'static> {
+    let kind = if second {
+        Reconnect::Second
+    } else {
+        Reconnect::First
+    };
+    fixture(kind)
+}
+
+pub(super) fn same_profile_fixture()
+-> ReconnectFixture<impl Account<Channel = Channel> + Send + 'static> {
+    fixture(Reconnect::SameProfile)
+}
+
+fn fixture(kind: Reconnect) -> ReconnectFixture<impl Account<Channel = Channel> + Send + 'static> {
+    let disconnect = Arc::new(AtomicBool::new(false));
+    let writes = Arc::new(Mutex::new(Vec::new()));
+    let service = Service {
+        key: Arc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap()),
+        mode: Mode::Reconnect(kind),
+        writes: writes.clone(),
+        joins: 0,
+        hash: String::new(),
+        opens: 0,
+    };
+    let account = account::wrap_with_disconnect(service, Some(disconnect.clone()));
+    (account, disconnect, writes)
+}
+
 impl Account for Service {
     type Channel = Channel;
     fn authorize(&mut self, _: Instant) -> Result<Player, Error> {
         if self.mode == Mode::Deny {
             return Err(Error::Authorization);
         }
+        let (uuid, name, _) = self.mode.profile();
         Ok(Player {
-            uuid: UUID,
-            name: NAME.into(),
+            uuid,
+            name: name.into(),
         })
     }
     fn open(&mut self, address: SocketAddr, _: Instant) -> Result<Channel, Error> {
@@ -69,6 +129,7 @@ impl Account for Service {
         self.opens += 1;
         Ok(Channel {
             tail: 0,
+            disconnect: None,
             key: self.key.clone(),
             mode: self.mode,
             writes: self.writes.clone(),
@@ -79,7 +140,8 @@ impl Account for Service {
     }
     fn join(&mut self, player: &Player, hash: &str, _: Instant) -> Result<(), Error> {
         self.joins += 1;
-        assert_eq!((player.uuid, player.name.as_str()), (UUID, NAME));
+        let (uuid, name, _) = self.mode.profile();
+        assert_eq!((player.uuid, player.name.as_str()), (uuid, name));
         assert!(self.writes.lock().unwrap().is_empty());
         assert!(!hash.is_empty() && hash.len() <= 41);
         self.hash = hash.to_owned();
@@ -118,8 +180,12 @@ impl Read for Channel {
             return Err(io::ErrorKind::TimedOut.into());
         }
         let mut limit = b.len().min(if self.play { 13 } else { 3 });
-        if self.tail > 0 && self.flushes < 5 {
-            let available = self.tail - self.reads.position() as usize;
+        let gate_closed = self
+            .disconnect
+            .as_ref()
+            .map_or(self.flushes < 5, |flag| !flag.load(Ordering::Acquire));
+        if self.tail > 0 && gate_closed {
+            let available = self.tail.saturating_sub(self.reads.position() as usize);
             if available == 0 {
                 return Err(io::ErrorKind::WouldBlock.into());
             }
@@ -147,7 +213,7 @@ impl Write for Channel {
             1 => {
                 assert_eq!(
                     *bytes,
-                    kestrel_protocol::login::LoginStart::new(NAME)
+                    kestrel_protocol::login::LoginStart::new(self.mode.profile().1)
                         .unwrap()
                         .bytes()
                 );
@@ -174,50 +240,65 @@ impl Write for Channel {
                     .unwrap()
                     .try_into()
                     .unwrap();
-                let mut success = SUCCESS.to_vec();
-                if self.mode == Mode::WrongIdentity {
-                    *success.last_mut().unwrap() = b'4';
-                }
-                // Ground under the player's footprint, straddling two Z cells.
-                let mut terrain = bulk();
-                for z in [3, 4] {
-                    terrain[23 + 12288 + 256 + 2 * (7 + 16 * z + 256 * 2)] = 16;
-                }
-                let threshold = if let Mode::Accept(n) = self.mode {
-                    n
-                } else {
-                    0
-                };
-                let encode = |body: &[u8]| {
-                    if body.len() >= usize::from(threshold) {
-                        zipped(body)
-                    } else {
-                        frame(&[&[0][..], body].concat())
+                let (_, _, success) = self.mode.profile();
+                let mut payload = match self.mode {
+                    Mode::Capture | Mode::Host => viewport::transcript(self.mode == Mode::Capture),
+                    Mode::Reconnect(kind) => {
+                        let mut payload =
+                            viewport::reconnect_transcript(kind == Reconnect::Second, success);
+                        self.tail = payload
+                            .strip_suffix(zipped(BYE).as_slice())
+                            .expect("reconnect transcript must end with a compressed disconnect")
+                            .len();
+                        if kind == Reconnect::SameProfile {
+                            payload.truncate(self.tail);
+                        }
+                        payload
+                    }
+                    _ => {
+                        let mut success = success.to_vec();
+                        if self.mode == Mode::WrongIdentity {
+                            *success.last_mut().unwrap() = b'4';
+                        }
+                        // Ground under the player's footprint, straddling two Z cells.
+                        let mut terrain = bulk();
+                        for z in [3, 4] {
+                            terrain[23 + 12288 + 256 + 2 * (7 + 16 * z + 256 * 2)] = 16;
+                        }
+                        let threshold = if let Mode::Accept(n) = self.mode {
+                            n
+                        } else {
+                            0
+                        };
+                        let encode = |body: &[u8]| {
+                            if body.len() >= usize::from(threshold) {
+                                zipped(body)
+                            } else {
+                                frame(&[&[0][..], body].concat())
+                            }
+                        };
+                        let mut payload = [
+                            frame(&[3, threshold]),
+                            encode(&success),
+                            encode(JOIN),
+                            encode(&correction([-8.5, 3., 20.], 180., 0)),
+                            encode(&terrain),
+                            encode(&animal(9, 91, 12)),
+                            encode(&[0x15, 9, 0, 0, 96, 1]),
+                            encode(&[0x15, 9, 0, 0, 64, 1]),
+                            encode(&[0x1c, 9, 0, 32, 127]),
+                            encode(&[0x13, 1, 9]),
+                            encode(&[0, 42]),
+                        ]
+                        .concat();
+                        self.tail = payload.len();
+                        // Hold a relative correction until after receiving the first
+                        // encrypted movement. The stream cipher continues across it.
+                        payload.extend(encode(&correction([-8.5, 3., 0.25], 180., 4)));
+                        payload.extend(encode(BYE));
+                        payload
                     }
                 };
-                let mut payload = [
-                    frame(&[3, threshold]),
-                    encode(&success),
-                    encode(JOIN),
-                    encode(&correction([-8.5, 3., 20.], 180., 0)),
-                    encode(&terrain),
-                    encode(&animal(9, 91, 12)),
-                    encode(&[0x15, 9, 0, 0, 96, 1]),
-                    encode(&[0x15, 9, 0, 0, 64, 1]),
-                    encode(&[0x1c, 9, 0, 32, 127]),
-                    encode(&[0x13, 1, 9]),
-                    encode(&[0, 42]),
-                ]
-                .concat();
-                self.tail = payload.len();
-                // Hold a relative correction until after receiving the first
-                // encrypted movement. The stream cipher continues across it.
-                payload.extend(encode(&correction([-8.5, 3., 0.25], 180., 4)));
-                payload.extend(encode(BYE));
-                if matches!(self.mode, Mode::Capture | Mode::Host) {
-                    self.tail = 0;
-                    payload = viewport::transcript(self.mode == Mode::Capture);
-                }
                 cfb8::Encryptor::<Aes128>::new((&key).into(), (&key).into()).encrypt(&mut payload);
                 self.reads = io::Cursor::new(payload);
             }
