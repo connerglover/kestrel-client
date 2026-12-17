@@ -35,29 +35,47 @@ const inSetup=()=>stack[0]==='welcome'
 // Previewing other presets must never seed or replace a Custom choice.
 s.customProfile??=s.experience==='Custom'?s.profile:'Minimal'
 s.customMenu??='Right'
+s.customStyle??='Modern'
+const mouseDisplay=keys=>!keys.mouse?'Hidden':keys.cps?'With CPS':'Buttons only'
+s.customMouse??=mouseDisplay(s.hud.profiles[0].keystrokes)
+// Only Custom overrides mouse tiles. Keep the base Competitive layout for Modern.
+function activeHud(look=s.experience,mouse=s.customMouse){
+ if(look!=='Custom')return s.hud
+ const [full,minimal]=s.hud.profiles
+ const keystrokes={...full.keystrokes,mouse:mouse!=='Hidden',cps:mouse==='With CPS'}
+ return {...s.hud,profiles:[{...full,keystrokes},minimal]}
+}
 function previewLook(){
  const look=s.setupLook??s.experience
  const customProfile=s.setupProfile??s.customProfile
  const customMenu=s.setupMenu??s.customMenu
+ const customStyle=s.setupStyle??s.customStyle
+ const customMouse=s.setupMouse??s.customMouse
  const profile=look==='Custom'?customProfile:hudNames[Number(look==='Familiar')]
- return {look,profile,customProfile,customMenu,accent:s.setupAccent??s.accent,wallpaper:s.setupWallpaper??s.wallpaper}
+ return {look,profile,customProfile,customMenu,customStyle,customMouse,accent:s.setupAccent??s.accent,wallpaper:s.setupWallpaper??s.wallpaper}
 }
 function setupChanged(){
- const {look,profile,customProfile,customMenu,accent,wallpaper}=previewLook()
+ const {look,profile,customProfile,customMenu,customStyle,customMouse,accent,wallpaper}=previewLook()
  return look!==s.experience||profile!==s.profile||customProfile!==s.customProfile||
-  customMenu!==s.customMenu||accent!==s.accent||wallpaper!==s.wallpaper
+  customMenu!==s.customMenu||customStyle!==s.customStyle||customMouse!==s.customMouse||accent!==s.accent||wallpaper!==s.wallpaper
 }
 function skipSetup(){
  if(!setupChanged())return go('home')
  const menu=s.experience==='Familiar'?'Center':s.experience==='Modern'?'Left':s.customMenu
+ const style=s.experience==='Custom'?s.customStyle:s.experience
+ const keys=activeHud().profiles[s.hud.index].keystrokes
+ const mouseSummary=!keys.mouse?'Mouse buttons hidden':keys.cps?'Mouse buttons with CPS':'Mouse buttons without CPS'
  modal('Discard appearance changes?',`
-  <p>Skipping opens Home with your saved <strong>${esc(s.experience)}</strong> look. Your new menu, HUD and color choices will be discarded.</p>
-  <div class="ksaved">${esc(menu)} menu · ${esc(s.profile)} HUD<br>${esc(s.wallpaper)} background · ${esc(accentName(s.accent))} ${esc(s.accent.toUpperCase())}</div>
+  <p>Skipping discards your edits and opens Home with these saved settings.</p>
+  <div class="ksaved"><strong>Saved look you’ll keep · ${esc(s.experience)}</strong>
+   <div>${esc(style)} buttons · ${esc(menu)} menu</div>
+   <div>${esc(s.profile)} HUD${keys.visible?' · '+mouseSummary:''}</div>
+   <div>${esc(s.wallpaper)} background · ${esc(accentName(s.accent))} ${esc(s.accent.toUpperCase())}</div></div>
   <div class="actions"><button data-dismiss autofocus>Keep editing</button><button class="danger" data-action="go:home">Discard and skip</button></div>`)
 }
 function finishSetup(){
- const {look,profile,customProfile,customMenu,accent,wallpaper}=previewLook()
- Object.assign(s,{experience:look,accent,wallpaper,customProfile,customMenu})
+ const {look,profile,customProfile,customMenu,customStyle,customMouse,accent,wallpaper}=previewLook()
+ Object.assign(s,{experience:look,accent,wallpaper,customProfile,customMenu,customStyle,customMouse})
  if(!s.profiles.includes(profile))s.profiles.push(profile)
  choose(profile,false)
  go('home')
@@ -83,7 +101,7 @@ function render(){
 function go(r,replace=false){
  const previous=s.route
  if(r==='home'){
-  for(const key of ['setupLook','setupProfile','setupMenu','setupAccent','setupWallpaper'])delete s[key]
+  for(const key of ['setupLook','setupProfile','setupMenu','setupStyle','setupMouse','setupAccent','setupWallpaper'])delete s[key]
  }
  if(!Object.hasOwn(views,r)){toast('This screen is still being designed.');return}
  close();$('status').hidden=true
@@ -100,7 +118,7 @@ function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -128,13 +146,12 @@ function onAccent(hex){
  return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722>.18?'#101419':'#fff'
 }
 views.welcome=()=>{
- const {look,profile,customProfile,customMenu,wallpaper,accent}=previewLook()
+ const {look,customProfile,customMenu}=previewLook()
  const experiences=[
   ['monitor','Centered menu · Frame rate only'],
   ['keyboard','Left · Frame rate, keys and clicks'],
-  ['sliders',`${esc(customMenu)} · ${esc(customProfile)} HUD · Edit`]
+  ['sliders',`${esc(customMenu)} · ${esc(customProfile)}`]
  ]
- const custom=look==='Custom'
  return `<div class="kstart"><section>
  <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">Skip ${setupChanged()?'discards edits and ':''}keeps ${esc(s.experience)}.</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
  <div class="kbody">
@@ -142,14 +159,15 @@ views.welcome=()=>{
  <div class="kmodes" role="group" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
  <button aria-pressed="${look===looks[i]}" data-action="exp:${i}">${icon(symbol)}
  <span><strong>${looks[i]}</strong><small>${description}</small></span>
- <span class="kcheck">${look===looks[i]?icon('check'):''}</span></button>`).join('')}</div>
+ <span class="kcheck">${look===looks[i]?icon('check'):''}</span></button>`).join('')}
+ <button class="kedit" data-action="custom" aria-label="Edit menu &amp; HUD" title="Edit Custom menu and HUD">${icon('edit')}Edit</button></div>
  </div>
  <div class="kexample" aria-live="polite">
- ${window.K.lookPreview(look,profile,wallpaper,customMenu,accent)}
+ ${window.K.lookPreview()}
  </div></div>
  <div class="kimport">${act('go:migration','Import','folder')}<p>${s.importSummary?'Last preview · '+esc(s.importSummary):'Optional · Preview settings and files from another launcher.'}</p></div>
  <footer class="spread"><p>${icon('shield')} <span class="privacy-note">Local preview · No login or telemetry</span> ${tip('Sample data only. No files are scanned or copied.')}</p>
- <div class="kfinish">${custom?act('custom','Edit menu & HUD','sliders'):''}${act('finish','Continue to Home','arrow','primary')}</div></footer>
+ <div class="kfinish">${act('finish','Continue to Home','arrow','primary')}</div></footer>
  </section></div>`
 }
 function heading(title,copy){return `<div class="row">${act('back','Back','back','square kh-icon quiet')}<h1>${title}</h1></div><p>${copy}</p>`}
@@ -202,7 +220,7 @@ document.addEventListener('click',e=>{
   break
  case 'skip':return skipSetup()
  case 'finish':return finishSetup()
- case 'custom':return go('themes')
+ case 'custom':s.setupLook='Custom';return go('themes')
  case 'browse':s.game=true;go('servers');break
  case 'join':s.multiplayer=true;s.activeWorld=s.servers[i].name;go('world');break
  case 'choose':return choose(s.profiles[i])
@@ -238,8 +256,14 @@ views.hud=()=>'<iframe title="HUD editor" id="kh-frame" src="hud.html#walkthroug
 window.addEventListener('message',e=>{
  if(!e.source||e.source!==$('kh-frame')?.contentWindow||e.origin!==window.origin)return
  if(e.data?.type==='hud-ready'){
-  e.source.postMessage({type:'hud-open',hud:s.hud,accent:s.accent},location.protocol==='file:'?'*':location.origin)
+  e.source.postMessage({type:'hud-open',hud:activeHud(),accent:s.accent},location.protocol==='file:'?'*':location.origin)
  }else if(e.data?.type==='hud-saved'){
+  if(s.experience==='Custom'){
+   const edited=e.data.hud.profiles[0].keystrokes
+   s.customMouse=mouseDisplay(edited)
+   const {mouse,cps}=s.hud.profiles[0].keystrokes
+   Object.assign(edited,{mouse,cps})
+  }
   s.hud=e.data.hud
   if(s.hud.index!==hudIndex(s.profile)){
    const name=hudNames[s.hud.index]
@@ -258,8 +282,8 @@ window.addEventListener('keydown',e=>{
 },true)
 window.addEventListener('keydown',e=>{
  if($('sheet').open||e.defaultPrevented)return
- if(s.route==='welcome'&&e.target.closest('.kmodes')){
-  const buttons=[...document.querySelectorAll('.kmodes button')]
+ if(s.route==='welcome'&&e.target.closest('.kmodes [aria-pressed]')){
+  const buttons=[...document.querySelectorAll('.kmodes [aria-pressed]')]
   const i=buttons.indexOf(e.target)
   const next={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:buttons.length-1}[e.key]
   if(next!=null){e.preventDefault();buttons[(next+buttons.length)%buttons.length].click();return}

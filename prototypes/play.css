@@ -124,7 +124,7 @@
 @media(max-height:400px){.p-quick .p-panel{height:auto;min-height:420px}}
 
 .p-title.p-center {justify-content:center}
-.p-title.p-classic {justify-content:center;text-align:center}
+.p-title.p-classic {text-align:center}
 .p-classic .p-intro {padding:18px;background:#0d1119bf;border-radius:8px}
 .p-classic .p-menu {border-radius:3px;background:#353d48}
 .p-classic .p-menu:hover {background:#434f5c}

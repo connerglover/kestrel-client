@@ -11,9 +11,10 @@
     ...(s.firstMenu==='servers'?[['servers','Multiplayer','grid'],['worlds','Singleplayer','world']]:[['worlds','Singleplayer','world'],['servers','Multiplayer','grid']]),
     ['settings','Settings','settings']
   ]
-  const titleStyle=(look,background,customMenu=s.customMenu)=>{
+  const titleStyle=(look,background,customMenu=s.customMenu,customStyle=s.customStyle)=>{
     const position=look==='Familiar'?'Center':look==='Modern'?'Left':customMenu
-    return [look==='Familiar'?'p-classic':position==='Center'?'p-center':position==='Right'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':''].join(' ')
+    const style=look==='Custom'?customStyle:look
+    return [style==='Familiar'?'p-classic':'',position==='Center'?'p-center':position==='Right'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':''].join(' ')
   }
   const menuItem = (action,label,glyph) => button(action,`<span>${label}</span>${icon('right')}`,glyph,'p-menu');
   let returnFocus=''
@@ -142,18 +143,19 @@
     };
   }
 
-  window.K.lookPreview=(look,profile,wallpaper,customMenu,accent)=>{
-    const layers=s.hud.profiles[window.K.hudIndex(profile)]
+  window.K.lookPreview=()=>{
+    const {look,profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
+    const layers=window.K.activeHud(look,customMouse).profiles[window.K.hudIndex(profile)]
     const shown=id=>layers[id].visible&&!blocked(id)&&!s.disabled.includes(id)
-    const keys=layers.keystrokes.mouse?'Keys and clicks':'Keys'
+    const keys=layers.keystrokes.mouse?(layers.keystrokes.cps?'Keys and clicks':'Keys and buttons'):shown('fps')?'Frame rate and keys':'Keys only'
     const stats=shown('keystrokes')?keys:shown('fps')?'Frame rate only':'Counters hidden'
     return `
     <div class="kpreviews" role="img" aria-label="${esc(profile)} on-screen stats. ${esc(look)} game menu with ${esc(wallpaper)} background.">
       <div class="kland">
         <div class="kpreview-title">During play</div>
-        ${scene(window.K.hudIndex(profile),true)}
+        ${scene(layers,true)}
       </div>
-      <div class="kinset p-title ${titleStyle(look,wallpaper,customMenu)}">
+      <div class="kinset p-title ${titleStyle(look,wallpaper,customMenu,customStyle)}">
         <div class="kpreview-title">Game menu <span>${esc(wallpaper)}</span></div>
         <div class="kshortcuts"><strong>Kestrel</strong>${shortcuts().map(([,name,glyph])=>`<span>${icon(glyph)}${name}</span>`).join('')}</div>
       </div>
@@ -163,8 +165,7 @@
       <span class="kaccent"><i></i>${esc(window.K.accentName(accent))} accent <code>${esc(accent.toUpperCase())}</code></span>
     </div>`
   }
-  function scene(index=s.hud.index,mini=false) {
-    const layers = s.hud.profiles[index];
+  function scene(layers=window.K.activeHud().profiles[s.hud.index],mini=false) {
     function layer(id,content) {
       const t = layers?.[id] || {};
       if (t.visible === false || blocked(id) || s.disabled.includes(id)) return '';

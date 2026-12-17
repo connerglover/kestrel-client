@@ -41,7 +41,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kh-server small,.kmodes small{display:block;font-size:13px;font-weight:550;color:var(--dim)}
 .kh-server:hover{background:#ffffff06}.kh-server:hover span:last-child{color:var(--hot)}
 .kh-page .row{flex-wrap:wrap}
-.kstart{min-height:100dvh;display:grid;align-items:center;justify-items:center;padding:clamp(12px,3.5dvh,46px);background:linear-gradient(120deg,#0d1420ab,#111720b8 48%,#0e1118dd),url(valley.png) center/cover}
+.kstart{min-height:100dvh;display:grid;align-items:center;justify-items:center;padding:clamp(12px,3.5dvh,46px);background:radial-gradient(ellipse at 75% 0,#293340,transparent 72%),#0e1118}
 .kstart section{width:min(100%,1100px);background:#14181e;border:1px solid #ffffff1a;border-radius:22px;box-shadow:0 24px 72px #080d1a70;padding:clamp(20px,3vw,40px)}
 .kstart header{margin-bottom:clamp(18px,3.4vh,35px)}
 .kstart header .quiet{margin-right:-10px}
@@ -52,7 +52,12 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kfinish button{min-height:46px}
 .kbody{display:grid;grid-template-columns:1fr 1.48fr;gap:clamp(20px,3.4vw,48px)}
 .kbody h1{font-size:clamp(29px,3.1vw,41px);font-weight:830;letter-spacing:-.047em;margin-bottom:6px}
-.kmodes{display:grid;gap:12px;margin-top:26px}
+.kmodes{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;margin-top:26px}
+.kmodes button:nth-child(-n+2){grid-column:1/-1}
+.kmodes button.kedit{background:#303741;justify-content:center;gap:6px}
+.kmodes button.kedit:hover{background:#404751}
+.ksaved strong{display:block;margin-bottom:6px;color:var(--ink)}
+.ksaved{color:var(--dim);line-height:1.75}
 .kmodes button{padding:15px;text-align:left;gap:13px;background:#1b2027;border:1px solid #ffffff1c;border-radius:12px;justify-content:start}
 .kmodes button:hover{background:#252b34;border-color:#ffffff45}
 .kmodes strong{font-size:17px;letter-spacing:-.02em}
@@ -66,9 +71,10 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kexample{display:flex;flex-direction:column;min-width:0}
 .kpreviews{display:grid;flex:1;grid-template-columns:39% 1fr;gap:10px;container:previews / inline-size}
 .kland,.kinset{position:relative;border-radius:12px;isolation:isolate;overflow:hidden}
-.kland{background:linear-gradient(#0409113b,transparent 30%,#07101941),url(valley.png) 42% center/cover}
+.kland{background:linear-gradient(#0c142275,#07101985),url(valley.png) 22% center/cover}
 .kland .p-scene{position:absolute;container-type:size;zoom:.92}
 .kland .p-layer small{font-size:.85em}
+.kland .p-layer{text-shadow:0 1px 3px #000}
 .kland .p-keystrokes span{font-size:.8em}
 .kpreview-title{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;background:#232933;border-bottom:1px solid #ffffff24;font-weight:750;font-size:14px;padding:10px 14px}
 .kpreview-title span{color:#c4cdd8;font-size:13px;font-weight:600}
@@ -117,7 +123,13 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kcustom+.kexample .kpreviews{min-height:316px}
 }
 .kcustom .row{margin-top:8px;flex-wrap:wrap;gap:9px}
-.kcustom input{margin-left:5px;cursor:pointer}
+.kcustom .kpicker{position:relative;display:grid;place-items:center;border-radius:8px;background:#303741;cursor:pointer}
+.kcustom .kpicker:focus-within{outline:2px solid #b1dfff;outline-offset:3px}
+.kcustom .kpicker:hover{background:#404751}
+.kpicker input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.kpicker svg{color:var(--ink)}
+.kpicker input,.kcustom .kpicker{width:34px;height:34px}
+.kchoices [disabled]{color:var(--dim);cursor:default}
 .kmodes button>span:first-of-type{overflow-wrap:anywhere}
 .kcustom .row button,.kcustom input{border-radius:8px;width:34px;height:34px;min-height:0;padding:0;color:#12161b}
 .kcustom [role=radiogroup]{display:flex;gap:inherit}
@@ -172,7 +184,16 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kstart footer .primary{min-height:40px;padding-inline:14px}
  .kpreviews{gap:7px}
  .kland .p-scene{zoom:.64}
- .kcustom{gap:7px}
+ .kcustom{gap:8px}
+ .kcustom .kchoices{gap:8px 12px}
+ .kcustom label{gap:2px;font-size:13px}
+ .kcustom select{min-height:35px;padding:5px 8px}
+ .kcustom .row{margin-top:5px}
+ .kmodes button.kedit{flex-direction:column;font-size:12px;gap:2px;padding-inline:13px}
+ .kmodes button.kedit svg.gicon{display:block}
+ .kmodes button[data-action="exp:2"]{gap:7px}
+ .kland .p-layer{text-shadow:0 1px 2px #000}
+ .kinset .gicon{width:1.2em;height:1.2em}
 }
 @media(max-width:619px){
  .kstart section{padding:15px}
@@ -192,7 +213,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kmodes button>svg.gicon{display:none}
  .kcustom .row{gap:7px}
  .kcustom .row button,.kcustom input{width:30px;height:30px}
- .kcustom input{margin-left:0}
+ .kcustom .kpicker{width:30px;height:30px}
  .kland .p-scene{zoom:.51}
  .kstart header,.kcaption{gap:6px}
  .kstart header button,.kcaption{font-size:12px}
@@ -218,6 +239,10 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 @media(min-width:620px) and (max-height:460px){
  .kstart{padding-block:3px}
  .kstart section{padding-block:6px}
+ .kcustom{gap:5px}
+ .kcustom h1{font-size:23px}
+ .kcustom .kchoices{row-gap:5px}
+ .kcustom select{min-height:31px;padding-block:3px}
  .kstart header{margin-bottom:2px}
  .kmodes{gap:7px}
  .kstart footer{padding-top:6px;margin-top:6px}

@@ -171,10 +171,11 @@
     catch(e){return e.message}
   }
   function setupAppearance(){
-    const {look,profile,wallpaper,customMenu,accent}=window.K.previewLook()
+    const {look,profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
+    const hasKeys=s.hud.profiles[window.K.hudIndex(profile)].keystrokes.visible
     const colors=window.K.accentColors
     const tabColor=Object.hasOwn(colors,accent)?accent:Object.keys(colors)[0]
-    const options=(key,label,items,value)=>`<label>${label}<select data-pref="${key}">${items.map(x=>`<option ${x===value?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`
+    const options=(key,label,items,value,disabled=false)=>`<label>${label}<select data-pref="${key}" ${disabled?'disabled':''}>${items.map(x=>`<option ${x===value?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`
     return `<div class="kstart"><section>
      <header class="spread"><div class="kbrand">${icon('palette')} Appearance</div><button data-action="go:welcome">${icon('back')} Back to setup</button></header>
      <div class="kbody"><div class="kcustom">
@@ -182,14 +183,16 @@
      <div>Accent color<div class="row">
      <div role="radiogroup" aria-label="Preset colors">${Object.entries(colors).map(([color,name])=>`
       <button role="radio" data-color="${color}" aria-label="${name} ${color}" aria-checked="${accent===color}" tabindex="${tabColor===color?0:-1}" style="background:${color}">${accent===color?icon('check'):''}</button>`).join('')}</div>
-     <input type="color" data-pref="setupAccent" aria-label="Accent color" value="${esc(accent)}"></div></div>
+     <label class="kpicker" title="Choose another color">${icon('palette')}<input type="color" data-pref="setupAccent" aria-label="Accent color" value="${esc(accent)}"></label></div></div>
      ${options('setupWallpaper','Home and game menu background',inputs.wallpaper[1],wallpaper)}
      <div class="kchoices">
       ${options('setupProfile','HUD profile',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
       ${options('setupMenu','Menu position',['Left','Center','Right'],customMenu)}
+      ${options('setupMouse','Mouse buttons',hasKeys?['With CPS','Buttons only','Hidden']:['Needs keys'],customMouse,!hasKeys)}
+      ${options('setupStyle','Menu style',['Modern','Familiar'],customStyle)}
      </div>
-     </div><div class="kexample">${window.K.lookPreview(look,profile,wallpaper,customMenu,accent)}</div></div>
-     <footer class="spread"><p>FPS counts frames per second. CPS counts clicks per second.</p><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></footer>
+     </div><div class="kexample">${window.K.lookPreview()}</div></div>
+     <footer class="spread"><p>FPS = frames per second. CPS = clicks per second.</p><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></footer>
     </section></div>`
   }
   function themes(){
