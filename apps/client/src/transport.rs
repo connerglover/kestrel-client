@@ -3,9 +3,13 @@
 //! authenticates an account, or exposes a raw write method to extensions.
 use crate::{
     Error, Progress,
+    controls::{Controls, Key},
     play::{Event, Session},
 };
-use kestrel_protocol::admission::{ExpectedProfile, Reply};
+use kestrel_protocol::{
+    admission::{ExpectedProfile, Reply},
+    pose::Pose,
+};
 use kestrel_scene::{Palette, session::Scene};
 use std::{
     io::{ErrorKind, Read, Write},
@@ -18,6 +22,15 @@ use std::{
 const IDLE: Duration = Duration::from_secs(30);
 const WRITE_LIMIT: Duration = Duration::from_secs(5);
 const READ_SIZE: usize = 16 * 1024;
+const SAMPLE: Duration = Duration::from_millis(50);
+const REFRESH: Duration = Duration::from_secs(1);
+
+/// Trusted host events only. No plugin-facing bindings.
+pub enum Input {
+    Focus(bool),
+    Key(Key, bool),
+    Look(f32, f32),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Step {
@@ -31,6 +44,7 @@ pub enum Step {
 }
 
 struct Sending {
+    prediction: Option<Pose>,
     bytes: Vec<u8>,
     offset: usize,
     started: Instant,
@@ -44,6 +58,10 @@ struct Live<T> {
     sending: Option<Sending>,
     last_frame: Instant,
     last_poll: Instant,
+    last_sample: Instant,
+    last_position: Instant,
+    controls: Controls,
+    incoming: u8,
 }
 
 /// Owns one connection. The caller must poll on the trusted host and call
@@ -82,6 +100,10 @@ impl<T: Read + Write> Pump<T> {
             sending: None,
             last_frame: now,
             last_poll: now,
+            last_sample: now,
+            last_position: now,
+            controls: Controls::default(),
+            incoming: 0,
         }))
     }
 
@@ -89,6 +111,29 @@ impl<T: Read + Write> Pump<T> {
         let live = self.0.as_ref().ok_or(Error::Closed)?;
         live.session.check(scene)?;
         Ok(&live.session)
+    }
+
+    pub fn input(&mut self, scene: &Scene, input: Input) -> Result<(), Error> {
+        let live = self.0.as_mut().ok_or(Error::Closed)?;
+        live.session.check(scene)?;
+        match input {
+            Input::Focus(focused) => {
+                live.controls.focus(focused);
+                // Once a prefix is written we must finish the frame. Drop
+                // unsent movement only, never a protocol acknowledgement.
+                if !focused
+                    && live
+                        .sending
+                        .as_ref()
+                        .is_some_and(|s| s.prediction.is_some() && s.offset == 0)
+                {
+                    live.sending = None;
+                }
+            }
+            Input::Key(key, held) => live.controls.key(key, held),
+            Input::Look(yaw, pitch) => live.controls.look(yaw, pitch),
+        }
+        Ok(())
     }
 
     pub fn publish(
@@ -133,6 +178,28 @@ fn attempt<T>(op: std::io::Result<T>) -> Result<Option<T>, Error> {
 }
 
 impl<T: Read + Write> Live<T> {
+    // Give inbound corrections priority. Under continuous traffic also
+    // allow one sample at a frame boundary after 16 complete events.
+    fn sample(&mut self, now: Instant) -> Result<(), Error> {
+        if self.session.partial_frame() || now.duration_since(self.last_sample) < SAMPLE {
+            return Ok(());
+        }
+        self.last_sample = now;
+        self.incoming = 0;
+        let refresh = now.duration_since(self.last_position) >= REFRESH;
+        if let Some(intent) = self.controls.sample()
+            && let Some((bytes, next)) = self.session.walk(intent, refresh)?
+        {
+            self.sending = Some(Sending {
+                bytes,
+                offset: 0,
+                started: now,
+                prediction: Some(next),
+            });
+        }
+        Ok(())
+    }
+
     fn step(&mut self, scene: &mut Scene, now: Instant) -> Result<Step, Error> {
         self.session.check(scene)?;
         if now < self.last_poll {
@@ -158,13 +225,28 @@ impl<T: Read + Write> Live<T> {
                 if attempt(self.stream.flush())?.is_none() {
                     return Ok(Step::Pending);
                 }
+                if let Some(next) = out.prediction {
+                    if self.session.pose().is_some_and(|old| old.feet != next.feet)
+                        || out.started.duration_since(self.last_position) >= REFRESH
+                    {
+                        self.last_position = now;
+                    }
+                    self.session.predicted(next);
+                }
                 self.sending = None;
             }
             return Ok(Step::Progress);
         }
         if self.unread.is_empty() {
             match attempt(self.stream.read(&mut self.buffer[..]))? {
-                None => return Ok(Step::Pending),
+                None => {
+                    self.sample(now)?;
+                    return Ok(if self.sending.is_some() {
+                        Step::Progress
+                    } else {
+                        Step::Pending
+                    });
+                }
                 Some(0) if self.session.partial_frame() => {
                     return Err(kestrel_protocol::Error::Io(ErrorKind::UnexpectedEof).into());
                 }
@@ -180,12 +262,24 @@ impl<T: Read + Write> Live<T> {
             return Ok(Step::Progress);
         };
         self.last_frame = now;
+        if event == Event::Respawn {
+            self.controls.reset_held();
+        }
+        if matches!(event, Event::Correction | Event::Respawn) {
+            self.last_position = now;
+            self.last_sample = now;
+        }
+        self.incoming = self.incoming.saturating_add(1);
         if event != Event::Disconnect {
             self.sending = self.session.take_reply(scene)?.map(|bytes| Sending {
+                prediction: None,
                 bytes,
                 offset: 0,
                 started: now,
             });
+            if self.sending.is_none() && self.incoming >= 16 {
+                self.sample(now)?;
+            }
         }
         Ok(Step::Event(event))
     }

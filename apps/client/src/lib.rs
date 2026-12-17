@@ -2,10 +2,13 @@
 //! No world generation, physics or simulated server authority.
 #![forbid(unsafe_code)]
 
+mod clearance;
+pub mod controls;
 mod exchange;
 pub mod online;
 pub mod play;
 mod protected;
+mod step;
 pub mod transport;
 
 use kestrel_protocol::{
@@ -48,6 +51,8 @@ impl From<kestrel_protocol::Error> for Error {
 }
 
 struct Data {
+    // A single block change can allocate a section with unknown neighbors.
+    received: bool,
     states: Box<[u16; 4096]>,
     light: Box<Cells>,
 }
@@ -55,6 +60,7 @@ struct Data {
 impl Data {
     fn empty() -> Self {
         Self {
+            received: false,
             states: Box::new([0; 4096]),
             light: Box::new([0; 4096]),
         }
@@ -156,6 +162,7 @@ impl View {
             let region = [x, i32::from(y), z];
             if let Some(section) = column.section(y) {
                 let mut data = Data::empty();
+                data.received = true;
                 for i in 0..4096 {
                     let cell = section
                         .cell((i % 16) as u8, (i / 16 % 16) as u8, (i / 256) as u8)

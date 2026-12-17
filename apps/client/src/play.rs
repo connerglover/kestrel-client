@@ -77,6 +77,35 @@ impl Session {
     pub fn pose(&self) -> Option<Pose> {
         self.pose
     }
+    pub(crate) fn predicted(&mut self, sent: Pose) {
+        self.pose = Some(sent);
+    }
+
+    /// Only a small walk across known, solid flat ground is supported.
+    /// Do not guess the player's on-ground flag for an unsupported position.
+    pub(crate) fn walk(
+        &self,
+        intent: crate::controls::Intent,
+        refresh: bool,
+    ) -> Result<Option<(Vec<u8>, Pose)>, Error> {
+        let Some(base) = self.pose else {
+            return Ok(None);
+        };
+        let Some(mut next) = crate::step::candidate(base, intent) else {
+            return Ok(None);
+        };
+        if !crate::clearance::allows(&self.view, base.feet, next.feet) {
+            if !crate::clearance::allows(&self.view, base.feet, base.feet) {
+                return Ok(None);
+            }
+            // A wall stops translation, but the user can still turn.
+            next.feet = base.feet;
+        }
+        let bytes = self
+            .framing
+            .encode(&crate::step::packet(base, next, refresh))?;
+        Ok(Some((bytes, next)))
+    }
     pub fn view(&self) -> &View {
         &self.view
     }

@@ -2,6 +2,7 @@
 //! The test service has no account, network backend or production registration.
 use super::*;
 use aes::{Aes128, cipher::KeyIvInit};
+use kestrel_client::{controls::Key, transport::Input};
 use kestrel_client::{
     online::{Account, LocalStream, Player, login_local},
     transport::Step,
@@ -21,7 +22,9 @@ enum Mode {
     WrongPeer,
     RefuseJoin,
     WrongIdentity,
-    Accept,
+    Stall,
+    PlayFailure,
+    Accept(u8),
 }
 
 struct Service {
@@ -29,9 +32,11 @@ struct Service {
     mode: Mode,
     writes: Rc<RefCell<Vec<u8>>>,
     joins: usize,
+    hash: String,
     opens: usize,
 }
 struct Channel {
+    tail: usize,
     key: Rc<PrivateKey>,
     mode: Mode,
     writes: Rc<RefCell<Vec<u8>>>,
@@ -58,6 +63,7 @@ impl Account for Service {
         assert_eq!(address.to_string(), "127.0.0.1:25565");
         self.opens += 1;
         Ok(Channel {
+            tail: 0,
             key: self.key.clone(),
             mode: self.mode,
             writes: self.writes.clone(),
@@ -71,6 +77,7 @@ impl Account for Service {
         assert_eq!((player.uuid, player.name.as_str()), (UUID, NAME));
         assert!(self.writes.borrow().is_empty());
         assert!(!hash.is_empty() && hash.len() <= 41);
+        self.hash = hash.to_owned();
         if self.mode == Mode::RefuseJoin {
             return Err(Error::Authorization);
         }
@@ -93,13 +100,26 @@ impl LocalStream for Channel {
     }
     fn start_play(&mut self) -> io::Result<()> {
         assert_eq!(self.flushes, 2);
+        if self.mode == Mode::PlayFailure {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
         self.play = true;
         Ok(())
     }
 }
 impl Read for Channel {
     fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
-        let limit = b.len().min(if self.play { 13 } else { 3 });
+        if self.mode == Mode::Stall && self.flushes == 2 {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        let mut limit = b.len().min(if self.play { 13 } else { 3 });
+        if self.tail > 0 && self.flushes < 5 {
+            let available = self.tail - self.reads.position() as usize;
+            if available == 0 {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+            limit = limit.min(available);
+        }
         self.reads.read(&mut b[..limit])
     }
 }
@@ -147,16 +167,37 @@ impl Write for Channel {
                 if self.mode == Mode::WrongIdentity {
                     *success.last_mut().unwrap() = b'4';
                 }
+                // Ground under the player's footprint, straddling two Z cells.
+                let mut terrain = bulk();
+                for z in [3, 4] {
+                    terrain[23 + 12288 + 256 + 2 * (7 + 16 * z + 256 * 2)] = 16;
+                }
+                let threshold = if let Mode::Accept(n) = self.mode {
+                    n
+                } else {
+                    0
+                };
+                let encode = |body: &[u8]| {
+                    if body.len() >= usize::from(threshold) {
+                        zipped(body)
+                    } else {
+                        frame(&[&[0][..], body].concat())
+                    }
+                };
                 let mut payload = [
-                    frame(&[3, 0]),
-                    zipped(&success),
-                    zipped(JOIN),
-                    zipped(&correction([-8.5, 3., 20.], 180., 0)),
-                    zipped(&bulk()),
-                    zipped(&[0, 42]),
-                    zipped(BYE),
+                    frame(&[3, threshold]),
+                    encode(&success),
+                    encode(JOIN),
+                    encode(&correction([-8.5, 3., 20.], 180., 0)),
+                    encode(&terrain),
+                    encode(&[0, 42]),
                 ]
                 .concat();
+                self.tail = payload.len();
+                // Hold a relative correction until after receiving the first
+                // encrypted movement. The stream cipher continues across it.
+                payload.extend(encode(&correction([-8.5, 3., 0.25], 180., 4)));
+                payload.extend(encode(BYE));
                 cfb8::Encryptor::<Aes128>::new((&key).into(), (&key).into()).encrypt(&mut payload);
                 self.reads = io::Cursor::new(payload);
             }
@@ -178,14 +219,17 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
         Mode::WrongPeer,
         Mode::RefuseJoin,
         Mode::WrongIdentity,
-        Mode::Accept,
-        Mode::Accept,
+        Mode::Stall,
+        Mode::PlayFailure,
+        Mode::Accept(0),
+        Mode::Accept(64),
     ] {
         let mut svc = Service {
             key: key.clone(),
             mode,
             writes: Default::default(),
             joins: 0,
+            hash: String::new(),
             opens: 0,
         };
         let epoch = h.scene.epoch();
@@ -204,9 +248,18 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
             svc.joins,
             usize::from(!matches!(mode, Mode::Deny | Mode::WrongPeer))
         );
-        if mode != Mode::Accept {
+        let Mode::Accept(threshold) = mode else {
             assert!(h.scene.is_current(&epoch));
-            if mode == Mode::WrongIdentity {
+            if matches!(mode, Mode::PlayFailure | Mode::Stall) {
+                let expected = if mode == Mode::Stall {
+                    io::ErrorKind::TimedOut
+                } else {
+                    io::ErrorKind::ConnectionAborted
+                };
+                assert!(
+                    matches!(login,Err(Error::Wire(kestrel_protocol::Error::Io(kind))) if kind==expected)
+                );
+            } else if mode == Mode::WrongIdentity {
                 assert!(matches!(
                     login,
                     Err(Error::Wire(kestrel_protocol::Error::Packet))
@@ -216,13 +269,29 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
                 assert!(svc.writes.borrow().is_empty());
             }
             continue;
-        }
+        };
         let mut pump = login.unwrap();
         assert!(!h.scene.is_current(&epoch));
         let mut events = vec![];
+        let mut now = Instant::now();
         for _ in 0..512 {
-            if let Step::Event(event) = pump.poll(&mut h.scene, Instant::now()).unwrap() {
+            // Slow poll cycles used to starve the next correction after movement.
+            if events.last() == Some(&Event::KeepAlive(42)) {
+                now += Duration::from_millis(25);
+            }
+            if let Step::Event(event) = pump.poll(&mut h.scene, now).unwrap() {
                 events.push(event);
+                if event == Event::KeepAlive(42) {
+                    pump.input(&h.scene, Input::Focus(true)).unwrap();
+                    pump.input(&h.scene, Input::Key(Key::Forward, true))
+                        .unwrap();
+                    now += Duration::from_millis(50);
+                }
+                if event == Event::Correction && events.len() > 2 {
+                    let pose = pump.session(&h.scene).unwrap().pose().unwrap();
+                    assert_eq!(pose.feet, [-8.5, 3., 20.15]);
+                    pump.input(&h.scene, Input::Focus(false)).unwrap();
+                }
                 if event == Event::Terrain {
                     let session = pump.session(&h.scene).unwrap();
                     assert_eq!(session.view().state(POS), Some(16));
@@ -246,6 +315,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
                 Event::Correction,
                 Event::Terrain,
                 Event::KeepAlive(42),
+                Event::Correction,
                 Event::Disconnect
             ]
         ));
@@ -257,15 +327,48 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
             .try_into()
             .unwrap();
         assert!(previous_key.replace(secret) != Some(secret));
+        // Independent signed integer conversion using two limbs.
+        use sha1::{Digest, Sha1};
+        let der = key.to_public_key().to_public_key_der().unwrap();
+        let digest = Sha1::new()
+            .chain_update(secret)
+            .chain_update(der.as_bytes())
+            .finalize();
+        let mut high = u32::from_be_bytes(digest[..4].try_into().unwrap());
+        let mut low = u128::from_be_bytes(digest[4..].try_into().unwrap());
+        let sign = if high >> 31 != 0 {
+            low = low.wrapping_neg();
+            high = (!high).wrapping_add(u32::from(low == 0));
+            "-"
+        } else {
+            ""
+        };
+        let expected = if high == 0 {
+            format!("{sign}{low:x}")
+        } else {
+            format!("{sign}{high:x}{low:032x}")
+        };
+        assert!(svc.hash == expected);
         let response = &mut bytes[263..];
         cfb8::Decryptor::<Aes128>::new((&secret).into(), (&secret).into()).decrypt(response);
         let mut input = &response[..];
-        let framing = Framing::negotiated(&[0]).unwrap();
+        let framing = Framing::negotiated(&[threshold]).unwrap();
         let first = framing.read(&mut input).unwrap();
         assert_eq!(first.id(), 6);
         assert_eq!(first.payload(), &correction([-8.5, 3., 20.], 180., 0)[1..]);
         let second = framing.read(&mut input).unwrap();
         assert_eq!((second.id(), second.number()), (0, Ok(42)));
+        let walk = framing.read(&mut input).unwrap();
+        assert_eq!(walk.id(), 4);
+        let mut coords = correction([-8.5, 3., 19.9], 0., 0)[1..25].to_vec();
+        coords.push(1);
+        assert_eq!(walk.payload(), coords);
+        let corrected = framing.read(&mut input).unwrap();
+        assert_eq!(corrected.id(), 6);
+        assert_eq!(
+            corrected.payload(),
+            &correction([-8.5, 3., 20.15], 180., 0)[1..]
+        );
         assert!(input.is_empty());
     }
 }

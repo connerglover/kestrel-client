@@ -1,0 +1,302 @@
+//! Offscreen pump tests with authored protocol 47 input and no sockets.
+use kestrel_client::{
+    controls::Key,
+    play::Event,
+    transport::{Input, Pump, Step},
+};
+use kestrel_protocol::{admission::ExpectedProfile, pose::Pose};
+use kestrel_scene::session::Scene;
+use kestrel_studio::capture::{FORMAT, Offscreen};
+use std::{
+    cell::RefCell,
+    collections::VecDeque,
+    io::{self, Cursor, ErrorKind, Read, Write},
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+const LOGIN: &[u8] = b"\x30\x02\x2400112233-4455-4677-8899-aabbccddeeff\x09Pump_Test";
+const JOIN: &[u8] = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0";
+const SPAWN: [f64; 3] = [4.5, 4.0, 1.45];
+
+#[derive(Default)]
+struct Script {
+    incoming: Cursor<Vec<u8>>,
+    writes: VecDeque<io::Result<usize>>,
+    flushes: VecDeque<io::Result<()>>,
+    sent: Vec<u8>,
+    flushed: usize,
+}
+
+#[derive(Clone)]
+struct Stream(Rc<RefCell<Script>>);
+
+impl Read for Stream {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        match self.0.borrow_mut().incoming.read(output)? {
+            0 => Err(ErrorKind::WouldBlock.into()),
+            n => Ok(n),
+        }
+    }
+}
+
+impl Write for Stream {
+    fn write(&mut self, body: &[u8]) -> io::Result<usize> {
+        let mut script = self.0.borrow_mut();
+        let count = script.writes.pop_front().unwrap_or(Ok(body.len()))?;
+        script.sent.extend_from_slice(&body[..count]);
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        let mut script = self.0.borrow_mut();
+        script.flushes.pop_front().unwrap_or(Ok(()))?;
+        script.flushed += 1;
+        Ok(())
+    }
+}
+
+fn framed(bytes: &mut Vec<u8>, body: &[u8]) {
+    // The largest fixture is the one-section bulk packet.
+    assert!(body.len() < 1 << 14);
+    if body.len() >= 128 {
+        bytes.push(body.len() as u8 | 128);
+        bytes.push((body.len() >> 7) as u8);
+    } else {
+        bytes.push(body.len() as u8);
+    }
+    bytes.extend(body);
+}
+
+fn fixture() -> Vec<u8> {
+    let mut incoming = [LOGIN, JOIN].concat();
+    // One full column (0, 0), skylight present and section 0 loaded.
+    let mut body = vec![0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    let mut section = [0; 12_288 + 256];
+    for x in 0..16 {
+        for z in 0..16 {
+            section[2 * (x + 16 * z + 256 * 3)] = 16;
+        }
+        // First body cell of the wall spans the X axis at Z=2.
+        section[2 * (x + 16 * 2 + 256 * 4)] = 16;
+    }
+    body.extend(section);
+    framed(&mut incoming, &body);
+    let mut correction = vec![8];
+    for coordinate in SPAWN {
+        correction.extend(coordinate.to_be_bytes());
+    }
+    correction.extend([0; 9]);
+    framed(&mut incoming, &correction);
+    incoming
+}
+
+fn settle(pump: &mut Pump<Stream>, scene: &mut Scene, now: Instant) -> Vec<Event> {
+    let mut events = Vec::new();
+    for _ in 0..32 {
+        match pump.poll(scene, now).unwrap() {
+            Step::Pending => return events,
+            Step::Event(event) => events.push(event),
+            Step::Progress => {}
+            Step::Eof => panic!("unexpected EOF"),
+        }
+    }
+    panic!("pump did not become idle");
+}
+
+fn admit(scene: &mut Scene, now: Instant) -> (Pump<Stream>, Stream) {
+    let stream = Stream(Rc::new(RefCell::new(Script {
+        incoming: Cursor::new(fixture()),
+        ..Script::default()
+    })));
+    let uuid = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
+    let profile = ExpectedProfile::new(uuid, "Pump_Test").unwrap();
+    let mut pump = Pump::admit(scene, stream.clone(), profile, now).unwrap();
+    assert!(matches!(
+        settle(&mut pump, scene, now).as_slice(),
+        [Event::Join(_), Event::Terrain, Event::Correction]
+    ));
+    assert_eq!(pose(&pump, scene).feet, SPAWN);
+    let mut script = stream.0.borrow_mut();
+    assert_eq!(script.sent.len(), 35);
+    assert_eq!(script.sent[..2], [34, 6]);
+    assert_eq!(script.flushed, 1);
+    script.sent.clear();
+    drop(script);
+    (pump, stream)
+}
+
+fn pose(pump: &Pump<Stream>, scene: &Scene) -> Pose {
+    pump.session(scene).unwrap().pose().unwrap()
+}
+
+fn forward(pump: &mut Pump<Stream>, scene: &Scene) {
+    pump.input(scene, Input::Focus(true)).unwrap();
+    pump.input(scene, Input::Key(Key::Forward, true)).unwrap();
+}
+
+fn check_position(stream: &Stream, expected: [f64; 3]) {
+    let mut script = stream.0.borrow_mut();
+    let frame = &script.sent;
+    assert_eq!(frame.len(), 27);
+    assert_eq!(frame[..2], [26, 4]);
+    for (coordinate, bytes) in expected.into_iter().zip(frame[2..26].as_chunks::<8>().0) {
+        let actual = f64::from_be_bytes(*bytes);
+        assert!((actual - coordinate).abs() < 1e-12);
+    }
+    assert_eq!(frame[26], 1);
+    script.sent.clear();
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_walking_through_pump_stops_at_wall_and_never_catches_up() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    forward(&mut pump, &scene);
+    settle(&mut pump, &mut scene, now + Duration::from_millis(50));
+    check_position(&stream, [4.5, 4.0, 1.55]);
+
+    let late = now + Duration::from_secs(2);
+    settle(&mut pump, &mut scene, late);
+    check_position(&stream, [4.5, 4.0, 1.65]);
+    settle(&mut pump, &mut scene, late);
+    assert!(stream.0.borrow().sent.is_empty());
+
+    let stopped = pose(&pump, &scene);
+    settle(&mut pump, &mut scene, late + Duration::from_millis(50));
+    assert_eq!(pose(&pump, &scene), stopped);
+    assert_eq!(stream.0.borrow().sent, [2, 3, 1]);
+    stream.0.borrow_mut().sent.clear();
+
+    pump.input(&scene, Input::Look(15.0, 5.0)).unwrap();
+    settle(&mut pump, &mut scene, late + Duration::from_millis(100));
+    assert_eq!(pose(&pump, &scene).feet, stopped.feet);
+    assert_eq!(pose(&pump, &scene).yaw, 15.0);
+    assert_eq!(
+        stream.0.borrow().sent.as_slice(),
+        [
+            &[10, 5][..],
+            &15f32.to_be_bytes(),
+            &5f32.to_be_bytes(),
+            &[1]
+        ]
+        .concat()
+    );
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_focus_loss_cancels_only_an_unsent_movement_frame() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    forward(&mut pump, &scene);
+    stream
+        .0
+        .borrow_mut()
+        .writes
+        .push_back(Err(ErrorKind::WouldBlock.into()));
+    let first_sample = now + Duration::from_millis(50);
+    settle(&mut pump, &mut scene, first_sample);
+    assert!(stream.0.borrow().writes.is_empty());
+    assert!(stream.0.borrow().sent.is_empty());
+    pump.input(&scene, Input::Focus(false)).unwrap();
+    settle(&mut pump, &mut scene, first_sample);
+    assert!(stream.0.borrow().sent.is_empty());
+    assert_eq!(pose(&pump, &scene).feet, SPAWN);
+    assert_eq!(stream.0.borrow().flushed, 1);
+
+    forward(&mut pump, &scene);
+    stream
+        .0
+        .borrow_mut()
+        .writes
+        .extend([Ok(1), Err(ErrorKind::WouldBlock.into())]);
+    let second_sample = now + Duration::from_millis(100);
+    settle(&mut pump, &mut scene, second_sample);
+    assert_eq!(stream.0.borrow().sent, [26]);
+    assert_eq!(pose(&pump, &scene).feet, SPAWN);
+    pump.input(&scene, Input::Focus(false)).unwrap();
+    settle(&mut pump, &mut scene, second_sample);
+    check_position(&stream, [4.5, 4.0, 1.55]);
+    assert!((pose(&pump, &scene).feet[2] - 1.55).abs() < 1e-12);
+    assert_eq!(stream.0.borrow().flushed, 2);
+    settle(&mut pump, &mut scene, now + Duration::from_millis(150));
+    assert!(stream.0.borrow().sent.is_empty());
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_delayed_ground_flush_does_not_postpone_position_refresh() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    stream
+        .0
+        .borrow_mut()
+        .flushes
+        .push_back(Err(ErrorKind::WouldBlock.into()));
+
+    settle(&mut pump, &mut scene, now + Duration::from_millis(50));
+    {
+        let mut script = stream.0.borrow_mut();
+        assert_eq!(script.sent, [2, 3, 1]);
+        assert_eq!(script.flushed, 1);
+        assert!(script.flushes.is_empty());
+        script.sent.clear();
+    }
+
+    let ground_flush = now + Duration::from_millis(1001);
+    assert_eq!(pump.poll(&mut scene, ground_flush), Ok(Step::Progress));
+    assert_eq!(stream.0.borrow().flushed, 2);
+    assert!(stream.0.borrow().sent.is_empty());
+
+    settle(
+        &mut pump,
+        &mut scene,
+        ground_flush + Duration::from_millis(50),
+    );
+    check_position(&stream, SPAWN);
+    assert_eq!(stream.0.borrow().flushed, 3);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_incoming_burst_allows_movement_before_draining() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    // A sample while unfocused resets the completed-frame count.
+    settle(&mut pump, &mut scene, now + Duration::from_millis(50));
+    forward(&mut pump, &scene);
+    // Time Update carries the two 64-bit time fields and needs no reply.
+    let mut time_update = [0; 17];
+    time_update[0] = 3;
+    for _ in 0..32 {
+        framed(stream.0.borrow_mut().incoming.get_mut(), &time_update);
+    }
+
+    let sample = now + Duration::from_millis(100);
+    for _ in 0..16 {
+        assert_eq!(
+            pump.poll(&mut scene, sample),
+            Ok(Step::Event(Event::Unsupported(3)))
+        );
+        assert!(stream.0.borrow().sent.is_empty());
+    }
+    assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Progress));
+    check_position(&stream, [4.5, 4.0, 1.55]);
+    assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Progress));
+    assert_eq!(
+        settle(&mut pump, &mut scene, sample),
+        vec![Event::Unsupported(3); 16]
+    );
+    assert!(stream.0.borrow().sent.is_empty());
+}
