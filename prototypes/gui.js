@@ -12,6 +12,7 @@ const s={route:'welcome',game:false,activeWorld:'',account:'Robin',accounts:['Ro
 try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
 s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
 const looks=['Familiar','Modern','Custom']
+const setupScope='Menu, accent and background apply to all profiles.'
 const accentColors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adff':'Lavender','#ffa8bb':'Pink'}
 const accentName=hex=>accentColors[hex]??'Custom'
 if(!looks.includes(s.experience))s.experience='Modern'
@@ -37,6 +38,11 @@ s.customProfile??=s.experience==='Custom'?s.profile:'Minimal'
 s.customMenu??='Right'
 s.customStyle??='Modern'
 const mouseDisplay=keys=>!keys.mouse?'Hidden':keys.cps?'With CPS':'Buttons only'
+function hudSummary(hasKeys,mouse,hasFps=true){
+ if(!hasKeys)return hasFps?'Frame rate only':'Counters hidden'
+ if(mouse==='Hidden')return hasFps?'Frame rate and keys':'Keys only'
+ return mouse==='With CPS'?'Keys and clicks':'Keys and mouse buttons'
+}
 s.customMouse??=mouseDisplay(s.hud.profiles[0].keystrokes)
 // Only Custom overrides mouse tiles. Keep the base Competitive layout for Modern.
 function activeHud(look=s.experience,mouse=s.customMouse){
@@ -57,7 +63,8 @@ function previewLook(){
 function setupChanged(){
  const {look,profile,customProfile,customMenu,customStyle,customMouse,accent,wallpaper}=previewLook()
  return look!==s.experience||profile!==s.profile||customProfile!==s.customProfile||
-  customMenu!==s.customMenu||customStyle!==s.customStyle||customMouse!==s.customMouse||accent!==s.accent||wallpaper!==s.wallpaper
+  customMenu!==s.customMenu||customStyle!==s.customStyle||customMouse!==s.customMouse||accent!==s.accent||
+  wallpaper!==s.wallpaper||(s.setupManualAccent!=null&&s.setupManualAccent!==s.manualAccent)
 }
 function savedMenu(){
  return {position:s.experience==='Familiar'?'Center':s.experience==='Modern'?'Left':s.customMenu,
@@ -79,6 +86,7 @@ function skipSetup(){
 function finishSetup(){
  const {look,profile,customProfile,customMenu,customStyle,customMouse,accent,wallpaper}=previewLook()
  Object.assign(s,{experience:look,accent,wallpaper,customProfile,customMenu,customStyle,customMouse})
+ if(s.setupManualAccent)s.manualAccent=s.setupManualAccent
  if(!s.profiles.includes(profile))s.profiles.push(profile)
  choose(profile,false)
  go('home')
@@ -103,7 +111,7 @@ function render(){
 function go(r,replace=false){
  const previous=s.route
  if(r==='home'){
-  for(const key of ['setupLook','setupProfile','setupMenu','setupStyle','setupMouse','setupAccent','setupWallpaper'])delete s[key]
+  for(const key of ['setupLook','setupProfile','setupMenu','setupStyle','setupMouse','setupAccent','setupManualAccent','setupWallpaper'])delete s[key]
  }
  if(!Object.hasOwn(views,r)){toast('This screen is still being designed.');return}
  close();$('status').hidden=true
@@ -120,7 +128,7 @@ function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud,setupScope,mouseDisplay,hudSummary}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -154,29 +162,32 @@ function applyAccent(hex){
   return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
  },0)
  const level=luminance(rgb)
+ // Retain the hue of a dark accent when lifting its contrast on graphite.
+ const peak=Math.max(...rgb),span=peak-Math.min(...rgb)
+ const tint=rgb.map(c=>255-(peak-c)*70/Math.max(span,30))
  let mark=rgb
  for(let step=1;step<=20&&luminance(mark)<.42;step++){
-  mark=rgb.map(c=>Math.round(c+(255-c)*step/20))
+  mark=rgb.map((c,i)=>Math.round(c+(tint[i]-c)*step/20))
  }
  const root=document.documentElement.style
  root.setProperty('--accent',hex)
  root.setProperty('--on-accent',level<.18?'#fff':level<.22?'#000':'#101419')
  root.setProperty('--hot',mark===rgb?hex:'#'+mark.map(v=>v.toString(16).padStart(2,'0')).join(''))
  root.setProperty('--accent-edge',level<.25?'var(--hot)':'transparent')
+ document.documentElement.toggleAttribute('data-accent-lift',mark!==rgb)
 }
 views.welcome=()=>{
  const {look,customProfile,customMenu,customStyle,customMouse}=previewLook()
  const hasKeys=s.hud.profiles[hudIndex(customProfile)].keystrokes.visible
- const mouse=hasKeys?(customMouse==='Hidden'?'Mouse off':customMouse):'Frame rate only'
  const experiences=[
-  ['monitor','Centered menu · Frame rate only'],
-  ['keyboard','Left · Frame rate, keys and clicks'],
-  ['sliders',`${esc(customMenu)} · ${esc(customStyle)} menu<br>${esc(customProfile)} · ${esc(mouse)}`]
+  ['monitor','Center menu · Frame rate only'],
+  ['keyboard','Left menu · Frame rate, keys and clicks'],
+  ['sliders',`${esc(customMenu)} · ${esc(customStyle)} menu<br>${esc(customProfile)} · ${hudSummary(hasKeys,customMouse)}`]
  ]
  return `<div class="kstart"><section>
  <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">Skip ${setupChanged()?'discards edits and ':''}keeps ${esc(s.experience)}.</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
  <div class="kbody">
- <div><h1>Choose your look</h1><p>Choose a menu and on-screen stats (HUD).</p>
+ <div><h1>Choose your look</h1><p>${setupScope}</p>
  <div class="kmodes"><div class="klooks" role="radiogroup" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
  <button role="radio" aria-checked="${look===looks[i]}" tabindex="${look===looks[i]?0:-1}" data-action="exp:${i}">${icon(symbol)}
  <span><strong>${looks[i]}</strong><small>${description}</small></span>

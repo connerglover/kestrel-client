@@ -147,8 +147,7 @@
     const {look,profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
     const layers=window.K.activeHud(look,customMouse).profiles[window.K.hudIndex(profile)]
     const shown=id=>layers[id].visible&&!blocked(id)&&!s.disabled.includes(id)
-    const keys=layers.keystrokes.mouse?(layers.keystrokes.cps?'Keys and clicks':'Keys and buttons'):shown('fps')?'Frame rate and keys':'Keys only'
-    const stats=shown('keystrokes')?keys:shown('fps')?'Frame rate only':'Counters hidden'
+    const stats=window.K.hudSummary(shown('keystrokes'),window.K.mouseDisplay(layers.keystrokes),shown('fps'))
     return `
     <div class="kpreviews" role="img" aria-label="${esc(profile)} on-screen stats. ${esc(look)} game menu with ${esc(wallpaper)} background.">
       <div class="kland">
@@ -162,7 +161,10 @@
     </div>
     <div class="kcaption">
       <div><span>${s.profiles.includes(profile)?'':'Restore '}${esc(profile)} HUD</span>${stats}</div>
-      <span class="kaccent"><i></i>${esc(window.K.accentName(accent))} accent <code>${esc(accent.toUpperCase())}</code></span>
+      <div class="kcolors">
+        <span class="kaccent"><i></i>${esc(window.K.accentName(accent))} accent <code>${esc(accent.toUpperCase())}</code></span>
+        <span class="kaccent-tint"><i></i>Icon tint</span>
+      </div>
     </div>`
   }
   function scene(layers=window.K.activeHud().profiles[s.hud.index],mini=false) {

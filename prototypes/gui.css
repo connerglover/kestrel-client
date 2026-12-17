@@ -88,7 +88,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kshortcuts strong{font-size:clamp(20px,11cqw,36px);line-height:1.2;letter-spacing:-.05em;text-shadow:0 1px 6px #000;margin-bottom:1cqw}
 .kshortcuts span{display:flex;justify-content:start;align-items:center;gap:2.7cqw;padding:2cqw 3cqw;border-radius:5px;background:#131920f2;border:1px solid #ffffff20;font-size:clamp(12px,5.3cqw,15px);font-weight:750}
 .kinset .gicon{color:var(--hot);width:1.05em;height:1.05em;stroke-width:2.3}
-.kinset.p-classic .kshortcuts span{justify-content:center;background:#353d48;border:1px solid #ffffff38;border-radius:2px}
+.kinset.p-classic .kshortcuts span{justify-content:center;background:linear-gradient(#35404e,#252d38);border:1px solid #ffffff45;border-radius:2px}
 @container previews (max-width:480px){
  .kpreview-title{padding:7px 10px;font-size:12px}
  .kpreview-title span{font-size:12px}
@@ -111,6 +111,10 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kcaption .kaccent code{font:600 13px/1.5 Consolas,monospace;letter-spacing:.04em;color:#d0d6df}
 .kcaption .kaccent{color:var(--ink)}
 .kcaption i{background:var(--accent);width:13px;height:13px;border-radius:50%;border:1px solid var(--hot)}
+.kcaption .kcolors{flex-direction:column}
+.kcaption .kaccent-tint{display:none;color:var(--dim)}
+[data-accent-lift] .kcaption .kaccent-tint{display:flex}
+.kaccent-tint i{background:var(--hot)}
 .kimport,.kstart footer p{display:flex;align-items:center;gap:12px;font-size:13px}
 .kimport{margin-top:26px}.kimport button{flex:none;background:#232932}.kimport button:hover{background:#303741}
 .kstart footer{border-top:1px solid var(--line);margin-top:22px;padding-top:22px}
@@ -120,11 +124,11 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kstart footer .primary{min-height:46px;gap:13px;padding-inline:20px;flex:none}
 .kcustom{display:grid;gap:16px}
 .kcustom label{display:grid;gap:6px;min-width:0}
-.kchoices{display:grid;grid-template-columns:1.1fr 1fr;gap:12px}
+.kchoices{display:grid;grid-template-columns:1.1fr 1fr;grid-template-rows:repeat(2,auto);grid-auto-flow:column;gap:12px}
 @media(min-width:951px) and (min-height:681px){
  .kcustom+.kexample .kpreviews{min-height:316px}
 }
-.kcustom .row{margin-top:8px;flex-wrap:wrap;gap:9px}
+.kcustom .row{margin-top:8px;flex-wrap:wrap;gap:7px}
 .kcustom .kpicker{position:relative;display:grid;place-items:center;border-radius:8px;background:#303741;cursor:pointer}
 .kcustom .kpicker:focus-within{outline:2px solid #b1dfff;outline-offset:3px}
 .kcustom .kpicker:hover{background:#404751}
@@ -135,7 +139,8 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kmodes button>span:first-of-type{overflow-wrap:anywhere}
 .kcustom .row button,.kcustom input{border-radius:8px;width:34px;height:34px;min-height:0;padding:0;color:#12161b}
 .kcustom [role=radiogroup]{display:flex;gap:inherit}
-.kcustom [aria-checked=true]{box-shadow:0 0 0 2px var(--bg),0 0 0 3px #fff}
+.kcustom .row button[aria-checked=true]{box-shadow:0 0 0 2px var(--bg),0 0 0 3px #fff;color:var(--on-accent)}
+.kcustom .row button[aria-label^="Custom color"]{border:1px solid #aab3bf}
 .return-setup+.klib .kl-tabs{display:none}
 .kh-page{max-width:940px;gap:20px}.kh-entry{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.kh-entry>div{flex:1;overflow-wrap:anywhere;min-width:100px}.kh-entry b{color:var(--hot)}
 .kh-icon span{display:none}#kcreate label:not(.row){display:grid;gap:6px}#kh-frame{display:block;width:100%;height:100dvh;border:0}
@@ -179,11 +184,10 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kland .p-layer b{height:2.27em}
  .kland .p-layer b:last-child{height:1.18em}
  .kland .p-layer b:last-child:before{height:2px}
- .kcaption>span{align-self:flex-start}
- .kcaption .kaccent{display:grid;grid-template-columns:auto 1fr;gap:2px 6px}
- .kcaption .kaccent code{grid-column:2}
- .kland .p-keystrokes span{font-size:1em;height:2.82em;gap:.21em;letter-spacing:0}
- .kland .p-layer small{font-size:.92em}
+ .kcaption .kaccent{gap:4px}
+ .kcaption .kaccent code{font-size:12px}
+ .kland .p-keystrokes span{font-size:1em;height:2.82em;gap:.23em;letter-spacing:0;background:var(--shade)}
+ .kland .p-layer small{font-size:1em;font-weight:800}
  .kskip p{font-size:12px}
  .kfinish{gap:7px}
  .kfinish button{min-height:40px;font-size:13px;padding-inline:11px}
@@ -197,11 +201,10 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kcustom label{gap:2px;font-size:13px}
  .kcustom select{min-height:35px;padding:5px 8px}
  .kcustom .row{margin-top:5px}
+ .kcustom .row button,.kcustom .kpicker,.kcustom .kpicker input{width:30px;height:30px}
  .kmodes button.kedit{flex-direction:column;font-size:12px;gap:2px;padding-inline:13px}
  .kmodes button.kedit svg.gicon{display:block}
- .kmodes button[data-action="exp:2"]{gap:5px;padding-inline:8px}
  .kmodes button[data-action="exp:2"] small{line-height:1.36}
- .kmodes button[data-action="exp:2"]>svg{display:none}
  .kland .p-layer{text-shadow:0 1px 2px #000}
  .kinset .gicon{width:1.2em;height:1.2em}
 }
@@ -228,9 +231,6 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kmodes button>svg.gicon{display:none}
  .kh-top button span{display:none}
  .kh-top button{padding:10px}
- .kcustom .row{gap:7px}
- .kcustom .row button,.kcustom input{width:30px;height:30px}
- .kcustom .kpicker{width:30px;height:30px}
  .kland .p-scene{zoom:.51}
  .kstart header,.kcaption{gap:6px}
  .kstart header button,.kcaption{font-size:12px}
@@ -274,7 +274,6 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 }
 @media(min-width:951px) and (max-width:1140px){
  .kmodes button.kedit{flex-direction:column;gap:4px;padding-inline:12px}
- .kmodes button[data-action="exp:2"]{padding-inline:10px;gap:8px}
 }
 @media(min-width:951px) and (min-height:681px) and (max-height:750px){
  .kstart section{padding-block:24px}
