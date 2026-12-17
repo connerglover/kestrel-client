@@ -46,7 +46,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Local status command](docs/matrix.md#local-status-command). Verify offline argument handling and deadline-bounded stream behavior. Real server status remains pending.
 - [x] [Movement trial recorder](docs/matrix.md#movement-trial-recorder). Compare retained Rust observations from two encrypted walk and reconnect pairs. Check held input separately from flushed positions.
 - [x] [Integrated world capture](docs/matrix.md#integrated-world-capture). Observe edits, actor visibility, walking and reconnect in the same encrypted fixture. Verify settled client pixels.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Check local resource overrides and fallback in the integrated trial. Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [In-session resource changes and walking](docs/matrix.md#in-session-resource-changes-and-walking). Verify local override and fallback, interrupted selection, device recovery and walking above a section boundary.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -57,6 +58,18 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 ## Checkpoints
 
 ### Reload handoff · 2026-12-17
+
+The owner requested a chat transfer. All three workers finished. Code `9d4f2e4` and `7981a18` covers resource switches and the walking fix. Last retained trial is `out/trial-KxUx6R/trial.json`. The watcher was running at http://127.0.0.1:47891/ at handoff. Check it before starting another copy. The Studio gallery uses its own renderer input revision `a92bbee`.
+
+**New chat prompt**
+
+> /goal Continue Kestrel in C:\Users\conner\Documents\Projects\kestrel-client through the full verified development build in Kestrel-Goal.md. Read AGENTS.md, the entire goal, TODO.md, docs/matrix.md and docs/design.md, and check git status first. Preserve the existing repository and other folders. Check actual available concurrency. Use up to 20 subagents on independent work where useful, with disjoint file ownership and the lead integrating the playable path. First prioritize a standalone JVM-free Rust client joining the owner-started isolated stock 1.8.9 server through authorized interfaces, rendering received chunks and entities with wgpu, ordinary server-confirmed movement, disconnect, reconnect and first paired vanilla harnesses. The server owns simulation and saves. No game reconstruction, proprietary code translation, copied assets, credential borrowing, authentication bypass, scanning or publishing. Keep working on independent tasks while live prerequisites remain open. Keep headless tests, progress watcher, evidence ledger and scoped commits current. Continue through the full brief and independent audit. Never count fixtures as real gameplay.
+
+**Next independent work.** Exercise the trusted host launch and reconnect path with interrupted transport and pending resource work. Check the real provider prerequisites against [the owner checklist](docs/research.md#owner-application-checklist). Leave EULA and server startup to the owner. No Microsoft app registration, Java service approval, account consent, live provider, physical session, server-side movement evidence or paired vanilla runs verified. Keep Hypixel later.
+
+**Last verification.** Format, locked offline all-target Clippy with warnings denied, workspace build and examples passed. Cargo reported 474 successes, 473 credited because Windows denied the symlink fixture. Passed 66 Vulkan, 53 parity-tool and 15 watcher tests. Checked all nine watcher areas at five widths, the resource entry and gallery decode. Cached audit covered 322 dependencies and 1,659 advisories with one ttf-parser 0.25.1 maintenance warning. Weighted estimates are 10% for the client and 17.41% overall. Zero paired vanilla results.
+
+### Integrated capture checkpoint · 2026-12-17
 
 Code `a92bbee` captures the world directly in the client. Three workers finished. Reuse the same checkout and goal. Next apply an authored resource override, reload without it and verify fallback pixels and fresh observations in the encrypted trial. Leave the stock server stopped for owner EULA and startup. Microsoft application registration, service approval, live provider, physical session, server evidence and paired reference runs remain open.
 

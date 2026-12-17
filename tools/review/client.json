@@ -1,5 +1,5 @@
 {
-  "checkpoint": "a92bbee", "verified": "2026-12-17", "tests": 466, "gpuTests": 65,
+  "checkpoint": "7981a18", "verified": "2026-12-17", "tests": 473, "gpuTests": 66,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -185,9 +185,10 @@
         ["done",3,"Encrypted viewport fixtures","Two fresh in-memory sessions each loaded 49 columns. Four Vulkan frames matched their section and entity records. Python independently checked eight pixel regions."],
         ["done",2,"Viewport device recovery","A second Vulkan device reproduced the same frame and revisions from the 49-column session. No physical surface or real driver failure was tested."],
         ["done",3,"Spawn area streaming","A 169-column encrypted fixture displayed the nearby marker within eight section submissions. Swapped 13 columns, checked exact replies under stalled uploads and suppressed stale pixels during replacement. No stock traffic."],
-        ["done",2,"Integrated world capture","The Rust client captured six frames in each of two encrypted trials. Checked the block edit, actor visibility, walking and reconnect against the received fixture data. Stock server and vanilla comparisons remain open."],
-        ["active",73,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
-        ["done",2,"Flat-ground movement fixtures","Scripted focus and direction changes produced encrypted steps on supported terrain. Tests checked walls, unknown sections, corrections, focus loss and respawn. No real server observations."],
+        ["done",2,"Integrated world capture","The Rust client captured eight frames in each of two encrypted trials. Checked the block edit, actor visibility, walking and reconnect against the received fixture data. Stock server and vanilla comparisons remain open."],
+        ["done",2,"Resource changes during play","The selected pack changed only the requested marker. A broken pack left it intact. Removing the override restored the original PNG exactly. Both encrypted trials used local test packs."],
+        ["active",71,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
+        ["done",2,"Flat-ground movement fixtures","Scripted movement crossed a vertical section boundary with known air above a solid floor. A head-height block stopped movement, removing it restored movement and unloading stopped all output. No real server observations."],
         ["done",2,"Native input routing tests","Checked physical key mappings, mouse deltas, focus loss, menu entry and respawn headlessly. No physical keyboard or server observations."],
         ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],

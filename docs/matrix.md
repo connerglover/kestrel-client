@@ -164,6 +164,15 @@ Windows, RTX 5070 Ti Vulkan · 2026-12-17 · `a92bbee`. The [client viewport](..
 - The host test changed devices and switched RGBA to BGRA at 129 × 97. Identical normalized pixels verified channel order and row padding. Rejected zero width did not consume a frame number. `python -B tools/parity/run_viewport.py` separately checked four frames and eight RGB regions in `out/viewport-ShBnQL`. The watcher gallery was regenerated at the same revision.
 - Stock server persistence, physical display and input, and paired reference observations remain unverified.
 
+### In-session resource changes and walking
+
+Windows, RTX 5070 Ti Vulkan · 2026-12-17 · client revisions `9d4f2e4` and `7981a18`. [Resource handoff](../apps/client/src/resource_update.rs), [trial](../apps/client/tests/play/trial.rs), [walking](../apps/client/tests/walking.rs) and [comparison tool](../tools/parity/README.md). All results here used synthetic inputs.
+
+- Verified five channel cases and teardown before login. The client selects only the latest completed request that is still current. A stale worker cannot overwrite the choice. Resource revision 2 survived the RGBA to BGRA device change and the receiver rejected an outstanding load after close.
+- `python -B tools/parity/run_trial.py` retained two encrypted walk and reconnect pairs in each of `out/trial-fYuZP7` and `out/trial-KxUx6R`. In every pair the highest-priority dirt tile changed exactly 400 pixels from blue to green. The actor, floor and scene revisions stayed fixed. An invalid PNG left the selection intact. Removing overlays returned to the original PNG with revision 3 and reconnect started at 1. All 12 prior stage PNGs matched `out/trial-umprfo` byte for byte. `run_viewport.py` verified four additional frames and eight RGB regions in `out/viewport-xJ0KgI`.
+- The optional `--resources` check binds eight additional PNGs across four runs to file hashes, the landmark and the expected pack and fallback colors. The 53 offline Python tests include rehashed pixel changes, missing evidence, name reuse and path privacy. No stock comparison was collected.
+- A full column with a floor at Y=15 and an omitted section above it originally emitted zero bytes instead of a 27-byte position at 50 ms. The fix uses the [full-column contract](../crates/protocol/src/column.rs) for clearance while preserving strict section receipt for observations. Verified movement, a blocking edit at head height, removal and column unload. Also tested a negative coordinate seam with only one side known. All 11 ignored walking tests passed when explicitly enabled.
+
 ### GPU pass timings
 
 Clean Windows build `20261217-131052-809` at `d4f32f8ce7e8affa5ad435ce60cc894e4b5ecffe` passed fresh extraction and 20-file archive verification. ZIP SHA-256 `20d7d56bd8d056bb45e6cf6528f0f6a9b98bf28ad5bac64d932976e37f02da7f`. Embedded source SHA-256 `4e1b12343695e4306b7941a3436504172e2638a90fa96395cae54da801e4db96`. The archived Rust client, protocol and render sources matched the checkout. Neither archive includes JARs. The executables remain Studio, its offline management CLI and the author preview.
