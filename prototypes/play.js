@@ -13,7 +13,7 @@
   ]
   const titleStyle=(look,background,customMenu=s.customMenu)=>{
     const position=look==='Familiar'?'Center':look==='Modern'?'Left':customMenu
-    return [position==='Center'?'p-classic':position==='Right'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':''].join(' ')
+    return [look==='Familiar'?'p-classic':position==='Center'?'p-center':position==='Right'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':''].join(' ')
   }
   const menuItem = (action,label,glyph) => button(action,`<span>${label}</span>${icon('right')}`,glyph,'p-menu');
   let returnFocus=''
@@ -160,7 +160,7 @@
     </div>
     <div class="kcaption">
       <div><span>${s.profiles.includes(profile)?'':'Restore '}${esc(profile)} HUD</span>${stats}</div>
-      <span><i></i>Accent ${esc(accent.toUpperCase())}</span>
+      <span class="kaccent"><i></i>${esc(window.K.accentName(accent))} accent <code>${esc(accent.toUpperCase())}</code></span>
     </div>`
   }
   function scene(index=s.hud.index,mini=false) {

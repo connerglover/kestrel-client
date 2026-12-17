@@ -123,6 +123,7 @@
 @media(max-width:560px){.p-quick .p-panel{width:100%}.p-quick .p-reticle{left:50%;top:24px}.p-quick{padding-top:46px!important}}
 @media(max-height:400px){.p-quick .p-panel{height:auto;min-height:420px}}
 
+.p-title.p-center {justify-content:center}
 .p-title.p-classic {justify-content:center;text-align:center}
 .p-classic .p-intro {padding:18px;background:#0d1119bf;border-radius:8px}
 .p-classic .p-menu {border-radius:3px;background:#353d48}

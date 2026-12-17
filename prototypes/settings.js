@@ -172,7 +172,7 @@
   }
   function setupAppearance(){
     const {look,profile,wallpaper,customMenu,accent}=window.K.previewLook()
-    const colors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adff':'Lavender','#ffa8bb':'Pink'}
+    const colors=window.K.accentColors
     const tabColor=Object.hasOwn(colors,accent)?accent:Object.keys(colors)[0]
     const options=(key,label,items,value)=>`<label>${label}<select data-pref="${key}">${items.map(x=>`<option ${x===value?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`
     return `<div class="kstart"><section>

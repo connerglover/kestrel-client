@@ -12,6 +12,8 @@ const s={route:'welcome',game:false,activeWorld:'',account:'Robin',accounts:['Ro
 try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
 s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
 const looks=['Familiar','Modern','Custom']
+const accentColors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adff':'Lavender','#ffa8bb':'Pink'}
+const accentName=hex=>accentColors[hex]??'Custom'
 if(!looks.includes(s.experience))s.experience='Modern'
 const hudNames=['Competitive','Minimal']
 const hudIndex=profile=>Number(profile==='Minimal')
@@ -39,6 +41,19 @@ function previewLook(){
  const customMenu=s.setupMenu??s.customMenu
  const profile=look==='Custom'?customProfile:hudNames[Number(look==='Familiar')]
  return {look,profile,customProfile,customMenu,accent:s.setupAccent??s.accent,wallpaper:s.setupWallpaper??s.wallpaper}
+}
+function setupChanged(){
+ const {look,profile,customProfile,customMenu,accent,wallpaper}=previewLook()
+ return look!==s.experience||profile!==s.profile||customProfile!==s.customProfile||
+  customMenu!==s.customMenu||accent!==s.accent||wallpaper!==s.wallpaper
+}
+function skipSetup(){
+ if(!setupChanged())return go('home')
+ const menu=s.experience==='Familiar'?'Center':s.experience==='Modern'?'Left':s.customMenu
+ modal('Discard appearance changes?',`
+  <p>Skipping opens Home with your saved <strong>${esc(s.experience)}</strong> look. Your new menu, HUD and color choices will be discarded.</p>
+  <div class="ksaved">${esc(menu)} menu · ${esc(s.profile)} HUD<br>${esc(s.wallpaper)} background · ${esc(accentName(s.accent))} ${esc(s.accent.toUpperCase())}</div>
+  <div class="actions"><button data-dismiss autofocus>Keep editing</button><button class="danger" data-action="go:home">Discard and skip</button></div>`)
 }
 function finishSetup(){
  const {look,profile,customProfile,customMenu,accent,wallpaper}=previewLook()
@@ -82,9 +97,10 @@ function go(r,replace=false){
  }
 }
 function back(){if($('sheet').open)return close()
- const fixed={world:'pause',pause:'world',quick:'world',title:'home',welcome:'home',home:'home'}
+ if(s.route==='welcome')return skipSetup()
+ const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -114,13 +130,13 @@ function onAccent(hex){
 views.welcome=()=>{
  const {look,profile,customProfile,customMenu,wallpaper,accent}=previewLook()
  const experiences=[
-  ['monitor','Centered · Frame rate only (FPS)'],
-  ['keyboard','Left menu · FPS, keys and clicks'],
-  ['sliders',`${esc(customMenu)} menu · ${esc(customProfile)} HUD`]
+  ['monitor','Centered menu · Frame rate only'],
+  ['keyboard','Left · Frame rate, keys and clicks'],
+  ['sliders',`${esc(customMenu)} · ${esc(customProfile)} HUD · Edit`]
  ]
  const custom=look==='Custom'
  return `<div class="kstart"><section>
- <header class="spread"><div class="kbrand">${mark} Kestrel</div>${act('go:home','Skip setup','','quiet')}</header>
+ <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">Skip ${setupChanged()?'discards edits and ':''}keeps ${esc(s.experience)}.</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
  <div class="kbody">
  <div><h1>Choose your look</h1><p>Choose a menu and on-screen stats (HUD).</p>
  <div class="kmodes" role="group" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
@@ -132,8 +148,8 @@ views.welcome=()=>{
  ${window.K.lookPreview(look,profile,wallpaper,customMenu,accent)}
  </div></div>
  <div class="kimport">${act('go:migration','Import','folder')}<p>${s.importSummary?'Last preview · '+esc(s.importSummary):'Optional · Preview settings and files from another launcher.'}</p></div>
- <footer class="spread"><p>${icon('shield')} Local preview · No login or telemetry ${tip('Only sample data is used. No files are scanned or copied. Play uses an offline player and a still scene.')}</p>
- ${act(custom?'custom':'finish',custom?'Customize in Appearance':'Continue to Home','arrow','primary')}</footer>
+ <footer class="spread"><p>${icon('shield')} <span class="privacy-note">Local preview · No login or telemetry</span> ${tip('Sample data only. No files are scanned or copied.')}</p>
+ <div class="kfinish">${custom?act('custom','Edit menu & HUD','sliders'):''}${act('finish','Continue to Home','arrow','primary')}</div></footer>
  </section></div>`
 }
 function heading(title,copy){return `<div class="row">${act('back','Back','back','square kh-icon quiet')}<h1>${title}</h1></div><p>${copy}</p>`}
@@ -184,6 +200,7 @@ document.addEventListener('click',e=>{
   render()
   document.querySelector('.kmodes button[aria-pressed=true]').focus({preventScroll:true})
   break
+ case 'skip':return skipSetup()
  case 'finish':return finishSetup()
  case 'custom':return go('themes')
  case 'browse':s.game=true;go('servers');break
@@ -255,8 +272,17 @@ function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
  if(!el){t.hidden=true;return}
  const b=el.getBoundingClientRect();($('sheet').open?$('sheet'):document.body).append(t)
  t.textContent=el.dataset.tip;t.hidden=false
- const edge=el.closest('.kstart')?b.right+6:innerWidth
- t.style.left=Math.max(6,Math.min(edge-t.offsetWidth-6,b.left-12))+'px'
+ const privacy=el.closest('.kstart footer')?.querySelector('.privacy-note')
+ t.classList.toggle('kprivacy',!!privacy)
+ t.style.width=''
+ if(privacy){
+  const box=privacy.getBoundingClientRect()
+  t.style.width=box.width+4+'px'
+  t.style.left=box.left-2+'px'
+  t.style.top=box.top+(box.height-t.offsetHeight)/2+'px'
+  return
+ }
+ t.style.left=Math.max(6,Math.min(innerWidth-t.offsetWidth-6,b.left-12))+'px'
  t.style.top=(b.bottom+t.offsetHeight+10>innerHeight?b.top-t.offsetHeight-8:b.bottom+7)+'px'}
 for(const evt of ['mouseover','focusin']) document.addEventListener(evt,hint)
 document.addEventListener('focusout',()=>$('tooltip').hidden=true)
