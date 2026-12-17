@@ -1,6 +1,9 @@
 //! Protocol 47 online-mode handoff. Only the trusted host can supply the
 //! approved account service. There is no live service implementation yet.
 //! <https://c4k3.github.io/wiki.vg/Protocol_Encryption.html>
+mod status;
+pub use status::check_local_status;
+
 use crate::{Error, exchange, protected::Protected, transport::Pump};
 use kestrel_protocol::{
     admission::{self, ExpectedProfile},
