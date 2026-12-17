@@ -147,6 +147,24 @@ def pixel_digests(image, plan):
     return {key: digest.hexdigest() for key, digest in digests.items()}
 
 
+def _verify_frame(name, context, expected_hash, marker_plan, rectangles):
+    try:
+        data = read_frame(name)
+        check(sha256(data).hexdigest() == expected_hash)
+        image = validate_png(data)
+        del data
+    except (ValueError, OSError, zlib.error):
+        raise ValueError(f"{context}: invalid or inconsistent retained PNG") from None
+    if marker_plan is not None:
+        try:
+            actual = pixel_digests(image, marker_plan)
+            for rectangle, field, expected in rectangles:
+                if actual[rectangle] != expected:
+                    raise ValueError(f"{rectangle} rectangle RGB digest differs from {field}")
+        except ValueError as error:
+            raise ValueError(f"{context}: {error}") from None
+
+
 def verify_frames(names, captures, marker_plan=None):
     check(len(names) == 8 and len(captures) == 4)
     if len({name.casefold() for name in names}) != 8:
@@ -155,19 +173,18 @@ def verify_frames(names, captures, marker_plan=None):
         stage = ("before", "after")[index % 2]
         observed = captures[index // 2][stage]
         context = f"capture {index // 2 + 1} {stage}"
-        try:
-            data = read_frame(name)
-            check(sha256(data).hexdigest() == observed["frame_sha256"])
-            image = validate_png(data)
-            del data
-        except (ValueError, OSError, zlib.error):
-            raise ValueError(f"{context}: invalid or inconsistent retained PNG") from None
-        if marker_plan is not None:
-            try:
-                actual = pixel_digests(image, marker_plan)
-                for rectangle, field in (("marker", "marker"), ("update", "block")):
-                    if actual[rectangle] != observed[field]:
-                        raise ValueError(f"{rectangle} rectangle RGB digest differs from {field}")
-            except ValueError as error:
-                raise ValueError(f"{context}: {error}") from None
-        del image
+        rectangles = (("marker", "marker", observed["marker"]),
+                      ("update", "block", observed["block"])) if marker_plan is not None else ()
+        _verify_frame(name, context, observed["frame_sha256"], marker_plan, rectangles)
+
+
+def verify_resources(names, captures, marker_plan):
+    check(len(names) == 8 and len(captures) == 4 and marker_plan is not None)
+    for index, name in enumerate(names):
+        stage, field = (("override", "marker"), ("fallback", "fallback"))[index % 2]
+        capture = captures[index // 2]
+        resource = capture["resource"]
+        context = f"capture {index // 2 + 1} resource {stage}"
+        rectangles = (("marker", "before.marker", capture["before"]["marker"]),
+                      ("update", f"resource.{field}", resource[field]))
+        _verify_frame(name, context, resource[f"{stage}_sha256"], marker_plan, rectangles)

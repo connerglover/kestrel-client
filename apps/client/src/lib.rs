@@ -15,6 +15,7 @@ pub mod host;
 pub mod online;
 pub mod play;
 mod protected;
+pub mod resource_update;
 mod schedule;
 mod step;
 pub mod surface;

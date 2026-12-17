@@ -8,6 +8,8 @@ Supply distinct plain .png filenames under out/local-189 in capture order.
 Only noninterlaced 8-bit RGB/RGBA with IHDR, IDAT+ and IEND are supported.
 Add --markers PATH with --frames to compare RGB rectangle SHA-256 digests.
 Freeze the local marker plan and put its SHA-256 in manifest.marker_plan_sha256.
+With --markers, add --resources OVERRIDE1 FALLBACK1 ... OVERRIDE4 FALLBACK4
+to check the unchanged landmark and the pack tile in the update rectangle.
 Append --client-traces TRACE2 TRACE3 to check the two Kestrel client traces.
 Client traces and record-only comparisons cannot establish server movement.
 See the test fixture for the v1 JSON shape. Freeze the manifest before capture.
@@ -147,7 +149,7 @@ def validate_visible(data, field):
     require(not data["entity_visible"] or data["entity_present"], f"{field}.entity_present")
 
 
-def validate(data, role, sequence, manifest, manifest_sha256):
+def validate(data, role, sequence, manifest, manifest_sha256, *, resource_frames=False):
     fields(data, "schema role sequence manifest_sha256 build_sha256 observer_sha256 "
                  "server_build_sha256 fixture_sha256 input_sha256 spawn before after "
                  "movement resource reconnect", "capture fields")
@@ -192,7 +194,10 @@ def validate(data, role, sequence, manifest, manifest_sha256):
     integer(movement["held_ticks"], 0, 2**31 - 1, "movement.held_ticks")
     vector(movement["saved_feet"], 3, 30_000_000, "movement.saved_feet")
 
-    fields(data["resource"], "marker fallback", "resource fields")
+    keys = "marker fallback"
+    if resource_frames:
+        keys += " override_sha256 fallback_sha256"
+    fields(data["resource"], keys, "resource fields (include both PNG hashes only with --resources)")
     for key, value in data["resource"].items():
         digest(value, f"resource.{key}")
 
@@ -345,11 +350,17 @@ def main(argv=None):
                         help="four before/after retained PNG pairs in capture order")
     parser.add_argument("--markers", type=Path, metavar="PATH",
                         help="frozen marker rectangle plan (requires --frames)")
+    parser.add_argument("--resources", nargs=8, metavar="FILE",
+                        help="four override/fallback PNG pairs in capture order (requires --markers)")
     parser.add_argument("--client-traces", nargs=2, type=Path, metavar="PATH",
                         help="client traces for the Kestrel captures at sequences 2 and 3")
     args = parser.parse_args(argv)
     try:
         require(args.markers is None or args.frames, "--markers requires --frames")
+        if args.resources:
+            require(args.markers is not None, "--resources requires --markers and --frames")
+            require(len({name.casefold() for name in args.frames + args.resources}) == 16,
+                    "expected separate frame files for all before, after, override and fallback captures")
         try:
             manifest, manifest_sha256 = read(args.manifest)
         except OSError:
@@ -371,7 +382,8 @@ def main(argv=None):
         for sequence, (path, role) in enumerate(zip(args.captures, ROLES), start=1):
             try:
                 capture, _ = read(path)
-                validate(capture, role, sequence, manifest, manifest_sha256)
+                validate(capture, role, sequence, manifest, manifest_sha256,
+                         resource_frames=bool(args.resources))
             except OSError:
                 raise ValueError(f"capture {sequence}: could not read capture JSON") from None
             except ValueError as error:
@@ -380,6 +392,8 @@ def main(argv=None):
         compare(manifest, captures)
         if args.frames:
             frame_evidence.verify_frames(args.frames, captures, marker_plan)
+        if args.resources:
+            frame_evidence.verify_resources(args.resources, captures, marker_plan)
         if args.saves:
             require(len(set(name.casefold() for name in args.saves)) == 8,
                     "expected separate save files per capture")
@@ -422,6 +436,7 @@ def main(argv=None):
         scope += ", no retained frames checked"
         if not args.saves:
             scope = "record-only, " + scope
+    scope += ", resource override and fallback RGB checked" if args.resources else ", no resource frames checked"
     if args.client_traces:
         scope += ", client traces checked"
     print(f"Matched {manifest['evidence']} records ({scope}). Independent capture verification required.")

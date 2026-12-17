@@ -27,6 +27,8 @@ pub struct Viewport<T> {
     pump: Pump<T>,
     input: DesktopInput,
     terrain: Terrain,
+    resource_revision: u64,
+    resources: Option<crate::resource_update::Receiver>,
     frame: u64,
     animation_start: Option<Instant>,
     last_draw: Option<Instant>,
@@ -47,6 +49,8 @@ pub struct Options {
 /// submit and read back this exact target before retaining any observation.
 pub struct Encoded {
     pub number: u64,
+    /// Session-local selection, independent of section and entity changes.
+    pub resource_revision: u64,
     /// Exact local camera basis for this draw, including an unsampled turn.
     pub pose: kestrel_protocol::pose::Pose,
     pub sections: Progress,
@@ -103,6 +107,8 @@ pub(crate) fn connect_until<A: Account>(
         scene,
         pump,
         terrain,
+        resource_revision: 1,
+        resources: None,
         input: DesktopInput::new(window),
         frame: 0,
         animation_start: None,
@@ -111,6 +117,13 @@ pub(crate) fn connect_until<A: Account>(
 }
 
 impl<T: Read + Write> Viewport<T> {
+    /// Bind the trusted supervisor's selection stream to this session.
+    /// Dropping the viewport also retires pending selections.
+    pub fn with_resource_updates(mut self, receiver: crate::resource_update::Receiver) -> Self {
+        self.resources = Some(receiver);
+        self
+    }
+
     /// Opt in before polling. No observation is recorded by default.
     pub fn begin_trial(&mut self) -> Result<(), Error> {
         self.pump.begin_trial(&self.scene)
@@ -179,8 +192,11 @@ impl<T: Read + Write> Viewport<T> {
         self.input.is_captured(&self.scene)
     }
 
+    /// Install a fully decoded selection before the next draw. Terrain slots
+    /// are stable, so neither queued geometry nor the world needs rebuilding.
     pub fn replace_terrain(&mut self, terrain: Terrain) -> Result<(), Error> {
         self.pump.session(&self.scene)?;
+        self.resource_revision = self.resource_revision.checked_add(1).ok_or(Error::Order)?;
         self.terrain = terrain;
         self.animation_start = None;
         Ok(())
@@ -196,7 +212,6 @@ impl<T: Read + Write> Viewport<T> {
         now: Instant,
         options: &Options,
     ) -> Result<Option<Encoded>, Error> {
-        let session = self.pump.session(&self.scene)?;
         if self.last_draw.is_some_and(|last| now < last) {
             return Err(Error::Order);
         }
@@ -207,6 +222,14 @@ impl<T: Read + Write> Viewport<T> {
             crate::play::Session::camera_for(pose, options.eye_height, options.fov_y, options.far)
                 .ok_or(Error::Coordinates)?;
         let number = self.frame.checked_add(1).ok_or(Error::Order)?;
+        // No I/O or decoding on this path. Do not consume a selection while
+        // waiting for a position or rejecting an invalid draw.
+        if let Some(resources) = &mut self.resources
+            && let Some(terrain) = resources.try_take()
+        {
+            self.replace_terrain(terrain)?;
+        }
+        let session = self.pump.session(&self.scene)?;
         let epoch = self.scene.epoch();
         // Keep deferred snapshots in the reprioritizable view instead of
         // filling a second FIFO behind a blocked GPU. Removals still advance.
@@ -245,6 +268,7 @@ impl<T: Read + Write> Viewport<T> {
         self.frame = number;
         let mut frame = Encoded {
             number,
+            resource_revision: self.resource_revision,
             pose,
             sections,
             gpu,

@@ -76,7 +76,7 @@ def client_traces(manifest, captures):
 
 class LocalSessionTest(unittest.TestCase):
     def run_case(self, manifest, captures, *, trailer=b"", saves=(), frames=(), markers=None,
-                 traces=()):
+                 traces=(), resources=()):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             manifest_path = root / "manifest.json"
@@ -94,6 +94,8 @@ class LocalSessionTest(unittest.TestCase):
                     paths.extend(["--saves", *saves])
                 if frames:
                     paths.extend(["--frames", *frames])
+                if resources:
+                    paths.extend(["--resources", *resources])
                 if markers is not None:
                     plan = root / "markers.json"
                     plan.write_bytes(markers if isinstance(markers, bytes) else json.dumps(markers).encode())
@@ -398,6 +400,109 @@ class LocalSessionTest(unittest.TestCase):
         code, report = self.run_case(bound_manifest, captures, frames=names, markers=larger)
         self.assertEqual(code, 2, report)
         self.assertIn("capture 1 before: retained PNG dimensions", report)
+
+    def resource_fixture(self):
+        manifest, captures = fixture()
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch("server_motion.ROOT", root))
+        folder = root / "out" / "local-189"
+        folder.mkdir(parents=True)
+        plan = {"schema": 1, "width": 2, "height": 1, "marker": [0, 0, 1, 1], "update": [1, 0, 1, 1]}
+        manifest["marker_plan_sha256"] = sha256(json.dumps(plan).encode()).hexdigest()
+        manifest["marker"] = sha256(b"abc").hexdigest()
+        manifest["before"]["block"] = manifest["fallback"] = sha256(b"old").hexdigest()
+        manifest["after"]["block"] = sha256(b"new").hexdigest()
+        manifest["resource"] = sha256(b"alt").hexdigest()
+        frames, resources = [], []
+        for capture in captures:
+            capture["reconnect"]["marker"] = manifest["marker"]
+            capture["resource"].update(marker=manifest["resource"], fallback=manifest["fallback"])
+            for stage, rgb in (("before", b"old"), ("after", b"new"),
+                               ("override", b"alt"), ("fallback", b"old")):
+                name = f"private-{capture['sequence']}-{stage}.png"
+                data = png(width=2, rows=b"\0abc" + rgb)
+                (folder / name).write_bytes(data)
+                digest = sha256(data).hexdigest()
+                if stage in ("before", "after"):
+                    frames.append(name)
+                    capture[stage].update(marker=manifest["marker"], block=manifest[stage]["block"],
+                                          frame_sha256=digest)
+                else:
+                    resources.append(name)
+                    capture["resource"][stage + "_sha256"] = digest
+        return manifest, captures, folder, {"frames": frames, "markers": plan, "resources": resources}
+
+    def test_resource_frames_require_complete_bindings_and_options(self):
+        manifest, captures, _, options = self.resource_fixture()
+        code, report = self.run_case(manifest, captures, **options)
+        self.assertEqual(code, 0, report)
+        self.assertIn("resource override and fallback RGB checked", report)
+        self.assertNotIn("no resource frames checked", report)
+        for option in options:
+            with self.subTest(missing=option):
+                reduced = options.copy()
+                del reduced[option]
+                # Without a plan digest the resource option must still require markers.
+                unbound = manifest.copy()
+                if option == "markers":
+                    del unbound["marker_plan_sha256"]
+                code, report = self.run_case(unbound, captures, **reduced)
+                self.assertEqual(code, 2, report)
+        for key in ("override_sha256", "fallback_sha256"):
+            for value in (None, True, "e" * 64):
+                with self.subTest(key=key, value=value):
+                    bad = deepcopy(captures)
+                    if value is None:
+                        del bad[-1]["resource"][key]
+                    else:
+                        bad[-1]["resource"][key] = value
+                    code, report = self.run_case(manifest, bad, **options)
+                    self.assertEqual(code, 2, report)
+                    self.assertNotIn("private-", report)
+        for capture in captures:
+            for key in ("override_sha256", "fallback_sha256"):
+                del capture["resource"][key]
+        self.assertEqual(self.run_case(manifest, captures, **options)[0], 2)
+        del options["resources"]
+        code, report = self.run_case(manifest, captures, **options)
+        self.assertEqual(code, 0, report)
+        self.assertIn("no resource frames checked", report)
+
+    def test_resource_paths_are_private_and_distinct_even_for_identical_pixels(self):
+        manifest, captures, _, options = self.resource_fixture()
+        # The fallback bytes exactly equal the before image in all four pairs.
+        for alias in (options["frames"][0], options["frames"][0].upper(),
+                      options["resources"][1], "private-missing.png"):
+            with self.subTest(alias=alias):
+                names = options["resources"][:-1] + [alias]
+                code, report = self.run_case(manifest, captures, **{**options, "resources": names})
+                self.assertEqual(code, 2, report)
+                self.assertNotIn("private-", report.lower())
+                if alias != "private-missing.png":
+                    self.assertIn("expected separate frame files", report)
+
+    def test_resource_rgb_rejects_edits_even_after_png_rehash(self):
+        manifest, captures, folder, options = self.resource_fixture()
+        for index, name in enumerate(options["resources"]):
+            stage = ("override", "fallback")[index % 2]
+            path = folder / name
+            original = path.read_bytes()
+            key = stage + "_sha256"
+            resource = captures[index // 2]["resource"]
+            for marker, update in ((b"xyz", (b"alt", b"old")[index % 2]),
+                                   (b"abc", (b"old", b"alt")[index % 2])):
+                with self.subTest(index=index, marker=marker, update=update):
+                    data = png(width=2, rows=b"\0" + marker + update)
+                    path.write_bytes(data)
+                    resource[key] = sha256(data).hexdigest()
+                    code, report = self.run_case(manifest, captures, **options)
+                    self.assertEqual(code, 2, report)
+                    rectangle = "marker" if marker != b"abc" else "update"
+                    self.assertIn(f"capture {index // 2 + 1} resource {stage}: "
+                                  f"{rectangle} rectangle RGB digest differs", report)
+                    self.assertNotIn("private-", report)
+            path.write_bytes(original)
+            resource[key] = sha256(original).hexdigest()
 
     def test_direct_saves_bind_every_capture_and_hide_private_paths(self):
         manifest, captures = fixture()

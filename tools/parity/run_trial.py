@@ -19,8 +19,12 @@ LANE = {
 PLAN = json.dumps(LANE, sort_keys=True, separators=(",", ":")).encode()
 WIDTH = 128
 HEIGHT = 96
-STAGES = ("before", "after", "hidden", "walked", "empty", "restored")
-OBSERVED = {"before": 48, "after": 16, "restored": 16}
+INITIAL = ("before", "override", "fallback", "after", "hidden", "walked")
+RECONNECT = ("empty", "restored")
+STAGES = INITIAL + RECONNECT
+RESOURCE_REVISIONS = dict(zip(STAGES, (1, 2, 3, 3, 3, 3, 1, 1)))
+OBSERVED = {"before": 48, "override": 48, "fallback": 48, "after": 16, "restored": 16}
+CENTER_CHANNEL = {"before": 2, "override": 1, "fallback": 2}
 
 
 def read_pixels(path, expected_hash):
@@ -67,6 +71,22 @@ def check_actor(visible, hidden, x, bounds, min_pixels, stage):
     return changed
 
 
+def check_resource_pixels(before, override, context):
+    # The near block is the only blue texture in the projected marker bounds.
+    # Require its complete recoloring and preserve every pixel outside it.
+    coverage = 0
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            old = pixel(before, x, y)
+            new = pixel(override, x, y)
+            if 53 <= x < 75 and 37 <= y < 59 and old[0] == old[1] == 0 and old[2] > 0:
+                require(new == (0, old[2], 0), f"{context} override marker RGB")
+                coverage += 1
+            else:
+                require(new == old, f"{context} override changed pixels outside the marker")
+    require(coverage >= 300, f"{context} resource marker coverage")
+
+
 def verify_frames(directory, frames, number):
     context = f"run {number}"
     fields(frames, " ".join(STAGES), f"{context} frame stages")
@@ -74,8 +94,10 @@ def verify_frames(directory, frames, number):
     for stage in STAGES:
         record = frames[stage]
         label = f"{number}-{stage}"
-        fields(record, "number frame_sha256 observation", f"{label} metadata")
+        fields(record, "number resource_revision frame_sha256 observation", f"{label} metadata")
         integer(record["number"], 1, 2**64 - 1, f"{label} frame number")
+        revision = RESOURCE_REVISIONS[stage]
+        integer(record["resource_revision"], revision, revision, f"{label} resource revision")
         digest(record["frame_sha256"], f"{label} frame SHA-256")
         observation = record["observation"]
         if stage in OBSERVED:
@@ -88,18 +110,23 @@ def verify_frames(directory, frames, number):
             require(observation is None, f"{label} unexpected observation")
         pixels[stage] = read_pixels(directory / f"{label}.png", record["frame_sha256"])
 
+        channel = CENTER_CHANNEL.get(stage, 0)
         for y in range(46, 50):
             for x in range(62, 66):
-                red, green, blue = pixel(pixels[stage], x, y)
-                expected = blue > 100 and red == green == 0 if stage == "before" else (
-                    red > 100 and green == blue == 0
-                )
-                require(expected, f"{label} center block RGB")
+                rgb = pixel(pixels[stage], x, y)
+                require(rgb[channel] > 100 and sum(rgb) == rgb[channel],
+                        f"{label} center block RGB")
 
-    for session in (STAGES[:4], STAGES[4:]):
+    for session in (INITIAL, RECONNECT):
         require(all(frames[a]["number"] < frames[b]["number"] for a, b in zip(session, session[1:])),
                 f"{context} frame order")
     before = frames["before"]["observation"]
+    for stage in ("override", "fallback"):
+        require(frames[stage]["observation"] == before, f"{context} {stage} observation changed")
+    require(frames["fallback"]["frame_sha256"] == frames["before"]["frame_sha256"],
+            f"{context} fallback PNG differs from before")
+    check_resource_pixels(pixels["before"], pixels["override"], context)
+
     after = frames["after"]["observation"]
     require(before["section_revision"] < after["section_revision"], f"{context} section revision")
     require(before["entity_revision"] == after["entity_revision"], f"{context} entity revision")
@@ -155,7 +182,8 @@ def main():
     names = re.findall(r"^Kestrel trial: (trial-[a-zA-Z0-9_-]+)$", result.stdout, re.MULTILINE)
     require(len(names) == 1, "missing or ambiguous trial output")
     verify(ROOT / "out" / names[0])
-    print(f"Verified two encrypted walk and idle reconnect pairs and 12 GPU frames in out/{names[0]}. "
+    print(f"Verified two encrypted walk and idle reconnect pairs and {2 * len(STAGES)} GPU frames "
+          f"in out/{names[0]}. "
           "Kestrel fixtures only. No server saves or vanilla comparisons.")
 
 

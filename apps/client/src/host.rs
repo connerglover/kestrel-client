@@ -5,7 +5,7 @@ use crate::{
     display::Display,
     grab::{self, Grab, Request},
     online::Account,
-    schedule,
+    resource_update, schedule,
     surface::{self, Skip},
     terrain::Terrain,
     trial::Report,
@@ -128,6 +128,8 @@ where
 pub struct Launch<A> {
     pub account: A,
     pub terrain: Terrain,
+    /// Optional, single-session receiver for selections decoded by the supervisor.
+    pub resources: Option<resource_update::Receiver>,
     pub options: Options,
     pub deadline: Instant,
     /// Trusted local harness only. Supply a fresh capacity-one channel per
@@ -201,6 +203,7 @@ where
             terrain,
             options,
             deadline,
+            resources: None,
             trial: None,
         },
         |_, _| {},
@@ -237,6 +240,7 @@ where
             },
             launch.options,
             launch.deadline,
+            launch.resources,
             launch.trial,
         )
     };
@@ -309,6 +313,7 @@ struct App<F, T> {
     recovery: Recovery,
     position_deadline: Option<Instant>,
     ended: Option<Ended>,
+    resources: Option<resource_update::Receiver>,
     trial: Option<SyncSender<Report>>,
 }
 
@@ -321,6 +326,7 @@ where
         start: F,
         options: Options,
         deadline: Instant,
+        resources: Option<resource_update::Receiver>,
         trial: Option<SyncSender<Report>>,
     ) -> Self {
         Self {
@@ -340,6 +346,7 @@ where
             recovery: Recovery::default(),
             position_deadline: None,
             ended: None,
+            resources,
             trial,
         }
     }
@@ -360,6 +367,7 @@ where
     }
 
     fn shutdown(&mut self) -> Result<()> {
+        self.resources = None;
         self.pending = None;
         let released = self.release();
         let report = self.play.take().and_then(|mut play| match self.ended {
@@ -529,6 +537,9 @@ where
         {
             self.pending = None;
             let window = self.window.as_ref().ok_or(Error::Window)?;
+            if let Some(resources) = self.resources.take() {
+                play = play.with_resource_updates(resources);
+            }
             if self.trial.is_some() {
                 play.begin_trial()?;
             }
@@ -784,6 +795,7 @@ mod tests {
     fn launch(sections: usize) -> Launch<()> {
         Launch {
             account: (),
+            resources: None,
             trial: None,
             terrain: Terrain::load(None, &[]).unwrap(),
             deadline: Instant::now() + Duration::from_secs(30),
@@ -804,8 +816,24 @@ mod tests {
             |_, _| panic!("no worker before resume"),
             launch.options,
             launch.deadline,
+            launch.resources,
             launch.trial,
         )
+    }
+
+    #[test]
+    fn unstarted_session_retires_pending_pack_selection_before_reconnect() {
+        let (sender, resources) = resource_update::channel();
+        let mut request = launch(8);
+        request.resources = Some(resources);
+        let mut app = build(request);
+        let worker = sender.begin().unwrap();
+        app.shutdown().unwrap();
+        assert_eq!(
+            worker.complete(Terrain::load(None, &[])),
+            Err(resource_update::Rejected::Closed)
+        );
+        assert!(build(launch(8)).resources.is_none());
     }
 
     #[test]

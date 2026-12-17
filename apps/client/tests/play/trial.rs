@@ -1,6 +1,6 @@
 //! Retain observations only from two pairs of independently admitted in-memory sessions.
 use super::*;
-use kestrel_client::desktop::KeyStroke;
+use kestrel_client::{desktop::KeyStroke, resource_update};
 use std::sync::atomic::Ordering;
 use winit::{
     event::ElementState,
@@ -63,6 +63,48 @@ fn capture<T: Read + Write>(
     }
 }
 
+fn swap_packs<T: Read + Write>(
+    gpu: &mut Offscreen,
+    session: &mut Viewport<T>,
+    now: Instant,
+    packs: &Path,
+    requests: &resource_update::Sender,
+    shots: &mut Vec<Shot>,
+) {
+    let base = packs.join("base");
+    let layers = [packs.join("green"), packs.join("yellow")];
+    let select = requests.begin().unwrap();
+    let selected = Terrain::load(Some(&base), &layers).unwrap();
+    assert_eq!(selected.layer("blocks/dirt"), Some(0));
+    assert_eq!(selected.layer("blocks/stone"), Some(2));
+    select.complete(Ok(selected)).unwrap();
+    let green = capture(gpu, session, now, "override");
+
+    // A broken highest-priority dirt tile rejects its entire candidate.
+    // The selected green pack must still be active at the next presentation.
+    let invalid = [packs.join("broken"), packs.join("yellow")];
+    let result = requests
+        .begin()
+        .unwrap()
+        .complete(Terrain::load(Some(&base), &invalid));
+    assert_eq!(result, Err(resource_update::Rejected::Load));
+    let unchanged = capture(gpu, session, now, "rejected reload");
+    assert_eq!(unchanged.pixels, green.pixels);
+    assert_eq!(unchanged.frame.observation, green.frame.observation);
+    assert_eq!(
+        unchanged.frame.resource_revision,
+        green.frame.resource_revision
+    );
+    shots.push(green);
+
+    requests
+        .begin()
+        .unwrap()
+        .complete(Terrain::load(Some(&base), &[]))
+        .unwrap();
+    shots.push(capture(gpu, session, now, "fallback"));
+}
+
 fn record_session(
     gpu: &mut Offscreen,
     pack: &Path,
@@ -77,15 +119,17 @@ fn record_session(
     };
     let (mut account, phase, writes) = super::super::staged_fixture(script);
     let window = WindowId::dummy();
+    let (requests, receiver) = resource_update::channel();
     let mut session = viewport::connect(
         window,
         gpu.device(),
         capture::FORMAT,
-        Terrain::load(Some(pack), &[]).unwrap(),
+        Terrain::load(Some(&pack.join("base")), &[]).unwrap(),
         &mut account,
         Instant::now() + Duration::from_secs(15),
     )
     .unwrap();
+    session = session.with_resource_updates(receiver);
     session.begin_trial().unwrap();
     assert_eq!(session.begin_trial(), Err(Error::Phase));
     let mut now = Instant::now();
@@ -119,6 +163,7 @@ fn record_session(
     } else {
         assert_eq!(next(&mut session, now), Event::Object);
         shots.push(capture(gpu, &mut session, now, "before"));
+        swap_packs(gpu, &mut session, now, pack, &requests, shots);
         phase.store(1, Ordering::Release);
         assert_eq!(next(&mut session, now), Event::Terrain);
         shots.push(capture(gpu, &mut session, now, "after"));
@@ -203,10 +248,26 @@ fn record_session(
 }
 
 fn check_frames(shots: &[Shot]) {
-    let [before, after, hidden, walked, empty, restored] = shots else {
-        panic!("expected six trial stages");
+    let [
+        before,
+        selected,
+        fallback,
+        after,
+        hidden,
+        walked,
+        empty,
+        restored,
+    ] = shots
+    else {
+        panic!("expected eight trial stages");
     };
     let initial = before.frame.observation.unwrap();
+    for (shot, revision) in shots.iter().zip([1, 2, 3, 3, 3, 3, 1, 1]) {
+        assert_eq!(shot.frame.resource_revision, revision, "{}", shot.stage);
+    }
+    assert_eq!(selected.frame.observation, Some(initial));
+    assert_eq!(fallback.frame.observation, Some(initial));
+    assert_eq!(fallback.pixels, before.pixels);
     let edited = after.frame.observation.unwrap();
     assert_eq!((initial.state, edited.state), (48, 16));
     assert_eq!(initial.entity_revision, edited.entity_revision);
@@ -216,14 +277,30 @@ fn check_frames(shots: &[Shot]) {
         assert!(shot.frame.observation.is_none());
     }
     for shot in shots {
-        let channel = if shot.stage == "before" { 2 } else { 0 };
-        assert!(
-            rgb(&shot.pixels, UPDATE)
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .all(|p| { p[channel] > 100 && p[1] == 0 && p[2 - channel] == 0 })
-        );
+        let channel = match shot.stage {
+            "before" | "fallback" => 2,
+            "override" => 1,
+            _ => 0,
+        };
+        for pixel in rgb(&shot.pixels, UPDATE).as_chunks::<3>().0 {
+            assert!(pixel[channel] > 100);
+            assert_eq!(pixel[(channel + 1) % 3], 0);
+            assert_eq!(pixel[(channel + 2) % 3], 0);
+        }
+    }
+    // Only the marker changes. Actor, red stone floor and sky are stable.
+    for (blue, green) in before
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(selected.pixels.as_chunks::<4>().0)
+    {
+        if blue[0] == 0 && blue[1] == 0 && blue[2] > 100 {
+            assert_eq!(*green, [0, blue[2], 0, blue[3]]);
+        } else {
+            assert_eq!(blue, green);
+        }
     }
     let sheep_at_spawn = [92, 47, 2, 2];
     let sheep_at_reconnect = [102, 47, 2, 2];
@@ -263,8 +340,28 @@ fn check_frames(shots: &[Shot]) {
 fn gpu_trial_records_two_encrypted_walk_and_reconnect_pairs() {
     let mut gpu = Offscreen::new().unwrap();
     let pack = tempfile::tempdir().unwrap();
-    write_tile(pack.path(), "blocks/stone", &[[255, 0, 0]]);
-    write_tile(pack.path(), "blocks/dirt", &[[0, 0, 255]]);
+    let base = pack.path().join("base");
+    write_tile(&base, "blocks/stone", &[[255, 0, 0]]);
+    write_tile(&base, "blocks/dirt", &[[0, 0, 255]]);
+    for (name, dirt) in [
+        ("green", [0, 255, 0]),
+        ("yellow", [255, 255, 0]),
+        ("broken", [255, 0, 255]),
+    ] {
+        let layer = pack.path().join(name);
+        write_tile(&layer, "blocks/dirt", &[dirt]);
+        std::fs::write(
+            layer.join("pack.mcmeta"),
+            br#"{"pack":{"pack_format":1,"description":"Trial colors"}}"#,
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        pack.path()
+            .join("broken/assets/minecraft/textures/blocks/dirt.png"),
+        b"invalid PNG",
+    )
+    .unwrap();
     let keep = std::env::var_os("KESTREL_KEEP_TRIAL").as_deref() == Some(std::ffi::OsStr::new("1"));
     let dir = if keep {
         let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out");

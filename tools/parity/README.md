@@ -21,11 +21,13 @@ Each transcript supplies a camera correction, 49 columns in 11 bulk packets, a s
 
 ## Check forward input and reconnect
 
-Run `python -B tools/parity/run_trial.py` from the repository root. The test uses the encrypted in-memory peer, four fresh Rust viewports and no accounts or sockets. Each pair moves from Z 15.4 across the column boundary to Z 16.6, releases forward and reconnects at the scripted destination. The Rust test checks the peer's decoded bytes and retains a fixture-only `trial.json` and twelve 128×96 PNGs under the printed `out/trial-*` directory. Python checks both runs against the fixed lane and each other. The synthetic reconnect starts from a supplied coordinate and updated terrain. It cannot establish a real save or server-side acceptance.
+Run `python -B tools/parity/run_trial.py` from the repository root. The test uses the encrypted in-memory peer, four fresh Rust viewports and no accounts or sockets. Each pair moves from Z 15.4 across the column boundary to Z 16.6, releases forward and reconnects at the scripted destination. The Rust test checks the peer's decoded bytes and retains a fixture-only `trial.json` and sixteen 128×96 PNGs under the printed `out/trial-*` directory. Python checks both runs against the fixed lane and each other. The synthetic reconnect starts from a supplied coordinate and updated terrain. It cannot establish a real save or server-side acceptance.
 
 |Frame suffix|Required evidence in each pair|
 |---|---|
 |before|Blue block at the center and visible actor on the right|
+|override|Only the blue block turns green. A broken replacement must leave this selection intact|
+|fallback|Removing the override reproduces the entire first PNG with a new selection revision|
 |after|Red block, newer section revision and unchanged actor pixels|
 |hidden|Only the actor disappears after its metadata update|
 |walked|The approaching red block now covers pixel (75, 48)|
@@ -70,6 +72,8 @@ Add `--markers PATH` with `--frames` to verify landmark and update pixels in all
 
 The comparator reverses PNG filters 0–4 and checks that every RGBA pixel in the rectangles is opaque. For each rectangle, SHA-256 covers the packed RGB bytes in row-major order, from left to right and top to bottom, with no headers or padding. The landmark digest must match the record's `marker`. The update digest must match its `block`. The manifest already requires one shared landmark and different before and after block digests that repeat across all four runs.
 
+Add `--resources` to a marker-bound run to check two more images per capture. At the original pose before the block edit, select the local override and then restore the base selection. Retain each settled PNG separately. In each capture's `resource` object, add `override_sha256` and `fallback_sha256` for the full PNG files. Include both hashes only when supplying those files. The marker rectangle must still match the landmark. The update rectangle must match `resource.marker` on the override and `resource.fallback` after restoration. Freeze their expected RGB digests in the manifest as `resource` and `fallback`. Use 16 distinct local names across both frame sets. Without these images the comparator checks only reported resource digests.
+
 The following names are examples for supplied files. The commands do not generate captures. Run the first pair's position check as shown and repeat for the remaining pairs. Copy only `movement.saved_feet` into the corresponding record without rounding. Measure spawn independently.
 
 ```powershell
@@ -82,6 +86,9 @@ $frames = @('v1-before.png', 'v1-after.png', 'k2-before.png', 'k2-after.png', 'k
 python -B tools/parity/local_session.py @records --saves @saves --frames @frames
 # With a marker-bound manifest and its corresponding capture records
 python -B tools/parity/local_session.py @records --saves @saves --frames @frames --markers out/local-189/markers.json
+# With resource file hashes included in the corresponding records
+$resources = @('v1-override.png', 'v1-fallback.png', 'k2-override.png', 'k2-fallback.png', 'k3-override.png', 'k3-fallback.png', 'v4-override.png', 'v4-fallback.png')
+python -B tools/parity/local_session.py @records --saves @saves --frames @frames --markers out/local-189/markers.json --resources @resources
 ```
 
 - **Record-only** checks agreement across the four records and against the frozen manifest. The level lane requires cardinal yaw within 1°, a 12-tick forward hold, settled forward travel greater than the 1/32-block spawn tolerance and vertical change at most 1/32 block.

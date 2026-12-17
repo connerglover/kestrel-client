@@ -252,6 +252,8 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
     }
     assert!(ready && steps > 64);
     assert_eq!(host::poll_turn(&mut session).unwrap().steps, 0);
+    let (sender, resources) = kestrel_client::resource_update::channel();
+    let mut session = session.with_resource_updates(resources);
     let now = Instant::now();
     let mut options = Options {
         eye_height: 1.5,
@@ -264,6 +266,19 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
     let (before, frame) = settle(&mut gpu, &mut session, now, &options);
     let observation = frame.observation.unwrap();
     assert_eq!(observation.state, 16);
+    assert_eq!(frame.resource_revision, 1);
+    let superseded = sender.begin().unwrap();
+    let replacement_pack = tempfile::tempdir().unwrap();
+    write_tile(replacement_pack.path(), "blocks/stone", &[[0, 255, 0]]);
+    sender
+        .begin()
+        .unwrap()
+        .complete(Terrain::load(Some(replacement_pack.path()), &[]))
+        .unwrap();
+    assert_eq!(
+        superseded.complete(Terrain::load(None, &[])),
+        Err(kestrel_client::resource_update::Rejected::Superseded)
+    );
     assert!(matches!(
         session.capture(gpu.queue(), [0, 97], now, &options),
         Err(Error::Readback(kestrel_scene::readback::Error::Dimensions))
@@ -273,10 +288,14 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
         .unwrap()
         .unwrap();
     assert_eq!(odd.size, [129, 97]);
+    assert_eq!(odd.encoded.resource_revision, 2);
     assert_eq!(odd.encoded.number, frame.number + 1);
     assert_eq!(odd.rgba.len(), 129 * 97 * 4);
     assert!(odd.encoded.settled());
     assert_eq!(odd.encoded.observation, Some(observation));
+    let (selected, current) = settle(&mut gpu, &mut session, now, &options);
+    assert_eq!(current.resource_revision, 2);
+    assert_ne!(selected, before);
     session
         .window_event(window, &WindowEvent::Focused(true))
         .unwrap();
@@ -301,7 +320,8 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
     assert!(pending.gpu.pending > 0 && pending.observation.is_none());
     options.upload = Budget::default();
     let (after, restored) = settle(&mut replacement, &mut session, now, &options);
-    assert_eq!(before, after);
+    assert_eq!(selected, after);
+    assert_eq!(restored.resource_revision, 2);
     assert_eq!(restored.observation, Some(observation));
     assert!(restored.number > frame.number);
     let odd_bgra = session
@@ -314,7 +334,12 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
     );
     assert_eq!(odd_bgra.encoded.pose, odd.encoded.pose);
     assert_eq!(host::poll_turn(&mut session).unwrap().steps, 0);
+    let late = sender.begin().unwrap();
     session.close().unwrap();
+    assert_eq!(
+        late.complete(Terrain::load(None, &[])),
+        Err(kestrel_client::resource_update::Rejected::Closed)
+    );
 }
 
 fn reconnect_options() -> Options {
@@ -798,7 +823,10 @@ mod trial_frames {
             })
         });
         let hash = save_png(&dir.join(format!("{run}-{stage}.png")), pixels);
-        json!({"number":frame.number, "frame_sha256":hash, "observation":observation})
+        json!({
+            "number":frame.number, "resource_revision":frame.resource_revision,
+            "frame_sha256":hash, "observation":observation
+        })
     }
 }
 
