@@ -1,4 +1,6 @@
 """Isolated loopback smoke test. Never opens a desktop window."""
+from base64 import b64decode
+from hashlib import sha256
 import json
 import os
 import stat
@@ -14,6 +16,15 @@ import rubric
 import report
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+
+PNG = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==")
+DIGEST = sha256(PNG).hexdigest()
+
+
+def manifest(digest=DIGEST):
+    return dict(revision="ab01cd2", captured="2026-12-16T08:09:10.123456Z", adapter="Local adapter (Vulkan)",
+                frames=[dict(id="overview", draws=4, triangles=48, culled=2, resident_bytes=128, sha256=digest)])
 
 
 class Watcher(unittest.TestCase):
@@ -107,6 +118,190 @@ class Watcher(unittest.TestCase):
             clock.return_value += server.SOURCE_TTL
             server.source_inventory()
             self.assertEqual(scan.call_count, 2)
+
+    def test_gallery_manifest(self):
+        malformed = [
+            None, [], {},
+            {**manifest(), "path": "private.png"},
+            {**manifest(), "revision": "AB01CD2"},
+            {**manifest(), "revision": "ab01cd"},
+            {**manifest(), "captured": "2026-02-30T08:09:10Z"},
+            {**manifest(), "captured": "2026-12-16T08:09:10+01:00"},
+            {**manifest(), "captured": "2026-12-16T08:09:10"},
+            {**manifest(), "adapter": ""},
+            {**manifest(), "adapter": "x" * 161},
+            {**manifest(), "adapter": "local\nprivate"},
+            {**manifest(), "adapter": "\ud800"},
+            {**manifest(), "frames": []},
+            {**manifest(), "frames": manifest()["frames"] * 2},
+        ]
+        for invalid in ({"id": "other"}, {"id": ["overview"]}, {"draws": True},
+                        {"triangles": 2**53}, {"culled": -1}, {"resident_bytes": 42.0},
+                        {"sha256": DIGEST.upper()}, {"sha256": "../private"}, {"path": "private.png"}):
+            malformed.append({**manifest(), "frames": [{**manifest()["frames"][0], **invalid}]})
+        invalid_bytes = [b"{", b"\xff", b" " * (server.GALLERY_MANIFEST_BYTES + 1),
+                         b"[" * 2000 + b"]" * 2000,
+                         json.dumps(manifest()).replace('"draws": 4', '"draws": 3, "draws": 4').encode()]
+        invalid_bytes.extend(json.dumps(item).encode() for item in malformed)
+        with TemporaryDirectory() as directory, patch.object(server, "OUTPUT", Path(directory).resolve()):
+            path = server.OUTPUT / "gallery/current.json"
+            path.parent.mkdir()
+            self.assertIsNone(server.gallery_manifest())
+            for data in invalid_bytes:
+                with self.subTest(data=data[:250]):
+                    path.write_bytes(data)
+                    self.assertIsNone(server.gallery_manifest())
+            current = manifest()
+            current["captured"] = "2026-12-16T08:09:10+00:00"
+            path.write_text(json.dumps(current), encoding="utf-8")
+            self.assertEqual(server.gallery_manifest(), current)
+
+    @unittest.skipUnless(os.environ.get("KESTREL_WATCHER_UI") == "1", "opt-in headless Chromium")
+    def test_area_interactions(self):
+        from playwright.sync_api import sync_playwright
+
+        http = ThreadingHTTPServer(("127.0.0.1", 0), server.Review)
+        self.addCleanup(http.server_close)
+        self.addCleanup(http.shutdown)
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{http.server_port}/"
+        with patch.object(server, "PORT", http.server_port), TemporaryDirectory() as directory, \
+                patch.object(server, "OUTPUT", Path(directory).resolve()), \
+                patch.object(server, "gallery_checks", {}), sync_playwright() as browser:
+            gallery = server.OUTPUT / "gallery"
+            gallery.mkdir()
+            (gallery / (DIGEST + ".png")).write_bytes(PNG)
+            data = manifest()
+            data["frames"].append(dict(data["frames"][0], id="wide"))
+            index = gallery / "current.json"
+            index.write_text(json.dumps(data), encoding="utf-8")
+            chrome = browser.chromium.launch(channel="chromium", headless=True)
+            page = chrome.new_page(viewport={"width": 390, "height": 740})
+            page.set_default_timeout(6000)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(error))
+            page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base)
+                       and r.request.method == "GET" else r.abort())
+            page.goto(base + "#parity")
+            page.wait_for_selector("#cases details")
+            page.click("#onlyTested")
+            page.fill("#searchCase", "seams")
+            matches = page.locator("#cases section").count()
+            self.assertGreater(matches, 0)
+            page.click("#areas [data-area=scene]")
+            page.press("#feature [data-key=wide]", "Enter")
+            page.locator("#feature img").evaluate("img => img.decode()")
+            index.unlink()
+            page.get_by_text("No verified scene capture yet").wait_for()
+            index.write_text(json.dumps(data), encoding="utf-8")
+            page.locator('#feature img[src*="wide.png"]').evaluate("img => img.decode()")
+            page.click("#areas [data-area=game]")
+            self.assertEqual(page.locator("#cases section").count(), matches)
+            self.assertEqual(page.input_value("#searchCase"), "seams")
+            self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+            self.assertFalse(errors)
+            chrome.close()
+
+    def test_gallery_and_studio_routes(self):
+        for route, digest in server.STUDIO_FRAMES.items():
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+            artifact = server.STUDIO.parent / "smoke test" / route.removeprefix("/studio/")
+            if artifact.is_file():
+                self.assertTrue(server.read_png(artifact, digest))
+        http = ThreadingHTTPServer(("127.0.0.1", 0), server.Review)
+        self.addCleanup(http.server_close)
+        self.addCleanup(http.shutdown)
+        port = http.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+
+        def get(path, code=200, kind="application/json", **headers):
+            try:
+                with urlopen(Request(base + path, headers=headers), timeout=2) as response:
+                    self.assertEqual(response.status, code)
+                    self.assertEqual(response.headers.get_content_type(), kind)
+                    self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+                    self.assertEqual(response.headers["Cross-Origin-Resource-Policy"], "same-origin")
+                    return response.read()
+            except HTTPError as exc:
+                self.assertEqual(exc.code, code)
+                exc.close()
+
+        with TemporaryDirectory() as directory, patch.object(server, "PORT", port), \
+                patch.object(server, "OUTPUT", Path(directory).resolve()), \
+                patch.object(server, "STUDIO", Path(directory).resolve() / "build/studio"), \
+                patch.object(server, "gallery_checks", {}):
+            gallery = server.OUTPUT / "gallery"
+            gallery.mkdir()
+            index = gallery / "current.json"
+            image = gallery / (DIGEST + ".png")
+            route = f"/gallery/overview.png?v={DIGEST}"
+            self.assertIsNone(json.loads(get("/plan"))["gallery"])
+            get(route, 404)
+            current = manifest()
+            index.write_text(json.dumps(current), encoding="utf-8")
+            self.assertIsNone(json.loads(get("/plan"))["gallery"])
+            get(route, 404)
+            image.write_bytes(PNG)
+            with patch.object(server, "read_png", wraps=server.read_png) as verify:
+                self.assertEqual(json.loads(get("/plan"))["gallery"], current)
+                self.assertEqual(json.loads(get("/plan"))["gallery"], current)
+                verify.assert_called_once()
+                self.assertEqual(get(route, kind="image/png"), PNG)
+                self.assertEqual(verify.call_count, 2)
+            for path in (f"/gallery/detail.png?v={DIGEST}", f"/gallery/{DIGEST}.png?v={DIGEST}",
+                         f"/gallery/../{DIGEST}.png?v={DIGEST}", f"/gallery/%2e%2e/overview.png?v={DIGEST}",
+                         f"/gallery/overview.png?v={DIGEST.upper()}", f"{route}&extra=1", f"{route}&v={DIGEST}",
+                         "/gallery/overview.png", "/gallery/current.json", f"/out/gallery/{DIGEST}.png"):
+                with self.subTest(path=path):
+                    get(path, 404)
+            get(route, 403, Host="untrusted.invalid")
+            with patch.object(server, "PNG_BYTES", len(PNG) - 1):
+                self.assertIsNone(json.loads(get("/plan"))["gallery"])
+                get(route, 404)
+            image.write_bytes(PNG[:-1] + bytes([PNG[-1] ^ 1]))
+            get(route, 404)
+            self.assertIsNone(json.loads(get("/plan"))["gallery"])
+            foreign = b"arbitrary bytes"
+            foreign_digest = sha256(foreign).hexdigest()
+            (gallery / (foreign_digest + ".png")).write_bytes(foreign)
+            index.write_text(json.dumps(manifest(foreign_digest)), encoding="utf-8")
+            self.assertIsNone(json.loads(get("/plan"))["gallery"])
+            get(f"/gallery/overview.png?v={foreign_digest}", 404)
+            image.write_bytes(PNG)
+            get(route, 404)
+            index.write_text(json.dumps(current), encoding="utf-8")
+            os.link(image, server.OUTPUT / "second-link.png")
+            get(route, 404)
+            self.assertIsNone(json.loads(get("/plan"))["gallery"])
+
+            smoke = server.STUDIO.parent / "smoke test"
+            smoke.mkdir(parents=True)
+            with patch.dict(server.STUDIO_FRAMES, {"/studio/first.png": DIGEST}):
+                get("/studio/first.png", 404)
+                (smoke / "first.png").write_bytes(PNG)
+                (smoke / "compact.png").write_bytes(PNG)
+                (smoke / "other.png").write_bytes(PNG)
+                self.assertEqual(get("/studio/first.png", kind="image/png"), PNG)
+                get("/studio/compact.png", 404)
+                get("/studio/other.png", 404)
+                get("/studio/first.png?v=" + DIGEST, 404)
+                get("/studio/../first.png", 404)
+
+    def test_gallery_reparse_components(self):
+        with TemporaryDirectory() as directory, patch.object(server, "OUTPUT", Path(directory).resolve() / "out"):
+            path = server.OUTPUT / "gallery/current.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps(manifest()), encoding="utf-8")
+            original = Path.lstat
+            with patch.object(Path, "lstat", autospec=True) as lookup:
+                for replaced in (server.OUTPUT, path.parent, path):
+                    for mode, attributes in ((stat.S_IFLNK, 0),
+                                             (stat.S_IFDIR, stat.FILE_ATTRIBUTE_REPARSE_POINT)):
+                        with self.subTest(path=replaced, mode=mode):
+                            redirected = unittest.mock.Mock(st_mode=mode, st_file_attributes=attributes)
+                            lookup.side_effect = lambda entry: redirected if entry == replaced else original(entry)
+                            self.assertIsNone(server.gallery_manifest())
 
     def test_personal_fit(self):
         self.assertEqual(rubric.compose([100, 90, 60, 80, 95], [70]*8), [85]+[70]*8)

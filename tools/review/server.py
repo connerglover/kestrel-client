@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from collections import deque
+from datetime import datetime
 import json
 from urllib.parse import urlsplit
 import hashlib
@@ -18,11 +19,12 @@ import rubric
 LEGACY_CAPS = {"basic": (4,5,1,0), "advanced": (3.5,2,3.5,1), "expert": (3,1,4,2)}
 PORT = 47891
 HERE = Path(__file__).resolve().parent
+OUTPUT = HERE.parents[1] / "out"
 
 
 # A user action may open exactly the verified local proof. No request accepts
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
-DISTRIBUTION = HERE.parents[1] / "out/distribution"
+DISTRIBUTION = OUTPUT / "distribution"
 PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
 STUDIO = DISTRIBUTION / "20261216-215011-184" / PACKAGE
 PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
@@ -31,9 +33,22 @@ ARTIFACTS = {
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }
+STUDIO_FRAMES = {
+    "/studio/first.png": "468a8752510da150abd536dc30e2af06d101100d6bbed96b0bdf01d6554b2827",
+    "/studio/compact.png": "6ba9fb2733fcc658d2e731dd3c79e6e503695352eac11e56276b9dd5c4084c04",
+    "/studio/no-plugins.png": "89281f91f41dd6b89e7280aa8db960575c5c1fe86ca363768102b7967b642d0d",
+}
+GALLERY_IDS = ("overview", "detail", "wide")
+GALLERY_METRICS = ("draws", "triangles", "culled", "resident_bytes")
+GALLERY_MANIFEST_BYTES = 4_096
+PNG_BYTES = 8 * 1024 * 1024
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+GALLERY_CHECK_TTL = 10
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.Lock()
 studio_process = None
+GALLERY_LOCK = threading.Lock()
+gallery_checks = {}
 
 
 def verified():
@@ -147,10 +162,129 @@ def local_entry(path):
     # Python 3.10 has no Path.is_junction(). Reject all Windows reparse points.
     if (stat.S_ISLNK(info.st_mode)
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-        raise OSError("Redirected source path")
+        raise OSError("Redirected local path")
     if stat.S_ISREG(info.st_mode) and info.st_nlink != 1:
-        raise OSError("Linked source file")
+        raise OSError("Linked local file")
     return info
+
+
+def artifact_info(path, limit):
+    parts = path.relative_to(OUTPUT).parts
+    if not parts or ".." in parts:
+        raise OSError("Invalid output path")
+    folder = OUTPUT
+    for part in parts:
+        if not stat.S_ISDIR(local_entry(folder).st_mode):
+            raise OSError("Expected output directory")
+        folder /= part
+    info = local_entry(path)
+    if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit:
+        raise OSError("Invalid output file")
+    return info
+
+
+def artifact_stamp(info):
+    return (info.st_dev, info.st_ino, info.st_nlink, info.st_mode, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+def read_artifact(path, limit):
+    info = artifact_info(path, limit)
+    stamp = artifact_stamp(info)
+    flags = (os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(os.open(path, flags), "rb") as file:
+        opened = artifact_stamp(os.fstat(file.fileno()))
+        # On Windows, pathname and handle stat can report different ctime values.
+        if (opened[:-1] != stamp[:-1]
+                or artifact_stamp(artifact_info(path, limit)) != stamp):
+            raise OSError("Output file changed while opening")
+        data = file.read(info.st_size + 1)
+        if (len(data) != info.st_size or artifact_stamp(os.fstat(file.fileno())) != opened
+                or artifact_stamp(artifact_info(path, limit)) != stamp):
+            raise OSError("Output file changed while reading")
+    return data
+
+
+def read_png(path, digest):
+    data = read_artifact(path, PNG_BYTES)
+    if not data.startswith(PNG_SIGNATURE) or hashlib.sha256(data).hexdigest() != digest:
+        raise OSError("Output image failed verification")
+    return data
+
+
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate gallery key")
+    return result
+
+
+def gallery_manifest():
+    try:
+        data = read_artifact(OUTPUT / "gallery/current.json", GALLERY_MANIFEST_BYTES)
+        gallery = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
+        if type(gallery) is not dict or gallery.keys() != {"revision", "captured", "adapter", "frames"}:
+            return None
+        revision, captured, adapter, frames = (gallery[key] for key in ("revision", "captured", "adapter", "frames"))
+        if (type(revision) is not str or not re.fullmatch(r"[a-f0-9]{7,40}", revision)
+                or type(captured) is not str or not re.fullmatch(
+                    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|\+00:00)",
+                    captured)
+                or type(adapter) is not str or not 1 <= len(adapter) <= 160
+                or not adapter.isprintable() or adapter != adapter.strip()
+                or type(frames) is not list or not 1 <= len(frames) <= len(GALLERY_IDS)):
+            return None
+        datetime.fromisoformat(captured[:19])
+        ids = set()
+        for frame in frames:
+            if (type(frame) is not dict or frame.keys() != {"id", "sha256", *GALLERY_METRICS}
+                    or frame["id"] not in GALLERY_IDS or frame["id"] in ids
+                    or type(frame["sha256"]) is not str or not re.fullmatch(r"[a-f0-9]{64}", frame["sha256"])
+                    or any(type(frame[key]) is not int or not 0 <= frame[key] < 2**53
+                           for key in GALLERY_METRICS)):
+                return None
+            ids.add(frame["id"])
+        return gallery
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def gallery_snapshot():
+    global gallery_checks
+    gallery = gallery_manifest()
+    if gallery is None:
+        return None
+    with GALLERY_LOCK:
+        checks = {}
+        now = time.monotonic()
+        try:
+            for frame in gallery["frames"]:
+                digest = frame["sha256"]
+                path = OUTPUT / "gallery" / (digest + ".png")
+                stamp = artifact_stamp(artifact_info(path, PNG_BYTES))
+                saved_stamp, expires = checks.get(path, gallery_checks.get(path, (None, 0)))
+                if stamp != saved_stamp or now >= expires:
+                    read_png(path, digest)
+                    expires = now + GALLERY_CHECK_TTL
+                checks[path] = (stamp, expires)
+        except OSError:
+            gallery_checks = {}
+            return None
+        gallery_checks = checks
+    return gallery
+
+
+def gallery_image(url):
+    route = re.fullmatch(r"/gallery/(overview|detail|wide)\.png\?v=([a-f0-9]{64})", url)
+    if route is None:
+        raise OSError("Invalid gallery route")
+    frame_id, digest = route.groups()
+    gallery = gallery_manifest()
+    if gallery is None or not any(
+            frame["id"] == frame_id and frame["sha256"] == digest for frame in gallery["frames"]):
+        raise OSError("Gallery image is unavailable")
+    return read_png(OUTPUT / "gallery" / (digest + ".png"), digest)
 
 
 def source_files(root, totals):
@@ -228,7 +362,8 @@ def scan_source(root):
         totals["rust" if path.suffix == ".rs" else "shaders"] += count
         relative = path.relative_to(root).as_posix()
         totals["recent"].append(dict(path=relative, time=info.st_mtime))
-        if relative in SOURCE_STAMPS:
+        if (relative in SOURCE_STAMPS or relative.startswith("crates/scene/src/")
+                or relative in {"apps/studio/examples/gallery.rs", "apps/studio/src/capture.rs"}):
             stamps[path.name] = info.st_mtime
     totals["lines"] = totals["rust"] + totals["shaders"]
     totals["recent"] = sorted(totals["recent"], key=lambda x: (-x["time"], x["path"]))[:5]
@@ -264,6 +399,7 @@ def snapshot():
     plan["changed"] = stamps
     plan["frames"] = {r: (ROOT / (r + ".jpg")).stat().st_mtime for r in ROLES
                       if (ROOT / (r + ".jpg")).is_file()}
+    plan["gallery"] = gallery_snapshot()
     plan["native"] = ("open" if studio_process and studio_process.poll() is None
                       else "ready" if AVAILABLE else "unavailable")
     return plan
@@ -336,6 +472,16 @@ class Review(BaseHTTPRequestHandler):
         elif self.path == "/plan":
             kind = "application/json"
             content = json.dumps(snapshot()).encode()
+        elif self.path.startswith("/gallery/") or self.path in STUDIO_FRAMES:
+            try:
+                if self.path in STUDIO_FRAMES:
+                    path = STUDIO.parent / "smoke test" / self.path.removeprefix("/studio/")
+                    content = read_png(path, STUDIO_FRAMES[self.path])
+                else:
+                    content = gallery_image(self.path)
+                kind = "image/png"
+            except OSError:
+                return self.send_error(404)
         elif self.path.split("?")[0] in ["/frame/" + role for role in ROLES]:
             frame = ROOT / (self.path.split("?")[0].split("/")[-1] + ".jpg")
             if frame.is_symlink() or not frame.is_file() or frame.stat().st_size > 1500000:

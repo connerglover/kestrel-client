@@ -172,6 +172,8 @@ The frame tracker records the last 2,000 application presentation intervals, wit
 - Round 11 • interrupted draft. Blank screen traced to calling toggleAttribute on the style declaration. Moved the call to the document element. Verified Custom → Edit → Back → Home in offline Chromium. No score.
 - Round 12 • 1651557. Basic 8.062, Advanced 8.642, Expert 8.881. Total 25.585, spread 0.819. Three revise verdicts. Verified 3/3, 21/26 and 13/33 actions with resizing and zero failed calls on the final traces. Basic used Terra. A fresh Sol reviewer completed Advanced after incomplete attempts, preserved separately in out/. Expert used Sol. The Edit button unexpectedly switched Familiar to the prior Custom setup. Compact paused mouse values clipped. Explain the profile destination, which settings carry across looks, HUD and CPS. Keep this screen in the draft.
 
+- Round 13 • f08900b. Basic 8.357, Advanced 8.748, Expert 8.875. Total 25.980, spread 0.518. All requested revisions. Verified 3/2, 9/13 and 18/56 pointer or control / keyboard calls with zero failed calls on the three final traces. Basic used attempt 2 after closed stdin and did not verify keyboard completion. Advanced and Expert confirmed profile changes, recovery and Home. At 720×480 the action is below the fold and Original Custom clips. Explain paused controls, simplify hex entry and make the preset preview agree with the edited draft. Keep first launch in the draft.
+
 ### Native resource checks
 
 - 7e93b28 and 2bc5bfe • Windows HUD Studio accepts an explicitly selected local bitmap font with per-glyph fallback. The selected atlas and default interface captures differed only within HUD bounds. The extracted 211737-793 package reproduced the bitmap capture byte for byte. Fresh extraction passed profile checks and 65,536 guest samples per plugin. The package predates the scene material API. No external textures or game code included.
@@ -197,6 +199,20 @@ Windows • `python -B tools/parity/test_compare.py` passed four tests, includin
 - The first two runs had equivalent samples but different executable hashes after a rebuild. Repeated from fresh inputs under out/pack-observations-02 and -03 on the same binary. All ten render-pack case IDs, spec and input hashes, raw RGB samples and reported identities agreed, with fresh run IDs. Fourteen activations and 28 checked swatches per run. The observer uses an original synthetic baseline, fixed illumination and two-code maximum color distance per channel. No vanilla observation, game launch or gameplay comparison. The other 337 specifications remain plans.
 - Portable Windows package 215011-184, SHA-256 6760DF22AB78EF387E00EC815BAA3339EDD9F053C3E5229952E0A8CCF53A16F0. Fresh extraction passed profile persistence, 65,536 samples per guest and offscreen checks. The package with a synthetic ZIP over an owner-selected local resource root produced the same frame as direct font selection (SHA-256 0871CFDB7AC9DD69E665C1B5C67F7ABC337439F414A6A447FAC7DF9135BB1F1E). No user assets included. The local watcher now pins the new executable and preserves the existing data location.
 - Eight watcher and four comparison tests passed. Headless browser checks covered the ten one-sided markers, all 347 searchable plans, live updates and weighted progress. The watcher records zero paired comparisons. Missing work includes authorized reference observations, per-element artwork, server packs, theme packaging, animation and extensions.
+
+### Local area views
+
+2026-12-16 • [Project watcher](http://127.0.0.1:47891/). Nine selectable areas and seven earned progress segments passed local headless Chromium checks. Tested 320, 390, 768, 915 and 1280 px widths, keyboard image selection, three Studio files, geometry comparisons and retention of harness filters. The 347 planned cases include 40 repeated Kestrel checks and zero paired runs. The weighted estimate remains 7.61%.
+
+Run `python -B tools/review/capture_scene.py` after each committed renderer change. It builds the offline gallery, reads three real 1280 × 720 PNGs and publishes the manifest in out/gallery only after verification. The watcher polls it locally. At 901c207 the RTX 5070 Ti Vulkan runs matched out/gallery-draft-06 byte for byte. Refreshing during a live session updated the time and preserved the wide camera. This original test landscape demonstrates the renderer in isolation.
+
+|View|Draws|Triangles|Culled regions|
+|---|---:|---:|---:|
+|Overview|807|249,010|1,139|
+|Close-up|612|156,506|1,334|
+|Wide angle|1,063|278,996|883|
+
+All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
 
 ### Offscreen renderer checkpoint
 

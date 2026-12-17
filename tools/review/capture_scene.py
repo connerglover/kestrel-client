@@ -47,10 +47,17 @@ def read_local(path, limit):
     if info.st_nlink != 1 or info.st_size > limit:
         raise ValueError("Linked or oversized gallery file")
     with path.open("rb") as file:
-        if os.fstat(file.fileno()) != info:
+        opened = os.fstat(file.fileno())
+        # Windows handles and paths can disagree on ctime and last access.
+        # Compare stable identity and content metadata across the two APIs.
+        if (not os.path.samestat(opened, info) or opened.st_nlink != 1
+                or opened.st_size != info.st_size or opened.st_mtime_ns != info.st_mtime_ns):
             raise ValueError("Gallery file changed while opening")
         data = file.read(limit + 1)
-        if len(data) != info.st_size:
+        final = local_entry(path)
+        if (len(data) != info.st_size or not os.path.samestat(final, info)
+                or final.st_nlink != 1 or final.st_size != info.st_size
+                or final.st_mtime_ns != info.st_mtime_ns or final.st_ctime_ns != info.st_ctime_ns):
             raise ValueError("Gallery file changed while reading")
     return data
 

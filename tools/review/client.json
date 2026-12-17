@@ -1,5 +1,5 @@
 {
-  "checkpoint": "0f3ec44", "verified": "2026-12-16", "tests": 160, "gpuTests": 6,
+  "checkpoint": "901c207", "verified": "2026-12-16", "tests": 160, "gpuTests": 6,
   "observations": {
     "render-view": {
       "cases": ["baseline","wide","square","odd","narrow","wide-angle","left-fringe","right-fringe","downward","rear"],
@@ -19,6 +19,49 @@
     }
   },
   "demoPoints": 10,
+  "evidence": {
+    "hud": {
+      "build": "215011-184",
+      "detail": "Native Studio captures from a fresh Windows install. The editor and preview use the same KSS style data."
+    },
+    "home": {
+      "title": "Local profile checks",
+      "rows": [
+        ["Create and reopen","Verified","Competitive and Minimal load from the portable package."],
+        ["Share selected settings","Verified","Profile imports reject imported permissions and account information."],
+        ["Switch profiles","Verified in Studio","A failed switch keeps the current selection and saved data intact."],
+        ["Launcher and accounts","Draft","Explore the launcher with sample profiles. No live account is used."]
+      ]
+    },
+    "plugins": {
+      "stats": [["2","Bundled plugins"],["65,536","Samples per plugin"],["11","Runtime checks"]],
+      "detail": "Compare the same Studio launch with both display plugins installed and with an empty plugin folder."
+    },
+    "privacy": {
+      "title": "Permission broker · 18 passing checks",
+      "rows": [
+        ["Before consent","Held","Pending actions require an explicit decision. Single-use approval cannot be replayed."],
+        ["Redirect to a new destination","Reviewed again","Changes to the target or disclosed data require a separate decision."],
+        ["Change profile","Isolated","Existing session handles and temporary choices expire."],
+        ["Emergency lockdown","Canceled","The test cancels pending and active work across worker boundaries."]
+      ]
+    },
+    "shaders": {
+      "title": "Geometry memory per section",
+      "labels": ["Original","Packed vertices","16-bit indices"],
+      "series": {"Solid":[636,348,276],"Checkerboard":[1277964,688140,540684]},
+      "detail": "GPU allocation for one 16³ section, including its origin. Lower is better. These measurements cover geometry storage only."
+    },
+    "release": {
+      "title": "Studio 0.1.0-dev.1 · Windows x64",
+      "rows": [
+        ["Portable package","Verified","215011-184 · Fresh extraction, profile persistence and missing-plugin recovery passed."],
+        ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
+        ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
+      ],
+      "checksum":"6760DF22AB78EF387E00EC815BAA3339EDD9F053C3E5229952E0A8CCF53A16F0"
+    }
+  },
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",

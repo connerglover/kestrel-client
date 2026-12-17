@@ -148,13 +148,23 @@
  "team": [
   [
    "Lead",
-   "host.rs",
-   "Verifying the frame cache fixes, interaction traces and progress display."
+   "index.html",
+   "All nine area views passed browser checks from 320 to 1280 pixels wide."
+  ],
+  [
+   "3D capture",
+   "gallery.rs",
+   "All three 1280 × 720 camera views matched on repeat captures with Vulkan."
+  ],
+  [
+   "Local server",
+   "server.py",
+   "Verified all three Studio image checksums. Twelve watcher checks passed, including live recovery."
   ],
   [
    "First launch",
    "gui.js",
-   "GPT-6.2 Sol clarifying how presets affect the active profile and appearance."
+   "Round 13 scored 25.98 / 30. Reviewers asked for a clearer draft preview and compact setup controls."
   ]
  ],
  "finished": [
@@ -168,10 +178,8 @@
   "flow",
   "access"
  ],
- "next": "Run the full offline checks, then verify the new preset and compact controls.",
- "activeAgents": [
-  "First launch"
- ],
+ "next": "Check native HUD shortcuts and profile recovery. Keep working on the compact first-launch layout in parallel.",
+ "activeAgents": [],
  "ready": [
   [
    "home",

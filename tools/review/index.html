@@ -132,6 +132,57 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 .suite code{font:12px/1.55 Consolas,monospace;overflow-wrap:anywhere;color:#bcdfff;user-select:all}
 .suite code:last-child{color:#b7c3d0;user-select:text}
 @media(max-width:800px){.suite section{grid-template-columns:1fr;gap:4px}}
+[hidden]{display:none!important}
+.breakdown{gap:22px;grid-template-columns:minmax(357px,.85fr) minmax(0,1.4fr)}
+#areaInfo{padding:20px;overflow-wrap:anywhere;background:#191e25}
+#areaInfo h3{font-size:15px;margin:0;letter-spacing:-.015em}
+#areaInfo #areaNote{font-size:13px;line-height:1.55;margin:10px 0 14px}
+#areaPercent,#areaInfo .jump{color:var(--tone)}
+#areaInfo #areaCount{display:block;font-size:12px}
+#areaInfo .jump{display:inline-block;padding:6px 0}
+#areaInfo .jump:hover{color:white}
+#areaInfo #parity{margin:0;padding:10px 0 0;border-color:#343e49}
+#catalogCount{font-size:14px;display:block;margin:0 0 4px;color:var(--tone)}
+#areaInfo #parityBrowse>summary{padding:5px 0;color:var(--muted);font-size:12px}
+#parityTools{gap:8px;margin:9px 0}
+#parityTools input,#suite,#onlyTested{padding:8px 10px;background:#11161c;font-size:13px;border-radius:7px}
+#parityTools input{flex:1 1 150px}
+#onlyTested{font-weight:700}
+#onlyTested[aria-pressed=true]{background:#264737;color:#adf0c5}
+#cases{max-height:244px;overscroll-behavior:contain}
+#cases summary{font-size:13px;padding:9px 0}#cases summary small{font-size:12px}
+#cases .suite section{grid-template-columns:minmax(0,1fr);gap:4px;font-size:13px}
+#areaInfo .suite p{font-size:13px;color:#bac6d4}
+#areaInfo .suite[open] summary{color:var(--tone)}
+#areaInfo .suite summary small:last-child:not(:only-child){color:var(--tone)}
+#items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px;max-height:270px;margin:10px 0 25px;align-items:start}
+#milestoneHeading{margin:0;font-size:17px}
+#items p{color:#bbc7d4}
+#areaInfo figure{margin:0}
+.imageLink{display:block;position:relative;background:#101216;border-radius:9px;overflow:hidden}
+.imageLink img{display:block;width:100%;max-height:360px;object-fit:contain}
+.imageLink span{position:absolute;bottom:10px;right:10px;padding:6px 10px;color:#fff;background:#101216dc;border-radius:7px;font-size:12px;font-weight:700}
+.imageLink:hover span{color:#15191c;background:var(--tone)}
+.viewOptions,.actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0}
+.viewOptions button,.actions a,.actions button{font-size:13px;color:#e1e7ef;border-radius:7px;background:#2b323d;font-weight:750;text-decoration:none;padding:7px 12px}
+.viewOptions button[aria-pressed=true],.actions a:first-child{background:var(--tone);color:#0e1319}
+.actions a:hover,.actions button:hover,.viewOptions button:hover{filter:brightness(1.18)}
+.miniStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));gap:10px;margin:14px 0}
+.miniStats b{display:block;font-size:19px;letter-spacing:-.025em}
+.miniStats small{font-size:12px}
+.proof{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 14px;align-items:baseline;padding:9px 0;border-top:1px solid #343c46}
+.proof b{font-size:14px}.proof small{grid-column:1/-1}
+.proof strong{font-size:13px;color:var(--tone)}
+.bars{padding:0 0 10px}
+.bars .track{height:8px!important;margin:5px 0!important}
+.bars span{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;gap:10px}
+.bars b{font-size:13px}
+#areaInfo .bars p{font-size:12px;color:var(--muted);margin:5px 0}
+#areaInfo #actual{margin:10px 0 0}
+#areaInfo #actual small{flex:1 1 180px;font-size:12px}
+@media(max-width:890px){.breakdown{grid-template-columns:1fr;gap:16px}#areaInfo{padding:16px}#items{grid-template-columns:1fr}#areas button{min-height:36px}}
+@media(max-width:500px){.miniStats{grid-template-columns:repeat(2,minmax(0,1fr))}.proof{grid-template-columns:1fr}#parityTools input{flex-basis:100%}.viewOptions button,.actions a{padding:7px 9px;font-size:12px}}
+@media(prefers-reduced-motion:no-preference){#feature:not([hidden]),#parity:not([hidden]){animation:enter .18s ease-out}@keyframes enter{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}}
 </style></head><body>
 <header><svg width="34" height="34" viewBox="0 0 44 40"><path fill="#ffa567" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><strong>Kestrel</strong><span>Client progress</span><a href="#activity">Activity</a><a href="#demo">Demos</a><a href="#panel">Panel</a><div id="live" role="status">Connecting</div></header>
 <main>
@@ -145,28 +196,29 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 <div class="stats" id="projectStats"></div>
 <div class="breakdown"><section aria-label="Build breakdown">
 <div class="keyrow"><span>Area</span><span title="Share of the whole build">Weight</span><span title="Verified within this area">Verified</span><span title="Verified contribution to the whole build">Earned</span></div>
-<div id="areas"></div><small>Choose an area for milestones and evidence.</small>
+<div id="areas"></div><small>Select an area to inspect its latest results.</small>
 </section>
 <section id="areaInfo" aria-labelledby="areaName">
 <div class="row"><h2 id="areaName"></h2><div class="spacer"></div><strong id="areaPercent"></strong></div>
 <div class="track" role="progressbar" aria-label="Area completion" id="areaProgress"><div class="bar" id="areaBar"></div></div>
-<small id="areaCount"></small><p id="areaNote"></p><a class="jump" id="demoJump" href="#demo" hidden>Go to the interactive demos ↓</a>
-<a class="jump" id="testJump" href="#parity" hidden>Browse 1.8.9 test plans ↓</a>
-<div id="items"></div></section></div>
+<small id="areaCount"></small><p id="areaNote"></p>
+<div id="feature"></div>
+<section id="parity" aria-label="Minecraft 1.8.9 harnesses">
+<strong id="catalogCount">Loading harnesses…</strong>
+<small id="scope">Each harness compares one input. Paired Minecraft runs are still pending.</small>
+<details id="parityBrowse" open><summary>Browse harness specifications</summary>
+<div id="parityTools"><input id="searchCase" type="search" placeholder="Sprint, seams, redstone…" aria-label="Search harnesses"><select id="suite" aria-label="Test suite"><option value="">All suites</option></select><button id="onlyTested" aria-pressed="false">Kestrel tested</button></div>
+<small id="matched" role="status"></small><div id="cases" tabindex="0" aria-label="Harness list"></div></details>
+</section>
+<a class="jump" id="demoJump" href="#demo" hidden>Go to the interactive demos ↓</a>
 <div id="actual" hidden><button id="launchNative">Open native HUD Studio ↗</button><small id="nativeStatus" role="status"></small></div>
+</section></div>
+<h2 id="milestoneHeading"></h2><div id="items"></div>
 </section>
 <div class="desk" id="activity"><section><h2>Team activity</h2><div id="work"></div><p id="next"></p><small>Assignments and recent review reports count toward active agents. Reviewers expire after 10 minutes of inactivity.</small></section>
 <section id="inventory"><h2>Native source</h2><p id="sourceText"></p><small>Most recent file saves · Local time</small><div id="recent"></div>
 <details><summary>What the counter includes</summary><p>Nonblank Rust and WGSL lines, including comments, tests, examples, build scripts and bundled plugins. HTML prototypes, downloads and compiled output are excluded. The local scan refreshes every 10 seconds.</p></details>
 <p id="verifiedTests"></p><small id="asOf"></small></section></div>
-<section id="parity">
-<div class="row"><h2>Minecraft 1.8.9 comparisons</h2><div class="spacer"></div><strong id="catalogCount">Loading cases…</strong></div>
-<small id="scope">No paired gameplay runs yet. One-sided checks add no parity credit.</small>
-<details id="parityBrowse"><summary>Browse harness specifications</summary>
-<small>Start from the same fixture in both clients. Compare the named observations in order. A match only covers that input.</small>
-<div id="parityTools"><input id="searchCase" type="search" placeholder="Search sprint, hit timing, redstone…" aria-label="Search harnesses"><select id="suite" aria-label="Test suite"><option value="">All suites</option></select><small id="matched" role="status"></small></div>
-<div id="cases" tabindex="0" aria-label="Harness list"></div></details>
-</section>
 <section id="demo">
 <div class="row"><h2>GUI walkthrough</h2><div class="spacer"></div><strong id="meter"></strong></div>
 <div class="track" style="height:10px" role="progressbar" aria-label="Verified demo steps" id="goal"><div class="bar" id="percent"></div></div>
@@ -240,7 +292,112 @@ function assessment(id){
 function testimony(list){
  return list.flatMap(e=>(e.moments||[]).slice().reverse())[0]
 }
-let chosenArea='game',buildKey='',sourceKey='',areas=[]
+let chosenArea='game',buildKey='',sourceKey='',areas=[],proofKey=''
+const views={}
+function miniStats(root,rows){
+ const grid=add(root,'div','');grid.className='miniStats'
+ for(const [value,name] of rows){const cell=add(grid,'div','');add(cell,'b',value);add(cell,'small',name)}
+}
+function proofRows(root,rows){
+ for(const [name,status,note] of rows){
+  const row=add(root,'div','');row.className='proof'
+  add(row,'b',name);add(row,'strong',status);add(row,'small',note)
+ }
+}
+function previews(root,links){
+ const group=add(root,'div','');group.className='actions'
+ for(const [id,name] of links){
+  const a=add(group,'a',name+' ↗')
+  a.href=id==='hud'?'/demo/hud.html':'/demo/stage.html#'+id
+  a.target='_blank';a.rel='noopener'
+ }
+}
+function switcher(root,id,options,draw){
+ const nav=add(root,'div','');nav.className='viewOptions';nav.setAttribute('role','group')
+ nav.setAttribute('aria-label',id==='shaders'?'Geometry workload':'Choose capture')
+ const body=add(root,'div','')
+ function show(key){
+  views[id]=key
+  for(const button of nav.children)button.setAttribute('aria-pressed',button.dataset.key===key)
+  body.replaceChildren();draw(body,key)
+ }
+ for(const [key,label] of options){const b=add(nav,'button',label);b.dataset.key=key;b.onclick=()=>show(key)}
+ show(options.some(([key])=>key===views[id])?views[id]:options[0][0])
+}
+function picture(root,url,alt){
+ const link=add(root,'a','');link.className='imageLink';link.target='_blank';link.rel='noopener';link.href=url
+ const img=add(link,'img','');img.alt=alt
+ img.onerror=()=>{
+  if(!link.isConnected)return
+  const msg=document.createElement('p')
+  msg.textContent='This capture is unavailable. Verify the local package or refresh the gallery.'
+  link.replaceWith(msg)
+ }
+ img.src=url
+ add(link,'span','Full size ↗')
+}
+function areaEvidence(){
+ const id=chosenArea,root=$('feature'),c=plan.client,data=c.evidence?.[id]||{}
+ $('parity').hidden=id!=='game';root.hidden=id==='game'
+ $('actual').hidden=!['hud','release','demo'].includes(id)||!plan.native||plan.native==='unavailable'
+ const latest=entries.findLast(e=>e.element)
+ const changedSinceCapture=id==='scene'&&plan.gallery&&Object.entries(plan.changed).some(([name,time])=>
+  /\.(rs|wgsl)$/.test(name)&&time*1000>Date.parse(plan.gallery.captured)+1000)
+ const stamp=JSON.stringify([id,data,id==='scene'&&plan.gallery,changedSinceCapture,id==='demo'&&[latest?.time,plan.finished,plan.ready],c.checkpoint,c.tests,c.gpuTests])
+ if(stamp===proofKey)return
+ proofKey=stamp
+ const focusKey=root.contains(document.activeElement)?document.activeElement.dataset.key:null
+ root.replaceChildren()
+ if(data.title)add(root,'h3',data.title)
+ if(data.stats)miniStats(root,data.stats)
+ if(data.detail)add(root,'small',data.detail)
+ if(id==='release')miniStats(root,[[c.tests,'Workspace tests'],[c.gpuTests,'GPU tests'],[c.checkpoint,'Source checked']])
+ if(data.rows)proofRows(root,data.rows)
+ if(id==='scene'){
+  const gallery=plan.gallery,names={overview:'Overview',detail:'Close-up',wide:'Wide angle'}
+  if(!gallery?.frames?.length){
+   add(root,'h3','No verified scene capture yet')
+   add(root,'p','The latest frame will appear here after the renderer finishes a local capture.')
+  }else{
+   switcher(root,id,gallery.frames.map(f=>[f.id,names[f.id]]),(body,key)=>{
+    const f=gallery.frames.find(f=>f.id===key)
+    picture(body,'/gallery/'+key+'.png?v='+f.sha256,names[key]+' of the Kestrel test landscape')
+    miniStats(body,[[f.draws.toLocaleString(),'Draw calls'],[f.triangles.toLocaleString(),'Triangles'],[f.culled.toLocaleString(),'Culled regions'],[(f.resident_bytes/1024).toLocaleString(undefined,{maximumFractionDigits:1})+' KiB','Geometry']])
+   })
+   add(root,'small','Synthetic scene · '+gallery.adapter+' · '+gallery.revision.slice(0,8)+' · '+new Date(gallery.captured).toLocaleString())
+   if(changedSinceCapture)add(root,'p','Renderer files changed after this capture. Showing the last verified frame.')
+  }
+ }else if(id==='hud'||id==='plugins'){
+  const options=id==='hud'?[['first','Full editor'],['compact','Compact']]:[['first','Both plugins'],['no-plugins','No plugins']]
+  switcher(root,id,options,(body,key)=>picture(body,'/studio/'+key+'.png','Windows Studio · '+options.find(v=>v[0]===key)[1]))
+  previews(root,id==='hud'?[['hud','Try HUD editor'],['themes','Theme draft']]:[['plugins','Plugin library draft']])
+ }else if(id==='shaders'){
+  switcher(root,id,Object.keys(data.series).map(k=>[k,k]),(body,key)=>{
+   const series=data.series[key]
+   for(const [i,bytes] of series.entries()){
+    const row=add(body,'div','');row.className='bars'
+    const label=add(row,'span',data.labels[i]);add(label,'b',bytes.toLocaleString()+' B')
+    const track=add(row,'div','');track.className='track'
+    const bar=add(track,'div','');bar.className='bar';bar.style.width=100*bytes/series[0]+'%';bar.style.opacity=[.4,.7,1][i]
+   }
+   add(body,'strong',((1-series.at(-1)/series[0])*100).toFixed(1)+'% less geometry memory')
+  })
+  previews(root,[['video','Video settings draft']])
+ }else if(id==='privacy')previews(root,[['firewall','Firewall draft']])
+ else if(id==='home')previews(root,[['home','Launcher draft'],['welcome','First launch'],['profiles','Profiles']])
+ else if(id==='release'){
+  const details=add(root,'details','');details.className='why'
+  add(details,'summary','Windows ZIP · SHA-256');add(details,'code',data.checksum)
+ }else if(id==='demo'){
+  miniStats(root,[[plan.finished.length+' / '+plan.tasks.length,'Steps verified'],[plan.ready.length,'Drafts'],[new Set(entries.filter(e=>e.element&&e.state==='final').map(e=>e.element)).size,'Screens rated']])
+  if(latest){
+   const name=plan.tasks.find(t=>t[0]===latest.element)?.[1]||latest.element
+   proofRows(root,[[name+' · Round '+latest.revision,assessment(latest.element),cap(latest.role)+' · '+latest.note]])
+  }
+  previews(root,plan.ready)
+ }
+ if(focusKey)[...root.querySelectorAll('button')].find(b=>b.dataset.key===focusKey)?.focus({preventScroll:true})
+}
 const pc=value=>Number(value.toFixed(2))+'%'
 const states={done:'Verified',active:'In progress',todo:'Pending',blocked:'Blocked'}
 function describeBar(){
@@ -263,10 +420,11 @@ function selectArea(id){
  $('areaPercent').textContent=pc(area.percent)
  $('areaBar').style.width=area.percent+'%'
  $('areaProgress').setAttribute('aria-valuenow',area.percent.toFixed(2))
- $('areaCount').textContent=area.items.filter(x=>x[0]==='done').length+' / '+area.items.length+' verified · '+pc(area.earned/10)+' of the full build earned · '+pc(area.weight/10)+' weight'
+ $('areaCount').textContent=area.items.filter(x=>x[0]==='done').length+' of '+area.items.length+' milestones verified · '+pc(area.weight/10)+' of the project'
  $('areaNote').textContent=area.note
  $('demoJump').hidden=id!=='demo'
- $('testJump').hidden=id!=='game'
+ $('milestoneHeading').textContent=area.name+' milestones'
+ areaEvidence()
  $('items').replaceChildren()
  for(const [state,weight,label,note] of area.items){
   const d=add($('items'),'details','')
@@ -314,7 +472,7 @@ function project(active){
      seg.style.setProperty('--available',($('totalTrack').clientWidth-seg.offsetLeft)+'px')
      seg.style.setProperty('--offset',seg.offsetLeft+'px')
     }
-    seg.onclick=()=>selectArea(a.id)
+    seg.onclick=()=>chooseArea(a.id)
    }
    const row=add($('areas'),'button','')
    row.style.setProperty('--swatch',a.color);row.dataset.area=a.id
@@ -322,8 +480,9 @@ function project(active){
    row.setAttribute('aria-controls','areaInfo')
    add(row,'b',a.name);add(row,'span',pc(a.weight/10));add(row,'strong',pc(a.percent))
    add(row,'em',pc(a.earned/10))
-   row.onclick=()=>selectArea(a.id)
+   row.onclick=()=>chooseArea(a.id)
   }
+  if(!buildKey&&location.hash.startsWith('#area-')&&areas.some(a=>a.id===location.hash.slice(6)))chosenArea=location.hash.slice(6)
   selectArea(chosenArea);buildKey=key
   const restore=prevItem?[...$('items').children].find(d=>d.dataset.item===prevItem)?.firstElementChild:
    [...$(prevSegment?'totalTrack':'areas').children].find(b=>b.dataset.area===(prevSegment||prevArea))
@@ -383,7 +542,7 @@ function overview(){
  $('open').replaceChildren()
  for(const [id,label] of plan.ready){
  const link=add($('open'),'a',label+' ↗');link.target='_blank';link.rel='noopener';link.href=id==='hud'?'/demo/hud.html':'/demo/stage.html#'+id}
- $('actual').hidden=!plan.native||plan.native==='unavailable'
+ areaEvidence()
  $('launchNative').disabled=plan.native==='open'
  $('nativeStatus').textContent=plan.native==='open'?'Studio process running':'Windows development build · Offline HUD only · Opens a separate window.'
  $('availability').textContent='Work in progress · These are local HTML previews with sample data. The native launcher is still pending.'
@@ -508,6 +667,7 @@ function listCases(){
   if(filter&&filter!==id)continue
   for(const g of groups){
    const cases=g.cases.filter(row=>{
+    if($('onlyTested').getAttribute('aria-pressed')==='true'&&!observations[g.id]?.cases.includes(row[0]))return false
     const haystack=[g.id+'/'+row[0],g.name,g.fixture,...row].join(' ').toLowerCase()
     return terms.every(t=>haystack.includes(t))
    })
@@ -551,8 +711,22 @@ async function loadCatalog(){
  setTimeout(loadCatalog,30000)
 }
 $('searchCase').oninput=listCases;$('suite').onchange=listCases
-$('testJump').onclick=()=>{$('parityBrowse').open=true}
-if(location.hash==='#parity')$('parityBrowse').open=true
+$('onlyTested').onclick=()=>{
+ $('onlyTested').setAttribute('aria-pressed',$('onlyTested').getAttribute('aria-pressed')!=='true')
+ listCases()
+}
+function chooseArea(id){
+ selectArea(id)
+ if(id==='game')$('parityBrowse').open=true
+ history.replaceState(null,'',id==='game'?'#parity':'#area-'+id)
+ const info=$('areaInfo')
+ const top=info.getBoundingClientRect().top
+ if(top>innerHeight*.6||top<0)info.scrollIntoView({block:'start'})
+}
+window.addEventListener('hashchange',()=>{
+ const id=location.hash==='#parity'?'game':location.hash.startsWith('#area-')?location.hash.slice(6):''
+ if(areas.some(a=>a.id===id))chooseArea(id)
+})
 loadCatalog()
 async function tick(){
 try{if(rubric?.version!==4){rubric=await (await fetch('/rubric',{cache:'no-store'})).json();reference()}const res=await fetch('/events',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!res.ok)throw Error();let raw=await res.text();const pr=await fetch('/plan',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!pr.ok)throw Error();const data=await pr.text()

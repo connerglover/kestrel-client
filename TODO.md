@@ -21,6 +21,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 
 ## Checkpoints
 
+2026-12-16 • 901c207 and [area views](docs/matrix.md#local-area-views). Windows format, locked offline Clippy across all targets with warnings denied, 160 workspace tests (7 opt-in), debug build, six explicit GPU tests, five comparator tests and 12 watcher tests including Chromium passed. Cached Cargo audit still flags ttf-parser. Fixed Windows timestamp comparisons during capture, a mistyped Studio checksum and a Playwright callback registration error. [First launch](docs/matrix.md#first-launch-review-follow-up) round 13 scored 25.980 and needs revisions.
+
 2026-12-16 • 0f3ec44 and 7fa63af. Windows format, locked offline all-target Clippy with warnings denied, 160 workspace tests, debug build, six explicit Studio GPU tests, five comparator and eight watcher tests passed. The cached Cargo audit flagged the existing ttf-parser maintenance warning. Corrected a Clippy failure in the seam probe, a camera runner typo and a blank first-launch draft. The last scored setup still needs revision. [Evidence and limitations](docs/matrix.md#offscreen-renderer-checkpoint).
 
 2026-12-16 • stage 1. [Native proof and outstanding work](docs/matrix.md#native-studio). Native host and game-service approval unresolved. Owner invited to prepare isolated Prism baseline, no game or account accessed. The HUD direction has visual approval. Other screens await the walkthrough.
