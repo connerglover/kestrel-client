@@ -1,5 +1,5 @@
 {
-  "checkpoint": "622a3ba", "verified": "2026-12-17", "tests": 256, "gpuTests": 13,
+  "checkpoint": "6038684", "verified": "2026-12-17", "tests": 267, "gpuTests": 13,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "010340-264",
-      "detail": "Windows Studio 010340-264. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
+      "build": "011408-808",
+      "detail": "Windows Studio 011408-808. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
     },
     "home": {
       "title": "Local profile checks",
@@ -121,6 +121,7 @@
       ]
     },
     "plugins": {
+      "rows": [["Offline source controls","Verified","Removal persisted across restarts. Catalog restore was blocked until an explicit re-add."],["Local update review","Verified","Version 1.10.0 ranked above 1.9.0. The original version stayed installed and no update ran."]],
       "stats": [["2","Bundled plugins"],["65,536","Samples per plugin"],["4","Launch configurations"]],
       "captions": {
         "first": "The two included plugins show movement keys and a frame counter.",
@@ -147,7 +148,7 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","010340-264 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","011408-808 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
@@ -221,7 +222,7 @@
     },
     {
       "id": "plugins", "name": "Plugins and SDK", "color": "#60d3c5", "refs": "SDK SRC CAT",
-      "note": "Write a local counter with kestrel new, preview edits with dev --watch and build a package with compile. Only compile your own trusted code. Approval lasts one session at most.",
+      "note": "Use kestrel catalog list --dir ./sources from the extracted folder. The bundled and community indexes work offline. A source cannot grant a plugin permission.",
       "items": [
         ["done",6,"Rust guest execution","Bounded Wasm worker, admission checks and isolated display outputs tested."],
         ["done",2,"Removable display plugins","Verified missing plugin recovery and reload in Studio."],
@@ -231,7 +232,8 @@
         ["todo",18,"Official plugin collection","Check every requested plugin against its allowed inputs, removal and restoration."],
         ["done",2,"Offline display restoration","Restored both bundled plugins offline. The resulting frame matched the original byte for byte."],
         ["done",2,"Local plugin library","Install disabled, select one version by hash and remove a damaged copy. A switch from 1 to 2 and back reproduced the original frame."],
-        ["active",6,"Plugin manager and repositories","Add drag-and-drop, package review and removable third-party sources."],
+        ["done",2,"Offline plugin catalog","Remove and explicitly restore the official source. Review community indexes and compare installed versions without activating or automatically updating packages."],
+        ["active",4,"Plugin manager and repositories","Add drag-and-drop, visual package review and user-authorized online refresh."],
         ["todo",10,"Isolated source builds","Verify the disposable build environment and pinned source workflow."]
       ]
     },
@@ -261,7 +263,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","010340-264 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","011408-808 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

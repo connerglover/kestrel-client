@@ -25,7 +25,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
 |SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages), [managed library](#local-plugin-library) and [Rust author tools](#local-rust-authoring)|
-|SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|[Offline restore](#blended-surfaces-and-offline-recovery) for two bundled displays. External builder verification pending.|
+|SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|Partial [offline catalog](#offline-plugin-catalog) and [display recovery](#blended-surfaces-and-offline-recovery). Network refresh, builder confinement and provenance verification pending.|
 |POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Pending|
 |NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
 |LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Pending|
@@ -241,6 +241,18 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Offline plugin catalog
+
+Windows x64 Studio 20261217-011408-808 from clean 6038684. ZIP SHA-256 `7B5128469935CF2C3CAB761C115B1A856D551CC64A91B0397FC07CBE34C3A2B4`. Source ZIP SHA-256 `88B4694D3214FD27367F5E981BBD71FB66E55F45F54E706A53CC4289A32A0216`. Rebuild with `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. Use the [offline catalog commands](../tools/distribution/README.md#offline-plugin-catalog) from the extracted folder.
+
+The package includes an initialized catalog under `sources`. In a separate copy, removal persisted across CLI processes. Catalog restore was denied until the exact inventory from this build was explicitly added again. Restore reproduced the pinned FPS binary and refused to replace an existing file. Direct standalone recovery remains available regardless of catalog settings. It leaves source choices alone. A new extraction is a separate installation. Keep the selected catalog directory across moves.
+
+The smoke test created a static community index, added it by reviewed digest and installed one disabled FPS package. A read-only diff preceded a refresh to revision 2. The local update query suggested 1.10.0 over 1.9.0 without altering the catalog or the single installed version. Removing the source preserved the package. The factory catalog stayed unchanged. Archive inspection verified checksums, source inclusion, no user data, all five pinned frames and the selective theme re-export.
+
+Eight integration tests in `crates/runtime/tests/catalog.rs` cover malformed JSON and labels, impersonation, digest and metadata mismatches, version pin history, source scope, corrupt registries and activation separation. Storage tests cover competing saves, stale snapshots, held locks and size limits. Windows rejected file symlink creation with error 1314, so the link-specific test returned early without its assertions. A separate temporary directory junction was rejected by both init and removal with unchanged target bytes. File symlink testing remains open.
+
+Current community listings describe precompiled FPS packages. The CLI accepts local JSON and explicitly selected package files only. Source accessibility and builder labels are unverified declarations. No network fetches, remote signing, correspondence proof, isolated builds or native source management UI are established by these results.
 
 ### Per-display backgrounds
 

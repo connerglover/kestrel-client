@@ -178,8 +178,8 @@
  "team": [
   [
    "Lead",
-   "catalog.rs",
-   "Run the full Windows package checks for source removal, offline restore, reviewed installation and version comparisons."
+   "client.json",
+   "Verified offline catalog changes and recovery in Windows Studio 011408-808. Checked all nine live areas."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Verify that the extracted source state stays untouched while exercising catalog changes on a separate copy.",
+ "next": "Connect emergency lockdown to active Studio plugin workers. Verify cancellation, stale-output rejection and recovery under load.",
  "activeAgents": [],
  "ready": [
   [
