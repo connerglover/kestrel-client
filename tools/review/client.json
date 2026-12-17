@@ -1,5 +1,5 @@
 {
-  "checkpoint": "286f7db", "verified": "2026-12-17", "tests": 292, "gpuTests": 14,
+  "checkpoint": "134dc58", "verified": "2026-12-17", "tests": 298, "gpuTests": 14,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "121627-244",
-      "detail": "Windows Studio 121627-244. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
+      "build": "122546-508",
+      "detail": "Windows Studio 122546-508. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
     },
     "home": {
       "title": "Local profile checks",
@@ -151,16 +151,16 @@
       ],
       "labels": ["Original","Packed vertices","16-bit indices"],
       "series": {"Solid":[636,348,276],"Checkerboard":[1277964,688140,540684]},
-      "detail": "One camera at 1280 × 720 on the same synthetic scene. The figures describe the color passes encoded on the GPU. They exclude the HUD and do not measure frame rate."
+      "detail": "One camera at 1280 × 720 on a synthetic scene. Counts cover GPU color passes only. Run kestrel-shaders.exe Live --shader-pack daylight.json balanced --watch to refresh Live/preview.png on save. Invalid edits keep the last good frame."
     },
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","121627-244 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","122546-508 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"2B0B54780A1491FCC90A9BDFFA65250AC1BF7D350A63C643C1DCFEDBA665B669"
+      "checksum":"A4CBDC3A98430DB6D072C8D05DDB41977A8AEB4EAFF7076C06BCB29DB88A07C6"
     }
   },
   "areas": [
@@ -263,7 +263,8 @@
       "items": [
         ["active",20,"Optimization coverage","Map researched techniques to measured implementations and regressions."],
         ["done",3,"Bounded color passes","Read local JSON, validate ordered settings, resolve dependent controls and budget full-screen work before rendering."],
-        ["active",15,"Kestrel shader packs","Connect authored video settings and live reload. Validate custom GPU programs, resource bindings, lighting and device recovery."],
+        ["done",1,"Shader preview reload","Tested rapid saves, a missing file, malformed settings and restoration of the original frame. External edits to the output were preserved."],
+        ["active",14,"Kestrel shader packs","Connect authored video settings to the live client. Validate custom GPU programs, resource bindings, lighting and device recovery."],
         ["done",2,"Daylight preset previews","Captured four distinct pipelines at the same camera. A local copy reproduced the built-in Cinematic frame."],
         ["active",12,"Built-in visual presets","Extend lighting, shadows, anti-aliasing and materials. Test target hardware, ray tracing and fallback quality."],
         ["todo",8,"Hardware recommendations","Measure device capabilities and refresh targets with user override."],
@@ -274,7 +275,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","121627-244 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","122546-508 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

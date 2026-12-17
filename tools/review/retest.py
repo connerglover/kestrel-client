@@ -95,16 +95,19 @@ def brief(ctx):
     yield (f"Estimated references for this player across typical screens: {client} "
            f"{ctx['client_score']:.3f}/10, Competitor {avg['total']:.3f}/10 "
            "(Badlion, Lunar and Feather). These are estimates, not live measurements.")
-    yield f"Picture the same task in {client}. " + PROMPTS[ctx["role"]]
-    yield "Compare the observed action and outcome with your expectation. Use uncertain if no fair analogy exists."
+    yield f"Before testing, picture the steps and result you would expect in {client}. " + PROMPTS[ctx["role"]]
+    yield f"After testing, describe the expected {client} path, what you actually did in Kestrel and why the difference mattered to this player. Use uncertain if no fair analogy exists."
     yield "Use --compare-on FIELD --match stronger|comparable|weaker|uncertain --comparison 'Observation and expected difference'."
     yield "Reference estimates never set Kestrel scores. Only observed changes can move a rating."
     yield "100% means sufficient for this player. 80-89 means good with a specific compromise. A score above 89 needs direct stress evidence."
-    yield f"Criterion | Previous | Weight | {client} | Competitor"
+    assigned = {field for item in ctx["changes"].values() for field in item["fields"]}
+    yield f"Criterion | Previous | Weight | {client} | Competitor | {'Retest only' if old else 'Comparison fields'}"
     for i, field in enumerate(rubric.CRITERIA):
         value = str(old["ratings"][i]) + "%" if old else "new"
         weight = rubric.WEIGHTS[ctx["role"]][i]
-        yield f"{field} | {value} | {weight}% | {ctx['reference'][i]}% | {avg['values'][i]}%"
+        keys = FIELDS[:5] if i == 0 else [FIELDS[i + 4]]
+        scope = ", ".join(k for k in keys if not old or k in assigned) or "fixed"
+        yield f"{field} | {value} | {weight}% | {ctx['reference'][i]}% | {avg['values'][i]}% | {scope}"
     if not old:
         yield "First comparable review. Establish a complete v4 baseline through hands-on use."
         return

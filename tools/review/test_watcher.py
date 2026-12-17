@@ -495,6 +495,11 @@ class Watcher(unittest.TestCase):
                 self.assertIn("navigation / weaker", brief)
                 self.assertIn(f"Lunar {ctx['client_score']:.3f}/10", brief)
                 self.assertIn(f"Competitor {ctx['average']['total']:.3f}/10", brief)
+                rows = {line.split(" | ")[0]: line.split(" | ") for line in brief.splitlines() if " | " in line}
+                self.assertEqual(rows["Navigation"][3:], [f"{ctx['reference'][2]}%",
+                                                         f"{ctx['average']['values'][2]}%", "navigation"])
+                self.assertEqual(rows["Visual design"][-1], "type, states")
+                self.assertEqual(rows["Customization"][-1], "fixed")
                 self.assertIn(ctx["changes"]["reopen"]["task"], brief)
                 self.assertIsNone(retest.context(report.ROOT, report.PLAN, role, "native", "welcome", 17)["base"])
                 self.assertIsNone(retest.context(report.ROOT, report.PLAN, role, "html", "home", 17)["base"])
@@ -544,6 +549,12 @@ class Watcher(unittest.TestCase):
         with TemporaryDirectory() as temp, patch.object(report, "ROOT", Path(temp)), \
                 patch.object(server, "ROOT", Path(temp)):
             for role, client in zip(report.ROLES, ("Feather", "Badlion", "Lunar")):
+                first = retest.context(report.ROOT, report.PLAN, role, "html", "welcome", 1, client)
+                brief = "\n".join(retest.brief(first))
+                self.assertIn(f"expected {client} path", brief)
+                self.assertIn("composition, type, imagery, identity, states", brief)
+                self.assertIn(f"{client} {first['client_score']:.3f}/10", brief)
+                self.assertIn(f"Competitor {first['average']['total']:.3f}/10", brief)
                 report.record(role, "html", 1, "final", "Testing a visible preset.", element="welcome",
                               ratings=[82]*8, visual=[82]*5, reasons=["Visible on first open"]*9,
                               design="clear", stress="Tried a mistaken choice and returned.",
@@ -599,6 +610,9 @@ class Watcher(unittest.TestCase):
         revision = json.loads((server.STUDIO / "build.json").read_text("utf-8"))["revision"]
         self.assertEqual(client["checkpoint"], revision[:7])
         frames = json.loads((server.STUDIO.parent / "smoke test/Daylight presets/summary.json").read_text())["frames"]
+        smoke = server.STUDIO.parent / "smoke test"
+        self.assertEqual((smoke / "Live preview/preview.png").read_bytes(),
+                         (smoke / "daylight-balanced.png").read_bytes())
         expected = [[f["id"],f["passes"],f["scratch_bytes"],f["samples"]] for f in frames]
         self.assertEqual(expected, [[key,*costs] for key,_,*costs in client["evidence"]["shaders"]["presets"]])
         for key, *_ in expected:
@@ -660,7 +674,7 @@ class Watcher(unittest.TestCase):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
             package = "Kestrel-Studio-0.1.0-dev.1-win64"
-            current = server.DISTRIBUTION / "20261217-121627-244" / package
+            current = server.DISTRIBUTION / "20261217-122546-508" / package
             previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
             self.assertEqual(server.STUDIO, current)
             self.assertEqual(server.PREVIOUS_DATA, previous)

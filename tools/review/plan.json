@@ -27,6 +27,39 @@
      "expert": "The movement selector now describes its effect on the active play profile. Check whether the movement selector discloses its profile side effect and whether the active override stays legible at compact size."
     }
    }
+  },
+  "html/welcome/18": {
+   "from": 17,
+   "changes": {
+    "copy": {
+     "fields": [
+      "feedback",
+      "ease",
+      "recovery"
+     ],
+     "basic": "The editor explains what gets saved as Custom. Customize Modern and undo a mistaken mouse choice. Before continuing, what do you expect to see on Home?",
+     "advanced": "The editor now explains the Custom copy. Check that your expectations after correcting Hidden to Buttons only match Home and reopening.",
+     "expert": "The draft selector now says Editing and the hint describes the Custom copy. Check whether you can predict the saved state before continuing, then verify the active source after reopening."
+    },
+    "scope": {
+     "fields": [
+      "precision",
+      "readability",
+      "type"
+     ],
+     "basic": "Play profile now names the setup that shows or hides WASD. Set Minimal and Dusk. Can you tell what changes during play and where the background applies?",
+     "advanced": "Profile and background controls now name their scope. Compare Minimal with Buttons only and the Dusk preview against the compact Home handoff.",
+     "expert": "Profile is now the primary label and the background names its two destinations. Check the effective profile, key visibility and background scope at compact size."
+    },
+    "route": {
+     "fields": [
+      "navigation"
+     ],
+     "basic": "Home now has Edit look and Theme studio. Find your saved choices again.",
+     "advanced": "Home now labels the separate tool Theme studio. Reopen the saved setup, checking for a wrong turn.",
+     "expert": "Home distinguishes Edit look from Theme studio. Reopen the controls and verify the initial focus and next Tab destination."
+    }
+   }
   }
  },
  "tasks": [
@@ -178,8 +211,8 @@
  "team": [
   [
    "Lead",
-   "Windows build",
-   "Verify shader reload, recovery and offline validation using a clean extraction."
+   "Verification",
+   "Verified all three Lunar comparisons and 32 unchanged ratings. Tested shader reload and recovery in the Windows package."
   ]
  ],
  "finished": [
@@ -193,7 +226,7 @@
   "flow",
   "access"
  ],
- "next": "Check the portable tools, updated captures and watcher against the same revision.",
+ "next": "Keep first launch in draft. Clarify saved Custom versus its source, check compact profile spacing and extend scene shading beyond color passes.",
  "activeAgents": [],
  "ready": [
   [

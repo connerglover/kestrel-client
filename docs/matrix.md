@@ -31,7 +31,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Partial [Studio emergency lockdown](#studio-emergency-lockdown). Live transport, launcher, game host and warning coverage pending.|
 |PRIV|126|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
 |PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Partial [CPU timing reports](#studio-cpu-timing-reports) and [frame intervals](#blended-surfaces-and-offline-recovery). Window, physical latency and gameplay measurements pending.|
-|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews). Authored GPU programs, advanced rendering, live settings and hardware coverage pending.|
+|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews) and [shader preview reload](#shader-preview-reload). Authored GPU programs, advanced rendering, live settings and hardware coverage pending.|
 |HW|140,153|5 • SHADER|Explain preset, refresh, overrides and profiler with measured hardware matrix|Pending|
 |COMP|144–153|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and host|
 |OS|157|6 • ARCH|Clean real Windows, Linux, macOS install/use/remove and CI|Pending|
@@ -186,6 +186,18 @@ The frame tracker records the last 2,000 application presentation intervals, wit
 
 ### Timeline and review continuity
 
+Round 18 retested only the changed copy, scope labels and Home shortcuts on prototype SHA-256 `b8baab5b4d67e0637b21f465f8fd10b8855c9b3662c4cfe5a7cb19375dc2494e` as computed by `tools/review/test_welcome.py`. Each role received its own round 17 evidence, the editable fields, Lunar estimates and the three-client mean. The panel compared actual interactions with expectations about Lunar. No competitor software was tested. The two identical automated runs at each size confirmed recovery, one-click reopening, retained preferences and Tab destination. They had no votes.
+
+|Reviewer|Round 17 → 18|Lunar estimate|Competitor estimate|Tested task vs expected Lunar behavior|Changed ratings|
+|---|---|---|---|---|---|
+|Basic|8.021 → 8.021|9.107|8.669|Comparable recovery after selecting Hidden by mistake|None|
+|Advanced|8.498 → 8.777|8.518|8.150|Stronger navigation back to the saved setup|Ease, navigation, feedback, readability|
+|Expert|8.475 → 8.584|7.129|6.822|Stronger direct navigation and predictable focus|Navigation, feedback, precision|
+
+Total 25.382, spread 0.756. All three requested revision. The new save hint helped and the two Home shortcuts were distinguishable. The reopened editor still emphasizes “From Modern” over the saved Custom name. Check the compact profile value against its disclosure arrow and clarify the profile terminology. Retain this draft. Confirmed that all three reports in the live watcher show comparisons, that only the seven documented fields changed across 39 ratings and that each report addresses all three assigned tasks.
+
+Local traces under `out/gui18-*-welcome*.zip` at 1280×800 and 720×480 were checked with `tools/review/check_trace.py --element welcome`. Basic attempts 5 and 6 recorded 8 pointer/control and 1 keyboard action each. Selection used the browser's select control and keyboard coverage was limited to Tab. Inspected the flagged text reads, which only returned text content. The first four attempts were exploratory or interrupted and a failed click after resizing in attempt 5 required the fresh compact attempt 6. Advanced first and second attempts recorded 7/10 and 7/11 pointer/control and keyboard actions. Expert attempts 6 and 7 recorded 6/9 each after early probes including a locator timeout. Advanced and Expert completed the final traces without failed calls.
+
 In 99e5957, each role receives a task-specific comparison prompt, a named client and a three-client typical-screen estimate. Every new final records one tested field, Kestrel's relative result and an observation. Uncertain comparisons require an explanation too. Follow-ups restrict comparisons to retested fields. Run `python -B tools/review/report.py basic html 17 brief --element welcome` to inspect a brief without submitting a score. The headless watcher test checked an isolated Feather comparison. All three roles kept the same 8.2 score for identical synthetic 82% inputs despite different clients. A modified competitor average was rejected. These numbers have no votes and historical scores remain intact.
 
 The round 16 and 17 panels gave full verdicts on differing routes. Their difference alone cannot establish a regression. Run `python -B tools/review/test_welcome.py out/w16-control/prototypes --measure` on the 93afdda archive and `python -B tools/review/test_welcome.py` on e50a121. After removing an assumption about starting focus, both runs at 1280×800 and 720×480 in fresh headless Chromium agreed. Reopening the controls took two actions before and one after. Starting focus, the first editor field and Tab to menu met expectations in the newer draft. Both retained the four choices and recovered an accidental change. Automated checks have no vote.
@@ -241,6 +253,14 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Shader preview reload
+
+Windows Studio `20261217-122546-508` from `134dc580e947655daeff92888d498a2c8156a846` passed fresh extraction. ZIP SHA-256 `a4cbdc3a98430db6d072c8d05ddb41977a8aeb4eaff7076c06bcb29db88a07c6`. Embedded source SHA-256 `4d6aaf70d07da408ab47581ca46f3f318f84d93743e38d810bc56f1d0ec46ba8`. Checked all 20 archive entries including the checksum list. The four preset frames still match the pinned captures. [Reload guide](../tools/distribution/README.md#reload-on-save).
+
+The CLI validates the preset plans without opening a GPU. Watch mode reuses the scene and device, checks the selected source before publishing and retains a working chain while trying a candidate. The combined target budget is 128 MiB. The packaging smoke test exercised identical, incomplete and missing input, a working monochrome change and restoration on an RTX 5070 Ti using Vulkan. The restored preview exactly matched Balanced. An additional local stress run against the extracted executable discarded a superseded render, combined ten rapid writes, rejected an oversized file and preserved a changed output. Balanced PNG SHA-256 `93f1489c0f1d27bcdad04948e49976751ea08828edcd753109c4d1dd4e0ff9f2`, monochrome `3ea95c15816eb929cd885c562aac992d7d7b2315d2f3d23c3d0e2134bf124464`.
+
+This is a PNG preview on a synthetic scene. The viewer may require a manual refresh. A stable local output directory is assumed. The final content check and rename cannot exclude a concurrent third-party edit between them. Live gameplay, unrestricted shader programs, physical latency and other device families remain unverified.
 
 ### Daylight shader previews
 

@@ -249,7 +249,7 @@ views.home=()=>{
  <div class="kh-look"><strong>Game menu · ${esc(s.experience)}${draft?' <small>'+esc(draft)+'</small>':''}</strong>
  <span>${esc(position)} position · ${esc(style)} buttons · All profiles</span>
  <span class="kh-colors">${esc(s.wallpaper)} background <i></i> ${esc(s.accent.toUpperCase())}</span></div>
- <div class="kh-actions">${act('edit-look','Edit look','edit','quiet')}${act('go:themes','Appearance','palette','quiet')}</div></div>
+ <div class="kh-actions">${act('edit-look','Edit look','edit','quiet')}${act('go:themes','Theme studio','palette','quiet')}</div></div>
  <div class="kh-copy"><h1>Kestrel</h1><p>Java Edition &nbsp;·&nbsp; 1.8.9 &nbsp;·&nbsp; Offline preview ${tip('Play opens sample menus. No game, connection or plugins will run.')}</p>
  <div class="row kh-launch">${act('go:title','Play','play','primary')}<label>${icon('layers')}<span>Play profile</span><select id="pickProfile" aria-label="Play profile">${opt(s.profiles,s.profile)}</select></label></div>
  <div class="kh-meta">${act('go:accounts',s.account||'Add account','user','quiet')}<span>·</span>${act('go:profiles',profileDetails,'layers','quiet')}</div>
