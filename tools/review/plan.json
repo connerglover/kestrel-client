@@ -148,23 +148,13 @@
  "team": [
   [
    "Lead",
-   "gpu.rs",
-   "The packaged build passed the resource stack check. Preparing the next native integration tests."
+   "host.rs",
+   "Verifying the frame cache fixes, interaction traces and progress display."
   ],
   [
-   "Renderer",
-   "session.rs",
-   "Two independent GPU runs matched for all 10 Kestrel resource-selection cases. No vanilla pairs yet."
-  ],
-  [
-   "GUI",
+   "First launch",
    "gui.js",
-   "First launch scored 27.437. All three reviewers requested changes, including low contrast and unclear preset labels."
-  ],
-  [
-   "Build",
-   "server.py",
-   "Studio 215011-184 verified with the existing portable profile location."
+   "GPT-6.2 Sol clarifying how presets affect the active profile and appearance."
   ]
  ],
  "finished": [
@@ -178,8 +168,10 @@
   "flow",
   "access"
  ],
- "next": "Test additional resource layouts and resolve first-launch design issues. Native host, live accounts and server tests remain unverified.",
- "activeAgents": [],
+ "next": "Run the full offline checks, then verify the new preset and compact controls.",
+ "activeAgents": [
+  "First launch"
+ ],
  "ready": [
   [
    "home",

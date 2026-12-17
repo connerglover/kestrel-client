@@ -9,7 +9,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] Independent renderer proof. Verify worker → geometry → GPU → HUD and CPU visibility in [the ledger](docs/matrix.md#scene-pipeline). No game parity implied.
 - [x] Integrate [shared presentation and recovery](docs/matrix.md#shared-presenter-and-recovery) with explicit stale-work and frame-budget checks. A real provider and physical latency evidence are still required.
 - [x] Exercise ten Kestrel-side [static resource selection cases](docs/matrix.md#local-resource-stacks) across folders and ZIPs. No paired gameplay runs yet.
-- [ ] Extend static packs to mapped HUD sprites and whole-panel fallback. Verify layout, hit targets, animation and nonstandard extensions separately.
+- [x] Verify [registered panels, explicit HUD crops, animated tiles and mesh storage](docs/matrix.md#offscreen-renderer-checkpoint). Check 40 Kestrel observations twice over four groups. No paired comparisons yet.
+- [ ] Extend resource coverage to transparent materials, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
 - [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2. Launcher, profiles, migration, independent recovery and authorized native game integration. Keep game adapter blocked until positive authorization and compatibility evidence.
@@ -19,6 +20,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+2026-12-16 • 0f3ec44 and 7fa63af. Windows format, locked offline all-target Clippy with warnings denied, 160 workspace tests, debug build, six explicit Studio GPU tests, five comparator and eight watcher tests passed. The cached Cargo audit flagged the existing ttf-parser maintenance warning. Corrected a Clippy failure in the seam probe, a camera runner typo and a blank first-launch draft. The last scored setup still needs revision. [Evidence and limitations](docs/matrix.md#offscreen-renderer-checkpoint).
 
 2026-12-16 • stage 1. [Native proof and outstanding work](docs/matrix.md#native-studio). Native host and game-service approval unresolved. Owner invited to prepare isolated Prism baseline, no game or account accessed. The HUD direction has visual approval. Other screens await the walkthrough.
 

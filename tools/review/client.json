@@ -1,6 +1,18 @@
 {
-  "checkpoint": "1e3a3ea", "verified": "2026-12-16", "tests": 145, "gpuTests": 5,
+  "checkpoint": "0f3ec44", "verified": "2026-12-16", "tests": 160, "gpuTests": 6,
   "observations": {
+    "render-view": {
+      "cases": ["baseline","wide","square","odd","narrow","wide-angle","left-fringe","right-fringe","downward","rear"],
+      "note": "Kestrel only · Two Vulkan runs agreed on 42 visible markers and eight clipped markers. Maximum projection error was 0.885 pixels per axis."
+    },
+    "render-seams": {
+      "cases": ["interior","positive-x","negative-x","positive-z","negative-z","zero-corner","section","triple","lower","upper"],
+      "note": "Kestrel only · Every one of 120 settled silhouettes matched the predicted shape on two Vulkan runs."
+    },
+    "render-animation": {
+      "cases": ["default","slow","sequence","repeat","partial","vary","one","interpolate","restart","two-strips"],
+      "note": "Kestrel only · Two Vulkan runs matched all 264 RGB samples across ten animated texture cases."
+    },
     "render-pack": {
       "cases": ["base","single","zip","precedence","reverse","partial","default-fallback","disable","resolution","repeat"],
       "note": "Kestrel only · Two Vulkan runs on one build produced identical GPU samples across 14 pack selections. The default layer was synthetic."
@@ -32,7 +44,7 @@
         ["done",4,"Opaque texture arrays","22f384b · A local tile repeated across both axes on a single merged draw."],
         ["done",5,"Recovery and frame budgets","Device replacement, stale sessions and deferred geometry tested."],
         ["active",14,"Optimize frame delivery","Frame interval tracking works. Real input-to-display measurements remain."],
-        ["todo",45,"World geometry and lighting","Validate varied surfaces, transparency, animated textures and lighting."],
+        ["active",45,"World geometry and lighting","Opaque strips passed frame order, interpolation and restart tests. Varied surfaces, transparency and lighting still need validation."],
         ["todo",20,"Long-distance rendering","Measure streaming, memory and visibility across distances on real worlds."]
       ]
     },
@@ -45,9 +57,9 @@
         ["done",4,"GPU styles and local font","Gradients, outlines, shadows and selected bitmap glyphs checked by pixel readback."],
         ["active",11,"Complete visual editor","Finish shortcuts, panel placement, snapping, layer selection and keyboard access."],
         ["active",12,"Full KSS and theme packs","Finish selectors, animation, effects, reusable themes, asset import and export."],
-        ["active",8,"Resource pack overrides","Static font and opaque texture stacks passed folder, ZIP, order, mixed resolution and fallback checks. Per-element panels and extensions remain."],
+        ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, animated opaque tiles, static HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
         ["todo",26,"All in-game screens","Chat, tab, hotbar, scoreboard, inventory, menus and settings need native integration."],
-        ["todo",7,"Click and layout parity","Check transformed targets and every action against real gameplay."],
+        ["active",7,"Click and layout parity","Verified scaled pointer mapping and stale-frame rejection. Actual slot actions need a game host."],
         ["todo",4,"Native workflow verification","Check the integrated native interfaces against the approved walkthrough."]
       ]
     },
