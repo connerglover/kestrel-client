@@ -1,5 +1,5 @@
 {
-  "checkpoint": "d079195", "verified": "2026-12-17", "tests": 309, "gpuTests": 16,
+  "checkpoint": "d4f32f8", "verified": "2026-12-17", "tests": 330, "gpuTests": 19,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -32,11 +32,11 @@
   },
   "demoPoints": 10,
   "dependencies": {
-    "Native game connection":"First, confirm a permitted native game engine with documented access to world data, controls and sessions.",
+    "Native game connection":"Verify owner startup, the isolated stock listener, normal session authorization and an actual connection.",
     "Account sign-in and session renewal":"Obtain Minecraft service approval before testing sign-in and ownership.",
-    "World and entity updates":"Requires the native game connection.",
+    "World and entity updates":"Verify received chunks and entities against a real local session.",
     "Movement, combat and interaction":"Requires real world updates and an authorized input interface.",
-    "Singleplayer and saves":"Requires playable movement, world updates and local saves.",
+    "Singleplayer and saves":"Requires a compatible simulation provider for offline play.",
     "LAN and offline play":"Requires local play and verified ownership.",
     "Multiplayer session":"Requires sign-in, playable controls and a permitted test server.",
     "Hypixel compatibility":"Check current server rules and complete a permitted multiplayer session first.",
@@ -50,10 +50,10 @@
     {
       "name": "Research and architecture",
       "goal": "Choose how to draw the world and how to keep game controls and personal data safe.",
-      "gate": "The initial plan is complete. Native game access is an open dependency in stage 2.",
+      "gate": "Stage 2a uses a standalone Rust client with a separate stock server for simulation and saves.",
       "checks": [
         ["Inventory and benchmarks","Reviewed 143 current modpack entries, recorded history gaps and defined the performance comparison before testing."],
-        ["Architecture and permissions","Selected direct wgpu provisionally and separated trusted actions, rendering, plugin permissions and recovery."]
+        ["Architecture and permissions","Selected direct wgpu and separated trusted actions, rendering, plugin permissions and recovery."]
       ]
     },
     {
@@ -64,9 +64,9 @@
       "early": {"hud":["FPS and keystrokes display","Shared visual and KSS edits","GPU styles and local font"],"home":["Portable profile storage"],"plugins":["Rust guest execution"],"release":["Windows Studio package"]}
     },
     {
-      "name": "Launcher and playable 1.8.9 sessions",
-      "goal": "Go from a chosen profile to a real saved world or an authorized multiplayer session.",
-      "gate": "Profiles, files and recovery can advance now. Native screens need design approval. Gameplay requires an authorized host, service access and real session tests before server-specific checks.",
+      "name": "Local 1.8.9 first, then launcher and multiplayer",
+      "goal": "Join a verified local stock server, render its world, confirm movement on the server, disconnect and reconnect.",
+      "gate": "2a needs owner startup, approved sign-in and paired vanilla observations. 2b expands the launcher and multiplayer. Hypixel follows local verification and a fresh rules check.",
       "areas": ["home","game"]
     },
     {
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "125033-847",
-      "detail": "Windows Studio 125033-847. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
+      "build": "131052-809",
+      "detail": "Windows Studio 131052-809. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
     },
     "home": {
       "title": "Local profile checks",
@@ -152,26 +152,29 @@
       ],
       "labels": ["Original","Packed vertices","16-bit indices"],
       "series": {"Solid":[636,348,276],"Checkerboard":[1277964,688140,540684]},
-      "detail": "Cinematic now lights faces with a lower sun and fades distant surfaces into blue haze. All four views use the same synthetic scene at 1280 × 720. Counts cover color passes only. Run kestrel-shaders.exe Live --shader-pack daylight.json cinematic --watch to preview edits on save."
+      "detail": "Cinematic now lights faces with a lower sun and fades distant surfaces into blue haze. All four views use the same synthetic scene at 1280 × 720. Counts cover color passes only. Use kestrel-shaders.exe Timings --gpu-timings for 60 measurements per preset in a new folder. Times exclude presentation and input."
     },
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","125033-847 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","131052-809 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"25E85C5DF124637668A5ECF81B42C852C87099062B88F20590C73C227AAAC7AF"
+      "checksum":"20D7D56BD8D056BB45E6CF6528F0F6A9B98BF28AD5BAC64D932976E37F02DA7F"
     }
   },
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "This percentage tracks playable integration. The harnesses below measure Kestrel separately. Real comparisons need an authorized native host and service access.",
+      "note": "This estimate covers client engineering, including offline tests. No live join or vanilla comparison yet. A separate stock server will supply the world.",
       "items": [
-        ["blocked",60,"Native game connection","Kestrel can draw a test scene. It still needs a compatible engine to run a real 1.8.9 world."],
+        ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
+        ["active",8,"Session negotiation","Implement authenticated encryption, compression changes, bounded play transitions and disconnect handling."],
+        ["blocked",50,"Native game connection","Prepared the stock server folder for owner startup on 127.0.0.1:25565. Verify service access and connect through the normal login path."],
         ["blocked",35,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
-        ["todo",95,"World and entity updates","Connect real chunk, entity, lighting and asset changes to the renderer."],
+        ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
+        ["active",92,"World and entity updates","Add bulk columns, block changes and entity updates. Verify the renderer with real server data."],
         ["todo",110,"Movement, combat and interaction","Compare movement, clicks, inventory actions and timing against 1.8.9."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
@@ -209,7 +212,7 @@
         ["active",8,"Full KSS and theme packs","Finish selectors, animation, effects, visual asset controls and theme editing across all screens."],
         ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, opaque tiles, host-selected animated cutouts and blended cells, HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
         ["todo",26,"All in-game screens","Chat, tab, hotbar, scoreboard, inventory, menus and settings need native integration."],
-        ["active",7,"Click and layout parity","Packed and themed grids retained their slot IDs after resizing. Stale frames and focus loss reject clicks. Actual slot actions need a game host."],
+        ["active",7,"Click and layout parity","Packed and themed grids retained their slot IDs after resizing. Stale frames and focus loss reject clicks. Actual slot actions need an authenticated session."],
         ["todo",4,"Native workflow verification","Check the integrated native interfaces against the approved walkthrough."]
       ]
     },
@@ -220,7 +223,7 @@
         ["done",5,"Portable profile storage","Nested folders, atomic saves, selection, conflicts and reloads tested."],
         ["done",2,"Profile exchange checks","Selective .kprofile export and import passed fresh installation checks. Changed previews and imported privileges were rejected."],
         ["done",2,"Legacy settings copy","A selected options.txt can supply preferences and bindings to an independent profile. Preview, confirmation and immediate undo passed."],
-        ["active",2,"Settings migration","Connect the launcher to the transfer tools and support additional source formats. In-game use needs an authorized host."],
+        ["active",2,"Settings migration","Connect the launcher to the transfer tools and support additional source formats. In-game use needs a verified play session."],
         ["todo",17,"Native launcher and onboarding","Implement the approved first-run, home and launch flows."],
         ["todo",14,"Accounts and profile switching","Apply profile-specific account, plugin and sharing choices across sessions."],
         ["done",2,"Private profile backups","Explicit backup and checked recovery into an empty folder. Existing stores stay untouched."],
@@ -254,7 +257,7 @@
         ["active",14,"Firewall enforcement","Connect decisions to trusted network operations before DNS and across redirects."],
         ["todo",7,"Expert Mode and prompts","Risk acknowledgments, confirmation, deferred prompts and stored choices."],
         ["done",3,"Studio lockdown","Stop active guest workers, invalidate approvals, prevent stale releases and reopen the offline editor with all guest files absent."],
-        ["active",7,"Emergency recovery across the client","Connect the launcher and live host, close active plugin connections, exercise recovery under load and verify user warnings."],
+        ["active",7,"Emergency recovery across the client","Connect the launcher and trusted session, close active plugin connections, exercise recovery under load and verify user warnings."],
         ["todo",15,"Local-only diagnostics","Check offline, blocked, idle and crash traffic, log redaction and deletion."]
       ]
     },
@@ -262,7 +265,8 @@
       "id": "shaders", "name": "Shaders and performance", "color": "#e2cd71", "refs": "SHADER HW COMP FO TECH",
       "note": "Research and synthetic timings guide the work. No comparative gameplay speedup is claimed.",
       "items": [
-        ["active",20,"Optimization coverage","Map researched techniques to measured implementations and regressions."],
+        ["done",2,"GPU timings by pass","The extracted Windows tool recorded 60 frames per preset. Every timed frame matched its reference pixels. No gameplay performance comparison."],
+        ["active",18,"Optimization coverage","Map researched techniques to measured implementations and regressions."],
         ["done",3,"Bounded color passes","Read local JSON, validate ordered settings, resolve dependent controls and budget full-screen work before rendering."],
         ["done",1,"Shader preview reload","Tested rapid saves, a missing file, malformed settings and restoration of the original frame. External edits to the output were preserved."],
         ["done",2,"Directional lighting and fog","Checked scene depth, translucent animation, HUD isolation and rollback. The geometry pass can apply both effects without extra textures."],
@@ -278,7 +282,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","125033-847 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","131052-809 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

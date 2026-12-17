@@ -6,7 +6,7 @@ Protocol 1.1 adapts the owner's earlier Kestrel protocol 1 (`minecraft-client/do
 
 ## Reference installations
 
-The comparison enrolls actual Lunar 1.8.9 and the integrated Kestrel build. Other installations answer separate questions. They do not supply a native gameplay host and cannot replace either product.
+The comparison enrolls actual Lunar 1.8.9 and the integrated Kestrel build. The [stage 2a vanilla comparison](design.md#paired-local-observations) separately checks client behavior on equivalent copies of a stock server world. Keep both sets of results distinct.
 
 | Reference | Purpose | Enrollment |
 |---|---|---|

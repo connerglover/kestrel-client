@@ -27,6 +27,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Shader preview reload](docs/matrix.md#shader-preview-reload). Preserve the last good configuration after invalid edits and reject stale results.
 - [x] [Surface lighting and fog](docs/matrix.md#surface-lighting-and-fog). Apply authors' settings to geometry with zero or more color passes. Verify animated transparency, HUD isolation and reload.
 - [x] [Saved shader choices](docs/matrix.md#saved-shader-choices). Validate before saving, share only on request and explicitly activate the selected profile on the shared renderer. Test stale inputs, recovery, isolation and lockdown.
+- [x] [Offscreen GPU pass timings](docs/matrix.md#gpu-pass-timings). Check warmup, raw samples, percentiles, pixel equivalence and devices without timestamp queries.
 - [ ] Extend shader authoring to materials, dynamic shadows and anti-aliasing. Connect the settings interface to live presentation and recover on incompatible hardware.
 - [ ] Extend resource coverage to live lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
 - [x] Prepare the [isolated stock 1.8.9 folder](docs/matrix.md#local-189-connection), verify the pinned files, and draft the [owner application checklist](docs/research.md#owner-application-checklist). The owner controls terms and startup.
@@ -40,6 +41,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+2026-12-17 • [Windows Studio 131052-809](docs/matrix.md#gpu-pass-timings) from d4f32f8 passed clean extraction and archive verification after the first diagnostic package had a dirty source tag. Run `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot` to rebuild. Three scene captures refreshed. Connected walkthrough passed at two sizes, 15 watcher tests and all nine areas at five widths passed. Corrected the manual verification selector to check the separate milestones list. Opened the new game rows, decoded the live gallery image and confirmed 347 planned cases, 70 local checks and zero pairs. The estimate allocates 2 points to status and login fixtures, 3 to the column bridge and 2 to GPU timings from existing budgets. Client area 1%, overall 12.91%. Next are bulk terrain, play events and the authorized local session.
 
 2026-12-17 • Adopted the revised stage 2a brief. [18 protocol tests and client presentation](docs/matrix.md#local-189-connection) passed offline. Format, all-target Clippy with warnings denied, locked workspace tests, builds, examples and 19 additional Vulkan tests passed. Cargo counted 331 successes, 330 credited given the Windows symlink limitation. Cached audit covered 293 dependencies and 1,654 advisories with the existing ttf-parser warning. Fixed a non-comparable query enum check and fixture compilation errors during parallel work. [Settings](docs/matrix.md#settings-follow-up) remains a draft after two reviewed passes. No owner startup, account use, listener, live gameplay or paired verification.
 

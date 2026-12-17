@@ -283,8 +283,8 @@
  "team": [
   [
    "Lead",
-   "Protocol 47 and wgpu",
-   "Verified synthetic status and pre-login transcripts, signed chunk coordinates and cross-border lighting in Vulkan. Checking the Windows package."
+   "Standalone 1.8.9 client",
+   "Offline framing, initial login checks and a single-column wgpu test passed. Preparing bulk terrain and ordered session updates."
   ]
  ],
  "finished": [
@@ -298,7 +298,7 @@
   "flow",
   "access"
  ],
- "next": "Handle bulk chunk updates and ordered session events. Await owner startup and service approval for live checks. Settings remains in draft.",
+ "next": "Decode bounded bulk columns and motion updates. The stock server awaits owner startup. Normal account sign-in requires service approval.",
  "activeAgents": [],
  "ready": [
   [
