@@ -170,6 +170,7 @@ function Test-ShaderPreviews([string] $Install, [string] $Report) {
     $plan = & $tool --check "$Install/daylight.json" 2> "$Report/shader-check.log"
     if ($LASTEXITCODE -or !($plan -match '^cinematic .*6451200 planned texture reads') -or
         !($plan -match 'sharpness = .*\(inactive\)') -or
+        !($plan -match 'Range 0 to 2, step 0\.01') -or
         (Select-String -LiteralPath "$Report/shader-check.log" -Pattern 'GPU:')) {
         throw 'Could not inspect shader settings and costs offline before GPU setup'
     }

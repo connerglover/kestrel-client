@@ -43,7 +43,7 @@ For a local pack, select its JSON file explicitly both when saving and when prev
 .\kestrel-shaders.exe .\Mist --profile .\data 2 .\MyLight.json
 ```
 
-- Use `true`, `false`, a number on the declared step or a zero-based choice index. Omit an override to use the preset's value. Unknown names and duplicate entries are rejected. Check the pack with `--check` before saving.
+- Use `true`, `false`, a number on the declared step or a zero-based choice index. Omit an override to use the preset's value. Unknown names and duplicate entries are rejected. Use `--check` to see the allowed ranges, steps and choice indices before saving.
 - Local and built-in choices are bound to the SHA-256 of the exact pack bytes. No path or pack contents are saved. If the file moves, select the same bytes at the new location. Even whitespace edits or an updated built-in pack require review and a new save. A matching digest establishes content identity only.
 - Use `--show-profile` to inspect settings without the file or GPU. To restore direct rendering without the old pack, run `.\kestrel-shaders.exe --clear-profile .\data 2`. If references are inherited, edit their owner or duplicate the profile for independent changes.
 - Older builds can reject profiles containing these settings. Keep a separate [backup](#back-up-and-recover-profiles) before trying a different version.

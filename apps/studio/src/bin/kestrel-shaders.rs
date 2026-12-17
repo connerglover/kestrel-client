@@ -4,6 +4,12 @@
 #[path = "../../examples/gallery.rs"]
 mod gallery;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    gallery::main()
+fn main() -> std::process::ExitCode {
+    match gallery::main() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }

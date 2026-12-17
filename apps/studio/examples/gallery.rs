@@ -562,6 +562,13 @@ fn check(file: &OsString) -> Result<()> {
                     " (inactive)"
                 };
                 report += &format!("    {} = {}{}\n", c.id, values[&c.id], state);
+                if let Some(choices) = &c.choices {
+                    for (index, label) in choices.iter().enumerate() {
+                        report += &format!("      {}={index}  {label:?}\n", c.id);
+                    }
+                } else if let (Some(min), Some(max), Some(step)) = (c.min, c.max, c.step) {
+                    report += &format!("      Range {min} to {max}, step {step}\n");
+                }
             }
         }
     }
