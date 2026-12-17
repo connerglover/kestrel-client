@@ -477,7 +477,7 @@ fn gpu_host_budget_session_and_device_recovery() {
     loop {
         let (stats, _) = render(&mut gpu, &mut presenter, &epoch, budget, None);
         if stats.deferred_bytes > 0 {
-            assert!(stats.deferred_bytes > 1_000_000);
+            assert_eq!(stats.deferred_bytes, 12 + 12_288 * (4 * 8 + 6 * 4));
             break;
         }
         assert!(Instant::now() < deadline);
@@ -556,7 +556,7 @@ fn gpu_host_budget_session_and_device_recovery() {
         let (stats, r) = render(&mut second, &mut presenter, &epoch, budget, None);
         if stats.pending == 0 {
             assert!(textured.abs_diff(r) <= 1);
-            assert_eq!(stats.uploaded, 636);
+            assert_eq!(stats.uploaded, 348);
             break;
         }
         assert!(Instant::now() < deadline);
@@ -642,13 +642,13 @@ fn gpu_repeating_materials() {
         revision: 1,
         mesh: mesh(&[255; 4096], &[[255; 4]; 256], [None; 6]),
     };
-    assert_eq!(scene.upload(&batch), Ok(636));
+    assert_eq!(scene.upload(&batch), Ok(348));
     let render = |gpu: &mut capture::Offscreen, scene: &mut Renderer| {
         gpu.readback_with(&canvas, |q, e, t, size| {
             let stats = scene.render(q, e, t, size, camera).unwrap();
             assert_eq!(
                 (stats.draws, stats.triangles, stats.resident_bytes),
-                (1, 12, 636)
+                (1, 12, 348)
             );
             Ok(true)
         })

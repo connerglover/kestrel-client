@@ -105,16 +105,14 @@ fn quad<const D: usize>(
     color: [u8; 4],
     material: u8,
 ) {
-    let mut normal = [0; 3];
-    normal[D] = if positive { 1 } else { -1 };
+    let plane = (depth + usize::from(positive)) as u8 | if positive { 64 } else { 0 };
     let vertex = |col, row| {
-        let mut position = [0.0; 3];
-        position[D] = (depth + usize::from(positive)) as f32;
-        position[(D + 1) % 3] = col as f32;
-        position[(D + 2) % 3] = row as f32;
+        let mut packed = [0; 3];
+        packed[D] = plane;
+        packed[(D + 1) % 3] = col as u8 | 32;
+        packed[(D + 2) % 3] = row as u8 | 32;
         Vertex {
-            position,
-            normal,
+            packed,
             material,
             color,
         }
@@ -181,28 +179,24 @@ mod tests {
         assert_eq!(m.indices.len(), 6 * count);
         for (n, corners) in m.vertices.as_chunks::<4>().0.iter().enumerate() {
             let Vertex {
-                position: origin,
-                normal,
-                material,
-                color,
+                material, color, ..
             } = corners[0];
+            let origin = corners[0].position();
+            let normal = corners[0].normal();
             let axis = normal.iter().position(|x| x.abs() == 1).unwrap();
             let positive = normal[axis] > 0;
             let side = 2 * axis + usize::from(positive);
             let u = (axis + 1) % 3;
             let v = (axis + 2) % 3;
             assert_eq!([normal[u], normal[v]], [0; 2]);
-            let far = corners[2].position;
+            let far = corners[2].position();
             assert!(far[u] > origin[u] && far[v] > origin[v]);
             for (k, vertex) in corners.iter().enumerate() {
-                assert_eq!(vertex.normal, normal);
+                assert_eq!(vertex.normal(), normal);
                 assert_eq!(vertex.material, material);
                 assert_eq!(vertex.color, color);
-                let p = vertex.position;
-                assert!(
-                    p.iter()
-                        .all(|x| (0.0..=EDGE as f32).contains(x) && x.fract() == 0.0)
-                );
+                let p = vertex.position();
+                assert!(p.iter().all(|&x| usize::from(x) <= EDGE));
                 assert_eq!(p[axis], origin[axis]);
                 assert_eq!(p[u], if k == 1 || k == 2 { far[u] } else { origin[u] });
                 assert_eq!(p[v], if k >= 2 { far[v] } else { origin[v] });
@@ -219,13 +213,13 @@ mod tests {
                 let [a, b, c] = std::array::from_fn(|j| {
                     let i = tri[j] as usize;
                     assert_eq!(i / 4, n);
-                    m.vertices[i].position
+                    m.vertices[i].position().map(i32::from)
                 });
                 for k in [0, 2, 1 + 2 * t] {
                     assert!(tri.contains(&((4 * n + k) as u32)));
                 }
                 let cross = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]);
-                assert!(cross * f32::from(normal[axis]) > 0.0);
+                assert!(cross * i32::from(normal[axis]) > 0);
             }
 
             // Consume each expected unit face once. Duplicates read back zero.

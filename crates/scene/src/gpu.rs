@@ -267,12 +267,12 @@ impl Renderer {
                     Some(g::VertexBufferLayout {
                         array_stride: size_of::<Vertex>() as u64,
                         step_mode: g::VertexStepMode::Vertex,
-                        attributes: &g::vertex_attr_array![0=>Float32x3,1=>Sint8x4,2=>Unorm8x4],
+                        attributes: &g::vertex_attr_array![0=>Uint8x4,1=>Unorm8x4],
                     }),
                     Some(g::VertexBufferLayout {
                         array_stride: 12,
                         step_mode: g::VertexStepMode::Instance,
-                        attributes: &g::vertex_attr_array![3=>Sint32x3],
+                        attributes: &g::vertex_attr_array![2=>Sint32x3],
                     }),
                 ],
             },
@@ -379,8 +379,8 @@ impl Renderer {
             || indices.is_empty() != vertices.is_empty()
             || indices.iter().any(|&i| i as usize >= vertices.len())
             || vertices.iter().any(|v| {
-                !v.position.iter().all(|x| (0.0..=EDGE as f32).contains(x))
-                    || v.normal.iter().map(|n| i32::from(*n).abs()).sum::<i32>() != 1
+                v.position().iter().any(|&x| usize::from(x) > EDGE)
+                    || v.normal().iter().map(|n| n.unsigned_abs()).sum::<u8>() != 1
             })
         {
             return Err(Error::Mesh);

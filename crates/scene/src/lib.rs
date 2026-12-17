@@ -10,11 +10,21 @@ pub type Palette = [[u8; 4]; 256];
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
-    pub position: [f32; 3],
-    // The signed normal and unsigned ID share a single four-byte vertex attribute.
-    pub normal: [i8; 3],
+    // Each byte holds a local coordinate 0..=16 and the corresponding
+    // normal component biased by 1. Keep in sync with solid.wgsl.
+    packed: [u8; 3],
     pub material: u8,
     pub color: [u8; 4],
+}
+const _: () = assert!(EDGE < 32 && size_of::<Vertex>() == 8);
+
+impl Vertex {
+    pub fn position(&self) -> [u8; 3] {
+        self.packed.map(|v| v & 31)
+    }
+    pub fn normal(&self) -> [i8; 3] {
+        self.packed.map(|v| (v >> 5) as i8 - 1)
+    }
 }
 
 #[derive(Debug, Default, PartialEq)]
