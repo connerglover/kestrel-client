@@ -76,7 +76,7 @@ impl SharedProfile {
     }
 }
 
-impl Store {
+impl<Root> Store<Root> {
     /// Preview an independent named copy of a resolved local profile with selected
     /// categories from a shared profile. Present it alongside `share(base)` for review.
     /// Controls merge by key. Style and dependency selections replace entire categories,

@@ -70,6 +70,12 @@ pub struct Sources {
     pub controls: Option<u64>,
     pub references: Option<u64>,
 }
+impl Sources {
+    /// Direct dependents must be reviewed before deleting this source.
+    pub fn links_to(self, id: u64) -> bool {
+        [self.style, self.controls, self.references].contains(&Some(id))
+    }
+}
 
 /// Inert identifiers only. Never interpret as paths, URLs, repository additions, or grants.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
@@ -340,8 +346,11 @@ impl Data {
     }
 }
 
-pub struct Store {
-    root: PathBuf,
+/// A draft has the same editing operations as a local store but no path or save methods.
+pub type ProfileDraft = Store<()>;
+
+pub struct Store<Root = PathBuf> {
+    root: Root,
     snapshot: Option<Vec<u8>>,
     data: Data,
     effective: Profile,
@@ -376,14 +385,17 @@ impl Store {
             effective,
         })
     }
-    fn refresh(&mut self) -> Result<()> {
-        self.effective = self.data.resolve(self.data.selected)?;
-        Ok(())
-    }
     /// True only for an initially absent profile file until the first successful save.
     /// Use this snapshot instead of checking the filesystem again when seeding defaults.
     pub fn is_new(&self) -> bool {
         self.snapshot.is_none()
+    }
+}
+
+impl<Root> Store<Root> {
+    fn refresh(&mut self) -> Result<()> {
+        self.effective = self.data.resolve(self.data.selected)?;
+        Ok(())
     }
     /// Inspect another profile's effective categories without changing the selection.
     pub fn resolved(&self, id: u64) -> Result<Profile> {
@@ -406,10 +418,14 @@ impl Store {
         Ok(())
     }
     pub fn create(&mut self, name: &str, kss: &str) -> Result<u64> {
+        self.create_in(None, name, kss)
+    }
+    /// Check name uniqueness only in the destination folder. Selection stays unchanged.
+    pub fn create_in(&mut self, folder: Option<u64>, name: &str, kss: &str) -> Result<u64> {
         label(name)?;
         check_style(kss)?;
         self.add(
-            None,
+            folder,
             SharedProfile {
                 schema: SCHEMA,
                 name: name.into(),
@@ -420,6 +436,7 @@ impl Store {
         )
     }
     pub fn duplicate(&mut self, id: u64, name: &str, folder: Option<u64>) -> Result<u64> {
+        label(name)?;
         let mut copy = self.share(id)?;
         copy.name = name.into();
         self.add(folder, copy)
@@ -473,6 +490,31 @@ impl Store {
         if let Err(e) = self.data.check() {
             self.data.profile_mut(id)?.sources = old;
             return Err(e);
+        }
+        self.refresh()
+    }
+    /// Before removing a source, offer to keep its effective values in a dependent.
+    /// This replaces the dependent's hidden local values for just the direct links
+    /// to `source`. Other categories, including their local overrides, stay intact.
+    pub fn detach_source(&mut self, id: u64, source: u64) -> Result<()> {
+        let effective = self.data.resolve(id)?;
+        if !effective.sources.links_to(source) {
+            return Err(Error::Invalid(
+                "Profile does not link directly to this source.",
+            ));
+        }
+        let p = self.data.profile_mut(id)?;
+        if p.sources.style == Some(source) {
+            p.kss = effective.kss;
+            p.sources.style = None;
+        }
+        if p.sources.controls == Some(source) {
+            p.options = effective.options;
+            p.sources.controls = None;
+        }
+        if p.sources.references == Some(source) {
+            p.references = effective.references;
+            p.sources.references = None;
         }
         self.refresh()
     }
@@ -530,9 +572,7 @@ impl Store {
         if self.data.selected == id {
             return Err(Error::Invalid("Select another profile first."));
         }
-        if self.profiles().iter().any(|p| {
-            [p.sources.style, p.sources.controls, p.sources.references].contains(&Some(id))
-        }) {
+        if self.profiles().iter().any(|p| p.sources.links_to(id)) {
             return Err(Error::Invalid(
                 "Another profile still links to this profile.",
             ));
@@ -595,6 +635,29 @@ impl Store {
         }
         self.refresh()
     }
+}
+
+impl Store {
+    /// Publish a group of edits together with any previously staged changes.
+    /// Propagate edit errors with `?` to discard the draft. A failed edit or
+    /// publication leaves selection, allocated IDs and prior staged edits intact.
+    /// Keep the callback free of external effects until the result is returned.
+    pub fn save_changes<T>(
+        &mut self,
+        edit: impl FnOnce(&mut ProfileDraft) -> Result<T>,
+    ) -> Result<T> {
+        let mut draft = ProfileDraft {
+            root: (),
+            snapshot: None,
+            data: self.data.clone(),
+            effective: self.effective.clone(),
+        };
+        let result = edit(&mut draft)?;
+        self.snapshot = Some(draft.data.publish(&self.root, self.snapshot.as_deref())?);
+        self.data = draft.data;
+        self.effective = draft.effective;
+        Ok(result)
+    }
     /// Save validated KSS and the caller's visible plugin subset, optionally switching
     /// profiles in the same publication. Unchanged categories retain their links.
     /// `prepare` must only validate or prepare the next presentation, never activate it.
@@ -625,24 +688,20 @@ impl Store {
                 _ => {}
             }
         }
-        let mut staged = self.data.clone();
-        let current = staged.profile_mut(self.effective.id)?;
-        if kss != self.effective.kss {
-            current.kss = kss.into();
-            current.sources.style = None;
-        }
-        if references != self.effective.references {
-            references.check()?;
-            current.references = references;
-            current.sources.references = None;
-        }
-        staged.selected = next;
-        let effective = staged.resolve(next)?;
-        let prepared = prepare(&effective)?;
-        self.snapshot = Some(staged.publish(&self.root, self.snapshot.as_deref())?);
-        self.data = staged;
-        self.effective = effective;
-        Ok(prepared)
+        self.save_changes(|draft| {
+            let current = draft.data.profile_mut(draft.effective.id)?;
+            if kss != draft.effective.kss {
+                current.kss = kss.into();
+                current.sources.style = None;
+            }
+            if references != draft.effective.references {
+                references.check()?;
+                current.references = references;
+                current.sources.references = None;
+            }
+            draft.select(next)?;
+            prepare(draft.selected())
+        })
     }
     /// Acquire the single writer lock, compare to the original snapshot and atomically publish.
     pub fn save(&mut self) -> Result<()> {

@@ -133,14 +133,17 @@ fn no_work_precedes_approval_and_once_cannot_be_replayed() {
     let id = ask(&mut b, k, t);
     assert_eq!(b.pending(t).next().unwrap().scope.operation, get());
     assert_eq!(b.request(k, get(), t), Err(Error::Duplicate));
-    assert_eq!(b.consume(k, id, &get(), t), Err(Error::NotApproved));
+    assert_eq!(b.consume(k, id, &get(), t).unwrap_err(), Error::NotApproved);
     assert_eq!(b.decide(id, Choice::AllowOnce, t), Err(Error::Stale));
     let id = ask(&mut b, k, t);
     b.decide(id, Choice::AllowOnce, t).unwrap();
     assert_eq!(b.pending(t).count(), 0);
     assert_eq!(b.decide(id, Choice::AllowAlways, t), Err(Error::Stale));
-    b.consume(k, id, &get(), t).unwrap();
-    assert_eq!(b.consume(k, id, &get(), t), Err(Error::Stale));
+    let dispatch = b.consume(k, id, &get(), t).unwrap();
+    assert_eq!(b.consume(k, id, &get(), t).unwrap_err(), Error::Stale);
+    assert!(dispatch.is_live(t));
+    assert_eq!(b.request(k, get(), t), Err(Error::Duplicate));
+    drop(dispatch);
     ask(&mut b, k, t);
 }
 
@@ -149,7 +152,7 @@ fn explicit_denial_never_ask_and_revocation() {
     let (mut b, k, t) = fixture();
     let id = ask(&mut b, k, t);
     b.decide(id, Choice::Deny, t).unwrap();
-    assert_eq!(b.consume(k, id, &get(), t), Err(Error::Stale));
+    assert_eq!(b.consume(k, id, &get(), t).unwrap_err(), Error::Stale);
     let id = ask(&mut b, k, t);
     b.decide(id, Choice::NeverAsk, t).unwrap();
     assert_eq!(b.request(k, get(), t), Err(Error::Denied));
@@ -173,8 +176,9 @@ fn pending_and_ready_requests_expire_or_cancel() {
     let id = ask(&mut b, k, deadline);
     b.decide(id, Choice::AllowOnce, deadline).unwrap();
     assert_eq!(
-        b.consume(k, id, &get(), deadline + REQUEST_TTL),
-        Err(Error::Expired)
+        b.consume(k, id, &get(), deadline + REQUEST_TTL)
+            .unwrap_err(),
+        Error::Expired
     );
     assert_eq!(b.pending(deadline + REQUEST_TTL).count(), 0);
 }
@@ -184,10 +188,10 @@ fn session_changes_invalidate_handles_and_nonpersistent_choices() {
     let (mut b, k, t) = fixture();
     let id = ask(&mut b, k, t);
     b.decide(id, Choice::AllowSession, t).unwrap();
-    b.consume(k, id, &get(), t).unwrap();
+    assert!(b.consume(k, id, &get(), t).unwrap().is_live(t));
     let next = ready(&mut b, k, t);
     b.new_session(8);
-    assert_eq!(b.consume(k, next, &get(), t), Err(Error::Stale));
+    assert_eq!(b.consume(k, next, &get(), t).unwrap_err(), Error::Stale);
     assert_eq!(b.request(k, get(), t), Err(Error::Stale));
     let new = b.activate(install(1), vec![get()], t).unwrap();
     ask(&mut b, new, t);
@@ -224,10 +228,10 @@ fn persistent_choices_are_narrow_and_cannot_follow_updates_or_profiles() {
     let new = b.activate(install(1), vec![get()], t).unwrap();
     let reuse = ready(&mut b, new, t);
     b.revoke(1, Some(9));
-    b.consume(new, reuse, &get(), t).unwrap();
+    assert!(b.consume(new, reuse, &get(), t).unwrap().is_live(t));
     let reuse = ready(&mut b, new, t);
     b.revoke(1, Some(8));
-    assert_eq!(b.consume(new, reuse, &get(), t), Err(Error::Stale));
+    assert_eq!(b.consume(new, reuse, &get(), t).unwrap_err(), Error::Stale);
     ask(&mut b, new, t);
     b.remove(1);
     assert_eq!(b.request(new, get(), t), Err(Error::Stale));
@@ -249,11 +253,11 @@ fn redirects_paths_disclosures_and_other_plugins_need_independent_decisions() {
     ] {
         let id = ask(&mut b, k, t);
         b.decide(id, Choice::AllowOnce, t).unwrap();
-        assert_eq!(b.consume(k, id, &change, t), Err(Error::Stale));
+        assert_eq!(b.consume(k, id, &change, t).unwrap_err(), Error::Stale);
     }
     let id = ask(&mut b, k, t);
     b.decide(id, Choice::AllowOnce, t).unwrap();
-    assert_eq!(b.consume(other, id, &get(), t), Err(Error::Stale));
+    assert_eq!(b.consume(other, id, &get(), t).unwrap_err(), Error::Stale);
 }
 
 #[test]
@@ -262,7 +266,10 @@ fn lockdown_is_terminal_and_risk_policy_changes_clear_all_state() {
     let id = ask(&mut b, k, t);
     b.decide(id, Choice::AllowAlways, t).unwrap();
     b.disable_expert();
-    assert_eq!(b.consume(k, id, &get(), t), Err(Error::ExpertRequired));
+    assert_eq!(
+        b.consume(k, id, &get(), t).unwrap_err(),
+        Error::ExpertRequired
+    );
     assert_eq!(b.grants().count(), 0);
     b.enable_expert(ack(), CONFIRMATION).unwrap();
     let k = b.activate(install(1), vec![get()], t).unwrap();
@@ -299,4 +306,242 @@ fn bounded_queue_and_spam_limit() {
     }
     assert_eq!(b.pending(t).count(), MAX_PENDING);
     assert_eq!(b.pending(t + REQUEST_TTL).count(), 0);
+}
+
+fn dispatch(b: &mut Broker, key: Activation, now: Instant) -> Dispatch {
+    let id = ask(b, key, now);
+    b.decide(id, Choice::AllowOnce, now).unwrap();
+    b.consume(key, id, &get(), now).unwrap()
+}
+
+#[test]
+fn running_attempts_expire_without_polling_the_queue_and_fail_closed_on_state_loss() {
+    let (mut b, key, t) = fixture();
+    let first = dispatch(&mut b, key, t);
+    let next = t + REQUEST_TTL;
+    assert!(!first.is_live(next));
+    let second = dispatch(&mut b, key, next);
+    b.new_session(8);
+    assert!(!second.is_live(next));
+    let new = b.activate(install(1), vec![get()], next).unwrap();
+    let third = dispatch(&mut b, new, next);
+    drop(b);
+    assert!(!third.is_live(next));
+}
+
+#[test]
+fn revocation_cancels_only_matching_attempts_and_lockdown_cancels_all() {
+    let (mut b, key, t) = fixture();
+    let other = b.activate(install(2), vec![get()], t).unwrap();
+    let a = dispatch(&mut b, key, t);
+    let z = dispatch(&mut b, other, t);
+    b.revoke(1, Some(9));
+    assert!(a.is_live(t));
+    b.revoke(1, Some(8));
+    assert!(!a.is_live(t));
+    let replacement = dispatch(&mut b, key, t);
+    assert!(!a.is_live(t));
+    b.remove(1);
+    assert!(!replacement.is_live(t));
+    assert!(z.is_live(t));
+    b.lockdown();
+    assert!(!z.is_live(t));
+    assert_eq!(
+        b.redirect(
+            z,
+            Endpoint::new("example.org", "/").unwrap(),
+            Data::Empty,
+            t
+        ),
+        Err(Error::Locked)
+    );
+}
+
+fn hop(index: usize) -> Endpoint {
+    Endpoint::new("cdn.example.org", &format!("/pack/{index}")).unwrap()
+}
+
+fn target(index: usize) -> Operation {
+    Operation::Https {
+        destination: hop(index),
+        data: Data::Empty,
+    }
+}
+
+fn redirect_fixture() -> (Broker, Activation, Instant) {
+    let mut b = Broker::new(8);
+    b.enable_expert(ack(), CONFIRMATION).unwrap();
+    let t = Instant::now();
+    let mut ops = vec![get()];
+    ops.extend((0..=MAX_REDIRECTS).map(target));
+    let k = b.activate(install(1), ops, t).unwrap();
+    (b, k, t)
+}
+
+#[test]
+fn redirected_request_rechecks_declared_scope_and_inherits_the_original_deadline() {
+    let (mut b, k, t) = redirect_fixture();
+    let source = dispatch(&mut b, k, t);
+    assert_eq!(
+        b.redirect(source, hop(0), Data::PackageVersion, t),
+        Err(Error::InvalidScope)
+    );
+    let source = dispatch(&mut b, k, t);
+    let later = t + REQUEST_TTL / 2;
+    let Status::Pending(id) = b.redirect(source, hop(0), Data::Empty, later).unwrap() else {
+        panic!("approval did not cover the new origin")
+    };
+    let p = b.pending(later).next().unwrap();
+    assert_eq!(p.redirected_from().collect::<Vec<_>>(), [&get()]);
+    assert_eq!(p.scope.operation, target(0));
+    assert_eq!(p.expires, t + REQUEST_TTL);
+    assert_eq!(
+        b.decide(id, Choice::AllowAlways, t + REQUEST_TTL),
+        Err(Error::Expired)
+    );
+    assert_eq!(b.grants().count(), 0);
+}
+
+#[test]
+fn redirects_respect_prior_denial_and_cannot_dispatch_a_non_network_operation() {
+    let (mut b, k, t) = redirect_fixture();
+    let Status::Pending(id) = b.request(k, target(0), t).unwrap() else {
+        panic!()
+    };
+    b.decide(id, Choice::NeverAsk, t).unwrap();
+    let source = dispatch(&mut b, k, t);
+    assert_eq!(
+        b.redirect(source, hop(0), Data::Empty, t),
+        Err(Error::Denied)
+    );
+    assert_eq!(b.pending(t).count(), 0);
+    let media = Operation::ReadLocalMediaTitle;
+    let k = b
+        .activate(install(2), vec![media.clone(), target(1)], t)
+        .unwrap();
+    let Status::Pending(id) = b.request(k, media.clone(), t).unwrap() else {
+        panic!()
+    };
+    b.decide(id, Choice::AllowOnce, t).unwrap();
+    let source = b.consume(k, id, &media, t).unwrap();
+    assert_eq!(
+        b.redirect(source, hop(1), Data::Empty, t),
+        Err(Error::InvalidScope)
+    );
+    assert_eq!(b.pending(t).count(), 0);
+}
+
+#[test]
+fn cancel_and_scope_revocation_follow_redirects_without_affecting_unrelated_grants() {
+    let (mut b, k, t) = redirect_fixture();
+    let id = ask(&mut b, k, t);
+    b.decide(id, Choice::AllowSession, t).unwrap();
+    let scope = b.grants().next().unwrap().0.clone();
+    let source = b.consume(k, id, &get(), t).unwrap();
+    let Status::Pending(pending) = b.redirect(source, hop(0), Data::Empty, t).unwrap() else {
+        panic!()
+    };
+    b.cancel(id);
+    assert_eq!(b.decide(pending, Choice::AllowAlways, t), Err(Error::Stale));
+    let reuse = ready(&mut b, k, t);
+    let source = b.consume(k, reuse, &get(), t).unwrap();
+    let Status::Pending(next) = b.redirect(source, hop(0), Data::Empty, t).unwrap() else {
+        panic!()
+    };
+    b.decide(next, Choice::AllowSession, t).unwrap();
+    let child = b.consume(k, next, &target(0), t).unwrap();
+    b.revoke_scope(&scope);
+    assert!(!child.is_live(t));
+    assert_eq!(b.redirect(child, hop(1), Data::Empty, t), Err(Error::Stale));
+    assert!(matches!(b.request(k, target(0), t), Ok(Status::Ready(_))));
+}
+
+#[test]
+fn loops_and_long_redirect_chains_stop_without_an_extra_prompt() {
+    let (mut b, k, t) = redirect_fixture();
+    let source = dispatch(&mut b, k, t);
+    let Operation::Https { destination, data } = get() else {
+        unreachable!()
+    };
+    assert_eq!(
+        b.redirect(source, destination, data, t),
+        Err(Error::InvalidScope)
+    );
+    let mut source = dispatch(&mut b, k, t);
+    for i in 0..MAX_REDIRECTS {
+        let Status::Pending(id) = b.redirect(source, hop(i), Data::Empty, t).unwrap() else {
+            panic!()
+        };
+        b.decide(id, Choice::AllowOnce, t).unwrap();
+        source = b.consume(k, id, &target(i), t).unwrap();
+    }
+    assert_eq!(
+        b.redirect(source, hop(MAX_REDIRECTS), Data::Empty, t),
+        Err(Error::RedirectLimit)
+    );
+    assert_eq!(b.pending(t).count(), 0);
+}
+
+#[test]
+fn a_granted_redirect_destination_still_requires_approval_for_new_data() {
+    let (mut b, _, t) = fixture();
+    let disclosure = Operation::Https {
+        destination: hop(0),
+        data: Data::PackageVersion,
+    };
+    let k = b
+        .activate(install(2), vec![get(), target(0), disclosure.clone()], t)
+        .unwrap();
+    let Status::Pending(id) = b.request(k, target(0), t).unwrap() else {
+        panic!()
+    };
+    b.decide(id, Choice::AllowSession, t).unwrap();
+    drop(b.consume(k, id, &target(0), t).unwrap());
+    let source = dispatch(&mut b, k, t);
+    let Status::Ready(next) = b.redirect(source, hop(0), Data::Empty, t).unwrap() else {
+        panic!()
+    };
+    let child = b.consume(k, next, &target(0), t).unwrap();
+    let Status::Pending(changed) = b.redirect(child, hop(0), Data::PackageVersion, t).unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(b.pending(t).next().unwrap().scope.operation, disclosure);
+    b.decide(changed, Choice::Deny, t).unwrap();
+    assert_eq!(
+        b.consume(k, changed, &disclosure, t).unwrap_err(),
+        Error::Stale
+    );
+}
+
+#[test]
+fn lockdown_invalidates_a_full_queue_across_worker_boundaries() {
+    let (mut b, _, t) = fixture();
+    let mut running = Vec::new();
+    let mut waiting = Vec::new();
+    for plugin in 2..=MAX_PENDING as u64 + 1 {
+        let key = b.activate(install(plugin), vec![get()], t).unwrap();
+        let id = ask(&mut b, key, t);
+        match plugin % 3 {
+            0 => waiting.push(id),
+            1 => b.decide(id, Choice::AllowSession, t).unwrap(),
+            _ => {
+                b.decide(id, Choice::AllowAlways, t).unwrap();
+                running.push(b.consume(key, id, &get(), t).unwrap());
+            }
+        }
+    }
+    let extra = b.activate(install(100), vec![get()], t).unwrap();
+    assert_eq!(b.request(extra, get(), t), Err(Error::Capacity));
+    assert!(running.iter().all(|handle| handle.is_live(t)));
+    assert_eq!(b.pending(t).count(), waiting.len());
+    std::thread::scope(|scope| {
+        scope.spawn(|| b.lockdown());
+    });
+    assert!(running.iter().all(|handle| !handle.is_live(t)));
+    for id in waiting {
+        assert_eq!(b.decide(id, Choice::AllowOnce, t), Err(Error::Locked));
+    }
+    assert_eq!(b.grants().count(), 0);
+    assert_eq!(b.pending(t).count(), 0);
 }

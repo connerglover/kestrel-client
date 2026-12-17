@@ -1,9 +1,17 @@
 use super::*;
+mod variables;
 
 #[derive(Default)]
-pub(super) struct Budget {
+pub(super) struct Budget<'a> {
     rules: usize,
     declarations: usize,
+    variables: variables::Rules<'a>,
+}
+
+impl Budget<'_> {
+    pub(super) fn finish(self, sheet: &mut Sheet) -> Result<(), Diagnostic> {
+        self.variables.resolve(sheet)
+    }
 }
 
 pub(super) fn valid_id(s: &str) -> bool {
@@ -466,7 +474,7 @@ impl<'a> Parser<'a> {
         &mut self,
         list: &[Selector<'a>],
         nested: bool,
-        budget: &mut Budget,
+        budget: &mut Budget<'a>,
         sheet: &mut Sheet,
     ) -> Result<(), Diagnostic> {
         self.expect("{", "expected an opening brace")?;
@@ -490,18 +498,44 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let start = self.pos;
-            let prop = self.ident()?;
-            let property = Property::parse(prop).ok_or_else(|| {
-                Diagnostic::new(
-                    self.source,
-                    self.layer,
-                    start..self.pos,
-                    "unknown or unsupported property",
-                )
-            })?;
+            let custom = self.eat("--");
+            let name = self.ident()?;
+            let property = if custom {
+                None
+            } else {
+                Some(Property::parse(name).ok_or_else(|| {
+                    Diagnostic::new(
+                        self.source,
+                        self.layer,
+                        start..self.pos,
+                        "unknown or unsupported property",
+                    )
+                })?)
+            };
             self.expect(":", "expected a colon after property")?;
             self.whitespace()?;
+            budget.declarations += list.len();
+            if budget.declarations > MAX_DECLARATIONS {
+                return Err(self.error("expanded declaration limit exceeded"));
+            }
             let start = self.pos;
+            if property.is_none() || self.has_reference()? {
+                let tokens = self.expression(0, false)?;
+                let rule = variables::Rule {
+                    source: self.source,
+                    layer: self.layer,
+                    span: start..self.pos,
+                    name,
+                    property,
+                    tokens: tokens.into(),
+                    pressed: nested,
+                    named: false,
+                };
+                self.expect(";", "expected a semicolon after value")?;
+                budget.variables.add(list, rule);
+                continue;
+            }
+            let property = property.expect("custom properties handled above");
             self.has_math = false;
             let parsed = self.property_value(property)?;
             let span = start..self.pos;
@@ -509,17 +543,12 @@ impl<'a> Parser<'a> {
             // appending an override instead of replacing the authored text.
             let patchable = !self.has_math && !self.source[span.clone()].contains("/*");
             self.expect(";", "expected a semicolon after value")?;
-            // Charge expansion before creating any declarations or map entries.
-            budget.declarations += list.len();
-            if budget.declarations > MAX_DECLARATIONS {
-                return Err(self.error("expanded declaration limit exceeded"));
-            }
             for selector in list {
                 let dst = match selector.id {
                     Some(id) => sheet.named.entry(id.to_owned()).or_default(),
                     None => &mut sheet.any,
                 };
-                dst.add(Declaration {
+                let declaration = Declaration {
                     property,
                     value: parsed,
                     span: span.clone(),
@@ -527,16 +556,20 @@ impl<'a> Parser<'a> {
                     pressed: nested || selector.pressed,
                     named: selector.id.is_some(),
                     single_target: list.len() == 1 && !nested && selector.id.is_some() && patchable,
-                });
+                };
+                if !declaration.pressed {
+                    dst.add(false, declaration.clone());
+                }
+                dst.add(true, declaration);
             }
         }
     }
 }
 
-pub(super) fn compile(
-    source: &str,
+pub(super) fn compile<'a>(
+    source: &'a str,
     layer: Layer,
-    budget: &mut Budget,
+    budget: &mut Budget<'a>,
     sheet: &mut Sheet,
 ) -> Result<(), Diagnostic> {
     let mut p = Parser::new(source, layer);

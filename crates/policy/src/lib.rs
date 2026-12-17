@@ -5,8 +5,9 @@
 //! monotonic timestamps and the identity of the calling worker. The plugin
 //! never gets a handle to this API. Approval changes policy only. A future
 //! trusted dispatcher must [Broker::consume] the exact live operation once,
-//! immediately before attempting it. Recheck redirects as fresh requests.
-//! Cancel active work outside this crate when revoking or locking down.
+//! immediately before attempting it. Keep the [Dispatch] for that attempt,
+//! abort transport work on invalidation and pass redirects to [Broker::redirect].
+//! The broker signals cancellation. Only the transport can close a connection.
 //!
 //! Long-lived choices survive session changes within a process. A durable
 //! storage adapter and permission UI are separate integration tasks. No
@@ -18,12 +19,16 @@ mod scope;
 pub use scope::{Data, Endpoint, Operation};
 use std::{
     collections::BTreeMap,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 pub const MAX_PENDING: usize = 32;
 pub const MAX_PER_PLUGIN: usize = 4;
+pub const MAX_REDIRECTS: usize = 5;
 pub const REQUEST_TTL: Duration = Duration::from_secs(60);
 pub const CONFIRMATION: &str = "ENABLE EXPERT MODE";
 const MAX_ACTIVE: usize = 64;
@@ -51,6 +56,7 @@ pub enum Error {
     Duplicate,
     Capacity,
     RateLimited,
+    RedirectLimit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -107,7 +113,41 @@ pub struct Prompt {
     pub scope: Scope,
     pub expires: Instant,
     activation: Activation,
-    approved: bool,
+    state: State,
+    ancestors: Vec<(RequestId, Operation)>,
+}
+
+impl Prompt {
+    /// Earlier operations in order, for trusted redirect disclosure.
+    pub fn redirected_from(&self) -> impl Iterator<Item = &Operation> {
+        self.ancestors.iter().map(|(_, op)| op)
+    }
+}
+
+#[derive(Debug)]
+enum State {
+    Pending,
+    Ready,
+    // Only the broker owns a strong reference. Removing a request for
+    // any reason invalidates its dispatch, even if the broker is dropped.
+    Dispatched(Arc<()>),
+}
+
+/// One attempt only. The trusted worker must check liveness before each
+/// stage (including DNS and delivery of a response), abort on cancellation
+/// and drop this handle when finished. Never pass it to a plugin.
+#[must_use = "hold the dispatch until completion, cancellation or redirect"]
+#[derive(Debug)]
+pub struct Dispatch {
+    id: RequestId,
+    expires: Instant,
+    live: Weak<()>,
+}
+
+impl Dispatch {
+    pub fn is_live(&self, now: Instant) -> bool {
+        now < self.expires && self.live.strong_count() != 0
+    }
 }
 
 struct Active {
@@ -238,7 +278,12 @@ impl Broker {
 
     pub fn revoke_scope(&mut self, scope: &Scope) {
         self.grants.remove(scope);
-        self.requests.retain(|_, p| p.scope != *scope);
+        self.requests.retain(|_, p| {
+            p.scope.profile != scope.profile
+                || p.scope.installation != scope.installation
+                || (p.scope.operation != scope.operation
+                    && !p.redirected_from().any(|op| *op == scope.operation))
+        });
     }
 
     pub fn grants(&self) -> impl Iterator<Item = (&Scope, Choice)> {
@@ -247,15 +292,22 @@ impl Broker {
 
     pub fn pending(&mut self, now: Instant) -> impl Iterator<Item = &Prompt> {
         self.expire(now);
-        self.requests.values().filter(|p| !p.approved)
+        self.requests
+            .values()
+            .filter(|p| matches!(p.state, State::Pending))
     }
 
     fn expire(&mut self, now: Instant) {
-        self.requests.retain(|_, p| now < p.expires);
+        self.requests.retain(|_, p| {
+            now < p.expires
+                && !matches!(&p.state, State::Dispatched(token) if Arc::weak_count(token) == 0)
+        });
     }
 
+    /// A cancellation racing a redirect also invalidates the successor.
     pub fn cancel(&mut self, id: RequestId) {
-        self.requests.remove(&id);
+        self.requests
+            .retain(|key, p| *key != id && !p.ancestors.iter().any(|(old, _)| *old == id));
     }
 
     pub fn request(
@@ -263,6 +315,55 @@ impl Broker {
         key: Activation,
         operation: Operation,
         now: Instant,
+    ) -> Result<Status, Error> {
+        let expires = now.checked_add(REQUEST_TTL).ok_or(Error::Expired)?;
+        self.queue(key, operation, now, expires, Vec::new())
+    }
+
+    /// End the dispatched HTTPS attempt before checking the proposed next
+    /// hop. Reuse only the trusted identity and original deadline. Every hop
+    /// needs its own declared destination, disclosure and grant.
+    pub fn redirect(
+        &mut self,
+        source: Dispatch,
+        destination: Endpoint,
+        data: Data,
+        now: Instant,
+    ) -> Result<Status, Error> {
+        self.check_enabled()?;
+        let mut previous = self.requests.remove(&source.id).ok_or(Error::Stale)?;
+        if now >= previous.expires {
+            return Err(Error::Expired);
+        }
+        if !matches!(previous.scope.operation, Operation::Https { .. }) {
+            return Err(Error::InvalidScope);
+        }
+        if previous.ancestors.len() >= MAX_REDIRECTS {
+            return Err(Error::RedirectLimit);
+        }
+        previous
+            .ancestors
+            .push((previous.id, previous.scope.operation));
+        let next = Operation::Https { destination, data };
+        if previous.ancestors.iter().any(|(_, op)| *op == next) {
+            return Err(Error::InvalidScope);
+        }
+        self.queue(
+            previous.activation,
+            next,
+            now,
+            previous.expires,
+            previous.ancestors,
+        )
+    }
+
+    fn queue(
+        &mut self,
+        key: Activation,
+        operation: Operation,
+        now: Instant,
+        expires: Instant,
+        ancestors: Vec<(RequestId, Operation)>,
     ) -> Result<Status, Error> {
         self.check_enabled()?;
         self.expire(now);
@@ -304,7 +405,6 @@ impl Broker {
             active.prompts += 1;
         }
         let id = RequestId(fresh()?);
-        let expires = now.checked_add(REQUEST_TTL).ok_or(Error::Expired)?;
         self.requests.insert(
             id,
             Prompt {
@@ -312,7 +412,12 @@ impl Broker {
                 scope,
                 expires,
                 activation: key,
-                approved,
+                state: if approved {
+                    State::Ready
+                } else {
+                    State::Pending
+                },
+                ancestors,
             },
         );
         Ok(if approved {
@@ -331,7 +436,7 @@ impl Broker {
             self.cancel(id);
             return Err(Error::Expired);
         }
-        if request.approved {
+        if !matches!(request.state, State::Pending) {
             return Err(Error::Stale);
         }
         if matches!(
@@ -346,35 +451,50 @@ impl Broker {
         }
         match choice {
             Choice::Deny | Choice::NeverAsk => self.cancel(id),
-            _ => request.approved = true,
+            _ => request.state = State::Ready,
         }
         Ok(())
     }
 
-    /// One call per attempted operation. Any stale or mismatched attempt
-    /// consumes the ID too. No operation is performed by this method.
+    /// One call per attempted operation. A premature or mismatched attempt
+    /// consumes the approval too. Replays cannot issue a second dispatch.
+    /// In-flight attempts count towards both queue limits until dropped.
     pub fn consume(
         &mut self,
         key: Activation,
         id: RequestId,
         operation: &Operation,
         now: Instant,
-    ) -> Result<(), Error> {
+    ) -> Result<Dispatch, Error> {
         self.check_enabled()?;
-        let request = self.requests.remove(&id).ok_or(Error::Stale)?;
+        let request = self.requests.get_mut(&id).ok_or(Error::Stale)?;
         if now >= request.expires {
+            self.cancel(id);
             return Err(Error::Expired);
         }
-        if !request.approved {
-            return Err(Error::NotApproved);
+        match request.state {
+            State::Pending => {
+                self.cancel(id);
+                return Err(Error::NotApproved);
+            }
+            State::Dispatched(_) => return Err(Error::Stale),
+            State::Ready => {}
         }
         if request.activation != key
             || request.scope.profile != self.profile
             || self.active.get(&key).map(|a| a.installation) != Some(request.scope.installation)
             || request.scope.operation != *operation
         {
+            self.cancel(id);
             return Err(Error::Stale);
         }
-        Ok(())
+        let token = Arc::new(());
+        let live = Arc::downgrade(&token);
+        request.state = State::Dispatched(token);
+        Ok(Dispatch {
+            id,
+            expires: request.expires,
+            live,
+        })
     }
 }

@@ -1,6 +1,12 @@
 //! Stage 1 KSS: ID and universal selectors, pressed states, typed HUD properties
-//! and reversible changes. Unsupported syntax produces a diagnostic rather than
-//! silently changing how a theme appears.
+//! with custom properties and reversible changes. Unsupported syntax produces
+//! a diagnostic rather than silently changing how a theme appears.
+//!
+//! Declare shared values with `* { --ink: #abc; --step: 4px; }`. Use
+//! `color: var(--ink, #fff);` or `padding: calc(2 * var(--step));`.
+//! Names are case sensitive. The normal cascade applies at each element,
+//! including the pressed state. Only missing names use a fallback. A cycle
+//! (even in a fallback) or a type mismatch rejects the whole revision.
 //!
 //! A background is a hex color or a two-stop gradient. Corner radii take one
 //! to four lengths clockwise from the top left, repeating opposite corners.
@@ -140,11 +146,11 @@ pub struct Diagnostic {
     /// One-based source line and Unicode scalar column.
     pub line: usize,
     pub column: usize,
-    pub message: &'static str,
+    pub message: String,
 }
 
 impl Diagnostic {
-    fn new(source: &str, layer: Layer, span: Range<usize>, message: &'static str) -> Self {
+    fn new(source: &str, layer: Layer, span: Range<usize>, message: impl Into<String>) -> Self {
         let prefix = &source[..span.start];
         Self {
             span,
@@ -157,7 +163,7 @@ impl Diagnostic {
                 .chars()
                 .count()
                 + 1,
-            message,
+            message: message.into(),
         }
     }
 }
@@ -268,17 +274,20 @@ impl Declaration {
     }
 }
 
+type Origin = (Layer, Range<usize>);
+
 #[derive(Default, Debug)]
 struct Target {
     // Per-property winners for normal and pressed states. Unconditional
     // declarations remain candidates in the pressed state.
     normal: BTreeMap<Property, Declaration>,
     pressed: BTreeMap<Property, Declaration>,
+    custom: BTreeMap<String, [Option<Origin>; 2]>,
 }
 
 impl Target {
-    fn add(&mut self, declaration: Declaration) {
-        let dst = if declaration.pressed {
+    fn add(&mut self, pressed: bool, declaration: Declaration) {
+        let dst = if pressed {
             &mut self.pressed
         } else {
             &mut self.normal
@@ -291,9 +300,7 @@ impl Target {
         }
     }
     fn candidates(&self, pressed: bool) -> impl Iterator<Item = &Declaration> {
-        self.normal
-            .values()
-            .chain(self.pressed.values().filter(move |_| pressed))
+        if pressed { &self.pressed } else { &self.normal }.values()
     }
 }
 
@@ -339,6 +346,7 @@ impl Sheet {
             bytes += source.len();
             parser::compile(source, layer, &mut budget, &mut sheet)?;
         }
+        budget.finish(&mut sheet)?;
         Ok(sheet)
     }
 
@@ -357,8 +365,18 @@ impl Sheet {
             .max_by_key(|d| d.priority())
     }
 
-    /// Query the layer and value bytes responsible for a computed property.
+    /// Query the layer and authored value bytes of a property. For an
+    /// expression this points at the use site. Pass a custom name such as
+    /// `--ink` to locate the winning definition in the same state.
     pub fn origin(&self, id: &str, pressed: bool, property: &str) -> Option<(Layer, Range<usize>)> {
+        if let Some(name) = property.strip_prefix("--") {
+            let lookup = |target: &Target| target.custom.get(name)?[pressed as usize].clone();
+            return self
+                .named
+                .get(id)
+                .and_then(lookup)
+                .or_else(|| lookup(&self.any));
+        }
         let d = self.winner(id, pressed, Property::parse(property)?)?;
         Some((d.level, d.span.clone()))
     }
