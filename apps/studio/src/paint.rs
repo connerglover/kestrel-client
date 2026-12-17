@@ -506,6 +506,12 @@ impl Painter {
     ) -> DrawStats {
         self.paint(queue, encoder, view, c, gpu::LoadOp::Load)
     }
+    /// Keep the last uploaded sprite sheet across hidden frames. Release it
+    /// immediately when its resource selection ends, even if drawing stops.
+    pub fn clear_sprites(&mut self) {
+        self.sprite_binding = None;
+    }
+
     fn paint(
         &mut self,
         queue: &gpu::Queue,
@@ -527,22 +533,20 @@ impl Painter {
             font_bytes = self.font.as_ref().map_or(1, |font| font.alpha.len());
         }
         let mut sprite_bytes = 0;
-        if let Some(atlas) = &c.sprite_atlas {
-            if self.sprite_binding.as_ref().map(|(id, _)| *id) != Some(atlas.id()) {
-                let binding = bind_atlas(
-                    &self.device,
-                    queue,
-                    &self.pipeline.get_bind_group_layout(2),
-                    "Local HUD sprites",
-                    atlas.size(),
-                    gpu::TextureFormat::Rgba8Unorm,
-                    atlas.rgba(),
-                );
-                self.sprite_binding = Some((atlas.id(), binding));
-                sprite_bytes = atlas.rgba().len();
-            }
-        } else {
-            self.sprite_binding = None;
+        if let Some(atlas) = &c.sprite_atlas
+            && self.sprite_binding.as_ref().map(|(id, _)| *id) != Some(atlas.id())
+        {
+            let binding = bind_atlas(
+                &self.device,
+                queue,
+                &self.pipeline.get_bind_group_layout(2),
+                "Local HUD sprites",
+                atlas.size(),
+                gpu::TextureFormat::Rgba8Unorm,
+                atlas.rgba(),
+            );
+            self.sprite_binding = Some((atlas.id(), binding));
+            sprite_bytes = atlas.rgba().len();
         }
         let changed = dirty_range(&self.last, &c.quads);
         self.last.truncate(c.quads.len());

@@ -128,6 +128,7 @@ impl Presenter {
     /// when an old callback was already executing on another thread.
     pub fn reset(&mut self) -> Epoch {
         self.sprite = None;
+        self.painter.clear_sprites();
         self.canvas.reset(1, 1);
         self.hud.set_hud_font(None);
         self.hud.focus(false);
@@ -163,6 +164,8 @@ impl Presenter {
         self.scene
             .set_materials(epoch, queue, resources.materials)?;
         self.hud.set_hud_font(resources.font);
+        self.canvas.reset(1, 1);
+        self.painter.clear_sprites();
         self.sprite = resources.sprite;
         self.awaiting = None;
         self.displayed = None;
@@ -211,6 +214,8 @@ impl Presenter {
     }
 
     /// Draw trusted panel and sprite backgrounds below the editable HUD.
+    /// Pass None to suppress movement feedback in pointer-only menus. Notify
+    /// editor().focus(false) on window blur independently of the action mask.
     pub fn encode_with_artwork(
         &mut self,
         queue: &Queue,
@@ -248,19 +253,21 @@ impl Presenter {
 
     /// Call exactly once on successful return from the corresponding present
     /// call, with monotonic time since one fixed origin. Late calls are ignored.
+    /// A repeated timestamp skips only the timing sample, never the new hit map.
     pub fn presented(&mut self, epoch: &Epoch, number: u64, at: Duration) -> bool {
-        if self.awaiting != Some(number) || !self.scene.is_current(epoch) || !self.pacing.record(at)
-        {
+        if self.awaiting != Some(number) || !self.scene.is_current(epoch) {
             return false;
         }
         self.awaiting = None;
         self.displayed = Some(number);
+        let _ = self.pacing.record(at);
         self.hud.presented();
         true
     }
 
     /// Resolve only a visible, registered whole panel on the last presented frame.
     /// The host supplies the unobscured clip and owns all slot lookup and actions.
+    /// Exclude any area consumed by a text field, modal or higher input layer.
     pub fn panel_pointer(
         &self,
         art: &DrawnArtwork,

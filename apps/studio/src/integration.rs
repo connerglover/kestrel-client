@@ -674,8 +674,14 @@ fn gpu_resource_artwork_and_presented_pointer() {
                         budget: Default::default(),
                     };
                     let report = host
-                        .encode_with_artwork(q, enc, frame, Some(0), |pass| {
+                        .encode_with_artwork(q, enc, frame, None, |pass| {
                             pass.draw(Theme, rect, theme);
+                            if number == 4 {
+                                // Hide the sheet while retaining its resource selection.
+                                pass.draw(Theme, [127.25, 20., 61.5, 40.], theme);
+                                pass.draw(Theme, [220., 20., 240., 80.], theme);
+                                return;
+                            }
                             panel = pass.draw(
                                 Panel {
                                     registered: layout,
@@ -749,7 +755,10 @@ fn gpu_resource_artwork_and_presented_pointer() {
                 check(40, 40, fallback);
                 check(150, 40, fallback);
             }
-            assert!(host.presented(&epoch, number, Duration::from_millis(number * 10)));
+            // Frame two is presented within the same clock quantum as frame one.
+            let at = Duration::from_millis(if number == 2 { 10 } else { number * 10 });
+            assert!(host.presented(&epoch, number, at));
+            assert!(!host.presented(&epoch, number, at + Duration::from_millis(1)));
             if let Some(art) = crop {
                 assert!(
                     host.panel_pointer(&art, layout, [150., 40.], clip)
@@ -780,6 +789,7 @@ fn gpu_resource_artwork_and_presented_pointer() {
     std::fs::write(&path, b"invalid").unwrap();
     assert!(load().is_err());
     let second = render(&mut host, &mut gpu, 2, 0).unwrap();
+    assert!(host.pacing().is_none());
     assert!(hit(&host, &first).is_none());
     assert_eq!(hit(&host, &second), Some([5., 15.]));
     let mut linear = capture::Offscreen::rgba8(false).unwrap();
@@ -791,10 +801,19 @@ fn gpu_resource_artwork_and_presented_pointer() {
     assert!(hit(&host, &second).is_none());
     let third = render(&mut host, &mut linear, 3, 16).unwrap();
     assert_eq!(hit(&host, &third), Some([5., 15.]));
+    assert!(render(&mut host, &mut linear, 4, 0).is_none());
+    assert!(hit(&host, &third).is_none());
+    let shown = render(&mut host, &mut linear, 5, 0).unwrap();
+    assert_eq!(hit(&host, &shown), Some([5., 15.]));
+    std::fs::write(&path, tile_png(&rgb)).unwrap();
+    host.activate_resources(&epoch, linear.queue(), load().unwrap())
+        .unwrap();
+    assert!(hit(&host, &shown).is_none());
+    let reloaded = render(&mut host, &mut linear, 6, 16).unwrap();
     host.activate_resources(&epoch, linear.queue(), missing)
         .unwrap();
-    assert!(hit(&host, &third).is_none());
-    assert!(render(&mut host, &mut linear, 4, 0).is_none());
+    assert!(hit(&host, &reloaded).is_none());
+    assert!(render(&mut host, &mut linear, 7, 0).is_none());
     host.reset();
     assert!(render(&mut host, &mut linear, 1, 0).is_none());
 }
