@@ -19,9 +19,12 @@ HERE = Path(__file__).resolve().parent
 
 # A user action may open exactly the verified local proof. No request accepts
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
-STUDIO = HERE.parents[1] / "out/distribution/20261216-195237-406/Kestrel-Studio-0.1.0-dev.1-win64"
+DISTRIBUTION = HERE.parents[1] / "out/distribution"
+PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
+STUDIO = DISTRIBUTION / "20261216-211737-793" / PACKAGE
+PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
 ARTIFACTS = {
-    "kestrel-studio.exe": "f05feb67b875dd1687de05f7b8f7875a1edc88bcc03b1adca5b28f5e0bdc819f",
+    "kestrel-studio.exe": "80c93623e9e030f13e864be7a4be227bb01e5f8987d0574f89f6dfb97ceeffe9",
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }
@@ -41,6 +44,16 @@ def verified():
 
 
 AVAILABLE = verified()
+
+
+def studio_command():
+    # Reuse the preceding portable install without reading or migrating profiles.
+    args = [str(STUDIO / "kestrel-studio.exe")]
+    if PREVIOUS_DATA.is_dir():
+        if PREVIOUS_DATA.resolve(strict=True) != PREVIOUS_DATA:
+            raise OSError("Redirected Studio data directory")
+        args.extend(["--data", str(PREVIOUS_DATA)])
+    return args
 
 
 def events():
@@ -124,6 +137,12 @@ def snapshot():
                    if p.is_file() and not p.is_symlink()]
         if changed:
             stamps[name + ".js"] = max(changed)
+    for source in ("apps/studio/src/paint.rs", "apps/studio/src/bitmap.rs",
+                   "crates/scene/src/gpu.rs", "crates/scene/src/session.rs",
+                   "crates/scene/src/pacing.rs"):
+        path = HERE.parents[1] / source
+        if path.is_file() and not path.is_symlink():
+            stamps[path.name] = path.stat().st_mtime
     plan["changed"] = stamps
     plan["frames"] = {r: (ROOT / (r + ".jpg")).stat().st_mtime for r in ROLES
                       if (ROOT / (r + ".jpg")).is_file()}
@@ -159,7 +178,7 @@ class Review(BaseHTTPRequestHandler):
             if not verified():
                 return self.send_error(412)
             try:
-                studio_process = subprocess.Popen([str(STUDIO / "kestrel-studio.exe")],
+                studio_process = subprocess.Popen(studio_command(),
                     cwd=STUDIO, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
             except OSError:

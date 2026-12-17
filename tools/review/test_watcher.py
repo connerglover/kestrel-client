@@ -61,6 +61,16 @@ class Watcher(unittest.TestCase):
             (Path(temp) / "basic.jsonl").write_text(json.dumps(event), encoding="utf-8")
             self.assertEqual(server.events(), [])
 
+    @unittest.skipUnless(server.os.name == "nt" and server.STUDIO.exists(),
+                         "Requires the local Windows proof")
+    def test_packaged_build(self):
+        self.assertTrue(server.verified())
+        sums = (server.STUDIO / "SHA256SUMS").read_text("utf-8")
+        for name, digest in server.ARTIFACTS.items():
+            self.assertIn(f"{digest.upper()}  {name}", sums.splitlines())
+        with patch.dict(server.ARTIFACTS, {"kestrel-studio.exe": "0" * 64}):
+            self.assertFalse(server.verified())
+
     def test_local_only(self):
         http = ThreadingHTTPServer(("127.0.0.1", 0), server.Review)
         self.addCleanup(http.server_close)
@@ -82,6 +92,8 @@ class Watcher(unittest.TestCase):
             self.assertIn(server.TOKEN.encode(), request("/"))
             plan = json.loads(request("/plan"))
             self.assertTrue(set(plan["finished"]) <= set(x[0] for x in plan["tasks"]))
+            for name in ("paint.rs", "bitmap.rs", "gpu.rs", "session.rs", "pacing.rs"):
+                self.assertGreater(plan["changed"][name], 0)
             for path in server.PREVIEWS:
                 self.assertTrue(request("/demo/"+path))
             request("/demo/../TODO.md", 404)
@@ -92,15 +104,27 @@ class Watcher(unittest.TestCase):
             for key in good:
                 request("/open-studio", 403, b"", **{**good, key: "invalid"})
             request("/open-studio", 403, b"command", **good)
+            request("/open-studio?data=other", 403, b"", **good)
             with patch.object(server, "verified", return_value=False):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
-            with patch.object(server, "verified", return_value=True):
+            package = "Kestrel-Studio-0.1.0-dev.1-win64"
+            current = server.DISTRIBUTION / "20261216-211737-793" / package
+            previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
+            self.assertEqual(server.STUDIO, current)
+            self.assertEqual(server.PREVIOUS_DATA, previous)
+            with TemporaryDirectory() as temp, patch.object(server, "verified", return_value=True), \
+                    patch.object(server, "PREVIOUS_DATA", Path(temp).resolve() / "data"), \
+                    patch.object(server.subprocess, "CREATE_NO_WINDOW", 0, create=True):
+                exe = str(current / "kestrel-studio.exe")
+                self.assertEqual(server.studio_command(), [exe])
+                server.PREVIOUS_DATA.mkdir()
                 spawn.return_value.poll.return_value = None
                 request("/open-studio", 204, b"", **good)
                 request("/open-studio", 409, b"", **good)
                 self.assertEqual(spawn.call_count, 1)
-                self.assertEqual(spawn.call_args.args, ([str(server.STUDIO / "kestrel-studio.exe")],))
+                self.assertEqual(spawn.call_args.args, ([exe, "--data", str(server.PREVIOUS_DATA)],))
+                self.assertEqual(spawn.call_args.kwargs["cwd"], current)
 
 
 if __name__ == "__main__":

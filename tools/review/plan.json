@@ -148,23 +148,23 @@
  "team": [
   [
    "Lead",
-   "paint.rs",
-   "Verified local bitmap fonts on Vulkan. Checking the packaged runtime and texture inputs."
+   "gpu.rs",
+   "Checking texture repetition, geometry reuse and graphics recovery on Vulkan."
   ],
   [
    "GUI",
    "gui.js",
-   "The updated first launch separates HUD selection and menu position. Round 7 is underway."
+   "First launch round 8 is in hands-on review. Custom can finish directly, Skip confirms draft changes."
   ],
   [
    "Resources",
    "bitmap.rs",
-   "Checked six synthetic decoder tests and a local user-selected atlas."
+   "Verified the selected font atlas and six material decoder tests."
   ],
   [
-   "Reference",
-   "session.rs",
-   "Compared the owner’s two Java exports by class name and syntax only."
+   "Build",
+   "paint.rs",
+   "Tested the Windows package after extraction. Watcher checks its files before launch."
   ]
  ],
  "finished": [
@@ -178,7 +178,7 @@
   "flow",
   "access"
  ],
- "next": "Check review traces and GPU resource limits. No game sessions or real server tests yet.",
+ "next": "Verify the three first-launch traces and test a locally selected texture. Native gameplay and multiplayer remain open.",
  "activeAgents": [],
  "ready": [
   [
