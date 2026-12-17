@@ -170,6 +170,23 @@
     try{parse(s.panelDraft??kss());return ''}
     catch(e){return e.message}
   }
+  function setupAppearance(){
+    const {look,profile,wallpaper,accent}=window.K.previewLook()
+    const colors=['#ffa567','#93c5fd','#8ee2c4','#d6adff','#ffa8bb']
+    const options=(key,label,items,value)=>`<label>${label}<select data-pref="${key}">${items.map(x=>`<option ${x===value?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`
+    return `<div class="kstart"><section>
+     <header class="spread"><div class="kbrand">${icon('palette')} Appearance</div><button data-action="go:welcome">${icon('back')} Back to setup</button></header>
+     <div class="kbody"><div class="kcustom">
+     <h1>${look}</h1>
+     <div>Accent color<div class="row">${colors.map(color=>`<button data-color="${color}" aria-label="Use ${color}" aria-pressed="${accent===color}" style="background:${color}">${accent===color?icon('check'):''}</button>`).join('')}
+     <input type="color" data-pref="setupAccent" aria-label="Accent color" value="${esc(accent)}"></div></div>
+     ${options('setupWallpaper','Background',inputs.wallpaper[1],wallpaper)}
+     ${options('setupProfile','HUD profile',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
+     </div><div class="kexample">${window.K.lookPreview(look,profile,wallpaper)}
+     <div class="kcaption"><span>${esc(profile)} HUD</span><span><i></i>${esc(accent.toUpperCase())}</span></div></div></div>
+     <footer class="spread"><p>Fine-tune your HUD in Appearance after setup.</p><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></footer>
+    </section></div>`
+  }
   function themes(){
     const visual = Object.entries(s.paint).map(([key,value])=>{
       const name = {blur:'Glass blur',width:'Stroke width',radius:'Corners',opacity:'Fill opacity',gradient:'Gradient end',fill:'Gradient start',stroke:'Stroke color'}[key]
@@ -211,6 +228,7 @@
   }
   for(const [id,page] of Object.entries(pages)) views[id]=()=>{
     defaults()
+    if(id==='themes'&&window.K.inSetup())return setupAppearance()
     return `<div class="page ks"><div class="ks-title"><div class="row">${button('back',icon('back'),'quiet square','aria-label="Back"')}<h1>Settings</h1></div>
       <input id="ks-search" type="search" placeholder="Find a setting" aria-label="Find a setting"></div>
       <div id="ks-results" hidden></div>
@@ -224,7 +242,7 @@
   }
   function refresh(){
     const focus = document.activeElement
-    const selector = focus.id ? '#'+focus.id : `[data-settings="${focus.dataset.settings}"]`
+    const selector = focus.id ? '#'+focus.id : focus.dataset.color?`[data-color="${focus.dataset.color}"]`:focus.dataset.pref?`[data-pref="${focus.dataset.pref}"]`:`[data-settings="${focus.dataset.settings}"]`
     render()
     document.querySelector(selector)?.focus({preventScroll:true})
 
@@ -297,6 +315,8 @@
     if(j>=0&&j<list.length)[list[i],list[j]]=[list[j],list[i]]
   }
   document.addEventListener('click',e=>{
+    const swatch=e.target.closest('[data-color]')
+    if(swatch){s.setupAccent=swatch.dataset.color;refresh();return}
     const el=e.target.closest('[data-settings]')
     if(!el)return
     const [op,key,other]=el.dataset.settings.split('-')

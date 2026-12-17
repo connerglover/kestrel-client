@@ -213,7 +213,7 @@ draft.onkeydown=e=>{
 };
 
 // Local prototype snapshots only. No URLs, active content or pack assets.
-const themeKey='kestrel-hud-themes-v1',saved=[],scopeName={all:'Entire HUD',...names};
+const themeKey=editorKey('kestrel-hud-themes-v1'),saved=[],scopeName={all:'Entire HUD',...names};
 function normalize(t){
  if(t?.version!==1||!Object.hasOwn(scopeName,t.scope)||typeof t.scope!=='string'||typeof t.name!=='string'||!t.name.trim()||t.name.length>36)throw Error('Expected a Kestrel HUD theme v1');
  return {version:1,scope:t.scope,name:t.name.trim(),data:styleData(t.data,t.scope==='all'?ids:[t.scope])};
@@ -299,8 +299,9 @@ try{
  const items=JSON.parse(localStorage.getItem(themeKey));
  if(Array.isArray(items))for(const item of items.slice(0,64))saved.push(normalize(item));
 }catch{notify('Could not read a saved theme')}
+function loadEditor(read){
 try{
- const data=JSON.parse(localStorage.getItem(storage));
+ const data=read();
  if(data?.profiles?.length===2&&[0,1].includes(data.index)){
   profiles=data.profiles.map(p=>styleData(p,ids,true));index=data.index;$('profile').selectedIndex=index;
   if(Array.isArray(data.selections)&&data.selections.length===2&&data.selections.every(id=>ids.includes(id)))selections=data.selections;
@@ -310,3 +311,15 @@ try{
 syncTools();draw();
 for(const id of panels)foldPanel(id,!!layout[id].fold);
 document.fonts.ready.then(()=>draw(invalid||document.activeElement===draft));
+
+}
+if(walkthrough){
+ function receiveHud(event){
+  if(event.source!==window.parent||event.origin!==window.origin||event.data?.type!=='hud-open')return;
+  window.removeEventListener('message',receiveHud);
+  document.documentElement.style.setProperty('--hot',event.data.accent);
+  loadEditor(()=>event.data.hud);
+ }
+ window.addEventListener('message',receiveHud);
+ sendHud({type:'hud-ready'});
+}else loadEditor(()=>JSON.parse(localStorage.getItem(storage)));

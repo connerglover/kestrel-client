@@ -7,18 +7,22 @@
     button('accounts',esc(s.account ? 'Switch · '+s.account : 'Add account'),'user','p-account','title="Switch account"');
   const panel = (body,style='') => `<div class="play"><section class="p-panel ${style}">${body}</section></div>`;
   const heading = (name,hint) => `<div class="row">${button('back','','back','square quiet','aria-label="Back"')}<h1>${name}</h1>${tip(hint)}</div>`;
+  const shortcuts=()=>[
+    ...(s.firstMenu==='servers'?[['servers','Multiplayer','grid'],['worlds','Singleplayer','world']]:[['worlds','Singleplayer','world'],['servers','Multiplayer','grid']]),
+    ['settings','Settings','settings']
+  ]
+  const titleStyle=(look,background)=>[look==='Familiar'?'p-classic':look==='Custom'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':''].join(' ')
   const menuItem = (action,label,glyph) => button(action,`<span>${label}</span>${icon('right')}`,glyph,'p-menu');
   let returnFocus=''
   views.title = () => {
     const resume=returnFocus
     returnFocus=''
     if(resume)queueMicrotask(()=>document.querySelector('.p-intro [data-play="'+resume+'"]')?.focus())
-    return `<div class="play p-title ${s.wallpaper==='Dusk'?'p-dusk':s.wallpaper==='Graphite'?'p-dark':''}">
+    return `<div class="play p-title ${titleStyle(s.experience,s.wallpaper)}">
     <div class="p-intro">
       <div class="p-caption">1.8.9 &nbsp; / &nbsp; <button class="p-pick" data-play="profiles">${esc(s.profile)} ${icon("down")}</button></div>
       <h1>Kestrel</h1>
-      ${(s.firstMenu==='servers'?[['servers','Multiplayer','grid'],['worlds','Singleplayer','world']]:[['worlds','Singleplayer','world'],['servers','Multiplayer','grid']]).map(args=>menuItem(...args)).join('')}
-      ${menuItem('settings','Settings','settings')}
+      ${shortcuts().map(args=>menuItem(...args)).join('')}
       <div class="p-line"></div>
       ${account()}
       ${button('home','Back to launcher','back','quiet')}
@@ -135,8 +139,15 @@
     };
   }
 
-  function scene() {
-    const layers = s.hud?.profiles?.[s.hud.index];
+  window.K.lookPreview=(look,profile,wallpaper)=>`
+    <div class="kland" role="img" aria-label="${esc(look)} menu and ${esc(profile)} HUD with ${esc(wallpaper)} background">
+      ${scene(window.K.hudIndex(profile),true)}
+      <div class="kinset p-title ${titleStyle(look,wallpaper)}">
+        <div><strong>Kestrel</strong>${shortcuts().map(([,name,glyph])=>`<span>${icon(glyph)}${name}</span>`).join('')}</div>
+      </div>
+    </div>`
+  function scene(index=s.hud.index,mini=false) {
+    const layers = s.hud.profiles[index];
     function layer(id,content) {
       const t = layers?.[id] || {};
       if (t.visible === false || blocked(id) || s.disabled.includes(id)) return '';
@@ -145,17 +156,17 @@
       const offset = (axis,unit,fallback) => {
         const pin = t[axis+'Pin'];
         const position = pin == null ? +(t[axis] ?? fallback) + 'px' :
-          (+pin*100) + unit + ' - ' + (+pin*100) + '%';
+          (+pin*100) + unit + ' - ' + (+pin*100) + '% + ' + Number(t[axis+'Offset']??0)+'px';
         return `clamp(0px,${position},100${unit} - 100%)`;
       };
-      const x = offset('x','vw',24), y = offset('y','vh',id==='fps'?26:88);
-      return `<div class="p-layer p-${id}" style="transform:translate(${x},${y});--shade:${color(t.background,'#151920')}e8;color:${color(t.color,'#ffffff')};font-size:${(t.scale??90)*.2}px;--radius:${+(t.radius??7)}px;opacity:${(t.opacity??92)/100}">${content}</div>`;
+      const x = offset('x',mini?'cqw':'vw',24), y = offset('y',mini?'cqh':'vh',id==='fps'?76:136);
+      return `<div class="p-layer p-${id}" style="transform:translate(${x},${y});--shade:${color(t.background,'#151920')}e8;color:${color(t.color,'#ffffff')};font-size:${(t.scale??100)*(id==='fps'?.19:.2)}px;--radius:${+(t.radius??7)}px;opacity:${(t.opacity??92)/100}">${content}</div>`;
     }
-    const cps = layers?.keystrokes?.cps === false ? '' : ' · 0';
-    const fps = esc(layers?.fps?.label ?? 'FPS');
+    const cps = layers.keystrokes.cps === false ? '' : '<small>0 CPS</small>';
+    const fps = esc(layers.fps.label ?? 'FPS');
     return `<div class="p-scene">
       ${layer('fps',layers?.fps?.position === 'before' ? fps+' 248' : '248 '+fps)}
-      ${layer('keystrokes','<b>W</b><b>A</b><b>S</b><b>D</b>'+(layers?.keystrokes?.mouse === false ? '' : `<span>LMB${cps}</span><span>RMB${cps}</span>`))}
+      ${layer('keystrokes','<b>W</b><b>A</b><b>S</b><b>D</b>'+(layers.keystrokes.mouse === false ? '' : `<div><span>LMB${cps}</span><span>RMB${cps}</span></div>`)+'<b></b>')}
       ${s.crosshair !== false ? '<i class="p-reticle"></i>' : ''}
       ${s.coords ? '<div class="p-location">X 28 &nbsp; Y 74 &nbsp; Z −14</div>' : ''}
     </div>`;

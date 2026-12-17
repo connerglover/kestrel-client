@@ -20,7 +20,12 @@ const ids=Object.keys(names), panels=['layers','inspector'];
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const rect=id=>$(id).getBoundingClientRect();
 const playing=()=>document.body.classList.contains('play');
-const storage='kestrel-hud-1';
+const walkthrough=window.parent!==window && location.hash==='#walkthrough';
+const editorKey=key=>walkthrough?'walkthrough-'+key:key;
+const storage=editorKey('kestrel-hud-1');
+function sendHud(message){
+ window.parent.postMessage(message,location.protocol==='file:'?'*':location.origin);
+}
 function initial(minimal){
  const x=Math.round(innerWidth*(innerWidth<=800?.19:.31)),y=Math.round(innerHeight*.26);
  const shared={x,color:'#ffffff',background:'#151920',radius:minimal?2:7,opacity:minimal?73:92,scale:minimal?80:110,visible:true,locked:false};
@@ -334,15 +339,15 @@ for(const [i,name] of ['left','center','right','top','middle','bottom'].entries(
 
 // Workspace preferences are independent of themes and Undo.
 let workspace={}, compact=innerWidth<=800;
-try{workspace=JSON.parse(localStorage.getItem('hud-workspace-v4'))||{}}catch{}
+try{workspace=JSON.parse(localStorage.getItem(editorKey('hud-workspace-v4')))||{}}catch{}
 const desktop=workspace;
-workspace.compact??={};
+workspace.compact??=walkthrough?{layers:{x:210,y:74,fold:true}}:{};
 workspace.medium??={};
 const currentLayout=()=>compact?workspace.compact:innerWidth<=1024?workspace.medium:desktop;
 let layout=currentLayout();
 function remember(){
  workspace.grid=$('grid').checked;workspace.snap=$('snap').checked;
- try{localStorage.setItem('hud-workspace-v4',JSON.stringify(workspace))}catch{}
+ try{localStorage.setItem(editorKey('hud-workspace-v4'),JSON.stringify(workspace))}catch{}
 }
 function fitPanel(id){
  const panel=$(id),pos=layout[id];
@@ -546,16 +551,19 @@ function preview(on){
  refreshChrome();
 }
 $('preview').onclick=()=>preview(true);
-function saveProfiles(){
+function saveProfiles(done=false){
  selections[index]=sel;
+ if(walkthrough){
+  sendHud({type:'hud-saved',hud:{profiles,index,sel,selections},done:done===true});
+  notify('Saved in this preview');
+  return;
+ }
  try{localStorage.setItem(storage,JSON.stringify({profiles,index,sel,selections}));notify('Saved on this device')}
  catch{notify('Changes kept for this session only')}
 }
 $('done').onclick=()=>{
- saveProfiles();
- if(window.parent!==window && location.hash==='#walkthrough'){
-   window.parent.postMessage({type:'hud-saved',hud:{profiles,index,sel,selections}},location.protocol==='file:'?'*':location.origin);
- }else preview(true);
+ saveProfiles(true);
+ if(!walkthrough)preview(true);
 };
 // Only focused canvas presses in Preview contribute to these rolling counts.
 const clicks=[[],[]],mouseIds=['lmb','rmb'];

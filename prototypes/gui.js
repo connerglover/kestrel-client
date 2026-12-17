@@ -11,6 +11,37 @@ const store='kestrel-walkthrough-v1'
 const s={route:'welcome',game:false,activeWorld:'',account:'Robin',accounts:['Robin','Finch'],profile:'Competitive',profiles:['Competitive','Minimal'],servers:[{name:'Summit',address:'summit.example',favorite:true},{name:'Meadow',address:'meadow.example',favorite:true}],worlds:[{name:'Pine Ridge',mode:'Survival'}],fov:90,volume:65,shader:'Kestrel',fullscreen:false,experience:'Modern',compact:false,accent:'#ffa567',expert:false,disabled:[],motion:true,wallpaper:'Valley',launchBehavior:'Minimize'}
 try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
 s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
+const looks=['Familiar','Modern','Custom']
+if(!looks.includes(s.experience))s.experience='Modern'
+const hudNames=['Competitive','Minimal']
+const hudIndex=profile=>Number(profile==='Minimal')
+function defaultHud(minimal){
+ const base={x:24,y:76,color:'#ffffff',background:'#151920',radius:minimal?2:7,opacity:minimal?73:92,visible:true,locked:false}
+ return {
+  fps:{...base,scale:100,label:'FPS',position:'after'},
+  keystrokes:{...base,y:136,scale:100,visible:!minimal,mouse:true,cps:true}
+ }
+}
+s.hud??={profiles:[defaultHud(false),defaultHud(true)],selections:['keystrokes','fps']}
+function useLayout(profile){
+ const hud=s.hud
+ hud.index=hudIndex(profile)
+ hud.sel=hud.selections?.[hud.index]??(hud.index?'fps':'keystrokes')
+}
+useLayout(s.profile)
+const inSetup=()=>stack[0]==='welcome'
+function previewLook(){
+ const look=s.setupLook??s.experience
+ const profile=look==='Custom'?(s.setupProfile??s.profile):hudNames[Number(look==='Familiar')]
+ return {look,profile,accent:s.setupAccent??s.accent,wallpaper:s.setupWallpaper??s.wallpaper}
+}
+function finishSetup(){
+ const {look,profile,accent,wallpaper}=previewLook()
+ Object.assign(s,{experience:look,accent,wallpaper})
+ if(!s.profiles.includes(profile))s.profiles.push(profile)
+ choose(profile,false)
+ go('home')
+}
 let timer
 function toast(t){const el=$('status');el.textContent=t;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,3300)}
 function save(){try{localStorage.setItem(store,JSON.stringify(s.sessionAccount?{...s,accounts:s.accounts.filter(x=>x!==s.sessionAccount),account:s.account===s.sessionAccount?'':s.account,sessionAccount:null,bindingsByProfile:Object.fromEntries(Object.entries(s.bindingsByProfile||{}).filter(([,v])=>v!==s.sessionAccount))}:s))}catch{toast('Storage unavailable. Changes last for this visit.')}}
@@ -18,9 +49,11 @@ function close(){document.body.append($('tooltip'));$('sheet').close();$('toolti
 function modal(title,html){document.body.append($('tooltip'));$('tooltip').hidden=true;const el=$('sheet');el.innerHTML='<div class="spread"><h2 id="sheetTitle">'+esc(title)+'</h2><button class="square quiet" aria-label="Close" data-dismiss>'+icon('x')+'</button></div>'+html;if(!el.open)el.showModal()}
 function render(){
  const main=$('main'),same=main?.dataset.route===s.route,scroll=same?main.scrollTop:0
- const setup=stack[0]==='welcome'&&s.route!=='welcome'
- const full=setup||['title','worlds','servers','world','pause','quick','hud','welcome'].includes(s.route)
- document.documentElement.style.setProperty('--hot',s.accent)
+ const setup=inSetup()&&s.route==='migration'
+ const full=inSetup()||['title','worlds','servers','world','pause','quick','hud','welcome'].includes(s.route)
+ const accent=inSetup()||s.route==='welcome'?previewLook().accent:s.accent
+ document.documentElement.style.setProperty('--hot',accent)
+ document.documentElement.style.setProperty('--on-hot',onAccent(accent))
  document.body.classList.toggle('compact',s.compact);document.body.classList.toggle('still',!s.motion)
  $('tooltip').hidden=true
  $('app').innerHTML=(!s.game&&!full?rail():'')+'<main id="main" tabindex="-1" data-route="'+esc(s.route)+'">'+(setup?'<div class="return-setup"><button data-action="go:welcome">'+icon('back')+' Back to setup</button></div>':'')+(views[s.route]?.()??'<div class="page">In progress</div>')+'</main>'
@@ -28,18 +61,25 @@ function render(){
  $('main').scrollTop=scroll;save()
 }
 function go(r,replace=false){
- if(r==='hud'){try{if(s.hud)localStorage.setItem('kestrel-hud-1',JSON.stringify(s.hud))}catch{}}
+ const previous=s.route
+ if(r==='home'){
+  for(const key of ['setupLook','setupProfile','setupAccent','setupWallpaper'])delete s[key]
+ }
  if(!Object.hasOwn(views,r)){toast('This screen is still being designed.');return}
  close();$('status').hidden=true
  if(['title','home','world','welcome'].includes(r)){stack.length=0;if(r!=='world')s.activeWorld='';s.game=r!=='home'&&r!=='welcome'}
  else if(!replace&&s.route!==r)stack.push(s.route)
  if(r==='accounts'&&s.game&&!s.activeWorld&&s.disabled.includes('accounts')){toast('Account controls are available in the launcher.');return}
- s.route=r;render()
+ s.route=r;s.inSetup=inSetup();render()
+ if(r==='welcome'){
+  const trigger=previous==='migration'?'go:migration':'custom'
+  document.querySelector('[data-action="'+trigger+'"]')?.focus()
+ }
 }
 function back(){if($('sheet').open)return close()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',welcome:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -61,11 +101,38 @@ views.home=()=>`<div class="landing ${s.wallpaper==='Dusk'?'dusk':s.wallpaper===
  <section class="kh-list"><div class="spread"><h2>Favorite servers</h2>${act('browse','All servers','right','quiet')}</div>
  ${s.servers.some(t=>t.favorite)?s.servers.map((v,i)=>v.favorite?`<button class="kh-server" data-action="join:${i}"><i>${icon(i%2?'world':'spark')}</i><span>${esc(v.name)}<small>${esc(v.address)}</small></span><span>Join ${icon('arrow')}</span></button>`:'').join(''):'<p>Star a server in Multiplayer to add a shortcut.</p>'}
  </section></div>`
-const experiences=[['Familiar','Classic layout and a minimal HUD.'],['Modern','Updated menus and familiar world visuals.'],['Custom','Continue to Appearance to choose your own style.']]
-views.welcome=()=>`<div class="kstart"><section><div class="spread"><div class="kbrand">${mark} Kestrel</div>${act('go:home','Skip setup','','quiet')}</div>
- <h1>Make it yours</h1><p>Choose a starting look. You can change it in Appearance.</p>
- <div class="kmodes">${experiences.map(([name,d],i)=>`<button aria-pressed="${s.experience===name}" data-action="exp:${i}"><span class="kwall"><i></i><i></i></span><strong>${name}${s.experience===name?icon('check'):''}</strong><small>${d}</small></button>`).join('')}</div>
- <div class="spread"><p>Local preview · No login or telemetry ${tip('Sample profiles only. The native launcher will offer local hardware recommendations and Microsoft sign-in.')}</p><div class="row">${act('go:migration','Import','folder','quiet')}${act(s.experience==='Custom'?'custom':'go:home',s.experience==='Custom'?'Customize':'Continue','arrow','primary')}</div></div></section></div>`
+function onAccent(hex){
+ if(!/^#[a-f0-9]{6}$/i.test(hex))return '#101419'
+ const channels=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+ return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722>.18?'#101419':'#fff'
+}
+const experiences=[
+ ['monitor','Centered menu · FPS only'],
+ ['keyboard','Left menu · FPS, keys and clicks'],
+ ['sliders','Right menu · Choose color & HUD']
+]
+views.welcome=()=>{
+ const {look,profile,wallpaper}=previewLook()
+ const restore=s.profiles.includes(profile)?'':'Restore '
+ const custom=look==='Custom'
+ return `<div class="kstart"><section>
+ <header class="spread"><div class="kbrand">${mark} Kestrel</div>${act('go:home','Skip setup','','quiet')}</header>
+ <div class="kbody">
+ <div><h1>Choose your look</h1><p>Change it anytime in Appearance.</p>
+ <div class="kmodes" role="group" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
+ <button aria-pressed="${look===looks[i]}" data-action="exp:${i}">${icon(symbol)}
+ <span><strong>${looks[i]}</strong><small>${description}</small></span>
+ <span class="kcheck">${look===looks[i]?icon('check'):''}</span></button>`).join('')}</div>
+ </div>
+ <div class="kexample" aria-live="polite">
+ ${window.K.lookPreview(look,profile,wallpaper)}
+ <div class="kcaption"><span>${restore}${esc(profile)} HUD</span><span><i></i>${esc(wallpaper)} background</span></div>
+ </div></div>
+ <div class="kimport">${act('go:migration','Import','folder')}<p>${s.importSummary?'Last preview · '+esc(s.importSummary):'Optional · Preview settings and files from another launcher.'}</p></div>
+ <footer class="spread"><p>${icon('shield')} Local preview · No login or telemetry ${tip('Only sample data is used. No files are scanned or copied. Play uses an offline player and a still scene.')}</p>
+ ${act(custom?'custom':'finish',custom?'Customize in Appearance':'Continue to Home','arrow','primary')}</footer>
+ </section></div>`
+}
 function heading(title,copy){return `<div class="row">${act('back','Back','back','square kh-icon quiet')}<h1>${title}</h1></div><p>${copy}</p>`}
 views.accounts=()=>`<section class="page stack kh-page">${heading('Accounts','Switch the player for '+esc(s.profile)+'. '+tip('Only fictional players are stored in this preview. No login or account service is contacted.'))}
  ${s.accounts.map((name,i)=>`<div class="kh-entry"><i>${esc(name[0])}</i><div><h3>${esc(name)}</h3><p>${name===s.sessionAccount?'Session only':'Offline player'} · ${esc(assigned(name).join(', ')||'No linked profiles')}</p></div>${name===s.account?'<b>Selected</b>':act('use:'+i,'Switch','user')}${act('forget:'+i,'Remove '+name,'trash','square kh-icon quiet')}</div>`).join('')||'<p>No players saved. Add a sample player to get started.</p>'}
@@ -73,15 +140,15 @@ views.accounts=()=>`<section class="page stack kh-page">${heading('Accounts','Sw
 views.profiles=()=>`<section class="page stack kh-page">${heading('Profiles','Choose a layout and plugin set before playing. '+tip('The walkthrough previews sharing and plugin choices. No packages or files are imported.'))}
  ${s.profiles.map((name,i)=>`<div class="kh-entry"><i>${icon('layers')}</i><div><h3>${esc(name)}</h3><p>${esc(s.bindingsByProfile?.[name]||'Uses active player')} · ${name==='Minimal'?'FPS only':name==='Competitive'?'FPS and keystrokes':'Custom layout'}</p></div>${name===s.profile?'<b>Active</b>':act('choose:'+i,'Select')}${act('copy:'+i,'Duplicate '+name,'copy','square kh-icon quiet')}${act('share:'+i,'Share','arrow','quiet')}${act('manage:'+i,'Edit '+name,'edit','quiet square kh-icon')}</div>`).join('')}
  <div class="row">${act('new','New profile','plus','primary')}${act('go:plugins','Manage plugins','box')}${act('go:hud','Edit HUD','layers')}</div></section>`
-function choose(name){
+function choose(name,refresh=true){
  if(!s.profiles.includes(name))return
  if(s.activeWorld&&s.bindingsByProfile[name]&&s.bindingsByProfile[name]!==s.account){toast('Disconnect before selecting a different player.');return}
  s.bindingsByProfile??={}
  s.bindingsByProfile[s.profile]=s.account
  s.profile=name
  if(s.accounts.includes(s.bindingsByProfile[name]))s.account=s.bindingsByProfile[name]
- if(s.hud)s.hud.index=Number(name==='Minimal')
- render()
+ useLayout(name)
+ if(refresh)render()
 }
 function switchTo(name){
  const swap=()=>{s.account=name;s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=name;close()
@@ -109,8 +176,9 @@ document.addEventListener('click',e=>{
  switch(a){
  case 'go':return go(id)
  case 'back':return back()
- case 'exp':s.experience=experiences[i][0];render();document.querySelector('.kmodes button[aria-pressed=true]').focus();break
- case 'custom':go('home');go('themes');return
+ case 'exp':s.setupLook=looks[i];render();document.querySelector('.kmodes button[aria-pressed=true]').focus({preventScroll:true});break
+ case 'finish':return finishSetup()
+ case 'custom':return go('themes')
  case 'browse':s.game=true;go('servers');break
  case 'join':s.multiplayer=true;s.activeWorld=s.servers[i].name;go('world');break
  case 'choose':return choose(s.profiles[i])
@@ -144,12 +212,34 @@ document.addEventListener('click',e=>{
 })
 views.hud=()=>'<iframe title="HUD editor" id="kh-frame" src="hud.html#walkthrough"></iframe>'
 window.addEventListener('message',e=>{
- if(!e.source||e.source!==$('kh-frame')?.contentWindow||e.data?.type!=='hud-saved')return
- s.hud=e.data.hud;back();toast('HUD saved in this preview')
+ if(!e.source||e.source!==$('kh-frame')?.contentWindow||e.origin!==window.origin)return
+ if(e.data?.type==='hud-ready'){
+  e.source.postMessage({type:'hud-open',hud:s.hud,accent:s.accent},location.protocol==='file:'?'*':location.origin)
+ }else if(e.data?.type==='hud-saved'){
+  s.hud=e.data.hud
+  if(s.hud.index!==hudIndex(s.profile)){
+   const name=hudNames[s.hud.index]
+   if(s.profiles.includes(name))choose(name,false)
+   useLayout(s.profile)
+  }
+  save()
+  if(e.data.done){back();toast('HUD saved in this preview')}
+ }
 })
 document.addEventListener('click',e=>{if(e.target.closest('[data-dismiss]'))close()})
 window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!$('tooltip').hidden){
+  $('tooltip').hidden=true;e.preventDefault();e.stopImmediatePropagation()
+ }
+},true)
+window.addEventListener('keydown',e=>{
  if($('sheet').open||e.defaultPrevented)return
+ if(s.route==='welcome'&&e.target.closest('.kmodes')){
+  const buttons=[...document.querySelectorAll('.kmodes button')]
+  const i=buttons.indexOf(e.target)
+  const next={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:buttons.length-1}[e.key]
+  if(next!=null){e.preventDefault();buttons[(next+buttons.length)%buttons.length].click();return}
+ }
  if(e.key==='Enter'&&s.route==='home'&&e.target===document.body){go('title');return}
  if(e.key==='Escape'){e.preventDefault();back()}
  else if(e.code==='ShiftRight'&&!e.repeat&&['world','quick'].includes(s.route))go(s.route==='world'?'quick':'world')
@@ -165,6 +255,8 @@ document.addEventListener('focusout',()=>$('tooltip').hidden=true)
 document.addEventListener('DOMContentLoaded',()=>{
  const route=location.hash.slice(1)
  if(Object.hasOwn(views,route)){s.route=route;s.game=['title','worlds','servers','world','pause','quick'].includes(route)}
+ if(!route&&s.inSetup&&['themes','migration'].includes(s.route))stack.push('welcome')
+ s.inSetup=inSetup()
  render()
 })
 })()
