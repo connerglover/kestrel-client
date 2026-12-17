@@ -178,23 +178,23 @@
  "team": [
   [
    "Lead",
+   "run_geometry.py",
+   "Defining ten synthetic shape tests and checking saved GPU frames pixel by pixel."
+  ],
+  [
+   "GPU observer",
+   "observe_geometry.rs",
+   "Rendering five views of each supplied box model in the offscreen scene."
+  ],
+  [
+   "Geometry checks",
+   "geometry_oracle.py",
+   "Checking the camera coordinate convention and analytic coverage for the five views."
+  ],
+  [
+   "Profiles",
    "transfer.rs",
-   "Checking profile migration, immediate undo and selecting the imported look in an extracted Windows build."
-  ],
-  [
-   "CLI tests",
-   "profile_transfer.rs",
-   "All six CLI transfer tests passed. A saved change expires the undo receipt."
-  ],
-  [
-   "Windows package",
-   "windows.ps1",
-   "Fresh extraction checks are ready for the new CLI."
-  ],
-  [
-   "Connected draft",
-   "test_connected.py",
-   "Two viewport sizes passed setup through Play, settings and return in headless Chromium."
+   "Windows 000053-164 passed selective sharing, migration and undo after a clean extraction."
   ]
  ],
  "finished": [
@@ -208,8 +208,10 @@
   "flow",
   "access"
  ],
- "next": "Verify the selected style in the extracted build and check that emergency recovery still works.",
- "activeAgents": [],
+ "next": "Repeat all ten shape cases on one binary and compare full pixel masks before updating coverage.",
+ "activeAgents": [
+  "GPU observer"
+ ],
  "ready": [
   [
    "home",

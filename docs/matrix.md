@@ -15,8 +15,8 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |UX|64–68|1–5 • each surface approval|Interactive HTML, options, accessibility, empty/error states and approval before native work|HUD direction approved. [Connected drafts](#walkthrough) in progress.|
 |HOME|69–71|2 • UX, HUD|Offline home, onboarding modes, launch transitions, no arbitrary plugin startup or traffic|Pending|
 |AUTH|72|2 • HOST, HOME|Microsoft account and identity switch, revoked grants, session-only and sign-out|External approval missing|
-|DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [Studio results](#native-studio)|
-|FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Pending|
+|DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [profile transfer](#selective-profile-transfer) and [Studio results](#native-studio)|
+|FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Partial [1.8.9 options import](#selective-profile-transfer). Additional formats, file management and backups pending.|
 |REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery). Emergency UI pending.|
 |STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio)|
 |EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
@@ -239,6 +239,16 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Selective profile transfer
+
+2026-12-17 • 27b3894. The [Windows CLI](../tools/distribution/README.md#share-or-migrate-selected-settings) reads an explicitly selected store and one local source. Export takes a public name and explicit categories. It excludes KSS comments, flattens inheritance and refuses to replace an existing file. Import validates selected KSS through the Studio style parser. Legacy migration recognizes bounded preferences and action bindings from options.txt. Unrecognized legacy lines are skipped, while unknown JSON fields reject the entire package. Previews leave the store untouched. Confirmation binds the reviewed data, paths, resolved base, store revision and scope. Atomic publication checks for a competing writer. A receipt can undo the new copy before any subsequent profile save. The receipt is a local consistency check. It provides no publisher authentication.
+
+Six tests in `cargo test -p kestrel-runtime --locked --offline --test profile_transfer` passed. The first three initially failed against the old CLI. Tests include stale source, base, name and scope, replay, invalid styles, extra permissions, private comments, unknown legacy entries, independent copies, offline selection and expired undo. Legacy key codes remain inert. The launcher, other migration formats, shared shader settings, real accounts, live input and user-managed backups are still pending. Use ordinary files in stable local directories. Concurrent replacement of the directory tree and mapped drives remain outside the checks.
+
+Rebuilt with `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. ZIP 20261217-000053-164 is 10,528,204 bytes with SHA-256 `D3CC0B9BC36B5480E08B7312D099C52B54E5555713948B5C7A536EF46B97D50B`. Source ZIP SHA-256 `7516E7B650D86CD0C1E01D22AD43802623BB306D0B7A14B0E08EAD54C10B7215`. The fresh extraction preserved the original profiles and both input files, confirmed two transfers, removed only the migrated copy, selected the imported style and rendered a distinct 1320×790 Vulkan capture. Plugin restoration and the original five watcher frames retained their hashes. The watcher credits two of four settings migration points, raising its weighted estimate from 9.01% to 9.21%.
+
+Separately, `python -B tools/review/test_connected.py` ran a disposable offline HTML walkthrough at 1280×800 and 720×480. Minimal and Dusk carried through Home and Play. Enabling Coordinates from paused settings changed the sample display and persisted across return and replay within the same session. This gives no panel votes, approval or gameplay credit.
 
 ### Light transport and portable profiles
 

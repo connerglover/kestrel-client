@@ -13,6 +13,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Host-approved animated cutouts](docs/matrix.md#animated-cutouts-and-windows-studio), paged dense meshes, Studio redo and Windows profile recovery.
 - [x] [Blended cell surfaces and offline display recovery](docs/matrix.md#blended-surfaces-and-offline-recovery). Repeat 50 local Kestrel cases across five groups. Show successful repeats in the watcher automatically.
 - [x] [Bounded local lighting and portable profile duplication](docs/matrix.md#light-transport-and-portable-profiles). Repeat 60 Kestrel cases across six groups.
+- [x] [Selective .kprofile exchange and legacy preferences](docs/matrix.md#selective-profile-transfer) including offline confirmation, undo and choosing a saved profile in the Windows package.
 - [ ] Extend resource coverage to live lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
 - [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
@@ -23,6 +24,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+2026-12-17 • 27b3894. [Windows Studio 000053-164](docs/matrix.md#selective-profile-transfer) passed fresh extraction. From its extracted folder run `.\kestrel-studio.exe` or `.\kestrel.exe --help`. The first three new tests reproduced missing transfer commands, then all six passed. Format, locked offline all-target Clippy with warnings denied, 213 workspace tests, debug build, examples, 11 explicit Vulkan tests, the connected draft at two sizes and 14 watcher tests passed. CPU timing probe remains opt-in. Cached Cargo audit reported the existing ttf-parser maintenance warning across 291 dependencies and 1,654 advisories. The launcher and native game host remain open.
 
 2026-12-16 • 27f2d54 through f8ced80. [Windows Studio 234442-041 and renderer evidence](docs/matrix.md#light-transport-and-portable-profiles). Format, locked offline all-target Clippy with warnings denied, locked debug build, examples, 207 workspace tests, 11 explicit Vulkan tests, four lighting tests, six comparator tests and fresh extraction passed. The remaining ignored test measures CPU timing. Fixed two Clippy findings and used the local audit binary after a PATH miss. Cached audit covered 291 dependencies and 1,654 advisories with the existing ttf-parser maintenance warning. No paired game results.
 
