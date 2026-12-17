@@ -235,3 +235,24 @@ fn invalid_dimensions_angles_and_distances_are_rejected() {
         });
     }
 }
+
+#[test]
+fn side_plane_cancellation_keeps_visible_corner() {
+    let camera = Camera {
+        eye: [-0.01, 8., 0.],
+        yaw: 0.5,
+        pitch: 0.,
+        fov_y: 1.,
+        near: 1.,
+        far: 1e6,
+    };
+    let region = [-1, 0, -50000];
+    assert!(inside(
+        camera,
+        SQUARE,
+        point_in_region(region, [1., 0.5, 0.])
+    ));
+    let frustum = camera.frustum(SQUARE).unwrap();
+    assert!(frustum.visible(region));
+    assert!(!frustum.visible([-3, 0, -50000]));
+}

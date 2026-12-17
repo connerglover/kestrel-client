@@ -200,8 +200,14 @@ impl Stream {
 
     /// Poll without blocking on the worker or an empty queue.
     pub fn try_recv(&mut self) -> Option<Ready> {
+        self.try_recv_if(|_| true)
+    }
+
+    /// Pick the earliest fitting result. Deferred jobs remain cancellable.
+    pub(crate) fn try_recv_if(&mut self, accept: impl FnMut(&Ready) -> bool) -> Option<Ready> {
         let mut queue = self.shared.queue.try_lock().ok()?;
-        let result = queue.ready.pop_front()?;
+        let index = queue.ready.iter().position(accept)?;
+        let result = queue.ready.remove(index)?;
         queue.remember(result.region, result.revision, self.capacity);
         Some(result)
     }

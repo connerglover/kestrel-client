@@ -3,6 +3,7 @@
 pub mod capture;
 mod caret;
 mod history;
+pub mod host;
 pub mod paint;
 mod panels;
 use history::{History, Snapshot};

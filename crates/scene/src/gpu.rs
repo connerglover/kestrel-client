@@ -25,6 +25,7 @@ pub enum Error {
     Size,
     Mesh,
     Budget,
+    Target,
 }
 
 #[repr(C)]
@@ -88,8 +89,12 @@ impl Camera {
         near[3] -= self.near;
         let mut far = w.map(|x| -x);
         far[3] += self.far;
+        // Store magnitudes before w ± x/y. A component may almost cancel
+        // despite both original terms rounding at the much larger input scale.
+        let bound = |a: [f32; 4]| std::array::from_fn(|i| w[i].abs() + a[i].abs());
         Ok(Frustum {
             view,
+            bounds: [bound(x), bound(y), bound([0.; 4])],
             planes: [add(x, 1.), add(x, -1.), add(y, 1.), add(y, -1.), near, far],
         })
     }
@@ -99,6 +104,7 @@ impl Camera {
 pub struct Frustum {
     view: View,
     planes: [[f32; 4]; 6],
+    bounds: [[f32; 4]; 3],
 }
 
 impl Frustum {
@@ -107,16 +113,17 @@ impl Frustum {
             (i64::from(region[i]) - i64::from(self.view.anchor[i])) as f32 * EDGE as f32
         });
         // Conservative positive-vertex AABB test against WebGPU clip planes.
-        self.planes.iter().all(|p| {
+        self.planes.iter().enumerate().all(|(index, p)| {
+            let bound = self.bounds[index / 2];
             let mut d = p[3];
             // Include rounding in the plane coefficients, products and sum.
             // A fixed tolerance can reject visible geometry at large distances.
-            let mut magnitude = d.abs();
+            let mut magnitude = d.abs().max(bound[3]);
             for i in 0..3 {
                 let distance = p[i] * delta[i];
                 let extent = p[i].max(0.) * EDGE as f32;
                 d += distance + extent;
-                magnitude += distance.abs() + extent;
+                magnitude += (delta[i].abs() + EDGE as f32) * bound[i];
             }
             d >= -(0.001 + 8.0 * f32::EPSILON * magnitude)
         })
@@ -141,6 +148,7 @@ pub struct Stats {
 
 pub struct Renderer {
     device: g::Device,
+    format: g::TextureFormat,
     pipeline: g::RenderPipeline,
     view: g::Buffer,
     bindings: g::BindGroup,
@@ -175,7 +183,7 @@ impl Renderer {
             },
             fragment: Some(g::FragmentState {
                 module: &module,
-                entry_point: Some("fs"),
+                entry_point: Some(if format.is_srgb() { "fs" } else { "fs_display" }),
                 compilation_options: Default::default(),
                 targets: &[Some(format.into())],
             }),
@@ -210,6 +218,7 @@ impl Renderer {
         });
         Self {
             device: device.clone(),
+            format,
             pipeline,
             view,
             bindings,
@@ -250,11 +259,7 @@ impl Renderer {
             return Err(Error::Mesh);
         }
         let split = 12 + size_of_val(vertices.as_slice()) as u64;
-        let len = if indices.is_empty() {
-            0
-        } else {
-            split + size_of_val(indices.as_slice()) as u64
-        };
+        let len = mesh.upload_bytes();
         let total = self.bytes - old.and_then(|b| b.data.as_ref()).map_or(0, g::Buffer::size) + len;
         if total > BYTES || len > self.device.limits().max_buffer_size {
             return Err(Error::Budget);
@@ -318,14 +323,49 @@ impl Renderer {
         size: [u32; 2],
         camera: Camera,
     ) -> Result<Stats, Error> {
+        let frustum = self.validate(target, size, camera)?;
+        Ok(self.encode(queue, encoder, target, size, frustum))
+    }
+
+    pub(crate) fn validate(
+        &self,
+        target: &g::TextureView,
+        size: [u32; 2],
+        camera: Camera,
+    ) -> Result<Frustum, Error> {
+        let texture = target.texture();
+        if texture.format() != self.format
+            || [texture.width(), texture.height()] != size
+            || texture.sample_count() != 1
+            || texture.mip_level_count() != 1
+            || texture.size().depth_or_array_layers != 1
+            || texture.dimension() != g::TextureDimension::D2
+            || !texture
+                .usage()
+                .contains(g::TextureUsages::RENDER_ATTACHMENT)
+        {
+            return Err(Error::Target);
+        }
         let frustum = camera.frustum(size)?;
-        let view = frustum.view;
         let [width, height] = size;
         if width.max(height) > self.device.limits().max_texture_dimension_2d
             || u64::from(width) * u64::from(height) > 32 * 1024 * 1024
         {
             return Err(Error::Size);
         }
+        Ok(frustum)
+    }
+
+    pub(crate) fn encode(
+        &mut self,
+        queue: &g::Queue,
+        encoder: &mut g::CommandEncoder,
+        target: &g::TextureView,
+        size: [u32; 2],
+        frustum: Frustum,
+    ) -> Stats {
+        let view = frustum.view;
+        let [width, height] = size;
         if self.depth.as_ref().is_none_or(|d| d.0 != size) {
             let depth = self.device.create_texture(&g::TextureDescriptor {
                 label: Some("Scene depth"),
@@ -359,11 +399,20 @@ impl Renderer {
                 resolve_target: None,
                 depth_slice: None,
                 ops: g::Operations {
-                    load: g::LoadOp::Clear(g::Color {
-                        r: 0.018,
-                        g: 0.032,
-                        b: 0.057,
-                        a: 1.,
+                    load: g::LoadOp::Clear(if self.format.is_srgb() {
+                        g::Color {
+                            r: 0.018,
+                            g: 0.032,
+                            b: 0.057,
+                            a: 1.,
+                        }
+                    } else {
+                        g::Color {
+                            r: 0.142826,
+                            g: 0.196435,
+                            b: 0.264793,
+                            a: 1.,
+                        }
                     }),
                     store: g::StoreOp::Store,
                 },
@@ -395,6 +444,6 @@ impl Renderer {
             stats.draws += 1;
             stats.triangles += batch.indices as usize / 3;
         }
-        Ok(stats)
+        stats
     }
 }

@@ -26,3 +26,10 @@ struct Surface {
 @fragment fn fs(in: Surface) -> @location(0) vec4f {
     return vec4f(in.color, 1.0);
 }
+
+// Unorm swap chains do not apply an automatic sRGB transfer function.
+@fragment fn fs_display(in: Surface) -> @location(0) vec4f {
+    let display = select(1.055 * pow(in.color, vec3f(1.0/2.4)) - 0.055,
+                         in.color * 12.92, in.color <= vec3f(0.0031308));
+    return vec4f(display, 1.0);
+}

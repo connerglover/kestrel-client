@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 [dependencies]
+kestrel-scene = { path = "../../crates/scene" }
 kestrel-runtime = { path = "../../crates/runtime" }
 kestrel-store = { path = "../../crates/store" }
 kestrel-styles = { path = "../../crates/styles" }
@@ -17,6 +18,5 @@ png = "0.18"
 fontdue = "0.9.5"
 
 [dev-dependencies]
-kestrel-scene = { path = "../../crates/scene" }
 tempfile = "3"
 wat = {version="1.263",default-features=false}

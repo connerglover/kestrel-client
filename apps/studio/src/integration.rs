@@ -363,3 +363,173 @@ fn gpu_scene_depth_cache_and_live_overlay() {
         hud.instances, unchanged.uploaded_bytes
     );
 }
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_host_budget_session_and_device_recovery() {
+    use kestrel_scene::{
+        gpu::Camera,
+        session::{Budget, Epoch, Error, Frame},
+        stream::SubmitError,
+    };
+    use std::sync::Arc;
+    let (_tmp, hud, mut empty) = setup();
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut presenter = host::Presenter::new(
+        gpu.device(),
+        gpu.queue(),
+        capture::FORMAT,
+        hud,
+        2,
+        [[251, 15, 8, 255]; 256],
+    );
+    presenter.editor().focus(true);
+    let epoch = presenter.epoch();
+    let a = [0; 3];
+    let b = [500, 0, 0];
+    let red = Arc::new([1; 4096]);
+    let camera = Camera {
+        eye: [8., 8., 40.],
+        yaw: 0.,
+        pitch: 0.,
+        fov_y: 1.0,
+        near: 0.05,
+        far: 150.,
+    };
+    let budget = Budget {
+        regions: 1,
+        bytes: 1024,
+    };
+    let mut frame_no = 0;
+    empty.reset(640, 480);
+    let mut render = |gpu: &mut capture::Offscreen,
+                      presenter: &mut host::Presenter,
+                      token: &Epoch,
+                      budget: Budget,
+                      keys: Option<u8>| {
+        let number = frame_no;
+        frame_no += 1;
+        let mut result = None;
+        let (pixels, _) = gpu
+            .readback_with(&empty, |q, enc, target, _| {
+                let make = || Frame {
+                    epoch: token,
+                    number,
+                    target,
+                    camera,
+                    budget,
+                };
+                let report = presenter.encode(q, enc, make(), keys).unwrap();
+                assert_eq!(
+                    presenter.encode(q, enc, make(), keys).unwrap_err(),
+                    Error::OutOfOrder
+                );
+                assert!(
+                    report.scene.completed <= budget.regions
+                        && report.scene.uploaded <= budget.bytes
+                );
+                assert_eq!(report.hud.draws, 1);
+                result = Some(report.scene);
+                Ok(true)
+            })
+            .unwrap();
+        // The test timestamps are synthetic and cannot measure display latency.
+        let at = Duration::from_millis(number * 10);
+        assert!(presenter.presented(token, number, at));
+        assert!(!presenter.presented(token, number, at));
+        (result.unwrap(), pixels[4 * (640 * 240 + 320)])
+    };
+    let deadline = Instant::now() + Duration::from_secs(15);
+    presenter.update(&epoch, 0, a, Some(red.clone())).unwrap();
+    assert_eq!(presenter.update(&epoch, 0, a, None), Err(Error::OutOfOrder));
+    loop {
+        let (stats, r) = render(&mut gpu, &mut presenter, &epoch, budget, Some(255));
+        if stats.pending == 0 {
+            assert!(r > 120);
+            assert_eq!(stats.geometry.draws, 1);
+            break;
+        }
+        assert!(Instant::now() < deadline);
+    }
+    assert_eq!(presenter.editor().signals.input.actions, 31);
+    presenter.update(&epoch, 1, a, Some(red.clone())).unwrap();
+    let (unchanged, _) = render(&mut gpu, &mut presenter, &epoch, budget, None);
+    assert_eq!(
+        (
+            unchanged.pending,
+            unchanged.geometry.draws,
+            unchanged.uploaded
+        ),
+        (0, 1, 0)
+    );
+    assert_eq!(presenter.editor().signals.input.actions, 0);
+    assert_eq!(presenter.pacing().unwrap().p99, Duration::from_millis(10));
+
+    let checker = Arc::new(std::array::from_fn(|i| {
+        ((i ^ (i >> 4) ^ (i >> 8)) & 1) as u8
+    }));
+    presenter.update(&epoch, 2, b, Some(checker)).unwrap();
+    assert_eq!(
+        presenter.update(&epoch, 3, [2; 3], Some(red.clone())),
+        Err(Error::Worker(SubmitError::Full))
+    );
+    // Wait for the large job to become ready, without accepting it.
+    loop {
+        let (stats, _) = render(&mut gpu, &mut presenter, &epoch, budget, None);
+        if stats.deferred_bytes > 0 {
+            assert!(stats.deferred_bytes > 1_000_000);
+            break;
+        }
+        assert!(Instant::now() < deadline);
+    }
+    presenter
+        .update(&epoch, 3, a, Some(Arc::new([0; 4096])))
+        .unwrap();
+    loop {
+        let (stats, r) = render(&mut gpu, &mut presenter, &epoch, budget, None);
+        assert_eq!(stats.geometry.draws, 0);
+        assert!(r < 80, "obsolete red geometry");
+        if stats.pending == 1 {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+    }
+    presenter.update(&epoch, 4, a, Some(red)).unwrap();
+    let before_rebind = loop {
+        let (stats, r) = render(&mut gpu, &mut presenter, &epoch, budget, None);
+        if stats.pending == 1 {
+            assert!(r > 120);
+            break r;
+        }
+        assert!(Instant::now() < deadline);
+    };
+    presenter.update(&epoch, 5, b, None).unwrap();
+    let mut second = capture::Offscreen::rgba8(false).unwrap();
+    presenter.rebind(
+        second.device(),
+        second.queue(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    );
+    assert!(presenter.pacing().is_none());
+    loop {
+        let (stats, r) = render(&mut second, &mut presenter, &epoch, budget, None);
+        if stats.pending == 0 {
+            assert!(r > 120);
+            assert!(before_rebind.abs_diff(r) <= 1);
+            assert_eq!(stats.uploaded, 828);
+            break;
+        }
+        assert!(Instant::now() < deadline);
+    }
+    let next = presenter.reset();
+    assert_eq!(
+        presenter.update(&epoch, 6, a, None),
+        Err(Error::WrongSession)
+    );
+    assert!(!presenter.presented(&epoch, 0, Duration::ZERO));
+    assert!(presenter.pacing().is_none());
+    let (stats, r) = render(&mut second, &mut presenter, &next, budget, None);
+    assert_eq!((stats.pending, stats.geometry.resident_bytes), (0, 0));
+    assert!(r < 80);
+    assert!(presenter.editor().signals.keys.unwrap_or_default() == 0);
+}

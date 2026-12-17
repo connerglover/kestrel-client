@@ -21,7 +21,21 @@ pub struct Mesh {
     pub indices: Vec<u32>,
 }
 
+impl Mesh {
+    /// Size of the GPU allocation including the region coordinate.
+    pub fn upload_bytes(&self) -> u64 {
+        if self.indices.is_empty() {
+            return 0;
+        }
+        (size_of::<Region>()
+            + std::mem::size_of_val(self.vertices.as_slice())
+            + std::mem::size_of_val(self.indices.as_slice())) as u64
+    }
+}
+
 pub mod cache;
 pub mod gpu;
 pub mod mesh;
+pub mod pacing;
+pub mod session;
 pub mod stream;

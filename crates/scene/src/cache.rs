@@ -132,10 +132,46 @@ impl Cache {
 
     /// Polling also advances the bounded submission window.
     pub fn try_recv(&mut self) -> Option<Ready> {
+        self.try_recv_if(|_| true)
+    }
+
+    /// A snapshot can invalidate its own geometry and up to six seam neighbors.
+    /// Old surfaces must disappear even if their replacements are backlogged.
+    pub(crate) fn invalidated(&self, region: Region) -> impl Iterator<Item = Region> + '_ {
+        std::iter::once(region)
+            .chain((0..6).filter_map(move |i| adjacent(region, i)))
+            .filter(|r| {
+                self.regions
+                    .get(r)
+                    .is_none_or(|resident| resident.work != Work::Clean)
+            })
+    }
+
+    /// A replacement GPU has no resident data. Keep the last trusted snapshots
+    /// and remesh without waiting for the host to send them all again.
+    pub(crate) fn rebuild(&mut self) {
+        self.stream.reset();
+        self.dirty.clear();
+        self.submitted = 0;
+        for (&region, resident) in &mut self.regions {
+            self.revision = self
+                .revision
+                .checked_add(1)
+                .expect("revision space exhausted");
+            resident.work = Work::Dirty(self.revision);
+            self.dirty.insert(self.revision, region);
+        }
+    }
+
+    pub(crate) fn retry(&mut self, region: Region) {
+        self.invalidate(region);
+    }
+
+    pub(crate) fn try_recv_if(&mut self, accept: impl FnMut(&Ready) -> bool) -> Option<Ready> {
         if self.submitted == 0 && !self.dirty.is_empty() {
             self.schedule().ok()?;
         }
-        let result = self.stream.try_recv()?;
+        let result = self.stream.try_recv_if(accept)?;
         let resident = self.regions.get_mut(&result.region)?;
         if resident.work != Work::Submitted(result.revision) {
             return None;

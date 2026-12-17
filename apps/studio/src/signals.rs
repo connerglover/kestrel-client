@@ -46,6 +46,17 @@ impl Signals {
             input: Frame::default(),
         }
     }
+    pub fn reset(&mut self) {
+        self.frames = 0;
+        self.start = Instant::now();
+        self.input = Frame::default();
+        self.keys = None;
+        self.fps = None;
+        for worker in self.workers.iter_mut().flatten() {
+            worker.discard_samples();
+        }
+    }
+
     pub fn available(&self) -> [bool; 2] {
         self.workers.each_ref().map(Option::is_some)
     }

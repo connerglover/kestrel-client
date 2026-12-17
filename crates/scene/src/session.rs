@@ -1,0 +1,183 @@
+//! In-process presentation contract for trusted hosts. No authentication,
+//! network transport, world access or plugin interfaces live here.
+use crate::{
+    Cells, Palette, Region,
+    cache::Cache,
+    gpu::{self, Camera, Renderer},
+    stream::SubmitError,
+};
+use std::sync::Arc;
+use wgpu::{CommandEncoder, Device, Queue, TextureFormat, TextureView};
+
+/// Capture this when scheduling work. Old handles never identify a new session.
+#[derive(Clone, Debug)]
+pub struct Epoch(Arc<()>);
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    WrongSession,
+    OutOfOrder,
+    Worker(SubmitError),
+    Graphics(gpu::Error),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Budget {
+    pub regions: usize,
+    pub bytes: u64,
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self {
+            regions: 4,
+            bytes: 4 << 20,
+        }
+    }
+}
+
+pub struct Frame<'a> {
+    pub epoch: &'a Epoch,
+    pub number: u64,
+    /// A full, single-sample, single-level color view on the host's device.
+    pub target: &'a TextureView,
+    pub camera: Camera,
+    pub budget: Budget,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Metrics {
+    pub geometry: gpu::Stats,
+    pub uploaded: u64,
+    pub completed: usize,
+    pub pending: usize,
+    /// If nonzero the largest deferred mesh did not fit the remaining byte budget.
+    /// A host with a smaller fixed budget must raise it or unload the oversized region.
+    pub deferred_bytes: u64,
+}
+
+pub struct Scene {
+    cache: Cache,
+    renderer: Renderer,
+    epoch: Epoch,
+    sequence: Option<u64>,
+    frame: Option<u64>,
+}
+
+impl Scene {
+    pub fn new(device: &Device, format: TextureFormat, capacity: usize, palette: Palette) -> Self {
+        Self {
+            cache: Cache::new(capacity, palette),
+            renderer: Renderer::new(device, format),
+            epoch: Epoch(Arc::new(())),
+            sequence: None,
+            frame: None,
+        }
+    }
+    pub fn epoch(&self) -> Epoch {
+        self.epoch.clone()
+    }
+
+    pub fn is_current(&self, epoch: &Epoch) -> bool {
+        Arc::ptr_eq(&self.epoch.0, &epoch.0)
+    }
+
+    /// Call on detach, account or world change, before accepting new data.
+    /// Start a new Scene if the host's palette has also changed.
+    pub fn reset(&mut self) -> Epoch {
+        self.epoch = Epoch(Arc::new(()));
+        self.frame = None;
+        self.sequence = None;
+        self.cache.reset();
+        self.renderer.clear();
+        self.epoch()
+    }
+
+    /// Device loss invalidates GPU data but need not discard CPU snapshots.
+    pub fn rebind(&mut self, device: &Device, format: TextureFormat) {
+        self.renderer = Renderer::new(device, format);
+        self.cache.rebuild();
+    }
+
+    fn check(&self, epoch: &Epoch, previous: Option<u64>, number: u64) -> Result<(), Error> {
+        if !self.is_current(epoch) {
+            return Err(Error::WrongSession);
+        }
+        if previous.is_some_and(|last| number <= last) {
+            return Err(Error::OutOfOrder);
+        }
+        Ok(())
+    }
+
+    /// Apply a strictly ordered stream of snapshots, with None for removal.
+    /// Sequence is global within this epoch. Failed submissions can be retried.
+    pub fn update(
+        &mut self,
+        epoch: &Epoch,
+        sequence: u64,
+        region: Region,
+        cells: Option<Arc<Cells>>,
+    ) -> Result<(), Error> {
+        self.check(epoch, self.sequence, sequence)?;
+        let result = if let Some(cells) = cells {
+            self.cache.insert(region, cells).map_err(Error::Worker)
+        } else {
+            self.cache.remove(region);
+            Ok(())
+        };
+        for r in self.cache.invalidated(region) {
+            self.renderer.remove(r);
+        }
+        result?;
+        self.sequence = Some(sequence);
+        Ok(())
+    }
+
+    /// Encode once per host submission. Append the separate HUD pass before
+    /// submitting. Frame numbers increase independently of snapshot sequences.
+    pub fn render(
+        &mut self,
+        queue: &Queue,
+        encoder: &mut CommandEncoder,
+        frame: Frame<'_>,
+    ) -> Result<Metrics, Error> {
+        let Frame {
+            epoch,
+            number,
+            target,
+            camera,
+            budget,
+        } = frame;
+        self.check(epoch, self.frame, number)?;
+        let size = [target.texture().width(), target.texture().height()];
+        let frustum = self
+            .renderer
+            .validate(target, size, camera)
+            .map_err(Error::Graphics)?;
+        let mut stats = Metrics::default();
+        while stats.completed < budget.regions {
+            let Some(ready) = self.cache.try_recv_if(|item| {
+                let bytes = item.mesh.upload_bytes();
+                if bytes > budget.bytes - stats.uploaded {
+                    stats.deferred_bytes = stats.deferred_bytes.max(bytes);
+                    return false;
+                }
+                true
+            }) else {
+                break;
+            };
+            match self.renderer.upload(&ready) {
+                Ok(bytes) => stats.uploaded += bytes,
+                Err(error) => {
+                    self.cache.retry(ready.region);
+                    return Err(Error::Graphics(error));
+                }
+            }
+            stats.completed += 1;
+        }
+        stats.pending = self.cache.pending();
+        stats.geometry = self.renderer.encode(queue, encoder, target, size, frustum);
+        self.frame = Some(number);
+        Ok(stats)
+    }
+}

@@ -92,6 +92,15 @@ impl Worker {
         })
     }
 
+    /// Invalidate pending inputs and late outputs across a scene transition.
+    /// Does not reset guest memory or restore a stopped worker.
+    pub fn discard_samples(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.actions = None;
+        self.clear = false;
+        self.mailbox.input.pop();
+    }
+
     /// Coalesce superseded snapshots. No blocking on callbacks or untrusted work.
     pub fn submit(&mut self, frame: Frame) -> Result<(), Error> {
         if let Some(error) = self.error {

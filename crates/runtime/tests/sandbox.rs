@@ -236,3 +236,16 @@ fn releasing_all_keys_invalidates_earlier_replies_without_loss_of_focus() {
         .unwrap();
     assert_eq!(next(&mut worker), Ok(Display::Keys(8)));
 }
+
+#[test]
+fn discard_samples_rejects_prior_fps_outputs() {
+    let mut w = Worker::spawn(load(FPS, Fps).unwrap()).unwrap();
+    for n in 1..=20 {
+        w.submit(Frame { fps: n, ..frame() }).unwrap();
+        thread::yield_now();
+        w.discard_samples();
+        assert_eq!(w.poll().unwrap(), None);
+    }
+    w.submit(Frame { fps: 88, ..frame() }).unwrap();
+    assert_eq!(next(&mut w), Ok(Display::Fps(88)));
+}

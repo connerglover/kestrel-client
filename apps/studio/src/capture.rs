@@ -8,26 +8,40 @@ pub struct Offscreen {
     device: gpu::Device,
     queue: gpu::Queue,
     painter: Painter,
+    format: gpu::TextureFormat,
 }
 
 pub const FORMAT: gpu::TextureFormat = gpu::TextureFormat::Rgba8UnormSrgb;
 
 impl Offscreen {
     pub fn new() -> Result<Self, Box<dyn Error>> {
+        Self::rgba8(true)
+    }
+    pub fn rgba8(srgb: bool) -> Result<Self, Box<dyn Error>> {
+        let format = if srgb {
+            FORMAT
+        } else {
+            gpu::TextureFormat::Rgba8Unorm
+        };
         let instance = gpu::Instance::default();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
         let info = adapter.get_info();
         eprintln!("GPU: {} ({:?})", info.name, info.backend);
         let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
-        let painter = Painter::new(&device, &queue, FORMAT);
+        let painter = Painter::new(&device, &queue, format);
         Ok(Self {
             device,
             queue,
             painter,
+            format,
         })
     }
     pub fn readback(&mut self, c: &Canvas) -> Result<(Vec<u8>, DrawStats), Box<dyn Error>> {
         self.readback_with(c, |_, _, _, _| Ok(false))
+    }
+
+    pub fn queue(&self) -> &gpu::Queue {
+        &self.queue
     }
 
     pub fn device(&self) -> &gpu::Device {
@@ -50,6 +64,7 @@ impl Offscreen {
             device,
             queue,
             painter,
+            format,
         } = self;
         let width = c.width as u32;
         let height = c.height as u32;
@@ -71,7 +86,7 @@ impl Offscreen {
             mip_level_count: 1,
             sample_count: 1,
             dimension: gpu::TextureDimension::D2,
-            format: FORMAT,
+            format: *format,
             usage: gpu::TextureUsages::RENDER_ATTACHMENT | gpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });

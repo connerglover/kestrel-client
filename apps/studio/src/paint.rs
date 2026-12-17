@@ -201,6 +201,22 @@ pub struct Painter {
 }
 impl Painter {
     pub fn new(device: &gpu::Device, queue: &gpu::Queue, format: gpu::TextureFormat) -> Self {
+        Self::create(device, queue, format, true)
+    }
+    /// HUDs composited on another surface need no Studio artwork.
+    pub fn for_overlay(
+        device: &gpu::Device,
+        queue: &gpu::Queue,
+        format: gpu::TextureFormat,
+    ) -> Self {
+        Self::create(device, queue, format, false)
+    }
+    fn create(
+        device: &gpu::Device,
+        queue: &gpu::Queue,
+        format: gpu::TextureFormat,
+        backdrop: bool,
+    ) -> Self {
         let image = |width, height, format, data: &[u8]| {
             device
                 .create_texture_with_data(
@@ -230,7 +246,7 @@ impl Painter {
             gpu::TextureFormat::R8Unorm,
             include_bytes!(concat!(env!("OUT_DIR"), "/studio-atlas.bin")),
         );
-        let scene = {
+        let scene = if backdrop {
             let data = include_bytes!("../../../prototypes/valley.png");
             let mut decoder = png::Decoder::new(std::io::Cursor::new(data.as_slice()))
                 .read_info()
@@ -249,6 +265,8 @@ impl Painter {
                 gpu::TextureFormat::Rgba8Unorm,
                 &rgba,
             )
+        } else {
+            image(1, 1, gpu::TextureFormat::Rgba8Unorm, &[0; 4])
         };
         let sampler = device.create_sampler(&gpu::SamplerDescriptor {
             min_filter: gpu::FilterMode::Linear,
