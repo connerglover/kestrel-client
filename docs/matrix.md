@@ -155,6 +155,15 @@ Windows, RTX 5070 Ti Vulkan · 2026-12-17 · `65a4b53`. [Recorder](../apps/clien
 - Five recorder unit tests and the offscreen lifecycle tests exercised blocked writes, absent support, repeated presses, focus loss, respawn, release, corrections, premature close, EOF, invalid time, disabled collection and one-time retrieval. The native host channel compiles. Physical play and actual supervisor delivery still need verification.
 - `python -B -W error -m unittest discover -s tools/parity -p 'test_*.py'` passed 47 cases. The comparator checks shape, run order, frozen manifest, evidence type, level forward travel, release, corrections and reconnect consistency. Fixed a counterexample where independently tolerated start and end points allowed backward travel. Missing manifest and capture paths now stay private. The separate viewport driver verified four frames and eight RGB regions in `out/viewport-lua0rK`.
 
+### Integrated world capture
+
+Windows, RTX 5070 Ti Vulkan · 2026-12-17 · `a92bbee`. The [client viewport](../apps/client/src/viewport.rs) now owns explicit capture through the [shared readback target](../crates/scene/src/readback.rs). The encrypted peer supplies the terrain, actor and reconnect state. These results cover synthetic traffic only.
+
+- `python -B tools/parity/run_trial.py` verified two walk and idle reconnect pairs in `out/trial-umprfo`. All 12 frames matched their recorded digests. Each pair showed the edit at (8, 4, 20) from state 48 to 16, a hidden actor, and a walk from Z 15.4 to 16.6 over 12 steps. After reconnect the empty scene matched the walked frame. With zero upload budget the new actor stayed pending and produced no settled observation. Restoring uploads changed 1,111 pixels relative to the empty frame.
+- The independent [verifier](../tools/parity/run_trial.py) rejected a wrong digest, changed observation, unchanged walk pixels and misplaced actor. The last two mutations included revised digests. During migration all 12 client PNG hashes in `out/trial-cuZko9` matched the earlier Studio path in `out/trial-l7kRL3`.
+- The host test changed devices and switched RGBA to BGRA at 129 × 97. Identical normalized pixels verified channel order and row padding. Rejected zero width did not consume a frame number. `python -B tools/parity/run_viewport.py` separately checked four frames and eight RGB regions in `out/viewport-ShBnQL`. The watcher gallery was regenerated at the same revision.
+- Stock server persistence, physical display and input, and paired reference observations remain unverified.
+
 ### GPU pass timings
 
 Clean Windows build `20261217-131052-809` at `d4f32f8ce7e8affa5ad435ce60cc894e4b5ecffe` passed fresh extraction and 20-file archive verification. ZIP SHA-256 `20d7d56bd8d056bb45e6cf6528f0f6a9b98bf28ad5bac64d932976e37f02da7f`. Embedded source SHA-256 `4e1b12343695e4306b7941a3436504172e2638a90fa96395cae54da801e4db96`. The archived Rust client, protocol and render sources matched the checkout. Neither archive includes JARs. The executables remain Studio, its offline management CLI and the author preview.
