@@ -4,7 +4,7 @@
 //! IDs: <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml>
 use crate::{Error, Progress, View};
 use kestrel_protocol::{
-    changes, column,
+    actor, changes, column,
     entity::{self, Object},
     framing::{Framing, Packet},
     login,
@@ -13,7 +13,7 @@ use kestrel_protocol::{
     stream::Assembler,
 };
 use kestrel_scene::{
-    gpu::{Camera, FallingBlock, MAX_FALLING},
+    gpu::{Actor, Camera, FallingBlock, MAX_MOVING},
     session::{self, Scene},
 };
 use std::collections::{BTreeMap, VecDeque};
@@ -21,6 +21,21 @@ use std::collections::{BTreeMap, VecDeque};
 // Each reply is a framed, optionally compressed message of at most 34 raw
 // bytes. Do not let a peer that refuses to read accumulate unlimited work.
 const MAX_REPLIES: usize = 32;
+
+// Keep spawn classes distinct. Mob IDs and object IDs are unrelated.
+#[derive(Clone, Copy, PartialEq)]
+enum Form {
+    Object,
+    Player,
+    Mob,
+}
+
+struct Tracked {
+    object: Object,
+    form: Form,
+    head_yaw: u8,
+    flags: u8,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -46,7 +61,8 @@ pub struct Session {
     assembler: Assembler,
     replies: VecDeque<Vec<u8>>,
     sequence: u64,
-    objects: BTreeMap<i32, Object>,
+    local_id: Option<i32>,
+    objects: BTreeMap<i32, Tracked>,
     objects_dirty: bool,
     closed: bool,
 }
@@ -62,6 +78,7 @@ impl Session {
             assembler: Assembler::default(),
             replies: VecDeque::new(),
             sequence: 0,
+            local_id: None,
             objects: BTreeMap::new(),
             objects_dirty: false,
             closed: false,
@@ -150,6 +167,7 @@ impl Session {
         self.check(scene)?;
         self.clear_world(scene);
         self.dimension = None;
+        self.local_id = None;
         self.framing = Framing::default();
         self.assembler = Assembler::default();
         self.replies.clear();
@@ -232,6 +250,7 @@ impl Session {
                 return Err(Error::Phase);
             }
             let join = pose::join(payload)?;
+            self.local_id = Some(join.entity_id);
             self.dimension = Some(join.dimension);
             return Ok(Event::Join(join));
         };
@@ -257,15 +276,36 @@ impl Session {
                 self.pose = Some(pose::correct(payload, self.pose)?);
                 Event::Correction
             }
-            0x0e => {
-                let object = entity::spawn(payload)?;
-                if self.objects.contains_key(&object.id) {
+            0x0c | 0x0e | 0x0f => {
+                let tracked = if id == 0x0e {
+                    let object = entity::spawn(payload)?;
+                    Tracked {
+                        object,
+                        form: Form::Object,
+                        head_yaw: object.yaw,
+                        flags: 0,
+                    }
+                } else {
+                    let actor::Spawn {
+                        object,
+                        flags,
+                        head_yaw,
+                    } = actor::spawn(id, payload)?;
+                    Tracked {
+                        object,
+                        form: if id == 0x0c { Form::Player } else { Form::Mob },
+                        head_yaw,
+                        flags,
+                    }
+                };
+                let key = tracked.object.id;
+                if self.objects.contains_key(&key) || Some(key) == self.local_id {
                     return Err(Error::Phase);
                 }
-                if self.objects.len() >= MAX_FALLING {
+                if self.objects.len() >= MAX_MOVING {
                     return Err(Error::Capacity);
                 }
-                self.objects.insert(object.id, object);
+                self.objects.insert(key, tracked);
                 self.objects_dirty = true;
                 Event::Object
             }
@@ -279,12 +319,33 @@ impl Session {
                 let motion = entity::motion(id, payload)?;
                 // A player or mob can also receive motion. Never create an
                 // object from an unknown ID or borrow its previous transform.
-                let Some(object) = self.objects.get_mut(&motion.id) else {
+                let Some(tracked) = self.objects.get_mut(&motion.id) else {
                     return Ok(Event::Unsupported(id));
                 };
-                let old = object.position;
+                let object = &mut tracked.object;
+                let old = *object;
                 motion.apply(object)?;
-                self.objects_dirty |= object.position != old;
+                self.objects_dirty |= *object != old;
+                Event::Object
+            }
+            0x19 => {
+                let (key, head) = actor::head(payload)?;
+                let Some(tracked) = self.objects.get_mut(&key) else {
+                    return Ok(Event::Unsupported(id));
+                };
+                self.objects_dirty |= tracked.head_yaw != head;
+                tracked.head_yaw = head;
+                Event::Object
+            }
+            0x1c => {
+                let (key, flags) = actor::update(payload)?;
+                let Some(tracked) = self.objects.get_mut(&key) else {
+                    return Ok(Event::Unsupported(id));
+                };
+                if let Some(next) = flags {
+                    self.objects_dirty |= next != tracked.flags;
+                    tracked.flags = next;
+                }
                 Event::Object
             }
             0x21 => {
@@ -329,7 +390,40 @@ impl Session {
         let mut progress = self.view.publish(scene, budget, &material)?;
         if self.objects_dirty {
             let mut batch = Vec::new();
-            for object in self.objects.values() {
+            let mut actors = Vec::new();
+            for tracked in self.objects.values() {
+                // Base visibility and crouch bits only. Omitted flag updates
+                // leave visibility unchanged. Hidden transforms stay off GPU.
+                // <https://c4k3.github.io/wiki.vg/Entity_metadata.html#Entity>
+                if tracked.flags & 0x20 != 0 {
+                    continue;
+                }
+                let object = &tracked.object;
+                if tracked.form != Form::Object {
+                    // <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/entities.json>
+                    let style = match (tracked.form, object.kind) {
+                        (Form::Player, _) => {
+                            if tracked.flags & 2 != 0 {
+                                128
+                            } else {
+                                0
+                            }
+                        }
+                        (Form::Mob, 90..=92) => object.kind - 89,
+                        _ => {
+                            progress.unsupported_objects += 1;
+                            continue;
+                        }
+                    };
+                    actors.push(Actor {
+                        position: object.position,
+                        style,
+                        yaw: object.yaw,
+                        head_yaw: tracked.head_yaw,
+                        pitch: object.pitch,
+                    });
+                    continue;
+                }
                 // <https://c4k3.github.io/wiki.vg/Object_Data.html#Falling_Block_.28id_70.29>
                 if object.kind != 70
                     || !(1..=65535).contains(&object.data)
@@ -352,7 +446,7 @@ impl Session {
                 });
             }
             scene
-                .falling_blocks(&self.view.epoch, self.sequence, &batch)
+                .moving_instances(&self.view.epoch, self.sequence, &batch, &actors)
                 .map_err(Error::Presentation)?;
             self.objects_dirty = false;
         }

@@ -1,6 +1,9 @@
 """Compare four anonymized local 1.8.9 observation records offline.
 
 Usage: local_session.py MANIFEST VANILLA KESTREL KESTREL_REPEAT VANILLA_REPEAT
+Append --saves BEFORE1 AFTER1 ... BEFORE4 AFTER4 for direct position checks.
+Use distinct plain .dat filenames under out/local-189 in capture order.
+Record-only comparisons cannot establish server movement.
 See the test fixture for the v1 JSON shape. Freeze the manifest before capture.
 Its digests identify the claimed server snapshot, input and artifacts. The
 manifest digest in each capture binds the exact manifest bytes. The tool
@@ -11,6 +14,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import zlib
+
+if __package__:
+    from . import server_motion
+else:
+    import server_motion
 
 
 MAX_BYTES = 1024 * 1024
@@ -174,7 +183,7 @@ def near(actual, expected, tolerance, field, wrap=False):
         if wrap and index == 0:
             delta = (delta + 180) % 360 - 180
         if abs(delta) > tolerance:
-            raise Divergence(f"{field}[{index}]: expected {reference} ± {tolerance}, got {observed}")
+            raise Divergence(f"{field}[{index}]: expected {reference} +/- {tolerance}, got {observed}")
 
 
 def compare(manifest, captures):
@@ -214,9 +223,15 @@ def compare_capture(manifest, reference, subject):
     match(movement["flushed"], True, "movement.flushed")
     match(movement["corrected_to_start"], False, "movement.corrected_to_start")
     axis = {"x": 0, "z": 2}[manifest["forward_axis"]]
+    yaw = {("x", 1): -90, ("x", -1): 90, ("z", 1): 0, ("z", -1): 180}
+    near(spawn["facing"][:1], [yaw[manifest["forward_axis"], manifest["forward_sign"]]],
+         ANGLE_TOLERANCE, "spawn.facing", wrap=True)
+    if abs(movement["saved_feet"][1] - spawn["feet"][1]) > POSITION_TOLERANCE:
+        raise Divergence("movement.saved_feet[1]: expected a level lane")
     travel = (movement["saved_feet"][axis] - spawn["feet"][axis]) * manifest["forward_sign"]
-    if travel <= 0:
-        raise Divergence(f"movement.saved_feet[{axis}]: expected positive forward travel, got {travel}")
+    # An apparent advance within the spawn observation error could be stationary.
+    if travel <= POSITION_TOLERANCE:
+        raise Divergence(f"movement.saved_feet[{axis}]: expected forward travel beyond spawn tolerance, got {travel}")
     near(movement["saved_feet"], reference["movement"]["saved_feet"], POSITION_TOLERANCE,
          "movement.saved_feet")
     match(subject["resource"]["marker"], manifest["resource"], "resource.marker")
@@ -235,6 +250,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("captures", nargs=4, type=Path)
+    parser.add_argument("--saves", nargs=8, metavar="FILE",
+                        help="four before/after server save pairs in capture order")
     args = parser.parse_args(argv)
     try:
         manifest, manifest_sha256 = read(args.manifest)
@@ -248,13 +265,27 @@ def main(argv=None):
                 raise ValueError(f"capture {sequence}: {error}") from error
             captures.append(capture)
         compare(manifest, captures)
+        if args.saves:
+            require(len(set(name.casefold() for name in args.saves)) == 8,
+                    "expected separate save files per capture")
+            baseline = None
+            for index, capture in enumerate(captures):
+                before, after = args.saves[2 * index:2 * index + 2]
+                try:
+                    fingerprint = server_motion.verify_capture(before, after, manifest, capture)
+                    if baseline is None:
+                        baseline = fingerprint
+                    require(fingerprint == baseline, "different initial player state")
+                except (ValueError, OSError, zlib.error):
+                    raise ValueError(f"capture {index + 1}: invalid or inconsistent server saves") from None
     except Divergence as error:
         print(f"Diverged at {error}")
         return 1
     except (ValueError, OSError, RecursionError) as error:
         print(f"Invalid evidence: {error}")
         return 2
-    print(f"Matched {manifest['evidence']} records. Independent capture verification required.")
+    scope = "direct save positions checked" if args.saves else "record-only, no server saves checked"
+    print(f"Matched {manifest['evidence']} records ({scope}). Independent capture verification required.")
     return 0
 
 

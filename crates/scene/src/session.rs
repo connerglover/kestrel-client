@@ -59,6 +59,7 @@ pub struct Metrics {
 
 pub struct Scene {
     falling: Vec<gpu::FallingBlock>,
+    actors: Vec<gpu::Actor>,
     moving_dirty: bool,
     moving_sequence: Option<u64>,
     materials: Option<Arc<Materials>>,
@@ -74,6 +75,7 @@ impl Scene {
     pub fn new(device: &Device, format: TextureFormat, capacity: usize, palette: Palette) -> Self {
         Self {
             falling: Vec::new(),
+            actors: Vec::new(),
             moving_dirty: false,
             moving_sequence: None,
             materials: None,
@@ -97,6 +99,7 @@ impl Scene {
     /// Start a new Scene if the host's palette has also changed.
     pub fn reset(&mut self) -> Epoch {
         self.falling.clear();
+        self.actors.clear();
         self.moving_sequence = None;
         self.moving_dirty = false;
         self.renderer.clear_shader();
@@ -131,17 +134,23 @@ impl Scene {
         Ok(())
     }
 
-    /// Replace the whole moving block batch. No frame may reuse another
+    /// Atomically replace the two moving batches. No frame may reuse another
     /// session's transforms. Unchanged positions do not cause a GPU write.
-    pub fn falling_blocks(
+    pub fn moving_instances(
         &mut self,
         epoch: &Epoch,
         sequence: u64,
         next: &[gpu::FallingBlock],
+        actors: &[gpu::Actor],
     ) -> Result<(), Error> {
         self.check(epoch, self.moving_sequence, sequence)?;
-        if next.len() > gpu::MAX_FALLING {
+        if next.len().saturating_add(actors.len()) > gpu::MAX_MOVING {
             return Err(Error::Graphics(gpu::Error::Budget));
+        }
+        if actors != self.actors {
+            self.actors.clear();
+            self.actors.extend_from_slice(actors);
+            self.moving_dirty = true;
         }
         if next != self.falling {
             self.falling.clear();
@@ -280,14 +289,16 @@ impl Scene {
             .map_err(Error::Graphics)?;
         let mut stats = Metrics::default();
         if self.moving_dirty {
-            let bytes = std::mem::size_of_val(self.falling.as_slice()) as u64;
+            let bytes = (std::mem::size_of_val(self.falling.as_slice())
+                + std::mem::size_of_val(self.actors.as_slice())) as u64;
             if bytes <= budget.bytes {
-                self.renderer.upload_falling(queue, &self.falling);
+                self.renderer
+                    .upload_moving(queue, &self.falling, &self.actors);
                 stats.uploaded += bytes;
                 self.moving_dirty = false;
             } else {
                 // Never show stale object positions while a batch is deferred.
-                self.renderer.upload_falling(queue, &[]);
+                self.renderer.upload_moving(queue, &[], &[]);
                 stats.deferred_bytes = bytes;
             }
         }

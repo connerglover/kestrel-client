@@ -3,12 +3,16 @@ from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
 from io import StringIO
+import gzip
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from unittest.mock import patch
+
 from local_session import ROLES, main
+from test_server_motion import player
 
 
 def fixture():
@@ -54,7 +58,7 @@ def fixture():
 
 
 class LocalSessionTest(unittest.TestCase):
-    def run_case(self, manifest, captures, *, trailer=b""):
+    def run_case(self, manifest, captures, *, trailer=b"", saves=()):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             manifest_path = root / "manifest.json"
@@ -68,7 +72,7 @@ class LocalSessionTest(unittest.TestCase):
                 paths.append(str(path))
             output = StringIO()
             with redirect_stdout(output):
-                code = main(paths)
+                code = main(paths + (["--saves", *saves] if saves else []))
             return code, output.getvalue()
 
     def test_wrap_boundary_and_reversed_order(self):
@@ -77,6 +81,69 @@ class LocalSessionTest(unittest.TestCase):
         code, report = self.run_case(manifest, captures)
         self.assertEqual(code, 0, report)
         self.assertIn("Matched fixture records", report)
+        self.assertIn("record-only", report)
+
+    def test_matching_bad_runs_still_diverge(self):
+        for yaw, y, z, reason in (
+            (180, 65, -0.01, "movement.saved_feet[2]"),
+            (180, 65, -1 / 32, "movement.saved_feet[2]"),
+            (0, 65, -3, "spawn.facing"),
+            (180, 120, -3, "movement.saved_feet[1]"),
+        ):
+            with self.subTest(yaw=yaw, y=y, z=z):
+                manifest, captures = fixture()
+                for capture in captures:
+                    capture["spawn"]["facing"] = [yaw, 0]
+                    capture["movement"]["saved_feet"] = [0, y, z]
+                    capture["reconnect"]["feet"] = [0, y, z]
+                code, report = self.run_case(manifest, captures)
+                self.assertEqual(code, 1, report)
+                self.assertIn(reason, report)
+
+    def test_all_cardinal_lanes(self):
+        for axis, sign, yaw in (("x", 1, -90), ("x", -1, 90), ("z", 1, 0), ("z", -1, 180)):
+            manifest, captures = fixture()
+            manifest.update(forward_axis=axis, forward_sign=sign)
+            end = [sign * 3, 65, 0] if axis == "x" else [0, 65, sign * 3]
+            for capture in captures:
+                capture["spawn"]["facing"] = [yaw, 0]
+                capture["movement"]["saved_feet"] = capture["reconnect"]["feet"] = end
+            self.assertEqual(self.run_case(manifest, captures)[0], 0)
+
+    def test_direct_saves_bind_every_capture_and_hide_private_paths(self):
+        manifest, captures = fixture()
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch("server_motion.ROOT", root))
+        folder = root / "out" / "local-189"
+        folder.mkdir(parents=True)
+        names = [f"private{i}.dat" for i in range(8)]
+        for index, name in enumerate(names):
+            capture = captures[index // 2]
+            end = [0, 65, -3 + (index // 2) / 128]
+            capture["movement"]["saved_feet"] = capture["reconnect"]["feet"] = end
+            raw = player(end if index % 2 else (0, 65, 0), angle=(180, 0))
+            (folder / name).write_bytes(gzip.compress(raw))
+        code, report = self.run_case(manifest, captures, saves=names)
+        self.assertEqual(code, 0, report)
+        self.assertIn("direct save positions checked", report)
+        # An internally consistent pair from another player cannot replace a
+        # single run, even with identical spawn and endpoint coordinates.
+        first, last = folder / names[0], folder / names[1]
+        original = first.read_bytes(), last.read_bytes()
+        first.write_bytes(gzip.compress(player((0, 65, 0), angle=(180, 0), uid=98765)))
+        last.write_bytes(gzip.compress(player((0, 65, -3), angle=(180, 0), uid=98765)))
+        self.assertEqual(self.run_case(manifest, captures, saves=names)[0], 2)
+        first.write_bytes(original[0])
+        last.write_bytes(original[1])
+        self.assertEqual(self.run_case(manifest, captures, saves=names[:2] * 4)[0], 2)
+        swapped = names[2:4] + names[:2] + names[4:]
+        self.assertEqual(self.run_case(manifest, captures, saves=swapped)[0], 2)
+        for bad in (gzip.compress(player((0, 65, -3.01), angle=(180, 0))), b"bad"):
+            (folder / names[-1]).write_bytes(bad)
+            code, report = self.run_case(manifest, captures, saves=names)
+            self.assertEqual(code, 2, report)
+            self.assertIn("capture 4", report)
+            self.assertNotIn("private", report)
 
     def test_semantic_divergences(self):
         for field, key, changed in (

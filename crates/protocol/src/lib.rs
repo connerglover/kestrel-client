@@ -5,12 +5,14 @@
 use serde::Deserialize;
 use std::io::{Read, Write};
 
+pub mod actor;
 pub mod admission;
 pub mod changes;
 pub mod column;
 pub mod entity;
 pub mod framing;
 pub mod login;
+pub mod metadata;
 pub mod outbound;
 pub mod pose;
 pub mod stream;

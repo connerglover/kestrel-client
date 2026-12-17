@@ -36,7 +36,7 @@ fn checked(xyz: [i32; 3]) -> Result<[i32; 3]> {
     Ok(xyz)
 }
 
-fn position(bytes: &mut &[u8]) -> Result<[i32; 3]> {
+pub(crate) fn position(bytes: &mut &[u8]) -> Result<[i32; 3]> {
     let mut xyz = [0; 3];
     for value in &mut xyz {
         *value = i32::from_be_bytes(take(bytes)?);

@@ -190,6 +190,11 @@ impl Write for Channel {
                     encode(JOIN),
                     encode(&correction([-8.5, 3., 20.], 180., 0)),
                     encode(&terrain),
+                    encode(&animal(9, 91, 12)),
+                    encode(&[0x15, 9, 0, 0, 96, 1]),
+                    encode(&[0x15, 9, 0, 0, 64, 1]),
+                    encode(&[0x1c, 9, 0, 32, 127]),
+                    encode(&[0x13, 1, 9]),
                     encode(&[0, 42]),
                 ]
                 .concat();
@@ -273,6 +278,8 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
         let mut pump = login.unwrap();
         assert!(!h.scene.is_current(&epoch));
         let mut events = vec![];
+        let mut terrain = None;
+        let mut objects = Vec::new();
         let mut now = Instant::now();
         for _ in 0..512 {
             // Slow poll cycles used to starve the next correction after movement.
@@ -302,6 +309,14 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
                     assert_eq!(progress.pending, 0);
                     let pixel = h.center();
                     assert!(pixel[0] > 100 && pixel[1] == 0 && pixel[2] == 0);
+                    terrain = Some(pixel);
+                }
+                if event == Event::Object {
+                    let progress = pump
+                        .publish(&mut h.scene, 32, material, &h.palette)
+                        .unwrap();
+                    assert_eq!(progress.unsupported_objects, 0);
+                    objects.push(h.center());
                 }
                 if event == Event::Disconnect {
                     break;
@@ -314,11 +329,21 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
                 Event::Join(_),
                 Event::Correction,
                 Event::Terrain,
+                Event::Object,
+                Event::Object,
+                Event::Object,
+                Event::Object,
+                Event::Object,
                 Event::KeepAlive(42),
                 Event::Correction,
                 Event::Disconnect
             ]
         ));
+        let wall = terrain.unwrap();
+        assert_eq!(objects[0], wall);
+        assert_ne!(objects[2], wall);
+        assert_ne!(objects[2], empty);
+        assert_eq!(objects[3..], [wall, wall]);
         assert_eq!(h.center(), empty);
         let mut bytes = svc.writes.borrow_mut();
         let secret: [u8; 16] = key

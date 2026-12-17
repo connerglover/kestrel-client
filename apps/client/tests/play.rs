@@ -1,4 +1,6 @@
 //! Authored packet transcripts, never a stock session or paired evidence.
+#[path = "play/actors.rs"]
+mod actors;
 #[path = "play/online.rs"]
 mod online;
 use flate2::{Compression, write::ZlibEncoder};
@@ -85,6 +87,16 @@ fn object(z: i32) -> Vec<u8> {
     v.extend(0x3002i32.to_be_bytes());
     v.extend([0; 6]);
     v
+}
+
+fn animal(id: u8, kind: u8, z: i32) -> Vec<u8> {
+    let mut body = vec![0x0f, id, kind];
+    for fixed in [-272i32, 118, z * 32] {
+        body.extend(fixed.to_be_bytes());
+    }
+    body.extend([0; 9]); // three angles, three velocity components
+    body.push(127);
+    body
 }
 
 fn material(id: u16) -> Option<u8> {
@@ -198,6 +210,54 @@ fn one(s: &mut Session, h: &mut Harness, body: &[u8]) -> Event {
     let result = s.receive(&mut h.scene, &mut input).unwrap();
     assert!(input.is_empty());
     result
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_actor_and_block_share_one_epoch_and_upload_budget() {
+    let mut h = Harness::new(true);
+    let empty = h.center();
+    let mut play = Session::new(&mut h.scene, Framing::negotiated(&[0]).unwrap());
+    one(&mut play, &mut h, JOIN);
+    one(&mut play, &mut h, &bulk());
+    h.publish(&mut play);
+    let wall = h.center();
+    assert_ne!(wall, empty);
+    one(&mut play, &mut h, &animal(8, 91, 17));
+    one(&mut play, &mut h, &object(18));
+    h.publish(&mut play);
+    let (hidden, m) = h.frame(31);
+    assert_eq!((hidden, m.deferred_bytes, m.uploaded), (wall, 32, 0));
+    let (green, m) = h.frame(32);
+    assert_eq!((m.geometry.draws, m.uploaded), (3, 32));
+    assert!(green[1] > 100 && green[0] == 0 && green[2] == 0);
+    // A packet with the same numeric kind in the mob namespace must
+    // never get a falling-block instance, even with a matching entity ID.
+    one(&mut play, &mut h, &[0x13, 1, 9]);
+    one(&mut play, &mut h, &animal(9, 70, 18));
+    let progress = play
+        .publish(&mut h.scene, 32, material, &h.palette)
+        .unwrap();
+    assert_eq!(progress.unsupported_objects, 1);
+    let (sheep, m) = h.frame(16);
+    assert_eq!((m.geometry.draws, m.uploaded), (2, 16));
+    assert!(![green, wall, empty].contains(&sheep));
+    assert_eq!(h.frame(16).1.uploaded, 0);
+    // ID collisions close the session rather than replacing a live actor.
+    let epoch = h.scene.epoch();
+    assert_eq!(
+        play.receive(&mut h.scene, &mut zipped(&object(18)).as_slice()),
+        Err(Error::Phase)
+    );
+    assert!(!h.scene.is_current(&epoch));
+    assert_eq!(h.center(), empty);
+    let mut play = Session::new(&mut h.scene, Framing::negotiated(&[0]).unwrap());
+    one(&mut play, &mut h, JOIN);
+    assert_eq!(
+        play.receive(&mut h.scene, &mut zipped(&animal(66, 90, 17)).as_slice()),
+        Err(Error::Phase)
+    );
+    assert_eq!(h.center(), empty);
 }
 
 #[test]
