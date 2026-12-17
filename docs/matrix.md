@@ -16,8 +16,8 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |HOME|69–71|2 • UX, HUD|Offline home, onboarding modes, launch transitions, no arbitrary plugin startup or traffic|Pending|
 |AUTH|72|2 • HOST, HOME|Microsoft account and identity switch, revoked grants, session-only and sign-out|External approval missing|
 |DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [profile transfer](#selective-profile-transfer) and [Studio results](#native-studio)|
-|FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Partial [1.8.9 options import](#selective-profile-transfer). Additional formats, file management and backups pending.|
-|REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery). Emergency UI pending.|
+|FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Partial [1.8.9 options import](#selective-profile-transfer) and [private profile backups](#profile-backups-and-safe-mode). Other content, retention and file management pending.|
+|REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery) and [plugin-free startup](#profile-backups-and-safe-mode). Trusted launcher and emergency UI still pending.|
 |STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio)|
 |EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
 |MAP|87|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Partial [slot mapping](#slot-mapping-and-local-fps-packages). Native game actions remain unverified.|
@@ -239,6 +239,16 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Profile backups and safe mode
+
+2026-12-17 • 16a7516. See [backup and recovery commands](../tools/distribution/README.md#back-up-and-recover-profiles). The manual v1 private backup stores typed data from one explicitly selected saved profile tree. It retains local overrides, comments and links. No account, executable, plugin grant or unrelated file is included. This is an unencrypted local backup. Use selective export for sharing. The format has a version marker, SHA-256 for accidental corruption and up to 4 MiB of profile data. Read checks size, checksum, schema, links, limits, canonical encoding and all local styles including hidden overrides. Recovery binds confirmation to the backup contents and both paths, then publishes only profiles.json without replacement into a chosen empty folder. Use a trusted, stable local directory. A digest cannot prove origin or prevent concurrent directory substitution.
+
+The first two CLI tests demonstrated the missing commands. After implementation, the workspace suite covered stale receipts, a changed archive or directory, malformed stores, additional permissions, cyclic links, invalid hidden styles, profile nesting, selection and exact recovery. Studio safe mode rejects session packages and external visual resources before use, including either order of the flags. Fixed a missing option argument that could consume the safe-mode flag. Safe mode loads no workers on entry, visibility changes, profile switches, reset, undo or redo. Explicit edits can be saved. A fresh entry and invalid selected KSS leave data untouched. Safe mode is per launch. It cannot repair malformed files or stop a running process.
+
+Unsigned Windows Studio package 20261217-001319-982 from 16a7516, built with `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. ZIP size 10,549,447 bytes, SHA-256 `240C1FF751087AF69D1E6D792005092BD2E8EAA2FEAB191B78E5980562959785`. Source ZIP SHA-256 `8D470AFBBDAFDD9B2E75EEBDE6407AB643624D08BAC535AE3504AEE67EFFD33B`. The extraction check damaged only a synthetic copy. A bare installation containing just the two executables recovered all three test profiles byte for byte. The damaged original stayed untouched. Safe launches with and without the plugin folder produced the same 1320×790 Vulkan capture as the guest-free control. A normal launch reproduced both displays. ZIP integrity and exclusion of profile data, backup and exchange files passed. The [watcher](http://127.0.0.1:47891/#area-home) retained its established data directory, and credits two of ten file management points and two of eight recovery points. The overall estimate moved from 9.21% to 9.61%.
+
+The offline Chromium walkthrough at 1280×800 and 720×480 now covers duplicating a profile, selecting and renaming it, canceling deletion, deleting an inactive copy, and removing and reinstalling a disabled sample plugin following lockdown. This proves prototype navigation only. Live permission revocation, real accounts and trusted recovery interfaces remain open.
 
 ### Five-view geometry observations
 

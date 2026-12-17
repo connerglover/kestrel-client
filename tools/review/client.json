@@ -1,5 +1,5 @@
 {
-  "checkpoint": "27b3894", "verified": "2026-12-17", "tests": 213, "gpuTests": 11,
+  "checkpoint": "16a7516", "verified": "2026-12-17", "tests": 221, "gpuTests": 11,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "000053-164",
-      "detail": "Windows Studio 000053-164. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
+      "build": "001319-982",
+      "detail": "Windows Studio 001319-982. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
     },
     "home": {
       "title": "Local profile checks",
@@ -115,6 +115,8 @@
         ["Share selected settings","Windows CLI","Exported just the layout and style, then imported it onto a copy of Minimal. Studio rendered the selected copy. No plugin grants or account information traveled with it."],
         ["Migrate and undo","Windows CLI","Previewed a local options.txt, confirmed the new copy and removed it with its receipt. Studio stores these preferences but still uses its own controls."],
         ["Switch profiles","Verified in Studio","A failed switch keeps the current selection and saved data intact."],
+        ["Private backups","Windows CLI","Recovered all three profiles into an empty folder, leaving the damaged original in place. The restored settings matched the backup byte for byte."],
+        ["Studio safe mode","Verified","Started with plugins present and with the plugin directory missing. Both captures matched the guest-free editor. A normal launch restored both displays."],
         ["Launcher and accounts","Draft","Explore the launcher with sample profiles. No live account is used."]
       ]
     },
@@ -145,11 +147,11 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","000053-164 · Fresh extraction, profile persistence, missing-plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","001319-982 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"D3CC0B9BC36B5480E08B7312D099C52B54E5555713948B5C7A536EF46B97D50B"
+      "checksum":"240C1FF751087AF69D1E6D792005092BD2E8EAA2FEAB191B78E5980562959785"
     }
   },
   "areas": [
@@ -208,8 +210,10 @@
         ["active",2,"Settings migration","Connect the launcher to the transfer tools and support additional source formats. In-game use needs an authorized host."],
         ["todo",17,"Native launcher and onboarding","Implement the approved first-run, home and launch flows."],
         ["todo",14,"Accounts and profile switching","Apply profile-specific account, plugin and sharing choices across sessions."],
-        ["todo",10,"Files and backups","User-directed backup, restore, management and external removal."],
-        ["todo",8,"Recovery without plugins","Restore accounts, plugins, display settings and profiles independently."]
+        ["done",2,"Private profile backups","Explicit backup and checked recovery into an empty folder. Existing stores stay untouched."],
+        ["active",8,"Files and backups","Finish launcher file management, retention, backup and restoration of additional content."],
+        ["done",2,"Plugin-free Studio startup","Safe mode suppresses guests and external visual inputs through profile changes and edits."],
+        ["active",6,"Recovery without plugins","Finish trusted launcher recovery for accounts, plugins, display settings and profiles."]
       ]
     },
     {
@@ -252,7 +256,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","000053-164 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","001319-982 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

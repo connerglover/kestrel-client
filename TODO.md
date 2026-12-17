@@ -15,6 +15,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Bounded local lighting and portable profile duplication](docs/matrix.md#light-transport-and-portable-profiles). Repeat 60 Kestrel cases across six groups.
 - [x] [Selective .kprofile exchange and legacy preferences](docs/matrix.md#selective-profile-transfer) including offline confirmation, undo and choosing a saved profile in the Windows package.
 - [x] [Five-view silhouette checks](docs/matrix.md#five-view-geometry-observations) for ten authored shape fixtures. 70 local observations across seven groups. No paired game evidence.
+- [x] [Private profile backups and plugin-free Studio startup](docs/matrix.md#profile-backups-and-safe-mode). Verify a damaged source stays untouched and recover into an empty folder.
 - [ ] Extend resource coverage to live lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
 - [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
@@ -25,6 +26,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+2026-12-17 • 16a7516. [Windows Studio 001319-982](docs/matrix.md#profile-backups-and-safe-mode) passed fresh extraction and recovery. Run `.\kestrel-studio.exe --safe-mode` from the extracted folder. Format, locked offline all-target Clippy with warnings denied, 221 workspace tests, debug build, examples, 11 explicit Vulkan tests, two connected prototype sizes and 14 watcher tests passed. Initial missing-command failures are covered by regression tests. Scoped a manual browser locator to the evidence panel after a duplicate label matched the activity section. All nine live areas passed at five widths. The CPU timing probe remains opt-in. Cached audit reported the existing ttf-parser maintenance warning across 291 dependencies and 1,654 advisories. Physical latency, gameplay, service permissions, launcher approval and other operating systems remain unverified.
 
 2026-12-17 • e8c5c41. [Five-view geometry](docs/matrix.md#five-view-geometry-observations) matched twice. Format, locked offline all-target Clippy with warnings denied, debug build, examples, 213 workspace tests, 11 explicit Vulkan tests, five geometry tests, six comparator tests and 14 watcher tests passed. Cached audit reported the same ttf-parser warning. The live watcher showed 70 local results across 347 planned cases. Nine areas worked at five window widths. The initial unversioned gallery probe returned 404. All three refreshed images matched the prior hashes and their versioned HTTP paths. The Windows package remains 27b3894. No game provider or service permissions verified.
 

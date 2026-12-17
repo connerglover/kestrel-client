@@ -179,7 +179,7 @@
   [
    "Lead",
    "backup.rs",
-   "Building the Windows package and testing recovery in fresh temporary folders. All 221 default Rust tests passed."
+   "Windows Studio 001319-982 recovered three test profiles. Both safe-mode captures matched the plugin-free launch."
   ],
   [
    "Studio safe mode",
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Verify recovery on a clean Windows extraction, with missing plugins and a damaged source.",
+ "next": "Measure CPU input handling and frame submission with local-only diagnostics. Keep actual display latency and gameplay measurements separate.",
  "activeAgents": [],
  "ready": [
   [

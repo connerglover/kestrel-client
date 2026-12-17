@@ -27,11 +27,11 @@ OUTPUT = HERE.parents[1] / "out"
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
 DISTRIBUTION = OUTPUT / "distribution"
 PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
-STUDIO = DISTRIBUTION / "20261217-000053-164" / PACKAGE
+STUDIO = DISTRIBUTION / "20261217-001319-982" / PACKAGE
 PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
 ARTIFACTS = {
-    "kestrel-studio.exe": "3de10d6108909a3e9b46ce8e6ff7b50d35849c68a865c2da154824386351ffbb",
-    "kestrel.exe": "4f05ca83b372488e596bac171f1452f3706724c52e43bf51022a28983363a1d3",
+    "kestrel-studio.exe": "68851136d609163285cb95d2223026b83fd70ef766bc0c9b4625f654d242ec78",
+    "kestrel.exe": "635ca7d8a2989848c0a2c7bf18ae25c80be5ec69f5a17f209c488f52c85918e9",
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }
@@ -177,6 +177,8 @@ SOURCE_ENTRIES = 4096
 SOURCE_BYTES = 32 * 1024 * 1024
 SOURCE_FILE_BYTES = 2 * 1024 * 1024
 SOURCE_STAMPS = {"apps/studio/src/paint.rs", "apps/studio/src/bitmap.rs",
+                 "apps/studio/src/signals.rs", "crates/store/src/backup.rs",
+                 "crates/runtime/src/bin/profile/transfer.rs", "crates/runtime/tests/profile_transfer.rs",
                  "crates/scene/src/gpu.rs", "crates/scene/src/session.rs",
                  "crates/scene/src/pacing.rs"}
 source_cache = None
@@ -449,7 +451,7 @@ def snapshot():
     plan["client"] = json.loads((HERE / "client.json").read_text("utf-8"))
     latest_repeats(plan["client"])
     plan["client"]["updated"] = (HERE / "client.json").stat().st_mtime
-    for name in ("index.html", "server.py", "client.json"):
+    for name in ("index.html", "server.py", "client.json", "test_connected.py"):
         plan.setdefault("changed", {})[name] = (HERE / name).stat().st_mtime
     base = HERE.parents[1] / "prototypes"
     stamps = plan["changed"]
