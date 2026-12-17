@@ -196,11 +196,169 @@ fn rejected_profile_switch_leaves_selection_and_disk_unchanged() {
         before
     );
 }
-fn chord(s: &mut Studio, k: K) {
-    s.keyboard(K::ControlLeft, true, false, None);
+fn tap(s: &mut Studio, k: K) {
     s.keyboard(k, true, false, None);
     s.keyboard(k, false, false, None);
+}
+
+fn chord(s: &mut Studio, k: K) {
+    s.keyboard(K::ControlLeft, true, false, None);
+    tap(s, k);
     s.keyboard(K::ControlLeft, false, false, None);
+}
+
+#[test]
+fn keyboard_redo_in_visual_editing_preserves_other_held_modifiers() {
+    let (_tmp, mut s, _) = setup();
+    s.focus(true);
+    tap(&mut s, K::ArrowRight);
+    let first = s.snapshot();
+    tap(&mut s, K::ArrowRight);
+    let second = s.snapshot();
+    assert_ne!(first, second);
+
+    s.keyboard(K::ControlLeft, true, false, None);
+    s.keyboard(K::ControlRight, true, false, None);
+    s.keyboard(K::ControlLeft, false, false, None);
+    s.keyboard(K::KeyZ, true, false, None);
+    s.keyboard(K::KeyZ, true, true, None);
+    s.keyboard(K::KeyZ, false, false, None);
+    assert_eq!(s.snapshot(), first);
+
+    s.keyboard(K::ShiftLeft, true, false, None);
+    s.keyboard(K::ShiftRight, true, false, None);
+    s.keyboard(K::ShiftLeft, false, false, None);
+    tap(&mut s, K::KeyZ);
+    assert_eq!(s.snapshot(), second);
+    s.keyboard(K::ControlRight, false, false, None);
+    s.keyboard(K::ShiftRight, false, false, None);
+    assert!(s.edit);
+
+    chord(&mut s, K::KeyZ);
+    assert_eq!(s.snapshot(), first);
+    chord(&mut s, K::KeyY);
+    assert_eq!(s.snapshot(), second);
+    chord(&mut s, K::KeyZ);
+    tap(&mut s, K::ArrowDown);
+    let branch = s.snapshot();
+    assert_ne!(branch, first);
+    chord(&mut s, K::KeyY);
+    assert_eq!(s.snapshot(), branch);
+}
+
+#[test]
+fn keyboard_kss_redo_restores_valid_style_and_clears_replace_all() {
+    let (_tmp, mut s, _) = setup();
+    s.focus(true);
+    s.command(Command::Code(true)).unwrap();
+    let initial = s.snapshot();
+    chord(&mut s, K::KeyA);
+    s.keyboard(K::F24, true, false, Some("#fps { x: 320px; }"));
+    let edited = s.snapshot();
+    assert_eq!(s.editor.style("fps", false).x, 320.);
+    chord(&mut s, K::KeyA);
+    assert!(s.all);
+
+    chord(&mut s, K::KeyZ);
+    assert_eq!(s.snapshot(), initial);
+    assert!(!s.all);
+    s.keyboard(K::ShiftRight, true, false, None);
+    chord(&mut s, K::KeyZ);
+    s.keyboard(K::ShiftRight, false, false, None);
+    assert_eq!(s.snapshot(), edited);
+    assert_eq!(s.editor.diagnostic(), None);
+    assert!(s.code && s.edit);
+    chord(&mut s, K::KeyZ);
+    chord(&mut s, K::KeyY);
+    assert_eq!(s.snapshot(), edited);
+}
+
+#[test]
+fn keyboard_focus_loss_finishes_valid_typing_and_cancels_held_keys() {
+    let (_tmp, mut s, _) = setup();
+    s.focus(true);
+    s.command(Command::Code(true)).unwrap();
+    chord(&mut s, K::KeyA);
+    s.keyboard(K::F24, true, false, Some("#fps { x: 320px; }"));
+    let before_blur = s.snapshot();
+    s.keyboard(K::ShiftRight, true, false, None);
+    s.keyboard(K::ControlLeft, true, false, None);
+    s.focus(false);
+    s.keyboard(K::KeyZ, true, false, None);
+    s.focus(true);
+    s.keyboard(K::ShiftRight, false, false, None);
+    s.keyboard(K::F24, true, false, Some(" "));
+    assert_ne!(s.snapshot(), before_blur);
+    assert!(s.code && s.edit);
+    chord(&mut s, K::KeyZ);
+    assert_eq!(s.snapshot(), before_blur);
+
+    tap(&mut s, K::Escape);
+    s.keyboard(K::ShiftRight, true, false, None);
+    s.keyboard(K::ControlLeft, true, false, None);
+    s.focus(false);
+    s.focus(true);
+    s.keyboard(K::ShiftRight, false, false, None);
+    let style = s.editor.style("keystrokes", false);
+    tap(&mut s, K::ArrowRight);
+    assert_eq!(s.editor.style("keystrokes", false).x, style.x + 1.);
+    assert!(s.edit);
+}
+
+#[test]
+fn keyboard_right_shift_tap_does_not_switch_modes_when_chorded() {
+    let (_tmp, mut s, _) = setup();
+    s.focus(true);
+    s.keyboard(K::ControlLeft, true, false, None);
+    tap(&mut s, K::ShiftRight);
+    s.keyboard(K::ControlLeft, false, false, None);
+    assert!(s.edit);
+
+    s.keyboard(K::ShiftLeft, true, false, None);
+    s.keyboard(K::ShiftRight, true, false, None);
+    s.keyboard(K::ShiftLeft, false, false, None);
+    let style = s.editor.style("keystrokes", false);
+    tap(&mut s, K::ArrowRight);
+    assert_eq!(s.editor.style("keystrokes", false).x, style.x + 10.);
+    s.keyboard(K::ShiftRight, false, false, None);
+    assert!(s.edit);
+
+    s.keyboard(K::ShiftRight, true, false, None);
+    s.focus(false);
+    s.focus(true);
+    s.keyboard(K::ShiftRight, false, false, None);
+    assert!(s.edit);
+    tap(&mut s, K::ShiftRight);
+    assert!(!s.edit);
+}
+
+#[test]
+fn keyboard_native_release_sync_and_control_navigation() {
+    let (_tmp, mut s, _) = setup();
+    s.focus(true);
+    chord(&mut s, K::Tab);
+    assert!(!s.panels.has_focus());
+    s.keyboard(K::ShiftLeft, true, false, None);
+    tap(&mut s, K::Tab);
+    s.keyboard(K::ShiftLeft, false, false, None);
+    assert!(s.panels.has_focus());
+    chord(&mut s, K::Enter);
+    assert!(s.edit);
+    tap(&mut s, K::Enter);
+    assert!(!s.edit);
+    tap(&mut s, K::ShiftRight);
+
+    s.keyboard(K::ControlLeft, true, false, None);
+    s.keyboard(K::ShiftLeft, true, false, None);
+    s.keyboard(K::ShiftRight, true, false, None);
+    s.modifiers_changed(ModifiersState::SHIFT);
+    let style = s.editor.style("keystrokes", false);
+    tap(&mut s, K::ArrowRight);
+    assert_eq!(s.editor.style("keystrokes", false).x, style.x + 10.);
+    s.modifiers_changed(ModifiersState::empty());
+    s.keyboard(K::ShiftLeft, false, false, None);
+    tap(&mut s, K::ArrowRight);
+    assert_eq!(s.editor.style("keystrokes", false).x, style.x + 11.);
 }
 #[test]
 fn kss_replacement_discards_prefix_and_commits_as_one_edit() {
@@ -828,6 +986,162 @@ fn tile_png(data: &[u8]) -> Vec<u8> {
         .write_image_data(data)
         .unwrap();
     bytes
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_cutouts_keep_background_depth_and_rebuild_only_on_policy_change() {
+    use kestrel_scene::{
+        gpu::Camera,
+        material::Materials,
+        session::{Budget, Frame, Scene},
+    };
+    use std::sync::Arc;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("assets/minecraft/textures/blocks");
+    std::fs::create_dir_all(&root).unwrap();
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 2, 4);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(
+            &[127, 128, 127, 128, 255, 0, 255, 0]
+                .map(|alpha| [0, 255, 0, alpha])
+                .concat(),
+        )
+        .unwrap();
+    std::fs::write(root.join("screen.png"), bytes).unwrap();
+    std::fs::write(
+        root.join("screen.png.mcmeta"),
+        br#"{"animation":{"frametime":4,"interpolate":true}}"#,
+    )
+    .unwrap();
+    let load = |ids: &[u8]| {
+        resources::PreparedResources::with_cutouts(
+            Some(tmp.path()),
+            &[],
+            &[(2, "blocks/screen")],
+            None,
+            ids,
+        )
+    };
+    assert!(load(&[]).is_err());
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut palette = [[255; 4]; 256];
+    palette[1] = [255, 0, 0, 255];
+    let mut scene = Scene::new(gpu.device(), capture::FORMAT, 1, palette);
+    let epoch = scene.epoch();
+    let mut cells = [1; 4096];
+    cells[15 * 256..].fill(2);
+    scene
+        .update(&epoch, 0, [0; 3], Some(Arc::new(cells)))
+        .unwrap();
+    let mut canvas = Canvas::new();
+    canvas.reset(512, 512);
+    let mut number = 0;
+    let mut render = |gpu: &mut capture::Offscreen, scene: &mut Scene, budget: Budget| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            number += 1;
+            let mut stats = None;
+            let (pixels, _) = gpu
+                .readback_with(&canvas, |q, e, t, _| {
+                    stats = Some(
+                        scene
+                            .render(
+                                q,
+                                e,
+                                Frame {
+                                    number,
+                                    epoch: &epoch,
+                                    target: t,
+                                    budget,
+                                    camera: Camera {
+                                        eye: [8., 8., 32.],
+                                        yaw: 0.,
+                                        pitch: 0.,
+                                        fov_y: std::f32::consts::FRAC_PI_2,
+                                        near: 0.1,
+                                        far: 90.,
+                                    },
+                                },
+                            )
+                            .unwrap(),
+                    );
+                    Ok(true)
+                })
+                .unwrap();
+            let stats = stats.unwrap();
+            if stats.pending == 0 || budget.regions == 0 {
+                let samples = [260, 268, 276].map(|x: usize| {
+                    let i = 4 * (512 * 260 + x);
+                    [pixels[i], pixels[i + 1], pixels[i + 2]]
+                });
+                return (samples, stats);
+            }
+            assert!(Instant::now() < deadline);
+        }
+    };
+    let normal = Budget::default();
+    let (solid, _) = render(&mut gpu, &mut scene, normal);
+    assert_eq!(solid[0], solid[1]);
+    assert!(solid[0][0] > 150 && solid[0][1] > 150);
+    scene
+        .set_materials(&epoch, gpu.queue(), load(&[2]).unwrap().materials)
+        .unwrap();
+    let (_, queued) = render(
+        &mut gpu,
+        &mut scene,
+        Budget {
+            bytes: 0,
+            regions: 0,
+        },
+    );
+    assert_eq!((queued.pending, queued.geometry.draws), (1, 0));
+    let ([red, green, next], stats) = render(&mut gpu, &mut scene, normal);
+    assert_eq!(next, red);
+    assert_eq!(stats.geometry.draws, 1);
+    assert!(red[0] > 150 && red[1..] == [0, 0], "{red:?}");
+    assert_eq!(green, [0, red[0], 0]);
+    assert_eq!(scene.texture_tick(&epoch, gpu.queue(), 1), Ok(16));
+    let (changed, stats) = render(&mut gpu, &mut scene, normal);
+    assert_eq!(changed, [green, red, green]);
+    assert_eq!(stats.uploaded, 0);
+    scene
+        .set_materials(&epoch, gpu.queue(), load(&[2]).unwrap().materials)
+        .unwrap();
+    let (reloaded, stats) = render(&mut gpu, &mut scene, normal);
+    assert_eq!((reloaded, stats.uploaded), ([red, green, red], 0));
+    scene
+        .set_materials(&epoch, gpu.queue(), Arc::new(Materials::default()))
+        .unwrap();
+    assert_eq!(render(&mut gpu, &mut scene, normal).0, solid);
+
+    // The +Z faces are on the second index page. Check real pixel output.
+    let white = tile_png(&[255; 16]);
+    let masks =
+        Materials::decode_with_cutouts([(1, white.as_slice(), None), (2, &white, None)], &[1, 2])
+            .unwrap();
+    scene
+        .set_materials(&epoch, gpu.queue(), Arc::new(masks))
+        .unwrap();
+    let dense = std::array::from_fn(|i| 1 + ((i ^ (i >> 4) ^ (i >> 8)) & 1) as u8);
+    scene
+        .update(&epoch, 1, [0; 3], Some(Arc::new(dense)))
+        .unwrap();
+    let (front, stats) = render(&mut gpu, &mut scene, normal);
+    // At z=15 the samples hit (8,7), (8,7), (9,7) respectively.
+    assert_eq!(front, [red, red, solid[2]]);
+    assert_eq!(
+        (
+            stats.geometry.draws,
+            stats.geometry.triangles,
+            stats.uploaded
+        ),
+        (2, 49_152, 1_081_356)
+    );
 }
 
 #[test]

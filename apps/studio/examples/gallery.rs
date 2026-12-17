@@ -3,7 +3,8 @@
 use kestrel_scene::{
     Cells, EDGE, Palette, Region,
     gpu::{Camera, Renderer, Stats},
-    mesh::mesh,
+    material::Materials,
+    mesh::mesh_with_materials,
     stream::Ready,
 };
 use kestrel_studio::{capture, paint::Canvas};
@@ -21,6 +22,11 @@ const LIGHT: u32 = 0xfff8ad;
 const TIMBER: u32 = 0x612f38;
 const CEDAR: u32 = 0xcd6140;
 const BRASS: u32 = 0xffb854;
+const NEEDLES: [[u32; 3]; 3] = [
+    [0xb73f37, 0xe87829, 0xffbd39],
+    [0x226271, 0x288578, 0x99af59],
+    [0x123c55, 0x146362, 0x209070],
+];
 
 // Deterministic variation, without a random stream tied to meshing order.
 fn noise(x: i32, z: i32) -> i32 {
@@ -76,14 +82,49 @@ impl Landscape {
         }
     }
 
-    fn upload(&self, renderer: &mut Renderer) -> Result<()> {
+    fn foliage(&self) -> Result<Materials> {
+        // Paired needles with gaps between the tips. Use the very same host
+        // texture path as a selected pack, without any external image assets.
+        let ids: Vec<_> = NEEDLES
+            .iter()
+            .flatten()
+            .filter_map(|c| self.materials.get(c).copied())
+            .collect();
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, 8, 8);
+        encoder.set_color(png::ColorType::Rgba);
+        let rows = [
+            0b11101110u8,
+            0b01111100,
+            0b11011111,
+            0b11110111,
+            0b10111101,
+            0b01111111,
+            0b11101110,
+            0b11011101,
+        ];
+        let pixels: Vec<_> = (0..64)
+            .flat_map(|i| {
+                let shade = [255, 236, 222, 249][noise(i, 53) as usize % 4];
+                let opaque = rows[i as usize / 8] & (1 << (i % 8)) != 0;
+                [shade, shade, shade, if opaque { 255 } else { 0 }]
+            })
+            .collect();
+        encoder.write_header()?.write_image_data(&pixels)?;
+        Ok(Materials::decode_with_cutouts(
+            ids.iter().map(|&id| (id, png.as_slice(), None)),
+            &ids,
+        )?)
+    }
+
+    fn upload(&self, renderer: &mut Renderer, materials: &Materials) -> Result<()> {
         for (&region, cells) in &self.regions {
             let neighbors = std::array::from_fn(|i| {
                 let mut p = region;
                 p[i / 2] += if i % 2 == 0 { -1 } else { 1 };
                 self.regions.get(&p)
             });
-            let mut mesh = mesh(cells, &self.palette, neighbors);
+            let mut mesh = mesh_with_materials(cells, &self.palette, neighbors, materials);
             if mesh.indices.is_empty() {
                 continue;
             }
@@ -166,11 +207,7 @@ impl Landscape {
 
     fn pine(&mut self, x: i32, y: i32, z: i32, h: i32) {
         self.block([x, y, z], [1, h, 1], TIMBER);
-        let leaves = match noise(x, z) % 8 {
-            0 => [0xb73f37, 0xe87829, 0xffbd39],
-            1 => [0x226271, 0x288578, 0x99af59],
-            _ => [0x123c55, 0x146362, 0x209070],
-        };
+        let leaves = NEEDLES[(noise(x, z) % 8).min(2) as usize];
         for i in 0..h - 2 {
             let r = ((i + 2) / 5 + i % 4 / 2).min(i);
             for dx in -r..=r {
@@ -422,7 +459,9 @@ fn main() -> Result<()> {
 
     let mut gpu = capture::Offscreen::new()?;
     let mut renderer = Renderer::new(gpu.device(), capture::FORMAT);
-    world.upload(&mut renderer)?;
+    let materials = world.foliage()?;
+    renderer.set_materials(gpu.queue(), &materials);
+    world.upload(&mut renderer, &materials)?;
     let mut canvas = Canvas::new();
     canvas.reset(1280, 720);
     let mut frames = Vec::new();

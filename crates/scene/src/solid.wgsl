@@ -39,19 +39,25 @@ fn display_rgb(color:vec3f)->vec3f {
                   color * 12.92, color <= vec3f(0.0031308));
 }
 
+// Specialize at pipeline creation so a solid-only selection needs no alpha test.
+override alpha_test: bool = false;
 fn tile_color(in: Surface)->vec3f {
     let frame=in.frame;
     if frame.x == 0u { return vec3f(1.0); }
     // Repeat within the tile. Separate layers avoid atlas bleed on edges.
     let dims=vec2i(textureDimensions(tiles,0));
     let xy=clamp(vec2i(fract(in.uv)*vec2f(dims)), vec2i(0), dims-1);
-    let first=textureLoad(tiles,xy,i32(frame.x),0).rgb;
-    if frame.z == 0u || frame.x == frame.y { return first; }
+    let first=textureLoad(tiles,xy,i32(frame.x),0);
+    if frame.z == 0u || frame.x == frame.y {
+        if alpha_test && first.a < 0.5 { discard; }
+        return first.rgb;
+    }
     // Mix in encoded byte space. The hardware already decoded the sRGB
     // samples, so restore exact integer codes before weighting them.
-    let second=textureLoad(tiles,xy,i32(frame.y),0).rgb;
-    let a=vec3u(round(255.0*display_rgb(first)));
-    let b=vec3u(round(255.0*display_rgb(second)));
+    let second=textureLoad(tiles,xy,i32(frame.y),0);
+    if alpha_test && mix(first.a,second.a,f32(frame.z)/f32(frame.w)) < 0.5 { discard; }
+    let a=vec3u(round(255.0*display_rgb(first.rgb)));
+    let b=vec3u(round(255.0*display_rgb(second.rgb)));
     let rgb=vec3f((a*(frame.w-frame.z)+b*frame.z)/frame.w)/255.0;
     return select(pow((rgb+0.055)/1.055,vec3f(2.4)),rgb/12.92,rgb<=vec3f(0.04045));
 }

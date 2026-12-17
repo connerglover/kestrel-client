@@ -148,23 +148,23 @@
  "team": [
   [
    "Lead",
-   "index.html",
-   "All nine area views passed browser checks from 320 to 1280 pixels wide."
-  ],
-  [
-   "3D capture",
    "gallery.rs",
-   "All three 1280 × 720 camera views matched on repeat captures with Vulkan."
+   "Packaging the Windows build and refreshing all three camera captures with cutout foliage."
   ],
   [
-   "Local server",
-   "server.py",
-   "Verified all three Studio image checksums. Twelve watcher checks passed, including live recovery."
+   "HUD input",
+   "window.rs",
+   "Seven keyboard checks passed in the shared Studio dispatcher."
+  ],
+  [
+   "Profiles",
+   "disk.rs",
+   "33 store checks passed, including recovery after a blocked Windows replacement."
   ],
   [
    "First launch",
    "gui.js",
-   "Round 13 scored 25.98 / 30. Reviewers asked for a clearer draft preview and compact setup controls."
+   "Round 14 is testing compact setup, custom colors and saved drafts."
   ]
  ],
  "finished": [
@@ -178,7 +178,7 @@
   "flow",
   "access"
  ],
- "next": "Check native HUD shortcuts and profile recovery. Keep working on the compact first-launch layout in parallel.",
+ "next": "Verify the packaged editor and updated gallery from the watcher.",
  "activeAgents": [],
  "ready": [
   [

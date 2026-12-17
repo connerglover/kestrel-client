@@ -8,6 +8,28 @@ const MAX_FILE: usize = 4 << 20;
 const MAX_INPUT: usize = 32 << 20;
 const MAX_LAYERS_BYTES: usize = 64 << 20;
 
+/// Only the host decides which IDs may expose adjacent surfaces. A resource
+/// pack cannot punch holes in an opaque wall by changing a texture.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Cutouts([u64; 4]);
+
+impl Cutouts {
+    pub fn new(ids: &[u8]) -> io::Result<Self> {
+        let mut mask = Self::default();
+        for &id in ids {
+            if id == 0 || mask.contains(id) {
+                return Err(Error::new(InvalidData, "zero or duplicate cutout ID"));
+            }
+            mask.0[usize::from(id / 64)] |= 1 << (id % 64);
+        }
+        Ok(mask)
+    }
+
+    pub fn contains(self, id: u8) -> bool {
+        self.0[usize::from(id / 64)] & (1 << (id % 64)) != 0
+    }
+}
+
 pub(crate) struct Track {
     pub id: usize,
     first: u32,
@@ -23,6 +45,7 @@ impl Track {
 /// Tightly packed, top-to-bottom sRGB RGBA8 layers. Layer zero is white so
 /// that an unassigned cell keeps its palette color when sampled.
 pub struct Materials {
+    pub(crate) cutouts: Cutouts,
     pub(crate) side: u32,
     pub(crate) layers: Vec<u8>,
     pub(crate) lookup: [u32; 256],
@@ -32,6 +55,7 @@ pub struct Materials {
 impl Default for Materials {
     fn default() -> Self {
         Self {
+            cutouts: Cutouts::default(),
             side: 1,
             layers: vec![255; 4],
             lookup: [0; 256],
@@ -54,7 +78,19 @@ impl Materials {
     pub fn decode_pack<'a>(
         entries: impl IntoIterator<Item = (u8, &'a [u8], Option<&'a [u8]>)>,
     ) -> io::Result<Self> {
-        let mut materials = Self::default();
+        Self::decode_with_cutouts(entries, &[])
+    }
+
+    /// Host-approved IDs use alpha testing at 50% coverage, including on
+    /// interpolated animation frames. Every other pixel must be fully opaque.
+    pub fn decode_with_cutouts<'a>(
+        entries: impl IntoIterator<Item = (u8, &'a [u8], Option<&'a [u8]>)>,
+        cutouts: &[u8],
+    ) -> io::Result<Self> {
+        let mut materials = Self {
+            cutouts: Cutouts::new(cutouts)?,
+            ..Self::default()
+        };
         let mut images = Vec::new();
         let mut total = 0;
         for (id, bytes, metadata) in entries {
@@ -71,6 +107,9 @@ impl Materials {
             *layer = images.len() as u32;
         }
 
+        if cutouts.iter().any(|&id| materials.lookup[id as usize] == 0) {
+            return Err(Error::new(InvalidData, "missing cutout material"));
+        }
         let mut count = 1usize;
         let mut tracks = Vec::new();
         // Size every layer before allocating. One high-res override can raise
@@ -147,12 +186,13 @@ impl Materials {
             }
             let len = stride * (frame.height / frame.width) as usize;
             let target = &mut materials.layers[start..start + len];
+            let cutout = materials.cutouts.contains(id);
             if frame.width == materials.side {
-                copy_opaque(&frame, &scratch, target)?;
+                copy_pixels(&frame, &scratch, target, cutout)?;
             } else {
                 let width = frame.width as usize;
                 small.resize(width * frame.height as usize * 4, 0);
-                copy_opaque(&frame, &scratch, &mut small)?;
+                copy_pixels(&frame, &scratch, &mut small, cutout)?;
                 let side = materials.side as usize;
                 let factor = side / width;
                 for (y, row) in target.chunks_exact_mut(side * 4).enumerate() {
@@ -168,7 +208,12 @@ impl Materials {
     }
 }
 
-fn copy_opaque(frame: &png::OutputInfo, pixels: &[u8], target: &mut [u8]) -> io::Result<()> {
+fn copy_pixels(
+    frame: &png::OutputInfo,
+    pixels: &[u8],
+    target: &mut [u8],
+    cutout: bool,
+) -> io::Result<()> {
     // ALPHA expands palette and transparency. Keep both bytes of 16-bit alpha
     // through validation. Stripping to 8 bits first would accept 0xfffe.
     let step = match frame.bit_depth {
@@ -186,7 +231,8 @@ fn copy_opaque(frame: &png::OutputInfo, pixels: &[u8], target: &mut [u8]) -> io:
         return Err(Error::new(InvalidData, "unexpected material pixel count"));
     }
     for (src, dst) in pixels.chunks_exact(channels * step).zip(output) {
-        if src[(channels - 1) * step..].iter().any(|&a| a != 255) {
+        let alpha = &src[(channels - 1) * step..];
+        if !cutout && alpha.iter().any(|&a| a != 255) {
             return Err(Error::new(InvalidData, "materials must be opaque"));
         }
         let rgb = if channels == 2 {
@@ -195,7 +241,7 @@ fn copy_opaque(frame: &png::OutputInfo, pixels: &[u8], target: &mut [u8]) -> io:
             [src[0], src[step], src[step * 2]]
         };
         dst[..3].copy_from_slice(&rgb);
-        dst[3] = 255;
+        dst[3] = alpha[0];
     }
     Ok(())
 }
@@ -355,6 +401,19 @@ mod tests {
         assert!(Materials::decode([(1, file.as_slice())]).is_ok());
         // 64 supplied layers plus white would retain 65 MiB.
         assert!(Materials::decode((1..=64).map(|id| (id, file.as_slice()))).is_err());
+    }
+
+    #[test]
+    fn only_explicit_cutouts_retain_alpha_across_resolutions() {
+        let tile = encode(1, 1, &[12, 127], |e| e.set_color(ColorType::GrayscaleAlpha));
+        let large = gray(2, 2);
+        let entries = [(255, tile.as_slice(), None), (1, large.as_slice(), None)];
+        for ids in [&[][..], &[0], &[255, 255], &[1], &[255, 3]] {
+            assert!(Materials::decode_with_cutouts(entries, ids).is_err());
+        }
+        let set = Materials::decode_with_cutouts(entries, &[255]).unwrap();
+        assert_eq!(set.layers[16..32], [12, 12, 12, 127].repeat(4));
+        assert_eq!(set.layers[32..], [123, 123, 123, 255].repeat(4));
     }
 
     #[test]

@@ -30,10 +30,16 @@ impl Vertex {
 #[derive(Debug, Default, PartialEq)]
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
+    /// A regular mesh uses one local index range. Dense cutouts can exceed
+    /// 65,536 vertices. Each additional page of quad indices starts again at
+    /// zero, relative to the next page of vertices.
     pub indices: Vec<u16>,
 }
 
 impl Mesh {
+    pub const PAGE_VERTICES: usize = u16::MAX as usize + 1;
+    pub const PAGE_INDICES: usize = Self::PAGE_VERTICES / 4 * 6;
+
     /// Size including the region coordinate and four-byte mapping alignment.
     pub fn upload_bytes(&self) -> u64 {
         if self.indices.is_empty() {

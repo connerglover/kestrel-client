@@ -101,8 +101,8 @@ impl Scene {
         self.epoch()
     }
 
-    /// Activate host-selected opaque materials outside the per-frame mesh
-    /// budget. The table is retained until reset for graphics recovery.
+    /// Activate the trusted host's table outside the per-frame mesh budget.
+    /// Changes to cutout IDs invalidate visibility and queue a bounded rebuild.
     pub fn set_materials(
         &mut self,
         epoch: &Epoch,
@@ -117,6 +117,9 @@ impl Scene {
             .as_ref()
             .is_none_or(|old| !Arc::ptr_eq(old, &materials))
         {
+            if self.cache.set_cutouts(materials.cutouts) {
+                self.renderer.clear();
+            }
             self.renderer.set_materials(queue, &materials);
             self.texture_tick = 0;
             self.materials = Some(materials);

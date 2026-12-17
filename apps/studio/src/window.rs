@@ -286,6 +286,7 @@ impl ApplicationHandler for App {
                 self.retry = None;
             }
             WindowEvent::Focused(value) => self.focus(value),
+            WindowEvent::ModifiersChanged(value) => self.studio.modifiers_changed(value.state()),
             WindowEvent::CursorMoved { position, .. } => {
                 let point = [position.x as f32, position.y as f32];
                 self.position = Some(point);

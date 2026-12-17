@@ -25,11 +25,13 @@ To select a font through a pack, omit `--hud-font`. Repeat `--resource-pack` in 
 
 Use trusted, stable local directories. Each override needs a root `pack.mcmeta` with `pack.pack_format` equal to 1. The first match for `assets/minecraft/textures/font/ascii.png` wins. An absent font uses the interface face. A malformed selection stops loading before Studio opens. Omit the flags to recover. No pack paths are saved. Studio only uses the font. The shared renderer also accepts explicit opaque material bindings.
 
-This build supports up to 16 overrides. Stored and DEFLATE ZIPs are read in memory, with a 128 MiB combined input limit, 8,192 entries, 8 MiB directory and 256 MiB declared expansion per archive. PNG inputs are capped at 4 MiB each. ZIP names must be safe ASCII paths. Encrypted entries, traversal, duplicate names, special files and links are rejected. No extraction or downloaded content. Studio uses the selected font. The separate host API also accepts opaque animated block strips and a static HUD sheet with explicit crops or registered panels. Custom models, transparent block materials and server packs remain unverified.
+This build supports up to 16 overrides. Stored and DEFLATE ZIPs are read in memory, with a 128 MiB combined input limit, 8,192 entries, 8 MiB directory and 256 MiB declared expansion per archive. PNG inputs are capped at 4 MiB each. ZIP names must be safe ASCII paths. Encrypted entries, traversal, duplicate names, special files and links are rejected. No extraction or downloaded content.
+
+The shared renderer accepts animated strips and a static HUD sheet with explicit crops or registered panels. With `PreparedResources::with_cutouts`, the host lists material IDs that may contain gaps. Alpha below 50% leaves the surface behind visible. Other IDs require opaque pixels. A change to that list queues a mesh rebuild. Continuous translucency, custom models and server packs remain unverified.
 
 ## Trying KSS
 
-Choose Appearance → KSS. Ctrl+A selects the entire profile stylesheet. The two declarations below can be typed in a disposable profile. Put the second declaration on its own line. Edits preview as they become valid. Escape drops an invalid draft. Ctrl+Z and Ctrl+Y step through edit history. There is no clipboard integration yet.
+Choose Appearance → KSS. Ctrl+A selects the entire profile stylesheet. The two declarations below can be typed in a disposable profile. Put the second declaration on its own line. Edits preview as they become valid. Escape drops an invalid draft. Ctrl+Z undoes an edit. Ctrl+Shift+Z and Ctrl+Y both redo it. There is no clipboard integration yet.
 
 ```css
 #fps {

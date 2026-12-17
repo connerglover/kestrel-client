@@ -35,6 +35,18 @@ impl PreparedResources {
         blocks: &[(u8, &str)],
         sheet: Option<&str>,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::with_cutouts(base, overrides, blocks, sheet, &[])
+    }
+
+    /// Only the trusted host chooses which registered block IDs have cutout
+    /// geometry. Unlisted tiles retain the strict opaque decode policy.
+    pub fn with_cutouts(
+        base: Option<&Path>,
+        overrides: &[PathBuf],
+        blocks: &[(u8, &str)],
+        sheet: Option<&str>,
+        cutouts: &[u8],
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         if blocks.len() > 255 {
             return Err("Too many material bindings".into());
         }
@@ -54,10 +66,12 @@ impl PreparedResources {
                 .ok_or("Material inputs exceed 32 MiB")?;
             encoded.push((id, tile));
         }
-        let materials =
-            Arc::new(Materials::decode_pack(encoded.iter().map(|(id, tile)| {
-                (*id, tile.bytes.as_slice(), tile.metadata.as_deref())
-            }))?);
+        let materials = Arc::new(Materials::decode_with_cutouts(
+            encoded
+                .iter()
+                .map(|(id, tile)| (*id, tile.bytes.as_slice(), tile.metadata.as_deref())),
+            cutouts,
+        )?);
         drop(encoded);
         let font = stack
             .texture("minecraft", "font/ascii")?

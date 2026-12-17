@@ -4,6 +4,7 @@
 
 use crate::{
     Cells, EDGE, Palette, Region,
+    material::Cutouts,
     stream::{Job, Ready, Stream, SubmitError},
 };
 use std::{
@@ -17,6 +18,7 @@ const MAX_REGIONS: usize = 16_384;
 const WINDOW: usize = 8;
 
 pub struct Cache {
+    cutouts: Cutouts,
     capacity: usize,
     stream: Stream,
     regions: HashMap<Region, Resident>,
@@ -43,8 +45,13 @@ fn adjacent(mut region: Region, side: usize) -> Option<Region> {
     Some(region)
 }
 
-// Only occupancy, not the material on the other side, affects face culling.
-fn boundary_changed(before: Option<&Cells>, after: Option<&Cells>, side: usize) -> bool {
+// Seam geometry depends only on whether the adjacent cell blocks the face.
+fn boundary_changed(
+    before: Option<&Cells>,
+    after: Option<&Cells>,
+    side: usize,
+    cutouts: Cutouts,
+) -> bool {
     const STRIDE: [usize; 3] = [1, EDGE, EDGE * EDGE];
     let axis = side / 2;
     let base = (side & 1) * (EDGE - 1) * STRIDE[axis];
@@ -52,7 +59,8 @@ fn boundary_changed(before: Option<&Cells>, after: Option<&Cells>, side: usize) 
         let start = base + row * STRIDE[(axis + 1) % 3];
         for col in 0..EDGE {
             let index = start + col * STRIDE[(axis + 2) % 3];
-            if before.is_some_and(|c| c[index] != 0) != after.is_some_and(|c| c[index] != 0) {
+            let blocks = |c: &Cells| c[index] != 0 && !cutouts.contains(c[index]);
+            if before.is_some_and(blocks) != after.is_some_and(blocks) {
                 return true;
             }
         }
@@ -65,6 +73,7 @@ impl Cache {
     /// capped at 16,384. A full cache still accepts changes to existing regions.
     pub fn new(capacity: usize, palette: Palette) -> Self {
         Self {
+            cutouts: Cutouts::default(),
             capacity: capacity.min(MAX_REGIONS),
             stream: Stream::new(WINDOW, palette),
             regions: HashMap::new(),
@@ -118,6 +127,7 @@ impl Cache {
     }
 
     pub fn reset(&mut self) {
+        self.cutouts = Cutouts::default();
         self.stream.reset();
         self.regions.clear();
         self.dirty.clear();
@@ -147,10 +157,19 @@ impl Cache {
             })
     }
 
+    pub(crate) fn set_cutouts(&mut self, next: Cutouts) -> bool {
+        if self.cutouts == next {
+            return false;
+        }
+        self.cutouts = next;
+        self.rebuild();
+        true
+    }
+
     /// A replacement GPU has no resident data. Keep the last trusted snapshots
     /// and remesh without waiting for the host to send them all again.
     pub(crate) fn rebuild(&mut self) {
-        self.stream.reset();
+        self.stream.reset_with(self.cutouts);
         self.dirty.clear();
         self.submitted = 0;
         for (&region, resident) in &mut self.regions {
@@ -186,7 +205,7 @@ impl Cache {
         for side in 0..6 {
             if let Some(other) = adjacent(region, side)
                 && self.regions.contains_key(&other)
-                && boundary_changed(before, after, side)
+                && boundary_changed(before, after, side, self.cutouts)
             {
                 self.invalidate(other);
             }
@@ -268,6 +287,29 @@ mod tests {
         assert_eq!(received.len(), expected);
         assert!(cache.try_recv().is_none());
         received
+    }
+
+    #[test]
+    fn cutouts_invalidate_occlusion_including_in_flight_seams() {
+        let mut cache = Cache::new(2, PALETTE);
+        let neighbor = adjacent(CENTER, 0).unwrap();
+        cache.insert(CENTER, filled(1)).unwrap();
+        cache.insert(neighbor, filled(2)).unwrap();
+        let mask = Cutouts::new(&[2, 3]).unwrap();
+        assert!(cache.set_cutouts(mask));
+        let visible = drain(&mut cache);
+        assert_eq!(visible[&CENTER].mesh.indices.len(), 36);
+        assert!(!cache.set_cutouts(mask));
+        cache.insert(neighbor, filled(3)).unwrap();
+        assert_eq!(cache.pending(), 1);
+        cache.insert(neighbor, filled(1)).unwrap();
+        assert_eq!(drain(&mut cache)[&CENTER].mesh.indices.len(), 30);
+        cache.insert(neighbor, filled(2)).unwrap();
+        assert_eq!(drain(&mut cache)[&CENTER].mesh.indices.len(), 36);
+        cache.reset();
+        cache.insert(CENTER, filled(1)).unwrap();
+        cache.insert(neighbor, filled(2)).unwrap();
+        assert_eq!(drain(&mut cache)[&CENTER].mesh.indices.len(), 30);
     }
 
     #[test]

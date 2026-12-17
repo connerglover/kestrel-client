@@ -1,7 +1,7 @@
-//! Opaque geometry pass. The host provides a matching single-sample color view
+//! Opaque and alpha-tested geometry pass. The host provides a matching single-sample color view
 //! and submits the encoder before the next frame. No window or event loop.
-use crate::material::{Materials, Track};
-use crate::{EDGE, Region, Vertex, stream::Ready};
+use crate::material::{Cutouts, Materials, Track};
+use crate::{EDGE, Mesh, Region, Vertex, stream::Ready};
 use std::sync::Arc;
 use std::{collections::BTreeMap, mem::size_of_val};
 use wgpu::{self as g, util::DeviceExt};
@@ -196,7 +196,7 @@ fn bind_tiles(
         device.create_texture(&desc)
     };
     let index = device.create_buffer_init(&g::util::BufferInitDescriptor {
-        label: Some("Opaque material indices"),
+        label: Some("Region material indices"),
         contents: bytemuck::cast_slice(slots.as_slice()),
         usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
     });
@@ -226,14 +226,21 @@ fn bind_tiles(
     }
 }
 
+struct Pipeline {
+    pipeline: g::RenderPipeline,
+    bindings: g::BindGroup,
+}
+
 pub struct Renderer {
     empty_tiles: Tiles,
     tiles: Tiles,
     device: g::Device,
     format: g::TextureFormat,
-    pipeline: g::RenderPipeline,
+    fragment: &'static str,
+    solid: Pipeline,
+    cutout: Option<Pipeline>,
+    masked: bool,
     view: g::Buffer,
-    bindings: g::BindGroup,
     prev: Option<View>,
     depth: Option<([u32; 2], g::TextureView)>,
     batches: BTreeMap<Region, Batch>,
@@ -254,10 +261,20 @@ impl Renderer {
         Self::pipeline(device, g::TextureFormat::Rgba8UnormSrgb, "fs_probe")
     }
 
-    fn pipeline(device: &g::Device, format: g::TextureFormat, fragment: &str) -> Self {
+    fn make_pipeline(
+        device: &g::Device,
+        format: g::TextureFormat,
+        fragment: &str,
+        view: &g::Buffer,
+        masked: bool,
+    ) -> Pipeline {
         let module = device.create_shader_module(g::include_wgsl!("solid.wgsl"));
         let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some("Opaque region geometry"),
+            label: Some(if masked {
+                "Cutout region geometry"
+            } else {
+                "Opaque region geometry"
+            }),
             layout: None,
             vertex: g::VertexState {
                 module: &module,
@@ -279,7 +296,10 @@ impl Renderer {
             fragment: Some(g::FragmentState {
                 module: &module,
                 entry_point: Some(fragment),
-                compilation_options: Default::default(),
+                compilation_options: g::PipelineCompilationOptions {
+                    constants: &[("alpha_test", if masked { 1.0 } else { 0.0 })],
+                    ..Default::default()
+                },
                 targets: &[Some(format.into())],
             }),
             depth_stencil: Some(g::DepthStencilState {
@@ -297,12 +317,6 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         });
-        let view = device.create_buffer(&g::BufferDescriptor {
-            label: Some("Scene camera"),
-            size: size_of::<View>() as u64,
-            usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
         let bindings = device.create_bind_group(&g::BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
@@ -311,15 +325,28 @@ impl Renderer {
                 resource: view.as_entire_binding(),
             }],
         });
-        let empty_tiles = bind_tiles(device, &pipeline, None);
+        Pipeline { pipeline, bindings }
+    }
+
+    fn pipeline(device: &g::Device, format: g::TextureFormat, fragment: &'static str) -> Self {
+        let view = device.create_buffer(&g::BufferDescriptor {
+            label: Some("Scene camera"),
+            size: size_of::<View>() as u64,
+            usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let solid = Self::make_pipeline(device, format, fragment, &view, false);
+        let empty_tiles = bind_tiles(device, &solid.pipeline, None);
         Self {
             tiles: empty_tiles.clone(),
             empty_tiles,
             device: device.clone(),
             format,
-            pipeline,
+            fragment,
+            solid,
+            cutout: None,
+            masked: false,
             view,
-            bindings,
             prev: None,
             depth: None,
             batches: BTreeMap::new(),
@@ -327,11 +354,34 @@ impl Renderer {
         }
     }
 
-    /// Upload an entire validated material table, independently of resident meshes.
+    fn active(&self) -> &Pipeline {
+        if self.masked {
+            self.cutout.as_ref().unwrap()
+        } else {
+            &self.solid
+        }
+    }
+
+    /// Direct callers must supply fresh meshes if the cutout IDs change.
     pub fn set_materials(&mut self, queue: &g::Queue, materials: &Materials) {
-        self.tiles = bind_tiles(&self.device, &self.pipeline, Some((queue, materials)));
+        self.masked = materials.cutouts != Cutouts::default();
+        if self.masked && self.cutout.is_none() {
+            self.cutout = Some(Self::make_pipeline(
+                &self.device,
+                self.format,
+                self.fragment,
+                &self.view,
+                true,
+            ));
+        }
+        self.tiles = bind_tiles(
+            &self.device,
+            &self.active().pipeline,
+            Some((queue, materials)),
+        );
     }
     pub fn clear_materials(&mut self) {
+        self.masked = false;
         self.tiles = self.empty_tiles.clone();
     }
 
@@ -373,11 +423,19 @@ impl Renderer {
         }
         let vertices = &mesh.vertices;
         let indices = &mesh.indices;
-        if vertices.len() > u16::MAX as usize + 1
-            || indices.len() > EDGE.pow(3) * 36
+        if vertices.len() > crate::mesh::MAX_FACES * 4
+            || indices.len() > crate::mesh::MAX_FACES * 6
             || !indices.len().is_multiple_of(3)
             || indices.is_empty() != vertices.is_empty()
-            || indices.iter().any(|&i| i as usize >= vertices.len())
+            || (vertices.len() > Mesh::PAGE_VERTICES
+                && (!vertices.len().is_multiple_of(4) || indices.len() != vertices.len() / 4 * 6))
+            || indices
+                .chunks(Mesh::PAGE_INDICES)
+                .enumerate()
+                .any(|(page, local)| {
+                    let offset = page * Mesh::PAGE_VERTICES;
+                    local.iter().any(|&i| offset + i as usize >= vertices.len())
+                })
             || vertices.iter().any(|v| {
                 v.position().iter().any(|&x| usize::from(x) > EDGE)
                     || v.normal().iter().map(|n| n.unsigned_abs()).sum::<u8>() != 1
@@ -556,8 +614,9 @@ impl Renderer {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bindings, &[]);
+        let active = self.active();
+        pass.set_pipeline(&active.pipeline);
+        pass.set_bind_group(0, &active.bindings, &[]);
         pass.set_bind_group(1, &self.tiles.group, &[]);
         for (&region, batch) in &self.batches {
             let Some(data) = &batch.data else { continue };
@@ -565,11 +624,19 @@ impl Renderer {
                 stats.culled += 1;
                 continue;
             }
-            pass.set_vertex_buffer(0, data.slice(12..batch.split));
             pass.set_vertex_buffer(1, data.slice(..12));
             pass.set_index_buffer(data.slice(batch.split..), g::IndexFormat::Uint16);
-            pass.draw_indexed(0..batch.indices, 0, 0..1);
-            stats.draws += 1;
+            // Offset the slice so downlevel adapters need no base-vertex feature.
+            for (page, start) in (0..batch.indices).step_by(Mesh::PAGE_INDICES).enumerate() {
+                let offset = 12 + (page * Mesh::PAGE_VERTICES * size_of::<Vertex>()) as u64;
+                pass.set_vertex_buffer(0, data.slice(offset..batch.split));
+                pass.draw_indexed(
+                    start..batch.indices.min(start + Mesh::PAGE_INDICES as u32),
+                    0,
+                    0..1,
+                );
+                stats.draws += 1;
+            }
             stats.triangles += batch.indices as usize / 3;
         }
         stats

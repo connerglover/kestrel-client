@@ -27,7 +27,7 @@ use std::{
 };
 use winit::{
     event::KeyEvent,
-    keyboard::{KeyCode as K, PhysicalKey},
+    keyboard::{KeyCode as K, ModifiersState, PhysicalKey},
 };
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const DEFAULT: &str = include_str!("default.kss");
@@ -51,13 +51,13 @@ pub struct Studio {
     edit: bool,
     code: bool,
     focused: bool,
-    ctrl: bool,
+    ctrl: [bool; 2],
     all: bool,
     bounds: [[f32; 4]; 2],
     screen: [f32; 2],
     drag: Option<Drag>,
     down: bool,
-    shift: bool,
+    shift: [bool; 2],
     shift_alone: bool,
     hidden_panels: bool,
     caret: usize,
@@ -108,13 +108,13 @@ impl Studio {
             edit: true,
             code: false,
             focused: false,
-            ctrl: false,
+            ctrl: [false; 2],
             all: false,
             bounds: [[0.; 4]; 2],
             screen: [1280., 800.],
             drag: None,
             down: false,
-            shift: false,
+            shift: [false; 2],
             shift_alone: false,
             hidden_panels: false,
             caret: 0,
@@ -142,11 +142,12 @@ impl Studio {
         if !on {
             self.drag = None;
             self.down = false;
-            self.ctrl = false;
-            self.shift = false;
+            self.ctrl = [false; 2];
+            self.shift = [false; 2];
             self.shift_alone = false;
             self.resize = None;
             self.finish_gesture();
+            self.finish_typing();
             self.panels.cancel()
         }
     }
@@ -193,6 +194,7 @@ impl Studio {
                 self.visible = state.visible;
                 self.restart()
             }
+            self.all = false;
             self.caret = self.editor.source().len();
             self.uncover = true;
         }
@@ -522,8 +524,21 @@ impl Studio {
             }
         }
     }
+    fn modifiers_changed(&mut self, state: ModifiersState) {
+        // Reconcile releases for platforms that report an aggregate state but
+        // can omit a side-specific release when both modifier keys were held.
+        if !state.control_key() {
+            self.ctrl = [false; 2];
+        }
+        if !state.shift_key() {
+            self.shift = [false; 2];
+        }
+    }
     pub fn key(&mut self, e: &KeyEvent) {
         let PhysicalKey::Code(k) = e.physical_key else {
+            if e.state.is_pressed() {
+                self.shift_alone = false;
+            }
             return;
         };
         self.keyboard(k, e.state.is_pressed(), e.repeat, e.text.as_deref())
@@ -537,24 +552,32 @@ impl Studio {
         if k != K::ShiftRight && pressed {
             self.shift_alone = false;
         }
-        if matches!(k, K::ControlLeft | K::ControlRight) {
-            self.ctrl = pressed;
-            return;
-        }
-        if matches!(k, K::ShiftLeft | K::ShiftRight) {
-            self.shift = pressed;
-        }
-        if k == K::ShiftRight && !(self.code && self.edit) {
-            if pressed {
-                if !repeat {
-                    self.shift_alone = !self.down;
-                }
-            } else if self.shift_alone {
-                self.mode(!self.edit)
+        let ctrl = self.ctrl.contains(&true);
+        match k {
+            K::ControlLeft | K::ControlRight => {
+                self.ctrl[usize::from(k == K::ControlRight)] = pressed;
+                return;
             }
-            return;
+            K::ShiftLeft => {
+                self.shift[0] = pressed;
+                return;
+            }
+            K::ShiftRight => {
+                let was_held = std::mem::replace(&mut self.shift[1], pressed);
+                let can_switch = !self.edit || !self.code;
+                if pressed {
+                    if !repeat && !was_held {
+                        self.shift_alone = can_switch && !self.down && !ctrl && !self.shift[0];
+                    }
+                } else if std::mem::take(&mut self.shift_alone) && can_switch {
+                    self.mode(!self.edit);
+                }
+                return;
+            }
+            _ => {}
         }
-        if self.edit && !self.code && !self.ctrl && pressed && k == K::KeyH {
+        let shift = self.shift.contains(&true);
+        if self.edit && !self.code && !ctrl && pressed && k == K::KeyH {
             if !repeat && !self.down {
                 self.hidden_panels = !self.hidden_panels;
                 self.panels.cancel();
@@ -564,22 +587,10 @@ impl Studio {
             }
             return;
         }
-        if self.edit && !self.hidden_panels && pressed && k == K::Tab {
-            self.panels.tab(self.shift);
-            return;
-        }
-        if self.edit
-            && !self.hidden_panels
-            && pressed
-            && k == K::Enter
-            && let Some(cmd) = self.panel(None, [0.; 2], false, true)
-        {
-            if let Err(e) = self.command(cmd) {
-                self.notice(e.to_string())
-            }
-            return;
-        }
         if k == K::Escape && pressed {
+            if repeat {
+                return;
+            }
             if self.editor.diagnostic().is_some() {
                 self.cancel_typing()
             } else if self.code && self.edit {
@@ -610,10 +621,19 @@ impl Studio {
         if !pressed {
             return;
         }
-        if self.ctrl {
+        if ctrl {
+            if repeat {
+                return;
+            }
             let cmd = match k {
-                K::KeyZ => Command::Undo,
-                K::KeyY => Command::Redo,
+                K::KeyZ if !self.down => {
+                    if shift {
+                        Command::Redo
+                    } else {
+                        Command::Undo
+                    }
+                }
+                K::KeyY if !self.down => Command::Redo,
                 K::KeyS => {
                     self.finish_typing();
                     match self.save() {
@@ -634,6 +654,23 @@ impl Studio {
                 self.notice(e.to_string())
             }
             return;
+        }
+        if !self.hidden_panels {
+            if k == K::Tab {
+                self.panels.tab(shift);
+                return;
+            }
+            if k == K::Enter && self.panels.has_focus() {
+                if repeat {
+                    return;
+                }
+                if let Some(cmd) = self.panel(None, [0.; 2], false, true) {
+                    if let Err(e) = self.command(cmd) {
+                        self.notice(e.to_string())
+                    }
+                    return;
+                }
+            }
         }
         if self.code {
             let mut source = self.editor.draft().to_owned();
@@ -674,7 +711,7 @@ impl Studio {
         if self.panels.has_focus() || self.down || !self.visible[self.selected] {
             return;
         }
-        let step = if self.shift { 10. } else { 1. };
+        let step = if shift { 10. } else { 1. };
         let mut style = self.editor.style(IDS[self.selected], false);
         // Window systems may deliver several repeats before the next redraw.
         let [_, _, w, h] = self.bounds[self.selected];
