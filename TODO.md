@@ -34,7 +34,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] Test the socket-free protocol 47 status and initial login boundaries and route validated single-column fixtures through the client view to actual wgpu readback.
 - [x] [Ordered play fixtures](docs/matrix.md#ordered-play-fixtures) through wgpu, including bulk terrain, camera changes, falling objects and session resets.
 - [x] [Encrypted stream and focused walk fixtures](docs/matrix.md#encrypted-play-and-walking). Test the account service boundary in memory, render terrain, encode focused steps and honor corrections.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Expand visible entity coverage and collect independent server-side movement evidence. Implement the approved live account adapter and trusted controls. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [Living entity rendering and server movement comparator](docs/matrix.md#living-entities-and-saved-positions) with authored packets and synthetic player records.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect block-state materials to received chunks and verify retained frames against declared observations. Implement the approved live account adapter and trusted controls. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -45,6 +46,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 ## Checkpoints
 
 ### Reload handoff · 2026-12-17
+
+Same checkout and active goal. Source `ff442d5` includes bounded living metadata, original instanced models with visibility updates and [save-backed motion checks](tools/parity/README.md#compare-four-offline-local-sessions). Three parallel agents finished. No pending code writers. Next connect the material resolver to actual client presentation and bind the four-run comparison to retained frames. The owner controls the stock server EULA and startup. Service approval, a live adapter, native play, independently confirmed server motion and all paired vanilla results remain open.
+
+Format, all-target Clippy with warnings denied, locked offline workspace tests, builds and examples passed. 399 Cargo successes, 398 credited given Windows symlink permissions, 41 additional Vulkan checks and 35 synthetic parity-tool tests. Audit checked 322 packages against 1,659 cached advisories and retained the ttf-parser warning. Corrected a test packet-ID type and comparison diagnostics. Review found that a tiny spawn offset, reversed facing or a large vertical jump could pass the earlier movement comparator. Added regression tests and direct save checks. Verified three refreshed gallery captures, 15 watcher tests, nine areas at five widths, the new game milestone and zero paired results. Weighted estimates are 3.6% in the 1.8.9 area and 14.21% overall.
+
+### Encrypted movement checkpoint · 2026-12-17
 
 Keep the same thread, checkout and goal. Source `9dad9f9` builds on `cde0473`. Integrated [encrypted input, replies and movement fixtures](docs/matrix.md#encrypted-play-and-walking) from three parallel agent slots plus lead. Local config says 20, active runtime reported four total slots. Recheck after reload. No outstanding writer. Next handle clientbound living entity metadata and independent movement observation for the separate stock server. Keep owner EULA decision, startup and real account access separate. No live session or paired evidence yet.
 

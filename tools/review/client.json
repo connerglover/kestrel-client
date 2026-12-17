@@ -1,5 +1,5 @@
 {
-  "checkpoint": "9dad9f9", "verified": "2026-12-17", "tests": 390, "gpuTests": 38,
+  "checkpoint": "ff442d5", "verified": "2026-12-17", "tests": 398, "gpuTests": 41,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -178,9 +178,10 @@
         ["blocked",35,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
         ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
-        ["active",89,"World and entity updates","Expand entity and material coverage. Verify the renderer with real server data."],
+        ["done",3,"Living entity rendering fixtures","GPU readback verified original player and animal models, movement, head turns, crouching, invisibility, depth and removal. Scripted packets only."],
+        ["active",86,"World and entity updates","Expand entity and material coverage. Verify the renderer with real server data."],
         ["done",2,"Flat-ground movement fixtures","Scripted focus and direction changes produced encrypted steps on supported terrain. Tests checked walls, unknown sections, corrections, focus loss and respawn. No real server observations."],
-        ["active",108,"Movement, combat and interaction","Connect native controls and verify actual movement, clicks, inventory actions and timing against 1.8.9."],
+        ["active",108,"Movement, combat and interaction","A local tool can check saved server positions across four runs. Connect native controls and verify real movement, clicks, inventory actions and timing against 1.8.9."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["todo",60,"Multiplayer session","Verify join, play, disconnect and reconnect on a permitted test server."],
