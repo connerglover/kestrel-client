@@ -13,6 +13,12 @@ The [watcher inventory](../review/client.json) records which of the 347 cases ha
 
 Successful CLI `--repeat` checks atomically replace one local receipt per group under `out/harness-status/`. The watcher shows the time of the latest success and the observer build prefix. It accepts a receipt only for the exact group specification. Reruns count each case once. A failed check leaves the last success in place. These local records complement the checked-in inventory and never establish paired gameplay results or award milestone points.
 
+## Check the Rust client viewport
+
+From the repository root on a GPU host run `python -B tools/parity/run_viewport.py`. The locked offline Rust test opens two fresh encrypted in-memory sessions in one process. No server, accounts, desktop events or game files are needed. Inspect the four 128×96 images, `markers.json` and `fixture.json` in the new `out/viewport-*` directory printed by the command.
+
+Each transcript supplies a camera correction, 49 columns in 11 bulk packets, a stationary actor, a changed block, an actor visibility change and disconnect. The test deliberately defers section submission and GPU uploads. It records observations only on settled frames. Rust checks that the changed block swaps from red to blue and that hiding the actor removes its pixels without changing that block. Python decodes the PNGs independently, checks their exact bytes and RGB regions, verifies revision order and requires both runs to agree. This fixture uses an original actor as its stationary marker. For a cross-client trial choose a shared controlled landmark and check the actor separately. Keep these fixture records separate from the four-run contract below.
+
 ## Compare four offline local sessions
 
 Use identical starting player records from the frozen fixture. With `--saves`, the comparator checks the decompressed bytes across all four runs in memory. It never exports the private fingerprints. Check the world and build provenance separately.
@@ -33,23 +39,36 @@ For `--frames`, retain the PNGs before and after the controlled block update in 
 
 Use noninterlaced 8-bit RGB or RGBA with only IHDR, one or more IDAT chunks and IEND. Each PNG is limited to 64 MiB, 8,192 chunks, 8,192 pixels per side and 16,777,216 pixels total. Use `--frames` and `--saves` together or separately.
 
+Add `--markers PATH` with `--frames` to verify landmark and update pixels in all eight images. Freeze the UTF-8 JSON plan before capture. Add the lowercase SHA-256 of its exact bytes as `marker_plan_sha256` in the manifest, then freeze the manifest and have all four capture records reference its SHA-256. Supplying `--markers` requires this manifest field. A manifest with the field requires both `--markers` and `--frames`. The plan uses the same 1 MiB read limit as the other JSON inputs. It accepts exactly these five fields with schema 1.
+
+```json
+{"schema":1,"width":640,"height":360,"marker":[20,30,8,6],"update":[160,70,8,6]}
+```
+
+`width` and `height` give the expected PNG dimensions. Each rectangle is `[x,y,width,height]` in integer pixels from the top left. The rectangles must have positive area, fit the image bounds and be disjoint. Keep the same rectangles and dimensions for every capture. Pick them and establish expected digests from the intended fixture before collecting the runs.
+
+The comparator reverses PNG filters 0–4 and checks that every RGBA pixel in the rectangles is opaque. For each rectangle, SHA-256 covers the packed RGB bytes in row-major order, from left to right and top to bottom, with no headers or padding. The landmark digest must match the record's `marker`. The update digest must match its `block`. The manifest already requires one shared landmark and different before and after block digests that repeat across all four runs.
+
 The following names are examples for supplied files. The commands do not generate captures. Run the first pair's position check as shown and repeat for the remaining pairs. Copy only `movement.saved_feet` into the corresponding record without rounding. Measure spawn independently.
 
 ```powershell
 python -B tools/parity/server_motion.py v1-before.dat v1-after.dat
 $records = @('out/local-189/manifest.json', 'out/local-189/v1.json', 'out/local-189/k2.json', 'out/local-189/k3.json', 'out/local-189/v4.json')
 $saves = @('v1-before.dat', 'v1-after.dat', 'k2-before.dat', 'k2-after.dat', 'k3-before.dat', 'k3-after.dat', 'v4-before.dat', 'v4-after.dat')
+# With a standard manifest and its corresponding capture records
 python -B tools/parity/local_session.py @records
 $frames = @('v1-before.png', 'v1-after.png', 'k2-before.png', 'k2-after.png', 'k3-before.png', 'k3-after.png', 'v4-before.png', 'v4-after.png')
 python -B tools/parity/local_session.py @records --saves @saves --frames @frames
+# With a marker-bound manifest and its corresponding capture records
+python -B tools/parity/local_session.py @records --saves @saves --frames @frames --markers out/local-189/markers.json
 ```
 
 - **Record-only** checks agreement across the four records and against the frozen manifest. The level lane requires cardinal yaw within 1°, a 12-tick forward hold, settled forward travel greater than the 1/32-block spawn tolerance and vertical change at most 1/32 block.
 - **Direct save checks** additionally bind each consecutive before/after pair to its record. Both snapshots must be grounded, match the dimension and agree with the observed spawn facing within 1°. Baseline feet must agree with spawn within 1/32 block per axis. Saved feet must match exactly. Server displacement must be positive along the declared direction with vertical drift at most 1/32 block.
-- **Retained frame checks** validate PNG structure and match all eight file hashes to the records. They establish neither capture provenance nor visual equivalence. Server position checks require `--saves`.
+- **Retained frame checks** validate PNG structure and match all eight file hashes to the records. The marker plan also checks the named rectangles. Capture origin, the plan's pre-capture freeze and visual equivalence outside the rectangles need independent evidence.
 - **Independent review** still needs to establish snapshot origin, order, build, flush, input duration, corrections, leave and fresh login. Derive landmark and block markers from the authoritative fixture and controlled update, and resource markers from the selected original pack and fallback. Check actual observations against those expectations. Different frame hashes alone cannot show what changed. Inspect the landmark, changed block, entity visibility and submitted revisions.
 
-`local_session.py` returns 0 for matching inputs, 1 for a record divergence and 2 for invalid evidence, including inconsistent saves or frames. Neither command writes a receipt or changes a parity score.
+`local_session.py` returns 0 for matching inputs, 1 for a record divergence and 2 for invalid evidence, including invalid marker plans and inconsistent saves, frames or rectangle digests. Frame and pixel errors identify the first failing capture and its before or after phase. Neither command writes a receipt or changes a parity score.
 
 ## Check five-view shape coverage
 

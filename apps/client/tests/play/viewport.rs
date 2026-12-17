@@ -1,0 +1,327 @@
+//! Capture only an authored loopback-free transcript. This never creates
+//! vanilla records. Observe the actor separately from the changing block.
+use super::*;
+use kestrel_client::terrain::Terrain;
+use kestrel_client::viewport::{self, Encoded, Options, Viewport};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::path::Path;
+use winit::{event::WindowEvent, window::WindowId};
+
+const WIDTH: usize = 128;
+const HEIGHT: usize = 96;
+// Camera at (-8.5,4.5,20), looking down -Z. Actor 1.5 to the right, 5 away.
+const MARKER: [usize; 4] = [89, 46, 3, 3];
+const UPDATE: [usize; 4] = [62, 46, 4, 4];
+
+// Complete a 7x7 spawn area around the two marker columns in bulk().
+// These residents exceed the 32 slots used in the small renderer tests.
+fn surroundings() -> Vec<u8> {
+    let columns: Vec<_> = (-4i32..=2)
+        .flat_map(|x| (-3i32..=3).map(move |z| (x, z)))
+        .filter(|&(x, z)| x != -1 || !matches!(z, 0 | 1))
+        .collect();
+    let mut section = vec![0u8; 12288 + 256];
+    for i in 0..256 {
+        section[i * 2] = 16;
+    }
+    section[10240..12288].fill(255);
+    let mut payload = Vec::new();
+    for group in columns.chunks(5) {
+        let mut body = vec![0x26, 1, group.len() as u8];
+        for (x, z) in group {
+            body.extend(x.to_be_bytes());
+            body.extend(z.to_be_bytes());
+            body.extend(1u16.to_be_bytes());
+        }
+        for _ in group {
+            body.extend_from_slice(&section);
+        }
+        payload.extend(zipped(&body));
+    }
+    payload
+}
+
+pub(super) fn transcript() -> Vec<u8> {
+    let mut actor = animal(9, 91, 15);
+    actor[3..7].copy_from_slice(&(-224i32).to_be_bytes());
+    let edit = [&[0x23][..], &packed(POS), &[48]].concat();
+    [
+        frame(&[3, 0]),
+        zipped(SUCCESS),
+        zipped(JOIN),
+        zipped(&correction([-8.5, 3., 20.], 180., 0)),
+        zipped(&bulk()),
+        surroundings(),
+        zipped(&actor),
+        zipped(&edit),
+        zipped(&[0x1c, 9, 0, 32, 127]),
+        zipped(BYE),
+    ]
+    .concat()
+}
+
+fn draw<T: Read + Write>(
+    gpu: &mut Offscreen,
+    session: &mut Viewport<T>,
+    now: Instant,
+    options: &Options,
+) -> (Vec<u8>, Result<Option<Encoded>, Error>) {
+    let mut canvas = Canvas::new();
+    canvas.reset(WIDTH as u32, HEIGHT as u32);
+    let mut result = None;
+    let (pixels, _) = gpu
+        .readback_with(&canvas, |q, e, t, _| {
+            let frame = session.encode(q, e, t, now, options);
+            let drawn = matches!(frame, Ok(Some(_)));
+            result = Some(frame);
+            Ok(drawn)
+        })
+        .unwrap();
+    (pixels, result.unwrap())
+}
+
+fn settle<T: Read + Write>(
+    gpu: &mut Offscreen,
+    session: &mut Viewport<T>,
+    now: Instant,
+    options: &Options,
+) -> (Vec<u8>, Encoded) {
+    for _ in 0..150 {
+        let (pixels, result) = draw(gpu, session, now, options);
+        let frame = result.unwrap().unwrap();
+        if frame.gpu.pending == 0 && frame.sections.pending == 0 && frame.gpu.deferred_bytes == 0 {
+            return (pixels, frame);
+        }
+        assert!(frame.observation.is_none());
+    }
+    panic!("GPU did not settle")
+}
+
+fn rgb(pixels: &[u8], [x, y, w, h]: [usize; 4]) -> Vec<u8> {
+    let mut rgb = Vec::new();
+    for row in y..y + h {
+        let start = 4 * (row * WIDTH + x);
+        for px in pixels[start..start + w * 4].as_chunks::<4>().0 {
+            assert_eq!(px[3], 255);
+            rgb.extend_from_slice(&px[..3]);
+        }
+    }
+    rgb
+}
+
+fn sha(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        write!(hex, "{byte:02x}").unwrap();
+    }
+    hex
+}
+
+fn record(path: &Path, pixels: &[u8], frame: Encoded) -> Value {
+    let obs = frame.observation.expect("missing submitted target");
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut bytes, WIDTH as u32, HEIGHT as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(pixels).unwrap();
+        writer.finish().unwrap();
+    }
+    std::fs::write(path, &bytes).unwrap();
+    json!({
+        "frame_sha256":sha(&bytes),"marker":sha(&rgb(pixels,MARKER)),
+        "block":sha(&rgb(pixels,UPDATE)),"state":obs.state,"number":frame.number,
+        "section_revision":obs.section_revision,"entity_revision":obs.entity_revision
+    })
+}
+
+fn next<T: Read + Write>(session: &mut Viewport<T>, now: Instant) -> Event {
+    for _ in 0..128 {
+        match session.poll(now).unwrap() {
+            Step::Event(event) => return event,
+            Step::Progress => continue,
+            other => panic!("unexpected step {other:?}"),
+        }
+    }
+    panic!("no event")
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_small_scene_cannot_absorb_the_viewport_burst() {
+    use kestrel_scene::stream::SubmitError;
+    let mut h = Harness::new(true);
+    let mut play = Session::new(&mut h.scene, Framing::negotiated(&[0]).unwrap());
+    one(&mut play, &mut h, JOIN);
+    one(&mut play, &mut h, &bulk());
+    let bytes = surroundings();
+    let mut input = bytes.as_slice();
+    for _ in 0..10 {
+        assert_eq!(
+            play.receive(&mut h.scene, &mut input).unwrap(),
+            Event::Terrain
+        );
+    }
+    assert!(input.is_empty());
+    let progress = play
+        .publish(&mut h.scene, 32, material, &h.palette)
+        .unwrap();
+    assert_eq!((progress.sent, progress.pending), (32, 17));
+    h.center(); // Drain all worker output. The regions are still resident.
+    assert_eq!(
+        play.publish(&mut h.scene, 1, material, &h.palette),
+        Err(Error::Presentation(session::Error::Worker(
+            SubmitError::Full
+        )))
+    );
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_encrypted_viewport_captures() {
+    let window = WindowId::dummy();
+    let mut gpu = Offscreen::new().unwrap();
+    let mut service = Service {
+        key: Rc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap()),
+        mode: Mode::Capture,
+        writes: Default::default(),
+        joins: 0,
+        hash: String::new(),
+        opens: 0,
+    };
+    let base = tempfile::tempdir().unwrap();
+    write_tile(base.path(), "blocks/stone", &[[255, 0, 0]]);
+    write_tile(base.path(), "blocks/dirt", &[[0, 0, 255]]);
+    let keep =
+        std::env::var_os("KESTREL_RETAIN_FIXTURE").as_deref() == Some(std::ffi::OsStr::new("1"));
+    let captures = if keep {
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out");
+        std::fs::create_dir_all(&out).unwrap();
+        tempfile::Builder::new()
+            .prefix("viewport-")
+            .tempdir_in(out)
+            .unwrap()
+    } else {
+        tempfile::tempdir().unwrap()
+    };
+    let dir = captures.path();
+    let plan = json!({"schema":1,"width":WIDTH,"height":HEIGHT,"marker":MARKER,"update":UPDATE});
+    std::fs::write(dir.join("markers.json"), plan.to_string()).unwrap();
+    let mut runs = Vec::new();
+    for run in 1..=2 {
+        service.writes.borrow_mut().clear();
+        let pack = Terrain::load(Some(base.path()), &[]).unwrap();
+        let mut session = viewport::connect(
+            window,
+            gpu.device(),
+            capture::FORMAT,
+            pack,
+            &mut service,
+            Instant::now() + Duration::from_secs(10),
+        )
+        .unwrap();
+        let now = Instant::now();
+        let mut opts = Options {
+            eye_height: 1.5,
+            fov_y: 1.,
+            far: 128.,
+            sections: 0,
+            upload: Budget {
+                regions: 8,
+                bytes: 0,
+            },
+            observe: Some((POS, 9)),
+        };
+        assert!(!session.is_captured());
+        session
+            .window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        session.set_captured(true).unwrap();
+        assert!(!session.is_captured());
+        assert!(matches!(next(&mut session, now), Event::Join(_)));
+        assert!(
+            draw(&mut gpu, &mut session, now, &opts)
+                .1
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(next(&mut session, now), Event::Correction);
+        session.set_captured(true).unwrap();
+        assert!(session.is_captured());
+        for _ in 0..11 {
+            assert_eq!(next(&mut session, now), Event::Terrain);
+        }
+        assert_eq!(next(&mut session, now), Event::Object);
+        let deferred = draw(&mut gpu, &mut session, now, &opts).1.unwrap().unwrap();
+        assert_eq!(deferred.sections.pending, 49);
+        assert!(deferred.observation.is_none());
+        opts.sections = 8;
+        let deferred = draw(&mut gpu, &mut session, now, &opts).1.unwrap().unwrap();
+        assert!(deferred.gpu.pending > 0 && deferred.observation.is_none());
+        assert_eq!(deferred.sections.sent, 8);
+        assert_eq!(deferred.sections.pending, 41);
+        opts.upload.bytes = 4 << 20;
+        let (a, frame) = settle(&mut gpu, &mut session, now, &opts);
+        let before = record(&dir.join(format!("{run}-before.png")), &a, frame);
+        assert_eq!(before["state"], 16);
+        assert!(
+            rgb(&a, UPDATE)
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .all(|px| px[0] > 100 && px[1..] == [0, 0])
+        );
+        assert_eq!(next(&mut session, now), Event::Terrain);
+        let (b, frame) = settle(&mut gpu, &mut session, now, &opts);
+        let after = record(&dir.join(format!("{run}-after.png")), &b, frame);
+        assert_eq!(after["state"], 48);
+        assert!(
+            rgb(&b, UPDATE)
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .all(|px| px[..2] == [0, 0] && px[2] > 100)
+        );
+        assert_eq!(before["marker"], after["marker"]);
+        assert_ne!(before["block"], after["block"]);
+        assert_eq!(before["entity_revision"], after["entity_revision"]);
+        assert!(
+            before["section_revision"].as_u64().unwrap()
+                < after["section_revision"].as_u64().unwrap()
+        );
+        // A fresh hidden-actor update must remove the marker pixels and
+        // invalidate the observation even though the updated block is stable.
+        assert_eq!(next(&mut session, now), Event::Object);
+        let (hidden, frame) = settle(&mut gpu, &mut session, now, &opts);
+        assert!(frame.observation.is_none());
+        assert_ne!(rgb(&hidden, MARKER), rgb(&b, MARKER));
+        assert_eq!(rgb(&hidden, UPDATE), rgb(&b, UPDATE));
+        assert_eq!(next(&mut session, now), Event::Disconnect);
+        assert!(!session.is_captured());
+        assert!(matches!(
+            draw(&mut gpu, &mut session, now, &opts).1,
+            Err(Error::Closed)
+        ));
+        runs.push(json!({"before":before,"after":after}));
+    }
+    assert_eq!((service.opens, service.joins), (2, 2));
+    for stage in ["before", "after"] {
+        assert_eq!(
+            runs[0][stage]["frame_sha256"],
+            runs[1][stage]["frame_sha256"]
+        );
+    }
+    std::fs::write(
+        dir.join("fixture.json"),
+        json!({"evidence":"fixture","runs":runs}).to_string(),
+    )
+    .unwrap();
+    if keep {
+        println!(
+            "Kestrel fixture: {}",
+            captures.keep().file_name().unwrap().to_str().unwrap()
+        );
+    }
+}

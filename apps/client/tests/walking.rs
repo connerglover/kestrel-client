@@ -380,3 +380,103 @@ fn gpu_delayed_correction_ack_preserves_next_correction_priority() {
     assert_eq!(script.sent[35..37], [34, 6]);
     assert_eq!(pose(&pump, &scene).feet, SPAWN);
 }
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_desktop_capture_gates_motion_and_clears_transient_input() {
+    use kestrel_client::desktop::DesktopInput;
+    use winit::{
+        event::{DeviceEvent, WindowEvent},
+        window::WindowId,
+    };
+
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    let at = |ms| now + Duration::from_millis(ms);
+    let window = WindowId::dummy();
+    let mut input = DesktopInput::new(window);
+    let motion = DeviceEvent::MouseMotion {
+        delta: (20.0, -10.0),
+    };
+
+    input.set_captured(&mut pump, &scene, true).unwrap();
+    input.device_event(&mut pump, &scene, &motion).unwrap();
+    input
+        .window_event(&mut pump, &scene, window, &WindowEvent::Focused(true))
+        .unwrap();
+    input.device_event(&mut pump, &scene, &motion).unwrap();
+    assert!(!input.is_captured(&scene));
+    settle(&mut pump, &mut scene, at(50));
+    assert!(stream.0.borrow().sent.is_empty());
+
+    input.set_captured(&mut pump, &scene, true).unwrap();
+    input.device_event(&mut pump, &scene, &motion).unwrap();
+    settle(&mut pump, &mut scene, at(100));
+    let turned = pose(&pump, &scene);
+    assert_eq!((turned.yaw, turned.pitch), (3.0, -1.5));
+    assert_eq!(turned.feet, SPAWN);
+    assert_eq!(stream.0.borrow().sent[..2], [10, 5]);
+    stream.0.borrow_mut().sent.clear();
+
+    // Use the typed movement intent at the same boundary as mapped WASD.
+    pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
+    settle(&mut pump, &mut scene, at(150));
+    let walked = pose(&pump, &scene);
+    assert!(walked.feet[2] > SPAWN[2]);
+    assert_eq!(stream.0.borrow().sent[..2], [26, 4]);
+    stream.0.borrow_mut().sent.clear();
+
+    input.device_event(&mut pump, &scene, &motion).unwrap();
+    input.set_captured(&mut pump, &scene, false).unwrap();
+    settle(&mut pump, &mut scene, at(200));
+    assert!(stream.0.borrow().sent.is_empty());
+    input.set_captured(&mut pump, &scene, true).unwrap();
+    settle(&mut pump, &mut scene, at(250));
+    assert_eq!(pose(&pump, &scene), walked);
+    assert_eq!(stream.0.borrow().sent, [2, 3, 1]);
+    stream.0.borrow_mut().sent.clear();
+
+    pump.input(&scene, Input::Key(Key::Right, true)).unwrap();
+    input.device_event(&mut pump, &scene, &motion).unwrap();
+    input
+        .window_event(&mut pump, &scene, window, &WindowEvent::Focused(false))
+        .unwrap();
+    input
+        .window_event(&mut pump, &scene, window, &WindowEvent::Focused(true))
+        .unwrap();
+    input.device_event(&mut pump, &scene, &motion).unwrap();
+    assert!(!input.is_captured(&scene));
+    settle(&mut pump, &mut scene, at(300));
+    assert!(stream.0.borrow().sent.is_empty());
+    input.set_captured(&mut pump, &scene, true).unwrap();
+    settle(&mut pump, &mut scene, at(350));
+    assert_eq!(pose(&pump, &scene), walked);
+    assert_eq!(stream.0.borrow().sent, [2, 3, 1]);
+
+    stream
+        .0
+        .borrow_mut()
+        .incoming
+        .get_mut()
+        .extend(b"\x0c\x07\0\0\0\0\x01\0\x04flat");
+    assert_eq!(
+        input.poll(&mut pump, &mut scene, at(400)).unwrap(),
+        Step::Event(Event::Respawn)
+    );
+    assert!(!input.is_captured(&scene));
+    assert!(pump.session(&scene).unwrap().pose().is_none());
+    input.set_captured(&mut pump, &scene, true).unwrap();
+    assert!(!input.is_captured(&scene));
+
+    pump.close(&mut scene).unwrap();
+    let (mut replacement, stream) = admit(&mut scene, at(400));
+    input
+        .device_event(&mut replacement, &scene, &motion)
+        .unwrap();
+    settle(&mut replacement, &mut scene, at(450));
+    assert_eq!(pose(&replacement, &scene).feet, SPAWN);
+    assert!(stream.0.borrow().sent.is_empty());
+    assert!(!input.is_captured(&scene));
+}

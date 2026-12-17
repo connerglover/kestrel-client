@@ -59,7 +59,7 @@ def fixture():
 
 
 class LocalSessionTest(unittest.TestCase):
-    def run_case(self, manifest, captures, *, trailer=b"", saves=(), frames=()):
+    def run_case(self, manifest, captures, *, trailer=b"", saves=(), frames=(), markers=None):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             manifest_path = root / "manifest.json"
@@ -68,7 +68,7 @@ class LocalSessionTest(unittest.TestCase):
             paths = [str(manifest_path)]
             for index, capture in enumerate(captures):
                 path = root / f"{index}.json"
-                capture = {**capture, "manifest_sha256": sha256(raw).hexdigest()}
+                capture = {"manifest_sha256": sha256(raw).hexdigest(), **capture}
                 path.write_bytes(json.dumps(capture).encode() + (trailer if index == 0 else b""))
                 paths.append(str(path))
             output = StringIO()
@@ -77,6 +77,10 @@ class LocalSessionTest(unittest.TestCase):
                     paths.extend(["--saves", *saves])
                 if frames:
                     paths.extend(["--frames", *frames])
+                if markers is not None:
+                    plan = root / "markers.json"
+                    plan.write_bytes(markers if isinstance(markers, bytes) else json.dumps(markers).encode())
+                    paths.extend(["--markers", str(plan)])
                 code = main(paths)
             return code, output.getvalue()
 
@@ -151,6 +155,127 @@ class LocalSessionTest(unittest.TestCase):
         (folder / names[-1]).write_bytes(malformed)
         captures[-1]["after"]["frame_sha256"] = sha256(malformed).hexdigest()
         self.assertEqual(self.run_case(manifest, captures, frames=names)[0], 2)
+
+    def test_manifest_binds_exact_plan_bytes_in_every_capture(self):
+        manifest, captures = fixture()
+        plan = b'{"schema":1,"width":2,"height":1,"marker":[0,0,1,1],"update":[1,0,1,1]}'
+        names = [f"unused{i}.png" for i in range(8)]
+        original_manifest_sha256 = sha256(json.dumps(manifest).encode()).hexdigest()
+        code, report = self.run_case(manifest, captures, frames=names, markers=plan)
+        self.assertEqual(code, 2, report)
+        self.assertIn("--markers requires manifest.marker_plan_sha256", report)
+        manifest["marker_plan_sha256"] = sha256(plan).hexdigest()
+        for frames in ((), names):
+            code, report = self.run_case(manifest, captures, frames=frames)
+            self.assertEqual(code, 2, report)
+            self.assertIn("manifest.marker_plan_sha256 requires --markers and --frames", report)
+        for changed_plan in (plan + b"\n", plan.replace(b'"marker":[0', b'"marker":[1')):
+            code, report = self.run_case(manifest, captures, frames=names, markers=changed_plan)
+            self.assertEqual(code, 2, report)
+            self.assertIn("marker plan SHA-256 differs from manifest", report)
+        for index in range(4):
+            bad = deepcopy(captures)
+            bad[index]["manifest_sha256"] = original_manifest_sha256
+            code, report = self.run_case(manifest, bad, frames=names, markers=plan)
+            self.assertEqual(code, 2, report)
+            self.assertIn(f"capture {index + 1}: capture.manifest_sha256", report)
+        for invalid_hash in (None, "", "A" * 64):
+            bad_manifest = {**manifest, "marker_plan_sha256": invalid_hash}
+            code, report = self.run_case(bad_manifest, captures, frames=names, markers=plan)
+            self.assertEqual(code, 2, report)
+            self.assertIn("Invalid evidence: manifest.marker_plan_sha256", report)
+
+    def test_plan_requires_frames_and_strict_disjoint_rectangles(self):
+        manifest, captures = fixture()
+        plan = {"schema": 1, "width": 2, "height": 2, "marker": [0, 0, 2, 1], "update": [0, 1, 2, 1]}
+        code, report = self.run_case(manifest, captures, markers=plan)
+        self.assertEqual(code, 2, report)
+        self.assertIn("--markers requires --frames", report)
+        names = [f"unused{i}.png" for i in range(8)]
+        for bad, error in (
+            (b'{"schema":1,"schema":1}', "marker plan JSON"),
+            (b' ' * (1024 * 1024 + 1), "marker plan JSON"),
+            ({**plan, "extra": 0}, "marker plan fields"),
+            ({**plan, "schema": True}, "marker plan schema"),
+            ({**plan, "height": 8193}, "marker plan height"),
+            ({**plan, "width": 8192, "height": 8192}, "marker plan pixel limit"),
+            ({**plan, "marker": [0, 0, 1]}, "marker rectangle"),
+            ({**plan, "marker": [0, 0, 0, 1]}, "marker rectangle"),
+            ({**plan, "marker": [0, -1, 1, 1]}, "marker rectangle"),
+            ({**plan, "update": [1, 1, 2, 1]}, "update rectangle"),
+            ({**plan, "update": [0, 1.0, 2, 1]}, "update rectangle"),
+            ({**plan, "update": [0, 0, 2, 2]}, "rectangles overlap"),
+        ):
+            with self.subTest(error=error):
+                raw = bad if isinstance(bad, bytes) else json.dumps(bad).encode()
+                bound = {**manifest, "marker_plan_sha256": sha256(raw).hexdigest()}
+                code, report = self.run_case(bound, captures, frames=names, markers=raw)
+                self.assertEqual(code, 2, report)
+                self.assertIn(error, report)
+
+    def test_markers_bind_pixels_after_consistent_file_hash_edits(self):
+        manifest, captures = fixture()
+        plan = {"schema": 1, "width": 3, "height": 1, "marker": [0, 0, 1, 1], "update": [1, 0, 1, 1]}
+        marker_rgb = b"abc"
+        before_rgb, after_rgb = b"123", b"456"
+        manifest["marker"] = sha256(marker_rgb).hexdigest()
+        manifest["before"]["block"] = sha256(before_rgb).hexdigest()
+        manifest["after"]["block"] = sha256(after_rgb).hexdigest()
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch("server_motion.ROOT", root))
+        folder = root / "out" / "local-189"
+        folder.mkdir(parents=True)
+        names = [f"private{i}.png" for i in range(8)]
+
+        def retain(index, data):
+            stage = ("before", "after")[index % 2]
+            (folder / names[index]).write_bytes(data)
+            captures[index // 2][stage]["frame_sha256"] = sha256(data).hexdigest()
+
+        for index in range(8):
+            stage = ("before", "after")[index % 2]
+            captures[index // 2]["reconnect"]["marker"] = manifest["marker"]
+            captures[index // 2][stage].update(marker=manifest["marker"], block=manifest[stage]["block"])
+            update_rgb = (before_rgb, after_rgb)[index % 2]
+            outside_rgb = bytes([index, 12, 34])
+            data = (png(width=3, color=6, rows=b"\0" + marker_rgb + b"\xff" + update_rgb
+                        + b"\xff" + outside_rgb + b"\0") if index % 2 else
+                    png(width=3, rows=b"\0" + marker_rgb + update_rgb + outside_rgb))
+            retain(index, data)
+        raw_plan = json.dumps(plan).encode()
+        bound_manifest = {**manifest, "marker_plan_sha256": sha256(raw_plan).hexdigest()}
+        code, report = self.run_case(bound_manifest, captures, frames=names, markers=raw_plan)
+        self.assertEqual(code, 0, report)
+        self.assertIn("marker and update rectangle RGB digests checked", report)
+
+        for index in range(8):
+            stage = ("before", "after")[index % 2]
+            path = folder / names[index]
+            original = path.read_bytes()
+            for bad, reason in (
+                (b"\0xyz" + (before_rgb, after_rgb)[index % 2] + b"qrs", "marker rectangle"),
+                (b"\0" + marker_rgb + (after_rgb, before_rgb)[index % 2] + b"qrs", "update rectangle"),
+            ):
+                with self.subTest(index=index, reason=reason):
+                    retain(index, png(width=3, rows=bad))
+                    self.assertEqual(self.run_case(manifest, captures, frames=names)[0], 0)
+                    code, report = self.run_case(bound_manifest, captures, frames=names,
+                                                 markers=raw_plan)
+                    self.assertEqual(code, 2, report)
+                    self.assertIn(f"capture {index // 2 + 1} {stage}: {reason}", report)
+                    self.assertNotIn("private", report)
+            retain(index, original)
+
+        retain(7, png(width=3, color=6,
+                      rows=b"\0" + marker_rgb + b"\xff" + after_rgb + b"\xfe" + b"qrs\0"))
+        code, report = self.run_case(bound_manifest, captures, frames=names, markers=raw_plan)
+        self.assertEqual(code, 2, report)
+        self.assertIn("capture 4 after: update rectangle has non-opaque pixels", report)
+        larger = json.dumps({**plan, "width": 4}).encode()
+        bound_manifest["marker_plan_sha256"] = sha256(larger).hexdigest()
+        code, report = self.run_case(bound_manifest, captures, frames=names, markers=larger)
+        self.assertEqual(code, 2, report)
+        self.assertIn("capture 1 before: retained PNG dimensions", report)
 
     def test_direct_saves_bind_every_capture_and_hide_private_paths(self):
         manifest, captures = fixture()

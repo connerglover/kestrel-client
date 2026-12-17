@@ -945,9 +945,12 @@ dependencies = [
  "kestrel-studio",
  "png",
  "rsa",
+ "serde_json",
  "sha1",
+ "sha2 0.11.3",
  "tempfile",
  "wgpu",
+ "winit",
  "zeroize",
 ]
 

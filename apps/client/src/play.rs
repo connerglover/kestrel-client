@@ -37,6 +37,33 @@ struct Tracked {
     flags: u8,
 }
 
+impl Tracked {
+    // Base visibility and crouch bits only. Omitted flag updates leave
+    // visibility unchanged. Hidden transforms stay off GPU.
+    // <https://c4k3.github.io/wiki.vg/Entity_metadata.html#Entity>
+    fn hidden(&self) -> bool {
+        self.flags & 0x20 != 0
+    }
+
+    // <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/entities.json>
+    fn actor_style(&self) -> Option<u8> {
+        match (self.form, self.object.kind) {
+            (Form::Player, _) => Some(if self.flags & 2 != 0 { 128 } else { 0 }),
+            (Form::Mob, 90..=92) => Some(self.object.kind - 89),
+            _ => None,
+        }
+    }
+}
+
+/// Scene submission sequences for the requested section and moving batch.
+/// These do not establish GPU completion, visibility or actor movement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Observation {
+    pub section_revision: u64,
+    pub entity_revision: u64,
+    pub state: u16,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Join(Join),
@@ -71,6 +98,7 @@ pub struct Session {
     local_id: Option<i32>,
     objects: BTreeMap<i32, Tracked>,
     objects_dirty: bool,
+    entity_revision: Option<u64>,
     closed: bool,
 }
 
@@ -89,6 +117,7 @@ impl Session {
             local_id: None,
             objects: BTreeMap::new(),
             objects_dirty: false,
+            entity_revision: None,
             closed: false,
         }
     }
@@ -135,6 +164,38 @@ impl Session {
         &self.view
     }
 
+    /// For a trusted capture host with this session as the sole scene writer.
+    /// Require the entire current client view to have reached the scene.
+    pub fn observation(
+        &self,
+        scene: &Scene,
+        position: [i32; 3],
+        entity: i32,
+    ) -> Result<Observation, Error> {
+        self.check(scene)?;
+        if self.mapping != Some(Mapping::Catalog) || self.objects_dirty {
+            return Err(Error::Phase);
+        }
+        let tracked = self.objects.get(&entity).ok_or(Error::Phase)?;
+        if tracked.hidden() || tracked.actor_style().is_none() {
+            return Err(Error::Phase);
+        }
+        let (state, section_revision) = self.view.submitted_state(position).ok_or(Error::Phase)?;
+        // Pack selection changes textures, never the set of mapped states.
+        if state == 0
+            || !crate::blocks::BLOCKS
+                .iter()
+                .any(|block| (block.id << 4) | u16::from(block.meta) == state)
+        {
+            return Err(Error::Phase);
+        }
+        Ok(Observation {
+            state,
+            section_revision,
+            entity_revision: self.entity_revision.ok_or(Error::Phase)?,
+        })
+    }
+
     /// Adapt server degrees (+Z at zero, positive pitch down) to the scene
     /// convention (-Z, positive pitch up). The host chooses eye height and lens.
     pub fn camera(&self, eye_height: f64, fov_y: f32, far: f32) -> Option<Camera> {
@@ -170,6 +231,7 @@ impl Session {
         self.spawn = None;
         self.objects.clear();
         self.objects_dirty = false;
+        self.entity_revision = None;
     }
 
     pub fn close(&mut self, scene: &mut Scene) -> Result<(), Error> {
@@ -442,28 +504,14 @@ impl Session {
             let mut batch = Vec::new();
             let mut actors = Vec::new();
             for tracked in self.objects.values() {
-                // Base visibility and crouch bits only. Omitted flag updates
-                // leave visibility unchanged. Hidden transforms stay off GPU.
-                // <https://c4k3.github.io/wiki.vg/Entity_metadata.html#Entity>
-                if tracked.flags & 0x20 != 0 {
+                if tracked.hidden() {
                     continue;
                 }
                 let object = &tracked.object;
                 if tracked.form != Form::Object {
-                    // <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/entities.json>
-                    let style = match (tracked.form, object.kind) {
-                        (Form::Player, _) => {
-                            if tracked.flags & 2 != 0 {
-                                128
-                            } else {
-                                0
-                            }
-                        }
-                        (Form::Mob, 90..=92) => object.kind - 89,
-                        _ => {
-                            progress.unsupported_objects += 1;
-                            continue;
-                        }
+                    let Some(style) = tracked.actor_style() else {
+                        progress.unsupported_objects += 1;
+                        continue;
                     };
                     actors.push(Actor {
                         position: object.position,
@@ -498,6 +546,7 @@ impl Session {
             scene
                 .moving_instances(&self.view.epoch, self.sequence, &batch, &actors)
                 .map_err(Error::Presentation)?;
+            self.entity_revision = Some(self.sequence);
             self.objects_dirty = false;
         }
         Ok(progress)

@@ -6,6 +6,8 @@ Use distinct plain .dat filenames under out/local-189 in capture order.
 Append --frames BEFORE1 AFTER1 ... BEFORE4 AFTER4 for retained PNG checks.
 Supply distinct plain .png filenames under out/local-189 in capture order.
 Only noninterlaced 8-bit RGB/RGBA with IHDR, IDAT+ and IEND are supported.
+Add --markers PATH with --frames to compare RGB rectangle SHA-256 digests.
+Freeze the local marker plan and put its SHA-256 in manifest.marker_plan_sha256.
 Record-only comparisons cannot establish server movement.
 See the test fixture for the v1 JSON shape. Freeze the manifest before capture.
 Its digests identify the claimed server snapshot, input and artifacts. The
@@ -81,10 +83,36 @@ def read(path):
                       parse_constant=reject_constant), hashlib.sha256(raw).hexdigest()
 
 
+def validate_marker_plan(data):
+    fields(data, "schema width height marker update", "marker plan fields")
+    integer(data["schema"], 1, 1, "marker plan schema")
+    for key in ("width", "height"):
+        integer(data[key], 1, frame_evidence.MAX_DIMENSION, f"marker plan {key}")
+    width, height = data["width"], data["height"]
+    require(width * height <= frame_evidence.MAX_PIXELS, "marker plan pixel limit")
+    for key in ("marker", "update"):
+        field = f"{key} rectangle"
+        rect = data[key]
+        require(type(rect) is list and len(rect) == 4, field)
+        x, y, w, h = rect
+        integer(x, 0, width - 1, field)
+        integer(y, 0, height - 1, field)
+        integer(w, 1, width - x, field)
+        integer(h, 1, height - y, field)
+    mx, my, mw, mh = data["marker"]
+    ux, uy, uw, uh = data["update"]
+    require(mx + mw <= ux or ux + uw <= mx or my + mh <= uy or uy + uh <= my,
+            "marker and update rectangles overlap")
+
+
 def validate_manifest(data):
-    fields(data, "schema target evidence fixture_sha256 input_sha256 server_build_sha256 "
-                 "builds observers forward_axis forward_sign marker update_block "
-                 "before after resource fallback", "manifest fields")
+    keys = ("schema target evidence fixture_sha256 input_sha256 server_build_sha256 "
+            "builds observers forward_axis forward_sign marker update_block "
+            "before after resource fallback")
+    if type(data) is dict and "marker_plan_sha256" in data:
+        keys += " marker_plan_sha256"
+        digest(data["marker_plan_sha256"], "manifest.marker_plan_sha256")
+    fields(data, keys, "manifest fields")
     integer(data["schema"], 1, 1, "manifest.schema")
     require(data["target"] == "1.8.9", "manifest.target")
     require(data["evidence"] in ("fixture", "local-observation"), "manifest.evidence")
@@ -257,10 +285,25 @@ def main(argv=None):
                         help="four before/after server save pairs in capture order")
     parser.add_argument("--frames", nargs=8, metavar="FILE",
                         help="four before/after retained PNG pairs in capture order")
+    parser.add_argument("--markers", type=Path, metavar="PATH",
+                        help="frozen marker rectangle plan (requires --frames)")
     args = parser.parse_args(argv)
     try:
+        require(args.markers is None or args.frames, "--markers requires --frames")
         manifest, manifest_sha256 = read(args.manifest)
         validate_manifest(manifest)
+        expected_plan_sha256 = manifest.get("marker_plan_sha256")
+        if expected_plan_sha256 is not None:
+            require(args.markers is not None, "manifest.marker_plan_sha256 requires --markers and --frames")
+        marker_plan = None
+        if args.markers is not None:
+            require(expected_plan_sha256 is not None, "--markers requires manifest.marker_plan_sha256")
+            try:
+                marker_plan, plan_sha256 = read(args.markers)
+            except (ValueError, OSError, RecursionError):
+                raise ValueError("could not read marker plan JSON") from None
+            require(plan_sha256 == expected_plan_sha256, "marker plan SHA-256 differs from manifest")
+            validate_marker_plan(marker_plan)
         captures = []
         for sequence, (path, role) in enumerate(zip(args.captures, ROLES), start=1):
             try:
@@ -271,7 +314,7 @@ def main(argv=None):
             captures.append(capture)
         compare(manifest, captures)
         if args.frames:
-            frame_evidence.verify_frames(args.frames, captures)
+            frame_evidence.verify_frames(args.frames, captures, marker_plan)
         if args.saves:
             require(len(set(name.casefold() for name in args.saves)) == 8,
                     "expected separate save files per capture")
@@ -293,7 +336,10 @@ def main(argv=None):
         return 2
     scope = "direct save positions checked" if args.saves else "no server saves checked"
     if args.frames:
-        scope += ", retained PNG bytes checked, visual equivalence unverified"
+        scope += ", retained PNG bytes checked"
+        if marker_plan is not None:
+            scope += ", marker and update rectangle RGB digests checked"
+        scope += ", visual equivalence unverified"
     else:
         scope += ", no retained frames checked"
         if not args.saves:

@@ -1,8 +1,9 @@
 """Bind records to retained PNG bytes in a trusted, quiescent local directory.
 
 Only accept noninterlaced 8-bit RGB/RGBA with IHDR, IDAT+ and IEND.
-Check framing, CRCs, bounded zlib stream and row filters without interpreting
-pixels. No capture provenance, visual comparison or movement evidence.
+Check framing, CRCs and a bounded zlib stream. A marker plan also checks
+selected RGB pixels after reversing PNG row filters. Capture origin, visual
+equivalence outside the rectangles and movement require separate evidence.
 """
 from hashlib import sha256
 import os
@@ -19,6 +20,7 @@ else:
 
 MAX_BYTES = 64 * 1024 * 1024
 MAX_PIXELS = 4096 * 4096
+MAX_DIMENSION = 8192
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -68,9 +70,11 @@ def validate_png(data):
         if index == 0:
             check(kind == b"IHDR" and size == 13)
             width, height, depth, color, method, filtering, interlace = struct.unpack(">IIBBBBB", payload)
-            check(0 < width <= 8192 and 0 < height <= 8192 and width * height <= MAX_PIXELS)
+            check(0 < width <= MAX_DIMENSION and 0 < height <= MAX_DIMENSION
+                  and width * height <= MAX_PIXELS)
             check(depth == 8 and color in (2, 6) and method == filtering == interlace == 0)
-            stride = 1 + width * (3 if color == 2 else 4)
+            channels = 3 if color == 2 else 4
+            stride = 1 + width * channels
         elif kind == b"IDAT":
             compressed.extend(payload)
         else:
@@ -80,21 +84,90 @@ def validate_png(data):
             rows = decoder.decompress(compressed, expected + 1)
             check(len(rows) == expected and decoder.eof and not decoder.unused_data)
             check(all(value <= 4 for value in rows[::stride]))
-            return
+            return width, height, channels, rows
     raise ValueError("too many PNG chunks")
 
 
-def verify_frames(names, captures):
+def paeth(left, above, diagonal):
+    predicted = left + above - diagonal
+    left_error = abs(predicted - left)
+    above_error = abs(predicted - above)
+    diagonal_error = abs(predicted - diagonal)
+    if left_error <= above_error and left_error <= diagonal_error:
+        return left
+    if above_error <= diagonal_error:
+        return above
+    return diagonal
+
+
+def unfilter(row, previous, channels, method):
+    if method == 1:
+        for column in range(channels, len(row)):
+            row[column] = (row[column] + row[column - channels]) & 255
+    elif method == 2:
+        for column, above in enumerate(previous):
+            row[column] = (row[column] + above) & 255
+    elif method in (3, 4):
+        for column, above in enumerate(previous):
+            left = row[column - channels] if column >= channels else 0
+            diagonal = previous[column - channels] if column >= channels else 0
+            prediction = (left + above) // 2 if method == 3 else paeth(left, above, diagonal)
+            row[column] = (row[column] + prediction) & 255
+
+
+def pixel_digests(image, plan):
+    width, height, channels, rows = image
+    if (width, height) != (plan["width"], plan["height"]):
+        raise ValueError("retained PNG dimensions differ from marker plan")
+    width_bytes = width * channels
+    stride = 1 + width_bytes
+    regions = {}
+    for key in ("marker", "update"):
+        x, y, w, h = plan[key]
+        regions[key] = (x * channels, (x + w) * channels, y, y + h)
+    digests = {key: sha256() for key in regions}
+    previous = bytearray(width_bytes)
+    for y in range(max(rectangle[3] for rectangle in regions.values())):
+        offset = stride * y
+        row = bytearray(rows[offset + 1:offset + stride])
+        unfilter(row, previous, channels, rows[offset])
+        for key, (start, end, top, bottom) in regions.items():
+            if top <= y < bottom:
+                pixels = row[start:end]
+                if channels == 4:
+                    if pixels[3::4].count(255) != len(pixels) // 4:
+                        raise ValueError(f"{key} rectangle has non-opaque pixels")
+                    rgb = bytearray(len(pixels) // 4 * 3)
+                    rgb[0::3] = pixels[0::4]
+                    rgb[1::3] = pixels[1::4]
+                    rgb[2::3] = pixels[2::4]
+                    pixels = rgb
+                digests[key].update(pixels)
+        previous = row
+    return {key: digest.hexdigest() for key, digest in digests.items()}
+
+
+def verify_frames(names, captures, marker_plan=None):
     check(len(names) == 8 and len(captures) == 4)
     if len({name.casefold() for name in names}) != 8:
         raise ValueError("expected separate frame files per capture")
     for index, name in enumerate(names):
         stage = ("before", "after")[index % 2]
-        capture = captures[index // 2]
+        observed = captures[index // 2][stage]
+        context = f"capture {index // 2 + 1} {stage}"
         try:
             data = read_frame(name)
-            check(sha256(data).hexdigest() == capture[stage]["frame_sha256"])
-            validate_png(data)
+            check(sha256(data).hexdigest() == observed["frame_sha256"])
+            image = validate_png(data)
             del data
         except (ValueError, OSError, zlib.error):
-            raise ValueError(f"capture {index // 2 + 1} {stage}: invalid or inconsistent retained PNG") from None
+            raise ValueError(f"{context}: invalid or inconsistent retained PNG") from None
+        if marker_plan is not None:
+            try:
+                actual = pixel_digests(image, marker_plan)
+                for rectangle, field in (("marker", "marker"), ("update", "block")):
+                    if actual[rectangle] != observed[field]:
+                        raise ValueError(f"{rectangle} rectangle RGB digest differs from {field}")
+            except ValueError as error:
+                raise ValueError(f"{context}: {error}") from None
+        del image

@@ -1,6 +1,8 @@
 //! One in-memory duplex script, including the plaintext-to-encrypted cutover.
 //! The test service has no account, network backend or production registration.
 use super::*;
+#[path = "viewport.rs"]
+mod viewport;
 use aes::{Aes128, cipher::KeyIvInit};
 use kestrel_client::{controls::Key, transport::Input};
 use kestrel_client::{
@@ -25,6 +27,7 @@ enum Mode {
     Stall,
     PlayFailure,
     Accept(u8),
+    Capture,
 }
 
 struct Service {
@@ -203,6 +206,10 @@ impl Write for Channel {
                 // encrypted movement. The stream cipher continues across it.
                 payload.extend(encode(&correction([-8.5, 3., 0.25], 180., 4)));
                 payload.extend(encode(BYE));
+                if self.mode == Mode::Capture {
+                    self.tail = 0;
+                    payload = viewport::transcript();
+                }
                 cfb8::Encryptor::<Aes128>::new((&key).into(), (&key).into()).encrypt(&mut payload);
                 self.reads = io::Cursor::new(payload);
             }

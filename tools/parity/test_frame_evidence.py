@@ -1,4 +1,5 @@
 """Synthetic PNG wire fixtures only. No captures or retained user files."""
+from hashlib import sha256
 import os
 from pathlib import Path
 import struct
@@ -40,6 +41,41 @@ class FrameEvidenceTest(unittest.TestCase):
         ):
             with self.subTest(size=len(bad)), self.assertRaises((ValueError, zlib.error)):
                 frames.validate_png(bad)
+
+    def test_rectangles_decode_every_filter_in_rgb_and_rgba(self):
+        plan = {"width": 4, "height": 5, "marker": [1, 1, 2, 4], "update": [3, 0, 1, 5]}
+        rgb = [
+            [bytes((37 + 149 * x + 71 * y + 241 * channel) % 256 for channel in range(3))
+             for x in range(4)]
+            for y in range(5)
+        ]
+        expected = {
+            "marker": sha256(b"".join(pixel for row in rgb[1:] for pixel in row[1:3])).hexdigest(),
+            "update": sha256(b"".join(row[3] for row in rgb)).hexdigest(),
+        }
+        for channels, color in ((3, 2), (4, 6)):
+            for first_filter in range(5):
+                with self.subTest(channels=channels, first_filter=first_filter):
+                    previous = bytes(4 * channels)
+                    filtered = bytearray()
+                    for y, pixels in enumerate(rgb):
+                        # Transparent pixels outside both rectangles are permitted.
+                        row = b"".join(pixel + (bytes([255 if x else 0]) if channels == 4 else b"")
+                                       for x, pixel in enumerate(pixels))
+                        method = (first_filter + y) % 5
+                        filtered.append(method)
+                        for index, value in enumerate(row):
+                            left = row[index - channels] if index >= channels else 0
+                            above = previous[index]
+                            corner = previous[index - channels] if index >= channels else 0
+                            paeth = min((left, above, corner),
+                                        key=lambda item: abs(left + above - corner - item))
+                            predict = (0, left, above, (left + above) // 2, paeth)
+                            filtered.append((value - predict[method]) % 256)
+                        previous = row
+                    image = frames.validate_png(
+                        png(width=4, height=5, color=color, rows=filtered))
+                    self.assertEqual(frames.pixel_digests(image, plan), expected)
 
     def test_paths_links_size_and_changed_handle(self):
         root = Path(self.enterContext(TemporaryDirectory()))

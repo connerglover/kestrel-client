@@ -5,13 +5,16 @@
 mod blocks;
 mod clearance;
 pub mod controls;
+pub mod desktop;
 mod exchange;
 pub mod online;
 pub mod play;
 mod protected;
 mod step;
+pub mod surface;
 pub mod terrain;
 pub mod transport;
+pub mod viewport;
 
 use kestrel_protocol::{
     changes::Change,
@@ -83,7 +86,9 @@ pub struct View {
     biomes: BTreeMap<[i32; 2], [u8; 256]>,
     data: BTreeMap<Region, Data>,
     dirty: BTreeSet<Region>,
-    resident: BTreeSet<Region>,
+    // Last successful scene submission per section, including sections
+    // awaiting removal. Never retain history after a successful unload.
+    resident: BTreeMap<Region, u64>,
 }
 
 impl View {
@@ -95,7 +100,7 @@ impl View {
             biomes: BTreeMap::new(),
             data: BTreeMap::new(),
             dirty: BTreeSet::new(),
-            resident: BTreeSet::new(),
+            resident: BTreeMap::new(),
         }
     }
 
@@ -103,6 +108,16 @@ impl View {
         let region = position.map(|v| v.div_euclid(16));
         let local = position.map(|v| v.rem_euclid(16) as usize);
         Some(self.data.get(&region)?.states[index(local)])
+    }
+
+    fn submitted_state(&self, position: [i32; 3]) -> Option<(u16, u64)> {
+        let region = position.map(|v| v.div_euclid(16));
+        let data = self.data.get(&region)?;
+        if !self.dirty.is_empty() || !data.received {
+            return None;
+        }
+        let local = position.map(|v| v.rem_euclid(16) as usize);
+        Some((data.states[index(local)], *self.resident.get(&region)?))
     }
 
     pub fn biome(&self, x: i32, z: i32) -> Option<u8> {
@@ -177,7 +192,7 @@ impl View {
                 continue;
             }
             // Only retain pending removals for sections actually sent to the renderer.
-            if self.data.contains_key(&region) || self.resident.contains(&region) {
+            if self.data.contains_key(&region) || self.resident.contains_key(&region) {
                 self.dirty.insert(region);
             } else {
                 self.dirty.remove(&region);
@@ -292,7 +307,7 @@ impl View {
                 .update_lit(&self.epoch, next, region, cells, light)
                 .map_err(Error::Presentation)?;
             if self.data.contains_key(&region) {
-                self.resident.insert(region);
+                self.resident.insert(region, next);
             } else {
                 self.resident.remove(&region);
             }
