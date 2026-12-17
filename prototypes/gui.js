@@ -55,7 +55,8 @@ const draftKeys=['setupProfile','setupMenu','setupStyle','setupMouse']
 const presetProfile=look=>look==='Familiar'?'Minimal':'Competitive'
 const savedSource=()=>s.customSource??'Custom'
 const draftSource=()=>s.setupSource??savedSource()
-const draftLabel=source=>source==='Custom'?'Original Custom':'From '+source
+const draftLabel=source=>source==='Custom'?'Original':'From '+source
+const draftName=source=>source==='Custom'?'Custom':'From '+source
 function savedDraft(source){
  if(source===savedSource())return {setupProfile:s.customProfile,setupMenu:s.customMenu,setupStyle:s.customStyle,setupMouse:s.customMouse}
  return s.customDrafts?.[source]??{
@@ -65,6 +66,9 @@ function savedDraft(source){
 }
 const draftFor=source=>s.setupDrafts?.[source]??savedDraft(source)
 const draftSources=()=>[...new Set([savedSource(),...Object.keys(s.customDrafts??{}),...Object.keys(s.setupDrafts??{})])]
+function hudLayerShown(layers,id){
+ return layers[id].visible&&!s.lockdown&&!s.removedPlugins?.includes(id)&&!s.disabled.includes(id)
+}
 function updateDraft(key,value){
  const source=draftSource()
  s.setupDrafts={...s.setupDrafts,[source]:{...draftFor(source),[key]:value}}
@@ -117,6 +121,11 @@ function skipSetup(){
   <div class="actions"><button data-dismiss autofocus>Keep editing</button><button class="danger" data-action="go:home">Discard and skip</button></div>`)
 }
 function finishSetup(){
+ const hex=$('setupHex')
+ if(hex?.getAttribute('aria-invalid')==='true'){
+  hex.focus()
+  return
+ }
  const {look,profile,customProfile,customMenu,customStyle,customMouse,accent,wallpaper}=previewLook()
  s.customDrafts={...s.customDrafts,[savedSource()]:savedDraft(savedSource()),...s.setupDrafts}
  s.customSource=draftSource()
@@ -163,7 +172,7 @@ function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud,setupScope,mouseDisplay,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud,setupScope,mouseDisplay,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -218,27 +227,32 @@ function applyAccent(hex){
 }
 views.welcome=()=>{
  const {look,customProfile,customMenu,customStyle}=previewLook()
+ const source=draftSource()
  const experiences=[
-  ['monitor','Centered menu · Frame rate only'],
-  ['keyboard','Left menu · Frame rate, keys and clicks'],
+  ['monitor','Centered menu · Frame rate'],
+  ['keyboard','Left menu · Keys and click rate'],
   ['sliders',`${esc(customMenu)} menu · ${esc(customStyle)} style · ${esc(customProfile)} profile`]
  ]
- const editLabel=look==='Custom'?'Edit Custom':draftSources().includes(look)?'Edit '+look+' draft':'Customize '+look
+ const resume=look!=='Custom'&&draftSources().includes(look)
+ const editLabel=look==='Custom'?'Edit Custom':resume?'Resume '+look+' draft':'Customize '+look
+ const skipNote=setupChanged()?'Skip discards edits and keeps '+s.experience+'.':'Skip keeps '+s.experience+'.'
+ const importNote=s.importSummary?'Last preview · '+s.importSummary:'Optional · Preview an import from another launcher.'
  return `<div class="kstart"><section>
- <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">Skip ${setupChanged()?'discards edits and ':''}keeps ${esc(s.experience)}.</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
+ <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">${esc(skipNote)}</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
  <div class="kbody">
- <div><h1>Choose your look</h1><p>Pick a game menu and the stats shown during play.</p>
+ <div><h1>Choose your look</h1><p>Pick a game menu and what to show during play.</p>
  <div class="kmodes"><div class="klooks" role="radiogroup" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
  <button role="radio" aria-labelledby="look-${i}" aria-describedby="look-info-${i}" aria-checked="${look===looks[i]}" tabindex="${look===looks[i]?0:-1}" data-action="exp:${i}">${icon(symbol)}
- <span><strong id="look-${i}">${looks[i]}</strong><small id="look-info-${i}">${description}</small></span>
+ <span><strong id="look-${i}">${looks[i]}</strong>${i===2&&source!=='Custom'?'<small class="kdraft">'+esc(draftName(source))+'</small>':''}<small id="look-info-${i}">${description}</small></span>
  <span class="kcheck">${look===looks[i]?icon('check'):''}</span></button>`).join('')}</div>
- <button class="kedit" data-action="custom">${icon('edit')}${editLabel}</button></div>
+ <div class="kedit-row"><button class="kedit" data-action="custom">${icon('edit')}${editLabel}</button>${resume?'<p>Showing the preset.</p>':''}</div></div>
  </div>
  <div class="kexample" aria-live="polite">
  ${window.K.lookPreview()}
  </div></div>
- <div class="kimport">${act('go:migration','Import','folder')}<p>${s.importSummary?'Last preview · '+esc(s.importSummary):'Optional · Preview settings and files from another launcher.'}</p></div>
- <footer class="spread"><p>${icon('shield')} <span class="privacy-note">Local preview · No login or telemetry</span> ${tip('Sample data only. No files are scanned or copied.')}</p>
+ <footer class="spread">
+ <div class="ksetup-meta"><div class="kimport">${act('go:migration','Import','folder')}<p>${esc(importNote)}</p></div>
+ <p class="kprivacy-line">${icon('shield')} <span class="privacy-note">Local preview · No login or telemetry</span></p></div>
  <div class="kfinish">${act('finish','Continue to Home','arrow','primary')}</div></footer>
  </section></div>`
 }
@@ -376,16 +390,7 @@ function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
  if(!el){t.hidden=true;return}
  const b=el.getBoundingClientRect();($('sheet').open?$('sheet'):document.body).append(t)
  t.textContent=el.dataset.tip;t.hidden=false
- const privacy=el.closest('.kstart footer')?.querySelector('.privacy-note')
- t.classList.toggle('kprivacy',!!privacy)
  t.style.width=''
- if(privacy){
-  const box=privacy.getBoundingClientRect()
-  t.style.width=box.width+4+'px'
-  t.style.left=box.left-2+'px'
-  t.style.top=box.top+(box.height-t.offsetHeight)/2+'px'
-  return
- }
  t.style.left=Math.max(6,Math.min(innerWidth-t.offsetWidth-6,b.left-12))+'px'
  t.style.top=(b.bottom+t.offsetHeight+10>innerHeight?b.top-t.offsetHeight-8:b.bottom+7)+'px'}
 for(const evt of ['mouseover','focusin']) document.addEventListener(evt,hint)

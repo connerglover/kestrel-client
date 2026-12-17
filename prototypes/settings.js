@@ -170,13 +170,36 @@
     try{parse(s.panelDraft??kss());return ''}
     catch(e){return e.message}
   }
-  function setupAppearance(){
-    const {profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
-    const hasKeys=s.hud.profiles[window.K.hudIndex(profile)].keystrokes.visible
+  function setupPalette(accent){
     const colors={...window.K.accentColors}
     const manualAccent=s.setupManualAccent??s.manualAccent??(Object.hasOwn(colors,s.accent)?null:s.accent)
-    if(manualAccent&&!Object.hasOwn(colors,manualAccent)) colors[manualAccent]='Custom color'
+    if(manualAccent&&!Object.hasOwn(colors,manualAccent))colors[manualAccent]='Custom color'
     const tabColor=Object.hasOwn(colors,accent)?accent:Object.keys(colors)[0]
+    return Object.entries(colors).map(([color,name])=>`
+      <button role="radio" data-color="${esc(color)}" aria-label="${name} ${esc(color)}" title="${name} ${esc(color.toUpperCase())}" aria-checked="${accent===color}" tabindex="${tabColor===color?0:-1}" style="background:${esc(color)}">${accent===color?icon('check'):''}</button>`).join('')
+  }
+  function setSetupHex(field,showError=false){
+    const value=field.value.trim().toLowerCase()
+    const valid=/^#?[0-9a-f]{6}$/.test(value)
+    const error=document.getElementById('setupHexError')
+    field.setAttribute('aria-invalid',String(!valid))
+    error.hidden=valid||!showError
+    if(!valid)return
+    const accent=value.startsWith('#')?value:'#'+value
+    if(showError)field.value=accent.toUpperCase()
+    if(accent===(s.setupAccent??s.accent))return
+    s.setupAccent=accent
+    if(!Object.hasOwn(window.K.accentColors,accent))s.setupManualAccent=accent
+    window.K.applyAccent(accent)
+    document.querySelector('.kcolors').innerHTML=window.K.lookAccent(accent)
+    document.querySelector('.ksetup-palette').innerHTML=setupPalette(accent)
+    document.querySelector('.kpicker input').value=accent
+    save()
+  }
+  function setupAppearance(){
+    const {profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
+    const layers=s.hud.profiles[window.K.hudIndex(profile)]
+    const hasKeys=window.K.hudLayerShown(layers,'keystrokes')
     const options=(key,label,items,value,display=x=>x)=>`<label>${label}<select data-pref="${key}">${items.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(display(x))}</option>`).join('')}</select></label>`
     const drafts=window.K.draftSources()
     const mouseLabel=value=>value==='With CPS'?'Show click rate':value
@@ -189,16 +212,20 @@
       ${options('setupMenu','Menu position',['Left','Center','Right'],customMenu)}
       ${options('setupStyle','Menu style',['Modern','Familiar'],customStyle)}
       ${options('setupProfile','Starting profile',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
-      ${hasKeys?options('setupMouse','Mouse buttons',['With CPS','Buttons only','Hidden'],customMouse):
-      `<div class="kpaused"><span>Mouse buttons</span><p><strong>${esc(mouseLabel(customMouse))}</strong> · Paused</p></div>`}
+      ${hasKeys?options('setupMouse','Mouse buttons',['With CPS','Buttons only','Hidden'],customMouse,mouseLabel):
+      `<div class="kpaused"><span>Mouse buttons</span><p><strong>${esc(customMouse==='With CPS'?'Click rate':customMouse)} saved</strong><span>Keystrokes are off.</span></p></div>`}
      </div>
-     <div>Accent color<div class="row">
-     <div role="radiogroup" aria-label="Preset colors">${Object.entries(colors).map(([color,name])=>`
-      <button role="radio" data-color="${esc(color)}" aria-label="${name} ${esc(color)}" title="${name} ${esc(color.toUpperCase())}" aria-checked="${accent===color}" tabindex="${tabColor===color?0:-1}" style="background:${esc(color)}">${accent===color?icon('check'):''}</button>`).join('')}</div>
-     <label class="kpicker" title="Choose another color">${icon('palette')}<input type="color" data-pref="setupAccent" aria-label="Accent color" value="${esc(manualAccent??accent)}"></label></div></div>
+     <div class="kcolor-group">
+      <div class="kcolor-heading"><span>Accent color</span><label>Hex <input id="setupHex" aria-label="Accent hex color" aria-errormessage="setupHexError" value="${esc(accent.toUpperCase())}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>
+      <p id="setupHexError" class="khex-error" role="status" hidden>Enter six hex digits, such as #93C5FD.</p>
+      <div class="row">
+       <div class="ksetup-palette" role="radiogroup" aria-label="Preset colors">${setupPalette(accent)}</div>
+       <label class="kpicker" title="Choose another color">${icon('palette')}<input type="color" data-pref="setupAccent" aria-label="Choose accent visually" value="${esc(accent)}"></label>
+      </div>
+     </div>
      ${options('setupWallpaper','Home and menu background',inputs.wallpaper[1],wallpaper)}
-     </div><div class="kexample">${window.K.lookPreview()}</div></div>
-     <footer class="spread"><p>${window.K.setupScope}</p><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></footer>
+     </div><div class="kexample" aria-live="polite">${window.K.lookPreview()}</div></div>
+     <footer class="spread"><p>${window.K.setupScope}</p><div class="kfinish"><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></div></footer>
     </section></div>`
   }
   function themes(){
@@ -263,6 +290,7 @@
   }
   document.addEventListener('input',e=>{
     const el=e.target, {pref,paint}=el.dataset
+    if(el.id==='setupHex')return setSetupHex(el)
     if(el===find('search')){
       const q=el.value.trim()
       find('results').hidden=!q
@@ -295,7 +323,15 @@
     if(tuned.includes(key))s.preset='Custom'
     refresh()
   })
+  document.addEventListener('focusout',e=>{
+    if(e.target.id==='setupHex'&&e.target.isConnected)setSetupHex(e.target,true)
+  })
   document.addEventListener('keydown',e=>{
+    if(e.target.id==='setupHex'&&e.key==='Enter'){
+      e.preventDefault()
+      setSetupHex(e.target,true)
+      return
+    }
     if(e.target===find('search')){
       if(e.key==='Enter')find('results').querySelector('button')?.click()
       if(e.key==='Escape'&&e.target.value){

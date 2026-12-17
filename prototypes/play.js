@@ -143,10 +143,12 @@
     };
   }
 
+  window.K.lookAccent=accent=>`<span class="kaccent"><i></i>${esc(window.K.accentName(accent))} accent <code>${esc(accent.toUpperCase())}</code></span>
+      <span class="kaccent-tint"><i></i>Icon tint</span>`
   window.K.lookPreview=()=>{
     const {look,profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
     const layers=window.K.activeHud(look,customMouse).profiles[window.K.hudIndex(profile)]
-    const shown=id=>layers[id].visible&&!blocked(id)&&!s.disabled.includes(id)
+    const shown=id=>window.K.hudLayerShown(layers,id)
     const stats=window.K.hudSummary(shown('keystrokes'),window.K.mouseDisplay(layers.keystrokes),shown('fps'))
     return `
     <div class="kpreviews" role="img" aria-label="${esc(profile)} profile showing ${stats.toLowerCase()}. ${esc(look)} game menu with ${esc(wallpaper)} background.">
@@ -162,8 +164,7 @@
     <div class="kcaption">
       <div><span>${s.profiles.includes(profile)?'':'Restore '}${esc(profile)} profile</span>${stats}</div>
       <div class="kcolors">
-        <span class="kaccent"><i></i>${esc(window.K.accentName(accent))} accent <code>${esc(accent.toUpperCase())}</code></span>
-        <span class="kaccent-tint"><i></i>Icon tint</span>
+        ${window.K.lookAccent(accent)}
       </div>
     </div>${s.route==='welcome'?`<p class="kshared">${window.K.setupScope}</p>`:''}`
   }
