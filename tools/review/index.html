@@ -205,8 +205,66 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
  #jumpArea{width:100%;max-width:none;order:1}
  #build .row h1{width:auto;margin-bottom:0}
 }
+#timeline{border-top:1px solid var(--line);padding:26px 0 24px;margin-top:28px}
+#timeline>.row{margin:0 0 6px;gap:10px}
+#timeline>p{font-size:14px;color:#cbd4df;margin:0 0 18px}
+#timeline button:focus-visible,#timeline summary:focus-visible{outline:2px solid #a5cdff;outline-offset:2px}
+#timeline nav{display:flex;flex-wrap:wrap}
+#timeline nav button,#expandStages{font-size:13px;padding:6px 11px}
+#timeline #expandStages{color:#b5d8ff}
+#phases{list-style:none;padding:0;margin:0}
+#phases li{position:relative;padding-left:49px;--phase:#abb5c4}
+#phases li[data-phase=done]{--phase:#8cdbb5}
+#phases li[data-phase=active]{--phase:#ffb782}
+#phases li[data-phase=blocked]{--phase:#ffa1af}
+#phases li:before{content:"";position:absolute;top:31px;bottom:-31px;left:16px;width:2px;background:#35404e}
+#phases li:last-child:before{display:none}
+#phases summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,19%) 20px;gap:16px;align-items:center;cursor:pointer;list-style:none;border-top:1px solid var(--line);padding:14px 0}
+#phases summary::-webkit-details-marker{display:none}
+#phases summary:after{content:"›";text-align:center;font-size:23px;color:#abb8c9;transition:transform .16s}
+#phases [open] summary:after{transform:rotate(90deg)}
+#phases summary:hover b{color:var(--phase)}
+#phases .number{position:absolute;top:15px;left:0;width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--phase);color:var(--phase);border-radius:50%;background:#12171e;font-size:15px;font-weight:800}
+#phases b{font-size:16px}
+#phases small{display:block;line-height:1.5;margin-top:4px}
+#phases .count{font-size:12px;color:var(--phase);font-weight:750}
+#phases .count .track{height:4px;margin:7px 0}
+#phases .count .bar{background:#8cdbb5}
+#timeline .playState{padding:12px 16px;border-radius:9px;background:#1b2029;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px}
+#timeline .playState b{color:#ffbf95}
+#timeline .playState a{color:#b5d8ff;align-self:center;font-weight:700}
+#taskContext{display:block;border-left:2px solid var(--tone);padding-left:10px;margin-bottom:14px;color:#dbe7f7}
+#areaInfo #taskContext[hidden]{display:none}
+#timeline .playState[hidden]{display:none}
+#timeline .playState span{flex:1 1 320px}
+#phases .task .depends{color:#ffcbab}
+#phases .task[data-state=active] .depends{color:#a5cced}
+#phases .gateText{font-size:14px;color:#dae4ef;border-left:2px solid var(--phase);padding:2px 16px;margin:4px 0 14px;max-width:92ch}
+#phases .task{display:grid;grid-template-columns:108px minmax(0,1fr) auto;width:100%;align-items:baseline;gap:12px;text-align:left;font-size:14px;color:#f1f4fa;padding:11px 12px;border-top:1px solid #2a313b;border-radius:0}
+#phases button.task:hover{background:#1b212a}
+#phases .task span:first-child{color:var(--muted);font-size:13px}
+#phases .task[data-state=done] span:first-child{color:#8cdbb5}
+#phases .task[data-state=blocked] span:first-child{color:#ffa1af}
+#phases .task[data-state=active] span:first-child{color:#ffb782}
+#phases .task span:last-child{font-size:13px;font-weight:700}
+#phases [open]{padding-bottom:15px}
+#timelineFooter{display:flex;align-items:baseline;gap:8px 20px;flex-wrap:wrap;margin:16px 0 0}
+#timelineFooter a{margin-left:auto}
+#returnTask{display:block;margin:10px 0 0;text-align:left;color:#b5d8ff;padding:4px 0;font-size:13px}
+#returnTask:hover{text-decoration:underline}
+@media(max-width:800px){
+ #phases summary{grid-template-columns:1fr 16px;gap:7px}
+ #phases .count{grid-row:2;grid-column:1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ #phases .count .track{flex:1 0 50px}
+ #phases li{padding-left:39px}#phases .number{width:28px;height:28px;top:13px}#phases li:before{left:13px}
+ #phases .task{grid-template-columns:1fr auto;gap:4px;padding-inline:0}
+ #phases .task span:nth-child(2){grid-row:2;grid-column:1/-1}
+ #phases .gateText{padding-left:10px}
+ #timeline nav button{padding:6px 9px}#timeline>.row h2{width:100%}
+}
+@media(prefers-reduced-motion:reduce){#phases summary:after,#phases .bar{transition:none}}
 </style></head><body>
-<header><svg width="34" height="34" viewBox="0 0 44 40"><path fill="#ffa567" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><strong>Kestrel</strong><span>Client progress</span><a href="#activity">Activity</a><a href="#demo">Demos</a><a href="#panel">Panel</a><div id="live" role="status">Connecting</div></header>
+<header><svg width="34" height="34" viewBox="0 0 44 40"><path fill="#ffa567" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><strong>Kestrel</strong><span>Client progress</span><a href="#timeline">Timeline</a><a href="#activity">Activity</a><a href="#demo">Demos</a><a href="#panel">Panel</a><div id="live" role="status">Connecting</div></header>
 <main>
 <section id="build">
 <div class="row"><h1>Development build</h1><select id="jumpArea" aria-label="Jump to project area"><option value="">Jump to area…</option></select><strong id="overall">—</strong></div>
@@ -224,6 +282,8 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 <div class="row"><h2 id="areaName"></h2><div class="spacer"></div><button id="backToAreas" aria-label="Return to area list">↑ Areas</button><strong id="areaPercent"></strong></div>
 <div class="track" role="progressbar" aria-label="Area completion" id="areaProgress"><div class="bar" id="areaBar"></div></div>
 <small id="areaCount"></small><p id="areaNote"></p>
+<button id="returnTask" hidden></button>
+<small id="taskContext" hidden></small>
 <div id="feature"></div>
 <section id="parity" aria-label="Minecraft 1.8.9 harnesses">
 <strong id="catalogCount">Loading harnesses…</strong>
@@ -237,6 +297,15 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 <div id="actual" hidden><button id="launchNative">Open native HUD Studio ↗</button><small id="nativeStatus" role="status"></small></div>
 </section></div>
 <h2 id="milestoneHeading"></h2><div id="items"></div>
+</section>
+<section id="timeline" aria-labelledby="timelineTitle">
+<div class="row"><h2 id="timelineTitle">Development timeline</h2><div class="spacer"></div>
+<nav aria-label="Show milestones"><button data-show="all" aria-pressed="true">All</button><button data-show="open" aria-pressed="false">Remaining</button><button data-show="active" aria-pressed="false">In progress</button><button data-show="blocked" aria-pressed="false">Blocked</button></nav>
+<button id="expandStages" aria-controls="phases">Expand all</button></div>
+<p class="playState" id="playState" hidden><b>Can I play yet?</b><span>Playing 1.8.9 still needs a compatible game engine and permission to use Minecraft services. Renderer, design and plugin work can continue in parallel.</span><a href="/demo/hud.html" target="_blank" rel="noopener">Try the HUD editor ↗</a></p>
+<p id="filterNote"></p>
+<ol id="phases" start="0"></ol>
+<div id="timelineFooter"><small id="phaseTotals" role="status"></small><small>Public release and shader compatibility follow separately.</small><a class="jump" href="#build">Back to progress &uarr;</a></div>
 </section>
 <div class="desk" id="activity"><section><h2>Team activity</h2><div id="work"></div><p id="next"></p><small>Assignments and recent review reports count toward active agents. Reviewers expire after 10 minutes of inactivity.</small></section>
 <section id="inventory"><h2>Native source</h2><p id="sourceText"></p><small>Most recent file saves · Local time</small><div id="recent"></div>
@@ -426,6 +495,128 @@ function areaEvidence(){
 }
 const pc=value=>Number(value.toFixed(2))+'%'
 const states={done:'Verified',active:'In progress',todo:'Pending',blocked:'Blocked'}
+let stageFilter='all',stageKey='',returnKey=''
+function returnToTask(){
+ const target=[...$('phases').querySelectorAll('button.task')].find(el=>el.dataset.focus===returnKey)
+ $('returnTask').hidden=true
+ $('taskContext').hidden=true
+ if(target){
+  target.closest('details').open=true
+  target.focus({preventScroll:true})
+  target.scrollIntoView({block:'center'})
+ }else $('timeline').scrollIntoView()
+}
+document.querySelector('header a[href="#timeline"]').onclick=e=>{
+ if(returnKey&&!$('returnTask').hidden){
+  e.preventDefault()
+  $('returnTask').click()
+ }
+}
+window.addEventListener('popstate',e=>{
+ if(location.hash==='#timeline'&&e.state?.task){
+  returnKey=e.state.task
+  requestAnimationFrame(returnToTask)
+ }
+})
+function drawTimeline(){
+ const root=$('phases'),stages=plan.client.timeline
+ if(!stages)return
+ const key=JSON.stringify([stageFilter,stages,areas.map(a=>a.items)])
+ if(key===stageKey)return
+ stageKey=key
+ $('playState').hidden=areas.find(a=>a.id==='game').earned>0
+ $('filterNote').textContent=({
+  all:'Open a stage for its requirements. Select a task to see its project area.',
+  open:'Remaining includes work in progress, pending tasks and blockers.',
+  active:'These tasks have started. Some final checks still depend on gameplay.',
+  blocked:'These tasks need access or evidence before they can proceed.'
+ })[stageFilter]+' Green bars always show verified items across the entire stage.'
+ const focused=document.activeElement.closest('#phases [data-focus]')?.dataset.focus
+ const expanded=new Set([...root.querySelectorAll('details[open]')].map(el=>el.dataset.stage))
+ const rows=stages.map(s=>(s.checks||[]).map(([name,detail])=>({name,detail,state:'done'})))
+ for(const area of areas){
+  for(const [state,,name,detail] of area.items){
+   const early=stages.findIndex(s=>s.early?.[area.id]?.includes(name))
+   const id=early<0?stages.findIndex(s=>s.areas?.includes(area.id)):early
+   rows[id].push({state,name,detail,area})
+  }
+ }
+ root.replaceChildren()
+ let shown=0
+ for(const [i,stage] of stages.entries()){
+  const tasks=rows[i],finished=tasks.filter(t=>t.state==='done').length
+  const blocked=tasks.filter(t=>t.state==='blocked').length
+  const visible=tasks.filter(t=>stageFilter==='all'||(stageFilter==='open'?t.state!=='done':t.state===stageFilter))
+  if(!visible.length)continue
+  shown+=visible.length
+  const phase=finished===tasks.length?'done':blocked?'blocked':tasks.some(t=>t.state==='active')?'active':'todo'
+  const li=add(root,'li','');li.dataset.phase=phase
+  const panel=add(li,'details','');panel.dataset.stage=String(i)
+  const summary=add(panel,'summary','');summary.dataset.focus='phase-'+i
+  const label=add(summary,'span','')
+  const num=add(label,'span',i);num.className='number';num.setAttribute('aria-label','Stage '+i)
+  add(label,'b',stage.name);add(label,'small',stage.goal)
+  const info=add(summary,'span',stageFilter==='all'?(blocked?blocked+' blocked':states[phase]):visible.length+' '+(stageFilter==='open'?'remaining':stageFilter==='active'?'in progress':'blocked'));info.className='count'
+  if(stageFilter==='active')li.dataset.phase='active'
+  const bar=add(info,'span','');bar.style.display='block';bar.className='track'
+  const fill=add(bar,'span','');fill.style.display='block';fill.className='bar';fill.style.width=100*finished/tasks.length+'%'
+  add(info,'small',finished+' of '+tasks.length+' verified in stage')
+  add(panel,'p',stage.gate).className='gateText'
+  for(const {state,name,detail,area} of visible){
+   const button=add(panel,area?'button':'div','')
+   button.dataset.state=state;button.className='task'
+   add(button,'span',states[state]);const text=add(button,'span',name);add(text,'small',detail)
+   const dependency=plan.client.dependencies[name]
+   if(dependency&&state!=='done')add(text,'small',dependency).className='depends'
+   if(area){
+    button.dataset.focus=area.id+'-'+name
+    add(button,'span',area.name+' \u2197').style.color=area.color
+    button.onclick=()=>{
+     returnKey=button.dataset.focus
+     history.replaceState({task:returnKey},'','#timeline')
+     history.pushState(null,'',area.id==='game'?'#parity':'#area-'+area.id)
+     chooseArea(area.id)
+     const dest=[...$('items').children].find(d=>d.dataset.item===name)
+     if(dest){
+      dest.open=true
+      $('items').scrollTop=dest.getBoundingClientRect().top-$('items').getBoundingClientRect().top+$('items').scrollTop
+     }
+     const back=$('returnTask')
+     $('taskContext').hidden=false
+     $('taskContext').textContent=states[state]+' · '+detail+(dependency&&state!=='done'?' '+dependency:'')
+     back.hidden=false
+     back.textContent='← Back to timeline · '+name
+     back.onclick=()=>{
+      history.back()
+     }
+    }
+   }
+  }
+  panel.open=expanded.has(String(i))||stageFilter==='blocked'||stageFilter==='active'
+  panel.ontoggle=syncExpand
+ }
+ if(!shown)add(root,'li','No tasks match this filter.')
+ const total=rows.flat().length
+ $('phaseTotals').textContent=shown+' of '+total+' checklist items shown \u00b7 Progress above uses weighted milestones.'
+ syncExpand()
+ if(focused)[...root.querySelectorAll('[data-focus]')].find(el=>el.dataset.focus===focused)?.focus({preventScroll:true})
+}
+function syncExpand(){
+ const panels=$('phases').querySelectorAll('details')
+ $('expandStages').disabled=!panels.length
+ $('expandStages').textContent=panels.length&&[...panels].every(d=>d.open)?'Collapse all':'Expand all'
+}
+$('expandStages').onclick=()=>{
+ const panels=[...$('phases').querySelectorAll('details')]
+ const expand=panels.some(d=>!d.open)
+ for(const d of panels)d.open=expand
+ syncExpand()
+}
+for(const b of document.querySelectorAll('#timeline [data-show]'))b.onclick=()=>{
+ stageFilter=b.dataset.show
+ for(const el of b.parentNode.children)el.setAttribute('aria-pressed',el===b)
+ drawTimeline()
+}
 function describeBar(){
  const expanded=$('totalTrack').classList.contains('expanded')
  $('earned').textContent=expanded?'Expanded view · Only completed work':'Estimated completion · '+pc(100-sumBy(areas,a=>a.earned)/10)+' remaining'
@@ -509,8 +700,9 @@ function project(active){
    add(row,'em',pc(a.earned/10))
    row.onclick=()=>chooseArea(a.id)
   }
+  if(!buildKey&&location.hash==='#timeline')requestAnimationFrame(()=>$('timeline').scrollIntoView())
   if(!buildKey&&location.hash.startsWith('#area-')&&areas.some(a=>a.id===location.hash.slice(6)))chosenArea=location.hash.slice(6)
-  selectArea(chosenArea);buildKey=key
+  selectArea(chosenArea);drawTimeline();buildKey=key
   const restore=prevItem?[...$('items').children].find(d=>d.dataset.item===prevItem)?.firstElementChild:
    [...$(prevSegment?'totalTrack':'areas').children].find(b=>b.dataset.area===(prevSegment||prevArea))
   restore?.focus({preventScroll:true})
@@ -773,6 +965,8 @@ $('areas').onkeydown=event=>{
  buttons[(to+buttons.length)%buttons.length].focus()
 }
 function chooseArea(id){
+ $('returnTask').hidden=true
+ $('taskContext').hidden=true
  selectArea(id)
  if(id==='game')$('parityBrowse').open=true
  history.replaceState(null,'',id==='game'?'#parity':'#area-'+id)

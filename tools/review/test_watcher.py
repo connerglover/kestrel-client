@@ -74,6 +74,14 @@ class Watcher(unittest.TestCase):
         self.assertTrue(all(len(v["cases"])==len(set(v["cases"])) and v["note"]
                            for v in client["observations"].values()))
         self.assertTrue(plan["tasks"])
+        stages = client["timeline"]
+        assigned = [key for s in stages for key in s.get("areas", [])]
+        self.assertCountEqual(assigned, [a["id"] for a in areas] + ["demo"])
+        for stage in stages:
+            for area, early in stage.get("early", {}).items():
+                names = [row[2] for a in areas if a["id"] == area for row in a["items"]]
+                self.assertTrue(set(early) <= set(names))
+        self.assertTrue(set(client["dependencies"]) <= {row[2] for a in areas for row in a["items"]})
         self.assertEqual(len(set(t[0] for t in plan["tasks"])), len(plan["tasks"]))
 
     def test_native_source(self):
@@ -232,6 +240,35 @@ class Watcher(unittest.TestCase):
             self.assertEqual(page.locator("#cases section").count(), matches)
             self.assertEqual(page.input_value("#searchCase"), "seams")
             self.assertTrue(summary.evaluate("s => s === document.activeElement && s.parentElement.open"))
+            page.click('header [href="#timeline"]')
+            self.assertEqual(page.locator("#phases details").count(), 7)
+            plan = server.snapshot()
+            expected = sum(len(a["items"]) for a in plan["client"]["areas"]) + len(plan["tasks"])
+            self.assertEqual(page.locator('#phases button.task').count(), expected)
+            page.click("#expandStages")
+            self.assertEqual(page.locator("#phases details[open]").count(), 7)
+            for mode in ("active", "open", "blocked"):
+                page.click(f'[data-show="{mode}"]')
+                visible = page.locator("#phases .task").evaluate_all("a=>a.map(el=>el.dataset.state)")
+                self.assertTrue(visible)
+                self.assertNotIn("done", visible)
+                if mode != "open":
+                    self.assertEqual(set(visible), {mode})
+            task = '#phases [data-focus="game-Native game connection"]'
+            for how in ("back", "link", "header"):
+                page.press(task, "Enter")
+                page.locator("#returnTask").wait_for()
+                self.assertTrue(page.url.endswith("#parity"))
+                if how == "back":
+                    page.go_back()
+                elif how == "link":
+                    page.click("#returnTask")
+                else:
+                    page.click('header [href="#timeline"]')
+                page.locator(task + ":focus").wait_for()
+                self.assertTrue(page.url.endswith("#timeline"))
+                self.assertEqual(page.get_attribute('[data-show="blocked"]', "aria-pressed"), "true")
+            page.click('[data-show="all"]')
             page.select_option("#jumpArea", "scene")
             self.assertTrue(page.locator("#areaInfo:focus").count())
             page.keyboard.press("Tab")

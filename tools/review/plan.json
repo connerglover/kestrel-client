@@ -148,28 +148,23 @@
  "team": [
   [
    "Lead",
-   "server.py",
-   "50 of 347 Kestrel checks verified. The watcher updates after each successful repeat. Paired game results remain at zero."
+   "lighting.rs",
+   "Checking the Windows build, renderer captures and fixed review tasks."
   ],
   [
-   "Guest recovery",
-   "bundled.rs",
-   "Restored both plugins offline from the Windows package. The restored HUD matched the first frame byte for byte."
+   "Lighting fixtures",
+   "observe_light.rs",
+   "60 Kestrel cases now repeat. The GPU showed the new block lighting and removed it again without editing geometry."
   ],
   [
-   "Frame profiling",
-   "window.rs",
-   "Five synthetic profile tests passed. Live display timings still need real hardware use."
+   "Profiles",
+   "profiles.rs",
+   "Local list and duplicate commands passed scoped tests. Checking the extracted Windows package next."
   ],
   [
    "First launch",
    "gui.js",
-   "Round 16 scored 26.590. Reopening saved looks and explaining profile changes still need work."
-  ],
-  [
-   "Visibility reference",
-   "visibility_oracle.py",
-   "Two visibility runs matched the projected silhouettes across all ten fixtures."
+   "Edit look takes one click instead of two at both sizes. Reviewers still found the distinction between saved and edited looks unclear."
   ]
  ],
  "finished": [
@@ -183,7 +178,7 @@
   "flow",
   "access"
  ],
- "next": "Validate synthetic scene lighting and extend the renderer checks. Native integration awaits an authorized host.",
+ "next": "Move to connected setup, Home and in-game settings. Keep review opinions separate from repeatable action checks.",
  "activeAgents": [],
  "ready": [
   [

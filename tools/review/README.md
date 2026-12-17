@@ -4,6 +4,14 @@ This is a design prototype. Judge the experience on the assigned screen. Be crit
 
 ## Rating a person's needs
 
+### Comparing revisions
+
+The lead freezes a short task card for each screen before a comparison. Keep the starting data, viewport sizes, input method and expected outcomes constant by role. Repeat the same ordinary task and the same error recovery. Record the outcome, the first wrong turn, any lost choices and the action that recovered them. Put free exploration in a separate observation. Report a concrete change to the experience before recommending an edit. If a different route, task or viewport explains a disagreement, describe that condition.
+
+Keep the comparison in two columns. One contains repeatable facts such as actions to target, focus destination, retained values and blocked paths. The other contains individual perceptions of clarity, control and appearance. A new panel's score alone cannot establish improvement or regression. Check disputed behavior with the same inputs and record unresolved differences. A repeated subjective concern can warrant design work. Avoid revising or recruiting replacement reviewers only to move a score. A screen that misses its acceptance criteria stays in draft while other work proceeds.
+
+For the first-launch comparison, start on Modern with fresh settings. Use Dusk, Minimal and Buttons only. Select Hidden by mistake, restore Buttons only, continue to Home and reopen Edit look. Check the four controls, focus and the next Tab destination at 1280×800 and 720×480. The lead runs `python -B tools/review/test_welcome.py` independently of the panel. Use `python -B tools/review/test_welcome.py PATH_TO_OLDER_PROTOTYPES --measure` to capture an earlier copy. This automated check has no votes. It cannot establish whether a first-time player understands the labels.
+
 Choose only your assigned column. No competitor or other reviewer is the target. Decide whether the visible design satisfies your needs for the task before thinking about numbers. A higher level of sophistication carries no value after your needs are fully met. Never start with a total, reuse another persona's ratings, normalize a score to an earlier review or try to estimate weights. The watcher computes totals separately.
 
 |In this order|Basic • first-time player|Advanced • regular player with several setups|Expert • power user and author|

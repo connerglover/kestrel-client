@@ -23,7 +23,79 @@
     }
   },
   "demoPoints": 10,
+  "dependencies": {
+    "Native game connection":"First, confirm a permitted native game engine with documented access to world data, controls and sessions.",
+    "Account sign-in and session renewal":"Obtain Minecraft service approval before testing sign-in and ownership.",
+    "World and entity updates":"Requires the native game connection.",
+    "Movement, combat and interaction":"Requires real world updates and an authorized input interface.",
+    "Singleplayer and saves":"Requires playable movement, world updates and local saves.",
+    "LAN and offline play":"Requires local play and verified ownership.",
+    "Multiplayer session":"Requires sign-in, playable controls and a permitted test server.",
+    "Hypixel compatibility":"Check current server rules and complete a permitted multiplayer session first.",
+    "PvP benchmarks":"Run matched sessions on the same hardware after multiplayer works.",
+    "Native launcher and onboarding":"Requires owner approval of the interactive walkthrough.",
+    "All in-game screens":"Requires approved layouts and trusted game actions.",
+    "Native workflow verification":"Requires native screens and verified click mapping.",
+    "Independent acceptance":"Requires all previous stages and clean builds on three systems."
+  },
+  "timeline": [
+    {
+      "name": "Research and architecture",
+      "goal": "Choose how to draw the world and how to keep game controls and personal data safe.",
+      "gate": "The initial plan is complete. Native game access is an open dependency in stage 2.",
+      "checks": [
+        ["Inventory and benchmarks","Reviewed 143 current modpack entries, recorded history gaps and defined the performance comparison before testing."],
+        ["Architecture and permissions","Selected direct wgpu provisionally and separated trusted actions, rendering, plugin permissions and recovery."]
+      ]
+    },
+    {
+      "name": "Windows HUD Studio and interface review",
+      "goal": "Run the standalone editor and connect the launcher, settings and game menu prototypes.",
+      "gate": "HUD Studio runs today. Each new screen needs three hands-on reviews, a combined 27/30, a spread of at most one point and no open design complaints. Owner approval follows the connected walkthrough.",
+      "areas": ["demo"],
+      "early": {"hud":["FPS and keystrokes display","Shared visual and KSS edits","GPU styles and local font"],"home":["Portable profile storage"],"plugins":["Rust guest execution"],"release":["Windows Studio package"]}
+    },
+    {
+      "name": "Launcher and playable 1.8.9 sessions",
+      "goal": "Go from a chosen profile to a real saved world or an authorized multiplayer session.",
+      "gate": "Profiles, files and recovery can advance now. Native screens need design approval. Gameplay requires an authorized host, service access and real session tests before server-specific checks.",
+      "areas": ["home","game"]
+    },
+    {
+      "name": "In-game UI and customization",
+      "goal": "Use one style model for Right Shift, full settings, themes and every HUD surface.",
+      "gate": "Build editors and pack support alongside the launcher. Verify each transformed control against its real host action once gameplay is available.",
+      "areas": ["hud"]
+    },
+    {
+      "name": "Plugins, privacy and recovery",
+      "goal": "Install, inspect, restrict and remove extensions without losing trusted controls.",
+      "gate": "Sandbox checks can run offline. Before enabling sensitive capabilities, test consent, revocation and lockdown with every removable display absent.",
+      "areas": ["plugins","privacy"]
+    },
+    {
+      "name": "Renderer, shaders and performance",
+      "goal": "Render real scenes, offer hardware-aware presets and measure frame pacing and input latency.",
+      "gate": "Synthetic scenes can test GPU changes now. The performance target needs matched gameplay runs against Lunar, at least 25% higher average FPS, 30% better 1% lows and lower latency.",
+      "areas": ["scene","shaders"]
+    },
+    {
+      "name": "Verified development build",
+      "goal": "Install, run, recover, update and remove the complete client on Windows, Linux and macOS.",
+      "gate": "All earlier stages must pass. Independent reviewers then check a fresh install, offline use, security, actual gameplay and performance. Fix findings and repeat the affected checks before sign-off.",
+      "areas": ["release"]
+    }
+  ],
   "evidence": {
+    "demo": {
+      "title": "First launch · Repeatable checks",
+      "detail": "Round 16 → 17. Same task, fresh settings, two runs each at 1280×800 and 720×480. These checks measure behavior separately from panel impressions.",
+      "rows": [
+        ["Reopen saved controls","2 clicks → 1","Edit look now opens the controls directly."],
+        ["Keyboard focus","Improved","Focus now starts on Modern. After reopening, the first field has focus and Tab reaches menu position."],
+        ["Recover a mistaken choice","Both passed","After switching mouse buttons to Hidden and back, the same four settings survived the trip through Home."]
+      ]
+    },
     "hud": {
       "build": "232232-166",
       "detail": "Windows Studio 232232-166. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
@@ -76,7 +148,7 @@
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
       "note": "This percentage tracks playable integration. The harnesses below measure Kestrel separately. Real comparisons need an authorized native host and service access.",
       "items": [
-        ["blocked",60,"Native game connection","Need a version-pinned host with authorized world, input and session interfaces."],
+        ["blocked",60,"Native game connection","Kestrel can draw a test scene. It still needs a compatible engine to run a real 1.8.9 world."],
         ["blocked",35,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
         ["todo",95,"World and entity updates","Connect real chunk, entity, lighting and asset changes to the renderer."],
         ["todo",110,"Movement, combat and interaction","Compare movement, clicks, inventory actions and timing against 1.8.9."],
