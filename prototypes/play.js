@@ -147,9 +147,8 @@
       <span class="kaccent-tint"><i></i>Icon tint</span>`
   window.K.lookPreview=()=>{
     const {look,profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
-    const layers=window.K.activeHud(look,customMouse).profiles[window.K.hudIndex(profile)]
-    const shown=id=>window.K.hudLayerShown(layers,id)
-    const stats=window.K.hudSummary(shown('keystrokes'),window.K.mouseDisplay(layers.keystrokes),shown('fps'))
+    const layers=window.K.displayLayers(look,profile,customMouse)
+    const stats=window.K.hudSummary(layers)
     return `
     <div class="kpreviews" role="img" aria-label="${esc(profile)} profile showing ${stats.toLowerCase()}. ${esc(look)} game menu with ${esc(wallpaper)} background.">
       <div class="kland">
@@ -162,32 +161,34 @@
       </div>
     </div>
     <div class="kcaption">
-      <div class="kreadout"><strong>${stats}</strong><small>${s.profiles.includes(profile)?'':'Restores '}${esc(profile)} profile</small></div>
+      <div class="kreadout"><strong>${stats}</strong><small>${s.profiles.includes(profile)?'Play profile':'Restores profile'} · ${esc(profile)}</small></div>
       <div class="kcolors">
         ${window.K.lookAccent(accent)}
       </div>
     </div>`
   }
-  function scene(layers=window.K.activeHud().profiles[s.hud.index],mini=false) {
+  function scene(layers=window.K.displayLayers(),mini=false) {
     function layer(id,content) {
       const t = layers?.[id] || {};
       if (t.visible === false || blocked(id) || s.disabled.includes(id)) return '';
       const color = (v,d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
-      // Keep a saved layer on screen when the preview is smaller than the editor.
+      // The setup cards stack samples for readability. The full scene uses saved positions.
       const offset = (axis,unit,fallback) => {
         const pin = t[axis+'Pin'];
         const position = pin == null ? +(t[axis] ?? fallback) + 'px' :
           (+pin*100) + unit + ' - ' + (+pin*100) + '% + ' + Number(t[axis+'Offset']??0)+'px';
         return `clamp(0px,${position},100${unit} - 100%)`;
       };
-      const x = offset('x',mini?'cqw':'vw',24), y = offset('y',mini?'cqh':'vh',id==='fps'?76:136);
-      return `<div class="p-layer p-${id}" style="transform:translate(${x},${y});--shade:${color(t.background,'#151920')}e8;color:${color(t.color,'#ffffff')};font-size:${(t.scale??100)*(id==='fps'?.19:.2)}px;--radius:${+(t.radius??7)}px;opacity:${(t.opacity??92)/100}">${content}</div>`;
+      const position = mini ? '' : `transform:translate(${offset('x','vw',24)},${offset('y','vh',id==='fps'?76:136)});font-size:${(t.scale??100)*(id==='fps'?.19:.2)}px;`;
+      return `<div class="p-layer p-${id}" style="${position}--shade:${color(t.background,'#151920')}e8;color:${color(t.color,'#ffffff')};--radius:${+(t.radius??7)}px;opacity:${(t.opacity??92)/100}">${content}</div>`;
     }
     const cps = layers.keystrokes.cps === false ? '' : '<small title="Clicks per second">0 CPS</small>';
+    const mouse = layers.keystrokes.mouse === false ? '' : `<div><span>LMB${cps}</span><span>RMB${cps}</span></div>`;
+    const keys = layers.keystrokes.mouseOnly ? mouse : '<b>W</b><b>A</b><b>S</b><b>D</b>'+mouse+'<b></b>';
     const fps = esc(layers.fps.label ?? 'FPS');
     return `<div class="p-scene">
-      ${layer('fps',layers?.fps?.position === 'before' ? fps+' 248' : '248 '+fps)}
-      ${layer('keystrokes','<b>W</b><b>A</b><b>S</b><b>D</b>'+(layers.keystrokes.mouse === false ? '' : `<div><span>LMB${cps}</span><span>RMB${cps}</span></div>`)+'<b></b>')}
+      ${layer('fps',(layers?.fps?.position === 'before' ? fps+' 248' : '248 '+fps)+(mini?'<small>Frames per second</small>':''))}
+      ${layer('keystrokes',keys)}
       ${!mini && s.crosshair !== false ? '<i class="p-reticle"></i>' : ''}
       ${s.coords ? '<div class="p-location">X 28 &nbsp; Y 74 &nbsp; Z −14</div>' : ''}
     </div>`;

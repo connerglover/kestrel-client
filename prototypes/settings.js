@@ -198,23 +198,21 @@
   }
   function setupAppearance(){
     const {profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
-    const layers=s.hud.profiles[window.K.hudIndex(profile)]
-    const hasKeys=window.K.hudLayerShown(layers,'keystrokes')
     const options=(key,label,items,value,display=x=>x)=>`<label>${label}<select data-pref="${key}">${items.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(display(x))}</option>`).join('')}</select></label>`
     const drafts=window.K.draftSources()
-    const mouseLabel=value=>value==='With CPS'?'Show click rate':value
-    const profileLabel=value=>value==='Minimal'?'Frame rate only':value==='Competitive'?'Frame rate + keys':value
+    const mouseLabel=value=>value==='With CPS'?'With click rate':value
+    const profileLabel=value=>value==='Minimal'?'FPS':value==='Competitive'?'FPS + WASD':value
     return `<div class="kstart"><section>
      <header class="spread"><div class="kbrand">${icon('palette')} Appearance</div><button data-action="go:welcome">${icon('back')} Back to setup</button></header>
      <div class="kbody"><div class="kcustom">
      <div class="kedit-title"><h1 tabindex="-1">Custom look</h1>
-     ${drafts.length>1?options('setupSource','Draft source',drafts,window.K.draftSource(),window.K.draftLabel):''}</div>
+     ${drafts.length>1?options('setupSource','Edit draft',drafts,window.K.draftSource(),window.K.draftLabel):''}
+     <p>${drafts.length>1?'Each draft keeps its own menu and counters.':'Your edits stay separate from the presets.'}</p></div>
      <div class="kchoices">
       ${options('setupMenu','Menu position',['Left','Center','Right'],customMenu)}
       ${options('setupStyle','Menu style',['Modern','Familiar'],customStyle)}
       ${options('setupProfile','During play',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile,profileLabel)}
-      ${hasKeys?options('setupMouse','Mouse buttons',['With CPS','Buttons only','Hidden'],customMouse,mouseLabel):
-      `<div class="kpaused"><span>Mouse buttons</span><p><strong>${esc(customMouse==='With CPS'?'Click rate':customMouse)} saved</strong><span>Keystrokes are off.</span></p></div>`}
+      ${options('setupMouse','Mouse buttons',['With CPS','Buttons only','Hidden'],customMouse,mouseLabel)}
      </div>
      <fieldset class="kshared"><legend>Shared across all looks and profiles</legend>
      <div class="kcolor-group">
