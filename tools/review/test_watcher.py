@@ -611,6 +611,18 @@ class Watcher(unittest.TestCase):
         self.assertEqual(client["checkpoint"], revision[:7])
         frames = json.loads((server.STUDIO.parent / "smoke test/Daylight presets/summary.json").read_text())["frames"]
         smoke = server.STUDIO.parent / "smoke test"
+        for name, reference in (("local", "daylight-cinematic"), ("cleared", "daylight-potato"),
+                                ("built-in", "grayscale")):
+            self.assertEqual((smoke / f"Profile {name}/preview.png").read_bytes(),
+                             (smoke / f"{reference}.png").read_bytes())
+        saved = json.loads((smoke / "Shader profiles/profiles.json").read_bytes())
+        self.assertEqual(saved["selected"], 1)
+        refs = {p["id"]: p["references"] for p in saved["profiles"]}
+        self.assertEqual(refs[1]["shader_settings"], {
+            "sha256": sha256((server.STUDIO / "daylight.json").read_bytes()).hexdigest(),
+            "preset": "balanced", "overrides": {"saturation": 0}})
+        self.assertNotIn("shader_settings", refs[2])
+        self.assertIsNone(refs[2]["shader"])
         self.assertEqual((smoke / "Live preview/preview.png").read_bytes(),
                          (smoke / "daylight-balanced.png").read_bytes())
         world = (smoke / "world-only.png").read_bytes()
@@ -680,7 +692,7 @@ class Watcher(unittest.TestCase):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
             package = "Kestrel-Studio-0.1.0-dev.1-win64"
-            current = server.DISTRIBUTION / "20261217-123857-538" / package
+            current = server.DISTRIBUTION / "20261217-125033-847" / package
             previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
             self.assertEqual(server.STUDIO, current)
             self.assertEqual(server.PREVIOUS_DATA, previous)

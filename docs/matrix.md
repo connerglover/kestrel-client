@@ -15,7 +15,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |UX|64–68|1–5 • each surface approval|Interactive HTML, options, accessibility, empty/error states and approval before native work|HUD direction approved. [Connected drafts](#walkthrough) in progress.|
 |HOME|69–71|2 • UX, HUD|Offline home, onboarding modes, launch transitions, no arbitrary plugin startup or traffic|Pending|
 |AUTH|72|2 • HOST, HOME|Microsoft account and identity switch, revoked grants, session-only and sign-out|External approval missing|
-|DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [profile transfer](#selective-profile-transfer) and [Studio results](#native-studio)|
+|DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [profile transfer](#selective-profile-transfer), [saved shader choices](#saved-shader-choices) and [Studio results](#native-studio)|
 |FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Partial [1.8.9 options import](#selective-profile-transfer) and [private profile backups](#profile-backups-and-safe-mode). Other content, retention and file management pending.|
 |REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery) and [plugin-free startup](#profile-backups-and-safe-mode). Trusted launcher and emergency UI still pending.|
 |STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio) and [style snapshots](#portable-hud-themes)|
@@ -31,7 +31,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Partial [Studio emergency lockdown](#studio-emergency-lockdown). Live transport, launcher, game host and warning coverage pending.|
 |PRIV|126|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
 |PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Partial [CPU timing reports](#studio-cpu-timing-reports) and [frame intervals](#blended-surfaces-and-offline-recovery). Window, physical latency and gameplay measurements pending.|
-|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews), [shader preview reload](#shader-preview-reload) and [surface lighting and fog](#surface-lighting-and-fog). Authored GPU programs, advanced rendering, live settings and hardware coverage pending.|
+|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews), [shader preview reload](#shader-preview-reload), [surface lighting and fog](#surface-lighting-and-fog) and [saved shader choices](#saved-shader-choices). Authored GPU programs, advanced rendering, live settings UI and hardware coverage pending.|
 |HW|140,153|5 • SHADER|Explain preset, refresh, overrides and profiler with measured hardware matrix|Pending|
 |COMP|144–153|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and host|
 |OS|157|6 • ARCH|Clean real Windows, Linux, macOS install/use/remove and CI|Pending|
@@ -259,6 +259,17 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Saved shader choices
+
+Windows build `20261217-125033-847` at `d079195b8e1fa71d275e9aeea1a280278f28be19` includes the profile implementation from `72f0370`. Verified 20 entries, ZIP SHA-256 `25e85c5df124637668a5ecf81b42c852c87099062b88f20590c73c227aaac7af` and embedded source SHA-256 `ec67e7a56bfe1f50eacf710c0bc0398bc013a16035558dd0ea64d916844b2d5b`. Checked the archived CLI, renderer, store and transfer sources against the checkout. [Usage and recovery](../tools/distribution/README.md#save-a-shader-with-a-profile).
+
+- The profile stores the source kind, exact pack SHA-256, preset and up to 128 numeric or boolean overrides. Choice indices resolve only against matching content. Neither local paths nor author-provided choice labels go into the selection. Import replaces the complete shader category only when selected. A reference alone cannot fetch, authorize or run anything. Earlier profile files remain readable. Older software can reject the new optional field.
+- Run `cargo test --locked -p kestrel-store --test shader` for inheritance, independent copies, backup, invalid data, conflict and sharing checks. The runtime's `shader_transfer` test covers CLI preview, stale confirmations, omitted settings and replacements. The GPU case `gpu_saved_shader_activation_is_profile_and_epoch_scoped` checks explicit activation, same-profile rollback, profile isolation, stale epochs and lockdown. Switching profiles clears the old plan before the next submitted frame. After reset or device replacement, the trusted caller must request activation again.
+- On an RTX 5070 Ti with Vulkan, `Test-ShaderProfiles` in the [packaging script](../tools/distribution/windows.ps1) reopened a built-in override and a distinct local pack, rejected invalid values and changed or missing content, and cleared the local selection independently. The three resulting frames matched the watched monochrome image, Cinematic and direct rendering respectively. All previous pinned gallery and Studio frames remained identical.
+- Additional disposable runs used the packaged tools. In `out/shader-check-rj3wimos`, editing the source or the profile file after GPU startup prevented publication and preserved the current bytes. Reselecting the local pack, exporting just the shader and importing onto a copy reproduced the same monochrome PNG. In `out/shader-choice-egse0ok_`, indices 0 and 1 enabled different conditional effects. Images matched Potato and Balanced. Invalid indices, a duplicate override and an off-step value left the file unchanged.
+
+The renderer API and offline tool are verified on this device. Validation uses a single synthetic 1280×720 frame. A stable local directory is assumed and the source can change after its final check, in which case the digest is checked again at recall. No live gameplay, launcher or approved native settings screen is implied.
 
 ### Surface lighting and fog
 

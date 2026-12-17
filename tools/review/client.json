@@ -1,5 +1,5 @@
 {
-  "checkpoint": "07233d5", "verified": "2026-12-17", "tests": 301, "gpuTests": 15,
+  "checkpoint": "d079195", "verified": "2026-12-17", "tests": 309, "gpuTests": 16,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "123857-538",
-      "detail": "Windows Studio 123857-538. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
+      "build": "125033-847",
+      "detail": "Windows Studio 125033-847. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
     },
     "home": {
       "title": "Local profile checks",
@@ -115,6 +115,7 @@
         ["Share selected settings","Windows CLI","Exported just the layout and style, then imported it onto a copy of Minimal. Studio rendered the selected copy. No plugin grants or account information traveled with it."],
         ["Migrate and undo","Windows CLI","Previewed a local options.txt, confirmed the new copy and removed it with its receipt. Studio stores these preferences but still uses its own controls."],
         ["Switch profiles","Verified in Studio","A failed switch keeps the current selection and saved data intact."],
+        ["Shader settings","Windows CLI","Saved and recalled a preset with overrides. Sharing carried the settings and content hash. A missing or changed local pack was rejected."],
         ["Private backups","Windows CLI","Recovered all three profiles into an empty folder, leaving the damaged original in place. The restored settings matched the backup byte for byte."],
         ["Studio safe mode","Verified","Started with plugins present and with the plugin directory missing. Both captures matched the guest-free editor. A normal launch restored both displays."],
         ["Launcher and accounts","Draft","Explore the launcher with sample profiles. No live account is used."]
@@ -156,11 +157,11 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","123857-538 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","125033-847 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"E7C98C2F48F6E66CB07D6A06B63C95969054B5BCC781DD05C217B6ADC6A2C45C"
+      "checksum":"25E85C5DF124637668A5ECF81B42C852C87099062B88F20590C73C227AAAC7AF"
     }
   },
   "areas": [
@@ -265,7 +266,8 @@
         ["done",3,"Bounded color passes","Read local JSON, validate ordered settings, resolve dependent controls and budget full-screen work before rendering."],
         ["done",1,"Shader preview reload","Tested rapid saves, a missing file, malformed settings and restoration of the original frame. External edits to the output were preserved."],
         ["done",2,"Directional lighting and fog","Checked scene depth, translucent animation, HUD isolation and rollback. The geometry pass can apply both effects without extra textures."],
-        ["active",12,"Kestrel shader packs","Connect authored video settings to the live client. Validate custom GPU programs, resource bindings and device recovery."],
+        ["done",2,"Saved shader choices","Validated a test frame before save. Reopened local and built-in selections, checked selective transfer and cleared the active shader on profile changes."],
+        ["active",10,"Kestrel shader packs","Connect authored video settings to the live client. Validate custom GPU programs, resource bindings and device recovery."],
         ["done",2,"Daylight preset previews","Captured four distinct pipelines at the same camera. A local copy reproduced the built-in Cinematic frame."],
         ["active",12,"Built-in visual presets","Extend lighting, shadows, anti-aliasing and materials. Test target hardware, ray tracing and fallback quality."],
         ["todo",8,"Hardware recommendations","Measure device capabilities and refresh targets with user override."],
@@ -276,7 +278,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","123857-538 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","125033-847 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

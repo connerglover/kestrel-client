@@ -236,8 +236,8 @@
  "team": [
   [
    "Lead",
-   "Windows shader profiles",
-   "Verify the extracted Windows archive against the saved settings, direct, local and grayscale reference frames."
+   "Saved shader choices",
+   "Verified recall from two Windows profiles, transfer to a new copy, GPU isolation and conflict recovery."
   ]
  ],
  "finished": [
@@ -251,7 +251,7 @@
   "flow",
   "access"
  ],
- "next": "Check conflict recovery and inspect selective shader transfers with the packaged tools.",
+ "next": "Measure GPU work for the same scene and presets, with a supported fallback when timestamps are unavailable. Keep live host and platform evidence separate.",
  "activeAgents": [],
  "ready": [
   [
