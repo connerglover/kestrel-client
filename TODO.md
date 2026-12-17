@@ -14,6 +14,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Blended cell surfaces and offline display recovery](docs/matrix.md#blended-surfaces-and-offline-recovery). Repeat 50 local Kestrel cases across five groups. Show successful repeats in the watcher automatically.
 - [x] [Bounded local lighting and portable profile duplication](docs/matrix.md#light-transport-and-portable-profiles). Repeat 60 Kestrel cases across six groups.
 - [x] [Selective .kprofile exchange and legacy preferences](docs/matrix.md#selective-profile-transfer) including offline confirmation, undo and choosing a saved profile in the Windows package.
+- [x] [Five-view silhouette checks](docs/matrix.md#five-view-geometry-observations) for ten authored shape fixtures. 70 local observations across seven groups. No paired game evidence.
 - [ ] Extend resource coverage to live lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
 - [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
@@ -24,6 +25,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+2026-12-17 • e8c5c41. [Five-view geometry](docs/matrix.md#five-view-geometry-observations) matched twice. Format, locked offline all-target Clippy with warnings denied, debug build, examples, 213 workspace tests, 11 explicit Vulkan tests, five geometry tests, six comparator tests and 14 watcher tests passed. Cached audit reported the same ttf-parser warning. The live watcher showed 70 local results across 347 planned cases. Nine areas worked at five window widths. The initial unversioned gallery probe returned 404. All three refreshed images matched the prior hashes and their versioned HTTP paths. The Windows package remains 27b3894. No game provider or service permissions verified.
 
 2026-12-17 • 27b3894. [Windows Studio 000053-164](docs/matrix.md#selective-profile-transfer) passed fresh extraction. From its extracted folder run `.\kestrel-studio.exe` or `.\kestrel.exe --help`. The first three new tests reproduced missing transfer commands, then all six passed. Format, locked offline all-target Clippy with warnings denied, 213 workspace tests, debug build, examples, 11 explicit Vulkan tests, the connected draft at two sizes and 14 watcher tests passed. CPU timing probe remains opt-in. Cached Cargo audit reported the existing ttf-parser maintenance warning across 291 dependencies and 1,654 advisories. The launcher and native game host remain open.
 

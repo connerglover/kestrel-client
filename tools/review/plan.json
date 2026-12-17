@@ -179,17 +179,17 @@
   [
    "Lead",
    "run_geometry.py",
-   "Defining ten synthetic shape tests and checking saved GPU frames pixel by pixel."
+   "Verified all nine watcher areas and three gallery images. 70 Kestrel cases have repeated, with no paired game comparisons."
   ],
   [
    "GPU observer",
    "observe_geometry.rs",
-   "Rendering five views of each supplied box model in the offscreen scene."
+   "85 settled Vulkan frames per run, including live changes to the hinged panel and seven layer heights."
   ],
   [
    "Geometry checks",
    "geometry_oracle.py",
-   "Checking the camera coordinate convention and analytic coverage for the five views."
+   "All 5,570,560 coverage samples matched the CPU projection in each of two runs."
   ],
   [
    "Profiles",
@@ -208,10 +208,8 @@
   "flow",
   "access"
  ],
- "next": "Repeat all ten shape cases on one binary and compare full pixel masks before updating coverage.",
- "activeAgents": [
-  "GPU observer"
- ],
+ "next": "Extend local recovery to user-chosen backups of profiles and settings. Real sessions still need a verified native provider.",
+ "activeAgents": [],
  "ready": [
   [
    "home",

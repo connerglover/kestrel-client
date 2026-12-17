@@ -1,6 +1,10 @@
 {
   "checkpoint": "27b3894", "verified": "2026-12-17", "tests": 213, "gpuTests": 11,
   "observations": {
+    "render-geometry": {
+      "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
+      "note": "Kestrel only · Two Vulkan runs matched all 85 projected masks and 196,872 target pixels each. The shapes are synthetic inputs. Game placement and connection rules remain untested."
+    },
     "render-view": {
       "cases": ["baseline","wide","square","odd","narrow","wide-angle","left-fringe","right-fringe","downward","rear"],
       "note": "Kestrel only · Two Vulkan runs agreed on 42 visible markers and eight clipped markers. Maximum projection error was 0.885 pixels per axis."
