@@ -218,6 +218,61 @@ def exercise_plugin_permissions(page):
     button("Deny", dialog).click()
 
 
+def exercise_settings(page):
+    main = page.get_by_role("main")
+    search = main.get_by_role("searchbox", name="Find a setting")
+
+    def button(name):
+        return main.get_by_role("button", name=name, exact=True)
+
+    def find(query):
+        search.fill(query)
+        search.press("Enter")
+
+    search.fill("zzzz")
+    expect(main.get_by_text("No matching settings.", exact=False)).to_be_visible()
+    find("After launch")
+    expect(main.get_by_role("combobox", name="After launch")).to_be_focused()
+    expect(main.get_by_text("Shared across all profiles in this preview")).to_be_visible()
+    find("Jump")
+    expect(button("Rebind Jump, Space")).to_be_focused()
+    expect(button("Audio")).to_be_in_viewport()
+    button("Rebind Jump, Space").click()
+    page.keyboard.press("j")
+    button("Rebind Forward, W").click()
+    page.keyboard.press("k")
+    button("Restore Forward to W").click()
+    expect(button("Rebind Forward, W")).to_be_focused()
+    expect(page.locator("#status")).to_have_text("Forward restored to W")
+    expect(button("Rebind Jump, J")).to_be_visible()
+    button("Rebind Forward, W").click()
+    page.keyboard.press("Space")
+    button("Restore Jump to Space").click()
+    page.get_by_role("button", name="Swap bindings").click()
+    expect(button("Rebind Jump, Space")).to_be_focused()
+    expect(button("Rebind Forward, J")).to_be_visible()
+    button("Restore defaults").click()
+    page.get_by_role("button", name="Restore", exact=True).click()
+    expect(page.locator("#status")).to_have_text("All key bindings restored.")
+    expect(button("Rebind Forward, W")).to_be_visible()
+    find("Master volume")
+    master = main.get_by_role("slider", name="Master volume")
+    level = main.get_by_role("spinbutton", name="Master volume percent")
+    expect(master).to_be_focused()
+    level.fill("37")
+    level.press("Enter")
+    expect(master).to_have_value("37")
+    master.press("ArrowLeft")
+    expect(level).to_have_value("36")
+    button("Resource packs").click()
+    button("Move Field notes up").click()
+    expect(button("Move Field notes down")).to_be_focused()
+    button("Move Field notes down").press("Enter")
+    expect(button("Move Field notes up")).to_be_focused()
+    button("Audio").click()
+    expect(master).to_have_value("36")
+
+
 def exercise_graphics(page):
     main = page.get_by_role("main")
 
@@ -434,6 +489,7 @@ def exercise(browser, stage, width, height):
         button("Play").click()
         button("Settings").click()
         expect(coordinates).to_be_checked()
+        exercise_settings(page)
         exercise_graphics(page)
         exercise_authoring(page)
         button("Back").click()

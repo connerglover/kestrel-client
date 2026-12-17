@@ -2,6 +2,10 @@
 
 This is a design prototype. Judge the experience on the assigned screen. Be critical and specific. Leave missing functionality, unimplemented backend behavior and broken technical controls out of UX ratings. Report them separately. A confusing control is a design finding, while an unimplemented click is a technical issue. If the screen cannot be assessed, mark it blocked.
 
+## Settings task card
+
+For Settings round 1 and follow-ups use a fresh Settings view at 1280×800 and 720×480. All roles recover from a search miss, find a launcher preference, change audio and correct a mistaken binding. Basic starts with the pointer, finds audio through search, lowers volume and checks it again after recovering the binding. Advanced changes pack order and audio, recovers the binding and checks retained choices. Reverse the pack and audio order at compact size. Expert starts with the keyboard, checks focus through search and binding recovery, sets an exact audio level, reorders packs and verifies scope and retained values. Record optional exploration separately.
+
 ## Rating a person's needs
 
 ### Comparing revisions

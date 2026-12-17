@@ -85,6 +85,53 @@
      "expert": "Editing now separates the saved Custom name from its Modern origin. Reopen with the usual keyboard check and verify whether the source and saved state are unambiguous."
     }
    }
+  },
+  "html/settings/2": {
+   "from": 1,
+   "changes": {
+    "find": {
+     "fields": [
+      "navigation",
+      "efficiency",
+      "ease"
+     ],
+     "basic": "Try your failed search again, then look for Audio and After launch. Can you open the thing you meant to change?",
+     "advanced": "Repeat the miss and search for After launch. Check the new direct match, where you land, and access to other categories from compact Controls.",
+     "expert": "Repeat the miss and Jump query using Enter at both sizes. Compare focus and Tab count to your earlier route. Check category access after editing."
+    },
+    "reset": {
+     "fields": [
+      "recovery",
+      "feedback",
+      "states"
+     ],
+     "basic": "Mistakenly change Forward to K again. Look for a way to put just Forward back. Check what the message and button say after restoring.",
+     "advanced": "Repeat Space to G and back. Verify whether the individual restore, confirmation and focus keep the intended key and other settings intact.",
+     "expert": "Retest the W conflict, Escape and J edit, then restore only Jump. Check effective binding, unrelated actions, focus and feedback."
+    },
+    "audio": {
+     "fields": [
+      "precision",
+      "efficiency",
+      "ease"
+     ],
+     "basic": "Lower volume to the same level. Try the new percentage box beside the slider, then check the value after fixing a key.",
+     "advanced": "Repeat 65 to 63 percent in both task orders, checking whether the slider and number agree on return.",
+     "expert": "Repeat 65 to 37 percent. Compare typed values with the previous keyboard path, checking focus and value after reloading."
+    },
+    "packs": {
+     "fields": [
+      "composition",
+      "readability",
+      "feedback",
+      "states",
+      "imagery"
+     ],
+     "basic": "Check whether After launch explains who it affects. In Resource packs, can you match each name with its description?",
+     "advanced": "Repeat the Field notes move. Check compact name and description grouping, focus, priority feedback and whether launcher scope is clear.",
+     "expert": "Retest Field notes priority, checking focus and row grouping at both sizes. Look for the scope of Stay open and verify retained choices."
+    }
+   }
   }
  },
  "tasks": [
@@ -236,8 +283,8 @@
  "team": [
   [
    "Lead",
-   "Saved shader choices",
-   "Verified recall from two Windows profiles, transfer to a new copy, GPU isolation and conflict recovery."
+   "Protocol 47 and wgpu",
+   "Verified synthetic status and pre-login transcripts, signed chunk coordinates and cross-border lighting in Vulkan. Checking the Windows package."
   ]
  ],
  "finished": [
@@ -251,7 +298,7 @@
   "flow",
   "access"
  ],
- "next": "Measure GPU work for the same scene and presets, with a supported fallback when timestamps are unavailable. Keep live host and platform evidence separate.",
+ "next": "Handle bulk chunk updates and ordered session events. Await owner startup and service approval for live checks. Settings remains in draft.",
  "activeAgents": [],
  "ready": [
   [

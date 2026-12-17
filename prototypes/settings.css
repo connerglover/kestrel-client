@@ -3,6 +3,16 @@
 .ks .ks-title input{width:240px}
 .ks .ks-nav{gap:3px;justify-content:flex-start;border-bottom:1px solid var(--line);padding-bottom:13px}
 .ks .ks-nav button{padding:7px 12px}
+.ks .ks-scope{margin-top:13px}
+.ks .ks-pack{justify-content:flex-start;gap:8px}
+.ks .ks-pack svg{color:var(--hot)}
+.ks .ks-pack+p{margin-left:26px}
+.ks .ks-percent{display:flex;align-items:center;gap:5px;font-size:13px}
+.ks .ks-percent input{width:66px;padding:6px;text-align:center;font-variant-numeric:tabular-nums}
+@media(min-height:420px) and (min-width:640px){
+  [data-route=controls] .ks-nav{position:sticky;top:0;z-index:2;background:var(--bg);padding:7px 0}
+  [data-route=controls] .ks-list button{scroll-margin-top:108px}
+}
 .ks .ks-nav [aria-current],.ks .ks-seg [aria-pressed=true]{color:var(--hot);background:color-mix(in srgb,var(--hot) 12%,transparent)}
 .ks .ks-head{margin:24px 0 12px}
 .ks .ks-head h2{font-size:18px}
