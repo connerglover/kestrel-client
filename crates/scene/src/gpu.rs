@@ -1,0 +1,400 @@
+//! Opaque geometry pass. The host provides a matching single-sample color view
+//! and submits the encoder before the next frame. No window or event loop.
+use crate::{EDGE, Region, Vertex, stream::Ready};
+use std::{collections::BTreeMap, mem::size_of_val};
+use wgpu as g;
+
+const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
+const LIMIT: usize = 16384;
+const BYTES: u64 = 256 << 20;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Camera {
+    pub eye: [f64; 3],
+    /// Radians. Zero looks towards -Z, positive yaw turns right.
+    pub yaw: f32,
+    pub pitch: f32,
+    pub fov_y: f32,
+    pub near: f32,
+    pub far: f32,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Camera,
+    Size,
+    Mesh,
+    Budget,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+struct View {
+    anchor: [i32; 4],
+    // Rows of the camera-relative clip transform.
+    rows: [[f32; 4]; 4],
+}
+
+impl Camera {
+    fn project(self, [width, height]: [u32; 2]) -> Result<View, Error> {
+        if width == 0 || height == 0 {
+            return Err(Error::Size);
+        }
+        let Self {
+            eye,
+            yaw,
+            pitch,
+            fov_y,
+            near,
+            far,
+        } = self;
+        let edge = EDGE as f64;
+        if !eye
+            .iter()
+            .all(|x| (i32::MIN as f64 * edge..(i32::MAX as f64 + 1.) * edge).contains(x))
+            || !yaw.is_finite()
+            || !pitch.is_finite()
+            || !(0.01..(std::f32::consts::PI - 0.01)).contains(&fov_y)
+            || !(near >= 0.001 && far <= 1e6 && far >= near * 1.001)
+        {
+            return Err(Error::Camera);
+        }
+        let [i, j, k] = eye.map(|x| (x / edge).floor() as i32);
+        let [a, b, c] = eye.map(|x| x.rem_euclid(edge) as f32);
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.sin_cos();
+        let fy = 1. / (fov_y * 0.5).tan();
+        let fx = fy * height as f32 / width as f32;
+        let row = |x: f32, y: f32, z: f32| [x, y, z, -a * x - b * y - c * z];
+        let w = row(sy * cp, sp, -cy * cp);
+        // Reversed floating-point depth keeps distant surfaces distinguishable.
+        let mut z = w.map(|x| -x * near / (far - near));
+        z[3] += near * far / (far - near);
+        Ok(View {
+            anchor: [i, j, k, 0],
+            rows: [
+                row(cy * fx, 0., sy * fx),
+                row(-sy * sp * fy, cp * fy, cy * sp * fy),
+                z,
+                w,
+            ],
+        })
+    }
+    pub fn frustum(self, size: [u32; 2]) -> Result<Frustum, Error> {
+        let view = self.project(size)?;
+        let [x, y, _, w] = view.rows;
+        let add = |a: [f32; 4], s: f32| std::array::from_fn(|i| w[i] + a[i] * s);
+        let mut near = w;
+        near[3] -= self.near;
+        let mut far = w.map(|x| -x);
+        far[3] += self.far;
+        Ok(Frustum {
+            view,
+            planes: [add(x, 1.), add(x, -1.), add(y, 1.), add(y, -1.), near, far],
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct Frustum {
+    view: View,
+    planes: [[f32; 4]; 6],
+}
+
+impl Frustum {
+    pub fn visible(&self, region: Region) -> bool {
+        let delta: [f32; 3] = std::array::from_fn(|i| {
+            (i64::from(region[i]) - i64::from(self.view.anchor[i])) as f32 * EDGE as f32
+        });
+        // Conservative positive-vertex AABB test against WebGPU clip planes.
+        self.planes.iter().all(|p| {
+            let mut d = p[3];
+            // Include rounding in the plane coefficients, products and sum.
+            // A fixed tolerance can reject visible geometry at large distances.
+            let mut magnitude = d.abs();
+            for i in 0..3 {
+                let distance = p[i] * delta[i];
+                let extent = p[i].max(0.) * EDGE as f32;
+                d += distance + extent;
+                magnitude += distance.abs() + extent;
+            }
+            d >= -(0.001 + 8.0 * f32::EPSILON * magnitude)
+        })
+    }
+}
+
+struct Batch {
+    revision: u64,
+    data: Option<g::Buffer>,
+    indices: u32,
+    split: u64,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub draws: usize,
+    pub culled: usize,
+    pub triangles: usize,
+    pub uniform_bytes: usize,
+    pub resident_bytes: u64,
+}
+
+pub struct Renderer {
+    device: g::Device,
+    pipeline: g::RenderPipeline,
+    view: g::Buffer,
+    bindings: g::BindGroup,
+    prev: Option<View>,
+    depth: Option<([u32; 2], g::TextureView)>,
+    batches: BTreeMap<Region, Batch>,
+    bytes: u64,
+}
+
+impl Renderer {
+    pub fn new(device: &g::Device, format: g::TextureFormat) -> Self {
+        let module = device.create_shader_module(g::include_wgsl!("solid.wgsl"));
+        let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            label: Some("Opaque region geometry"),
+            layout: None,
+            vertex: g::VertexState {
+                module: &module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[
+                    Some(g::VertexBufferLayout {
+                        array_stride: size_of::<Vertex>() as u64,
+                        step_mode: g::VertexStepMode::Vertex,
+                        attributes: &g::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Unorm8x4],
+                    }),
+                    Some(g::VertexBufferLayout {
+                        array_stride: 12,
+                        step_mode: g::VertexStepMode::Instance,
+                        attributes: &g::vertex_attr_array![3=>Sint32x3],
+                    }),
+                ],
+            },
+            fragment: Some(g::FragmentState {
+                module: &module,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(format.into())],
+            }),
+            depth_stencil: Some(g::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(g::CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            primitive: g::PrimitiveState {
+                cull_mode: Some(g::Face::Back),
+                ..Default::default()
+            },
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let view = device.create_buffer(&g::BufferDescriptor {
+            label: Some("Scene camera"),
+            size: size_of::<View>() as u64,
+            usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bindings = device.create_bind_group(&g::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(0),
+            entries: &[g::BindGroupEntry {
+                binding: 0,
+                resource: view.as_entire_binding(),
+            }],
+        });
+        Self {
+            device: device.clone(),
+            pipeline,
+            view,
+            bindings,
+            prev: None,
+            depth: None,
+            batches: BTreeMap::new(),
+            bytes: 0,
+        }
+    }
+
+    /// Consume the stream's latest results in order. A stale revision is a no-op.
+    /// One GPU allocation per region, containing the origin, vertices and indices.
+    pub fn upload(&mut self, ready: &Ready) -> Result<u64, Error> {
+        let Ready {
+            region,
+            revision,
+            mesh,
+        } = ready;
+        let old = self.batches.get(region);
+        if old.is_some_and(|b| b.revision >= *revision) {
+            return Ok(0);
+        }
+        if old.is_none() && self.batches.len() >= LIMIT {
+            return Err(Error::Budget);
+        }
+        let vertices = &mesh.vertices;
+        let indices = &mesh.indices;
+        if vertices.len() > EDGE.pow(3) * 24
+            || indices.len() > EDGE.pow(3) * 36
+            || !indices.len().is_multiple_of(3)
+            || indices.is_empty() != vertices.is_empty()
+            || indices.iter().any(|&i| i as usize >= vertices.len())
+            || vertices.iter().any(|v| {
+                !v.position.iter().all(|x| (0.0..=EDGE as f32).contains(x))
+                    || !v.normal.iter().all(|x| (-1.0..=1.0).contains(x))
+            })
+        {
+            return Err(Error::Mesh);
+        }
+        let split = 12 + size_of_val(vertices.as_slice()) as u64;
+        let len = if indices.is_empty() {
+            0
+        } else {
+            split + size_of_val(indices.as_slice()) as u64
+        };
+        let total = self.bytes - old.and_then(|b| b.data.as_ref()).map_or(0, g::Buffer::size) + len;
+        if total > BYTES || len > self.device.limits().max_buffer_size {
+            return Err(Error::Budget);
+        }
+        let data = if len == 0 {
+            None
+        } else {
+            let buf = self.device.create_buffer(&g::BufferDescriptor {
+                label: Some("Resident surface"),
+                size: len,
+                usage: g::BufferUsages::VERTEX | g::BufferUsages::INDEX,
+                mapped_at_creation: true,
+            });
+            {
+                let mut bytes = buf
+                    .slice(..)
+                    .get_mapped_range_mut()
+                    .expect("new mapped region");
+                bytes
+                    .slice(..12)
+                    .copy_from_slice(bytemuck::bytes_of(region));
+                bytes
+                    .slice(12..split as usize)
+                    .copy_from_slice(bytemuck::cast_slice(vertices));
+                bytes
+                    .slice(split as usize..)
+                    .copy_from_slice(bytemuck::cast_slice(indices));
+            }
+            buf.unmap();
+            Some(buf)
+        };
+        self.batches.insert(
+            *region,
+            Batch {
+                revision: *revision,
+                data,
+                indices: indices.len() as u32,
+                split,
+            },
+        );
+        self.bytes = total;
+        Ok(len)
+    }
+
+    /// Call only after Stream::unload accepts the invalidation.
+    pub fn remove(&mut self, region: Region) {
+        if let Some(buf) = self.batches.remove(&region).and_then(|b| b.data) {
+            self.bytes -= buf.size();
+        }
+    }
+    pub fn clear(&mut self) {
+        self.batches.clear();
+        self.bytes = 0;
+    }
+
+    pub fn render(
+        &mut self,
+        queue: &g::Queue,
+        encoder: &mut g::CommandEncoder,
+        target: &g::TextureView,
+        size: [u32; 2],
+        camera: Camera,
+    ) -> Result<Stats, Error> {
+        let frustum = camera.frustum(size)?;
+        let view = frustum.view;
+        let [width, height] = size;
+        if width.max(height) > self.device.limits().max_texture_dimension_2d
+            || u64::from(width) * u64::from(height) > 32 * 1024 * 1024
+        {
+            return Err(Error::Size);
+        }
+        if self.depth.as_ref().is_none_or(|d| d.0 != size) {
+            let depth = self.device.create_texture(&g::TextureDescriptor {
+                label: Some("Scene depth"),
+                size: g::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: g::TextureDimension::D2,
+                format: DEPTH,
+                usage: g::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            self.depth = Some((size, depth.create_view(&Default::default())));
+        }
+        let mut stats = Stats {
+            resident_bytes: self.bytes,
+            ..Default::default()
+        };
+        if self.prev != Some(view) {
+            queue.write_buffer(&self.view, 0, bytemuck::bytes_of(&view));
+            self.prev = Some(view);
+            stats.uniform_bytes = size_of::<View>();
+        }
+        let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+            label: Some("Opaque regions"),
+            color_attachments: &[Some(g::RenderPassColorAttachment {
+                view: target,
+                resolve_target: None,
+                depth_slice: None,
+                ops: g::Operations {
+                    load: g::LoadOp::Clear(g::Color {
+                        r: 0.018,
+                        g: 0.032,
+                        b: 0.057,
+                        a: 1.,
+                    }),
+                    store: g::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(g::RenderPassDepthStencilAttachment {
+                view: &self.depth.as_ref().unwrap().1,
+                depth_ops: Some(g::Operations {
+                    load: g::LoadOp::Clear(0.),
+                    store: g::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &self.bindings, &[]);
+        for (&region, batch) in &self.batches {
+            let Some(data) = &batch.data else { continue };
+            if !frustum.visible(region) {
+                stats.culled += 1;
+                continue;
+            }
+            pass.set_vertex_buffer(0, data.slice(12..batch.split));
+            pass.set_vertex_buffer(1, data.slice(..12));
+            pass.set_index_buffer(data.slice(batch.split..), g::IndexFormat::Uint32);
+            pass.draw_indexed(0..batch.indices, 0, 0..1);
+            stats.draws += 1;
+            stats.triangles += batch.indices as usize / 3;
+        }
+        Ok(stats)
+    }
+}

@@ -256,3 +256,110 @@ fn fitted_edits_follow_the_screen_and_remain_relative_after_reload() {
     s.draw(&mut c);
     assert_eq!(s.bounds[0][0], 913.);
 }
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_scene_depth_cache_and_live_overlay() {
+    use kestrel_scene::{
+        gpu::{Camera, Renderer, Stats},
+        mesh::mesh,
+        stream::Ready,
+    };
+    let (_tmp, mut studio, mut canvas) = setup();
+    let mut session = capture::Offscreen::new().unwrap();
+    let mut scene = Renderer::new(session.device(), capture::FORMAT);
+    let mut palette = [[0; 4]; 256];
+    palette[1] = [254, 20, 10, 255];
+    palette[2] = [10, 246, 30, 255];
+    let batch = |region, revision, color| Ready {
+        region,
+        revision,
+        mesh: mesh(&[color; 4096], &palette, [None; 6]),
+    };
+    let mut cache = kestrel_scene::cache::Cache::new(3, palette);
+    for (region, color) in [
+        ([0, 0, 0], 2),
+        ([0, 0, 0], 1),
+        ([0, 0, 2], 2),
+        ([120, 0, 0], 1),
+    ] {
+        cache
+            .insert(region, std::sync::Arc::new([color; 4096]))
+            .unwrap();
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut uploaded = 0;
+    while cache.pending() > 0 {
+        assert!(Instant::now() < deadline, "mesh worker timed out");
+        if let Some(ready) = cache.try_recv() {
+            uploaded += scene.upload(&ready).unwrap();
+        } else {
+            std::thread::yield_now();
+        }
+    }
+    assert!(uploaded > 0);
+    assert_eq!(scene.upload(&batch([0, 0, 0], 1, 2)), Ok(0));
+    let mut malformed = batch([0, 0, 0], 5, 2);
+    malformed.mesh.indices[0] = u32::MAX;
+    assert_eq!(
+        scene.upload(&malformed),
+        Err(kestrel_scene::gpu::Error::Mesh)
+    );
+    let camera = Camera {
+        eye: [8., 8., -24.],
+        yaw: std::f32::consts::PI,
+        pitch: 0.,
+        fov_y: 1.,
+        near: 0.05,
+        far: 150.,
+    };
+    let mut render = |scene: &mut Renderer, canvas: &Canvas| {
+        let mut stats = Stats::default();
+        let (pixels, overlay) = session
+            .readback_with(canvas, |q, e, t, size| {
+                stats = scene.render(q, e, t, size, camera).unwrap();
+                Ok(true)
+            })
+            .unwrap();
+        (pixels, stats, overlay)
+    };
+    let width = 961;
+    let height = 575;
+    let offset = |x: usize, y: usize| 4 * (y * width as usize + x);
+    let center = offset(480, 287);
+    canvas.reset(width, height);
+    let (bare, first, _) = render(&mut scene, &canvas);
+    assert_eq!(uploaded, first.resident_bytes);
+    // A nearer red surface must occlude the farther green drawn second.
+    assert!(bare[center] > 110 && bare[center + 1] < 30);
+    assert_eq!((first.draws, first.culled, first.triangles), (2, 1, 24));
+    studio.mode(false);
+    studio.draw_overlay(&mut canvas);
+    let (composed, steady, hud) = render(&mut scene, &canvas);
+    assert_eq!(steady.uniform_bytes, 0);
+    assert!(hud.instances > 6 && hud.draws == 1 && hud.uploaded_bytes > 0);
+    // Known HUD tile and an exposed area of the red surface.
+    let a = offset(400, 210);
+    assert_ne!(bare[a..a + 3], composed[a..a + 3]);
+    let b = offset(535, 230);
+    assert_eq!(bare[b..b + 3], composed[b..b + 3]);
+    let (repeat, _, unchanged) = render(&mut scene, &canvas);
+    assert_eq!(unchanged.uploaded_bytes, 0);
+    assert!(repeat == composed);
+    assert!(cache.remove([0, 0, 0]));
+    scene.remove([0, 0, 0]);
+    canvas.reset(width, height);
+    let (far, after, _) = render(&mut scene, &canvas);
+    assert!(far[center + 1] > 110 && far[center] < 30);
+    assert_eq!(after.draws, 1);
+    assert!(after.resident_bytes < first.resident_bytes);
+    cache.reset();
+    scene.clear();
+    canvas.reset(320, 240);
+    let (_, cleared, _) = render(&mut scene, &canvas);
+    assert_eq!((cleared.resident_bytes, cleared.draws), (0, 0));
+    eprintln!(
+        "scene {first:?}, steady {steady:?}, HUD {} instances, repeat upload {} bytes",
+        hud.instances, unchanged.uploaded_bytes
+    );
+}

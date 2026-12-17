@@ -1,0 +1,338 @@
+//! Greedy surface extraction for opaque, axis-aligned cells.
+use super::{Cells, EDGE, Mesh, Palette, Vertex};
+use std::ops::Range;
+
+const STRIDE: [usize; 3] = [1, EDGE, EDGE * EDGE];
+type Plane = [u16; EDGE];
+const _: () = assert!(EDGE == u16::BITS as usize);
+
+/// Build a local-space indexed mesh with outward CCW faces. Neighbors are in
+/// -X, +X, -Y, +Y, -Z, +Z order. Missing neighbors leave the boundary exposed.
+/// Rebuild both sides of a seam if its occupancy changes.
+pub fn mesh(cells: &Cells, palette: &Palette, neighbors: [Option<&Cells>; 6]) -> Mesh {
+    let mut output = Mesh::default();
+    if cells.iter().any(|&id| id != 0) {
+        sweep::<0>(&mut output, cells, palette, neighbors);
+        sweep::<1>(&mut output, cells, palette, neighbors);
+        sweep::<2>(&mut output, cells, palette, neighbors);
+    }
+    output
+}
+
+// Pack one bit per cell. Cyclic axes ensure column × row points along +D.
+// Specializing D keeps all three strides constant in the innermost loops.
+fn occupancy<const D: usize>(cells: &Cells, depth: usize) -> Plane {
+    let du = STRIDE[(D + 1) % 3];
+    let dv = STRIDE[(D + 2) % 3];
+    std::array::from_fn(|row| {
+        let start = depth * STRIDE[D] + row * dv;
+        let mut bits = 0;
+        for col in 0..EDGE {
+            bits |= u16::from(cells[start + col * du] != 0) << col;
+        }
+        bits
+    })
+}
+
+fn sweep<const D: usize>(
+    output: &mut Mesh,
+    cells: &Cells,
+    palette: &Palette,
+    neighbors: [Option<&Cells>; 6],
+) {
+    let mut planes = [[0; EDGE]; EDGE + 2];
+    // Read only the touching plane from each neighbor. The two extra planes
+    // participate in culling but never contribute geometry to this mesh.
+    if let Some(before) = neighbors[2 * D] {
+        planes[0] = occupancy::<D>(before, EDGE - 1);
+    }
+    if let Some(after) = neighbors[2 * D + 1] {
+        planes[EDGE + 1] = occupancy::<D>(after, 0);
+    }
+    for depth in 0..EDGE {
+        planes[depth + 1] = occupancy::<D>(cells, depth);
+    }
+
+    let du = STRIDE[(D + 1) % 3];
+    let dv = STRIDE[(D + 2) % 3];
+    for (depth, [before, here, after]) in planes.array_windows().enumerate() {
+        for (positive, adjacent) in [(false, before), (true, after)] {
+            let mut exposed: Plane = std::array::from_fn(|r| here[r] & !adjacent[r]);
+            for row in 0..EDGE {
+                while exposed[row] != 0 {
+                    let col = exposed[row].trailing_zeros() as usize;
+                    let start = depth * STRIDE[D] + row * dv + col * du;
+                    let id = cells[start];
+                    let run = (exposed[row] >> col).trailing_ones() as usize;
+                    let mut width = 1;
+                    while width < run && cells[start + width * du] == id {
+                        width += 1;
+                    }
+
+                    // Grow down while an entire run of this material remains.
+                    let span = (u16::MAX >> (EDGE - width)) << col;
+                    exposed[row] &= !span;
+                    let mut end = row + 1;
+                    while end < EDGE && exposed[end] & span == span {
+                        let next = start + (end - row) * dv;
+                        if !(0..width).all(|i| cells[next + i * du] == id) {
+                            break;
+                        }
+                        exposed[end] &= !span;
+                        end += 1;
+                    }
+                    quad::<D>(
+                        output,
+                        depth,
+                        positive,
+                        col..col + width,
+                        row..end,
+                        palette[id as usize],
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn quad<const D: usize>(
+    output: &mut Mesh,
+    depth: usize,
+    positive: bool,
+    cols: Range<usize>,
+    rows: Range<usize>,
+    color: [u8; 4],
+) {
+    let mut normal = [0.0; 3];
+    normal[D] = if positive { 1.0 } else { -1.0 };
+    let vertex = |col, row| {
+        let mut position = [0.0; 3];
+        position[D] = (depth + usize::from(positive)) as f32;
+        position[(D + 1) % 3] = col as f32;
+        position[(D + 2) % 3] = row as f32;
+        Vertex {
+            position,
+            normal,
+            color,
+        }
+    };
+    let base = output.vertices.len() as u32;
+    if base == 0 {
+        // Fit an isolated solid in one allocation per buffer. Fully occluded
+        // volumes never reach this point and leave both vectors unallocated.
+        output.vertices.reserve(6 * 4);
+        output.indices.reserve(6 * 6);
+    }
+    output.vertices.extend([
+        vertex(cols.start, rows.start),
+        vertex(cols.end, rows.start),
+        vertex(cols.end, rows.end),
+        vertex(cols.start, rows.end),
+    ]);
+    let order = if positive {
+        [0, 1, 2, 0, 2, 3]
+    } else {
+        [0, 2, 1, 0, 3, 2]
+    };
+    output.indices.extend(order.map(|i| base + i));
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EMPTY: Cells = [0; EDGE * EDGE * EDGE];
+
+    fn index([x, y, z]: [usize; 3]) -> usize {
+        x + EDGE * (y + EDGE * z)
+    }
+
+    // Slow oracle: walk each non-empty cell and inspect six individual neighbors.
+    fn reference(cells: &Cells, neighbors: [Option<&Cells>; 6]) -> Vec<[u8; 6]> {
+        let mut faces = vec![[0; 6]; cells.len()];
+        for (i, &id) in cells.iter().enumerate().filter(|&(_, id)| *id != 0) {
+            for (side, neighbor) in neighbors.iter().enumerate() {
+                let mut p = [i % EDGE, i / EDGE % EDGE, i / (EDGE * EDGE)];
+                let axis = side / 2;
+                let delta = if side % 2 == 0 { -1 } else { 1 };
+                let q = p[axis] as isize + delta;
+                let other = if (0..EDGE as isize).contains(&q) {
+                    cells
+                } else {
+                    neighbor.unwrap_or(&EMPTY)
+                };
+                p[axis] = q.rem_euclid(EDGE as isize) as usize;
+                if other[index(p)] == 0 {
+                    faces[i][side] = id;
+                }
+            }
+        }
+        faces
+    }
+
+    fn check(cells: &Cells, neighbors: [Option<&Cells>; 6]) -> usize {
+        let palette = std::array::from_fn(|i| [i as u8, 255 - i as u8, 31, 255]);
+        let m = mesh(cells, &palette, neighbors);
+        let mut faces = reference(cells, neighbors);
+        let count = m.vertices.len() / 4;
+        assert_eq!(m.vertices.len(), 4 * count);
+        assert_eq!(m.indices.len(), 6 * count);
+        for (n, corners) in m.vertices.as_chunks::<4>().0.iter().enumerate() {
+            let Vertex {
+                position: origin,
+                normal,
+                color,
+            } = corners[0];
+            let axis = normal.iter().position(|x| x.abs() == 1.0).unwrap();
+            let positive = normal[axis] > 0.0;
+            let side = 2 * axis + usize::from(positive);
+            let u = (axis + 1) % 3;
+            let v = (axis + 2) % 3;
+            assert_eq!([normal[u], normal[v]], [0.0; 2]);
+            let far = corners[2].position;
+            assert!(far[u] > origin[u] && far[v] > origin[v]);
+            for (k, vertex) in corners.iter().enumerate() {
+                assert_eq!(vertex.normal, normal);
+                assert_eq!(vertex.color, color);
+                let p = vertex.position;
+                assert!(
+                    p.iter()
+                        .all(|x| (0.0..=EDGE as f32).contains(x) && x.fract() == 0.0)
+                );
+                assert_eq!(p[axis], origin[axis]);
+                assert_eq!(p[u], if k == 1 || k == 2 { far[u] } else { origin[u] });
+                assert_eq!(p[v], if k >= 2 { far[v] } else { origin[v] });
+            }
+
+            // The triangles must share the diagonal and wind outward, even
+            // on the negative sides. Test the actual indexed geometry.
+            for (t, tri) in m.indices[n * 6..n * 6 + 6]
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .enumerate()
+            {
+                let [a, b, c] = std::array::from_fn(|j| {
+                    let i = tri[j] as usize;
+                    assert_eq!(i / 4, n);
+                    m.vertices[i].position
+                });
+                for k in [0, 2, 1 + 2 * t] {
+                    assert!(tri.contains(&((4 * n + k) as u32)));
+                }
+                let cross = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]);
+                assert!(cross * normal[axis] > 0.0);
+            }
+
+            // Consume each expected unit face once. Duplicates read back zero.
+            let mut p = origin.map(|x| x as usize);
+            p[axis] = p[axis].checked_sub(usize::from(positive)).unwrap();
+            assert!(p[axis] < EDGE);
+            for col in origin[u] as usize..far[u] as usize {
+                for row in origin[v] as usize..far[v] as usize {
+                    p[u] = col;
+                    p[v] = row;
+                    let id = std::mem::take(&mut faces[index(p)][side]);
+                    assert_ne!(id, 0, "unexpected face at {p:?} side {side}");
+                    assert_eq!(color, palette[id as usize]);
+                }
+            }
+        }
+        assert!(faces.iter().all(|f| *f == [0; 6]), "missing faces");
+        count
+    }
+
+    #[test]
+    fn full_planes_merge_and_solid_seams_disappear() {
+        let solid = [1; EMPTY.len()];
+        assert_eq!(check(&EMPTY, [Some(&solid); 6]), 0);
+        assert_eq!(check(&solid, [None; 6]), 6);
+        assert_eq!(check(&solid, [Some(&solid); 6]), 0);
+        for side in 0..6 {
+            let mut neighbors = [None; 6];
+            neighbors[side] = Some(&solid);
+            assert_eq!(check(&solid, neighbors), 5);
+        }
+    }
+
+    #[test]
+    fn materials_and_interior_cavities_split_rectangles() {
+        let mut cells = [1; EMPTY.len()];
+        cells[index([7, 5, 9])] = 0;
+        assert_eq!(check(&cells, [None; 6]), 12);
+        cells[index([7, 5, 9])] = 1;
+        cells[..EDGE * EDGE * 4].fill(255);
+        assert_eq!(check(&cells, [None; 6]), 10);
+        for z in 0..EDGE {
+            cells[index([4, 8, z])] = 0;
+        }
+        check(&cells, [None; 6]);
+    }
+
+    #[test]
+    fn deterministic_mixed_occupancy_and_asymmetric_neighbors() {
+        let mut seed = 0xf061_9ca7u32;
+        for density in [4, 63, 127, 193, 251] {
+            let mut sample = || -> Cells {
+                std::array::from_fn(|_| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    if (seed as u8) < density {
+                        1 + ((seed >> 8) % 3) as u8
+                    } else {
+                        0
+                    }
+                })
+            };
+            let cells = sample();
+            let borders: [Cells; 6] = std::array::from_fn(|_| sample());
+            check(&cells, borders.each_ref().map(Some));
+        }
+    }
+
+    fn checkerboard() -> Cells {
+        std::array::from_fn(|i| ((i % EDGE + i / EDGE % EDGE + i / (EDGE * EDGE)) % 2) as u8)
+    }
+
+    #[test]
+    fn isolated_checkerboard_cells_retain_every_face() {
+        assert_eq!(check(&checkerboard(), [None; 6]), EMPTY.len() / 2 * 6);
+    }
+
+    #[test]
+    #[ignore = "local timing probe, run optimized with --ignored --nocapture"]
+    fn mesh_cost() {
+        use std::{hint::black_box, time::Instant};
+
+        let palette = [[255; 4]; 256];
+        let solid = [1; EMPTY.len()];
+        let terraces = std::array::from_fn(|i| {
+            u8::from(i / EDGE % EDGE <= (i % EDGE + i / (EDGE * EDGE)) / 3)
+        });
+        let checkerboard = checkerboard();
+        for (label, cells) in [
+            ("solid", &solid),
+            ("terraces", &terraces),
+            ("checkerboard", &checkerboard),
+        ] {
+            let run = || {
+                black_box(mesh(black_box(cells), &palette, [None; 6]))
+                    .indices
+                    .len()
+                    / 6
+            };
+            let quads = run();
+            for _ in 0..16 {
+                assert_eq!(run(), quads);
+            }
+            let samples: [_; 5] = std::array::from_fn(|_| {
+                let start = Instant::now();
+                for _ in 0..256 {
+                    assert_eq!(run(), quads);
+                }
+                start.elapsed() / 256
+            });
+            eprintln!("{label}, {quads} quads, time per mesh {samples:?}");
+        }
+    }
+}

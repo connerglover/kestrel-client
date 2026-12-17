@@ -1,0 +1,9 @@
+[package]
+name = "kestrel-scene"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wgpu = { version = "=30.0.2", default-features=false, features=["std","wgsl","vulkan","dx12","metal","parking_lot"] }
+bytemuck = { version = "1", features=["derive"] }

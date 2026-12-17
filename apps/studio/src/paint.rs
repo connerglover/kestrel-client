@@ -302,6 +302,32 @@ impl Painter {
         view: &gpu::TextureView,
         c: &Canvas,
     ) -> DrawStats {
+        self.paint(
+            queue,
+            encoder,
+            view,
+            c,
+            gpu::LoadOp::Clear(gpu::Color::BLACK),
+        )
+    }
+    /// Composite on a host frame without clearing its color attachment.
+    pub fn overlay(
+        &mut self,
+        queue: &gpu::Queue,
+        encoder: &mut gpu::CommandEncoder,
+        view: &gpu::TextureView,
+        c: &Canvas,
+    ) -> DrawStats {
+        self.paint(queue, encoder, view, c, gpu::LoadOp::Load)
+    }
+    fn paint(
+        &mut self,
+        queue: &gpu::Queue,
+        encoder: &mut gpu::CommandEncoder,
+        view: &gpu::TextureView,
+        c: &Canvas,
+        load: gpu::LoadOp<gpu::Color>,
+    ) -> DrawStats {
         let changed = dirty_range(&self.last, &c.quads);
         self.last.truncate(c.quads.len());
         let updated = &c.quads[changed.clone()];
@@ -318,7 +344,7 @@ impl Painter {
                 resolve_target: None,
                 depth_slice: None,
                 ops: gpu::Operations {
-                    load: gpu::LoadOp::Clear(gpu::Color::BLACK),
+                    load,
                     store: gpu::StoreOp::Store,
                 },
             })],

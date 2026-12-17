@@ -684,6 +684,11 @@ impl Studio {
 
     pub fn draw(&mut self, c: &mut Canvas) {
         c.backdrop();
+        self.draw_overlay(c);
+    }
+
+    /// Build the same HUD over a host-rendered scene. No background quad.
+    pub fn draw_overlay(&mut self, c: &mut Canvas) {
         self.screen = [c.width, c.height];
         self.signals.update();
         let available = self.signals.available();

@@ -10,7 +10,7 @@ pub struct Offscreen {
     painter: Painter,
 }
 
-const FORMAT: gpu::TextureFormat = gpu::TextureFormat::Rgba8UnormSrgb;
+pub const FORMAT: gpu::TextureFormat = gpu::TextureFormat::Rgba8UnormSrgb;
 
 impl Offscreen {
     pub fn new() -> Result<Self, Box<dyn Error>> {
@@ -27,6 +27,25 @@ impl Offscreen {
         })
     }
     pub fn readback(&mut self, c: &Canvas) -> Result<(Vec<u8>, DrawStats), Box<dyn Error>> {
+        self.readback_with(c, |_, _, _, _| Ok(false))
+    }
+
+    pub fn device(&self) -> &gpu::Device {
+        &self.device
+    }
+
+    /// Return true after encoding a host pass to retain its color under the HUD.
+    /// Return false for a standalone HUD with the usual black background.
+    pub fn readback_with(
+        &mut self,
+        c: &Canvas,
+        host: impl FnOnce(
+            &gpu::Queue,
+            &mut gpu::CommandEncoder,
+            &gpu::TextureView,
+            [u32; 2],
+        ) -> Result<bool, Box<dyn Error>>,
+    ) -> Result<(Vec<u8>, DrawStats), Box<dyn Error>> {
         let Self {
             device,
             queue,
@@ -34,7 +53,6 @@ impl Offscreen {
         } = self;
         let width = c.width as u32;
         let height = c.height as u32;
-        let stride = (4 * width).next_multiple_of(256);
         if width == 0
             || height == 0
             || width.max(height) > device.limits().max_texture_dimension_2d
@@ -42,6 +60,7 @@ impl Offscreen {
         {
             return Err("Invalid offscreen target dimensions".into());
         }
+        let stride = (4 * width).next_multiple_of(256);
         let tex = device.create_texture(&gpu::TextureDescriptor {
             label: Some("test surface"),
             size: gpu::Extent3d {
@@ -64,12 +83,12 @@ impl Offscreen {
         });
 
         let mut encoder = device.create_command_encoder(&Default::default());
-        let stats = painter.render(
-            queue,
-            &mut encoder,
-            &tex.create_view(&Default::default()),
-            c,
-        );
+        let view = tex.create_view(&Default::default());
+        let stats = if host(queue, &mut encoder, &view, [width, height])? {
+            painter.overlay(queue, &mut encoder, &view, c)
+        } else {
+            painter.render(queue, &mut encoder, &view, c)
+        };
         encoder.copy_texture_to_buffer(
             tex.as_image_copy(),
             gpu::TexelCopyBufferInfo {

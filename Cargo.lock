@@ -707,6 +707,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kestrel-scene"
+version = "0.1.0-dev.1"
+dependencies = [
+ "bytemuck",
+ "wgpu",
+]
+
+[[package]]
 name = "kestrel-sdk"
 version = "0.1.0-dev.1"
 
@@ -726,6 +734,7 @@ dependencies = [
  "bytemuck",
  "fontdue",
  "kestrel-runtime",
+ "kestrel-scene",
  "kestrel-store",
  "kestrel-styles",
  "png",
