@@ -1,6 +1,7 @@
 """Only share snapshots of a synthetic local walkthrough, never the desktop."""
 from contextlib import contextmanager
 from pathlib import Path
+from time import sleep
 from playwright.sync_api import sync_playwright
 from report import ROOT, ROLES, ELEMENTS
 
@@ -33,4 +34,12 @@ def frame(page, role):
     ROOT.mkdir(exist_ok=True, parents=True)
     tmp = ROOT / (role + ".tmp")
     tmp.write_bytes(page.screenshot(type="jpeg", quality=68, scale="css"))
-    tmp.replace(ROOT / (role + ".jpg"))
+    # Windows can hold the image briefly while a dashboard tab reads it.
+    # A skipped snapshot must never cancel the actual interaction trace.
+    for attempt in range(6):
+        try:
+            tmp.replace(ROOT / (role + ".jpg"))
+            return True
+        except PermissionError:
+            sleep(.025 * (attempt + 1))
+    return False

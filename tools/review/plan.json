@@ -149,7 +149,7 @@
   [
    "Lead",
    "gui.js",
-   "Connected the launcher and in-game menu drafts. Fixed compact quick settings, profile editing and account reassignment. Verifying the walkthrough and watcher."
+   "Verified the new rating breakdown, first-person reactions and reduced-motion transitions. Eight screens have outstanding design feedback."
   ],
   [
    "Game menus",
@@ -178,7 +178,7 @@
   "flow",
   "access"
  ],
- "next": "Next up are fresh reviews of the revised screens, then the settings and plugin panels. Select a scored checklist item to see its reviews.",
+ "next": "Next is a more faithful onboarding preview with clearer selection, keyboard focus and import status. The launcher and in-game screens are available as drafts.",
  "activeAgents": [],
  "ready": [
   [

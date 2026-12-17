@@ -9,8 +9,10 @@ import os
 import secrets
 import subprocess
 import threading
-from report import ROLES, SURFACES, STATES, ROOT, WEIGHTS, LUNAR, MOODS, PLAN, ELEMENTS
+from report import ROLES, SURFACES, STATES, ROOT, MOODS, PLAN, ELEMENTS
 
+import rubric
+LEGACY_CAPS = {"basic": (4,5,1,0), "advanced": (3.5,2,3.5,1), "expert": (3,1,4,2)}
 PORT = 47891
 HERE = Path(__file__).resolve().parent
 
@@ -60,9 +62,31 @@ def events():
                         continue
                     item = {key: e[key] for key in
                                     ("role","surface","revision","state","note","time","score")}
+                    if e.get("rubric") in (2, 3, 4):
+                        stress = e.get("stress")
+                        if e["rubric"] >= 3 and e["state"] == "final" and (
+                                not isinstance(stress, str) or not 20 <= len(stress.strip()) <= 400):
+                            continue
+                        ratings = e.get("ratings")
+                        reasons = e.get("reasons")
+                        if e["state"] in ("estimate","final"):
+                            if e["rubric"] == 4:
+                                visual = e.get("visual")
+                                if rubric.compose(visual, ratings[1:]) != ratings:
+                                    continue
+                                item["visual"] = visual
+                            if rubric.score(role, ratings) != e["score"]:
+                                continue
+                        elif ratings is not None or e["score"] is not None:
+                            continue
+                        if e["state"] == "final" and (not isinstance(reasons,list)
+                                or len(reasons) != len(rubric.CRITERIA)
+                                or any(not isinstance(x,str) or not 1 <= len(x.strip()) <= 200 for x in reasons)):
+                            continue
+                        item.update(rubric=e["rubric"], ratings=ratings, reasons=reasons, stress=stress)
                     points = e.get("points")
                     if points is not None:
-                        caps = WEIGHTS[role]
+                        caps = LEGACY_CAPS[role]
                         if (len(points) != 4 or any(not 0 <= p <= cap for p, cap in zip(points,caps))
                                 or e["score"] != round(sum(points), 3)):
                             continue
@@ -76,7 +100,19 @@ def events():
                     entries.append(item)
                 except (UnicodeError, TypeError, KeyError, ValueError):
                     continue
-    return sorted(entries, key=lambda e:e["time"])
+    # A follow-up comment describes an interaction. It must not replace a
+    # verdict, add an active reviewer or affect the numeric gate.
+    results, latest = [], {}
+    for event in sorted(entries, key=lambda e:e["time"]):
+        key = (event["role"], event["surface"], event.get("element"), event["revision"])
+        if event["state"] == "moment":
+            if key in latest and event.get("reaction"):
+                latest[key].setdefault("moments", []).append(
+                    dict(time=event["time"], reaction=event["reaction"], note=event["note"]))
+            continue
+        latest[key] = event
+        results.append(event)
+    return results
 
 
 def snapshot():
@@ -158,7 +194,7 @@ class Review(BaseHTTPRequestHandler):
             content = frame.read_bytes()
         elif self.path == "/rubric":
             kind = "application/json"
-            content = json.dumps(dict(weights=WEIGHTS,lunar=LUNAR)).encode()
+            content = json.dumps(dict(**rubric.public(),legacy=LEGACY_CAPS)).encode()
         elif self.path == "/":
             kind = "text/html"
             content = (HERE / "index.html").read_bytes().replace(b"__SESSION__", TOKEN.encode("ascii"))

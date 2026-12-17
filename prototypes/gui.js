@@ -24,6 +24,7 @@ function render(){
  document.body.classList.toggle('compact',s.compact);document.body.classList.toggle('still',!s.motion)
  $('tooltip').hidden=true
  $('app').innerHTML=(!s.game&&!full?rail():'')+'<main id="main" tabindex="-1" data-route="'+esc(s.route)+'">'+(setup?'<div class="return-setup"><button data-action="go:welcome">'+icon('back')+' Back to setup</button></div>':'')+(views[s.route]?.()??'<div class="page">In progress</div>')+'</main>'
+ if(!same)$('main').classList.add('arrive')
  $('main').scrollTop=scroll;save()
 }
 function go(r,replace=false){

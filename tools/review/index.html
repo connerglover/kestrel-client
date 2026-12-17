@@ -48,6 +48,12 @@ table{border-collapse:collapse;width:100%;font-size:13px;margin:16px 0 5px}th,td
 #actual[hidden]{display:none}#launchNative{background:#253740;color:#bde7f8;font-size:14px;font-weight:750}
 #launchNative:disabled{cursor:auto}
 #steps [data-link]{cursor:pointer}#steps [data-link]:hover b{text-decoration:underline;color:var(--hot)}#steps [data-link]:focus-visible{outline-offset:-3px}
+.why summary,.bench summary{font-size:13px;cursor:pointer;color:#cfdef0}.why p span{display:block}.why p b{color:var(--tone)}.why{margin:10px 0}.bench{padding:12px 0}.bench p{color:var(--muted);max-width:85ch;font-size:14px}
+#refs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:16px}#refs td{font-size:12px;color:inherit;font-weight:600}#refs th{text-transform:none;font-weight:700}
+#people th{font-size:11px;letter-spacing:0}#people td{font-size:13px}#people article{padding-left:0;border-left:none}#people .score{font-size:22px}
+@media(max-width:1060px) and (min-width:801px){#people{grid-template-columns:1fr 1fr}}@media(max-width:380px){#people th,#refs th{font-size:10px}#people td,#refs td{font-size:11px}}
+blockquote{margin:14px 0 18px;padding:3px 0 4px 13px;border-left:2px solid var(--tone)}blockquote strong{font-size:13px;color:var(--tone)}article blockquote p{font-size:14px;line-height:1.5;margin-top:6px;color:#f0f2f6}#feeds p{color:#e2e6eb;line-height:1.5}
+.facets{font-size:13px;margin-block:10px}.facets>div{display:flex;justify-content:space-between;gap:8px;padding-block:3px}.facets b{color:var(--tone)}blockquote .why summary{margin-bottom:9px}
 </style></head><body>
 <header><svg width="34" height="34" viewBox="0 0 44 40"><path fill="#ffa567" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><strong>Kestrel</strong><span>Demo progress</span><div id="live" role="status">Connecting</div></header>
 <main>
@@ -65,7 +71,11 @@ table{border-collapse:collapse;width:100%;font-size:13px;margin:16px 0 5px}th,td
 <select id="version" aria-label="Iteration"></select></div>
 <small>Three independent perspectives on the same interface.</small>
 <div class="gate"><b id="total"></b><div class="spacer"><div class="track"><div class="bar" id="progress"></div></div><small id="delta"></small></div><strong id="verdict"></strong></div>
-<small id="rubricNote"></small><div id="people"></div>
+<small id="rubricNote"></small>
+<details class="bench"><summary>How scoring works · Competitor estimates</summary>
+<p>Each player rates nine needs from 0% to 100%. Defaults might give Basic all the control they want. Expert might want exact values and reusable settings. Reviewers submit their ratings and observations before weighting. Multiply each rating by its weight, sum the products and divide by 1,000 to get a score out of ten.</p>
+<p>Competitor is an equal average of design estimates across typical Badlion, Lunar and Feather interfaces. It stays the same across screens. These are judgments based on documented controls, not playtest results. Each total uses unrounded ratings. The benchmark never affects a verdict.</p>
+<p>Basic tests a first choice and recovery without prior knowledge. Advanced combines tasks and checks that choices carry over. Expert checks exact results and repeated keyboard use. Scores of 80–89 reflect a solid result with compromises. A 90+ needs direct evidence under stress. A 100 means further refinement would bring that person no practical benefit. From version 4, visual design averages composition, type and spacing, imagery and icons, visual identity, and state polish. A strong finished client anchors the 80–89 band.</p><div id="refs"></div></details><div id="people"></div>
 <div class="row"><h2>Activity</h2><div class="spacer"></div><label>Reviewer <select id="filter"><option value="">Everyone</option><option value="basic">Basic</option><option value="advanced">Advanced</option><option value="expert">Expert</option></select></label></div>
 <div id="log"></div>
 <footer>Local only · Checks for new reports every second. Times show when updates were logged. Scores come directly from reviewers. A passing review needs three final scores totaling 27 or more with a spread of at most 1. Walkthrough screens must also have no unresolved design concerns.</footer>
@@ -75,7 +85,23 @@ const $=id=>document.getElementById(id), roles=['basic','advanced','expert'], co
 let rubric;
 let surface='html',entries=[],previous='',revision='latest';
 const cap=s=>s[0].toUpperCase()+s.slice(1);
-const fmt=n=>parseFloat(n.toFixed(3))===parseFloat(n.toFixed(1))?n.toFixed(1):String(+n.toFixed(3));
+const expanded=new Set()
+const openComments=new Set()
+const fmt=n=>Number(n.toFixed(3)).toString();
+function reference(){
+ const el=$('refs');el.replaceChildren()
+ for(const role of roles){
+  const t=add(el,'table',''),top=t.insertRow()
+  const brands=rubric.estimates[role]
+  for(const name of [cap(role),...Object.keys(brands),'Average'])add(top,'th',name)
+  rubric.criteria.forEach((name,i)=>{const r=t.insertRow();add(r,'td',name)
+   for(const list of Object.values(brands))add(r,'td',list[i]+'%')
+   add(r,'td',rubric.competitor[role].values[i]+'%')})
+  const row=t.insertRow();add(row,'td','Total / 10')
+  for(const list of Object.values(brands))add(row,'td',fmt(list.reduce((x,v,i)=>x+v*rubric.weights[role][i],0)/1000))
+  add(row,'td',fmt(rubric.competitor[role].total))
+ }
+}
 function add(root,tag,text){const el=document.createElement(tag);el.textContent=text;root.append(el);return el}
 $('launchNative').onclick=async event=>{
  if(!event.isTrusted)return
@@ -96,10 +122,14 @@ function assessment(id){
  const last=roles.map(role=>list.findLast(e=>e.revision===r&&e.role===role))
  const finals=last.filter(e=>e?.state==='final'),scores=finals.map(e=>e.score)
  if(!r)return ''
+ if(new Set(list.filter(e=>e.revision===r).map(e=>e.rubric||1)).size>1)return 'Mixed rubric'
  if(last.some(e=>e?.state==='blocked'))return 'Blocked'
  if(finals.length<3)return 'Panel '+finals.length+'/3'
  const total=scores.reduce((a,b)=>a+b,0)
  return (total>=26.99999&&Math.max(...scores)-Math.min(...scores)<=1.00001&&finals.every(e=>e.design==='clear')?'Passed ':'Revise ')+total.toFixed(1)
+}
+function testimony(list){
+ return list.flatMap(e=>(e.moments||[]).slice().reverse())[0]
 }
 function overview(){
  const current=$('all').value
@@ -120,8 +150,7 @@ function overview(){
  }
  $('steps').scrollTop=scroll; $('meter').textContent=finished+' / '+plan.tasks.length+' verified · '+Math.round(100*finished/plan.tasks.length)+'%'
  $('percent').style.width=100*finished/plan.tasks.length+'%'
- const active=e=>e&&Date.now()-Date.parse(e.time)<600000&&!
-['final','blocked'].includes(e.state)
+ const active=e=>e&&Date.now()-Date.parse(e.time)<600000&&!['final','blocked'].includes(e.state)
  const live=roles.map(role=>entries.findLast(e=>e.role===role&&e.element)).filter(active)
  const checks=plan.tasks.map(t=>assessment(t[0])),drafts=plan.ready.length
  const n=plan.activeAgents.length+live.length
@@ -145,12 +174,12 @@ function overview(){
  add(row,'b',name+(plan.activeAgents.includes(name)?' · active':''));add(row,'small',plan.changed[file]?'File saved '+new Date(plan.changed[file]*1000).toLocaleTimeString():'Assigned')
  add(row,'p',note)
  }
- for(const e of live){const row=add($('work'),'div','');add(row,'b',cap(e.role)+' reviewer · '+e.element);add(row,'small',new Date(e.time).toLocaleTimeString());add(row,'p',(moods[e.reaction]||'')+' '+e.note)}
+ for(const e of live){const row=add($('work'),'div','');add(row,'b',cap(e.role)+' reviewer · '+e.element);add(row,'small',new Date(e.time).toLocaleTimeString());const m=testimony(entries.filter(v=>v.role===e.role&&v.surface===e.surface&&v.element===e.element&&v.revision===e.revision).reverse())||e;add(row,'p',(moods[m.reaction]||'')+' '+m.note)}
  $('feeds').replaceChildren()
  const recent=roles.map(role=>entries.findLast(e=>e.element&&e.role===role))
  for(const e of recent){
  if(!active(e))continue
- const a=add($('feeds'),'a',cap(e.role)+' · '+(moods[e.reaction]||'')+' '+(e.reaction||e.state)+' · '+e.element)
+ const a=add($('feeds'),'a',cap(e.role)+' · '+e.element);const m=testimony(entries.filter(v=>v.role===e.role&&v.surface===e.surface&&v.element===e.element&&v.revision===e.revision).reverse())||e;add(a,'p',(moods[m.reaction]||'')+' '+m.note)
  const stamp=plan.frames[e.role],start=entries.findLast(r=>r.role===e.role&&r.element===e.element&&r.revision===e.revision&&r.state==='started')
  if(start&&stamp>=Date.parse(start.time)/1000){
  a.href='/frame/'+e.role+'?t='+stamp;a.target='_blank';a.rel='noopener'
@@ -168,31 +197,67 @@ const records=group().reverse(),vs=[...new Set(records.map(e=>e.revision))].sort
 const latest=vs[0]||1;
 $('version').replaceChildren(new Option('Latest · '+latest,'latest'),...vs.map(n=>new Option('Iteration '+n,n)));$('version').value=revision;
 const events=records.filter(e=>e.revision===(revision==='latest'?latest:+revision));
-const weighted=(revision==='latest'?latest:+revision)>=(surface==='html'?3:2);
-$('rubricNote').textContent=weighted?'Weighted by player type. Lunar values are your reference estimates, not measured results.':'Earlier unweighted review. The table shows your rubric for comparison. No category scores were recorded.';
+const modern=!events.length||events.every(e=>e.rubric>=2)
+const uniform=new Set(events.map(e=>e.rubric||1)).size<=1
+$('rubricNote').textContent=modern?'100% means this player would gain nothing from more options. Reviewers rate each need independently. Only Kestrel ratings affect the score. '+(events[0]?.rubric===2?'Earlier calibration · Before stress-test requirements.':events[0]?.rubric===3?'Stress-tested rubric · Single visual rating.':'Visual design combines five separate ratings. See Why these ratings for details.'):'Historical review · Original points preserved. New percentages require a fresh hands-on review.'
 $('people').replaceChildren();let scores=[];
 roles.forEach((role,i)=>{
  const list=events.filter(e=>e.role===role),last=list[0],rating=list.find(e=>e.score!==null);
  const done=last?.state==='final';
- if(done&&(!weighted||last.points))scores.push(last.score);
+ if(done&&uniform)scores.push(last.score);
  const a=add($('people'),'article','');a.style.setProperty('--tone',colors[i]);
  const head=add(a,'div','');head.className='person';
  head.innerHTML='<svg viewBox="0 0 26 26"><path d="'+paths[i]+'"/></svg>';
- add(head,'h2',cap(role)+(last?.reaction?' '+moods[last.reaction]:''));add(head,'div',rating?fmt(rating.score):'—').className='score';
+ add(head,'h2',cap(role));add(head,'div',rating?fmt(rating.score):'—').className='score';
  let tr=add(a,'div','');tr.className='track';let bar=add(tr,'div','');bar.className='bar';bar.style.width=(rating?.score||0)*10+'%';
  add(a,'small',last?cap(last.state)+(rating&&!done?' · provisional':'')+' · '+new Date(last.time).toLocaleTimeString():'Awaiting review');
+ const comments=list.flatMap(e=>(e.moments||[]).slice().reverse())
+ const moment=comments[0]
+ if(moment || last?.reaction){
+   const m=moment||last
+   const quote=add(a,'blockquote','')
+   add(quote,'strong',moods[m.reaction]+' '+cap(m.reaction)+(moment?' during the test':''))
+   add(quote,'p',m.note)
+   if(comments.length>1){const more=add(quote,'details','');more.className='why';more.open=openComments.has(role);more.ontoggle=()=>{if(more.isConnected){if(more.open)openComments.add(role);else openComments.delete(role)}};add(more,'summary','Earlier reactions ('+(comments.length-1)+')');for(const v of comments.slice(1)){add(more,'strong',moods[v.reaction]+' '+cap(v.reaction));add(more,'p',v.note)}}
+ }
  const table=add(a,'table','');
 const headrow=table.insertRow();
-for(const t of ['Criterion','Kestrel','Max','Lunar'])add(headrow,'th',t);
-const caps=rubric.weights[role],refs=rubric.lunar[role];
-['GUI','Ease of use','Customization','Power use','Total'].forEach((label,j)=>{
- const row=table.insertRow();add(row,'td',label);
- const n=j===4?rating?.score:rating?.points?.[j];
- add(row,'td',n==null?'—':fmt(n));
- add(row,'td',j===4?'10':caps[j]);
- add(row,'td',j===4?refs.reduce((x,y)=>x+y,0):refs[j])
-});
-if(last?.design)add(a,'small',last.design==='clear'?'Design clear':'Design changes requested');add(a,'p',last?.note||'No report for this iteration yet.');
+const pct=n=>n==null?'—':n+'%'
+const ref=rubric.competitor[role]
+const labels=modern?rubric.criteria:['GUI','Ease of use','Customization','Power use']
+for(const t of (modern?['Criterion','Kestrel','Weight','Competitor']:['Criterion','Original','Max']))add(headrow,'th',t)
+for(const [j,label] of labels.entries()){
+ const row=table.insertRow()
+ add(row,'td',label)
+ if(modern){
+  const value=rating?.ratings?.[j]
+  add(row,'td',pct(value))
+  add(row,'td',pct(rubric.weights[role][j]))
+  add(row,'td',pct(ref.values[j]))
+  if(rating?.reasons?.[j])row.title=rating.reasons[j]
+  if(j===0&&rating?.visual)row.title=rubric.visual.map((name,k)=>name+' '+rating.visual[k]+'%').join(' · ')
+ }else{
+  add(row,'td',rating?.points?.[j]??'—')
+  add(row,'td',rubric.legacy[role][j])
+ }
+}
+const total=table.insertRow()
+add(total,'td','Total / 10');add(total,'td',rating?fmt(rating.score):'—');add(total,'td',modern?'100%':'10')
+if(modern)add(total,'td',fmt(ref.total))
+if(rating?.stress){
+ const tested=add(a,'p','');add(tested,'b','Stress test · ');add(tested,'span',rating.stress)
+}
+if(modern&&rating?.reasons){
+ const d=add(a,'details','');d.className='why';d.open=expanded.has(role);d.ontoggle=()=>{if(d.isConnected){if(d.open)expanded.add(role);else expanded.delete(role)}}
+ add(d,'summary','Why these ratings?')
+ if(rating.visual){
+  add(d,'p','Visual design · Five equally weighted details')
+  const parts=add(d,'div','');parts.className='facets'
+  rating.visual.forEach((n,i)=>{const r=add(parts,'div','');add(r,'span',rubric.visual[i]);add(r,'b',n+'%')})
+ }
+ rating.reasons.forEach((v,j)=>{const p=add(d,'p','');add(p,'b',labels[j]+' · '+pct(rating.ratings[j]));add(p,'span',v)})
+}
+if(last?.design)add(a,'small',last.design==='clear'?'Design clear':'Design changes requested');if(!last?.reaction||moment){const detail=moment&&last?.note.startsWith(moment.note)?last.note.slice(moment.note.length).trim():last?.note;if(detail||!last)add(a,'p',detail||'No report for this iteration yet.');}
 });
 const sum=scores.reduce((x,y)=>x+y,0),spread=Math.max(...scores)-Math.min(...scores),passed=scores.length===3&&sum>=27-1e-8&&spread<=1+1e-8&&(chosen()==='legacy'||roles.every(r=>events.find(e=>e.role===r)?.design==='clear'));
 $('total').textContent=scores.length===3?fmt(sum):scores.length;add($('total'),'small',scores.length===3?' / 30':' / 3 final');
@@ -203,14 +268,14 @@ $('verdict').style.color=passed?'#9bdfc1':'';
 $('log').replaceChildren();
 for(const e of events.filter(e=>!$('filter').value||$('filter').value===e.role)){
  const l=add($('log'),'div','');l.className='line';l.style.setProperty('--tone',colors[roles.indexOf(e.role)]);
- add(l,'time',new Date(e.time).toLocaleTimeString());add(l,'strong',cap(e.role));add(l,'small',cap(e.state)+(e.score!==null?' '+fmt(e.score):''));add(l,'div',(e.reaction?moods[e.reaction]+' '+cap(e.reaction)+' · ':'')+e.note)
+ add(l,'time',new Date(e.time).toLocaleTimeString());add(l,'strong',cap(e.role));add(l,'small',cap(e.state)+(e.score!==null?' '+fmt(e.score):''));const message=add(l,'div',(e.reaction?moods[e.reaction]+' '+cap(e.reaction)+' · ':'')+e.note);for(const m of e.moments||[])add(message,'p',moods[m.reaction]+' '+m.note)
 }
 if(!$('log').children.length)add($('log'),'p','No activity reported yet.');
 }
 for(const id of ['html','native'])$(id).onclick=()=>{surface=id;revision='latest';for(const k of ['html','native'])$(k).setAttribute('aria-pressed',k===id);render()};
 $('version').onchange=e=>{revision=e.target.value;render()};$('filter').onchange=render;
 async function tick(){
-try{if(!rubric)rubric=await (await fetch('/rubric',{cache:'no-store'})).json();const res=await fetch('/events',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!res.ok)throw Error();let raw=await res.text();const pr=await fetch('/plan',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!pr.ok)throw Error();const data=await pr.text()
+try{if(rubric?.version!==4){rubric=await (await fetch('/rubric',{cache:'no-store'})).json();reference()}const res=await fetch('/events',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!res.ok)throw Error();let raw=await res.text();const pr=await fetch('/plan',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!pr.ok)throw Error();const data=await pr.text()
 const minute=Math.floor(Date.now()/60000);if(raw!==previous||data!==planRaw||minute!==lastMinute){lastMinute=minute;entries=JSON.parse(raw);plan=JSON.parse(data);overview();render();previous=raw;planRaw=data}
 $('live').className='';$('live').textContent='Live · Local'
 }catch{$('live').className='bad';$('live').textContent='Disconnected · Retrying'}
