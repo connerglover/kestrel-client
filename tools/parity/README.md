@@ -9,7 +9,7 @@
 | [World](world.json) | 87 | 9 | Generation, dimensions, saves, blocks, fluids, redstone, mobs and commands |
 | [Rendering](render.json) | 80 | 8 | Projection, occlusion, section seams, resource selection, lighting, silhouettes, animation and layout |
 
-Of 347 plans, ten resource selection cases have a Kestrel-side GPU driver. Zero paired gameplay captures have been verified. One case describes a specific experiment. A runnable differential harness also needs a repeatable fixture, a versioned driver and an observer on both sides. Like [Horizon’s approach](https://playhorizon.dev/#parity), a successful comparison establishes only the tested observation for that exact input. The scope here is Java Edition 1.8.9. No 26.3 test results transfer.
+The [watcher inventory](../review/client.json) records which of the 347 cases have verified Kestrel observations. Zero paired gameplay captures have been verified. One case describes a specific experiment. A runnable differential harness also needs a repeatable fixture, a versioned driver and an observer on both sides. Like [Horizon’s approach](https://playhorizon.dev/#parity), a successful comparison establishes only the tested observation for that exact input. The scope here is Java Edition 1.8.9. No 26.3 test results transfer.
 
 ## Run the Kestrel resource observer
 
@@ -19,6 +19,33 @@ python -B tools/parity/run_packs.py out/new-pack-run
 ```
 
 Choose an unused output folder. This creates original flat-color PNGs, folders, one ZIP and a synthetic base. Each case starts a fresh offscreen renderer. Selection changes reuse its device and mesh. Both swatches must be uniform over the interior. The observer identifies a swatch by its known color under the fixed front-face light with a maximum two-code deviation per sRGB channel. It rejects ambiguous or unknown colors. The runner retains the exact input manifest, pixels sampled, GPU name, build digest and Kestrel observation per case. Only material identities are compared. This checks the rendering path separately from installed default assets. A real reference run would need identical effective inputs, including the synthetic base, before its observations could be paired.
+
+## Run the animation observer
+
+```powershell
+cargo build --locked --offline -p kestrel-studio --example observe_animation
+python -B tools/parity/run_animation.py out/new-animation-run
+```
+
+The runner creates synthetic strips and same-layer metadata in a new folder. It checks 24 ticks per case against independently specified cycles, including repeated frames, durations, interpolation, a restart and two simultaneous strips. Tick zero is activation. The probe uses the renderer's texture sampling without lighting. Across ten cases it requires exact matches for all 264 RGB samples. Inspect the corresponding input, pixel and observation files locally. This does not test a reference game's animation timing.
+
+## Check camera projection and section boundaries
+
+Use Python 3.11 or newer for the GPU runners. Each command needs a new output directory.
+
+```powershell
+cargo build --locked --offline -p kestrel-studio --example observe_view --example observe_seams
+python -B tools/parity/run_view.py out/camera-a
+python -B tools/parity/run_seams.py out/seams-a
+python -B tools/parity/run_view.py out/camera-b
+python -B tools/parity/compare.py render-view --repeat out/camera-a out/camera-b
+```
+
+The view probe measures five small white squares. It checks each initial frame against the baseline, then compares the combined mask with five isolated draws. The independent camera calculation allows one pixel of projection and rounding error per axis. Observations keep the actual integer coordinates. The probe directly sets the camera without a game world or slider.
+
+The seam probe starts with a loaded 3×3 neighborhood of empty columns, inserts an eight-cell solid, then removes and restores a corner for each of six viewing directions. It verifies 120 settled 128×128 masks against an analytic projection. The synthetic camera can see the underside of the floor case. The output includes the original compressed RGBA frames in catalog order, then direction order, then before and after.
+
+Use `--repeat` with any complete observer group. It checks the stored fixture manifests, specification hashes, run IDs, reported build identity and exact observation values. Inspect raw frames separately. The check cannot authenticate the capture or establish compatibility.
 
 ## Run the local tools
 

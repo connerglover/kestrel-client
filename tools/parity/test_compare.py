@@ -1,5 +1,7 @@
 """Synthetic data only. A passing test here says nothing about either game."""
 import copy
+import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -48,6 +50,34 @@ class Comparison(unittest.TestCase):
                            ("build_sha256",a["build_sha256"]),("values",{}),("id","other")):
             with self.assertRaises(ValueError):
                 compare.compare(case,a,{**b,key:value})
+
+    def test_repeated_group_requires_complete_distinct_runs_and_matching_inputs(self):
+        case = self.tests["render-view/baseline"]
+        tests = {case["id"]: case}
+        template = self.pair(case)[1]
+        with tempfile.TemporaryDirectory() as d:
+            first, second = (Path(d)/name for name in ("first", "second"))
+            for folder in (first, second):
+                folder.mkdir()
+                data = json.dumps(dict(id=case["id"], spec_sha256=case["spec_sha256"])).encode()
+                (folder/"baseline.input.json").write_bytes(data)
+                record = dict(template, input_sha256=hashlib.sha256(data).hexdigest(), run_id=folder.name)
+                path = folder/"baseline.kestrel.json"
+                path.write_text(json.dumps(record))
+            def check():
+                return compare.repeat(tests,"render-view",first,second)
+            self.assertEqual(check(),1)
+            for changes in (dict(build_sha256="0"*64),dict(run_id="first"),dict(values={"marker_pixels":[0]})):
+                path.write_text(json.dumps({**record,**changes}))
+                with self.assertRaises(ValueError):
+                    check()
+            path.write_text(json.dumps(record))
+            (second/"baseline.input.json").write_bytes(data+b" ")
+            with self.assertRaises(ValueError):
+                check()
+            path.unlink()
+            with self.assertRaises(ValueError):
+                check()
 
     def test_limits_and_types(self):
         case = self.tests["pvp-input/opposed-forward"]

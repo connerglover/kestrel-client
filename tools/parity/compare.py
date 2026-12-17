@@ -116,6 +116,40 @@ def compare(case, reference, candidate):
     return None
 
 
+def repeat(tests, group, first, second):
+    """Recheck same-build Kestrel observations. This can never establish a vanilla match."""
+    cases = {key.split("/")[1]: case for key, case in tests.items() if key.startswith(group + "/")}
+    require(cases, "unknown group")
+    expected = {slug + ".kestrel.json" for slug in cases}
+    builds, runs = set(), set()
+    for folder in (first, second):
+        require({p.name for p in folder.glob("*.kestrel.json")} == expected,
+                f"{folder}: unexpected or incomplete case set")
+    for slug, case in cases.items():
+        results = []
+        inputs = set()
+        for folder in (first, second):
+            record = read(folder / (slug + ".kestrel.json"))
+            results.append(observation(record, "kestrel", case))
+            manifest = folder / (slug + ".input.json")
+            with manifest.open("rb") as f:
+                data = f.read(8_388_609)
+            require(len(data) <= 8_388_608 and hashlib.sha256(data).hexdigest() == record["input_sha256"],
+                    f"{slug}: missing or altered fixture manifest")
+            metadata = json.loads(data, object_pairs_hook=unique)
+            require(isinstance(metadata, dict) and metadata.get("id") == case["id"]
+                    and metadata.get("spec_sha256") == case["spec_sha256"], f"{slug}: wrong manifest")
+            require(record["run_id"] not in runs, f"{slug}: duplicate run")
+            runs.add(record["run_id"])
+            builds.add(record["build_sha256"])
+            inputs.add(record["input_sha256"])
+        require(len(inputs) == 1, f"{slug}: input hashes differ")
+        diff = difference(*results, case["id"])
+        require(not diff, f"observations differ at {diff}")
+    require(len(builds) == 1, "observer build differs")
+    return len(cases)
+
+
 def markdown(tests):
     yield "# Kestrel and Minecraft Java Edition 1.8.9"
     yield f"\n{len(tests)} planned differential cases. No paired gameplay results. A matching case covers only that input."
@@ -137,10 +171,19 @@ def markdown(tests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", nargs="?", help="group/slug. Omit to list all cases")
-    parser.add_argument("--compare", nargs=2, type=Path, metavar=("VANILLA", "KESTREL"))
-    parser.add_argument("--markdown", action="store_true", help="print the full test plan")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--compare", nargs=2, type=Path, metavar=("VANILLA", "KESTREL"))
+    action.add_argument("--repeat", nargs=2, type=Path, metavar=("FIRST", "SECOND"),
+                        help="check two complete Kestrel runs of a group using the same observer")
+    action.add_argument("--markdown", action="store_true", help="print the full test plan")
     args = parser.parse_args()
     tests = catalog()
+    if args.repeat:
+        if not args.case:
+            parser.error("specify a group ID")
+        count = repeat(tests, args.case, *args.repeat)
+        print(args.case, count, "repeatable Kestrel observations. No vanilla comparison.")
+        return 0
     if args.markdown:
         if args.case or args.compare:
             parser.error("--markdown lists the whole plan")
