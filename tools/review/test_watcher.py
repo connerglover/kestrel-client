@@ -318,6 +318,14 @@ class Watcher(unittest.TestCase):
                 self.assertTrue(page.is_hidden("#parity"))
                 self.assertEqual(page.locator("#areaInfo").get_attribute("data-area"), area)
                 self.assertEqual(page.locator("#feature " + selector).count(), 1, area)
+                if area == "shaders":
+                    for preset in ("potato", "competitive", "balanced", "cinematic"):
+                        key = "daylight-" + preset
+                        page.locator(f"#feature [data-key={key}]").press("Enter")
+                        image = page.locator("#feature img")
+                        image.evaluate("img => img.decode()")
+                        self.assertEqual(image.get_attribute("src"), f"/studio/{key}.png")
+                    self.assertIn("7.03 MiB", page.locator("#feature").inner_text())
                 if area in {"hud", "plugins"}:
                     for button in page.locator("#feature [data-key]").all():
                         button.press("Enter")
@@ -584,8 +592,17 @@ class Watcher(unittest.TestCase):
         client = json.loads((server.HERE / "client.json").read_text("utf-8"))
         archive = server.STUDIO.parent / (server.PACKAGE + ".zip")
         self.assertEqual(client["evidence"]["release"]["checksum"], sha256(archive.read_bytes()).hexdigest().upper())
+        from zipfile import ZipFile
+        with ZipFile(archive) as package:
+            for name in ("kestrel-shaders.exe", "daylight.json"):
+                self.assertIn(server.PACKAGE + "/" + name, package.namelist())
         revision = json.loads((server.STUDIO / "build.json").read_text("utf-8"))["revision"]
         self.assertEqual(client["checkpoint"], revision[:7])
+        frames = json.loads((server.STUDIO.parent / "smoke test/Daylight presets/summary.json").read_text())["frames"]
+        expected = [[f["id"],f["passes"],f["scratch_bytes"],f["samples"]] for f in frames]
+        self.assertEqual(expected, [[key,*costs] for key,_,*costs in client["evidence"]["shaders"]["presets"]])
+        for key, *_ in expected:
+            self.assertIn(f"/studio/daylight-{key}.png", server.STUDIO_FRAMES)
         sums = (server.STUDIO / "SHA256SUMS").read_text("utf-8")
         for name, digest in server.ARTIFACTS.items():
             self.assertIn(f"{digest.upper()}  {name}", sums.splitlines())
@@ -643,7 +660,7 @@ class Watcher(unittest.TestCase):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
             package = "Kestrel-Studio-0.1.0-dev.1-win64"
-            current = server.DISTRIBUTION / "20261217-120552-453" / package
+            current = server.DISTRIBUTION / "20261217-121627-244" / package
             previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
             self.assertEqual(server.STUDIO, current)
             self.assertEqual(server.PREVIOUS_DATA, previous)

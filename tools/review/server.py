@@ -27,15 +27,19 @@ OUTPUT = HERE.parents[1] / "out"
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
 DISTRIBUTION = OUTPUT / "distribution"
 PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
-STUDIO = DISTRIBUTION / "20261217-120552-453" / PACKAGE
+STUDIO = DISTRIBUTION / "20261217-121627-244" / PACKAGE
 PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
 ARTIFACTS = {
-    "kestrel-studio.exe": "4471502fa7107674ce7ce59fda12839b28752dd5634ce89ca4e78624e911fc54",
+    "kestrel-studio.exe": "09d0c15620cb4236e1e65e1560154234d1d98d04bed4e4dfb8ec9712610500b6",
     "kestrel.exe": "720ab2725392f6541f30676aab907cfdfcc8fd3212e5918a81b402c96ecb99a6",
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }
 STUDIO_FRAMES = {
+    "/studio/daylight-potato.png": "5d684a5c3b9575a3136db37cac1960441ed5931e6274f02b7e1496be1f7c318f",
+    "/studio/daylight-competitive.png": "45d27521cd8043b6e57a94d5fa427e31801b8e3b94a8fbcbc6c5c21e7e5116a4",
+    "/studio/daylight-balanced.png": "93f1489c0f1d27bcdad04948e49976751ea08828edcd753109c4d1dd4e0ff9f2",
+    "/studio/daylight-cinematic.png": "74ab4e818519834dfdc86e9e74269fc01b721bfa87fc2c8eeb22e6f7c3622a14",
     "/studio/first.png": "468a8752510da150abd536dc30e2af06d101100d6bbed96b0bdf01d6554b2827",
     "/studio/compact.png": "6ba9fb2733fcc658d2e731dd3c79e6e503695352eac11e56276b9dd5c4084c04",
     "/studio/no-plugins.png": "89281f91f41dd6b89e7280aa8db960575c5c1fe86ca363768102b7967b642d0d",

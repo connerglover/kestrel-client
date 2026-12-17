@@ -407,7 +407,7 @@ function previews(root,links){
 }
 function switcher(root,id,options,draw){
  const nav=add(root,'div','');nav.className='viewOptions';nav.setAttribute('role','group')
- nav.setAttribute('aria-label',id==='shaders'?'Geometry workload':'Choose capture')
+ nav.setAttribute('aria-label',id==='shaders'?'Geometry workload':id==='daylight'?'Daylight preset':'Choose capture')
  const body=add(root,'div','')
  function show(key){
   views[id]=key
@@ -468,6 +468,15 @@ function areaEvidence(){
   })
   previews(root,id==='hud'?[['hud','Try HUD editor'],['themes','Theme draft']]:[['plugins','Plugin library draft']])
  }else if(id==='shaders'){
+  if(data.presets){
+   switcher(root,'daylight',data.presets.map(([id,label])=>['daylight-'+id,label]),(body,key)=>{
+    const [,label,passes,bytes,reads]=data.presets.find(([id])=>'daylight-'+id===key)
+    picture(body,'/studio/'+key+'.png',label+' preset on the Kestrel test landscape')
+    miniStats(body,[[passes,'Color passes'],[(bytes/1048576).toFixed(2)+' MiB','Scratch textures'],[reads.toLocaleString(),'Planned texture reads']])
+   })
+   add(root,'h3','Geometry memory per section')
+   add(root,'small','Geometry storage for one 16³ section, including its origin.')
+  }
   switcher(root,id,Object.keys(data.series).map(k=>[k,k]),(body,key)=>{
    const series=data.series[key]
    for(const [i,bytes] of series.entries()){

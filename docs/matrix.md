@@ -31,7 +31,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Partial [Studio emergency lockdown](#studio-emergency-lockdown). Live transport, launcher, game host and warning coverage pending.|
 |PRIV|126|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
 |PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Partial [CPU timing reports](#studio-cpu-timing-reports) and [frame intervals](#blended-surfaces-and-offline-recovery). Window, physical latency and gameplay measurements pending.|
-|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Pending|
+|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews). Authored GPU programs, advanced rendering, live settings and hardware coverage pending.|
 |HW|140,153|5 • SHADER|Explain preset, refresh, overrides and profiler with measured hardware matrix|Pending|
 |COMP|144–153|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and host|
 |OS|157|6 • ARCH|Clean real Windows, Linux, macOS install/use/remove and CI|Pending|
@@ -241,6 +241,25 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Daylight shader previews
+
+Windows build `20261217-121627-244` from `286f7dbc0beba111ebc453b927fe4c89b34defa8`. [Commands and schema](../tools/distribution/README.md#preview-daylight-shaders) and [local captures](http://127.0.0.1:47891/#area-shaders). ZIP SHA-256 `2b0b54780a1491fcc90a9bdffa65250ac1bf7d350a63c643c1dcfedba665b669`. Embedded source SHA-256 `721cf348bfc611abd5598a0e3b8268241d31b7de4a4e7663ec2fe8b44f349fa2`. Verified the source revision, 20 archive entries including the checksum list, original Studio captures, recovery captures, local Daylight JSON, and shader tool after fresh extraction.
+
+The first GPU path is a chain of fixed, host-owned functions. A pack controls ordering, conditional activation, presets and typed settings. Validation runs before allocating the intermediate textures. The scene draws once, color passes run in linear light using sRGB texture views, and the HUD composites afterward. A mismatched viewport bypasses post-processing until the matching plan is active. Reset and device replacement restore the direct path. Stale scene handles cannot select a new plan.
+
+|Preset|Color passes|Scratch bytes|Planned texture reads|Total draws|
+|---|---:|---:|---:|---:|
+|Potato|0|0|0|811|
+|Competitive|2|7,372,800|5,529,600|813|
+|Balanced|1|3,686,400|921,600|812|
+|Cinematic|3|7,372,800|6,451,200|814|
+
+These are encoded operations and estimated intermediate storage on the synthetic 1280×720 overview, RTX 5070 Ti Vulkan. They exclude driver overhead and establish no FPS advantage. All four captures differed. Potato reproduced the original gallery PNG, and loading the external JSON reproduced the embedded Cinematic output. A separate temporary edit to Balanced saturation produced identical R, G and B at all 921,600 pixels with an intensity range of 2–238. An invalid pack created no output directory.
+
+The native GPU tests cover overlay pixel preservation, center and edge changes, raw UNORM versus sRGB agreement within two levels, viewport bypass, direct recovery, stale sessions and the integrated presenter. Eleven CPU shader tests cover range enforcement, dependencies, strict documents, budgets and graph order. The [watcher](../tools/review/test_watcher.py) checks the release checksum and revision against the actual archive and the four preset budgets against the captured report.
+
+Still open are author-written shader programs, arbitrary render graphs, live reloading and settings, validated recovery during a failed device compile, original lighting and shadow stages, anti-aliasing, advanced GPU capabilities, hardware recommendations and gameplay evidence. The packaged preview is a separate author utility. The standalone Studio window remains a HUD editor.
 
 ### Studio emergency lockdown
 

@@ -1,5 +1,5 @@
 {
-  "checkpoint": "9592f24", "verified": "2026-12-17", "tests": 281, "gpuTests": 13,
+  "checkpoint": "286f7db", "verified": "2026-12-17", "tests": 292, "gpuTests": 14,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "120552-453",
-      "detail": "Windows Studio 120552-453. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
+      "build": "121627-244",
+      "detail": "Windows Studio 121627-244. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
     },
     "home": {
       "title": "Local profile checks",
@@ -142,19 +142,25 @@
       ]
     },
     "shaders": {
-      "title": "Geometry memory per section",
+      "title": "Daylight presets",
+      "presets": [
+        ["potato","Potato",0,0,0],
+        ["competitive","Competitive",2,7372800,5529600],
+        ["balanced","Balanced",1,3686400,921600],
+        ["cinematic","Cinematic",3,7372800,6451200]
+      ],
       "labels": ["Original","Packed vertices","16-bit indices"],
       "series": {"Solid":[636,348,276],"Checkerboard":[1277964,688140,540684]},
-      "detail": "GPU allocation for one 16³ section, including its origin. Lower is better. These measurements cover geometry storage only."
+      "detail": "One camera at 1280 × 720 on the same synthetic scene. The figures describe the color passes encoded on the GPU. They exclude the HUD and do not measure frame rate."
     },
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","120552-453 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","121627-244 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"2AC53AC52D4EC54F8742371D0A8AAB7393E1E72F48EE676EEFAB802CA9BAE6E7"
+      "checksum":"2B0B54780A1491FCC90A9BDFFA65250AC1BF7D350A63C643C1DCFEDBA665B669"
     }
   },
   "areas": [
@@ -256,8 +262,10 @@
       "note": "Research and synthetic timings guide the work. No comparative gameplay speedup is claimed.",
       "items": [
         ["active",20,"Optimization coverage","Map researched techniques to measured implementations and regressions."],
-        ["todo",18,"Kestrel shader packs","Author-defined controls, presets, rendering stages and safe fallback."],
-        ["todo",14,"Built-in visual presets","Test performance, default and high-fidelity paths on supported hardware."],
+        ["done",3,"Bounded color passes","Read local JSON, validate ordered settings, resolve dependent controls and budget full-screen work before rendering."],
+        ["active",15,"Kestrel shader packs","Connect authored video settings and live reload. Validate custom GPU programs, resource bindings, lighting and device recovery."],
+        ["done",2,"Daylight preset previews","Captured four distinct pipelines at the same camera. A local copy reproduced the built-in Cinematic frame."],
+        ["active",12,"Built-in visual presets","Extend lighting, shadows, anti-aliasing and materials. Test target hardware, ray tracing and fallback quality."],
         ["todo",8,"Hardware recommendations","Measure device capabilities and refresh targets with user override."],
         ["blocked",10,"PvP benchmarks","Need repeatable gameplay baselines, latency and frame-time comparisons."]
       ]
@@ -266,7 +274,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","120552-453 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","121627-244 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

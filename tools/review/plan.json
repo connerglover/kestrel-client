@@ -178,8 +178,8 @@
  "team": [
   [
    "Lead",
-   "Windows package",
-   "Extract the shader preview tool, compare local and bundled presets and verify the portable files."
+   "Daylight",
+   "Verified four GPU presets, local author edits, HUD isolation and the Windows archive in build 121627-244."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Publish the verified captures to the local watcher and check the release checksum.",
+ "next": "Reload local shader changes safely. Preserve the last working pipeline and reject stale or invalid edits.",
  "activeAgents": [],
  "ready": [
   [

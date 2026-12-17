@@ -310,6 +310,8 @@ try{
 }catch{notify('Could not load settings · Using defaults')}
 syncTools();draw();
 for(const id of panels)foldPanel(id,!!layout[id].fold);
+// Do not accept clicks before handlers and the selected profile are ready.
+document.body.inert=false;
 document.fonts.ready.then(()=>draw(invalid||document.activeElement===draft));
 
 }
