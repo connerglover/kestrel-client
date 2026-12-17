@@ -148,23 +148,23 @@
  "team": [
   [
    "Lead",
-   "gpu.rs",
-   "Verified shared presentation, budget enforcement and renderer recovery. Comparing the owner’s 1.8.9 reference exports."
+   "paint.rs",
+   "Verified local bitmap fonts on Vulkan. Checking the packaged runtime and texture inputs."
   ],
   [
    "GUI",
    "gui.js",
-   "Round 6 needs independent HUD and menu choices, clearer shared settings and a spacing fix."
+   "The updated first launch separates HUD selection and menu position. Round 7 is underway."
   ],
   [
-   "Pacing",
-   "pacing.rs",
-   "Six local interval tests passed. No physical latency measurements."
+   "Resources",
+   "bitmap.rs",
+   "Checked six synthetic decoder tests and a local user-selected atlas."
   ],
   [
-   "Audit",
+   "Reference",
    "session.rs",
-   "Found two rendering bugs. Both corrected and verified."
+   "Compared the owner’s two Java exports by class name and syntax only."
   ]
  ],
  "finished": [
@@ -178,7 +178,7 @@
   "flow",
   "access"
  ],
- "next": "Compare reference exports. Recheck first-launch presets and keyboard navigation before approval.",
+ "next": "Check review traces and GPU resource limits. No game sessions or real server tests yet.",
  "activeAgents": [],
  "ready": [
   [
