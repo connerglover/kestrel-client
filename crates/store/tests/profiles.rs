@@ -303,3 +303,75 @@ fn corrupt_local_references_cannot_enter_resolution() {
         assert!(matches!(Store::open(d.path()), Err(Error::Invalid(_))));
     }
 }
+
+#[test]
+fn an_invalid_reopen_preserves_the_last_good_selection_and_can_be_retried() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.json");
+    let mut store = Store::open(dir.path()).unwrap();
+    let other = store.create("Other", "/* valid */").unwrap();
+    store.select(other).unwrap();
+    store.save().unwrap();
+    let saved = fs::read(&path).unwrap();
+    let staged = "/* local pending edit */";
+    store.set_kss(other, staged).unwrap();
+
+    fs::write(&path, b"{").unwrap();
+    assert!(matches!(Store::open(dir.path()), Err(Error::Invalid(_))));
+    assert!(matches!(
+        store.save_changes(|draft| draft.select(1)),
+        Err(Error::Conflict)
+    ));
+    assert_eq!(store.selected().id, other);
+    assert_eq!(store.selected().kss, staged);
+    assert_eq!(fs::read(&path).unwrap(), b"{");
+
+    fs::write(&path, saved).unwrap();
+    store.save().unwrap();
+    let reopened = Store::open(dir.path()).unwrap();
+    assert_eq!(reopened.selected(), store.selected());
+    assert_eq!(reopened.selected().kss, staged);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_blocked_atomic_replace_preserves_the_commit_and_the_draft_can_retry() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ_WRITE: u32 = 0x0000_0003;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.json");
+    let mut store = Store::open(dir.path()).unwrap();
+    store.set_kss(1, "/* last commit */").unwrap();
+    store.save().unwrap();
+    let saved = fs::read(&path).unwrap();
+
+    let reader = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(SHARE_READ_WRITE)
+        .open(&path)
+        .unwrap();
+    let create_and_switch = |draft: &mut kestrel_store::ProfileDraft| {
+        let next = draft.create("New", "/* new style */")?;
+        draft.select(next)?;
+        Ok(next)
+    };
+    assert!(matches!(
+        store.save_changes(create_and_switch),
+        Err(Error::Io(_))
+    ));
+    assert_eq!(store.selected().id, 1);
+    assert_eq!(store.profiles().len(), 1);
+    assert_eq!(
+        Store::open(dir.path()).unwrap().selected().kss,
+        "/* last commit */"
+    );
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+
+    drop(reader);
+    assert_eq!(store.save_changes(create_and_switch).unwrap(), 2);
+    let reopened = Store::open(dir.path()).unwrap();
+    assert_eq!(reopened.selected().id, 2);
+    assert_eq!(reopened.selected().kss, "/* new style */");
+}

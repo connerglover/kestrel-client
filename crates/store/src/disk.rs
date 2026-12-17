@@ -47,6 +47,15 @@ pub(crate) fn local_path(path: &Path) -> Result<std::path::PathBuf> {
         {
             return Err(Error::Invalid("Select a local directory or file."));
         }
+        #[cfg(windows)]
+        if let Component::Normal(name) = component {
+            use std::os::windows::ffi::OsStrExt;
+            if name.encode_wide().any(|unit| unit == u16::from(b':')) {
+                return Err(Error::Invalid(
+                    "Select an ordinary local directory or file.",
+                ));
+            }
+        }
     }
     Ok(absolute)
 }

@@ -25,8 +25,9 @@ impl SharedProfile {
 
     /// Make a shareable snapshot with an explicitly chosen public name. Unselected
     /// fields use empty schema defaults. Review text and comments before exporting.
+    /// Reject selections that exceed the wire limit after JSON escaping.
     pub fn subset(&self, name: &str, parts: ProfileParts) -> Result<Self> {
-        self.overlay(
+        let selected = self.overlay(
             Self {
                 schema: SCHEMA,
                 name: String::new(),
@@ -36,7 +37,9 @@ impl SharedProfile {
             },
             name,
             parts,
-        )
+        )?;
+        selected.encode()?;
+        Ok(selected)
     }
 
     fn overlay(&self, mut copy: Self, name: &str, parts: ProfileParts) -> Result<Self> {

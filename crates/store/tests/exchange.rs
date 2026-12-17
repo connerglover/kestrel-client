@@ -118,3 +118,95 @@ fn selected_style_must_pass_validation_before_copy_and_file_reads_are_limited() 
         Err(Error::TooLarge)
     ));
 }
+
+#[cfg(windows)]
+#[test]
+fn preview_requires_an_ordinary_file_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let share = store.share(1).unwrap();
+    let ordinary = dir.path().join("ordinary.json");
+    fs::write(&ordinary, share.encode().unwrap()).unwrap();
+    assert_eq!(SharedProfile::preview_file(&ordinary).unwrap(), share);
+
+    let stream = dir.path().join("ordinary.json:profile.json");
+    assert!(matches!(
+        SharedProfile::preview_file(stream),
+        Err(Error::Invalid(
+            "Select an ordinary local directory or file."
+        ))
+    ));
+}
+
+#[test]
+fn an_oversized_wire_encoding_cannot_be_previewed_as_shareable() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let escaped_kss = format!("/*{}*/", "\\".repeat(256 * 1024 - 4));
+    store.set_kss(1, &escaped_kss).unwrap();
+    let share = store.share(1).unwrap();
+    assert!(matches!(share.encode(), Err(Error::TooLarge)));
+
+    let parts = ProfileParts {
+        style: true,
+        ..Default::default()
+    };
+    assert!(matches!(
+        share.subset("Public", parts),
+        Err(Error::TooLarge)
+    ));
+
+    let controls_only = ProfileParts {
+        preferences: true,
+        ..Default::default()
+    };
+    let small = share.subset("Public", controls_only).unwrap();
+    assert_eq!(
+        SharedProfile::preview(&small.encode().unwrap()).unwrap(),
+        small
+    );
+}
+
+#[test]
+fn separate_portable_stores_never_resolve_an_import_to_a_local_profile_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let source_root = dir.path().join("source");
+    let dest_root = dir.path().join("dest");
+    let mut source = Store::open(&source_root).unwrap();
+    let mut dest = Store::open(&dest_root).unwrap();
+    source.set_kss(1, "/* source */").unwrap();
+    dest.set_kss(1, "/* destination */").unwrap();
+    let source_id = source.create("Share", "").unwrap();
+    let dest_id = dest.create("Private", "/* existing */").unwrap();
+    assert_eq!(source_id, dest_id);
+    source
+        .set_sources(
+            source_id,
+            Sources {
+                style: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    source.save().unwrap();
+    dest.select(dest_id).unwrap();
+    dest.save().unwrap();
+
+    let before = fs::read(source_root.join("profiles.json")).unwrap();
+    let mut wire: serde_json::Value =
+        serde_json::from_slice(&source.share(source_id).unwrap().encode().unwrap()).unwrap();
+    wire["grants"] = serde_json::json!([{ "profile": dest_id, "operation": "network" }]);
+    assert!(SharedProfile::preview(&serde_json::to_vec(&wire).unwrap()).is_err());
+    wire.as_object_mut().unwrap().remove("grants");
+    let preview = SharedProfile::preview(&serde_json::to_vec(&wire).unwrap()).unwrap();
+    let imported = dest.save_changes(|draft| draft.add(None, preview)).unwrap();
+    let dest = Store::open(&dest_root).unwrap();
+    assert_ne!(imported, dest_id);
+    assert_eq!(dest.selected().id, dest_id);
+    assert_eq!(dest.selected().kss, "/* existing */");
+    assert_eq!(dest.resolved(1).unwrap().kss, "/* destination */");
+    let copy = dest.resolved(imported).unwrap();
+    assert_eq!(copy.kss, "/* source */");
+    assert_eq!(copy.sources, Sources::default());
+    assert_eq!(fs::read(source_root.join("profiles.json")).unwrap(), before);
+}
