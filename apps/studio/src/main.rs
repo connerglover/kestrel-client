@@ -78,6 +78,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     let clean = hud_only || theme.is_some();
+    let session = kestrel_runtime::safety::Session::at(&root);
+    let locked = session.blocked();
+    if locked {
+        safe_mode = true;
+        eprintln!(
+            "Lockdown active or state unreadable. Plugins disabled. Use kestrel lockdown status."
+        );
+    }
     if theme.is_some() != elements.is_some() {
         return Err("Use --preview-theme and --elements together".into());
     }
@@ -117,6 +125,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         kestrel_store::check_new_file(path)?;
     }
     let guest_dir = guests.unwrap_or_else(|| root.join("plugins"));
+    if !locked {
+        session.require_active()?;
+    }
     if let Some(pin) = installed {
         if package_path.is_some() || approved_hash.is_some() {
             return Err("Choose one installed or standalone FPS package.".into());
@@ -168,7 +179,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
-    let mut studio = if let (Some(theme), Some(elements)) = (theme, elements) {
+    if !locked {
+        session.require_active()?;
+    }
+    let mut studio = if locked {
+        Studio::recovery()?
+    } else if let (Some(theme), Some(elements)) = (theme, elements) {
         Studio::preview_theme(&data, &theme, &elements)?
     } else if clean {
         Studio::open_capture(&data, guest_override.then_some(guest_dir.as_path()))?
@@ -177,6 +193,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         Studio::open(&data, &guest_dir)?
     };
+    studio.bind_installation(session.clone());
     let mut font = font;
     if !clean {
         studio.set_hud_font(font.take());
@@ -191,12 +208,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     if let Some(output) = shot {
+        if !locked {
+            session.require_active()?;
+        }
         let mut canvas = Canvas::new();
         canvas.reset(size[0], size[1]);
         if clean {
             studio.draw_clean_capture(&mut canvas, font);
         } else {
             studio.draw(&mut canvas);
+        }
+        if !locked {
+            session.require_active()?;
         }
         capture::capture(&canvas, &output)?;
         eprintln!("Offscreen output: {}", output.display());

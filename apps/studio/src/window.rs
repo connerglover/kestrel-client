@@ -28,8 +28,55 @@ pub fn run(studio: Studio, compact: bool) -> Result<()> {
     run_with_frame_log(studio, compact, None)
 }
 
+// Keep filesystem work off the frame loop. A winit event also wakes an idle
+// or occluded window. Dropping the sender on exit stops the watcher.
+fn monitor(
+    session: kestrel_runtime::safety::Session,
+    notify: impl FnOnce() + Send + 'static,
+) -> std::io::Result<std::sync::mpsc::Sender<()>> {
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    let (stop, stopped) = channel();
+    std::thread::Builder::new()
+        .name("lockdown".into())
+        .spawn(move || {
+            while matches!(
+                stopped.recv_timeout(std::time::Duration::from_millis(100)),
+                Err(RecvTimeoutError::Timeout)
+            ) {
+                if session.blocked() {
+                    notify();
+                    break;
+                }
+            }
+        })?;
+    Ok(stop)
+}
+
+#[test]
+fn monitor_wakes_idle_session_after_a_rapid_release() {
+    use kestrel_store::LockdownState;
+    let tmp = tempfile::tempdir().unwrap();
+    let old = kestrel_runtime::safety::Session::at(tmp.path());
+    let (send, recv) = std::sync::mpsc::channel();
+    let _monitor = monitor(old, move || send.send(()).unwrap()).unwrap();
+    let state = LockdownState::engage(tmp.path()).unwrap();
+    LockdownState::release(tmp.path(), state.generation()).unwrap();
+    recv.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert!(!kestrel_runtime::safety::Session::at(tmp.path()).blocked());
+}
+
 pub fn run_with_frame_log(studio: Studio, compact: bool, log: Option<FrameLog>) -> Result<()> {
     let events = EventLoop::new()?;
+    let _monitor = if !studio.locked
+        && let Some(session) = studio.safety.clone()
+    {
+        let proxy = events.create_proxy();
+        Some(monitor(session, move || {
+            let _ = proxy.send_event(());
+        })?)
+    } else {
+        None
+    };
     let mut app = App {
         studio,
         compact,
@@ -377,10 +424,24 @@ impl App {
 }
 
 impl ApplicationHandler for App {
+    fn user_event(&mut self, _: &ActiveEventLoop, _: ()) {
+        self.studio.lockdown();
+        self.down = false;
+        self.position = None;
+        if let Some(window) = &self.window {
+            window.set_title("Kestrel Studio - Lockdown");
+            window.request_redraw();
+        }
+    }
+
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.window.is_none() {
             let attributes = Window::default_attributes()
-                .with_title("Kestrel Studio")
+                .with_title(if self.studio.locked() {
+                    "Kestrel Studio - Lockdown"
+                } else {
+                    "Kestrel Studio"
+                })
                 .with_inner_size(if self.compact {
                     LogicalSize::new(900., 640.)
                 } else {

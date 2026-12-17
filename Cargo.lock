@@ -805,6 +805,7 @@ version = "0.1.0-dev.1"
 dependencies = [
  "bytemuck",
  "fontdue",
+ "kestrel-policy",
  "kestrel-runtime",
  "kestrel-scene",
  "kestrel-store",

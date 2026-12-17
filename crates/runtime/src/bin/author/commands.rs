@@ -32,7 +32,7 @@ fn argument(text: &OsStr) -> Result<&Path> {
     Ok(Path::new(text))
 }
 
-pub(super) fn run(command: &OsStr, args: &[OsString]) -> Result<()> {
+pub(super) fn run(command: &OsStr, args: &[OsString], session: &super::Session) -> Result<()> {
     let (root, output, flags) = match (command.to_str(), args) {
         (Some("new"), [dir, flag, id]) if flag == "--id" => {
             project::new(argument(dir)?, id.to_str().ok_or(USAGE)?)?;
@@ -67,13 +67,15 @@ pub(super) fn run(command: &OsStr, args: &[OsString]) -> Result<()> {
     let root = selected_directory(root)?;
     let sysroot = sysroot.map(selected_directory).transpose()?;
     if watch {
-        return watch_project(&root, sysroot.as_deref());
+        return watch_project(&root, sysroot.as_deref(), session);
     }
     let (metadata, source) = project::read(&root)?;
-    let bytes = compile(&metadata, &source, sysroot.as_deref())?;
+    let bytes = compile(&metadata, &source, sysroot.as_deref(), session)?;
+    session.require_active()?;
     let checked = package::inspect(&bytes)?;
     if let Some(out) = output {
         Plugin::load(checked.module(), Capability::Fps)?;
+        session.require_active()?;
         write_new_file(out, &bytes)?;
         println!(
             "Compiled {} {}. No installation or grant.",
@@ -82,7 +84,7 @@ pub(super) fn run(command: &OsStr, args: &[OsString]) -> Result<()> {
         println!("Package SHA-256 {}", package::sha256_hex(&bytes));
         Ok(())
     } else {
-        super::test_package(&checked)
+        super::test_package(&checked, session)
     }
 }
 
@@ -109,7 +111,12 @@ fn compiler() -> Result<PathBuf> {
         })
 }
 
-fn compile(metadata: &Metadata, source: &[u8], sysroot: Option<&Path>) -> Result<Vec<u8>> {
+fn compile(
+    metadata: &Metadata,
+    source: &[u8],
+    sysroot: Option<&Path>,
+    session: &super::Session,
+) -> Result<Vec<u8>> {
     let rustc = compiler()?;
     let scratch = tempfile::Builder::new()
         .prefix("kestrel-build-")
@@ -151,6 +158,7 @@ fn compile(metadata: &Metadata, source: &[u8], sysroot: Option<&Path>) -> Result
         if let Some(root) = sysroot {
             cmd.arg("--sysroot").arg(root);
         }
+        session.require_active()?;
         if !cmd.args(args).status()?.success() {
             return Err(failure.into());
         }
@@ -183,7 +191,7 @@ fn compile(metadata: &Metadata, source: &[u8], sysroot: Option<&Path>) -> Result
     Ok(package::encode(metadata, &wasm)?)
 }
 
-fn watch_project(root: &Path, sysroot: Option<&Path>) -> Result<()> {
+fn watch_project(root: &Path, sysroot: Option<&Path>, session: &super::Session) -> Result<()> {
     let (stop, stopped) = mpsc::channel();
     thread::Builder::new()
         .name("end-author-preview".into())
@@ -195,6 +203,7 @@ fn watch_project(root: &Path, sysroot: Option<&Path>) -> Result<()> {
     let mut previous = None;
     let mut passed = false;
     loop {
+        session.require_active()?;
         // Compare bounded snapshots, so timestamp resolution and atomic saves
         // cannot silently skip edits. Repeated failures are reported once.
         let next = project::read(root).map_err(|e| e.to_string());
@@ -204,8 +213,10 @@ fn watch_project(root: &Path, sysroot: Option<&Path>) -> Result<()> {
                 Err(error) => eprintln!("Project unavailable. {error}"),
                 Ok((metadata, source)) => {
                     println!("Testing {} {}", metadata.id, metadata.version);
-                    let result = compile(metadata, source, sysroot)
-                        .and_then(|bytes| super::test_package(&package::inspect(&bytes)?));
+                    let compiled = compile(metadata, source, sysroot, session);
+                    session.require_active()?;
+                    let result = compiled
+                        .and_then(|bytes| super::test_package(&package::inspect(&bytes)?, session));
                     match result {
                         Ok(()) => passed = true,
                         Err(e) => eprintln!("Preview failed. {e}"),

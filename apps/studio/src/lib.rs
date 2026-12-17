@@ -19,6 +19,7 @@ use crate::{
     panels::{Command, Panels, Ui},
     signals::Signals,
 };
+use kestrel_runtime::safety::Session;
 use kestrel_store::{References, Store};
 use kestrel_styles::{Editor, Style};
 use std::{
@@ -41,6 +42,10 @@ struct Drag {
     at: [f32; 2],
 }
 pub struct Studio {
+    broker: kestrel_policy::Broker,
+    safety: Option<Session>,
+    locked: bool,
+    local_only: bool,
     images: paint::Images,
     hud_font: Option<std::sync::Arc<bitmap::BitmapFont>>,
     plugins: Option<PathBuf>,
@@ -71,6 +76,59 @@ pub struct Studio {
     status: Option<(String, Instant)>,
 }
 impl Studio {
+    pub fn recovery() -> Result<Self> {
+        let mut store = Store::recovery()?;
+        store.set_kss(store.selected().id, DEFAULT)?;
+        let mut studio = Self::from_store(store, None, false)?;
+        studio.lockdown();
+        Ok(studio)
+    }
+
+    pub fn bind_installation(&mut self, session: Session) {
+        if session.blocked() {
+            self.lockdown();
+        }
+        self.safety = Some(session);
+    }
+
+    pub fn locked(&self) -> bool {
+        self.locked
+    }
+
+    // Recheck at authority changes and offscreen waits. The interactive window
+    // monitors the same state off the rendering thread.
+    fn check_session(&mut self) -> Result<()> {
+        if self.safety.as_ref().is_some_and(Session::blocked) {
+            self.lockdown();
+        }
+        if self.locked {
+            return Err("Lockdown is read-only. Use kestrel lockdown status for recovery.".into());
+        }
+        Ok(())
+    }
+
+    /// Retire this session permanently. Preserve the draft in memory only.
+    pub fn lockdown(&mut self) {
+        if self.locked {
+            return;
+        }
+        self.locked = true;
+        self.broker.lockdown();
+        self.signals.lockdown();
+        self.plugins = None;
+        self.images = Default::default();
+        self.hud_font = None;
+        self.bounds = [[0.; 4]; 2];
+        let focused = self.focused;
+        self.focus(false);
+        self.focus(focused);
+        self.panels = Panels::default();
+        self.edit = true;
+        self.hidden_panels = false;
+        self.code = false;
+        self.status = None;
+    }
+
     pub fn open(data: &Path, plugins: &Path) -> Result<Self> {
         Self::open_with_plugins(data, Some(plugins))
     }
@@ -134,6 +192,10 @@ impl Studio {
         let visible = IDS.map(|id| store.selected().references.plugins.iter().any(|p| p == id));
         let signals = plugins.map_or_else(Signals::disabled, |dir| Signals::load(dir, visible));
         Ok(Self {
+            broker: kestrel_policy::Broker::new(store.selected().id),
+            safety: None,
+            locked: false,
+            local_only: false,
             images: if load_images {
                 paint::load_images(&store.selected().backgrounds)?
             } else {
@@ -253,6 +315,9 @@ impl Studio {
             .unwrap_or_default();
     }
     fn mode(&mut self, edit: bool) {
+        if self.locked {
+            return;
+        }
         if self.editor.diagnostic().is_some() {
             self.notice("Fix KSS or press Esc to discard the draft");
             return;
@@ -275,6 +340,7 @@ impl Studio {
         package: &kestrel_runtime::package::Package<'_>,
         approved: [u8; 32],
     ) -> Result<()> {
+        self.check_session()?;
         if self.plugins.is_none() {
             return Err("FPS packages are disabled in safe mode".into());
         }
@@ -291,6 +357,7 @@ impl Studio {
     pub fn prepare_fps_capture(&mut self) -> Result<()> {
         let deadline = Instant::now() + Duration::from_secs(2);
         while self.signals.session_active() && Instant::now() < deadline {
+            self.check_session()?;
             self.signals.update();
             if self.signals.session_active() && self.signals.fps.is_some() {
                 return Ok(());
@@ -300,6 +367,9 @@ impl Studio {
         Err("No FPS package response for capture".into())
     }
     fn restart(&mut self) {
+        if self.check_session().is_err() {
+            return;
+        }
         if let Some(dir) = &self.plugins {
             self.signals.reload(dir, self.visible);
         }
@@ -322,6 +392,7 @@ impl Studio {
         next: u64,
         prepare: impl FnOnce(&kestrel_store::Profile) -> kestrel_store::Result<T>,
     ) -> Result<T> {
+        self.check_session()?;
         if self.editor.diagnostic().is_some() {
             return Err("Fix the KSS draft before saving".into());
         }
@@ -368,6 +439,8 @@ impl Studio {
         self.locate();
         self.uncover = true;
         // Never move a session grant into a different profile.
+        self.broker.new_session(next);
+        self.check_session()?;
         if let Some(dir) = &self.plugins {
             self.signals = Signals::load(dir, self.visible);
         }
@@ -375,6 +448,9 @@ impl Studio {
         Ok(())
     }
     fn command(&mut self, cmd: Command) -> Result<()> {
+        if self.locked {
+            return Err("Lockdown is read-only".into());
+        }
         if cmd != Command::Consumed {
             self.finish_typing();
         }
@@ -520,6 +596,12 @@ impl Studio {
         }
     }
     pub fn pointer(&mut self, pos: [f32; 2], down: bool) {
+        if self.locked {
+            if down {
+                self.notice("Read only. Run kestrel lockdown status to recover.");
+            }
+            return;
+        }
         if !self.edit {
             if down
                 && pos[0] >= 18.
@@ -656,6 +738,18 @@ impl Studio {
             self.shift_alone = false;
         }
         let ctrl = self.ctrl.contains(&true);
+        if ctrl && self.shift.contains(&true) && k == K::F12 && pressed && !repeat {
+            self.lockdown();
+            self.local_only = self
+                .safety
+                .as_ref()
+                .is_none_or(|session| session.engage().is_err());
+            if self.local_only {
+                self.notice("Only this session stopped. Check the installation folder.");
+                eprintln!("Could not persist lockdown. Other sessions may still be active.");
+            }
+            return;
+        }
         match k {
             K::ControlLeft | K::ControlRight => {
                 self.ctrl[usize::from(k == K::ControlRight)] = pressed;
@@ -680,6 +774,9 @@ impl Studio {
             _ => {}
         }
         let shift = self.shift.contains(&true);
+        if self.locked {
+            return;
+        }
         if self.edit && !self.code && !ctrl && pressed && k == K::KeyH {
             if !repeat && !self.down {
                 self.hidden_panels = !self.hidden_panels;
@@ -845,7 +942,9 @@ impl Studio {
     /// Draw just the HUD on the canonical backdrop, with sample values when
     /// this capture does not use guests.
     pub fn draw_clean_capture(&mut self, c: &mut Canvas, font: Option<bitmap::BitmapFont>) {
-        self.hud_font = font.map(std::sync::Arc::new);
+        if !self.locked {
+            self.hud_font = font.map(std::sync::Arc::new);
+        }
         c.backdrop();
         self.draw_elements(c, false, true);
     }
@@ -854,7 +953,7 @@ impl Studio {
         c.images.clone_from(&self.images);
         c.hud_font.clone_from(&self.hud_font);
         self.screen = [c.width, c.height];
-        let (available, fps, keys) = if clean && self.plugins.is_none() {
+        let (available, fps, keys) = if clean && self.plugins.is_none() && !self.locked {
             ([true; 2], Some(60), 0)
         } else {
             self.signals.update();
@@ -942,7 +1041,11 @@ impl Studio {
             self.panel(Some(c), [0.; 2], false, false);
         }
         if standalone {
-            let msg = if self.visible.iter().zip(available).any(|(v, a)| *v && !a) {
+            let msg = if self.local_only {
+                "Lockdown · Session only"
+            } else if self.locked {
+                "Lockdown · Read only"
+            } else if self.visible.iter().zip(available).any(|(v, a)| *v && !a) {
                 "Plugin missing or suspended"
             } else if self.edit {
                 "HUD lab · Offline"

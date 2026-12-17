@@ -16,6 +16,7 @@ use kestrel_runtime::{
         self, FORMAT_VERSION, FPS_PERMISSION, HOST_VERSION, MAX_PACKAGE_BYTES, Metadata,
         SDK_VERSION,
     },
+    safety::Session,
 };
 use kestrel_store::{Store, read_selected_file, write_new_file};
 use std::{env, error::Error, ffi::OsString, fmt::Write as _, path::Path, process::ExitCode};
@@ -25,6 +26,7 @@ kestrel new <new-directory> --id <dotted-id>\n  \
 kestrel dev <directory> --trusted-local [--sysroot <dir>] [--watch]\n  \
 kestrel compile <directory> <new.kplugin> --trusted-local [--sysroot <dir>]\n  \
 kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
+kestrel lockdown [status | release --generation <number> --confirm RESUME]\n  \
 kestrel inspect <package.kplugin>\n  \
 kestrel theme export <id> <new.ktheme> --elements <ids> --data <dir> [--preview <file.png>] [--fps-image <file.png>] [--keystrokes-image <file.png>]\n  \
 kestrel theme inspect <folder-or-archive> [--preview <new.png>]\n  \
@@ -88,14 +90,69 @@ fn main() -> ExitCode {
     }
 }
 
+fn lockdown(root: &Path, args: &[OsString]) -> Result<(), Box<dyn Error>> {
+    use kestrel_store::LockdownState;
+    let state =
+        match args {
+            [] => LockdownState::engage(root)?,
+            [status] if status == "status" => LockdownState::read(root).map_err(
+                |_| "Lockdown state unreadable. Plugins disabled. Check the installation folder.",
+            )?,
+            [action, flag, number, confirm, phrase]
+                if action == "release"
+                    && flag == "--generation"
+                    && confirm == "--confirm"
+                    && phrase == "RESUME" =>
+            {
+                let generation = number
+                    .to_str()
+                    .ok_or("Invalid generation")?
+                    .parse::<u64>()?;
+                LockdownState::release(root, generation)?
+            }
+            _ => return Err(
+                "Use lockdown, lockdown status or lockdown release --generation N --confirm RESUME"
+                    .into(),
+            ),
+        };
+    println!("Lockdown {}", if state.locked() { "active" } else { "off" });
+    println!("Lockdown generation {}", state.generation());
+    if state.locked() {
+        println!(
+            "Plugins and source access suspended. Remove unwanted packages or sources before release."
+        );
+        println!(
+            "To resume on a fresh start: kestrel lockdown release --generation {} --confirm RESUME",
+            state.generation()
+        );
+    }
+    Ok(())
+}
+
 fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
+    let exe = env::current_exe()?;
+    let root = exe.parent().ok_or("Missing install directory")?;
+    let command = args.first().and_then(|s| s.to_str());
+    if command == Some("lockdown") {
+        return lockdown(root, &args[1..]);
+    }
+    let session = Session::at(root);
+    let sub = args.get(1).and_then(|s| s.to_str());
+    match (command, sub) {
+        (Some("catalog"), Some("list" | "remove" | "restore"))
+        | (Some("plugin"), Some("list" | "remove")) => {}
+        (Some("dev" | "compile" | "test" | "package" | "plugin" | "catalog"), _) => {
+            session.require_active()?
+        }
+        _ => {}
+    }
     match args {
         [] => println!("{HELP}"),
         [help] if matches!(help.to_str(), Some("--help" | "-h" | "help")) => {
             println!("{HELP}");
         }
         [command, rest @ ..] if matches!(command.to_str(), Some("new" | "dev" | "compile")) => {
-            author::run(command, rest)?;
+            author::run(command, rest, &session)?;
         }
         [command, file] if command == "timings" => timing::run(Path::new(file))?,
         [command, list, data, root]
@@ -175,7 +232,7 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
             if command == "inspect" {
                 inspect_package(&package);
             } else {
-                test_package(&package)?;
+                test_package(&package, &session)?;
             }
         }
         _ => return Err("Invalid command or arguments. Run kestrel --help for usage.".into()),
@@ -320,9 +377,11 @@ fn inspect_package(package: &package::Package<'_>) {
     );
 }
 
-fn test_package(package: &package::Package<'_>) -> Result<(), Box<dyn Error>> {
+fn test_package(package: &package::Package<'_>, session: &Session) -> Result<(), Box<dyn Error>> {
+    session.require_active()?;
     let mut plugin = Plugin::load(package.module(), Capability::Fps)?;
     for fps in [0, 60, 144, u16::MAX] {
+        session.require_active()?;
         let frame = Frame {
             fps,
             ..Frame::default()
@@ -333,6 +392,7 @@ fn test_package(package: &package::Package<'_>) -> Result<(), Box<dyn Error>> {
         let Display::Fps(display) = result else {
             return Err("FPS grant produced a different display type.".into());
         };
+        session.require_active()?;
         println!("Synthetic FPS {fps} -> {display}");
     }
     println!("FPS plugin passed 4 synthetic samples.");

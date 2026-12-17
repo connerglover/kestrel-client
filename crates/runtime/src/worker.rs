@@ -66,6 +66,9 @@ impl Worker {
                         thread::park();
                         continue;
                     };
+                    if channel.closed.load(Ordering::Acquire) {
+                        break;
+                    }
                     let begin = Instant::now();
                     next = begin + period;
                     let result = plugin.invoke(sample.value).and_then(|reply| {
@@ -74,10 +77,17 @@ impl Worker {
                         }
                         Ok((sample.epoch, reply))
                     });
+                    if channel.closed.load(Ordering::Acquire) {
+                        break;
+                    }
                     channel.output.force_push(result);
                     if result.is_err() {
                         break;
                     }
+                }
+                if channel.closed.load(Ordering::Acquire) {
+                    // Revocation can race the final push after its closed check.
+                    channel.output.pop();
                 }
             })
             .map_err(|_| Error::WorkerStopped)?;
@@ -92,9 +102,24 @@ impl Worker {
         })
     }
 
+    /// Permanently revoke sampling and detach from any in-flight callback.
+    /// Fuel still bounds guest execution. This call never waits for the worker.
+    pub fn revoke(&mut self) {
+        self.mailbox.closed.store(true, Ordering::Release);
+        self.error = Some(Error::WorkerStopped);
+        self.actions = None;
+        self.clear = false;
+        self.mailbox.input.pop();
+        self.mailbox.output.pop();
+        self.thread.thread().unpark();
+    }
+
     /// Invalidate pending inputs and late outputs across a scene transition.
     /// Does not reset guest memory or restore a stopped worker.
     pub fn discard_samples(&mut self) {
+        if self.mailbox.closed.load(Ordering::Acquire) {
+            return;
+        }
         self.epoch = self.epoch.wrapping_add(1);
         self.actions = None;
         self.clear = false;
@@ -156,9 +181,65 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        // Detach rather than join on a render path. Any in-flight result is
-        // confined to this worker's private mailbox and discarded on exit.
-        self.mailbox.closed.store(true, Ordering::Release);
-        self.thread.thread().unpark();
+        self.revoke();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fps_worker() -> Worker {
+        let wasm = wat::parse_str(
+            r#"(module (func (export "kestrel_fps_v1") (param i32) (result i32) local.get 0))"#,
+        )
+        .unwrap();
+        Worker::spawn(Plugin::load(&wasm, Capability::Fps).unwrap()).unwrap()
+    }
+
+    fn wait_for(mut condition: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !condition() {
+            assert!(Instant::now() < deadline, "worker condition timed out");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn revoke_drains_loaded_mailboxes_and_wakes_the_throttled_worker() {
+        let mut worker = fps_worker();
+        let frame = Frame {
+            fps: 47,
+            ..Frame::default()
+        };
+        worker.submit(frame).unwrap();
+        wait_for(|| !worker.mailbox.output.is_empty());
+        for _ in 0..128 {
+            worker.submit(frame).unwrap();
+        }
+
+        worker.revoke();
+        worker.revoke();
+        worker.discard_samples();
+        assert_eq!(worker.submit(frame), Err(Error::WorkerStopped));
+        assert_eq!(worker.poll(), Err(Error::WorkerStopped));
+        wait_for(|| worker.thread.is_finished());
+        assert!(worker.mailbox.input.is_empty());
+        assert!(worker.mailbox.output.is_empty());
+    }
+
+    #[test]
+    fn revoke_closes_an_idle_worker_and_cannot_deliver_a_late_reply() {
+        let mut worker = fps_worker();
+        worker.revoke();
+        wait_for(|| worker.thread.is_finished());
+        // Model a result published after the host detached, at the receiver.
+        worker
+            .mailbox
+            .output
+            .force_push(Ok((worker.epoch, Display::Fps(99))));
+        assert_eq!(worker.poll(), Err(Error::WorkerStopped));
+        worker.revoke();
+        assert!(worker.mailbox.output.is_empty());
     }
 }

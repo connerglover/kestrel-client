@@ -6,6 +6,7 @@ mod backup;
 mod catalog;
 mod disk;
 mod exchange;
+mod lockdown;
 mod options;
 pub mod pack;
 
@@ -13,6 +14,7 @@ pub use backup::ProfileBackup;
 pub use catalog::CatalogFile;
 pub use disk::{check_new_file, read_selected_file, selected_directory, write_new_file};
 pub use exchange::ProfileParts;
+pub use lockdown::LockdownState;
 pub use options::{OptionsPreview, PersonalOptions, preview_options};
 
 use serde::{Deserialize, Serialize};
@@ -305,6 +307,9 @@ fn walk_parents(edges: impl Iterator<Item = (u64, Option<u64>)>) -> Result<()> {
 
 impl Data {
     fn publish(&mut self, root: &Path, snapshot: Option<&[u8]>) -> Result<Vec<u8>> {
+        if root.as_os_str().is_empty() {
+            return Err(Error::Invalid("Recovery does not write profile data."));
+        }
         self.check()?;
         let rev = self.revision;
         self.revision = rev.checked_add(1).ok_or(Error::TooLarge)?;
@@ -416,6 +421,19 @@ pub struct Store<Root = PathBuf> {
 }
 
 impl Store {
+    /// Trusted recovery remains available even when profile data is unreadable.
+    /// No disk access or implicit save destination.
+    pub fn recovery() -> Result<Self> {
+        let data = Data::default();
+        let effective = data.resolve(data.selected)?;
+        Ok(Self {
+            root: PathBuf::new(),
+            snapshot: None,
+            data,
+            effective,
+        })
+    }
+
     /// Pass a trusted app data directory or a user-selected portable directory.
     /// Opening a missing store stages a default profile. No files are created until save.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {

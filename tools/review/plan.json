@@ -178,8 +178,8 @@
  "team": [
   [
    "Lead",
-   "client.json",
-   "Verified offline catalog changes and recovery in Windows Studio 011408-808. Checked all nine live areas."
+   "Windows Studio",
+   "Check lockdown and recovery in an isolated copy of the portable package."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Connect emergency lockdown to active Studio plugin workers. Verify cancellation, stale-output rejection and recovery under load.",
+ "next": "Verify lockdown without plugins and refresh the tested package in the watcher.",
  "activeAgents": [],
  "ready": [
   [

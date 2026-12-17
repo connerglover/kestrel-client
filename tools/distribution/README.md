@@ -9,6 +9,27 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 - Add `--compact` for a smaller window. To render a single frame without a window, run `.\kestrel-studio.exe --capture first.png` with a new filename. A capture does not measure live frame rate.
 - Profiles live beside the executable in `data\profiles.json`. Back up that folder before removing the install. To test a fresh profile separately, use `--data .\fresh-data` with an unused local path. Close Studio before moving it.
 
+## Emergency lockdown
+
+If a plugin looks wrong, press **Ctrl+Shift+F12** in the focused Studio window. You can also stop this installation without opening Studio. In PowerShell, from the extracted folder, run
+
+```powershell
+.\kestrel.exe lockdown
+.\kestrel.exe lockdown status
+```
+
+The shortcut stops the current session first. Other Studio windows from this folder check the installation state about every 100 ms. If you see **Session only**, the change could not be saved. Close other windows and check that the folder is writable. If the state is unreadable, plugin access stays off. Keep the state file `kestrel-lockdown.json` with the installation. Deleting it or using another copy of Studio can bypass this local setting.
+
+Launch `.\kestrel-studio.exe` during lockdown for a read-only editor without plugins, external images, fonts or saved profile data. The shortcut freezes an open draft without saving it. Closing that window discards unsaved changes. Use the [catalog controls](#offline-plugin-catalog) and [plugin controls](#local-fps-plugins) to list or remove unwanted local entries. Profile backups and restoration of missing official files remain available. Source additions, refresh, installation, compilation and guest tests are suspended. A compiler process already started can finish. There is no plugin network transport in this build.
+
+When you are ready, close the affected windows. Run `.\kestrel.exe lockdown status` again and replace `N` below with the current generation. A second lockdown invalidates any earlier confirmation.
+
+```powershell
+.\kestrel.exe lockdown release --generation N --confirm RESUME
+```
+
+Start Studio again. Only a fresh session can run bundled displays enabled in the selected profile. An external FPS plugin still needs a new explicit grant. Removed sources stay removed.
+
 ## Copy a profile
 
 After the first launch, close Studio and run `.\kestrel.exe profile list --data .\data` to find the source ID. To create a profile named Practice from profile 1, run `.\kestrel.exe profile duplicate 1 --name Practice --data .\data`. Reopen Studio and select the new name. The copy has its own editable settings and keeps the same dependency references. The selected profile stays unchanged. No account, permission grant or executable travels with the copy.

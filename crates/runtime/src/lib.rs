@@ -11,6 +11,7 @@ pub mod bundled;
 pub mod catalog;
 pub mod library;
 pub mod package;
+pub mod safety;
 pub mod theme;
 mod worker;
 

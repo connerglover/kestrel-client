@@ -487,6 +487,123 @@ function Test-SourceCatalog([string] $Install, [string] $Report, [string] $FpsPa
     }
 }
 
+function Test-InstallLockdown([string] $Install, [string] $Report, [string] $FpsPackage) {
+    $copy = (New-Item -ItemType Directory -Path "$Report/lockdown install").FullName
+    $cli = Join-Path $copy 'kestrel.exe'
+    $studio = Join-Path $copy 'kestrel-studio.exe'
+    $marker = Join-Path $copy 'kestrel-lockdown.json'
+    $sources = (New-Item -ItemType Directory -Path "$copy/sources").FullName
+    $plugins = (New-Item -ItemType Directory -Path "$copy/plugins").FullName
+    $data = (New-Item -ItemType Directory -Path "$Report/lockdown profile override").FullName
+    $store = Join-Path $data 'profiles.json'
+    $installedChecks = @('data/profiles.json', 'official.json', 'sources/catalog.json',
+        'plugins/fps.wasm', 'plugins/keystrokes.wasm')
+    $installedHashes = @{}
+    foreach ($file in $installedChecks) {
+        $installedHashes[$file] = (Get-FileHash -LiteralPath "$Install/$file").Hash
+    }
+
+    Copy-Item -LiteralPath "$Install/kestrel.exe", "$Install/kestrel-studio.exe", "$Install/official.json" -Destination $copy
+    Copy-Item -LiteralPath "$Install/sources/catalog.json" -Destination $sources
+    Copy-Item -LiteralPath "$Install/plugins/fps.wasm", "$Install/plugins/keystrokes.wasm" -Destination $plugins
+    Copy-Item -LiteralPath "$Install/data/profiles.json" -Destination $store
+    $storeHash = (Get-FileHash -LiteralPath $store).Hash
+    $status = & $cli lockdown status
+    if ($LASTEXITCODE -or 'Lockdown off' -cnotin $status) { throw 'Fresh copied install should start unlocked' }
+    $normal = Join-Path $Report 'lockdown-normal.png'
+    & $studio --data $data --capture $normal
+    if ($LASTEXITCODE) { throw 'Lockdown smoke baseline capture failed' }
+    $normalHash = (Get-FileHash -LiteralPath $normal).Hash
+
+    $activation = & $cli lockdown
+    $generation = @($activation | Select-String -CaseSensitive '^Lockdown generation ([0-9]+)$')
+    if ($LASTEXITCODE -or $generation.Count -ne 1 -or !(Test-Path -LiteralPath $marker -PathType Leaf)) {
+        throw 'Lockdown did not create the install-local marker and report its generation'
+    }
+    $number = $generation[0].Matches[0].Groups[1].Value
+    $status = & $cli lockdown status
+    if ($LASTEXITCODE -or 'Lockdown active' -cnotin $status) { throw 'Lockdown status was not retained' }
+
+    $locked = Join-Path $Report 'lockdown-recovery.png'
+    & $studio --data $data --capture $locked
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $locked).Hash -eq $normalHash) {
+        throw 'Locked Studio capture did not open a distinct trusted editor'
+    }
+    $lockedHash = (Get-FileHash -LiteralPath $locked).Hash
+
+    $digest = (Get-FileHash -LiteralPath $FpsPackage).Hash.ToLowerInvariant()
+    $denied = Join-Path $Report 'lockdown-denied-fps.png'
+    $wrongGeneration = ([uint64] $number + 1).ToString()
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $studio --data $data --capture $denied --fps-plugin $FpsPackage --sha256 $digest `
+        2> "$Report/lockdown-denied-fps.log" | Out-Null
+    $guestRejected = $LASTEXITCODE
+    & $cli lockdown release --generation $wrongGeneration --confirm RESUME `
+        2> "$Report/lockdown-wrong-generation.log" | Out-Null
+    $generationRejected = $LASTEXITCODE
+    $PSNativeCommandUseErrorActionPreference = $true
+    if (!$guestRejected -or (Test-Path -LiteralPath $denied) -or !$generationRejected) {
+        throw 'Lockdown allowed a guest approval or accepted an incorrect release generation'
+    }
+
+    & $cli catalog remove official --dir $sources
+    if ($LASTEXITCODE) { throw 'Lockdown should allow removing the official source' }
+    $official = Join-Path $copy 'official.json'
+    $officialDigest = (Get-FileHash -LiteralPath $official).Hash.ToLowerInvariant()
+    $removedHash = (Get-FileHash -LiteralPath "$sources/catalog.json").Hash
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $cli catalog add $official --dir $sources --sha256 $officialDigest `
+        2> "$Report/lockdown-denied-source.log" | Out-Null
+    $addRejected = $LASTEXITCODE
+    $PSNativeCommandUseErrorActionPreference = $true
+    $list = & $cli catalog list --dir $sources
+    if (!$addRejected -or $LASTEXITCODE -or 'Official source removed' -cnotin $list -or
+        (Get-FileHash -LiteralPath "$sources/catalog.json").Hash -ne $removedHash) {
+        throw 'Lockdown allowed adding a source or restored the removed official catalog'
+    }
+
+    $bare = (New-Item -ItemType Directory -Path "$Report/lockdown bare install").FullName
+    Copy-Item -LiteralPath $studio, $marker -Destination $bare
+    $missingGuests = Join-Path $Report 'lockdown-missing-guests.png'
+    & "$bare/kestrel-studio.exe" --data $data --capture $missingGuests
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $missingGuests).Hash -ne $lockedHash) {
+        throw 'Trusted editor capture depended on the presence of bundled guests during lockdown'
+    }
+    if ((Get-FileHash -LiteralPath $store).Hash -ne $storeHash -or
+        (Test-Path -LiteralPath "$copy/data") -or (Test-Path -LiteralPath "$bare/data")) {
+        throw 'Locked Studio created default profiles or modified the supplied profile override'
+    }
+
+    & $cli lockdown release --generation $number --confirm RESUME
+    if ($LASTEXITCODE) { throw 'Could not release lockdown with the current generation' }
+    $status = & $cli lockdown status
+    if ($LASTEXITCODE -or 'Lockdown off' -cnotin $status) { throw 'Lockdown did not release' }
+    $released = Join-Path $Report 'lockdown-released.png'
+    & $studio --data $data --capture $released
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $released).Hash -ne $normalHash -or
+        (Get-FileHash -LiteralPath $store).Hash -ne $storeHash) {
+        throw 'Released capture did not return to the unchanged regular HUD'
+    }
+    $list = & $cli catalog list --dir $sources
+    if ($LASTEXITCODE -or 'Official source removed' -cnotin $list -or
+        (Get-FileHash -LiteralPath "$sources/catalog.json").Hash -ne $removedHash) {
+        throw 'Lockdown release reseeded or changed the removed source'
+    }
+    foreach ($file in 'plugins/fps.wasm', 'plugins/keystrokes.wasm', 'official.json') {
+        if ((Get-FileHash -LiteralPath "$copy/$file").Hash -ne $installedHashes[$file]) {
+            throw "Lockdown changed the copied file $file"
+        }
+    }
+    foreach ($file in $installedChecks) {
+        if ((Get-FileHash -LiteralPath "$Install/$file").Hash -ne $installedHashes[$file]) {
+            throw "Lockdown smoke changed the original install file $file"
+        }
+    }
+    if (Test-Path -LiteralPath "$Install/kestrel-lockdown.json") {
+        throw 'Lockdown smoke created a marker beside the original executables'
+    }
+}
+
 function Test-PortableInstall([string] $Install, [string] $Report, [string] $Version) {
     $exe = Join-Path $Install 'kestrel-studio.exe'
     $cli = Join-Path $Install 'kestrel.exe'
@@ -542,6 +659,7 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
         --name 'Bundled FPS' --publisher 'Kestrel contributors' --version $Version
     if ($LASTEXITCODE) { throw 'Extracted CLI package failed' }
     Test-SourceCatalog $Install $Report $fpsPackage
+    Test-InstallLockdown $Install $Report $fpsPackage
     $packageHash = (Get-FileHash -LiteralPath $fpsPackage).Hash.ToLowerInvariant()
     $moduleHash = (Get-FileHash -LiteralPath "$Install/plugins/fps.wasm").Hash.ToLowerInvariant()
     $inspection = & $cli inspect $fpsPackage

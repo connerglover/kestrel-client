@@ -38,6 +38,136 @@ fn fps_package(body: &str) -> Vec<u8> {
 }
 
 #[test]
+fn emergency_shortcut_retires_workers_grants_and_unsent_prompts() {
+    use kestrel_policy::{Acknowledgment, CONFIRMATION, Choice, Installation, Operation, Status};
+    use kestrel_store::LockdownState;
+    let (tmp, mut s, mut canvas) = setup();
+    let path = tmp.path().join("profiles.json");
+    let profiles = std::fs::read(&path).unwrap();
+    s.bind_installation(Session::at(tmp.path()));
+    s.focus(true);
+    let bytes = fps_package("i32.const 77");
+    let guest = kestrel_runtime::package::inspect(&bytes).unwrap();
+    s.activate_fps_package(&guest, guest.package_sha256())
+        .unwrap();
+    s.prepare_fps_capture().unwrap();
+    let now = Instant::now();
+    let acknowledgment = Acknowledgment {
+        reached_end: true,
+        device_and_data: true,
+        privacy_and_account: true,
+        emergency_lockdown: true,
+    };
+    s.broker
+        .enable_expert(acknowledgment, CONFIRMATION)
+        .unwrap();
+    let op = Operation::ReadLocalMediaTitle;
+    let mut live = None;
+    for plugin in [1, 2] {
+        let install = Installation {
+            plugin,
+            generation: 1,
+            package_digest: [1; 32],
+            publisher_digest: [2; 32],
+        };
+        let key = s.broker.activate(install, vec![op.clone()], now).unwrap();
+        let Status::Pending(id) = s.broker.request(key, op.clone(), now).unwrap() else {
+            panic!("missing permission prompt")
+        };
+        if plugin == 1 {
+            s.broker.decide(id, Choice::AllowAlways, now).unwrap();
+            live = Some(s.broker.consume(key, id, &op, now).unwrap());
+        }
+    }
+    let live = live.unwrap();
+    assert!(live.is_live(now));
+    assert_eq!(s.broker.pending(now).count(), 1);
+    assert_eq!(s.broker.grants().count(), 1);
+    s.mode(false);
+    s.keyboard(K::KeyW, true, false, Some("w"));
+    for _ in 0..24 {
+        s.presented();
+        s.signals.update();
+    }
+    assert!(s.signals.session_active());
+    assert!(s.signals.input.actions != 0);
+    s.keyboard(K::ShiftRight, true, false, None);
+    chord(&mut s, K::F12);
+    s.keyboard(K::ShiftRight, false, false, None);
+    assert!(s.locked() && s.edit && !s.local_only);
+    assert!(!live.is_live(now));
+    assert_eq!(s.broker.pending(now).count(), 0);
+    assert_eq!(s.broker.grants().count(), 0);
+    assert_eq!(
+        s.broker.enable_expert(acknowledgment, CONFIRMATION),
+        Err(kestrel_policy::Error::Locked)
+    );
+    assert_eq!(s.signals.input.actions, 0);
+    let marker = LockdownState::read(tmp.path()).unwrap();
+    assert!(marker.locked());
+    LockdownState::release(tmp.path(), marker.generation()).unwrap();
+    s.restart();
+    assert!(s.choose(2).is_err());
+    assert!(
+        s.activate_fps_package(&guest, guest.package_sha256())
+            .is_err()
+    );
+    for clean in [true, false] {
+        canvas.reset(1320, 790);
+        if clean {
+            s.draw_clean_capture(&mut canvas, None)
+        } else {
+            s.draw(&mut canvas)
+        }
+        assert_eq!(s.bounds, [[0.; 4]; 2]);
+        assert_eq!(s.signals.available(), [false, false]);
+        assert_eq!(s.signals.fps, None);
+    }
+    assert_eq!(std::fs::read(path).unwrap(), profiles);
+    let fresh = Studio::open(tmp.path(), tmp.path()).unwrap();
+    assert_eq!(fresh.signals.available(), [true, true]);
+    assert!(!fresh.signals.session_active());
+}
+
+#[test]
+fn lockdown_freezes_an_invalid_draft_even_if_persistence_fails() {
+    let (tmp, mut s, _) = setup();
+    s.bind_installation(Session::at(tmp.path()));
+    s.focus(true);
+    s.code = true;
+    assert!(s.editor.edit("#fps {").is_err());
+    let marker = tmp.path().join("kestrel-lockdown.json");
+    std::fs::write(&marker, "malformed").unwrap();
+    s.keyboard(K::ControlRight, true, false, None);
+    s.keyboard(K::ShiftLeft, true, false, None);
+    tap(&mut s, K::F12);
+    assert!(s.locked() && s.local_only);
+    assert!(s.command(Command::Reset).is_err());
+    s.pointer([70., 150.], true);
+    tap(&mut s, K::ArrowLeft);
+    assert_eq!(s.editor.draft(), "#fps {");
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "malformed");
+    let mut recovery = Studio::recovery().unwrap();
+    assert!(recovery.locked());
+    assert!(recovery.store.save().is_err());
+}
+
+#[test]
+fn capture_rechecks_lockdown_without_a_running_window() {
+    let (tmp, mut s, _) = setup();
+    let bytes = fps_package("i32.const 77");
+    let guest = kestrel_runtime::package::inspect(&bytes).unwrap();
+    let session = Session::at(tmp.path());
+    s.bind_installation(session.clone());
+    s.activate_fps_package(&guest, guest.package_sha256())
+        .unwrap();
+    session.engage().unwrap();
+    assert!(s.prepare_fps_capture().is_err());
+    assert!(s.locked());
+    assert!(!s.signals.session_active());
+}
+
+#[test]
 fn safe_mode_keeps_guests_disabled_while_recovering_profiles() {
     let (tmp, normal, mut canvas) = setup();
     let root = tmp.path();
