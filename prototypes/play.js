@@ -149,7 +149,7 @@
     const shown=id=>layers[id].visible&&!blocked(id)&&!s.disabled.includes(id)
     const stats=window.K.hudSummary(shown('keystrokes'),window.K.mouseDisplay(layers.keystrokes),shown('fps'))
     return `
-    <div class="kpreviews" role="img" aria-label="${esc(profile)} on-screen stats. ${esc(look)} game menu with ${esc(wallpaper)} background.">
+    <div class="kpreviews" role="img" aria-label="${esc(profile)} profile showing ${stats.toLowerCase()}. ${esc(look)} game menu with ${esc(wallpaper)} background.">
       <div class="kland">
         <div class="kpreview-title">During play</div>
         ${scene(layers,true)}
@@ -160,12 +160,12 @@
       </div>
     </div>
     <div class="kcaption">
-      <div><span>${s.profiles.includes(profile)?'':'Restore '}${esc(profile)} HUD</span>${stats}</div>
+      <div><span>${s.profiles.includes(profile)?'':'Restore '}${esc(profile)} profile</span>${stats}</div>
       <div class="kcolors">
         <span class="kaccent"><i></i>${esc(window.K.accentName(accent))} accent <code>${esc(accent.toUpperCase())}</code></span>
         <span class="kaccent-tint"><i></i>Icon tint</span>
       </div>
-    </div>`
+    </div>${s.route==='welcome'?`<p class="kshared">${window.K.setupScope}</p>`:''}`
   }
   function scene(layers=window.K.activeHud().profiles[s.hud.index],mini=false) {
     function layer(id,content) {
@@ -182,7 +182,7 @@
       const x = offset('x',mini?'cqw':'vw',24), y = offset('y',mini?'cqh':'vh',id==='fps'?76:136);
       return `<div class="p-layer p-${id}" style="transform:translate(${x},${y});--shade:${color(t.background,'#151920')}e8;color:${color(t.color,'#ffffff')};font-size:${(t.scale??100)*(id==='fps'?.19:.2)}px;--radius:${+(t.radius??7)}px;opacity:${(t.opacity??92)/100}">${content}</div>`;
     }
-    const cps = layers.keystrokes.cps === false ? '' : '<small>0 CPS</small>';
+    const cps = layers.keystrokes.cps === false ? '' : '<small title="Clicks per second">0 CPS</small>';
     const fps = esc(layers.fps.label ?? 'FPS');
     return `<div class="p-scene">
       ${layer('fps',layers?.fps?.position === 'before' ? fps+' 248' : '248 '+fps)}

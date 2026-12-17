@@ -12,7 +12,7 @@ const s={route:'welcome',game:false,activeWorld:'',account:'Robin',accounts:['Ro
 try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
 s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
 const looks=['Familiar','Modern','Custom']
-const setupScope='Menu, accent and background apply to all profiles.'
+const setupScope='Accent and background carry across looks and profiles.'
 const accentColors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adff':'Lavender','#ffa8bb':'Pink'}
 const accentName=hex=>accentColors[hex]??'Custom'
 if(!looks.includes(s.experience))s.experience='Modern'
@@ -33,7 +33,6 @@ function useLayout(profile){
 }
 useLayout(s.profile)
 const inSetup=()=>stack[0]==='welcome'
-// Previewing other presets must never seed or replace a Custom choice.
 s.customProfile??=s.experience==='Custom'?s.profile:'Minimal'
 s.customMenu??='Right'
 s.customStyle??='Modern'
@@ -41,7 +40,8 @@ const mouseDisplay=keys=>!keys.mouse?'Hidden':keys.cps?'With CPS':'Buttons only'
 function hudSummary(hasKeys,mouse,hasFps=true){
  if(!hasKeys)return hasFps?'Frame rate only':'Counters hidden'
  if(mouse==='Hidden')return hasFps?'Frame rate and keys':'Keys only'
- return mouse==='With CPS'?'Keys and clicks':'Keys and mouse buttons'
+ const detail=mouse==='With CPS'?'click rate':'mouse buttons'
+ return hasFps?'Frame rate, keys, and '+detail:'Keys and '+detail
 }
 s.customMouse??=mouseDisplay(s.hud.profiles[0].keystrokes)
 // Only Custom overrides mouse tiles. Keep the base Competitive layout for Modern.
@@ -51,19 +51,52 @@ function activeHud(look=s.experience,mouse=s.customMouse){
  const keystrokes={...full.keystrokes,mouse:mouse!=='Hidden',cps:mouse==='With CPS'}
  return {...s.hud,profiles:[{...full,keystrokes},minimal]}
 }
+const draftKeys=['setupProfile','setupMenu','setupStyle','setupMouse']
+const presetProfile=look=>look==='Familiar'?'Minimal':'Competitive'
+const savedSource=()=>s.customSource??'Custom'
+const draftSource=()=>s.setupSource??savedSource()
+const draftLabel=source=>source==='Custom'?'Original Custom':'From '+source
+function savedDraft(source){
+ if(source===savedSource())return {setupProfile:s.customProfile,setupMenu:s.customMenu,setupStyle:s.customStyle,setupMouse:s.customMouse}
+ return s.customDrafts?.[source]??{
+  setupProfile:presetProfile(source),setupMenu:source==='Familiar'?'Center':'Left',setupStyle:source,
+  setupMouse:mouseDisplay(s.hud.profiles[0].keystrokes)
+ }
+}
+const draftFor=source=>s.setupDrafts?.[source]??savedDraft(source)
+const draftSources=()=>[...new Set([savedSource(),...Object.keys(s.customDrafts??{}),...Object.keys(s.setupDrafts??{})])]
+function updateDraft(key,value){
+ const source=draftSource()
+ s.setupDrafts={...s.setupDrafts,[source]:{...draftFor(source),[key]:value}}
+}
+function editSetupLook(){
+ const {look}=previewLook()
+ if(look!=='Custom'){
+  const draft=draftFor(look)
+  s.setupDrafts={...s.setupDrafts,[look]:draft}
+  s.setupSource=look
+ }
+ s.setupLook='Custom'
+ go('themes')
+ document.querySelector('.kcustom h1').focus({preventScroll:true})
+}
+// Preserve an open draft made before separate preset drafts were added.
+for(const key of draftKeys){
+ if(s[key]!=null){updateDraft(key,s[key]);delete s[key]}
+}
 function previewLook(){
  const look=s.setupLook??s.experience
- const customProfile=s.setupProfile??s.customProfile
- const customMenu=s.setupMenu??s.customMenu
- const customStyle=s.setupStyle??s.customStyle
- const customMouse=s.setupMouse??s.customMouse
- const profile=look==='Custom'?customProfile:hudNames[Number(look==='Familiar')]
+ const {setupProfile:customProfile,setupMenu:customMenu,setupStyle:customStyle,setupMouse:customMouse}=draftFor(draftSource())
+ const profile=look==='Custom'?customProfile:presetProfile(look)
  return {look,profile,customProfile,customMenu,customStyle,customMouse,accent:s.setupAccent??s.accent,wallpaper:s.setupWallpaper??s.wallpaper}
 }
 function setupChanged(){
- const {look,profile,customProfile,customMenu,customStyle,customMouse,accent,wallpaper}=previewLook()
- return look!==s.experience||profile!==s.profile||customProfile!==s.customProfile||
-  customMenu!==s.customMenu||customStyle!==s.customStyle||customMouse!==s.customMouse||accent!==s.accent||
+ const {look,profile,accent,wallpaper}=previewLook()
+ const draftChanged=Object.entries(s.setupDrafts??{}).some(([source,draft])=>{
+  const saved=savedDraft(source)
+  return draftKeys.some(key=>draft[key]!==saved[key])
+ })
+ return look!==s.experience||profile!==s.profile||draftSource()!==savedSource()||draftChanged||accent!==s.accent||
   wallpaper!==s.wallpaper||(s.setupManualAccent!=null&&s.setupManualAccent!==s.manualAccent)
 }
 function savedMenu(){
@@ -74,17 +107,19 @@ function skipSetup(){
  if(!setupChanged())return go('home')
  const {position:menu,style}=savedMenu()
  const keys=activeHud().profiles[s.hud.index].keystrokes
- const mouseSummary=!keys.mouse?'Mouse buttons hidden':keys.cps?'Mouse buttons with CPS':'Mouse buttons without CPS'
+ const mouseSummary=!keys.mouse?'Mouse buttons hidden':keys.cps?'Click rate shown':'Mouse buttons shown'
  modal('Discard appearance changes?',`
   <p>Skipping discards your edits and opens Home with these saved settings.</p>
   <div class="ksaved"><strong>Saved look you’ll keep · ${esc(s.experience)}</strong>
    <div>${esc(style)} buttons · ${esc(menu)} menu</div>
-   <div>${esc(s.profile)} HUD${keys.visible?' · '+mouseSummary:''}</div>
+   <div>${esc(s.profile)} profile${keys.visible?' · '+mouseSummary:''}</div>
    <div>${esc(s.wallpaper)} background · ${esc(accentName(s.accent))} ${esc(s.accent.toUpperCase())}</div></div>
   <div class="actions"><button data-dismiss autofocus>Keep editing</button><button class="danger" data-action="go:home">Discard and skip</button></div>`)
 }
 function finishSetup(){
  const {look,profile,customProfile,customMenu,customStyle,customMouse,accent,wallpaper}=previewLook()
+ s.customDrafts={...s.customDrafts,[savedSource()]:savedDraft(savedSource()),...s.setupDrafts}
+ s.customSource=draftSource()
  Object.assign(s,{experience:look,accent,wallpaper,customProfile,customMenu,customStyle,customMouse})
  if(s.setupManualAccent)s.manualAccent=s.setupManualAccent
  if(!s.profiles.includes(profile))s.profiles.push(profile)
@@ -111,7 +146,7 @@ function render(){
 function go(r,replace=false){
  const previous=s.route
  if(r==='home'){
-  for(const key of ['setupLook','setupProfile','setupMenu','setupStyle','setupMouse','setupAccent','setupManualAccent','setupWallpaper'])delete s[key]
+  for(const key of ['setupLook','setupSource','setupDrafts','setupAccent','setupManualAccent','setupWallpaper'])delete s[key]
  }
  if(!Object.hasOwn(views,r)){toast('This screen is still being designed.');return}
  close();$('status').hidden=true
@@ -119,7 +154,7 @@ function go(r,replace=false){
  else if(!replace&&s.route!==r)stack.push(s.route)
  if(r==='accounts'&&s.game&&!s.activeWorld&&s.disabled.includes('accounts')){toast('Account controls are available in the launcher.');return}
  s.route=r;s.inSetup=inSetup();render()
- if(r==='welcome'){
+ if(r==='welcome'&&['themes','migration'].includes(previous)){
   const trigger=previous==='migration'?'go:migration':'custom'
   document.querySelector('[data-action="'+trigger+'"]')?.focus()
  }
@@ -128,7 +163,7 @@ function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud,setupScope,mouseDisplay,hudSummary}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud,setupScope,mouseDisplay,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -141,18 +176,23 @@ function rail(){
  <button class="quiet kperson" data-action="go:accounts" aria-label="Accounts" title="Accounts"><b>${esc(s.account.slice(0,1)||'?')}</b><span>${esc(s.account||'Add account')}</span>${icon('right')}</button></nav>`
 }
 const opt=(xs,v)=>xs.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')
-views.home=()=>`<div class="landing ${s.wallpaper==='Dusk'?'dusk':s.wallpaper==='Graphite'?'mono':''}">
+views.home=()=>{
+ const keys=activeHud().profiles[hudIndex(s.profile)].keystrokes
+ const profileDetails=!keys.visible||s.disabled.includes('keystrokes')?(s.profile==='Minimal'?'Frame rate only':'Profile details'):
+  !keys.mouse?'Mouse buttons hidden':keys.cps?'Click rate shown':'Mouse buttons shown'
+ return `<div class="landing ${s.wallpaper==='Dusk'?'dusk':s.wallpaper==='Graphite'?'mono':''}">
  <section class="kh-hero"><div class="kh-top spread">
  <div class="kh-look"><strong>${esc(s.experience)} look</strong>
  <span>${esc(savedMenu().position)} menu · ${esc(savedMenu().style)} style · All profiles</span></div>
  ${act('go:themes','Appearance','palette','quiet')}</div>
  <div class="kh-copy"><h1>Kestrel</h1><p>Java Edition &nbsp;·&nbsp; 1.8.9 &nbsp;·&nbsp; Offline preview ${tip('Play opens sample menus. No game, connection or plugins will run.')}</p>
  <div class="row kh-launch">${act('go:title','Play','play','primary')}<label>${icon('layers')}<span>HUD profile</span><select id="pickProfile" aria-label="HUD profile">${opt(s.profiles,s.profile)}</select></label></div>
- <div class="kh-meta">${act('go:accounts',s.account||'Add account','user','quiet')}<span>·</span>${act('go:profiles',s.profile==='Minimal'?'FPS only':'Profile details','layers','quiet')}</div>
+ <div class="kh-meta">${act('go:accounts',s.account||'Add account','user','quiet')}<span>·</span>${act('go:profiles',profileDetails,'layers','quiet')}</div>
  </div></section>
  <section class="kh-list"><div class="spread"><h2>Favorite servers</h2>${act('browse','All servers','right','quiet')}</div>
  ${s.servers.some(t=>t.favorite)?s.servers.map((v,i)=>v.favorite?`<button class="kh-server" data-action="join:${i}"><i>${icon(i%2?'world':'spark')}</i><span>${esc(v.name)}<small>${esc(v.address)}</small></span><span>Join ${icon('arrow')}</span></button>`:'').join(''):'<p>Star a server in Multiplayer to add a shortcut.</p>'}
  </section></div>`
+}
 // Keep the chosen fill exact. Lift small marks and outlines on graphite.
 function applyAccent(hex){
  if(!/^#[a-f0-9]{6}$/i.test(hex))hex='#ffa567'
@@ -177,22 +217,22 @@ function applyAccent(hex){
  document.documentElement.toggleAttribute('data-accent-lift',mark!==rgb)
 }
 views.welcome=()=>{
- const {look,customProfile,customMenu,customStyle,customMouse}=previewLook()
- const hasKeys=s.hud.profiles[hudIndex(customProfile)].keystrokes.visible
+ const {look,customProfile,customMenu,customStyle}=previewLook()
  const experiences=[
-  ['monitor','Center menu · Frame rate only'],
+  ['monitor','Centered menu · Frame rate only'],
   ['keyboard','Left menu · Frame rate, keys and clicks'],
-  ['sliders',`${esc(customMenu)} · ${esc(customStyle)} menu<br>${esc(customProfile)} · ${hudSummary(hasKeys,customMouse)}`]
+  ['sliders',`${esc(customMenu)} menu · ${esc(customStyle)} style · ${esc(customProfile)} profile`]
  ]
+ const editLabel=look==='Custom'?'Edit Custom':draftSources().includes(look)?'Edit '+look+' draft':'Customize '+look
  return `<div class="kstart"><section>
  <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">Skip ${setupChanged()?'discards edits and ':''}keeps ${esc(s.experience)}.</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
  <div class="kbody">
- <div><h1>Choose your look</h1><p>${setupScope}</p>
+ <div><h1>Choose your look</h1><p>Pick a game menu and the stats shown during play.</p>
  <div class="kmodes"><div class="klooks" role="radiogroup" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
- <button role="radio" aria-checked="${look===looks[i]}" tabindex="${look===looks[i]?0:-1}" data-action="exp:${i}">${icon(symbol)}
- <span><strong>${looks[i]}</strong><small>${description}</small></span>
+ <button role="radio" aria-labelledby="look-${i}" aria-describedby="look-info-${i}" aria-checked="${look===looks[i]}" tabindex="${look===looks[i]?0:-1}" data-action="exp:${i}">${icon(symbol)}
+ <span><strong id="look-${i}">${looks[i]}</strong><small id="look-info-${i}">${description}</small></span>
  <span class="kcheck">${look===looks[i]?icon('check'):''}</span></button>`).join('')}</div>
- <button class="kedit" data-action="custom" aria-label="Edit menu &amp; HUD" title="Edit Custom menu and HUD">${icon('edit')}Edit</button></div>
+ <button class="kedit" data-action="custom">${icon('edit')}${editLabel}</button></div>
  </div>
  <div class="kexample" aria-live="polite">
  ${window.K.lookPreview()}
@@ -254,7 +294,7 @@ document.addEventListener('click',e=>{
   break
  case 'skip':return skipSetup()
  case 'finish':return finishSetup()
- case 'custom':s.setupLook='Custom';return go('themes')
+ case 'custom':return editSetupLook()
  case 'browse':s.game=true;go('servers');break
  case 'join':s.multiplayer=true;s.activeWorld=s.servers[i].name;go('world');break
  case 'choose':return choose(s.profiles[i])
