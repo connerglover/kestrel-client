@@ -373,7 +373,7 @@ fn gpu_host_budget_session_and_device_recovery() {
         stream::SubmitError,
     };
     use std::sync::Arc;
-    let (_tmp, hud, mut empty) = setup();
+    let (tmp, hud, mut empty) = setup();
     let mut gpu = capture::Offscreen::new().unwrap();
     let mut presenter = host::Presenter::new(
         gpu.device(),
@@ -504,11 +504,22 @@ fn gpu_host_budget_session_and_device_recovery() {
         assert!(Instant::now() < deadline);
     };
     let tile = tile_png(&[164, 164, 164, 255].repeat(4));
-    let materials =
-        Arc::new(kestrel_scene::material::Materials::decode([(1, tile.as_slice())]).unwrap());
+    let directory = tmp.path().join("assets/minecraft/textures");
+    std::fs::create_dir_all(directory.join("blocks")).unwrap();
+    std::fs::create_dir_all(directory.join("font")).unwrap();
+    std::fs::write(directory.join("blocks/stone.png"), tile).unwrap();
+    std::fs::write(directory.join("font/ascii.png"), font_fixture()).unwrap();
+    let prepare =
+        || resources::PreparedResources::load(Some(tmp.path()), &[], &[(1, "blocks/stone")]);
+    let stale = prepare().unwrap();
+    let materials = stale.materials.clone();
     presenter
-        .set_materials(&epoch, gpu.queue(), materials.clone())
+        .activate_resources(&epoch, gpu.queue(), prepare().unwrap())
         .unwrap();
+    assert!(presenter.editor().hud_font.is_some());
+    std::fs::write(directory.join("font/ascii.png"), b"invalid font").unwrap();
+    assert!(prepare().is_err());
+    assert!(presenter.editor().hud_font.is_some());
     let (stats, textured) = render(&mut gpu, &mut presenter, &epoch, budget, None);
     assert!(textured > 80 && textured + 30 < before_rebind);
     assert_eq!(stats.uploaded, 0);
@@ -530,6 +541,11 @@ fn gpu_host_budget_session_and_device_recovery() {
         assert!(Instant::now() < deadline);
     }
     let next = presenter.reset();
+    assert_eq!(
+        presenter.activate_resources(&epoch, second.queue(), stale),
+        Err(Error::WrongSession)
+    );
+    assert!(presenter.editor().hud_font.is_none());
     assert_eq!(
         presenter.set_materials(&epoch, second.queue(), materials),
         Err(Error::WrongSession)
@@ -648,10 +664,7 @@ fn gpu_repeating_materials() {
     assert_eq!(&restored[i..i + 3], pixel(140, 140));
 }
 
-#[test]
-#[ignore = "requires a wgpu adapter, run with --ignored"]
-fn gpu_local_bitmap_selection_cache_and_fallback() {
-    use kestrel_styles::FontFamily::{Interface, Resource};
+fn font_fixture() -> Vec<u8> {
     let mut rgba = vec![0u8; 128 * 128 * 4];
     // A synthetic asymmetrical mask at ASCII A. The adjacent tile is blank.
     for y in 0..8 {
@@ -668,7 +681,14 @@ fn gpu_local_bitmap_selection_cache_and_fallback() {
         .unwrap()
         .write_image_data(&rgba)
         .unwrap();
-    let font = bitmap::BitmapFont::decode(&png).unwrap();
+    png
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_local_bitmap_selection_cache_and_fallback() {
+    use kestrel_styles::FontFamily::{Interface, Resource};
+    let font = bitmap::BitmapFont::decode(&font_fixture()).unwrap();
     let mut c = Canvas::new();
     c.reset(128, 64);
     c.hud_font = Some(std::sync::Arc::new(font));

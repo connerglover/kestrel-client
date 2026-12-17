@@ -9,7 +9,16 @@
 | [World](world.json) | 87 | 9 | Generation, dimensions, saves, blocks, fluids, redstone, mobs and commands |
 | [Rendering](render.json) | 80 | 8 | Projection, occlusion, section seams, resource selection, lighting, silhouettes, animation and layout |
 
-All 347 are planned. Zero paired gameplay captures have been verified. One case describes a specific experiment. A runnable harness also needs a repeatable fixture, a versioned driver and an observer on both sides. Like [Horizon’s approach](https://playhorizon.dev/#parity), a successful comparison establishes only the tested observation for that exact input. The scope here is Java Edition 1.8.9. No 26.3 test results transfer.
+Of 347 plans, ten resource selection cases have a Kestrel-side GPU driver. Zero paired gameplay captures have been verified. One case describes a specific experiment. A runnable differential harness also needs a repeatable fixture, a versioned driver and an observer on both sides. Like [Horizon’s approach](https://playhorizon.dev/#parity), a successful comparison establishes only the tested observation for that exact input. The scope here is Java Edition 1.8.9. No 26.3 test results transfer.
+
+## Run the Kestrel resource observer
+
+```powershell
+cargo build --locked --offline -p kestrel-studio --example observe_pack
+python -B tools/parity/run_packs.py out/new-pack-run
+```
+
+Choose an unused output folder. This creates original flat-color PNGs, folders, one ZIP and a synthetic base. Each case starts a fresh offscreen renderer. Selection changes reuse its device and mesh. Both swatches must be uniform over the interior. The observer identifies a swatch by its known color under the fixed front-face light with a maximum two-code deviation per sRGB channel. It rejects ambiguous or unknown colors. The runner retains the exact input manifest, pixels sampled, GPU name, build digest and Kestrel observation per case. Only material identities are compared. This checks the rendering path separately from installed default assets. A real reference run would need identical effective inputs, including the synthetic base, before its observations could be paired.
 
 ## Run the local tools
 

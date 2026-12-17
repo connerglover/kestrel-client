@@ -15,6 +15,18 @@ Run `.\kestrel-studio.exe --hud-font "C:\path\to\ascii.png"` with a local font y
 
 Use `#fps { font-family: interface; }` for built-in text and `#keystrokes { font-family: resource; }` to prefer the selected bitmap. Resource is the default. A theme cannot specify a file path.
 
+## Local resource packs
+
+To select a font through a pack, omit `--hud-font`. Repeat `--resource-pack` in priority order, highest first. The optional `--base-assets` points to a folder containing `assets`. It can supply defaults without a pack manifest.
+
+```powershell
+.\kestrel-studio.exe --resource-pack "D:\Packs\Custom.zip" --resource-pack "D:\Packs\Fallback" --base-assets "D:\LocalResources"
+```
+
+Use trusted, stable local directories. Each override needs a root `pack.mcmeta` with `pack.pack_format` equal to 1. The first match for `assets/minecraft/textures/font/ascii.png` wins. An absent font uses the interface face. A malformed selection stops loading before Studio opens. Omit the flags to recover. No pack paths are saved. Studio only uses the font. The shared renderer also accepts explicit opaque material bindings.
+
+This build supports up to 16 overrides. Stored and DEFLATE ZIPs are read in memory, with a 128 MiB combined input limit, 8,192 entries, 8 MiB directory and 256 MiB declared expansion per archive. PNG inputs are capped at 4 MiB each. ZIP names must be safe ASCII paths. Encrypted entries, traversal, duplicate names, special files and links are rejected. No extraction or downloaded content. Animation, custom models, transparent block materials and server packs remain unverified.
+
 ## Trying KSS
 
 Choose Appearance → KSS. Ctrl+A selects the entire profile stylesheet. The two declarations below can be typed in a disposable profile. Put the second declaration on its own line. Edits preview as they become valid. Escape drops an invalid draft. Ctrl+Z and Ctrl+Y step through edit history. There is no clipboard integration yet.

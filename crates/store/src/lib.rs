@@ -5,6 +5,7 @@
 mod disk;
 mod exchange;
 mod options;
+pub mod pack;
 
 pub use exchange::ProfileParts;
 pub use options::{OptionsPreview, PersonalOptions, preview_options};

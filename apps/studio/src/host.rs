@@ -58,6 +58,7 @@ impl Presenter {
     /// Switch scenes within the same profile. Drop stale guest outputs even
     /// when an old callback was already executing on another thread.
     pub fn reset(&mut self) -> Epoch {
+        self.hud.set_hud_font(None);
         self.hud.focus(false);
         self.hud.signals.reset();
         self.pacing.reset();
@@ -77,6 +78,19 @@ impl Presenter {
     /// Route only trusted editor events here. Gameplay input stays in the host.
     pub fn editor(&mut self) -> &mut Studio {
         &mut self.hud
+    }
+
+    /// Install a prepared set as one host operation. Call between frames.
+    pub fn activate_resources(
+        &mut self,
+        epoch: &Epoch,
+        queue: &Queue,
+        resources: crate::resources::PreparedResources,
+    ) -> Result<(), Error> {
+        self.scene
+            .set_materials(epoch, queue, resources.materials)?;
+        self.hud.set_hud_font(resources.font);
+        Ok(())
     }
 
     pub fn set_materials(

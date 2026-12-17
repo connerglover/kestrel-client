@@ -26,8 +26,8 @@ impl Default for Materials {
 
 impl Materials {
     /// Decode one static, opaque PNG per supplied cell ID (1–255), in input order.
-    /// Supply sRGB samples. Embedded color profiles are ignored. All images must
-    /// share a square power-of-two size up to 512. Input is limited to 4 MiB
+    /// Supply square sRGB images in power-of-two sizes up to 512. Smaller tiles
+    /// repeat each texel to match the largest. Input is limited to 4 MiB
     /// per PNG and 32 MiB total. The array including white is limited to 64 MiB.
     pub fn decode<'a>(entries: impl IntoIterator<Item = (u8, &'a [u8])>) -> io::Result<Self> {
         let mut materials = Self::default();
@@ -47,7 +47,24 @@ impl Materials {
         }
 
         let count = images.len() + 1;
+        // Size every layer before allocating. One high-res override can raise
+        // the storage requirement for all the lower-resolution fallbacks.
+        for bytes in &images {
+            let mut header =
+                Decoder::new_with_limits(Cursor::new(*bytes), Limits { bytes: MAX_FILE });
+            let (side, height) = header.read_header_info()?.size();
+            if side != height || side > 512 || !side.is_power_of_two() {
+                return Err(Error::new(InvalidData, "invalid material dimensions"));
+            }
+            materials.side = materials.side.max(side);
+        }
+        let stride = (materials.side * materials.side * 4) as usize;
+        if count * stride > MAX_LAYERS_BYTES {
+            return Err(Error::new(InvalidData, "material array exceeds byte limit"));
+        }
+        materials.layers = vec![255; count * stride];
         let mut scratch = Vec::new();
+        let mut small = Vec::new();
         let mut options = DecodeOptions::default();
         options.set_ignore_text_chunk(true);
         options.set_ignore_iccp_chunk(true);
@@ -58,20 +75,6 @@ impl Materials {
             let mut decoder = Decoder::new_with_options(&mut input, options.clone());
             decoder.set_limits(Limits { bytes: MAX_FILE });
             decoder.set_transformations(Transformations::ALPHA);
-            let (side, height) = decoder.read_header_info()?.size();
-            if side != height || side > 512 || !side.is_power_of_two() {
-                return Err(Error::new(InvalidData, "invalid material dimensions"));
-            }
-            let stride = (side * side * 4) as usize;
-            if index == 0 {
-                if count * stride > MAX_LAYERS_BYTES {
-                    return Err(Error::new(InvalidData, "material array exceeds byte limit"));
-                }
-                materials.side = side;
-                materials.layers = vec![255; count * stride];
-            } else if side != materials.side {
-                return Err(Error::new(InvalidData, "material sizes differ"));
-            }
             let start = (index + 1) * stride;
             let target = &mut materials.layers[start..start + stride];
             let mut reader = decoder.read_info()?;
@@ -88,7 +91,22 @@ impl Materials {
             if input.position() != bytes.len() as u64 {
                 return Err(Error::new(InvalidData, "trailing data after material"));
             }
-            copy_opaque(&frame, &scratch, target)?;
+            if frame.width == materials.side {
+                copy_opaque(&frame, &scratch, target)?;
+            } else {
+                let width = frame.width as usize;
+                small.resize(width * width * 4, 0);
+                copy_opaque(&frame, &scratch, &mut small)?;
+                let side = materials.side as usize;
+                let factor = side / width;
+                for (y, row) in target.chunks_exact_mut(side * 4).enumerate() {
+                    let start = (y / factor) * width * 4;
+                    for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                        let from = start + (x / factor) * 4;
+                        pixel.copy_from_slice(&small[from..from + 4]);
+                    }
+                }
+            }
         }
         Ok(materials)
     }
@@ -184,12 +202,41 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_dimensions_and_mixed_sizes() {
+    fn rejects_invalid_dimensions() {
         for file in [gray(2, 1), gray(3, 3), gray(1024, 1024)] {
             assert!(Materials::decode([(1, file.as_slice())]).is_err());
         }
-        let file = gray(1, 1);
-        assert!(Materials::decode([(1, file.as_slice()), (2, &gray(2, 2))]).is_err());
+    }
+
+    #[test]
+    fn mixed_size_nearest_preserves_texels_in_both_orders() {
+        let tile = encode(2, 2, &[11, 22, 33, 44], |_| {});
+        let large = gray(4, 4);
+        let mut entries = [(1, tile.as_slice()), (2, large.as_slice())];
+        for _ in 0..2 {
+            let m = Materials::decode(entries).unwrap();
+            let i = m.lookup[1] as usize * 64;
+            assert_eq!(m.side, 4);
+            assert_eq!(
+                m.layers[i..i + 64]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|p| p[0])
+                    .collect::<Vec<_>>(),
+                [
+                    11, 11, 22, 22, 11, 11, 22, 22, 33, 33, 44, 44, 33, 33, 44, 44
+                ]
+            );
+            entries.reverse();
+        }
+        let mut items = vec![(1, large.as_slice()); 64];
+        for (i, item) in items.iter_mut().enumerate() {
+            item.0 = (i + 1) as u8;
+        }
+        let high = gray(512, 512);
+        items[63].1 = &high;
+        assert!(Materials::decode(items).is_err());
     }
 
     #[test]
