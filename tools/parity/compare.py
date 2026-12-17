@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 SUITES = ("pvp", "client", "world", "render")
@@ -116,7 +117,25 @@ def compare(case, reference, candidate):
     return None
 
 
-def repeat(tests, group, first, second):
+def record_repeat(directory, group, cases, build):
+    """Publish a small local receipt only after both complete runs agree."""
+    require(re.fullmatch(SLUG, group), "invalid group ID")
+    first = next(iter(cases.values()))
+    suite = dict(id=group, name=first["group"], fixture=first["fixture"],
+                 cases=[[slug, case["action"], " ".join(case["fields"])] for slug, case in cases.items()])
+    receipt = {"spec": digest(suite), "observer": build}
+    directory.mkdir(exist_ok=True, parents=True)
+    require(directory.resolve(strict=True) == directory, "redirected repeat directory")
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as f:
+        tmp = Path(f.name)
+        f.write(json.dumps(receipt).encode())
+    try:
+        tmp.replace(directory / (group + ".json"))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def repeat(tests, group, first, second, *, receipts=None):
     """Recheck same-build Kestrel observations. This can never establish a vanilla match."""
     cases = {key.split("/")[1]: case for key, case in tests.items() if key.startswith(group + "/")}
     require(cases, "unknown group")
@@ -147,6 +166,8 @@ def repeat(tests, group, first, second):
         diff = difference(*results, case["id"])
         require(not diff, f"observations differ at {diff}")
     require(len(builds) == 1, "observer build differs")
+    if receipts is not None:
+        record_repeat(receipts, group, cases, next(iter(builds)))
     return len(cases)
 
 
@@ -181,7 +202,8 @@ def main():
     if args.repeat:
         if not args.case:
             parser.error("specify a group ID")
-        count = repeat(tests, args.case, *args.repeat)
+        count = repeat(tests, args.case, *args.repeat,
+                       receipts=HERE.parents[1] / "out" / "harness-status")
         print(args.case, count, "repeatable Kestrel observations. No vanilla comparison.")
         return 0
     if args.markdown:

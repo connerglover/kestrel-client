@@ -11,6 +11,8 @@
 
 The [watcher inventory](../review/client.json) records which of the 347 cases have verified Kestrel observations. Zero paired gameplay captures have been verified. One case describes a specific experiment. A runnable differential harness also needs a repeatable fixture, a versioned driver and an observer on both sides. Like [Horizon’s approach](https://playhorizon.dev/#parity), a successful comparison establishes only the tested observation for that exact input. The scope here is Java Edition 1.8.9. No 26.3 test results transfer.
 
+Successful CLI `--repeat` checks atomically replace one local receipt per group under `out/harness-status/`. The watcher shows the time of the latest success and the observer build prefix. It accepts a receipt only for the exact group specification. Reruns count each case once. A failed check leaves the last success in place. These local records complement the checked-in inventory and never establish paired gameplay results or award milestone points.
+
 ## Run the Kestrel visibility observer
 
 ```powershell

@@ -1,5 +1,5 @@
 {
-  "checkpoint": "9858fd7", "verified": "2026-12-16", "tests": 191, "gpuTests": 8,
+  "checkpoint": "f6640be", "verified": "2026-12-16", "tests": 201, "gpuTests": 10,
   "observations": {
     "render-view": {
       "cases": ["baseline","wide","square","odd","narrow","wide-angle","left-fringe","right-fringe","downward","rear"],
@@ -13,6 +13,10 @@
       "cases": ["default","slow","sequence","repeat","partial","vary","one","interpolate","restart","two-strips"],
       "note": "Kestrel only · Two Vulkan runs matched all 264 RGB samples across ten animated texture cases."
     },
+    "render-visibility": {
+      "cases": ["center-gap","fence","full-wall","glass","horizontal-slot","lower-half","unobstructed","vertical-slot","wall-remove","water"],
+      "note": "Kestrel only · Two Vulkan runs each matched 90 projected marker masks exactly across ten synthetic fixtures, covering 33,907 visible pixels per run."
+    },
     "render-pack": {
       "cases": ["base","single","zip","precedence","reverse","partial","default-fallback","disable","resolution","repeat"],
       "note": "Kestrel only · Two Vulkan runs on one build produced identical GPU samples across 14 pack selections. The default layer was synthetic."
@@ -21,8 +25,8 @@
   "demoPoints": 10,
   "evidence": {
     "hud": {
-      "build": "225743-513",
-      "detail": "Windows Studio 225743-513. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
+      "build": "232232-166",
+      "detail": "Windows Studio 232232-166. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
     },
     "home": {
       "title": "Local profile checks",
@@ -39,7 +43,7 @@
         "first": "The two included plugins show movement keys and a frame counter.",
         "keys-only": "The movement keys remain. The frame counter is gone.",
         "selected-fps": "A local package restores the counter. It reads 0 because this image was taken before the first frame.",
-        "no-plugins": "Both displays are gone. The editor still opens."
+        "no-plugins": "Both displays are gone. The editor still opens. Offline restore reproduced the first image exactly."
       }
     },
     "privacy": {
@@ -60,17 +64,17 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","225743-513 · Fresh extraction, profile persistence, missing-plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","232232-166 · Fresh extraction, profile persistence, missing-plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"1B81F592925C2E90B09397FDBFD8FC84E6742155BA189A17D771D60BE52AFBEF"
+      "checksum":"BF340E5CF39B56C4C7C9712E49110832E260D331E0D36AD4182B8E35B7EA7A3F"
     }
   },
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "No playable build yet. The local exports were checked for file coverage and syntax. A compatible native host and service approvals are still missing.",
+      "note": "This percentage tracks playable integration. The harnesses below measure Kestrel separately. Real comparisons need an authorized native host and service access.",
       "items": [
         ["blocked",60,"Native game connection","Need a version-pinned host with authorized world, input and session interfaces."],
         ["blocked",35,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
@@ -84,15 +88,16 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "The test scene now shows the landscape through gaps in the foliage. Compared with the previous version, geometry grew by 2.71 MB and each camera kept its previous draw count.",
+      "note": "Look through the amber glass at the lantern in Detail. The glass added 5,976 bytes of geometry and four draws per camera.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
         ["done",8,"GPU scene and HUD together","Shared render target and unchanged-frame upload checks passed on Vulkan."],
         ["done",4,"Opaque texture arrays","22f384b · A local tile repeated across both axes on a single merged draw."],
         ["done",5,"Recovery and frame budgets","Device replacement, stale sessions and deferred geometry tested."],
-        ["active",14,"Optimize frame delivery","Frame interval tracking works. Real input-to-display measurements remain."],
-        ["active",45,"World geometry and lighting","Animated cutouts, visible backgrounds and dense two-draw meshes passed Vulkan readback. Blended transparency and lighting still need validation."],
+        ["active",14,"Optimize frame delivery","Studio can save local frame intervals with --frame-log. Real input-to-display measurements remain."],
+        ["done",5,"Blended cell surfaces","Vulkan readback verified camera order, occlusion and animated glass on both display formats."],
+        ["active",40,"World geometry and lighting","Animated cutouts and dense meshes passed Vulkan readback. Lighting and integration with real worlds remain."],
         ["todo",20,"Long-distance rendering","Measure streaming, memory and visibility across distances on real worlds."]
       ]
     },
@@ -105,7 +110,7 @@
         ["done",4,"GPU styles and local font","Gradients, outlines, shadows and selected bitmap glyphs checked by pixel readback."],
         ["active",11,"Complete visual editor","Finish shortcuts, panel placement, snapping, layer selection and keyboard access."],
         ["active",12,"Full KSS and theme packs","Finish selectors, animation, effects, reusable themes, asset import and export."],
-        ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, opaque tiles, host-selected animated cutouts, HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
+        ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, opaque tiles, host-selected animated cutouts and blended cells, HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
         ["todo",26,"All in-game screens","Chat, tab, hotbar, scoreboard, inventory, menus and settings need native integration."],
         ["active",7,"Click and layout parity","Packed and themed grids retained their slot IDs after resizing. Stale frames and focus loss reject clicks. Actual slot actions need a game host."],
         ["todo",4,"Native workflow verification","Check the integrated native interfaces against the approved walkthrough."]
@@ -133,7 +138,8 @@
         ["done",2,"Local FPS package workflow","The extracted CLI packaged, inspected and tested a Wasm display. Studio rendered it with a matching SHA-256."],
         ["active",12,"Public SDK and author tools","Add custom elements, broader bindings, version migration and the rest of the development commands."],
         ["todo",18,"Official plugin collection","Check every requested plugin against its allowed inputs, removal and restoration."],
-        ["todo",10,"Local install and repositories","Support package review, offline restore and optional third-party sources."],
+        ["done",2,"Offline display restoration","Restored both bundled plugins offline. The resulting frame matched the original byte for byte."],
+        ["todo",8,"Local install and repositories","Finish package review and optional third-party sources."],
         ["todo",10,"Isolated source builds","Verify the disposable build environment and pinned source workflow."]
       ]
     },
@@ -163,7 +169,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","225743-513 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","232232-166 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

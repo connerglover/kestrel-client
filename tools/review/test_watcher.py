@@ -28,6 +28,27 @@ def manifest(digest=DIGEST):
 
 
 class Watcher(unittest.TestCase):
+    def test_repeat_receipt_matches_exact_group_only(self):
+        group = json.loads((server.HERE.parent / "parity/render.json").read_text("utf-8"))[0]
+        digest = sha256(json.dumps(group, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        with TemporaryDirectory() as tmp, patch.object(server, "OUTPUT", Path(tmp).resolve()):
+            folder = server.OUTPUT / "harness-status"
+            folder.mkdir()
+            path = folder / (group["id"] + ".json")
+            def load():
+                client = {"observations": {}}
+                server.latest_repeats(client)
+                return client["observations"]
+            for data in ["{", "x"*513, json.dumps(dict(spec="0"*64, observer=DIGEST)),
+                         json.dumps(dict(spec=digest, observer=DIGEST, paired=True))]:
+                path.write_text(data)
+                self.assertFalse(load())
+            path.write_text(json.dumps(dict(spec=digest, observer=DIGEST)))
+            result = load()
+            self.assertEqual(list(result), [group["id"]])
+            self.assertEqual(result[group["id"]]["cases"], [row[0] for row in group["cases"]])
+            self.assertEqual(result[group["id"]]["observer"], DIGEST[:12])
+
     def test_build_weights_and_ledger_coverage(self):
         plan = server.snapshot()
         client = plan["client"]
@@ -194,9 +215,23 @@ class Watcher(unittest.TestCase):
             self.assertGreater(total_cases, 0)
             page.click("#onlyTested")
             self.assertLess(page.locator("#cases section").count(), total_cases)
+            self.assertEqual(page.inner_text("#harnessStat"),
+                             f'{page.locator("#cases section").count()} / {total_cases} Kestrel checks')
             page.fill("#searchCase", "seams")
             matches = page.locator("#cases section").count()
             self.assertGreater(matches, 0)
+            summary = page.locator('#cases details[data-group="render-seams"] summary')
+            summary.focus()
+            folder = server.OUTPUT / "harness-status"
+            folder.mkdir()
+            groups = json.loads((server.HERE.parent / "parity/render.json").read_text("utf-8"))
+            group = next(g for g in groups if g["id"] == "render-seams")
+            spec = sha256(json.dumps(group, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            (folder / "render-seams.json").write_text(json.dumps(dict(spec=spec, observer=DIGEST)))
+            page.locator("#latestRun").filter(has_text=group["name"]).wait_for()
+            self.assertEqual(page.locator("#cases section").count(), matches)
+            self.assertEqual(page.input_value("#searchCase"), "seams")
+            self.assertTrue(summary.evaluate("s => s === document.activeElement && s.parentElement.open"))
             page.select_option("#jumpArea", "scene")
             self.assertTrue(page.locator("#areaInfo:focus").count())
             page.keyboard.press("Tab")
@@ -462,7 +497,7 @@ class Watcher(unittest.TestCase):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
             package = "Kestrel-Studio-0.1.0-dev.1-win64"
-            current = server.DISTRIBUTION / "20261216-225743-513" / package
+            current = server.DISTRIBUTION / "20261216-232232-166" / package
             previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
             self.assertEqual(server.STUDIO, current)
             self.assertEqual(server.PREVIOUS_DATA, previous)

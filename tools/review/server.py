@@ -26,11 +26,11 @@ OUTPUT = HERE.parents[1] / "out"
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
 DISTRIBUTION = OUTPUT / "distribution"
 PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
-STUDIO = DISTRIBUTION / "20261216-225743-513" / PACKAGE
+STUDIO = DISTRIBUTION / "20261216-232232-166" / PACKAGE
 PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
 ARTIFACTS = {
-    "kestrel-studio.exe": "3f7a6fadbe3c41ced073d4078f2dc45c357b2ddc40ce522c7806c134b680d5eb",
-    "kestrel.exe": "eb84203a5ef65108be4922980edf44f7eecc4420e016b2fad984a39dbc01bde2",
+    "kestrel-studio.exe": "3d3dc34473ba607da45b98098ec679d142d8b13b033359bea2620f8ec1cc3c4c",
+    "kestrel.exe": "0d2ca98d8f7bec1bbd9af9981361671dca085f9c279e4d0bfedcefa55d319e7e",
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }
@@ -384,9 +384,48 @@ def source_inventory():
         return source_cache[1]
 
 
+def latest_repeats(client):
+    """Only a local success for the exact catalog group can add Kestrel checks."""
+    directory = OUTPUT / "harness-status"
+    try:
+        if not stat.S_ISDIR(local_entry(directory).st_mode) or directory.resolve() != directory:
+            return
+        names = set(os.listdir(directory))
+    except OSError:
+        return
+    for suite in ("pvp", "client", "world", "render"):
+        if not any(name.startswith(suite + "-") for name in names):
+            continue
+        try:
+            groups = json.loads((HERE.parent / "parity" / (suite + ".json")).read_text("utf-8"))
+        except (ValueError, OSError):
+            continue
+        for group in groups:
+            key = group["id"]
+            if key + ".json" not in names or not re.fullmatch(r"[a-z][a-z0-9-]+", key):
+                continue
+            path = directory / (key + ".json")
+            try:
+                receipt = json.loads(read_artifact(path, 512), object_pairs_hook=unique_object)
+                spec = json.dumps(group, sort_keys=True, separators=(",", ":"), allow_nan=False)
+                if (not isinstance(receipt, dict) or set(receipt) != {"spec", "observer"}
+                        or receipt["spec"] != hashlib.sha256(spec.encode()).hexdigest()
+                        or not isinstance(receipt["observer"], str)
+                        or not re.fullmatch("[0-9a-f]{64}", receipt["observer"])):
+                    continue
+                when = local_entry(path).st_mtime
+            except (OSError, ValueError, RecursionError):
+                continue
+            item = client["observations"].setdefault(key, {})
+            item.update(cases=[row[0] for row in group["cases"]], checked=when,
+                        observer=receipt["observer"][:12])
+            item.setdefault("note", "Two complete Kestrel runs agreed on the same inputs. No game comparison.")
+
+
 def snapshot():
     plan = json.loads(PLAN.read_text("utf-8"))
     plan["client"] = json.loads((HERE / "client.json").read_text("utf-8"))
+    latest_repeats(plan["client"])
     plan["client"]["updated"] = (HERE / "client.json").stat().st_mtime
     for name in ("index.html", "server.py", "client.json"):
         plan.setdefault("changed", {})[name] = (HERE / name).stat().st_mtime

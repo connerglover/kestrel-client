@@ -148,13 +148,13 @@
  "team": [
   [
    "Lead",
-   "gpu.rs",
-   "Testing the integrated build and all five Kestrel rendering groups. No paired game results."
+   "server.py",
+   "50 of 347 Kestrel checks verified. The watcher updates after each successful repeat. Paired game results remain at zero."
   ],
   [
    "Guest recovery",
    "bundled.rs",
-   "Offline restore and hash checks passed in temporary directories. Verifying the extracted build next."
+   "Restored both plugins offline from the Windows package. The restored HUD matched the first frame byte for byte."
   ],
   [
    "Frame profiling",
@@ -183,7 +183,7 @@
   "flow",
   "access"
  ],
- "next": "Verify the new Windows archive after extraction and refresh the three local camera views.",
+ "next": "Validate synthetic scene lighting and extend the renderer checks. Native integration awaits an authorized host.",
  "activeAgents": [],
  "ready": [
   [

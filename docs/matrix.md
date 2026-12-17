@@ -17,20 +17,20 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |AUTH|72|2 • HOST, HOME|Microsoft account and identity switch, revoked grants, session-only and sign-out|External approval missing|
 |DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [Studio results](#native-studio)|
 |FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Pending|
-|REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Pending|
+|REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery). Emergency UI pending.|
 |STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio)|
 |EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
 |MAP|87|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Partial [slot mapping](#slot-mapping-and-local-fps-packages). Native game actions remain unverified.|
-|PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks). Themes and full pack coverage pending.|
+|PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks) and [blended surfaces](#blended-surfaces-and-offline-recovery). Themes and full pack coverage pending.|
 |HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
 |SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio) and [local FPS packages](#slot-mapping-and-local-fps-packages)|
-|SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|External builder verification pending|
+|SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|[Offline restore](#blended-surfaces-and-offline-recovery) for two bundled displays. External builder verification pending.|
 |POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Pending|
 |NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
 |LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Pending|
 |PRIV|126|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
-|PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Pending|
+|PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|[Frame interval export](#blended-surfaces-and-offline-recovery) tested with synthetic values. Physical latency pending.|
 |SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Pending|
 |HW|140,153|5 • SHADER|Explain preset, refresh, overrides and profiler with measured hardware matrix|Pending|
 |COMP|144–153|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and host|
@@ -178,6 +178,8 @@ The frame tracker records the last 2,000 application presentation intervals, wit
 
 - Round 15 • b910c0c. Basic 8.502, Advanced 9.111, Expert 8.625. Total 26.238, spread 0.609. All requested revision. The final traces recorded 3/1, 7/12 and 7/71 pointer or control / keyboard actions. Basic used attempt 3 after two console input failures. Expert had one 800 ms timeout reading focus. Independent drafts, shared color and background, reversal and Home handoff worked. Explain frame rate, make the compact preview clearer, keep Continue in view when click settings wrap, and explain per-look drafts. Exact color and background are one step away in Appearance. Separate request for mouse buttons without movement keys remains open. No promotion.
 
+- Round 16 • 93afdda. Basic 8.640, Advanced 8.937, Expert 9.013. Total 26.590, spread 0.373. All requested revision. Three complete traces showed 3/1, 12/17 and 9/48 pointer or control / keyboard actions, each with a resize and no failed calls. Basic retried after a console input failure. Compact layouts and independent mouse indicators improved. Explain profiles in plain language, improve small previews, make Edit look go directly to the relevant controls, fix focus moving to Skip and disclose how movement settings affect the play profile. No promotion.
+
 ### Native resource checks
 
 - 7e93b28 and 2bc5bfe • Windows HUD Studio accepts an explicitly selected local bitmap font with per-glyph fallback. The selected atlas and default interface captures differed only within HUD bounds. The extracted 211737-793 package reproduced the bitmap capture byte for byte. Fresh extraction passed profile checks and 65,536 guest samples per plugin. The package predates the scene material API. No external textures or game code included.
@@ -225,6 +227,16 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Blended surfaces and offline recovery
+
+2026-12-16 • f6640be. Studio and scene tests cover camera-ordered blended cells after opaque geometry, same-material seams, occlusion, changing camera sides, animated alpha, resize and resource replacement. Both tested surface formats produced the same sampled colors on Vulkan. A stationary camera reused its face ordering. The three [gallery views](http://127.0.0.1:47891/#area-scene) matched their original readback hashes. Amber lantern glass added 5,976 resident bytes and four draws per view. Overview, Detail and Wide now issue 811, 616 and 1,067 draws respectively with 10,474,268 resident geometry bytes. Sorting costs at scale and real lighting remain open.
+
+Two runs of each of five rendering groups repeated on the same observer per group. The 40 prior cases kept byte-identical pixel reports or compressed masks. Ten additional synthetic terrain visibility cases matched all 90 individual marker masks and 33,907 visible pixels per run against an independent projection with eight fractional bits and top-left edge coverage. The closed-boundary ray calculation differed by 12 pixels for the unobstructed fixture. Differences remain in the raw files under `out/panes-visibility-{1,2}`. These results cover Kestrel only. There are 50 observed cases of 347 planned, zero paired. No authorized native game host or service access was verified.
+
+Windows x64 package 232232-166 at f6640be passed fresh extraction, local profile checks, both guest runs and offline restoration into an empty plugin directory. Restored and original PNGs match byte for byte. Run `kestrel.exe restore --list` to see the bundled options. The CLI verifies the official index and pinned bytes and refuses to overwrite existing files. Optional `kestrel-studio.exe --frame-log NEW_FILE` records up to 2,000 recent frame intervals on normal exit. Synthetic samples and refusal paths were checked. No interactive display timings were taken. ZIP size 10,327,882 bytes, SHA-256 `BF340E5CF39B56C4C7C9712E49110832E260D331E0D36AD4182B8E35B7EA7A3F`.
+
+The watcher estimate credits 5 of the existing 45 geometry points for blended cells and 2 of the existing 10 installation points for offline restoration. The full denominator stays at 1,000. The move from 7.81% to 8.51% reflects those two steps. The local repeat receipts change visible coverage and timestamps only. A live Chromium tab updated from 40 to 50 checks. Repeating visibility preserved the open group, focus, search and suite without increasing the total. All nine areas passed at widths 320, 390, 768, 915 and 1280.
 
 ### Slot mapping and local FPS packages
 

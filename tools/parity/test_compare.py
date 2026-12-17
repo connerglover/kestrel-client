@@ -64,9 +64,13 @@ class Comparison(unittest.TestCase):
                 record = dict(template, input_sha256=hashlib.sha256(data).hexdigest(), run_id=folder.name)
                 path = folder/"baseline.kestrel.json"
                 path.write_text(json.dumps(record))
+            receipts = Path(d).resolve() / "status"
             def check():
-                return compare.repeat(tests,"render-view",first,second)
+                return compare.repeat(tests,"render-view",first,second,receipts=receipts)
             self.assertEqual(check(),1)
+            receipt = receipts / "render-view.json"
+            self.assertEqual(json.loads(receipt.read_text())["observer"], template["build_sha256"])
+            receipt.unlink()
             for changes in (dict(build_sha256="0"*64),dict(run_id="first"),dict(values={"marker_pixels":[0]})):
                 path.write_text(json.dumps({**record,**changes}))
                 with self.assertRaises(ValueError):
@@ -78,6 +82,7 @@ class Comparison(unittest.TestCase):
             path.unlink()
             with self.assertRaises(ValueError):
                 check()
+            self.assertFalse(receipt.exists())
 
     def test_visibility_masks_require_exact_coverage_and_unique_attribution(self):
         from run_visibility import measure

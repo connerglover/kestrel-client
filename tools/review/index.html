@@ -228,6 +228,7 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 <section id="parity" aria-label="Minecraft 1.8.9 harnesses">
 <strong id="catalogCount">Loading harnesses…</strong>
 <small id="scope">Each harness compares one input. Paired Minecraft runs are still pending.</small>
+<small id="latestRun" role="status"></small>
 <details id="parityBrowse" open><summary>Browse harness specifications</summary>
 <div id="parityTools"><input id="searchCase" type="search" placeholder="Sprint, seams, redstone…" aria-label="Search harnesses"><select id="suite" aria-label="Test suite"><option value="">All suites</option></select><button id="onlyTested" aria-pressed="false">Kestrel tested</button></div>
 <small id="matched" role="status"></small><div id="cases" tabindex="0" aria-label="Harness list"></div></details>
@@ -464,7 +465,7 @@ function project(active){
  if(!c)return
  if(JSON.stringify(c.observations)!==JSON.stringify(observations)){
   observations=c.observations||{}
-  if(Object.keys(catalog).length)listCases()
+  if(Object.keys(catalog).length)listCases(true)
  }
  $('focusText').textContent=plan.team[0][2]
  const key=JSON.stringify([c,plan.tasks,plan.finished,plan.active,plan.tasks.map(t=>!!assessment(t[0]))])
@@ -527,6 +528,7 @@ function project(active){
    const stat=label===game.name?add(cell,'button',''):cell
    if(stat!==cell){stat.onclick=()=>chooseArea('game');stat.setAttribute('aria-controls','areaInfo')}
    add(stat,'b',num);add(stat,'small',label+(stat===cell?'':' ↗'))
+   if(stat!==cell)add(stat,'small',harnessSummary).id='harnessStat'
   }
   $('projectStats').dataset.key=JSON.stringify(values)
  }
@@ -684,15 +686,22 @@ if(!$('log').children.length)add($('log'),'p','No activity reported yet.');
 for(const id of ['html','native'])$(id).onclick=()=>{surface=id;revision='latest';for(const k of ['html','native'])$(k).setAttribute('aria-pressed',k===id);render()};
 $('version').onchange=e=>{revision=e.target.value;render()};$('filter').onchange=render;
 const labels={pvp:'PvP',client:'Client',world:'World',render:'Rendering'}
-let catalog={},observations={}
-function listCases(){
+let catalog={},observations={},harnessSummary=''
+function listCases(refresh=false){
  const groups=Object.values(catalog).flat()
  const count=sumBy(groups,g=>g.cases.length)
  const observed=sumBy(groups,g=>g.cases.filter(([slug])=>observations[g.id]?.cases.includes(slug)).length)
  $('catalogCount').textContent=count+' planned · '+observed+' Kestrel checks · 0 paired'
+ harnessSummary=observed+' / '+count+' Kestrel checks'
+ if($('harnessStat'))$('harnessStat').textContent=harnessSummary
+ const latest=groups.filter(g=>observations[g.id]?.checked).sort((a,b)=>observations[b.id].checked-observations[a.id].checked)[0]
+ $('latestRun').textContent=latest?'Last verified repeat · '+latest.name+' · '+new Date(observations[latest.id].checked*1000).toLocaleString():''
  const filter=$('suite').value,terms=$('searchCase').value.toLowerCase().split(/\s+/)
  const target=$('cases')
- target.replaceChildren();target.scrollTop=0
+ const keep=refresh===true,scroll=target.scrollTop
+ const open=new Set([...target.querySelectorAll('details[open]')].map(d=>d.dataset.group))
+ const focused=document.activeElement.closest('#cases details')?.dataset.group
+ target.replaceChildren()
  let matched=0
  for(const [id,groups] of Object.entries(catalog)){
   if(filter&&filter!==id)continue
@@ -703,14 +712,16 @@ function listCases(){
     return terms.every(t=>haystack.includes(t))
    })
    if(!cases.length)continue
-   const d=add(target,'details','');d.className='suite'
+   const d=add(target,'details','');d.className='suite';d.dataset.group=g.id
    add(add(d,'summary',g.name),'small',labels[id]+' · '+cases.length)
    const evidence=observations[g.id]
    if(evidence&&cases.every(([slug])=>evidence.cases.includes(slug))){
     add(d.querySelector('summary'),'small','Kestrel tested')
     add(d,'p',evidence.note)
+    if(evidence.checked)add(d,'small','Repeat verified '+new Date(evidence.checked*1000).toLocaleString()+' · Observer '+evidence.observer)
    }
-   d.open=!!terms[0]&&!matched
+   d.open=keep?open.has(g.id):!!terms[0]&&!matched
+   if(keep&&focused===g.id)d.querySelector('summary').focus({preventScroll:true})
    add(d,'p',g.fixture)
    for(const [slug,action,fields] of cases){
     const item=add(d,'section','')
@@ -721,6 +732,7 @@ function listCases(){
  }
  $('matched').textContent=matched+(matched===1?' matching case':' matching cases')
  if(!matched)add(target,'p','No cases match. Try another search or select all suites.')
+ target.scrollTop=keep?scroll:0
 }
 async function loadCatalog(){
  try{
@@ -736,7 +748,7 @@ async function loadCatalog(){
     $('suite').add(new Option(labels[key]+' · '+n+' total',key))
    }
    $('suite').value=selected
-   listCases()
+   listCases(!!harnessSummary)
   }
  }catch{if(!Object.keys(catalog).length)$('catalogCount').textContent='Catalog unavailable · Retrying'}
  setTimeout(loadCatalog,30000)
