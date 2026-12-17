@@ -161,7 +161,7 @@ impl Camera {
         near[3] -= self.near;
         let mut far = w.map(|x| -x);
         far[3] += self.far;
-        // Store magnitudes before w ± x/y. A component may almost cancel
+        // Store magnitudes before w Â± x/y. A component may almost cancel
         // despite both original terms rounding at the much larger input scale.
         let bound = |a: [f32; 4]| std::array::from_fn(|i| w[i].abs() + a[i].abs());
         Ok(Frustum {
@@ -340,6 +340,25 @@ enum Pass {
     Solid,
     Cutout,
     Blend,
+    Falling,
+}
+
+/// Opaque moving block with its bottom center in 1/32-block world units.
+/// Colors come from the host's trusted material resolver.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct FallingBlock {
+    pub position: [i32; 3],
+    pub color: [u8; 4],
+}
+
+pub const MAX_FALLING: usize = 4096;
+
+struct Moving {
+    pipeline: Pipeline,
+    tiles: Tiles,
+    buffer: g::Buffer,
+    count: u32,
 }
 
 // Encoded display RGB cannot be blended as linear light. For a plain
@@ -401,6 +420,7 @@ pub struct Renderer {
     solid: Pipeline,
     cutout: Option<Pipeline>,
     blend: Option<Pipeline>,
+    moving: Option<Moving>,
     coverage: Coverage,
     sorted_regions: Vec<(std::cmp::Reverse<u64>, Region)>,
     masked: bool,
@@ -459,9 +479,34 @@ impl Renderer {
     ) -> Pipeline {
         let masked = pass == Pass::Cutout;
         let blended = pass == Pass::Blend;
+        let falling = pass == Pass::Falling;
         let module = device.create_shader_module(g::include_wgsl!("solid.wgsl"));
+        let moving_layout = [Some(g::VertexBufferLayout {
+            array_stride: size_of::<FallingBlock>() as u64,
+            step_mode: g::VertexStepMode::Instance,
+            attributes: &g::vertex_attr_array![0=>Sint32x3,1=>Unorm8x4],
+        })];
+        let terrain_layout = [
+            Some(g::VertexBufferLayout {
+                array_stride: size_of::<Vertex>() as u64,
+                step_mode: if blended {
+                    g::VertexStepMode::Instance
+                } else {
+                    g::VertexStepMode::Vertex
+                },
+                attributes: &g::vertex_attr_array![0=>Uint8x4,1=>Unorm8x4],
+            }),
+            Some(g::VertexBufferLayout {
+                // A constant origin for all instances in this region.
+                array_stride: if blended { 0 } else { 12 },
+                step_mode: g::VertexStepMode::Instance,
+                attributes: &g::vertex_attr_array![2=>Sint32x3],
+            }),
+        ];
         let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some(if blended {
+            label: Some(if falling {
+                "Moving blocks"
+            } else if blended {
                 "Blended region geometry"
             } else if masked {
                 "Cutout region geometry"
@@ -471,25 +516,19 @@ impl Renderer {
             layout: None,
             vertex: g::VertexState {
                 module: &module,
-                entry_point: Some(if blended { "vs_blend" } else { "vs" }),
+                entry_point: Some(if falling {
+                    "vs_falling"
+                } else if blended {
+                    "vs_blend"
+                } else {
+                    "vs"
+                }),
                 compilation_options: Default::default(),
-                buffers: &[
-                    Some(g::VertexBufferLayout {
-                        array_stride: size_of::<Vertex>() as u64,
-                        step_mode: if blended {
-                            g::VertexStepMode::Instance
-                        } else {
-                            g::VertexStepMode::Vertex
-                        },
-                        attributes: &g::vertex_attr_array![0=>Uint8x4,1=>Unorm8x4],
-                    }),
-                    Some(g::VertexBufferLayout {
-                        // A constant origin for all instances in this region.
-                        array_stride: if blended { 0 } else { 12 },
-                        step_mode: g::VertexStepMode::Instance,
-                        attributes: &g::vertex_attr_array![2=>Sint32x3],
-                    }),
-                ],
+                buffers: if falling {
+                    &moving_layout
+                } else {
+                    &terrain_layout
+                },
             },
             fragment: Some(g::FragmentState {
                 module: &module,
@@ -554,6 +593,7 @@ impl Renderer {
             solid,
             cutout: None,
             blend: None,
+            moving: None,
             coverage: Coverage::default(),
             sorted_regions: Vec::new(),
             masked: false,
@@ -564,6 +604,44 @@ impl Renderer {
             bytes: 0,
             blend_bytes: 0,
         }
+    }
+
+    pub(crate) fn upload_falling(&mut self, queue: &g::Queue, instances: &[FallingBlock]) {
+        if instances.is_empty() {
+            if let Some(moving) = &mut self.moving {
+                moving.count = 0;
+            }
+            return;
+        }
+        let moving = self.moving.get_or_insert_with(|| {
+            let format = if self.display.is_some() {
+                g::TextureFormat::Rgba8UnormSrgb
+            } else {
+                self.format
+            };
+            let pipeline = Self::make_pipeline(
+                &self.device,
+                format,
+                self.fragment,
+                &self.view,
+                Pass::Falling,
+            );
+            let tiles = bind_tiles(&self.device, &pipeline.pipeline, None, None);
+            let buffer = self.device.create_buffer(&g::BufferDescriptor {
+                label: Some("Moving block instances"),
+                size: (MAX_FALLING * size_of::<FallingBlock>()) as u64,
+                mapped_at_creation: false,
+                usage: g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST,
+            });
+            Moving {
+                pipeline,
+                tiles,
+                buffer,
+                count: 0,
+            }
+        });
+        queue.write_buffer(&moving.buffer, 0, bytemuck::cast_slice(instances));
+        moving.count = instances.len() as u32;
     }
 
     fn active(&self) -> &Pipeline {
@@ -781,6 +859,9 @@ impl Renderer {
         }
     }
     pub fn clear(&mut self) {
+        if let Some(moving) = &mut self.moving {
+            moving.count = 0;
+        }
         self.batches.clear();
         self.bytes = 0;
         self.blend_bytes = 0;
@@ -998,6 +1079,18 @@ impl Renderer {
                 stats.draws += 1;
             }
             stats.triangles += batch.indices as usize / 3;
+        }
+        if let Some(moving) = &self.moving
+            && moving.count > 0
+        {
+            let pipeline = &moving.pipeline;
+            pass.set_pipeline(&pipeline.pipeline);
+            pass.set_bind_group(0, &pipeline.bindings, &[]);
+            pass.set_bind_group(1, &moving.tiles.group, &[]);
+            pass.set_vertex_buffer(0, moving.buffer.slice(..));
+            pass.draw(0..36, 0..moving.count);
+            stats.draws += 1;
+            stats.triangles += 12 * moving.count as usize;
         }
         if !self.sorted_regions.is_empty() {
             self.sorted_regions.sort_unstable();

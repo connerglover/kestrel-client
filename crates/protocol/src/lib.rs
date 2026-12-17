@@ -5,8 +5,14 @@
 use serde::Deserialize;
 use std::io::{Read, Write};
 
+pub mod admission;
+pub mod changes;
 pub mod column;
+pub mod entity;
+pub mod framing;
 pub mod login;
+pub mod outbound;
+pub mod pose;
 
 pub const PROTOCOL: i32 = 47;
 const SERVER: &[u8] = b"127.0.0.1";
@@ -19,6 +25,7 @@ pub enum Error {
     Io(std::io::ErrorKind),
     VarInt,
     FrameSize,
+    Compression,
     Packet,
     StringSize,
     Json,

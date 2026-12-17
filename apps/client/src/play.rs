@@ -1,0 +1,273 @@
+//! Ordered clientbound presentation on a fresh epoch. A separate supervisor
+//! must establish an authenticated stream. No constructor here establishes
+//! login, owns credentials, writes packets, or grants access to a server.
+//! IDs: <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml>
+use crate::{Error, Progress, View};
+use kestrel_protocol::{
+    changes, column,
+    entity::{self, Object},
+    framing::{Framing, Packet},
+    login,
+    pose::{self, Join, Pose},
+};
+use kestrel_scene::{
+    gpu::{Camera, FallingBlock, MAX_FALLING},
+    session::{self, Scene},
+};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Join(Join),
+    KeepAlive(i32),
+    Compression,
+    Spawn,
+    Correction,
+    Respawn,
+    Terrain,
+    Object,
+    Disconnect,
+    /// Accepted frame boundary only. Never infer that this content was handled.
+    Unsupported(u8),
+}
+
+pub struct Session {
+    view: View,
+    dimension: Option<i32>,
+    spawn: Option<[i32; 3]>,
+    pose: Option<Pose>,
+    framing: Framing,
+    sequence: u64,
+    objects: BTreeMap<i32, Object>,
+    objects_dirty: bool,
+    closed: bool,
+}
+
+impl Session {
+    pub fn new(scene: &mut Scene, framing: Framing) -> Self {
+        Self {
+            view: View::new(scene.reset()),
+            dimension: None,
+            spawn: None,
+            pose: None,
+            framing,
+            sequence: 0,
+            objects: BTreeMap::new(),
+            objects_dirty: false,
+            closed: false,
+        }
+    }
+
+    pub fn dimension(&self) -> Option<i32> {
+        self.dimension
+    }
+    pub fn spawn_marker(&self) -> Option<[i32; 3]> {
+        self.spawn
+    }
+    pub fn pose(&self) -> Option<Pose> {
+        self.pose
+    }
+    pub fn view(&self) -> &View {
+        &self.view
+    }
+
+    /// Adapt server degrees (+Z at zero, positive pitch down) to the scene
+    /// convention (-Z, positive pitch up). The host chooses eye height and lens.
+    pub fn camera(&self, eye_height: f64, fov_y: f32, far: f32) -> Option<Camera> {
+        let pose = self.pose?;
+        let mut eye = pose.feet;
+        eye[1] += eye_height;
+        let camera = Camera {
+            eye,
+            yaw: (pose.yaw.rem_euclid(360.) - 180.).to_radians(),
+            pitch: -pose.pitch.to_radians(),
+            fov_y,
+            near: 0.05,
+            far,
+        };
+        camera.frustum([1, 1]).ok()?;
+        Some(camera)
+    }
+
+    fn check(&self, scene: &Scene) -> Result<(), Error> {
+        if self.closed {
+            return Err(Error::Closed);
+        }
+        if !scene.is_current(&self.view.epoch) {
+            return Err(Error::Presentation(session::Error::WrongSession));
+        }
+        Ok(())
+    }
+
+    fn clear_world(&mut self, scene: &mut Scene) {
+        self.view = View::new(scene.reset());
+        self.pose = None;
+        self.spawn = None;
+        self.objects.clear();
+        self.objects_dirty = false;
+    }
+
+    pub fn close(&mut self, scene: &mut Scene) -> Result<(), Error> {
+        self.check(scene)?;
+        self.clear_world(scene);
+        self.dimension = None;
+        self.framing = Framing::default();
+        self.closed = true;
+        Ok(())
+    }
+
+    /// Consume one complete frame from buffered input. Keep blocking socket
+    /// reads off the render thread. Any malformed frame retires this epoch.
+    pub fn receive(&mut self, scene: &mut Scene, input: &mut &[u8]) -> Result<Event, Error> {
+        self.check(scene)?;
+        let result = self
+            .framing
+            .read(input)
+            .map_err(Error::Wire)
+            .and_then(|packet| self.apply(scene, packet));
+        if result.is_err() || result == Ok(Event::Disconnect) {
+            self.close(scene)?;
+        }
+        result
+    }
+
+    fn apply(&mut self, scene: &mut Scene, packet: Packet) -> Result<Event, Error> {
+        let id = packet.id();
+        let payload = packet.payload();
+        self.sequence = self.sequence.checked_add(1).ok_or(Error::Order)?;
+        if id == 0x40 {
+            login::disconnect(payload)?;
+            return Ok(Event::Disconnect);
+        }
+        let Some(dimension) = self.dimension else {
+            if id != 1 {
+                return Err(Error::Phase);
+            }
+            let join = pose::join(payload)?;
+            self.dimension = Some(join.dimension);
+            return Ok(Event::Join(join));
+        };
+        let sky = dimension == 0;
+        let event = match id {
+            0 => Event::KeepAlive(packet.number()?),
+            1 => return Err(Error::Phase),
+            5 => {
+                self.spawn = Some(pose::spawn(payload)?);
+                Event::Spawn
+            }
+            7 => {
+                let next = pose::respawn(payload)?;
+                // The server may retain loaded terrain for same-world respawns.
+                if next != dimension {
+                    self.clear_world(scene);
+                }
+                self.pose = None;
+                self.dimension = Some(next);
+                Event::Respawn
+            }
+            8 => {
+                self.pose = Some(pose::correct(payload, self.pose)?);
+                Event::Correction
+            }
+            0x0e => {
+                let object = entity::spawn(payload)?;
+                if self.objects.contains_key(&object.id) {
+                    return Err(Error::Phase);
+                }
+                if self.objects.len() >= MAX_FALLING {
+                    return Err(Error::Capacity);
+                }
+                self.objects.insert(object.id, object);
+                self.objects_dirty = true;
+                Event::Object
+            }
+            0x13 => {
+                for key in entity::remove(payload)? {
+                    self.objects_dirty |= self.objects.remove(&key).is_some();
+                }
+                Event::Object
+            }
+            0x15..=0x18 => {
+                let motion = entity::motion(id, payload)?;
+                // A player or mob can also receive motion. Never create an
+                // object from an unknown ID or borrow its previous transform.
+                let Some(object) = self.objects.get_mut(&motion.id) else {
+                    return Ok(Event::Unsupported(id));
+                };
+                let old = object.position;
+                motion.apply(object)?;
+                self.objects_dirty |= object.position != old;
+                Event::Object
+            }
+            0x21 => {
+                self.view
+                    .apply(self.sequence, &column::decode(payload, sky)?)?;
+                Event::Terrain
+            }
+            0x26 => {
+                let batch = column::decode_bulk(payload, sky)?;
+                self.view.apply_columns(self.sequence, &batch)?;
+                Event::Terrain
+            }
+            0x22 => {
+                self.view.change(self.sequence, &changes::multi(payload)?)?;
+                Event::Terrain
+            }
+            0x23 => {
+                self.view
+                    .change(self.sequence, &[changes::single(payload)?])?;
+                Event::Terrain
+            }
+            0x46 => {
+                self.framing = Framing::negotiated(payload)?;
+                Event::Compression
+            }
+            _ if id <= 0x49 => Event::Unsupported(id),
+            _ => return Err(Error::Phase),
+        };
+        Ok(event)
+    }
+
+    /// The host supplies a stable palette for this session. Rebuild it on a
+    /// resource change. Unrecognized entities are counted, never guessed.
+    pub fn publish(
+        &mut self,
+        scene: &mut Scene,
+        budget: usize,
+        material: impl Fn(u16) -> Option<u8>,
+        palette: &kestrel_scene::Palette,
+    ) -> Result<Progress, Error> {
+        self.check(scene)?;
+        let mut progress = self.view.publish(scene, budget, &material)?;
+        if self.objects_dirty {
+            let mut batch = Vec::new();
+            for object in self.objects.values() {
+                // <https://c4k3.github.io/wiki.vg/Object_Data.html#Falling_Block_.28id_70.29>
+                if object.kind != 70
+                    || !(1..=65535).contains(&object.data)
+                    || object.data & 4095 == 0
+                {
+                    progress.unsupported_objects += 1;
+                    continue;
+                }
+                let state = (object.data as u16).rotate_left(4);
+                let color = match material(state) {
+                    Some(slot @ 1..=254) => palette[usize::from(slot)],
+                    _ => {
+                        progress.unmapped_objects += 1;
+                        palette[255]
+                    }
+                };
+                batch.push(FallingBlock {
+                    position: object.position,
+                    color,
+                });
+            }
+            scene
+                .falling_blocks(&self.view.epoch, self.sequence, &batch)
+                .map_err(Error::Presentation)?;
+            self.objects_dirty = false;
+        }
+        Ok(progress)
+    }
+}

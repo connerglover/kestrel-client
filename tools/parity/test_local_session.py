@@ -1,0 +1,129 @@
+"""Synthetic inputs exercise the offline local-session comparison only."""
+from contextlib import redirect_stdout
+from copy import deepcopy
+from hashlib import sha256
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from local_session import ROLES, main
+
+
+def fixture():
+    manifest = {
+        "schema": 1, "target": "1.8.9", "evidence": "fixture",
+        "fixture_sha256": "1" * 64, "input_sha256": "2" * 64,
+        "server_build_sha256": "3" * 64,
+        "builds": {"vanilla": "4" * 64, "kestrel": "5" * 64},
+        "observers": {"vanilla": "6" * 64, "kestrel": "7" * 64},
+        "forward_axis": "z", "forward_sign": -1, "update_block": [1, 65, -4],
+        "marker": "8" * 64,
+        "before": {"block": "9" * 64, "entity_present": True, "entity_visible": True},
+        "after": {"block": "a" * 64, "entity_present": True, "entity_visible": False},
+        "resource": "b" * 64, "fallback": "c" * 64,
+    }
+    captures = []
+    for seq, role in enumerate(ROLES, start=1):
+        capture = {
+            "schema": 1, "role": role, "sequence": seq,
+            "build_sha256": manifest["builds"][role],
+            "observer_sha256": manifest["observers"][role],
+            **{key: manifest[key] for key in ("server_build_sha256", "fixture_sha256",
+                                             "input_sha256")},
+            "spawn": {"accepted": True, "dimension": 0, "mode": 0, "feet": [0, 65, 0],
+                      "facing": [179.5 if role == "vanilla" else -179.5, 0]},
+            "movement": {"held_ticks": 12, "settled": True, "saved_feet": [0, 65, -3],
+                         "corrected_to_start": False, "flushed": True},
+            "resource": {"marker": manifest["resource"], "fallback": manifest["fallback"]},
+            "reconnect": {"server_leave": True, "fresh_login": True, "dimension": 0,
+                          "marker": manifest["marker"], "feet": [0, 65, -3],
+                          "stale_entities": False, "stale_bindings": False,
+                          "stale_frames": False},
+        }
+        for revision, stage in enumerate(("before", "after"), start=1):
+            capture[stage] = {
+                **manifest[stage], "marker": manifest["marker"], "frame_sha256": format(2 * seq + revision, "x") * 64,
+                "update_block": manifest["update_block"],
+            }
+            if role == "kestrel":
+                capture[stage].update(section_revision=revision, entity_revision=1)
+        captures.append(capture)
+    return manifest, captures
+
+
+class LocalSessionTest(unittest.TestCase):
+    def run_case(self, manifest, captures, *, trailer=b""):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = root / "manifest.json"
+            raw = json.dumps(manifest).encode()
+            manifest_path.write_bytes(raw)
+            paths = [str(manifest_path)]
+            for index, capture in enumerate(captures):
+                path = root / f"{index}.json"
+                capture = {**capture, "manifest_sha256": sha256(raw).hexdigest()}
+                path.write_bytes(json.dumps(capture).encode() + (trailer if index == 0 else b""))
+                paths.append(str(path))
+            output = StringIO()
+            with redirect_stdout(output):
+                code = main(paths)
+            return code, output.getvalue()
+
+    def test_wrap_boundary_and_reversed_order(self):
+        manifest, captures = fixture()
+        captures[1]["movement"]["saved_feet"][2] += 1 / 32
+        code, report = self.run_case(manifest, captures)
+        self.assertEqual(code, 0, report)
+        self.assertIn("Matched fixture records", report)
+
+    def test_semantic_divergences(self):
+        for field, key, changed in (
+            ("spawn", "accepted", False),
+            ("spawn", "dimension", -1),
+            ("spawn", "facing", [175, 0]),
+            ("after", "update_block", [0, 65, -4]),
+            ("after", "entity_visible", True),
+            ("after", "entity_present", False),
+            ("after", "section_revision", 1),
+            ("movement", "held_ticks", 11),
+            ("movement", "saved_feet", [0, 65, 0]),
+            ("movement", "flushed", False),
+            ("resource", "fallback", "d" * 64),
+            ("reconnect", "feet", [0, 65, -2]),
+            ("reconnect", "stale_frames", True),
+        ):
+            with self.subTest(field=field, key=key):
+                manifest, captures = fixture()
+                captures[2][field][key] = changed
+                code, report = self.run_case(manifest, captures)
+                self.assertEqual(code, 1, report)
+                self.assertIn(f"capture 3 (kestrel) {field}.{key}", report)
+
+    def test_replica_disagrees_within_opposite_baseline_tolerances(self):
+        manifest, captures = fixture()
+        captures[1]["spawn"]["feet"][0] = 1 / 32
+        captures[2]["spawn"]["feet"][0] = -1 / 32
+        code, report = self.run_case(manifest, captures)
+        self.assertEqual(code, 1, report)
+        self.assertIn("capture 3 (kestrel) spawn.feet[0]", report)
+
+    def test_rejects_unbound_unknown_and_out_of_order_data(self):
+        manifest, captures = fixture()
+        for key, value in (("name", "sample"), ("fixture_sha256", "e" * 64),
+                           ("input_sha256", "f" * 64), ("build_sha256", "4" * 64),
+                           ("sequence", 2), ("role", "vanilla")):
+            with self.subTest(key=key):
+                bad = deepcopy(captures)
+                bad[2][key] = value
+                self.assertEqual(self.run_case(manifest, bad)[0], 2)
+
+    def test_rejects_trailing_or_excessive_bytes(self):
+        manifest, captures = fixture()
+        for trailer in (b"{}", b" " * (1024 * 1024)):
+            self.assertEqual(self.run_case(manifest, captures, trailer=trailer)[0], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,7 +2,12 @@
 //! No world generation, physics or simulated server authority.
 #![forbid(unsafe_code)]
 
-use kestrel_protocol::column::{Column, Kind};
+pub mod play;
+
+use kestrel_protocol::{
+    changes::Change,
+    column::{Column, Kind},
+};
 use kestrel_scene::{
     Cells, EDGE, Region,
     lighting::{Light, Section},
@@ -19,6 +24,9 @@ const COLUMNS: usize = 512;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
+    Wire(kestrel_protocol::Error),
+    Closed,
+    Phase,
     MissingColumn,
     Capacity,
     Order,
@@ -26,9 +34,24 @@ pub enum Error {
     Presentation(session::Error),
 }
 
+impl From<kestrel_protocol::Error> for Error {
+    fn from(error: kestrel_protocol::Error) -> Self {
+        Self::Wire(error)
+    }
+}
+
 struct Data {
     states: Box<[u16; 4096]>,
     light: Box<Cells>,
+}
+
+impl Data {
+    fn empty() -> Self {
+        Self {
+            states: Box::new([0; 4096]),
+            light: Box::new([0; 4096]),
+        }
+    }
 }
 
 // Renderer cells are XYZ, while protocol sections store X first, then Z, then Y.
@@ -73,28 +96,50 @@ impl View {
     }
 
     pub fn apply(&mut self, sequence: u64, column: &Column<'_>) -> Result<(), Error> {
+        self.apply_columns(sequence, std::slice::from_ref(column))
+    }
+
+    // Only one decoded column or a validated bulk with unique coordinates.
+    // Check the complete batch before changing either the view or receive order.
+    fn apply_columns(&mut self, sequence: u64, columns: &[Column<'_>]) -> Result<(), Error> {
         if self.last.is_some_and(|n| sequence <= n) {
             return Err(Error::Order);
         }
+        let mut count = self.biomes.len();
+        let mut sections = self.data.len();
+        for column in columns {
+            let (x, z) = (column.x(), column.z());
+            if [x, z].iter().any(|v| v.unsigned_abs() > 1_875_000) {
+                return Err(Error::Coordinates);
+            }
+            let present = self.biomes.contains_key(&[x, z]);
+            match (present, column.kind()) {
+                (false, Kind::Partial) => return Err(Error::MissingColumn),
+                (false, Kind::Full) => count += 1,
+                (true, Kind::Unload) => count -= 1,
+                _ => (),
+            }
+            for y in 0..16 {
+                let selected = column.mask() & (1 << y) != 0;
+                if selected || column.kind() != Kind::Partial {
+                    sections -= usize::from(self.data.contains_key(&[x, y, z]));
+                    sections += usize::from(selected);
+                }
+            }
+        }
+        if count > COLUMNS || sections > SECTIONS {
+            return Err(Error::Capacity);
+        }
+        for column in columns {
+            self.install(column);
+        }
+        self.last = Some(sequence);
+        Ok(())
+    }
+
+    fn install(&mut self, column: &Column<'_>) {
         let (x, z) = (column.x(), column.z());
-        if [x, z].iter().any(|v| v.unsigned_abs() > 1_875_000) {
-            return Err(Error::Coordinates);
-        }
-        let present = self.biomes.contains_key(&[x, z]);
-        if !present && column.kind() == Kind::Partial {
-            return Err(Error::MissingColumn);
-        }
-        if !present && column.kind() == Kind::Full && self.biomes.len() >= COLUMNS {
-            return Err(Error::Capacity);
-        }
-        // Admission precedes mutation. Full replacements also remove omitted sections.
         let touched = |y: u8| column.kind() != Kind::Partial || (column.mask() & (1 << y)) != 0;
-        let replacing = (0..16u8)
-            .filter(|&y| touched(y) && self.data.contains_key(&[x, i32::from(y), z]))
-            .count();
-        if self.data.len() - replacing + column.mask().count_ones() as usize > SECTIONS {
-            return Err(Error::Capacity);
-        }
         if let Some(biomes) = column.biomes() {
             self.biomes.insert([x, z], *biomes);
         } else if column.kind() == Kind::Unload {
@@ -103,10 +148,7 @@ impl View {
         for y in (0..16u8).filter(|&y| touched(y)) {
             let region = [x, i32::from(y), z];
             if let Some(section) = column.section(y) {
-                let mut data = Data {
-                    states: Box::new([0; 4096]),
-                    light: Box::new([0; 4096]),
-                };
+                let mut data = Data::empty();
                 for i in 0..4096 {
                     let cell = section
                         .cell((i % 16) as u8, (i / 16 % 16) as u8, (i / 256) as u8)
@@ -131,6 +173,40 @@ impl View {
                     if self.data.contains_key(&neighbor) {
                         self.dirty.insert(neighbor);
                     }
+                }
+            }
+        }
+    }
+
+    // Protocol 47 changes contain no light data. Preserve the last received
+    // nibbles. A newly populated section is dark until a light snapshot arrives.
+    fn change(&mut self, sequence: u64, changes: &[Change]) -> Result<(), Error> {
+        if self.last.is_some_and(|n| sequence <= n) {
+            return Err(Error::Order);
+        }
+        let mut needed = BTreeSet::new();
+        for c in changes {
+            let region @ [x, _, z] = c.position.map(|v| v.div_euclid(16));
+            if !self.biomes.contains_key(&[x, z]) {
+                return Err(Error::MissingColumn);
+            }
+            if c.state != 0 && !self.data.contains_key(&region) {
+                needed.insert(region);
+            }
+        }
+        if self.data.len() + needed.len() > SECTIONS {
+            return Err(Error::Capacity);
+        }
+        for key in needed {
+            self.data.insert(key, Data::empty());
+        }
+        for c in changes {
+            let region = c.position.map(|v| v.div_euclid(16));
+            if let Some(data) = self.data.get_mut(&region) {
+                let i = index(c.position.map(|v| v.rem_euclid(16) as usize));
+                if data.states[i] != c.state {
+                    data.states[i] = c.state;
+                    self.dirty.insert(region);
                 }
             }
         }
@@ -215,6 +291,8 @@ impl View {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Progress {
+    pub unsupported_objects: usize,
+    pub unmapped_objects: usize,
     pub sent: usize,
     pub pending: usize,
     pub unmapped_cells: usize,

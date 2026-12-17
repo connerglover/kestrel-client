@@ -1,0 +1,82 @@
+//! Trusted serverbound play packet bodies for protocol 47.
+//! Layout and IDs follow the serverbound section of the
+//! [public 1.8 schema](https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/protocol.json).
+
+use crate::{Error, Result, pose::Pose, put};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Outbound {
+    KeepAlive(i32),
+    Ground(bool),
+    Position {
+        feet: [f64; 3],
+        on_ground: bool,
+    },
+    Look {
+        yaw: f32,
+        pitch: f32,
+        on_ground: bool,
+    },
+    PositionLook {
+        pose: Pose,
+        on_ground: bool,
+    },
+}
+
+impl Outbound {
+    /// Includes the VarInt packet ID. The session applies compression and framing.
+    pub fn body(&self) -> Result<Vec<u8>> {
+        let mut body = Vec::with_capacity(34);
+        match *self {
+            Self::KeepAlive(id) => {
+                put(&mut body, 0x00);
+                put(&mut body, id);
+            }
+            Self::Ground(on_ground) => {
+                put(&mut body, 0x03);
+                body.push(u8::from(on_ground));
+            }
+            Self::Position { feet, on_ground } => {
+                put(&mut body, 0x04);
+                put_feet(&mut body, feet)?;
+                body.push(u8::from(on_ground));
+            }
+            Self::Look {
+                yaw,
+                pitch,
+                on_ground,
+            } => {
+                put(&mut body, 0x05);
+                put_look(&mut body, yaw, pitch)?;
+                body.push(u8::from(on_ground));
+            }
+            Self::PositionLook { pose, on_ground } => {
+                put(&mut body, 0x06);
+                put_feet(&mut body, pose.feet)?;
+                put_look(&mut body, pose.yaw, pose.pitch)?;
+                body.push(u8::from(on_ground));
+            }
+        }
+        Ok(body)
+    }
+}
+
+fn put_feet(body: &mut Vec<u8>, feet: [f64; 3]) -> Result<()> {
+    // Match the local bound accepted for server corrections on every axis.
+    for coordinate in feet {
+        if !(-32_000_000.0..=32_000_000.0).contains(&coordinate) {
+            return Err(Error::Packet);
+        }
+        body.extend_from_slice(&coordinate.to_be_bytes());
+    }
+    Ok(())
+}
+
+fn put_look(body: &mut Vec<u8>, yaw: f32, pitch: f32) -> Result<()> {
+    if !yaw.is_finite() || !(-90.0..=90.0).contains(&pitch) {
+        return Err(Error::Packet);
+    }
+    body.extend_from_slice(&yaw.to_be_bytes());
+    body.extend_from_slice(&pitch.to_be_bytes());
+    Ok(())
+}

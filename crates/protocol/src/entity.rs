@@ -1,0 +1,161 @@
+//! Protocol 47 clientbound object presentation. The session owns identity and lifetime.
+//! Packet layouts: <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml>
+//! Fixed-point units and optional velocity: <https://protocol.griefergames.dev/version/1.8.X#spawn-object>
+use crate::{Error, Result, integer};
+
+// Local admission limits. Match the camera's coordinate envelope in wire units.
+const LIMIT: u32 = 32_000_000 * 32;
+const MAX_REMOVALS: usize = 4096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Object {
+    pub id: i32,
+    /// Raw object type. The renderer must handle unsupported types explicitly.
+    pub kind: u8,
+    /// Signed 1/32-block coordinates. Keep these exact across relative updates.
+    pub position: [i32; 3],
+    /// Raw angles, one full turn per 256 units.
+    pub yaw: u8,
+    pub pitch: u8,
+    pub data: i32,
+    /// Original spawn values, never integrated into local motion.
+    pub velocity: Option<[i16; 3]>,
+    pub on_ground: Option<bool>,
+}
+
+fn take<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N]> {
+    let (head, rest) = bytes.split_first_chunk().ok_or(Error::FrameSize)?;
+    *bytes = rest;
+    Ok(*head)
+}
+
+fn checked(xyz: [i32; 3]) -> Result<[i32; 3]> {
+    if xyz.iter().any(|v| v.unsigned_abs() > LIMIT) {
+        return Err(Error::Packet);
+    }
+    Ok(xyz)
+}
+
+fn position(bytes: &mut &[u8]) -> Result<[i32; 3]> {
+    let mut xyz = [0; 3];
+    for value in &mut xyz {
+        *value = i32::from_be_bytes(take(bytes)?);
+    }
+    checked(xyz)
+}
+
+/// Spawn Object (0x0e). The angle order is reversed from motion packets.
+pub fn spawn(mut payload: &[u8]) -> Result<Object> {
+    let id = integer(&mut payload, 5)?;
+    let [kind] = take(&mut payload)?;
+    let position = position(&mut payload)?;
+    let [pitch, yaw] = take(&mut payload)?;
+    let data = i32::from_be_bytes(take(&mut payload)?);
+    let velocity = if data == 0 {
+        None
+    } else {
+        let mut xyz = [0; 3];
+        for value in &mut xyz {
+            *value = i16::from_be_bytes(take(&mut payload)?);
+        }
+        Some(xyz)
+    };
+    if !payload.is_empty() {
+        return Err(Error::FrameSize);
+    }
+    Ok(Object {
+        id,
+        kind,
+        position,
+        yaw,
+        pitch,
+        data,
+        velocity,
+        on_ground: None,
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Translation {
+    Relative([i8; 3]),
+    Absolute([i32; 3]),
+    Stationary,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Motion {
+    pub id: i32,
+    translation: Translation,
+    angles: Option<[u8; 2]>,
+    on_ground: bool,
+}
+
+/// Relative move (0x15), look (0x16), both (0x17) or teleport (0x18).
+pub fn motion(packet_id: u8, mut payload: &[u8]) -> Result<Motion> {
+    let id = integer(&mut payload, 5)?;
+    let translation = match packet_id {
+        0x15 | 0x17 => Translation::Relative(take(&mut payload)?.map(|v| v as i8)),
+        0x16 => Translation::Stationary,
+        0x18 => Translation::Absolute(position(&mut payload)?),
+        _ => return Err(Error::Packet),
+    };
+    let angles = if packet_id == 0x15 {
+        None
+    } else {
+        Some(take(&mut payload)?)
+    };
+    let on_ground = match payload {
+        [0] => false,
+        [1] => true,
+        [_] => return Err(Error::Packet),
+        _ => return Err(Error::FrameSize),
+    };
+    Ok(Motion {
+        id,
+        translation,
+        angles,
+        on_ground,
+    })
+}
+
+impl Motion {
+    /// Validate all axes before changing any state, including the orientation.
+    pub fn apply(&self, object: &mut Object) -> Result<()> {
+        if self.id != object.id {
+            return Err(Error::Packet);
+        }
+        object.position = match self.translation {
+            Translation::Absolute(position) => position,
+            Translation::Stationary => object.position,
+            Translation::Relative(delta) => {
+                let mut target = object.position;
+                for (axis, change) in target.iter_mut().zip(delta) {
+                    *axis = axis.checked_add(i32::from(change)).ok_or(Error::Packet)?;
+                }
+                checked(target)?
+            }
+        };
+        if let Some([yaw, pitch]) = self.angles {
+            object.yaw = yaw;
+            object.pitch = pitch;
+        }
+        object.on_ground = Some(self.on_ground);
+        Ok(())
+    }
+}
+
+/// Destroy Entities (0x13). Validate the complete list before exposing any IDs.
+pub fn remove(mut payload: &[u8]) -> Result<Vec<i32>> {
+    let n = usize::try_from(integer(&mut payload, 5)?).map_err(|_| Error::FrameSize)?;
+    if n > MAX_REMOVALS || !(n..=5 * n).contains(&payload.len()) {
+        return Err(Error::FrameSize);
+    }
+    let mut ids = Vec::with_capacity(n);
+    for _ in 0..n {
+        ids.push(integer(&mut payload, 5)?);
+    }
+    if !payload.is_empty() {
+        return Err(Error::FrameSize);
+    }
+    Ok(ids)
+}

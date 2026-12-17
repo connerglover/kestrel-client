@@ -1,0 +1,262 @@
+"""Compare four anonymized local 1.8.9 observation records offline.
+
+Usage: local_session.py MANIFEST VANILLA KESTREL KESTREL_REPEAT VANILLA_REPEAT
+See the test fixture for the v1 JSON shape. Freeze the manifest before capture.
+Its digests identify the claimed server snapshot, input and artifacts. The
+manifest digest in each capture binds the exact manifest bytes. The tool
+cannot attest where these records came from or authenticate retained frames.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+
+
+MAX_BYTES = 1024 * 1024
+ROLES = ("vanilla", "kestrel", "kestrel", "vanilla")
+POSITION_TOLERANCE = 1 / 32
+ANGLE_TOLERANCE = 1
+
+
+class Divergence(ValueError):
+    """A structurally valid observation disagrees with a requirement."""
+
+
+def require(condition, field):
+    if not condition:
+        raise ValueError(field)
+
+
+def match(actual, expected, field):
+    if actual != expected:
+        raise Divergence(f"{field}: expected {expected!r}, got {actual!r}")
+
+
+def fields(obj, keys, field):
+    require(type(obj) is dict and set(obj) == set(keys.split()), field)
+
+
+def digest(value, field):
+    require(type(value) is str and re.fullmatch("[0-9a-f]{64}", value), field)
+
+
+def integer(value, lower, upper, field):
+    require(type(value) is int and lower <= value <= upper, field)
+
+
+def vector(value, size, limit, field):
+    require(type(value) is list and len(value) == size, field)
+    for item in value:
+        require(type(item) in (int, float) and -limit <= item <= limit, field)
+
+
+def unique_object(items):
+    obj = dict(items)
+    require(len(obj) == len(items), "duplicate JSON key")
+    return obj
+
+
+def reject_constant(_):
+    raise ValueError("non-finite JSON constant")
+
+
+def read(path):
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_BYTES + 1)
+    require(len(raw) <= MAX_BYTES, "JSON exceeds size limit")
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object,
+                      parse_constant=reject_constant), hashlib.sha256(raw).hexdigest()
+
+
+def validate_manifest(data):
+    fields(data, "schema target evidence fixture_sha256 input_sha256 server_build_sha256 "
+                 "builds observers forward_axis forward_sign marker update_block "
+                 "before after resource fallback", "manifest fields")
+    integer(data["schema"], 1, 1, "manifest.schema")
+    require(data["target"] == "1.8.9", "manifest.target")
+    require(data["evidence"] in ("fixture", "local-observation"), "manifest.evidence")
+    for field in ("fixture_sha256", "input_sha256", "server_build_sha256", "marker",
+                  "resource", "fallback"):
+        digest(data[field], f"manifest.{field}")
+    require(data["resource"] != data["fallback"], "distinct resource marker")
+    for field in ("builds", "observers"):
+        fields(data[field], "vanilla kestrel", f"manifest.{field}")
+        for role, value in data[field].items():
+            digest(value, f"manifest.{field}.{role}")
+    require(data["builds"]["vanilla"] != data["builds"]["kestrel"], "distinct builds")
+    require(data["forward_axis"] in ("x", "z"), "manifest.forward_axis")
+    integer(data["forward_sign"], -1, 1, "manifest.forward_sign")
+    require(data["forward_sign"] != 0, "manifest.forward_sign")
+    vector(data["update_block"], 3, 30_000_000, "manifest.update_block")
+    for coordinate in data["update_block"]:
+        integer(coordinate, -30_000_000, 30_000_000, "manifest.update_block")
+    for stage in ("before", "after"):
+        validate_visible(data[stage], f"manifest.{stage}")
+    require(data["before"]["block"] != data["after"]["block"], "distinct block states")
+    require(data["before"]["entity_present"] and data["after"]["entity_present"],
+            "stationary entity required")
+
+
+def validate_visible(data, field):
+    fields(data, "block entity_present entity_visible", field)
+    digest(data["block"], f"{field}.block")
+    require(type(data["entity_present"]) is bool, f"{field}.entity_present")
+    require(type(data["entity_visible"]) is bool, f"{field}.entity_visible")
+    require(not data["entity_visible"] or data["entity_present"], f"{field}.entity_present")
+
+
+def validate(data, role, sequence, manifest, manifest_sha256):
+    fields(data, "schema role sequence manifest_sha256 build_sha256 observer_sha256 "
+                 "server_build_sha256 fixture_sha256 input_sha256 spawn before after "
+                 "movement resource reconnect", "capture fields")
+    integer(data["schema"], 1, 1, "capture.schema")
+    require(data["role"] == role, "capture.role")
+    integer(data["sequence"], sequence, sequence, "capture.sequence")
+    expected = {
+        "manifest_sha256": manifest_sha256,
+        "build_sha256": manifest["builds"][role],
+        "observer_sha256": manifest["observers"][role],
+        **{key: manifest[key] for key in ("server_build_sha256", "fixture_sha256",
+                                        "input_sha256")},
+    }
+    for key, value in expected.items():
+        require(data[key] == value, f"capture.{key}")
+    spawn = data["spawn"]
+    fields(spawn, "accepted dimension mode feet facing", "spawn fields")
+    integer(spawn["dimension"], -1, 1, "spawn.dimension")
+    integer(spawn["mode"], 0, 3, "spawn.mode")
+    vector(spawn["feet"], 3, 30_000_000, "spawn.feet")
+    vector(spawn["facing"], 2, 360_000, "spawn.facing")
+    require(-90 <= spawn["facing"][1] <= 90, "spawn.pitch")
+    for stage in ("before", "after"):
+        visible = data[stage]
+        keys = "block entity_present entity_visible marker update_block frame_sha256"
+        if role == "kestrel":
+            keys += " section_revision entity_revision"
+        fields(visible, keys, f"{stage} fields")
+        validate_visible({key: visible[key] for key in ("block", "entity_present", "entity_visible")}, stage)
+        require(type(visible["update_block"]) is list and len(visible["update_block"]) == 3,
+                f"{stage}.update_block")
+        for coordinate in visible["update_block"]:
+            integer(coordinate, -30_000_000, 30_000_000, f"{stage}.update_block")
+        for key in ("marker", "frame_sha256"):
+            digest(visible[key], f"{stage}.{key}")
+        if role == "kestrel":
+            for key in ("section_revision", "entity_revision"):
+                integer(visible[key], 1, 2**63 - 1, f"{stage}.{key}")
+
+    movement = data["movement"]
+    fields(movement, "held_ticks settled saved_feet corrected_to_start flushed", "movement fields")
+    integer(movement["held_ticks"], 0, 2**31 - 1, "movement.held_ticks")
+    vector(movement["saved_feet"], 3, 30_000_000, "movement.saved_feet")
+
+    fields(data["resource"], "marker fallback", "resource fields")
+    for key, value in data["resource"].items():
+        digest(value, f"resource.{key}")
+
+    reconnect = data["reconnect"]
+    fields(reconnect, "server_leave fresh_login dimension marker feet "
+                      "stale_entities stale_bindings stale_frames", "reconnect fields")
+    integer(reconnect["dimension"], -1, 1, "reconnect.dimension")
+    vector(reconnect["feet"], 3, 30_000_000, "reconnect.feet")
+    digest(reconnect["marker"], "reconnect.marker")
+
+    for obj, keys in ((spawn, "accepted"), (movement, "settled corrected_to_start flushed"),
+                      (reconnect, "server_leave fresh_login stale_entities stale_bindings stale_frames")):
+        for key in keys.split():
+            require(type(obj[key]) is bool, key)
+
+
+def near(actual, expected, tolerance, field, wrap=False):
+    for index, (observed, reference) in enumerate(zip(actual, expected)):
+        delta = observed - reference
+        if wrap and index == 0:
+            delta = (delta + 180) % 360 - 180
+        if abs(delta) > tolerance:
+            raise Divergence(f"{field}[{index}]: expected {reference} ± {tolerance}, got {observed}")
+
+
+def compare(manifest, captures):
+    prior = []
+    for subject in captures:
+        context = f"capture {subject['sequence']} ({subject['role']})"
+        try:
+            for reference in prior or [subject]:
+                compare_capture(manifest, reference, subject)
+            prior.append(subject)
+        except Divergence as error:
+            raise Divergence(f"{context} {error}") from error
+
+
+def compare_capture(manifest, reference, subject):
+    spawn = subject["spawn"]
+    match(spawn["accepted"], True, "spawn.accepted")
+    for key in ("dimension", "mode"):
+        match(spawn[key], reference["spawn"][key], f"spawn.{key}")
+    near(spawn["feet"], reference["spawn"]["feet"], POSITION_TOLERANCE, "spawn.feet")
+    near(spawn["facing"], reference["spawn"]["facing"], ANGLE_TOLERANCE, "spawn.facing", wrap=True)
+    for stage in ("before", "after"):
+        for key, expected in manifest[stage].items():
+            match(subject[stage][key], expected, f"{stage}.{key}")
+        match(subject[stage]["marker"], manifest["marker"], f"{stage}.marker")
+        match(subject[stage]["update_block"], manifest["update_block"], f"{stage}.update_block")
+    if subject["before"]["frame_sha256"] == subject["after"]["frame_sha256"]:
+        raise Divergence("after.frame_sha256: expected a changed visible frame")
+    if subject["role"] == "kestrel":
+        if subject["after"]["section_revision"] <= subject["before"]["section_revision"]:
+            raise Divergence("after.section_revision: expected a newer submitted section")
+        if subject["after"]["entity_revision"] < subject["before"]["entity_revision"]:
+            raise Divergence("after.entity_revision: expected a current submitted entity")
+    movement = subject["movement"]
+    match(movement["held_ticks"], 12, "movement.held_ticks")
+    match(movement["settled"], True, "movement.settled")
+    match(movement["flushed"], True, "movement.flushed")
+    match(movement["corrected_to_start"], False, "movement.corrected_to_start")
+    axis = {"x": 0, "z": 2}[manifest["forward_axis"]]
+    travel = (movement["saved_feet"][axis] - spawn["feet"][axis]) * manifest["forward_sign"]
+    if travel <= 0:
+        raise Divergence(f"movement.saved_feet[{axis}]: expected positive forward travel, got {travel}")
+    near(movement["saved_feet"], reference["movement"]["saved_feet"], POSITION_TOLERANCE,
+         "movement.saved_feet")
+    match(subject["resource"]["marker"], manifest["resource"], "resource.marker")
+    match(subject["resource"]["fallback"], manifest["fallback"], "resource.fallback")
+    reconnect = subject["reconnect"]
+    for key in ("server_leave", "fresh_login"):
+        match(reconnect[key], True, f"reconnect.{key}")
+    match(reconnect["dimension"], spawn["dimension"], "reconnect.dimension")
+    match(reconnect["marker"], manifest["marker"], "reconnect.marker")
+    near(reconnect["feet"], movement["saved_feet"], POSITION_TOLERANCE, "reconnect.feet")
+    for key in ("stale_entities", "stale_bindings", "stale_frames"):
+        match(reconnect[key], False, f"reconnect.{key}")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("captures", nargs=4, type=Path)
+    args = parser.parse_args(argv)
+    try:
+        manifest, manifest_sha256 = read(args.manifest)
+        validate_manifest(manifest)
+        captures = []
+        for sequence, (path, role) in enumerate(zip(args.captures, ROLES), start=1):
+            try:
+                capture, _ = read(path)
+                validate(capture, role, sequence, manifest, manifest_sha256)
+            except (ValueError, OSError) as error:
+                raise ValueError(f"capture {sequence}: {error}") from error
+            captures.append(capture)
+        compare(manifest, captures)
+    except Divergence as error:
+        print(f"Diverged at {error}")
+        return 1
+    except (ValueError, OSError, RecursionError) as error:
+        print(f"Invalid evidence: {error}")
+        return 2
+    print(f"Matched {manifest['evidence']} records. Independent capture verification required.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,92 @@
+//! Protocol 47 framing on an already decrypted stream. Reading one packet at a
+//! time keeps a threshold change from affecting the frame which carried it.
+//! <https://c4k3.github.io/wiki.vg/Protocol.html#With_compression>
+use crate::{Error, Result, frame, integer};
+use flate2::{Decompress, FlushDecompress, Status};
+use std::io::Read;
+
+pub const MAX_DECODED: usize = 2 * 1024 * 1024;
+const MAX_WIRE: usize = (1 << 21) - 1;
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Framing {
+    threshold: Option<usize>,
+}
+
+/// Does not implement Debug. A payload may contain names, chat or other private data.
+pub struct Packet {
+    bytes: Vec<u8>,
+    offset: usize,
+    id: u8,
+}
+
+impl Packet {
+    pub fn id(&self) -> u8 {
+        self.id
+    }
+    pub fn payload(&self) -> &[u8] {
+        &self.bytes[self.offset..]
+    }
+
+    /// Decode a payload consisting of exactly one VarInt, e.g. a keepalive.
+    pub fn number(&self) -> Result<i32> {
+        let mut rest = self.payload();
+        let number = integer(&mut rest, 5)?;
+        if !rest.is_empty() {
+            return Err(Error::Packet);
+        }
+        Ok(number)
+    }
+}
+
+impl Framing {
+    /// Call only for a validated Set Compression event in the correct protocol state.
+    pub fn negotiated(mut payload: &[u8]) -> Result<Self> {
+        let threshold = integer(&mut payload, 5)?;
+        if !payload.is_empty() {
+            return Err(Error::Packet);
+        }
+        Ok(Self {
+            threshold: usize::try_from(threshold).ok(),
+        })
+    }
+
+    pub fn read(self, stream: &mut impl Read) -> Result<Packet> {
+        let mut bytes = frame(stream, MAX_WIRE)?;
+        let mut data = bytes.as_slice();
+        if let Some(threshold) = self.threshold {
+            let length = usize::try_from(integer(&mut data, 5)?).map_err(|_| Error::Compression)?;
+            if length == 0 {
+                if data.len() >= threshold {
+                    return Err(Error::Compression);
+                }
+            } else {
+                if length > MAX_DECODED || length < threshold || data.is_empty() {
+                    return Err(Error::Compression);
+                }
+                // One byte of headroom exposes an overstated compression ratio
+                // and lets the decoder finish checking the zlib trailer.
+                let mut decoded = vec![0; length + 1];
+                let mut zlib = Decompress::new(true);
+                let status = zlib
+                    .decompress(data, &mut decoded, FlushDecompress::Finish)
+                    .map_err(|_| Error::Compression)?;
+                if status != Status::StreamEnd
+                    || zlib.total_in() != data.len() as u64
+                    || zlib.total_out() != length as u64
+                {
+                    return Err(Error::Compression);
+                }
+                decoded.truncate(length);
+                bytes = decoded;
+                data = bytes.as_slice();
+            }
+        }
+        let id = u8::try_from(integer(&mut data, 5)?).map_err(|_| Error::Packet)?;
+        Ok(Packet {
+            id,
+            offset: bytes.len() - data.len(),
+            bytes,
+        })
+    }
+}

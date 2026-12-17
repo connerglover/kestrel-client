@@ -58,6 +58,9 @@ pub struct Metrics {
 }
 
 pub struct Scene {
+    falling: Vec<gpu::FallingBlock>,
+    moving_dirty: bool,
+    moving_sequence: Option<u64>,
     materials: Option<Arc<Materials>>,
     texture_tick: u64,
     cache: Cache,
@@ -70,6 +73,9 @@ pub struct Scene {
 impl Scene {
     pub fn new(device: &Device, format: TextureFormat, capacity: usize, palette: Palette) -> Self {
         Self {
+            falling: Vec::new(),
+            moving_dirty: false,
+            moving_sequence: None,
             materials: None,
             texture_tick: 0,
             cache: Cache::new(capacity, palette),
@@ -90,6 +96,9 @@ impl Scene {
     /// Call on detach, account or world change, before accepting new data.
     /// Start a new Scene if the host's palette has also changed.
     pub fn reset(&mut self) -> Epoch {
+        self.falling.clear();
+        self.moving_sequence = None;
+        self.moving_dirty = false;
         self.renderer.clear_shader();
         self.epoch = Epoch(Arc::new(()));
         self.frame = None;
@@ -122,6 +131,27 @@ impl Scene {
         Ok(())
     }
 
+    /// Replace the whole moving block batch. No frame may reuse another
+    /// session's transforms. Unchanged positions do not cause a GPU write.
+    pub fn falling_blocks(
+        &mut self,
+        epoch: &Epoch,
+        sequence: u64,
+        next: &[gpu::FallingBlock],
+    ) -> Result<(), Error> {
+        self.check(epoch, self.moving_sequence, sequence)?;
+        if next.len() > gpu::MAX_FALLING {
+            return Err(Error::Graphics(gpu::Error::Budget));
+        }
+        if next != self.falling {
+            self.falling.clear();
+            self.falling.extend_from_slice(next);
+            self.moving_dirty = true;
+        }
+        self.moving_sequence = Some(sequence);
+        Ok(())
+    }
+
     /// Activate the trusted host's table outside the per-frame mesh budget.
     /// Changes to coverage rules invalidate visibility and queue a bounded rebuild.
     pub fn set_materials(
@@ -142,6 +172,7 @@ impl Scene {
             self.renderer.set_materials(queue, &materials);
             self.texture_tick = 0;
             self.materials = Some(materials);
+            self.moving_dirty = true;
         }
         Ok(())
     }
@@ -168,6 +199,7 @@ impl Scene {
 
     /// Device loss invalidates GPU data but need not discard CPU snapshots.
     pub fn rebind(&mut self, device: &Device, queue: &Queue, format: TextureFormat) {
+        self.moving_dirty = true;
         self.renderer = Renderer::new(device, format);
         if let Some(materials) = &self.materials {
             self.renderer.set_materials(queue, materials);
@@ -247,6 +279,18 @@ impl Scene {
             .validate(target, size, camera)
             .map_err(Error::Graphics)?;
         let mut stats = Metrics::default();
+        if self.moving_dirty {
+            let bytes = std::mem::size_of_val(self.falling.as_slice()) as u64;
+            if bytes <= budget.bytes {
+                self.renderer.upload_falling(queue, &self.falling);
+                stats.uploaded += bytes;
+                self.moving_dirty = false;
+            } else {
+                // Never show stale object positions while a batch is deferred.
+                self.renderer.upload_falling(queue, &[]);
+                stats.deferred_bytes = bytes;
+            }
+        }
         while stats.completed < budget.regions {
             let Some(ready) = self.cache.try_recv_if(|item| {
                 let bytes = item.mesh.upload_bytes();
@@ -267,7 +311,7 @@ impl Scene {
             }
             stats.completed += 1;
         }
-        stats.pending = self.cache.pending();
+        stats.pending = self.cache.pending() + usize::from(self.moving_dirty);
         stats.geometry = self
             .renderer
             .encode(queue, encoder, target, size, frustum, None);

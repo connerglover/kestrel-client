@@ -54,11 +54,7 @@ impl LoginStart {
         match integer(&mut rest, 5)? {
             0 => {
                 // Never interpret, retain or echo a server-provided reason.
-                let reason = field(&mut rest, 1..=MAX_STRING * 4)?;
-                let text = std::str::from_utf8(reason).map_err(|_| Error::Packet)?;
-                if !rest.is_empty() || text.encode_utf16().count() > MAX_STRING {
-                    return Err(Error::Packet);
-                }
+                disconnect(rest)?;
                 Ok(Reply::Disconnected)
             }
             1 => {
@@ -80,6 +76,16 @@ impl LoginStart {
             _ => Err(Error::Packet),
         }
     }
+}
+
+/// Both login and play use a bounded string. Never act on links or retain chat.
+pub fn disconnect(mut rest: &[u8]) -> Result<()> {
+    let reason = field(&mut rest, 1..=MAX_STRING * 4)?;
+    let text = std::str::from_utf8(reason).map_err(|_| Error::Packet)?;
+    if !rest.is_empty() || text.encode_utf16().count() > MAX_STRING {
+        return Err(Error::Packet);
+    }
+    Ok(())
 }
 
 fn field<'a>(input: &mut &'a [u8], allowed: std::ops::RangeInclusive<usize>) -> Result<&'a [u8]> {

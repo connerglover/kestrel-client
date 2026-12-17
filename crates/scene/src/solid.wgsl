@@ -22,6 +22,22 @@ struct Surface {
     return surface(packed,color,origin,vec3f(packed.xyz & vec3u(31)));
 }
 
+// One opaque cube per moving block. Split the fixed-point coordinates
+// before conversion to float so distant objects stay aligned with terrain.
+@vertex fn vs_falling(@location(0) center: vec3i, @location(1) color: vec4f,
+                      @builtin(vertex_index) i: u32) -> Surface {
+    let face=i/6u;
+    let axes=array<vec3i,3>(vec3i(1,0,0),vec3i(0,1,0),vec3i(0,0,1));
+    let n=axes[face/2u]*select(-1,1,face%2u==1u);
+    let corners=array<vec2f,6>(vec2f(0,0),vec2f(1,0),vec2f(1,1),
+                               vec2f(0,0),vec2f(1,1),vec2f(0,1));
+    let t=corners[i%6u];
+    let uv=select(t.yx,t,any(n>vec3i(0)));
+    let local=vec3f(center & vec3i(511))/32.0-vec3f(0.5,0,0.5);
+    let pos=local+vec3f(max(n,vec3i(0)))+vec3f(abs(n.zxy))*uv.x+vec3f(abs(n.yzx))*uv.y;
+    return surface(vec4u(vec3u(n+vec3i(1))<<vec3u(5),0u),color,center>>vec3u(9),pos);
+}
+
 // A translucent instance stores just its cell, normal, tint and material.
 // Orient both triangles outward using cyclic axes, as in the solid mesher.
 @vertex fn vs_blend(@location(0) packed: vec4u, @location(1) color: vec4f,
