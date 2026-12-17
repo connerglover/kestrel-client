@@ -623,6 +623,103 @@ fn gpu_scene_depth_cache_and_live_overlay() {
 
 #[test]
 #[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_light_changes_without_cell_edits() {
+    use kestrel_scene::{
+        gpu::Camera,
+        lighting::{Optics, Volume},
+        session::{Budget, Error, Frame},
+    };
+    use std::sync::Arc;
+    let (_tmp, hud, mut empty) = setup();
+    empty.reset(641, 481);
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut presenter = host::Presenter::new(
+        gpu.device(),
+        gpu.queue(),
+        capture::FORMAT,
+        hud,
+        1,
+        [[255; 4]; 256],
+    );
+    let epoch = presenter.epoch();
+    let camera = Camera {
+        eye: [8., 8., 40.],
+        yaw: 0.,
+        pitch: 0.,
+        fov_y: 1.,
+        near: 0.05,
+        far: 150.,
+    };
+    let mut volume = Volume::new([18; 3]).unwrap();
+    // White cube. Neighbor samples at z=17 are outside the resident region.
+    for x in 1..=16 {
+        for y in 1..=16 {
+            for z in 1..=16 {
+                volume.set([x, y, z], Optics::SOLID);
+            }
+        }
+    }
+    let cells = Arc::new([1; 4096]);
+    let mut number = 0;
+    let mut sample = |seq, volume: &mut Volume| {
+        volume.solve();
+        let light = Arc::new(volume.section([1; 3]).unwrap());
+        presenter
+            .update_lit(&epoch, seq, [0; 3], cells.clone(), light.clone())
+            .unwrap();
+        assert_eq!(
+            presenter.update_lit(&epoch, seq, [0; 3], cells.clone(), light),
+            Err(Error::OutOfOrder)
+        );
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let mut stats = None;
+            let (pixels, _) = gpu
+                .readback_with(&empty, |q, e, target, _| {
+                    let frame = Frame {
+                        epoch: &epoch,
+                        number,
+                        target,
+                        camera,
+                        budget: Budget::default(),
+                    };
+                    stats = Some(presenter.encode(q, e, frame, None).unwrap().scene);
+                    Ok(true)
+                })
+                .unwrap();
+            number += 1;
+            let stats = stats.unwrap();
+            if stats.pending == 0 {
+                let start = 4 * (641 * 240 + 320);
+                return (pixels[start..start + 3].to_vec(), stats);
+            }
+            assert!(Instant::now() < deadline);
+        }
+    };
+    let (day, plain) = sample(1, &mut volume);
+    assert!(day[0] > 160 && day[0] == day[2]);
+    for x in 0..18 {
+        for z in 0..18 {
+            volume.set([x, 17, z], Optics::SOLID);
+        }
+    }
+    let (night, dim) = sample(2, &mut volume);
+    assert!(night[0] < day[0] / 2 && dim.uploaded > 0);
+    volume.set([9, 9, 17], Optics::new(0, 15).unwrap());
+    let (warm, lit) = sample(3, &mut volume);
+    assert!(
+        warm[0] > 230 && warm[0] > warm[1] && warm[1] > warm[2],
+        "{warm:?}"
+    );
+    assert!(lit.geometry.triangles > plain.geometry.triangles);
+    let (steady, cached) = sample(4, &mut volume);
+    assert_eq!((steady, cached.uploaded), (warm, 0));
+    volume.set([9, 9, 17], Optics::AIR);
+    assert_eq!(sample(5, &mut volume).0, night);
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
 fn gpu_host_budget_session_and_device_recovery() {
     use kestrel_scene::{
         gpu::Camera,

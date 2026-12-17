@@ -23,7 +23,7 @@ struct Surface {
 // Orient both triangles outward using cyclic axes, as in the solid mesher.
 @vertex fn vs_blend(@location(0) packed: vec4u, @location(1) color: vec4f,
                      @location(2) origin: vec3i, @builtin(vertex_index) i: u32) -> Surface {
-    let n=vec3f(packed.xyz >> vec3u(5))-1.0;
+    let n=vec3f((packed.xyz >> vec3u(5)) & vec3u(3))-1.0;
     let u=abs(n.zxy);
     let v=abs(n.yzx);
     let corners=array<vec2f,6>(vec2f(0,0),vec2f(1,0),vec2f(1,1),
@@ -42,14 +42,24 @@ fn surface(packed:vec4u,color:vec4f,origin:vec3i,pos:vec3f)->Surface {
     let offset = vec3f(high) * 4096.0 + vec3f(low);
     let p = vec4f(offset * 16.0 + pos, 1.0);
     let clip = vec4f(dot(camera.x, p), dot(camera.y, p), dot(camera.z, p), dot(camera.w, p));
-    let normal = vec3f(packed.xyz >> vec3u(5)) - vec3f(1.0);
+    let normal = vec3f((packed.xyz >> vec3u(5)) & vec3u(3)) - vec3f(1.0);
     let id = packed.w;
     var uv = vec2f(pos.x*normal.z, -pos.y);
     if normal.y!=0.0 { uv=vec2f(pos.x, pos.z*normal.y); }
     if normal.x!=0.0 { uv=vec2f(-pos.z*normal.x, -pos.y); }
     let light = 0.30 + 0.70 * max(dot(normal, normalize(vec3f(-0.4, 0.85, 0.35))), 0.0);
     let linear = select(pow((color.rgb + 0.055) / 1.055, vec3f(2.4)), color.rgb / 12.92, color.rgb <= vec3f(0.04045));
-    return Surface(clip, linear * light, uv, layer_map[id]);
+    var illumination=vec3f(light);
+    if (packed.x & 128u)!=0u {
+        // Color alpha stores one sky and one block nibble. Texture alpha
+        // remains independent for both cutouts and blended surfaces.
+        let code=u32(round(color.a*255.0));
+        let sky=f32(code>>4u)/15.0;
+        let block=f32(code&15u)/15.0;
+        illumination=max(vec3f(light*(0.06+0.94*sky*sky)),
+                         vec3f(1.0,0.68,0.35)*block*block);
+    }
+    return Surface(clip, linear * illumination, uv, layer_map[id]);
 }
 
 fn display_rgb(color:vec3f)->vec3f {

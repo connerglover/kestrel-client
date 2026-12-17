@@ -14,6 +14,7 @@ pub struct Job {
     pub region: Region,
     pub revision: u64,
     pub cells: Arc<Cells>,
+    pub lighting: Option<Arc<crate::lighting::Section>>,
     /// -X, +X, -Y, +Y, -Z, +Z. Submit affected neighbors again on seam changes.
     pub neighbors: [Option<Arc<Cells>>; 6],
 }
@@ -160,6 +161,7 @@ impl Shared {
                 &palette,
                 job.neighbors.each_ref().map(Option::as_deref),
                 coverage,
+                job.lighting.as_deref(),
             );
             queue = self.queue.lock().unwrap();
             queue.publish(Ready {
@@ -267,6 +269,7 @@ mod tests {
             region,
             revision,
             cells: Arc::new([1; EDGE * EDGE * EDGE]),
+            lighting: None,
             neighbors: Default::default(),
         }
     }

@@ -174,9 +174,24 @@ impl Scene {
         region: Region,
         cells: Option<Arc<Cells>>,
     ) -> Result<(), Error> {
+        self.update_lit(epoch, sequence, region, cells, None)
+    }
+
+    /// Supply the matching solved light snapshot for this region. Resubmit
+    /// all sections whose sampled lighting changed, including border samples.
+    pub fn update_lit(
+        &mut self,
+        epoch: &Epoch,
+        sequence: u64,
+        region: Region,
+        cells: Option<Arc<Cells>>,
+        lighting: Option<Arc<crate::lighting::Section>>,
+    ) -> Result<(), Error> {
         self.check(epoch, self.sequence, sequence)?;
         let result = if let Some(cells) = cells {
-            self.cache.insert(region, cells).map_err(Error::Worker)
+            self.cache
+                .insert_lit(region, cells, lighting)
+                .map_err(Error::Worker)
         } else {
             self.cache.remove(region);
             Ok(())

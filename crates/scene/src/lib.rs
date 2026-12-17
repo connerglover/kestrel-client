@@ -11,7 +11,8 @@ pub type Palette = [[u8; 4]; 256];
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
     // Each byte holds a local coordinate 0..=16 and the corresponding
-    // normal component biased by 1. Keep in sync with solid.wgsl.
+    // normal component biased by 1. Bit 7 of X marks a lighting byte in
+    // color[3]. Material alpha comes from textures. Keep in sync with solid.wgsl.
     packed: [u8; 3],
     pub material: u8,
     pub color: [u8; 4],
@@ -23,7 +24,7 @@ impl Vertex {
         self.packed.map(|v| v & 31)
     }
     pub fn normal(&self) -> [i8; 3] {
-        self.packed.map(|v| (v >> 5) as i8 - 1)
+        self.packed.map(|v| ((v >> 5) & 3) as i8 - 1)
     }
 }
 
@@ -59,6 +60,7 @@ impl Mesh {
 mod animation;
 pub mod cache;
 pub mod gpu;
+pub mod lighting;
 pub mod material;
 pub mod mesh;
 pub mod pacing;

@@ -204,6 +204,19 @@ impl Presenter {
         self.scene.update(epoch, sequence, region, cells)
     }
 
+    /// Submit immutable geometry and the corresponding light field together.
+    pub fn update_lit(
+        &mut self,
+        epoch: &Epoch,
+        sequence: u64,
+        region: Region,
+        cells: Arc<Cells>,
+        lighting: Arc<kestrel_scene::lighting::Section>,
+    ) -> Result<(), Error> {
+        self.scene
+            .update_lit(epoch, sequence, region, Some(cells), Some(lighting))
+    }
+
     /// Pass None while unfocused or typing. Only resolved movement bits are
     /// consumed. The host submits this encoder before encoding another frame.
     pub fn encode(

@@ -3,8 +3,9 @@
 use kestrel_scene::{
     Cells, EDGE, Palette, Region,
     gpu::{Camera, Renderer, Stats},
+    lighting::{Optics, Volume},
     material::Materials,
-    mesh::mesh_with_materials,
+    mesh::{mesh_lit, mesh_with_materials},
     stream::Ready,
 };
 use kestrel_studio::{capture, paint::Canvas};
@@ -136,14 +137,51 @@ impl Landscape {
         )?)
     }
 
+    // Solve a 64³ window around the lantern with a full region of padding
+    // on each side. The rest of the distant scenery retains its baked palette.
+    fn lantern_field(&self) -> Volume {
+        let mut field = Volume::new([96; 3]).unwrap();
+        for (&[rx, ry, rz], cells) in &self.regions {
+            let origin = [rx + 5, ry, rz + 3];
+            if !origin.iter().all(|&i| (0..6).contains(&i)) {
+                continue;
+            }
+            let [x, y, z] = origin.map(|i| i as usize * EDGE);
+            for (i, &id) in cells.iter().enumerate() {
+                if id == 0 || id == self.materials[&GLASS] {
+                    continue;
+                }
+                let cell = if id == self.materials[&LIGHT] {
+                    Optics::new(15, 15).unwrap()
+                } else {
+                    Optics::SOLID
+                };
+                field.set(
+                    [x + i % EDGE, y + i / EDGE % EDGE, z + i / EDGE.pow(2)],
+                    cell,
+                );
+            }
+        }
+        field.solve();
+        field
+    }
+
     fn upload(&self, renderer: &mut Renderer, materials: &Materials) -> Result<()> {
+        let lighting = self.lantern_field();
         for (&region, cells) in &self.regions {
             let neighbors = std::array::from_fn(|i| {
                 let mut p = region;
                 p[i / 2] += if i % 2 == 0 { -1 } else { 1 };
                 self.regions.get(&p)
             });
-            let mut mesh = mesh_with_materials(cells, &self.palette, neighbors, materials);
+            let [rx, ry, rz] = region;
+            let start = [rx + 5, ry, rz + 3];
+            let mut mesh = if start.iter().all(|&i| (1..5).contains(&i)) {
+                let light = lighting.section(start.map(|i| i as usize * EDGE)).unwrap();
+                mesh_lit(cells, &self.palette, neighbors, materials, &light)
+            } else {
+                mesh_with_materials(cells, &self.palette, neighbors, materials)
+            };
             if mesh.indices.is_empty() && mesh.blended.is_empty() {
                 continue;
             }
@@ -163,7 +201,10 @@ impl Landscape {
                     );
                     let distance = ((x * x + (y - 74).pow(2)) as f32).sqrt();
                     tint(&mut v.color, 0xffd575, (1. - distance / 57.).max(0.));
-                } else if z > -90 && v.color != rgb(LIGHT) && v.color != rgb(BRASS) {
+                } else if z > -90
+                    && v.color[..3] != rgb(LIGHT)[..3]
+                    && v.color[..3] != rgb(BRASS)[..3]
+                {
                     // Average four samples to soften the edge of each projected shadow.
                     let shadow = [(0, 0), (-1, 0), (0, -1), (-1, -1)]
                         .into_iter()

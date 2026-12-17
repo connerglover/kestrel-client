@@ -1,5 +1,6 @@
 //! Greedy solid and cutout geometry plus sortable unit faces for translucent cells.
 use super::{Cells, EDGE, Mesh, Palette, Vertex};
+use crate::lighting::Section;
 use crate::material::{Coverage, Materials};
 use std::ops::Range;
 
@@ -18,7 +19,7 @@ pub(crate) const MAX_FACES: usize = 6 * EDGE.pow(3);
 /// -X, +X, -Y, +Y, -Z, +Z order. Missing neighbors leave the boundary exposed.
 /// Rebuild both sides of a seam if its occupancy changes.
 pub fn mesh(cells: &Cells, palette: &Palette, neighbors: [Option<&Cells>; 6]) -> Mesh {
-    extract(cells, palette, neighbors, Coverage::default())
+    extract(cells, palette, neighbors, Coverage::default(), None)
 }
 
 /// Low-level renderer users must remesh when the host changes coverage rules.
@@ -29,7 +30,24 @@ pub fn mesh_with_materials(
     neighbors: [Option<&Cells>; 6],
     materials: &Materials,
 ) -> Mesh {
-    extract(cells, palette, neighbors, materials.coverage)
+    extract(cells, palette, neighbors, materials.coverage, None)
+}
+
+/// Split greedy runs at changes in the light falling on each exposed face.
+pub fn mesh_lit(
+    cells: &Cells,
+    palette: &Palette,
+    neighbors: [Option<&Cells>; 6],
+    materials: &Materials,
+    lighting: &Section,
+) -> Mesh {
+    extract(
+        cells,
+        palette,
+        neighbors,
+        materials.coverage,
+        Some(lighting),
+    )
 }
 
 pub(crate) fn extract(
@@ -37,23 +55,24 @@ pub(crate) fn extract(
     palette: &Palette,
     neighbors: [Option<&Cells>; 6],
     coverage: Coverage,
+    lighting: Option<&Section>,
 ) -> Mesh {
     let mut output = Mesh::default();
     if cells.iter().any(|&id| id != 0) {
         if coverage == Coverage::default() {
-            sweep::<0, false>(&mut output, cells, palette, neighbors, coverage);
-            sweep::<1, false>(&mut output, cells, palette, neighbors, coverage);
-            sweep::<2, false>(&mut output, cells, palette, neighbors, coverage);
+            sweep::<0, false>(&mut output, cells, palette, neighbors, coverage, lighting);
+            sweep::<1, false>(&mut output, cells, palette, neighbors, coverage, lighting);
+            sweep::<2, false>(&mut output, cells, palette, neighbors, coverage, lighting);
         } else {
-            sweep::<0, true>(&mut output, cells, palette, neighbors, coverage);
-            sweep::<1, true>(&mut output, cells, palette, neighbors, coverage);
-            sweep::<2, true>(&mut output, cells, palette, neighbors, coverage);
+            sweep::<0, true>(&mut output, cells, palette, neighbors, coverage, lighting);
+            sweep::<1, true>(&mut output, cells, palette, neighbors, coverage, lighting);
+            sweep::<2, true>(&mut output, cells, palette, neighbors, coverage, lighting);
         }
     }
     output
 }
 
-// Pack one bit per cell. Cyclic axes ensure column × row points along +D.
+// Pack one bit per cell. Cyclic axes ensure column Ã— row points along +D.
 // Specializing D keeps all three strides constant in the innermost loops.
 fn occupancy<const D: usize, const MASKED: bool>(
     cells: &Cells,
@@ -79,6 +98,7 @@ fn sweep<const D: usize, const MASKED: bool>(
     palette: &Palette,
     neighbors: [Option<&Cells>; 6],
     coverage: Coverage,
+    lighting: Option<&Section>,
 ) {
     let mut planes = [[0; EDGE]; EDGE + 2];
     // Read only the touching plane from each neighbor. The two extra planes
@@ -111,9 +131,24 @@ fn sweep<const D: usize, const MASKED: bool>(
                     let col = exposed[row].trailing_zeros() as usize;
                     let start = depth * STRIDE[D] + row * dv + col * du;
                     let id = cells[start];
+                    let side = 2 * D + usize::from(positive);
+                    let light = lighting.map(|l| l.face(start, side));
+                    let matches =
+                        |i: usize| cells[i] == id && lighting.map(|l| l.face(i, side)) == light;
+                    let mut color = palette[id as usize];
+                    if let Some(code) = light {
+                        color[3] = code;
+                    }
+                    let mut face = Vertex {
+                        packed: [0; 3],
+                        material: id,
+                        color,
+                    };
+                    if lighting.is_some() {
+                        face.packed[0] = 128;
+                    }
                     if MASKED && coverage.blended(id) {
                         exposed[row] &= !(1 << col);
-                        let side = 2 * D + usize::from(positive);
                         let other = if positive && depth == EDGE - 1 {
                             neighbors[side].map_or(0, |n| n[start - depth * STRIDE[D]])
                         } else if !positive && depth == 0 {
@@ -128,17 +163,14 @@ fn sweep<const D: usize, const MASKED: bool>(
                             packed[D] = depth as u8 | if positive { 64 } else { 0 };
                             packed[(D + 1) % 3] = col as u8 | 32;
                             packed[(D + 2) % 3] = row as u8 | 32;
-                            output.blended.push(Vertex {
-                                packed,
-                                material: id,
-                                color: palette[id as usize],
-                            });
+                            packed[0] |= face.packed[0];
+                            output.blended.push(Vertex { packed, ..face });
                         }
                         continue;
                     }
                     let run = (exposed[row] >> col).trailing_ones() as usize;
                     let mut width = 1;
-                    while width < run && cells[start + width * du] == id {
+                    while width < run && matches(start + width * du) {
                         width += 1;
                     }
 
@@ -148,21 +180,13 @@ fn sweep<const D: usize, const MASKED: bool>(
                     let mut end = row + 1;
                     while end < EDGE && exposed[end] & span == span {
                         let next = start + (end - row) * dv;
-                        if !(0..width).all(|i| cells[next + i * du] == id) {
+                        if !(0..width).all(|i| matches(next + i * du)) {
                             break;
                         }
                         exposed[end] &= !span;
                         end += 1;
                     }
-                    quad::<D>(
-                        output,
-                        depth,
-                        positive,
-                        col..col + width,
-                        row..end,
-                        palette[id as usize],
-                        id,
-                    );
+                    quad::<D>(output, depth, positive, col..col + width, row..end, face);
                 }
             }
         }
@@ -175,8 +199,7 @@ fn quad<const D: usize>(
     positive: bool,
     cols: Range<usize>,
     rows: Range<usize>,
-    color: [u8; 4],
-    material: u8,
+    face: Vertex,
 ) {
     let plane = (depth + usize::from(positive)) as u8 | if positive { 64 } else { 0 };
     let vertex = |col, row| {
@@ -184,11 +207,8 @@ fn quad<const D: usize>(
         packed[D] = plane;
         packed[(D + 1) % 3] = col as u8 | 32;
         packed[(D + 2) % 3] = row as u8 | 32;
-        Vertex {
-            packed,
-            material,
-            color,
-        }
+        packed[0] |= face.packed[0];
+        Vertex { packed, ..face }
     };
     debug_assert!(output.vertices.len() < MAX_FACES * 4);
     let base = (output.vertices.len() % Mesh::PAGE_VERTICES) as u16;
@@ -254,7 +274,7 @@ mod tests {
 
     fn check_with(cells: &Cells, neighbors: [Option<&Cells>; 6], coverage: Coverage) -> usize {
         let palette = std::array::from_fn(|i| [i as u8, 255 - i as u8, 31, 255]);
-        let m = extract(cells, &palette, neighbors, coverage);
+        let m = extract(cells, &palette, neighbors, coverage, None);
         let mut faces = reference(cells, neighbors, coverage);
         let count = m.vertices.len() / 4;
         assert_eq!(m.vertices.len(), 4 * count);
@@ -395,7 +415,7 @@ mod tests {
         let mask = Coverage::new(&[1, 2]).unwrap();
         assert_eq!(check_with(&cells, [Some(&cells); 6], mask), MAX_FACES);
         assert_eq!(
-            extract(&cells, &[[255; 4]; 256], [None; 6], mask).upload_bytes(),
+            extract(&cells, &[[255; 4]; 256], [None; 6], mask, None).upload_bytes(),
             1_081_356
         );
     }

@@ -13,6 +13,18 @@ The [watcher inventory](../review/client.json) records which of the 347 cases ha
 
 Successful CLI `--repeat` checks atomically replace one local receipt per group under `out/harness-status/`. The watcher shows the time of the latest success and the observer build prefix. It accepts a receipt only for the exact group specification. Reruns count each case once. A failed check leaves the last success in place. These local records complement the checked-in inventory and never establish paired gameplay results or award milestone points.
 
+## Run the Kestrel lighting observer
+
+```
+cargo build --locked --offline -p kestrel-studio --example observe_light
+python -B tools/parity/test_light.py
+python -B tools/parity/run_light.py out/light-a
+python -B tools/parity/run_light.py out/light-b
+python -B tools/parity/compare.py render-light --repeat out/light-a out/light-b
+```
+
+Ten synthetic 17³ rooms use a one-cell shell, with glass and the torch counted as occupied. The two removal cases also check the state before removal or closure. An independent geometric calculation checks all 58,956 cell triples across twelve settled maps. Each case reports 49 ordered samples from its last map. The standalone observer measures the renderer's CPU light field. Separate Vulkan tests check the resulting face colors. These fixtures do not establish Minecraft behavior.
+
 ## Run the Kestrel visibility observer
 
 ```powershell

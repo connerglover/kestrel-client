@@ -29,6 +29,7 @@ pub struct Cache {
 
 struct Resident {
     cells: Arc<Cells>,
+    lighting: Option<Arc<crate::lighting::Section>>,
     work: Work,
 }
 
@@ -91,10 +92,22 @@ impl Cache {
     /// Full rejects a new region without changing the cache. If the worker
     /// stops, changes remain dirty and the caller should rebuild the cache.
     pub fn insert(&mut self, region: Region, cells: Arc<Cells>) -> Result<(), SubmitError> {
+        self.insert_lit(region, cells, None)
+    }
+
+    /// Replace geometry and lighting as a single snapshot. The host submits
+    /// each section with changed halo samples, even if its cells are unchanged.
+    pub fn insert_lit(
+        &mut self,
+        region: Region,
+        cells: Arc<Cells>,
+        lighting: Option<Arc<crate::lighting::Section>>,
+    ) -> Result<(), SubmitError> {
         let before = if let Some(resident) = self.regions.get_mut(&region) {
-            if resident.cells == cells {
+            if resident.cells == cells && resident.lighting == lighting {
                 return self.schedule();
             }
+            resident.lighting = lighting;
             Some(std::mem::replace(&mut resident.cells, cells.clone()))
         } else {
             if self.regions.len() >= self.capacity {
@@ -104,6 +117,7 @@ impl Cache {
                 region,
                 Resident {
                     cells: cells.clone(),
+                    lighting,
                     work: Work::Clean,
                 },
             );
@@ -252,6 +266,7 @@ impl Cache {
                 region,
                 revision,
                 cells: resident.cells.clone(),
+                lighting: resident.lighting.clone(),
                 neighbors,
             })?;
             resident.work = Work::Submitted(revision);
