@@ -41,6 +41,21 @@ const PAD: usize = crate::EDGE + 2;
 pub struct Section([u8; PAD * PAD * PAD]);
 
 impl Section {
+    /// Import light supplied by an external world without simulating it again.
+    /// Local coordinates include the one-cell border (-1 through 16).
+    pub fn from_samples(mut sample: impl FnMut([i32; 3]) -> Light) -> Option<Self> {
+        let mut result = Section([0; PAD * PAD * PAD]);
+        for (i, dst) in result.0.iter_mut().enumerate() {
+            let xyz = [i % PAD, i / PAD % PAD, i / (PAD * PAD)].map(|c| c as i32 - 1);
+            let light = sample(xyz);
+            if light.sky > 15 || light.block > 15 {
+                return None;
+            }
+            *dst = light.sky << 4 | light.block;
+        }
+        Some(result)
+    }
+
     pub(crate) fn face(&self, index: usize, side: usize) -> u8 {
         let x = index % crate::EDGE;
         let y = index / crate::EDGE % crate::EDGE;

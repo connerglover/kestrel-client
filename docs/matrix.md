@@ -1,45 +1,61 @@
 # Development acceptance ledger
 
-Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 890b8d1. Every clause in each cited range applies. For independent subchecks use ID plus brief line and item name. Pending means no implementation proof yet. Evidence must identify the build, command or manual action, environment and outcome. Research is not runtime evidence.
+Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) revised 2026-12-17 (SHA-256 be3bd3827b3099cd57e8169a9039af82fa4bf74ad266e7fc7a9bd3a5b4b589bd). Every clause in each cited range applies. For independent subchecks use ID plus brief line and item name. Pending means no implementation proof yet. Evidence must identify the build, command or manual action, environment and outcome. Research is not runtime evidence.
 
 |ID|Lines|Stage • prerequisites|Required proof|State or evidence|
 |---|---|---|---|---|
 |BASE|3–17|0 • none|Independent, usable local builds with status and source|Fresh root 890b8d1, [Windows proof](#native-studio)|
-|HOST|18–20|0/2 • authorized provider|Native 1.8.9 agreement, API approvals and full integration|Blocked, [provider review](research.md)|
-|FREE|21–22|all • BASE|License scan, notices, source, free functionality, philosophy and distribution review|Pending|
-|OPS|26–31|all • BASE|TODO, decisions, parallel ownership, checkpoints, guarded tests|Active, [workflow](../AGENTS.md)|
-|FO|35–38|0 • none|Pinned manifests, history reconciliation, per-entry tests and gaps|Review [inventory](fabulously-optimized.md)|
-|TECH|39–42|0 • none|Candidate comparison, user workflows, hardware probe and dependency decisions|Review [render](rendering.md), [UX](clients.md), [plan](design.md)|
-|ARCH|46–58|1–5 • TECH|Boundary tests for all seven owners and subsystem isolation|Partial [Studio results](#native-studio)|
-|GAME|60|2 • HOST|Singleplayer save/reload, LAN, versions, assets, server-by-server join/use/disconnect evidence|Blocked on HOST|
-|UX|64–68|1–5 • each surface approval|Interactive HTML, options, accessibility, empty/error states and approval before native work|HUD direction approved. [Connected drafts](#walkthrough) in progress.|
-|HOME|69–71|2 • UX, HUD|Offline home, onboarding modes, launch transitions, no arbitrary plugin startup or traffic|Pending|
-|AUTH|72|2 • HOST, HOME|Microsoft account and identity switch, revoked grants, session-only and sign-out|External approval missing|
-|DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [profile transfer](#selective-profile-transfer), [saved shader choices](#saved-shader-choices) and [Studio results](#native-studio)|
-|FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Partial [1.8.9 options import](#selective-profile-transfer) and [private profile backups](#profile-backups-and-safe-mode). Other content, retention and file management pending.|
-|REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery) and [plugin-free startup](#profile-backups-and-safe-mode). Trusted launcher and emergency UI still pending.|
-|STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio) and [style snapshots](#portable-hud-themes)|
-|EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
-|MAP|87|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Partial [slot mapping](#slot-mapping-and-local-fps-packages). Native game actions remain unverified.|
-|PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks), [blended surfaces](#blended-surfaces-and-offline-recovery), [HUD theme exchange](#portable-hud-themes) and [local images](#per-display-backgrounds). Visual asset controls and wider coverage pending.|
-|HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
-|CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
-|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages), [managed library](#local-plugin-library) and [Rust author tools](#local-rust-authoring)|
-|SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|Partial [offline catalog](#offline-plugin-catalog) and [display recovery](#blended-surfaces-and-offline-recovery). Network refresh, builder confinement and provenance verification pending.|
-|POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Partial [broker cancellation in Studio](#studio-emergency-lockdown). Expert activation and consent remain prototype-only.|
-|NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
-|LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Partial [Studio emergency lockdown](#studio-emergency-lockdown). Live transport, launcher, game host and warning coverage pending.|
-|PRIV|126|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
-|PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Partial [CPU timing reports](#studio-cpu-timing-reports) and [frame intervals](#blended-surfaces-and-offline-recovery). Window, physical latency and gameplay measurements pending.|
-|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews), [shader preview reload](#shader-preview-reload), [surface lighting and fog](#surface-lighting-and-fog) and [saved shader choices](#saved-shader-choices). Authored GPU programs, advanced rendering, live settings UI and hardware coverage pending.|
-|HW|140,153|5 • SHADER|Explain preset, refresh, overrides and profiler with measured hardware matrix|Pending|
-|COMP|144–153|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and host|
-|OS|157|6 • ARCH|Clean real Windows, Linux, macOS install/use/remove and CI|Pending|
-|UPDATE|158|4–6 • SRC|Signed metadata, rollback, pinning and explicit selection. No silent installs|Pending|
-|QA|159–160|all • BASE|Lint, tests, licenses, audits, artifact checks and fault evidence|Partial [Studio results](#native-studio)|
-|SHIP|164–179|6 • all|Independent reviews, fresh integration and complete evidence bundle|Open|
+|HOST|18–21|0/2a • BASE|Pinned stock 1.8.9 server, supported local endpoint and service access|[Stock metadata](research.md#local-reference-gate) and [local preparation](#local-189-connection). Startup and authorization pending|
+|FREE|22–23|all • BASE|License scan, notices, source, free functionality, philosophy and distribution review|Pending|
+|OPS|27–32|all • BASE|TODO, decisions, parallel ownership, checkpoints, guarded tests|Active, [workflow](../AGENTS.md)|
+|FO|36–39|0 • none|Pinned manifests, history reconciliation, per-entry tests and gaps|Review [inventory](fabulously-optimized.md)|
+|TECH|40–43|0 • none|Candidate comparison, user workflows, hardware probe and dependency decisions|Review [render](rendering.md), [UX](clients.md), [plan](design.md)|
+|ARCH|47–59|1–5 • TECH|Boundary tests for all seven owners and subsystem isolation|Partial [Studio results](#native-studio)|
+|GAME|61–65,173–174|2a/2b • HOST, AUTH|Stock join, spawn, rendered server data, observed motion and reconnect. Paired vanilla checks before public servers. Verify LAN, singleplayer and saves separately.|Partial [protocol and presentation fixtures](#local-189-connection). No live session or paired result|
+|UX|69–73|1–5 • each surface approval|Interactive HTML, options, accessibility, empty/error states and approval before native work|HUD direction approved. [Connected drafts](#walkthrough) in progress.|
+|HOME|74–76|2 • UX, HUD|Offline home, onboarding modes, launch transitions, no arbitrary plugin startup or traffic|Pending|
+|AUTH|77|2a/2b • BASE|Microsoft account and identity switch, revoked grants, session-only and sign-out|[Owner checklist](research.md#owner-application-checklist). No application registration or service approval|
+|DATA|78–79|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [profile transfer](#selective-profile-transfer), [saved shader choices](#saved-shader-choices) and [Studio results](#native-studio)|
+|FILES|80–81|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Partial [1.8.9 options import](#selective-profile-transfer) and [private profile backups](#profile-backups-and-safe-mode). Other content, retention and file management pending.|
+|REC|85|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery) and [plugin-free startup](#profile-backups-and-safe-mode). Trusted launcher and emergency UI still pending.|
+|STYLE|87–90|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio) and [style snapshots](#portable-hud-themes)|
+|EDIT|91|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
+|MAP|92|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Partial [slot mapping](#slot-mapping-and-local-fps-packages). Native game actions remain unverified.|
+|PACK|93–94|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks), [blended surfaces](#blended-surfaces-and-offline-recovery), [HUD theme exchange](#portable-hud-themes) and [local images](#per-display-backgrounds). Visual asset controls and wider coverage pending.|
+|HUD|95,108|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
+|CAT|97–108|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
+|SDK|112–117|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages), [managed library](#local-plugin-library) and [Rust author tools](#local-rust-authoring)|
+|SRC|118–120|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|Partial [offline catalog](#offline-plugin-catalog) and [display recovery](#blended-surfaces-and-offline-recovery). Network refresh, builder confinement and provenance verification pending.|
+|POLICY|124–126|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Partial [broker cancellation in Studio](#studio-emergency-lockdown). Expert activation and consent remain prototype-only.|
+|NET|127–128|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
+|LOCK|129–130|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Partial [Studio emergency lockdown](#studio-emergency-lockdown). Live transport, launcher, game session and warning coverage pending.|
+|PRIV|131|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
+|PERF|135–137|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Partial [CPU timing reports](#studio-cpu-timing-reports) and [frame intervals](#blended-surfaces-and-offline-recovery). Window, physical latency and gameplay measurements pending.|
+|SHADER|141–144|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews), [shader preview reload](#shader-preview-reload), [surface lighting and fog](#surface-lighting-and-fog) and [saved shader choices](#saved-shader-choices). Authored GPU programs, advanced rendering, live settings UI and hardware coverage pending.|
+|HW|145,158|5 • SHADER|Explain preset, refresh, overrides and profiler with measured hardware matrix|Partial [offscreen timings](#gpu-pass-timings). Hardware matrix and live profiler pending.|
+|COMP|149–158|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and verified session|
+|OS|162|6 • ARCH|Clean real Windows, Linux, macOS install/use/remove and CI|Pending|
+|UPDATE|163|4–6 • SRC|Signed metadata, rollback, pinning and explicit selection. No silent installs|Pending|
+|QA|164–165|all • BASE|Lint, tests, licenses, audits, artifact checks and fault evidence|Partial [Studio results](#native-studio)|
+|SHIP|169–185|6 • all|Independent reviews, fresh integration and complete evidence bundle|Open|
 
 1.0 publication, website, 1.1 shader compatibility, visual graph and replay are deferred. No unapproved change to mandatory development gates.
+
+## Local 1.8.9 connection
+
+The revised [session plan](design.md#first-local-session) supersedes the native client hook requirement in earlier checkpoints. The separate stock server supplies simulation and saves. Real play requires an authorized session. All fixtures below are independent Kestrel tests.
+
+- Prepared ignored `out/local-189/server` from the [official files](research.md#stock-189-pins). Server SHA-256 `c18e4245073aaff580eb7359902f0251436568b1647a9e443a924cdb73fa8312`. Verified the expected SHA-1 and 8,320,755 bytes, separate logging XML and initial properties SHA-256 `cf4a593c3f76300346afb4135a7432ff01222f487be4e64ba814673e5945010b`. New flat world seed 1894701, loopback only, port 25565, online mode enabled, optional snooping, remote console and query disabled. `pwsh -NoProfile -File out/local-189/server/Start-Reference.ps1 -CheckOnly` passed. The script checks both files and critical properties and applies Mojang's logging flag for owner startup. The default Java reports 27+35. Server compatibility is untested. The owner retains the EULA decision and startup. No listener, world, port probe, account use or server response verified.
+- `cargo test --locked --offline -p kestrel-protocol` exercises authored bytes. The status transcript checks handshake and nonce, split and coalesced reads, limits, truncation and wrong versions. Pre-authentication ends on a bounded, opaque challenge or disconnect. It rejects premature success or compression. Key validation, supported authentication, encrypted framing and live exchange remain open. No keys, account lookup or network calls. The single-column decoder checks signed coordinates, section layout, state words, lights and biomes. Accepting zero or 256 bytes for a full zero-mask unload remains a reference question.
+- `cargo test --locked --offline -p kestrel-client -- --include-ignored --nocapture` rendered the synthetic column through the shared scene and actual Vulkan pass on RTX 5070 Ti. Verified coordinate order at negative X, full-state mapping, diagnostic color for unknown states, independent neighbor light changes, partial updates, full replacement, unload and stale epoch refusal. Bound the view to 512 columns and 4,096 sections. Absent light is provisionally dark. This is a client library. No packaged play executable, live chunk, entity, movement, authenticated join or [paired result](design.md#paired-local-observations) yet.
+
+### GPU pass timings
+
+Revision 7e9c82f introduced [per-pass diagnostics](../tools/distribution/README.md#measure-gpu-time-by-pass) for the [frozen local workload](benchmarks.md#offscreen-gpu-diagnostics-v1). Each preset compares 12 warmups and 60 measured frames to an untimed pixel reference. The first extracted package was marked dirty during other development and is excluded from the final pin. An additional custom pack repeated the grade pass after vignette and produced five ordered columns including geometry. Its timed image matched a separate uninstrumented preview. Incorrect arguments, a missing preset and malformed JSON failed. A real device opened without timestamp features reported null timing and empty arrays. Short query sets were rejected. GPU tests used RTX 5070 Ti on Vulkan. No hardware comparison or performance claim.
+
+### Settings follow-up
+
+The first [Settings task card](../tools/review/README.md#settings-task-card) scored 7.657 / 8.322 / 7.459. The same reviewers repeated the assigned changes at 1280×800 and 720×480, carrying all other fields forward. Round 2 reached 8.003 / 8.813 / 8.527 (25.343 total). Local traces in `out/gui{1,2}-ROLE-settings` use Basic attempt 6 both rounds, Advanced attempt 3 then original, Expert original twice. Earlier incomplete attempts remain separate. Search now lands on Jump directly instead of 28 Tabs away. Individual restore, numeric volume and priority feedback worked. Keep the draft out of GUI.html. Generic art, immediate pointer reorder context, keyboard category focus and a conflict warning that resembles a control remain open.
 
 ## Native Studio
 

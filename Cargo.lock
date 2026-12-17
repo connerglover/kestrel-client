@@ -752,8 +752,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "kestrel-client"
+version = "0.1.0-dev.1"
+dependencies = [
+ "kestrel-protocol",
+ "kestrel-scene",
+ "kestrel-studio",
+]
+
+[[package]]
 name = "kestrel-policy"
 version = "0.1.0-dev.1"
+
+[[package]]
+name = "kestrel-protocol"
+version = "0.1.0-dev.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "kestrel-runtime"

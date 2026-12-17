@@ -1,0 +1,221 @@
+//! Session-scoped presentation state. Only the trusted transport may apply updates.
+//! No world generation, physics or simulated server authority.
+#![forbid(unsafe_code)]
+
+use kestrel_protocol::column::{Column, Kind};
+use kestrel_scene::{
+    Cells, EDGE, Region,
+    lighting::{Light, Section},
+    session::{self, Epoch, Scene},
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+
+const _: () = assert!(EDGE == 16);
+const SECTIONS: usize = 4096;
+const COLUMNS: usize = 512;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    MissingColumn,
+    Capacity,
+    Order,
+    Coordinates,
+    Presentation(session::Error),
+}
+
+struct Data {
+    states: Box<[u16; 4096]>,
+    light: Box<Cells>,
+}
+
+// Renderer cells are XYZ, while protocol sections store X first, then Z, then Y.
+fn index([x, y, z]: [usize; 3]) -> usize {
+    x + EDGE * (y + EDGE * z)
+}
+
+/// Create a new view when the scene epoch or dimension changes. The supervisor
+/// supplies the receive sequence, independent of the renderer's submission ID.
+pub struct View {
+    epoch: Epoch,
+    last: Option<u64>,
+    submitted: u64,
+    biomes: BTreeMap<[i32; 2], [u8; 256]>,
+    data: BTreeMap<Region, Data>,
+    dirty: BTreeSet<Region>,
+    resident: BTreeSet<Region>,
+}
+
+impl View {
+    pub fn new(epoch: Epoch) -> Self {
+        Self {
+            epoch,
+            last: None,
+            submitted: 0,
+            biomes: BTreeMap::new(),
+            data: BTreeMap::new(),
+            dirty: BTreeSet::new(),
+            resident: BTreeSet::new(),
+        }
+    }
+
+    pub fn state(&self, position: [i32; 3]) -> Option<u16> {
+        let region = position.map(|v| v.div_euclid(16));
+        let local = position.map(|v| v.rem_euclid(16) as usize);
+        Some(self.data.get(&region)?.states[index(local)])
+    }
+
+    pub fn biome(&self, x: i32, z: i32) -> Option<u8> {
+        let column = self.biomes.get(&[x.div_euclid(16), z.div_euclid(16)])?;
+        Some(column[(z.rem_euclid(16) * 16 + x.rem_euclid(16)) as usize])
+    }
+
+    pub fn apply(&mut self, sequence: u64, column: &Column<'_>) -> Result<(), Error> {
+        if self.last.is_some_and(|n| sequence <= n) {
+            return Err(Error::Order);
+        }
+        let (x, z) = (column.x(), column.z());
+        if [x, z].iter().any(|v| v.unsigned_abs() > 1_875_000) {
+            return Err(Error::Coordinates);
+        }
+        let present = self.biomes.contains_key(&[x, z]);
+        if !present && column.kind() == Kind::Partial {
+            return Err(Error::MissingColumn);
+        }
+        if !present && column.kind() == Kind::Full && self.biomes.len() >= COLUMNS {
+            return Err(Error::Capacity);
+        }
+        // Admission precedes mutation. Full replacements also remove omitted sections.
+        let touched = |y: u8| column.kind() != Kind::Partial || (column.mask() & (1 << y)) != 0;
+        let replacing = (0..16u8)
+            .filter(|&y| touched(y) && self.data.contains_key(&[x, i32::from(y), z]))
+            .count();
+        if self.data.len() - replacing + column.mask().count_ones() as usize > SECTIONS {
+            return Err(Error::Capacity);
+        }
+        if let Some(biomes) = column.biomes() {
+            self.biomes.insert([x, z], *biomes);
+        } else if column.kind() == Kind::Unload {
+            self.biomes.remove(&[x, z]);
+        }
+        for y in (0..16u8).filter(|&y| touched(y)) {
+            let region = [x, i32::from(y), z];
+            if let Some(section) = column.section(y) {
+                let mut data = Data {
+                    states: Box::new([0; 4096]),
+                    light: Box::new([0; 4096]),
+                };
+                for i in 0..4096 {
+                    let cell = section
+                        .cell((i % 16) as u8, (i / 16 % 16) as u8, (i / 256) as u8)
+                        .expect("validated section coordinate");
+                    data.states[i] = cell.state;
+                    data.light[i] = cell.sky_light.unwrap_or(0) << 4 | cell.block_light;
+                }
+                self.data.insert(region, data);
+            } else if self.data.remove(&region).is_none() {
+                continue;
+            }
+            // Only retain pending removals for sections actually sent to the renderer.
+            if self.data.contains_key(&region) || self.resident.contains(&region) {
+                self.dirty.insert(region);
+            } else {
+                self.dirty.remove(&region);
+            }
+            for axis in 0..3 {
+                for delta in [-1, 1] {
+                    let mut neighbor = region;
+                    neighbor[axis] += delta;
+                    if self.data.contains_key(&neighbor) {
+                        self.dirty.insert(neighbor);
+                    }
+                }
+            }
+        }
+        self.last = Some(sequence);
+        Ok(())
+    }
+
+    fn lighting(&self, region: Region) -> Section {
+        let center = &self.data[&region];
+        Section::from_samples(|xyz| {
+            let offset = xyz.map(|v| v.div_euclid(16));
+            let data = if offset == [0; 3] {
+                center
+            } else {
+                let neighbor = std::array::from_fn(|i| region[i] + offset[i]);
+                let Some(adjacent) = self.data.get(&neighbor) else {
+                    return Light::default();
+                };
+                adjacent
+            };
+            let sample = data.light[index(xyz.map(|v| v.rem_euclid(16) as usize))];
+            Light {
+                sky: sample >> 4,
+                block: sample & 15,
+            }
+        })
+        .expect("packed sky and block nibbles")
+    }
+
+    /// Drain at most budget sections, removing old GPU residents first. The
+    /// caller maps complete state IDs to its own materials. Slot 255 must be
+    /// a diagnostic color for unmapped states. Never truncate IDs to bytes.
+    pub fn publish(
+        &mut self,
+        scene: &mut Scene,
+        budget: usize,
+        material: impl Fn(u16) -> Option<u8>,
+    ) -> Result<Progress, Error> {
+        if !scene.is_current(&self.epoch) {
+            return Err(Error::Presentation(session::Error::WrongSession));
+        }
+        let mut progress = Progress::default();
+        let removals = self
+            .dirty
+            .iter()
+            .filter(|key| !self.data.contains_key(*key));
+        let updates = self.dirty.iter().filter(|key| self.data.contains_key(*key));
+        let work: Vec<_> = removals.chain(updates).take(budget).copied().collect();
+        for region in work {
+            let next = self.submitted.checked_add(1).ok_or(Error::Order)?;
+            let (cells, light) = if let Some(data) = self.data.get(&region) {
+                let cells = std::array::from_fn(|i| match data.states[i] {
+                    0 => 0,
+                    state => match material(state) {
+                        Some(slot @ 1..=254) => slot,
+                        _ => {
+                            progress.unmapped_cells += 1;
+                            255
+                        }
+                    },
+                });
+                (Some(Arc::new(cells)), Some(Arc::new(self.lighting(region))))
+            } else {
+                (None, None)
+            };
+            scene
+                .update_lit(&self.epoch, next, region, cells, light)
+                .map_err(Error::Presentation)?;
+            if self.data.contains_key(&region) {
+                self.resident.insert(region);
+            } else {
+                self.resident.remove(&region);
+            }
+            self.submitted = next;
+            self.dirty.remove(&region);
+            progress.sent += 1;
+        }
+        progress.pending = self.dirty.len();
+        Ok(progress)
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Progress {
+    pub sent: usize,
+    pub pending: usize,
+    pub unmapped_cells: usize,
+}

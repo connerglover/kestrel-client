@@ -5,7 +5,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] Independent empty Git root 890b8d1. Prior research notes revalidated where documented. No application code, assets or history imported.
 - [x] 0. Reconcile [FO](docs/fabulously-optimized.md), [clients](docs/clients.md), [graphics](docs/rendering.md), [comparisons](docs/benchmarks.md) and [external gates](docs/research.md). Review dependency ordering and contradictions.
 - [x] 1a. Approved HUD direction, typed profiles, initial KSS, logical actions, isolated FPS and keystrokes, GPU proof and packaged Windows harness.
-- [ ] 1b. Native usability fixes, input latency evidence and cross-platform proof remain. Independent development continues without claiming a live host.
+- [ ] 1b. Native usability fixes, input latency evidence and cross-platform proof remain.
 - [x] Independent renderer proof. Verify worker → geometry → GPU → HUD and CPU visibility in [the ledger](docs/matrix.md#scene-pipeline). No game parity implied.
 - [x] Integrate [shared presentation and recovery](docs/matrix.md#shared-presenter-and-recovery) with explicit stale-work and frame-budget checks. A real provider and physical latency evidence are still required.
 - [x] Exercise ten Kestrel-side [static resource selection cases](docs/matrix.md#local-resource-stacks) across folders and ZIPs. No paired gameplay runs yet.
@@ -29,15 +29,19 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Saved shader choices](docs/matrix.md#saved-shader-choices). Validate before saving, share only on request and explicitly activate the selected profile on the shared renderer. Test stale inputs, recovery, isolation and lockdown.
 - [ ] Extend shader authoring to materials, dynamic shadows and anti-aliasing. Connect the settings interface to live presentation and recover on incompatible hardware.
 - [ ] Extend resource coverage to live lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
-- [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
+- [x] Prepare the [isolated stock 1.8.9 folder](docs/matrix.md#local-189-connection), verify the pinned files, and draft the [owner application checklist](docs/research.md#owner-application-checklist). The owner controls terms and startup.
+- [x] Test the socket-free protocol 47 status and initial login boundaries and route validated single-column fixtures through the client view to actual wgpu readback.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Add bulk columns, play events, entities and normal session negotiation. Verify owner-started stock server and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
-- [ ] 2. Launcher, profiles, migration, independent recovery and authorized native game integration. Keep game adapter blocked until positive authorization and compatibility evidence.
+- [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
 - [ ] 4. Package ecosystem, official inventory, SDK, permission broker, source builder and recovery tests.
 - [ ] 5. Kestrel Shaders, profiler, optimizations, comparison suite and broad hardware checks.
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+2026-12-17 • Adopted the revised stage 2a brief. [18 protocol tests and client presentation](docs/matrix.md#local-189-connection) passed offline. Format, all-target Clippy with warnings denied, locked workspace tests, builds, examples and 19 additional Vulkan tests passed. Cargo counted 331 successes, 330 credited given the Windows symlink limitation. Cached audit covered 293 dependencies and 1,654 advisories with the existing ttf-parser warning. Fixed a non-comparable query enum check and fixture compilation errors during parallel work. [Settings](docs/matrix.md#settings-follow-up) remains a draft after two reviewed passes. No owner startup, account use, listener, live gameplay or paired verification.
 
 2026-12-17 • [Windows Studio 125033-847](docs/matrix.md#saved-shader-choices) from d079195 passed fresh extraction and saved shader checks. Format, locked offline all-target Clippy with warnings denied, build, examples and 16 Vulkan cases passed. Cargo reported 310 successes, 309 credited given the existing Windows symlink privilege limitation. The cached audit checked 291 dependencies against 1,654 advisories with the existing unmaintained ttf-parser warning. Corrected an initial test closure type, replaced the CLI's terse Conflict error and fixed a local probe using the wrong flag order. Verified both in-flight conflicts, exact recall after transfer and indexed choices. Refreshed the scene gallery, ran the connected walkthrough and first-launch checks at two sizes, standalone HUD, 15 watcher tests and all nine live areas at five widths. Estimated completion 12.21%. Other hardware, service permissions, authorized host integration and native design approvals remain open.
 

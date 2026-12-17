@@ -1,0 +1,13 @@
+[package]
+name = "kestrel-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+kestrel-protocol = { path = "../../crates/protocol" }
+kestrel-scene = { path = "../../crates/scene" }
+
+[dev-dependencies]
+kestrel-studio = { path = "../studio" }
