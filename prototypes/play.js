@@ -162,11 +162,11 @@
       </div>
     </div>
     <div class="kcaption">
-      <div><span>${s.profiles.includes(profile)?'':'Restore '}${esc(profile)} profile</span>${stats}</div>
+      <div class="kreadout"><strong>${stats}</strong><small>${s.profiles.includes(profile)?'':'Restores '}${esc(profile)} profile</small></div>
       <div class="kcolors">
         ${window.K.lookAccent(accent)}
       </div>
-    </div>${s.route==='welcome'?`<p class="kshared">${window.K.setupScope}</p>`:''}`
+    </div>`
   }
   function scene(layers=window.K.activeHud().profiles[s.hud.index],mini=false) {
     function layer(id,content) {

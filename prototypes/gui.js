@@ -12,7 +12,6 @@ const s={route:'welcome',game:false,activeWorld:'',account:'Robin',accounts:['Ro
 try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
 s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
 const looks=['Familiar','Modern','Custom']
-const setupScope='Accent and background carry across looks and profiles.'
 const accentColors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adff':'Lavender','#ffa8bb':'Pink'}
 const accentName=hex=>accentColors[hex]??'Custom'
 if(!looks.includes(s.experience))s.experience='Modern'
@@ -55,7 +54,7 @@ const draftKeys=['setupProfile','setupMenu','setupStyle','setupMouse']
 const presetProfile=look=>look==='Familiar'?'Minimal':'Competitive'
 const savedSource=()=>s.customSource??'Custom'
 const draftSource=()=>s.setupSource??savedSource()
-const draftLabel=source=>source==='Custom'?'Original':'From '+source
+const draftLabel=source=>source==='Custom'?'Original':source
 const draftName=source=>source==='Custom'?'Custom':'From '+source
 function savedDraft(source){
  if(source===savedSource())return {setupProfile:s.customProfile,setupMenu:s.customMenu,setupStyle:s.customStyle,setupMouse:s.customMouse}
@@ -172,7 +171,7 @@ function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud,setupScope,mouseDisplay,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,activeHud,mouseDisplay,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -186,16 +185,19 @@ function rail(){
 }
 const opt=(xs,v)=>xs.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')
 views.home=()=>{
- const keys=activeHud().profiles[hudIndex(s.profile)].keystrokes
- const profileDetails=!keys.visible||s.disabled.includes('keystrokes')?(s.profile==='Minimal'?'Frame rate only':'Profile details'):
-  !keys.mouse?'Mouse buttons hidden':keys.cps?'Click rate shown':'Mouse buttons shown'
+ const layers=activeHud().profiles[hudIndex(s.profile)]
+ const profileDetails=hudSummary(hudLayerShown(layers,'keystrokes'),mouseDisplay(layers.keystrokes),hudLayerShown(layers,'fps'))
+ const {position,style}=savedMenu()
+ const source=savedSource()
+ const draft=s.experience==='Custom'?(source==='Custom'?'Original Custom draft':'Draft from '+source):''
  return `<div class="landing ${s.wallpaper==='Dusk'?'dusk':s.wallpaper==='Graphite'?'mono':''}">
  <section class="kh-hero"><div class="kh-top spread">
- <div class="kh-look"><strong>${esc(s.experience)} look</strong>
- <span>${esc(savedMenu().position)} menu · ${esc(savedMenu().style)} style · All profiles</span></div>
+ <div class="kh-look"><strong>Game menu · ${esc(s.experience)} look</strong>
+ <span>${esc(position)} position · ${esc(style)} buttons · All profiles</span>
+ ${draft?'<small>'+esc(draft)+'</small>':''}</div>
  ${act('go:themes','Appearance','palette','quiet')}</div>
  <div class="kh-copy"><h1>Kestrel</h1><p>Java Edition &nbsp;·&nbsp; 1.8.9 &nbsp;·&nbsp; Offline preview ${tip('Play opens sample menus. No game, connection or plugins will run.')}</p>
- <div class="row kh-launch">${act('go:title','Play','play','primary')}<label>${icon('layers')}<span>HUD profile</span><select id="pickProfile" aria-label="HUD profile">${opt(s.profiles,s.profile)}</select></label></div>
+ <div class="row kh-launch">${act('go:title','Play','play','primary')}<label>${icon('layers')}<span>Play profile</span><select id="pickProfile" aria-label="Play profile">${opt(s.profiles,s.profile)}</select></label></div>
  <div class="kh-meta">${act('go:accounts',s.account||'Add account','user','quiet')}<span>·</span>${act('go:profiles',profileDetails,'layers','quiet')}</div>
  </div></section>
  <section class="kh-list"><div class="spread"><h2>Favorite servers</h2>${act('browse','All servers','right','quiet')}</div>
@@ -226,12 +228,14 @@ function applyAccent(hex){
  document.documentElement.toggleAttribute('data-accent-lift',mark!==rgb)
 }
 views.welcome=()=>{
- const {look,customProfile,customMenu,customStyle}=previewLook()
+ const {look,customProfile,customMenu,customMouse}=previewLook()
  const source=draftSource()
+ const customLayers=activeHud('Custom',customMouse).profiles[hudIndex(customProfile)]
+ const customStats=hudSummary(hudLayerShown(customLayers,'keystrokes'),mouseDisplay(customLayers.keystrokes),hudLayerShown(customLayers,'fps'))
  const experiences=[
-  ['monitor','Centered menu · Frame rate'],
-  ['keyboard','Left menu · Keys and click rate'],
-  ['sliders',`${esc(customMenu)} menu · ${esc(customStyle)} style · ${esc(customProfile)} profile`]
+  ['monitor','Centered menu · Frame rate only'],
+  ['keyboard','Left menu · Frame rate and keys'],
+  ['sliders',`${customMenu==='Center'?'Centered':esc(customMenu)} menu · ${customStats}`]
  ]
  const resume=look!=='Custom'&&draftSources().includes(look)
  const editLabel=look==='Custom'?'Edit Custom':resume?'Resume '+look+' draft':'Customize '+look

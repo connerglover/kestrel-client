@@ -203,18 +203,20 @@
     const options=(key,label,items,value,display=x=>x)=>`<label>${label}<select data-pref="${key}">${items.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(display(x))}</option>`).join('')}</select></label>`
     const drafts=window.K.draftSources()
     const mouseLabel=value=>value==='With CPS'?'Show click rate':value
+    const profileLabel=value=>value==='Minimal'?'Frame rate only':value==='Competitive'?'Frame rate + keys':value
     return `<div class="kstart"><section>
      <header class="spread"><div class="kbrand">${icon('palette')} Appearance</div><button data-action="go:welcome">${icon('back')} Back to setup</button></header>
      <div class="kbody"><div class="kcustom">
      <div class="kedit-title"><h1 tabindex="-1">Custom look</h1>
-     ${drafts.length>1?options('setupSource','Draft',drafts,window.K.draftSource(),window.K.draftLabel):''}</div>
+     ${drafts.length>1?options('setupSource','Draft source',drafts,window.K.draftSource(),window.K.draftLabel):''}</div>
      <div class="kchoices">
       ${options('setupMenu','Menu position',['Left','Center','Right'],customMenu)}
       ${options('setupStyle','Menu style',['Modern','Familiar'],customStyle)}
-      ${options('setupProfile','Starting profile',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
+      ${options('setupProfile','During play',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile,profileLabel)}
       ${hasKeys?options('setupMouse','Mouse buttons',['With CPS','Buttons only','Hidden'],customMouse,mouseLabel):
       `<div class="kpaused"><span>Mouse buttons</span><p><strong>${esc(customMouse==='With CPS'?'Click rate':customMouse)} saved</strong><span>Keystrokes are off.</span></p></div>`}
      </div>
+     <fieldset class="kshared"><legend>Shared across all looks and profiles</legend>
      <div class="kcolor-group">
       <div class="kcolor-heading"><span>Accent color</span><label>Hex <input id="setupHex" aria-label="Accent hex color" aria-errormessage="setupHexError" value="${esc(accent.toUpperCase())}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>
       <p id="setupHexError" class="khex-error" role="status" hidden>Enter six hex digits, such as #93C5FD.</p>
@@ -224,8 +226,9 @@
       </div>
      </div>
      ${options('setupWallpaper','Home and menu background',inputs.wallpaper[1],wallpaper)}
+     </fieldset>
      </div><div class="kexample" aria-live="polite">${window.K.lookPreview()}</div></div>
-     <footer class="spread"><p>${window.K.setupScope}</p><div class="kfinish"><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></div></footer>
+     <footer class="spread keditor-footer"><div class="kfinish"><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></div></footer>
     </section></div>`
   }
   function themes(){
