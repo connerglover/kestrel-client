@@ -11,10 +11,20 @@ const HALF_WIDTH: f64 = 0.30;
 const LIMIT: f64 = 30_000_000.0;
 
 pub(crate) fn allows(view: &View, from: [f64; 3], to: [f64; 3]) -> bool {
-    clear(&view.data, from, to)
+    swept_clearance(
+        &view.data,
+        |column| view.biomes.contains_key(&column),
+        from,
+        to,
+    )
 }
 
-fn clear(sections: &BTreeMap<Region, Data>, [x, y, z]: [f64; 3], [tx, ty, tz]: [f64; 3]) -> bool {
+fn swept_clearance(
+    sections: &BTreeMap<Region, Data>,
+    full_column: impl Fn([i32; 2]) -> bool,
+    [x, y, z]: [f64; 3],
+    [tx, ty, tz]: [f64; 3],
+) -> bool {
     if y != ty
         || !(1.0..=254.0).contains(&y)
         || y.fract() != 0.0
@@ -32,12 +42,17 @@ fn clear(sections: &BTreeMap<Region, Data>, [x, y, z]: [f64; 3], [tx, ty, tz]: [
         (a.min(b) - HALF_WIDTH).ceil() as i32 - 1..=(a.max(b) + HALF_WIDTH).floor() as i32
     };
     let state = |position: [i32; 3]| {
-        let section = sections.get(&position.map(|v| v.div_euclid(16)))?;
-        // A lone block change can allocate a zero-filled section. Those
-        // placeholders do not establish that the body volume contains air.
-        section
-            .received
-            .then(|| section.states[index(position.map(|v| v.rem_euclid(16) as usize))])
+        let region @ [cx, _, cz] = position.map(|v| v.div_euclid(16));
+        let section = sections.get(&region);
+        // A full column establishes air in every omitted section. Partial
+        // updates retain that baseline and unloads remove it. Respect edits
+        // within those sections without inventing a full light snapshot.
+        if section.is_none_or(|data| !data.received) && !full_column([cx, cz]) {
+            return None;
+        }
+        Some(section.map_or(0, |data| {
+            data.states[index(position.map(|v| v.rem_euclid(16) as usize))]
+        }))
     };
     let feet = y as i32;
     span(x, tx).all(|i| {
@@ -52,6 +67,10 @@ fn clear(sections: &BTreeMap<Region, Data>, [x, y, z]: [f64; 3], [tx, ty, tz]: [
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn clear(sections: &BTreeMap<Region, Data>, from: [f64; 3], to: [f64; 3]) -> bool {
+        swept_clearance(sections, |_| false, from, to)
+    }
 
     fn floor(word: u16) -> Data {
         let mut data = Data::empty();
@@ -117,6 +136,26 @@ mod tests {
         assert!(!clear(&sections, from, to));
         sections.insert([0, 1, 0], floor(16));
         assert!(clear(&sections, from, to));
+    }
+
+    #[test]
+    fn omitted_air_requires_the_correct_column_on_each_side_of_a_seam() {
+        let mut floor = Data::empty();
+        floor.received = true;
+        floor.states[index([15, 15, 3])] = 16;
+        floor.states[index([0, 15, 3])] = 16;
+        let mut sections = BTreeMap::from([([-1, 0, 0], floor)]);
+        let from = [-0.35, 16., 3.5];
+        let to = [-0.25, 16., 3.5];
+        let left = |column| column == [-1, 0];
+        assert!(swept_clearance(&sections, left, from, from));
+        assert!(!swept_clearance(&sections, left, from, to));
+        let mut right = Data::empty();
+        right.received = true;
+        right.states[index([0, 15, 3])] = 16;
+        sections.insert([0, 0, 0], right);
+        assert!(!swept_clearance(&sections, left, from, to));
+        assert!(swept_clearance(&sections, |_| true, from, to));
     }
 
     #[test]

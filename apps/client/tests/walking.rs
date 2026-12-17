@@ -154,6 +154,64 @@ fn check_position(stream: &Stream, expected: [f64; 3]) {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_walking_on_top_of_full_column_uses_omitted_air_until_unload() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let at = |ms| now + Duration::from_millis(ms);
+    let (mut pump, stream) = admit(&mut scene, now);
+    let push = |body: &[u8]| framed(stream.0.borrow_mut().incoming.get_mut(), body);
+
+    // Full column with only section 0 on the wire. Its top layer is solid;
+    // the omitted section above it supplies the player's feet and head air.
+    let mut body = vec![0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    let mut section = vec![0; 12_288 + 256];
+    for state in section[2 * 3840..2 * 4096].as_chunks_mut::<2>().0 {
+        state[0] = 16;
+    }
+    body.extend(section);
+    push(&body);
+    let mut correction = vec![8];
+    for coord in [8.5f64, 16., 8.55] {
+        correction.extend(coord.to_be_bytes());
+    }
+    correction.extend([0; 9]);
+    push(&correction);
+    assert_eq!(
+        settle(&mut pump, &mut scene, now),
+        [Event::Terrain, Event::Correction]
+    );
+    stream.0.borrow_mut().sent.clear();
+    forward(&mut pump, &scene);
+    settle(&mut pump, &mut scene, at(50));
+    check_position(&stream, [8.5, 16., 8.65]);
+
+    // Only the proposed footprint reaches z=9. Editing the omitted
+    // section must block that step while leaving the current pose supported.
+    let edit = |state| {
+        let mut block = vec![0x23];
+        block.extend(((8u64 << 38) | (17 << 26) | 9).to_be_bytes());
+        block.push(state);
+        push(&block);
+    };
+    edit(16);
+    assert_eq!(settle(&mut pump, &mut scene, at(100)), [Event::Terrain]);
+    assert_eq!(stream.0.borrow().sent, [2, 3, 1]);
+    stream.0.borrow_mut().sent.clear();
+    edit(0);
+    assert_eq!(settle(&mut pump, &mut scene, at(150)), [Event::Terrain]);
+    check_position(&stream, [8.5, 16., 8.75]);
+
+    // An unloaded column supplies neither support nor known air.
+    push(&[0x21, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]);
+    assert_eq!(settle(&mut pump, &mut scene, at(200)), [Event::Terrain]);
+    settle(&mut pump, &mut scene, at(250));
+    assert!(stream.0.borrow().sent.is_empty());
+    assert!((pose(&pump, &scene).feet[2] - 8.75).abs() < 1e-12);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_walking_through_pump_stops_at_wall_and_never_catches_up() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
