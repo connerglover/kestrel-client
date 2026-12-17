@@ -178,8 +178,8 @@
  "team": [
   [
    "Lead",
-   "windows.ps1",
-   "Verify background image export, native preview, import and rollback from a fresh Windows ZIP."
+   "client.json",
+   "Verified Windows Studio 010340-264, optional PNG backgrounds and selective exchange. The local watcher now opens this build."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Check local asset validation, GPU evidence and the refreshed progress tracker.",
+ "next": "Extend trusted offline plugin recovery with a removable bundled source and a local catalog. Keep third-party sources isolated and user-controlled.",
  "activeAgents": [],
  "ready": [
   [

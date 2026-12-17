@@ -21,7 +21,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio) and [style snapshots](#portable-hud-themes)|
 |EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
 |MAP|87|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Partial [slot mapping](#slot-mapping-and-local-fps-packages). Native game actions remain unverified.|
-|PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks), [blended surfaces](#blended-surfaces-and-offline-recovery) and [HUD theme exchange](#portable-hud-themes). Custom image assets and wider coverage pending.|
+|PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks), [blended surfaces](#blended-surfaces-and-offline-recovery), [HUD theme exchange](#portable-hud-themes) and [local images](#per-display-backgrounds). Visual asset controls and wider coverage pending.|
 |HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
 |SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages), [managed library](#local-plugin-library) and [Rust author tools](#local-rust-authoring)|
@@ -241,6 +241,14 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Per-display backgrounds
+
+Windows x64 Studio 20261217-010340-264 from clean 622a3ba. ZIP SHA-256 `007F1AFEBC43CC5DBFC6010B45B3D0F2CF628BC1C44A13EF153E19D92BF77ADB`. Source ZIP SHA-256 `370E253B930EABF0A1F98AFEB47E98CEAA707C72F531405BF5C016352A3CEC95`. Run `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. Follow [Add your own HUD images](../tools/distribution/README.md#add-your-own-hud-images).
+
+The fresh extraction test generated two different small checkerboards. Selective FPS import matched the preview exactly (SHA-256 `7339d955b2f3859073a5a74fe39c3b04f608f47999a44d9f70f218a905f3af40`) and differed from the same style with no image. Re-export included only the original normalized FPS image. Immediate undo preserved the initial profiles. A separate preferences-only profile export carried no artwork. A style export carried only the FPS slot. All five existing pinned frames remained byte-identical.
+
+The opt-in Vulkan test `gpu_background_fit_alpha_corners_and_replacement` verified cover, contain, stretch, tile, transparency, borders, corners and independent texture replacement on the RTX 5070 Ti. Five boxes used one draw and 20 image bytes on the first frame, zero image or instance uploads on repeat, and four image bytes on replacing one slot. This is a synthetic renderer check. Store and runtime tests cover per-slot limits, archive and folder checks, metadata stripping, confirmation changes, backups, profile inheritance and safe mode. The current path uses two static PNG slots up to 96 KiB and 512 pixels per axis. They travel in the style section of a profile. Visual image selection, arbitrary elements, nine-slice and live host evidence remain open.
 
 ### Portable HUD themes
 
