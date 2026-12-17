@@ -1,7 +1,8 @@
 //! Opaque geometry pass. The host provides a matching single-sample color view
 //! and submits the encoder before the next frame. No window or event loop.
-use crate::material::Materials;
+use crate::material::{Materials, Track};
 use crate::{EDGE, Region, Vertex, stream::Ready};
+use std::sync::Arc;
 use std::{collections::BTreeMap, mem::size_of_val};
 use wgpu::{self as g, util::DeviceExt};
 
@@ -147,14 +148,23 @@ pub struct Stats {
     pub resident_bytes: u64,
 }
 
+#[derive(Clone)]
+struct Tiles {
+    group: g::BindGroup,
+    table: g::Buffer,
+    slots: Box<[[u32; 4]; 256]>,
+    tracks: Arc<[Track]>,
+}
+
 // Bindings are rebuilt on pack change or device loss only. The empty group
 // contains a zero index table: untextured materials use their palette color.
 fn bind_tiles(
     device: &g::Device,
     pipeline: &g::RenderPipeline,
     source: Option<(&g::Queue, &Materials)>,
-) -> g::BindGroup {
-    let mut lookup = [0u32; 256];
+) -> Tiles {
+    let mut slots = Box::new([[0, 0, 0, 1u32]; 256]);
+    let mut tracks = Arc::default();
     let mut desc = g::TextureDescriptor {
         label: Some("Opaque material array"),
         size: g::Extent3d {
@@ -170,7 +180,13 @@ fn bind_tiles(
         view_formats: &[],
     };
     let texture = if let Some((queue, materials)) = source {
-        lookup = materials.lookup;
+        for (slot, &layer) in slots.iter_mut().zip(&materials.lookup) {
+            *slot = [layer, layer, 0, 1];
+        }
+        tracks = Arc::clone(&materials.tracks);
+        for track in tracks.iter() {
+            slots[track.id] = track.sample(0);
+        }
         desc.size.width = materials.side;
         desc.size.height = materials.side;
         desc.size.depth_or_array_layers =
@@ -181,14 +197,14 @@ fn bind_tiles(
     };
     let index = device.create_buffer_init(&g::util::BufferInitDescriptor {
         label: Some("Opaque material indices"),
-        contents: bytemuck::cast_slice(&lookup),
-        usage: g::BufferUsages::UNIFORM,
+        contents: bytemuck::cast_slice(slots.as_slice()),
+        usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
     });
     let view = texture.create_view(&g::TextureViewDescriptor {
         dimension: Some(g::TextureViewDimension::D2Array),
         ..Default::default()
     });
-    device.create_bind_group(&g::BindGroupDescriptor {
+    let group = device.create_bind_group(&g::BindGroupDescriptor {
         label: Some("Scene materials"),
         layout: &pipeline.get_bind_group_layout(1),
         entries: &[
@@ -201,12 +217,18 @@ fn bind_tiles(
                 resource: index.as_entire_binding(),
             },
         ],
-    })
+    });
+    Tiles {
+        group,
+        table: index,
+        slots,
+        tracks,
+    }
 }
 
 pub struct Renderer {
-    empty_tiles: g::BindGroup,
-    tiles: g::BindGroup,
+    empty_tiles: Tiles,
+    tiles: Tiles,
     device: g::Device,
     format: g::TextureFormat,
     pipeline: g::RenderPipeline,
@@ -220,6 +242,19 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(device: &g::Device, format: g::TextureFormat) -> Self {
+        Self::pipeline(
+            device,
+            format,
+            if format.is_srgb() { "fs" } else { "fs_display" },
+        )
+    }
+
+    /// Inspect the same material path before scene lighting on an sRGB target.
+    pub fn unlit_probe(device: &g::Device) -> Self {
+        Self::pipeline(device, g::TextureFormat::Rgba8UnormSrgb, "fs_probe")
+    }
+
+    fn pipeline(device: &g::Device, format: g::TextureFormat, fragment: &str) -> Self {
         let module = device.create_shader_module(g::include_wgsl!("solid.wgsl"));
         let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
             label: Some("Opaque region geometry"),
@@ -243,7 +278,7 @@ impl Renderer {
             },
             fragment: Some(g::FragmentState {
                 module: &module,
-                entry_point: Some(if format.is_srgb() { "fs" } else { "fs_display" }),
+                entry_point: Some(fragment),
                 compilation_options: Default::default(),
                 targets: &[Some(format.into())],
             }),
@@ -298,6 +333,27 @@ impl Renderer {
     }
     pub fn clear_materials(&mut self) {
         self.tiles = self.empty_tiles.clone();
+    }
+
+    /// Set elapsed logical ticks since resource activation. Update just one
+    /// contiguous span in the frame table. Meshes and texture data stay resident.
+    pub fn texture_tick(&mut self, queue: &g::Queue, tick: u64) -> usize {
+        let mut first = 256;
+        let mut end = 0;
+        for track in self.tiles.tracks.iter() {
+            let sample = track.sample(tick);
+            if self.tiles.slots[track.id] != sample {
+                self.tiles.slots[track.id] = sample;
+                first = first.min(track.id);
+                end = end.max(track.id + 1);
+            }
+        }
+        if end == 0 {
+            return 0;
+        }
+        let bytes = bytemuck::cast_slice(&self.tiles.slots[first..end]);
+        queue.write_buffer(&self.tiles.table, (first * 16) as u64, bytes);
+        bytes.len()
     }
 
     /// Consume the stream's latest results in order. A stale revision is a no-op.
@@ -502,7 +558,7 @@ impl Renderer {
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bindings, &[]);
-        pass.set_bind_group(1, &self.tiles, &[]);
+        pass.set_bind_group(1, &self.tiles.group, &[]);
         for (&region, batch) in &self.batches {
             let Some(data) = &batch.data else { continue };
             if !frustum.visible(region) {

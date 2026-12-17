@@ -35,6 +35,7 @@ impl Mesh {
     }
 }
 
+mod animation;
 pub mod cache;
 pub mod gpu;
 pub mod material;

@@ -1,10 +1,24 @@
 //! CPU-side material preparation. Call outside the frame loop with host-supplied data.
+use crate::animation::Timeline;
 use png::{BitDepth, ColorType, DecodeOptions, Decoder, Limits, Transformations};
 use std::io::{self, Cursor, Error, ErrorKind::InvalidData};
+use std::sync::Arc;
 
 const MAX_FILE: usize = 4 << 20;
 const MAX_INPUT: usize = 32 << 20;
 const MAX_LAYERS_BYTES: usize = 64 << 20;
+
+pub(crate) struct Track {
+    pub id: usize,
+    first: u32,
+    timeline: Timeline,
+}
+impl Track {
+    pub fn sample(&self, tick: u64) -> [u32; 4] {
+        let [current, next, elapsed, duration] = self.timeline.sample(tick);
+        [self.first + current, self.first + next, elapsed, duration]
+    }
+}
 
 /// Tightly packed, top-to-bottom sRGB RGBA8 layers. Layer zero is white so
 /// that an unassigned cell keeps its palette color when sampled.
@@ -12,6 +26,7 @@ pub struct Materials {
     pub(crate) side: u32,
     pub(crate) layers: Vec<u8>,
     pub(crate) lookup: [u32; 256],
+    pub(crate) tracks: Arc<[Track]>,
 }
 
 impl Default for Materials {
@@ -20,6 +35,7 @@ impl Default for Materials {
             side: 1,
             layers: vec![255; 4],
             lookup: [0; 256],
+            tracks: Arc::default(),
         }
     }
 }
@@ -30,34 +46,67 @@ impl Materials {
     /// repeat each texel to match the largest. Input is limited to 4 MiB
     /// per PNG and 32 MiB total. The array including white is limited to 64 MiB.
     pub fn decode<'a>(entries: impl IntoIterator<Item = (u8, &'a [u8])>) -> io::Result<Self> {
+        Self::decode_pack(entries.into_iter().map(|(id, data)| (id, data, None)))
+    }
+
+    /// Prepare static squares and vertical strips with local .png.mcmeta.
+    /// The complete array including fallback is limited to 256 physical layers.
+    pub fn decode_pack<'a>(
+        entries: impl IntoIterator<Item = (u8, &'a [u8], Option<&'a [u8]>)>,
+    ) -> io::Result<Self> {
         let mut materials = Self::default();
         let mut images = Vec::new();
         let mut total = 0;
-        for (id, bytes) in entries {
+        for (id, bytes, metadata) in entries {
             let layer = &mut materials.lookup[id as usize];
             if id == 0 || *layer != 0 {
                 return Err(Error::new(InvalidData, "zero or duplicate material ID"));
             }
-            if bytes.len() > MAX_FILE || total + bytes.len() > MAX_INPUT {
+            let extra = metadata.map_or(0, |meta| meta.len());
+            if bytes.len() > MAX_FILE || extra > 65536 || total + bytes.len() + extra > MAX_INPUT {
                 return Err(Error::new(InvalidData, "material input exceeds byte limit"));
             }
-            total += bytes.len();
-            images.push(bytes);
+            total += bytes.len() + extra;
+            images.push((id, bytes, metadata));
             *layer = images.len() as u32;
         }
 
-        let count = images.len() + 1;
+        let mut count = 1usize;
+        let mut tracks = Vec::new();
         // Size every layer before allocating. One high-res override can raise
         // the storage requirement for all the lower-resolution fallbacks.
-        for bytes in &images {
+        for &(id, bytes, metadata) in &images {
             let mut header =
-                Decoder::new_with_limits(Cursor::new(*bytes), Limits { bytes: MAX_FILE });
+                Decoder::new_with_limits(Cursor::new(bytes), Limits { bytes: MAX_FILE });
             let (side, height) = header.read_header_info()?.size();
-            if side != height || side > 512 || !side.is_power_of_two() {
+            if side > 512 || !side.is_power_of_two() || height == 0 || !height.is_multiple_of(side)
+            {
                 return Err(Error::new(InvalidData, "invalid material dimensions"));
             }
+            let frames = height / side;
+            if frames > 255 || count + frames as usize > 256 {
+                return Err(Error::new(InvalidData, "too many texture layers"));
+            }
+            materials.lookup[id as usize] = count as u32;
+            if let Some(meta) = metadata {
+                let timeline = Timeline::parse(meta, frames)?;
+                if frames > 1 {
+                    tracks.push(Track {
+                        id: id as usize,
+                        first: count as u32,
+                        timeline,
+                    });
+                }
+            } else if frames != 1 {
+                return Err(Error::new(
+                    InvalidData,
+                    "vertical strip requires animation metadata",
+                ));
+            }
+            count += frames as usize;
             materials.side = materials.side.max(side);
         }
+        materials.tracks = tracks.into();
         let stride = (materials.side * materials.side * 4) as usize;
         if count * stride > MAX_LAYERS_BYTES {
             return Err(Error::new(InvalidData, "material array exceeds byte limit"));
@@ -70,32 +119,39 @@ impl Materials {
         options.set_ignore_iccp_chunk(true);
         options.set_ignore_checksums(false);
         options.set_skip_ancillary_crc_failures(false);
-        for (index, bytes) in images.into_iter().enumerate() {
+        for (id, bytes, _) in images {
             let mut input = Cursor::new(bytes);
             let mut decoder = Decoder::new_with_options(&mut input, options.clone());
             decoder.set_limits(Limits { bytes: MAX_FILE });
             decoder.set_transformations(Transformations::ALPHA);
-            let start = (index + 1) * stride;
-            let target = &mut materials.layers[start..start + stride];
+            let start = materials.lookup[id as usize] as usize * stride;
             let mut reader = decoder.read_info()?;
             if reader.info().animation_control.is_some() || reader.info().frame_control.is_some() {
                 return Err(Error::new(
                     InvalidData,
-                    "animated materials are unsupported",
+                    "APNG is unsupported, supply a vertical texture strip",
                 ));
             }
             let size = reader.output_buffer_size().ok_or(InvalidData)?;
+            if size > 16 << 20 {
+                return Err(Error::new(
+                    InvalidData,
+                    "texture decode scratch limit exceeded",
+                ));
+            }
             scratch.resize(size, 0);
             let frame = reader.next_frame(&mut scratch)?;
             reader.finish()?;
             if input.position() != bytes.len() as u64 {
                 return Err(Error::new(InvalidData, "trailing data after material"));
             }
+            let len = stride * (frame.height / frame.width) as usize;
+            let target = &mut materials.layers[start..start + len];
             if frame.width == materials.side {
                 copy_opaque(&frame, &scratch, target)?;
             } else {
                 let width = frame.width as usize;
-                small.resize(width * width * 4, 0);
+                small.resize(width * frame.height as usize * 4, 0);
                 copy_opaque(&frame, &scratch, &mut small)?;
                 let side = materials.side as usize;
                 let factor = side / width;
@@ -139,6 +195,7 @@ fn copy_opaque(frame: &png::OutputInfo, pixels: &[u8], target: &mut [u8]) -> io:
             [src[0], src[step], src[step * 2]]
         };
         dst[..3].copy_from_slice(&rgb);
+        dst[3] = 255;
     }
     Ok(())
 }
@@ -199,6 +256,49 @@ mod tests {
         assert_eq!(m.layers.len(), 256 * 4);
         assert!(Materials::decode([(0, file.as_slice())]).is_err());
         assert!(Materials::decode([(5, file.as_slice()); 2]).is_err());
+    }
+
+    #[test]
+    fn vertical_strip_reserves_physical_layers_before_static_neighbors() {
+        let strip = encode(1, 3, &[10, 20, 30], |_| {});
+        let still = gray(2, 2);
+        let meta = br#"{"animation":{"frames":[2,0,1]}}"#;
+        let set = Materials::decode_pack([
+            (254, strip.as_slice(), Some(meta.as_slice())),
+            (255, &still, None),
+        ])
+        .unwrap();
+        assert_eq!((set.lookup[254], set.lookup[255]), (1, 4));
+        let track = &set.tracks[0];
+        assert_eq!(track.sample(0), [3, 3, 0, 1]);
+        assert_eq!(track.sample(1), [1, 1, 0, 1]);
+        assert_eq!(track.sample(2), [2, 2, 0, 1]);
+        for (layer, code) in [255, 10, 20, 30, 123].into_iter().enumerate() {
+            assert_eq!(
+                set.layers[layer * 16..layer * 16 + 16],
+                [code, code, code, 255].repeat(4)
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_strips_and_physical_overflow_are_rejected() {
+        let meta = br#"{"animation":{}}"#;
+        let strip = gray(1, 255);
+        assert!(Materials::decode([(1, strip.as_slice())]).is_err());
+        assert!(Materials::decode_pack([(1, strip.as_slice(), Some(meta.as_slice()))]).is_ok());
+        assert!(
+            Materials::decode_pack([
+                (1, strip.as_slice(), Some(meta.as_slice())),
+                (2, &gray(1, 1), None)
+            ])
+            .is_err()
+        );
+        for bytes in [gray(1, 256), gray(2, 3)] {
+            assert!(
+                Materials::decode_pack([(1, bytes.as_slice(), Some(meta.as_slice()))]).is_err()
+            );
+        }
     }
 
     #[test]

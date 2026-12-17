@@ -98,6 +98,8 @@ pub struct Stack {
 
 pub struct Texture {
     pub bytes: Vec<u8>,
+    /// Only a sidecar in the selected PNG's own layer can affect playback.
+    pub metadata: Option<Vec<u8>>,
     pub layer: usize,
 }
 
@@ -155,7 +157,7 @@ impl Stack {
         Ok(Self { sources })
     }
 
-    /// Look up a static PNG. Pass a domain and logical name such as
+    /// Look up a PNG and its optional metadata. Pass a domain and logical name such as
     /// ("minecraft", "font/ascii"). A corrupt override fails the reload.
     pub fn texture(&mut self, domain: &str, key: &str) -> Result<Option<Texture>> {
         if domain.is_empty()
@@ -178,7 +180,12 @@ impl Stack {
         }
         for (layer, source) in self.sources.iter_mut().enumerate() {
             if let Some(bytes) = source.read(&name, MAX_TEXTURE)? {
-                return Ok(Some(Texture { bytes, layer }));
+                let metadata = source.read(&format!("{name}.mcmeta"), MAX_METADATA)?;
+                return Ok(Some(Texture {
+                    bytes,
+                    metadata,
+                    layer,
+                }));
             }
         }
         Ok(None)
@@ -206,13 +213,17 @@ mod tests {
         fixture(&pack, 1);
         fs::remove_file(base.join("pack.mcmeta")).unwrap();
         fs::write(base.join(file), b"default").unwrap();
+        fs::write(base.join(format!("{file}.mcmeta")), b"base metadata").unwrap();
         fs::write(pack.join(file), b"override").unwrap();
         let mut stack = Stack::open(Some(&base), std::slice::from_ref(&pack)).unwrap();
         let chosen = stack.texture("minecraft", "blocks/stone").unwrap().unwrap();
+        assert!(chosen.metadata.is_none());
         assert_eq!((chosen.layer, chosen.bytes), (0, b"override".to_vec()));
         assert!(stack.texture("minecraft", "blocks/dirt").unwrap().is_none());
         fs::remove_file(pack.join(file)).unwrap();
+        fs::write(pack.join(format!("{file}.mcmeta")), b"unrelated").unwrap();
         let chosen = stack.texture("minecraft", "blocks/stone").unwrap().unwrap();
+        assert_eq!(chosen.metadata.unwrap(), b"base metadata");
         assert_eq!((chosen.layer, chosen.bytes), (1, b"default".to_vec()));
         fs::File::create(pack.join(file))
             .unwrap()

@@ -503,11 +503,23 @@ fn gpu_host_budget_session_and_device_recovery() {
         }
         assert!(Instant::now() < deadline);
     };
-    let tile = tile_png(&[164, 164, 164, 255].repeat(4));
+    let mut tile = Vec::new();
+    let mut encoder = png::Encoder::new(&mut tile, 1, 2);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&[24, 24, 24, 255, 164, 164, 164, 255])
+        .unwrap();
     let directory = tmp.path().join("assets/minecraft/textures");
     std::fs::create_dir_all(directory.join("blocks")).unwrap();
     std::fs::create_dir_all(directory.join("font")).unwrap();
     std::fs::write(directory.join("blocks/stone.png"), tile).unwrap();
+    std::fs::write(
+        directory.join("blocks/stone.png.mcmeta"),
+        br#"{"animation":{"frametime":3}}"#,
+    )
+    .unwrap();
     std::fs::write(directory.join("font/ascii.png"), font_fixture()).unwrap();
     let prepare =
         || resources::PreparedResources::load(Some(tmp.path()), &[], &[(1, "blocks/stone")]);
@@ -516,6 +528,15 @@ fn gpu_host_budget_session_and_device_recovery() {
     presenter
         .activate_resources(&epoch, gpu.queue(), prepare().unwrap())
         .unwrap();
+    assert_eq!(presenter.texture_tick(&epoch, gpu.queue(), 2), Ok(0));
+    let (_, first) = render(&mut gpu, &mut presenter, &epoch, budget, None);
+    assert!(first < 50);
+    assert_eq!(presenter.texture_tick(&epoch, gpu.queue(), 3), Ok(16));
+    assert_eq!(presenter.texture_tick(&epoch, gpu.queue(), 3), Ok(0));
+    assert_eq!(
+        presenter.texture_tick(&epoch, gpu.queue(), 1),
+        Err(Error::OutOfOrder)
+    );
     assert!(presenter.editor().hud_font.is_some());
     std::fs::write(directory.join("font/ascii.png"), b"invalid font").unwrap();
     assert!(prepare().is_err());
@@ -540,7 +561,16 @@ fn gpu_host_budget_session_and_device_recovery() {
         }
         assert!(Instant::now() < deadline);
     }
+    assert_eq!(presenter.texture_tick(&epoch, second.queue(), 5), Ok(0));
+    assert_eq!(presenter.texture_tick(&epoch, second.queue(), 6), Ok(16));
+    let (_, wrapped) = render(&mut second, &mut presenter, &epoch, budget, None);
+    assert!(wrapped.abs_diff(first) <= 1);
     let next = presenter.reset();
+    assert_eq!(
+        presenter.texture_tick(&epoch, second.queue(), 7),
+        Err(Error::WrongSession)
+    );
+    assert_eq!(presenter.texture_tick(&next, second.queue(), 1), Ok(0));
     assert_eq!(
         presenter.activate_resources(&epoch, second.queue(), stale),
         Err(Error::WrongSession)

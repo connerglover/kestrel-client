@@ -59,6 +59,7 @@ pub struct Metrics {
 
 pub struct Scene {
     materials: Option<Arc<Materials>>,
+    texture_tick: u64,
     cache: Cache,
     renderer: Renderer,
     epoch: Epoch,
@@ -70,6 +71,7 @@ impl Scene {
     pub fn new(device: &Device, format: TextureFormat, capacity: usize, palette: Palette) -> Self {
         Self {
             materials: None,
+            texture_tick: 0,
             cache: Cache::new(capacity, palette),
             renderer: Renderer::new(device, format),
             epoch: Epoch(Arc::new(())),
@@ -95,6 +97,7 @@ impl Scene {
         self.renderer.clear();
         self.renderer.clear_materials();
         self.materials = None;
+        self.texture_tick = 0;
         self.epoch()
     }
 
@@ -115,15 +118,38 @@ impl Scene {
             .is_none_or(|old| !Arc::ptr_eq(old, &materials))
         {
             self.renderer.set_materials(queue, &materials);
+            self.texture_tick = 0;
             self.materials = Some(materials);
         }
         Ok(())
     }
+    /// Elapsed simulation ticks since this pack was activated. Paused game
+    /// time may be submitted again without advancing or uploading anything.
+    pub fn texture_tick(
+        &mut self,
+        epoch: &Epoch,
+        queue: &Queue,
+        tick: u64,
+    ) -> Result<usize, Error> {
+        if !self.is_current(epoch) {
+            return Err(Error::WrongSession);
+        }
+        if tick < self.texture_tick {
+            return Err(Error::OutOfOrder);
+        }
+        if tick == self.texture_tick {
+            return Ok(0);
+        }
+        self.texture_tick = tick;
+        Ok(self.renderer.texture_tick(queue, tick))
+    }
+
     /// Device loss invalidates GPU data but need not discard CPU snapshots.
     pub fn rebind(&mut self, device: &Device, queue: &Queue, format: TextureFormat) {
         self.renderer = Renderer::new(device, format);
         if let Some(materials) = &self.materials {
             self.renderer.set_materials(queue, materials);
+            self.renderer.texture_tick(queue, self.texture_tick);
         }
         self.cache.rebuild();
     }

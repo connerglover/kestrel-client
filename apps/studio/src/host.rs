@@ -93,6 +93,16 @@ impl Presenter {
         Ok(())
     }
 
+    /// Supply elapsed simulation ticks, independently of redraws.
+    pub fn texture_tick(
+        &mut self,
+        epoch: &Epoch,
+        queue: &Queue,
+        tick: u64,
+    ) -> Result<usize, Error> {
+        self.scene.texture_tick(epoch, queue, tick)
+    }
+
     pub fn set_materials(
         &mut self,
         epoch: &Epoch,

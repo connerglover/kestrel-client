@@ -38,13 +38,14 @@ impl PreparedResources {
                 .texture("minecraft", key)?
                 .ok_or_else(|| format!("Missing texture {key}"))?;
             budget = budget
-                .checked_sub(tile.bytes.len())
+                .checked_sub(tile.bytes.len() + tile.metadata.as_ref().map_or(0, Vec::len))
                 .ok_or("Material inputs exceed 32 MiB")?;
-            encoded.push((id, tile.bytes));
+            encoded.push((id, tile));
         }
-        let materials = Arc::new(Materials::decode(
-            encoded.iter().map(|(id, b)| (*id, b.as_slice())),
-        )?);
+        let materials =
+            Arc::new(Materials::decode_pack(encoded.iter().map(|(id, tile)| {
+                (*id, tile.bytes.as_slice(), tile.metadata.as_deref())
+            }))?);
         drop(encoded);
         let font = stack
             .texture("minecraft", "font/ascii")?
