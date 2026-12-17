@@ -1,5 +1,5 @@
 {
-  "checkpoint": "d4f32f8", "verified": "2026-12-17", "tests": 330, "gpuTests": 19,
+  "checkpoint": "4e1a877", "verified": "2026-12-17", "tests": 367, "gpuTests": 21,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -156,8 +156,9 @@
     },
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
+      "revision": "d4f32f8ce7e8affa5ad435ce60cc894e4b5ecffe",
       "rows": [
-        ["Portable package","Verified","131052-809 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","131052-809 · Studio build d4f32f8. Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
@@ -170,11 +171,13 @@
       "note": "This estimate covers client engineering, including offline tests. No live join or vanilla comparison yet. A separate stock server will supply the world.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
-        ["active",8,"Session negotiation","Implement authenticated encryption, compression changes, bounded play transitions and disconnect handling."],
+        ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
+        ["active",6,"Session negotiation","Add partial stream assembly, typed reply framing, authorized session encryption and transport."],
         ["blocked",50,"Native game connection","Prepared the stock server folder for owner startup on 127.0.0.1:25565. Verify service access and connect through the normal login path."],
         ["blocked",35,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
-        ["active",92,"World and entity updates","Add bulk columns, block changes and entity updates. Verify the renderer with real server data."],
+        ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
+        ["active",89,"World and entity updates","Expand entity and material coverage. Verify the renderer with real server data."],
         ["todo",110,"Movement, combat and interaction","Compare movement, clicks, inventory actions and timing against 1.8.9."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],

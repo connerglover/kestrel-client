@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import os
 import stat
+import subprocess
 import threading
 import unittest
 from unittest.mock import patch
@@ -608,7 +609,15 @@ class Watcher(unittest.TestCase):
             for name in ("kestrel-shaders.exe", "daylight.json"):
                 self.assertIn(server.PACKAGE + "/" + name, package.namelist())
         revision = json.loads((server.STUDIO / "build.json").read_text("utf-8"))["revision"]
-        self.assertEqual(client["checkpoint"], revision[:7])
+        # The verified Studio archive can predate the tested client source.
+        self.assertEqual(client["evidence"]["release"]["revision"], revision)
+        checkpoint = client["checkpoint"]
+        self.assertRegex(checkpoint, r"^[0-9a-f]{7,40}$")
+        root = server.HERE.parent.parent
+        if (root / ".git").exists():
+            for commit in (checkpoint, revision):
+                subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"],
+                               cwd=root, check=True)
         frames = json.loads((server.STUDIO.parent / "smoke test/Daylight presets/summary.json").read_text())["frames"]
         smoke = server.STUDIO.parent / "smoke test"
         for name, reference in (("local", "daylight-cinematic"), ("cleared", "daylight-potato"),

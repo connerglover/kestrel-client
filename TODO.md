@@ -32,7 +32,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] Extend resource coverage to live lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
 - [x] Prepare the [isolated stock 1.8.9 folder](docs/matrix.md#local-189-connection), verify the pinned files, and draft the [owner application checklist](docs/research.md#owner-application-checklist). The owner controls terms and startup.
 - [x] Test the socket-free protocol 47 status and initial login boundaries and route validated single-column fixtures through the client view to actual wgpu readback.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Add bulk columns, play events, entities and normal session negotiation. Verify owner-started stock server and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [Ordered play fixtures](docs/matrix.md#ordered-play-fixtures) through wgpu, including bulk terrain, camera changes, falling objects and session resets.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect bounded streaming input and framed replies to the session supervisor. Verify owner-started stock server and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -41,6 +42,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+### Reload handoff · 2026-12-17
+
+Keep the same thread, goal and checkout. Source `4e1a877` passed offline format, all-target Clippy with warnings denied, workspace and example builds, 368 Cargo successes (367 credited given the Windows symlink limitation), 21 additional Vulkan tests and 11 Python comparator tests. Cached audit retains one ttf-parser maintenance warning. Fixed a temporary GPU layout lifetime and reused login name validation after a missing helper. A watcher check assumed the latest tested revision was packaged. Pinned Studio separately and reran all 15 successfully. Three refreshed gallery views, nine watcher areas at five widths, 2% game engineering and 13.41% weighted overall. Zero paired results.
+
+All agent edits integrated. No pending code writers. The runtime reported three agent slots plus lead. Recheck after reload. Next implement fragmented reads and compression-aware typed keepalive and movement replies around `apps/client/src/play.rs`. Keep UI polish deferred. Live verification awaits owner EULA decision and startup, approved application access and the authenticated transport. Preserve the ignored server folder. No service access or game probing during this checkpoint.
 
 2026-12-17 • [Windows Studio 131052-809](docs/matrix.md#gpu-pass-timings) from d4f32f8 passed clean extraction and archive verification after the first diagnostic package had a dirty source tag. Run `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot` to rebuild. Three scene captures refreshed. Connected walkthrough passed at two sizes, 15 watcher tests and all nine areas at five widths passed. Corrected the manual verification selector to check the separate milestones list. Opened the new game rows, decoded the live gallery image and confirmed 347 planned cases, 70 local checks and zero pairs. The estimate allocates 2 points to status and login fixtures, 3 to the column bridge and 2 to GPU timings from existing budgets. Client area 1%, overall 12.91%. Next are bulk terrain, play events and the authorized local session.
 
