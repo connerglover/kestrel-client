@@ -154,7 +154,7 @@
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"240C1FF751087AF69D1E6D792005092BD2E8EAA2FEAB191B78E5980562959785"
+      "checksum":"2AC53AC52D4EC54F8742371D0A8AAB7393E1E72F48EE676EEFAB802CA9BAE6E7"
     }
   },
   "areas": [

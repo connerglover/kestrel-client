@@ -178,8 +178,8 @@
  "team": [
   [
    "Lead",
-   "Windows Studio",
-   "Verified lockdown and recovery without guest files in build 120552-453."
+   "Windows package",
+   "Extract the shader preview tool, compare local and bundled presets and verify the portable files."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Validate shader settings, presets and pass budgets before integrating the first original pipelines.",
+ "next": "Publish the verified captures to the local watcher and check the release checksum.",
  "activeAgents": [],
  "ready": [
   [

@@ -127,6 +127,15 @@ impl Presenter {
         self.scene.epoch()
     }
 
+    /// Apply only to world color. The HUD pass always follows this chain.
+    pub fn set_shader(
+        &mut self,
+        epoch: &Epoch,
+        shader: Option<kestrel_scene::shader::Prepared>,
+    ) -> Result<(), Error> {
+        self.scene.set_shader(epoch, shader)
+    }
+
     /// Switch scenes within the same profile. Drop stale guest outputs even
     /// when an old callback was already executing on another thread.
     pub fn reset(&mut self) -> Epoch {

@@ -65,4 +65,5 @@ pub mod material;
 pub mod mesh;
 pub mod pacing;
 pub mod session;
+pub mod shader;
 pub mod stream;

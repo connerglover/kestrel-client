@@ -10,12 +10,43 @@ if ($Sysroot) { $Sysroot = (Resolve-Path -LiteralPath $Sysroot).Path }
 
 function Get-BuildInputs {
     $files = Get-Item Cargo.toml, Cargo.lock, LICENSES/*.txt, prototypes/OFL.txt, prototypes/valley.png,
-        apps/studio/Manrope-Semibold.ttf, plugins/fps.rs, plugins/keystrokes.rs,
+        apps/studio/Manrope-Semibold.ttf, plugins/fps.rs, plugins/keystrokes.rs, crates/scene/src/shader/daylight.json,
         tools/build-plugins.ps1, tools/distribution/*.ps1, tools/distribution/README.md
     $files += Get-ChildItem apps, crates -File -Recurse -Include Cargo.toml, *.rs, *.kss, *.wgsl
     foreach ($file in ($files | Sort-Object FullName)) {
         $path = [IO.Path]::GetRelativePath($PWD.Path, $file.FullName).Replace('\','/')
         "$((Get-FileHash -LiteralPath $file.FullName).Hash)  $path"
+    }
+}
+
+function Test-ShaderPreviews([string] $Install, [string] $Report) {
+    $tool = Join-Path $Install 'kestrel-shaders.exe'
+    $comparison = Join-Path $Report 'Daylight presets'
+    & $tool $comparison --shader-presets
+    if ($LASTEXITCODE) { throw 'Shader comparison failed' }
+    $frames = (Get-Content -LiteralPath "$comparison/summary.json" -Raw | ConvertFrom-Json).frames
+    if (($frames.id -join ',') -cne 'potato,competitive,balanced,cinematic' -or
+        ($frames.passes -join ',') -ne '0,2,1,3' -or
+        ($frames.scratch_bytes -join ',') -ne '0,7372800,3686400,7372800' -or
+        ($frames.samples -join ',') -ne '0,5529600,921600,6451200') {
+        throw 'Unexpected Daylight pass budget'
+    }
+    foreach ($id in 'potato','competitive','balanced','cinematic') {
+        Copy-Item -LiteralPath "$comparison/$id.png" -Destination "$Report/daylight-$id.png"
+    }
+    $copy = Join-Path $Report 'Local pack'
+    & $tool $copy --shader-pack "$Install/daylight.json" cinematic
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$copy/preview.png").Hash -ne
+        (Get-FileHash -LiteralPath "$comparison/cinematic.png").Hash) {
+        throw 'Local shader and built-in preset captures differ'
+    }
+    $bad = Join-Path $Report 'invalid-pack.json'
+    Set-Content -LiteralPath $bad -Value '{"schema":1,"wgsl":"unsupported"}'
+    $denied = Join-Path $Report 'invalid-preview'
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $tool $denied --shader-pack $bad cinematic 2> "$Report/invalid-pack.log"
+    if (!$LASTEXITCODE -or (Test-Path -LiteralPath $denied)) {
+        throw 'Malformed shader produced output'
     }
 }
 
@@ -796,7 +827,7 @@ try {
         $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$env:USERPROFILE=/user",
             "--remap-path-prefix=$PWD=/kestrel") -join [char]31
         # Pass /Brepro only at final link so timestamps and debug IDs are stable.
-        $binaries = [ordered]@{ 'kestrel-studio' = 'kestrel-studio'; 'kestrel' = 'kestrel-runtime' }
+        $binaries = [ordered]@{ 'kestrel-studio' = 'kestrel-studio'; 'kestrel' = 'kestrel-runtime'; 'kestrel-shaders' = 'kestrel-studio' }
         $events = foreach ($executable in $binaries.Keys) {
             cargo rustc --offline --locked --release --package ($binaries[$executable]) --bin $executable `
                 --target-dir target/distribution --message-format=json-render-diagnostics -- -C link-arg=/Brepro |
@@ -837,6 +868,7 @@ try {
     if (!$deps.Count -or $deps.Count -ne $external.Count) { throw 'Unidentified Cargo dependencies' }
     & "$PSScriptRoot/notices.ps1" -Packages $deps -Output $package
     Copy-Item -LiteralPath "$PSScriptRoot/README.md" -Destination $package
+    Copy-Item -LiteralPath 'crates/scene/src/shader/daylight.json' -Destination $package
 
     # Check Cargo's dep-info against the allowlist. A new embedded asset
     # must be explicitly reviewed before it can enter the source archive.
@@ -869,7 +901,7 @@ try {
         source_sha256 = $digest
         rustc = rustc -V
         cargo = cargo -V
-        executables = @('kestrel-studio.exe', 'kestrel.exe')
+        executables = @('kestrel-studio.exe', 'kestrel.exe', 'kestrel-shaders.exe')
         bundled_guest_sha256 = $guestHashes
         third_party_crates = $deps.Count
     } | ConvertTo-Json | Set-Content "$package/build.json"
@@ -888,6 +920,7 @@ try {
         if ((Get-FileHash -LiteralPath $file).Hash -cne $line.Substring(0,64)) { throw "Mismatch in $file" }
     }
     Test-PortableInstall $install $report $version
+    Test-ShaderPreviews $install $report
     "$((Get-FileHash -LiteralPath $zip).Hash)  $name.zip" | Set-Content "$zip.sha256" -PassThru
     Write-Host "Passed fresh extraction, guest validation, FPS packaging and development, offline captures, profile checks and HUD theme exchange."
     Write-Host "Run  & '$(Join-Path $package 'kestrel-studio.exe')'"

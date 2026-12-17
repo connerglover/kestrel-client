@@ -90,6 +90,7 @@ impl Scene {
     /// Call on detach, account or world change, before accepting new data.
     /// Start a new Scene if the host's palette has also changed.
     pub fn reset(&mut self) -> Epoch {
+        self.renderer.clear_shader();
         self.epoch = Epoch(Arc::new(()));
         self.frame = None;
         self.sequence = None;
@@ -99,6 +100,26 @@ impl Scene {
         self.materials = None;
         self.texture_tick = 0;
         self.epoch()
+    }
+
+    /// A prepared pack belongs to the selected scene. Never apply a delayed
+    /// result to a new world. None restores the original direct path.
+    pub fn set_shader(
+        &mut self,
+        epoch: &Epoch,
+        shader: Option<crate::shader::Prepared>,
+    ) -> Result<(), Error> {
+        if !self.is_current(epoch) {
+            return Err(Error::WrongSession);
+        }
+        match shader {
+            Some(prepared) => self
+                .renderer
+                .set_shader(prepared)
+                .map_err(|_| Error::Graphics(gpu::Error::Target))?,
+            None => self.renderer.clear_shader(),
+        }
+        Ok(())
     }
 
     /// Activate the trusted host's table outside the per-frame mesh budget.

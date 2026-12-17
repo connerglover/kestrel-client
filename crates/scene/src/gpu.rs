@@ -1,6 +1,7 @@
 //! Solid, cutout and sorted translucent geometry. The host provides a matching single-sample color view
 //! and submits the encoder before the next frame. No window or event loop.
 use crate::material::{Coverage, Materials, Track};
+use crate::shader::{Post, Prepared};
 use crate::{EDGE, Mesh, Region, Vertex, stream::Ready};
 use std::sync::Arc;
 use std::{collections::BTreeMap, mem::size_of_val};
@@ -164,6 +165,11 @@ fn order_faces(faces: &mut [Vertex], eye: [u8; 3]) -> bool {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Stats {
+    pub post_passes: usize,
+    pub post_bytes: u64,
+    pub post_samples: u64,
+    /// A plan was prepared for another viewport. Render directly until resized.
+    pub post_bypassed: bool,
     pub draws: usize,
     pub culled: usize,
     pub triangles: usize,
@@ -309,6 +315,7 @@ impl DisplayCopy {
 }
 
 pub struct Renderer {
+    post: Option<Post>,
     display: Option<DisplayCopy>,
     empty_tiles: Tiles,
     tiles: Tiles,
@@ -330,6 +337,20 @@ pub struct Renderer {
 }
 
 impl Renderer {
+    /// Activate between submissions. Never compile authored source on the device.
+    pub fn set_shader(&mut self, prepared: Prepared) -> Result<(), String> {
+        let next = Post::build(&self.device, self.format, self.display.is_some(), prepared)?;
+        if let Some(copy) = &mut self.display {
+            copy.targets = None;
+        }
+        self.post = next;
+        Ok(())
+    }
+
+    pub fn clear_shader(&mut self) {
+        self.post = None;
+    }
+
     pub fn new(device: &g::Device, format: g::TextureFormat) -> Self {
         Self::pipeline(
             device,
@@ -437,6 +458,7 @@ impl Renderer {
         let empty_tiles = bind_tiles(device, &solid.pipeline, None, None);
         Self {
             tiles: empty_tiles.clone(),
+            post: None,
             display: None,
             empty_tiles,
             device: device.clone(),
@@ -471,6 +493,7 @@ impl Renderer {
             return;
         }
         let output = self.format;
+        let previous = self.post.take();
         if needs_copy {
             *self = Self::new(&self.device, g::TextureFormat::Rgba8UnormSrgb);
             self.format = output;
@@ -480,6 +503,11 @@ impl Renderer {
             });
         } else {
             *self = Self::new(&self.device, output);
+        }
+        if let Some(post) = previous {
+            // Device, display format and dimensions are unchanged.
+            self.set_shader(post.prepared)
+                .expect("previously accepted shader dimensions");
         }
     }
 
@@ -748,18 +776,27 @@ impl Renderer {
             self.prev = Some(view);
             stats.uniform_bytes = size_of::<View>();
         }
+        let post = self.post.as_ref().filter(|post| post.matches(size));
+        stats.post_bypassed = self.post.is_some() && post.is_none();
+        let linear = self.display.is_some() || self.format.is_srgb();
         let buffer = self
             .display
             .as_mut()
+            .filter(|_| post.is_none())
             .map(|copy| copy.views(&self.device, size));
+        let attachment = if let Some(post) = post {
+            &post.scene
+        } else {
+            buffer.map_or(target, |v| v.0)
+        };
         let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
             label: Some("Solid, cutout and translucent regions"),
             color_attachments: &[Some(g::RenderPassColorAttachment {
-                view: buffer.map_or(target, |v| v.0),
+                view: attachment,
                 resolve_target: None,
                 depth_slice: None,
                 ops: g::Operations {
-                    load: g::LoadOp::Clear(if buffer.is_some() || self.format.is_srgb() {
+                    load: g::LoadOp::Clear(if linear {
                         g::Color {
                             r: 0.018,
                             g: 0.032,
@@ -861,7 +898,14 @@ impl Renderer {
             }
         }
         drop(pass);
-        if let Some((_, encoded)) = buffer {
+        if let Some(post) = post {
+            post.encode(encoder, target);
+            stats.post_passes = post.prepared.passes();
+            stats.post_bytes = post.prepared.bytes();
+            stats.post_samples = post.prepared.samples();
+            stats.draws += stats.post_passes;
+            stats.triangles += stats.post_passes;
+        } else if let Some((_, encoded)) = buffer {
             let encoded = encoded.clone();
             self.display
                 .as_ref()

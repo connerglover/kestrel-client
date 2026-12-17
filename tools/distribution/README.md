@@ -9,6 +9,28 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 - Add `--compact` for a smaller window. To render a single frame without a window, run `.\kestrel-studio.exe --capture first.png` with a new filename. A capture does not measure live frame rate.
 - Profiles live beside the executable in `data\profiles.json`. Back up that folder before removing the install. To test a fresh profile separately, use `--data .\fresh-data` with an unused local path. Close Studio before moving it.
 
+## Preview Daylight shaders
+
+Use `kestrel-shaders.exe` from the extracted folder. Each command needs a new output directory. The preview runs locally and draws the same original test scene at 1280×720. No account, game host or plugins are required.
+
+```powershell
+.\kestrel-shaders.exe .\Comparison --shader-presets
+Copy-Item .\daylight.json .\MyLight.json
+.\kestrel-shaders.exe .\Custom --shader-pack .\MyLight.json balanced
+```
+
+Open the PNGs in Comparison. Potato renders directly. Competitive lifts exposure and sharpens edges. Balanced adds subtle grading. Cinematic combines warmer grading, edge sharpening and a vignette. These names describe visual choices. The tool does not measure performance. The summary records draw calls, estimated intermediate texture bytes and planned texture reads for the passes actually encoded. The costs exclude geometry, depth, final output and driver overhead.
+
+Edit the copy in a text editor. For a monochrome look, set `saturation` in the Balanced preset to `0`, save and preview it in another new directory. The built-in pack never changes. Review third-party data before use. A pack can affect visibility, GPU load and compliance with server rules.
+
+### Authoring schema 1
+
+- A local UTF-8 JSON object contains `schema` equal to 1, `settings` and `passes`. Maximum size is 128 KiB. This version accepts data only. Authors can compose the supplied functions. Custom WGSL, external resources, display changes, live reloading and a settings interface are future work.
+- Under `settings`, list ordered `pages` with an `id`, `label` and ordered `controls`. Every control has an ID, label, kind and default. Use booleans for `toggle`, a string and `choices` for `choice`, or numeric `min`, `max` and `step` for `slider` and `number`. A condition such as `"when":{"id":"grading","equals":true}` disables dependent controls while preserving selections. Cycles are refused.
+- List `presets` with an ID, label and `values` map. A preset can override any subset of defaults. Host overrides take precedence. Up to 16 pages, 128 controls in total and 32 presets are allowed.
+- In `passes`, each entry has a unique `id`, an `input`, an `effect` and optionally a `when` naming a toggle. Start with input `scene` and name the preceding pass thereafter. Disabled passes forward their input. The host accepts up to eight passes, two intermediate textures, 128 MiB of intermediate color and 200 million texture reads. The preview tool uses a 96 MiB budget.
+- The `grade` effect reads `exposure` (−2 to 2 stops), `saturation` (0 to 2) and `warmth` (−1 to 1). The `sharpen` effect uses `sharpness` (0 to 1) and `vignette` uses `vignette` (0 to 0.8). The preview honors these named bindings and pass toggles. Other settings can express dependencies but cannot add new GPU operations.
+
 ## Emergency lockdown
 
 If a plugin looks wrong, press **Ctrl+Shift+F12** in the focused Studio window. You can also stop this installation without opening Studio. In PowerShell, from the extracted folder, run

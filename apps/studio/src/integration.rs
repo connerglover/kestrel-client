@@ -1012,6 +1012,79 @@ fn gpu_light_changes_without_cell_edits() {
 
 #[test]
 #[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_shader_changes_only_world_color_and_handles_resize() {
+    use kestrel_scene::{
+        gpu::{Camera, Renderer},
+        shader::Pack,
+    };
+    let pack = Pack::builtin().unwrap();
+    let camera = Camera {
+        eye: [0., 0., 1.],
+        yaw: 0.,
+        pitch: 0.,
+        fov_y: 1.,
+        near: 0.1,
+        far: 100.,
+    };
+    let run = |srgb: bool| {
+        let mut gpu = capture::Offscreen::rgba8(srgb).unwrap();
+        let mut renderer = Renderer::new(
+            gpu.device(),
+            if srgb {
+                capture::FORMAT
+            } else {
+                wgpu::TextureFormat::Rgba8Unorm
+            },
+        );
+        let mut canvas = Canvas::new();
+        let mut capture = |r: &mut Renderer, w: u32, passes: usize, bypassed: bool| {
+            canvas.reset(w, 64);
+            canvas.rect([1., 1., 15., 12.], 0., [219, 90, 67, 255]);
+            let (pixels, _) = gpu
+                .readback_with(&canvas, |q, e, t, size| {
+                    let stats = r.render(q, e, t, size, camera).unwrap();
+                    assert_eq!((stats.post_passes, stats.post_bypassed), (passes, bypassed));
+                    assert_eq!(
+                        stats.post_bytes,
+                        if passes == 0 { 0 } else { 2 * 64 * 64 * 4 }
+                    );
+                    assert_eq!(
+                        stats.post_samples,
+                        if passes == 0 { 0 } else { 7 * 64 * 64 }
+                    );
+                    Ok(true)
+                })
+                .unwrap();
+            pixels
+        };
+        let direct = capture(&mut renderer, 64, 0, false);
+        renderer
+            .set_shader(
+                pack.prepare("cinematic", &Default::default(), [64, 64], 1 << 20)
+                    .unwrap(),
+            )
+            .unwrap();
+        let after = capture(&mut renderer, 64, 3, false);
+        let hud = 4 * (64 * 5 + 5);
+        assert_eq!(direct[hud..hud + 4], after[hud..hud + 4]);
+        assert_eq!(after[hud + 3], 255);
+        assert!(after[hud] > 150);
+        assert_ne!(&direct[0..4], &after[0..4]);
+        assert!(after[2] < after[(32 * 64 + 32) * 4 + 2]);
+        let resized = capture(&mut renderer, 65, 0, true);
+        assert_eq!(direct[0..4], resized[0..4]);
+        assert_eq!(capture(&mut renderer, 64, 3, false), after);
+        renderer.clear_shader();
+        assert_eq!(capture(&mut renderer, 64, 0, false), direct);
+        after
+    };
+    let a = run(true);
+    let b = run(false);
+    assert!(a.iter().zip(&b).all(|(x, y)| x.abs_diff(*y) <= 2));
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
 fn gpu_host_budget_session_and_device_recovery() {
     use kestrel_scene::{
         gpu::Camera,
@@ -1098,6 +1171,14 @@ fn gpu_host_budget_session_and_device_recovery() {
         assert!(Instant::now() < deadline);
     }
     assert_eq!(presenter.editor().signals.input.actions, 31);
+    let pack = kestrel_scene::shader::Pack::builtin().unwrap();
+    let prepared = pack
+        .prepare("balanced", &Default::default(), [640, 480], 2 << 20)
+        .unwrap();
+    presenter.set_shader(&epoch, Some(prepared)).unwrap();
+    let (filtered, _) = render(&mut gpu, &mut presenter, &epoch, budget, None);
+    assert_eq!(filtered.geometry.post_passes, 1);
+    presenter.set_shader(&epoch, None).unwrap();
     presenter.update(&epoch, 1, a, Some(red.clone())).unwrap();
     let (unchanged, _) = render(&mut gpu, &mut presenter, &epoch, budget, None);
     assert_eq!(
@@ -1212,6 +1293,16 @@ fn gpu_host_budget_session_and_device_recovery() {
     let (_, wrapped) = render(&mut second, &mut presenter, &epoch, budget, None);
     assert!(wrapped.abs_diff(first) <= 1);
     let next = presenter.reset();
+    assert_eq!(
+        presenter.set_shader(
+            &epoch,
+            Some(
+                pack.prepare("balanced", &Default::default(), [640, 480], 2 << 20)
+                    .unwrap()
+            )
+        ),
+        Err(Error::WrongSession)
+    );
     assert_eq!(
         presenter.texture_tick(&epoch, second.queue(), 7),
         Err(Error::WrongSession)

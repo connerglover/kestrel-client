@@ -1,4 +1,6 @@
 //! Capture three camera angles on an original synthetic scene. Supply a new output directory.
+//! Append --shader-presets for a fixed-camera comparison or --shader-pack FILE.json PRESET
+//! for a single authored preview. Passes run on the scene device before readback.
 //! All imagery, including the sky, is meshed geometry. No HUD or post-readback painting.
 use kestrel_scene::{
     Cells, EDGE, Palette, Region,
@@ -6,15 +8,17 @@ use kestrel_scene::{
     lighting::{Optics, Volume},
     material::Materials,
     mesh::{mesh_lit, mesh_with_materials},
+    shader::{MAX_PACK_BYTES, Pack, Prepared},
     stream::Ready,
 };
 use kestrel_studio::{capture, paint::Canvas};
 use std::{
     collections::{BTreeMap, HashMap},
     error::Error,
+    ffi::OsString,
     fs,
     io::Write,
-    path::PathBuf,
+    path::Path,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -501,13 +505,75 @@ fn view(eye: [f64; 3], target: [f64; 3], degrees: f32) -> Camera {
     }
 }
 
-fn main() -> Result<()> {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let [folder] = args.as_slice() else {
-        return Err("Expected one new output directory".into());
+const SIZE: [u32; 2] = [1280, 720];
+const SCRATCH_BUDGET: u64 = 96 << 20;
+const USAGE: &str =
+    "Usage: kestrel-shaders NEW_DIR [--shader-presets | --shader-pack FILE.json PRESET]";
+
+struct Shot {
+    id: &'static str,
+    camera: Camera,
+    shader: Option<Prepared>,
+}
+
+fn shots(options: &[OsString]) -> Result<Vec<Shot>> {
+    let overview = view([57., 48., 144.], [-2., 31., 0.], 34.);
+    let preview = |pack: &Pack, id, preset: &str| -> Result<Shot> {
+        Ok(Shot {
+            id,
+            camera: overview,
+            shader: Some(pack.prepare(preset, &Default::default(), SIZE, SCRATCH_BUDGET)?),
+        })
     };
-    let dir = PathBuf::from(folder);
-    fs::create_dir(&dir)?;
+    match options {
+        [] => Ok([
+            ("overview", overview),
+            ("detail", view([10., 58., 76.], [-25., 49., 0.], 36.)),
+            ("wide", view([-88., 65., 162.], [-1., 27., 0.], 38.)),
+        ]
+        .into_iter()
+        .map(|(id, camera)| Shot {
+            id,
+            camera,
+            shader: None,
+        })
+        .collect()),
+        [flag] if flag == "--shader-presets" => {
+            let pack = Pack::builtin()?;
+            ["potato", "competitive", "balanced", "cinematic"]
+                .into_iter()
+                .map(|id| preview(&pack, id, id))
+                .collect()
+        }
+        [flag, file, preset] if flag == "--shader-pack" => {
+            let file = Path::new(file);
+            if !file
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+            {
+                return Err(USAGE.into());
+            }
+            let pack = Pack::parse(&kestrel_store::read_selected_file(file, MAX_PACK_BYTES)?)?;
+            // Never construct an output filename from a user-supplied identifier.
+            Ok(vec![preview(
+                &pack,
+                "preview",
+                preset.to_str().ok_or(USAGE)?,
+            )?])
+        }
+        _ => Err(USAGE.into()),
+    }
+}
+
+pub fn main() -> Result<()> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let [folder, options @ ..] = args.as_slice() else {
+        return Err(USAGE.into());
+    };
+    let shots = shots(options)?;
+    let compare = shots.len() > 1 && shots[0].shader.is_some();
+    let dir = Path::new(folder);
+    fs::create_dir(dir)?;
     let mut world = Landscape {
         regions: BTreeMap::new(),
         materials: HashMap::new(),
@@ -526,13 +592,18 @@ fn main() -> Result<()> {
     renderer.set_materials(gpu.queue(), &materials);
     world.upload(&mut renderer, &materials)?;
     let mut canvas = Canvas::new();
-    canvas.reset(1280, 720);
+    canvas.reset(SIZE[0], SIZE[1]);
     let mut frames = Vec::new();
-    for (id, camera) in [
-        ("overview", view([57., 48., 144.], [-2., 31., 0.], 34.)),
-        ("detail", view([10., 58., 76.], [-25., 49., 0.], 36.)),
-        ("wide", view([-88., 65., 162.], [-1., 27., 0.], 38.)),
-    ] {
+    let mut previous = Vec::new();
+    for Shot { id, camera, shader } in shots {
+        let mut expected = None;
+        if let Some(prepared) = shader {
+            let passes = prepared.passes();
+            let bytes = prepared.bytes();
+            let samples = prepared.samples();
+            renderer.set_shader(prepared)?;
+            expected = Some((passes, bytes, samples));
+        }
         let mut stats = Stats::default();
         let (pixels, _) = gpu.readback_with(&canvas, |queue, encoder, target, size| {
             stats = renderer
@@ -540,19 +611,37 @@ fn main() -> Result<()> {
                 .map_err(|e| format!("Render failed: {e:?}"))?;
             Ok(true)
         })?;
+        let mut metrics = String::new();
+        if let Some(plan) = expected {
+            let encoded = (stats.post_passes, stats.post_bytes, stats.post_samples);
+            if encoded != plan || stats.post_bypassed {
+                return Err(format!("Shader plan was not applied for {id}").into());
+            }
+            let (passes, bytes, samples) = encoded;
+            eprintln!(
+                "{id}: {passes} post passes, {bytes} scratch bytes, {samples} texture samples"
+            );
+            metrics = format!(r#","passes":{passes},"scratch_bytes":{bytes},"samples":{samples}"#);
+        }
         if stats.blended_draws == 0 {
             return Err(format!("Missing glass in {id}").into());
         }
         if pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 255) {
             return Err(format!("Unexpected transparency in {id}").into());
         }
+        if let Some((other, _)) = previous.iter().find(|(_, data)| data == &pixels) {
+            return Err(format!("Identical pixels for {id} and {other}").into());
+        }
         let file = fs::File::create_new(dir.join(format!("{id}.png")))?;
-        let mut png = png::Encoder::new(file, 1280, 720);
+        let mut png = png::Encoder::new(file, SIZE[0], SIZE[1]);
         png.set_color(png::ColorType::Rgba);
         png.set_depth(png::BitDepth::Eight);
         let mut writer = png.write_header()?;
         writer.write_image_data(&pixels)?;
         writer.finish()?;
+        if compare {
+            previous.push((id, pixels));
+        }
         let Stats {
             draws,
             triangles,
@@ -560,7 +649,7 @@ fn main() -> Result<()> {
             resident_bytes,
             ..
         } = stats;
-        frames.push(format!(r#"{{"id":"{id}","draws":{draws},"triangles":{triangles},"culled":{culled},"resident_bytes":{resident_bytes}}}"#));
+        frames.push(format!(r#"{{"id":"{id}","draws":{draws},"triangles":{triangles},"culled":{culled},"resident_bytes":{resident_bytes}{metrics}}}"#));
     }
     let mut summary = fs::File::create_new(dir.join("summary.json"))?;
     writeln!(summary, "{{\"frames\":[{}]}}", frames.join(","))?;

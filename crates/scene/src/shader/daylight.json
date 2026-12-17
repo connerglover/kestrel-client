@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "settings": {
+    "pages": [
+      {"id":"light","label":"Color and light","controls":[
+        {"id":"grading","label":"Color grading","kind":"toggle","default":true},
+        {"id":"exposure","label":"Exposure (stops)","kind":"slider","min":-2,"max":2,"step":0.01,"default":0,"when":{"id":"grading","equals":true}},
+        {"id":"saturation","label":"Saturation","kind":"slider","min":0,"max":2,"step":0.01,"default":1,"when":{"id":"grading","equals":true}},
+        {"id":"warmth","label":"Warmth","kind":"slider","min":-1,"max":1,"step":0.01,"default":0,"when":{"id":"grading","equals":true}}
+      ]},
+      {"id":"lens","label":"Lens","controls":[
+        {"id":"sharpening","label":"Edge sharpening","kind":"toggle","default":false},
+        {"id":"sharpness","label":"Sharpness","kind":"slider","min":0,"max":1,"step":0.01,"default":0.18,"when":{"id":"sharpening","equals":true}},
+        {"id":"falloff","label":"Vignette","kind":"toggle","default":false},
+        {"id":"vignette","label":"Corner shading","kind":"slider","min":0,"max":0.8,"step":0.01,"default":0.25,"when":{"id":"falloff","equals":true}}
+      ]}
+    ],
+    "presets": [
+      {"id":"potato","label":"Potato","values":{"grading":false}},
+      {"id":"competitive","label":"Competitive","values":{"exposure":0.16,"saturation":0.94,"sharpening":true,"sharpness":0.23}},
+      {"id":"balanced","label":"Balanced","values":{"exposure":0.04,"saturation":1.04,"warmth":0.1}},
+      {"id":"cinematic","label":"Cinematic","values":{"exposure":-0.08,"saturation":1.15,"warmth":0.42,"sharpening":true,"sharpness":0.12,"falloff":true,"vignette":0.41}}
+    ]
+  },
+  "passes": [
+    {"id":"color","input":"scene","effect":"grade","when":"grading"},
+    {"id":"detail","input":"color","effect":"sharpen","when":"sharpening"},
+    {"id":"edges","input":"detail","effect":"vignette","when":"falloff"}
+  ]
+}

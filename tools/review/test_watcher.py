@@ -581,6 +581,11 @@ class Watcher(unittest.TestCase):
                          "Requires the local Windows proof")
     def test_packaged_build(self):
         self.assertTrue(server.verified())
+        client = json.loads((server.HERE / "client.json").read_text("utf-8"))
+        archive = server.STUDIO.parent / (server.PACKAGE + ".zip")
+        self.assertEqual(client["evidence"]["release"]["checksum"], sha256(archive.read_bytes()).hexdigest().upper())
+        revision = json.loads((server.STUDIO / "build.json").read_text("utf-8"))["revision"]
+        self.assertEqual(client["checkpoint"], revision[:7])
         sums = (server.STUDIO / "SHA256SUMS").read_text("utf-8")
         for name, digest in server.ARTIFACTS.items():
             self.assertIn(f"{digest.upper()}  {name}", sums.splitlines())
