@@ -71,6 +71,8 @@ pub struct Materials {
     pub(crate) layers: Vec<u8>,
     pub(crate) lookup: [u32; 256],
     pub(crate) tracks: Arc<[Track]>,
+    // Top ID, bottom ID, optional packed sRGB tint, uniform padding.
+    pub(crate) faces: Box<[[u32; 4]; 256]>,
 }
 
 impl Default for Materials {
@@ -81,11 +83,37 @@ impl Default for Materials {
             layers: vec![255; 4],
             lookup: [0; 256],
             tracks: Arc::default(),
+            faces: Box::new(std::array::from_fn(|id| [id as u32, id as u32, 0, 0])),
         }
     }
 }
 
 impl Materials {
+    /// Select opaque materials for +Y and -Y. Sides retain the cell ID.
+    /// A missing tile samples white. Selection is one hop and cannot change
+    /// mesh coverage. Zero and the diagnostic slot (255) are reserved.
+    pub fn set_faces(&mut self, cell: u8, top: u8, bottom: u8) -> io::Result<()> {
+        if [cell, top, bottom]
+            .into_iter()
+            .any(|id| matches!(id, 0 | 255) || self.coverage.contains(id))
+        {
+            return Err(Error::new(
+                InvalidData,
+                "reserved or non-opaque face material",
+            ));
+        }
+        self.faces[cell as usize][..2].copy_from_slice(&[top.into(), bottom.into()]);
+        Ok(())
+    }
+
+    /// Replace palette RGB wherever this material is selected, including for
+    /// untextured faces. Zero is empty. Texture alpha and cell light are separate.
+    pub fn set_tint(&mut self, id: u8, [r, g, b]: [u8; 3]) {
+        if id != 0 {
+            self.faces[id as usize][2] = u32::from_le_bytes([r, g, b, 255]);
+        }
+    }
+
     /// Decode one static, opaque PNG per supplied cell ID (1–255), in input order.
     /// Supply square sRGB images in power-of-two sizes up to 512. Smaller tiles
     /// repeat each texel to match the largest. Input is limited to 4 MiB
@@ -327,6 +355,32 @@ mod tests {
             &[1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255]
         );
         assert_eq!(&m.layers[32..], &[123, 123, 123, 255].repeat(4));
+    }
+
+    #[test]
+    fn face_selection_preserves_tints_and_rejects_coverage_changes_atomically() {
+        let tile = gray(1, 1);
+        let entries = [(2, tile.as_slice(), None), (3, tile.as_slice(), None)];
+        let mut m = Materials::decode_with_alpha(entries, &[2], &[3]).unwrap();
+        for (id, row) in m.faces.iter().enumerate() {
+            assert_eq!(*row, [id as u32, id as u32, 0, 0]);
+        }
+        m.set_tint(1, [0; 3]);
+        m.set_faces(1, 254, 4).unwrap();
+        m.set_tint(254, [10, 20, 30]);
+        m.set_tint(255, [255, 0, 255]);
+        m.set_tint(0, [1; 3]);
+        assert_eq!(m.faces[0], [0; 4]);
+        assert_eq!(m.faces[1], [254, 4, 0xff000000, 0]);
+        assert_eq!(m.faces[254], [254, 254, 0xff1e140a, 0]);
+        assert_eq!(m.faces[255], [255, 255, 0xffff00ff, 0]);
+        let before = m.faces.clone();
+        for bad in [0, 2, 3, 255] {
+            assert!(m.set_faces(bad, 1, 4).is_err());
+            assert!(m.set_faces(1, bad, 4).is_err());
+            assert!(m.set_faces(1, 4, bad).is_err());
+        }
+        assert_eq!(m.faces, before);
     }
 
     #[test]

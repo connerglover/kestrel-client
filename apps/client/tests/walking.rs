@@ -82,13 +82,17 @@ fn fixture() -> Vec<u8> {
     }
     body.extend(section);
     framed(&mut incoming, &body);
+    append_correction(&mut incoming);
+    incoming
+}
+
+fn append_correction(incoming: &mut Vec<u8>) {
     let mut correction = vec![8];
     for coordinate in SPAWN {
         correction.extend(coordinate.to_be_bytes());
     }
     correction.extend([0; 9]);
-    framed(&mut incoming, &correction);
-    incoming
+    framed(incoming, &correction);
 }
 
 fn settle(pump: &mut Pump<Stream>, scene: &mut Scene, now: Instant) -> Vec<Event> {
@@ -299,4 +303,80 @@ fn gpu_incoming_burst_allows_movement_before_draining() {
         vec![Event::Unsupported(3); 16]
     );
     assert!(stream.0.borrow().sent.is_empty());
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_keepalive_burst_allows_one_step_after_sixteenth_echo_flush() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    settle(&mut pump, &mut scene, now + Duration::from_millis(50));
+    forward(&mut pump, &scene);
+    for id in 1..=32 {
+        framed(stream.0.borrow_mut().incoming.get_mut(), &[0, id]);
+    }
+
+    let sample = now + Duration::from_millis(100);
+    for id in 1..=32 {
+        assert_eq!(
+            pump.poll(&mut scene, sample),
+            Ok(Step::Event(Event::KeepAlive(id)))
+        );
+        assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Progress));
+        assert_eq!(stream.0.borrow().sent, [2, 0, id as u8]);
+        stream.0.borrow_mut().sent.clear();
+        if id == 16 {
+            stream
+                .0
+                .borrow_mut()
+                .flushes
+                .push_back(Err(ErrorKind::WouldBlock.into()));
+            assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Pending));
+            assert_eq!(pose(&pump, &scene).feet, SPAWN);
+        }
+        assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Progress));
+        if id == 16 {
+            assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Progress));
+            check_position(&stream, [4.5, 4.0, 1.55]);
+            assert_eq!(pose(&pump, &scene).feet, SPAWN);
+            assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Progress));
+            assert!((pose(&pump, &scene).feet[2] - 1.55).abs() < 1e-12);
+        }
+    }
+    assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Pending));
+    assert!(stream.0.borrow().sent.is_empty());
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_delayed_correction_ack_preserves_next_correction_priority() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    forward(&mut pump, &scene);
+    {
+        let mut script = stream.0.borrow_mut();
+        let incoming = script.incoming.get_mut();
+        for _ in 0..15 {
+            framed(incoming, &[3; 17]);
+        }
+        append_correction(incoming);
+        append_correction(incoming);
+        script.flushes.push_back(Err(ErrorKind::WouldBlock.into()));
+    }
+
+    let sample = now + Duration::from_millis(50);
+    let mut expected = vec![Event::Unsupported(3); 15];
+    expected.push(Event::Correction);
+    assert_eq!(settle(&mut pump, &mut scene, sample), expected);
+    let resumed = sample + Duration::from_millis(100);
+    assert_eq!(settle(&mut pump, &mut scene, resumed), [Event::Correction]);
+    let script = stream.0.borrow();
+    assert_eq!(script.sent.len(), 70);
+    assert_eq!(script.sent[..2], [34, 6]);
+    assert_eq!(script.sent[35..37], [34, 6]);
+    assert_eq!(pose(&pump, &scene).feet, SPAWN);
 }

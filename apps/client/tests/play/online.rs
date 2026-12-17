@@ -215,7 +215,10 @@ impl Write for Channel {
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_encrypted_login_to_render_with_auth_denials() {
-    let mut h = Harness::new(true);
+    let base = tempfile::tempdir().unwrap();
+    write_tile(base.path(), "blocks/stone", &[[255, 0, 0]]);
+    let pack = kestrel_client::terrain::Terrain::load(Some(base.path()), &[]).unwrap();
+    let mut h = Harness::with_palette(true, *pack.palette());
     let empty = h.center();
     let key = Rc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap());
     let mut previous_key = None;
@@ -304,7 +307,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
                     assert_eq!(session.view().state(POS), Some(16));
                     h.camera = session.camera(1.5, 1., 128.).unwrap();
                     let progress = pump
-                        .publish(&mut h.scene, 32, material, &h.palette)
+                        .present(&mut h.scene, h.gpu.queue(), 32, &pack)
                         .unwrap();
                     assert_eq!(progress.pending, 0);
                     let pixel = h.center();
@@ -313,7 +316,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
                 }
                 if event == Event::Object {
                     let progress = pump
-                        .publish(&mut h.scene, 32, material, &h.palette)
+                        .present(&mut h.scene, h.gpu.queue(), 32, &pack)
                         .unwrap();
                     assert_eq!(progress.unsupported_objects, 0);
                     objects.push(h.center());

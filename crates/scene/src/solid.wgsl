@@ -8,8 +8,11 @@ struct View {
 @group(0) @binding(0) var<uniform> camera: View;
 
 @group(1) @binding(0) var tiles: texture_2d_array<f32>;
-// Physical start layer, next layer, elapsed ticks and duration per material.
-@group(1) @binding(1) var<uniform> layer_map: array<vec4u,256>;
+struct MaterialTable {
+    frames: array<vec4u,256>, // layer, next layer, elapsed ticks, duration
+    faces: array<vec4u,256>, // +Y ID, -Y ID, packed sRGB tint or zero, padding
+}
+@group(1) @binding(1) var<uniform> materials: MaterialTable;
 struct Surface {
     @builtin(position) clip: vec4f,
     @location(0) color: vec3f,
@@ -144,12 +147,15 @@ fn lit_surface(packed:vec4u,color:vec4f,origin:vec3i,pos:vec3f,normal:vec3f)->Su
     let offset = vec3f(high) * 4096.0 + vec3f(low);
     let p = vec4f(offset * 16.0 + pos, 1.0);
     let clip = vec4f(dot(camera.x, p), dot(camera.y, p), dot(camera.z, p), dot(camera.w, p));
-    let id = packed.w;
+    let faces = materials.faces[packed.w];
+    let id = select(select(packed.w, faces.x, normal.y > 0.0), faces.y, normal.y < 0.0);
+    let tint = materials.faces[id].z;
+    let rgb = select(color.rgb, unpack4x8unorm(tint).rgb, tint != 0u);
     var uv = vec2f(pos.x*normal.z, -pos.y);
     if normal.y!=0.0 { uv=vec2f(pos.x, pos.z*normal.y); }
     if normal.x!=0.0 { uv=vec2f(-pos.z*normal.x, -pos.y); }
     let light = camera.sun.w + camera.params.x * max(dot(normal, camera.sun.xyz), 0.0);
-    let linear = select(pow((color.rgb + 0.055) / 1.055, vec3f(2.4)), color.rgb / 12.92, color.rgb <= vec3f(0.04045));
+    let linear = select(pow((rgb + 0.055) / 1.055, vec3f(2.4)), rgb / 12.92, rgb <= vec3f(0.04045));
     var illumination=vec3f(light);
     if (packed.x & 128u)!=0u {
         // Color alpha stores one sky and one block nibble. Texture alpha
@@ -160,7 +166,7 @@ fn lit_surface(packed:vec4u,color:vec4f,origin:vec3i,pos:vec3f,normal:vec3f)->Su
         illumination=max(vec3f(light*(0.06+0.94*sky*sky)),
                          vec3f(1.0,0.68,0.35)*block*block);
     }
-    return Surface(clip, linear * illumination, uv, layer_map[id]);
+    return Surface(clip, linear * illumination, uv, materials.frames[id]);
 }
 
 fn display_rgb(color:vec3f)->vec3f {

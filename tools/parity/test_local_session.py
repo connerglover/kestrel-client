@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from local_session import ROLES, main
+from test_frame_evidence import png
 from test_server_motion import player
 
 
@@ -58,7 +59,7 @@ def fixture():
 
 
 class LocalSessionTest(unittest.TestCase):
-    def run_case(self, manifest, captures, *, trailer=b"", saves=()):
+    def run_case(self, manifest, captures, *, trailer=b"", saves=(), frames=()):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             manifest_path = root / "manifest.json"
@@ -72,7 +73,11 @@ class LocalSessionTest(unittest.TestCase):
                 paths.append(str(path))
             output = StringIO()
             with redirect_stdout(output):
-                code = main(paths + (["--saves", *saves] if saves else []))
+                if saves:
+                    paths.extend(["--saves", *saves])
+                if frames:
+                    paths.extend(["--frames", *frames])
+                code = main(paths)
             return code, output.getvalue()
 
     def test_wrap_boundary_and_reversed_order(self):
@@ -110,6 +115,43 @@ class LocalSessionTest(unittest.TestCase):
                 capture["movement"]["saved_feet"] = capture["reconnect"]["feet"] = end
             self.assertEqual(self.run_case(manifest, captures)[0], 0)
 
+    def frame_files(self, folder, captures):
+        names = [f"private{i}.png" for i in range(8)]
+        for index, name in enumerate(names):
+            data = png(index)
+            (folder / name).write_bytes(data)
+            stage = ("before", "after")[index % 2]
+            captures[index // 2][stage]["frame_sha256"] = sha256(data).hexdigest()
+        return names
+
+    def test_frames_bind_each_stage_and_reject_matching_invalid_png(self):
+        manifest, captures = fixture()
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch("server_motion.ROOT", root))
+        folder = root / "out" / "local-189"
+        folder.mkdir(parents=True)
+        names = self.frame_files(folder, captures)
+        code, report = self.run_case(manifest, captures, frames=names)
+        self.assertEqual(code, 0, report)
+        self.assertIn("no server saves checked", report)
+        self.assertIn("visual equivalence unverified", report)
+        for index in range(8):
+            bad = deepcopy(captures)
+            stage = ("before", "after")[index % 2]
+            bad[index // 2][stage]["frame_sha256"] = "f" * 64
+            code, report = self.run_case(manifest, bad, frames=names)
+            self.assertEqual(code, 2, report)
+            self.assertIn(f"capture {index // 2 + 1} {stage}", report)
+            self.assertNotIn("private", report)
+        for wrong in (names[::-1], names[:2] * 4, names[:7] + ["missing.png"]):
+            code, report = self.run_case(manifest, captures, frames=wrong)
+            self.assertEqual(code, 2, report)
+            self.assertNotIn("missing.png", report)
+        malformed = png(rows=b"")
+        (folder / names[-1]).write_bytes(malformed)
+        captures[-1]["after"]["frame_sha256"] = sha256(malformed).hexdigest()
+        self.assertEqual(self.run_case(manifest, captures, frames=names)[0], 2)
+
     def test_direct_saves_bind_every_capture_and_hide_private_paths(self):
         manifest, captures = fixture()
         root = Path(self.enterContext(TemporaryDirectory()))
@@ -126,6 +168,12 @@ class LocalSessionTest(unittest.TestCase):
         code, report = self.run_case(manifest, captures, saves=names)
         self.assertEqual(code, 0, report)
         self.assertIn("direct save positions checked", report)
+        self.assertIn("no retained frames checked", report)
+        frames = self.frame_files(folder, captures)
+        code, report = self.run_case(manifest, captures, saves=names, frames=frames)
+        self.assertEqual(code, 0, report)
+        self.assertIn("direct save positions checked", report)
+        self.assertIn("retained PNG bytes checked", report)
         # An internally consistent pair from another player cannot replace a
         # single run, even with identical spawn and endpoint coordinates.
         first, last = folder / names[0], folder / names[1]

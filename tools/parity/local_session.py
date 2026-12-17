@@ -3,11 +3,14 @@
 Usage: local_session.py MANIFEST VANILLA KESTREL KESTREL_REPEAT VANILLA_REPEAT
 Append --saves BEFORE1 AFTER1 ... BEFORE4 AFTER4 for direct position checks.
 Use distinct plain .dat filenames under out/local-189 in capture order.
+Append --frames BEFORE1 AFTER1 ... BEFORE4 AFTER4 for retained PNG checks.
+Supply distinct plain .png filenames under out/local-189 in capture order.
+Only noninterlaced 8-bit RGB/RGBA with IHDR, IDAT+ and IEND are supported.
 Record-only comparisons cannot establish server movement.
 See the test fixture for the v1 JSON shape. Freeze the manifest before capture.
 Its digests identify the claimed server snapshot, input and artifacts. The
 manifest digest in each capture binds the exact manifest bytes. The tool
-cannot attest where these records came from or authenticate retained frames.
+checks retained bytes only when requested. Verify origin and visuals separately.
 """
 import argparse
 import hashlib
@@ -17,9 +20,9 @@ import re
 import zlib
 
 if __package__:
-    from . import server_motion
+    from . import frame_evidence, server_motion
 else:
-    import server_motion
+    import frame_evidence, server_motion
 
 
 MAX_BYTES = 1024 * 1024
@@ -247,11 +250,13 @@ def compare_capture(manifest, reference, subject):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("captures", nargs=4, type=Path)
     parser.add_argument("--saves", nargs=8, metavar="FILE",
                         help="four before/after server save pairs in capture order")
+    parser.add_argument("--frames", nargs=8, metavar="FILE",
+                        help="four before/after retained PNG pairs in capture order")
     args = parser.parse_args(argv)
     try:
         manifest, manifest_sha256 = read(args.manifest)
@@ -265,6 +270,8 @@ def main(argv=None):
                 raise ValueError(f"capture {sequence}: {error}") from error
             captures.append(capture)
         compare(manifest, captures)
+        if args.frames:
+            frame_evidence.verify_frames(args.frames, captures)
         if args.saves:
             require(len(set(name.casefold() for name in args.saves)) == 8,
                     "expected separate save files per capture")
@@ -284,7 +291,13 @@ def main(argv=None):
     except (ValueError, OSError, RecursionError) as error:
         print(f"Invalid evidence: {error}")
         return 2
-    scope = "direct save positions checked" if args.saves else "record-only, no server saves checked"
+    scope = "direct save positions checked" if args.saves else "no server saves checked"
+    if args.frames:
+        scope += ", retained PNG bytes checked, visual equivalence unverified"
+    else:
+        scope += ", no retained frames checked"
+        if not args.saves:
+            scope = "record-only, " + scope
     print(f"Matched {manifest['evidence']} records ({scope}). Independent capture verification required.")
     return 0
 

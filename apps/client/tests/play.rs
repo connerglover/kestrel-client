@@ -1,6 +1,8 @@
 //! Authored packet transcripts, never a stock session or paired evidence.
 #[path = "play/actors.rs"]
 mod actors;
+#[path = "play/materials.rs"]
+mod materials;
 #[path = "play/online.rs"]
 mod online;
 use flate2::{Compression, write::ZlibEncoder};
@@ -107,6 +109,24 @@ fn material(id: u16) -> Option<u8> {
     }
 }
 
+fn write_tile(base: &std::path::Path, key: &str, colors: &[[u8; 3]]) {
+    let path = base
+        .join("assets/minecraft/textures")
+        .join(key)
+        .with_extension("png");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut png = png::Encoder::new(
+        std::fs::File::create(path).unwrap(),
+        16,
+        16 * colors.len() as u32,
+    );
+    png.set_color(png::ColorType::Rgb);
+    let pixels: Vec<u8> = colors.iter().flat_map(|rgb| rgb.repeat(256)).collect();
+    let mut writer = png.write_header().unwrap();
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+}
+
 struct Harness {
     gpu: Offscreen,
     scene: Scene,
@@ -117,11 +137,15 @@ struct Harness {
 
 impl Harness {
     fn new(srgb: bool) -> Self {
-        let gpu = Offscreen::rgba8(srgb).unwrap();
         let mut palette = [[0; 4]; 256];
         palette[1] = [255, 0, 0, 255];
         palette[2] = [0, 255, 0, 255];
         palette[255] = [255, 0, 255, 255];
+        Self::with_palette(srgb, palette)
+    }
+
+    fn with_palette(srgb: bool, palette: Palette) -> Self {
+        let gpu = Offscreen::rgba8(srgb).unwrap();
         let format = if srgb {
             capture::FORMAT
         } else {

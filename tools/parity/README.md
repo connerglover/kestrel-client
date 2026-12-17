@@ -15,18 +15,23 @@ Successful CLI `--repeat` checks atomically replace one local receipt per group 
 
 ## Compare four offline local sessions
 
-Use identical starting player records from the frozen fixture. The comparator checks the decompressed bytes across all four runs in memory. It never exports the private fingerprints. Check the world and build provenance separately.
+Use identical starting player records from the frozen fixture. With `--saves`, the comparator checks the decompressed bytes across all four runs in memory. It never exports the private fingerprints. Check the world and build provenance separately.
 
 Run the synthetic checks from the repository root without a server or account.
 
 ```powershell
 python -B tools/parity/test_local_session.py
 python -B tools/parity/test_server_motion.py
+python -B tools/parity/test_frame_evidence.py
 ```
 
 The [paired session procedure](../../docs/design.md#paired-local-observations) uses a separate schema from `compare.py`. See [fixture() and run_case()](test_local_session.py) for the exact v1 fields. Each UTF-8 JSON file is limited to 1 MiB. Freeze the manifest before capture and put the SHA-256 of its exact bytes in each record's `manifest_sha256`. Use `evidence: fixture` for generated data. Reserve `local-observation` for actual runs with independently retained evidence. The label alone establishes no provenance.
 
 Use a fresh copy of the same stopped fixture per run. Sequence 1–4 is vanilla, Kestrel, Kestrel, vanilla. For each run retain a private copy of the same player's server record before login and another after clean disconnect and save flush, before reconnecting to that run's world. Use eight distinct plain filenames under `out/local-189/`, each with 1–96 ASCII letters, digits, underscores or hyphens followed by `.dat`. Avoid reserved Windows device names and links. Use stable gzip-compressed files up to 1 MiB each (4 MiB decompressed). Keep raw saves, identities and credentials out of reports and Git. The reader compares UUID halves internally within each pair and exports only coordinates and displacement.
+
+For `--frames`, retain the PNGs before and after the controlled block update in each run. Put the SHA-256 of each exact file in the matching `before.frame_sha256` or `after.frame_sha256` field. Supply eight distinct plain filenames under `out/local-189/` in run order. Use the same naming rules as saves with a `.png` suffix and no leading hyphen. Keep files and directories stable and free of links. The tool opens only the named files.
+
+Use noninterlaced 8-bit RGB or RGBA with only IHDR, one or more IDAT chunks and IEND. Each PNG is limited to 64 MiB, 8,192 chunks, 8,192 pixels per side and 16,777,216 pixels total. Use `--frames` and `--saves` together or separately.
 
 The following names are examples for supplied files. The commands do not generate captures. Run the first pair's position check as shown and repeat for the remaining pairs. Copy only `movement.saved_feet` into the corresponding record without rounding. Measure spawn independently.
 
@@ -35,14 +40,16 @@ python -B tools/parity/server_motion.py v1-before.dat v1-after.dat
 $records = @('out/local-189/manifest.json', 'out/local-189/v1.json', 'out/local-189/k2.json', 'out/local-189/k3.json', 'out/local-189/v4.json')
 $saves = @('v1-before.dat', 'v1-after.dat', 'k2-before.dat', 'k2-after.dat', 'k3-before.dat', 'k3-after.dat', 'v4-before.dat', 'v4-after.dat')
 python -B tools/parity/local_session.py @records
-python -B tools/parity/local_session.py @records --saves @saves
+$frames = @('v1-before.png', 'v1-after.png', 'k2-before.png', 'k2-after.png', 'k3-before.png', 'k3-after.png', 'v4-before.png', 'v4-after.png')
+python -B tools/parity/local_session.py @records --saves @saves --frames @frames
 ```
 
 - **Record-only** checks agreement across the four records and against the frozen manifest. The level lane requires cardinal yaw within 1°, a 12-tick forward hold, settled forward travel greater than the 1/32-block spawn tolerance and vertical change at most 1/32 block.
 - **Direct save checks** additionally bind each consecutive before/after pair to its record. Both snapshots must be grounded, match the dimension and agree with the observed spawn facing within 1°. Baseline feet must agree with spawn within 1/32 block per axis. Saved feet must match exactly. Server displacement must be positive along the declared direction with vertical drift at most 1/32 block.
-- **Independent review** still needs to establish snapshot origin, order, build, flush, input duration, corrections, leave and fresh login. Derive landmark and block markers from the authoritative fixture and controlled update, and resource markers from the selected original pack and fallback. Check actual observations against those expectations. Different frame hashes alone cannot show what changed. Recompute them from retained frames and inspect the landmark, changed block, entity visibility and submitted revisions.
+- **Retained frame checks** validate PNG structure and match all eight file hashes to the records. They establish neither capture provenance nor visual equivalence. Server position checks require `--saves`.
+- **Independent review** still needs to establish snapshot origin, order, build, flush, input duration, corrections, leave and fresh login. Derive landmark and block markers from the authoritative fixture and controlled update, and resource markers from the selected original pack and fallback. Check actual observations against those expectations. Different frame hashes alone cannot show what changed. Inspect the landmark, changed block, entity visibility and submitted revisions.
 
-`local_session.py` returns 0 for matching inputs, 1 for a record divergence and 2 for invalid evidence, including inconsistent saves. Neither command writes a receipt or changes a parity score.
+`local_session.py` returns 0 for matching inputs, 1 for a record divergence and 2 for invalid evidence, including inconsistent saves or frames. Neither command writes a receipt or changes a parity score.
 
 ## Check five-view shape coverage
 

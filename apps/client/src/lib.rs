@@ -2,6 +2,7 @@
 //! No world generation, physics or simulated server authority.
 #![forbid(unsafe_code)]
 
+mod blocks;
 mod clearance;
 pub mod controls;
 mod exchange;
@@ -9,6 +10,7 @@ pub mod online;
 pub mod play;
 mod protected;
 mod step;
+pub mod terrain;
 pub mod transport;
 
 use kestrel_protocol::{

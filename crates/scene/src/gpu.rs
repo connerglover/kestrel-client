@@ -296,9 +296,18 @@ fn bind_tiles(
     } else {
         device.create_texture(&desc)
     };
+    // Match MaterialTable in solid.wgsl. Only the first 256 rows are
+    // mirrored in Tiles::slots and updated by texture_tick.
+    let mut table = Vec::with_capacity(512);
+    table.extend_from_slice(slots.as_slice());
+    if let Some((_, materials)) = source {
+        table.extend_from_slice(materials.faces.as_slice());
+    } else {
+        table.extend((0..256).map(|id| [id, id, 0, 0]));
+    }
     let index = device.create_buffer_init(&g::util::BufferInitDescriptor {
         label: Some("Region material indices"),
-        contents: bytemuck::cast_slice(slots.as_slice()),
+        contents: bytemuck::cast_slice(&table),
         usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
     });
     let view = texture.create_view(&g::TextureViewDescriptor {

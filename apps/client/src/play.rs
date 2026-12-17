@@ -52,7 +52,14 @@ pub enum Event {
     Unsupported(u8),
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Mapping {
+    Custom,
+    Catalog,
+}
+
 pub struct Session {
+    mapping: Option<Mapping>,
     view: View,
     dimension: Option<i32>,
     spawn: Option<[i32; 3]>,
@@ -70,6 +77,7 @@ pub struct Session {
 impl Session {
     pub fn new(scene: &mut Scene, framing: Framing) -> Self {
         Self {
+            mapping: None,
             view: View::new(scene.reset()),
             dimension: None,
             spawn: None,
@@ -156,6 +164,7 @@ impl Session {
     }
 
     fn clear_world(&mut self, scene: &mut Scene) {
+        self.mapping = None;
         self.view = View::new(scene.reset());
         self.pose = None;
         self.spawn = None;
@@ -377,8 +386,39 @@ impl Session {
         Ok(event)
     }
 
-    /// The host supplies a stable palette for this session. Rebuild it on a
-    /// resource change. Unrecognized entities are counted, never guessed.
+    // Mesh slots and cached object colors must agree for the entire epoch.
+    fn bind(&mut self, scene: &Scene, mapping: Mapping) -> Result<(), Error> {
+        self.check(scene)?;
+        if self.mapping.is_some_and(|old| old != mapping) {
+            return Err(Error::Phase);
+        }
+        self.mapping = Some(mapping);
+        Ok(())
+    }
+
+    /// Present using a host-prepared pack. Reusing a table preserves animation
+    /// and avoids re-upload. Slot bindings remain stable across pack changes.
+    pub fn present(
+        &mut self,
+        scene: &mut Scene,
+        queue: &wgpu::Queue,
+        budget: usize,
+        terrain: &crate::terrain::Terrain,
+    ) -> Result<Progress, Error> {
+        self.bind(scene, Mapping::Catalog)?;
+        scene
+            .set_materials(&self.view.epoch, queue, terrain.materials.clone())
+            .map_err(Error::Presentation)?;
+        self.publish_mapped(
+            scene,
+            budget,
+            |state| terrain.slot(state),
+            terrain.palette(),
+        )
+    }
+
+    /// Low-level fixture path. Keep the same mapping and palette throughout
+    /// the epoch. Switching to or from `present` requires a new scene epoch.
     pub fn publish(
         &mut self,
         scene: &mut Scene,
@@ -386,7 +426,17 @@ impl Session {
         material: impl Fn(u16) -> Option<u8>,
         palette: &kestrel_scene::Palette,
     ) -> Result<Progress, Error> {
-        self.check(scene)?;
+        self.bind(scene, Mapping::Custom)?;
+        self.publish_mapped(scene, budget, material, palette)
+    }
+
+    fn publish_mapped(
+        &mut self,
+        scene: &mut Scene,
+        budget: usize,
+        material: impl Fn(u16) -> Option<u8>,
+        palette: &kestrel_scene::Palette,
+    ) -> Result<Progress, Error> {
         let mut progress = self.view.publish(scene, budget, &material)?;
         if self.objects_dirty {
             let mut batch = Vec::new();

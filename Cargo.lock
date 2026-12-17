@@ -941,9 +941,13 @@ dependencies = [
  "getrandom 0.4.4",
  "kestrel-protocol",
  "kestrel-scene",
+ "kestrel-store",
  "kestrel-studio",
+ "png",
  "rsa",
  "sha1",
+ "tempfile",
+ "wgpu",
  "zeroize",
 ]
 

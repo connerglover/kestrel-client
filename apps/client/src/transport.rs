@@ -10,7 +10,7 @@ use kestrel_protocol::{
     admission::{ExpectedProfile, Reply},
     pose::Pose,
 };
-use kestrel_scene::{Palette, session::Scene};
+use kestrel_scene::session::Scene;
 use std::{
     io::{ErrorKind, Read, Write},
     ops::Range,
@@ -21,6 +21,7 @@ use std::{
 // extend a deadline. Only a completed inbound packet resets the idle timer.
 const IDLE: Duration = Duration::from_secs(30);
 const WRITE_LIMIT: Duration = Duration::from_secs(5);
+const EVENT_BUDGET: u8 = 16;
 const READ_SIZE: usize = 16 * 1024;
 const SAMPLE: Duration = Duration::from_millis(50);
 const REFRESH: Duration = Duration::from_secs(1);
@@ -136,18 +137,18 @@ impl<T: Read + Write> Pump<T> {
         Ok(())
     }
 
-    pub fn publish(
+    pub fn present(
         &mut self,
         scene: &mut Scene,
+        queue: &wgpu::Queue,
         budget: usize,
-        material: impl Fn(u16) -> Option<u8>,
-        palette: &Palette,
+        terrain: &crate::terrain::Terrain,
     ) -> Result<Progress, Error> {
         self.0
             .as_mut()
             .ok_or(Error::Closed)?
             .session
-            .publish(scene, budget, material, palette)
+            .present(scene, queue, budget, terrain)
     }
 
     pub fn close(&mut self, scene: &mut Scene) -> Result<(), Error> {
@@ -234,6 +235,11 @@ impl<T: Read + Write> Live<T> {
                     self.session.predicted(next);
                 }
                 self.sending = None;
+                // A burst of keepalives can occupy every event boundary.
+                // Give controls a turn only once the reply fully flushed.
+                if self.incoming >= EVENT_BUDGET {
+                    self.sample(now)?;
+                }
             }
             return Ok(Step::Progress);
         }
@@ -268,8 +274,12 @@ impl<T: Read + Write> Live<T> {
         if matches!(event, Event::Correction | Event::Respawn) {
             self.last_position = now;
             self.last_sample = now;
+            // A delayed correction acknowledgement must not immediately
+            // trigger movement ahead of the next inbound update.
+            self.incoming = 0;
+        } else {
+            self.incoming = self.incoming.saturating_add(1);
         }
-        self.incoming = self.incoming.saturating_add(1);
         if event != Event::Disconnect {
             self.sending = self.session.take_reply(scene)?.map(|bytes| Sending {
                 prediction: None,
@@ -277,7 +287,7 @@ impl<T: Read + Write> Live<T> {
                 offset: 0,
                 started: now,
             });
-            if self.sending.is_none() && self.incoming >= 16 {
+            if self.sending.is_none() && self.incoming >= EVENT_BUDGET {
                 self.sample(now)?;
             }
         }
