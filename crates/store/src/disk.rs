@@ -220,7 +220,11 @@ pub(crate) fn read(path: &Path, limit: usize) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 pub(crate) fn snapshot(root: &Path) -> Result<Option<Vec<u8>>> {
-    match read(&root.join("profiles.json"), MAX_BYTES) {
+    snapshot_bytes(&root.join("profiles.json"), MAX_BYTES)
+}
+
+pub(super) fn snapshot_bytes(path: &Path, limit: usize) -> Result<Option<Vec<u8>>> {
+    match read(path, limit) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(Error::Io(e)) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
@@ -230,36 +234,61 @@ pub(crate) fn snapshot(root: &Path) -> Result<Option<Vec<u8>>> {
 pub(super) fn publish(root: &Path, data: &Data, expected: Option<&[u8]>) -> Result<Vec<u8>> {
     let bytes = encode(data, MAX_BYTES)?;
     fs::create_dir_all(root)?;
-    let lock_path = root.join("profiles.lock");
-    if let Ok(meta) = fs::symlink_metadata(&lock_path) {
-        check_file(&meta)?;
+    publish_bytes(
+        root,
+        "profiles.json",
+        "profiles.lock",
+        &bytes,
+        expected,
+        MAX_BYTES,
+    )?;
+    Ok(bytes)
+}
+
+pub(super) fn publish_bytes(
+    root: &Path,
+    file: &str,
+    lock_file: &str,
+    bytes: &[u8],
+    expected: Option<&[u8]>,
+    limit: usize,
+) -> Result<()> {
+    if bytes.len() > limit {
+        return Err(Error::TooLarge);
     }
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(lock_path)?;
+    let path = root.join(file);
+    let lock_path = root.join(lock_file);
+    match fs::symlink_metadata(&lock_path) {
+        Ok(meta) => check_file(&meta)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+    }
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000);
+    }
+    let lock = options.open(lock_path)?;
     check_file(&lock.metadata()?)?;
     lock.try_lock().map_err(|e| match e {
         fs::TryLockError::WouldBlock => Error::Conflict,
         fs::TryLockError::Error(e) => Error::Io(e),
     })?;
-    if snapshot(root)?.as_deref() != expected {
+    if snapshot_bytes(&path, limit)?.as_deref() != expected {
         return Err(Error::Conflict);
     }
     // Interrupted writes can leave an unreferenced temp file. Only the atomic
     // destination is authoritative. Never guess that a partial temp should be loaded.
     let mut stage = tempfile::NamedTempFile::new_in(root)?;
-    stage.write_all(&bytes)?;
+    stage.write_all(bytes)?;
     stage.as_file().sync_all()?;
-    stage
-        .persist(root.join("profiles.json"))
-        .map_err(|e| Error::Io(e.error))?;
+    stage.persist(path).map_err(|e| Error::Io(e.error))?;
     // The rename is already committed. Directory flush support varies by filesystem.
     #[cfg(unix)]
     if let Ok(dir) = fs::File::open(root) {
         let _ = dir.sync_all();
     }
-    Ok(bytes)
+    Ok(())
 }

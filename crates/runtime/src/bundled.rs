@@ -40,6 +40,14 @@ pub fn manifest() -> String {
     serde_json::json!({"format": 1, "guests": GUESTS}).to_string()
 }
 
+pub(crate) fn matches(bytes: &[u8]) -> bool {
+    bytes
+        .strip_suffix(b"\r\n")
+        .or_else(|| bytes.strip_suffix(b"\n"))
+        .unwrap_or(bytes)
+        == manifest().as_bytes()
+}
+
 impl Guest {
     /// Return the same bytes we verified. No Wasm instantiation or execution.
     pub fn read_verified(&self, plugins: &Path) -> Result<Vec<u8>, Error> {
@@ -69,11 +77,7 @@ impl Guest {
             })?;
         // Compare the exact inventory exported by this CLI, allowing a final
         // line ending. Never interpret paths or declarations from the source.
-        let line = source
-            .strip_suffix(b"\r\n")
-            .or_else(|| source.strip_suffix(b"\n"))
-            .unwrap_or(&source);
-        if line != manifest().as_bytes() {
+        if !matches(&source) {
             return Err(Error::Invalid(
                 "Distribution manifest does not match this build.",
             ));

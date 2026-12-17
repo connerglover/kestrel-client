@@ -2,6 +2,8 @@
 
 #[path = "author/commands.rs"]
 mod author;
+#[path = "catalog/commands.rs"]
+mod catalog;
 #[path = "profile/timing.rs"]
 mod timing;
 #[path = "profile/transfer.rs"]
@@ -31,6 +33,15 @@ kestrel test <package.kplugin>\n  \
 kestrel plugin install <package.kplugin> --dir <library> --sha256 <reviewed-digest>\n  \
 kestrel plugin list --dir <library>\n  \
 kestrel plugin remove <installed-digest> --dir <library> [--sha256 <current-digest>]\n  \
+kestrel catalog init|list --dir <sources>\n  \
+kestrel catalog create <new.json> --id <dotted-id> --revision <n> <package.kplugin> ...\n  \
+kestrel catalog inspect <source.json>\n  \
+kestrel catalog diff <source.json> --dir <sources>\n  \
+kestrel catalog add|refresh <source.json> --dir <sources> --sha256 <source-digest>\n  \
+kestrel catalog remove <source-id> --dir <sources>\n  \
+kestrel catalog updates <source-id> --dir <sources> --library <library>\n  \
+kestrel catalog restore <fps|keystrokes> --dir <sources> --from <distribution> --to <plugins>\n  \
+kestrel catalog install <source-id> <package.kplugin> --dir <sources> --library <library> --sha256 <package-digest>\n  \
 kestrel timings <file.json>\n  \
 kestrel profile list --data <studio-data-dir>\n  \
 kestrel profile select <id> --data <studio-data-dir>\n  \
@@ -67,7 +78,7 @@ distribution with official.json and plugins/. It never replaces files or runs gu
 
 fn main() -> ExitCode {
     // Keep one extra argument so a valid prefix never hides unexpected input.
-    let args: Vec<_> = env::args_os().skip(1).take(15).collect();
+    let args: Vec<_> = env::args_os().skip(1).take(72).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -138,6 +149,7 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         }
         [command, fields @ ..] if command == "profile" => transfer::run(fields)?,
         [command, fields @ ..] if command == "theme" => transfer::theme(fields)?,
+        [command, fields @ ..] if command == "catalog" => catalog::run(fields)?,
         [command, fields @ ..] if command == "plugin" => manage_plugins(fields)?,
         [command, list] if command == "restore" && list == "--list" => {
             println!("{}", bundled::manifest());

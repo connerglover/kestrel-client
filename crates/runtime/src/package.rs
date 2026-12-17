@@ -236,12 +236,7 @@ fn check_module_header(module: &[u8]) -> Result<(), Error> {
 /// Validate author-supplied identity and compatibility before invoking tools.
 pub fn validate_metadata(metadata: &Metadata) -> Result<(), Error> {
     let id = &metadata.id;
-    if id.len() > 96
-        || !id.contains('.')
-        || !id.split('.').all(valid_id_component)
-        || !valid_label(&metadata.name)
-        || !valid_label(&metadata.publisher)
-    {
+    if !valid_id(id) || !valid_label(&metadata.name) || !valid_label(&metadata.publisher) {
         return Err(Error::Metadata);
     }
     let bounded_version = |text: &str| text.len() <= 128;
@@ -265,6 +260,10 @@ pub fn validate_metadata(metadata: &Metadata) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn valid_id(id: &str) -> bool {
+    id.len() <= 96 && id.contains('.') && id.split('.').all(valid_id_component)
+}
+
 fn valid_id_component(component: &str) -> bool {
     let alphanumeric = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     let bytes = component.as_bytes();
@@ -275,7 +274,7 @@ fn valid_id_component(component: &str) -> bool {
             .all(|byte| alphanumeric(byte) || byte == b'-')
 }
 
-fn valid_label(label: &str) -> bool {
+pub(crate) fn valid_label(label: &str) -> bool {
     !label.is_empty()
         && label.len() <= 128
         && label.trim() == label

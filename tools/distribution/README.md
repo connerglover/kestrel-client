@@ -86,14 +86,72 @@ Look at the median (p50) for typical work and p95 or p99 for occasional slow fra
 
 Input rows cover Studio's non-synthetic key events, cursor movement and left button callbacks with a known position. The reader groups callbacks by the next submitted frame, sums time in their handlers and shows how long the first and last callback waited from handler entry through submission. These are separate distributions. A callback can leave the picture unchanged. Inactive gaps, focus changes and invalid sequences can discard callbacks. A timeout can delay submission. The numbers cannot show when a physical key moved, GPU work finished or the monitor changed.
 
+## Offline plugin catalog
+
+From an extracted Windows build, run `.\kestrel.exe catalog list --dir .\sources`. The bundled source lists FPS and Keystrokes. All catalog operations work on local files. Studio never polls a repository. A source change cannot install, activate, grant access to or remove a plugin.
+
+### Remove or restore a source
+
+```powershell
+.\kestrel.exe catalog remove official --dir .\sources
+.\kestrel.exe catalog list --dir .\sources
+.\kestrel.exe catalog diff .\official.json --dir .\sources
+.\kestrel.exe catalog add .\official.json --dir .\sources --sha256 SOURCE_DIGEST
+```
+
+Stop after removal if you want to keep the official source off. To bring it back, review the diff and substitute the printed **Source SHA-256** for `SOURCE_DIGEST`. Only the exact inventory pinned by this build qualifies. Removing a source leaves installed files and active sessions alone. Close Studio to end any session grant.
+
+The choices live in `sources\catalog.json`. Keep that file when moving your portable setup and point `--dir` at that folder. A separate fresh extraction has its own factory settings. Kestrel will not reseed a missing or damaged catalog automatically. To start over in an **empty, existing folder**, use `.\kestrel.exe catalog init --dir .\NewSources`. This creates a new catalog with the bundled source on. It refuses to overwrite an existing file.
+
+### Review a community source
+
+The source author supplies a JSON index and separate local packages. Review the index first. Check the source, builder and permissions independently. A digest pins the reviewed bytes. Anyone can write a publisher label or claim that source is available. This build cannot verify who built a community package or whether its binary matches its source.
+
+```powershell
+.\kestrel.exe catalog inspect .\community.json
+.\kestrel.exe catalog add .\community.json --dir .\sources --sha256 SOURCE_DIGEST
+.\kestrel.exe catalog list --dir .\sources
+.\kestrel.exe inspect .\counter.kplugin
+New-Item -ItemType Directory -Path .\Library
+.\kestrel.exe catalog install local.demo .\counter.kplugin --dir .\sources --library .\Library --sha256 PACKAGE_DIGEST
+```
+
+Use the actual source ID in place of `local.demo`. Create the library only if needed. For installation use the **Package SHA-256** shared by the listing and package inspection. The selected package must also match the ID, version, name, publisher and FPS interface. Installation copies one disabled version. See [Keep multiple versions locally](#keep-multiple-versions-locally) for session approval and rollback.
+
+For a newer index, compare changes first. Use the new source digest only if you approve the refresh.
+
+```powershell
+.\kestrel.exe catalog diff .\newer.json --dir .\sources
+.\kestrel.exe catalog refresh .\newer.json --dir .\sources --sha256 NEW_SOURCE_DIGEST
+.\kestrel.exe catalog updates local.demo --dir .\sources --library .\Library
+```
+
+Updates compares the highest installed version known by exact digest to this source with its latest stable listing. It skips broken files and unrelated packages. Multiple sources may list the same bytes. Each result is a suggestion. Review and install each new version separately. To forget the source and its version history run `.\kestrel.exe catalog remove local.demo --dir .\sources`. Refresh cannot add it back.
+
+### Create a local index
+
+```powershell
+.\kestrel.exe catalog create .\community.json --id local.demo --revision 1 .\counter.kplugin
+```
+
+Append more package filenames to include other versions. Choose a new output file and increase the positive revision for each update. Format 1 contains `format`, `id`, `revision` and `packages`. Each package declares `id`, `name`, `publisher`, `version`, `sha256`, `permission` (`read_fps`), `builder` and `source`. The last two default to `unknown`. Authors may supply a builder label and a source claim of `open` or `closed`. Inspect the finished file again after any edit. The index contains no installation paths, download instructions or runnable scripts.
+
+Each source has a 64 KiB limit, 64 current listings and 512 remembered versions. The catalog allows up to 16 community sources within 1 MiB total. A source cannot replace a previously seen package ID and version with different bytes, even after withdrawing it. Use a new package version. Build untrusted source outside Kestrel only with appropriate isolation. The development commands below are for trusted projects.
+
 ## Offline plugin recovery
 
-Close Studio before restoring files. Extract the original ZIP of the same build into a separate folder, here called `..\Clean`. From your usual Studio directory, choose which missing file to restore.
+Close Studio before restoring files. Extract the ZIP of the same build into a separate folder. Use the full path to the folder containing the clean `official.json` in place of `C:\KestrelClean`. With the official source enabled, restore a missing display through the catalog.
+
+```powershell
+.\kestrel.exe catalog restore fps --dir .\sources --from C:\KestrelClean --to .\plugins
+```
+
+The standalone recovery commands also work with a missing or disabled catalog. They do not change source settings.
 
 ```powershell
 .\kestrel.exe restore --list
-.\kestrel.exe restore fps --from ..\Clean --to .\plugins
-.\kestrel.exe restore keystrokes --from ..\Clean --to .\plugins
+.\kestrel.exe restore fps --from C:\KestrelClean --to .\plugins
+.\kestrel.exe restore keystrokes --from C:\KestrelClean --to .\plugins
 ```
 
 The source folder must contain the original `official.json` and the requested file under `plugins`. Create the destination directory first if it was removed. The tool checks the manifest and bytes against the installed CLI's built-in hashes, never replaces an existing file and never activates a hidden display or edits your profiles. Keep both directories on a trusted, stable local disk. No automatic repair or network access is involved.

@@ -8,6 +8,7 @@
 
 mod admission;
 pub mod bundled;
+pub mod catalog;
 pub mod library;
 pub mod package;
 pub mod theme;

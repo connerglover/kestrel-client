@@ -83,22 +83,26 @@ impl Library {
     /// Check one precompiled package and publish the exact reviewed bytes
     /// under a new name. No start function or update can run on this path.
     pub fn install(&self, file: &Path, approved: &str) -> Result<String> {
-        let digest = normalized(approved)?;
         if !file
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("kplugin"))
         {
             return Err("Select a .kplugin file.".into());
         }
-        self.digests(1)?;
         let bytes = read_selected_file(file, MAX_PACKAGE_BYTES)?;
-        if package::sha256_hex(&bytes) != digest {
+        self.install_bytes(&bytes, approved)
+    }
+
+    pub(crate) fn install_bytes(&self, bytes: &[u8], approved: &str) -> Result<String> {
+        let digest = normalized(approved)?;
+        self.digests(1)?;
+        if package::sha256_hex(bytes) != digest {
             return Err("The selected file differs from the reviewed SHA-256.".into());
         }
-        let checked = package::inspect(&bytes)?;
+        let checked = package::inspect(bytes)?;
         admission::compile(checked.module(), Capability::Fps)?;
         let name = filename(&digest);
-        write_new_file(&self.0.join(&name), &bytes)?;
+        write_new_file(&self.0.join(&name), bytes)?;
         Ok(name)
     }
 

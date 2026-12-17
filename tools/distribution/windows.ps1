@@ -383,6 +383,110 @@ function Test-PluginDeveloperWorkflow([string] $Install, [string] $Report, [stri
         Set-Content -LiteralPath "$Report/developer workflow.txt" -Encoding utf8NoBOM
 }
 
+function Test-SourceCatalog([string] $Install, [string] $Report, [string] $FpsPackage) {
+    $cli = Join-Path $Install 'kestrel.exe'
+    $packaged = Join-Path $Install 'sources/catalog.json'
+    $catalogHash = (Get-FileHash -LiteralPath $packaged).Hash
+    $catalog = (New-Item -ItemType Directory -Path "$Report/catalog state").FullName
+    $plugins = (New-Item -ItemType Directory -Path "$Report/catalog restored plugins").FullName
+    $library = (New-Item -ItemType Directory -Path "$Report/catalog package library").FullName
+    Copy-Item -LiteralPath $packaged -Destination $catalog
+
+    $list = & $cli catalog list --dir $catalog
+    if ($LASTEXITCODE -or 'Official source enabled' -cnotin $list) {
+        throw 'Extracted catalog did not enable the official source'
+    }
+    & $cli catalog remove official --dir $catalog
+    if ($LASTEXITCODE) { throw 'Could not remove the official catalog source' }
+    $list = & $cli catalog list --dir $catalog
+    if ($LASTEXITCODE -or 'Official source removed' -cnotin $list) {
+        throw 'Reopening the catalog restored the removed official source'
+    }
+
+    $restoreArgs = @('catalog', 'restore', 'fps', '--dir', $catalog, '--from', $Install, '--to', $plugins)
+    $restored = Join-Path $plugins 'fps.wasm'
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $cli @restoreArgs 2> "$Report/catalog-removed-restore.log" | Out-Null
+    $blocked = $LASTEXITCODE
+    $PSNativeCommandUseErrorActionPreference = $true
+    if (!$blocked -or (Test-Path -LiteralPath $restored)) {
+        throw 'Catalog restore was not blocked while the official source was removed'
+    }
+    $official = Join-Path $Install 'official.json'
+    $officialDigest = (Get-FileHash -LiteralPath $official).Hash.ToLowerInvariant()
+    & $cli catalog add $official --dir $catalog --sha256 $officialDigest
+    if ($LASTEXITCODE) { throw 'Could not explicitly add the pinned official source' }
+    $list = & $cli catalog list --dir $catalog
+    if ($LASTEXITCODE -or 'Official source enabled' -cnotin $list) {
+        throw 'Reopening the catalog did not retain the added official source'
+    }
+    & $cli @restoreArgs
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $restored).Hash -ne
+        (Get-FileHash -LiteralPath "$Install/plugins/fps.wasm").Hash) {
+        throw 'Catalog restore differed from the pinned packaged FPS guest'
+    }
+    Set-Content -LiteralPath $restored -Encoding utf8NoBOM -Value 'Existing local file'
+    $existingHash = (Get-FileHash -LiteralPath $restored).Hash
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $cli @restoreArgs 2> "$Report/catalog-existing-restore.log" | Out-Null
+    $blocked = $LASTEXITCODE
+    $PSNativeCommandUseErrorActionPreference = $true
+    if (!$blocked -or (Get-FileHash -LiteralPath $restored).Hash -ne $existingHash) {
+        throw 'Catalog restore did not preserve an existing local file'
+    }
+
+    $community = Join-Path $Report 'local-demo-catalog.json'
+    & $cli catalog create $community --id local.demo --revision 1 $FpsPackage
+    if ($LASTEXITCODE) { throw 'Could not create the sample local community catalog' }
+    $communityDigest = (Get-FileHash -LiteralPath $community).Hash.ToLowerInvariant()
+    & $cli catalog add $community --dir $catalog --sha256 $communityDigest
+    if ($LASTEXITCODE) { throw 'Could not add the pinned community catalog' }
+    $packageDigest = (Get-FileHash -LiteralPath $FpsPackage).Hash.ToLowerInvariant()
+    & $cli catalog install local.demo $FpsPackage --dir $catalog --library $library --sha256 $packageDigest
+    if ($LASTEXITCODE) { throw 'Could not install the pinned catalog package' }
+    $installed = Join-Path $library "kestrel-$packageDigest.kplugin"
+    if ((Get-FileHash -LiteralPath $installed).Hash.ToLowerInvariant() -cne $packageDigest -or
+        @(Get-ChildItem -LiteralPath $library -File).Count -ne 1) {
+        throw 'Catalog install did not produce exactly the inert, pinned library package'
+    }
+    $packages = foreach ($candidate in '1.9.0', '1.10.0') {
+        $candidateFile = Join-Path $Report "catalog-fps-$candidate.kplugin"
+        & $cli package "$Install/plugins/fps.wasm" $candidateFile --id local.bundle-fps `
+            --name 'Bundled FPS' --publisher 'Kestrel contributors' --version $candidate | Out-Null
+        if ($LASTEXITCODE) { throw "Could not create catalog update fixture $candidate" }
+        $candidateFile
+    }
+    $second = Join-Path $Report 'local-demo-catalog-revision-2.json'
+    & $cli catalog create $second --id local.demo --revision 2 @packages
+    if ($LASTEXITCODE) { throw 'Could not create the second community catalog revision' }
+    $state = Join-Path $catalog 'catalog.json'
+    $stateHash = (Get-FileHash -LiteralPath $state).Hash
+    & $cli catalog diff $second --dir $catalog
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $state).Hash -ne $stateHash) {
+        throw 'Catalog revision diff failed or changed the source state'
+    }
+    $secondDigest = (Get-FileHash -LiteralPath $second).Hash.ToLowerInvariant()
+    & $cli catalog refresh $second --dir $catalog --sha256 $secondDigest
+    if ($LASTEXITCODE) { throw 'Could not refresh to the pinned second catalog revision' }
+    $refreshedHash = (Get-FileHash -LiteralPath $state).Hash
+    $updates = & $cli catalog updates local.demo --dir $catalog --library $library
+    if ($LASTEXITCODE -or !($updates -cmatch '^Candidate local\.bundle-fps 1\.10\.0(?:\s|$)') -or
+        ($updates -cmatch '^Candidate local\.bundle-fps 1\.9\.0(?:\s|$)')) {
+        throw 'Catalog updates did not select the highest available version numerically'
+    }
+    if ((Get-FileHash -LiteralPath $installed).Hash.ToLowerInvariant() -cne $packageDigest -or
+        @(Get-ChildItem -LiteralPath $library -File).Count -ne 1 -or
+        (Get-FileHash -LiteralPath $state).Hash -ne $refreshedHash) {
+        throw 'Checking catalog updates changed the installed library or source state'
+    }
+
+    & $cli catalog remove local.demo --dir $catalog
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $installed).Hash.ToLowerInvariant() -cne $packageDigest -or
+        (Get-FileHash -LiteralPath $packaged).Hash -ne $catalogHash) {
+        throw 'Catalog removal changed the retained package or original extracted catalog'
+    }
+}
+
 function Test-PortableInstall([string] $Install, [string] $Report, [string] $Version) {
     $exe = Join-Path $Install 'kestrel-studio.exe'
     $cli = Join-Path $Install 'kestrel.exe'
@@ -437,6 +541,7 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
     & $cli package "$Install/plugins/fps.wasm" $fpsPackage --id local.bundle-fps `
         --name 'Bundled FPS' --publisher 'Kestrel contributors' --version $Version
     if ($LASTEXITCODE) { throw 'Extracted CLI package failed' }
+    Test-SourceCatalog $Install $Report $fpsPackage
     $packageHash = (Get-FileHash -LiteralPath $fpsPackage).Hash.ToLowerInvariant()
     $moduleHash = (Get-FileHash -LiteralPath "$Install/plugins/fps.wasm").Hash.ToLowerInvariant()
     $inspection = & $cli inspect $fpsPackage
@@ -601,6 +706,15 @@ try {
         }
     }
     Set-Content -LiteralPath "$package/official.json" -Value $inventory -Encoding utf8NoBOM
+    $sources = (New-Item -ItemType Directory -Path "$package/sources").FullName
+    & "$package/kestrel.exe" catalog init --dir $sources
+    if ($LASTEXITCODE -or !(Test-Path -LiteralPath "$sources/catalog.json" -PathType Leaf)) {
+        throw 'Could not initialize the bundled source catalog'
+    }
+    $catalogLock = Join-Path $sources 'catalog.lock'
+    if (Test-Path -LiteralPath $catalogLock -PathType Leaf) {
+        throw 'Catalog initialization left a lock file in the distribution'
+    }
     $deps = @($meta.packages | Where-Object { $_.id -in $external })
     if (!$deps.Count -or $deps.Count -ne $external.Count) { throw 'Unidentified Cargo dependencies' }
     & "$PSScriptRoot/notices.ps1" -Packages $deps -Output $package

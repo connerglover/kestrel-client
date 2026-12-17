@@ -178,8 +178,8 @@
  "team": [
   [
    "Lead",
-   "client.json",
-   "Verified Windows Studio 010340-264, optional PNG backgrounds and selective exchange. The local watcher now opens this build."
+   "catalog.rs",
+   "Run the full Windows package checks for source removal, offline restore, reviewed installation and version comparisons."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Extend trusted offline plugin recovery with a removable bundled source and a local catalog. Keep third-party sources isolated and user-controlled.",
+ "next": "Verify that the extracted source state stays untouched while exercising catalog changes on a separate copy.",
  "activeAgents": [],
  "ready": [
   [
