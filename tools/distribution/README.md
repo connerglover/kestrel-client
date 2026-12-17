@@ -11,7 +11,7 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 
 ## Preview Daylight shaders
 
-Use `kestrel-shaders.exe` from the extracted folder. Each command needs a new output directory. The preview runs locally and draws the same original test scene at 1280×720. No account, game host or plugins are required.
+Use `kestrel-shaders.exe` from the extracted folder. Each render command needs a new output directory. The preview runs locally and draws the same original test scene at 1280×720. No account, game host or plugins are required.
 
 ```powershell
 .\kestrel-shaders.exe .\Comparison --shader-presets
@@ -23,9 +23,22 @@ Open the PNGs in Comparison. Potato renders directly. Competitive lifts exposure
 
 Edit the copy in a text editor. For a monochrome look, set `saturation` in the Balanced preset to `0`, save and preview it in another new directory. The built-in pack never changes. Review third-party data before use. A pack can affect visibility, GPU load and compliance with server rules.
 
+### Reload on save
+
+Use the editable copy from the previous example. The first command checks the document and prints active and inactive controls for every preset without using the GPU. The second keeps one scene open while you edit.
+
+```powershell
+.\kestrel-shaders.exe --check .\MyLight.json
+.\kestrel-shaders.exe .\Live --shader-pack .\MyLight.json balanced --watch
+```
+
+Open `Live\preview.png` after `Applied 1`. Save a change to the Balanced preset. Each applied edit replaces the PNG in place. Reopen it if your viewer caches images. Press Enter to stop. The tool reads just the selected file about every 150 ms and waits for two matching reads. Saving identical bytes does nothing. No connection or background service is required.
+
+If the file disappears, exceeds 128 KiB or contains a bad edit, the tool prints `Rejected` and keeps the last working preview. Save a corrected version to resume. During a reload, the current and trial shader targets share a 128 MiB limit. The tool checks the input again before publishing and drops superseded frames. Keep the source and output in stable local folders. If another application replaces the PNG, keep your changes and restart with a new output folder. The empty `preview.lock` coordinates writes. The watch command updates only the PNG and terminal, without accumulating frame history.
+
 ### Authoring schema 1
 
-- A local UTF-8 JSON object contains `schema` equal to 1, `settings` and `passes`. Maximum size is 128 KiB. This version accepts data only. Authors can compose the supplied functions. Custom WGSL, external resources, display changes, live reloading and a settings interface are future work.
+- A local UTF-8 JSON object contains `schema` equal to 1, `settings` and `passes`. Maximum size is 128 KiB. This version accepts data only. Authors can compose the supplied functions. Custom WGSL, external resources, display changes and a settings interface are future work.
 - Under `settings`, list ordered `pages` with an `id`, `label` and ordered `controls`. Every control has an ID, label, kind and default. Use booleans for `toggle`, a string and `choices` for `choice`, or numeric `min`, `max` and `step` for `slider` and `number`. A condition such as `"when":{"id":"grading","equals":true}` disables dependent controls while preserving selections. Cycles are refused.
 - List `presets` with an ID, label and `values` map. A preset can override any subset of defaults. Host overrides take precedence. Up to 16 pages, 128 controls in total and 32 presets are allowed.
 - In `passes`, each entry has a unique `id`, an `input`, an `effect` and optionally a `when` naming a toggle. Start with input `scene` and name the preceding pass thereafter. Disabled passes forward their input. The host accepts up to eight passes, two intermediate textures, 128 MiB of intermediate color and 200 million texture reads. The preview tool uses a 96 MiB budget.

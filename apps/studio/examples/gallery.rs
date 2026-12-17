@@ -1,6 +1,6 @@
 //! Capture three camera angles on an original synthetic scene. Supply a new output directory.
 //! Append --shader-presets for a fixed-camera comparison or --shader-pack FILE.json PRESET
-//! for a single authored preview. Passes run on the scene device before readback.
+//! for an authored preview, optionally followed by --watch. Passes run before readback.
 //! All imagery, including the sky, is meshed geometry. No HUD or post-readback painting.
 use kestrel_scene::{
     Cells, EDGE, Palette, Region,
@@ -22,6 +22,8 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+#[path = "gallery/watch.rs"]
+mod watch;
 const SKY: u32 = 0xffdf9c;
 const LIGHT: u32 = 0xfff8ad;
 const GLASS: u32 = 0xffd686;
@@ -507,8 +509,57 @@ fn view(eye: [f64; 3], target: [f64; 3], degrees: f32) -> Camera {
 
 const SIZE: [u32; 2] = [1280, 720];
 const SCRATCH_BUDGET: u64 = 96 << 20;
-const USAGE: &str =
-    "Usage: kestrel-shaders NEW_DIR [--shader-presets | --shader-pack FILE.json PRESET]";
+const USAGE: &str = "Usage: kestrel-shaders NEW_DIR [--shader-presets | --shader-pack FILE.json PRESET [--watch]]\n       kestrel-shaders --check FILE.json";
+
+fn overview() -> Camera {
+    view([57., 48., 144.], [-2., 31., 0.], 34.)
+}
+
+fn pack_path(file: &OsString) -> Result<&Path> {
+    let path = Path::new(file);
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+    {
+        return Err(USAGE.into());
+    }
+    Ok(path)
+}
+
+fn read_pack(file: &OsString) -> Result<Pack> {
+    let bytes = kestrel_store::read_selected_file(pack_path(file)?, MAX_PACK_BYTES)?;
+    Ok(Pack::parse(&bytes)?)
+}
+
+fn check(file: &OsString) -> Result<()> {
+    let pack = read_pack(file)?;
+    let settings = pack.settings();
+    let mut report = String::new();
+    for preset in &settings.presets {
+        let prepared = pack.prepare(&preset.id, &Default::default(), SIZE, SCRATCH_BUDGET)?;
+        let values = settings.resolve(&preset.id, &Default::default())?;
+        report += &format!(
+            "{} · {} passes · {} scratch bytes · {} planned texture reads\n",
+            preset.id,
+            prepared.passes(),
+            prepared.bytes(),
+            prepared.samples()
+        );
+        for page in &settings.pages {
+            report += &format!("  {}\n", page.id);
+            for c in &page.controls {
+                let state = if settings.enabled(&c.id, &values) {
+                    ""
+                } else {
+                    " (inactive)"
+                };
+                report += &format!("    {} = {}{}\n", c.id, values[&c.id], state);
+            }
+        }
+    }
+    print!("Valid for {}x{} preview\n{report}", SIZE[0], SIZE[1]);
+    Ok(())
+}
 
 struct Shot {
     id: &'static str,
@@ -517,7 +568,7 @@ struct Shot {
 }
 
 fn shots(options: &[OsString]) -> Result<Vec<Shot>> {
-    let overview = view([57., 48., 144.], [-2., 31., 0.], 34.);
+    let overview = overview();
     let preview = |pack: &Pack, id, preset: &str| -> Result<Shot> {
         Ok(Shot {
             id,
@@ -546,14 +597,7 @@ fn shots(options: &[OsString]) -> Result<Vec<Shot>> {
                 .collect()
         }
         [flag, file, preset] if flag == "--shader-pack" => {
-            let file = Path::new(file);
-            if !file
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-            {
-                return Err(USAGE.into());
-            }
-            let pack = Pack::parse(&kestrel_store::read_selected_file(file, MAX_PACK_BYTES)?)?;
+            let pack = read_pack(file)?;
             // Never construct an output filename from a user-supplied identifier.
             Ok(vec![preview(
                 &pack,
@@ -565,80 +609,130 @@ fn shots(options: &[OsString]) -> Result<Vec<Shot>> {
     }
 }
 
+struct Preview {
+    gpu: capture::Offscreen,
+    renderer: Renderer,
+    canvas: Canvas,
+}
+
+impl Preview {
+    fn new() -> Result<Self> {
+        let mut world = Landscape {
+            regions: BTreeMap::new(),
+            materials: HashMap::new(),
+            palette: [[0; 4]; 256],
+            shade: HashMap::new(),
+        };
+        world.horizon();
+        world.valley();
+        world.falls();
+        world.bridge();
+        world.lookout();
+
+        let gpu = capture::Offscreen::new()?;
+        let mut renderer = Renderer::new(gpu.device(), capture::FORMAT);
+        let materials = world.textures()?;
+        renderer.set_materials(gpu.queue(), &materials);
+        world.upload(&mut renderer, &materials)?;
+        let mut canvas = Canvas::new();
+        canvas.reset(SIZE[0], SIZE[1]);
+        Ok(Self {
+            gpu,
+            renderer,
+            canvas,
+        })
+    }
+}
+
+type Cost = (usize, u64, u64);
+
+fn cost(prepared: &Prepared) -> Cost {
+    (prepared.passes(), prepared.bytes(), prepared.samples())
+}
+
+fn render(
+    gpu: &mut capture::Offscreen,
+    renderer: &mut Renderer,
+    canvas: &Canvas,
+    camera: Camera,
+    expected: Option<Cost>,
+) -> Result<(Vec<u8>, Stats)> {
+    let mut stats = Stats::default();
+    let (pixels, _) = gpu.readback_with(canvas, |queue, encoder, target, size| {
+        stats = renderer
+            .render(queue, encoder, target, size, camera)
+            .map_err(|e| format!("Render failed: {e:?}"))?;
+        Ok(true)
+    })?;
+    let encoded = (stats.post_passes, stats.post_bytes, stats.post_samples);
+    if stats.post_bypassed || expected.unwrap_or_default() != encoded {
+        return Err("Shader plan did not match the encoded frame".into());
+    }
+    if stats.blended_draws == 0 || pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 255) {
+        return Err("Incomplete preview frame".into());
+    }
+    Ok((pixels, stats))
+}
+
+fn write_png(dest: impl Write, pixels: &[u8]) -> Result<()> {
+    let mut png = png::Encoder::new(dest, SIZE[0], SIZE[1]);
+    png.set_color(png::ColorType::Rgba);
+    png.set_depth(png::BitDepth::Eight);
+    let mut writer = png.write_header()?;
+    writer.write_image_data(pixels)?;
+    writer.finish()?;
+    Ok(())
+}
+
 pub fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [flag, file] = args.as_slice()
+        && flag == "--check"
+    {
+        return check(file);
+    }
     let [folder, options @ ..] = args.as_slice() else {
         return Err(USAGE.into());
     };
+    if folder.as_encoded_bytes().starts_with(b"--") {
+        return Err(USAGE.into());
+    }
+    let dir = Path::new(folder);
+    if let [flag, file, preset, follow] = options
+        && flag == "--shader-pack"
+        && follow == "--watch"
+    {
+        return watch::run(dir, pack_path(file)?, preset.to_str().ok_or(USAGE)?);
+    }
     let shots = shots(options)?;
     let compare = shots.len() > 1 && shots[0].shader.is_some();
-    let dir = Path::new(folder);
+    kestrel_store::check_new_file(dir)?;
     fs::create_dir(dir)?;
-    let mut world = Landscape {
-        regions: BTreeMap::new(),
-        materials: HashMap::new(),
-        palette: [[0; 4]; 256],
-        shade: HashMap::new(),
-    };
-    world.horizon();
-    world.valley();
-    world.falls();
-    world.bridge();
-    world.lookout();
-
-    let mut gpu = capture::Offscreen::new()?;
-    let mut renderer = Renderer::new(gpu.device(), capture::FORMAT);
-    let materials = world.textures()?;
-    renderer.set_materials(gpu.queue(), &materials);
-    world.upload(&mut renderer, &materials)?;
-    let mut canvas = Canvas::new();
-    canvas.reset(SIZE[0], SIZE[1]);
+    let Preview {
+        mut renderer,
+        mut gpu,
+        canvas,
+    } = Preview::new()?;
     let mut frames = Vec::new();
     let mut previous = Vec::new();
     for Shot { id, camera, shader } in shots {
-        let mut expected = None;
+        let expected = shader.as_ref().map(cost);
         if let Some(prepared) = shader {
-            let passes = prepared.passes();
-            let bytes = prepared.bytes();
-            let samples = prepared.samples();
             renderer.set_shader(prepared)?;
-            expected = Some((passes, bytes, samples));
         }
-        let mut stats = Stats::default();
-        let (pixels, _) = gpu.readback_with(&canvas, |queue, encoder, target, size| {
-            stats = renderer
-                .render(queue, encoder, target, size, camera)
-                .map_err(|e| format!("Render failed: {e:?}"))?;
-            Ok(true)
-        })?;
+        let (pixels, stats) = render(&mut gpu, &mut renderer, &canvas, camera, expected)?;
         let mut metrics = String::new();
-        if let Some(plan) = expected {
-            let encoded = (stats.post_passes, stats.post_bytes, stats.post_samples);
-            if encoded != plan || stats.post_bypassed {
-                return Err(format!("Shader plan was not applied for {id}").into());
-            }
-            let (passes, bytes, samples) = encoded;
+        if let Some((passes, bytes, samples)) = expected {
             eprintln!(
                 "{id}: {passes} post passes, {bytes} scratch bytes, {samples} texture samples"
             );
             metrics = format!(r#","passes":{passes},"scratch_bytes":{bytes},"samples":{samples}"#);
         }
-        if stats.blended_draws == 0 {
-            return Err(format!("Missing glass in {id}").into());
-        }
-        if pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 255) {
-            return Err(format!("Unexpected transparency in {id}").into());
-        }
         if let Some((other, _)) = previous.iter().find(|(_, data)| data == &pixels) {
             return Err(format!("Identical pixels for {id} and {other}").into());
         }
         let file = fs::File::create_new(dir.join(format!("{id}.png")))?;
-        let mut png = png::Encoder::new(file, SIZE[0], SIZE[1]);
-        png.set_color(png::ColorType::Rgba);
-        png.set_depth(png::BitDepth::Eight);
-        let mut writer = png.write_header()?;
-        writer.write_image_data(&pixels)?;
-        writer.finish()?;
+        write_png(file, &pixels)?;
         if compare {
             previous.push((id, pixels));
         }

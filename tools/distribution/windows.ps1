@@ -19,8 +19,77 @@ function Get-BuildInputs {
     }
 }
 
+function Test-ShaderWatch([string] $Install, [string] $Report) {
+    $source = Join-Path $Report 'watched pack.json'
+    $output = Join-Path $Report 'Live preview'
+    $preview = Join-Path $output 'preview.png'
+    $expected = (Get-FileHash -LiteralPath "$Report/daylight-balanced.png").Hash
+    $original = Join-Path $Install 'daylight.json'
+    Copy-Item -LiteralPath $original -Destination $source
+    Copy-Item -LiteralPath $original -Destination "$Report/unchanged.json"
+    Copy-Item -LiteralPath $original -Destination "$Report/restored.json"
+    $pack = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json
+    $balanced = $pack.settings.presets | Where-Object id -CEQ 'balanced'
+    $balanced.values.saturation = 0
+    $pack | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath "$Report/grayscale.json" -Encoding utf8NoBOM
+    Set-Content -LiteralPath "$Report/incomplete.json" -Value '{"schema":1,'
+
+    $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $Install 'kestrel-shaders.exe'))
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    foreach ($arg in $output,'--shader-pack',$source,'balanced','--watch') {
+        $start.ArgumentList.Add($arg)
+    }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $diagnostics = $process.StandardError.ReadToEndAsync()
+        function Wait-ShaderEvent([string] $ExpectedEvent) {
+            $line = $process.StandardOutput.ReadLineAsync()
+            if (!$line.Wait(30000)) { throw "Shader watch timed out awaiting $ExpectedEvent" }
+            if ($line.Result -cne $ExpectedEvent) {
+                throw "Expected shader event '$ExpectedEvent', received '$($line.Result)'"
+            }
+            (Get-FileHash -LiteralPath $preview).Hash
+        }
+
+        if ((Wait-ShaderEvent 'Applied 1') -ne $expected) { throw 'Initial watch frame differs from Balanced' }
+        # An atomic save of identical bytes must not consume a revision or emit another event.
+        [IO.File]::Move("$Report/unchanged.json", $source, $true)
+        Start-Sleep -Milliseconds 750
+        [IO.File]::Move("$Report/incomplete.json", $source, $true)
+        if ((Wait-ShaderEvent 'Rejected') -ne $expected) { throw 'Incomplete JSON changed the preview' }
+        [IO.File]::Move($source, "$Report/rejected.json")
+        if ((Wait-ShaderEvent 'Rejected') -ne $expected) { throw 'Missing file changed the preview' }
+        [IO.File]::Move("$Report/grayscale.json", $source)
+        if ((Wait-ShaderEvent 'Applied 2') -eq $expected) { throw 'Edited shader did not change the frame' }
+        [IO.File]::Move("$Report/restored.json", $source, $true)
+        if ((Wait-ShaderEvent 'Applied 3') -ne $expected) { throw 'Restoring the shader did not restore the frame' }
+        $process.StandardInput.WriteLine()
+        if (!$process.WaitForExit(10000) -or $process.ExitCode) { throw 'Shader watch did not stop cleanly' }
+    } finally {
+        try {
+            if (!$process.HasExited) {
+                $process.Kill($true)
+                if (!$process.WaitForExit(5000)) { throw 'Shader watch cleanup timed out' }
+            }
+            if ($diagnostics -and $diagnostics.Wait(5000)) {
+                Set-Content -LiteralPath "$Report/shader-watch.log" -Value $diagnostics.Result
+            }
+        } finally { $process.Dispose() }
+    }
+}
+
 function Test-ShaderPreviews([string] $Install, [string] $Report) {
     $tool = Join-Path $Install 'kestrel-shaders.exe'
+    $plan = & $tool --check "$Install/daylight.json" 2> "$Report/shader-check.log"
+    if ($LASTEXITCODE -or !($plan -match '^cinematic .*6451200 planned texture reads') -or
+        !($plan -match 'sharpness = .*\(inactive\)') -or
+        (Select-String -LiteralPath "$Report/shader-check.log" -Pattern 'GPU:')) {
+        throw 'Could not inspect shader settings and costs offline before GPU setup'
+    }
     $comparison = Join-Path $Report 'Daylight presets'
     & $tool $comparison --shader-presets
     if ($LASTEXITCODE) { throw 'Shader comparison failed' }
@@ -48,6 +117,7 @@ function Test-ShaderPreviews([string] $Install, [string] $Report) {
     if (!$LASTEXITCODE -or (Test-Path -LiteralPath $denied)) {
         throw 'Malformed shader produced output'
     }
+    Test-ShaderWatch $Install $Report
 }
 
 function Get-ProfileConfirmation([string[]] $Preview) {

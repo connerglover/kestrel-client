@@ -178,8 +178,8 @@
  "team": [
   [
    "Lead",
-   "Daylight",
-   "Verified four GPU presets, local author edits, HUD isolation and the Windows archive in build 121627-244."
+   "Windows build",
+   "Verify shader reload, recovery and offline validation using a clean extraction."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Reload local shader changes safely. Preserve the last working pipeline and reject stale or invalid edits.",
+ "next": "Check the portable tools, updated captures and watcher against the same revision.",
  "activeAgents": [],
  "ready": [
   [

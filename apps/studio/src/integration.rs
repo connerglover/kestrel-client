@@ -1044,13 +1044,15 @@ fn gpu_shader_changes_only_world_color_and_handles_resize() {
                 .readback_with(&canvas, |q, e, t, size| {
                     let stats = r.render(q, e, t, size, camera).unwrap();
                     assert_eq!((stats.post_passes, stats.post_bypassed), (passes, bypassed));
-                    assert_eq!(
-                        stats.post_bytes,
-                        if passes == 0 { 0 } else { 2 * 64 * 64 * 4 }
-                    );
+                    assert_eq!(stats.post_bytes, passes.min(2) as u64 * 64 * 64 * 4);
                     assert_eq!(
                         stats.post_samples,
-                        if passes == 0 { 0 } else { 7 * 64 * 64 }
+                        match passes {
+                            0 => 0,
+                            1 => 64 * 64,
+                            3 => 7 * 64 * 64,
+                            _ => panic!("Unexpected pass count"),
+                        }
                     );
                     Ok(true)
                 })
@@ -1074,6 +1076,40 @@ fn gpu_shader_changes_only_world_color_and_handles_resize() {
         let resized = capture(&mut renderer, 65, 0, true);
         assert_eq!(direct[0..4], resized[0..4]);
         assert_eq!(capture(&mut renderer, 64, 3, false), after);
+        let plan = |name, size| {
+            pack.prepare(name, &Default::default(), size, 128 << 20)
+                .unwrap()
+        };
+        let mut trial = None;
+        let rejected: std::result::Result<(), String> =
+            renderer.try_shader(plan("balanced", [64, 64]), |r| {
+                trial = Some(capture(r, 64, 1, false));
+                Err("source changed after readback".into())
+            });
+        assert_eq!(rejected, Err("source changed after readback".into()));
+        let balanced = trial.unwrap();
+        assert_ne!(balanced, after);
+        assert_eq!(capture(&mut renderer, 64, 3, false), after);
+        let rejected: std::result::Result<(), String> =
+            renderer.try_shader(plan("balanced", [60, 64]), |r| {
+                assert_eq!(capture(r, 64, 0, true), direct);
+                Err("stale viewport".into())
+            });
+        assert!(rejected.is_err());
+        assert_eq!(capture(&mut renderer, 64, 3, false), after);
+        let oversized: std::result::Result<(), String> = renderer
+            .try_shader(plan("cinematic", [4096, 4096]), |_| {
+                panic!("rejected before allocation")
+            });
+        assert!(oversized.unwrap_err().contains("128 MiB"));
+        assert_eq!(capture(&mut renderer, 64, 3, false), after);
+        renderer
+            .try_shader(plan("balanced", [64, 64]), |r| {
+                assert_eq!(capture(r, 64, 1, false), balanced);
+                Ok::<_, String>(())
+            })
+            .unwrap();
+        assert_eq!(capture(&mut renderer, 64, 1, false), balanced);
         renderer.clear_shader();
         assert_eq!(capture(&mut renderer, 64, 0, false), direct);
         after

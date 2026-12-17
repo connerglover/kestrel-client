@@ -7,6 +7,8 @@ use std::sync::Arc;
 use std::{collections::BTreeMap, mem::size_of_val};
 use wgpu::{self as g, util::DeviceExt};
 
+mod transaction;
+
 const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 const LIMIT: usize = 16384;
 const BYTES: u64 = 256 << 20;

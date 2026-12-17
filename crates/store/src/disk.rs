@@ -276,15 +276,28 @@ pub(super) fn publish_bytes(
         fs::TryLockError::WouldBlock => Error::Conflict,
         fs::TryLockError::Error(e) => Error::Io(e),
     })?;
-    if snapshot_bytes(&path, limit)?.as_deref() != expected {
-        return Err(Error::Conflict);
-    }
     // Interrupted writes can leave an unreferenced temp file. Only the atomic
     // destination is authoritative. Never guess that a partial temp should be loaded.
     let mut stage = tempfile::NamedTempFile::new_in(root)?;
     stage.write_all(bytes)?;
     stage.as_file().sync_all()?;
-    stage.persist(path).map_err(|e| Error::Io(e.error))?;
+    // Check after staging and flushing. This also catches external edits made
+    // while encoding a large preview to disk. Concurrent Kestrel writes are
+    // serialized by the lock above. Initial publication never replaces a file.
+    if snapshot_bytes(&path, limit)?.as_deref() != expected {
+        return Err(Error::Conflict);
+    }
+    if expected.is_none() {
+        stage.persist_noclobber(path).map_err(|e| {
+            if e.error.kind() == io::ErrorKind::AlreadyExists {
+                Error::Conflict
+            } else {
+                Error::Io(e.error)
+            }
+        })?;
+    } else {
+        stage.persist(path).map_err(|e| Error::Io(e.error))?;
+    }
     // The rename is already committed. Directory flush support varies by filesystem.
     #[cfg(unix)]
     if let Ok(dir) = fs::File::open(root) {

@@ -9,6 +9,7 @@ mod exchange;
 mod lockdown;
 mod options;
 pub mod pack;
+mod preview;
 
 pub use backup::ProfileBackup;
 pub use catalog::CatalogFile;
@@ -16,6 +17,7 @@ pub use disk::{check_new_file, read_selected_file, selected_directory, write_new
 pub use exchange::ProfileParts;
 pub use lockdown::LockdownState;
 pub use options::{OptionsPreview, PersonalOptions, preview_options};
+pub use preview::PreviewFile;
 
 use serde::{Deserialize, Serialize};
 use std::{
