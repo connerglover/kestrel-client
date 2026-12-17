@@ -188,7 +188,7 @@
      <div class="kchoices">
       ${options('setupProfile','HUD profile',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
       ${options('setupMenu','Menu position',['Left','Center','Right'],customMenu)}
-      ${options('setupMouse','Mouse buttons',hasKeys?['With CPS','Buttons only','Hidden']:['Needs keys'],customMouse,!hasKeys)}
+      ${options('setupMouse','Mouse buttons',hasKeys?['With CPS','Buttons only','Hidden']:['No keys'],customMouse,!hasKeys)}
       ${options('setupStyle','Menu style',['Modern','Familiar'],customStyle)}
      </div>
      </div><div class="kexample">${window.K.lookPreview()}</div></div>
@@ -288,18 +288,6 @@
     refresh()
   })
   document.addEventListener('keydown',e=>{
-    if(e.target.matches('[data-color]')){
-      const colors=[...e.target.parentElement.querySelectorAll('[data-color]')]
-      const i=colors.indexOf(e.target)
-      const next={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:colors.length-1}[e.key]
-      if(next!=null){
-        e.preventDefault()
-        const swatch=colors[(next+colors.length)%colors.length]
-        swatch.focus({preventScroll:true})
-        swatch.click()
-      }
-      return
-    }
     if(e.target===find('search')){
       if(e.key==='Enter')find('results').querySelector('button')?.click()
       if(e.key==='Escape'&&e.target.value){

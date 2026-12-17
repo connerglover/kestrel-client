@@ -59,10 +59,13 @@ function setupChanged(){
  return look!==s.experience||profile!==s.profile||customProfile!==s.customProfile||
   customMenu!==s.customMenu||customStyle!==s.customStyle||customMouse!==s.customMouse||accent!==s.accent||wallpaper!==s.wallpaper
 }
+function savedMenu(){
+ return {position:s.experience==='Familiar'?'Center':s.experience==='Modern'?'Left':s.customMenu,
+  style:s.experience==='Custom'?s.customStyle:s.experience}
+}
 function skipSetup(){
  if(!setupChanged())return go('home')
- const menu=s.experience==='Familiar'?'Center':s.experience==='Modern'?'Left':s.customMenu
- const style=s.experience==='Custom'?s.customStyle:s.experience
+ const {position:menu,style}=savedMenu()
  const keys=activeHud().profiles[s.hud.index].keystrokes
  const mouseSummary=!keys.mouse?'Mouse buttons hidden':keys.cps?'Mouse buttons with CPS':'Mouse buttons without CPS'
  modal('Discard appearance changes?',`
@@ -90,8 +93,7 @@ function render(){
  const setup=inSetup()&&s.route==='migration'
  const full=inSetup()||['title','worlds','servers','world','pause','quick','hud','welcome'].includes(s.route)
  const accent=inSetup()||s.route==='welcome'?previewLook().accent:s.accent
- document.documentElement.style.setProperty('--hot',accent)
- document.documentElement.style.setProperty('--on-hot',onAccent(accent))
+ applyAccent(accent)
  document.body.classList.toggle('compact',s.compact);document.body.classList.toggle('still',!s.motion)
  $('tooltip').hidden=true
  $('app').innerHTML=(!s.game&&!full?rail():'')+'<main id="main" tabindex="-1" data-route="'+esc(s.route)+'">'+(setup?'<div class="return-setup"><button data-action="go:welcome">'+icon('back')+' Back to setup</button></div>':'')+(views[s.route]?.()??'<div class="page">In progress</div>')+'</main>'
@@ -132,34 +134,53 @@ function rail(){
 }
 const opt=(xs,v)=>xs.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')
 views.home=()=>`<div class="landing ${s.wallpaper==='Dusk'?'dusk':s.wallpaper==='Graphite'?'mono':''}">
- <section class="kh-hero"><div class="kh-top spread"><strong>Play</strong>${act('go:themes','Appearance','palette','quiet')}</div>
+ <section class="kh-hero"><div class="kh-top spread">
+ <div class="kh-look"><strong>${esc(s.experience)} look</strong>
+ <span>${esc(savedMenu().position)} menu · ${esc(savedMenu().style)} style · All profiles</span></div>
+ ${act('go:themes','Appearance','palette','quiet')}</div>
  <div class="kh-copy"><h1>Kestrel</h1><p>Java Edition &nbsp;·&nbsp; 1.8.9 &nbsp;·&nbsp; Offline preview ${tip('Play opens sample menus. No game, connection or plugins will run.')}</p>
- <div class="row kh-launch">${act('go:title','Play','play','primary')}<label>${icon('layers')}<select id="pickProfile" aria-label="Active profile">${opt(s.profiles,s.profile)}</select></label></div>
+ <div class="row kh-launch">${act('go:title','Play','play','primary')}<label>${icon('layers')}<span>HUD profile</span><select id="pickProfile" aria-label="HUD profile">${opt(s.profiles,s.profile)}</select></label></div>
  <div class="kh-meta">${act('go:accounts',s.account||'Add account','user','quiet')}<span>·</span>${act('go:profiles',s.profile==='Minimal'?'FPS only':'Profile details','layers','quiet')}</div>
  </div></section>
  <section class="kh-list"><div class="spread"><h2>Favorite servers</h2>${act('browse','All servers','right','quiet')}</div>
  ${s.servers.some(t=>t.favorite)?s.servers.map((v,i)=>v.favorite?`<button class="kh-server" data-action="join:${i}"><i>${icon(i%2?'world':'spark')}</i><span>${esc(v.name)}<small>${esc(v.address)}</small></span><span>Join ${icon('arrow')}</span></button>`:'').join(''):'<p>Star a server in Multiplayer to add a shortcut.</p>'}
  </section></div>`
-function onAccent(hex){
- if(!/^#[a-f0-9]{6}$/i.test(hex))return '#101419'
- const channels=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
- return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722>.18?'#101419':'#fff'
+// Keep the chosen fill exact. Lift small marks and outlines on graphite.
+function applyAccent(hex){
+ if(!/^#[a-f0-9]{6}$/i.test(hex))hex='#ffa567'
+ const rgb=hex.slice(1).match(/../g).map(x=>parseInt(x,16))
+ const luminance=channels=>channels.reduce((sum,c,i)=>{
+  const v=c/255
+  return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+ },0)
+ const level=luminance(rgb)
+ let mark=rgb
+ for(let step=1;step<=20&&luminance(mark)<.42;step++){
+  mark=rgb.map(c=>Math.round(c+(255-c)*step/20))
+ }
+ const root=document.documentElement.style
+ root.setProperty('--accent',hex)
+ root.setProperty('--on-accent',level<.18?'#fff':level<.22?'#000':'#101419')
+ root.setProperty('--hot',mark===rgb?hex:'#'+mark.map(v=>v.toString(16).padStart(2,'0')).join(''))
+ root.setProperty('--accent-edge',level<.25?'var(--hot)':'transparent')
 }
 views.welcome=()=>{
- const {look,customProfile,customMenu}=previewLook()
+ const {look,customProfile,customMenu,customStyle,customMouse}=previewLook()
+ const hasKeys=s.hud.profiles[hudIndex(customProfile)].keystrokes.visible
+ const mouse=hasKeys?(customMouse==='Hidden'?'Mouse off':customMouse):'Frame rate only'
  const experiences=[
   ['monitor','Centered menu · Frame rate only'],
   ['keyboard','Left · Frame rate, keys and clicks'],
-  ['sliders',`${esc(customMenu)} · ${esc(customProfile)}`]
+  ['sliders',`${esc(customMenu)} · ${esc(customStyle)} menu<br>${esc(customProfile)} · ${esc(mouse)}`]
  ]
  return `<div class="kstart"><section>
  <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">Skip ${setupChanged()?'discards edits and ':''}keeps ${esc(s.experience)}.</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
  <div class="kbody">
  <div><h1>Choose your look</h1><p>Choose a menu and on-screen stats (HUD).</p>
- <div class="kmodes" role="group" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
- <button aria-pressed="${look===looks[i]}" data-action="exp:${i}">${icon(symbol)}
+ <div class="kmodes"><div class="klooks" role="radiogroup" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
+ <button role="radio" aria-checked="${look===looks[i]}" tabindex="${look===looks[i]?0:-1}" data-action="exp:${i}">${icon(symbol)}
  <span><strong>${looks[i]}</strong><small>${description}</small></span>
- <span class="kcheck">${look===looks[i]?icon('check'):''}</span></button>`).join('')}
+ <span class="kcheck">${look===looks[i]?icon('check'):''}</span></button>`).join('')}</div>
  <button class="kedit" data-action="custom" aria-label="Edit menu &amp; HUD" title="Edit Custom menu and HUD">${icon('edit')}Edit</button></div>
  </div>
  <div class="kexample" aria-live="polite">
@@ -206,7 +227,9 @@ function create(kind,i){
  names.push(name);if(player){if(f.session.checked)s.sessionAccount=name}
  else{s.bindingsByProfile??={};s.bindingsByProfile[name]=f.player.value}close();render();toast('Added '+name)}
 }
-document.addEventListener('change',e=>{if(e.target.id==='pickProfile')choose(e.target.value)})
+document.addEventListener('change',e=>{
+ if(e.target.id==='pickProfile'){choose(e.target.value);$('pickProfile')?.focus({preventScroll:true})}
+})
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-action]');if(!el)return
  const [a,id]=el.dataset.action.split(':'),i=Number(id)
@@ -216,7 +239,7 @@ document.addEventListener('click',e=>{
  case 'exp':
   s.setupLook=looks[i]
   render()
-  document.querySelector('.kmodes button[aria-pressed=true]').focus({preventScroll:true})
+  document.querySelector('.kmodes button[aria-checked=true]').focus({preventScroll:true})
   break
  case 'skip':return skipSetup()
  case 'finish':return finishSetup()
@@ -256,7 +279,7 @@ views.hud=()=>'<iframe title="HUD editor" id="kh-frame" src="hud.html#walkthroug
 window.addEventListener('message',e=>{
  if(!e.source||e.source!==$('kh-frame')?.contentWindow||e.origin!==window.origin)return
  if(e.data?.type==='hud-ready'){
-  e.source.postMessage({type:'hud-open',hud:activeHud(),accent:s.accent},location.protocol==='file:'?'*':location.origin)
+  e.source.postMessage({type:'hud-open',hud:activeHud(),accent:document.documentElement.style.getPropertyValue('--hot')},location.protocol==='file:'?'*':location.origin)
  }else if(e.data?.type==='hud-saved'){
   if(s.experience==='Custom'){
    const edited=e.data.hud.profiles[0].keystrokes
@@ -282,11 +305,17 @@ window.addEventListener('keydown',e=>{
 },true)
 window.addEventListener('keydown',e=>{
  if($('sheet').open||e.defaultPrevented)return
- if(s.route==='welcome'&&e.target.closest('.kmodes [aria-pressed]')){
-  const buttons=[...document.querySelectorAll('.kmodes [aria-pressed]')]
+ if(e.target.matches('.kstart [role=radio]')){
+  const buttons=[...e.target.closest('[role=radiogroup]').querySelectorAll('[role=radio]')]
   const i=buttons.indexOf(e.target)
   const next={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:buttons.length-1}[e.key]
-  if(next!=null){e.preventDefault();buttons[(next+buttons.length)%buttons.length].click();return}
+  if(next!=null){
+   e.preventDefault()
+   const button=buttons[(next+buttons.length)%buttons.length]
+   button.focus({preventScroll:true})
+   button.click()
+   return
+  }
  }
  if(e.key==='Enter'&&s.route==='home'&&e.target===document.body){go('title');return}
  if(e.key==='Escape'){e.preventDefault();back()}
