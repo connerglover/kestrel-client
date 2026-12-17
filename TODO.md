@@ -25,7 +25,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Studio emergency lockdown](docs/matrix.md#studio-emergency-lockdown). Stop active display workers and pending broker requests. Recover after removing the guest files without modifying profiles.
 - [x] [Daylight shader previews](docs/matrix.md#daylight-shader-previews). Validate typed controls and pass order, budget the intermediate textures, render four original presets and check HUD isolation.
 - [x] [Shader preview reload](docs/matrix.md#shader-preview-reload). Preserve the last good configuration after invalid edits and reject stale results.
-- [ ] Extend the scene pipeline beyond color passes and connect settings to live presentation.
+- [x] [Surface lighting and fog](docs/matrix.md#surface-lighting-and-fog). Apply authors' settings to geometry with zero or more color passes. Verify animated transparency, HUD isolation and reload.
+- [ ] Extend shader authoring to materials, dynamic shadows and anti-aliasing. Connect profile settings to live presentation and recover on incompatible hardware.
 - [ ] Extend resource coverage to live lighting, complex packs, server packs and actual UI slot actions. Keep unsupported cases visible.
 - [ ] **Current** — Establish an authorized, version-pinned 1.8.9 reference for integration checks. Record actual comparisons by case per the [source review](docs/research.md#reference-evidence). Keep unknowns open.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
@@ -36,6 +37,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+2026-12-17 • [Windows Studio 123857-538](docs/matrix.md#surface-lighting-and-fog) from 07233d5 passed fresh extraction and direct, watched and invalid world settings checks. Format, locked offline all-target Clippy with warnings denied, build, examples and 15 Vulkan tests passed. Cargo reported 302 successes, 301 credited given the Windows symlink fixture limitation. Cached audit covered 291 dependencies and 1,654 advisories with the existing ttf-parser maintenance warning. All 15 watcher checks, all nine live areas at five widths, connected Chromium at two sizes and the standalone HUD passed. Refreshed the three scene cameras and four shader captures. Estimated completion 12.01%. [First launch round 19](docs/matrix.md#timeline-and-review-continuity) fixed the compact profile clipping and ambiguous saved name but remains in draft at 25.741/30. Authorized host, accounts, new native approvals, other platforms and gameplay benchmarks remain open.
 
 2026-12-17 • [First launch round 18](docs/matrix.md#timeline-and-review-continuity) scored 25.382/30. Three hands-on comparisons used Lunar estimates and the Competitor average. 32 of 39 percentages stayed fixed. Keep the draft pending clearer Custom naming, play profile wording and compact spacing. Confirmed the connected walkthrough at two sizes, repeatable first-launch probe, 15 watcher tests and all three live comparison details. Basic needed a separate compact retry. A local verification query initially assumed older events all carried an element and passed after filtering to first launch.
 

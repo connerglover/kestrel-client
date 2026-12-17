@@ -31,7 +31,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Partial [Studio emergency lockdown](#studio-emergency-lockdown). Live transport, launcher, game host and warning coverage pending.|
 |PRIV|126|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
 |PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Partial [CPU timing reports](#studio-cpu-timing-reports) and [frame intervals](#blended-surfaces-and-offline-recovery). Window, physical latency and gameplay measurements pending.|
-|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews) and [shader preview reload](#shader-preview-reload). Authored GPU programs, advanced rendering, live settings and hardware coverage pending.|
+|SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Partial [Daylight shader previews](#daylight-shader-previews), [shader preview reload](#shader-preview-reload) and [surface lighting and fog](#surface-lighting-and-fog). Authored GPU programs, advanced rendering, live settings and hardware coverage pending.|
 |HW|140,153|5 • SHADER|Explain preset, refresh, overrides and profiler with measured hardware matrix|Pending|
 |COMP|144–153|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and host|
 |OS|157|6 • ARCH|Clean real Windows, Linux, macOS install/use/remove and CI|Pending|
@@ -186,6 +186,12 @@ The frame tracker records the last 2,000 application presentation intervals, wit
 
 ### Timeline and review continuity
 
+Round 19 • A 720×480 check confirmed that “Competitive · Keys on” took 133.3 px inside a 136 px control before padding and the arrow. The dropdown now shows the profile name. Its description states whether WASD is visible. Editing a saved Custom look now identifies Custom directly and gives its origin separately.
+
+The same three reviewers used the frozen prototype `da93513d1fdbf4965426a4f40267a36d288fdd81eb80119a5560ed1f9ea4e1d2`, each with a fresh 1280×800 and 720×480 session. All six `out/gui19-*-welcome*.zip` traces passed the action check with no failed calls. Per size, Basic recorded 8 pointer/control and 11 keyboard actions, Advanced 7 and 11, Expert 6 and 9. The independent automated probe repeated the handoff twice per size and also verified the Theme studio route.
+
+Basic 8.161 (revise), Advanced 8.899 (clear), Expert 8.681 (clear). Total 25.741, spread 0.738. Nine fields changed, 30 carried forward. The two previously reported compact spacing and saved-look issues were resolved on this route. Basic still found the term “profile” unfamiliar. Feedback comparisons against estimated Lunar behavior were comparable, stronger and uncertain respectively. Verified all three comparisons in the local watcher. Keep first launch in draft.
+
 Round 18 retested only the changed copy, scope labels and Home shortcuts on prototype SHA-256 `b8baab5b4d67e0637b21f465f8fd10b8855c9b3662c4cfe5a7cb19375dc2494e` as computed by `tools/review/test_welcome.py`. Each role received its own round 17 evidence, the editable fields, Lunar estimates and the three-client mean. The panel compared actual interactions with expectations about Lunar. No competitor software was tested. The two identical automated runs at each size confirmed recovery, one-click reopening, retained preferences and Tab destination. They had no votes.
 
 |Reviewer|Round 17 → 18|Lunar estimate|Competitor estimate|Tested task vs expected Lunar behavior|Changed ratings|
@@ -253,6 +259,16 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Surface lighting and fog
+
+Windows Studio `20261217-123857-538` from `07233d5def945951e3354ba01367d7a5bea08fc7`. Verified the ZIP SHA-256 `e7c98c2f48f6e66cb07d6a06b63c95969054b5bcc781dd05c217b6adc6a2c45c`, all 20 entries and the embedded source archive SHA-256 `b31d8f040ae91b59f51b7d605b7e1930ffb598fe2df39338560b5c7aff455d95`. Compared the shader source, Daylight settings and renderer in that archive with the checkout. [Local presets](http://127.0.0.1:47891/#area-shaders) and [author instructions](../tools/distribution/README.md#change-the-light-and-atmosphere).
+
+The geometry path accepts optional validated sun direction, ambient and directional brightness, and a smooth forward-distance fog range and linear color. The renderer caches lighting per plan and output format. A direct preset can run without color passes or scratch textures. Buffer traffic for the shared uniform measured 128 bytes initially, 80 for camera-only motion, 48 for a lighting-only change and zero for an unchanged frame. Those are transfer sizes, not timing claims.
+
+On an RTX 5070 Ti using Vulkan, `gpu_world_controls_light_and_fog_without_post_processing` checked UNORM and sRGB, directional reversal and three depths. The intermediate sample matched a 5/32 linear fog weight. Further tests checked translucent animation over a fogged background, HUD isolation, missed viewport sizes and rollback. The prior Potato, Competitive and Balanced PNGs matched byte for byte. Cinematic now includes both effects. Its SHA-256 matched the development render at `7c411ec7ee5d44ebe9366f1d73115024532175653c2c7fccc790417b0bfa7c88`.
+
+The extracted executable also rendered the documented JSON example. A separate zero-pass preview matched its live reload byte for byte at `8706112cc4215e9a776c6b5ca047db413a6e98ca55c28f2c767033e84ab17059`. Invalid fog span kept that frame. Restoring the document reproduced Balanced. The background artwork and cast shadows in the synthetic fixture are baked. Dynamic shadow maps, authored GPU code, live host integration and comparative performance are still open.
 
 ### Shader preview reload
 

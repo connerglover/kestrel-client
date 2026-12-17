@@ -33,6 +33,10 @@ def exercise(browser, folder, width, height, *, measure=False):
         page.keyboard.press("Tab")
         tab_to_edit = button("custom").count() == 1 and button("custom").evaluate("b=>b===document.activeElement")
         button("custom").click()
+        if not measure:
+            expect(field("Profile")).to_have_accessible_description("This profile shows WASD on the HUD.")
+            for name in ("Competitive", "Minimal"):
+                expect(field("Profile").locator(f'option[value="{name}"]')).to_have_text(name)
         field("Wallpaper").select_option("Dusk")
         field("Profile").select_option("Minimal")
         field("Mouse").select_option("Buttons only")
@@ -43,7 +47,7 @@ def exercise(browser, folder, width, height, *, measure=False):
         recovered = values() == intended
         if not measure:
             expect(field("Profile")).to_have_accessible_name("Play profile")
-            expect(field("Profile")).to_have_accessible_description("Your profile shows or hides WASD on the HUD.")
+            expect(field("Profile")).to_have_accessible_description("This profile hides WASD on the HUD.")
             expect(field("Wallpaper")).to_have_accessible_name("Background · Home and game menu only")
             expect(page.get_by_text("Continue saves this copy as Custom.", exact=True)).to_be_in_viewport(ratio=1)
             expect(page.get_by_text("HUD during play", exact=True)).to_be_in_viewport(ratio=1)
@@ -66,6 +70,8 @@ def exercise(browser, folder, width, height, *, measure=False):
         page.keyboard.press("Tab")
         tab_to_menu = field("Menu").evaluate("b=>b===document.activeElement")
         if not measure:
+            expect(field("Source").locator("option:checked")).to_have_text("Custom")
+            expect(page.get_by_text("Custom started from Modern.", exact=True)).to_be_in_viewport(ratio=1)
             # Check the other shortcut only after recording the saved setup's focus path.
             button("finish").click()
             page.get_by_role("button", name="Theme studio", exact=True).click()

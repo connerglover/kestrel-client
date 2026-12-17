@@ -613,6 +613,12 @@ class Watcher(unittest.TestCase):
         smoke = server.STUDIO.parent / "smoke test"
         self.assertEqual((smoke / "Live preview/preview.png").read_bytes(),
                          (smoke / "daylight-balanced.png").read_bytes())
+        world = (smoke / "world-only.png").read_bytes()
+        self.assertTrue(world.startswith(server.PNG_SIGNATURE))
+        self.assertNotEqual(world, (smoke / "daylight-potato.png").read_bytes())
+        reload_log = (smoke / "shader-watch.log").read_text("utf-8")
+        self.assertIn("0 passes, 0 scratch bytes, 0 planned samples", reload_log)
+        self.assertIn("Invalid setting for fog_span", reload_log)
         expected = [[f["id"],f["passes"],f["scratch_bytes"],f["samples"]] for f in frames]
         self.assertEqual(expected, [[key,*costs] for key,_,*costs in client["evidence"]["shaders"]["presets"]])
         for key, *_ in expected:
@@ -674,7 +680,7 @@ class Watcher(unittest.TestCase):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
             package = "Kestrel-Studio-0.1.0-dev.1-win64"
-            current = server.DISTRIBUTION / "20261217-122546-508" / package
+            current = server.DISTRIBUTION / "20261217-123857-538" / package
             previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
             self.assertEqual(server.STUDIO, current)
             self.assertEqual(server.PREVIOUS_DATA, previous)

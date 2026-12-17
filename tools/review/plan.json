@@ -60,6 +60,31 @@
      "expert": "Home distinguishes Edit look from Theme studio. Reopen the controls and verify the initial focus and next Tab destination."
     }
    }
+  },
+  "html/welcome/19": {
+   "from": 18,
+   "changes": {
+    "profile": {
+     "fields": [
+      "type",
+      "readability",
+      "precision",
+      "ease"
+     ],
+     "basic": "The profile dropdown now shows just a name. Read the line below as you choose Minimal instead of Competitive. Can you tell whether WASD and mouse buttons will appear?",
+     "advanced": "The profile dropdown now shows just the name and the line below updates for WASD. Compare the initial and selected profiles at 720×480 and confirm the readout after correcting your mouse choice.",
+     "expert": "Key visibility has moved out of the selected value into a dynamic description. Check compact fit and whether the profile and mouse override match the preview before and after reopening."
+    },
+    "saved": {
+     "fields": [
+      "feedback",
+      "recovery"
+     ],
+     "basic": "The editor now names your saved look separately from the one you started with. Reopen Edit look and tell which one you are changing.",
+     "advanced": "Edit look now names the saved Custom copy and shows its origin separately. After correcting Hidden, continue and reopen. Can you identify the active look and preserved settings?",
+     "expert": "Editing now separates the saved Custom name from its Modern origin. Reopen with the usual keyboard check and verify whether the source and saved state are unambiguous."
+    }
+   }
   }
  },
  "tasks": [
@@ -211,8 +236,8 @@
  "team": [
   [
    "Lead",
-   "Shader verification",
-   "Test the direct lighting path, translucent surfaces and safe preset changes on the packaged renderer."
+   "Surface lighting",
+   "Verified the packaged GPU lighting and fog, direct reload, transparent surfaces and HUD isolation. First launch remains in draft after round 19."
   ]
  ],
  "finished": [
@@ -226,7 +251,7 @@
   "flow",
   "access"
  ],
- "next": "Capture the new Cinematic preset and verify the other three against the previous Windows build.",
+ "next": "Connect local shader settings to saved profiles and recover safely when a pack changes. Keep authorized host integration and comparative measurements open.",
  "activeAgents": [],
  "ready": [
   [
