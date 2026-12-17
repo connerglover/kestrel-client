@@ -3,7 +3,7 @@
 //! window, acquires the cursor, or sends input on behalf of a plugin.
 use crate::{
     Error, Progress,
-    desktop::DesktopInput,
+    desktop::{DesktopInput, KeyStroke},
     online::{self, Account},
     play::Observation,
     terrain::Terrain,
@@ -115,6 +115,13 @@ impl<T: Read + Write> Viewport<T> {
     pub fn window_event(&mut self, window: WindowId, event: &WindowEvent) -> Result<(), Error> {
         self.input
             .window_event(&mut self.pump, &self.scene, window, event)
+    }
+
+    /// Trusted host only. Use this for a decomposed physical event instead
+    /// of forwarding the same event twice. Focus and capture still apply.
+    pub fn keyboard_event(&mut self, window: WindowId, stroke: KeyStroke) -> Result<(), Error> {
+        self.input
+            .keyboard_event(&mut self.pump, &self.scene, window, stroke)
     }
 
     pub fn device_event(&mut self, event: &DeviceEvent) -> Result<(), Error> {

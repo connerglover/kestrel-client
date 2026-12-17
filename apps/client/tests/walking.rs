@@ -235,6 +235,38 @@ fn gpu_focus_loss_cancels_only_an_unsent_movement_frame() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_delayed_translation_flush_waits_a_full_sample_before_next_step() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let at = |ms| now + Duration::from_millis(ms);
+    let (mut pump, stream) = admit(&mut scene, now);
+    forward(&mut pump, &scene);
+    stream
+        .0
+        .borrow_mut()
+        .flushes
+        .push_back(Err(ErrorKind::WouldBlock.into()));
+
+    settle(&mut pump, &mut scene, at(50));
+    check_position(&stream, [4.5, 4.0, 1.55]);
+    assert_eq!(pose(&pump, &scene).feet, SPAWN);
+    assert_eq!(stream.0.borrow().flushed, 1);
+
+    for ms in [200, 249] {
+        settle(&mut pump, &mut scene, at(ms));
+        assert!(stream.0.borrow().sent.is_empty(), "early step at {ms} ms");
+        assert_eq!(stream.0.borrow().flushed, 2);
+        assert!((pose(&pump, &scene).feet[2] - 1.55).abs() < 1e-12);
+    }
+    settle(&mut pump, &mut scene, at(250));
+    check_position(&stream, [4.5, 4.0, 1.65]);
+    assert_eq!(stream.0.borrow().flushed, 3);
+    assert!((pose(&pump, &scene).feet[2] - 1.65).abs() < 1e-12);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_delayed_ground_flush_does_not_postpone_position_refresh() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);

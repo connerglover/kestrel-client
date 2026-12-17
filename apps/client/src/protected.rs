@@ -1,21 +1,21 @@
 //! Protocol 47 uses continuous AES-128-CFB8 in each direction, including
 //! packet lengths. It provides no integrity check. Keep all decoder limits.
-use aes::{Aes128, cipher::KeyIvInit};
-use std::{
-    io::{self, ErrorKind, Read, Write},
-    ops::Range,
+use aes::{
+    Aes128,
+    cipher::{IvState, KeyIvInit, SetIvState},
 };
+use std::io::{self, ErrorKind, Read, Write};
+use zeroize::Zeroizing;
 
 const CAPACITY: usize = 4096;
 
-/// Flush before waiting for a reply. Cancellation drops pending ciphertext
-/// without performing more I/O or attempting to resume a retired session.
+/// Each write reports only the prefix accepted by the transport. A pending
+/// frame can still be cancelled until the first byte has been accepted.
 pub struct Protected<T> {
     inner: T,
     receive: cfb8::Decryptor<Aes128>,
     send: cfb8::Encryptor<Aes128>,
     ciphertext: Box<[u8; CAPACITY]>,
-    pending: Range<usize>,
 }
 
 impl<T> Protected<T> {
@@ -26,7 +26,6 @@ impl<T> Protected<T> {
             receive: cfb8::Decryptor::new(secret.into(), secret.into()),
             send: cfb8::Encryptor::new(secret.into(), secret.into()),
             ciphertext: Box::new([0; CAPACITY]),
-            pending: 0..0,
         }
     }
 
@@ -45,38 +44,34 @@ impl<T: Read> Read for Protected<T> {
     }
 }
 
-impl<T: Write> Protected<T> {
-    fn drain_pending(&mut self) -> io::Result<()> {
-        while !self.pending.is_empty() {
-            let bytes = &self.ciphertext[self.pending.clone()];
-            match self.inner.write(bytes)? {
-                0 => return Err(ErrorKind::WriteZero.into()),
-                n if n <= bytes.len() => self.pending.start += n,
-                _ => return Err(ErrorKind::InvalidData.into()),
-            }
-        }
-        Ok(())
-    }
-}
-
 impl<T: Write> Write for Protected<T> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if buf.is_empty() {
             return Ok(0);
         }
-        // Every fallible I/O step comes before accepting new plaintext.
-        // Retrying a failed write can only resume the old ciphertext.
-        self.drain_pending()?;
+        // The initial IV contains the session secret. Restore it on a stall,
+        // or advance by exactly the accepted prefix after a short write.
+        let before = Zeroizing::new(self.send.iv_state());
         let n = buf.len().min(CAPACITY);
         self.send
             .encrypt_b2b(&buf[..n], &mut self.ciphertext[..n])
             .map_err(|_| ErrorKind::InvalidInput)?;
-        self.pending = 0..n;
-        Ok(n)
+        let result = self.inner.write(&self.ciphertext[..n]);
+        if matches!(result, Ok(sent) if sent == n) {
+            return result;
+        }
+        self.send.set_iv(&before);
+        let sent = result?;
+        if sent > n {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        self.send
+            .encrypt_b2b(&buf[..sent], &mut self.ciphertext[..sent])
+            .map_err(|_| ErrorKind::InvalidInput)?;
+        Ok(sent)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.drain_pending()?;
         self.inner.flush()
     }
 }
@@ -99,6 +94,7 @@ mod tests {
         offset: usize,
         sent: Vec<u8>,
         blocked: bool,
+        write_limit: Option<usize>,
         flushes: usize,
     }
 
@@ -116,13 +112,10 @@ mod tests {
     impl Write for Duplex {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             if self.blocked {
-                return match self.sent.len() {
-                    0 | 3 => self.sent.write(&buf[..3]),
-                    6 => Err(ErrorKind::WouldBlock.into()),
-                    _ => unreachable!(),
-                };
+                return Err(ErrorKind::WouldBlock.into());
             }
-            self.sent.write(buf)
+            let n = buf.len().min(self.write_limit.unwrap_or(usize::MAX));
+            self.sent.write(&buf[..n])
         }
 
         fn flush(&mut self) -> io::Result<()> {
@@ -140,10 +133,9 @@ mod tests {
         let plain: Vec<_> = (0..32).collect();
         let mut decoded = [0; 32];
         stream.read_exact(&mut decoded[..1]).unwrap();
-        stream.write_all(&plain[..17]).unwrap();
         stream.inner_mut().blocked = true;
         assert_eq!(
-            stream.write(&plain[17..]).unwrap_err().kind(),
+            stream.write(&[255; 17]).unwrap_err().kind(),
             ErrorKind::WouldBlock
         );
         assert_eq!(stream.write(&[]).unwrap(), 0);
@@ -151,11 +143,27 @@ mod tests {
             stream.read(&mut decoded).unwrap_err().kind(),
             ErrorKind::WouldBlock
         );
-        assert_eq!(stream.flush().unwrap_err().kind(), ErrorKind::WouldBlock);
-        assert_eq!(stream.inner.sent, WIRE[..6]);
-        stream.inner_mut().blocked = false;
-        stream.write_all(&plain[17..]).unwrap();
+        assert!(stream.inner.sent.is_empty());
         assert_eq!(stream.flush().unwrap_err().kind(), ErrorKind::Interrupted);
+        assert!(stream.inner.sent.is_empty());
+
+        stream.inner_mut().blocked = false;
+        stream.inner_mut().write_limit = Some(3);
+        assert_eq!(stream.write(&plain).unwrap(), 3);
+        assert_eq!(stream.inner.sent, WIRE[..3]);
+        stream.inner_mut().blocked = true;
+        assert_eq!(
+            stream.write(&plain[3..]).unwrap_err().kind(),
+            ErrorKind::WouldBlock
+        );
+        assert_eq!(stream.inner.sent, WIRE[..3]);
+        stream.inner_mut().blocked = false;
+        stream.inner_mut().write_limit = Some(0);
+        assert_eq!(stream.write(&[255; 17]).unwrap(), 0);
+        assert_eq!(stream.inner.sent, WIRE[..3]);
+
+        stream.inner_mut().write_limit = Some(3);
+        stream.write_all(&plain[3..]).unwrap();
         stream.flush().unwrap();
         stream.read_exact(&mut decoded[1..]).unwrap();
         assert_eq!(stream.read(&mut decoded).unwrap(), 0);
@@ -168,14 +176,18 @@ mod tests {
     fn bounded_writes_preserve_the_stream_across_capacity_and_write_zero() {
         let plain = vec![19; CAPACITY * 2 + 7];
         let mut wire = vec![0; plain.len()];
-        let mut stream = Protected::new(&mut wire[..11], &KEY);
-        assert_eq!(stream.write(&plain).unwrap(), CAPACITY);
-        assert_eq!(stream.flush().unwrap_err().kind(), ErrorKind::WriteZero);
-        drop(stream);
+        {
+            let mut stream = Protected::new(&mut wire[..11], &KEY);
+            assert_eq!(stream.write(&plain).unwrap(), 11);
+            assert_eq!(stream.write(&plain[11..]).unwrap(), 0);
+            stream.flush().unwrap();
+        }
         assert_ne!(&wire[..11], &plain[..11]);
 
         let mut stream = Protected::new(Vec::new(), &KEY);
-        stream.write_all(&plain).unwrap();
+        assert_eq!(stream.write(&plain).unwrap(), CAPACITY);
+        assert_eq!(stream.write(&plain[CAPACITY..]).unwrap(), CAPACITY);
+        assert_eq!(stream.write(&plain[CAPACITY * 2..]).unwrap(), 7);
         stream.flush().unwrap();
         assert_eq!(stream.inner[..11], wire[..11]);
         let mut reader = Protected::new(stream.inner.as_slice(), &KEY);

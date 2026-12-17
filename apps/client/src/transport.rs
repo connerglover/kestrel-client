@@ -227,6 +227,11 @@ impl<T: Read + Write> Live<T> {
                     return Ok(Step::Pending);
                 }
                 if let Some(next) = out.prediction {
+                    // A stalled frame can span multiple ticks. Drop elapsed
+                    // samples instead of sending another step on this poll.
+                    if now.duration_since(self.last_sample) >= SAMPLE {
+                        self.last_sample = now;
+                    }
                     if self.session.pose().is_some_and(|old| old.feet != next.feet)
                         || out.started.duration_since(self.last_position) >= REFRESH
                     {

@@ -33,7 +33,7 @@ enum Mode {
     Accept(u8),
     Capture,
     Host,
-    Burst,
+    Staged,
     Reconnect(Reconnect),
 }
 
@@ -65,7 +65,8 @@ pub(super) struct Channel {
 }
 enum Gate {
     Disconnect(Arc<AtomicBool>),
-    Burst {
+    Staged {
+        transcript: fn() -> Vec<Vec<u8>>,
         phase: Arc<AtomicUsize>,
         ends: Vec<usize>,
     },
@@ -90,15 +91,26 @@ impl Mode {
 }
 
 type ReconnectFixture<A> = (A, Arc<AtomicBool>, Arc<Mutex<Vec<u8>>>);
-type BurstFixture<A> = (A, Arc<AtomicUsize>, Arc<Mutex<Vec<u8>>>);
+type StagedFixture<A> = (A, Arc<AtomicUsize>, Arc<Mutex<Vec<u8>>>);
 
-pub(super) fn burst_fixture() -> BurstFixture<impl Account<Channel = Channel> + Send + 'static> {
+pub(super) fn burst_fixture() -> StagedFixture<impl Account<Channel = Channel> + Send + 'static> {
+    staged_fixture(viewport::burst_transcript)
+}
+
+pub(super) fn walk_fixture() -> StagedFixture<impl Account<Channel = Channel> + Send + 'static> {
+    staged_fixture(viewport::walk_transcript)
+}
+
+fn staged_fixture(
+    transcript: fn() -> Vec<Vec<u8>>,
+) -> StagedFixture<impl Account<Channel = Channel> + Send + 'static> {
     let phase = Arc::new(AtomicUsize::new(0));
-    let service = fixture_service(Mode::Burst);
+    let service = fixture_service(Mode::Staged);
     let writes = Arc::clone(&service.writes);
     let account = account::wrap_with_gate(
         service,
-        Some(Gate::Burst {
+        Some(Gate::Staged {
+            transcript,
             phase: Arc::clone(&phase),
             ends: Vec::new(),
         }),
@@ -210,7 +222,7 @@ impl Read for Channel {
             return Err(io::ErrorKind::TimedOut.into());
         }
         let mut limit = b.len().min(if self.play { 13 } else { 3 });
-        if let Some(Gate::Burst { phase, ends }) = &self.gate
+        if let Some(Gate::Staged { phase, ends, .. }) = &self.gate
             && self.flushes >= 2
         {
             let index = phase.load(Ordering::Acquire).min(ends.len() - 1);
@@ -288,14 +300,17 @@ impl Write for Channel {
                 let (_, _, success) = self.mode.profile();
                 let mut payload = match self.mode {
                     Mode::Capture | Mode::Host => viewport::transcript(self.mode == Mode::Capture),
-                    Mode::Burst => {
-                        let Some(Gate::Burst { ends, .. }) = &mut self.gate else {
-                            panic!("burst transcript requires a release gate");
+                    Mode::Staged => {
+                        let Some(Gate::Staged {
+                            transcript, ends, ..
+                        }) = &mut self.gate
+                        else {
+                            panic!("staged transcript requires a release gate");
                         };
                         // Keep the RSA response and capture the authored peer's decoded play.
                         self.play_capture =
                             Some(Box::new(cfb8::Decryptor::new((&key).into(), (&key).into())));
-                        let segments = viewport::burst_transcript();
+                        let segments = transcript();
                         assert!(!segments.is_empty());
                         let mut payload = Vec::with_capacity(segments.iter().map(Vec::len).sum());
                         for mut segment in segments {

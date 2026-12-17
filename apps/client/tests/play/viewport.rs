@@ -651,3 +651,10 @@ mod burst;
 pub(super) fn burst_transcript() -> Vec<Vec<u8>> {
     burst::transcript()
 }
+
+#[path = "walk.rs"]
+mod walk;
+
+pub(super) fn walk_transcript() -> Vec<Vec<u8>> {
+    walk::transcript()
+}

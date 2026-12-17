@@ -20,6 +20,16 @@ use winit::{
 // Initial host sensitivity in degrees per raw motion unit.
 const DEGREES_PER_UNIT: f64 = 0.15;
 
+/// Physical fields from the trusted window backend. Never deserialize these
+/// from user content or expose this path to plugins. No typed text is needed.
+#[derive(Clone, Copy, Debug)]
+pub struct KeyStroke {
+    pub physical_key: PhysicalKey,
+    pub state: ElementState,
+    pub repeat: bool,
+    pub synthetic: bool,
+}
+
 fn keyboard(key: PhysicalKey, state: ElementState, repeat: bool, synthetic: bool) -> Option<Input> {
     if repeat || synthetic {
         return None;
@@ -104,6 +114,25 @@ impl DesktopInput {
         Ok(())
     }
 
+    pub(crate) fn keyboard_event<T: Read + Write>(
+        &mut self,
+        pump: &mut Pump<T>,
+        scene: &Scene,
+        window: WindowId,
+        stroke: KeyStroke,
+    ) -> Result<(), Error> {
+        if self.window != window {
+            return Ok(());
+        }
+        let input = keyboard(
+            stroke.physical_key,
+            stroke.state,
+            stroke.repeat,
+            stroke.synthetic,
+        );
+        self.forward(pump, scene, input)
+    }
+
     /// Route events for the play window, including every focus change.
     pub fn window_event<T: Read + Write>(
         &mut self,
@@ -126,8 +155,17 @@ impl DesktopInput {
                 is_synthetic,
                 ..
             } => {
-                let input = keyboard(event.physical_key, event.state, event.repeat, *is_synthetic);
-                self.forward(pump, scene, input)?;
+                self.keyboard_event(
+                    pump,
+                    scene,
+                    window,
+                    KeyStroke {
+                        physical_key: event.physical_key,
+                        state: event.state,
+                        repeat: event.repeat,
+                        synthetic: *is_synthetic,
+                    },
+                )?;
             }
             _ => {}
         }
