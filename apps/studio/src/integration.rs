@@ -603,6 +603,196 @@ fn gpu_host_budget_session_and_device_recovery() {
     }
 }
 
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_resource_artwork_and_presented_pointer() {
+    use host::Artwork::{Crop, Panel, Theme};
+    use kestrel_scene::{gpu::Camera, session::Frame};
+    use sprite::PanelLayout;
+    let (tmp, mut hud, mut empty) = setup();
+    hud.visible = [false, false];
+    empty.reset(640, 480);
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut host = host::Presenter::new(
+        gpu.device(),
+        gpu.queue(),
+        capture::FORMAT,
+        hud,
+        1,
+        [[255; 4]; 256],
+    );
+    host.editor().focus(true);
+    let path = tmp.path().join("assets/minecraft/textures/gui/panel.png");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let load = || {
+        resources::PreparedResources::with_artwork(Some(tmp.path()), &[], &[], Some("gui/panel"))
+    };
+    let missing = load().unwrap();
+    assert!(missing.sprite.is_none());
+    let rgb = [
+        201, 54, 21, 255, 255, 255, 255, 0, 22, 183, 42, 255, 42, 53, 236, 255,
+    ];
+    std::fs::write(&path, tile_png(&rgb)).unwrap();
+    let epoch = host.epoch();
+    host.activate_resources(&epoch, gpu.queue(), load().unwrap())
+        .unwrap();
+    let theme = Editor::new("#fps {background:#223344; opacity:1; border-radius:0px;}")
+        .unwrap()
+        .style("fps", false);
+    let layout = PanelLayout {
+        id: 77,
+        size: [20; 2],
+    };
+    let changed = PanelLayout { id: 78, ..layout };
+    let rect = [20., 20., 80., 80.];
+    let clip = [0., 0., 640., 480.];
+    let render =
+        |host: &mut host::Presenter, gpu: &mut capture::Offscreen, number, expected_bytes| {
+            let epoch = host.epoch();
+            let mut panel = None;
+            let mut crop = None;
+            let (pixels, _) = gpu
+                .readback_with(&empty, |q, enc, target, _| {
+                    let frame = Frame {
+                        epoch: &epoch,
+                        number,
+                        target,
+                        camera: Camera {
+                            eye: [8., 8., 32.],
+                            yaw: 0.,
+                            pitch: 0.,
+                            fov_y: 1.,
+                            near: 0.1,
+                            far: 90.,
+                        },
+                        budget: Default::default(),
+                    };
+                    let report = host
+                        .encode_with_artwork(q, enc, frame, Some(0), |pass| {
+                            pass.draw(Theme, rect, theme);
+                            panel = pass.draw(
+                                Panel {
+                                    registered: layout,
+                                    current: layout,
+                                },
+                                rect,
+                                theme,
+                            );
+                            crop = pass.draw(Crop([1, 1, 1, 1]), [127.25, 20., 61.5, 40.], theme);
+                            assert!(
+                                pass.draw(
+                                    Panel {
+                                        registered: layout,
+                                        current: changed
+                                    },
+                                    [220., 20., 80., 80.],
+                                    theme
+                                )
+                                .is_none()
+                            );
+                            assert!(
+                                pass.draw(
+                                    Panel {
+                                        registered: layout,
+                                        current: layout
+                                    },
+                                    [320., 20., 80., 50.],
+                                    theme
+                                )
+                                .is_none()
+                            );
+                            assert!(
+                                pass.draw(Crop([2, 1, 1, 1]), [420., 20., 40., 40.], theme)
+                                    .is_none()
+                            );
+                        })
+                        .unwrap();
+                    assert_eq!(
+                        (report.hud.draws, report.hud.sprite_bytes),
+                        (1, expected_bytes)
+                    );
+                    if number == 2 {
+                        assert_eq!(report.hud.uploaded_bytes, 0);
+                    }
+                    Ok(true)
+                })
+                .unwrap();
+            let check = |x: usize, y: usize, expected: [u8; 3]| {
+                let start = 4 * (y * 640 + x);
+                let actual = &pixels[start..start + 3];
+                assert!(
+                    actual
+                        .iter()
+                        .zip(expected)
+                        .all(|(&a, b)| a.abs_diff(b) <= 1),
+                    "{x},{y} -> {actual:?}, expected {expected:?}"
+                );
+            };
+            let fallback = [34, 51, 68];
+            for x in [80, 240, 340, 440] {
+                check(x, 40, fallback);
+            }
+            if let Some(art) = panel.as_ref() {
+                check(40, 40, [201, 54, 21]);
+                check(40, 80, [22, 183, 42]);
+                for x in [128, 187] {
+                    check(x, 40, [42, 53, 236]);
+                }
+                assert!(host.panel_pointer(art, layout, [40., 40.], clip).is_none());
+            } else {
+                check(40, 40, fallback);
+                check(150, 40, fallback);
+            }
+            assert!(host.presented(&epoch, number, Duration::from_millis(number * 10)));
+            if let Some(art) = crop {
+                assert!(
+                    host.panel_pointer(&art, layout, [150., 40.], clip)
+                        .is_none()
+                );
+            }
+            panel
+        };
+    let first = render(&mut host, &mut gpu, 1, 16).unwrap();
+    let hit = |host: &host::Presenter, art: &host::DrawnArtwork| {
+        host.panel_pointer(art, layout, [40., 80.], clip)
+    };
+    assert_eq!(hit(&host, &first), Some([5., 15.]));
+    assert!(
+        host.panel_pointer(&first, changed, [40., 80.], clip)
+            .is_none()
+    );
+    assert!(
+        host.panel_pointer(&first, layout, [40., 80.], [0., 0., 40., 100.])
+            .is_none()
+    );
+    host.editor().focus(false);
+    assert!(hit(&host, &first).is_none());
+    host.editor().focus(true);
+    host.editor().mode(true);
+    assert!(hit(&host, &first).is_none());
+    host.editor().mode(false);
+    std::fs::write(&path, b"invalid").unwrap();
+    assert!(load().is_err());
+    let second = render(&mut host, &mut gpu, 2, 0).unwrap();
+    assert!(hit(&host, &first).is_none());
+    assert_eq!(hit(&host, &second), Some([5., 15.]));
+    let mut linear = capture::Offscreen::rgba8(false).unwrap();
+    host.rebind(
+        linear.device(),
+        linear.queue(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    );
+    assert!(hit(&host, &second).is_none());
+    let third = render(&mut host, &mut linear, 3, 16).unwrap();
+    assert_eq!(hit(&host, &third), Some([5., 15.]));
+    host.activate_resources(&epoch, linear.queue(), missing)
+        .unwrap();
+    assert!(hit(&host, &third).is_none());
+    assert!(render(&mut host, &mut linear, 4, 0).is_none());
+    host.reset();
+    assert!(render(&mut host, &mut linear, 1, 0).is_none());
+}
+
 fn tile_png(data: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, 2, 2);

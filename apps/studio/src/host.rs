@@ -5,6 +5,7 @@
 use crate::{
     Studio,
     paint::{Canvas, DrawStats, Painter},
+    sprite::{PanelLayout, Placement, SpriteAtlas},
 };
 use kestrel_scene::{
     Cells, Palette, Region,
@@ -20,13 +21,79 @@ pub struct Report {
     pub hud: DrawStats,
 }
 
+/// The host declares exact sprite boundaries. A panel can only be used with
+/// its registered layout revision and aspect ratio.
+pub enum Artwork {
+    Theme,
+    Crop([u32; 4]),
+    Panel {
+        registered: PanelLayout,
+        current: PanelLayout,
+    },
+}
+
+/// A drawing receipt, meaningful only on its originating presenter's frame.
+pub struct DrawnArtwork {
+    placement: Placement,
+    number: u64,
+    epoch: Epoch,
+    viewport: [f32; 2],
+}
+
+/// Restricted to the host's pre-HUD draw callback. No input or action access.
+pub struct ArtworkPass<'a> {
+    canvas: &'a mut Canvas,
+    sheet: Option<&'a Arc<SpriteAtlas>>,
+    number: u64,
+    epoch: &'a Epoch,
+    viewport: [f32; 2],
+}
+impl ArtworkPass<'_> {
+    /// Returns a receipt only when the resource actually made the draw list.
+    /// Keep it for this frame only. Theme fallback keeps the caller's geometry.
+    pub fn draw(
+        &mut self,
+        art: Artwork,
+        rect: [f32; 4],
+        theme: kestrel_styles::Style,
+    ) -> Option<DrawnArtwork> {
+        if !crate::sprite::valid(rect) {
+            return None;
+        }
+        if let Some(sheet) = self.sheet {
+            let mapped = match art {
+                Artwork::Theme => None,
+                Artwork::Crop(src) => sheet.crop(src, rect),
+                Artwork::Panel {
+                    registered,
+                    current,
+                } => sheet.panel(registered, current, rect),
+            };
+            if let Some(mapped) = mapped
+                && self.canvas.sprite(Arc::clone(sheet), mapped)
+            {
+                return Some(DrawnArtwork {
+                    placement: mapped,
+                    number: self.number,
+                    epoch: self.epoch.clone(),
+                    viewport: self.viewport,
+                });
+            }
+        }
+        self.canvas.styled_box(rect, theme);
+        None
+    }
+}
+
 pub struct Presenter {
     scene: Scene,
     hud: Studio,
     painter: Painter,
     canvas: Canvas,
+    sprite: Option<Arc<SpriteAtlas>>,
     pacing: FramePacing,
     awaiting: Option<u64>,
+    displayed: Option<u64>,
 }
 
 impl Presenter {
@@ -46,8 +113,10 @@ impl Presenter {
             hud,
             painter: Painter::for_overlay(device, queue, format),
             canvas: Canvas::new(),
+            sprite: None,
             pacing: FramePacing::default(),
             awaiting: None,
+            displayed: None,
         }
     }
 
@@ -58,11 +127,14 @@ impl Presenter {
     /// Switch scenes within the same profile. Drop stale guest outputs even
     /// when an old callback was already executing on another thread.
     pub fn reset(&mut self) -> Epoch {
+        self.sprite = None;
+        self.canvas.reset(1, 1);
         self.hud.set_hud_font(None);
         self.hud.focus(false);
         self.hud.signals.reset();
         self.pacing.reset();
         self.awaiting = None;
+        self.displayed = None;
         self.scene.reset()
     }
 
@@ -73,6 +145,7 @@ impl Presenter {
         self.pacing.reset();
         self.hud.signals.reset();
         self.awaiting = None;
+        self.displayed = None;
     }
 
     /// Route only trusted editor events here. Gameplay input stays in the host.
@@ -90,6 +163,9 @@ impl Presenter {
         self.scene
             .set_materials(epoch, queue, resources.materials)?;
         self.hud.set_hud_font(resources.font);
+        self.sprite = resources.sprite;
+        self.awaiting = None;
+        self.displayed = None;
         Ok(())
     }
 
@@ -131,7 +207,20 @@ impl Presenter {
         frame: Frame<'_>,
         actions: Option<u8>,
     ) -> Result<Report, Error> {
+        self.encode_with_artwork(queue, encoder, frame, actions, |_| {})
+    }
+
+    /// Draw trusted panel and sprite backgrounds below the editable HUD.
+    pub fn encode_with_artwork(
+        &mut self,
+        queue: &Queue,
+        encoder: &mut CommandEncoder,
+        frame: Frame<'_>,
+        actions: Option<u8>,
+        draw: impl FnOnce(&mut ArtworkPass<'_>),
+    ) -> Result<Report, Error> {
         let number = frame.number;
+        let epoch = frame.epoch;
         let texture = frame.target.texture();
         let target = frame.target;
         let scene = self.scene.render(queue, encoder, frame)?;
@@ -144,6 +233,13 @@ impl Presenter {
             0
         };
         self.canvas.reset(texture.width(), texture.height());
+        draw(&mut ArtworkPass {
+            canvas: &mut self.canvas,
+            sheet: self.sprite.as_ref(),
+            number,
+            epoch,
+            viewport: [texture.width() as f32, texture.height() as f32],
+        });
         self.hud.draw_overlay(&mut self.canvas);
         let hud = self.painter.overlay(queue, encoder, target, &self.canvas);
         self.awaiting = Some(number);
@@ -158,8 +254,33 @@ impl Presenter {
             return false;
         }
         self.awaiting = None;
+        self.displayed = Some(number);
         self.hud.presented();
         true
+    }
+
+    /// Resolve only a visible, registered whole panel on the last presented frame.
+    /// The host supplies the unobscured clip and owns all slot lookup and actions.
+    pub fn panel_pointer(
+        &self,
+        art: &DrawnArtwork,
+        current: PanelLayout,
+        point: [f32; 2],
+        clip: [f32; 4],
+    ) -> Option<[f32; 2]> {
+        if self.displayed != Some(art.number)
+            || !self.scene.is_current(&art.epoch)
+            || self.sprite.as_ref()?.id() != art.placement.atlas_id()
+            || art.placement.layout() != Some(current)
+            || !point
+                .into_iter()
+                .zip(art.viewport)
+                .all(|(p, n)| p >= 0. && p < n)
+        {
+            return None;
+        }
+        art.placement
+            .logical_pointer(point, clip, self.hud.focused && !self.hud.edit)
     }
 
     /// On-demand local summary of application presentation intervals only.

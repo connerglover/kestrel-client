@@ -1,6 +1,6 @@
 //! Prepare only explicitly requested resources on a trusted worker.
 //! A failed selection never changes the active GPU or HUD resources.
-use crate::bitmap::BitmapFont;
+use crate::{bitmap::BitmapFont, sprite::SpriteAtlas};
 use kestrel_scene::material::Materials;
 use kestrel_store::pack::Stack;
 use std::{
@@ -11,6 +11,7 @@ use std::{
 
 pub struct PreparedResources {
     pub(crate) font: Option<BitmapFont>,
+    pub(crate) sprite: Option<Arc<SpriteAtlas>>,
     pub materials: Arc<Materials>,
 }
 
@@ -22,6 +23,17 @@ impl PreparedResources {
         base: Option<&Path>,
         overrides: &[PathBuf],
         blocks: &[(u8, &str)],
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::with_artwork(base, overrides, blocks, None)
+    }
+
+    /// An optional static GUI sheet shares the selection transaction. A missing
+    /// sheet leaves the theme active. Invalid artwork aborts the replacement.
+    pub fn with_artwork(
+        base: Option<&Path>,
+        overrides: &[PathBuf],
+        blocks: &[(u8, &str)],
+        sheet: Option<&str>,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         if blocks.len() > 255 {
             return Err("Too many material bindings".into());
@@ -51,7 +63,21 @@ impl PreparedResources {
             .texture("minecraft", "font/ascii")?
             .map(|file| BitmapFont::decode(&file.bytes))
             .transpose()?;
-        Ok(Self { font, materials })
+        let sprite = if let Some(key) = sheet
+            && let Some(tex) = stack.texture("minecraft", key)?
+        {
+            if tex.metadata.is_some() {
+                return Err("GUI sheet metadata is not supported".into());
+            }
+            Some(Arc::new(SpriteAtlas::decode(&tex.bytes)?))
+        } else {
+            None
+        };
+        Ok(Self {
+            font,
+            materials,
+            sprite,
+        })
     }
 
     pub fn into_font(self) -> Option<BitmapFont> {

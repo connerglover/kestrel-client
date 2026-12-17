@@ -39,6 +39,7 @@ struct Fragment {
     return o;
 }
 
+@group(2) @binding(0) var hud_sprites: texture_2d<f32>;
 @group(1) @binding(0) var hud_bitmap: texture_2d<f32>;
 @group(0) @binding(0) var atlas: texture_2d<f32>;
 @group(0) @binding(1) var photo: texture_2d<f32>;
@@ -62,9 +63,12 @@ fn shade(f:Fragment) -> vec4f {
     let dx=dpdx(f.uv)*.25;
     let dy=dpdy(f.uv)*.25;
     if f.params.y > 3.5 {
-        // Source UVs are in integer texel space. Clamp each glyph independently
+        // Source UVs are in integer texel space. Clamp each mapped crop independently
         // to avoid bleeding from the next cell at fractional scales.
         let texel=clamp(floor(f.uv),f.radii.xy,f.radii.xy+f.radii.zw-1.);
+        if f.params.y > 4.5 {
+            return textureLoad(hud_sprites,vec2i(texel),0);
+        }
         let mask=textureLoad(hud_bitmap,vec2i(texel),0).r;
         return vec4f(f.rgba.rgb,f.rgba.a*mask);
     }

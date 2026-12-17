@@ -1,6 +1,7 @@
 //! A single, order-preserving instanced pass. The CPU keeps the glyph metrics,
 //! and the GPU retains the atlas, backdrop, pipeline and instance buffer.
 use crate::bitmap::BitmapFont;
+use crate::sprite::{Placement, SpriteAtlas};
 use bytemuck::{Pod, Zeroable};
 use kestrel_styles::{FontFamily, Style};
 use std::sync::Arc;
@@ -34,6 +35,7 @@ pub struct Canvas {
     pub width: f32,
     pub height: f32,
     quads: Vec<Quad>,
+    sprite_atlas: Option<Arc<SpriteAtlas>>,
     pub(crate) hud_font: Option<Arc<BitmapFont>>,
 }
 fn glyph_index(ch: char) -> usize {
@@ -55,6 +57,7 @@ impl Canvas {
             height: 1.,
             quads: Vec::with_capacity(1024),
             hud_font: None,
+            sprite_atlas: None,
         }
     }
     pub fn reset(&mut self, width: u32, height: u32) {
@@ -62,6 +65,32 @@ impl Canvas {
         self.height = height.max(1) as f32;
         self.quads.clear();
         self.hud_font = None;
+        self.sprite_atlas = None;
+    }
+    /// Draw one mapped crop. All sprite quads between resets share an atlas.
+    /// Returns false if the placement belongs to another atlas or is culled.
+    pub fn sprite(&mut self, atlas: Arc<SpriteAtlas>, placement: Placement) -> bool {
+        if atlas.id() != placement.atlas_id()
+            || self
+                .sprite_atlas
+                .as_ref()
+                .is_some_and(|active| active.id() != atlas.id())
+        {
+            return false;
+        }
+        let [w, h] = atlas.size().map(|n| n as f32);
+        let [u, v, du, dv] = placement.uv();
+        // The host mapped an integer crop. Keep its texel boundaries exact at
+        // fractional destination scales and on non-power-of-two atlases.
+        let texels = [u * w, v * h, du * w, dv * h].map(f32::round);
+        if self
+            .emit(placement.rect(), 0., 5., [255; 4], texels)
+            .is_none()
+        {
+            return false;
+        }
+        self.sprite_atlas = Some(atlas);
+        true
     }
     pub fn backdrop(&mut self) {
         let ratio = (self.width / self.height) / (1672. / 941.);
@@ -242,6 +271,7 @@ pub struct DrawStats {
     pub draws: usize,
     pub uploaded_bytes: usize,
     pub font_bytes: usize,
+    pub sprite_bytes: usize,
 }
 
 fn dirty_range(previous: &[Quad], next: &[Quad]) -> std::ops::Range<usize> {
@@ -257,24 +287,26 @@ fn dirty_range(previous: &[Quad], next: &[Quad]) -> std::ops::Range<usize> {
     first..end
 }
 
-fn bind_font(
+fn bind_atlas(
     device: &gpu::Device,
     queue: &gpu::Queue,
-    pipeline: &gpu::RenderPipeline,
-    font: Option<&BitmapFont>,
+    layout: &gpu::BindGroupLayout,
+    label: &str,
+    [width, height]: [u32; 2],
+    format: gpu::TextureFormat,
+    bytes: &[u8],
 ) -> gpu::BindGroup {
-    let (side, bytes) = font.map_or((1, &[0u8][..]), |f| (f.side, f.alpha.as_slice()));
-    let mask = device.create_texture_with_data(
+    let texture = device.create_texture_with_data(
         queue,
         &gpu::TextureDescriptor {
-            label: Some("Local HUD font mask"),
+            label: Some(label),
             size: gpu::Extent3d {
-                width: side,
-                height: side,
+                width,
+                height,
                 depth_or_array_layers: 1,
             },
             dimension: gpu::TextureDimension::D2,
-            format: gpu::TextureFormat::R8Unorm,
+            format,
             mip_level_count: 1,
             sample_count: 1,
             usage: gpu::TextureUsages::TEXTURE_BINDING,
@@ -284,19 +316,39 @@ fn bind_font(
         bytes,
     );
     device.create_bind_group(&gpu::BindGroupDescriptor {
-        label: Some("HUD font"),
-        layout: &pipeline.get_bind_group_layout(1),
+        label: Some(label),
+        layout,
         entries: &[gpu::BindGroupEntry {
             binding: 0,
-            resource: gpu::BindingResource::TextureView(&mask.create_view(&Default::default())),
+            resource: gpu::BindingResource::TextureView(&texture.create_view(&Default::default())),
         }],
     })
+}
+
+fn bind_font(
+    device: &gpu::Device,
+    queue: &gpu::Queue,
+    pipeline: &gpu::RenderPipeline,
+    font: Option<&BitmapFont>,
+) -> gpu::BindGroup {
+    let (side, bytes) = font.map_or((1, &[0u8][..]), |f| (f.side, f.alpha.as_slice()));
+    bind_atlas(
+        device,
+        queue,
+        &pipeline.get_bind_group_layout(1),
+        "Local HUD font mask",
+        [side; 2],
+        gpu::TextureFormat::R8Unorm,
+        bytes,
+    )
 }
 
 pub struct Painter {
     device: gpu::Device,
     font: Option<Arc<BitmapFont>>,
     font_binding: gpu::BindGroup,
+    empty_sprite_binding: gpu::BindGroup,
+    sprite_binding: Option<(u64, gpu::BindGroup)>,
     pipeline: gpu::RenderPipeline,
     bindings: gpu::BindGroup,
     buffer: gpu::Buffer,
@@ -412,6 +464,16 @@ impl Painter {
         Self {
             device: device.clone(),
             font: None,
+            empty_sprite_binding: bind_atlas(
+                device,
+                queue,
+                &pipeline.get_bind_group_layout(2),
+                "Empty HUD sprite",
+                [1; 2],
+                gpu::TextureFormat::Rgba8Unorm,
+                &[0; 4],
+            ),
+            sprite_binding: None,
             font_binding: bind_font(device, queue, &pipeline, None),
             pipeline,
             bindings,
@@ -464,6 +526,24 @@ impl Painter {
             self.font.clone_from(&c.hud_font);
             font_bytes = self.font.as_ref().map_or(1, |font| font.alpha.len());
         }
+        let mut sprite_bytes = 0;
+        if let Some(atlas) = &c.sprite_atlas {
+            if self.sprite_binding.as_ref().map(|(id, _)| *id) != Some(atlas.id()) {
+                let binding = bind_atlas(
+                    &self.device,
+                    queue,
+                    &self.pipeline.get_bind_group_layout(2),
+                    "Local HUD sprites",
+                    atlas.size(),
+                    gpu::TextureFormat::Rgba8Unorm,
+                    atlas.rgba(),
+                );
+                self.sprite_binding = Some((atlas.id(), binding));
+                sprite_bytes = atlas.rgba().len();
+            }
+        } else {
+            self.sprite_binding = None;
+        }
         let changed = dirty_range(&self.last, &c.quads);
         self.last.truncate(c.quads.len());
         let updated = &c.quads[changed.clone()];
@@ -492,6 +572,13 @@ impl Painter {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bindings, &[]);
         pass.set_bind_group(1, &self.font_binding, &[]);
+        pass.set_bind_group(
+            2,
+            self.sprite_binding
+                .as_ref()
+                .map_or(&self.empty_sprite_binding, |(_, binding)| binding),
+            &[],
+        );
         pass.set_vertex_buffer(0, self.buffer.slice(..));
         if !c.quads.is_empty() {
             pass.draw(0..6, 0..c.quads.len() as u32);
@@ -501,6 +588,7 @@ impl Painter {
             instances: c.quads.len(),
             uploaded_bytes: std::mem::size_of_val(updated),
             font_bytes,
+            sprite_bytes,
         }
     }
 }

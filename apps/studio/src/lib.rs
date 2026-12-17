@@ -8,6 +8,7 @@ pub mod host;
 pub mod paint;
 mod panels;
 pub mod resources;
+pub mod sprite;
 use history::{History, Snapshot};
 mod signals;
 pub mod window;
