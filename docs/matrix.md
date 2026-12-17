@@ -30,7 +30,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
 |LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Pending|
 |PRIV|126|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
-|PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|[Frame interval export](#blended-surfaces-and-offline-recovery) tested with synthetic values. Physical latency pending.|
+|PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Partial [CPU timing reports](#studio-cpu-timing-reports) and [frame intervals](#blended-surfaces-and-offline-recovery). Window, physical latency and gameplay measurements pending.|
 |SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Pending|
 |HW|140,153|5 • SHADER|Explain preset, refresh, overrides and profiler with measured hardware matrix|Pending|
 |COMP|144–153|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and host|
@@ -239,6 +239,15 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Studio CPU timing reports
+
+Windows x64 local build 20261217-002428-061 from clean 584eab9 on 2026-12-17. ZIP SHA-256 `99E42D7A4596DF66B85599E2052D38DEB170CB2903B2C6C5A51FCB482FD207D3`, source ZIP `E7383A95038A6D35795D06D6B7CD92472021DC4E4B02FBBCC62107A518C65298`. The portable archive passed integrity checks and contained no profile data or backups. Rebuild with `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. See [record and read a log](../tools/distribution/README.md#measuring-studio-frame-times).
+
+- `--cpu-log` is opt-in. Callbacks on the event thread supply only start/end times. A constant-size accumulator keeps count, total handler time and first and last callback boundaries until the next successful submission and present. A separate preallocated 2,000-frame ring retains CPU durations. No formatting, sorting or file writes in the recording path. The legacy frame-only schema still passes its exact output test. Logs can reveal activity patterns. Delete the chosen file manually.
+- Deterministic tests covered 8,000 callbacks in one frame, invalid ordering, pauses, discarded inputs, exit with pending input, idle frames, eviction and exact interval math. The CLI rejects conflicting or repeated options, existing destinations, corrupt reports and inconsistent counters. Fresh extraction checked a known 0.125 ms first and 0.095 ms last synthetic callback span.
+- `cargo test --locked --offline -p kestrel-studio --lib gpu_callback -- --ignored --nocapture` exercised Studio's pointer and keyboard dispatch with synthetic inputs on an RTX 5070 Ti. Eight real offscreen Vulkan submissions used the same drawing and submit path as the window. The test set acquisition and presentation durations to zero. The GPU wait occurs after timing. The extracted `kestrel.exe timings` reader agreed with an independent calculation on all seven sets of three nearest-rank percentiles from the emitted fixture in `out/cpu-gpu.log`. The log reader and CPU portions have evidence. There was no desktop session, physical input, display measurement, game session, or competitive comparison.
+- Refreshed the three offscreen gallery views. The five pinned Studio PNGs matched the prior package byte for byte. The connected HTML walkthrough exercised settings search, presets, adaptive target, sample profiler JSON and display reset offline at 1280×800 and 720×480. This is regression evidence only. The HTML profiler uses simulated data. No visual change or new review verdict.
 
 ### Profile backups and safe mode
 

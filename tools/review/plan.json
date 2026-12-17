@@ -179,7 +179,7 @@
   [
    "Lead",
    "profile.rs",
-   "Verify the Windows build with CPU logging. All 21 timing percentiles matched the independent reader on eight offscreen submissions."
+   "Windows Studio 002428-061 passed fresh extraction. Its native report reader reproduced 21 CPU percentiles from eight offscreen submissions."
   ],
   [
    "Studio options",
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Confirm the extracted build reads the test log and the launch button keeps the existing profile selection.",
+ "next": "Build the local plugin installation and removal workflow. Verify that installing a package cannot activate it, and removal works without loading it.",
  "activeAgents": [],
  "ready": [
   [

@@ -1,5 +1,5 @@
 {
-  "checkpoint": "16a7516", "verified": "2026-12-17", "tests": 221, "gpuTests": 11,
+  "checkpoint": "584eab9", "verified": "2026-12-17", "tests": 226, "gpuTests": 12,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "001319-982",
-      "detail": "Windows Studio 001319-982. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
+      "build": "002428-061",
+      "detail": "Windows Studio 002428-061. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
     },
     "home": {
       "title": "Local profile checks",
@@ -147,7 +147,7 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","001319-982 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","002428-061 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
@@ -178,7 +178,8 @@
         ["done",8,"GPU scene and HUD together","Shared render target and unchanged-frame upload checks passed on Vulkan."],
         ["done",4,"Opaque texture arrays","22f384b · A local tile repeated across both axes on a single merged draw."],
         ["done",5,"Recovery and frame budgets","Device replacement, stale sessions and deferred geometry tested."],
-        ["active",14,"Optimize frame delivery","Studio can save local frame intervals with --frame-log. Real input-to-display measurements remain."],
+        ["done",2,"Local CPU timing reports","Studio --cpu-log tracks callbacks, drawing and queue submission. The extracted timings command reproduced all 21 percentiles from the offscreen test."],
+        ["active",12,"Optimize frame delivery","Verify live surface timings, optimize the presentation path and measure physical input-to-display latency."],
         ["done",5,"Blended cell surfaces","Vulkan readback verified camera order, occlusion and animated glass on both display formats."],
         ["done",5,"Local block and sky lighting","Checked ten synthetic room cases twice. GPU pixels changed when a nearby light was added and returned to the same color after removal."],
         ["active",35,"World geometry and lighting","Connect the bounded lighting field to authorized world updates and measure larger scenes."],
@@ -256,7 +257,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","001319-982 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","002428-061 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],
