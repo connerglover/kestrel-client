@@ -1,5 +1,5 @@
 {
-  "checkpoint": "f8bb5d5", "verified": "2026-12-17", "tests": 423, "gpuTests": 54,
+  "checkpoint": "10a4698", "verified": "2026-12-17", "tests": 441, "gpuTests": 55,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -175,7 +175,8 @@
         ["done",3,"Encrypted stream to GPU","Two in-memory sessions used fresh keys, compressed terrain, encrypted replies and a cleared scene on disconnect. Tests also rejected denied access and a wrong player identity."],
         ["active",3,"Session negotiation","Connect the approved account service and test deadlines and encrypted transport with a live authorized session."],
         ["blocked",50,"Native game connection","Prepared the stock server folder for owner startup on 127.0.0.1:25565. Verify service access and connect through the normal login path."],
-        ["blocked",35,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
+        ["done",3,"Offline account checks","18 synthetic tests covered browser handoff, ownership and multiplayer denials, profile changes, expiry and reuse. An in-memory provider reached the encrypted GPU session. No Microsoft or stock server connection."],
+        ["blocked",32,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
         ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
         ["done",3,"Living entity rendering fixtures","GPU readback verified original player and animal models, movement, head turns, crouching, invisibility, depth and removal. Scripted packets only."],

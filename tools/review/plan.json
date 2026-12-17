@@ -284,7 +284,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Verified worker handoff and replacement-device rendering at f8bb5d5. No physical play window or stock join yet."
+   "Verified offline sign-in and encrypted worker handoff at 10a4698. The live provider and stock join remain open."
   ]
  ],
  "finished": [
@@ -298,7 +298,7 @@
   "flow",
   "access"
  ],
- "next": "Verify sign-in and game-service requirements, then integrate the account service with the supervisor. Live testing requires owner authorization and startup.",
+ "next": "Exercise session reset and reconnect through the host. Verify the supervisor and approved service contract before owner-authorized live tests.",
  "activeAgents": [],
  "ready": [
   [
