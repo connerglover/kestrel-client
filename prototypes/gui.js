@@ -1,0 +1,169 @@
+(()=>{
+'use strict'
+const $=id=>document.getElementById(id), views=Object.create(null), stack=[]
+const paths={play:"M5 3l15 9-15 9Z",plus:"M12 4v16M4 12h16",edit:"M4 16L17 3l4 4L8 20l-5 1Z M14 6l4 4",trash:"M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",back:"M20 12H4m7-7-7 7 7 7",right:"M9 5l7 7-7 7",down:"M5 9l7 7 7-7",settings:"M8 4l2-2h4l1 3 3 1 3 3-1 3 1 3-3 4-3 0-1 3h-4l-2-3H5l-3-5 2-2-1-4 3-3Z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",user:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 6 0 0 1 16 0",folder:"M3 5h7l2 2h9v13H3Z",check:"M4 12l5 5L20 6",search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",world:"M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20",heart:"M12 21 3 12C-2 4 8 0 12 7 16 0 26 4 21 12Z",layers:"M2 8l10-5 10 5-10 5ZM2 13l10 5 10-5M2 18l10 5 10-5",shield:"M12 2l9 4v5q0 7-9 11-9-4-9-11V6Z M8 12l3 3 5-6",refresh:"M4 11a8 8 0 0 1 15-4l2 3m0-6v6h-6M3 14l2 3a8 8 0 0 0 15-4M3 20v-6h6",grid:"M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",keyboard:"M2 5h20v14H2ZM6 9h1m4 0h1m4 0h1M8 15h8",star:"M12 2l3 7h7l-5 5 1 7-6-3-6 3 1-7-5-5h7Z",x:"M5 5l14 14M5 19 19 5",sliders:"M2 8h8m4 0h8M2 16h12m4 0h4M10 5v6M16 13v6",download:"M12 2v13m-5-5 5 5 5-5M3 16v5h18v-5",eye:"M2 12Q12-3 22 12 12 27 2 12M15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0",box:"M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10",menu:"M3 6h18M3 12h18M3 18h18",monitor:"M2 4h20v13H2ZM12 17v4m-5 0h10",home:"M3 11l9-8 9 8v10h-6v-7H9v7H3Z",images:"M3 3h18v18H3ZM3 17l5-5 4 4 4-5 5 6M8 7h1",volume:"M3 9h4l6-5v16l-6-5H3ZM17 8q4 4 0 8M20 5q6 7 0 14",spark:"M12 2q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10Z",lock:"M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3",trophy:"M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 6 4 6M18 5h4q0 6-4 6M12 15v6m-5 0h10",palette:"M12 3a9 9 0 1 0 0 18c4 0-2-6 4-6q6 0 5-5a9 9 0 0 0-9-7M7 11h1M10 7h1M15 8h1M7 15h1",copy:"M9 9h12v12H9ZM5 15H3V3h12v2",file:"M5 3h9l5 5v13H5ZM14 3v6h5",arrow:"M4 12h16m-7-7 7 7-7 7",pin:"M9 3h6v5l4 6H5l4-6ZM12 14v8",clock:"M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 6v6l4 2",cloud:"M6 18a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8Z",power:"M12 2v10M7 5a9 9 0 1 0 10 0"}
+paths.tools=paths.sliders
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const icon=x=>'<svg class="gicon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+(paths[x]||paths.grid)+'"/></svg>'
+const tip=t=>'<span tabindex="0" role="note" class="sim-tip" aria-label="'+esc(t)+'" data-tip="'+esc(t)+'">i</span>'
+const assigned=name=>s.profiles.filter(key=>s.bindingsByProfile?.[key]===name||(key===s.profile&&name===s.account))
+const store='kestrel-walkthrough-v1'
+const s={route:'welcome',game:false,activeWorld:'',account:'Robin',accounts:['Robin','Finch'],profile:'Competitive',profiles:['Competitive','Minimal'],servers:[{name:'Summit',address:'summit.example',favorite:true},{name:'Meadow',address:'meadow.example',favorite:true}],worlds:[{name:'Pine Ridge',mode:'Survival'}],fov:90,volume:65,shader:'Kestrel',fullscreen:false,experience:'Modern',compact:false,accent:'#ffa567',expert:false,disabled:[],motion:true,wallpaper:'Valley',launchBehavior:'Minimize'}
+try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
+s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
+let timer
+function toast(t){const el=$('status');el.textContent=t;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,3300)}
+function save(){try{localStorage.setItem(store,JSON.stringify(s.sessionAccount?{...s,accounts:s.accounts.filter(x=>x!==s.sessionAccount),account:s.account===s.sessionAccount?'':s.account,sessionAccount:null,bindingsByProfile:Object.fromEntries(Object.entries(s.bindingsByProfile||{}).filter(([,v])=>v!==s.sessionAccount))}:s))}catch{toast('Storage unavailable. Changes last for this visit.')}}
+function close(){document.body.append($('tooltip'));$('sheet').close();$('tooltip').hidden=true}
+function modal(title,html){document.body.append($('tooltip'));$('tooltip').hidden=true;const el=$('sheet');el.innerHTML='<div class="spread"><h2 id="sheetTitle">'+esc(title)+'</h2><button class="square quiet" aria-label="Close" data-dismiss>'+icon('x')+'</button></div>'+html;if(!el.open)el.showModal()}
+function render(){
+ const main=$('main'),same=main?.dataset.route===s.route,scroll=same?main.scrollTop:0
+ const setup=stack[0]==='welcome'&&s.route!=='welcome'
+ const full=setup||['title','worlds','servers','world','pause','quick','hud','welcome'].includes(s.route)
+ document.documentElement.style.setProperty('--hot',s.accent)
+ document.body.classList.toggle('compact',s.compact);document.body.classList.toggle('still',!s.motion)
+ $('tooltip').hidden=true
+ $('app').innerHTML=(!s.game&&!full?rail():'')+'<main id="main" tabindex="-1" data-route="'+esc(s.route)+'">'+(setup?'<div class="return-setup"><button data-action="go:welcome">'+icon('back')+' Back to setup</button></div>':'')+(views[s.route]?.()??'<div class="page">In progress</div>')+'</main>'
+ $('main').scrollTop=scroll;save()
+}
+function go(r,replace=false){
+ if(r==='hud'){try{if(s.hud)localStorage.setItem('kestrel-hud-1',JSON.stringify(s.hud))}catch{}}
+ if(!Object.hasOwn(views,r)){toast('This screen is still being designed.');return}
+ close();$('status').hidden=true
+ if(['title','home','world','welcome'].includes(r)){stack.length=0;if(r!=='world')s.activeWorld='';s.game=r!=='home'&&r!=='welcome'}
+ else if(!replace&&s.route!==r)stack.push(s.route)
+ if(r==='accounts'&&s.game&&!s.activeWorld&&s.disabled.includes('accounts')){toast('Account controls are available in the launcher.');return}
+ s.route=r;render()
+}
+function back(){if($('sheet').open)return close()
+ const fixed={world:'pause',pause:'world',quick:'world',title:'home',welcome:'home',home:'home'}
+ go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close}
+const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
+const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
+const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
+function rail(){
+ return `<nav aria-label="Launcher" id="rail">
+ <div class="kbrand">${mark}<span>Kestrel</span></div>
+ ${nav('home','Home','home')}${nav('profiles','Profiles','layers')}${nav('plugins','Plugins','box')}${nav('files','Files','folder')}
+ <div class="kl-space"></div>
+ ${nav('updates','Updates','download')}${nav('firewall','Firewall','shield')}${nav('recovery','Recovery','refresh')}${nav('settings','Settings','settings')}
+ <button class="quiet kperson" data-action="go:accounts" aria-label="Accounts" title="Accounts"><b>${esc(s.account.slice(0,1)||'?')}</b><span>${esc(s.account||'Add account')}</span>${icon('right')}</button></nav>`
+}
+const opt=(xs,v)=>xs.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')
+views.home=()=>`<div class="landing ${s.wallpaper==='Dusk'?'dusk':s.wallpaper==='Graphite'?'mono':''}">
+ <section class="kh-hero"><div class="kh-top spread"><strong>Play</strong>${act('go:themes','Appearance','palette','quiet')}</div>
+ <div class="kh-copy"><h1>Kestrel</h1><p>Java Edition &nbsp;·&nbsp; 1.8.9 &nbsp;·&nbsp; Offline preview ${tip('Play opens sample menus. No game, connection or plugins will run.')}</p>
+ <div class="row kh-launch">${act('go:title','Play','play','primary')}<label>${icon('layers')}<select id="pickProfile" aria-label="Active profile">${opt(s.profiles,s.profile)}</select></label></div>
+ <div class="kh-meta">${act('go:accounts',s.account||'Add account','user','quiet')}<span>·</span>${act('go:profiles',s.profile==='Minimal'?'FPS only':'Profile details','layers','quiet')}</div>
+ </div></section>
+ <section class="kh-list"><div class="spread"><h2>Favorite servers</h2>${act('browse','All servers','right','quiet')}</div>
+ ${s.servers.some(t=>t.favorite)?s.servers.map((v,i)=>v.favorite?`<button class="kh-server" data-action="join:${i}"><i>${icon(i%2?'world':'spark')}</i><span>${esc(v.name)}<small>${esc(v.address)}</small></span><span>Join ${icon('arrow')}</span></button>`:'').join(''):'<p>Star a server in Multiplayer to add a shortcut.</p>'}
+ </section></div>`
+const experiences=[['Familiar','Classic layout and a minimal HUD.'],['Modern','Updated menus and familiar world visuals.'],['Custom','Continue to Appearance to choose your own style.']]
+views.welcome=()=>`<div class="kstart"><section><div class="spread"><div class="kbrand">${mark} Kestrel</div>${act('go:home','Skip setup','','quiet')}</div>
+ <h1>Make it yours</h1><p>Choose a starting look. You can change it in Appearance.</p>
+ <div class="kmodes">${experiences.map(([name,d],i)=>`<button aria-pressed="${s.experience===name}" data-action="exp:${i}"><span class="kwall"><i></i><i></i></span><strong>${name}${s.experience===name?icon('check'):''}</strong><small>${d}</small></button>`).join('')}</div>
+ <div class="spread"><p>Local preview · No login or telemetry ${tip('Sample profiles only. The native launcher will offer local hardware recommendations and Microsoft sign-in.')}</p><div class="row">${act('go:migration','Import','folder','quiet')}${act(s.experience==='Custom'?'custom':'go:home',s.experience==='Custom'?'Customize':'Continue','arrow','primary')}</div></div></section></div>`
+function heading(title,copy){return `<div class="row">${act('back','Back','back','square kh-icon quiet')}<h1>${title}</h1></div><p>${copy}</p>`}
+views.accounts=()=>`<section class="page stack kh-page">${heading('Accounts','Switch the player for '+esc(s.profile)+'. '+tip('Only fictional players are stored in this preview. No login or account service is contacted.'))}
+ ${s.accounts.map((name,i)=>`<div class="kh-entry"><i>${esc(name[0])}</i><div><h3>${esc(name)}</h3><p>${name===s.sessionAccount?'Session only':'Offline player'} · ${esc(assigned(name).join(', ')||'No linked profiles')}</p></div>${name===s.account?'<b>Selected</b>':act('use:'+i,'Switch','user')}${act('forget:'+i,'Remove '+name,'trash','square kh-icon quiet')}</div>`).join('')||'<p>No players saved. Add a sample player to get started.</p>'}
+ <div>${act('add','Add account','plus','primary')}</div></section>`
+views.profiles=()=>`<section class="page stack kh-page">${heading('Profiles','Choose a layout and plugin set before playing. '+tip('The walkthrough previews sharing and plugin choices. No packages or files are imported.'))}
+ ${s.profiles.map((name,i)=>`<div class="kh-entry"><i>${icon('layers')}</i><div><h3>${esc(name)}</h3><p>${esc(s.bindingsByProfile?.[name]||'Uses active player')} · ${name==='Minimal'?'FPS only':name==='Competitive'?'FPS and keystrokes':'Custom layout'}</p></div>${name===s.profile?'<b>Active</b>':act('choose:'+i,'Select')}${act('copy:'+i,'Duplicate '+name,'copy','square kh-icon quiet')}${act('share:'+i,'Share','arrow','quiet')}${act('manage:'+i,'Edit '+name,'edit','quiet square kh-icon')}</div>`).join('')}
+ <div class="row">${act('new','New profile','plus','primary')}${act('go:plugins','Manage plugins','box')}${act('go:hud','Edit HUD','layers')}</div></section>`
+function choose(name){
+ if(!s.profiles.includes(name))return
+ if(s.activeWorld&&s.bindingsByProfile[name]&&s.bindingsByProfile[name]!==s.account){toast('Disconnect before selecting a different player.');return}
+ s.bindingsByProfile??={}
+ s.bindingsByProfile[s.profile]=s.account
+ s.profile=name
+ if(s.accounts.includes(s.bindingsByProfile[name]))s.account=s.bindingsByProfile[name]
+ if(s.hud)s.hud.index=Number(name==='Minimal')
+ render()
+}
+function switchTo(name){
+ const swap=()=>{s.account=name;s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=name;close()
+ if(s.activeWorld)go('title');else render();toast('Playing as '+name)}
+ if(!s.activeWorld)return swap()
+ modal('Disconnect first?',`<p>Leave ${esc(s.activeWorld)} before switching to ${esc(name)}.</p><div class="actions"><button data-dismiss>Cancel</button><button id="swap" class="primary">Disconnect and switch</button></div>`)
+ $('swap').onclick=swap
+}
+function create(kind,i){
+ const player=kind==='add',names=player?s.accounts:s.profiles
+ modal(player?'Add account':kind==='new'?'New profile':'Duplicate profile',`<form id="kcreate" class="stack"><label>${player?'Sample player':'Profile name'}<input required name="alias" maxlength="28" autocomplete="off" value="${kind==='copy'?esc(s.profiles[i]+' copy'):''}"></label>
+ ${player?`<label class="row"><input type="checkbox" name="session"> Session only</label><p>Use a made-up name. Browser sign-in is only available in the native design.</p>`:`<label>Player<select name="player">${opt(s.accounts,s.account)}</select></label><p>${kind==='copy'?'Copies ordinary preferences only. Permissions stay separate.':'You can edit your HUD after selecting this profile.'}</p>`}
+ <div class="actions"><button type="button" data-dismiss>Cancel</button><button class="primary">${player?'Add player':'Create profile'}</button></div></form>`)
+ const form=$('kcreate');form.elements.alias.focus()
+ form.onsubmit=e=>{e.preventDefault();const f=form.elements,name=f.alias.value.trim()
+ if(!name||names.includes(name)||Object.hasOwn(Object.prototype,name)){
+ f.alias.setCustomValidity('Choose a different name.');f.alias.reportValidity();f.alias.oninput=()=>f.alias.setCustomValidity('');return}
+ names.push(name);if(player){if(f.session.checked)s.sessionAccount=name}
+ else{s.bindingsByProfile??={};s.bindingsByProfile[name]=f.player.value}close();render();toast('Added '+name)}
+}
+document.addEventListener('change',e=>{if(e.target.id==='pickProfile')choose(e.target.value)})
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-action]');if(!el)return
+ const [a,id]=el.dataset.action.split(':'),i=Number(id)
+ switch(a){
+ case 'go':return go(id)
+ case 'back':return back()
+ case 'exp':s.experience=experiences[i][0];render();document.querySelector('.kmodes button[aria-pressed=true]').focus();break
+ case 'custom':go('home');go('themes');return
+ case 'browse':s.game=true;go('servers');break
+ case 'join':s.multiplayer=true;s.activeWorld=s.servers[i].name;go('world');break
+ case 'choose':return choose(s.profiles[i])
+ case 'use':return switchTo(s.accounts[i])
+ case 'forget':{
+  const name=s.accounts[i],next=s.accounts.find(v=>v!==name)||'',affected=assigned(name)
+  modal('Remove '+name+'?',`<p>Affected profiles · ${esc(affected.join(', ')||'None')}. ${next?'These profiles will use '+esc(next)+'.':'There will be no player selected.'}${s.activeWorld&&s.account===name?' You will leave the current session.':''}</p><div class="actions"><button data-dismiss>Cancel</button><button class="danger" id="forget">Remove</button></div>`)
+  $('forget').onclick=()=>{close();s.accounts.splice(i,1);for(const key of affected)s.bindingsByProfile[key]=next;if(name===s.sessionAccount)delete s.sessionAccount;if(s.account===name){s.account=next;if(s.activeWorld)return go('title')}render()};break}
+ case 'add':case 'copy':case 'new':return create(a,i)
+ case 'manage':{
+  const old=s.profiles[i]
+  modal('Edit profile',`<form id="krename" class="stack"><label>Profile name <input required maxlength="28" name="rename" value="${esc(old)}"></label><div class="actions"><button type="button" id="kremove" class="danger" ${old===s.profile?'disabled':''}>Delete profile</button><button class="primary">Save</button></div>${old===s.profile?'<p>Switch profiles before deleting the active one.</p>':''}</form>`)
+  $('krename').onsubmit=e=>{
+   e.preventDefault()
+   const field=e.target.elements.rename,name=field.value.trim()
+   if(!name||Object.hasOwn(Object.prototype,name)||(old!==name&&s.profiles.includes(name))){field.setCustomValidity('Enter a unique profile name.');field.reportValidity();field.oninput=()=>field.setCustomValidity('');return}
+   if(old!==name){s.profiles[i]=name;if(old===s.profile)s.profile=name;s.bindingsByProfile[name]=s.bindingsByProfile[old];delete s.bindingsByProfile[old]}
+   close();render()
+  }
+  $('kremove').onclick=()=>{modal('Delete '+old+'?',`<p>The sample profile will be removed. Accounts stay available.</p><div class="actions"><button data-dismiss>Cancel</button><button id="remove-profile" class="danger">Delete</button></div>`)
+   $('remove-profile').onclick=()=>{s.profiles.splice(i,1);delete s.bindingsByProfile[old];close();render()}}
+  break}
+ case 'share':{
+  const choices=['Theme and layout','Controls','Shader preferences','Plugin names']
+  function options(selected){
+   modal('Share '+s.profiles[i],`<div class="stack">${choices.map((x,j)=>'<label class="row"><input type="checkbox" '+(selected.includes(x)?'checked':'')+'> '+x+'</label>').join('')}<p>Excludes accounts, permissions and code. ${tip('The native launcher will export selected data to a file.')}</p></div><div class="actions"><button data-dismiss>Cancel</button><button class="primary" id="kshare">Preview export</button></div>`)
+   $('kshare').onclick=()=>{const items=[...$('sheet').querySelectorAll('input:checked')].map(x=>x.parentElement.textContent.trim());modal('Export preview · '+s.profiles[i],`<p>${esc(items.join(' · ')||'Nothing selected')}</p><div class="actions"><button id="change-export">Back</button><button class="primary" data-dismiss>Done</button></div>`);$('change-export').onclick=()=>options(items)}
+  }
+  options(choices);break}
+ }
+})
+views.hud=()=>'<iframe title="HUD editor" id="kh-frame" src="hud.html#walkthrough"></iframe>'
+window.addEventListener('message',e=>{
+ if(!e.source||e.source!==$('kh-frame')?.contentWindow||e.data?.type!=='hud-saved')return
+ s.hud=e.data.hud;back();toast('HUD saved in this preview')
+})
+document.addEventListener('click',e=>{if(e.target.closest('[data-dismiss]'))close()})
+window.addEventListener('keydown',e=>{
+ if($('sheet').open||e.defaultPrevented)return
+ if(e.key==='Enter'&&s.route==='home'&&e.target===document.body){go('title');return}
+ if(e.key==='Escape'){e.preventDefault();back()}
+ else if(e.code==='ShiftRight'&&!e.repeat&&['world','quick'].includes(s.route))go(s.route==='world'?'quick':'world')
+})
+function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
+ if(!el){t.hidden=true;return}
+ const b=el.getBoundingClientRect();($('sheet').open?$('sheet'):document.body).append(t)
+ t.textContent=el.dataset.tip;t.hidden=false
+ t.style.left=Math.max(6,Math.min(innerWidth-t.offsetWidth-6,b.left-12))+'px'
+ t.style.top=(b.bottom+t.offsetHeight+10>innerHeight?b.top-t.offsetHeight-8:b.bottom+7)+'px'}
+for(const evt of ['mouseover','focusin']) document.addEventListener(evt,hint)
+document.addEventListener('focusout',()=>$('tooltip').hidden=true)
+document.addEventListener('DOMContentLoaded',()=>{
+ const route=location.hash.slice(1)
+ if(Object.hasOwn(views,route)){s.route=route;s.game=['title','worlds','servers','world','pause','quick'].includes(route)}
+ render()
+})
+})()

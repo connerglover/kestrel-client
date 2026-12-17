@@ -1,0 +1,68 @@
+/* Launcher library and its dialogs */
+.klib {
+  --kl-muted: var(--dim, #b6bdc7);
+  --kl-stroke: var(--line, #ffffff19);
+  --kl-accent: var(--hot, #ffa567);
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.klib .kl-bar, .klib .kl-row, .klib .kl-tabs, .klib .kl-choices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.klib .kl-bar { margin: 16px 0; }
+.klib .kl-copy { flex: 1 1 185px; min-width: 0; }
+.klib .kl-copy > strong { font-size: 1.04em; font-weight: 760; }
+.klib .kl-note { display: block; margin: 3px 0 0; font-size: .92em; line-height: 1.55; color: var(--kl-muted); }
+.klib .kl-section { margin: 1.5em 0 .65em; font-size: 1.12em; letter-spacing: -.02em; }
+.klib .kl-tabs { gap: 20px; border-bottom: 1px solid var(--kl-stroke); margin: 14px 0 18px; }
+.klib .kl-tabs button {
+  padding: 10px 0;
+  border-radius: 0;
+  background: none;
+  border: 0;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--kl-muted);
+}
+.klib .kl-tabs button:hover { color: white; }
+.klib .kl-tabs button[aria-pressed=true] { color: var(--kl-accent); border-color: currentColor; }
+.klib .kl-list { border-radius: 14px; border: 1px solid var(--kl-stroke); background: #171b21ed; }
+.klib .kl-row { padding: 16px 18px; gap: 14px; }
+.klib .kl-row + .kl-row { border-top: 1px solid var(--kl-stroke); }
+.klib .kl-icon {
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #accced;
+  background: linear-gradient(135deg, #32465c, #273241);
+  border-radius: 11px;
+  box-shadow: inset 0 1px #ffffff10;
+}
+.klib .kl-icon svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.klib .kl-icon.kl-warm { color: var(--kl-accent); background: linear-gradient(135deg, #57382a, #362a28); }
+.klib .kl-check { display: flex; align-items: center; gap: 10px; cursor: pointer; padding-block: 8px; }
+.klib .kl-check input, .klib .kl-row input[type=checkbox] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--kl-accent); }
+.klib .kl-alert { color: #ffc091; background: #ff9d6010; border-radius: 10px; padding: 13px 15px; margin-block: 14px; }
+.klib .kl-choices { gap: 7px; }
+.klib .kl-tally { color: var(--kl-accent); font-variant-numeric: tabular-nums; }
+@container (max-width: 550px) {
+  .klib .kl-row { padding: 13px; gap: 10px; }
+  .klib .kl-row .kl-copy { flex-basis: calc(100% - 96px); }
+  .klib .kl-row .kl-choices { width: 100%; }
+  .klib .kl-choices button { flex-grow: 1; }
+  .klib .kl-tabs { gap: 4px 14px; }
+}
+.klib .kl-padded { padding: 18px 20px; }
+.klib .kl-padded p { margin: 8px 0 18px; max-width: 76ch; line-height: 1.68; }
+.klib .kl-switch { min-width: 64px; }
+.klib .kl-switch[aria-checked=true] { color: var(--kl-accent); background: #ffab6820; }
+.klib .kl-select { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--kl-muted); }
+.klib .actions, .klib .kl-check { flex-wrap: wrap; }
+.klib input, .klib select, .klib button { max-width: 100%; }
+.klib .kl-check input[type=text], .klib [data-kl=phrase] { width: 10em; }

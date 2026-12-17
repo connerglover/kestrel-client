@@ -1,0 +1,349 @@
+// Shared offline settings prototype. All controls operate on the preview state.
+(() => {
+  const {views, s, go, back, render, save, esc, tip, icon, toast, modal, close} = window.K
+  const tabs = {
+    settings:'General', video:'Video', controls:'Controls', audio:'Audio',
+    themes:'Appearance', packs:'Resource packs', profiler:'Profiler'
+  }
+  const extras = {
+    hud:['HUD editor','layers','Move and style your displays'],
+    plugins:['Plugins','box','Manage plugins and sources'],
+    profiles:['Profiles','user','Choose your active profile'],
+    firewall:['Permissions','shield','Privacy, grants and Expert Mode'],
+    updates:['Updates','download','Review available versions'],
+    files:['Files','folder','Inspect local content']
+  }
+  const presets = {
+    Potato:[4,60,false,false,'Off'], Competitive:[12,360,false,false,'FXAA'],
+    Balanced:[16,144,true,true,'FXAA'], Cinematic:[24,120,true,true,'Temporal']
+  }
+  const tuned = ['distance','cap','particles','shadows','aa']
+  const bindings = {Forward:'W',Left:'A',Backward:'S',Right:'D',Jump:'Space',Sprint:'Ctrl',Sneak:'Shift',Inventory:'E',Chat:'T',Zoom:'C',Screenshot:'F2'}
+  const packs = {'Cloudline':'Sky textures · 32×','Field notes':'Interface icons · 16×','North slope':'Terrain · 64×'}
+  const inputs = {
+    compact:['Compact launcher',false,'Fit more controls in the sidebar.'],
+    motion:['Interface motion',true,'Allow transitions and animated menus.'],
+    launchBehavior:['After launch',['Minimize','Stay open','Close'],'Choose what happens to the launcher.'],
+    wallpaper:['Background',['Valley','Dusk','Graphite']],
+    experience:['Interface',['Modern','Familiar','Custom']],
+    crosshair:['Crosshair',true], coords:['Coordinates',false],
+    fps:['FPS counter',true], keystrokes:['Keystrokes',true],
+    shader:['Shader pack',['Kestrel','Lightweight','Workshop'],'Each pack defines its own video options.'],
+    resolution:['Resolution',['Native','2560 × 1440','1920 × 1080','1280 × 720']],
+    fullscreen:['Fullscreen',false],
+    gpu:['Graphics device',['Automatic','Dedicated GPU','Integrated GPU']],
+    fov:['Field of view',90,'Wider angles show more at the edges.',30,110,'°'],
+    cap:['Frame limit',144,'Limit rendering to reduce power use.',30,500,' fps'],
+    distance:['Render distance',16,'Higher distances increase memory use.',2,40,' chunks'],
+    brightness:['Brightness',100,'',0,150,'%'],
+    aa:['Anti-aliasing',['FXAA','Temporal','Off']],
+    particles:['Particles',true], shadows:['Shadows',true],
+    softness:['Shadow softness',35,'',0,100,'%'],
+    adaptive:['Adaptive quality',false,'Adjust detail to stay near your target frame rate.'],
+    target:['Target frame rate',120,'',30,360,' fps'],
+    sensitivity:['Mouse sensitivity',65,'',0,200,'%'],
+    invert:['Invert vertical axis',false], sprint:['Sprint mode',['Hold','Toggle']],
+    volume:['Master volume',80,'',0,100,'%'], music:['Music',30,'',0,100,'%'],
+    effects:['Effects',90,'',0,100,'%'], voice:['Narration',80,'',0,100,'%'],
+    mute:['Mute in background',false], output:['Output device',['System default','Headphones','Speakers']],
+    packStyle:['Interface artwork',['Theme','Resource packs'],'Missing or incompatible panels fall back to the theme.'],
+    serverPacks:['Server resource packs',['Ask every time','Decline'],'Review size and origin before accepting.']
+  }
+  const defaults = () => {
+    for(const [id,[,value]] of Object.entries(inputs)) {
+      if(!['fps','keystrokes'].includes(id)) s[id] ??= Array.isArray(value) ? value[0] : value
+    }
+    s.bindings ??= {...bindings}
+    s.preset ??= 'Balanced'
+    s.packOrder ??= ['Cloudline','Field notes']
+    s.workshop ??= ['resolution','brightness','shadows']
+    s.paint ??= {...basePaint}
+  }
+  const button = (op,label,style='',attrs='') =>
+    `<button data-settings="${op}" class="${style}" ${attrs}>${label}</button>`
+  const route = (key,label,style='') => button('go-'+key,label,style)
+  const group = (title,html,aside='') => `<section><div class="ks-head"><h2>${title}</h2>${aside}</div>
+    <div class="ks-list">${html}</div></section>`
+  const row = (name,control,desc='') => `<div class="ks-row"><div>${name}${desc ? `<p>${desc}</p>` : ''}</div>${control}</div>`
+  const field = id => {
+    const [name,value,desc,min,max,unit] = inputs[id]
+    const attrs = `id="ks-${id}" data-pref="${id}" aria-label="${name}"`
+    const plugin = ['fps','keystrokes'].includes(id)
+    const locked = plugin && (s.lockdown || s.removedPlugins?.includes(id))
+    const current = plugin ? !locked && !s.disabled.includes(id) : s[id]
+    let control
+    if(Array.isArray(value)) control = `<select ${attrs}>${value.map(v => `<option ${current===v?'selected':''}>${v}</option>`).join('')}</select>`
+    else if(typeof value === 'boolean') control = `<input ${attrs} type="checkbox" role="switch" ${locked?'disabled':''} ${current?'checked':''}>`
+    else control = `<div class="ks-range"><input ${attrs} type="range" min="${min}" max="${max}" value="${current}">
+      <output for="ks-${id}">${current}${unit}</output></div>`
+    return row(`<label for="ks-${id}">${name}</label>`,control,locked?(s.lockdown?"Suspended during lockdown.":"Restore this plugin in Plugins."):desc)
+  }
+  const fields = ids => ids.map(field).join('')
+  const segmented = (key,options,value) => `<div class="ks-seg">${options.map((name,i) =>
+    button(key+'-'+i,name,'quiet',`aria-pressed="${name===value}"`)).join('')}</div>`
+  const simulated = text => tip(text || 'These preferences are saved in the prototype only.')
+  function general(){
+    return group('Launcher '+simulated('Launch behavior is illustrated. This window stays open.'),fields(['launchBehavior','compact','motion']),
+      route('themes',icon('palette')+' Appearance','quiet'))+
+      group('HUD & quick settings '+simulated('These displays use sample values. Layout edits open in the HUD editor.'),
+        fields(['crosshair','coords','fps','keystrokes']),route('hud',icon('layers')+' Edit HUD','primary'))+
+      `<div class="ks-jumps">${Object.entries(extras).slice(1).map(([id,[name,img,desc]])=>
+        route(id,`${icon(img)}<span>${name}<p>${desc}</p></span>${icon('right')}`)).join('')}</div>`
+  }
+  function video(){
+    const full = s.shader==='Kestrel'
+    return group('Video settings '+simulated('Preset images show sample styles. Frame limits are targets. The display and game stay unchanged.'),
+      field('shader')+(full?'':fields(s.shader==='Workshop'?s.workshop:['resolution'])),
+      route('author',icon('tools')+' Shader workshop'))+
+      (full ? `<div class="ks-scene">${Object.entries(presets).map(([name,[range,cap]],i) =>
+        button('preset-'+i,`<b>${name}</b><small>${range} chunks · ${cap} fps</small>`,'',`aria-pressed="${name===s.preset}"`)).join('')}</div>`+
+        group('Display',fields(['resolution','fullscreen','gpu','cap','fov']),`<p>${esc(s.preset)} preset</p>`)+
+        group('World',fields(['distance','brightness','aa','particles','shadows'])+(s.shadows?field('softness'):''))+
+        group('Performance',field('adaptive')+(s.adaptive?field('target'):''),route('profiler','Open profiler '+icon('right'),'quiet')) : '')+
+      group('Display recovery',row('Restore safe display',button('display','Reset display'),'Return to Kestrel, windowed at 1280 × 720 with automatic GPU selection.'))
+  }
+  const authorable=['resolution','fullscreen','fov','brightness','aa','particles','distance','shadows','cap']
+  function author(){
+    return group('Shader workshop '+simulated('This builds a local settings page for the Workshop pack. No GPU code runs.'),
+      row('Settings layout',button('activate','Use Workshop pack','primary'),'Add controls and change their order. Edits appear immediately below.')+
+      authorable.filter(id=>s.workshop.includes(id)===false).map(id=>choice(id,false)).join(''),
+      route('video',icon('back')+' Video'))+
+      group('Layout preview',s.workshop.map(id=>choice(id,true)).join('')+fields(s.workshop))
+  }
+  function choice(id,on){
+    const i=s.workshop.indexOf(id)
+    const move=(step,name,glyph,disabled)=>button(step+'-'+id,glyph,'',`aria-label="${name} ${inputs[id][0]}" ${disabled?'disabled':''}`)
+    return row((on?`${i+1}. `:'')+inputs[id][0],on?`<div class="row">${move('raise','Raise','↑',!i)}${move('lower','Lower','↓',i===s.workshop.length-1)}${move('remove','Remove',icon('x'),s.workshop.length===1)}</div>`:button('add-'+id,icon('plus')+' Add'))
+  }
+  function controls(){
+    return group('Mouse & movement '+simulated(),fields(['sensitivity','invert','sprint']))+
+      group('Key bindings',Object.entries(s.bindings).map(([name,key])=>row(name,
+        button('bind-'+name,esc(key),'ks-key',`aria-label="Rebind ${name}, ${esc(key)}"`))).join('')+
+        row('Quick settings','<kbd>Right Shift</kbd>','Reserved in this preview.'),button('restore','Restore defaults'))
+  }
+  function audio(){
+    return group('Sound '+simulated('Mixer values are saved locally. No sound plays and no device is accessed.'),
+      fields(['output','volume','music','effects','voice','mute']))
+  }
+  function resources(){
+    const list = enabled => (enabled?s.packOrder:Object.keys(packs).filter(k=>!s.packOrder.includes(k))).map((name,i)=>{
+      const id=Object.keys(packs).indexOf(name)
+      const move=(dir,label,disabled)=>button(dir+'-'+id,label,'',`aria-label="Move ${name} ${dir}" ${disabled?'disabled':''}`)
+      return row(`<span class="ks-pack">${icon('box')} ${name}</span>`,
+        `<div class="row">${enabled?move('up','↑',!i)+move('down','↓',i===s.packOrder.length-1):''}
+        ${button('pack-'+id,enabled?'Disable':'Enable','',`aria-label="${enabled?'Disable':'Enable'} ${name}"`)}</div>`,packs[name])
+    }).join('')
+    return group('Active packs '+simulated('Sample packs only. Higher items override matching assets below.'),list(true)||row('No active packs','Default assets'),'<p>Highest priority first</p>')+
+      group('Available',list(false)||row('All packs are active',icon('check')),route('files','Manage files '+icon('right'),'quiet'))+
+      group('Artwork & downloads',fields(['packStyle','serverPacks']))
+  }
+
+
+  const basePaint = {fill:'#202934',gradient:'#121821',stroke:'#9fb4d0',width:1,radius:16,opacity:78,blur:9}
+  const limits={width:8,radius:40,opacity:100,blur:24}
+  const units = key => key==='opacity'?'%':key in limits?'px':''
+  const kss = () => `.panel {\n${Object.entries(s.paint).map(([key,v])=>`  ${key}: ${v}${units(key)};`).join('\n')}\n}`
+  function parse(text) {
+    const block = text.trim().match(/^\.panel\s*\{([^{}]*)\}$/)
+    if(!block) throw Error('Use one .panel block with opening and closing braces.')
+    const result = {}
+    for(const decl of block[1].split(';')){
+      if(!decl.trim()) continue
+      const [key,v,...more] = decl.split(':').map(token=>token.trim())
+      if(!Object.hasOwn(basePaint,key)||more.length||!v) throw Error('Check declaration “'+decl.trim().slice(0,30)+'”.')
+      if(key in result) throw Error('Duplicate property '+key+'.')
+      if(typeof basePaint[key]==='number'){
+        if(!new RegExp('^[0-9]{1,3}'+units(key)+'$').test(v)||parseInt(v)>limits[key]) throw Error(`Use 0–${limits[key]}${units(key)} for ${key}.`)
+        result[key]=parseInt(v)
+      }else if(/^#[a-f0-9]{6}$/i.test(v)) result[key]=v
+      else throw Error('Use a six-digit hex color for '+key+'.')
+    }
+    for(const key in basePaint) if(!(key in result)) throw Error('Missing property '+key+'.')
+    return result
+  }
+  function paintStyle(){
+    const {fill,gradient,stroke,width,radius,opacity,blur}=s.paint
+    const alpha = Math.round(2.55*opacity).toString(16).padStart(2,'0')
+    return `background:linear-gradient(125deg,${fill}${alpha},${gradient}${alpha});border:${width}px solid ${stroke};border-radius:${radius}px;backdrop-filter:blur(${blur}px)`
+  }
+  function validationText(){
+    try{parse(s.panelDraft??kss());return ''}
+    catch(e){return e.message}
+  }
+  function themes(){
+    const visual = Object.entries(s.paint).map(([key,value])=>{
+      const name = {blur:'Glass blur',width:'Stroke width',radius:'Corners',opacity:'Fill opacity',gradient:'Gradient end',fill:'Gradient start',stroke:'Stroke color'}[key]
+      const picker = typeof value==='string'
+      return row(name,`<div class="ks-range"><input aria-label="${name}" data-paint="${key}" type="${picker?'color':'range'}" max="${limits[key]||100}" value="${value}"><output>${value}${units(key)}</output></div>`)
+    }).join('')
+    return group('Interface '+simulated('Accent and background change the launcher. The panel editor updates the sample below.'),
+      row('Accent color',`<input aria-label="Accent color" type="color" data-pref="accent" value="${esc(s.accent)}">`)+fields(['experience','wallpaper']),route('hud','Edit HUD '+icon('right'))) +
+      `<div class="ks-paint"><div class="ks-sample"><div id="ks-swatch" style="${paintStyle()}"><b>${icon('layers')} Layers</b><div>${icon('eye')} FPS counter</div><div>${icon('eye')} Keystrokes</div></div></div>
+      <section><div class="ks-head"><h2>Panel style ${tip('Preview only. Edit the seven sample KSS properties or use the visual controls.')}</h2>
+      ${segmented('edit',['Visual','KSS'],s.textEdit?'KSS':'Visual')}</div>
+      ${s.textEdit?`<textarea aria-invalid="${Boolean(validationText())}" id="ks-code" aria-label="Panel KSS" maxlength="1500" spellcheck="false">${esc(s.panelDraft??kss())}</textarea>
+      <p role="status" id="ks-error">${esc(validationText()||'Valid panel · Preview updated')}</p>`:`<div class="ks-list">${visual}</div>`}
+      <div class="actions">${button('reset','Reset panel')}</div></section></div>`
+  }
+  const samples = [[6,6,5,6,7,6,6,6,7,10,7,6,6,8,6,5,6,7,6,6,7,6,5,6,6,6,6,7,6,6,7,6],
+    [7,8,7,8,9,8,8,11,9,8,9,8,8,7,10,9,8,14,9,8,9,8,9,10,9,8,8,9,8,7,9,8]]
+  function profiler(){
+    const frames=samples[s.traceIndex||0]
+    const average=frames.reduce((a,b)=>a+b)/frames.length
+    return group('Profiler '+tip('Illustrative samples only. No hardware measurements or comparisons.'),
+      `<div class="ks-chart"><p>Sample trace · 32 frames</p><strong>${average.toFixed(2)} ms</strong> average
+      <div aria-label="Frame times in milliseconds">${frames.map(ms=>`<i title="${ms} ms" style="height:${6*ms}%"></i>`).join('')}</div></div>`+
+      row('Slowest frame',Math.max(...frames)+' ms','Lower shadow quality to reduce rendering work.')+
+      (s.devTrace?row('CPU / GPU',s.traceIndex?'4.6 / 8.2 ms':'3.8 / 5.9 ms')+row('Draw calls',s.traceIndex?'482':'327')+
+      row('Geometry',s.traceIndex?'1.8 M triangles':'1.2 M triangles')+row('Memory','1.4 GB RAM · 880 MB VRAM')+row('Shadow pass','1.9 ms'):''),
+      segmented('trace',['Summary','Developer'],s.devTrace?'Developer':'Summary'))+
+      group('Sample history',row('Scenario',segmented('scenario',['Still','Traversal'],s.traceIndex?'Traversal':'Still'))+
+        row('Save sample data',button('export',icon('download')+' Export JSON')),route('video','Video settings '+icon('right'),'quiet'))
+  }
+  const pages = {settings:general, video, themes, packs:resources, controls, audio, profiler, author}
+  const terms = {settings:'launcher compact motion crosshair coordinates fps keystrokes quick after launch minimize close stay open',video:'shader graphics gpu display device shadows softness particles brightness field of view fov frame rate cap limit target resolution fullscreen full screen render distance anti-aliasing performance adaptive quality recovery potato competitive balanced cinematic',controls:'mouse movement sensitivity key bindings keybinds keyboard invert vertical axis sprint mode '+Object.keys(bindings).join(' '),audio:'output headphones speakers volume master music sound mute background narration effects device',themes:'interface style accent wallpaper background colors panel gradient glass blur stroke width kss theme opacity fill radius corners',packs:'artwork server textures packs downloads',profiler:'benchmark performance frame times cpu memory gpu developer history',author:'shader workshop layout editor'}
+  function matches(query){
+    const index = {...tabs,author:'Shader workshop',...Object.fromEntries(Object.entries(extras).map(([id,[name]])=>[id,name]))}
+    return Object.entries(index).filter(([id,name])=>{
+      const words=(name+' '+(terms[id]||extras[id]?.[2]||'')).toLowerCase()
+      return query.toLowerCase().split(/\s+/).every(w=>words.includes(w))
+    }).map(([id,name])=>route(id,name+icon('right'))).join('')||'<p role="status">No matching settings. Try “video” or “audio”.</p>'
+  }
+  for(const [id,page] of Object.entries(pages)) views[id]=()=>{
+    defaults()
+    return `<div class="page ks"><div class="ks-title"><div class="row">${button('back',icon('back'),'quiet square','aria-label="Back"')}<h1>Settings</h1></div>
+      <input id="ks-search" type="search" placeholder="Find a setting" aria-label="Find a setting"></div>
+      <div id="ks-results" hidden></div>
+      <div id="ks-body"><div class="ks-nav">${Object.entries(tabs).map(([key,name])=>button('go-'+key,name,'quiet',key===(id==='author'?'video':id)?'aria-current="page"':'')).join('')}</div>
+      ${page()}</div></div>`
+  }
+  const find=id=>document.getElementById('ks-'+id)
+  function error(text){
+    find('error').textContent=text||'Valid panel · Preview updated'
+    find('code').setAttribute('aria-invalid',String(Boolean(text)))
+  }
+  function refresh(){
+    const focus = document.activeElement
+    const selector = focus.id ? '#'+focus.id : `[data-settings="${focus.dataset.settings}"]`
+    render()
+    document.querySelector(selector)?.focus({preventScroll:true})
+
+  }
+  document.addEventListener('input',e=>{
+    const el=e.target, {pref,paint}=el.dataset
+    if(el===find('search')){
+      const q=el.value.trim()
+      find('results').hidden=!q
+      find('body').hidden=!!q
+      find('results').innerHTML=q?matches(q):''
+      return
+    }
+    if(el===find('code')){
+      s.panelDraft=el.value
+      try{s.paint=parse(el.value);error()}catch(e){error(e.message)}
+    }else if(paint){
+      s.paint[paint]=el.type==='range'?Number(el.value):el.value
+      s.panelDraft=null
+      el.nextElementSibling.textContent=el.value+units(paint)
+    }else if(pref && el.type==='range'){
+      s[pref]=Number(el.value)
+      el.nextElementSibling.textContent=el.value+inputs[pref][5]
+      if(tuned.includes(pref)) s.preset='Custom'
+    }else return
+    if(find('swatch'))find('swatch').style.cssText=paintStyle()
+    save()
+  })
+  document.addEventListener('change',e=>{
+    const el=e.target,key=el.dataset.pref
+    if(!key)return
+    if(['fps','keystrokes'].includes(key)) s.disabled=el.checked?s.disabled.filter(x=>x!==key):[...s.disabled,key]
+    else if(el.type!=='range')s[key]=el.type==='checkbox'?el.checked:el.value
+    if(tuned.includes(key))s.preset='Custom'
+    refresh()
+  })
+  document.addEventListener('keydown',e=>{
+    if(e.target===find('search')){
+      if(e.key==='Enter')find('results').querySelector('button')?.click()
+      if(e.key==='Escape'&&e.target.value){
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        e.target.value=''
+        find('results').hidden=true
+        find('body').hidden=false
+      }
+    }
+    const capture=find('capture')
+    if(!capture||e.target!==capture||e.key==='Escape'||e.key==='Tab')return
+    e.stopImmediatePropagation()
+    e.preventDefault()
+    if(e.code==='ShiftRight'){find('swap').innerHTML='';capture.textContent='Right Shift is reserved. Try another key.';return}
+    const key=e.key===' '?'Space':e.key==='Control'?'Ctrl':e.key.length===1?e.key.toUpperCase():e.key
+    const target=capture.dataset.binding
+    const conflict=Object.keys(bindings).find(name=>s.bindings[name]===key&&name!==target)
+    if(conflict){
+      capture.textContent=key+' is assigned to '+conflict+'.'
+      find('swap').innerHTML=button('swap-'+target+'-'+conflict,'Swap bindings','primary')
+    }else{
+      s.bindings[target]=key
+      close()
+      refresh()
+      toast(target+' bound to '+key)
+    }
+  },true)
+
+
+  function reorder(list,i,step){
+    const j=i+step
+    if(j>=0&&j<list.length)[list[i],list[j]]=[list[j],list[i]]
+  }
+  document.addEventListener('click',e=>{
+    const el=e.target.closest('[data-settings]')
+    if(!el)return
+    const [op,key,other]=el.dataset.settings.split('-')
+    const pack=Object.keys(packs)[key]
+    switch(op){
+      case 'go': return go(key,Object.hasOwn(pages,key))
+      case 'back': return back()
+      case 'preset':
+        s.preset=Object.keys(presets)[key]
+        tuned.forEach((id,i)=>s[id]=presets[s.preset][i])
+        break
+      case 'activate': s.shader='Workshop';return go('video',true)
+      case 'add': s.workshop.push(key);break
+      case 'remove': s.workshop=s.workshop.filter(id=>id!==key);break
+      case 'raise': case 'lower':reorder(s.workshop,s.workshop.indexOf(key),op==='raise'?-1:1);break
+      case 'display':Object.assign(s,{shader:'Kestrel',fullscreen:false,resolution:'1280 × 720',gpu:'Automatic'});toast('Safe display restored');break
+      case 'bind':
+        modal('Rebind '+key,`<div class="ks"><button autofocus id="ks-capture" data-binding="${key}">Press a key · Esc cancels</button>
+          <div id="ks-swap" class="actions"></div></div>`)
+        find('capture').focus()
+        return
+      case 'swap':
+        [s.bindings[key],s.bindings[other]]=[s.bindings[other],s.bindings[key]]
+        close()
+        break
+      case 'restore':
+        return modal('Restore all key bindings?',`<p>Replace custom keys with the original bindings.</p><div class="actions">${button('cancel','Cancel')}${button('confirm','Restore','primary')}</div>`)
+      case 'cancel':return close()
+      case 'confirm': s.bindings={...bindings};close();break
+      case 'pack':
+        s.packOrder=s.packOrder.includes(pack)?s.packOrder.filter(name=>name!==pack):[...s.packOrder,pack]
+        break
+      case 'up':case 'down':reorder(s.packOrder,s.packOrder.indexOf(pack),op==='up'?-1:1);break
+      case 'trace':s.devTrace=key==='1';break
+      case 'scenario':s.traceIndex=Number(key);break
+      case 'export':{
+        const a=document.createElement('a')
+        a.download='sample-frames.json'
+        a.href=URL.createObjectURL(new Blob([JSON.stringify({simulated:true,frameTimesMs:samples[s.traceIndex||0]})],{type:'application/json'}))
+        a.click()
+        setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+        return
+      }
+      case 'edit':s.textEdit=key==='1';break
+      case 'reset':s.paint={...basePaint};s.panelDraft=null;break
+      default:return
+    }
+    refresh()
+  })
+})()

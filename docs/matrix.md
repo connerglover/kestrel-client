@@ -4,27 +4,27 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 
 |ID|Lines|Stage • prerequisites|Required proof|State or evidence|
 |---|---|---|---|---|
-|BASE|3–17|0 • none|Independent, usable local builds with status and source|Fresh root 890b8d1, builds pending|
+|BASE|3–17|0 • none|Independent, usable local builds with status and source|Fresh root 890b8d1, [Windows proof](#native-studio)|
 |HOST|18–20|0/2 • authorized provider|Native 1.8.9 agreement, API approvals and full integration|Blocked, [provider review](research.md)|
 |FREE|21–22|all • BASE|License scan, notices, source, free functionality, philosophy and distribution review|Pending|
 |OPS|26–31|all • BASE|TODO, decisions, parallel ownership, checkpoints, guarded tests|Active, [workflow](../AGENTS.md)|
 |FO|35–38|0 • none|Pinned manifests, history reconciliation, per-entry tests and gaps|Review [inventory](fabulously-optimized.md)|
 |TECH|39–42|0 • none|Candidate comparison, user workflows, hardware probe and dependency decisions|Review [render](rendering.md), [UX](clients.md), [plan](design.md)|
-|ARCH|46–58|1–5 • TECH|Boundary tests for all seven owners and subsystem isolation|Pending|
+|ARCH|46–58|1–5 • TECH|Boundary tests for all seven owners and subsystem isolation|Partial [Studio results](#native-studio)|
 |GAME|60|2 • HOST|Singleplayer save/reload, LAN, versions, assets, server-by-server join/use/disconnect evidence|Blocked on HOST|
-|UX|64–68|1–5 • each surface approval|Interactive HTML, options, accessibility, empty/error states and approval before native work|Pending|
+|UX|64–68|1–5 • each surface approval|Interactive HTML, options, accessibility, empty/error states and approval before native work|HUD direction approved. [Connected drafts](#walkthrough) in progress.|
 |HOME|69–71|2 • UX, HUD|Offline home, onboarding modes, launch transitions, no arbitrary plugin startup or traffic|Pending|
 |AUTH|72|2 • HOST, HOME|Microsoft account and identity switch, revoked grants, session-only and sign-out|External approval missing|
-|DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Pending|
+|DATA|73–74|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [Studio results](#native-studio)|
 |FILES|75–76|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Pending|
 |REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Pending|
-|STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Pending|
-|EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|Pending|
+|STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio)|
+|EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
 |MAP|87|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Pending|
 |PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Pending|
-|HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Pending|
+|HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
-|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Pending|
+|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio)|
 |SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|External builder verification pending|
 |POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Pending|
 |NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
@@ -36,7 +36,106 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |COMP|144–153|5 • GAME, PERF|Required FPS and lows, latency and pacing using [predeclared protocol](benchmarks.md), raw data|Blocked on live baseline and host|
 |OS|157|6 • ARCH|Clean real Windows, Linux, macOS install/use/remove and CI|Pending|
 |UPDATE|158|4–6 • SRC|Signed metadata, rollback, pinning and explicit selection. No silent installs|Pending|
-|QA|159–160|all • BASE|Lint, tests, licenses, audits, artifact checks and fault evidence|Pending|
+|QA|159–160|all • BASE|Lint, tests, licenses, audits, artifact checks and fault evidence|Partial [Studio results](#native-studio)|
 |SHIP|164–179|6 • all|Independent reviews, fresh integration and complete evidence bundle|Open|
 
 1.0 publication, website, 1.1 shader compatibility, visual graph and replay are deferred. No unapproved change to mandatory development gates.
+
+## Native Studio
+
+Local Windows x64 proof on 2026-12-16. Build 0.1.0-dev.1 from d9cd353 plus working changes. The source.zip SHA-256 is 242E39CC078B975DEB56DCAA02CC1961B521C58E9692A6DC70DE38D00DCE1319. The Windows ZIP SHA-256 is 18C8CC1DE31899237AA923F8C6CDB05AB9E833387089458BA81915ED3C14AF12. Run `& '.\out\distribution\20261216-195237-406\Kestrel-Studio-0.1.0-dev.1-win64\kestrel-studio.exe'`. Rebuild with `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. See [usage and sample styles](../tools/distribution/README.md). This offline editor has no gameplay, network login or game host.
+
+- Formatting, locked offline clippy with warnings denied, 75 workspace tests and workspace build passed. The explicit ignored GPU test ran separately with `cargo test --locked --offline -p kestrel-studio --lib gpu_ -- --ignored --nocapture` on NVIDIA GeForce RTX 5070 Ti Vulkan. Readback tested gradient, alpha, stroke, corner radii, shadow and surface recreation. One three-quad batch uploaded 192 bytes, an unchanged frame zero and a single change 64 bytes. No game timing inference. Release extraction, both guest checks over 65,536 samples each, three offscreen captures including missing plugins and local profiles passed.
+- Native subset includes FPS, focused movement keys, profile switching, portable atomic saves, shared visual/text styles, invalid draft recovery, undo/redo, drag, scale and responsive offsets. Store exchange tests cover preview and safe selection. Native compositing includes two-stop gradients, asymmetric radii, a stroke and one bounded shadow. Richer authoring is a [separate acceptance target](clients.md#theme-authoring-acceptance).
+- Advisory check used a local snapshot only. No known vulnerabilities in that snapshot. RUSTSEC-2026-0192 for ttf-parser remains in build tooling via fontdue. The glyph atlas is baked during build. The normal Windows runtime tree excludes that dependency. Offline all-target inspection lacked r-efi 7.2.0. Recheck freshness, full platform coverage, artwork provenance and licenses before release.
+- The isolated native review example measured interaction only. Rounds 3 and 4 scored 8.8/8.1/8.3 and 8.7/8.6/8.6 respectively. All six traces checked. Round 4 executable SHA-256 E9A06322ABD32640F08888F78C5B557EB0E84865A09E844B3AA9025BC737BA85. Fixed grouped invalid KSS recovery, Ctrl+S in place and relative nudge persistence. Still open are Ctrl+Shift+Z redo, truncated diagnostic text, compact panel occlusion, fitted coordinate explanations, wheel navigation, clipboard, completion, physical desktop tests and input latency. No native usability pass.
+
+## Walkthrough
+
+The owner requested direct access to working drafts and a separate final GUI.html review. The [watcher plan](../tools/review/plan.json) lists the screens and integration checks. Prototype assessments score GUI and UX only. Require three independent hands-on assessments per element, score ≥27, spread ≤1 and no unresolved design complaint. Log missing implementations separately. Compare the same frozen screen in each review. Re-run affected screens when shared controls change. Keep the full demo pending until integrated flows and all panels are verified.
+
+The first walkthrough panel assessed each screen separately. Basic, advanced and expert scores are listed in order. Each requires another design review. All 24 traces had both keyboard and pointer interaction, at least one resize and zero failed calls. Verify each with `python -B tools/review/check_trace.py --element title out/gui1-basic-title.zip out/gui1-advanced-title.zip out/gui1-expert-title.zip` substituting the element ID. HUD 16 remains separate.
+
+|Screen|Points|Changes and open feedback|
+|---|---|---|
+|title|8.7 / 7.7 / 7.1|Restored focus, added arrow navigation, profile and menu preferences. Test first shortcut and account clarity.|
+|worlds|8.5 / 8.6 / 8.7|Added sort, favorites, stable thumbnails, seed and commands summary, inline feedback and search Enter. Check draft cancellation.|
+|servers|9 / 8.2 / 8|Added ordering, favorite filter, inline address errors, stable search, return after disconnect. Check editing under filters.|
+|quick|8.2 / 8.4 / 8.4|Constrained panel width, scrolling list and distinct switches. Check favorites ordering and low-height preview.|
+|welcome|8.5 / 7.6 / 8|Explicit setup return from Import, Custom leads to Appearance. Check preset fidelity.|
+|home|8.4 / 8.3 / 8.2|Current player and profile details visible near Play. Check favorite management and compact shortcuts.|
+|profiles|7.7 / 7.8 / 8.1|Explicit Share, export Back, rename and deletion. Check profile identity and duplication.|
+|accounts|8.6 / 8.2 / 8.5|Affected profiles and replacement named before removal. Assignment cleanup and compact sample-player explanation.|
+
+Local watcher verification used isolated Chromium on loopback. All nine HTML shortcuts opened. 16 routes fit at widths 480, 720 and 1280. Profile duplication, deletion, export revision, active account removal, sample creation and HUD Done → Quick settings ran on synthetic data. The Studio endpoint test substitutes a mock process. No launch of an interactive desktop window by the automated check. Per-element progress and latest test frames are distinct from product implementation or user approval.
+
+## Kestrel review desk
+
+From the repository root run `python -B tools/review/server.py`. Visit http://127.0.0.1:47891/ on this computer. Stop with Ctrl+C. This development tool is separate from the application. The page polls local progress and per-element verdicts. It serves allowlisted demo assets and optional synthetic viewport snapshots shared by reviewers. No automatic desktop capture, model transcripts, LAN access or real accounts. The Windows button is available only for the specific local Studio proof above. A same-origin request with the page token and no arguments can open that one hash-checked build. Run `python -B tools/review/test_watcher.py` for a mock-process smoke test. The panel reports its own reactions. The team assignments, lead updates and verified milestones are maintained manually. File times and review activity update automatically. Local users of this computer can read the dashboard. Never put sensitive details in a report.
+
+Have three independent reviewers operate on exactly the same UI revision in isolated test contexts. Preserve a distinct track per interface. Do not show reviewers one another's scores. Agent actions here are explicit progress reports, never inferred from a process ID or timer. Log at the start, during tests, around the midpoint, when a material finding occurs and at completion. A provisional rating reflects evidence so far and has no effect on the gate. Missing scores stay blank. The owner supplied the following rough Lunar reference numbers. These are subjective estimates.
+
+|Criterion|Basic max / reference|Advanced max / reference|Expert max / reference|
+|---|---|---|---|
+|GUI|4 / 3|3.5 / 2|3 / 1.5|
+|Ease of use|5 / 5|2 / 2|1 / 1|
+|Customization|1 / 1|3.5 / 1.5|4 / 1|
+|Power use|0 / 0|1 / 0|2 / 0|
+|Total|10 / 9|10 / 5.5|10 / 3.5|
+
+For each reviewer, sum the four points directly. Compare to the owner's reference separately. Require all three final scores on the current revision, sum ≥27 and spread ≤1. Never pool HTML with native or provisional with final. Retain earlier unweighted reviews for context. Honest dissent and remaining issues stay visible. Do not show a failing UI to the owner. Repeat after changes.
+
+### HUD evidence
+
+Run `python -B tools/review/test_hud.py` with Playwright Chromium installed for offline regression tests. This harness is separate from the three blind reviews. It covers saved panels, guides, Alt bypass, keyboard steps, independent click counts, label and position editing, KSS completion and history, scoped theme import/export, invalid files, resize and reload. It does not test gameplay.
+
+For a reviewed build, run `python -B tools/review/check_trace.py out/strict7-basic.zip out/strict7-advanced.zip out/strict7-expert.zip`, substituting the review number. This reads action metadata locally. It counts successful input calls, flags forced actions and some script execution, and reports failed calls separately. Counts do not establish usability or correctness. Verify findings against the trace and script. For local playback with Playwright installed, run `python -m playwright show-trace out/strict7-basic.zip`. Avoid uploading archives.
+
+|HTML round|Basic|Advanced|Expert|Total|Spread|Review context|
+|---|---:|---:|---:|---:|---:|---|
+|3|9.3|9.2|9.1|27.6|0.2|First weighted review|
+|4|9.3|9.4|9.5|28.2|0.2|Floating panels, alignment, snapping, themes, label editing, CPS and suggestions. Presets overwrote custom labels.|
+|5|9.5|9.7|9.8|29.0|0.3|Preserved labels and separate compact workspace. Thumbnail cut off sample value.|
+|6|9.5|9.9|9.8|29.2|0.4|Complete sample number, overflow cue and pending suggestions. Superseded by strict review.|
+|7|7.3|7.3|7.6|22.2|0.3|Same build as 6. Blind hands-on review exposed right-edge clipping, overlapping elements after shrinking, reset scope and incorrect focused undo.|
+|8|8.8|8.1|8.7|25.6|0.7|Fixed clipping, stacked fit, reset scope and valid completion undo. A compact nudge did not survive re-expansion. Incomplete completion undo still failed. A reviewer encountered scoring guidance, so treat this as diagnostic evidence.|
+|9|8.0|8.58|9.13|25.71|1.13|Both KSS undo paths worked, and the 20 px gap survived the save and resize sequence. Compact Preview obscured the top-right counter. The shortcut hint overlapped a theme confirmation.|
+|10|8.9|9.0|9.4|27.3|0.5|Pass. Numeric scale, workspace sizing, compact Preview, unobstructed confirmation placement and theme undo were rechecked. Remaining issues below.|
+|11|9.6|9.3|9.2|28.1|0.4|The original six regressions passed. Review still found compact toolbar overlap, clipped opacity, an initial fit shift, silent scale correction and an extra step to save from Preview.|
+|12|8.7|8.7|8.8|26.2|0.1|Preview save, scale validation, stack geometry and syntax recovery verified. Review exposed nudge jumps, clipped controls and an obstructive suggestion list.|
+|13|8.5|8.6|8.7|25.8|0.2|Both fitted nudge cases passed. The expanded inspector stayed visible in Preview. Left on the KSS button nudged the HUD and editing a pinned position lost the alignment.|
+|14|8.4|8.8|9.1|26.3|0.7|Preview, inset, tab handling, profile and scoped themes passed. A delayed hover callback hid the Layers handle. Fit coordinates were missing in KSS.|
+|15|8.8|8.3|8.5|25.6|0.5|Fixed Layers after pointer leave. Repeated near-edge arrow nudges mixed fitted and layout coordinates. Arrows on panel controls also moved a layer.|
+|16|9.1|9.1|9.2|27.4|0.1|Passed. Stopped at the owner's request to keep the prototype in scope. No further UI changes after the review.|
+
+**Round 16** recorded 22/17, 19/44 and 21/39 successful pointer or control / keyboard calls. All three traces captured resizing and reloading, with zero failed calls. The reviewers verified the saved 1 px inset, four successive 10 px nudges on each axis with undo, panel keyboard focus, scoped themes and profile persistence. Verified local archives follow `out/strict16-ROLE.zip`.
+
+Remaining polish for later consideration includes auto-positioning during label changes, compact shortcut and handle legibility, the distance between KSS property and value suggestions, and the redundant Save action after Done. Fitted screen coordinates are informational. The two-profile prototype edits layout coordinates directly. This review covers offline Chromium only.
+
+**Round 15** recorded 24/22, 33/57 and 21/30 pointer or control / keyboard calls. Advanced recorded a failed assertion and reproduced the edge jump. The final Expert trace contains a read of textbox text. All three resized and reloaded. A separate replay of the round 14 Basic sequence confirmed Layers was available after invalid scale recovery.
+
+**Round 16 changes** project the original two-layer layout before applying keyboard offsets. Compact panel switches stay in the toolbar and Compact Snap includes nudge help. Arrow input on panel controls leaves the HUD alone. Returning to a profile restores its selected layer. The inspector now distinguishes screen geometry from layout values without implying the latest changes are saved. A compact KSS suggestion identifies a property separately from its value. The test suite exercises five consecutive nudges and undo, four nudges then a save, reload and expansion, and inert Left on the Appearance control followed by a real one-pixel layer edit.
+
+**Round 14** recorded 25/27, 16/22 and 23/35 pointer or control / keyboard calls. The Basic trace caught a timed-out click on the obscured Layers button. The Expert trace includes a failed assertion with FPS selected before checking Keystrokes, then a successful recheck, plus one read of button text. All three resized and reloaded.
+
+**Round 15 changes** disable delayed hover closing in compact layouts. Reset fits within Layers at 720×480 and the toolbar retains the H shortcut when there is no unobstructed space for the lower hint. Automatic fitting reserves a 14 px margin for offscreen, unpinned elements. Both editing modes show effective coordinates. The theme dialog distinguishes saving a reusable theme from saving the current profiles. Tests cover the delayed hover callback, reset visibility, KSS fitted position, handle clearance, and an exported alignment with malformed offsets and a successful round trip.
+
+**Round 13** recorded 26/27, 27/39 and 20/34 pointer or control / keyboard calls. Basic's last assertion read Keystrokes instead of FPS after returning from another profile. The saved script has a corrected assertion, the trace retains the failure. Advanced's three flagged reads retrieved button and textbox text only. All three resized and reloaded.
+
+**Round 14 changes** limit the inspector's flex display to Edit mode and keep folded panel titles separate on compact screens. The Visual and KSS tabs expose the active mode and handle navigation arrows. Arrow nudges preserve canvas alignment as an inset, including in local themes. Drag or type an absolute coordinate to release an axis. Added regression checks for Visual and KSS preview, focused tab arrows, compact panel switching and saved inset across window sizes.
+
+**Round 12** used fresh reviewers with 31/18, 22/29 and 27/34 successful pointer or control / keyboard calls respectively. All three resized and reloaded, with zero failed calls. At 720×480 an FPS nudge moved an unrelated layer. At 900×600 Shift+Right moved fitted FPS from X762 to X147. At 640×420 explicit completion showed eight unrelated properties and obscured the tabs.
+
+**Round 13 changes** separate the saved and fitted coordinates during nudges, retain the saved selection, and keep short-window controls visible. Visual fields scroll independently of the tabs. Prefix completion narrows the list and places it away from the editor controls. The offline regression suite checks the two nudge cases, undo, controls, error placement, tabs after scrolling and completion after resizing. These tests supplement the interactive reviews.
+
+**Round 11** tested the same frozen HTML offline in three Playwright sessions. Basic recorded 18 pointer or control calls and 15 keyboard calls, Advanced 22 and 15, Expert 19 and 37. The trace check flagged the Expert's Playwright `all_inner_texts` calls. Inspection confirmed these only read the displayed status text. The Basic reviewer reported noticing the previous Expert result in the agent status listing. Subsequent reviewers were instructed to avoid listings.
+
+**Round 10** used three isolated offline Chromium contexts. The successful pointer or control and keyboard call counts from the local traces were 23 and 18 for Basic, 24 and 8 for Advanced, and 20 and 44 for Expert. Each recorded resizing and reloading. The first Advanced assignment was replaced before scoring due to reading the ledger. The final three trace names follow `out/strict10-ROLE.zip`. Reviewer scores are subjective. The owner still reviews the HTML before native adoption.
+
+- Basic found a 150% label behind Appearance and H unavailable while the scale slider had focus. Canvas alignment sets coordinates at the current size and does not anchor the widget on larger windows.
+- Advanced observed a 37 px horizontal shift for a centered pair at 900×600. The gap survived nudging, saving and enlarging. Compact Appearance required scrolling.
+- Expert found that validation feedback could cover the active typo in a 640×420 KSS editor. The theme, profile and edit recovery checks passed.
+
+The advanced trace for round 8 passed inspection with 20 pointer or control actions, 10 keyboard actions, two resizes and two reloads. A subsequent replay wrote to that same path. The replay is labeled `out/replay9-advanced.zip`. The original recording is unavailable. Use unique output paths for replays.
+
+Starting with round 9, scoring history and the aggregate target are kept here, separate from the [reviewer guide](../tools/review/README.md). The initial reviewers who saw earlier scores were replaced before submitting any ratings. The dashboard retains their start events.

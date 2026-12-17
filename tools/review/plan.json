@@ -1,0 +1,221 @@
+{
+ "tasks": [
+  [
+   "baseline",
+   "HUD direction",
+   "Approved editor direction and interactive HTML baseline",
+   "hud.html"
+  ],
+  [
+   "fixtures",
+   "Local sample data",
+   "Offline worlds, servers, accounts and settings fixtures",
+   "gui.js"
+  ],
+  [
+   "navigation",
+   "Connected navigation",
+   "Onboarding, player switch, launcher, world and HUD round trip",
+   "gui.js"
+  ],
+  [
+   "buttons",
+   "Preview shortcuts",
+   "All nine browser buttons open. The Studio request passed a simulated process test.",
+   ""
+  ],
+  [
+   "round1",
+   "First navigation review",
+   "Three reviewers interacted with eight screens. All 24 traces checked.",
+   ""
+  ],
+  [
+   "welcome",
+   "First launch",
+   "Experience presets, privacy, import, offline account and skip",
+   "gui.js"
+  ],
+  [
+   "home",
+   "Launcher",
+   "Profile switcher, favorites, local play and navigation",
+   "gui.js"
+  ],
+  [
+   "accounts",
+   "Accounts",
+   "Switch identity, disconnect, local or session-only login, sign out",
+   "gui.js"
+  ],
+  [
+   "profiles",
+   "Profiles",
+   "Create, duplicate, select, share and inspect profile contents",
+   "gui.js"
+  ],
+  [
+   "title",
+   "Game menus",
+   "Launch transition, menu, return and pause",
+   "play.js"
+  ],
+  [
+   "worlds",
+   "Singleplayer",
+   "Create, configure, open, edit and remove a sample world",
+   "play.js"
+  ],
+  [
+   "servers",
+   "Multiplayer",
+   "Add, edit, favorite, connect and disconnect a sample server",
+   "play.js"
+  ],
+  [
+   "quick",
+   "Quick settings",
+   "Right Shift, search, favorites, recent and full settings access",
+   "play.js"
+  ],
+  [
+   "hud",
+   "HUD editor",
+   "Layers, appearance, KSS, theme setup, movement and preview",
+   "hud.html"
+  ],
+  [
+   "settings",
+   "Settings",
+   "Navigation, search, controls, sound, launcher and resource packs",
+   "settings.js"
+  ],
+  [
+   "video",
+   "Graphics",
+   "Shader selection, author controls, performance and presets",
+   "settings.js"
+  ],
+  [
+   "themes",
+   "Theme studio",
+   "Visual layers, KSS and reusable styles",
+   "settings.js"
+  ],
+  [
+   "plugins",
+   "Plugins and sources",
+   "Find, review permissions, install, remove and restore",
+   "library.js"
+  ],
+  [
+   "files",
+   "Files and updates",
+   "Migration, backups, local data and manual updates",
+   "library.js"
+  ],
+  [
+   "firewall",
+   "Security and recovery",
+   "Expert Mode, pending requests, lockdown and recovery",
+   "library.js"
+  ],
+  [
+   "flow",
+   "Connected walkthrough",
+   "Carry profile, settings, HUD and world choices between screens",
+   "gui.js"
+  ],
+  [
+   "access",
+   "Interaction checks",
+   "Small windows, keyboard, back, focus, empty states and descriptive tips",
+   ""
+  ],
+  [
+   "audit",
+   "Final review",
+   "Verify traces and clear design concerns for every surface",
+   ""
+  ],
+  [
+   "handoff",
+   "GUI.html",
+   "Assemble qualified screens, run offline smoke test and deliver for your review",
+   ""
+  ]
+ ],
+ "team": [
+  [
+   "Lead",
+   "gui.js",
+   "Connected the launcher and in-game menu drafts. Fixed compact quick settings, profile editing and account reassignment. Verifying the walkthrough and watcher."
+  ],
+  [
+   "Game menus",
+   "play.js",
+   "Tested world creation, server editing, pause and quick settings."
+  ],
+  [
+   "Settings",
+   "settings.js",
+   "Tested video, audio, controls, themes, packs and profiler."
+  ],
+  [
+   "Library",
+   "library.js",
+   "Tested plugin, update, firewall, migration and recovery flows."
+  ]
+ ],
+ "finished": [
+  "baseline",
+  "fixtures",
+  "navigation",
+  "buttons",
+  "round1"
+ ],
+ "active": [
+  "flow",
+  "access"
+ ],
+ "next": "Next up are fresh reviews of the revised screens, then the settings and plugin panels. Select a scored checklist item to see its reviews.",
+ "activeAgents": [],
+ "ready": [
+  [
+   "home",
+   "Launcher"
+  ],
+  [
+   "welcome",
+   "First launch"
+  ],
+  [
+   "hud",
+   "HUD editor"
+  ],
+  [
+   "title",
+   "Game menus"
+  ],
+  [
+   "settings",
+   "Settings"
+  ],
+  [
+   "plugins",
+   "Plugin library"
+  ],
+  [
+   "video",
+   "Video settings"
+  ],
+  [
+   "themes",
+   "Theme studio"
+  ],
+  [
+   "firewall",
+   "Firewall"
+  ]
+ ]
+}

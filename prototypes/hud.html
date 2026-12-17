@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:; font-src 'self' file:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' 'self' file:; script-src 'self' file:; img-src 'self' file:; font-src 'self' file:">
 <title>Kestrel · HUD editor</title>
 <style>
 @font-face{font-family:Manrope;src:url(Manrope.ttf)}*{box-sizing:border-box}
@@ -11,15 +11,10 @@ body:before{content:'';position:fixed;inset:0;background:linear-gradient(#040911
 button:hover,select:hover{background:#ffffff15}button:disabled{opacity:.38;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #ffd6ac;outline-offset:2px}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .shell{background:var(--shell);border-radius:14px;box-shadow:0 8px 36px #0a111740,0 2px 6px #0002}
-header{position:fixed;z-index:6;top:20px;left:24px;right:24px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
-header>*{pointer-events:auto}
-.brand,.group,h2,.row,.tabs,.tip,.action,.entry{display:flex;align-items:center;gap:10px}
-.brand{font-weight:850;font-size:22px;letter-spacing:-.8px;text-shadow:0 1px 8px #0008}
-.brand svg{width:35px;height:35px;fill:var(--hot);stroke:none;filter:drop-shadow(0 2px 3px #0005)}
-.brand span{font-size:14px;font-weight:600;letter-spacing:0;border-left:1px solid #fff6;padding-left:16px;margin-left:6px}
+.group,h2,.row,.tabs,.tip,.action,.entry{display:flex;align-items:center;gap:10px}
 .group{gap:3px;padding:5px;border-radius:12px}.group button{height:36px}.group .rule{height:18px;border-right:1px solid var(--line);margin:0 5px}
 button.active,.tabs button.active{background:#ffffff17;color:#fff}button.primary,button.primary:hover{background:var(--hot);color:#20160e;font-weight:850;padding:8px 18px}button.primary:hover{filter:brightness(1.1)}
-#mode{position:absolute;left:50%;transform:translateX(-50%)}#mode button.active{color:var(--hot);background:#ffa56718}
+#mode button.active{color:var(--hot);background:#ffa56718}
 aside{position:fixed;width:244px;left:24px;top:102px;z-index:3;max-height:calc(100dvh - 125px);overflow:auto;scrollbar-width:thin;scrollbar-color:#656871 transparent}
 #inspector{width:286px;left:auto;right:24px}
 h2{margin:0;padding:13px 14px 13px 18px;font-size:15px;font-weight:800;letter-spacing:-.35px;border-bottom:1px solid var(--line);cursor:move;touch-action:none}
@@ -56,173 +51,83 @@ textarea{width:100%;background:#101419;color:#ffccac;font:13px/1.7 Consolas,mono
 .tip{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:11px 17px;font-size:12px;font-weight:650;white-space:nowrap;gap:9px}
 kbd{color:#fff;border:1px solid #ffffff38;border-radius:5px;background:#ffffff0e;padding:2px 7px;font:inherit}
 .tip span{padding-right:10px;border-right:1px solid #fff3}
-#sample{position:fixed;left:24px;bottom:22px;color:white;text-shadow:0 2px 5px black;font-size:12px;background:#0b141bbb;border-radius:6px;padding:5px 9px;pointer-events:none}
 #notice{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:10;padding:10px 16px}
-.edge{position:fixed;top:42%;left:0;padding:13px 9px;z-index:5}.edge:last-of-type{left:auto;right:0}
-body.play aside,body.play .edge,body.play header,body.play #sample{display:none}body.play .unit{pointer-events:none}
+body.play aside,body.play header{display:none}body.play .unit{pointer-events:none}
 [hidden]{display:none!important}
-@media(max-width:980px){.brand span,.wide,#sample{display:none}aside{width:208px;left:12px}#inspector{width:245px;right:12px}header{left:12px;right:12px}}
-@media(max-width:730px){.brand{font-size:0;gap:0}#mode{position:static;transform:none}header{top:10px}.group button{padding:6px 8px}aside{top:70px;max-height:calc(100dvh - 135px)}#inspector{top:70px}.tip{bottom:10px}.tip span{display:none}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-body.placing aside,body.placing header,body.placing .tip,body.placing #sample{opacity:.08;pointer-events:none}
+body.placing aside,body.placing header,body.placing .tip{opacity:.08;pointer-events:none}
 .unit.selected .handle{position:absolute;right:-14px;bottom:-14px;width:22px;height:22px;cursor:nwse-resize;z-index:2}
 .unit.selected .handle:before{content:"";position:absolute;inset:5px;border-radius:2px;background:#ffa567;border:1px solid #4f301d}
 body.play .handle,.unit:not(.selected) .handle{display:none}
 #reveal{margin:12px 16px 0;color:#ffb482;font-size:13px}
 .entry.off{opacity:.85}
-#hint{max-width:95vw}
-#hint span{white-space:normal}
-@media(max-width:1000px) and (max-height:670px){.tip span{display:none}#hint{bottom:8px;padding:7px 10px}#inspector,aside{max-height:calc(100dvh - 160px)}}
-@media(max-width:730px){#inspector,aside{max-height:calc(100dvh - 138px)}}
-@media(max-width:410px){.brand{display:none}#hint{font-size:11px;padding:7px}}
-@media(max-height:590px){#sample{display:none}}
-</style></head>
+</style><link rel="stylesheet" href="editor.css"></head>
 <body class="edit">
 <div id="stage">
-<div class="unit tile" id="fps" tabindex="0" role="button" aria-label="Sample FPS counter">248 FPS</div>
-<div class="unit" id="keystrokes" role="button" aria-label="Keystrokes" tabindex="0"><div class="tile">W</div><div class="tile">A</div><div class="tile">S</div><div class="tile">D</div><div class="tile"></div></div>
+<div class="unit tile" id="fps" tabindex="0" role="button" aria-label="Sample FPS counter"><span>248 FPS</span></div>
+<div class="unit" id="keystrokes" role="button" aria-label="Keystrokes" tabindex="0"><div class="tile">W</div><div class="tile">A</div><div class="tile">S</div><div class="tile">D</div><div class="tile"></div>
+<div id="mouseKeys"><div class="tile" id="lmb">LMB<small>0 CPS</small></div><div class="tile" id="rmb">RMB<small>0 CPS</small></div></div></div>
+<div id="guideX" class="guide" hidden></div><div id="guideY" class="guide" hidden></div><output id="coords" hidden></output>
 </div>
 <header>
-<div class="brand"><svg viewBox="0 0 44 40"><path d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z" fill-rule="evenodd"/></svg>Kestrel <span>HUD editor</span></div>
-<div class="group shell" id="mode"><button id="arrange" class="active" data-icon="move">Edit<span class="wide"> layout</span></button><button id="preview" data-icon="eye">Preview</button></div>
-<div class="group shell"><button title="Undo (Ctrl Z)" id="undo" data-icon="undo"></button><button title="Redo (Ctrl Y)" id="redo" data-icon="redo"></button><div class="rule"></div><button id="done" class="primary" data-icon="check">Done</button></div>
-</header>
-<aside class="shell" id="layers"><h2><i data-icon="grip"></i>Layers<button class="active" data-icon="pin" title="Unpin Layers"></button></h2>
+<div class="group shell" id="mode" aria-label="Kestrel HUD editor">
+<div class="brand" title="Kestrel HUD editor"><svg viewBox="0 0 44 40"><path d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z" fill-rule="evenodd"/></svg></div>
+<button id="arrange" class="active" data-icon="move" title="Edit layout · Show panels (H)">Edit</button>
+<button id="preview" data-icon="eye" title="Preview (Right Shift)">Preview</button>
+<div class="rule"></div>
+<button id="themes" data-icon="palette" title="Themes">Themes</button>
+<button id="toggle-layers" aria-controls="layers">Layers</button>
+<button id="toggle-inspector" aria-controls="inspector">Appearance</button>
+<button id="compactHide" title="Hide panels (H)"><kbd>H</kbd></button>
+<button id="tools" data-icon="magnet" title="Snapping and grid" aria-expanded="false">Snap</button>
+<div class="rule"></div>
+<button title="Undo (Ctrl Z)" id="undo" data-icon="undo"></button><button title="Redo (Ctrl Y)" id="redo" data-icon="redo"></button>
+<button id="done" class="primary" title="Save both profiles and preview" data-icon="check">Done</button>
+</div>
+<div id="settings" hidden class="shell">
+<label>Smart guides <kbd>S</kbd><input type="checkbox" id="snap" checked></label>
+<label>8 px grid <kbd>G</kbd><input type="checkbox" id="grid"></label>
+<div class="sub">Hold Alt to move freely. Shift locks an axis. Shift-click selects both. Arrows nudge 1 px, Shift + arrows 10 px.</div>
+<button id="hidePanels">Hide panels <kbd>H</kbd></button>
+<button id="resetPanels" data-icon="reset">Restore panel positions</button>
+</div></header>
+<aside class="shell" id="layers"><h2><i data-icon="grip"></i>Layers<button data-icon="minus" title="Collapse Layers" aria-expanded="true"></button></h2>
 <section><div class="sub">Profile</div><select id="profile" aria-label="Profile"><option>Competitive</option><option>Minimal</option></select></section>
 <section><div class="sub">HUD elements</div><div class="entry"><button data-icon="keys" data-id="keystrokes">Keystrokes</button><button title="Toggle keystrokes"></button></div><div class="entry"><button data-icon="text" data-id="fps">FPS counter</button><button title="Toggle FPS"></button></div></section>
-<div class="bottom"><button id="reset" data-icon="reset">Reset layout</button></div></aside>
-<aside class="shell" id="inspector"><h2><i data-icon="grip"></i>Appearance<button class="active" data-icon="pin" title="Unpin Appearance"></button></h2>
-<div class="tabs"><button id="visual" class="active">Visual</button><button id="code" data-icon="code">KSS</button></div>
+<section id="alignment"><div class="sub">Align to canvas</div><div class="group"></div></section>
+<div class="bottom"><button id="reset" data-icon="reset" title="Move unlocked items back to their starting positions">Reset positions</button></div></aside>
+<aside class="shell" id="inspector"><h2><i data-icon="grip"></i>Appearance<button data-icon="minus" title="Collapse Appearance" aria-expanded="true"></button></h2>
+<div class="tabs" role="tablist" aria-label="Appearance mode"><button id="visual" role="tab" aria-selected="true" aria-controls="fields" class="active">Visual</button><button id="code" role="tab" aria-selected="false" tabindex="-1" aria-controls="source" data-icon="code">KSS</button></div>
 <button id="reveal" hidden>Hidden · Show element</button><div id="fields">
 <section>
-<div class="sub" id="title">Keystrokes</div>
+<div class="sub" id="title">Keystrokes</div><div class="sub" id="fit" hidden></div>
 <div class="row"><label>X &nbsp;<input id="x" type="number" min="0"></label><label>Y &nbsp;<input id="y" type="number" min="0"></label></div>
-<label class="row" for="scale">Scale<output id="zoom"></output></label>
+<div class="row"><label for="scale">Scale</label><label><input type="number" min="60" max="180" aria-label="Scale percent" id="zoom"> %</label></div>
 <input type="range" min="60" max="180" id="scale" step="1">
 </section>
+<section id="fpsOptions" hidden><label class="row">FPS label<input type="text" id="label" maxlength="20" placeholder="None" autocomplete="off"></label><label class="row">Placement<select id="position"><option value="after">After value</option><option value="before">Before value</option></select></label></section>
+<section id="keyOptions"><label class="row">Mouse buttons<input type="checkbox" id="mouse"></label><label class="row">CPS per button<input type="checkbox" id="cps"></label></section>
 <section><label class="row">Text<span class="swatch"><span id="fg"></span><input type="color" id="color"></span></label>
 <label class="row">Background<span class="swatch"><span id="bg"></span><input type="color" id="background"></span></label>
 <label class="row" for="opacity">Opacity<output id="percent"></output></label>
 <input type="range" id="opacity" min="10" max="100">
 <label class="row">Corner radius<span><input id="radius" type="number" min="0" max="32"> px</span></label>
 </section></div>
-<section id="source" hidden><textarea aria-label="KSS source" spellcheck="false"></textarea><div id="message" role="status"></div></section>
+<section id="source" hidden><div class="sub">Suggestions <kbd>Ctrl Space</kbd></div><textarea aria-label="KSS source" spellcheck="false" maxlength="4096" aria-autocomplete="list" aria-controls="suggestions" autocomplete="off" autocapitalize="off"></textarea><div id="message" role="status"></div></section>
 </aside>
-<button id="left" class="edge shell" hidden data-icon="layers" title="Open Layers"></button><button id="right" class="edge shell" hidden data-icon="tune" title="Open Appearance"></button>
-<div class="tip shell" id="hint"><span>Drag to position</span><kbd>↑ ↓ ← →</kbd> Nudge <kbd>Right Shift</kbd> Preview</div>
-<div id="sample">Design preview · Sample FPS</div>
+<div id="suggestions" class="shell" hidden role="listbox" aria-label="KSS suggestions"></div>
+<div class="tip shell" id="hint"><span>Sample FPS</span><kbd>↑ ↓ ← →</kbd> 1 px <kbd>Shift + ↑ ↓ ← →</kbd> 10 px <span class="extra"><kbd>H</kbd> Panels</span><kbd>Right Shift</kbd> Preview</div>
 <div class="shell" role="status" id="notice" hidden></div>
-<script>
-const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
-const paths={move:"M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3M19 9l3 3-3 3M9 19l3 3 3-3",eye:"M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",off:"M3 3l18 18M3 12q3-6 6-6M12 5q6 0 10 7l-3 4M5 15q5 6 11 3",undo:"M9 5 3 11l6 6M4 11h10q7 0 7 8",redo:"M15 5l6 6-6 6M20 11H10q-7 0-7 8",check:"M4 12l5 5L20 6",grip:"M8 5h.4M8 12h.4M8 19h.4M15 5h.4M15 12h.4M15 19h.4",pin:"M9 3h10l-3 3v5l3 5H5l3-5V6L5 3h4M12 16v6",keys:"M2 6h20v12H2ZM6 10h.5M10 10h.5M14 10h.5M18 10h.5M8 14h8",text:"M5 7V4h14v3M12 4v16M8 20h8",reset:"M3 4v6h6M3 10A9 9 0 1 1 4 17",code:"M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",layers:"M2 8l10-5 10 5-10 5ZM2 13l10 5 10-5M2 18l10 5 10-5",tune:"M2 8h8m4 0h8M2 16h12m4 0h4M10 5v6M18 13v6"};
-const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[n]+'"/></svg>';
-all('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
-const props={x:'x',y:'y',scale:'scale',color:'color',background:'background',opacity:'opacity','border-radius':'radius'};
-const fields=Object.values(props),draft=document.querySelector('textarea'),names={fps:'FPS counter',keystrokes:'Keystrokes'};
-function initial(minimal){
-const x=Math.round(innerWidth*(innerWidth<730?.19:.31)),y=Math.round(innerHeight*.29);
-const shared={x,color:'#ffffff',background:'#151920',radius:minimal?2:7,opacity:minimal?73:92,scale:minimal?80:110,visible:true};
-return {fps:{...shared,y,scale:100},keystrokes:{...shared,y:y+79,visible:!minimal}}}
-let profiles=[initial(false),initial(true)],sel='keystrokes',index=0,historyBack=[],historyNext=[],invalid=false;
-const histories=[{back:[],next:[]},{back:[],next:[]}];
-const unit=()=>profiles[index][sel],snapshot=()=>JSON.stringify(profiles[index]);
-function commit(before){if(before!==snapshot()){historyBack.push(before);historyBack=historyBack.slice(-100);historyNext=[]}buttons()}
-function buttons(){
-$('undo').disabled=invalid||!historyBack.length;$('redo').disabled=invalid||!historyNext.length;
-for(const key of ['done','preview','reset'])$(key).disabled=invalid
-}
-function change(fn){const before=snapshot();fn();commit(before);draw()}
-function traverse(from,to){if(!from.length)return;to.push(snapshot());profiles[index]=JSON.parse(from.pop());draw()}
-function css(){return '#'+sel+' {\n'+Object.entries(props).map(([k,f])=>'  '+k+': '+(f==='scale'||f==='opacity'?unit()[f]/100:unit()[f]+(['radius','x','y'].includes(f)?'px':''))+';').join('\n')+'\n}'}
-function clamp(n,lo,hi){return Math.max(lo,Math.min(n,hi))}
-function freeCanvas(){
-for(const [id,edge] of [['layers','left'],['inspector','right']]){
- const panel=$(id); if(panel.hidden||panel.contains(document.activeElement))continue;
- const p=panel.getBoundingClientRect();
- if(Object.keys(names).some(key=>{
-  const r=$(key).getBoundingClientRect();return r.width&&r.left<p.right+10&&r.right>p.left-10&&r.top<p.bottom+10&&r.bottom>p.top-10
- })){
-   const pin=panel.querySelector('h2 button');pin.classList.remove('active');pin.title='Pin '+panel.querySelector('h2').textContent;panel.hidden=true;$(edge).hidden=false;
- }
-}
-}
-function draw(keep=false){
-for(const [id,t] of Object.entries(profiles[index])){
-const el=$(id);el.style.display=t.visible?'':'none';el.classList.toggle('selected',sel===id);
-for(const [k,v] of Object.entries({size:(id==='fps'?19:20)*t.scale/100+'px',color:t.color,bg:t.background+'e8',r:t.radius+'px',alpha:t.opacity/100}))el.style.setProperty('--'+k,v);
-if(t.visible){
- t.x=clamp(t.x,0,Math.max(0,Math.floor(innerWidth-el.getBoundingClientRect().width)));
- t.y=clamp(t.y,0,Math.max(0,Math.floor(innerHeight-el.getBoundingClientRect().height)));
-}
-el.style.left=t.x+'px';el.style.top=t.y+'px';
-const entry=document.querySelector('[data-id="'+id+'"]').parentElement;
-entry.classList.toggle('sel',id===sel);entry.classList.toggle('off',!t.visible);entry.lastElementChild.innerHTML=icon(t.visible?'eye':'off');
-}
-$('reveal').hidden=unit().visible;$('reveal').textContent=names[sel]+' hidden · Show';
-$('title').textContent=names[sel];$('zoom').textContent=unit().scale+'%';$('percent').textContent=unit().opacity+'%';
-for(const f of fields)$(f).value=unit()[f];
-$('fg').textContent=unit().color.toUpperCase();$('bg').textContent=unit().background.toUpperCase();
-if(!keep){draft.value=css();invalid=false;$('message').textContent='Local preview · '+names[sel]}
-buttons()}
-$('reveal').onclick=()=>{if(!invalid)change(()=>unit().visible=true)};
-function select(id){if(invalid)return;sel=id;draw()}
-all('.entry').forEach(e=>{const id=e.firstElementChild.dataset.id;e.firstElementChild.onclick=()=>select(id);e.lastElementChild.onclick=()=>{if(!invalid)change(()=>{profiles[index][id].visible=!profiles[index][id].visible})}});
-for(const f of fields){let before;$(f).onfocus=()=>before=snapshot();$(f).onpointerdown=()=>before=snapshot();$(f).oninput=()=>{if(!$(f).value)return;
-const el=$(f);if(el.type==='color')unit()[f]=el.value;else unit()[f]=clamp(+el.value,Number(el.min),Number(el.max||((f==='x'?innerWidth:innerHeight)-10)));draw()};
-$(f).onchange=()=>{commit(before||snapshot());before=snapshot();draw()}}
-function tabs(code){if(invalid&&!code){draft.focus();return}$('visual').classList.toggle('active',!code);$('code').classList.toggle('active',code);$('source').hidden=!code;$('fields').hidden=code}
-$('code').onclick=()=>tabs(true);$('visual').onclick=()=>tabs(false);
-draft.oninput=()=>{let result={...unit()};try{
-let parts=draft.value.trim().match(/^#([a-z]+)\s*\{([^{}]+)\}$/);
-if(!parts||parts[1]!==sel)throw Error('Expected #'+sel+' { … }');
-for(const line of parts[2].split(';').map(x=>x.trim()).filter(Boolean)){
-const pair=line.match(/^([a-z-]+)\s*:\s*(\S+)$/);if(!pair||!Object.hasOwn(props,pair[1]))throw Error('Check property and semicolon');
-const f=props[pair[1]],v=pair[2];
-if(f==='color'||f==='background'){if(!/^#[a-f0-9]{6}$/i.test(v))throw Error('Expected #RRGGBB');result[f]=v}
-else {let fractional=['opacity','scale'].includes(f);
-if(!(fractional?/^[\d.]+$/:/^\d+px$/).test(v))throw Error('Check units for '+f);
-const n=fractional?Math.round(Number(v)*100):parseInt(v);
-if(!Number.isFinite(n)||n<+$(f).min||n>Number($(f).max||16384))throw Error('Check range for '+f);result[f]=n}
-}
-const old=snapshot(),x=result.x,y=result.y;profiles[index][sel]=result;invalid=false;draw(true);commit(old);$('message').textContent=(x!==result.x||y!==result.y)?'Position limited to this screen.':'Preview updated';if(x!==result.x||y!==result.y)draft.value=css()
-}catch(e){invalid=true;buttons();$('message').textContent=e.message+' · Esc to discard'}};
-function drag(handle,el,id){handle.onpointerdown=e=>{if(e.target.closest('button')||e.button!==0||invalid)return;
-if(id)select(id);
-const resizing=e.target.classList.contains('handle'),startScale=id&&unit().scale;
-const old=snapshot(),b=el.getBoundingClientRect(),dx=e.clientX-b.left,dy=e.clientY-b.top;
-handle.setPointerCapture(e.pointerId);handle.onpointermove=e=>{const x=clamp(Math.round(e.clientX-dx),0,innerWidth-el.offsetWidth),y=clamp(Math.round(e.clientY-dy),0,innerHeight-el.offsetHeight);
-if(id){document.body.classList.add('placing');if(resizing){unit().scale=clamp(Math.round(startScale*(1+((e.clientX-dx-b.left)*b.width+(e.clientY-dy-b.top)*b.height)/(b.width*b.width+b.height*b.height))),60,180)}else{Object.assign(unit(),{x,y})}draw()}else{el.style.left=x+'px';el.style.top=y+'px';el.style.right='auto'}};
-handle.onlostpointercapture=()=>{handle.onpointermove=null;document.body.classList.remove('placing');commit(old);if(id)freeCanvas()}}}
-for(const id of Object.keys(names)){const handle=document.createElement('span');handle.className='handle';handle.title='Drag to resize';$(id).append(handle);drag($(id),$(id),id);$(id).onfocus=()=>select(id)}
-for(const [id,edge] of [['layers','left'],['inspector','right']]){
-const el=$(id),btn=el.querySelector('h2 button'),tab=$(edge);drag(el.querySelector('h2'),el);
-const hide=()=>{if(!btn.classList.contains('active')&&!invalid&&!el.contains(document.activeElement)){el.hidden=true;tab.hidden=false}};
-const open=()=>{el.hidden=false;tab.hidden=true;if(innerWidth<730){const other=id==='layers'?'inspector':'layers';$(other).hidden=true;$(edge==='left'?'right':'left').hidden=false}};
-btn.onclick=()=>{btn.blur();btn.classList.toggle('active');btn.title=(btn.classList.contains('active')?'Unpin ':'Pin ')+el.querySelector('h2').textContent;hide()};tab.onpointerenter=tab.onclick=open;el.onpointerleave=hide;
-if(innerWidth<730){btn.classList.remove('active');hide()}}
-$('undo').onclick=()=>traverse(historyBack,historyNext);$('redo').onclick=()=>traverse(historyNext,historyBack);
-$('profile').onchange=()=>{
-if(invalid){$('profile').selectedIndex=index;draft.focus();$('message').textContent='Fix KSS or press Esc to discard before switching.';return}
-histories[index]={back:historyBack,next:historyNext};index=$('profile').selectedIndex;sel=profiles[index].keystrokes.visible?'keystrokes':'fps';
-historyBack=histories[index].back;historyNext=histories[index].next;draw();freeCanvas()};
-$('reset').onclick=()=>{change(()=>profiles[index]=initial(index));for(const el of all('aside'))el.removeAttribute('style')};
-const editHint=$('hint').innerHTML;
-function preview(on){if(invalid){draft.focus();return}document.body.className=on?'play':'edit';$('hint').innerHTML=on?'<button id="resume"><kbd>Right Shift</kbd> Edit HUD</button>':editHint;if(on)$('resume').onclick=()=>preview(false);document.activeElement.blur()}
-$('preview').onclick=()=>preview(true);$('arrange').onclick=()=>{all('aside').forEach(el=>{el.hidden=false;el.removeAttribute('style');el.querySelector('h2 button').classList.add('active')});all('.edge').forEach(el=>el.hidden=true)};
-$('done').onclick=()=>{if(invalid)return draft.focus();try{localStorage.setItem('kestrel-hud-1',JSON.stringify({profiles,index}));$('notice').textContent='Saved on this device'}catch{$('notice').textContent='Changes kept for this session only'}$('notice').hidden=false;setTimeout(()=>$('notice').hidden=true,1800);preview(true)};
-const keyCodes=['KeyW','KeyA','KeyS','KeyD','Space'];
-window.onkeydown=e=>{
-if(e.key==='Escape'){if(invalid){draw();return}preview(false);return}
-if(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT')return;
-if(e.code==='ShiftRight'&&!e.repeat){preview(!document.body.classList.contains('play'));return}
-if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
-if(e.ctrlKey&&['z','y'].includes(e.key)){e.preventDefault();$(e.key==='z'?'undo':'redo').click();return}
-if(keyCodes.includes(e.code)&&!e.ctrlKey){if(e.target.tagName==='BUTTON'&&e.code==='Space')return;e.preventDefault();$('keystrokes').children[keyCodes.indexOf(e.code)].classList.add('pressed')}
-if(e.key.startsWith('Arrow')&&document.body.classList.contains('edit')&&!invalid){e.preventDefault();let f=['ArrowUp','ArrowDown'].includes(e.key)?'y':'x';change(()=>unit()[f]=clamp(unit()[f]+(['ArrowUp','ArrowLeft'].includes(e.key)?-1:1),0,(f==='x'?innerWidth:innerHeight)-10))}};
-window.onkeyup=e=>{if(keyCodes.includes(e.code))$('keystrokes').children[keyCodes.indexOf(e.code)].classList.remove('pressed')};
-window.onblur=()=>all('.pressed').forEach(k=>k.classList.remove('pressed'));
-window.onresize=()=>{all('aside').forEach(el=>el.removeAttribute('style'));draw(invalid);freeCanvas()};
-try{const load=JSON.parse(localStorage.getItem('kestrel-hud-1'));if(load?.profiles?.length===2&&load.profiles.every(p=>p?.fps&&p?.keystrokes)&&[0,1].includes(load.index)){profiles=load.profiles;index=load.index;$('profile').selectedIndex=index;sel=index?'fps':'keystrokes'}}catch{}
-draw();freeCanvas()
-</script>
+<dialog id="library" class="shell" aria-labelledby="themeTitle">
+<div class="row"><h1 id="themeTitle">Themes</h1><button id="closeLibrary" data-icon="close" title="Close themes"></button></div>
+<p>Save a look and its layout to reuse later. Choose Done in the editor to save your profile.</p>
+<form id="createTheme">
+<label>Theme name<input type="text" id="themeName" placeholder="My tournament HUD" maxlength="36" required></label>
+<label>Include<select id="scope"><option value="all">Entire HUD</option><option value="fps">FPS counter</option><option value="keystrokes">Keystrokes</option></select></label>
+<button class="primary" data-icon="plus">Save theme</button></form>
+<div id="themeStatus" role="status"></div>
+<div class="row"><strong>On this device</strong><button id="importTheme" data-icon="import">Import JSON</button><input id="file" type="file" accept=".json" hidden></div>
+<div id="saved"></div><h3>Starting looks</h3><div id="builtins"></div><div id="moreThemes" hidden>Scroll for more themes ↓</div>
+</dialog>
+<script src="editor.js"></script>
+<script src="styles.js"></script>
 </body></html>

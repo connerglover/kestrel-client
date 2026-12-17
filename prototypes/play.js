@@ -1,0 +1,315 @@
+(() => {
+  const {views,s,go,back,save,esc,tip,icon,toast,modal,close} = window.K;
+  const button = (action,label,glyph,style='',attrs='') =>
+    `<button type="button" class="${style}" data-play="${action}" ${attrs}>${glyph ? icon(glyph) : ''}${label}</button>`;
+  const blocked = key => s.lockdown ? 'Suspended' : (s.removedPlugins || []).includes(key) ? 'Removed' : '';
+  const account = () => blocked('accounts') || s.disabled.includes('accounts') ? '' :
+    button('accounts',esc(s.account ? 'Switch · '+s.account : 'Add account'),'user','p-account','title="Switch account"');
+  const panel = (body,style='') => `<div class="play"><section class="p-panel ${style}">${body}</section></div>`;
+  const heading = (name,hint) => `<div class="row">${button('back','','back','square quiet','aria-label="Back"')}<h1>${name}</h1>${tip(hint)}</div>`;
+  const menuItem = (action,label,glyph) => button(action,`<span>${label}</span>${icon('right')}`,glyph,'p-menu');
+  let returnFocus=''
+  views.title = () => {
+    const resume=returnFocus
+    returnFocus=''
+    if(resume)queueMicrotask(()=>document.querySelector('.p-intro [data-play="'+resume+'"]')?.focus())
+    return `<div class="play p-title ${s.wallpaper==='Dusk'?'p-dusk':s.wallpaper==='Graphite'?'p-dark':''}">
+    <div class="p-intro">
+      <div class="p-caption">1.8.9 &nbsp; / &nbsp; <button class="p-pick" data-play="profiles">${esc(s.profile)} ${icon("down")}</button></div>
+      <h1>Kestrel</h1>
+      ${(s.firstMenu==='servers'?[['servers','Multiplayer','grid'],['worlds','Singleplayer','world']]:[['worlds','Singleplayer','world'],['servers','Multiplayer','grid']]).map(args=>menuItem(...args)).join('')}
+      ${menuItem('settings','Settings','settings')}
+      <div class="p-line"></div>
+      ${account()}
+      ${button('home','Back to launcher','back','quiet')}
+      <div class="p-note">Offline preview · ${button('design','Customize menu','sliders','quiet')}</div>
+    </div>
+  </div>`;}
+
+  const filters={worlds:'',servers:''},starOnly={worlds:false,servers:false}
+  function filterRows(){
+    const items=document.querySelectorAll('[data-p-match]')
+    const list=s.route==='servers'?s.servers:s.worlds
+    items.forEach(row=>row.hidden=!row.dataset.pMatch.toLowerCase().includes(filters[s.route].trim().toLowerCase()) || (starOnly[s.route]&&!list[row.dataset.pIndex].favorite))
+    const empty=document.querySelector('.p-empty')
+    if(empty)empty.hidden=[...items].some(row=>!row.hidden)
+  }
+  function library(multi) {
+    queueMicrotask(filterRows)
+    const items = multi ? s.servers : s.worlds;
+    const name = multi ? 'server' : 'world';
+    const info = multi ? 'Sample servers only. Joining opens an offline scene. No address is contacted.' :
+      'World names and options stay in this prototype. Play opens a still scene.';
+    return panel(`
+      ${heading(multi ? 'Multiplayer' : 'Singleplayer',info)}
+      <div class="p-tools">
+        <input type="search" data-p-find value="${esc(filters[s.route])}" aria-label="Search ${name}s" placeholder="Search ${name}s" autocomplete="off">
+        ${button('starOnly','', 'star','square p-star',`aria-label="Favorites only" title="Favorites only" aria-pressed="${starOnly[s.route]}"`)}
+        ${button('order','Sort', 'sliders','quiet')}
+        ${button('new',multi ? 'Add server' : 'Create world','plus','primary')}
+      </div>
+      <div class="p-list">
+        ${items.map((item,i) => {
+          const title = esc(item.name);
+          const detail = multi ? item.address : [item.mode,item.difficulty || 'Normal',item.terrain || 'Default',item.commands?'Commands on':'Commands off',item.seed?'Seed '+item.seed:''].filter(Boolean).join(' · ');
+          return `<div class="p-item" data-p-index="${i}" data-p-match="${title} ${esc(detail)}">
+            ${button('favorite','', 'star','square quiet p-star',`aria-pressed="${!!item.favorite}" aria-label="Favorite ${title}" title="Favorite"`) }${multi ? '' : `<span class="p-land land-${Number(item.thumbnail)||0}"></span>`}
+            <div class="p-detail"><h3>${title}</h3><p>${esc(detail)}</p></div>
+            ${button('edit','','edit','square quiet',`aria-label="Edit ${title}" title="Edit ${name}"`)}
+            ${button('remove','','trash','square quiet danger',`aria-label="${multi ? 'Remove' : 'Delete'} ${title}" title="${multi ? 'Remove' : 'Delete'} ${name}"`)}
+            ${button('enter',multi ? 'Join' : 'Play','play','p-enter',`aria-label="${multi ? 'Join' : 'Play'} ${title}"`)}
+          </div>`;
+        }).join('')}
+        <p class="p-empty" role="status" ${items.length ? 'hidden' : ''}>${items.length ? 'No matches. Try a shorter search.' : 'No ' + name + 's yet.'}</p>
+      </div>
+      <div class="p-note">${multi ? 'Stars pin servers to your launcher. Joining stays offline.' : 'Sample worlds only. Play opens a scene preview.'}</div>
+    `,'p-library');
+  }
+  views.worlds = () => library(false);
+  views.servers = () => library(true);
+
+  const cancel = () => button('cancel','Cancel',null,'quiet');
+  function edit(multi,items,index) {
+    const item = items[index];
+    const label = multi ? (item ? 'Edit server' : 'Add server') : (item ? 'Edit world' : 'Create world');
+    const select = (label,key,values) => `<label>${label}<select name="${key}">${values.map(v =>
+      `<option ${item?.[key] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+    modal(label,`<form id="p-edit" class="p-form" autocomplete="off">
+      <label>${multi ? 'Server' : 'World'} name<input name="title" maxlength="54" required placeholder="${multi ? 'Pine Club' : 'New valley'}" value="${esc(item?.name || '')}"></label>
+      ${multi ? `<label>Server address<input name="address" required maxlength="160" placeholder="play.example:25565" value="${esc(item?.address || '')}"></label>
+        <label class="p-check"><input type="checkbox" name="favorite" ${item?.favorite ? 'checked' : ''}> Favorite on launcher</label>
+        <p>Use a fictional address. Joining never contacts a server. ${tip('Only the list in this walkthrough changes.')}</p>` :
+        `<div class="p-fields">${select('Game mode','mode',['Survival','Creative','Adventure','Spectator'])}
+        ${select('Difficulty','difficulty',['Normal','Peaceful','Easy','Hard'])}
+        ${select('World type','terrain',['Default','Flat','Large biomes','Amplified'])}
+        <label>Seed (optional)<input name="seed" maxlength="48" placeholder="Random" value="${esc(item?.seed || '')}"></label></div>
+        <label class="p-check"><input type="checkbox" name="commands" ${item?.commands ? 'checked' : ''}> Allow commands</label>
+        <p>Survival starts with gathering resources. Creative offers unlimited building. Leave seed blank for a random world. Commands enable text actions. This preview creates no files.</p>`}
+      <p role="alert" class="p-error"></p><div class="actions">${cancel()}<button class="primary" type="submit">${item ? 'Save changes' : label}</button></div>
+    </form>`);
+    const form = document.getElementById('p-edit');
+    form.elements.title.select();
+    form.oninput = () => {
+      form.querySelector("[role=alert]").textContent="";
+      form.elements.title.setCustomValidity('');
+      if (multi) form.elements.address.setCustomValidity('');
+    };
+    form.onsubmit = e => {
+      e.preventDefault();
+      const data = new FormData(form);
+      const name = data.get('title').trim();
+      const address = data.get('address')?.trim();
+      function error(field,text) {
+        field.focus();form.querySelector("[role=alert]").textContent=text;
+      }
+      if (!name) return error(form.elements.title,'Enter a name.');
+      if (items.some(other => other !== item && other.name.toLowerCase() === name.toLowerCase()))
+        return error(form.elements.title,'That name is in use. Choose another.');
+      if (multi && (!address || /[\s/@?#]/.test(address) || (address.includes(":") && !/^[^:]+:(?:[1-9]\d{0,4})$/.test(address)) || Number(address.split(":")[1])>65535))
+        return error(form.elements.address,'Enter a sample host without spaces or a URL, like play.example.');
+      if(multi && items.some(other=>other!==item&&other.address.toLowerCase()===address.toLowerCase()))return error(form.elements.address,'This address is already in your list.')
+      const changes = multi ? {name,address,favorite:data.has('favorite')} :
+        {name,mode:data.get('mode'),difficulty:data.get('difficulty'),terrain:data.get('terrain'),seed:data.get('seed').trim(),commands:data.has('commands')};
+      if (!item&&!multi)changes.thumbnail=items.length%3
+      if (item) Object.assign(item,changes);
+      else items.unshift(changes);
+      close();
+      if(!item){filters[s.route]='';starOnly[s.route]=false}
+      returnToList(item ? index : 0);
+      document.querySelector('.p-library .p-note').textContent=(item?'Saved':'Added')+' · '+name+' · Offline preview';
+    };
+  }
+  function returnToList(index) {
+    window.K.render();filterRows();
+    document.querySelector(`[data-p-index="${index}"]:not([hidden]) .p-enter`)?.focus();
+  }
+  function remove(multi,items,index) {
+    const verb = multi ? 'Remove server' : 'Delete world';
+    modal(verb + '?',`<p class="p-confirm">This removes <strong>${esc(items[index].name)}</strong> from your sample list. You can’t undo this.</p>
+      <div class="actions">${cancel()}${button('confirm',verb,'trash','danger')}</div>`);
+    document.querySelector('[data-play="confirm"]').onclick = () => {
+      items.splice(index,1);
+      close();
+      returnToList(Math.max(0,Math.min(index,items.length-1)));
+      toast(multi ? 'Server removed' : 'World deleted');
+    };
+  }
+
+  function scene() {
+    const layers = s.hud?.profiles?.[s.hud.index];
+    function layer(id,content) {
+      const t = layers?.[id] || {};
+      if (t.visible === false || blocked(id) || s.disabled.includes(id)) return '';
+      const color = (v,d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
+      // Keep a saved layer on screen when the preview is smaller than the editor.
+      const offset = (axis,unit,fallback) => {
+        const pin = t[axis+'Pin'];
+        const position = pin == null ? +(t[axis] ?? fallback) + 'px' :
+          (+pin*100) + unit + ' - ' + (+pin*100) + '%';
+        return `clamp(0px,${position},100${unit} - 100%)`;
+      };
+      const x = offset('x','vw',24), y = offset('y','vh',id==='fps'?26:88);
+      return `<div class="p-layer p-${id}" style="transform:translate(${x},${y});--shade:${color(t.background,'#151920')}e8;color:${color(t.color,'#ffffff')};font-size:${(t.scale??90)*.2}px;--radius:${+(t.radius??7)}px;opacity:${(t.opacity??92)/100}">${content}</div>`;
+    }
+    const cps = layers?.keystrokes?.cps === false ? '' : ' · 0';
+    const fps = esc(layers?.fps?.label ?? 'FPS');
+    return `<div class="p-scene">
+      ${layer('fps',layers?.fps?.position === 'before' ? fps+' 248' : '248 '+fps)}
+      ${layer('keystrokes','<b>W</b><b>A</b><b>S</b><b>D</b>'+(layers?.keystrokes?.mouse === false ? '' : `<span>LMB${cps}</span><span>RMB${cps}</span>`))}
+      ${s.crosshair !== false ? '<i class="p-reticle"></i>' : ''}
+      ${s.coords ? '<div class="p-location">X 28 &nbsp; Y 74 &nbsp; Z −14</div>' : ''}
+    </div>`;
+  }
+  views.world = () => {
+    tab='All';
+    term='';
+    return `<div class="play p-view">${scene()}
+    <div class="p-dock">
+      <div class="p-note"><strong>${esc(s.activeWorld || 'Valley')}</strong> Preview ${tip('Still scene with sample readings. Use Edit HUD to customize the layout.')}</div>
+      ${button('quick','Quick settings <kbd>Right Shift</kbd>','sliders','quiet')}
+      ${button('pause','Pause <kbd>Esc</kbd>','menu','quiet')}
+    </div></div>`;
+  };
+  views.pause = () => panel(`<div class="p-caption">${esc(s.activeWorld || 'Valley')} · Preview</div>
+    <h1>Paused</h1>
+    ${button('world','Resume','play','primary')}
+    ${button('quick','Quick settings <kbd>Right Shift</kbd>','sliders')}
+    ${button('settings','Settings','settings')}
+    ${button('hud','Edit HUD','layers')}
+    ${account()}
+    ${button(s.multiplayer?'disconnect':'title',s.multiplayer ? 'Disconnect' : 'Save and quit to title','back','quiet')}`, 'p-pause');
+
+  const choices = {fps:'FPS counter',keystrokes:'Keystrokes',crosshair:'Crosshair',coords:'Coordinates',fov:'Field of view',volume:'Master volume',fullscreen:'Fullscreen'};
+  let tab = 'All', term = '';
+  function options() {
+    const keys = tab === 'Recent' ? s.quickRecent : Object.keys(choices);
+    const rows = keys.filter(k => choices[k] && (tab !== 'Favorites' || s.quickStars.includes(k)) &&
+      (choices[k]+' '+k).toLowerCase().includes(term.toLowerCase().trim())).map(key => {
+        const name = choices[key], star = s.quickStars.includes(key);
+        const plugin = ['fps','keystrokes'].includes(key);
+        const reason = plugin ? blocked(key) : '';
+        const on = plugin ? !reason && !s.disabled.includes(key) : !!s[key];
+        const slider = ['volume','fov'].includes(key);
+        return `<div class="p-setting">
+          ${button('star-'+key,'','star','quiet square p-star',`aria-pressed="${star}" title="Favorite ${name}" aria-label="Favorite ${name}"`)}
+          ${slider ? `<label>${name}<input type="range" data-p-slide="${key}" min="${key==='fov'?30:0}" max="${key==='fov'?110:100}" value="${+s[key]}"><output>${+s[key]}</output></label>` :
+            button('toggle-'+key,`${name}<span>${reason || (on?'On':'Off')}</span>`,'','quiet',`aria-pressed="${on}" ${reason ? "disabled" : ""}`)}
+        </div>`;
+      }).join('');
+    return rows || `<p class="p-empty">${term ? 'No matches in '+tab+'.' : tab === 'Favorites' ? 'Star a setting in All to pin it here.' : 'Settings you change will appear here.'}</p>`;
+  }
+  views.quick = () => {
+    s.quickStars ??= ['fps','crosshair'];
+    s.quickRecent ??= [];
+    s.crosshair ??= true;
+    return `<div class="play p-quick">${scene()}
+      <section class="p-panel">
+        <div class="spread"><div class="row"><h2>Quick settings</h2>${tip('HUD switches update the sample scene. Sound, view and fullscreen only change saved preferences.')}</div>
+          ${button('world','','x','quiet square','aria-label="Resume"')}</div>
+        <div class="p-tools">${button('hud','Edit HUD','layers','primary')}${button('settings','All settings','settings')}</div>
+        <input type="search" data-p-find placeholder="Search quick settings" aria-label="Search quick settings" value="${esc(term)}">
+        <div class="p-tabs">${['All','Favorites','Recent'].map(t=>button('filter-'+t,t,'','quiet',`aria-pressed="${tab===t}"`)).join('')}</div>
+        <div class="p-options">${options()}</div>
+        <div class="p-note">Preview · HUD layers also need to be visible in Edit HUD.</div>
+        <div class="p-tabs">${button('video','Video','monitor')}${button('audio','Audio','volume')}${button('controls','Controls','keyboard')}</div>
+      </section></div>`;
+  };
+  function recent(key) {
+    s.quickRecent = [key,...s.quickRecent.filter(k=>k!==key)];
+    save();
+  }
+  document.addEventListener('keydown',e=>{
+    if(document.getElementById('sheet').open)return
+    if(s.route==='title' && ['ArrowDown','ArrowUp'].includes(e.key)){
+      const rows=[...document.querySelectorAll('.p-intro button')]
+      const i=rows.indexOf(document.activeElement)
+      rows[(i+(e.key==='ArrowUp'?-1:1)+rows.length)%rows.length]?.focus();e.preventDefault()
+    }
+    if(!['servers','worlds','quick'].includes(s.route))return
+    const input=document.querySelector('[data-p-find]')
+    if(e.key==='Escape'&&input?.value){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));e.preventDefault();return}
+    if(e.target===input&&['Enter','ArrowDown'].includes(e.key)){
+      const first=document.querySelector('.p-item:not([hidden]) .p-enter,.p-options button[data-play^="toggle"],.p-options input')
+      if(e.key==='Enter'&&s.route!=='quick')first?.click();else first?.focus()
+      e.preventDefault()
+    }
+  })
+  document.addEventListener('input',e=>{
+    const field = e.target;
+    if (field.hasAttribute('data-p-slide')) {
+      const key = field.dataset.pSlide;
+      field.nextElementSibling.value = s[key] = +field.value;
+      recent(key);
+    }
+    if (!field.hasAttribute('data-p-find')) return;
+    if (s.route === 'quick') {
+      term = field.value;
+      document.querySelector('.p-options').innerHTML = options();
+    } else {
+      filters[s.route]=field.value;filterRows()
+    }
+  });
+  document.addEventListener('click',e=>{
+    const target = e.target.closest('[data-play]');
+    if (!target) return;
+    const action = target.dataset.play;
+    if(target.closest('.p-intro'))returnFocus=action;
+    const multi = s.route === 'servers', items = multi ? s.servers : s.worlds;
+    const index = Number(target.closest('[data-p-index]')?.dataset.pIndex);
+    const item = items[index];
+    switch(action) {
+      case 'design':
+        modal('Customize menu',`<div class="p-form"><label>First shortcut<select id="p-first"><option value="worlds">Singleplayer</option><option value="servers">Multiplayer</option></select></label>
+        <label>Launcher and title background<select id="p-bg"><option>Valley</option><option>Dusk</option><option>Graphite</option></select></label>
+        <div class="actions">${cancel()}${button('design-save','Apply','check','primary')}</div></div>`);
+        document.querySelector('#p-bg').value=s.wallpaper
+        document.querySelector('#p-first').value=s.firstMenu||'worlds'
+        return
+      case 'design-save':
+        s.firstMenu=document.querySelector('#p-first').value
+        s.wallpaper=document.querySelector('#p-bg').value
+        close();window.K.render();return
+      case 'back': return back();
+      case 'disconnect':s.activeWorld='';go('servers',true);return
+      case 'cancel': return close();
+      case 'confirm': return;
+      case 'new': case 'edit': return edit(multi,items,index);
+      case 'remove': return remove(multi,items,index);
+      case 'order':
+        modal('Sort '+s.route,`<div class="stack">${button('name-order','Name A–Z')}${button('star-order','Favorites first')}${button('reverse','Reverse order')}</div>`)
+        return
+      case 'name-order':case 'star-order':case 'reverse':
+        if(action==='reverse')items.reverse()
+        else items.sort((a,b)=>action==='star-order'?Number(!!b.favorite)-Number(!!a.favorite):a.name.localeCompare(b.name))
+        close();window.K.render();return
+      case 'starOnly':
+        starOnly[s.route]=!starOnly[s.route];target.setAttribute('aria-pressed',starOnly[s.route]);filterRows();return
+      case 'favorite':
+        item.favorite = !item.favorite;
+        target.setAttribute('aria-pressed',item.favorite);
+        save();
+        filterRows();return;
+      case 'enter':
+        s.activeWorld = item.name;
+        s.multiplayer = multi;
+        return go('world');
+    }
+    const [op,key] = action.split('-');
+    if (op==='filter') {
+      tab = key;
+      document.querySelectorAll('.p-tabs [aria-pressed]').forEach(el=>el.setAttribute('aria-pressed',el===target));
+    } else if (op==='star' || op==='toggle') {
+      const list = op==='star' ? s.quickStars : ['fps','keystrokes'].includes(key) ? s.disabled : null;
+      if (list) list.includes(key) ? list.splice(list.indexOf(key),1) : list.push(key);
+      else s[key] = !s[key];
+      if (op==='toggle') {
+        recent(key);
+        document.querySelector('.p-scene').outerHTML = scene();
+      } else save();
+    } else {
+      return go(action);
+    }
+    document.querySelector('.p-options').innerHTML = options();
+    if (!target.isConnected) (document.querySelector(`[data-play="${action}"]`) || document.querySelector('[data-p-find]')).focus();
+  });
+})();
