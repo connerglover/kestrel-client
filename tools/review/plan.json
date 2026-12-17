@@ -179,7 +179,7 @@
   [
    "Lead",
    "Windows Studio",
-   "Check lockdown and recovery in an isolated copy of the portable package."
+   "Verified lockdown and recovery without guest files in build 120552-453."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Verify lockdown without plugins and refresh the tested package in the watcher.",
+ "next": "Validate shader settings, presets and pass budgets before integrating the first original pipelines.",
  "activeAgents": [],
  "ready": [
   [

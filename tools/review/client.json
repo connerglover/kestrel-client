@@ -1,5 +1,5 @@
 {
-  "checkpoint": "6038684", "verified": "2026-12-17", "tests": 267, "gpuTests": 13,
+  "checkpoint": "9592f24", "verified": "2026-12-17", "tests": 281, "gpuTests": 13,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "011408-808",
-      "detail": "Windows Studio 011408-808. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
+      "build": "120552-453",
+      "detail": "Windows Studio 120552-453. Attach backgrounds with kestrel theme export --fps-image or --keystrokes-image. A clean extraction confirmed the image preview matched the imported HUD. The profile and gallery captures use sample data."
     },
     "home": {
       "title": "Local profile checks",
@@ -131,12 +131,14 @@
       }
     },
     "privacy": {
-      "title": "Permission broker · 18 passing checks",
+      "title": "Permission broker and emergency recovery",
       "rows": [
         ["Before consent","Held","Pending actions require an explicit decision. Single-use approval cannot be replayed."],
         ["Redirect to a new destination","Reviewed again","Changes to the target or disclosed data require a separate decision."],
         ["Change profile","Isolated","Existing session handles and temporary choices expire."],
-        ["Emergency lockdown","Canceled","The test cancels pending and active work across worker boundaries."]
+        ["Studio lockdown","Verified offline","Ctrl+Shift+F12 stops the active displays, clears grants and cancels pending decisions. The CLI can engage lockdown without starting Studio."],
+        ["Recovery without plugins","Matched","The extracted Windows editor produced the same recovery image with and without bundled plugins. Releasing lockdown never resumes a running session."],
+        ["Network shutdown","Unverified","Plugin networking is unavailable. No active connection has been closed in these tests."]
       ]
     },
     "shaders": {
@@ -148,7 +150,7 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","011408-808 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","120552-453 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
@@ -239,12 +241,13 @@
     },
     {
       "id": "privacy", "name": "Privacy and security", "color": "#ff92ad", "refs": "POLICY NET LOCK PRIV",
-      "note": "Policy checks run in isolation. Live transport, consent and recovery still need end-to-end verification.",
+      "note": "Run kestrel lockdown status in the extracted folder. This setting follows the installation across profile changes. A different installation has its own state.",
       "items": [
         ["done",4,"Permission decision engine","Policy tests cover scoping, redirects, cancellation and revocable dispatch."],
         ["active",14,"Firewall enforcement","Connect decisions to trusted network operations before DNS and across redirects."],
         ["todo",7,"Expert Mode and prompts","Risk acknowledgments, confirmation, deferred prompts and stored choices."],
-        ["todo",10,"Emergency lockdown","Revoke active work and restore safe controls under load."],
+        ["done",3,"Studio lockdown","Stop active guest workers, invalidate approvals, prevent stale releases and reopen the offline editor with all guest files absent."],
+        ["active",7,"Emergency recovery across the client","Connect the launcher and live host, close active plugin connections, exercise recovery under load and verify user warnings."],
         ["todo",15,"Local-only diagnostics","Check offline, blocked, idle and crash traffic, log redaction and deletion."]
       ]
     },
@@ -263,7 +266,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","011408-808 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","120552-453 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

@@ -26,9 +26,9 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
 |SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages), [managed library](#local-plugin-library) and [Rust author tools](#local-rust-authoring)|
 |SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|Partial [offline catalog](#offline-plugin-catalog) and [display recovery](#blended-surfaces-and-offline-recovery). Network refresh, builder confinement and provenance verification pending.|
-|POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Pending|
+|POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Partial [broker cancellation in Studio](#studio-emergency-lockdown). Expert activation and consent remain prototype-only.|
 |NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
-|LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Pending|
+|LOCK|124–125|4 • REC, NET|Lockdown under load, emergency access and recovery, differentiated warnings|Partial [Studio emergency lockdown](#studio-emergency-lockdown). Live transport, launcher, game host and warning coverage pending.|
 |PRIV|126|all • BASE|Observe offline/idle/blocked/crash traffic and verify log deletion and redaction|Pending|
 |PERF|130–132|5 • GAME|Optimization ledger, streaming correctness and latency trace, justified regressions|Partial [CPU timing reports](#studio-cpu-timing-reports) and [frame intervals](#blended-surfaces-and-offline-recovery). Window, physical latency and gameplay measurements pending.|
 |SHADER|136–139|5 • ARCH, UX|Validated original shader pipelines, ultra/basic layouts, device fallback, tooling, fault recovery|Pending|
@@ -241,6 +241,17 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Studio emergency lockdown
+
+Windows Studio `20261217-120552-453`, revision `9592f24188f2ffd4ad819deb6974e83c8a5b321f`. [Operator guide](../tools/distribution/README.md#emergency-lockdown). ZIP SHA-256 `2ac53ac52d4ec54f8742371d0a8aab7393e1e72f48ee676eefab802ca9bae6e7`, embedded source SHA-256 `388d724b07787442e8535935a1659c421ced89ef481528dce894fb53546aadd3`. Verified the build revision, archived file checksums, source inputs, clean package and five previously pinned captures.
+
+The focused shortcut and install-local CLI share a generation-checked state. A new generation invalidates previous processes even when a release happens between checks. Interactive Studio polls on a separate thread at 100 ms intervals. Launch and capture paths check state before accepting guest work. A failed write leaves the invoking window locked and warns that the change is local. A malformed marker prevents guest access. The state depends on a stable installation directory. Removing the marker or running a separate installation is outside its protection.
+
+- The native controller test in `apps/studio/src/integration.rs` used an active FPS guest, focused movement, a pending broker prompt and a live dispatch. The shortcut retired the workers and invalidated the pending request, dispatch and grant. A subsequent release could not reactivate that session. Other tests covered a malformed marker during an invalid draft, a stopped capture and a rapid release observed without a window. Worker tests exercised throttled queues, unread output, idle wakeup and permanent revocation. Permission requests here are test inputs. Guest networking is unavailable.
+- In `tools/distribution/windows.ps1`, an isolated extraction rejected guest activation, source re-addition and an incorrect release generation. Listing and removing cached sources still worked. Removing the guest directory produced the same recovery PNG, SHA-256 `8984170f48392e54af51c3f94e577d64745008f3a50f80661feb40e294ff1cd3`. A fresh process after release reproduced the normal capture. The removed source stayed absent. A separate temporary copy with corrupt profile and marker files produced that same recovery frame and preserved both files. Six guest, font, resource, theme and clean capture overrides were rejected.
+- Review found that blocking catalog listing prevented cleanup, editor actions could still alter unsaved drafts and pending compiler or capture work could continue. Corrected these paths before packaging. An already running trusted compiler can finish. A running Wasm callback can finish within its fuel allowance, but its result cannot reach the retired session.
+- The connected HTML walkthrough covers saved and session grants, Expert Mode, reload, suspended sources and manual recovery. It leaves plugins disabled after release. Native Studio resumes enabled bundled displays only after an explicit release and fresh start. External packages always require a new grant. Align the launcher and native release choices before approving the final recovery UI. No physical shortcut, live socket cancellation, account service, cross-platform or full game recovery evidence yet.
 
 ### Offline plugin catalog
 
