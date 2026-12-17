@@ -1,0 +1,152 @@
+[
+  {
+    "id": "world-generation",
+    "name": "Terrain generation",
+    "fixture": "Create a fresh private offline Creative world per case, seed 189031, Default, Peaceful, no structures or bonus chest unless specified. Use identical chunk load order, view distance 8 and reproducible random state or block. On the first controllable tick teleport to y=200 over the requested x,z and hover. At tick 100 require the sample fully populated. Sample a 16 by 16 square starting at x,z toward positive axes in z,x order. Record highest non-air y and block state per column, biomes at the same columns or full columns bottom up as specified.",
+    "cases": [
+      ["spawn-surface", "Record initial spawn before moving and hover above it for 100 ticks. Sample from its floored x,z and retain the starting position.", "spawn_xyz heights surface_states"],
+      ["origin-seams", "Center over 0,0 for 100 ticks. Sample from -8,-8 across both chunk seams.", "heights surface_states biomes"],
+      ["negative-region", "Fly over -512,-512 for 100 ticks. Sample from -520,-520 across the region corner.", "heights biomes columns"],
+      ["large-biomes", "Choose Large Biomes. Fly over 1024,512 and sample from there after 100 ticks.", "biomes heights surface_states"],
+      ["amplified-profile", "Choose Amplified. Fly over 256,-384 and sample from there after 100 ticks.", "heights surface_states columns"],
+      ["flat-strata", "Choose Superflat with the Classic Flat preset and structures off. Sample from 0,0 after 100 ticks.", "biomes columns"],
+      ["seed-text", "Enter Kestrel189 as the seed. Read the reported numeric seed and sample from 144,80 after 100 ticks.", "numeric_seed heights biomes"],
+      ["seed-negative", "Enter -9223372036854775808 as the seed. Read the reported seed and sample from -16,32 after 100 ticks.", "numeric_seed columns"],
+      ["structure-footprint", "Enable structures on a prevalidated seed with a village. Freeze its seed and well coordinates in the run manifest before either run. Sample from 8 blocks west and north of the well after 100 ticks.", "columns biomes"]
+    ]
+  },
+  {
+    "id": "world-dimensions",
+    "name": "Dimensions and portals",
+    "fixture": "Reset a disposable offline Normal world, seed 189031, clear noon, no natural spawns, matching dimension saves and random state or block. Start in Survival with the specified equipment and local commands enabled. Paired lit portals face south, lower west interior at (80,65,80) and (10,65,10) in the Nether, on flat platforms. Entry means stand centered in that interior cell. Start on the named side with no cooldown. Compare post-tick dimension, feet and facing on the player timeline, excluding loading screens. Local block samples cover the named target and one adjacent cell in each direction.",
+    "cases": [
+      ["nether-entry", "Enter from the Overworld and stand still for 120 ticks.", "dimension_trace position_trace facing_trace"],
+      ["overworld-return", "Enter from the Nether and stand still for 120 ticks.", "dimension_trace position_trace facing_trace"],
+      ["portal-interrupt", "Enter from the Overworld for 40 ticks, move two blocks south of that cell for ticks 41-60 and reenter on tick 61. Stop at tick 160.", "dimension_trace position_trace portal_overlay_trace"],
+      ["creative-entry", "Switch to Creative before entry from the Overworld. Stand still for 20 ticks.", "dimension_trace position_trace facing_trace"],
+      ["frame-interruption", "Start south of the Overworld frame in Creative. Break the west upright beside the lower interior on tick 1. Sample the entire frame and interior for 5 ticks.", "frame_states_trace"],
+      ["frame-ignite", "Begin south of an unlit Overworld frame. Use fresh flint and steel on the base under the west interior. Inspect the frame and interior after 5 ticks.", "frame_states tool_damage"],
+      ["nether-water", "Use a water bucket on top of netherrack at (13,64,10) in the Nether. Wait 20 ticks.", "block_states_trace held_stack"],
+      ["end-arrival", "Start above the center of an active End portal at (0,65,0) in the Overworld. Drop in from y=66 and wait 40 ticks. Inspect the 5 by 5 floor centered under arrival.", "dimension_trace arrival_xyz floor_states"],
+      ["end-respawn", "Start on the End arrival platform with an unobstructed Overworld bed spawn at (64,65,64). Use /kill, choose Respawn at first availability and wait 20 playable ticks.", "death_screen dimension_trace position_trace"]
+    ]
+  },
+  {
+    "id": "world-save",
+    "name": "Singleplayer persistence",
+    "fixture": "Use a new copy of a private offline flat save per case, seed 189031, clear noon, daylight cycle, random ticks and spawning off. Begin Survival at (8.5,65,8.5), stone floor at y=64. Provide items named in the action and allow local commands. Place fixture objects at (8,65,10) unless specified. Require reproducible random state for affected observations or block. Arrange distant edits using local commands. At the stated tick record state, Save and Quit, reopen the same copy and record again after one playable tick. Each trace contains those two snapshots. Use logical slots and positions, excluding identifiers and wall time.",
+    "cases": [
+      ["player-pose", "Move to (-0.25,65,16.75) with yaw 135 and pitch -30 and save at tick 5.", "position_trace facing_trace"],
+      ["hotbar-selection", "Select hotbar slot 7 holding 17 bricks with a worn iron helmet equipped. Save at tick 5.", "selected_slot_trace hotbar_trace armor_trace"],
+      ["chest-boundary", "Begin beside a double chest across x=15 and x=16 at z=10. Put 3 coal in the first slot and 7 paper in the last. Close and save after 5 ticks.", "chest_states_trace slot_contents_trace"],
+      ["furnace-in-progress", "Load an empty furnace with 2 iron ore and 1 coal. Save after 80 ticks of cooking.", "furnace_slots_trace burn_time_trace cook_time_trace"],
+      ["sign-lines", "Finish an oak sign with four lines One, blank, 03 and End!. Save after 4 ticks.", "sign_lines_trace sign_facing_trace"],
+      ["named-entity", "Apply a name tag reading Finch to a penned white sheep. Save after 10 ticks.", "sheep_count_trace names_trace wool_colors_trace"],
+      ["world-rules", "Set keepInventory true on tick 1 and mobGriefing false on tick 2. Save at tick 5 and query both values upon reload.", "keep_inventory_trace mob_griefing_trace"],
+      ["world-clock", "With daylight still frozen set time to 47999 and save after 5 ticks.", "daytime_trace daylight_cycle_trace"],
+      ["occupied-frame", "Insert one compass into a south-facing empty item frame on tick 1, rotate it on ticks 7 and 13 and save on tick 20.", "frame_stack_trace rotation_trace"],
+      ["distant-edit", "Place red wool at (-513,65,512), return to the start and save at tick 100. For both snapshots inspect the saved block and the support below it.", "target_state_trace support_state_trace"]
+    ]
+  },
+  {
+    "id": "world-blocks",
+    "name": "Block placement and updates",
+    "fixture": "Restore a private offline flat fixture per case, seed 189031, clear noon, Creative, no entities except player, spawning and random ticks off. Stone floor at y=64. Target T=(8,65,8). Start 2 blocks south facing north unless specified. Use the center of the named face, aim from a clear position in reach. Apply action before tick 1 unless timed. Sample block type and properties in the 5 by 5 square centered on T from y=64 through 70 in y,z,x order after each tick for traces, otherwise at end. Require reproducible random state for affected observations or block.",
+    "cases": [
+      ["slab-merge", "Place a stone slab on the upper face of the bottom stone slab at T and wait 3 ticks.", "block_states"],
+      ["upper-slab", "Place an oak slab against the north neighbor's south face at 75 percent height into T. Wait 3 ticks.", "block_states"],
+      ["stair-corner", "With north-facing bottom oak stairs at T, face west and place matching stairs one block north of T on the floor. Wait 5 ticks.", "block_states_trace"],
+      ["door-support", "Remove the floor below a closed oak door at T. Observe both halves for 5 ticks.", "block_states_trace"],
+      ["bed-obstructed", "Try placing a red bed at T facing north with stone in its head space. Wait 3 ticks.", "block_states"],
+      ["fence-join", "Place oak planks at T between oak fences east and west. Break the planks on tick 6 and observe through tick 10.", "block_states_trace"],
+      ["torch-detach", "Remove the only stone support north of a wall torch at T. Wait 5 ticks and count torch items in the sample volume.", "block_states_trace torch_item_count"],
+      ["sand-column", "Remove the stone at T below three stacked sand blocks and wait 20 ticks. Track falling sand by ascending height.", "block_states_trace falling_positions_trace"],
+      ["ladder-back", "Try placing a ladder on the south face of glass immediately north of T. Wait 3 ticks.", "block_states"],
+      ["snow-layers", "Add a snow layer to seven layers at T on tick 1 and another on tick 7. Observe through tick 10.", "block_states_trace"],
+      ["light-removal", "In a sealed dark stone room with interior x,z=6..10 and y=65..70, place a torch at T, remove it on tick 11 and sample block light at T and two cells east through tick 20.", "block_light_trace block_states"]
+    ]
+  },
+  {
+    "id": "world-liquids",
+    "name": "Fluid propagation",
+    "fixture": "Restore a private offline Overworld stone trough per case, seed 189031, clear noon, Creative, no spawning, fire spread or random ticks. The channel at y=65,z=8 spans x=0..15 with stone floor and walls through y=67 and closed ends. Other spaces are dry. Place sources with local fixture actions before tick 1 unless timed. Sample each channel cell in x order including y=64..67, bottom up per x. Record air and solids as well as fluid kind and level after each tick. Require matching random state and pending updates or block.",
+    "cases": [
+      ["water-reach", "Place one water source at x=0 and observe for 60 ticks.", "channel_trace"],
+      ["water-drain", "Start with a settled stream from x=0. Remove only its source and observe for 80 ticks.", "channel_trace"],
+      ["source-renewal", "Start with sources at x=6,7,8. Scoop the center with an empty bucket in Survival and wait 40 ticks.", "channel_trace held_stack"],
+      ["water-drop", "Open the floor at x=3 above stone at y=63. Place a water source at x=0 and observe for 60 ticks.", "channel_trace"],
+      ["lava-reach", "Place a lava source at x=0 and observe for 180 ticks.", "channel_trace"],
+      ["lava-contact", "Start with an isolated lava source at x=8 between stone stops at x=7 and 9. Place water on top of the source at y=66 and wait 40 ticks.", "channel_trace"],
+      ["flow-contact", "Start a lava source at x=5 and a water source at x=12 on tick 31. Observe the channel through tick 160.", "channel_trace"],
+      ["sponge-absorption", "Fill the channel with water sources at y=65. Replace x=8 with a dry sponge and observe for 40 ticks.", "channel_trace"],
+      ["gate-release", "Begin with a water source at x=0 behind a stone dam at x=1. Remove the dam, restore it on tick 21 and observe through tick 80.", "channel_trace"]
+    ]
+  },
+  {
+    "id": "world-redstone",
+    "name": "Redstone timing and transport",
+    "fixture": "Reset a settled private offline flat build per case, seed 189031, noon, Creative, stone floor y=64, no spawning or random ticks. Unless specified, place devices in a line at y=65,z=8 toward +x starting x=1. Input is a redstone block at x=0 placed before tick 1 and removed before tick 21, absent at reset. Sample after each game tick in x order including all branches and the cell beyond the last component. Capture powered, lit, facing, delay, extended and dust power where present. For container traces capture slot contents. Require reproducible random state and update order or block.",
+    "cases": [
+      ["dust-distance", "Drive 17 contiguous dust cells with the default input. Observe through tick 25.", "circuit_trace"],
+      ["repeater-delay", "Drive four eastbound repeaters in series set to delays 1,2,3,4 followed by a lamp. Observe through tick 50.", "circuit_trace"],
+      ["repeater-lock", "Side-lock a delay-1 repeater with a powered southbound repeater from the north. Remove the side repeater on tick 10 and record the main repeater and lamp through tick 30.", "circuit_trace"],
+      ["torch-inversion", "Power a stone block at x=1 bearing a torch on its east face, with dust at x=3. Observe through tick 30.", "circuit_trace"],
+      ["lamp-pulse", "Power a lamp directly and remove the input before tick 2 instead of tick 21. Observe through tick 10.", "circuit_trace"],
+      ["button-length", "Omit default input. Press a stone button on the west face of a stone block at x=1 once. Observe the button and lamp at x=2 for 30 ticks.", "circuit_trace"],
+      ["comparator-read", "Omit default input. Feed a comparator from a single chest at x=0 into 15 dust. Put 64 stone in slot 1 on tick 1 and fill the chest on tick 10. Observe through tick 20.", "circuit_trace"],
+      ["piston-limit", "Drive an east-facing piston against 13 stone blocks. Remove the last stone on tick 10 while powered and observe through tick 30.", "circuit_trace"],
+      ["sticky-retract", "Drive an east-facing sticky piston with a single gold block in front and observe through tick 30.", "circuit_trace"],
+      ["hopper-lock", "Power an east-facing hopper holding 3 cobblestone in slot 1 feeding an empty chest. Observe through tick 55.", "circuit_trace hopper_trace chest_trace"],
+      ["dropper-edge", "Power an east-facing dropper with 3 apples in slot 1 facing an empty chest. Add a second pulse on ticks 31-40 and stop at tick 50.", "circuit_trace dropper_trace chest_trace"]
+    ]
+  },
+  {
+    "id": "world-mobs",
+    "name": "Creature interactions",
+    "fixture": "Restore a private offline Normal Survival arena, seed 189031, clear noon, time frozen, no natural spawns or random ticks. Provide specified items. Stone floor y=64, fenced square x,z=0..16. Player at (8.5,65,12.5) facing north, full health, empty armor. One healthy adult at (8.5,65,10.5) facing the player unless specified. Start interaction before tick 1. Compare post-tick visible state and positions, using null once absent. Count items by kind in the pen and inventory together. Block unless entity and world random state, update order and reset pose can be reproduced.",
+    "cases": [
+      ["cow-lure", "Start a cow at z=4.5. Hold wheat without using it for 60 ticks, switch to an empty hand and wait to tick 100.", "mob_position_trace mob_facing_trace"],
+      ["cow-milk", "Use an empty bucket on a cow once and wait 5 ticks.", "held_stack milk_bucket_count cow_count"],
+      ["sheep-dye", "Use one red dye on a white sheep. Observe for 5 ticks.", "wool_color_trace held_stack"],
+      ["sheep-shear", "Use fresh shears once on an unsheared blue sheep and wait 20 ticks.", "sheared_trace blue_wool_count tool_damage"],
+      ["wolf-sit", "Start with a standing tamed wolf belonging to the fixture player. Use an empty hand on ticks 1 and 21. Observe through tick 40.", "sitting_trace mob_position_trace"],
+      ["pig-saddle", "Use a saddle on an unsaddled pig on tick 1. Use an empty hand on tick 7 and observe through tick 20.", "saddled_trace mounted_trace held_stack"],
+      ["zombie-sun", "Leave an unarmored zombie in open daylight at z=2.5. Stand still for 60 ticks.", "burning_trace mob_position_trace player_health_trace"],
+      ["creeper-retreat", "Face a creeper for 12 ticks then move the player to z=0.5 on tick 13. Observe through tick 60.", "mob_position_trace flash_trace explosion_count player_health_trace"],
+      ["skeleton-cover", "Place a skeleton at z=2.5 behind a stone wall across x=0..16 at z=7 from y=65..68. Remove the wall on tick 41 and observe through tick 120.", "mob_position_trace arrow_count_trace player_health_trace"]
+    ]
+  },
+  {
+    "id": "world-commands",
+    "name": "Local command handling",
+    "fixture": "Restore a private offline singleplayer flat save, English US, seed 189031, Creative, commands and feedback enabled, clear frozen noon, random ticks and spawning off. Player at (8.5,65,8.5) yaw 0 pitch 0 with empty inventory, stone floor at y=64. Execute listed commands via local chat, one per tick starting at tick 1. Record only resulting feedback lines in order with the player's name replaced by SELF. Sample final state after the specified tick. Use y,z,x order for inclusive block boxes. Require reproducible random state for affected observations or block.",
+    "cases": [
+      ["relative-teleport", "Run /tp @p ~-9 ~1 ~8 90 30 and wait through tick 2.", "feedback position facing"],
+      ["bad-height", "Run /setblock 8 256 10 stone and wait through tick 2. Inspect (8,255,10).", "feedback top_block"],
+      ["fill-hollow", "Run /fill 10 65 10 14 69 14 glass 0 hollow and sample the full specified box at tick 3.", "feedback block_states"],
+      ["clone-masked", "Start with gold blocks at (10,65,10) and (12,65,10), stone at (11,65,12). Run /clone 10 65 10 12 65 10 10 65 12 masked. Inspect x=10..12 at y=65,z=12 on tick 3.", "feedback block_states"],
+      ["test-block-data", "Run /setblock 8 65 10 wool 14 then /testforblock 8 65 10 wool 11. Inspect (8,65,10) on tick 3.", "feedback block_state"],
+      ["inventory-clear", "Run /give @p wool 9 14 then /clear @p wool 14 4. Inspect all player slots at tick 5.", "feedback inventory_slots"],
+      ["mode-numeric", "Run /gamemode 2 @p then /gamemode 0 @p. Observe through tick 4.", "feedback mode_trace flight_allowed_trace"],
+      ["rule-query", "Run /gamerule doDaylightCycle true then /gamerule doDaylightCycle and observe through tick 10.", "feedback daytime_trace"],
+      ["objective-sum", "Run /scoreboard objectives add Trial dummy then /scoreboard players set Bird Trial -2 then /scoreboard players add Bird Trial 5. Read Bird's Trial score at tick 4.", "feedback score"],
+      ["selector-radius", "Run /testfor @a[x=8,y=65,z=8,r=2] then /testfor @a[x=20,y=65,z=8,r=2]. Read both replies at tick 3.", "feedback"]
+    ]
+  },
+  {
+    "id": "world-singleplayer",
+    "name": "Integrated singleplayer behavior",
+    "fixture": "Restore a new private offline Normal Survival copy per case, seed 189031, no LAN, commands enabled, full health and hunger, empty inventory, no armor. Flat plains, stone floor at y=64, player at (8.5,65,8.5) facing south. Clear weather, time 6000, daylight on, natural spawning and random ticks off. Provide items named in the action. Apply changes before tick 1 unless timed. Compare post-tick world and player state on playable ticks, excluding loading screens. Require reproducible world and entity random state or block. For respawns choose Respawn on first availability and count bread drops within 5 blocks of death.",
+    "cases": [
+      ["day-wrap", "Begin at time 23995 and leave controls idle for 12 ticks.", "daytime_trace day_number_trace"],
+      ["pause-resume", "After 10 ticks open the pause menu for 2 seconds, resume and wait 10 more ticks. Record daytime before pause, at resume and at the end.", "daytime_trace"],
+      ["night-sleep", "Start at time 14000 with an unobstructed bed foot at (8,65,10) pointing south. Use the bed once and observe for 140 ticks.", "sleeping_trace daytime_trace position_trace"],
+      ["day-bed", "Use an unobstructed bed at (8,65,10) pointing south at noon and observe for 10 ticks.", "sleeping_trace feedback daytime_trace"],
+      ["weather-transition", "Run /weather rain 60 on tick 1 and /weather clear 60 on tick 61. Observe precipitation over the player through tick 120.", "raining_trace rain_strength_trace"],
+      ["death-retain", "Start with keepInventory true, 4 bread in slot 1 and level 7. Use /kill and inspect inventory and experience 10 ticks after respawn.", "hotbar experience_level bread_drop_count"],
+      ["death-drop", "Start with keepInventory false, 4 bread in slot 1 and level 7. Use /kill and inspect inventory and experience 10 ticks after respawn.", "hotbar experience_level bread_drop_count"],
+      ["border-contact", "Start with world border centered at (8.5,8.5), diameter 10. Walk south without jumping for 40 ticks.", "position_trace player_health_trace"],
+      ["chunk-revisit", "With view distance 4 place a gold block at (8,65,10), teleport to (520.5,65,8.5) on tick 10 and teleport to the start on tick 130. Inspect the target and four horizontal neighbors at tick 160.", "block_states position"]
+    ]
+  }
+]

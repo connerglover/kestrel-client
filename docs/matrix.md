@@ -176,3 +176,9 @@ The frame tracker records the last 2,000 application presentation intervals, wit
 
 - The client estimate uses 1,000 planning points. Minecraft integration accounts for 500, native implementation and validation for 490 and all 24 HTML steps together for 10. See [weighted milestones](../tools/review/client.json). Mark work done only after recording evidence here. Keep the milestone states, checkpoint, test counts and [current assignments](../tools/review/plan.json) in sync. Recalculate the estimate after any scope change. Never convert source volume or a panel score into gameplay credit.
 - Eight watcher tests passed. Headless Chromium checked widths from 320 to 1280 px, area selection, weighted segment widths, zoom, all nine preview links present and panel navigation. A simulated in-browser plan change and restoration preserved keyboard focus, selected area and expanded evidence. No score or project file changed during that simulated check.
+
+### Differential test plans
+
+[Catalog and observation contract](../tools/parity/README.md) • 347 planned cases across 38 groups, including 92 PvP, 88 client, 87 world and 80 rendering cases. No live adapters or verified gameplay comparisons. All remain outside the completion numerator.
+
+Windows • `python -B tools/parity/test_compare.py` passed four tests, including synthetic matches and deliberate divergences for each case. Eight watcher tests passed. Headless Chromium checked the four suite totals, exact ID search, no results, the dashboard jump link, the direct catalog link and responsive layout at 320–1209 pixels. The Markdown export had 38 group headers and 347 rows.

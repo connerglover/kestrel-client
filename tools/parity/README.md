@@ -1,0 +1,57 @@
+# Differential tests for Minecraft Java Edition 1.8.9
+
+[Open the local catalog](http://127.0.0.1:47891/#parity) while the watcher is running. Search for a case ID, action, setup or observable. The four JSON files hold the specifications. The Python tool validates them and compares local observations. No game adapter is included.
+
+| Suite | Cases | Groups | Examples |
+|---|---:|---:|---|
+| [PvP](pvp.json) | 92 | 10 | Input order, movement, collision, sprint, melee, knockback, projectiles, effects, timing and camera |
+| [Client](client.json) | 88 | 11 | Inventory, crafting, hotbar, chat, UI state, scoreboard, sound and local sessions |
+| [World](world.json) | 87 | 9 | Generation, dimensions, saves, blocks, fluids, redstone, mobs and commands |
+| [Rendering](render.json) | 80 | 8 | Projection, occlusion, section seams, resource selection, lighting, silhouettes, animation and layout |
+
+All 347 are planned. Zero paired gameplay captures have been verified. One case describes a specific experiment. A runnable harness also needs a repeatable fixture, a versioned driver and an observer on both sides. Like [Horizon’s approach](https://playhorizon.dev/#parity), a successful comparison establishes only the tested observation for that exact input. The scope here is Java Edition 1.8.9. No 26.3 test results transfer.
+
+## Run the local tools
+
+From the Kestrel root with Python 3.10 or newer, no installation required.
+
+```powershell
+python -B tools/parity/compare.py
+python -B tools/parity/compare.py pvp-input/opposed-forward
+python -B tools/parity/compare.py --markdown > out/1.8.9-harnesses.md
+python -B tools/parity/test_compare.py
+python -B tools/parity/compare.py pvp-input/opposed-forward --compare out/vanilla.json out/kestrel.json
+```
+
+The last command needs two real observation files that you supply. The tool only reads them. Exit 0 means the recorded values match, 1 identifies the first differing field and zero-based element in field order, and 2 means the comparison is invalid. A CLI match cannot automatically advance the watcher. The tool checks structure and consistency. It cannot certify that someone ran a real client or recorded every event correctly.
+
+## How to establish a result
+
+1. Start with the stock version identified in [the reference plan](../../docs/research.md#reference-evidence). Pin both build hashes, the specification, adapter versions, platform and sampling method. Use isolated disposable worlds, original test resources and an authorized observation interface. Do not use a public server or production account. Keep captures and private material outside Git.
+2. Freeze a shared input manifest before either run. Include the case ID, spec hash, exact world or fixture hash, seed and random states, chunk order, initial positions and equipment, settings, resources, key bindings, viewport, input timeline, observation schema and end condition. Persist one byte-identical manifest for both runs and hash its exact bytes. If initialization, timing, random state or required observers cannot be reproduced, record the case as blocked.
+3. Restore independent copies of the initial state. Unless a case specifies otherwise, the first tick is 1, actions occur immediately before that tick, hold ranges are inclusive, taps last one tick, and samples are taken at tick end. Use logical ticks, independent of frame rate. A trace is an ordered JSON array, one sample per specified tick. For a render barrier, wait for the specified work to settle without advancing extra simulation ticks. Block ambiguous cases until the fixture specifies the exact sequence.
+4. Predeclare units, order and representation. Use integer pixel bounds, block coordinates and tick numbers where stated. Preserve numeric types. Encode exact floating-point bit patterns as fixed-width hexadecimal strings when required. Use sorted IDs for sets and retain event order for sequences. If comparing hashes, hash canonical UTF-8 JSON with sorted keys, compact separators, escaped non-ASCII and no non-finite numbers. Use an explicit absence marker for an empty slot or missing object. Never discard a mismatch through post-run normalization.
+5. Collect two complete observations. Repeat each build from reset to check stability. Retain a mismatch and its earliest differing sample. If either build disagrees with itself, mark the pair unstable. Record independently reviewed results against the exact build pair, separating planned, blocked, unstable, matched and divergent cases. Changes to the specification or builds require new evidence. Keep custom visual styling separate from legacy behavior comparisons.
+
+## Local observation contract
+
+One UTF-8 JSON object per file, maximum 8 MiB. The example illustrates the shape only. Placeholders are intentionally invalid evidence.
+
+```json
+{
+  "role": "vanilla",
+  "target": "1.8.9",
+  "id": "pvp-input/opposed-forward",
+  "run_id": "reference-01",
+  "build_sha256": "<hash of this build>",
+  "spec_sha256": "<printed by compare.py for this case>",
+  "input_sha256": "<hash of shared manifest bytes>",
+  "complete": true,
+  "values": {
+    "position_trace": ["<post-tick positions>"],
+    "sprinting_trace": ["<post-tick sprint flags>"]
+  }
+}
+```
+
+The other file has role `kestrel`, its own build hash and a different run ID. Hashes are lowercase hex. Field names must exactly match the selected case. The comparator rejects duplicate JSON keys, missing observables, empty traces, mismatched fixtures and incomplete runs. Drivers must additionally validate domain types, sample counts and fixture-specific rules. Synthetic test data exercises only the comparison tool.

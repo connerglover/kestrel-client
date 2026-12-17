@@ -317,6 +317,19 @@ class Review(BaseHTTPRequestHandler):
             if not path.is_file() or path.is_symlink():
                 return self.send_error(404)
             kind, content = PREVIEWS[preview], path.read_bytes()
+        elif self.path == "/parity":
+            # Only curated specifications. Never serve captures or run an adapter.
+            root = HERE.parent / "parity"
+            try:
+                suites = {}
+                for name in ("pvp", "client", "world", "render"):
+                    src = root / (name + ".json")
+                    if src.resolve(strict=True) != src or local_entry(src).st_size > 1_048_576:
+                        return self.send_error(404)
+                    suites[name] = json.loads(src.read_text("utf-8"))
+                kind, content = "application/json", json.dumps(suites, allow_nan=False).encode()
+            except (ValueError, OSError):
+                return self.send_error(503)
         elif self.path == "/events":
             kind = "application/json"
             content = json.dumps(events(), allow_nan=False).encode()

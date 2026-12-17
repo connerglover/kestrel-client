@@ -149,22 +149,22 @@
   [
    "Lead",
    "index.html",
-   "Building the 1.8.9 comparison catalog, renderer cases and result checks."
+   "347 comparison plans are searchable. Paired gameplay runs still need real capture adapters."
   ],
   [
-   "PvP",
-   "pvp.json",
-   "Designing repeatable movement, combat and timing comparisons."
+   "Renderer",
+   "gpu.rs",
+   "Checked repeated textures, material replacement and device recovery on Vulkan."
   ],
   [
-   "World",
-   "world.json",
-   "Defining world, save, entity, redstone and command fixtures."
+   "GUI",
+   "gui.js",
+   "First launch scored 26.516/30. Clarify Edit, the saved look and the HUD summary."
   ],
   [
-   "Client",
-   "client.json",
-   "Specifying inventory, HUD behavior, controls, audio and local sessions."
+   "Build",
+   "server.py",
+   "Verified the full progress estimate, live source inventory and catalog filters."
   ]
  ],
  "finished": [
@@ -178,12 +178,8 @@
   "flow",
   "access"
  ],
- "next": "Add searchable comparisons to the watcher. Every case starts unverified and needs independent observations from both builds.",
- "activeAgents": [
-  "PvP",
-  "World",
-  "Client"
- ],
+ "next": "Next up • Pin the first reproducible local comparison fixture and verify each observer independently. Keep host access and platform evidence open.",
+ "activeAgents": [],
  "ready": [
   [
    "home",

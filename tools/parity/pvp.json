@@ -1,0 +1,164 @@
+[
+  {
+    "id": "pvp-input",
+    "name": "Input edges and item selection",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Default bindings. Slot 1 has an iron sword, slot 2 stone and slot 9 a stick. Record slot numbers from 1 and held item by type. Before each tick apply inputs in listed order (t1 first, ranges inclusive, taps one tick, otherwise released). Sample after each tick through t24.",
+    "cases": [
+      ["opposed-forward", "Hold forward t1-10 and backward t4-14.", "position_trace sprinting_trace"],
+      ["opposed-strafe", "Hold left t1-9 and right t4-6, then tap right at t10.", "position_trace"],
+      ["jump-sneak", "Hold sneak t1-16 and tap jump at t3.", "position_trace grounded_trace sneaking_trace"],
+      ["slot-order", "Tap 9 then 2 at t3 and 2 then 9 at t8.", "slot_trace held_item_trace"],
+      ["wheel-wrap", "Scroll up one detent at t1 and down one at t5.", "slot_trace held_item_trace"],
+      ["wheel-key-order", "Tap 2 then scroll down one detent at t2. Scroll up one detent then tap 1 at t8.", "slot_trace held_item_trace"],
+      ["swap-while-blocking", "Hold use t1-16, tap 9 at t4 and 1 at t8.", "slot_trace held_item_trace blocking_trace"],
+      ["swing-while-switching", "Tap attack then 2 at t3, then tap 1 and attack in that order at t15.", "slot_trace held_item_trace swinging_trace"]
+    ]
+  },
+  {
+    "id": "pvp-move",
+    "name": "Ground and air movement",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Position is feet XYZ in blocks. Grounded is contact with the floor. Before each tick apply inputs in listed order (t1 first, ranges inclusive, taps one tick, otherwise released). Sample after each tick through t24.",
+    "cases": [
+      ["walk-brake", "Hold forward t1-12, then coast.", "position_trace grounded_trace"],
+      ["diagonal-transition", "Hold forward t1-16 and left t5-12.", "position_trace"],
+      ["strafe-reversal", "Hold right t1-8 and left t9-16.", "position_trace"],
+      ["sneak-transition", "Hold forward t1-18 and sneak t5-12.", "position_trace sneaking_trace"],
+      ["held-jump", "Hold jump t1-24 with no movement keys.", "position_trace grounded_trace"],
+      ["midair-reversal", "Hold forward t1-7, tap jump at t5 and hold backward t8-16.", "position_trace grounded_trace sprinting_trace"],
+      ["ice-brake", "Replace the entire floor with ice. Hold forward t1-12, then coast.", "position_trace grounded_trace"],
+      ["water-rise", "Start in a pool of still water filling y64 and y65 above the floor. Hold forward t1-16 and jump t5-14.", "position_trace grounded_trace"]
+    ]
+  },
+  {
+    "id": "pvp-collision",
+    "name": "Steps, corners and ledges",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Rows span all X at the given block Z. A wall is a stone row at y64-66. A ledge drops the floor to y60 from z2 onward. Record feet XYZ and ground contact. Before each tick apply inputs in listed order (t1 first, ranges inclusive, taps one tick, otherwise released). Sample after each tick through t24.",
+    "cases": [
+      ["full-step", "Place a stone row at z2 y64. Hold forward t1-20.", "position_trace grounded_trace"],
+      ["slab-step", "Place a bottom stone slab row at z2 y64. Hold forward t1-20.", "position_trace grounded_trace"],
+      ["stair-ascent", "Place stone stairs ascending toward +Z at z2 y64 and a stone platform from z3 onward at y64. Hold forward t1-20.", "position_trace grounded_trace"],
+      ["wall-slide", "Add a wall at z2. Hold forward and right t1-20.", "position_trace grounded_trace"],
+      ["corner-stop", "Add a wall at z2 and a perpendicular stone wall across all Z at x2 y64-66. Hold forward and left t1-20.", "position_trace grounded_trace"],
+      ["ceiling-jump", "Cover the floor with a stone ceiling at y66. Hold forward t1-20 and tap jump at t4.", "position_trace grounded_trace"],
+      ["fence-jump", "Place an oak fence row at z2 y64. Hold forward t1-20 and tap jump at t5.", "position_trace grounded_trace"],
+      ["sneak-edge", "Add a ledge. Start A at z1.5. Hold sneak and forward t1-24.", "position_trace grounded_trace sneaking_trace"],
+      ["release-at-edge", "Add a ledge. Start A at z1.5. Hold sneak t1-14 and forward t1-24.", "position_trace grounded_trace sneaking_trace health_trace"]
+    ]
+  },
+  {
+    "id": "pvp-sprint",
+    "name": "Sprint timing and interruption",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Default sprint key and double-tap behavior. Food starts at 20 points with zero saturation and exhaustion. Record feet XYZ, sprint state and food points. Before each tick apply inputs in listed order (t1 first, ranges inclusive, taps one tick, otherwise released). Sample after each tick through t24.",
+    "cases": [
+      ["double-tap", "Tap forward at t1 and hold forward t4-20.", "sprinting_trace position_trace"],
+      ["delayed-tap", "Tap forward at t1 and hold forward t10-20.", "sprinting_trace position_trace"],
+      ["food-six", "Set initial food to 6. Hold forward and sprint t1-20.", "food_trace sprinting_trace position_trace"],
+      ["food-seven", "Set initial food to 7. Hold forward and sprint t1-20.", "food_trace sprinting_trace position_trace"],
+      ["sprint-jump", "Hold forward and sprint t1-20 and tap jump at t6.", "sprinting_trace position_trace grounded_trace"],
+      ["sneak-cancel", "Hold forward t1-20, sprint t1-6 and sneak t8-12.", "sprinting_trace sneaking_trace position_trace"],
+      ["sword-use", "Equip an iron sword. Hold forward and sprint t1-20 and use t6-13.", "sprinting_trace blocking_trace position_trace"],
+      ["wall-contact", "Place a stone wall across all X at z3 y64-66. Hold forward and sprint t1-20.", "sprinting_trace position_trace"],
+      ["forward-reset", "Hold sprint t1-20 and forward t1-7 and t9-20.", "sprinting_trace position_trace"]
+    ]
+  },
+  {
+    "id": "pvp-melee",
+    "name": "Melee aim, damage and blocking",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Require an authorized second local player B at (0.5,64,2.5) facing A, idle unless specified. Require repeatable combat randomness. Inputs default to A. A uses a fresh iron sword. Record B health in points, A sword durability remaining and crosshair target by fixture ID, block coordinate or miss. Before each tick apply inputs in listed order (t1 first, ranges inclusive, taps one tick, otherwise released). Sample after each tick through t24.",
+    "cases": [
+      ["sword", "Tap attack at t3.", "target_trace swinging_trace b_health_trace durability_trace"],
+      ["armor", "Equip B with a fresh iron chestplate. Tap attack at t3.", "b_health_trace b_chest_durability_trace durability_trace"],
+      ["blocking", "Equip B with an iron sword and hold B use t1-12. A taps attack at t5.", "b_blocking_trace b_health_trace durability_trace"],
+      ["block-release", "Equip B with an iron sword and hold B use t1-4. A taps attack at t6.", "b_blocking_trace b_health_trace durability_trace"],
+      ["occluded", "Place stone at (0,65,1). Tap attack at t3.", "target_trace swinging_trace b_health_trace durability_trace"],
+      ["aim-offset", "Move B initially to x1.0. Keep A facing +Z and tap attack at t3.", "target_trace swinging_trace b_health_trace durability_trace"],
+      ["distance-short", "Start B at z3.8 and tap attack at t3.", "target_trace swinging_trace b_health_trace durability_trace"],
+      ["distance-long", "Start B at z4.0 and tap attack at t3.", "target_trace swinging_trace b_health_trace durability_trace"],
+      ["ascending-hit", "Set A pitch 25 degrees down. Tap jump at t1 and attack at t4.", "position_trace grounded_trace target_trace b_health_trace"],
+      ["descending-hit", "Set A pitch 25 degrees down. Tap jump at t1 and attack at t9.", "position_trace grounded_trace target_trace b_health_trace"],
+      ["attack-from-block", "Hold use t1-10 and tap attack at t5 and t14.", "blocking_trace swinging_trace b_health_trace durability_trace"]
+    ]
+  },
+  {
+    "id": "pvp-knockback",
+    "name": "Contact and knockback",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Require an authorized second local player B at (0.5,64,2.5) facing A, idle unless specified. Require repeatable combat randomness. Inputs default to A. A uses a fresh iron sword. Record A and B feet XYZ on the same tick clock. A sprint state and B ground contact are booleans. Before each tick apply inputs in listed order (t1 first, ranges inclusive, taps one tick, otherwise released). Sample after each tick through t24.",
+    "cases": [
+      ["sprint-hit", "Start B at z4.0. Hold forward and sprint t1-6 and tap attack at t6.", "position_trace sprinting_trace b_position_trace b_grounded_trace b_health_trace"],
+      ["walk-hit", "Start B at z4.0. Hold forward t1-6 and tap attack at t6.", "position_trace sprinting_trace b_position_trace b_grounded_trace b_health_trace"],
+      ["angled-hit", "Move B initially to x0.8. Tap attack at t4.", "b_position_trace b_grounded_trace b_health_trace"],
+      ["airborne-target", "B taps jump at t1. A taps attack at t5.", "b_position_trace b_grounded_trace b_health_trace"],
+      ["counter-movement", "B holds forward t3-10. A taps attack at t4.", "b_position_trace b_grounded_trace b_health_trace"],
+      ["sneaking-target", "B holds sneak t1-20. A taps attack at t4.", "b_sneaking_trace b_position_trace b_grounded_trace b_health_trace"],
+      ["wall-impact", "Add a stone wall at z3 y64-66 spanning all X. Tap attack at t4.", "b_position_trace b_grounded_trace b_health_trace"],
+      ["ledge-impact", "Lower the floor from z3 onward to y60. Tap attack at t4.", "b_position_trace b_grounded_trace b_health_trace"],
+      ["enchanted-hit", "Give the sword Knockback II. Tap attack at t4.", "b_position_trace b_grounded_trace b_health_trace"]
+    ]
+  },
+  {
+    "id": "pvp-projectile",
+    "name": "Bow, rod and thrown items",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Require repeatable launch randomness. Start with a fresh bow in slot 1, a stick in slot 2 and 16 arrows in inventory. A stone backstop spans all X at z12 y64-79. Record projectile XYZ ordered by creation with an empty list when absent, impact events by kind and block or player, and inventory counts. Apply inputs before ticks starting at t1, ranges inclusive, taps one tick, otherwise released. Sample after each tick through t48.",
+    "cases": [
+      ["bow-tap", "Tap use at t1.", "projectiles_trace arrows_trace durability_trace"],
+      ["bow-partial", "Hold use t1-10.", "projectiles_trace impacts_trace arrows_trace durability_trace"],
+      ["bow-full", "Hold use t1-20.", "projectiles_trace impacts_trace arrows_trace durability_trace"],
+      ["bow-strafe", "Hold use t1-20 and right t8-21.", "position_trace projectiles_trace impacts_trace arrows_trace"],
+      ["bow-cancel", "Hold use t1-16 and tap 2 at t12.", "slot_trace projectiles_trace arrows_trace"],
+      ["bow-empty", "Remove all arrows. Hold use t1-20.", "projectiles_trace arrows_trace durability_trace"],
+      ["snowball-pair", "Replace bow with 8 snowballs. Tap use at t1 and t7.", "projectiles_trace impacts_trace stack_count_trace"],
+      ["pearl-wall", "Replace bow with 2 ender pearls. Tap use at t1.", "projectiles_trace impacts_trace stack_count_trace position_trace health_trace"],
+      ["rod-reel", "Replace bow with a fresh fishing rod. Tap use at t1 and t14.", "projectiles_trace impacts_trace durability_trace"],
+      ["arrow-contact", "Require an authorized idle local player B at (0.5,64,7.5) facing A. Hold use t1-20.", "projectiles_trace impacts_trace b_health_trace b_position_trace"]
+    ]
+  },
+  {
+    "id": "pvp-effects",
+    "name": "Potion effects and recovery",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Disable natural regeneration. Initial durations are remaining ticks before t1. Record active effects as sorted type, level and remaining ticks, and health in points. Apply inputs before ticks starting at t1, ranges inclusive, taps one tick, otherwise released. Sample after each tick through t60.",
+    "cases": [
+      ["speed-expiry", "Start with Speed II for 10 ticks. Hold forward t1-20.", "effects_trace position_trace"],
+      ["slowness-sprint", "Start with Slowness I for 12 ticks. Hold forward and sprint t1-20.", "effects_trace sprinting_trace position_trace"],
+      ["mixed-speed", "Start with Speed II for 18 ticks and Slowness I for 8. Hold forward t1-22.", "effects_trace position_trace"],
+      ["jump-expiry", "Start with Jump Boost II for 4 ticks. Tap jump at t1 and t18.", "effects_trace position_trace grounded_trace"],
+      ["blindness-sprint", "Start with Blindness I for 10 ticks. Hold forward and sprint t1-22.", "effects_trace sprinting_trace position_trace"],
+      ["regen-window", "Start at 10 health with Regeneration II for 51 ticks. Remain idle through t60.", "effects_trace health_trace"],
+      ["poison-window", "Start at 6 health with Poison II for 49 ticks. Remain idle through t60.", "effects_trace health_trace"],
+      ["milk-cleanse", "Start with Speed I and Slowness I for 80 ticks each. Equip a milk bucket and hold use t1-36.", "effects_trace health_trace held_item_trace"],
+      ["drink-cancel", "Equip a standard drinkable Swiftness I potion in slot 1. Hold use t1-26 and tap 2 at t20.", "effects_trace slot_trace held_item_trace"],
+      ["drink-complete", "Equip a standard drinkable Swiftness I potion in slot 1. Hold use t1-36 and forward t1-48.", "effects_trace held_item_trace position_trace"]
+    ]
+  },
+  {
+    "id": "pvp-tick",
+    "name": "Hit intervals and input ordering",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Require an authorized second local player B at (0.5,64,2.5) facing A, idle unless specified. Require repeatable combat randomness. Inputs default to A. A uses a fresh iron sword. Place a stone wall behind B across all X at z3 y64-66. Slot 1 holds the sword, slot 2 is empty. Record B health in points, B feet XYZ and A swing state. Before each tick apply inputs in listed order (t1 first, ranges inclusive, taps one tick, otherwise released). Sample after each tick through t24.",
+    "cases": [
+      ["repeat-nine", "Tap attack at t2 and t11.", "swinging_trace b_health_trace b_position_trace durability_trace"],
+      ["repeat-ten", "Tap attack at t2 and t12.", "swinging_trace b_health_trace b_position_trace durability_trace"],
+      ["repeat-eleven", "Tap attack at t2 and t13.", "swinging_trace b_health_trace b_position_trace durability_trace"],
+      ["stronger-followup", "Start with slot 2 selected. Tap attack at t2, 1 at t4 and attack at t7.", "slot_trace swinging_trace b_health_trace b_position_trace"],
+      ["weaker-followup", "Tap attack at t2, 2 at t4 and attack at t7.", "slot_trace swinging_trace b_health_trace b_position_trace"],
+      ["use-first", "Tap use then attack at t3.", "blocking_trace swinging_trace b_health_trace durability_trace"],
+      ["attack-first", "Tap attack then use at t3.", "blocking_trace swinging_trace b_health_trace durability_trace"],
+      ["hold-attack", "Hold attack t2-22.", "swinging_trace b_health_trace b_position_trace durability_trace"],
+      ["trade", "Give B a fresh iron sword. At t3 tap A attack then B attack.", "health_trace b_health_trace position_trace b_position_trace"]
+    ]
+  },
+  {
+    "id": "pvp-camera",
+    "name": "Look, perspective and field of view",
+    "fixture": "Reset a private offline Survival fixture per case. A at (0.5,64,0.5) facing +Z level on flat stone. Unless specified, players start grounded and still with 20 health, 20 food, slot 1 selected and no effects or gear. Start first person, FOV 70 degrees, sensitivity 100% (slider midpoint), normal Y, smooth camera and view bobbing off, 1280x720. Mouse pairs are relative counts right and up. Record yaw, pitch and vertical FOV in degrees, perspective by mode and camera XYZ in blocks. Apply inputs before ticks starting at t1, ranges inclusive, taps one tick, otherwise released. Sample one frame immediately after each tick through t32 at interpolation fraction 0.",
+    "cases": [
+      ["fine-aim", "Apply (+1,0) at each tick t1-8 then (-1,0) at each tick t9-16.", "yaw_trace pitch_trace"],
+      ["pitch-limits", "Apply (0,+900) at t1, (0,-1800) at t4 and (0,+60) at t8.", "yaw_trace pitch_trace"],
+      ["invert-y", "Enable inverted Y. Apply (+120,+60) at t1 and (-120,-60) at t5.", "yaw_trace pitch_trace"],
+      ["low-sensitivity", "Set sensitivity to slider minimum. Apply (+120,+60) at t1 and (-120,-60) at t5.", "yaw_trace pitch_trace"],
+      ["yaw-wrap", "Apply (+800,0) at each tick t1-4, then (-800,0) at each tick t5-8.", "yaw_trace pitch_trace camera_position_trace"],
+      ["perspective-cycle", "Tap perspective at t2, t7 and t12.", "perspective_trace camera_position_trace"],
+      ["rear-wall", "Place stone across all X at z=-2 y64-67. Tap perspective at t2 and hold forward t5-20.", "perspective_trace position_trace camera_position_trace"],
+      ["sprint-fov", "Hold sprint and forward t1-12 then release both.", "fov_trace sprinting_trace"],
+      ["bow-fov", "Require repeatable launch randomness. Equip a bow with 16 arrows in inventory. Hold use t1-20.", "fov_trace held_item_trace"]
+    ]
+  }
+]

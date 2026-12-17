@@ -182,6 +182,11 @@ class Watcher(unittest.TestCase):
 
             self.assertIn(server.TOKEN.encode(), request("/"))
             plan = json.loads(request("/plan"))
+            suites = json.loads(request("/parity"))
+            self.assertEqual(set(suites), {"pvp", "client", "world", "render"})
+            self.assertTrue(all(groups and groups[0]["cases"] for groups in suites.values()))
+            request("/parity/compare.py", 404)
+            request("/parity?file=world.json", 404)
             self.assertTrue(set(plan["finished"]) <= set(x[0] for x in plan["tasks"]))
             source = plan["source"]
             self.assertTrue(source["complete"])
