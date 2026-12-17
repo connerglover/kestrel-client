@@ -148,28 +148,28 @@
  "team": [
   [
    "Lead",
-   "client.json",
-   "Verified all nine area views and the latest Windows Studio build. No paired Minecraft runs yet."
+   "gpu.rs",
+   "Testing the integrated build and all five Kestrel rendering groups. No paired game results."
   ],
   [
-   "Renderer",
-   "slots.rs",
-   "Packed and themed slot layout checks passed on Vulkan."
+   "Guest recovery",
+   "bundled.rs",
+   "Offline restore and hash checks passed in temporary directories. Verifying the extracted build next."
   ],
   [
-   "Developer tools",
-   "kestrel.rs",
-   "Extracted CLI and Studio passed FPS package checks, including rejection before profile writes."
+   "Frame profiling",
+   "window.rs",
+   "Five synthetic profile tests passed. Live display timings still need real hardware use."
   ],
   [
    "First launch",
    "gui.js",
-   "Round 15 needs revision. Compact controls and clarity of saved choices remain open."
+   "Round 16 scored 26.590. Reopening saved looks and explaining profile changes still need work."
   ],
   [
-   "Watcher review",
-   "index.html",
-   "Keyboard return, filters and capture selection passed. Compact readability and technical labels need work."
+   "Visibility reference",
+   "visibility_oracle.py",
+   "Two visibility runs matched the projected silhouettes across all ten fixtures."
   ]
  ],
  "finished": [
@@ -183,7 +183,7 @@
   "flow",
   "access"
  ],
- "next": "Continue renderer and plugin integration. Keep gameplay, sign-in and paired 1.8.9 results pending verified native host access.",
+ "next": "Verify the new Windows archive after extraction and refresh the three local camera views.",
  "activeAgents": [],
  "ready": [
   [

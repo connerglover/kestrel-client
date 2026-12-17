@@ -4,7 +4,7 @@
 
 use crate::{
     Cells, EDGE, Palette, Region,
-    material::Cutouts,
+    material::Coverage,
     stream::{Job, Ready, Stream, SubmitError},
 };
 use std::{
@@ -18,7 +18,7 @@ const MAX_REGIONS: usize = 16_384;
 const WINDOW: usize = 8;
 
 pub struct Cache {
-    cutouts: Cutouts,
+    coverage: Coverage,
     capacity: usize,
     stream: Stream,
     regions: HashMap<Region, Resident>,
@@ -45,12 +45,12 @@ fn adjacent(mut region: Region, side: usize) -> Option<Region> {
     Some(region)
 }
 
-// Seam geometry depends only on whether the adjacent cell blocks the face.
+// Same-material translucent neighbors suppress their common interface.
 fn boundary_changed(
     before: Option<&Cells>,
     after: Option<&Cells>,
     side: usize,
-    cutouts: Cutouts,
+    coverage: Coverage,
 ) -> bool {
     const STRIDE: [usize; 3] = [1, EDGE, EDGE * EDGE];
     let axis = side / 2;
@@ -59,8 +59,13 @@ fn boundary_changed(
         let start = base + row * STRIDE[(axis + 1) % 3];
         for col in 0..EDGE {
             let index = start + col * STRIDE[(axis + 2) % 3];
-            let blocks = |c: &Cells| c[index] != 0 && !cutouts.contains(c[index]);
-            if before.is_some_and(blocks) != after.is_some_and(blocks) {
+            let seam = |c: &Cells| match c[index] {
+                id if coverage.blended(id) => u16::from(id),
+                0 => 0,
+                id if coverage.contains(id) => 0,
+                _ => 256,
+            };
+            if before.map_or(0, seam) != after.map_or(0, seam) {
                 return true;
             }
         }
@@ -73,7 +78,7 @@ impl Cache {
     /// capped at 16,384. A full cache still accepts changes to existing regions.
     pub fn new(capacity: usize, palette: Palette) -> Self {
         Self {
-            cutouts: Cutouts::default(),
+            coverage: Coverage::default(),
             capacity: capacity.min(MAX_REGIONS),
             stream: Stream::new(WINDOW, palette),
             regions: HashMap::new(),
@@ -127,7 +132,7 @@ impl Cache {
     }
 
     pub fn reset(&mut self) {
-        self.cutouts = Cutouts::default();
+        self.coverage = Coverage::default();
         self.stream.reset();
         self.regions.clear();
         self.dirty.clear();
@@ -157,11 +162,11 @@ impl Cache {
             })
     }
 
-    pub(crate) fn set_cutouts(&mut self, next: Cutouts) -> bool {
-        if self.cutouts == next {
+    pub(crate) fn set_coverage(&mut self, next: Coverage) -> bool {
+        if self.coverage == next {
             return false;
         }
-        self.cutouts = next;
+        self.coverage = next;
         self.rebuild();
         true
     }
@@ -169,7 +174,7 @@ impl Cache {
     /// A replacement GPU has no resident data. Keep the last trusted snapshots
     /// and remesh without waiting for the host to send them all again.
     pub(crate) fn rebuild(&mut self) {
-        self.stream.reset_with(self.cutouts);
+        self.stream.reset_with(self.coverage);
         self.dirty.clear();
         self.submitted = 0;
         for (&region, resident) in &mut self.regions {
@@ -205,7 +210,7 @@ impl Cache {
         for side in 0..6 {
             if let Some(other) = adjacent(region, side)
                 && self.regions.contains_key(&other)
-                && boundary_changed(before, after, side, self.cutouts)
+                && boundary_changed(before, after, side, self.coverage)
             {
                 self.invalidate(other);
             }
@@ -290,16 +295,49 @@ mod tests {
     }
 
     #[test]
+    fn blended_interfaces_follow_neighbor_identity_across_all_seams() {
+        for side in 0..6 {
+            let mut cache = Cache::new(2, PALETTE);
+            let other = adjacent(CENTER, side).unwrap();
+            cache.set_coverage(Coverage::from_lists(&[], &[1, 2]).unwrap());
+            cache.insert(CENTER, filled(1)).unwrap();
+            cache.insert(other, filled(1)).unwrap();
+            let merged = drain(&mut cache);
+            for ready in merged.values() {
+                assert_eq!(ready.mesh.blended.len(), 5 * EDGE * EDGE);
+                assert_eq!(ready.mesh.upload_bytes(), 12 + 5 * 256 * 8);
+                assert!(ready.mesh.indices.is_empty());
+            }
+            cache.insert(other, filled(2)).unwrap();
+            assert_eq!(
+                drain(&mut cache)[&CENTER].mesh.blended.len(),
+                6 * EDGE * EDGE
+            );
+            cache.insert(other, filled(3)).unwrap();
+            assert_eq!(
+                drain(&mut cache)[&CENTER].mesh.blended.len(),
+                5 * EDGE * EDGE
+            );
+            cache.set_coverage(Coverage::from_lists(&[1], &[2]).unwrap());
+            let rebuilt = drain(&mut cache);
+            assert!(rebuilt[&CENTER].mesh.blended.is_empty());
+            // Cutouts reveal the internal planes in both directions.
+            // One outside face still touches an opaque neighbor.
+            assert_eq!(rebuilt[&CENTER].mesh.indices.len(), (6 * EDGE - 1) * 6);
+        }
+    }
+
+    #[test]
     fn cutouts_invalidate_occlusion_including_in_flight_seams() {
         let mut cache = Cache::new(2, PALETTE);
         let neighbor = adjacent(CENTER, 0).unwrap();
         cache.insert(CENTER, filled(1)).unwrap();
         cache.insert(neighbor, filled(2)).unwrap();
-        let mask = Cutouts::new(&[2, 3]).unwrap();
-        assert!(cache.set_cutouts(mask));
+        let mask = Coverage::new(&[2, 3]).unwrap();
+        assert!(cache.set_coverage(mask));
         let visible = drain(&mut cache);
         assert_eq!(visible[&CENTER].mesh.indices.len(), 36);
-        assert!(!cache.set_cutouts(mask));
+        assert!(!cache.set_coverage(mask));
         cache.insert(neighbor, filled(3)).unwrap();
         assert_eq!(cache.pending(), 1);
         cache.insert(neighbor, filled(1)).unwrap();

@@ -47,6 +47,18 @@ impl PreparedResources {
         sheet: Option<&str>,
         cutouts: &[u8],
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+        Self::with_alpha(base, overrides, blocks, sheet, cutouts, &[])
+    }
+
+    /// The host selects material coverage independently of pack metadata.
+    pub fn with_alpha(
+        base: Option<&Path>,
+        overrides: &[PathBuf],
+        blocks: &[(u8, &str)],
+        sheet: Option<&str>,
+        cutouts: &[u8],
+        blended: &[u8],
+    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         if blocks.len() > 255 {
             return Err("Too many material bindings".into());
         }
@@ -66,11 +78,12 @@ impl PreparedResources {
                 .ok_or("Material inputs exceed 32 MiB")?;
             encoded.push((id, tile));
         }
-        let materials = Arc::new(Materials::decode_with_cutouts(
+        let materials = Arc::new(Materials::decode_with_alpha(
             encoded
                 .iter()
                 .map(|(id, tile)| (*id, tile.bytes.as_slice(), tile.metadata.as_deref())),
             cutouts,
+            blended,
         )?);
         drop(encoded);
         let font = stack

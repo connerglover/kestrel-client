@@ -11,6 +11,19 @@
 
 The [watcher inventory](../review/client.json) records which of the 347 cases have verified Kestrel observations. Zero paired gameplay captures have been verified. One case describes a specific experiment. A runnable differential harness also needs a repeatable fixture, a versioned driver and an observer on both sides. Like [Horizon’s approach](https://playhorizon.dev/#parity), a successful comparison establishes only the tested observation for that exact input. The scope here is Java Edition 1.8.9. No 26.3 test results transfer.
 
+## Run the Kestrel visibility observer
+
+```powershell
+cargo build --locked --offline -p kestrel-studio --example observe_visibility
+python -B tools/parity/run_visibility.py out/visibility-a
+python -B tools/parity/run_visibility.py out/visibility-b
+python -B tools/parity/compare.py render-visibility --repeat out/visibility-a out/visibility-b
+```
+
+The test uses original color markers and geometric proxies for walls, rails, panes and water. One unit spans 16 mesh cells. For each case, the observer waits for pending work to finish and compares the full frame with the same scene without markers. It separately renders each marker, checks that the nine masks are disjoint and that their union matches the full difference. The removal case first verifies an opaque wall in front of the markers and removes it through the same live scene.
+
+The independent CPU model projects box outlines to a 512 × 384 target with eight fractional bits and top-left edge ownership. It requires exact coverage on this raster grid. A second closed-box ray test keeps its differences in each pixels file, including tangencies. Pixel bounds are inclusive with origin at top left. An adapter using a different subpixel grid needs separate investigation if these assumptions fail. The tests measure settled visibility. They do not establish game texture, lighting, refraction, geometry or gameplay equivalence.
+
 ## Run the Kestrel resource observer
 
 ```powershell

@@ -1,6 +1,6 @@
-//! Greedy surface extraction for solid and cutout cells.
+//! Greedy solid and cutout geometry plus sortable unit faces for translucent cells.
 use super::{Cells, EDGE, Mesh, Palette, Vertex};
-use crate::material::{Cutouts, Materials};
+use crate::material::{Coverage, Materials};
 use std::ops::Range;
 
 const STRIDE: [usize; 3] = [1, EDGE, EDGE * EDGE];
@@ -18,10 +18,10 @@ pub(crate) const MAX_FACES: usize = 6 * EDGE.pow(3);
 /// -X, +X, -Y, +Y, -Z, +Z order. Missing neighbors leave the boundary exposed.
 /// Rebuild both sides of a seam if its occupancy changes.
 pub fn mesh(cells: &Cells, palette: &Palette, neighbors: [Option<&Cells>; 6]) -> Mesh {
-    extract(cells, palette, neighbors, Cutouts::default())
+    extract(cells, palette, neighbors, Coverage::default())
 }
 
-/// Low-level renderer users must remesh when the host changes cutout IDs.
+/// Low-level renderer users must remesh when the host changes coverage rules.
 /// The session API handles this automatically.
 pub fn mesh_with_materials(
     cells: &Cells,
@@ -29,25 +29,25 @@ pub fn mesh_with_materials(
     neighbors: [Option<&Cells>; 6],
     materials: &Materials,
 ) -> Mesh {
-    extract(cells, palette, neighbors, materials.cutouts)
+    extract(cells, palette, neighbors, materials.coverage)
 }
 
 pub(crate) fn extract(
     cells: &Cells,
     palette: &Palette,
     neighbors: [Option<&Cells>; 6],
-    cutouts: Cutouts,
+    coverage: Coverage,
 ) -> Mesh {
     let mut output = Mesh::default();
     if cells.iter().any(|&id| id != 0) {
-        if cutouts == Cutouts::default() {
-            sweep::<0, false>(&mut output, cells, palette, neighbors, cutouts);
-            sweep::<1, false>(&mut output, cells, palette, neighbors, cutouts);
-            sweep::<2, false>(&mut output, cells, palette, neighbors, cutouts);
+        if coverage == Coverage::default() {
+            sweep::<0, false>(&mut output, cells, palette, neighbors, coverage);
+            sweep::<1, false>(&mut output, cells, palette, neighbors, coverage);
+            sweep::<2, false>(&mut output, cells, palette, neighbors, coverage);
         } else {
-            sweep::<0, true>(&mut output, cells, palette, neighbors, cutouts);
-            sweep::<1, true>(&mut output, cells, palette, neighbors, cutouts);
-            sweep::<2, true>(&mut output, cells, palette, neighbors, cutouts);
+            sweep::<0, true>(&mut output, cells, palette, neighbors, coverage);
+            sweep::<1, true>(&mut output, cells, palette, neighbors, coverage);
+            sweep::<2, true>(&mut output, cells, palette, neighbors, coverage);
         }
     }
     output
@@ -58,7 +58,7 @@ pub(crate) fn extract(
 fn occupancy<const D: usize, const MASKED: bool>(
     cells: &Cells,
     depth: usize,
-    cutouts: Cutouts,
+    coverage: Coverage,
 ) -> Plane {
     let du = STRIDE[(D + 1) % 3];
     let dv = STRIDE[(D + 2) % 3];
@@ -67,7 +67,7 @@ fn occupancy<const D: usize, const MASKED: bool>(
         let mut bits = 0;
         for col in 0..EDGE {
             let id = cells[start + col * du];
-            bits |= u16::from(id != 0 && (!MASKED || !cutouts.contains(id))) << col;
+            bits |= u16::from(id != 0 && (!MASKED || !coverage.contains(id))) << col;
         }
         bits
     })
@@ -78,28 +78,28 @@ fn sweep<const D: usize, const MASKED: bool>(
     cells: &Cells,
     palette: &Palette,
     neighbors: [Option<&Cells>; 6],
-    cutouts: Cutouts,
+    coverage: Coverage,
 ) {
     let mut planes = [[0; EDGE]; EDGE + 2];
     // Read only the touching plane from each neighbor. The two extra planes
     // participate in culling but never contribute geometry to this mesh.
     if let Some(before) = neighbors[2 * D] {
-        planes[0] = occupancy::<D, MASKED>(before, EDGE - 1, cutouts);
+        planes[0] = occupancy::<D, MASKED>(before, EDGE - 1, coverage);
     }
     if let Some(after) = neighbors[2 * D + 1] {
-        planes[EDGE + 1] = occupancy::<D, MASKED>(after, 0, cutouts);
+        planes[EDGE + 1] = occupancy::<D, MASKED>(after, 0, coverage);
     }
     for depth in 0..EDGE {
-        planes[depth + 1] = occupancy::<D, MASKED>(cells, depth, cutouts);
+        planes[depth + 1] = occupancy::<D, MASKED>(cells, depth, coverage);
     }
 
     let du = STRIDE[(D + 1) % 3];
     let dv = STRIDE[(D + 2) % 3];
     for (depth, [before, here, after]) in planes.array_windows().enumerate() {
-        // Cutouts contribute geometry but never suppress an adjacent face.
+        // Alpha surfaces contribute geometry without hiding opaque neighbors.
         let present;
         let here = if MASKED {
-            present = occupancy::<D, false>(cells, depth, cutouts);
+            present = occupancy::<D, false>(cells, depth, coverage);
             &present
         } else {
             here
@@ -111,6 +111,31 @@ fn sweep<const D: usize, const MASKED: bool>(
                     let col = exposed[row].trailing_zeros() as usize;
                     let start = depth * STRIDE[D] + row * dv + col * du;
                     let id = cells[start];
+                    if MASKED && coverage.blended(id) {
+                        exposed[row] &= !(1 << col);
+                        let side = 2 * D + usize::from(positive);
+                        let other = if positive && depth == EDGE - 1 {
+                            neighbors[side].map_or(0, |n| n[start - depth * STRIDE[D]])
+                        } else if !positive && depth == 0 {
+                            neighbors[side].map_or(0, |n| n[start + (EDGE - 1) * STRIDE[D]])
+                        } else if positive {
+                            cells[start + STRIDE[D]]
+                        } else {
+                            cells[start - STRIDE[D]]
+                        };
+                        if other != id {
+                            let mut packed = [0; 3];
+                            packed[D] = depth as u8 | if positive { 64 } else { 0 };
+                            packed[(D + 1) % 3] = col as u8 | 32;
+                            packed[(D + 2) % 3] = row as u8 | 32;
+                            output.blended.push(Vertex {
+                                packed,
+                                material: id,
+                                color: palette[id as usize],
+                            });
+                        }
+                        continue;
+                    }
                     let run = (exposed[row] >> col).trailing_ones() as usize;
                     let mut width = 1;
                     while width < run && cells[start + width * du] == id {
@@ -197,7 +222,11 @@ mod tests {
     }
 
     // Slow oracle: walk each non-empty cell and inspect six individual neighbors.
-    fn reference(cells: &Cells, neighbors: [Option<&Cells>; 6], cutouts: Cutouts) -> Vec<[u8; 6]> {
+    fn reference(
+        cells: &Cells,
+        neighbors: [Option<&Cells>; 6],
+        coverage: Coverage,
+    ) -> Vec<[u8; 6]> {
         let mut faces = vec![[0; 6]; cells.len()];
         for (i, &id) in cells.iter().enumerate().filter(|&(_, id)| *id != 0) {
             for (side, neighbor) in neighbors.iter().enumerate() {
@@ -211,7 +240,7 @@ mod tests {
                     neighbor.unwrap_or(&EMPTY)
                 };
                 p[axis] = q.rem_euclid(EDGE as isize) as usize;
-                if other[index(p)] == 0 || cutouts.contains(other[index(p)]) {
+                if other[index(p)] == 0 || coverage.contains(other[index(p)]) {
                     faces[i][side] = id;
                 }
             }
@@ -220,13 +249,13 @@ mod tests {
     }
 
     fn check(cells: &Cells, neighbors: [Option<&Cells>; 6]) -> usize {
-        check_with(cells, neighbors, Cutouts::default())
+        check_with(cells, neighbors, Coverage::default())
     }
 
-    fn check_with(cells: &Cells, neighbors: [Option<&Cells>; 6], cutouts: Cutouts) -> usize {
+    fn check_with(cells: &Cells, neighbors: [Option<&Cells>; 6], coverage: Coverage) -> usize {
         let palette = std::array::from_fn(|i| [i as u8, 255 - i as u8, 31, 255]);
-        let m = extract(cells, &palette, neighbors, cutouts);
-        let mut faces = reference(cells, neighbors, cutouts);
+        let m = extract(cells, &palette, neighbors, coverage);
+        let mut faces = reference(cells, neighbors, coverage);
         let count = m.vertices.len() / 4;
         assert_eq!(m.vertices.len(), 4 * count);
         assert_eq!(m.indices.len(), 6 * count);
@@ -343,7 +372,7 @@ mod tests {
             check_with(
                 &cells,
                 borders.each_ref().map(Some),
-                Cutouts::new(&[1, 3]).unwrap(),
+                Coverage::new(&[1, 3]).unwrap(),
             );
         }
     }
@@ -363,7 +392,7 @@ mod tests {
     #[test]
     fn alternating_cutouts_preserve_all_faces_across_index_pages() {
         let cells = checkerboard().map(|id| id + 1);
-        let mask = Cutouts::new(&[1, 2]).unwrap();
+        let mask = Coverage::new(&[1, 2]).unwrap();
         assert_eq!(check_with(&cells, [Some(&cells); 6], mask), MAX_FACES);
         assert_eq!(
             extract(&cells, &[[255; 4]; 256], [None; 6], mask).upload_bytes(),

@@ -2,7 +2,7 @@
 //! Use globally increasing revisions within a session. After old revision
 //! records expire, unseen regions must beat the greatest forgotten revision.
 
-use crate::{Cells, Mesh, Palette, Region, material::Cutouts, mesh::extract};
+use crate::{Cells, Mesh, Palette, Region, material::Coverage, mesh::extract};
 use std::{
     collections::VecDeque,
     sync::{Arc, Condvar, Mutex},
@@ -49,7 +49,7 @@ struct Shared {
 
 #[derive(Default)]
 struct Queue {
-    cutouts: Cutouts,
+    coverage: Coverage,
     pending: VecDeque<Job>,
     running: Option<(Region, u64)>,
     ready: VecDeque<Ready>,
@@ -153,13 +153,13 @@ impl Shared {
                 queue = self.wake.wait(queue).unwrap();
                 continue;
             };
-            let cutouts = queue.cutouts;
+            let coverage = queue.coverage;
             drop(queue);
             let mesh = extract(
                 &job.cells,
                 &palette,
                 job.neighbors.each_ref().map(Option::as_deref),
-                cutouts,
+                coverage,
             );
             queue = self.queue.lock().unwrap();
             queue.publish(Ready {
@@ -228,13 +228,13 @@ impl Stream {
     /// Start a fresh revision sequence. The caller must also retire all
     /// previously received meshes and stop sending old session events.
     pub fn reset(&mut self) {
-        self.reset_with(Cutouts::default());
+        self.reset_with(Coverage::default());
     }
 
     // Retire queued and in-flight geometry atomically with the occlusion rules.
-    pub(crate) fn reset_with(&mut self, cutouts: Cutouts) {
+    pub(crate) fn reset_with(&mut self, coverage: Coverage) {
         *self.shared.queue.lock().unwrap() = Queue {
-            cutouts,
+            coverage,
             ..Queue::default()
         };
     }

@@ -16,7 +16,25 @@ struct Surface {
 
 @vertex fn vs(@location(0) packed: vec4u, @location(1) color: vec4f,
               @location(2) origin: vec3i) -> Surface {
-    let pos=vec3f(packed.xyz & vec3u(31));
+    return surface(packed,color,origin,vec3f(packed.xyz & vec3u(31)));
+}
+
+// A translucent instance stores just its cell, normal, tint and material.
+// Orient both triangles outward using cyclic axes, as in the solid mesher.
+@vertex fn vs_blend(@location(0) packed: vec4u, @location(1) color: vec4f,
+                     @location(2) origin: vec3i, @builtin(vertex_index) i: u32) -> Surface {
+    let n=vec3f(packed.xyz >> vec3u(5))-1.0;
+    let u=abs(n.zxy);
+    let v=abs(n.yzx);
+    let corners=array<vec2f,6>(vec2f(0,0),vec2f(1,0),vec2f(1,1),
+                               vec2f(0,0),vec2f(1,1),vec2f(0,1));
+    let t=corners[i];
+    let uv=select(t.yx,t,any(n>vec3f(0.0)));
+    let pos=vec3f(packed.xyz & vec3u(31))+max(n,vec3f(0.0))+u*uv.x+v*uv.y;
+    return surface(packed,color,origin,pos);
+}
+
+fn surface(packed:vec4u,color:vec4f,origin:vec3i,pos:vec3f)->Surface {
     // Split before subtraction. Nearby positions stay exact even at i32 limits.
     let base = camera.anchor.xyz;
     let high = (origin >> vec3u(12)) - (base >> vec3u(12));
@@ -41,34 +59,38 @@ fn display_rgb(color:vec3f)->vec3f {
 
 // Specialize at pipeline creation so a solid-only selection needs no alpha test.
 override alpha_test: bool = false;
-fn tile_color(in: Surface)->vec3f {
+override translucent: bool = false;
+fn tile_color(in: Surface)->vec4f {
     let frame=in.frame;
-    if frame.x == 0u { return vec3f(1.0); }
+    if frame.x == 0u { return vec4f(1.0); }
     // Repeat within the tile. Separate layers avoid atlas bleed on edges.
     let dims=vec2i(textureDimensions(tiles,0));
     let xy=clamp(vec2i(fract(in.uv)*vec2f(dims)), vec2i(0), dims-1);
     let first=textureLoad(tiles,xy,i32(frame.x),0);
     if frame.z == 0u || frame.x == frame.y {
         if alpha_test && first.a < 0.5 { discard; }
-        return first.rgb;
+        return vec4f(first.rgb,select(1.0,first.a,translucent));
     }
     // Mix in encoded byte space. The hardware already decoded the sRGB
     // samples, so restore exact integer codes before weighting them.
     let second=textureLoad(tiles,xy,i32(frame.y),0);
-    if alpha_test && mix(first.a,second.a,f32(frame.z)/f32(frame.w)) < 0.5 { discard; }
+    let alpha=mix(first.a,second.a,f32(frame.z)/f32(frame.w));
+    if alpha_test && alpha < 0.5 { discard; }
     let a=vec3u(round(255.0*display_rgb(first.rgb)));
     let b=vec3u(round(255.0*display_rgb(second.rgb)));
     let rgb=vec3f((a*(frame.w-frame.z)+b*frame.z)/frame.w)/255.0;
-    return select(pow((rgb+0.055)/1.055,vec3f(2.4)),rgb/12.92,rgb<=vec3f(0.04045));
+    let linear=select(pow((rgb+0.055)/1.055,vec3f(2.4)),rgb/12.92,rgb<=vec3f(0.04045));
+    return vec4f(linear,select(1.0,alpha,translucent));
 }
 @fragment fn fs_probe(in: Surface)->@location(0) vec4f {
-    return vec4f(tile_color(in),1.0);
+    return tile_color(in);
 }
 @fragment fn fs(in: Surface) -> @location(0) vec4f {
-    return vec4f(tile_color(in)*in.color, 1.0);
+    return tile_color(in)*vec4f(in.color,1.0);
 }
 
 // Unorm swap chains do not apply an automatic sRGB transfer function.
 @fragment fn fs_display(in: Surface) -> @location(0) vec4f {
-    return vec4f(display_rgb(tile_color(in)*in.color), 1.0);
+    let tile=tile_color(in);
+    return vec4f(display_rgb(tile.rgb*in.color), tile.a);
 }

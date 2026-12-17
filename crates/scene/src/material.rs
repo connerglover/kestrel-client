@@ -11,22 +11,43 @@ const MAX_LAYERS_BYTES: usize = 64 << 20;
 /// Only the host decides which IDs may expose adjacent surfaces. A resource
 /// pack cannot punch holes in an opaque wall by changing a texture.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Cutouts([u64; 4]);
+pub(crate) struct Coverage {
+    open: [u64; 4],
+    blend: [u64; 4],
+}
 
-impl Cutouts {
+impl Coverage {
+    #[cfg(test)]
     pub fn new(ids: &[u8]) -> io::Result<Self> {
+        Self::from_lists(ids, &[])
+    }
+
+    pub fn from_lists(cutouts: &[u8], blended: &[u8]) -> io::Result<Self> {
         let mut mask = Self::default();
-        for &id in ids {
+        for &id in cutouts.iter().chain(blended) {
             if id == 0 || mask.contains(id) {
-                return Err(Error::new(InvalidData, "zero or duplicate cutout ID"));
+                return Err(Error::new(InvalidData, "zero or duplicate coverage ID"));
             }
-            mask.0[usize::from(id / 64)] |= 1 << (id % 64);
+            mask.open[usize::from(id / 64)] |= 1 << (id % 64);
+        }
+        for &id in blended {
+            mask.blend[usize::from(id / 64)] |= 1 << (id % 64);
         }
         Ok(mask)
     }
 
     pub fn contains(self, id: u8) -> bool {
-        self.0[usize::from(id / 64)] & (1 << (id % 64)) != 0
+        self.open[usize::from(id / 64)] & (1 << (id % 64)) != 0
+    }
+
+    pub fn blended(self, id: u8) -> bool {
+        self.blend[usize::from(id / 64)] & (1 << (id % 64)) != 0
+    }
+    pub fn has_blend(self) -> bool {
+        self.blend != [0; 4]
+    }
+    pub fn has_cutout(self) -> bool {
+        self.open != self.blend
     }
 }
 
@@ -45,7 +66,7 @@ impl Track {
 /// Tightly packed, top-to-bottom sRGB RGBA8 layers. Layer zero is white so
 /// that an unassigned cell keeps its palette color when sampled.
 pub struct Materials {
-    pub(crate) cutouts: Cutouts,
+    pub(crate) coverage: Coverage,
     pub(crate) side: u32,
     pub(crate) layers: Vec<u8>,
     pub(crate) lookup: [u32; 256],
@@ -55,7 +76,7 @@ pub struct Materials {
 impl Default for Materials {
     fn default() -> Self {
         Self {
-            cutouts: Cutouts::default(),
+            coverage: Coverage::default(),
             side: 1,
             layers: vec![255; 4],
             lookup: [0; 256],
@@ -87,8 +108,18 @@ impl Materials {
         entries: impl IntoIterator<Item = (u8, &'a [u8], Option<&'a [u8]>)>,
         cutouts: &[u8],
     ) -> io::Result<Self> {
+        Self::decode_with_alpha(entries, cutouts, &[])
+    }
+
+    /// Disjoint host-owned lists. Blended cells transmit light through the
+    /// front face, with no internal surface between cells of the same ID.
+    pub fn decode_with_alpha<'a>(
+        entries: impl IntoIterator<Item = (u8, &'a [u8], Option<&'a [u8]>)>,
+        cutouts: &[u8],
+        blended: &[u8],
+    ) -> io::Result<Self> {
         let mut materials = Self {
-            cutouts: Cutouts::new(cutouts)?,
+            coverage: Coverage::from_lists(cutouts, blended)?,
             ..Self::default()
         };
         let mut images = Vec::new();
@@ -107,8 +138,12 @@ impl Materials {
             *layer = images.len() as u32;
         }
 
-        if cutouts.iter().any(|&id| materials.lookup[id as usize] == 0) {
-            return Err(Error::new(InvalidData, "missing cutout material"));
+        if cutouts
+            .iter()
+            .chain(blended)
+            .any(|&id| materials.lookup[id as usize] == 0)
+        {
+            return Err(Error::new(InvalidData, "missing alpha material"));
         }
         let mut count = 1usize;
         let mut tracks = Vec::new();
@@ -186,7 +221,7 @@ impl Materials {
             }
             let len = stride * (frame.height / frame.width) as usize;
             let target = &mut materials.layers[start..start + len];
-            let cutout = materials.cutouts.contains(id);
+            let cutout = materials.coverage.contains(id);
             if frame.width == materials.side {
                 copy_pixels(&frame, &scratch, target, cutout)?;
             } else {

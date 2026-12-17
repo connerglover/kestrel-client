@@ -19,6 +19,7 @@ use std::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const SKY: u32 = 0xffdf9c;
 const LIGHT: u32 = 0xfff8ad;
+const GLASS: u32 = 0xffd686;
 const TIMBER: u32 = 0x612f38;
 const CEDAR: u32 = 0xcd6140;
 const BRASS: u32 = 0xffb854;
@@ -64,7 +65,7 @@ impl Landscape {
         self.regions
             .entry(region)
             .or_insert_with(|| [0; EDGE.pow(3)])[i + EDGE * (j + EDGE * k)] = id;
-        if z > -90 {
+        if z > -90 && color != GLASS {
             self.shade
                 .entry((x + y, z))
                 .and_modify(|h| *h = (*h).max(y))
@@ -82,7 +83,7 @@ impl Landscape {
         }
     }
 
-    fn foliage(&self) -> Result<Materials> {
+    fn textures(&self) -> Result<Materials> {
         // Paired needles with gaps between the tips. Use the very same host
         // texture path as a selected pack, without any external image assets.
         let ids: Vec<_> = NEEDLES
@@ -111,9 +112,27 @@ impl Landscape {
             })
             .collect();
         encoder.write_header()?.write_image_data(&pixels)?;
-        Ok(Materials::decode_with_cutouts(
-            ids.iter().map(|&id| (id, png.as_slice(), None)),
+        let mut pane = Vec::new();
+        let mut encoder = png::Encoder::new(&mut pane, 8, 8);
+        encoder.set_color(png::ColorType::Rgba);
+        // Faint diagonal highlights in warm panes, with a visible lantern behind.
+        let samples: Vec<u8> = (0..64)
+            .flat_map(|i| match i % 8 + i / 8 {
+                5 | 6 => [255, 255, 255, 144],
+                9 => [255, 247, 220, 104],
+                _ => [255, 219, 171, 66],
+            })
+            .collect();
+        encoder.write_header()?.write_image_data(&samples)?;
+        let glass = self.materials[&GLASS];
+        Ok(Materials::decode_with_alpha(
+            ids.iter().map(|&id| (id, png.as_slice(), None)).chain([(
+                glass,
+                pane.as_slice(),
+                None,
+            )]),
             &ids,
+            &[glass],
         )?)
     }
 
@@ -125,7 +144,7 @@ impl Landscape {
                 self.regions.get(&p)
             });
             let mut mesh = mesh_with_materials(cells, &self.palette, neighbors, materials);
-            if mesh.indices.is_empty() {
+            if mesh.indices.is_empty() && mesh.blended.is_empty() {
                 continue;
             }
             for v in &mut mesh.vertices {
@@ -384,6 +403,9 @@ impl Landscape {
             self.block([cx - w, y, -w], [2 * w + 1, 1, 2 * w + 1], col);
         }
         self.block([cx - 8, 47, -8], [17, 3, 17], CEDAR);
+        self.block([cx - 3, 50, -3], [7, 1, 7], BRASS);
+        self.block([cx - 2, 51, -2], [5, 4, 5], LIGHT);
+        self.block([cx - 3, 55, -3], [7, 1, 7], BRASS);
         for side in [-1, 1] {
             for i in -12..=12 {
                 let h = if i % 4 == 0 { 4 } else { 1 };
@@ -396,7 +418,7 @@ impl Landscape {
                         } else if y >= 54 {
                             BRASS
                         } else {
-                            LIGHT
+                            GLASS
                         };
                         self.voxel(cx + i, y, 8 * side, color);
                         self.voxel(cx + 8 * side, y, i, color);
@@ -459,7 +481,7 @@ fn main() -> Result<()> {
 
     let mut gpu = capture::Offscreen::new()?;
     let mut renderer = Renderer::new(gpu.device(), capture::FORMAT);
-    let materials = world.foliage()?;
+    let materials = world.textures()?;
     renderer.set_materials(gpu.queue(), &materials);
     world.upload(&mut renderer, &materials)?;
     let mut canvas = Canvas::new();
@@ -477,6 +499,9 @@ fn main() -> Result<()> {
                 .map_err(|e| format!("Render failed: {e:?}"))?;
             Ok(true)
         })?;
+        if stats.blended_draws == 0 {
+            return Err(format!("Missing glass in {id}").into());
+        }
         if pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 255) {
             return Err(format!("Unexpected transparency in {id}").into());
         }

@@ -34,6 +34,9 @@ pub struct Mesh {
     /// 65,536 vertices. Each additional page of quad indices starts again at
     /// zero, relative to the next page of vertices.
     pub indices: Vec<u16>,
+    /// Unit faces, each holding a cell coordinate, outward normal and tint.
+    /// The renderer expands each instance to two triangles in the vertex shader.
+    pub blended: Vec<Vertex>,
 }
 
 impl Mesh {
@@ -42,10 +45,11 @@ impl Mesh {
 
     /// Size including the region coordinate and four-byte mapping alignment.
     pub fn upload_bytes(&self) -> u64 {
-        if self.indices.is_empty() {
+        if self.indices.is_empty() && self.blended.is_empty() {
             return 0;
         }
         (size_of::<Region>()
+            + std::mem::size_of_val(self.blended.as_slice())
             + std::mem::size_of_val(self.vertices.as_slice())
             + std::mem::size_of_val(self.indices.as_slice()))
         .next_multiple_of(4) as u64

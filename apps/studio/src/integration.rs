@@ -1261,6 +1261,203 @@ fn tile_png(data: &[u8]) -> Vec<u8> {
 
 #[test]
 #[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_blended_color_matches_across_display_formats_and_resizes() {
+    use kestrel_scene::{
+        gpu::{Camera, Renderer},
+        material::Materials,
+        mesh::mesh_with_materials,
+        stream::Ready,
+    };
+    let mut strip = Vec::new();
+    let mut encoder = png::Encoder::new(&mut strip, 1, 2);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&[255, 0, 0, 0, 255, 0, 0, 255])
+        .unwrap();
+    let meta = br#"{"animation":{"frametime":4,"interpolate":true}}"#;
+    let m = Materials::decode_with_alpha([(1, strip.as_slice(), Some(meta.as_slice()))], &[], &[1])
+        .unwrap();
+    let mut cells = [2; 4096];
+    cells[15 * 256..].fill(1);
+    let mut palette = [[255; 4]; 256];
+    palette[2] = [0, 0, 255, 255];
+    let ready = Ready {
+        region: [0; 3],
+        revision: 1,
+        mesh: mesh_with_materials(&cells, &palette, [None; 6], &m),
+    };
+    let capture = |srgb: bool| {
+        let mut gpu = capture::Offscreen::rgba8(srgb).unwrap();
+        let mut r = Renderer::new(
+            gpu.device(),
+            if srgb {
+                capture::FORMAT
+            } else {
+                wgpu::TextureFormat::Rgba8Unorm
+            },
+        );
+        let mut c = Canvas::new();
+        let mut values = Vec::new();
+        for (i, width) in [64, 65, 65, 64, 64].into_iter().enumerate() {
+            if i == 0 || i == 4 {
+                r.set_materials(gpu.queue(), &m);
+                r.upload(&ready).unwrap();
+            } else if i == 3 {
+                r.clear_materials();
+            }
+            r.texture_tick(gpu.queue(), i as u64);
+            c.reset(width as u32, 64);
+            let (pixels, _) = gpu
+                .readback_with(&c, |q, e, t, size| {
+                    let stats = r
+                        .render(
+                            q,
+                            e,
+                            t,
+                            size,
+                            Camera {
+                                eye: [8., 8., 32.],
+                                yaw: 0.,
+                                pitch: 0.,
+                                fov_y: 1.0,
+                                near: 0.1,
+                                far: 128.,
+                            },
+                        )
+                        .unwrap();
+                    assert_eq!(stats.draws, if i == 3 { 0 } else { 2 + usize::from(!srgb) });
+                    Ok(true)
+                })
+                .unwrap();
+            let p = 4 * (32 * width + 32);
+            values.push([pixels[p], pixels[p + 1], pixels[p + 2], pixels[p + 3]]);
+        }
+        values
+    };
+    let srgb = capture(true);
+    assert_eq!(srgb, capture(false));
+    assert_eq!(srgb[0][0], 0);
+    assert!(srgb[1][0] > 0 && srgb[1][0] < srgb[1][2]);
+    assert!(srgb[2][0].abs_diff(srgb[2][2]) <= 1);
+    assert_eq!(srgb[4][2], 0);
+    assert_eq!(srgb[4][0], srgb[0][2]);
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_blend_orders_faces_and_regions_and_keeps_solid_depth() {
+    use kestrel_scene::{
+        gpu::{Camera, Renderer},
+        mesh::mesh_with_materials,
+        stream::Ready,
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("assets/minecraft/textures/blocks");
+    std::fs::create_dir_all(&root).unwrap();
+    for (name, rgba) in [
+        ("red", [255, 0, 0, 128]),
+        ("green", [0, 255, 0, 128]),
+        ("blue", [0, 0, 255, 255]),
+        ("hole", [255, 255, 255, 0]),
+    ] {
+        std::fs::write(root.join(format!("{name}.png")), tile_png(&rgba.repeat(4))).unwrap();
+    }
+    let load = |cutouts: &[u8], blended: &[u8]| {
+        resources::PreparedResources::with_alpha(
+            Some(tmp.path()),
+            &[],
+            &[
+                (1, "blocks/red"),
+                (2, "blocks/green"),
+                (3, "blocks/blue"),
+                (4, "blocks/hole"),
+            ],
+            None,
+            cutouts,
+            blended,
+        )
+    };
+    for bad in [&[0, 1, 2][..], &[1, 1, 2], &[1, 2, 4], &[1, 2, 99], &[1]] {
+        assert!(load(&[4], bad).is_err());
+    }
+    let m = load(&[4], &[1, 2]).unwrap().materials;
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut renderer = Renderer::unlit_probe(gpu.device());
+    renderer.set_materials(gpu.queue(), &m);
+    let mut canvas = Canvas::new();
+    canvas.reset(64, 64);
+    let upload = |renderer: &mut Renderer, z, revision, layers: &[(usize, u8)]| {
+        let mut cells = [0; 4096];
+        for &(layer, id) in layers {
+            cells[layer * 256..(layer + 1) * 256].fill(id);
+        }
+        let mesh = mesh_with_materials(&cells, &[[255; 4]; 256], [None; 6], &m);
+        renderer
+            .upload(&Ready {
+                region: [0, 0, z],
+                revision,
+                mesh,
+            })
+            .unwrap()
+    };
+    let mut sample = |r: &mut Renderer, front: bool| {
+        let camera = Camera {
+            eye: [8., 8., if front { 40. } else { -8. }],
+            yaw: if front { 0. } else { std::f32::consts::PI },
+            pitch: 0.,
+            near: 0.1,
+            far: 100.,
+            fov_y: 1.0,
+        };
+        let mut stats = None;
+        let (pixels, _) = gpu
+            .readback_with(&canvas, |q, e, t, size| {
+                stats = Some(r.render(q, e, t, size, camera).unwrap());
+                Ok(true)
+            })
+            .unwrap();
+        let p = 4 * (32 * 64 + 32);
+        assert_eq!(pixels[p + 3], 255);
+        ([pixels[p], pixels[p + 1], pixels[p + 2]], stats.unwrap())
+    };
+    let check = |got: [u8; 3], want: [u8; 3]| {
+        assert!(
+            got.iter().zip(want).all(|(&a, b)| a.abs_diff(b) <= 2),
+            "{got:?} vs {want:?}"
+        )
+    };
+    // Through half-red, then half-green, to the dark clear color. Same ID
+    // neighbors must not deposit a second layer. A cutout has no depth here.
+    upload(&mut renderer, 0, 1, &[(2, 2), (9, 1), (10, 1), (14, 4)]);
+    let (front, stats) = sample(&mut renderer, true);
+    check(front, [188, 139, 32]);
+    assert_eq!(stats.blended_draws, 1);
+    let (repeat, stats) = sample(&mut renderer, true);
+    assert_eq!(front, repeat);
+    assert_eq!((stats.order_bytes, stats.uniform_bytes), (0, 0));
+    let (back, stats) = sample(&mut renderer, false);
+    check(back, [138, 189, 32]);
+    assert!(stats.order_bytes > 0);
+    // Separate regions, deliberately uploaded in reverse order.
+    renderer.clear();
+    upload(&mut renderer, 1, 2, &[(2, 1)]);
+    upload(&mut renderer, 0, 2, &[(2, 2)]);
+    let (split, stats) = sample(&mut renderer, true);
+    assert_eq!(stats.blended_draws, 2);
+    assert_eq!(split, front);
+    assert_eq!(sample(&mut renderer, false).0, back);
+    upload(&mut renderer, 0, 3, &[(2, 2), (5, 3)]);
+    check(sample(&mut renderer, true).0, [188, 0, 187]);
+    upload(&mut renderer, 1, 4, &[(2, 1), (5, 3)]);
+    assert_eq!(sample(&mut renderer, true).0, [0, 0, 255]);
+    renderer.clear_materials();
+    assert_eq!(sample(&mut renderer, true).1.resident_bytes, 0);
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
 fn gpu_cutouts_keep_background_depth_and_rebuild_only_on_policy_change() {
     use kestrel_scene::{
         gpu::Camera,

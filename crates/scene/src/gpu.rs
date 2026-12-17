@@ -1,6 +1,6 @@
-//! Opaque and alpha-tested geometry pass. The host provides a matching single-sample color view
+//! Solid, cutout and sorted translucent geometry. The host provides a matching single-sample color view
 //! and submits the encoder before the next frame. No window or event loop.
-use crate::material::{Cutouts, Materials, Track};
+use crate::material::{Coverage, Materials, Track};
 use crate::{EDGE, Mesh, Region, Vertex, stream::Ready};
 use std::sync::Arc;
 use std::{collections::BTreeMap, mem::size_of_val};
@@ -9,6 +9,8 @@ use wgpu::{self as g, util::DeviceExt};
 const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 const LIMIT: usize = 16384;
 const BYTES: u64 = 256 << 20;
+// CPU-side copies retained for camera reordering and worst-case reorder traffic.
+const BLEND_BYTES: usize = 16 << 20;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Camera {
@@ -96,6 +98,7 @@ impl Camera {
         let bound = |a: [f32; 4]| std::array::from_fn(|i| w[i].abs() + a[i].abs());
         Ok(Frustum {
             view,
+            eye_cell: self.eye.map(|n| n.floor() as i64),
             bounds: [bound(x), bound(y), bound([0.; 4])],
             planes: [add(x, 1.), add(x, -1.), add(y, 1.), add(y, -1.), near, far],
         })
@@ -105,6 +108,7 @@ impl Camera {
 #[derive(Debug)]
 pub struct Frustum {
     view: View,
+    eye_cell: [i64; 3],
     planes: [[f32; 4]; 6],
     bounds: [[f32; 4]; 3],
 }
@@ -137,6 +141,25 @@ struct Batch {
     data: Option<g::Buffer>,
     indices: u32,
     split: u64,
+    blended: Box<[Vertex]>,
+    sorted_from: Option<[u8; 3]>,
+}
+
+// Along any ray from the camera each grid coordinate can only move away
+// from its starting cell. The L1 distance strictly increases on every cell
+// crossing. Apply this first to regions, then to unit faces within a region.
+// Equal-distance cells cannot overlap along that ray. Large merged transparent
+// rectangles would break the property, so those use unit instances instead.
+fn order_faces(faces: &mut [Vertex], eye: [u8; 3]) -> bool {
+    let distance = |v: &Vertex| {
+        let p = v.position();
+        std::cmp::Reverse(p[0].abs_diff(eye[0]) + p[1].abs_diff(eye[1]) + p[2].abs_diff(eye[2]))
+    };
+    if faces.is_sorted_by_key(distance) {
+        return false;
+    }
+    faces.sort_unstable_by_key(distance);
+    true
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -146,11 +169,15 @@ pub struct Stats {
     pub triangles: usize,
     pub uniform_bytes: usize,
     pub resident_bytes: u64,
+    /// Camera-dependent changes to resident face order, separate from new geometry.
+    pub order_bytes: usize,
+    pub blended_draws: usize,
 }
 
 #[derive(Clone)]
 struct Tiles {
     group: g::BindGroup,
+    blend_group: Option<g::BindGroup>,
     table: g::Buffer,
     slots: Box<[[u32; 4]; 256]>,
     tracks: Arc<[Track]>,
@@ -161,12 +188,13 @@ struct Tiles {
 fn bind_tiles(
     device: &g::Device,
     pipeline: &g::RenderPipeline,
+    blend: Option<&Pipeline>,
     source: Option<(&g::Queue, &Materials)>,
 ) -> Tiles {
     let mut slots = Box::new([[0, 0, 0, 1u32]; 256]);
     let mut tracks = Arc::default();
     let mut desc = g::TextureDescriptor {
-        label: Some("Opaque material array"),
+        label: Some("Region material array"),
         size: g::Extent3d {
             width: 1,
             height: 1,
@@ -204,22 +232,25 @@ fn bind_tiles(
         dimension: Some(g::TextureViewDimension::D2Array),
         ..Default::default()
     });
-    let group = device.create_bind_group(&g::BindGroupDescriptor {
-        label: Some("Scene materials"),
-        layout: &pipeline.get_bind_group_layout(1),
-        entries: &[
-            g::BindGroupEntry {
-                binding: 0,
-                resource: g::BindingResource::TextureView(&view),
-            },
-            g::BindGroupEntry {
-                binding: 1,
-                resource: index.as_entire_binding(),
-            },
-        ],
-    });
+    let group = |pipeline: &g::RenderPipeline| {
+        device.create_bind_group(&g::BindGroupDescriptor {
+            label: Some("Scene materials"),
+            layout: &pipeline.get_bind_group_layout(1),
+            entries: &[
+                g::BindGroupEntry {
+                    binding: 0,
+                    resource: g::BindingResource::TextureView(&view),
+                },
+                g::BindGroupEntry {
+                    binding: 1,
+                    resource: index.as_entire_binding(),
+                },
+            ],
+        })
+    };
     Tiles {
-        group,
+        group: group(pipeline),
+        blend_group: blend.map(|p| group(&p.pipeline)),
         table: index,
         slots,
         tracks,
@@ -231,7 +262,54 @@ struct Pipeline {
     bindings: g::BindGroup,
 }
 
+#[derive(PartialEq, Eq)]
+enum Pass {
+    Solid,
+    Cutout,
+    Blend,
+}
+
+// Encoded display RGB cannot be blended as linear light. For a plain
+// Unorm target, composite into sRGB once and copy its encoded view out.
+// The ordinary sRGB path and opaque-only renderers pay no extra pass.
+struct DisplayCopy {
+    blitter: g::util::TextureBlitter,
+    targets: Option<([u32; 2], g::TextureView, g::TextureView)>,
+}
+
+impl DisplayCopy {
+    fn views(&mut self, device: &g::Device, size: [u32; 2]) -> (&g::TextureView, &g::TextureView) {
+        if self.targets.as_ref().is_none_or(|t| t.0 != size) {
+            let texture = device.create_texture(&g::TextureDescriptor {
+                label: Some("Scene linear-light blending"),
+                size: g::Extent3d {
+                    width: size[0],
+                    height: size[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: g::TextureDimension::D2,
+                format: g::TextureFormat::Rgba8UnormSrgb,
+                usage: g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[g::TextureFormat::Rgba8Unorm],
+            });
+            self.targets = Some((
+                size,
+                texture.create_view(&Default::default()),
+                texture.create_view(&g::TextureViewDescriptor {
+                    format: Some(g::TextureFormat::Rgba8Unorm),
+                    ..Default::default()
+                }),
+            ));
+        }
+        let (_, render, encoded) = self.targets.as_ref().unwrap();
+        (render, encoded)
+    }
+}
+
 pub struct Renderer {
+    display: Option<DisplayCopy>,
     empty_tiles: Tiles,
     tiles: Tiles,
     device: g::Device,
@@ -239,12 +317,16 @@ pub struct Renderer {
     fragment: &'static str,
     solid: Pipeline,
     cutout: Option<Pipeline>,
+    blend: Option<Pipeline>,
+    coverage: Coverage,
+    sorted_regions: Vec<(std::cmp::Reverse<u64>, Region)>,
     masked: bool,
     view: g::Buffer,
     prev: Option<View>,
     depth: Option<([u32; 2], g::TextureView)>,
     batches: BTreeMap<Region, Batch>,
     bytes: u64,
+    blend_bytes: usize,
 }
 
 impl Renderer {
@@ -266,11 +348,15 @@ impl Renderer {
         format: g::TextureFormat,
         fragment: &str,
         view: &g::Buffer,
-        masked: bool,
+        pass: Pass,
     ) -> Pipeline {
+        let masked = pass == Pass::Cutout;
+        let blended = pass == Pass::Blend;
         let module = device.create_shader_module(g::include_wgsl!("solid.wgsl"));
         let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some(if masked {
+            label: Some(if blended {
+                "Blended region geometry"
+            } else if masked {
                 "Cutout region geometry"
             } else {
                 "Opaque region geometry"
@@ -278,16 +364,21 @@ impl Renderer {
             layout: None,
             vertex: g::VertexState {
                 module: &module,
-                entry_point: Some("vs"),
+                entry_point: Some(if blended { "vs_blend" } else { "vs" }),
                 compilation_options: Default::default(),
                 buffers: &[
                     Some(g::VertexBufferLayout {
                         array_stride: size_of::<Vertex>() as u64,
-                        step_mode: g::VertexStepMode::Vertex,
+                        step_mode: if blended {
+                            g::VertexStepMode::Instance
+                        } else {
+                            g::VertexStepMode::Vertex
+                        },
                         attributes: &g::vertex_attr_array![0=>Uint8x4,1=>Unorm8x4],
                     }),
                     Some(g::VertexBufferLayout {
-                        array_stride: 12,
+                        // A constant origin for all instances in this region.
+                        array_stride: if blended { 0 } else { 12 },
                         step_mode: g::VertexStepMode::Instance,
                         attributes: &g::vertex_attr_array![2=>Sint32x3],
                     }),
@@ -297,14 +388,21 @@ impl Renderer {
                 module: &module,
                 entry_point: Some(fragment),
                 compilation_options: g::PipelineCompilationOptions {
-                    constants: &[("alpha_test", if masked { 1.0 } else { 0.0 })],
+                    constants: &[
+                        ("alpha_test", f64::from(masked)),
+                        ("translucent", f64::from(blended)),
+                    ],
                     ..Default::default()
                 },
-                targets: &[Some(format.into())],
+                targets: &[Some(g::ColorTargetState {
+                    format,
+                    blend: blended.then_some(g::BlendState::ALPHA_BLENDING),
+                    write_mask: g::ColorWrites::ALL,
+                })],
             }),
             depth_stencil: Some(g::DepthStencilState {
                 format: DEPTH,
-                depth_write_enabled: Some(true),
+                depth_write_enabled: Some(!blended),
                 depth_compare: Some(g::CompareFunction::Greater),
                 stencil: Default::default(),
                 bias: Default::default(),
@@ -335,22 +433,27 @@ impl Renderer {
             usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let solid = Self::make_pipeline(device, format, fragment, &view, false);
-        let empty_tiles = bind_tiles(device, &solid.pipeline, None);
+        let solid = Self::make_pipeline(device, format, fragment, &view, Pass::Solid);
+        let empty_tiles = bind_tiles(device, &solid.pipeline, None, None);
         Self {
             tiles: empty_tiles.clone(),
+            display: None,
             empty_tiles,
             device: device.clone(),
             format,
             fragment,
             solid,
             cutout: None,
+            blend: None,
+            coverage: Coverage::default(),
+            sorted_regions: Vec::new(),
             masked: false,
             view,
             prev: None,
             depth: None,
             batches: BTreeMap::new(),
             bytes: 0,
+            blend_bytes: 0,
         }
     }
 
@@ -362,25 +465,68 @@ impl Renderer {
         }
     }
 
-    /// Direct callers must supply fresh meshes if the cutout IDs change.
+    fn configure_target(&mut self, blend: bool) {
+        let needs_copy = blend && !self.format.is_srgb();
+        if needs_copy == self.display.is_some() {
+            return;
+        }
+        let output = self.format;
+        if needs_copy {
+            *self = Self::new(&self.device, g::TextureFormat::Rgba8UnormSrgb);
+            self.format = output;
+            self.display = Some(DisplayCopy {
+                blitter: g::util::TextureBlitter::new(&self.device, output),
+                targets: None,
+            });
+        } else {
+            *self = Self::new(&self.device, output);
+        }
+    }
+
+    /// Supply fresh meshes if the host changes coverage rules.
     pub fn set_materials(&mut self, queue: &g::Queue, materials: &Materials) {
-        self.masked = materials.cutouts != Cutouts::default();
+        self.configure_target(materials.coverage.has_blend());
+        let scene_format = if self.display.is_some() {
+            g::TextureFormat::Rgba8UnormSrgb
+        } else {
+            self.format
+        };
+        if self.coverage != materials.coverage {
+            self.clear();
+        }
+        self.coverage = materials.coverage;
+        self.masked = self.coverage.has_cutout();
         if self.masked && self.cutout.is_none() {
             self.cutout = Some(Self::make_pipeline(
                 &self.device,
-                self.format,
+                scene_format,
                 self.fragment,
                 &self.view,
-                true,
+                Pass::Cutout,
+            ));
+        }
+        if self.coverage.has_blend() && self.blend.is_none() {
+            self.blend = Some(Self::make_pipeline(
+                &self.device,
+                scene_format,
+                self.fragment,
+                &self.view,
+                Pass::Blend,
             ));
         }
         self.tiles = bind_tiles(
             &self.device,
             &self.active().pipeline,
+            self.blend.as_ref(),
             Some((queue, materials)),
         );
     }
     pub fn clear_materials(&mut self) {
+        self.configure_target(false);
+        if self.coverage != Coverage::default() {
+            self.clear();
+        }
+        self.coverage = Coverage::default();
         self.masked = false;
         self.tiles = self.empty_tiles.clone();
     }
@@ -423,7 +569,8 @@ impl Renderer {
         }
         let vertices = &mesh.vertices;
         let indices = &mesh.indices;
-        if vertices.len() > crate::mesh::MAX_FACES * 4
+        if mesh.blended.len() > crate::mesh::MAX_FACES
+            || vertices.len() > (crate::mesh::MAX_FACES - mesh.blended.len()) * 4
             || indices.len() > crate::mesh::MAX_FACES * 6
             || !indices.len().is_multiple_of(3)
             || indices.is_empty() != vertices.is_empty()
@@ -437,7 +584,13 @@ impl Renderer {
                     local.iter().any(|&i| offset + i as usize >= vertices.len())
                 })
             || vertices.iter().any(|v| {
-                v.position().iter().any(|&x| usize::from(x) > EDGE)
+                self.coverage.blended(v.material)
+                    || v.position().iter().any(|&x| usize::from(x) > EDGE)
+                    || v.normal().iter().map(|n| n.unsigned_abs()).sum::<u8>() != 1
+            })
+            || mesh.blended.iter().any(|v| {
+                !self.coverage.blended(v.material)
+                    || v.position().iter().any(|&x| usize::from(x) >= EDGE)
                     || v.normal().iter().map(|n| n.unsigned_abs()).sum::<u8>() != 1
             })
         {
@@ -446,7 +599,10 @@ impl Renderer {
         let split = 12 + size_of_val(vertices.as_slice()) as u64;
         let len = mesh.upload_bytes();
         let total = self.bytes - old.and_then(|b| b.data.as_ref()).map_or(0, g::Buffer::size) + len;
-        if total > BYTES || len > self.device.limits().max_buffer_size {
+        let blend_bytes = self.blend_bytes - old.map_or(0, |b| size_of_val(b.blended.as_ref()))
+            + size_of_val(mesh.blended.as_slice());
+        if total > BYTES || blend_bytes > BLEND_BYTES || len > self.device.limits().max_buffer_size
+        {
             return Err(Error::Budget);
         }
         let data = if len == 0 {
@@ -455,7 +611,7 @@ impl Renderer {
             let buf = self.device.create_buffer(&g::BufferDescriptor {
                 label: Some("Resident surface"),
                 size: len,
-                usage: g::BufferUsages::VERTEX | g::BufferUsages::INDEX,
+                usage: g::BufferUsages::VERTEX | g::BufferUsages::INDEX | g::BufferUsages::COPY_DST,
                 mapped_at_creation: true,
             });
             {
@@ -466,12 +622,20 @@ impl Renderer {
                 bytes
                     .slice(..12)
                     .copy_from_slice(bytemuck::bytes_of(region));
-                bytes
-                    .slice(12..split as usize)
-                    .copy_from_slice(bytemuck::cast_slice(vertices));
-                bytes
-                    .slice(split as usize..split as usize + size_of_val(indices.as_slice()))
-                    .copy_from_slice(bytemuck::cast_slice(indices));
+                if !vertices.is_empty() {
+                    bytes
+                        .slice(12..split as usize)
+                        .copy_from_slice(bytemuck::cast_slice(vertices));
+                    bytes
+                        .slice(split as usize..split as usize + size_of_val(indices.as_slice()))
+                        .copy_from_slice(bytemuck::cast_slice(indices));
+                }
+                if !mesh.blended.is_empty() {
+                    let offset = len as usize - size_of_val(mesh.blended.as_slice());
+                    bytes
+                        .slice(offset..len as usize)
+                        .copy_from_slice(bytemuck::cast_slice(&mesh.blended));
+                }
             }
             buf.unmap();
             Some(buf)
@@ -483,21 +647,28 @@ impl Renderer {
                 data,
                 indices: indices.len() as u32,
                 split,
+                blended: mesh.blended.as_slice().into(),
+                sorted_from: None,
             },
         );
         self.bytes = total;
+        self.blend_bytes = blend_bytes;
         Ok(len)
     }
 
     /// Call only after Stream::unload accepts the invalidation.
     pub fn remove(&mut self, region: Region) {
-        if let Some(buf) = self.batches.remove(&region).and_then(|b| b.data) {
-            self.bytes -= buf.size();
+        if let Some(batch) = self.batches.remove(&region) {
+            self.blend_bytes -= size_of_val(batch.blended.as_ref());
+            if let Some(buf) = batch.data {
+                self.bytes -= buf.size();
+            }
         }
     }
     pub fn clear(&mut self) {
         self.batches.clear();
         self.bytes = 0;
+        self.blend_bytes = 0;
     }
 
     pub fn render(
@@ -577,14 +748,18 @@ impl Renderer {
             self.prev = Some(view);
             stats.uniform_bytes = size_of::<View>();
         }
+        let buffer = self
+            .display
+            .as_mut()
+            .map(|copy| copy.views(&self.device, size));
         let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
-            label: Some("Opaque regions"),
+            label: Some("Solid, cutout and translucent regions"),
             color_attachments: &[Some(g::RenderPassColorAttachment {
-                view: target,
+                view: buffer.map_or(target, |v| v.0),
                 resolve_target: None,
                 depth_slice: None,
                 ops: g::Operations {
-                    load: g::LoadOp::Clear(if self.format.is_srgb() {
+                    load: g::LoadOp::Clear(if buffer.is_some() || self.format.is_srgb() {
                         g::Color {
                             r: 0.018,
                             g: 0.032,
@@ -614,14 +789,41 @@ impl Renderer {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        let active = self.active();
+        let active = if self.masked {
+            self.cutout.as_ref().unwrap()
+        } else {
+            &self.solid
+        };
         pass.set_pipeline(&active.pipeline);
         pass.set_bind_group(0, &active.bindings, &[]);
         pass.set_bind_group(1, &self.tiles.group, &[]);
-        for (&region, batch) in &self.batches {
+        self.sorted_regions.clear();
+        for (&region, batch) in &mut self.batches {
             let Some(data) = &batch.data else { continue };
             if !frustum.visible(region) {
                 stats.culled += 1;
+                continue;
+            }
+            if !batch.blended.is_empty() {
+                let distance = (0..3)
+                    .map(|i| u64::from(region[i].abs_diff(view.anchor[i])))
+                    .sum();
+                self.sorted_regions
+                    .push((std::cmp::Reverse(distance), region));
+                let eye = std::array::from_fn(|i| {
+                    (frustum.eye_cell[i] - i64::from(region[i]) * EDGE as i64)
+                        .clamp(0, EDGE as i64 - 1) as u8
+                });
+                if batch.sorted_from != Some(eye) {
+                    if order_faces(&mut batch.blended, eye) {
+                        let bytes = bytemuck::cast_slice(&batch.blended);
+                        queue.write_buffer(data, data.size() - bytes.len() as u64, bytes);
+                        stats.order_bytes += bytes.len();
+                    }
+                    batch.sorted_from = Some(eye);
+                }
+            }
+            if batch.indices == 0 {
                 continue;
             }
             pass.set_vertex_buffer(1, data.slice(..12));
@@ -638,6 +840,36 @@ impl Renderer {
                 stats.draws += 1;
             }
             stats.triangles += batch.indices as usize / 3;
+        }
+        if !self.sorted_regions.is_empty() {
+            self.sorted_regions.sort_unstable();
+            let blend = self.blend.as_ref().unwrap();
+            pass.set_pipeline(&blend.pipeline);
+            pass.set_bind_group(0, &blend.bindings, &[]);
+            pass.set_bind_group(1, self.tiles.blend_group.as_ref().unwrap(), &[]);
+            for (_, region) in &self.sorted_regions {
+                let batch = &self.batches[region];
+                let data = batch.data.as_ref().unwrap();
+                let count = batch.blended.len();
+                let start = data.size() - size_of_val(batch.blended.as_ref()) as u64;
+                pass.set_vertex_buffer(0, data.slice(start..));
+                pass.set_vertex_buffer(1, data.slice(..12));
+                pass.draw(0..6, 0..count as u32);
+                stats.triangles += count * 2;
+                stats.draws += 1;
+                stats.blended_draws += 1;
+            }
+        }
+        drop(pass);
+        if let Some((_, encoded)) = buffer {
+            let encoded = encoded.clone();
+            self.display
+                .as_ref()
+                .unwrap()
+                .blitter
+                .copy(&self.device, encoder, &encoded, target);
+            stats.draws += 1;
+            stats.triangles += 1;
         }
         stats
     }

@@ -79,6 +79,20 @@ class Comparison(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check()
 
+    def test_visibility_masks_require_exact_coverage_and_unique_attribution(self):
+        from run_visibility import measure
+        from visibility_oracle import expected
+        isolated = [sorted(pixels) for pixels in expected("center-gap", raster=True).values()]
+        frame = sorted(p for mask in isolated for p in mask)
+        masks = [frame, *isolated]
+        self.assertEqual(measure("center-gap", masks)["visible_ids"], [5])
+        with self.assertRaises(ValueError):
+            measure("center-gap", [frame[:-1], *isolated])
+        with self.assertRaises(ValueError):
+            measure("unobstructed", masks)
+        with self.assertRaises(ValueError):
+            measure("center-gap", [frame, *reversed(isolated[:5]), *isolated[5:]])
+
     def test_limits_and_types(self):
         case = self.tests["pvp-input/opposed-forward"]
         a,b = self.pair(case)
