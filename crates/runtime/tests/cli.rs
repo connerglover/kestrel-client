@@ -1,4 +1,5 @@
 use kestrel_runtime::{MAX_MODULE_BYTES, package::MAX_PACKAGE_BYTES};
+use kestrel_store::{PersonalOptions, References, Sources, Store};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -48,6 +49,10 @@ impl Fixture {
 
     fn run(&self, args: &[&str]) -> Output {
         self.command(args).output().unwrap()
+    }
+
+    fn duplicate(&self, id: &str, name: &str, root: &str) -> Output {
+        self.run(&["profile", "duplicate", id, "--name", name, "--data", root])
     }
 
     fn distribution(&self) -> String {
@@ -108,6 +113,153 @@ fn success(output: Output) -> String {
 fn failure(output: Output) -> String {
     assert!(!output.status.success(), "{output:?}");
     String::from_utf8(output.stderr).unwrap()
+}
+
+#[test]
+fn list_and_duplicate_saved_profiles_without_switching_or_sharing_changes() {
+    let dir = Fixture::new();
+    let root = dir.0.join("local data");
+    let mut original = Store::open(&root).unwrap();
+    let style = "#fps { x: 42px; }";
+    original.set_kss(1, style).unwrap();
+    original
+        .apply_options(
+            1,
+            &PersonalOptions {
+                gui_scale: Some(2),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    original
+        .set_references(
+            1,
+            References {
+                plugins: vec!["fps".into(), "another.widget".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let folder = original.create_folder(None, "PvP").unwrap();
+    let base = original
+        .create_in(Some(folder), "Linked", "hidden")
+        .unwrap();
+    original
+        .set_sources(
+            base,
+            Sources {
+                style: Some(1),
+                controls: Some(1),
+                references: Some(1),
+            },
+        )
+        .unwrap();
+    original.save().unwrap();
+    let path = root.join("profiles.json");
+    let before = fs::read(&path).unwrap();
+    let list = ["profile", "list", "--data", "local data"];
+    assert_eq!(
+        success(dir.run(&list)).lines().collect::<Vec<_>>(),
+        ["1 \"Default\" (selected)", "3 \"Linked\" [folder 2]"]
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let result = success(dir.duplicate("3", "My copy", "local data"));
+    assert_eq!(
+        result.trim(),
+        "Created profile 4 \"My copy\". Selection unchanged."
+    );
+    assert!(success(dir.run(&list)).contains("4 \"My copy\" [folder 2]"));
+    assert!(matches!(
+        original.save(),
+        Err(kestrel_store::Error::Conflict)
+    ));
+    let mut store = Store::open(&root).unwrap();
+    assert_eq!(store.selected(), original.selected());
+    assert_eq!(&store.profiles()[..2], original.profiles());
+    let mut expected = original.resolved(base).unwrap();
+    expected.name = "My copy".into();
+    expected.id = 4;
+    expected.sources = Sources::default();
+    assert_eq!(store.resolved(4).unwrap(), expected);
+
+    // Exercise the same save and switch transaction as Studio, after reopening.
+    store
+        .save_presentation(style, &[("fps", true)], 4, |_| Ok(()))
+        .unwrap();
+    assert_eq!(store.selected(), &expected);
+    store
+        .save_presentation("#fps { x: 80px; }", &[("fps", false)], 1, |_| Ok(()))
+        .unwrap();
+    let reopened = Store::open(&root).unwrap();
+    assert_eq!(
+        reopened.resolved(base).unwrap(),
+        original.resolved(base).unwrap()
+    );
+    let edited = reopened.resolved(4).unwrap();
+    assert_eq!(edited.kss, "#fps { x: 80px; }");
+    assert_eq!(edited.references.plugins, ["another.widget"]);
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+}
+
+#[test]
+fn profile_commands_reject_missing_ambiguous_or_damaged_stores_without_seeding() {
+    let dir = Fixture::new();
+    let root = dir.0.join("data");
+    fs::create_dir(&root).unwrap();
+    for data in ["", "missing", "data"] {
+        failure(dir.run(&["profile", "list", "--data", data]));
+        failure(dir.duplicate("1", "Copy", data));
+    }
+    assert!(!dir.0.join("missing").exists());
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    let path = root.join("profiles.json");
+    fs::write(&path, b"broken").unwrap();
+    failure(dir.run(&["profile", "list", "--data", "data"]));
+    failure(dir.duplicate("1", "Copy", "data"));
+    assert_eq!(fs::read(&path).unwrap(), b"broken");
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+}
+
+#[test]
+fn profile_copy_refuses_collision_bad_id_path_or_unexpected_fields() {
+    let dir = Fixture::new();
+    let root = dir.0.join("data");
+    Store::open(&root).unwrap().save().unwrap();
+    let path = root.join("profiles.json");
+    let before = fs::read(&path).unwrap();
+    for (id, name) in [
+        ("1", "defAULT"),
+        ("1", "../path"),
+        ("1", "bad\nname"),
+        ("1", ""),
+        ("0", "Copy"),
+        ("2", "Copy"),
+        ("invalid", "Copy"),
+    ] {
+        failure(dir.duplicate(id, name, "data"));
+    }
+    failure(dir.duplicate("1", "Copy", "data/../data"));
+    #[cfg(windows)]
+    for ambiguous in ["data.", "data ", "data:alternate"] {
+        failure(dir.duplicate("1", "Copy", ambiguous));
+    }
+    failure(dir.run(&[
+        "profile",
+        "duplicate",
+        "1",
+        "--name",
+        "Copy",
+        "--data",
+        "data",
+        "--select",
+    ]));
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let mut data: serde_json::Value = serde_json::from_slice(&before).unwrap();
+    data["profiles"][0]["grants"] = true.into();
+    let bytes = serde_json::to_vec(&data).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    failure(dir.duplicate("1", "Copy", "data"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
 }
 
 #[test]

@@ -7,17 +7,22 @@ use kestrel_runtime::{
         SDK_VERSION,
     },
 };
-use kestrel_store::{read_selected_file, write_new_file};
+use kestrel_store::{Store, read_selected_file, write_new_file};
 use std::{env, error::Error, ffi::OsString, fmt::Write as _, path::Path, process::ExitCode};
 
 const HELP: &str = "Usage\n  \
 kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
 kestrel inspect <package.kplugin>\n  \
 kestrel test <package.kplugin>\n  \
+kestrel profile list --data <studio-data-dir>\n  \
+kestrel profile duplicate <id> --name <new-name> --data <studio-data-dir>\n  \
 kestrel restore --list\n  \
 kestrel restore <fps|keystrokes> --from <distribution-root> --to <existing-plugins-dir>\n\n\
 Choose files in a trusted, stable local directory. Package accepts a compiled FPS Wasm module.\n\
 Inspect checks package metadata and integrity. Test runs fixed synthetic FPS samples.\n\
+List shows saved profile IDs and names. Close Studio before duplicating a profile.\n\
+Duplicate copies effective settings and dependency IDs to a new profile in the same folder.\n\
+It leaves the selection unchanged. Reopen Studio with the same --data directory to switch.\n\
 Restore lists the built-in inventory or copies one missing guest from a matching offline\n\
 distribution with official.json and plugins/. It never replaces files or runs guests.";
 
@@ -37,6 +42,47 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         [] => println!("{HELP}"),
         [help] if matches!(help.to_str(), Some("--help" | "-h" | "help")) => {
             println!("{HELP}");
+        }
+        [command, list, data, root]
+            if command == "profile" && list == "list" && data == "--data" =>
+        {
+            let store = Store::open_existing(root)?;
+            for profile in store.profiles() {
+                let selected = if profile.id == store.selected().id {
+                    " (selected)"
+                } else {
+                    ""
+                };
+                let folder = profile
+                    .folder
+                    .map(|id| format!(" [folder {id}]"))
+                    .unwrap_or_default();
+                println!("{} {:?}{folder}{selected}", profile.id, profile.name);
+            }
+        }
+        [command, duplicate, id, name_flag, name, data, root]
+            if command == "profile"
+                && duplicate == "duplicate"
+                && name_flag == "--name"
+                && data == "--data" =>
+        {
+            let id = id
+                .to_str()
+                .and_then(|s| s.parse::<u64>().ok())
+                .filter(|&id| id != 0)
+                .ok_or("Use a positive profile ID from profile list.")?;
+            let name = name.to_str().ok_or("Profile name must be valid Unicode.")?;
+            let mut store = Store::open_existing(root)?;
+            let copy = store.save_changes(|draft| {
+                let folder = draft
+                    .profiles()
+                    .iter()
+                    .find(|p| p.id == id)
+                    .ok_or(kestrel_store::Error::Invalid("Unknown profile ID."))?
+                    .folder;
+                draft.duplicate(id, name, folder)
+            })?;
+            println!("Created profile {copy} {name:?}. Selection unchanged.");
         }
         [command, list] if command == "restore" && list == "--list" => {
             println!("{}", bundled::manifest());

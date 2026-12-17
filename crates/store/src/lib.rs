@@ -394,6 +394,24 @@ impl Store {
             effective,
         })
     }
+    /// Open an existing portable store selected by the operator. Check the directory
+    /// and its parents before reading. Never seed defaults for a missing selection.
+    pub fn open_existing(root: impl AsRef<Path>) -> Result<Self> {
+        let root = root.as_ref();
+        let missing = || Error::Invalid("Select a Studio data directory containing profiles.json.");
+        if root.as_os_str().is_empty() {
+            return Err(missing());
+        }
+        let path = disk::selected(&root.join("profiles.json")).map_err(|error| match error {
+            Error::Io(e) if e.kind() == io::ErrorKind::NotFound => missing(),
+            other => other,
+        })?;
+        let store = Self::open(path.parent().ok_or_else(missing)?)?;
+        if store.is_new() {
+            return Err(missing());
+        }
+        Ok(store)
+    }
     /// True only for an initially absent profile file until the first successful save.
     /// Use this snapshot instead of checking the filesystem again when seeding defaults.
     pub fn is_new(&self) -> bool {

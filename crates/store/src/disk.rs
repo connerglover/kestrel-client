@@ -76,7 +76,7 @@ fn check_file(meta: &fs::Metadata) -> Result<()> {
 
 // The operator selects a stable local directory. Never interpret a pathname
 // received in a package. This is not a sandbox for concurrently swapped trees.
-fn selected(path: &Path) -> Result<std::path::PathBuf> {
+pub(super) fn selected(path: &Path) -> Result<std::path::PathBuf> {
     use std::path::Component;
     let invalid = || Error::Invalid("Select a regular file under an existing local directory.");
     if path.file_name().is_none() || path.components().any(|c| c == Component::ParentDir) {

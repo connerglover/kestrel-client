@@ -38,6 +38,28 @@ fn fps_package(body: &str) -> Vec<u8> {
 }
 
 #[test]
+fn duplicated_profile_survives_selection_and_independent_edits() {
+    let (tmp, mut original, _) = setup();
+    let mut external = Store::open(tmp.path()).unwrap();
+    let id = external
+        .save_changes(|draft| draft.duplicate(1, "Practice", None))
+        .unwrap();
+    assert!(original.save().is_err());
+    let mut fresh = Studio::open(tmp.path(), tmp.path()).unwrap();
+    assert_eq!(fresh.store.selected().id, 1);
+    fresh.choose(id).unwrap();
+    assert_eq!(fresh.visible, [true, true]);
+    fresh.command(Command::Toggle("keystrokes")).unwrap();
+    fresh.choose(1).unwrap();
+    assert_eq!(fresh.visible, [true, true]);
+    fresh.choose(id).unwrap();
+    drop(fresh);
+    let reopened = Studio::open(tmp.path(), tmp.path()).unwrap();
+    assert_eq!(reopened.store.selected().name, "Practice");
+    assert_eq!(reopened.visible, [true, false]);
+}
+
+#[test]
 fn explicit_fps_grant_expires_on_hide_or_profile_change() {
     let (tmp, mut s, _) = setup();
     let bytes = fps_package("i32.const 77");

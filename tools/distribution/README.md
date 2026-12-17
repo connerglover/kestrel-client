@@ -9,6 +9,10 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 - Add `--compact` for a smaller window. To render a single frame without a window, run `.\kestrel-studio.exe --capture first.png` with a new filename. A capture does not measure live frame rate.
 - Profiles live beside the executable in `data\profiles.json`. Back up that folder before removing the install. To test a fresh profile separately, use `--data .\fresh-data` with an unused local path. Close Studio before moving it.
 
+## Copy a profile
+
+After the first launch, close Studio and run `.\kestrel.exe profile list --data .\data` to find the source ID. To create a profile named Practice from profile 1, run `.\kestrel.exe profile duplicate 1 --name Practice --data .\data`. Reopen Studio and select the new name. The copy has its own editable settings and keeps the same dependency references. The selected profile stays unchanged. No account, permission grant or executable travels with the copy.
+
 ## Measuring Studio frame times
 
 Run `.\kestrel-studio.exe --frame-log .\frames.json` with a new local filename. On normal window exit Studio writes up to 2,000 recent active intervals between returns from presenting frames. The file includes percentiles, average FPS, low FPS and counts of interruptions and dropped samples. Unavailable measurements are null. The 1% and 0.1% lows require 100 and 1,000 intervals respectively. These are application timings. Physical latency, monitor refreshes and game performance need separate measurement. Leave out the flag to disable logging. Single-frame captures cannot use it.

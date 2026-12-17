@@ -79,6 +79,19 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
         --capture "$Report/selected-fps.png"
     if ($LASTEXITCODE) { throw 'Selected FPS package capture failed' }
     if ($hash -ne (Get-FileHash -LiteralPath $profile).Hash) { throw 'Read-only launches changed profiles' }
+    $before = & $cli profile list --data "$Install/data"
+    if ($LASTEXITCODE -or '1 "Competitive" (selected)' -cnotin $before -or '2 "Minimal"' -cnotin $before) {
+        throw 'CLI could not read the fresh Studio profiles'
+    }
+    & $cli profile duplicate 1 --name Practice --data "$Install/data"
+    if ($LASTEXITCODE) { throw 'Profile duplication failed' }
+    & $exe --capture "$Report/after-copy.png"
+    if ($LASTEXITCODE) { throw 'Studio could not reopen after profile duplication' }
+    $after = & $cli profile list --data "$Install/data"
+    if ($LASTEXITCODE -or '3 "Practice"' -cnotin $after -or '1 "Competitive" (selected)' -cnotin $after -or
+        '2 "Minimal"' -cnotin $after -or $after.Count -ne 3) {
+        throw 'Unexpected stored profiles after reopening'
+    }
     foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps') {
         $image = [Drawing.Bitmap]::FromFile("$Report/$shot.png")
         try {
