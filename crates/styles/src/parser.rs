@@ -406,6 +406,22 @@ impl<'a> Parser<'a> {
             Radius => self.radii()?,
             Background if self.eat("linear-gradient(") => self.gradient()?,
             Background | Color => Value::Color(self.color()?),
+            BackgroundImage if self.eat("asset(self)") => Value::Image(true),
+            BackgroundImage => {
+                self.expect("none", "expected asset(self) or none")?;
+                Value::Image(false)
+            }
+            BackgroundSize if self.eat("cover") => Value::ImageSize(crate::BackgroundSize::Cover),
+            BackgroundSize if self.eat("contain") => {
+                Value::ImageSize(crate::BackgroundSize::Contain)
+            }
+            BackgroundSize if self.eat("stretch") => {
+                Value::ImageSize(crate::BackgroundSize::Stretch)
+            }
+            BackgroundSize => {
+                self.expect("tile", "expected cover, contain, stretch or tile")?;
+                Value::ImageSize(crate::BackgroundSize::Tile)
+            }
             Border if self.eat("none") => Value::Border(None),
             Border => {
                 let width = self.number(Numeric::Length)?;

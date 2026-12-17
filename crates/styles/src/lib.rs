@@ -85,6 +85,16 @@ pub enum FontFamily {
     Interface,
 }
 
+/// Fit a host-provided local background image to its element.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BackgroundSize {
+    #[default]
+    Cover,
+    Contain,
+    Stretch,
+    Tile,
+}
+
 /// Coordinates and lengths are in logical pixels. Colors are straight sRGB
 /// with a linear alpha channel. Apply group opacity separately when drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -109,6 +119,9 @@ pub struct Style {
     /// Solid fill or the first stop of a linear gradient.
     pub background: [u8; 4],
     pub gradient: Option<LinearGradient>,
+    /// Request the current element's host-provided image.
+    pub background_image: bool,
+    pub background_size: BackgroundSize,
 }
 
 impl Default for Style {
@@ -130,6 +143,8 @@ impl Default for Style {
             color: [255; 4],
             background: [28, 34, 44, 238],
             gradient: None,
+            background_image: false,
+            background_size: BackgroundSize::default(),
         }
     }
 }
@@ -206,6 +221,8 @@ enum Property {
     Scale,
     Color,
     Background,
+    BackgroundImage,
+    BackgroundSize,
     Border,
     BoxShadow,
 }
@@ -227,6 +244,8 @@ impl Property {
             "scale" => Self::Scale,
             "color" => Self::Color,
             "background" => Self::Background,
+            "background-image" => Self::BackgroundImage,
+            "background-size" => Self::BackgroundSize,
             "border" => Self::Border,
             "box-shadow" => Self::BoxShadow,
             _ => return None,
@@ -242,6 +261,8 @@ enum Value {
     Radii([f32; 4]),
     Border(Option<Border>),
     Gradient(LinearGradient),
+    Image(bool),
+    ImageSize(BackgroundSize),
     Shadow(Option<Shadow>),
 }
 
@@ -275,6 +296,8 @@ impl Declaration {
                 s.border_radius = corners[0];
                 s.corner_radii = (corners != [corners[0]; 4]).then_some(corners);
             }
+            (BackgroundImage, Value::Image(image)) => s.background_image = image,
+            (BackgroundSize, Value::ImageSize(size)) => s.background_size = size,
             (Border, Value::Border(border)) => s.border = border,
             (BoxShadow, Value::Shadow(shadow)) => s.shadow = shadow,
             (Opacity, Value::Scalar(x)) => s.opacity = x,

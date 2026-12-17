@@ -210,3 +210,124 @@ fn separate_portable_stores_never_resolve_an_import_to_a_local_profile_id() {
     assert_eq!(copy.sources, Sources::default());
     assert_eq!(fs::read(source_root.join("profiles.json")).unwrap(), before);
 }
+
+#[test]
+fn embedded_backgrounds_follow_style_links_detach_copies_and_backup() {
+    use kestrel_store::{Backgrounds, ProfileBackup};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source");
+    let mut store = Store::open(&source).unwrap();
+    let initial = store.share(1).unwrap();
+    let initial_wire = initial.encode().unwrap();
+    assert!(!String::from_utf8_lossy(&initial_wire).contains("backgrounds"));
+    assert!(
+        SharedProfile::preview(&initial_wire)
+            .unwrap()
+            .backgrounds
+            .is_empty()
+    );
+
+    let mut themed = initial.clone();
+    themed.name = "Themed".into();
+    themed.kss = "/* themed style */".into();
+    themed.backgrounds = Backgrounds {
+        fps: Some("89504e470d0a1a0a".into()),
+        keystrokes: Some("89504e470d0a1a0a42".into()),
+    };
+    let id = store.add(None, themed.clone()).unwrap();
+    let style = ProfileParts {
+        style: true,
+        ..Default::default()
+    };
+    let public_style = themed.subset("Snapshot", style).unwrap();
+    let wire = public_style.encode().unwrap();
+    assert_eq!(
+        SharedProfile::preview(&wire).unwrap().backgrounds,
+        themed.backgrounds
+    );
+    assert!(
+        themed
+            .subset(
+                "References",
+                ProfileParts {
+                    plugins: true,
+                    ..Default::default()
+                }
+            )
+            .unwrap()
+            .backgrounds
+            .is_empty()
+    );
+
+    let copied = store
+        .preview_copy(1, "Copy", &public_style, style, |_| Ok(()))
+        .unwrap();
+    assert_eq!(copied.backgrounds, themed.backgrounds);
+    let duplicate = store.duplicate(id, "Duplicate", None).unwrap();
+    assert_eq!(
+        store.resolved(duplicate).unwrap().backgrounds,
+        themed.backgrounds
+    );
+
+    let links = Sources {
+        style: Some(id),
+        ..Default::default()
+    };
+    store.set_sources(1, links).unwrap();
+    assert_eq!(store.selected().backgrounds, themed.backgrounds);
+    store.detach_source(1, id).unwrap();
+    assert_eq!(store.selected().backgrounds, themed.backgrounds);
+
+    store.set_sources(1, links).unwrap();
+    store.set_kss(1, "/* direct style edit */").unwrap();
+    assert_eq!(store.selected().backgrounds, themed.backgrounds);
+    assert!(store.selected().sources.style.is_none());
+
+    store.set_sources(1, links).unwrap();
+    store
+        .save_presentation("/* editor style edit */", &[], 1, |_| Ok(()))
+        .unwrap();
+    assert_eq!(store.selected().backgrounds, themed.backgrounds);
+    assert!(store.selected().sources.style.is_none());
+
+    let path = tmp.path().join("backup");
+    ProfileBackup::from_store(&source, |_| Ok(()))
+        .unwrap()
+        .write_new(&path)
+        .unwrap();
+    let target = tmp.path().join("restored");
+    fs::create_dir(&target).unwrap();
+    ProfileBackup::read(&path, |_| Ok(()))
+        .unwrap()
+        .recover(&target)
+        .unwrap();
+    assert_eq!(
+        Store::open(&target).unwrap().selected().backgrounds,
+        themed.backgrounds
+    );
+}
+
+#[test]
+fn embedded_background_encoding_and_wire_limits_are_enforced() {
+    use kestrel_store::BACKGROUND_LIMIT;
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut store = Store::open(temp.path()).unwrap();
+    let mut shared = store.share(1).unwrap();
+    shared.name = "Invalid".into();
+    for bad in ["", "a", "AB", "a_", "aé"] {
+        shared.backgrounds.fps = Some(bad.into());
+        assert!(shared.encode().is_err(), "{bad}");
+        assert!(store.add(None, shared.clone()).is_err());
+        let encoded = serde_json::to_vec(&shared).unwrap();
+        assert!(SharedProfile::preview(&encoded).is_err(), "{bad}");
+    }
+    shared.backgrounds.fps = Some("ab".repeat(BACKGROUND_LIMIT + 1));
+    assert!(matches!(shared.encode(), Err(Error::TooLarge)));
+    shared.backgrounds.fps = Some("ab".repeat(BACKGROUND_LIMIT));
+    shared.backgrounds.keystrokes = shared.backgrounds.fps.clone();
+    assert!(shared.encode().is_ok());
+    shared.kss = " ".repeat(256 << 10);
+    assert!(matches!(shared.encode(), Err(Error::TooLarge)));
+}

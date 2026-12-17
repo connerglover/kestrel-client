@@ -131,6 +131,41 @@ fn check_ref(id: &str) -> Result<()> {
     Ok(())
 }
 
+pub const BACKGROUND_LIMIT: usize = 96 << 10;
+
+/// Embedded HUD artwork as lowercase hexadecimal bytes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Backgrounds {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fps: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keystrokes: Option<String>,
+}
+
+impl Backgrounds {
+    pub fn is_empty(&self) -> bool {
+        self.fps.is_none() && self.keystrokes.is_none()
+    }
+
+    fn validate(&self) -> Result<()> {
+        for image in [&self.fps, &self.keystrokes].into_iter().flatten() {
+            if image.len() > 2 * BACKGROUND_LIMIT {
+                return Err(Error::TooLarge);
+            }
+            if image.is_empty()
+                || image.len() % 2 != 0
+                || !image
+                    .bytes()
+                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            {
+                return Err(Error::Invalid("Invalid embedded background encoding."));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
@@ -138,6 +173,8 @@ pub struct Profile {
     pub name: String,
     pub folder: Option<u64>,
     pub kss: String,
+    #[serde(default, skip_serializing_if = "Backgrounds::is_empty")]
+    pub backgrounds: Backgrounds,
     pub options: PersonalOptions,
     pub references: References,
     pub sources: Sources,
@@ -150,6 +187,8 @@ pub struct SharedProfile {
     schema: u32,
     pub name: String,
     pub kss: String,
+    #[serde(default, skip_serializing_if = "Backgrounds::is_empty")]
+    pub backgrounds: Backgrounds,
     pub options: PersonalOptions,
     pub references: References,
 }
@@ -198,6 +237,7 @@ impl SharedProfile {
         }
         label(&self.name)?;
         check_style(&self.kss)?;
+        self.backgrounds.validate()?;
         self.options.validate()?;
         self.references.check()
     }
@@ -230,6 +270,7 @@ impl Default for Data {
                 name: "Default".into(),
                 folder: None,
                 kss: String::new(),
+                backgrounds: Backgrounds::default(),
                 options: PersonalOptions::default(),
                 references: References::default(),
                 sources: Sources::default(),
@@ -306,6 +347,7 @@ impl Data {
             }
             self.folder(p.folder)?;
             check_style(&p.kss)?;
+            p.backgrounds.validate()?;
             p.options.validate()?;
             p.references.check()?;
         }
@@ -348,7 +390,11 @@ impl Data {
                 }
             }
         };
-        p.kss.clone_from(&owner(p.sources.style, |s| s.style)?.kss);
+        if p.sources.style.is_some() {
+            let style = owner(p.sources.style, |s| s.style)?;
+            p.kss.clone_from(&style.kss);
+            p.backgrounds.clone_from(&style.backgrounds);
+        }
         p.options
             .clone_from(&owner(p.sources.controls, |s| s.controls)?.options);
         p.references
@@ -464,6 +510,7 @@ impl<Root> Store<Root> {
                 schema: SCHEMA,
                 name: name.into(),
                 kss: kss.into(),
+                backgrounds: Backgrounds::default(),
                 options: PersonalOptions::default(),
                 references: References::default(),
             },
@@ -495,6 +542,7 @@ impl<Root> Store<Root> {
             name: reviewed.name,
             folder,
             kss: reviewed.kss,
+            backgrounds: reviewed.backgrounds,
             options: reviewed.options,
             references: reviewed.references,
             sources: Sources::default(),
@@ -507,14 +555,23 @@ impl<Root> Store<Root> {
             schema: SCHEMA,
             name: p.name,
             kss: p.kss,
+            backgrounds: p.backgrounds,
             options: p.options,
             references: p.references,
         })
     }
     pub fn set_kss(&mut self, id: u64, kss: &str) -> Result<()> {
         check_style(kss)?;
+        let backgrounds = if self.data.profile(id)?.sources.style.is_some() {
+            Some(self.data.resolve(id)?.backgrounds)
+        } else {
+            None
+        };
         let p = self.data.profile_mut(id)?;
         p.kss = kss.into();
+        if let Some(backgrounds) = backgrounds {
+            p.backgrounds = backgrounds;
+        }
         p.sources.style = None;
         self.refresh()
     }
@@ -540,6 +597,7 @@ impl<Root> Store<Root> {
         let p = self.data.profile_mut(id)?;
         if p.sources.style == Some(source) {
             p.kss = effective.kss;
+            p.backgrounds = effective.backgrounds;
             p.sources.style = None;
         }
         if p.sources.controls == Some(source) {
@@ -726,6 +784,7 @@ impl Store {
             let current = draft.data.profile_mut(draft.effective.id)?;
             if kss != draft.effective.kss {
                 current.kss = kss.into();
+                current.backgrounds.clone_from(&draft.effective.backgrounds);
                 current.sources.style = None;
             }
             if references != draft.effective.references {

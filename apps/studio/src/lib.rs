@@ -41,6 +41,7 @@ struct Drag {
     at: [f32; 2],
 }
 pub struct Studio {
+    images: paint::Images,
     hud_font: Option<std::sync::Arc<bitmap::BitmapFont>>,
     plugins: Option<PathBuf>,
     store: Store,
@@ -105,28 +106,39 @@ impl Studio {
                 store.save()?;
             }
         }
-        Self::from_store(store, plugins)
+        Self::from_store(store, plugins, plugins.is_some())
     }
 
     /// Open a saved profile for a clean capture without creating a store.
     pub fn open_capture(data: &Path, plugins: Option<&Path>) -> Result<Self> {
-        Self::from_store(Store::open_existing(data)?, plugins)
+        let studio = Self::from_store(Store::open_existing(data)?, plugins, true)?;
+        studio.check_images()?;
+        Ok(studio)
     }
 
     /// Preview reviewed theme elements using only local style and sample HUD data.
     pub fn preview_theme(data: &Path, theme: &Path, elements: &str) -> Result<Self> {
-        let mut studio = Self::open_capture(data, None)?;
+        let mut studio = Self::from_store(Store::open_existing(data)?, None, false)?;
         let theme = kestrel_runtime::theme::Theme::read(theme)?;
         let merged = theme.apply(studio.editor.source(), elements)?;
         studio.editor = Editor::new(&merged)?;
+        studio.images = paint::load_images(
+            &theme.overlay_images(&studio.store.selected().backgrounds, elements)?,
+        )?;
+        studio.check_images()?;
         Ok(studio)
     }
 
-    fn from_store(store: Store, plugins: Option<&Path>) -> Result<Self> {
+    fn from_store(store: Store, plugins: Option<&Path>, load_images: bool) -> Result<Self> {
         let editor = Editor::new(&store.selected().kss)?;
         let visible = IDS.map(|id| store.selected().references.plugins.iter().any(|p| p == id));
         let signals = plugins.map_or_else(Signals::disabled, |dir| Signals::load(dir, visible));
         Ok(Self {
+            images: if load_images {
+                paint::load_images(&store.selected().backgrounds)?
+            } else {
+                Default::default()
+            },
             hud_font: None,
             plugins: plugins.map(PathBuf::from),
             store,
@@ -293,6 +305,18 @@ impl Studio {
         }
         self.signals.focus(self.focused && !self.edit);
     }
+    fn check_images(&self) -> Result<()> {
+        for (i, id) in IDS.into_iter().enumerate() {
+            if self.images[i].is_none()
+                && [false, true]
+                    .into_iter()
+                    .any(|state| self.editor.style(id, state).background_image)
+            {
+                return Err(format!("Missing {id}.png for asset(self)").into());
+            }
+        }
+        Ok(())
+    }
     fn persist<T>(
         &mut self,
         next: u64,
@@ -300,6 +324,9 @@ impl Studio {
     ) -> Result<T> {
         if self.editor.diagnostic().is_some() {
             return Err("Fix the KSS draft before saving".into());
+        }
+        if self.plugins.is_some() {
+            self.check_images()?;
         }
         let plugins = [(IDS[0], self.visible[0]), (IDS[1], self.visible[1])];
         Ok(self
@@ -315,9 +342,17 @@ impl Studio {
         }
         // The destination may inherit the source's unsaved style. Validate that
         // effective style in the same transaction that publishes the switch.
-        self.editor = self.persist(next, |profile| {
-            Editor::new(&profile.kss)
-                .map_err(|_| kestrel_store::Error::Invalid("Invalid profile stylesheet."))
+        let load_images = self.plugins.is_some();
+        (self.editor, self.images) = self.persist(next, |profile| {
+            let editor = Editor::new(&profile.kss)
+                .map_err(|_| kestrel_store::Error::Invalid("Invalid profile stylesheet."))?;
+            let images = if load_images {
+                paint::load_images(&profile.backgrounds)
+                    .map_err(|_| kestrel_store::Error::Invalid("Invalid HUD image."))?
+            } else {
+                Default::default()
+            };
+            Ok((editor, images))
         })?;
         self.history = History::default();
         self.prior = None;
@@ -816,6 +851,7 @@ impl Studio {
     }
 
     fn draw_elements(&mut self, c: &mut Canvas, standalone: bool, clean: bool) {
+        c.images.clone_from(&self.images);
         c.hud_font.clone_from(&self.hud_font);
         self.screen = [c.width, c.height];
         let (available, fps, keys) = if clean && self.plugins.is_none() {
@@ -855,7 +891,7 @@ impl Studio {
             self.bounds[i] = [x, y, w, h];
             if i == 0 {
                 let value = fps.map_or_else(|| "– FPS".to_string(), |n| format!("{n} FPS"));
-                tile(c, self.bounds[i], s, &value, px);
+                tile(c, self.bounds[i], s, &value, px, i);
             } else {
                 let step = unit + gap;
                 for (j, (dx, dy, t)) in [
@@ -875,7 +911,7 @@ impl Studio {
                     } else {
                         (unit, unit)
                     };
-                    tile(c, [x + dx * step, y + dy * step, bw, bh], k, t, px);
+                    tile(c, [x + dx * step, y + dy * step, bw, bh], k, t, px, i);
                 }
             }
             if !clean && self.edit && i == self.selected {
@@ -939,12 +975,12 @@ fn resize_grip([x, y, w, h]: [f32; 4], screen: [f32; 2]) -> [f32; 4] {
     ]
 }
 
-fn tile(c: &mut Canvas, r: [f32; 4], s: Style, t: &str, size: f32) {
+fn tile(c: &mut Canvas, r: [f32; 4], s: Style, t: &str, size: f32, slot: usize) {
     let fade = |mut color: [u8; 4]| {
         color[3] = (f32::from(color[3]) * s.opacity).round() as u8;
         color
     };
-    c.styled_box(r, s);
+    c.image_box(r, s, slot);
     let [x, y, w, h] = r;
     let color = fade(s.color);
     if t.is_empty() {

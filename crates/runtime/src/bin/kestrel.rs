@@ -24,7 +24,7 @@ kestrel dev <directory> --trusted-local [--sysroot <dir>] [--watch]\n  \
 kestrel compile <directory> <new.kplugin> --trusted-local [--sysroot <dir>]\n  \
 kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
 kestrel inspect <package.kplugin>\n  \
-kestrel theme export <id> <new.ktheme> --elements <ids> --data <dir> [--preview <file.png>]\n  \
+kestrel theme export <id> <new.ktheme> --elements <ids> --data <dir> [--preview <file.png>] [--fps-image <file.png>] [--keystrokes-image <file.png>]\n  \
 kestrel theme inspect <folder-or-archive> [--preview <new.png>]\n  \
 kestrel theme import <id> <folder-or-archive> --name <new-name> --elements <ids> --data <dir> [--confirm <digest>]\n  \
 kestrel test <package.kplugin>\n  \
@@ -67,7 +67,7 @@ distribution with official.json and plugins/. It never replaces files or runs gu
 
 fn main() -> ExitCode {
     // Keep one extra argument so a valid prefix never hides unexpected input.
-    let args: Vec<_> = env::args_os().skip(1).take(13).collect();
+    let args: Vec<_> = env::args_os().skip(1).take(15).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

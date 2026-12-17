@@ -95,9 +95,19 @@ impl<'a> Parser<'a> {
                 if !math && self.rest().starts_with('#') {
                     self.color()?;
                 } else if math
-                    || !["none", "solid", "resource", "interface"]
-                        .into_iter()
-                        .any(|word| self.eat(word))
+                    || ![
+                        "none",
+                        "solid",
+                        "resource",
+                        "interface",
+                        "asset(self)",
+                        "cover",
+                        "contain",
+                        "stretch",
+                        "tile",
+                    ]
+                    .into_iter()
+                    .any(|word| self.eat(word))
                 {
                     self.literal()?;
                 }

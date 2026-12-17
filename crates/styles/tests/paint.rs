@@ -292,3 +292,84 @@ fn invalid_paint_never_commits_through_either_editor_path() {
     }
     assert!(!e.undo());
 }
+
+#[test]
+fn local_background_images_roundtrip_and_keep_independent_pressed_values() {
+    use kestrel_styles::{BackgroundSize, Editor, Sheet};
+    let defaults = Sheet::default().resolve("fps", false);
+    assert!(!defaults.background_image);
+    assert_eq!(defaults.background_size, BackgroundSize::Cover);
+
+    let original = "* { --image: asset(self); --fit: contain; background: #1234; }
+        #fps {
+            background-image: var(--image); background-size: var(--fit);
+            &:pressed { background-image: none; background-size: tile; }
+        }
+        #keys { background-size: stretch; }";
+    let sheet = Sheet::parse(original).unwrap();
+    let normal = sheet.resolve("fps", false);
+    let pressed = sheet.resolve("fps", true);
+    assert!(normal.background_image);
+    assert_eq!(normal.background_size, BackgroundSize::Contain);
+    assert!(!pressed.background_image);
+    assert_eq!(pressed.background_size, BackgroundSize::Tile);
+    assert_eq!(normal.background, pressed.background);
+    assert_eq!(
+        sheet.resolve("keys", false).background_size,
+        BackgroundSize::Stretch
+    );
+
+    let snapshot = sheet.snapshot(&["fps"]).unwrap();
+    let merged = Sheet::parse(&format!(
+        "#fps:pressed {{ background-image: asset(self); background-size: stretch; }}\n{snapshot}"
+    ))
+    .unwrap();
+    assert_eq!(merged.resolve("fps", false), normal);
+    assert_eq!(merged.resolve("fps", true), pressed);
+
+    let mut editor = Editor::new(original).unwrap();
+    editor
+        .set_visual("fps", true, "background-image", "asset(self)")
+        .unwrap();
+    editor
+        .set_visual("fps", true, "background-size", "cover")
+        .unwrap();
+    assert!(editor.style("fps", true).background_image);
+    assert_eq!(
+        editor.style("fps", true).background_size,
+        BackgroundSize::Cover
+    );
+    assert_eq!(editor.style("fps", false), normal);
+    assert_eq!(editor.style("keys", false), sheet.resolve("keys", false));
+    assert!(editor.undo() && editor.undo());
+    assert_eq!(editor.source(), original);
+}
+
+#[test]
+fn background_image_grammar_does_not_accept_paths_or_urls() {
+    use kestrel_styles::{Editor, Sheet};
+    let mut editor = Editor::new("#fps { background-image: none; }").unwrap();
+    let original = editor.source().to_owned();
+    for value in [
+        "url(https://example.invalid/image.png)",
+        "asset(../image.png)",
+        "asset(other)",
+        "asset(self) asset(self)",
+        "none; x: 200px",
+    ] {
+        assert!(
+            editor
+                .set_visual("fps", false, "background-image", value)
+                .is_err()
+        );
+        assert_eq!(editor.source(), original);
+    }
+    for invalid in [
+        "#fps { background-size: cover stretch; }",
+        "#fps { background-size: 12px; }",
+        "* { --bad: url(image.png); }",
+        "#fps { background-image: var(--missing, asset(other)); }",
+    ] {
+        assert!(Sheet::parse(invalid).is_err(), "{invalid}");
+    }
+}

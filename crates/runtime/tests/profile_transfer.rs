@@ -806,3 +806,234 @@ fn theme_folder_import_overlays_only_selected_elements_and_binds_confirm_and_und
     assert_eq!(fs::read(manifest_path).unwrap(), manifest);
     assert_eq!(fs::read_to_string(style_path).unwrap(), source);
 }
+
+fn theme_png(pixel: [u8; 4]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .add_text_chunk("Comment".into(), "private artwork metadata".into())
+        .unwrap();
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&pixel).unwrap();
+    writer.finish().unwrap();
+    bytes
+}
+
+fn theme_export(
+    fixture: &Fixture,
+    id: &str,
+    output: &str,
+    elements: &str,
+    flags: &[&str],
+) -> Output {
+    let mut args = vec![
+        "export",
+        id,
+        output,
+        "--elements",
+        elements,
+        "--data",
+        "local data",
+    ];
+    args.extend_from_slice(flags);
+    theme(fixture, &args)
+}
+
+#[test]
+fn theme_images_round_trip_selectively_and_bind_confirmation_to_pixels() {
+    use kestrel_store::pack::ThemeFiles;
+    use kestrel_styles::Sheet;
+
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    store
+        .set_kss(1, "#fps { x: 20px; } #keystrokes { x: 31px; }")
+        .unwrap();
+    store.save().unwrap();
+    let baseline = fixture.saved();
+    let fps = theme_png([190, 22, 31, 255]);
+    let keys = theme_png([77, 96, 21, 230]);
+    fs::write(fixture.0.join("local fps.png"), &fps).unwrap();
+    fs::write(fixture.0.join("local keys.png"), &keys).unwrap();
+    let archive = "image theme.ktheme";
+    success(theme_export(
+        &fixture,
+        "1",
+        archive,
+        "fps,keystrokes",
+        &[
+            "--fps-image",
+            "local fps.png",
+            "--keystrokes-image",
+            "local keys.png",
+        ],
+    ));
+    let contents = ThemeFiles::read(&fixture.0.join(archive)).unwrap();
+    let manifest: serde_json::Value = serde_json::from_slice(&contents.manifest).unwrap();
+    assert_eq!(manifest["format"], 2);
+    assert_eq!(
+        manifest["backgrounds"],
+        serde_json::json!(["fps", "keystrokes"])
+    );
+    assert_eq!(manifest["preview"], false);
+    let inspected = success(theme(&fixture, &["inspect", archive]));
+    assert!(inspected.contains("Theme format 2."));
+    assert!(inspected.contains("Local background images for fps,keystrokes"));
+    for image in [
+        contents.fps.as_deref().unwrap(),
+        contents.keystrokes.as_deref().unwrap(),
+    ] {
+        assert!(
+            !image
+                .windows(b"private artwork metadata".len())
+                .any(|part| part == b"private artwork metadata")
+        );
+    }
+    assert_eq!(fs::read(fixture.0.join("local fps.png")).unwrap(), fps);
+    assert_eq!(fs::read(fixture.0.join("local keys.png")).unwrap(), keys);
+
+    let folder = fixture.0.join("image folder");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("theme.json"), &contents.manifest).unwrap();
+    fs::write(folder.join("style.kss"), &contents.kss).unwrap();
+    fs::write(folder.join("fps.png"), &fps).unwrap();
+    fs::write(folder.join("keystrokes.png"), &keys).unwrap();
+    let preview = success(theme_import(
+        &fixture,
+        "image folder",
+        "Image copy",
+        "fps",
+        &[],
+    ));
+    assert_eq!(fixture.saved(), baseline);
+    let replacement = theme_png([38, 60, 227, 255]);
+    fs::write(folder.join("fps.png"), &replacement).unwrap();
+    failure(theme_import(
+        &fixture,
+        "image folder",
+        "Image copy",
+        "fps",
+        &["--confirm", digest(&preview)],
+    ));
+    assert_eq!(fixture.saved(), baseline);
+    let revised = success(theme_import(
+        &fixture,
+        "image folder",
+        "Image copy",
+        "fps",
+        &[],
+    ));
+    assert_ne!(digest(&preview), digest(&revised));
+    success(theme_import(
+        &fixture,
+        "image folder",
+        "Image copy",
+        "fps",
+        &["--confirm", digest(&revised)],
+    ));
+
+    let reopened = fixture.store();
+    assert_eq!(reopened.selected(), store.selected());
+    let copy = reopened
+        .profiles()
+        .iter()
+        .find(|p| p.name == "Image copy")
+        .unwrap();
+    assert!(copy.backgrounds.fps.is_some());
+    assert!(copy.backgrounds.keystrokes.is_none());
+    let sheet = Sheet::parse(&copy.kss).unwrap();
+    assert!(sheet.resolve("fps", false).background_image);
+    assert!(sheet.resolve("fps", true).background_image);
+    assert_eq!(
+        sheet.resolve("keystrokes", false),
+        Sheet::parse(&store.selected().kss)
+            .unwrap()
+            .resolve("keystrokes", false)
+    );
+    assert_eq!(fs::read(folder.join("fps.png")).unwrap(), replacement);
+
+    success(theme_export(
+        &fixture,
+        &copy.id.to_string(),
+        "re-export.ktheme",
+        "fps,keystrokes",
+        &[],
+    ));
+    let reexported = ThemeFiles::read(&fixture.0.join("re-export.ktheme")).unwrap();
+    assert!(reexported.keystrokes.is_none());
+    let image = reexported.fps.unwrap();
+    let mut reader = png::Decoder::new(std::io::Cursor::new(image))
+        .read_info()
+        .unwrap();
+    let mut pixel = [0; 4];
+    reader.next_frame(&mut pixel).unwrap();
+    reader.finish().unwrap();
+    assert_eq!(pixel, [38, 60, 227, 255]);
+    assert!(reader.info().uncompressed_latin1_text.is_empty());
+}
+
+#[test]
+fn theme_images_reject_bad_flags_and_inconsistent_payloads_without_writes() {
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    store.set_kss(1, "#fps { x: 20px; }").unwrap();
+    store.save().unwrap();
+    let baseline = fixture.saved();
+    let image = theme_png([10, 12, 14, 255]);
+    fs::write(fixture.0.join("sprite.png"), &image).unwrap();
+    fs::write(fixture.0.join("sprite.bin"), &image).unwrap();
+    for flags in [
+        vec!["--fps-image"],
+        vec!["--fps-image", "sprite.png", "--fps-image", "sprite.png"],
+        vec!["--keystrokes-image", "sprite.png"],
+        vec!["--fps-image", "sprite.bin"],
+        vec!["--background-image", "sprite.png"],
+    ] {
+        failure(theme_export(
+            &fixture,
+            "1",
+            "rejected.ktheme",
+            "fps",
+            &flags,
+        ));
+        assert!(!fixture.0.join("rejected.ktheme").exists());
+        assert_eq!(fixture.saved(), baseline);
+    }
+
+    let folder = fixture.0.join("inconsistent");
+    fs::create_dir(&folder).unwrap();
+    let manifest = folder.join("theme.json");
+    let stylesheet = folder.join("style.kss");
+    let valid_manifest =
+        br#"{"format":2,"elements":["fps"],"preview":false,"backgrounds":["fps"]}"#;
+    let valid_style = "#fps { background-image: asset(self); }";
+    fs::write(&manifest, valid_manifest).unwrap();
+    fs::write(&stylesheet, valid_style).unwrap();
+    failure(theme(&fixture, &["inspect", "inconsistent"]));
+
+    fs::write(folder.join("fps.png"), &image).unwrap();
+    success(theme(&fixture, &["inspect", "inconsistent"]));
+    fs::write(folder.join("keystrokes.png"), &image).unwrap();
+    failure(theme(&fixture, &["inspect", "inconsistent"]));
+    fs::remove_file(folder.join("keystrokes.png")).unwrap();
+
+    fs::write(&stylesheet, "#fps { x: 20px; }").unwrap();
+    failure(theme(&fixture, &["inspect", "inconsistent"]));
+    fs::write(&stylesheet, valid_style).unwrap();
+    for bad_manifest in [
+        br#"{"format":1,"elements":["fps"],"preview":false,"backgrounds":["fps"]}"#.as_slice(),
+        br#"{"format":2,"elements":["fps"],"preview":false,"backgrounds":["keystrokes"]}"#,
+        br#"{"format":2,"elements":["fps"],"preview":false,"backgrounds":["fps","fps"]}"#,
+    ] {
+        fs::write(&manifest, bad_manifest).unwrap();
+        failure(theme_import(
+            &fixture,
+            "inconsistent",
+            "Rejected copy",
+            "fps",
+            &[],
+        ));
+        assert_eq!(fixture.saved(), baseline);
+    }
+}

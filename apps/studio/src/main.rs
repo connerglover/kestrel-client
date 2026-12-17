@@ -88,7 +88,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         || installed.is_some()
         || package_path.is_some()
         || approved_hash.is_some();
-    if theme.is_some() && (guest_override || safe_mode) {
+    if clean && safe_mode {
+        return Err("Safe mode rejects HUD-only and theme captures".into());
+    }
+    if theme.is_some() && guest_override {
         return Err("Theme previews reject guest overrides and safe mode".into());
     }
     if safe_mode

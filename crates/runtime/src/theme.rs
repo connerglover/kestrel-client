@@ -1,6 +1,6 @@
 //! Share only resolved HUD styles. Imported selectors and variables are never
 //! appended directly to a profile. PNG previews have no rendering authority.
-use kestrel_store::pack::ThemeFiles;
+use kestrel_store::{BACKGROUND_LIMIT, Backgrounds, pack::ThemeFiles};
 use kestrel_styles::Sheet;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -16,12 +16,15 @@ struct Manifest {
     format: u8,
     elements: Vec<String>,
     preview: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    backgrounds: Vec<String>,
 }
 
 pub struct Theme {
     manifest: Manifest,
     sheet: Sheet,
     preview: Option<Vec<u8>>,
+    backgrounds: Backgrounds,
     digest: [u8; 32],
 }
 
@@ -44,16 +47,64 @@ impl Theme {
     /// Build an inert ZIP. Do not include the local profile name, private
     /// comments, hidden rules, references, options or permission state.
     pub fn export(path: &Path, kss: &str, list: &str, image: Option<&[u8]>) -> Result<()> {
+        Self::export_with_images(
+            path,
+            kss,
+            list,
+            image,
+            &Backgrounds::default(),
+            [None, None],
+        )
+    }
+
+    /// Each optional replacement is chosen by the user, never by a KSS path.
+    pub fn export_with_images(
+        path: &Path,
+        kss: &str,
+        list: &str,
+        image: Option<&[u8]>,
+        saved: &Backgrounds,
+        replacements: [Option<&[u8]>; 2],
+    ) -> Result<()> {
         let ids = elements(list.split(','))?;
-        let sheet = Sheet::parse(kss)?;
+        let mut source = kss.to_owned();
+        for (id, new) in IDS.into_iter().zip(replacements) {
+            if new.is_some() {
+                if !ids.contains(&id) {
+                    return Err("Select the display before attaching its image.".into());
+                }
+                source.push_str(&format!("\n#{id} {{ background-image: asset(self); &:pressed {{ background-image: asset(self); }} }}\n"));
+            }
+        }
+        let sheet = Sheet::parse(&source)?;
+        let mut assets = [None, None];
+        let mut backgrounds = Vec::new();
+        for (i, id) in IDS.into_iter().enumerate() {
+            if ids.contains(&id) && needs_image(&sheet, id) {
+                let raw = match replacements[i] {
+                    Some(bytes) => bytes.to_vec(),
+                    None => unpack(
+                        slot(saved, i)
+                            .as_deref()
+                            .ok_or("Missing local image for selected display.")?,
+                    )?,
+                };
+                assets[i] = Some(clean_image(&raw)?);
+                backgrounds.push(id.to_owned());
+            }
+        }
+        let [fps, keystrokes] = assets;
         let snapshot = sheet.snapshot(&ids)?;
         let preview = image.map(sanitize_png).transpose()?;
         let manifest = Manifest {
-            format: 1,
+            format: if backgrounds.is_empty() { 1 } else { 2 },
+            backgrounds,
             elements: ids.into_iter().map(String::from).collect(),
             preview: preview.is_some(),
         };
         ThemeFiles {
+            fps,
+            keystrokes,
             manifest: serde_json::to_vec_pretty(&manifest)?,
             kss: snapshot.into_bytes(),
             preview,
@@ -69,7 +120,10 @@ impl Theme {
         }
         let manifest: Manifest =
             serde_json::from_slice(&files.manifest).map_err(|_| "Invalid theme.json fields.")?;
-        if manifest.format != 1 {
+        if !matches!(
+            (manifest.format, manifest.backgrounds.is_empty()),
+            (1, true) | (2, false)
+        ) {
             return Err("Unsupported theme format.".into());
         }
         if manifest.preview != files.preview.is_some() {
@@ -80,17 +134,41 @@ impl Theme {
         if ids.iter().any(|id| !sheet.has_style(id)) {
             return Err("style.kss contains no rules for a declared element.".into());
         }
+        let declared = if manifest.backgrounds.is_empty() {
+            Vec::new()
+        } else {
+            elements(manifest.backgrounds.iter().map(String::as_str))?
+        };
+        let mut backgrounds = Backgrounds::default();
+        for (i, raw) in [files.fps.as_ref(), files.keystrokes.as_ref()]
+            .into_iter()
+            .enumerate()
+        {
+            let id = IDS[i];
+            let needed = ids.contains(&id) && needs_image(&sheet, id);
+            if needed != declared.contains(&id) || needed != raw.is_some() {
+                return Err(
+                    format!("Missing or unexpected {id}.png. Check the manifest and KSS.").into(),
+                );
+            }
+            if let Some(raw) = raw {
+                *slot_mut(&mut backgrounds, i) = Some(encode_hex(&clean_image(raw)?));
+            }
+        }
         let mut hash = Sha256::new();
         hash.update(b"kestrel/hud-theme/v1");
         for file in [&files.manifest, &files.kss]
             .into_iter()
             .chain(files.preview.iter())
+            .chain(files.fps.iter())
+            .chain(files.keystrokes.iter())
         {
             hash.update((file.len() as u64).to_le_bytes());
             hash.update(file);
         }
         let preview = files.preview.as_deref().map(sanitize_png).transpose()?;
         Ok(Self {
+            backgrounds,
             manifest,
             sheet,
             preview,
@@ -108,6 +186,22 @@ impl Theme {
 
     pub fn preview(&self) -> Option<&[u8]> {
         self.preview.as_deref()
+    }
+
+    pub fn background_ids(&self) -> &[String] {
+        &self.manifest.backgrounds
+    }
+
+    pub fn overlay_images(&self, base: &Backgrounds, list: &str) -> Result<Backgrounds> {
+        let mut merged = base.clone();
+        for id in elements(list.split(','))? {
+            if !self.ids().iter().any(|item| item == id) {
+                return Err("Theme does not contain that display.".into());
+            }
+            let i = usize::from(id == "keystrokes");
+            slot_mut(&mut merged, i).clone_from(slot(&self.backgrounds, i));
+        }
+        Ok(merged)
     }
 
     /// Preview and import use the same isolated, typed rules. Even a wildcard
@@ -148,9 +242,103 @@ impl Theme {
     }
 }
 
+fn slot(images: &Backgrounds, i: usize) -> &Option<String> {
+    if i == 0 {
+        &images.fps
+    } else {
+        &images.keystrokes
+    }
+}
+fn slot_mut(images: &mut Backgrounds, i: usize) -> &mut Option<String> {
+    if i == 0 {
+        &mut images.fps
+    } else {
+        &mut images.keystrokes
+    }
+}
+fn needs_image(sheet: &Sheet, id: &str) -> bool {
+    [false, true]
+        .into_iter()
+        .any(|state| sheet.resolve(id, state).background_image)
+}
+fn unpack(hex: &str) -> Result<Vec<u8>> {
+    if hex.len() > 2 * BACKGROUND_LIMIT
+        || !hex.len().is_multiple_of(2)
+        || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("Invalid stored HUD image.".into());
+    }
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| Ok(u8::from_str_radix(&hex[i..i + 2], 16)?))
+        .collect()
+}
+fn encode_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(&mut encoded, "{byte:02x}").unwrap();
+    }
+    encoded
+}
+fn clean_image(raw: &[u8]) -> Result<Vec<u8>> {
+    if raw.len() > BACKGROUND_LIMIT {
+        return Err("HUD image exceeds 96 KiB.".into());
+    }
+    let (w, h, color, pixels) = decode(raw, 512)?;
+    let bytes = encode(w, h, color, &pixels)?;
+    if bytes.len() > BACKGROUND_LIMIT {
+        return Err("Re-encoded HUD image exceeds 96 KiB.".into());
+    }
+    Ok(bytes)
+}
+
+/// Sanitize shared profile styles too. Don't send disabled images or ancillary metadata.
+pub fn share_images(kss: &str, images: &Backgrounds) -> Result<Backgrounds> {
+    let sheet = Sheet::parse(kss)?;
+    let mut result = Backgrounds::default();
+    for (i, id) in IDS.into_iter().enumerate() {
+        if needs_image(&sheet, id) {
+            let data = slot(images, i)
+                .as_deref()
+                .ok_or("Profile style requires a missing HUD image.")?;
+            *slot_mut(&mut result, i) = Some(encode_hex(&clean_image(&unpack(data)?)?));
+        }
+    }
+    Ok(result)
+}
+
+/// A validated local texture. Decode once when the profile changes.
+pub struct HudImage {
+    pub size: [u32; 2],
+    pub rgba: Vec<u8>,
+}
+impl HudImage {
+    pub fn load(encoded: &str) -> Result<Self> {
+        let bytes = unpack(encoded)?;
+        let (w, h, color, pixels) = decode(&bytes, 512)?;
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for p in pixels.chunks_exact(color.samples()) {
+            rgba.extend_from_slice(&match *p {
+                [y] => [y, y, y, 255],
+                [y, a] => [y, y, y, a],
+                [r, g, b] => [r, g, b, 255],
+                [r, g, b, a] => [r, g, b, a],
+                _ => return Err("Unsupported HUD image format.".into()),
+            });
+        }
+        Ok(Self { size: [w, h], rgba })
+    }
+}
+
 // Decode a single bounded image, then encode pixels alone. Never forward
 // source metadata or echo arbitrary PNG decoder strings to the terminal.
 fn sanitize_png(bytes: &[u8]) -> Result<Vec<u8>> {
+    let (w, h, color, pixels) = decode(bytes, 2048)?;
+    encode(w, h, color, &pixels)
+}
+
+fn decode(bytes: &[u8], side: u32) -> Result<(u32, u32, png::ColorType, Vec<u8>)> {
     const INVALID: &str = "Expected a complete static preview PNG.";
     if bytes.len() > PNG_LIMIT || !static_png_chunks(bytes) {
         return Err(INVALID.into());
@@ -164,8 +352,10 @@ fn sanitize_png(bytes: &[u8]) -> Result<Vec<u8>> {
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let header = decoder.read_header_info().map_err(|_| INVALID)?;
     let (w, h) = (header.width, header.height);
-    if w.max(h) > 2048 || w.min(h) == 0 || w * h > 2_097_152 {
-        return Err("Theme preview exceeds 2048 pixels per side or 2,097,152 pixels total.".into());
+    if w.max(h) > side || w.min(h) == 0 || w * h > 2_097_152 {
+        return Err(
+            format!("Theme PNG exceeds {side} pixels per side or 2,097,152 pixels total.").into(),
+        );
     }
     let mut reader = decoder.read_info().map_err(|_| INVALID)?;
     if reader.info().animation_control.is_some() || reader.info().frame_control.is_some() {
@@ -178,12 +368,16 @@ fn sanitize_png(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut pixels = vec![0; n];
     let info = reader.next_frame(&mut pixels).map_err(|_| INVALID)?;
     reader.finish().map_err(|_| INVALID)?;
+    pixels.truncate(info.buffer_size());
+    Ok((w, h, info.color_type, pixels))
+}
+fn encode(w: u32, h: u32, color: png::ColorType, pixels: &[u8]) -> Result<Vec<u8>> {
     let mut output = Vec::new();
     let mut encoder = png::Encoder::new(&mut output, w, h);
-    encoder.set_color(info.color_type);
-    encoder.set_depth(info.bit_depth);
+    encoder.set_color(color);
+    encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header()?;
-    writer.write_image_data(&pixels[..info.buffer_size()])?;
+    writer.write_image_data(pixels)?;
     writer.finish()?;
     if output.len() > PNG_LIMIT {
         return Err("Re-encoded preview exceeds 4 MiB.".into());
@@ -305,6 +499,8 @@ mod tests {
         {
             let path = tmp.path().join(format!("{i}.ktheme"));
             ThemeFiles {
+                fps: None,
+                keystrokes: None,
                 manifest: manifest.as_bytes().to_vec(),
                 kss: STYLE.as_bytes().to_vec(),
                 preview: with_preview.then(|| sample_png(1, 1, false, false)),

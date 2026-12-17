@@ -311,6 +311,105 @@ fn gpu_rounded_gradient_stroke_shadow_and_incremental_uploads() {
 }
 
 #[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_background_fit_alpha_corners_and_replacement() {
+    use kestrel_runtime::theme::HudImage;
+    use kestrel_styles::BackgroundSize::*;
+    use std::sync::Arc;
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut canvas = Canvas::new();
+    let first = Arc::new(HudImage {
+        size: [4, 1],
+        rgba: vec![
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
+        ],
+    });
+    let second = Arc::new(HudImage {
+        size: [1, 1],
+        rgba: vec![255, 0, 0, 128],
+    });
+    let draw = |canvas: &mut Canvas, second: &Arc<HudImage>| {
+        canvas.reset(120, 24);
+        canvas.images = [Some(first.clone()), Some(second.clone())];
+        let style = Style {
+            background_image: true,
+            background: [0, 0, 255, 255],
+            border_radius: 0.,
+            opacity: 1.,
+            ..Style::default()
+        };
+        for (i, fit) in [Cover, Contain, Stretch, Tile].into_iter().enumerate() {
+            canvas.image_box(
+                [i as f32 * 24., 0., 24., 24.],
+                Style {
+                    background_size: fit,
+                    ..style
+                },
+                0,
+            );
+        }
+        canvas.image_box(
+            [96., 0., 24., 24.],
+            Style {
+                opacity: 0.5,
+                border_radius: 10.,
+                border: Some(kestrel_styles::Border {
+                    width: 2.,
+                    color: [0, 255, 0, 255],
+                }),
+                ..style
+            },
+            1,
+        );
+    };
+    draw(&mut canvas, &second);
+    let (image, stats) = gpu.readback(&canvas).unwrap();
+    assert_eq!(
+        (stats.draws, stats.instances, stats.image_bytes),
+        (1, 5, 20)
+    );
+    let rgb = |x: usize, y: usize| &image[(y * 120 + x) * 4..][..3];
+    assert_eq!(rgb(0, 12), [0, 255, 0]); // Cover crops to the center.
+    assert_eq!(rgb(24, 1), [0, 0, 255]); // Contain exposes the base fill.
+    assert_eq!(rgb(24, 12), [255, 0, 0]);
+    assert_eq!(rgb(48, 1), [255, 0, 0]); // Stretch fills the box.
+    for x in [72, 76, 80, 84, 88, 92] {
+        assert_eq!(rgb(x, 6), [255, 0, 0]);
+        assert_eq!(rgb(x + 3, 6), [0, 0, 255]);
+    }
+    assert_eq!(rgb(96, 0), [0, 0, 0]);
+    // The sRGB target blends box opacity over black in linear light.
+    // A half-transparent red image leaves [128,0,127] before this step.
+    let over_black = |v: f32| {
+        let linear = ((v / 255. + 0.055) / 1.055).powf(2.4) * (128. / 255.);
+        (255. * (1.055 * linear.powf(1. / 2.4) - 0.055)).round() as u8
+    };
+    for (pixel, expected) in [
+        (rgb(108, 0), [0, over_black(255.), 0]),
+        (rgb(108, 12), [over_black(128.), 0, over_black(127.)]),
+    ] {
+        assert!(
+            pixel.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
+            "{pixel:?} != {expected:?}"
+        );
+    }
+    draw(&mut canvas, &second);
+    let (same, stats) = gpu.readback(&canvas).unwrap();
+    assert_eq!(image, same);
+    assert_eq!((stats.image_bytes, stats.uploaded_bytes), (0, 0));
+    draw(
+        &mut canvas,
+        &Arc::new(HudImage {
+            size: [1, 1],
+            rgba: vec![255; 4],
+        }),
+    );
+    let (changed, stats) = gpu.readback(&canvas).unwrap();
+    assert_ne!(changed, image);
+    assert_eq!((stats.image_bytes, stats.uploaded_bytes), (4, 0));
+}
+
+#[test]
 fn keyboard_modifiers_and_clicks_keep_edits_intentional() {
     let (_tmp, mut s, mut c) = setup();
     s.focus(true);
@@ -1939,6 +2038,72 @@ fn gpu_local_bitmap_selection_cache_and_fallback() {
     c.text([4., 4.], "A B", 16., [255, 0, 0, 255]);
     let (standard, _) = session.readback(&c).unwrap();
     assert!(fallback == standard);
+}
+
+#[test]
+fn background_switch_and_edit_respect_profile_and_safe_mode() {
+    use kestrel_runtime::theme::Theme;
+    let (tmp, mut studio, mut canvas) = setup();
+    let file = tmp.path().join("image.ktheme");
+    let png = tile_png(&[18, 42, 99, 255].repeat(4));
+    let mut profile = studio.store.share(1).unwrap();
+    Theme::export_with_images(
+        &file,
+        &profile.kss,
+        "fps",
+        None,
+        &profile.backgrounds,
+        [Some(&png), None],
+    )
+    .unwrap();
+    let theme = Theme::read(&file).unwrap();
+    profile.name = "Image test".into();
+    profile.kss = theme.apply(&profile.kss, "fps").unwrap();
+    profile.backgrounds = theme.overlay_images(&profile.backgrounds, "fps").unwrap();
+    let id = studio.store.add(None, profile).unwrap();
+    studio.store.save().unwrap();
+    studio.choose(id).unwrap();
+    studio.draw(&mut canvas);
+    assert_eq!(
+        canvas.images[0].as_ref().unwrap().rgba,
+        [18, 42, 99, 255].repeat(4)
+    );
+    assert!(canvas.images[1].is_none());
+    studio
+        .editor
+        .set("fps", false, "background-size", "contain")
+        .unwrap();
+    studio.save().unwrap();
+    let safe = Studio::open_safe_mode(tmp.path()).unwrap();
+    assert!(safe.images.iter().all(Option::is_none));
+    let restored = Studio::open_capture(tmp.path(), None).unwrap();
+    assert_eq!(
+        restored.images[0].as_ref().unwrap().rgba,
+        [18, 42, 99, 255].repeat(4)
+    );
+    assert_eq!(
+        restored.editor.style("fps", false).background_size,
+        kestrel_styles::BackgroundSize::Contain
+    );
+    studio.choose(1).unwrap();
+    canvas.reset(800, 600);
+    studio.draw(&mut canvas);
+    assert!(canvas.images.iter().all(Option::is_none));
+    studio
+        .editor
+        .set("fps", false, "background-image", "asset(self)")
+        .unwrap();
+    assert!(
+        studio
+            .save()
+            .unwrap_err()
+            .to_string()
+            .contains("Missing fps.png")
+    );
+    assert_eq!(
+        Store::open_existing(tmp.path()).unwrap().selected().kss,
+        DEFAULT
+    );
 }
 
 #[test]

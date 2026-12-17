@@ -106,7 +106,7 @@ impl Archive {
         if !footer.starts_with(b"PK\x05\x06") && !footer.starts_with(b"PK\x06\x06") {
             return Err(INVALID);
         }
-        // Restricted packages have at most three ordinary local records and
+        // Restricted packages have only allowlisted ordinary local records and
         // a standard ZIP32 footer. Reject orphaned records and trailing bytes.
         if allowlist.is_some()
             && (!footer.starts_with(b"PK\x05\x06")

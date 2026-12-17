@@ -40,6 +40,8 @@ struct Fragment {
 }
 
 @group(2) @binding(0) var hud_sprites: texture_2d<f32>;
+@group(3) @binding(0) var fps_image: texture_2d<f32>;
+@group(3) @binding(1) var keys_image: texture_2d<f32>;
 @group(1) @binding(0) var hud_bitmap: texture_2d<f32>;
 @group(0) @binding(0) var atlas: texture_2d<f32>;
 @group(0) @binding(1) var photo: texture_2d<f32>;
@@ -58,6 +60,20 @@ fn distance_to_box(p:vec2f, half_size:vec2f, r:vec4f) -> f32 {
     if l.x<r.w && h.y<r.w { return length(vec2f(l.x,h.y)-r.w)-r.w; }
     let d=abs(p)-half_size;
     return length(max(d,vec2f(0.)))+min(max(d.x,d.y),0.);
+}
+fn background(tex:texture_2d<f32>,mode:u32,f:Fragment) -> vec4f {
+    let size=vec2f(textureDimensions(tex));
+    let ratio=f.size/size;
+    var uv=f.local/f.size+0.5;
+    if mode==0u {
+        uv=f.local/(size*max(ratio.x,ratio.y))+0.5;
+    } else if mode==1u {
+        uv=f.local/(size*min(ratio.x,ratio.y))+0.5;
+        if any(abs(uv-0.5)>vec2f(0.5)) {return vec4f(0.);}
+    } else if mode==3u {
+        uv=fract((f.local+f.size*0.5)/size);
+    }
+    return textureSampleLevel(tex,linear_sample,uv,0.);
 }
 fn shade(f:Fragment) -> vec4f {
     let dx=dpdx(f.uv)*.25;
@@ -94,12 +110,25 @@ fn shade(f:Fragment) -> vec4f {
         coverage=clamp(.5-dist,0.,1.);
         let extent=max(.0001,dot(f.size,abs(f.direction)));
         let t=clamp(.5+dot(f.local,f.direction)/extent,0.,1.);
-        let fill=mix(f.rgba,f.end,t);
+        var fill=mix(f.rgba,f.end,t);
+        var opacity=1.;
+        if f.params.y < -0.5 {
+            // The integer code occupies the existing kind channel for boxes.
+            let code=u32(round(-f.params.y))-1u;
+            let mode=(code>>8u)&3u;
+            opacity=f32(code&255u)/255.;
+            var pixel:vec4f;
+            if code<1024u {pixel=background(fps_image,mode,f);}
+            else {pixel=background(keys_image,mode,f);}
+            let a=pixel.a+fill.a*(1.-pixel.a);
+            let rgb=pixel.rgb+fill.rgb*fill.a*(1.-pixel.a);
+            fill=vec4f(rgb/max(a,.00001),a);
+        }
         let inside=clamp(.5-dist-f.params.x,0.,1.);
         let edge=coverage-inside;
         let alpha=inside*fill.a+edge*f.stroke.a;
         let rgb=inside*fill.rgb*fill.a+edge*f.stroke.rgb*f.stroke.a;
-        return vec4f(rgb/max(alpha,.00001),alpha);
+        return vec4f(rgb/max(alpha,.00001),alpha*opacity);
     }
     return vec4f(f.rgba.rgb,coverage*f.rgba.a);
 }

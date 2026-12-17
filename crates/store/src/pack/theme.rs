@@ -4,7 +4,7 @@ use super::{
     archive::{Archive, Limits},
     check_component,
 };
-use crate::{Error, Result, disk};
+use crate::{BACKGROUND_LIMIT, Error, Result, disk};
 use std::{
     fs,
     io::{Cursor, Write},
@@ -12,12 +12,14 @@ use std::{
 };
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-const FILES: [(&str, usize); 3] = [
+const FILES: [(&str, usize); 5] = [
     ("theme.json", 4 << 10),
     ("style.kss", 256 << 10),
     ("preview.png", 4 << 20),
+    ("fps.png", BACKGROUND_LIMIT),
+    ("keystrokes.png", BACKGROUND_LIMIT),
 ];
-const MAX_EXPANDED: usize = FILES[0].1 + FILES[1].1 + FILES[2].1;
+const MAX_EXPANDED: usize = FILES[0].1 + FILES[1].1 + FILES[2].1 + 2 * BACKGROUND_LIMIT;
 const LIMITS: Limits = Limits {
     archive: MAX_EXPANDED + (16 << 10),
     entries: FILES.len(),
@@ -25,12 +27,14 @@ const LIMITS: Limits = Limits {
     directory: 4 << 10,
 };
 
-/// The three permitted theme payloads, before validation of their contents.
+/// Bounded theme payloads, before validation of their contents.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ThemeFiles {
     pub manifest: Vec<u8>,
     pub kss: Vec<u8>,
     pub preview: Option<Vec<u8>>,
+    pub fps: Option<Vec<u8>>,
+    pub keystrokes: Option<Vec<u8>>,
 }
 
 impl ThemeFiles {
@@ -68,11 +72,13 @@ impl ThemeFiles {
                 *bytes = zip.read(name, limit)?;
             }
         }
-        let [manifest, kss, preview] = contents;
+        let [manifest, kss, preview, fps, keystrokes] = contents;
         Ok(Self {
             manifest: manifest.ok_or(Error::Invalid("Theme needs theme.json."))?,
             kss: kss.ok_or(Error::Invalid("Theme needs style.kss."))?,
             preview,
+            fps,
+            keystrokes,
         })
     }
 
@@ -83,6 +89,8 @@ impl ThemeFiles {
             Some(self.manifest.as_slice()),
             Some(self.kss.as_slice()),
             self.preview.as_deref(),
+            self.fps.as_deref(),
+            self.keystrokes.as_deref(),
         ];
         if FILES
             .iter()
@@ -128,6 +136,8 @@ mod tests {
             manifest: b"manifest payload".to_vec(),
             kss: b"style payload".to_vec(),
             preview: Some(b"preview payload".to_vec()),
+            fps: Some(b"fps image".to_vec()),
+            keystrokes: Some(b"keys image".to_vec()),
         }
     }
 
@@ -156,6 +166,12 @@ mod tests {
         fs::write(root.join("theme.json"), &expected.manifest).unwrap();
         fs::write(root.join("style.kss"), &expected.kss).unwrap();
         fs::write(root.join("preview.png"), expected.preview.as_ref().unwrap()).unwrap();
+        fs::write(root.join("fps.png"), expected.fps.as_ref().unwrap()).unwrap();
+        fs::write(
+            root.join("keystrokes.png"),
+            expected.keystrokes.as_ref().unwrap(),
+        )
+        .unwrap();
         expected.write(&path).unwrap();
         assert_eq!(ThemeFiles::read(&root).unwrap(), expected);
         assert_eq!(ThemeFiles::read(&path).unwrap(), expected);
@@ -166,6 +182,8 @@ mod tests {
                 ("theme.json", &expected.manifest),
                 ("style.kss", &expected.kss),
                 ("preview.png", expected.preview.as_ref().unwrap()),
+                ("fps.png", expected.fps.as_ref().unwrap()),
+                ("keystrokes.png", expected.keystrokes.as_ref().unwrap()),
             ],
         );
         assert_eq!(ThemeFiles::read(&compressed).unwrap(), expected);
@@ -213,6 +231,8 @@ mod tests {
                 ("theme.json", b""),
                 ("style.kss", b""),
                 ("preview.png", b""),
+                ("fps.png", b""),
+                ("keystrokes.png", b""),
                 ("extra", b""),
             ],
         );
@@ -225,6 +245,25 @@ mod tests {
         let mut over = fixture();
         over.manifest = large;
         let dest = tmp.path().join("oversize.ktheme");
+        assert!(matches!(over.write(&dest), Err(Error::TooLarge)));
+        assert!(!dest.exists());
+
+        fs::write(root.join("theme.json"), []).unwrap();
+        let large = vec![0; BACKGROUND_LIMIT + 1];
+        for name in ["fps.png", "keystrokes.png"] {
+            fs::write(root.join(name), &large).unwrap();
+            write_zip(
+                &path,
+                &[("theme.json", b""), ("style.kss", b""), (name, &large)],
+            );
+            assert!(matches!(ThemeFiles::read(&root), Err(Error::TooLarge)));
+            assert!(matches!(ThemeFiles::read(&path), Err(Error::TooLarge)));
+            fs::remove_file(root.join(name)).unwrap();
+        }
+        let over = ThemeFiles {
+            fps: Some(large),
+            ..fixture()
+        };
         assert!(matches!(over.write(&dest), Err(Error::TooLarge)));
         assert!(!dest.exists());
     }

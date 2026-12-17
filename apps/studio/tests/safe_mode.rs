@@ -114,6 +114,10 @@ fn clean_capture_args_reject_conflicts_and_missing_store_without_creating_output
     let theme = ["--preview-theme", "unused.ktheme", "--elements", "fps"];
     for (args, expected) in [
         ([capture.as_slice(), &theme[..2]].concat(), "together"),
+        (
+            [capture.as_slice(), &["--hud-only", "--safe-mode"]].concat(),
+            "reject",
+        ),
         ([capture.as_slice(), &theme[2..]].concat(), "together"),
         (
             [capture.as_slice(), theme.as_slice(), &["--safe-mode"]].concat(),

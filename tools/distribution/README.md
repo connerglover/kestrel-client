@@ -216,7 +216,33 @@ To see the actual effect on your **currently selected** profile, render before a
 
 Review the proposed import, then repeat the last command with `--confirm DIGEST` using the printed digest. A changed pack or profile requires another preview. The copy keeps local settings and dependencies. No plugins, permissions or account information travel with a theme. Selection stays unchanged. For immediate undo, use `.\kestrel.exe profile undo-copy ID --receipt RECEIPT --data .\data` with the returned values **before the next profile save**. Selecting a different profile also expires the receipt. You can always return to the original with `.\kestrel.exe profile select 1 --data .\data`.
 
-Format 1 accepts a stable local folder or a `.ktheme` ZIP with only root files. Include `theme.json` (4 KiB maximum, for example `{"format":1,"elements":["fps"],"preview":false}`) and UTF-8 `style.kss` (256 KiB maximum). Include `preview.png` exactly when `preview` is true. Use a static PNG up to 4 MiB, 2048 pixels per axis and 2,097,152 pixels in total. The re-encoded image must also fit. This version supports the two built-in HUD displays and a preview image. Custom background image assets remain pending.
+Both formats accept a stable local folder or a `.ktheme` ZIP with only root files. Include `theme.json` (4 KiB maximum, for example `{"format":1,"elements":["fps"],"preview":false}`) and UTF-8 `style.kss` (256 KiB maximum). Include `preview.png` exactly when `preview` is true. Use a static preview PNG up to 4 MiB, 2048 pixels per axis and 2,097,152 pixels in total. The re-encoded image must also fit.
+
+### Add your own HUD images
+
+Choose one static PNG per display, up to **512 × 512 pixels and 96 KiB each**, including after metadata removal and re-encoding. Small repeating patterns work well. Use a fresh output name and provide either or both image options.
+
+```powershell
+.\kestrel.exe theme export 1 .\Forest.ktheme --elements 'fps,keystrokes' --data .\data --fps-image .\moss.png --keystrokes-image .\leaf.png
+.\kestrel-studio.exe --data .\data --capture forest.png --preview-theme .\Forest.ktheme --elements 'fps,keystrokes'
+.\kestrel.exe theme import 1 .\Forest.ktheme --name Forest --elements 'fps,keystrokes' --data .\data
+```
+
+Confirm the import as described above and select the returned profile ID. Each key uses the keystrokes image. Edit **Appearance → KSS** to change how a display uses its image. Try this rule at the end of the sheet to repeat a pattern and show the regular fill when a key is pressed.
+
+```css
+#keystrokes {
+    background-image: asset(self);
+    background-size: tile;
+    &:pressed { background-image: none; }
+}
+```
+
+`cover` fills the box with a centered crop. `contain` preserves the entire image and exposes the fill around it. `stretch` fits both dimensions independently. `tile` repeats at the original pixel size. Transparent areas show the solid fill or gradient underneath. The image respects rounded corners, borders and opacity.
+
+Format 2 adds a `backgrounds` list to the manifest. For instance, `{"format":2,"elements":["fps"],"backgrounds":["fps"],"preview":false}` requires `fps.png` and an FPS rule using `asset(self)`. The only other supported image name is `keystrokes.png`. Each display can reference its own slot only. Missing, unused and undeclared images fail validation.
+
+Images stay inside local profile data and private backups. Sharing a theme or a profile's style includes the images used by normal or pressed states. Check their pixels before sharing. Setting both states to `none` omits the image from exports while retaining it locally for editing. Importing a style-only theme clears that display's image in the new copy. Safe mode skips loading image assets. Profile exchange still has a combined 512 KiB size limit.
 
 ## Trying KSS
 

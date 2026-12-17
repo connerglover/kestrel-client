@@ -1,7 +1,8 @@
 //! Selective profile exchange. Only the user-chosen file is read.
 //! The returned preview owns its data so confirming it never re-opens the source.
 use super::{
-    Error, PersonalOptions, References, Result, SCHEMA, SHARE_LIMIT, SharedProfile, Store, disk,
+    Backgrounds, Error, PersonalOptions, References, Result, SCHEMA, SHARE_LIMIT, SharedProfile,
+    Store, disk,
 };
 use std::path::Path;
 
@@ -32,6 +33,7 @@ impl SharedProfile {
                 schema: SCHEMA,
                 name: String::new(),
                 kss: String::new(),
+                backgrounds: Backgrounds::default(),
                 options: PersonalOptions::default(),
                 references: References::default(),
             },
@@ -51,6 +53,7 @@ impl SharedProfile {
         copy.name = name.into();
         if parts.style {
             copy.kss.clone_from(&self.kss);
+            copy.backgrounds.clone_from(&self.backgrounds);
         }
         if parts.preferences {
             copy.options.merge(&PersonalOptions {

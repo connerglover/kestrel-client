@@ -135,9 +135,20 @@ pub(super) fn theme(args: &[OsString]) -> Result<()> {
             let theme = Theme::read(Path::new(file))?;
             let ids = theme.ids().join(",");
             println!(
-                "Theme format 1. Elements {ids}. Bundled preview {}",
+                "Theme format {}. Elements {ids}. Bundled preview {}",
+                if theme.background_ids().is_empty() {
+                    1
+                } else {
+                    2
+                },
                 theme.preview().is_some()
             );
+            if !theme.background_ids().is_empty() {
+                println!(
+                    "Local background images for {}",
+                    theme.background_ids().join(",")
+                );
+            }
             println!("{}", theme.selected(&ids)?);
             if let Some(path) = dest {
                 write_new_file(
@@ -151,14 +162,39 @@ pub(super) fn theme(args: &[OsString]) -> Result<()> {
             if op == "export" && e == "--elements" && d == "--data" =>
         {
             let base = Store::open_existing(root)?.resolved(profile_id(id)?)?;
-            let preview = preview_path(tail)?
-                .map(|p| read_selected_file(&p, 4 << 20))
-                .transpose()?;
-            Theme::export(
+            let (pairs, remainder) = tail.as_chunks::<2>();
+            if !remainder.is_empty() {
+                return Err(USAGE.into());
+            }
+            let mut inputs = [None, None, None];
+            for pair in pairs {
+                let i = match pair[0].to_str() {
+                    Some("--preview") => 0,
+                    Some("--fps-image") => 1,
+                    Some("--keystrokes-image") => 2,
+                    _ => return Err(USAGE.into()),
+                };
+                if inputs[i].is_some() {
+                    return Err(USAGE.into());
+                }
+                let path = Path::new(&pair[1]);
+                require_extension(path, "png")?;
+                inputs[i] = Some(read_selected_file(
+                    path,
+                    if i == 0 {
+                        4 << 20
+                    } else {
+                        kestrel_store::BACKGROUND_LIMIT
+                    },
+                )?);
+            }
+            Theme::export_with_images(
                 Path::new(out),
                 &base.kss,
                 list.to_str().ok_or(USAGE)?,
-                preview.as_deref(),
+                inputs[0].as_deref(),
+                &base.backgrounds,
+                [inputs[1].as_deref(), inputs[2].as_deref()],
             )?;
             println!(
                 "Exported the selected styles and layout. Check any included image before sharing."
@@ -183,6 +219,7 @@ pub(super) fn theme(args: &[OsString]) -> Result<()> {
             let mut copy = store.share(id)?;
             copy.name = name.into();
             copy.kss = theme.apply(&base.kss, list)?;
+            copy.backgrounds = theme.overlay_images(&base.backgrounds, list)?;
             let digest = confirmation(&[
                 b"theme-v1",
                 std::path::absolute(root)?.as_os_str().as_encoded_bytes(),
@@ -338,6 +375,8 @@ pub(super) fn run(args: &[OsString]) -> Result<()> {
         let mut outgoing = base.subset(name, parts)?;
         if parts.style {
             outgoing.kss = public_style(&outgoing.kss)?;
+            outgoing.backgrounds =
+                kestrel_runtime::theme::share_images(&outgoing.kss, &outgoing.backgrounds)?;
         }
         write_new_file(path, &outgoing.encode()?)?;
         println!("Exported {name:?} ({list}). Inspect the local JSON before sharing.");
@@ -360,6 +399,8 @@ pub(super) fn run(args: &[OsString]) -> Result<()> {
         let mut incoming = SharedProfile::preview(&bytes)?;
         if parts.style {
             incoming.kss = public_style(&incoming.kss)?;
+            incoming.backgrounds =
+                kestrel_runtime::theme::share_images(&incoming.kss, &incoming.backgrounds)?;
         }
         (incoming, Sha256::digest(&bytes))
     };

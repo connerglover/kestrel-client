@@ -1477,6 +1477,7 @@ mod tests {
             .map(|idx| kestrel_store::Profile {
                 id: 10 + idx,
                 name: format!("Profile {idx}"),
+                backgrounds: Default::default(),
                 folder: None,
                 kss: String::new(),
                 options: Default::default(),

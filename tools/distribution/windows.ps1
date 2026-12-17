@@ -146,9 +146,30 @@ function Test-ThemeExchange([string] $Install, [string] $Report) {
     $thumbnail = Join-Path $Report 'theme-minimal.png'
     & $studio --data $data --capture $thumbnail --hud-only
     if ($LASTEXITCODE) { throw 'Could not capture the source HUD theme' }
+    $styleTheme = Join-Path $Report 'minimal-style.ktheme'
+    & $cli theme export 2 $styleTheme --elements 'fps,keystrokes' --data $data --preview $thumbnail
+    if ($LASTEXITCODE) { throw 'Theme style reference export failed' }
+    $fpsImage = Join-Path $Report 'theme-source-fps.png'
+    $keysImage = Join-Path $Report 'theme-source-keystrokes.png'
+    foreach ($asset in @(
+        @{ Path = $fpsImage; Base = [Drawing.Color]::Magenta; Accent = [Drawing.Color]::Cyan },
+        @{ Path = $keysImage; Base = [Drawing.Color]::Yellow; Accent = [Drawing.Color]::Blue }
+    )) {
+        $bitmap = [Drawing.Bitmap]::new(8, 8)
+        try {
+            for ($y = 0; $y -lt $bitmap.Height; $y++) {
+                for ($x = 0; $x -lt $bitmap.Width; $x++) {
+                    $color = if (($x + $y) % 2 -eq 0) { $asset.Base } else { $asset.Accent }
+                    $bitmap.SetPixel($x, $y, $color)
+                }
+            }
+            $bitmap.Save($asset.Path, [Drawing.Imaging.ImageFormat]::Png)
+        } finally { $bitmap.Dispose() }
+    }
     $theme = Join-Path $Report 'minimal.ktheme'
-    & $cli theme export 2 $theme --elements 'fps,keystrokes' --data $data --preview $thumbnail
-    if ($LASTEXITCODE) { throw 'Theme export failed' }
+    & $cli theme export 2 $theme --elements 'fps,keystrokes' --data $data --preview $thumbnail `
+        --fps-image $fpsImage --keystrokes-image $keysImage
+    if ($LASTEXITCODE) { throw 'Theme image export failed' }
     $themeHash = (Get-FileHash -LiteralPath $theme).Hash
     $extracted = Join-Path $Report 'theme-bundled-preview.png'
     & $cli theme inspect $theme --preview $extracted
@@ -162,6 +183,10 @@ function Test-ThemeExchange([string] $Install, [string] $Report) {
     } finally { $image.Dispose() }
     $themeFolder = Join-Path $Report 'theme unpacked'
     [IO.Compression.ZipFile]::ExtractToDirectory($theme, $themeFolder)
+    $fpsHash = (Get-FileHash -LiteralPath "$themeFolder/fps.png").Hash
+    if ($fpsHash -eq (Get-FileHash -LiteralPath "$themeFolder/keystrokes.png").Hash) {
+        throw 'Image theme export did not retain distinct HUD backgrounds'
+    }
     $folderPreview = Join-Path $Report 'theme-folder-preview.png'
     & $cli theme inspect $themeFolder --preview $folderPreview
     if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $folderPreview).Hash -ne
@@ -185,6 +210,14 @@ function Test-ThemeExchange([string] $Install, [string] $Report) {
     $previewHash = (Get-FileHash -LiteralPath $preview).Hash
     if ($previewHash -eq (Get-FileHash -LiteralPath $baseline).Hash) {
         throw 'Theme preview did not change the Competitive HUD'
+    }
+    $stylePreview = Join-Path $Report 'theme-preview-fps-style-only.png'
+    & $studio --data $data --capture $stylePreview --preview-theme $styleTheme --elements fps
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $store).Hash -ne $beforeHash) {
+        throw 'Style-only theme preview failed or changed stored profiles or selection'
+    }
+    if ($previewHash -eq (Get-FileHash -LiteralPath $stylePreview).Hash) {
+        throw 'An FPS background did not change the HUD compared with the same styles alone'
     }
 
     $importArgs = @('theme', 'import', '1', $theme, '--name', 'Imported FPS theme', '--elements', 'fps', '--data', $data)
@@ -222,6 +255,16 @@ function Test-ThemeExchange([string] $Install, [string] $Report) {
     & $studio --data $captureData --capture $capture --hud-only
     if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $capture).Hash -ne $previewHash) {
         throw 'Imported HUD theme capture differed from the uncommitted preview'
+    }
+
+    $reexport = Join-Path $Report 'theme-reexport.ktheme'
+    & $cli theme export $imported[0].id $reexport --elements 'fps,keystrokes' --data $captureData
+    if ($LASTEXITCODE) { throw 'Could not export the selectively imported HUD theme' }
+    $reexportFolder = Join-Path $Report 'theme reexport unpacked'
+    [IO.Compression.ZipFile]::ExtractToDirectory($reexport, $reexportFolder)
+    if ((Get-FileHash -LiteralPath "$reexportFolder/fps.png").Hash -ne $fpsHash -or
+        (Test-Path -LiteralPath "$reexportFolder/keystrokes.png")) {
+        throw 'Selective import did not preserve only the FPS background on re-export'
     }
 
     $undo = @($committed | Select-String -CaseSensitive '^Undo receipt ([0-9a-f]{64})$')

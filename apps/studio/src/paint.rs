@@ -3,11 +3,24 @@
 use crate::bitmap::BitmapFont;
 use crate::sprite::{Placement, SpriteAtlas};
 use bytemuck::{Pod, Zeroable};
+use kestrel_runtime::theme::HudImage;
+use kestrel_styles::BackgroundSize;
 use kestrel_styles::{FontFamily, Style};
 use std::sync::Arc;
 use wgpu::{self as gpu, util::DeviceExt};
 
 const MAX: usize = 16_384;
+pub(crate) type Images = [Option<Arc<HudImage>>; 2];
+pub(crate) fn load_images(data: &kestrel_store::Backgrounds) -> crate::Result<Images> {
+    let decode = |encoded: &Option<String>| {
+        encoded
+            .as_deref()
+            .map(HudImage::load)
+            .transpose()
+            .map(|image| image.map(Arc::new))
+    };
+    Ok([decode(&data.fps)?, decode(&data.keystrokes)?])
+}
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, PartialEq)]
 struct Quad {
@@ -32,6 +45,7 @@ struct Glyph {
 include!(concat!(env!("OUT_DIR"), "/studio-glyphs.rs"));
 
 pub struct Canvas {
+    pub(crate) images: Images,
     pub width: f32,
     pub height: f32,
     quads: Vec<Quad>,
@@ -54,6 +68,7 @@ impl Canvas {
     pub fn new() -> Self {
         Self {
             width: 1.,
+            images: Default::default(),
             height: 1.,
             quads: Vec::with_capacity(1024),
             hud_font: None,
@@ -64,6 +79,7 @@ impl Canvas {
         self.width = width.max(1) as f32;
         self.height = height.max(1) as f32;
         self.quads.clear();
+        self.images = Default::default();
         self.hud_font = None;
         self.sprite_atlas = None;
     }
@@ -146,6 +162,24 @@ impl Canvas {
     }
     /// Paint an ordered KSS box without a pipeline switch or intermediate texture.
     pub fn styled_box(&mut self, r: [f32; 4], style: Style) {
+        self.paint_box(r, style, 0.);
+    }
+    pub(crate) fn image_box(&mut self, r: [f32; 4], style: Style, slot: usize) {
+        if !style.background_image || self.images[slot].is_none() {
+            return self.styled_box(r, style);
+        }
+        // Negative kinds are textured boxes. Keep the existing 64-byte instance
+        // and one draw. The shader applies opacity once after compositing fills.
+        let mode = match style.background_size {
+            BackgroundSize::Cover => 0,
+            BackgroundSize::Contain => 1,
+            BackgroundSize::Stretch => 2,
+            BackgroundSize::Tile => 3,
+        };
+        let encoded = (slot * 4 + mode) * 256 + (style.opacity * 255.).round() as usize;
+        self.paint_box(r, style, -((encoded + 1) as f32));
+    }
+    fn paint_box(&mut self, r: [f32; 4], style: Style, kind: f32) {
         let [x, y, w, h] = r;
         let scale = style.scale;
         let corners = style.radii(w / scale, h / scale).map(|v| v * scale);
@@ -165,7 +199,8 @@ impl Canvas {
             ];
             self.emit(outer, blur, 3., fade(shadow.color), corners);
         }
-        let Some(q) = self.emit(r, 0., 0., fade(style.background), corners) else {
+        let fade = |color| if kind < 0. { color } else { fade(color) };
+        let Some(q) = self.emit(r, 0., kind, fade(style.background), corners) else {
             return;
         };
         if let Some(g) = style.gradient {
@@ -275,6 +310,7 @@ pub struct DrawStats {
     pub uploaded_bytes: usize,
     pub font_bytes: usize,
     pub sprite_bytes: usize,
+    pub image_bytes: usize,
 }
 
 fn dirty_range(previous: &[Quad], next: &[Quad]) -> std::ops::Range<usize> {
@@ -346,7 +382,99 @@ fn bind_font(
     )
 }
 
+struct ImageBindings {
+    images: Images,
+    views: [gpu::TextureView; 2],
+    empty: gpu::TextureView,
+    group: gpu::BindGroup,
+}
+impl ImageBindings {
+    fn bind(
+        device: &gpu::Device,
+        pipeline: &gpu::RenderPipeline,
+        views: &[gpu::TextureView; 2],
+    ) -> gpu::BindGroup {
+        device.create_bind_group(&gpu::BindGroupDescriptor {
+            label: Some("HUD backgrounds"),
+            layout: &pipeline.get_bind_group_layout(3),
+            entries: &[0, 1].map(|i| gpu::BindGroupEntry {
+                binding: i as u32,
+                resource: gpu::BindingResource::TextureView(&views[i]),
+            }),
+        })
+    }
+    fn new(device: &gpu::Device, pipeline: &gpu::RenderPipeline, empty: gpu::TextureView) -> Self {
+        let views = [empty.clone(), empty.clone()];
+        let group = Self::bind(device, pipeline, &views);
+        Self {
+            images: Default::default(),
+            empty,
+            views,
+            group,
+        }
+    }
+    fn update(
+        &mut self,
+        device: &gpu::Device,
+        queue: &gpu::Queue,
+        pipeline: &gpu::RenderPipeline,
+        next: &Images,
+    ) -> usize {
+        let mut bytes = 0;
+        let mut dirty = false;
+        for (i, image) in next.iter().enumerate() {
+            match (&self.images[i], image) {
+                (None, None) => continue,
+                (Some(old), Some(new)) if Arc::ptr_eq(old, new) => continue,
+                _ => {}
+            }
+            self.views[i] = if let Some(data) = image {
+                bytes += data.rgba.len();
+                // Filter premultiplied samples so hidden RGB values at transparent
+                // edges cannot bleed into a resized image.
+                let mut pixels = data.rgba.clone();
+                for p in pixels.as_chunks_mut::<4>().0 {
+                    let alpha = u16::from(p[3]);
+                    for c in &mut p[..3] {
+                        *c = ((u16::from(*c) * alpha + 127) / 255) as u8;
+                    }
+                }
+                device
+                    .create_texture_with_data(
+                        queue,
+                        &gpu::TextureDescriptor {
+                            label: Some("HUD background"),
+                            size: gpu::Extent3d {
+                                width: data.size[0],
+                                height: data.size[1],
+                                depth_or_array_layers: 1,
+                            },
+                            dimension: gpu::TextureDimension::D2,
+                            mip_level_count: 1,
+                            sample_count: 1,
+                            format: gpu::TextureFormat::Rgba8Unorm,
+                            usage: gpu::TextureUsages::TEXTURE_BINDING,
+                            view_formats: &[],
+                        },
+                        Default::default(),
+                        &pixels,
+                    )
+                    .create_view(&Default::default())
+            } else {
+                self.empty.clone()
+            };
+            self.images[i].clone_from(image);
+            dirty = true;
+        }
+        if dirty {
+            self.group = Self::bind(device, pipeline, &self.views);
+        }
+        bytes
+    }
+}
+
 pub struct Painter {
+    backgrounds: ImageBindings,
     device: gpu::Device,
     font: Option<Arc<BitmapFont>>,
     font_binding: gpu::BindGroup,
@@ -466,6 +594,11 @@ impl Painter {
         });
         Self {
             device: device.clone(),
+            backgrounds: ImageBindings::new(
+                device,
+                &pipeline,
+                image(1, 1, gpu::TextureFormat::Rgba8Unorm, &[0; 4]),
+            ),
             font: None,
             empty_sprite_binding: bind_atlas(
                 device,
@@ -535,6 +668,9 @@ impl Painter {
             self.font.clone_from(&c.hud_font);
             font_bytes = self.font.as_ref().map_or(1, |font| font.alpha.len());
         }
+        let image_bytes = self
+            .backgrounds
+            .update(&self.device, queue, &self.pipeline, &c.images);
         let mut sprite_bytes = 0;
         if let Some(atlas) = &c.sprite_atlas
             && self.sprite_binding.as_ref().map(|(id, _)| *id) != Some(atlas.id())
@@ -577,6 +713,7 @@ impl Painter {
             multiview_mask: None,
         });
         pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(3, &self.backgrounds.group, &[]);
         pass.set_bind_group(0, &self.bindings, &[]);
         pass.set_bind_group(1, &self.font_binding, &[]);
         pass.set_bind_group(
@@ -595,6 +732,7 @@ impl Painter {
             instances: c.quads.len(),
             uploaded_bytes: std::mem::size_of_val(updated),
             font_bytes,
+            image_bytes,
             sprite_bytes,
         }
     }

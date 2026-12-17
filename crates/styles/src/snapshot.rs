@@ -1,6 +1,6 @@
 use super::{
-    Diagnostic, FontFamily, Layer, MAX_DECLARATIONS, MAX_RULES, MAX_SOURCE_BYTES, Property, Sheet,
-    Style, parser,
+    BackgroundSize, Diagnostic, FontFamily, Layer, MAX_DECLARATIONS, MAX_RULES, MAX_SOURCE_BYTES,
+    Property, Sheet, Style, parser,
 };
 use std::{collections::BTreeSet, fmt::Write as _};
 
@@ -89,6 +89,19 @@ fn declarations(out: &mut String, style: Style, indent: &str) {
         None => color(style.background),
     };
     write("background", background);
+    let image = if style.background_image {
+        "asset(self)"
+    } else {
+        "none"
+    };
+    write("background-image", image.into());
+    let size = match style.background_size {
+        BackgroundSize::Cover => "cover",
+        BackgroundSize::Contain => "contain",
+        BackgroundSize::Stretch => "stretch",
+        BackgroundSize::Tile => "tile",
+    };
+    write("background-size", size.into());
     let border = match style.border {
         Some(border) => format!("{}px solid {}", border.width, color(border.color)),
         None => "none".into(),

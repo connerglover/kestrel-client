@@ -178,8 +178,8 @@
  "team": [
   [
    "Lead",
-   "client.json",
-   "Verified Windows Studio 005409-009, scoped theme import and undo. Checked all three reviewer briefs and the comparison display."
+   "windows.ps1",
+   "Verify background image export, native preview, import and rollback from a fresh Windows ZIP."
   ]
  ],
  "finished": [
@@ -193,7 +193,7 @@
   "flow",
   "access"
  ],
- "next": "Extend HUD theme packs with optional image backgrounds. Keep the next panel focused on changed tasks and its saved client comparisons.",
+ "next": "Check local asset validation, GPU evidence and the refreshed progress tracker.",
  "activeAgents": [],
  "ready": [
   [
