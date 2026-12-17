@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+#[path = "author/commands.rs"]
+mod author;
 #[path = "profile/timing.rs"]
 mod timing;
 #[path = "profile/transfer.rs"]
@@ -17,6 +19,9 @@ use kestrel_store::{Store, read_selected_file, write_new_file};
 use std::{env, error::Error, ffi::OsString, fmt::Write as _, path::Path, process::ExitCode};
 
 const HELP: &str = "Usage\n  \
+kestrel new <new-directory> --id <dotted-id>\n  \
+kestrel dev <directory> --trusted-local [--sysroot <dir>] [--watch]\n  \
+kestrel compile <directory> <new.kplugin> --trusted-local [--sysroot <dir>]\n  \
 kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
 kestrel inspect <package.kplugin>\n  \
 kestrel test <package.kplugin>\n  \
@@ -35,6 +40,9 @@ kestrel profile backup <new.kbackup> --data <dir>\n  \
 kestrel profile recover <file.kbackup> --data <empty-dir> [--confirm <digest>]\n  \
 kestrel restore --list\n  \
 kestrel restore <fps|keystrokes> --from <distribution-root> --to <existing-plugins-dir>\n\n\
+Use dev and compile only for your own trusted source. Rust compilation can read local files.\n\
+Dev runs four synthetic FPS samples. Watch reruns after edits until you press Enter.\n\
+Compile writes one package. Neither command installs it or authorizes a session.\n\
 Choose files in a trusted, stable local directory. Package accepts a compiled FPS Wasm module.\n\
 Inspect checks package metadata and integrity. Test runs fixed synthetic FPS samples.\n\
 Plugin install copies verified bytes into an existing folder without activating anything.\n\
@@ -70,6 +78,9 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         [] => println!("{HELP}"),
         [help] if matches!(help.to_str(), Some("--help" | "-h" | "help")) => {
             println!("{HELP}");
+        }
+        [command, rest @ ..] if matches!(command.to_str(), Some("new" | "dev" | "compile")) => {
+            author::run(command, rest)?;
         }
         [command, file] if command == "timings" => timing::run(Path::new(file))?,
         [command, list, data, root]

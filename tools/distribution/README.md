@@ -100,6 +100,35 @@ The source folder must contain the original `official.json` and the requested fi
 
 ## Local FPS plugins
 
+### Write a counter in Rust
+
+Start with a trusted local Rust 2024 toolchain on PATH and the matching `wasm32-unknown-unknown` standard library. Use `--trusted-local` only for your own reviewed code. **Compiling Rust can read local files.** The runtime sandbox protects plugin execution. It does not isolate the compiler. Do not use these commands on downloaded projects. Kestrel has no isolated source builder yet.
+
+From the extracted directory, create a project and preview it against four sample frame rates.
+
+```powershell
+.\kestrel.exe new .\counter --id local.counter
+.\kestrel.exe dev .\counter --trusted-local --watch
+```
+
+Edit `counter\src\lib.rs` and save. The preview reruns when this file or `counter\kestrel.json` changes. Fix any compiler error and save again. Press Enter to stop. Omit `--watch` for a single test. The preview runs isolated synthetic samples without installing a plugin or opening Studio.
+
+The template already displays the measured FPS. To try rounding down to tens, change the last line to `kestrel_sdk::fps!(|fps| fps / 10 * 10);`. With this edit the sample of 144 displays 140. The host owns layout and styling. Restore `kestrel_sdk::fps!(|fps| fps);` for the exact count.
+
+Set your name, publisher label, dotted ID and semantic version in `kestrel.json`. Keep the SDK version unchanged. Build to a **new** file, inspect its metadata and test the resulting package.
+
+```powershell
+.\kestrel.exe compile .\counter .\counter.kplugin --trusted-local
+.\kestrel.exe inspect .\counter.kplugin
+.\kestrel.exe test .\counter.kplugin
+```
+
+For a separately unpacked matching Rust target, add `--sysroot DIR` to both `dev` and `compile`. The directory must contain `lib\rustlib\wasm32-unknown-unknown`. Studio users running precompiled plugins do not need Rust.
+
+The project includes Cargo files and a local SDK copy for editors. The Kestrel compiler uses only the 4 KiB project metadata, a single UTF-8 source file up to 64 KiB, and its embedded SDK. It calls `rustc` directly, without project Cargo settings, build scripts or extra dependencies. The example is GPL-3.0-only and the SDK is MIT OR Apache-2.0. Package metadata is self-declared. A successful test covers just the sample inputs.
+
+### Package an existing module
+
 Use the bundled `kestrel.exe` to package a compiled FPS Wasm module. This example uses the included guest. Choose a new output filename in a trusted, stable local directory.
 
 ```powershell

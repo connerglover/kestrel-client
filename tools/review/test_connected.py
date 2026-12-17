@@ -228,6 +228,66 @@ def exercise_graphics(page):
     expect(target).to_have_value("121")
 
 
+def exercise_authoring(page):
+    main = page.get_by_role("main")
+
+    def button(name, scope=main):
+        return scope.get_by_role("button", name=name, exact=True)
+
+    def field(role, name):
+        return main.get_by_role(role, name=name, exact=True)
+
+    button("Shader workshop").click()
+    frame_limit_row = main.locator(".ks-row").filter(
+        has=page.get_by_text("Frame limit", exact=True)
+    )
+    button("Add", frame_limit_row).click()
+    expect(main.get_by_text("4. Frame limit", exact=True)).to_be_visible()
+    button("Raise Frame limit").click()
+    button("Raise Frame limit").click()
+    button("Raise Frame limit").click()
+    expect(main.get_by_text("1. Frame limit", exact=True)).to_be_visible()
+    expect(button("Raise Frame limit")).to_be_disabled()
+    button("Remove Shadows").click()
+    button("Use Workshop pack").click()
+    expect(field("combobox", "Shader pack")).to_have_value("Workshop")
+    settings_order = main.locator(".ks-list input, .ks-list select")
+    expect(settings_order.nth(1)).to_have_accessible_name("Frame limit")
+    expect(field("switch", "Shadows")).to_have_count(0)
+    button("Shader workshop").click()
+    expect(main.get_by_text("1. Frame limit", exact=True)).to_be_visible()
+
+    button("Appearance").click()
+    corners = field("slider", "Corners")
+    expect(corners).to_have_value("16")
+    corners.press("ArrowRight")
+    button("KSS").click()
+    kss = field("textbox", "Panel KSS")
+    expect(kss).to_have_value(re.compile(r"radius: 17px;"))
+    valid = kss.input_value().replace("radius: 17px;", "radius: 24px;")
+    kss.fill(valid)
+    swatch = main.locator("#ks-swatch")
+    expect(swatch).to_have_css("border-top-left-radius", "24px")
+    kss.fill(valid.replace("radius: 24px;", "radius: 99px;"))
+    expect(kss).to_have_attribute("aria-invalid", "true")
+    expect(swatch).to_have_css("border-top-left-radius", "24px")
+    button("Visual").click()
+    expect(corners).to_have_value("24")
+    button("KSS").click()
+    expect(kss).to_have_value(re.compile(r"radius: 99px;"))
+    button("Reset panel").click()
+    expect(kss).to_have_attribute("aria-invalid", "false")
+    expect(swatch).to_have_css("border-top-left-radius", "16px")
+
+    button("Edit HUD").click()
+    editor = page.frame_locator('iframe[title="HUD editor"]')
+    button("Done", editor).click()
+    expect(main.locator('iframe[title="HUD editor"]')).to_have_count(0)
+    expect(page.get_by_text("HUD saved in this preview", exact=True)).to_be_visible()
+    expect(button("KSS")).to_have_attribute("aria-pressed", "true")
+    expect(swatch).to_have_css("border-top-left-radius", "16px")
+
+
 def exercise(browser, stage, width, height):
     page = browser.new_page(
         offline=True,
@@ -288,6 +348,7 @@ def exercise(browser, stage, width, height):
         button("Settings").click()
         expect(coordinates).to_be_checked()
         exercise_graphics(page)
+        exercise_authoring(page)
         button("Back").click()
         button("Back to launcher").click()
         expect(home_profile).to_have_value("Minimal")
@@ -309,7 +370,7 @@ def main():
         try:
             for width, height in SIZES:
                 exercise(browser, stage, width, height)
-                print(f"{width}x{height}: connected walkthrough, profiles, recovery, graphics and plugin permissions passed")
+                print(f"{width}x{height}: connected walkthrough, profiles, recovery, graphics, authoring and plugin permissions passed")
         finally:
             browser.close()
 

@@ -181,6 +181,63 @@ function Test-ProfileRecovery([string] $Install, [string] $Report) {
     }
 }
 
+function Test-PluginDeveloperWorkflow([string] $Install, [string] $Report, [string] $KeysOnly) {
+    $cli = Join-Path $Install 'kestrel.exe'
+    $exe = Join-Path $Install 'kestrel-studio.exe'
+    $project = Join-Path $Report 'sample FPS project'
+    $output = Join-Path $Report 'developed fps.kplugin'
+    $buildArgs = @('--trusted-local')
+    if ($Sysroot) { $buildArgs += '--sysroot', $Sysroot }
+
+    & $cli new $project --id local.sample
+    if ($LASTEXITCODE) { throw 'Extracted CLI project creation failed' }
+    $source = Join-Path $project 'src/lib.rs'
+    $template = Get-Content -LiteralPath $source -Raw
+    $identity = 'kestrel_sdk::fps!(|fps| fps);'
+    if (!$template.Contains($identity)) { throw 'Expected an editable FPS source template' }
+    $template.Replace($identity, 'kestrel_sdk::fps!(|fps| fps / 2 + 7);') |
+        Set-Content -LiteralPath $source -Encoding utf8NoBOM -NoNewline
+    $manifestPath = Join-Path $project 'kestrel.json'
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $manifest.name = 'Edited FPS'
+    $manifest.publisher = 'Local smoke test'
+    $manifest.version = '1.2.3'
+    $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath -Encoding utf8NoBOM
+
+    $development = & $cli dev $project @buildArgs
+    if ($LASTEXITCODE) { throw 'Extracted CLI developer build and test failed' }
+    & $cli compile $project $output @buildArgs
+    if ($LASTEXITCODE) { throw 'Extracted CLI developer package compilation failed' }
+    $digest = (Get-FileHash -LiteralPath $output).Hash.ToLowerInvariant()
+    $inspection = & $cli inspect $output
+    if ($LASTEXITCODE -or 'ID local.sample' -cnotin $inspection -or
+        'Name "Edited FPS"' -cnotin $inspection -or 'Publisher (self-declared) "Local smoke test"' -cnotin $inspection -or
+        'Version 1.2.3' -cnotin $inspection -or "Package SHA-256 $digest" -cnotin $inspection -or
+        @($inspection -cmatch '^Module SHA-256 [0-9a-f]{64}$').Count -ne 1) {
+        throw 'Compiled plugin metadata or digests did not match the developer project'
+    }
+    $compiled = & $cli test $output
+    if ($LASTEXITCODE) { throw 'Extracted CLI could not test the compiled developer package' }
+    foreach ($sample in '0 -> 7', '60 -> 37', '144 -> 79', '65535 -> 32774') {
+        if ("Synthetic FPS $sample" -cnotin $development -or "Synthetic FPS $sample" -cnotin $compiled) {
+            throw "Expected edited guest result $sample in both developer and compiled runs"
+        }
+    }
+
+    $baseline = (Get-FileHash -LiteralPath "$Report/keys-only.png").Hash
+    & $exe --plugins $KeysOnly --fps-plugin $output --sha256 $digest --capture "$Report/developed-fps.png"
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$Report/developed-fps.png").Hash -eq $baseline) {
+        throw 'The explicitly approved developer package did not change the keystrokes-only frame'
+    }
+    & $exe --plugins $KeysOnly --capture "$Report/developed-inert.png"
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$Report/developed-inert.png").Hash -ne $baseline -or
+        @(Get-ChildItem -LiteralPath $KeysOnly, "$Install/plugins" -Filter '*.kplugin' -Force).Count -ne 0) {
+        throw 'The developer package was automatically installed or active without approval'
+    }
+    @($development; $inspection; $compiled) |
+        Set-Content -LiteralPath "$Report/developer workflow.txt" -Encoding utf8NoBOM
+}
+
 function Test-PortableInstall([string] $Install, [string] $Report, [string] $Version) {
     $exe = Join-Path $Install 'kestrel-studio.exe'
     $cli = Join-Path $Install 'kestrel.exe'
@@ -295,6 +352,7 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
         (Get-FileHash -LiteralPath $keysPath).Hash -ne $keysHash) {
         throw 'Plugin removal did not remove only the managed copy'
     }
+    Test-PluginDeveloperWorkflow $Install $Report $keysOnly.FullName
     if ($hash -ne (Get-FileHash -LiteralPath $profile).Hash) { throw 'Read-only launches changed profiles' }
     $before = & $cli profile list --data "$Install/data"
     if ($LASTEXITCODE -or '1 "Competitive" (selected)' -cnotin $before -or '2 "Minimal"' -cnotin $before) {
@@ -312,7 +370,7 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
     Test-PortableProfileExchange $Install $Report
     Test-ProfileRecovery $Install $Report
     foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps', 'imported-style',
-        'library-inert', 'library-active') {
+        'library-inert', 'library-active', 'developed-fps', 'developed-inert') {
         $image = [Drawing.Bitmap]::FromFile("$Report/$shot.png")
         try {
             $expected = if ($shot -eq 'compact') { '900x640' } else { '1320x790' }
@@ -453,6 +511,6 @@ try {
     }
     Test-PortableInstall $install $report $version
     "$((Get-FileHash -LiteralPath $zip).Hash)  $name.zip" | Set-Content "$zip.sha256" -PassThru
-    Write-Host "Passed fresh extraction, guest validation, FPS package workflow, offline captures and profile checks."
+    Write-Host "Passed fresh extraction, guest validation, FPS packaging and development, offline captures and profile checks."
     Write-Host "Run  & '$(Join-Path $package 'kestrel-studio.exe')'"
 } finally { Pop-Location }

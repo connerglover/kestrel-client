@@ -233,7 +233,8 @@ fn check_module_header(module: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-fn validate_metadata(metadata: &Metadata) -> Result<(), Error> {
+/// Validate author-supplied identity and compatibility before invoking tools.
+pub fn validate_metadata(metadata: &Metadata) -> Result<(), Error> {
     let id = &metadata.id;
     if id.len() > 96
         || !id.contains('.')

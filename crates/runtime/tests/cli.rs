@@ -694,3 +694,118 @@ fn offline_library_rejects_path_aliases_and_never_creates_a_directory() {
         assert_eq!(fs::read(dir.0.join("original.kplugin")).unwrap(), bytes);
     }
 }
+
+#[test]
+fn fps_author_scaffold_creates_an_isolated_project_and_refuses_collisions() {
+    let dir = Fixture::new();
+    let root = dir.0.join("my project");
+    for invalid_id in ["local", "../example", "Local.Example", "local..example"] {
+        failure(dir.run(&["new", "my project", "--id", invalid_id]));
+        assert!(!root.exists());
+    }
+    failure(dir.run(&["new", "missing/../my project", "--id", "local.example"]));
+    failure(dir.run(&["new", "my project", "--id", "local.example", "--extra"]));
+    assert!(!root.exists());
+
+    success(dir.run(&["new", "my project", "--id", "local.example"]));
+    let metadata_path = root.join("kestrel.json");
+    let original = fs::read(&metadata_path).unwrap();
+    let manifest: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    assert_eq!(manifest["id"], "local.example");
+    assert_eq!(manifest["version"], "0.1.0");
+    assert_eq!(
+        manifest["sdk_version"],
+        kestrel_runtime::package::SDK_VERSION
+    );
+    assert!(manifest.get("host_requirement").is_none());
+    let source_path = root.join("src/lib.rs");
+    let source = fs::read_to_string(&source_path).unwrap();
+    assert!(source.contains("kestrel_sdk::fps!"), "{source}");
+    let cargo = fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    assert!(cargo.contains("[workspace]"), "{cargo}");
+    assert!(cargo.contains("path = \"sdk\""), "{cargo}");
+    assert!(root.join("sdk/src/lib.rs").is_file());
+    assert!(root.join("LICENSE.txt").is_file());
+    assert!(root.join("sdk/LICENSE-MIT.txt").is_file());
+    assert!(root.join("sdk/LICENSE-APACHE.txt").is_file());
+
+    fs::write(&source_path, b"local edit").unwrap();
+    failure(dir.run(&["new", "my project", "--id", "another.name"]));
+    assert_eq!(fs::read(source_path).unwrap(), b"local edit");
+    assert_eq!(fs::read(metadata_path).unwrap(), original);
+}
+
+#[test]
+fn fps_author_commands_require_consent_and_reject_project_metadata_and_source_changes() {
+    let dir = Fixture::new();
+    success(dir.run(&["new", "project", "--id", "local.example"]));
+    for args in [
+        &["dev", "project"][..],
+        &["compile", "project", "output.kplugin"][..],
+        &["dev", "project", "--trusted-local", "--bogus"][..],
+        &[
+            "compile",
+            "project",
+            "output.kplugin",
+            "--trusted-local",
+            "--watch",
+        ][..],
+        &["dev", "project", "--trusted-local", "--sysroot"][..],
+    ] {
+        failure(dir.run(args));
+    }
+    assert!(!dir.0.join("output.kplugin").exists());
+
+    let metadata_path = dir.0.join("project/kestrel.json");
+    let original = fs::read(&metadata_path).unwrap();
+    let metadata: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    for (key, value) in [
+        ("id", "not-dotted"),
+        ("version", "not-semver"),
+        ("sdk_version", "99.0.0"),
+        ("source", "../outside.rs"),
+        ("host_requirement", "*"),
+    ] {
+        let mut edited = metadata.clone();
+        edited[key] = value.into();
+        fs::write(&metadata_path, serde_json::to_vec(&edited).unwrap()).unwrap();
+        failure(dir.run(&["dev", "project", "--trusted-local"]));
+        failure(dir.run(&["compile", "project", "output.kplugin", "--trusted-local"]));
+        assert!(!dir.0.join("output.kplugin").exists());
+    }
+
+    fs::write(metadata_path, original).unwrap();
+    let source_path = dir.0.join("project/src/lib.rs");
+    for source in [vec![b' '; 64 * 1024 + 1], vec![0xff]] {
+        fs::write(&source_path, source).unwrap();
+        failure(dir.run(&["dev", "project", "--trusted-local"]));
+        failure(dir.run(&["compile", "project", "output.kplugin", "--trusted-local"]));
+        assert!(!dir.0.join("output.kplugin").exists());
+    }
+}
+
+#[test]
+fn fps_author_watch_eof_preserves_the_last_invalid_result() {
+    let dir = Fixture::new();
+    success(dir.run(&["new", "project", "--id", "local.bad"]));
+    fs::write(dir.0.join("project/kestrel.json"), b"{}").unwrap();
+    let out = dir
+        .command(&["dev", "project", "--watch", "--trusted-local"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let diagnostic = failure(out);
+    assert!(diagnostic.contains("Project unavailable"));
+    assert!(diagnostic.contains("last preview failed"));
+}
+
+#[test]
+fn fps_author_compile_preserves_existing_output() {
+    let dir = Fixture::new();
+    success(dir.run(&["new", "project", "--id", "local.example"]));
+    let output = dir.0.join("output.kplugin");
+    fs::write(&output, b"existing destination").unwrap();
+    let error = failure(dir.run(&["compile", "project", "output.kplugin", "--trusted-local"]));
+    assert!(error.contains("already exists"), "{error}");
+    assert_eq!(fs::read(output).unwrap(), b"existing destination");
+}

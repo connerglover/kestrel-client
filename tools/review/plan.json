@@ -178,23 +178,23 @@
  "team": [
   [
    "Lead",
-   "library.rs",
-   "Windows Studio 003311-658 verified. Switching between two installed versions and back reproduced the original frame. A normal restart kept both disabled."
+   "author.rs",
+   "Live preview recovered after Rust and manifest errors. Checking end-to-end authoring in the extracted Windows package."
   ],
   [
-   "Library tests",
-   "cli.rs",
-   "Five library tests and three Studio argument checks passed, including inert installation, wrong pins and removal without loading Wasm."
+   "Project template",
+   "project.rs",
+   "Four authoring tests cover local project creation, invalid input, existing files and failed preview exit status."
   ],
   [
    "Windows packaging",
    "windows.ps1",
-   "Fresh extraction confirmed inactive installation, explicit FPS approval, next-launch inactivity and removal. The original package stayed unchanged."
+   "Ready to check the compiled package and rendered result from a fresh Windows ZIP."
   ],
   [
    "Connected walkthrough",
    "test_connected.py",
-   "Source removal, Expert Mode, profile-scoped session approvals and revocation passed in the sample walkthrough."
+   "Shader control order, KSS recovery and returning from HUD editing passed at both window sizes."
   ]
  ],
  "finished": [
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Build the trusted local Rust author workflow, starting with a minimal FPS project and offline SDK. Keep untrusted repository builds disabled until the isolated builder is verified.",
+ "next": "Compare an edited plugin in preview and in the compiled package, then verify session-only activation.",
  "activeAgents": [],
  "ready": [
   [
