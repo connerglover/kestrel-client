@@ -6,6 +6,11 @@ const STRIDE: [usize; 3] = [1, EDGE, EDGE * EDGE];
 type Plane = [u16; EDGE];
 const _: () = assert!(EDGE == u16::BITS as usize);
 
+// Along one axis, a line of 16 cells contains at most 8 solid runs.
+// Each exposes at most two ends. Neighbors and merging only remove faces.
+const MAX_FACES: usize = 3 * EDGE * EDGE * 2 * EDGE.div_ceil(2);
+const _: () = assert!(MAX_FACES * 4 <= u16::MAX as usize + 1);
+
 /// Build a local-space indexed mesh with outward CCW faces. Neighbors are in
 /// -X, +X, -Y, +Y, -Z, +Z order. Missing neighbors leave the boundary exposed.
 /// Rebuild both sides of a seam if its occupancy changes.
@@ -117,7 +122,8 @@ fn quad<const D: usize>(
             color,
         }
     };
-    let base = output.vertices.len() as u32;
+    debug_assert!(output.vertices.len() < MAX_FACES * 4);
+    let base = output.vertices.len() as u16;
     if base == 0 {
         // Fit an isolated solid in one allocation per buffer. Fully occluded
         // volumes never reach this point and leave both vectors unallocated.
@@ -216,7 +222,7 @@ mod tests {
                     m.vertices[i].position().map(i32::from)
                 });
                 for k in [0, 2, 1 + 2 * t] {
-                    assert!(tri.contains(&((4 * n + k) as u32)));
+                    assert!(tri.contains(&((4 * n + k) as u16)));
                 }
                 let cross = (b[u] - a[u]) * (c[v] - a[v]) - (b[v] - a[v]) * (c[u] - a[u]);
                 assert!(cross * i32::from(normal[axis]) > 0);
@@ -296,7 +302,10 @@ mod tests {
 
     #[test]
     fn isolated_checkerboard_cells_retain_every_face() {
-        assert_eq!(check(&checkerboard(), [None; 6]), EMPTY.len() / 2 * 6);
+        assert_eq!(check(&checkerboard(), [None; 6]), MAX_FACES);
+        let worst = mesh(&checkerboard(), &[[255; 4]; 256], [None; 6]);
+        assert_eq!(worst.indices.iter().copied().max(), Some(49_151));
+        assert_eq!(worst.upload_bytes(), 540_684);
     }
 
     #[test]

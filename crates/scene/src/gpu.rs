@@ -373,7 +373,7 @@ impl Renderer {
         }
         let vertices = &mesh.vertices;
         let indices = &mesh.indices;
-        if vertices.len() > EDGE.pow(3) * 24
+        if vertices.len() > u16::MAX as usize + 1
             || indices.len() > EDGE.pow(3) * 36
             || !indices.len().is_multiple_of(3)
             || indices.is_empty() != vertices.is_empty()
@@ -412,7 +412,7 @@ impl Renderer {
                     .slice(12..split as usize)
                     .copy_from_slice(bytemuck::cast_slice(vertices));
                 bytes
-                    .slice(split as usize..)
+                    .slice(split as usize..split as usize + size_of_val(indices.as_slice()))
                     .copy_from_slice(bytemuck::cast_slice(indices));
             }
             buf.unmap();
@@ -567,7 +567,7 @@ impl Renderer {
             }
             pass.set_vertex_buffer(0, data.slice(12..batch.split));
             pass.set_vertex_buffer(1, data.slice(..12));
-            pass.set_index_buffer(data.slice(batch.split..), g::IndexFormat::Uint32);
+            pass.set_index_buffer(data.slice(batch.split..), g::IndexFormat::Uint16);
             pass.draw_indexed(0..batch.indices, 0, 0..1);
             stats.draws += 1;
             stats.triangles += batch.indices as usize / 3;

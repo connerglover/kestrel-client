@@ -30,18 +30,19 @@ impl Vertex {
 #[derive(Debug, Default, PartialEq)]
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
-    pub indices: Vec<u32>,
+    pub indices: Vec<u16>,
 }
 
 impl Mesh {
-    /// Size of the GPU allocation including the region coordinate.
+    /// Size including the region coordinate and four-byte mapping alignment.
     pub fn upload_bytes(&self) -> u64 {
         if self.indices.is_empty() {
             return 0;
         }
         (size_of::<Region>()
             + std::mem::size_of_val(self.vertices.as_slice())
-            + std::mem::size_of_val(self.indices.as_slice())) as u64
+            + std::mem::size_of_val(self.indices.as_slice()))
+        .next_multiple_of(4) as u64
     }
 }
 

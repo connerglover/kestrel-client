@@ -300,11 +300,17 @@ fn gpu_scene_depth_cache_and_live_overlay() {
     assert!(uploaded > 0);
     assert_eq!(scene.upload(&batch([0, 0, 0], 1, 2)), Ok(0));
     let mut malformed = batch([0, 0, 0], 5, 2);
-    malformed.mesh.indices[0] = u32::MAX;
+    malformed.mesh.indices[0] = u16::MAX;
     assert_eq!(
         scene.upload(&malformed),
         Err(kestrel_scene::gpu::Error::Mesh)
     );
+    // Custom triangular batches need two padding bytes for a mapped upload.
+    let mut triangle = batch([7, 0, 0], 1, 2);
+    triangle.mesh.indices.truncate(3);
+    triangle.mesh.vertices.truncate(3);
+    assert_eq!(scene.upload(&triangle), Ok(12 + 24 + 8));
+    scene.remove(triangle.region);
     let camera = Camera {
         eye: [8., 8., -24.],
         yaw: std::f32::consts::PI,
@@ -477,7 +483,7 @@ fn gpu_host_budget_session_and_device_recovery() {
     loop {
         let (stats, _) = render(&mut gpu, &mut presenter, &epoch, budget, None);
         if stats.deferred_bytes > 0 {
-            assert_eq!(stats.deferred_bytes, 12 + 12_288 * (4 * 8 + 6 * 4));
+            assert_eq!(stats.deferred_bytes, 12 + 12_288 * (4 * 8 + 6 * 2));
             break;
         }
         assert!(Instant::now() < deadline);
@@ -556,7 +562,7 @@ fn gpu_host_budget_session_and_device_recovery() {
         let (stats, r) = render(&mut second, &mut presenter, &epoch, budget, None);
         if stats.pending == 0 {
             assert!(textured.abs_diff(r) <= 1);
-            assert_eq!(stats.uploaded, 348);
+            assert_eq!(stats.uploaded, 276);
             break;
         }
         assert!(Instant::now() < deadline);
@@ -832,13 +838,13 @@ fn gpu_repeating_materials() {
         revision: 1,
         mesh: mesh(&[255; 4096], &[[255; 4]; 256], [None; 6]),
     };
-    assert_eq!(scene.upload(&batch), Ok(348));
+    assert_eq!(scene.upload(&batch), Ok(276));
     let render = |gpu: &mut capture::Offscreen, scene: &mut Renderer| {
         gpu.readback_with(&canvas, |q, e, t, size| {
             let stats = scene.render(q, e, t, size, camera).unwrap();
             assert_eq!(
                 (stats.draws, stats.triangles, stats.resident_bytes),
-                (1, 12, 348)
+                (1, 12, 276)
             );
             Ok(true)
         })
