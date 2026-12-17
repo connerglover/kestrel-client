@@ -5,10 +5,16 @@ use std::{fs, io::Write};
 
 #[test]
 fn selected_files_are_bounded_and_never_overwritten() {
-    use kestrel_store::{read_selected_file, write_new_file};
+    use kestrel_store::{check_new_file, read_selected_file, write_new_file};
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("fixture.kplugin");
+    check_new_file(&file).unwrap();
+    assert!(!file.exists());
+    assert!(check_new_file(dir.path()).is_err());
+    assert!(check_new_file(&dir.path().join("missing/file")).is_err());
+    assert!(check_new_file(&dir.path().join("../file")).is_err());
     write_new_file(&file, b"first").unwrap();
+    assert!(check_new_file(&file).is_err());
     assert!(write_new_file(&file, b"second").is_err());
     assert_eq!(read_selected_file(&file, 5).unwrap(), b"first");
     assert!(matches!(read_selected_file(&file, 4), Err(Error::TooLarge)));
@@ -16,6 +22,10 @@ fn selected_files_are_bounded_and_never_overwritten() {
     assert!(write_new_file(&dir.path().join("x/../y"), b"invalid").is_err());
     #[cfg(windows)]
     for name in ["a:b", "nul.pkg", "Lpt1.data", "conout$", "name."] {
+        assert!(matches!(
+            check_new_file(&dir.path().join(name)),
+            Err(Error::Invalid(_))
+        ));
         assert!(matches!(
             read_selected_file(&dir.path().join(name), 4),
             Err(Error::Invalid(_))

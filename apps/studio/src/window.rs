@@ -3,6 +3,7 @@
 use crate::{
     Studio,
     paint::{Canvas, Painter},
+    profile::FrameLog,
 };
 use std::{
     error::Error,
@@ -24,10 +25,15 @@ use winit::{
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub fn run(studio: Studio, compact: bool) -> Result<()> {
+    run_with_frame_log(studio, compact, None)
+}
+
+pub fn run_with_frame_log(studio: Studio, compact: bool, log: Option<FrameLog>) -> Result<()> {
     let events = EventLoop::new()?;
     let mut app = App {
         studio,
         compact,
+        log,
         canvas: Canvas::new(),
         gpu: None,
         window: None,
@@ -38,7 +44,17 @@ pub fn run(studio: Studio, compact: bool) -> Result<()> {
         failures: 0,
         error: None,
     };
-    events.run_app(&mut app)?;
+    let result = events.run_app(&mut app);
+    if let Some(log) = app.log {
+        let complete = result.is_ok() && app.error.is_none();
+        if let Err(e) = log.finish(complete) {
+            if complete {
+                return Err(format!("Could not save frame log. {e}").into());
+            }
+            eprintln!("Could not save frame log. {e}");
+        }
+    }
+    result?;
     match app.error {
         Some(err) => Err(err),
         None => Ok(()),
@@ -146,6 +162,7 @@ impl Graphics {
 
 struct App {
     compact: bool,
+    log: Option<FrameLog>,
     studio: Studio,
     canvas: Canvas,
     gpu: Option<Graphics>,
@@ -172,6 +189,9 @@ impl App {
             return Ok(());
         }
         if window.is_minimized() == Some(true) {
+            if let Some(log) = &mut self.log {
+                log.pause();
+            }
             self.retry = Some(Instant::now() + Duration::from_millis(250));
             return Ok(());
         }
@@ -188,7 +208,13 @@ impl App {
                 gpu.dirty = true;
                 frame
             }
-            Frame::Occluded | Frame::Timeout => {
+            problem @ (Frame::Occluded | Frame::Timeout) => {
+                // Keep timeouts as stalls, but never bridge a hidden window.
+                if matches!(problem, Frame::Occluded)
+                    && let Some(log) = &mut self.log
+                {
+                    log.pause();
+                }
                 // Some compositors provide no matching winit visibility event.
                 self.retry = Some(Instant::now() + Duration::from_millis(100));
                 return Ok(());
@@ -199,6 +225,9 @@ impl App {
                     return Err("Could not recover the presentation surface.".into());
                 }
                 if matches!(problem, Frame::Lost) {
+                    if let Some(log) = &mut self.log {
+                        log.pause();
+                    }
                     self.gpu = None;
                 } else {
                     gpu.dirty = true;
@@ -216,6 +245,9 @@ impl App {
         self.canvas.reset(gpu.config.width, gpu.config.height);
         self.studio.draw(&mut self.canvas);
         gpu.present(frame, window, &self.canvas);
+        if let Some(log) = &mut self.log {
+            log.presented(Instant::now());
+        }
         self.studio.presented();
         Ok(())
     }
@@ -251,6 +283,9 @@ impl ApplicationHandler for App {
 
     fn suspended(&mut self, _: &ActiveEventLoop) {
         self.focus(false);
+        if let Some(log) = &mut self.log {
+            log.pause();
+        }
         self.occluded = true;
         self.gpu = None;
     }
@@ -282,6 +317,9 @@ impl ApplicationHandler for App {
                 self.retry = None;
             }
             WindowEvent::Occluded(hidden) => {
+                if hidden && let Some(log) = &mut self.log {
+                    log.pause();
+                }
                 self.occluded = hidden;
                 self.retry = None;
             }

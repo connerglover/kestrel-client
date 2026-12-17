@@ -40,6 +40,19 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
     $empty = New-Item -ItemType Directory -Path "$Report/empty"
     & $exe --plugins $empty.FullName --capture "$Report/no-plugins.png"
     if ($LASTEXITCODE) { throw 'Missing-plugin launch failed' }
+    foreach ($guest in 'fps', 'keystrokes') {
+        & $cli restore $guest --from $Install --to $empty.FullName
+        if ($LASTEXITCODE) { throw "Offline restore failed for $guest" }
+        $restored = Get-FileHash -LiteralPath (Join-Path $empty.FullName "$guest.wasm")
+        if ($restored.Hash -ne (Get-FileHash -LiteralPath "$Install/plugins/$guest.wasm").Hash) {
+            throw "Restored guest differed from its packaged binary"
+        }
+    }
+    & $exe --plugins $empty.FullName --capture "$Report/restored.png"
+    if ($LASTEXITCODE) { throw 'Restored plugin launch failed' }
+    if ((Get-FileHash -LiteralPath "$Report/restored.png").Hash -ne (Get-FileHash -LiteralPath "$Report/first.png").Hash) {
+        throw 'Restored editor differs from first launch'
+    }
 
     $fpsPackage = Join-Path $Report 'selected fps.kplugin'
     & $cli package "$Install/plugins/fps.wasm" $fpsPackage --id local.bundle-fps `
@@ -138,6 +151,19 @@ try {
         $artifact[0]
     }
     $external = $events.package_id | Where-Object { $_ -notin $meta.workspace_members } | Sort-Object -Unique
+    $inventory = & "$package/kestrel.exe" restore --list
+    if ($LASTEXITCODE) { throw 'Cannot read bundled plugin manifest' }
+    $manifest = $inventory | ConvertFrom-Json
+    if ($manifest.format -ne 1 -or $manifest.guests.Count -ne $guestHashes.Count) {
+        throw 'Unexpected bundled guest inventory'
+    }
+    foreach ($file in $guestHashes.Keys) {
+        $entry = @($manifest.guests | Where-Object file -CEQ $file)
+        if ($entry.Count -ne 1 -or $entry[0].sha256 -cne $guestHashes[$file] -or $entry[0].version -cne $version) {
+            throw "Incorrect restoration metadata for $file"
+        }
+    }
+    Set-Content -LiteralPath "$package/official.json" -Value $inventory -Encoding utf8NoBOM
     $deps = @($meta.packages | Where-Object { $_.id -in $external })
     if (!$deps.Count -or $deps.Count -ne $external.Count) { throw 'Unidentified Cargo dependencies' }
     & "$PSScriptRoot/notices.ps1" -Packages $deps -Output $package

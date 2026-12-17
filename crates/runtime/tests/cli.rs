@@ -8,6 +8,9 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+#[path = "support/bundled.rs"]
+mod bundled;
+
 static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
 const GUEST: &str = "sample input.wasm";
 const PACKAGE: &str = "sample output.kplugin";
@@ -47,6 +50,32 @@ impl Fixture {
         self.command(args).output().unwrap()
     }
 
+    fn distribution(&self) -> String {
+        let inventory = success(self.run(&["restore", "--list"]));
+        fs::create_dir_all(self.0.join("original/plugins")).unwrap();
+        fs::write(self.0.join("original/official.json"), &inventory).unwrap();
+        for (index, name) in ["fps.wasm", "keystrokes.wasm"].into_iter().enumerate() {
+            fs::write(
+                self.0.join("original/plugins").join(name),
+                bundled::fixture(index),
+            )
+            .unwrap();
+        }
+        fs::create_dir(self.0.join("active plugins")).unwrap();
+        inventory
+    }
+
+    fn restore(&self, id: &str) -> Output {
+        self.run(&[
+            "restore",
+            id,
+            "--from",
+            "original",
+            "--to",
+            "active plugins",
+        ])
+    }
+
     fn package(&self, output: &str) -> Command {
         self.command(&[
             "package",
@@ -79,6 +108,112 @@ fn success(output: Output) -> String {
 fn failure(output: Output) -> String {
     assert!(!output.status.success(), "{output:?}");
     String::from_utf8(output.stderr).unwrap()
+}
+
+#[test]
+fn list_offline_and_restore_only_the_selected_guest() {
+    let dir = Fixture::new();
+    let inventory = success(dir.run(&["restore", "--list"]));
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+    let parsed: serde_json::Value = serde_json::from_str(&inventory).unwrap();
+    assert_eq!(parsed["format"], 1);
+    assert_eq!(parsed["guests"].as_array().unwrap().len(), 2);
+    assert_eq!(dir.distribution(), inventory);
+    let dest = dir.0.join("active plugins");
+    for (index, id) in ["fps", "keystrokes"].into_iter().enumerate() {
+        let entry = &parsed["guests"][index];
+        let name = format!("{id}.wasm");
+        let bytes = bundled::fixture(index);
+        assert_eq!(entry["id"], id);
+        assert_eq!(entry["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(entry["file"], name);
+        assert_eq!(entry["sha256"], format!("{:x}", Sha256::digest(&bytes)));
+        success(dir.restore(id));
+        assert_eq!(fs::read(dest.join(&name)).unwrap(), bytes);
+        assert_eq!(fs::read_dir(&dest).unwrap().count(), 1);
+        assert_eq!(
+            fs::read(dir.0.join("original/plugins").join(&name)).unwrap(),
+            bytes
+        );
+        fs::remove_file(dest.join(name)).unwrap();
+        assert_eq!(success(dir.run(&["restore", "--list"])), inventory);
+        assert_eq!(fs::read_dir(&dest).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn restore_requires_explicit_source_manifest_and_guest() {
+    let dir = Fixture::new();
+    let inventory = dir.distribution();
+    let manifest = dir.0.join("original/official.json");
+    fs::remove_file(&manifest).unwrap();
+    assert!(failure(dir.restore("fps")).contains("official.json"));
+    fs::write(&manifest, vec![0; 4097]).unwrap();
+    failure(dir.restore("fps"));
+    fs::write(&manifest, format!("{}\r\n", inventory.trim_end())).unwrap();
+    let source = dir.0.join("original/plugins/fps.wasm");
+    fs::remove_file(&source).unwrap();
+    assert!(failure(dir.restore("fps")).contains("guest is missing"));
+    fs::write(&source, vec![0; MAX_MODULE_BYTES + 1]).unwrap();
+    failure(dir.restore("fps"));
+    // A missing or broken sibling must not block the explicit selection.
+    success(dir.restore("keystrokes"));
+    assert!(!dir.0.join("active plugins/fps.wasm").exists());
+}
+
+#[test]
+fn restore_rejects_substitution_even_with_a_matching_rewritten_inventory() {
+    let dir = Fixture::new();
+    let inventory = dir.distribution();
+    let manifest = dir.0.join("original/official.json");
+    let fps = bundled::fixture(0);
+    let keys = bundled::fixture(1);
+    let source = dir.0.join("original/plugins/keystrokes.wasm");
+    fs::write(&source, &fps).unwrap();
+    assert!(failure(dir.restore("keystrokes")).contains("SHA-256"));
+    let forged = inventory.replace(
+        &format!("{:x}", Sha256::digest(&keys)),
+        &format!("{:x}", Sha256::digest(&fps)),
+    );
+    fs::write(&manifest, forged).unwrap();
+    assert!(failure(dir.restore("keystrokes")).contains("manifest"));
+    fs::write(&source, &keys).unwrap();
+    for altered in [
+        inventory.replace("keystrokes.wasm", "../other.wasm"),
+        inventory.replace(env!("CARGO_PKG_VERSION"), "9.9.9"),
+    ] {
+        fs::write(&manifest, altered).unwrap();
+        failure(dir.restore("keystrokes"));
+    }
+    assert_eq!(
+        fs::read_dir(dir.0.join("active plugins")).unwrap().count(),
+        0
+    );
+}
+
+#[test]
+fn restore_refuses_ambiguous_paths_unknown_ids_and_existing_files() {
+    let dir = Fixture::new();
+    dir.distribution();
+    for (source, destination) in [
+        ("", "active plugins"),
+        ("original", ""),
+        ("missing", "active plugins"),
+        ("original", "missing"),
+        ("original/plugins/..", "active plugins"),
+        ("original", "original/../active plugins"),
+    ] {
+        failure(dir.run(&["restore", "fps", "--from", source, "--to", destination]));
+    }
+    for id in ["all", "../fps", "fps.wasm", ""] {
+        failure(dir.restore(id));
+    }
+    assert!(!dir.0.join("missing").exists());
+    let dest = dir.0.join("active plugins/fps.wasm");
+    assert!(!dest.exists());
+    fs::write(&dest, b"preserve me").unwrap();
+    assert!(failure(dir.restore("fps")).contains("already exists"));
+    assert_eq!(fs::read(dest).unwrap(), b"preserve me");
 }
 
 #[test]

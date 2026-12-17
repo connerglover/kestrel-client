@@ -148,6 +148,18 @@ pub fn read_selected_file(path: &Path, limit: usize) -> Result<Vec<u8>> {
     read(&selected(path)?, limit.min(32 << 20))
 }
 
+/// Check a selected destination without creating or reserving it. The parent
+/// must exist. Always publish with `write_new_file` to check again at commit.
+pub fn check_new_file(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(selected(path)?) {
+        Ok(_) => Err(Error::Invalid(
+            "Choose a new file. The destination already exists.",
+        )),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Publish a complete new file alongside its temporary file, never replacing
 /// an existing path. The caller supplies an operator-selected destination.
 pub fn write_new_file(path: &Path, bytes: &[u8]) -> Result<()> {

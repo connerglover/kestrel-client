@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use kestrel_runtime::{
-    Capability, Display, Frame, MAX_MODULE_BYTES, Plugin,
+    Capability, Display, Frame, MAX_MODULE_BYTES, Plugin, bundled,
     package::{
         self, FORMAT_VERSION, FPS_PERMISSION, HOST_VERSION, MAX_PACKAGE_BYTES, Metadata,
         SDK_VERSION,
@@ -13,9 +13,13 @@ use std::{env, error::Error, ffi::OsString, fmt::Write as _, path::Path, process
 const HELP: &str = "Usage\n  \
 kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
 kestrel inspect <package.kplugin>\n  \
-kestrel test <package.kplugin>\n\n\
+kestrel test <package.kplugin>\n  \
+kestrel restore --list\n  \
+kestrel restore <fps|keystrokes> --from <distribution-root> --to <existing-plugins-dir>\n\n\
 Choose files in a trusted, stable local directory. Package accepts a compiled FPS Wasm module.\n\
-Inspect checks package metadata and integrity. Test runs fixed synthetic FPS samples.";
+Inspect checks package metadata and integrity. Test runs fixed synthetic FPS samples.\n\
+Restore lists the built-in inventory or copies one missing guest from a matching offline\n\
+distribution with official.json and plugins/. It never replaces files or runs guests.";
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).take(12).collect();
@@ -33,6 +37,19 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         [] => println!("{HELP}"),
         [help] if matches!(help.to_str(), Some("--help" | "-h" | "help")) => {
             println!("{HELP}");
+        }
+        [command, list] if command == "restore" && list == "--list" => {
+            println!("{}", bundled::manifest());
+        }
+        [command, id, from, source, to, destination]
+            if command == "restore" && from == "--from" && to == "--to" =>
+        {
+            let guest = bundled::GUESTS
+                .iter()
+                .find(|guest| id == guest.id)
+                .ok_or("Unknown guest. Run kestrel restore --list for available IDs.")?;
+            guest.restore(Path::new(source), Path::new(destination))?;
+            println!("Restored {}. Profile settings are unchanged.", guest.id);
         }
         [command, module, output, fields @ ..] if command == "package" => {
             package_module(Path::new(module), Path::new(output), fields)?;

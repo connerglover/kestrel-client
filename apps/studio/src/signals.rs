@@ -1,33 +1,14 @@
-use kestrel_runtime::{Capability, Display, Frame, MAX_MODULE_BYTES, Plugin, Worker, package};
+use kestrel_runtime::{Capability, Display, Frame, Plugin, Worker, bundled::GUESTS, package};
 use std::{
     path::Path,
     time::{Duration, Instant},
 };
 
-// A filename alone must never grant a replacement module access to movement.
-// Distribution checks these reviewed binaries before shipping.
-#[cfg(not(test))]
-fn bundled(index: usize, bytes: &[u8]) -> bool {
-    const PINS: [&str; 2] = [
-        "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
-        "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
-    ];
-    package::sha256_hex(bytes) == PINS[index]
-}
-
 #[cfg(test)]
-pub(super) fn fixture(index: usize) -> Vec<u8> {
-    let entry = ["fps", "keys"][index];
-    wat::parse_str(format!(
-        r#"(module (func (export "kestrel_{entry}_v1") (param i32) (result i32) local.get 0))"#
-    ))
-    .unwrap()
-}
-
+#[path = "../../../crates/runtime/tests/support/bundled.rs"]
+mod guest_fixture;
 #[cfg(test)]
-fn bundled(index: usize, bytes: &[u8]) -> bool {
-    bytes == fixture(index)
-}
+pub(super) use guest_fixture::fixture;
 
 pub struct Signals {
     workers: [Option<Worker>; 2],
@@ -44,16 +25,9 @@ impl Signals {
             if !visible[i] {
                 return None;
             }
-            let (file, cap) = [
-                ("fps.wasm", Capability::Fps),
-                ("keystrokes.wasm", Capability::Keys),
-            ][i];
-            let path = dir.join(file);
-            let bytes = kestrel_store::read_selected_file(&path, MAX_MODULE_BYTES).ok()?;
-            if !bundled(i, &bytes) {
-                return None;
-            }
-            let guest = Plugin::load(&bytes, cap).ok()?;
+            let pin = &GUESTS[i];
+            let bytes = pin.read_verified(dir).ok()?;
+            let guest = Plugin::load(&bytes, pin.capability).ok()?;
             Worker::spawn(guest).ok()
         });
         Self {

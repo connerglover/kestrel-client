@@ -9,6 +9,22 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 - Add `--compact` for a smaller window. To render a single frame without a window, run `.\kestrel-studio.exe --capture first.png` with a new filename. A capture does not measure live frame rate.
 - Profiles live beside the executable in `data\profiles.json`. Back up that folder before removing the install. To test a fresh profile separately, use `--data .\fresh-data` with an unused local path. Close Studio before moving it.
 
+## Measuring Studio frame times
+
+Run `.\kestrel-studio.exe --frame-log .\frames.json` with a new local filename. On normal window exit Studio writes up to 2,000 recent active intervals between returns from presenting frames. The file includes percentiles, average FPS, low FPS and counts of interruptions and dropped samples. Unavailable measurements are null. The 1% and 0.1% lows require 100 and 1,000 intervals respectively. These are application timings. Physical latency, monitor refreshes and game performance need separate measurement. Leave out the flag to disable logging. Single-frame captures cannot use it.
+
+## Offline plugin recovery
+
+Close Studio before restoring files. Extract the original ZIP of the same build into a separate folder, here called `..\Clean`. From your usual Studio directory, choose which missing file to restore.
+
+```powershell
+.\kestrel.exe restore --list
+.\kestrel.exe restore fps --from ..\Clean --to .\plugins
+.\kestrel.exe restore keystrokes --from ..\Clean --to .\plugins
+```
+
+The source folder must contain the original `official.json` and the requested file under `plugins`. Create the destination directory first if it was removed. The tool checks the manifest and bytes against the installed CLI's built-in hashes, never replaces an existing file and never activates a hidden display or edits your profiles. Keep both directories on a trusted, stable local disk. No automatic repair or network access is involved.
+
 ## Local FPS plugins
 
 Use the bundled `kestrel.exe` to package a compiled FPS Wasm module. This example uses the included guest. Choose a new output filename in a trusted, stable local directory.
@@ -47,7 +63,7 @@ Use trusted, stable local directories. Each override needs a root `pack.mcmeta` 
 
 This build supports up to 16 overrides. Stored and DEFLATE ZIPs are read in memory, with a 128 MiB combined input limit, 8,192 entries, 8 MiB directory and 256 MiB declared expansion per archive. PNG inputs are capped at 4 MiB each. ZIP names must be safe ASCII paths. Encrypted entries, traversal, duplicate names, special files and links are rejected. No extraction or downloaded content.
 
-The shared renderer accepts animated strips and a static HUD sheet with explicit crops or registered panels. With `PreparedResources::with_cutouts`, the host lists material IDs that may contain gaps. Alpha below 50% leaves the surface behind visible. Other IDs require opaque pixels. A change to that list queues a mesh rebuild. Continuous translucency, custom models and server packs remain unverified.
+The shared renderer accepts animated strips and a static HUD sheet with explicit crops or registered panels. With `PreparedResources::with_alpha`, the host lists cutout and translucent IDs separately. Cutouts below 50% leave the surface behind visible. Translucent faces blend in order after the opaque pass. Other IDs require opaque pixels. A change to those lists queues a mesh rebuild. Custom models and server packs remain unverified.
 
 ## Trying KSS
 

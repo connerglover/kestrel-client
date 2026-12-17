@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod admission;
+pub mod bundled;
 pub mod package;
 mod worker;
 

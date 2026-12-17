@@ -1,5 +1,5 @@
 use kestrel_runtime::package;
-use kestrel_studio::{Studio, capture, paint::Canvas, window};
+use kestrel_studio::{Studio, capture, paint::Canvas, profile::FrameLog, window};
 use std::{error::Error, path::PathBuf};
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args_os().skip(1);
@@ -10,6 +10,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut data = root.join("data");
     let mut guests = root.join("plugins");
     let mut shot = None;
+    let mut log_path = None;
     let mut package_path = None;
     let mut approved_hash = None;
     let mut bitmap = None;
@@ -26,10 +27,21 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some("--data")=>data=PathBuf::from(args.next().ok_or("Expected local data directory")?),
             Some("--plugins")=>guests=PathBuf::from(args.next().ok_or("Expected trusted plugin directory")?),
             Some("--capture")=>shot=Some(PathBuf::from(args.next().ok_or("Expected PNG path")?)),
+            Some("--frame-log") if log_path.is_none() => {
+                let name = args.next().filter(|s| !s.to_string_lossy().starts_with("--"))
+                    .ok_or("Expected a new local frame log file")?;
+                log_path = Some(PathBuf::from(name));
+            }
             Some("--compact")=>size=[900,640],
-            _=>return Err("Usage: kestrel-studio [--data DIR] [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...] [--capture NEW.png] [--compact]".into()),
+            _=>return Err("Usage: kestrel-studio [--data DIR] [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...] [--capture NEW.png | --frame-log NEW_FILE] [--compact]".into()),
         }
     }
+    if shot.is_some() && log_path.is_some() {
+        return Err(
+            "--frame-log requires live Studio presents and cannot be used with --capture".into(),
+        );
+    }
+    let log = log_path.map(FrameLog::new).transpose()?;
     let bytes;
     let requested = match (package_path, approved_hash) {
         (None, None) => None,
@@ -93,5 +105,5 @@ fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("Offscreen output: {}", output.display());
         return Ok(());
     }
-    window::run(studio, size == [900, 640])
+    window::run_with_frame_log(studio, size == [900, 640], log)
 }

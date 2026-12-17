@@ -7,6 +7,7 @@ mod history;
 pub mod host;
 pub mod paint;
 mod panels;
+pub mod profile;
 pub mod resources;
 pub mod sprite;
 use history::{History, Snapshot};
