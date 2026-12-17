@@ -114,6 +114,30 @@ impl<T: Read + Write> Pump<T> {
         Ok(&live.session)
     }
 
+    /// Render the latest turn without sampling input or publishing a new
+    /// position. A partially written step already owns its sampled angles.
+    pub fn display_pose(&self, scene: &Scene) -> Result<Option<Pose>, Error> {
+        let live = self.0.as_ref().ok_or(Error::Closed)?;
+        live.session.check(scene)?;
+        let Some(pose) = live.session.pose() else {
+            return Ok(None);
+        };
+        let base = live
+            .sending
+            .as_ref()
+            .and_then(|s| s.prediction)
+            .unwrap_or(pose);
+        let (yaw, pitch) = live.controls.pending_look();
+        Ok(Some(crate::step::turn(
+            Pose {
+                feet: pose.feet,
+                ..base
+            },
+            yaw,
+            pitch,
+        )))
+    }
+
     pub fn input(&mut self, scene: &Scene, input: Input) -> Result<(), Error> {
         let live = self.0.as_mut().ok_or(Error::Closed)?;
         live.session.check(scene)?;
@@ -188,9 +212,12 @@ impl<T: Read + Write> Live<T> {
         self.last_sample = now;
         self.incoming = 0;
         let refresh = now.duration_since(self.last_position) >= REFRESH;
-        if let Some(intent) = self.controls.sample()
+        // With no known support there is no safe movement packet yet.
+        // Keep the pending turn visible across ticks until it can be sent.
+        if let Some(intent) = self.controls.intent()
             && let Some((bytes, next)) = self.session.walk(intent, refresh)?
         {
+            self.controls.clear_look();
             self.sending = Some(Sending {
                 bytes,
                 offset: 0,
@@ -275,6 +302,9 @@ impl<T: Read + Write> Live<T> {
         self.last_frame = now;
         if event == Event::Respawn {
             self.controls.reset_held();
+        } else if event == Event::Correction {
+            // The peer's orientation supersedes unsampled local turns.
+            self.controls.clear_look();
         }
         if matches!(event, Event::Correction | Event::Respawn) {
             self.last_position = now;

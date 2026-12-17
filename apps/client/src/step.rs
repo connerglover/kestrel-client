@@ -9,6 +9,15 @@ fn valid_feet(feet: [f64; 3]) -> bool {
         .all(|coordinate| (-POSITION_LIMIT..=POSITION_LIMIT).contains(&coordinate))
 }
 
+/// The camera and the next outgoing sample must agree on pitch saturation.
+pub(crate) fn turn(base: Pose, yaw: f32, pitch: f32) -> Pose {
+    Pose {
+        yaw: base.yaw + yaw,
+        pitch: (base.pitch + pitch).clamp(-90.0, 90.0),
+        ..base
+    }
+}
+
 /// Convert one 50 ms input sample into a horizontal pose proposal.
 /// The caller determines whether the proposed step has flat support.
 pub(crate) fn candidate(base: Pose, intent: Intent) -> Option<Pose> {
@@ -21,11 +30,10 @@ pub(crate) fn candidate(base: Pose, intent: Intent) -> Option<Pose> {
         return None;
     }
 
-    let yaw = base.yaw + intent.yaw;
+    let Pose { yaw, pitch, .. } = turn(base, intent.yaw, intent.pitch);
     if !yaw.is_finite() {
         return None;
     }
-    let pitch = (base.pitch + intent.pitch).clamp(-90.0, 90.0);
     let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
     let scale = STEP / intent.forward.hypot(intent.right).max(1.0);
     let [x, y, z] = base.feet;

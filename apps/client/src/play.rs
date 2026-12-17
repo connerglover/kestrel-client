@@ -199,7 +199,10 @@ impl Session {
     /// Adapt server degrees (+Z at zero, positive pitch down) to the scene
     /// convention (-Z, positive pitch up). The host chooses eye height and lens.
     pub fn camera(&self, eye_height: f64, fov_y: f32, far: f32) -> Option<Camera> {
-        let pose = self.pose?;
+        Self::camera_for(self.pose?, eye_height, fov_y, far)
+    }
+
+    pub(crate) fn camera_for(pose: Pose, eye_height: f64, fov_y: f32, far: f32) -> Option<Camera> {
         let mut eye = pose.feet;
         eye[1] += eye_height;
         let camera = Camera {

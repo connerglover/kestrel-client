@@ -462,6 +462,9 @@ fn gpu_host_reconnect_same_world_discards_queued_motion() {
     assert_eq!(frame.observation.unwrap().state, 16);
     let written = writes.lock().unwrap().len();
     session.device_event(&motion).unwrap();
+    let (preview, _) = settle(&mut gpu, &mut session, Instant::now(), &options);
+    assert_ne!(rgb(&preview, MARKER), rgb(&before, MARKER));
+    assert_eq!(writes.lock().unwrap().len(), written);
     disconnect.store(true, Ordering::Release);
     let due = Instant::now() + Duration::from_millis(50);
     assert_eq!(sample(&mut session, due), Step::Event(Event::Disconnect));
@@ -490,6 +493,7 @@ fn gpu_host_reconnect_same_world_discards_queued_motion() {
     assert_eq!(sample(&mut session, due), Step::Pending);
     let (turned, _) = settle(&mut gpu, &mut session, due, &options);
     assert_ne!(rgb(&turned, MARKER), rgb(&after, MARKER));
+    assert_eq!(preview, turned);
 
     disconnect.store(true, Ordering::Release);
     assert_eq!(sample(&mut session, due), Step::Eof);
@@ -654,6 +658,9 @@ pub(super) fn burst_transcript() -> Vec<Vec<u8>> {
 
 #[path = "walk.rs"]
 mod walk;
+
+#[path = "look.rs"]
+mod look;
 
 pub(super) fn walk_transcript() -> Vec<Vec<u8>> {
     walk::transcript()

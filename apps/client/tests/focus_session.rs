@@ -6,7 +6,7 @@ use kestrel_client::{
     play::Event,
     transport::{Input, Pump, Step},
 };
-use kestrel_protocol::admission::ExpectedProfile;
+use kestrel_protocol::{admission::ExpectedProfile, pose::Pose};
 use kestrel_scene::session::{self, Scene};
 use kestrel_studio::capture::{FORMAT, Offscreen};
 use std::{
@@ -109,6 +109,12 @@ fn gpu_focused_input_cannot_move_over_unknown_terrain_or_cross_scene_epoch() {
     pump.input(&scene, Input::Focus(true)).unwrap();
     pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
     pump.input(&scene, Input::Look(30.0, 15.0)).unwrap();
+    let preview = Pose {
+        yaw: 120.0,
+        pitch: 5.0,
+        ..original_pose
+    };
+    assert_eq!(pump.display_pose(&scene), Ok(Some(preview)));
     for tick in 1..=4 {
         let time = now + Duration::from_millis(tick * 50);
         for _ in 0..4 {
@@ -120,11 +126,21 @@ fn gpu_focused_input_cannot_move_over_unknown_terrain_or_cross_scene_epoch() {
         assert_eq!(*outgoing.borrow(), echo);
         assert_eq!(pump.session(&scene).unwrap().pose(), Some(original_pose));
         assert_eq!(camera(&pump, &scene), original_camera);
+        assert_eq!(pump.display_pose(&scene), Ok(Some(preview)));
     }
 
     pump.input(&scene, Input::Look(20.0, -10.0)).unwrap();
+    assert_eq!(
+        pump.display_pose(&scene),
+        Ok(Some(Pose {
+            yaw: 140.0,
+            pitch: -5.0,
+            ..original_pose
+        }))
+    );
     let replacement = scene.reset();
     let wrong_session = Error::Presentation(session::Error::WrongSession);
+    assert_eq!(pump.display_pose(&scene).as_ref(), Err(&wrong_session));
     assert_eq!(
         pump.input(&scene, Input::Look(10.0, 10.0)),
         Err(wrong_session)
@@ -134,6 +150,7 @@ fn gpu_focused_input_cannot_move_over_unknown_terrain_or_cross_scene_epoch() {
         Err(Error::Presentation(session::Error::WrongSession))
     );
     assert!(matches!(pump.session(&scene), Err(Error::Closed)));
+    assert_eq!(pump.display_pose(&scene), Err(Error::Closed));
     assert!(scene.is_current(&replacement));
     assert_eq!(*outgoing.borrow(), echo);
 }
@@ -197,9 +214,18 @@ fn gpu_same_dimension_respawn_clears_held_and_pending_input_but_preserves_focus(
     pump.input(&scene, Input::Focus(true)).unwrap();
     pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
     pump.input(&scene, Input::Look(30.0, 15.0)).unwrap();
+    assert_eq!(
+        pump.display_pose(&scene),
+        Ok(Some(Pose {
+            feet: [4.5, 4.0, 4.5],
+            yaw: 30.0,
+            pitch: 15.0,
+        }))
+    );
     assert_eq!(next(&mut pump, &mut scene, now), Event::Respawn);
     assert!(scene.is_current(&epoch));
     assert_eq!(pump.session(&scene).unwrap().pose(), None);
+    assert_eq!(pump.display_pose(&scene), Ok(None));
     assert_eq!(next(&mut pump, &mut scene, now), Event::Correction);
     settle(&mut pump, &mut scene, now);
     assert_eq!(
@@ -215,9 +241,11 @@ fn gpu_same_dimension_respawn_clears_held_and_pending_input_but_preserves_focus(
     assert_eq!(session.view().state([8, 3, 8]), Some(16));
     let corrected = session.pose().unwrap();
     assert_eq!(corrected.feet, respawn_feet);
+    assert_eq!(pump.display_pose(&scene), Ok(Some(corrected)));
     settle(&mut pump, &mut scene, now + Duration::from_millis(50));
     assert_eq!(*outgoing.borrow(), [2, 3, 1]);
     assert_eq!(pump.session(&scene).unwrap().pose(), Some(corrected));
+    assert_eq!(pump.display_pose(&scene), Ok(Some(corrected)));
     outgoing.borrow_mut().clear();
 
     pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();

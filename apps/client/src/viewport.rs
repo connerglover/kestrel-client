@@ -159,12 +159,12 @@ impl<T: Read + Write> Viewport<T> {
         if self.last_draw.is_some_and(|last| now < last) {
             return Err(Error::Order);
         }
-        if session.pose().is_none() {
+        let Some(pose) = self.pump.display_pose(&self.scene)? else {
             return Ok(None);
-        }
-        let camera = session
-            .camera(options.eye_height, options.fov_y, options.far)
-            .ok_or(Error::Coordinates)?;
+        };
+        let camera =
+            crate::play::Session::camera_for(pose, options.eye_height, options.fov_y, options.far)
+                .ok_or(Error::Coordinates)?;
         let number = self.frame.checked_add(1).ok_or(Error::Order)?;
         let epoch = self.scene.epoch();
         // Keep deferred snapshots in the reprioritizable view instead of

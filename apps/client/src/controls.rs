@@ -1,6 +1,6 @@
 //! Tracks ordinary movement intent from the focused, trusted host.
 
-use std::{f64::consts::FRAC_1_SQRT_2, mem};
+use std::f64::consts::FRAC_1_SQRT_2;
 
 const MAX_YAW_DELTA: f32 = 360.0;
 const MAX_PITCH_DELTA: f32 = 180.0;
@@ -72,6 +72,21 @@ impl Controls {
 
     /// Return held movement and drain the pending look deltas.
     pub fn sample(&mut self) -> Option<Intent> {
+        let intent = self.intent()?;
+        self.clear_look();
+        Some(intent)
+    }
+
+    pub(crate) fn pending_look(&self) -> (f32, f32) {
+        (self.yaw, self.pitch)
+    }
+
+    pub(crate) fn clear_look(&mut self) {
+        self.yaw = 0.0;
+        self.pitch = 0.0;
+    }
+
+    pub(crate) fn intent(&self) -> Option<Intent> {
         if !self.focused {
             return None;
         }
@@ -84,8 +99,8 @@ impl Controls {
         Some(Intent {
             forward,
             right,
-            yaw: mem::take(&mut self.yaw),
-            pitch: mem::take(&mut self.pitch),
+            yaw: self.yaw,
+            pitch: self.pitch,
         })
     }
 }

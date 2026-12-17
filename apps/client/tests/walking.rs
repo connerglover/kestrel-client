@@ -193,6 +193,80 @@ fn gpu_walking_through_pump_stops_at_wall_and_never_catches_up() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_camera_previews_pending_look_once_and_waits_for_flushed_feet() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let at = |ms| now + Duration::from_millis(ms);
+    let (mut pump, stream) = admit(&mut scene, now);
+    let display = |pump: &Pump<Stream>, scene: &Scene| pump.display_pose(scene).unwrap().unwrap();
+    let initial = pose(&pump, &scene);
+    forward(&mut pump, &scene);
+    pump.input(&scene, Input::Look(90.0, 95.0)).unwrap();
+    let first = Pose {
+        yaw: 90.0,
+        pitch: 90.0,
+        feet: SPAWN,
+    };
+    assert_eq!(display(&pump, &scene), first);
+    {
+        let mut script = stream.0.borrow_mut();
+        script
+            .writes
+            .extend([Ok(1), Err(ErrorKind::WouldBlock.into())]);
+        script.flushes.push_back(Err(ErrorKind::WouldBlock.into()));
+    }
+    settle(&mut pump, &mut scene, at(50));
+    assert_eq!(stream.0.borrow().sent, [34]);
+    assert_eq!(pose(&pump, &scene), initial);
+    assert_eq!(display(&pump, &scene), first);
+
+    // A second mouse delta arrives between the prefix and the blocked flush.
+    pump.input(&scene, Input::Key(Key::Forward, false)).unwrap();
+    pump.input(&scene, Input::Look(-10.0, -5.0)).unwrap();
+    let mut second = Pose {
+        yaw: 80.0,
+        pitch: 85.0,
+        feet: SPAWN,
+    };
+    assert_eq!(display(&pump, &scene), second);
+    settle(&mut pump, &mut scene, at(55));
+    assert_eq!(stream.0.borrow().sent.len(), 35);
+    assert_eq!(stream.0.borrow().flushed, 1);
+    assert_eq!(pose(&pump, &scene), initial);
+    assert_eq!(display(&pump, &scene), second);
+
+    settle(&mut pump, &mut scene, at(60));
+    let committed = pose(&pump, &scene);
+    assert_eq!(committed.feet, [4.4, 4.0, 1.45]);
+    assert_eq!((committed.yaw, committed.pitch), (90.0, 90.0));
+    second.feet = committed.feet;
+    assert_eq!(display(&pump, &scene), second);
+    stream.0.borrow_mut().sent.clear();
+    settle(&mut pump, &mut scene, at(110));
+    assert_eq!(stream.0.borrow().sent.len(), 11);
+    assert_eq!(pose(&pump, &scene), second);
+    assert_eq!(display(&pump, &scene), second);
+
+    // Blur drops both a sampled look with no accepted bytes and fresh motion.
+    {
+        let mut script = stream.0.borrow_mut();
+        script.sent.clear();
+        script.writes.push_back(Err(ErrorKind::WouldBlock.into()));
+    }
+    pump.input(&scene, Input::Look(12.0, -2.0)).unwrap();
+    settle(&mut pump, &mut scene, at(160));
+    pump.input(&scene, Input::Look(3.0, -1.0)).unwrap();
+    assert_eq!(display(&pump, &scene).yaw, 95.0);
+    pump.input(&scene, Input::Focus(false)).unwrap();
+    assert_eq!(display(&pump, &scene), second);
+    settle(&mut pump, &mut scene, at(210));
+    assert!(stream.0.borrow().sent.is_empty());
+    assert_eq!(pose(&pump, &scene), second);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_focus_loss_cancels_only_an_unsent_movement_frame() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
@@ -379,6 +453,48 @@ fn gpu_keepalive_burst_allows_one_step_after_sixteenth_echo_flush() {
     }
     assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Pending));
     assert!(stream.0.borrow().sent.is_empty());
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_camera_corrections_replace_preview_and_acknowledge_only_server_angles() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let at = |ms| now + Duration::from_millis(ms);
+    let (mut pump, stream) = admit(&mut scene, now);
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    for (ms, flags, expected) in [(10, 0, (20f32, -10f32)), (20, 24, (40., -20.))] {
+        pump.input(&scene, Input::Look(-35., 12.)).unwrap();
+        assert_ne!(
+            pump.display_pose(&scene).unwrap(),
+            Some(pose(&pump, &scene))
+        );
+        let mut body = vec![8];
+        for coordinate in SPAWN {
+            body.extend(coordinate.to_be_bytes());
+        }
+        body.extend(20f32.to_be_bytes());
+        body.extend((-10f32).to_be_bytes());
+        body.push(flags);
+        framed(stream.0.borrow_mut().incoming.get_mut(), &body);
+        assert_eq!(settle(&mut pump, &mut scene, at(ms)), [Event::Correction]);
+        let corrected = Pose {
+            feet: SPAWN,
+            yaw: expected.0,
+            pitch: expected.1,
+        };
+        assert_eq!(pose(&pump, &scene), corrected);
+        assert_eq!(pump.display_pose(&scene).unwrap(), Some(corrected));
+        let mut ack = vec![34, 6];
+        ack.extend(&body[1..25]);
+        ack.extend(expected.0.to_be_bytes());
+        ack.extend(expected.1.to_be_bytes());
+        ack.push(0);
+        assert_eq!(std::mem::take(&mut stream.0.borrow_mut().sent), ack);
+    }
+    settle(&mut pump, &mut scene, at(70));
+    assert_eq!(stream.0.borrow().sent, [2, 3, 1]);
 }
 
 #[test]
