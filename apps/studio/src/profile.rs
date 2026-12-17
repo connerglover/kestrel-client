@@ -1,5 +1,5 @@
-//! Opt-in local diagnostics for the standalone window. Only CPU-side application
-//! present returns are timed. Display changes, GPU work and input latency are unknown.
+//! Opt-in CPU timings for the standalone window. A callback before a submission
+//! does not establish that the input changed the display or when pixels appeared.
 use kestrel_scene::pacing::{FramePacing, PacingSummary};
 use std::{
     collections::VecDeque,
@@ -20,6 +20,110 @@ pub struct FrameLog {
     invalid: u64,
     evicted: u64,
     intervals: VecDeque<(u64, Duration)>,
+    cpu: Option<CpuLog>,
+}
+
+/// The event loop is serial. Collapse callbacks between successful frames
+/// into a constant-size record, even during high-polling input or a stall.
+#[derive(Default)]
+struct Inputs {
+    count: u64,
+    bounds: Option<(Instant, Instant, Instant)>, // first start, last start, last end
+    handlers: Duration,
+    invalid: bool,
+}
+
+pub(crate) struct Stages {
+    pub start: Instant,
+    pub acquired: Instant,
+    pub drawn: Instant,
+    pub submitted: Instant,
+}
+
+struct Sample {
+    present: u64,
+    stages: [Duration; 4],
+    inputs: u64,
+    handlers: Duration,
+    to_submit: Option<(Duration, Duration)>,
+}
+
+struct CpuLog {
+    pending: Inputs,
+    discarded: u64,
+    invalid: u64,
+    evicted: u64,
+    frames: VecDeque<Sample>,
+}
+
+impl CpuLog {
+    fn record(&mut self, present: u64, previous: Option<Instant>, s: Stages, end: Instant) {
+        let input = std::mem::take(&mut self.pending);
+        let first = input.bounds.map_or(s.start, |b| b.0);
+        if input.invalid
+            || previous.is_some_and(|p| p > first || p >= end)
+            || input.bounds.is_some_and(|b| b.2 > s.start)
+            || s.start > s.acquired
+            || s.acquired > s.drawn
+            || s.drawn > s.submitted
+            || s.submitted > end
+        {
+            self.invalid += 1;
+            self.discarded += input.count;
+            return;
+        }
+        if self.frames.len() == LIMIT {
+            self.frames.pop_front();
+            self.evicted += 1;
+        }
+        self.frames.push_back(Sample {
+            present,
+            stages: [
+                s.acquired - s.start,
+                s.drawn - s.acquired,
+                s.submitted - s.drawn,
+                end - s.submitted,
+            ],
+            inputs: input.count,
+            handlers: input.handlers,
+            to_submit: input
+                .bounds
+                .map(|(first, last, _)| (s.submitted - first, s.submitted - last)),
+        });
+    }
+
+    fn write(&self, out: &mut Vec<u8>) -> io::Result<()> {
+        write!(
+            out,
+            r#"
+  "evicted_frames": {},
+  "discarded_inputs": {},
+  "invalid_frames": {},
+  "frames": ["#,
+            self.evicted,
+            self.discarded + self.pending.count,
+            self.invalid
+        )?;
+        for (i, frame) in self.frames.iter().enumerate() {
+            if i != 0 {
+                out.push(b',');
+            }
+            let [acquire, draw, submit, present] = frame.stages.map(|d| d.as_nanos());
+            let ns = |d: Duration| d.as_nanos().to_string();
+            let first = frame.to_submit.map_or_else(|| "null".into(), |v| ns(v.0));
+            let last = frame.to_submit.map_or_else(|| "null".into(), |v| ns(v.1));
+            write!(
+                out,
+                r#"
+    {{"present": {}, "acquire_ns": {acquire}, "draw_ns": {draw}, "submit_ns": {submit}, "present_ns": {present}, "inputs": {}, "handlers_ns": {}, "first_input_to_submit_ns": {first}, "last_input_to_submit_ns": {last}}}"#,
+                frame.present,
+                frame.inputs,
+                frame.handlers.as_nanos()
+            )?;
+        }
+        out.extend_from_slice(b"\n  ],");
+        Ok(())
+    }
 }
 
 impl FrameLog {
@@ -34,16 +138,59 @@ impl FrameLog {
             invalid: 0,
             evicted: 0,
             intervals: VecDeque::with_capacity(LIMIT),
+            cpu: None,
         })
     }
 
+    /// Adds local interaction and rendering diagnostics to the pacing report.
+    pub fn with_cpu(path: PathBuf) -> kestrel_store::Result<Self> {
+        let mut log = Self::new(path)?;
+        log.cpu = Some(CpuLog {
+            pending: Inputs::default(),
+            discarded: 0,
+            invalid: 0,
+            evicted: 0,
+            frames: VecDeque::with_capacity(LIMIT),
+        });
+        Ok(log)
+    }
+
+    pub(crate) fn tracks_cpu(&self) -> bool {
+        self.cpu.is_some()
+    }
+
+    pub(crate) fn input(&mut self, start: Instant, end: Instant) {
+        if let Some(cpu) = &mut self.cpu {
+            let input = &mut cpu.pending;
+            input.count += 1;
+            input.invalid |= start > end || input.bounds.is_some_and(|b| b.2 > start);
+            let first = input.bounds.map_or(start, |b| b.0);
+            input.bounds = Some((first, start, end));
+            input.handlers += end.saturating_duration_since(start);
+        }
+    }
+
+    pub(crate) fn discard_inputs(&mut self) {
+        if let Some(cpu) = &mut self.cpu {
+            cpu.discarded += std::mem::take(&mut cpu.pending).count;
+        }
+    }
+
     pub(crate) fn pause(&mut self) {
+        self.discard_inputs();
         if self.last.take().is_some() {
             self.pauses += 1;
         }
     }
 
-    pub(crate) fn presented(&mut self, at: Instant) {
+    pub(crate) fn finish_frame(&mut self, stages: Option<Stages>, at: Instant) {
+        if let (Some(cpu), Some(stages)) = (&mut self.cpu, stages) {
+            cpu.record(self.presents + 1, self.last, stages, at);
+        }
+        self.presented(at);
+    }
+
+    fn presented(&mut self, at: Instant) {
         self.presents += 1;
         let Some(previous) = self.last.replace(at) else {
             return;
@@ -70,10 +217,15 @@ impl FrameLog {
     // numbers, booleans and null enter this schema. Never serialize the path.
     fn report(&self, clean_exit: bool) -> io::Result<Vec<u8>> {
         let mut out = Vec::new();
+        let schema = if self.cpu.is_some() {
+            "kestrel.studio.cpu.v1"
+        } else {
+            "kestrel.studio.present.v1"
+        };
         write!(
             out,
             r#"{{
-  "schema": "kestrel.studio.present.v1",
+  "schema": "{schema}",
   "measurement": "cpu_application_present_return",
   "clean_exit": {clean_exit},
   "total_presents": {},
@@ -105,7 +257,11 @@ impl FrameLog {
                 interval.as_nanos()
             )?;
         }
-        write!(out, "\n  ],\n  \"summary\": ")?;
+        out.extend_from_slice(b"\n  ],");
+        if let Some(cpu) = &self.cpu {
+            cpu.write(&mut out)?;
+        }
+        write!(out, "\n  \"summary\": ")?;
         if let Some(summary) = pacing.summary() {
             if summary.intervals != self.intervals.len() {
                 return Err(io::ErrorKind::InvalidData.into());
@@ -153,6 +309,112 @@ mod tests {
 
     fn json(log: &FrameLog) -> String {
         String::from_utf8(log.report(true).unwrap()).unwrap()
+    }
+
+    fn frame(log: &mut FrameLog, start: Instant) {
+        let t = |us| start + Duration::from_micros(us);
+        log.finish_frame(
+            Some(Stages {
+                start,
+                acquired: t(50),
+                drawn: t(60),
+                submitted: t(80),
+            }),
+            t(120),
+        );
+    }
+
+    #[test]
+    fn cpu_report_uses_callback_bounds_and_only_publishes_on_exit() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("private-name.json");
+        let mut log = FrameLog::with_cpu(path.clone()).unwrap();
+        let start = Instant::now();
+        let t = |us| start + Duration::from_micros(us);
+        log.input(t(0), t(10));
+        log.input(t(20), t(25));
+        frame(&mut log, t(30));
+        frame(&mut log, t(200));
+        assert!(!path.exists());
+        log.finish(true).unwrap();
+        let bytes = fs::read_to_string(path).unwrap();
+        assert!(!bytes.contains("private-name"));
+        let report: serde_json::Value = serde_json::from_str(&bytes).unwrap();
+        assert_eq!(report["schema"], "kestrel.studio.cpu.v1");
+        assert_eq!(report["intervals"][0]["interval_ns"], 170000);
+        assert_eq!(
+            report["frames"][0],
+            serde_json::json!({
+                "present": 1, "acquire_ns": 50000, "draw_ns": 10000,
+                "submit_ns": 20000, "present_ns": 40000,
+                "inputs": 2, "handlers_ns": 15000,
+                "first_input_to_submit_ns": 110000, "last_input_to_submit_ns": 90000
+            })
+        );
+        let idle = &report["frames"][1];
+        assert_eq!(idle["inputs"], 0);
+        assert_eq!(idle["handlers_ns"], 0);
+        assert!(idle["first_input_to_submit_ns"].is_null());
+        assert!(idle["last_input_to_submit_ns"].is_null());
+    }
+
+    #[test]
+    fn invalid_stamps_focus_and_exit_do_not_attribute_stale_callbacks() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut log = FrameLog::with_cpu(dir.path().join("samples")).unwrap();
+        let start = Instant::now();
+        let t = |ms| start + Duration::from_millis(ms);
+        log.input(t(0), t(1));
+        log.pause();
+        log.input(t(2), t(3));
+        log.discard_inputs();
+        frame(&mut log, t(4));
+        log.input(t(5), t(4));
+        frame(&mut log, t(6));
+        log.input(t(7), t(9));
+        frame(&mut log, t(8));
+        log.finish_frame(
+            Some(Stages {
+                start: t(10),
+                acquired: t(11),
+                drawn: t(10),
+                submitted: t(12),
+            }),
+            t(13),
+        );
+        frame(&mut log, t(14));
+        log.input(t(15), t(16));
+        let report: serde_json::Value =
+            serde_json::from_slice(&log.report(false).unwrap()).unwrap();
+        assert_eq!(report["clean_exit"], false);
+        assert_eq!(report["discarded_inputs"], 5);
+        assert_eq!(report["invalid_frames"], 3);
+        assert_eq!(report["frames"].as_array().unwrap().len(), 2);
+        assert_eq!(report["frames"][0]["inputs"], 0);
+        assert_eq!(report["frames"][1]["inputs"], 0);
+        assert_eq!(report["frames"][1]["present"], 5);
+    }
+
+    #[test]
+    fn cpu_samples_are_bounded_independently_from_pacing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut log = FrameLog::with_cpu(dir.path().join("samples")).unwrap();
+        let capacity = log.cpu.as_ref().unwrap().frames.capacity();
+        let start = Instant::now();
+        for _ in 0..8000 {
+            log.input(start, start);
+        }
+        frame(&mut log, start);
+        assert_eq!(log.cpu.as_ref().unwrap().frames[0].inputs, 8000);
+        for i in 1..=LIMIT {
+            frame(&mut log, start + Duration::from_millis(i as u64));
+        }
+        assert_eq!(log.cpu.as_ref().unwrap().frames.capacity(), capacity);
+        let report: serde_json::Value = serde_json::from_str(&json(&log)).unwrap();
+        assert_eq!(report["evicted_frames"], 1);
+        assert_eq!(report["evicted_intervals"], 0);
+        assert_eq!(report["frames"].as_array().unwrap().len(), LIMIT);
+        assert_eq!(report["frames"][0]["present"], 2);
     }
 
     #[test]

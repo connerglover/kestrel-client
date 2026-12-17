@@ -178,23 +178,23 @@
  "team": [
   [
    "Lead",
-   "backup.rs",
-   "Windows Studio 001319-982 recovered three test profiles. Both safe-mode captures matched the plugin-free launch."
+   "profile.rs",
+   "Verify the Windows build with CPU logging. All 21 timing percentiles matched the independent reader on eight offscreen submissions."
   ],
   [
-   "Studio safe mode",
-   "signals.rs",
-   "Safe mode opened without executing guests. Switching profiles and undoing visibility edits kept them disabled."
+   "Studio options",
+   "main.rs",
+   "All nine flag combinations and nine invalid filename cases failed safely. Existing logs stayed intact."
   ],
   [
-   "Recovery tests",
-   "profile_transfer.rs",
-   "Rejected changed backups and destinations, invalid links, hidden KSS errors and an injected permissions field."
+   "Local profiler",
+   "timing.rs",
+   "The native timings command now reports seven groups of measurements, missing samples and incomplete runs."
   ],
   [
-   "Connected walkthrough",
+   "GUI walkthrough",
    "test_connected.py",
-   "Headless Chromium verified profile edits, lockdown, plugin removal and reinstallation at two window sizes."
+   "Settings search, video presets, profiler sample export and display reset passed twice at both window sizes."
   ]
  ],
  "finished": [
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Measure CPU input handling and frame submission with local-only diagnostics. Keep actual display latency and gameplay measurements separate.",
+ "next": "Confirm the extracted build reads the test log and the launch button keeps the existing profile selection.",
  "activeAgents": [],
  "ready": [
   [

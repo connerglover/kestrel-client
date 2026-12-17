@@ -1,5 +1,6 @@
 """Exercise the connected draft using disposable offline Chromium contexts."""
 import argparse
+import json
 from pathlib import Path
 import re
 
@@ -90,6 +91,66 @@ def exercise_recovery(page):
     expect(frame_counter).to_be_checked()
 
 
+def exercise_graphics(page):
+    main = page.get_by_role("main")
+
+    def button(name):
+        return main.get_by_role("button", name=name, exact=isinstance(name, str))
+
+    def control(role, name):
+        return main.get_by_role(role, name=name, exact=True)
+
+    search = control("searchbox", "Find a setting")
+    search.fill("frame rate")
+    button("Video").click()
+    competitive = button(re.compile(r"^Competitive"))
+    competitive.click()
+    expect(competitive).to_have_attribute("aria-pressed", "true")
+    expect(control("slider", "Frame limit")).to_have_value("360")
+    expect(control("slider", "Render distance")).to_have_value("12")
+    expect(control("switch", "Shadows")).not_to_be_checked()
+
+    adaptive = control("switch", "Adaptive quality")
+    target = control("slider", "Target frame rate")
+    adaptive.click()
+    target.press("ArrowRight")
+    expect(target).to_have_value("121")
+    button("Open profiler").click()
+    expect(main.get_by_text("Sample trace · 32 frames", exact=True)).to_be_visible()
+    button("Traversal").click()
+    expect(button("Traversal")).to_have_attribute("aria-pressed", "true")
+    button("Developer").click()
+    expect(main.get_by_text("CPU / GPU", exact=True)).to_be_visible()
+
+    with page.expect_download() as exported:
+        button("Export JSON").click()
+    download = exported.value
+    assert download.suggested_filename == "sample-frames.json"
+    sample = json.loads(download.path().read_text(encoding="utf-8"))
+    assert sample["simulated"] is True
+    frames = sample["frameTimesMs"]
+    assert len(frames) == 32 and max(frames) == 14
+    expect(main.get_by_text(f"{sum(frames) / len(frames):.2f} ms", exact=True)).to_be_visible()
+
+    button("Video settings").click()
+    expect(competitive).to_have_attribute("aria-pressed", "true")
+    expect(adaptive).to_be_checked()
+    expect(target).to_have_value("121")
+    fullscreen = control("switch", "Fullscreen")
+    fullscreen.click()
+    device = control("combobox", "Graphics device")
+    device.select_option("Dedicated GPU")
+    shader = control("combobox", "Shader pack")
+    shader.select_option("Lightweight")
+    expect(control("slider", "Frame limit")).to_have_count(0)
+    button("Reset display").click()
+    expect(shader).to_have_value("Kestrel")
+    expect(fullscreen).not_to_be_checked()
+    expect(device).to_have_value("Automatic")
+    expect(control("combobox", "Resolution")).to_have_value("1280 × 720")
+    expect(target).to_have_value("121")
+
+
 def exercise(browser, stage, width, height):
     page = browser.new_page(
         offline=True,
@@ -149,6 +210,7 @@ def exercise(browser, stage, width, height):
         button("Play").click()
         button("Settings").click()
         expect(coordinates).to_be_checked()
+        exercise_graphics(page)
         button("Back").click()
         button("Back to launcher").click()
         expect(home_profile).to_have_value("Minimal")
@@ -169,7 +231,7 @@ def main():
         try:
             for width, height in SIZES:
                 exercise(browser, stage, width, height)
-                print(f"{width}x{height}: connected walkthrough, profiles and recovery passed")
+                print(f"{width}x{height}: connected walkthrough, profiles, recovery and graphics passed")
         finally:
             browser.close()
 

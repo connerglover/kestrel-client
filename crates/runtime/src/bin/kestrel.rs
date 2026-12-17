@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+#[path = "profile/timing.rs"]
+mod timing;
 #[path = "profile/transfer.rs"]
 mod transfer;
 
@@ -17,6 +19,7 @@ const HELP: &str = "Usage\n  \
 kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publisher <publisher> --version <semver>\n  \
 kestrel inspect <package.kplugin>\n  \
 kestrel test <package.kplugin>\n  \
+kestrel timings <file.json>\n  \
 kestrel profile list --data <studio-data-dir>\n  \
 kestrel profile select <id> --data <studio-data-dir>\n  \
 kestrel profile duplicate <id> --name <new-name> --data <studio-data-dir>\n  \
@@ -62,6 +65,7 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         [help] if matches!(help.to_str(), Some("--help" | "-h" | "help")) => {
             println!("{HELP}");
         }
+        [command, file] if command == "timings" => timing::run(Path::new(file))?,
         [command, list, data, root]
             if command == "profile" && list == "list" && data == "--data" =>
         {

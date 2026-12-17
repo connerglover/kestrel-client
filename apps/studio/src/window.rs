@@ -3,7 +3,7 @@
 use crate::{
     Studio,
     paint::{Canvas, Painter},
-    profile::FrameLog,
+    profile::{FrameLog, Stages},
 };
 use std::{
     error::Error,
@@ -148,15 +148,104 @@ impl Graphics {
         }
         Ok(self.surface.get_current_texture())
     }
+}
 
-    fn present(&mut self, frame: wgpu::SurfaceTexture, window: &Window, canvas: &Canvas) {
-        let view = frame.texture.create_view(&Default::default());
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.painter
-            .render(&self.queue, &mut encoder, &view, canvas);
-        self.queue.submit([encoder.finish()]);
-        window.pre_present_notify();
-        self.queue.present(frame);
+fn submit(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    painter: &mut Painter,
+    texture: &wgpu::Texture,
+    canvas: &Canvas,
+) {
+    let view = texture.create_view(&Default::default());
+    let mut encoder = device.create_command_encoder(&Default::default());
+    painter.render(queue, &mut encoder, &view, canvas);
+    queue.submit([encoder.finish()]);
+}
+
+fn timed_input(log: &mut Option<FrameLog>, dispatch: impl FnOnce()) {
+    if let Some(log) = log.as_mut().filter(|l| l.tracks_cpu()) {
+        let start = Instant::now();
+        dispatch();
+        log.input(start, Instant::now());
+    } else {
+        dispatch();
+    }
+}
+
+#[test]
+#[ignore = "requires an offscreen graphics adapter"]
+fn gpu_callback_through_submit_without_a_desktop_surface() {
+    use crate::capture::{FORMAT, Offscreen};
+    let dir = tempfile::tempdir().unwrap();
+    let mut studio = Studio::open_safe_mode(dir.path()).unwrap();
+    let path = dir.path().join("local.json");
+    let mut log = Some(FrameLog::with_cpu(path.clone()).unwrap());
+    let gpu = Offscreen::new().unwrap();
+    let (device, queue) = (gpu.device(), gpu.queue());
+    let mut painter = Painter::new(device, queue, FORMAT);
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("CPU diagnostics test"),
+        size: wgpu::Extent3d {
+            width: 720,
+            height: 480,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    studio.focus(true);
+    let mut canvas = Canvas::new();
+    for i in 0..8 {
+        timed_input(&mut log, || studio.pointer([240. + i as f32, 120.], false));
+        timed_input(&mut log, || {
+            studio.keyboard(winit::keyboard::KeyCode::KeyW, i % 2 == 0, false, None)
+        });
+        let acquired = Instant::now();
+        canvas.reset(720, 480);
+        studio.draw(&mut canvas);
+        let drawn = Instant::now();
+        submit(device, queue, &mut painter, &texture, &canvas);
+        let submitted = Instant::now();
+        // No desktop acquisition or present. Set these test spans to zero,
+        // and don't include the GPU completion wait in the submission time.
+        log.as_mut().unwrap().finish_frame(
+            Some(Stages {
+                start: acquired,
+                acquired,
+                drawn,
+                submitted,
+            }),
+            submitted,
+        );
+        device
+            .poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(Duration::from_secs(10)),
+            })
+            .unwrap();
+    }
+    log.unwrap().finish(true).unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let frames = report["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), 8);
+    // Allow a headless reader check against a real writer without retaining
+    // temp files. This test has synthetic inputs and no display surface.
+    println!("Offscreen CPU fixture {report}");
+    for frame in frames {
+        let ns = |key: &str| frame[key].as_u64().unwrap();
+        assert_eq!(ns("inputs"), 2);
+        assert_eq!(ns("present_ns"), 0);
+        assert_eq!(ns("acquire_ns"), 0);
+        assert!(ns("first_input_to_submit_ns") >= ns("last_input_to_submit_ns"));
+        assert!(ns("last_input_to_submit_ns") >= ns("draw_ns") + ns("submit_ns"));
+        assert!(
+            ns("first_input_to_submit_ns") >= ns("handlers_ns") + ns("draw_ns") + ns("submit_ns")
+        );
     }
 }
 
@@ -201,6 +290,8 @@ impl App {
         let Some(gpu) = &mut self.gpu else {
             return Ok(());
         };
+        let timing = self.log.as_ref().is_some_and(FrameLog::tracks_cpu);
+        let start = timing.then(Instant::now);
         let frame = match gpu.acquire(window)? {
             Frame::Success(frame) => frame,
             Frame::Suboptimal(frame) => {
@@ -240,19 +331,43 @@ impl App {
                 return Err("The GPU rejected the presentation configuration.".into());
             }
         };
+        let acquired = timing.then(Instant::now);
         self.failures = 0;
         self.retry = None;
         self.canvas.reset(gpu.config.width, gpu.config.height);
         self.studio.draw(&mut self.canvas);
-        gpu.present(frame, window, &self.canvas);
+        let drawn = timing.then(Instant::now);
+        submit(
+            &gpu.device,
+            &gpu.queue,
+            &mut gpu.painter,
+            &frame.texture,
+            &self.canvas,
+        );
+        let submitted = timing.then(Instant::now);
+        window.pre_present_notify();
+        gpu.queue.present(frame);
         if let Some(log) = &mut self.log {
-            log.presented(Instant::now());
+            let end = Instant::now();
+            let stages = match (start, acquired, drawn, submitted) {
+                (Some(start), Some(acquired), Some(drawn), Some(submitted)) => Some(Stages {
+                    start,
+                    acquired,
+                    drawn,
+                    submitted,
+                }),
+                _ => None,
+            };
+            log.finish_frame(stages, end);
         }
         self.studio.presented();
         Ok(())
     }
 
     fn focus(&mut self, focused: bool) {
+        if let Some(log) = &mut self.log {
+            log.discard_inputs();
+        }
         if !focused {
             self.down = false;
             self.position = None;
@@ -317,8 +432,12 @@ impl ApplicationHandler for App {
                 self.retry = None;
             }
             WindowEvent::Occluded(hidden) => {
-                if hidden && let Some(log) = &mut self.log {
-                    log.pause();
+                if let Some(log) = &mut self.log {
+                    if hidden {
+                        log.pause();
+                    } else {
+                        log.discard_inputs();
+                    }
                 }
                 self.occluded = hidden;
                 self.retry = None;
@@ -328,7 +447,7 @@ impl ApplicationHandler for App {
             WindowEvent::CursorMoved { position, .. } => {
                 let point = [position.x as f32, position.y as f32];
                 self.position = Some(point);
-                self.studio.pointer(point, self.down);
+                timed_input(&mut self.log, || self.studio.pointer(point, self.down));
             }
             WindowEvent::MouseInput {
                 button: MouseButton::Left,
@@ -337,14 +456,14 @@ impl ApplicationHandler for App {
             } => {
                 self.down = state.is_pressed();
                 if let Some(point) = self.position {
-                    self.studio.pointer(point, self.down);
+                    timed_input(&mut self.log, || self.studio.pointer(point, self.down));
                 }
             }
             WindowEvent::KeyboardInput {
                 event,
                 is_synthetic: false,
                 ..
-            } => self.studio.key(&event),
+            } => timed_input(&mut self.log, || self.studio.key(&event)),
             WindowEvent::RedrawRequested => {
                 if let Err(err) = self.redraw(events) {
                     self.fail(events, err);

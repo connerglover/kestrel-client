@@ -73,6 +73,19 @@ Recovery creates only `profiles.json` in the empty folder. Continue using `--dat
 
 Run `.\kestrel-studio.exe --frame-log .\frames.json` with a new local filename. On normal window exit Studio writes up to 2,000 recent active intervals between returns from presenting frames. The file includes percentiles, average FPS, low FPS and counts of interruptions and dropped samples. Unavailable measurements are null. The 1% and 0.1% lows require 100 and 1,000 intervals respectively. These are application timings. Physical latency, monitor refreshes and game performance need separate measurement. Leave out the flag to disable logging. Single-frame captures cannot use it.
 
+For more detail, choose a new file and run these two commands in sequence. Close Studio before reading the report.
+
+```powershell
+.\kestrel-studio.exe --cpu-log .\session.json
+.\kestrel.exe timings .\session.json
+```
+
+This includes the frame intervals and adds the last 2,000 valid CPU samples. Use only one of `--cpu-log`, `--frame-log` and `--capture` per launch. Logging is off by default. The reader works locally. Delete the JSON to remove the data. Timing patterns can reveal activity, so keep these files private. No key names, text, pointer locations, profile names or absolute timestamps are recorded.
+
+Look at the median (p50) for typical work and p95 or p99 for occasional slow frames. Acquisition can include waiting for a surface. Drawing covers building the UI. Submission covers encoding and sending work to the graphics queue. Presentation includes notifying the window and returning from the present call. These spans measure elapsed time on the application thread, including waits.
+
+Input rows cover Studio's non-synthetic key events, cursor movement and left button callbacks with a known position. The reader groups callbacks by the next submitted frame, sums time in their handlers and shows how long the first and last callback waited from handler entry through submission. These are separate distributions. A callback can leave the picture unchanged. Inactive gaps, focus changes and invalid sequences can discard callbacks. A timeout can delay submission. The numbers cannot show when a physical key moved, GPU work finished or the monitor changed.
+
 ## Offline plugin recovery
 
 Close Studio before restoring files. Extract the original ZIP of the same build into a separate folder, here called `..\Clean`. From your usual Studio directory, choose which missing file to restore.

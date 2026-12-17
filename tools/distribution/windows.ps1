@@ -186,6 +186,21 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
     $cli = Join-Path $Install 'kestrel.exe'
     $profile = Join-Path $Install 'data/profiles.json'
     if (Test-Path -LiteralPath "$Install/data") { throw 'Unexpected packaged data' }
+    # Synthetic CPU timings exercise the standalone reader without a desktop session.
+    $sample = Join-Path $Report 'timing fixture.json'
+    Set-Content -LiteralPath $sample -Encoding utf8NoBOM -Value @'
+{"schema":"kestrel.studio.cpu.v1","clean_exit":true,"total_presents":1,
+"evicted_frames":0,"discarded_inputs":0,"invalid_frames":0,"frames":[
+{"present":1,"acquire_ns":25000,"draw_ns":45000,"submit_ns":10000,"present_ns":5000,
+"inputs":2,"handlers_ns":20000,"first_input_to_submit_ns":125000,"last_input_to_submit_ns":95000}]}
+'@
+    $summary = & $cli timings $sample
+    if ($LASTEXITCODE -or
+        'First input to submit return | 1 samples | 0.125000 / 0.125000 / 0.125000' -cnotin $summary -or
+        'Last input to submit return | 1 samples | 0.095000 / 0.095000 / 0.095000' -cnotin $summary) {
+        throw 'Could not reproduce the synthetic callback timings'
+    }
+    if (Test-Path -LiteralPath "$Install/data") { throw 'Reading timings created profile data' }
     cargo run --locked --offline -p kestrel-runtime --example check-official -- "$Install/plugins"
     if ($LASTEXITCODE) { throw 'Guest validation failed' }
     & $exe --capture "$Report/first.png"

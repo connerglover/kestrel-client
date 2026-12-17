@@ -809,6 +809,7 @@ dependencies = [
  "kestrel-styles",
  "png",
  "pollster",
+ "serde_json",
  "tempfile",
  "wat",
  "wgpu",

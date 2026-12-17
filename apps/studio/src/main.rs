@@ -1,6 +1,13 @@
 use kestrel_runtime::package;
 use kestrel_studio::{Studio, capture, paint::Canvas, profile::FrameLog, window};
 use std::{error::Error, path::PathBuf};
+
+enum Output {
+    Capture(PathBuf),
+    FrameLog(PathBuf),
+    CpuLog(PathBuf),
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args_os().skip(1);
     let root = std::env::current_exe()?
@@ -10,8 +17,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut data = root.join("data");
     let mut guests = None;
     let mut safe_mode = false;
-    let mut shot = None;
-    let mut log_path = None;
+    let mut output = None;
     let mut package_path = None;
     let mut approved_hash = None;
     let mut bitmap = None;
@@ -39,12 +45,20 @@ fn main() -> Result<(), Box<dyn Error>> {
             Some("--data") => data = PathBuf::from(value("Expected local data directory")?),
             Some("--plugins") => guests = Some(PathBuf::from(value("Expected trusted plugin directory")?)),
             Some("--safe-mode") => safe_mode = true,
-            Some("--capture") => shot = Some(PathBuf::from(value("Expected PNG path")?)),
-            Some("--frame-log") if log_path.is_none() => {
-                log_path = Some(PathBuf::from(value("Expected a new local frame log file")?));
+            Some("--capture" | "--frame-log" | "--cpu-log") if output.is_some() => {
+                return Err("Specify only one of --capture, --frame-log or --cpu-log, once".into());
+            }
+            Some("--capture") => {
+                output = Some(Output::Capture(value("Expected PNG path after --capture")?.into()));
+            }
+            Some("--frame-log") => {
+                output = Some(Output::FrameLog(value("Expected a new local file after --frame-log")?.into()));
+            }
+            Some("--cpu-log") => {
+                output = Some(Output::CpuLog(value("Expected a new local file after --cpu-log")?.into()));
             }
             Some("--compact") => size = [900, 640],
-            _=>return Err("Usage: kestrel-studio [--data DIR] [--safe-mode | [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...]] [--capture NEW.png | --frame-log NEW_FILE] [--compact]".into()),
+            _=>return Err("Usage: kestrel-studio [--data DIR] [--safe-mode | [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...]] [--capture NEW.png | --frame-log NEW_FILE | --cpu-log NEW_FILE] [--compact]".into()),
         }
     }
     if safe_mode
@@ -59,12 +73,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             "Safe mode rejects plugin paths, package approvals and external visual assets".into(),
         );
     }
-    if shot.is_some() && log_path.is_some() {
-        return Err(
-            "--frame-log requires live Studio presents and cannot be used with --capture".into(),
-        );
-    }
-    let log = log_path.map(FrameLog::new).transpose()?;
+    let (shot, log) = match output {
+        Some(Output::Capture(path)) => (Some(path), None),
+        Some(Output::FrameLog(path)) => (None, Some(FrameLog::new(path)?)),
+        Some(Output::CpuLog(path)) => (None, Some(FrameLog::with_cpu(path)?)),
+        None => (None, None),
+    };
     let bytes;
     let requested = match (package_path, approved_hash) {
         (None, None) => None,
