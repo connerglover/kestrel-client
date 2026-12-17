@@ -198,22 +198,29 @@
   }
   function setupAppearance(){
     const {profile,wallpaper,customMenu,customStyle,customMouse,accent}=window.K.previewLook()
-    const options=(key,label,items,value,display=x=>x)=>`<label>${label}<select data-pref="${key}">${items.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(display(x))}</option>`).join('')}</select></label>`
+    const options=(key,label,items,value,display=x=>x)=>`<label>${label}<select data-pref="${key}"${key==='setupProfile'?' aria-describedby="profileNote"':''}>${items.map(x=>`<option value="${esc(x)}" ${x===value?'selected':''}>${esc(display(x))}</option>`).join('')}</select></label>`
     const drafts=window.K.draftSources()
+    const homeLook=window.K.homeLook()
+    const active=homeLook&&!s.setupLook
+    if(homeLook)drafts.unshift('')
     const mouseLabel=value=>value==='With CPS'?'With click rate':value
-    const profileLabel=value=>value==='Minimal'?'FPS':value==='Competitive'?'FPS + WASD':value
+    const profileLabel=value=>{
+      const keys=window.K.hudLayerShown(s.hud.profiles[window.K.hudIndex(value)],'keystrokes')
+      return (keys?'On':'Off')+' · '+value
+    }
     return `<div class="kstart"><section>
-     <header class="spread"><div class="kbrand">${icon('palette')} Appearance</div><button data-action="go:welcome">${icon('back')} Back to setup</button></header>
+     <header class="spread"><div class="kbrand">${icon('palette')} Appearance</div><button data-action="go:welcome">${icon('back')} ${s.setupFromHome?'Choose another look':'Back to setup'}</button></header>
      <div class="kbody"><div class="kcustom">
-     <div class="kedit-title"><h1 tabindex="-1">Custom look</h1>
-     ${drafts.length>1?options('setupSource','Edit draft',drafts,window.K.draftSource(),window.K.draftLabel):''}
-     <p>${drafts.length>1?'Each draft keeps its own menu and counters.':'Your edits stay separate from the presets.'}</p></div>
+     <div class="kedit-title"><h1>Edit look</h1>
+     ${drafts.length>1?options('setupSource','Edit draft',drafts,active?'':window.K.draftSource(),x=>x?window.K.draftLabel(x):s.experience+' (saved)'):''}
+     <p>${active?'Edits start a new draft.':drafts.length>1?'Each draft keeps its menu and counters.':'Edits stay separate from the presets.'}</p></div>
      <div class="kchoices">
       ${options('setupMenu','Menu position',['Left','Center','Right'],customMenu)}
       ${options('setupStyle','Menu style',['Modern','Familiar'],customStyle)}
-      ${options('setupProfile','During play',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile,profileLabel)}
+      ${options('setupProfile','Movement keys',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile,profileLabel)}
       ${options('setupMouse','Mouse buttons',['With CPS','Buttons only','Hidden'],customMouse,mouseLabel)}
      </div>
+     <p class="kprofile-note" id="profileNote">Showing or hiding keys sets your play profile.</p>
      <fieldset class="kshared"><legend>Shared across all looks and profiles</legend>
      <div class="kcolor-group">
       <div class="kcolor-heading"><span>Accent color</span><label>Hex <input id="setupHex" aria-label="Accent hex color" aria-errormessage="setupHexError" value="${esc(accent.toUpperCase())}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>
@@ -318,7 +325,7 @@
     const el=e.target,key=el.dataset.pref
     if(!key)return
     if(['fps','keystrokes'].includes(key)) s.disabled=el.checked?s.disabled.filter(x=>x!==key):[...s.disabled,key]
-    else if(window.K.draftKeys.includes(key))window.K.updateDraft(key,el.value)
+    else if(key==='setupSource'||window.K.draftKeys.includes(key))window.K.updateDraft(key,el.value)
     else if(el.type!=='range')s[key]=el.type==='checkbox'?el.checked:el.value
     if(key==='setupAccent')s.setupManualAccent=el.value
     if(tuned.includes(key))s.preset='Custom'

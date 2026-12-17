@@ -66,7 +66,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kmodes button.kedit{justify-self:start;min-height:38px;padding:6px 12px;background:#252c36;gap:8px}
 .kedit-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
 .kedit-row p{font-size:12px}
-.kmodes small.kdraft{display:inline;margin-inline-start:6px;font-size:11px;color:var(--hot);font-weight:750}
+.kmodes small.kdraft{display:inline;margin-inline-start:6px;font-size:12px;color:var(--hot);font-weight:750}
 .kmodes button.kedit:hover{background:#404751}
 .kmodes .kedit svg.gicon{width:16px;height:16px;color:var(--hot)}
 .ksaved strong{display:block;margin-bottom:6px;color:var(--ink)}
@@ -86,15 +86,15 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kland,.kinset{position:relative;border-radius:12px;isolation:isolate;overflow:hidden}
 .kland{background:linear-gradient(#0c142275,#07101985),url(valley.png) 22% center/cover}
 .kland .p-scene{position:absolute;display:flex;align-items:flex-start;flex-direction:column;gap:clamp(5px,3cqh,13px);padding:clamp(47px,17cqh,64px) 7% 4px}
-.kland .p-layer{position:static;flex:none;font-size:clamp(13px,min(3.9cqw,5.85cqh),19px);text-shadow:0 1px 3px #000}
+.kland .p-layer{position:static;flex:none;font-size:clamp(13px,min(4.45cqw,6.6cqh),21px);text-shadow:0 1px 3px #000}
 .kland .p-fps{padding:.45em .65em}
-.kland .p-fps small{display:block;font-size:clamp(11px,2.3cqw,13px);font-weight:600;letter-spacing:0;margin-top:4px;line-height:1.2}
+.kland .p-fps small{display:block;font-size:clamp(11px,3.4cqw,14px);font-weight:600;letter-spacing:0;margin-top:4px;line-height:1.2}
 .kland .p-keystrokes{grid-template-columns:repeat(3,2.48em);gap:.22em}
-.kland .p-layer b{height:2.17em}
+.kland .p-layer b{height:1.95em}
 .kland .p-layer b:last-child{height:1.05em}
 .kland .p-layer b:last-child:before{height:2px}
-.kland .p-keystrokes span{font-size:clamp(12px,min(3.7cqw,5.4cqh),16px);height:2.85em;letter-spacing:0}
-.kland .p-keystrokes small{font-size:.93em;line-height:1.2}
+.kland .p-keystrokes span{font-size:clamp(12px,min(4.1cqw,5.65cqh),17px);height:2.68em;letter-spacing:0}
+.kland .p-keystrokes small{font-size:.81em;line-height:1.2}
 .kpreview-title{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;background:#232933;border-bottom:1px solid #ffffff24;font-weight:750;font-size:14px;padding:10px 14px}
 .kpreview-title span{color:#c4cdd8;font-size:13px;font-weight:600}
 .kinset{display:flex;align-items:center;padding:42px 5% 0;container-type:inline-size}
@@ -107,8 +107,9 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kpreview-title{padding:7px 10px;font-size:12px}
  .kpreview-title span{font-size:12px}
  .kinset{padding-top:33px}
- .kland .p-scene{padding-top:44px}
- .kshortcuts span{font-size:13px}
+ .kland .p-scene{padding:44px 5% 4px;gap:6px}
+ .kland .p-fps{padding:.4em .45em}
+ .kshortcuts span{font-size:clamp(13px,8cqw,15px)}
 }
 @container previews (max-width:355px){
  .kland .p-scene{padding-inline:4%}
@@ -120,6 +121,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kland .p-fps small{letter-spacing:-.35px}
  .kland .p-keystrokes{grid-template-columns:repeat(3,2.42em)}
  .kshortcuts span{font-size:12px}
+ .kland .p-keystrokes small{font-size:10px}
  .kpreview-title{padding:5px 7px;font-size:11px}
  .kpreview-title span{font-size:inherit}
 }
@@ -127,14 +129,15 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kcaption>div{display:flex;flex-wrap:wrap;gap:0 8px}
 .kcaption>div span,.kreadout strong{color:var(--ink)}
 .kcaption .kreadout{align-items:baseline;gap:2px 9px}
-.kreadout small{font-size:12px}
+.kreadout b{color:var(--hot);font-weight:800}
+.kcaption .kreadout span{gap:4px}
 .kcaption span{display:flex;align-items:center;gap:7px}
 .kcaption .kaccent code{font:600 13px/1.5 Consolas,monospace;letter-spacing:.04em;color:#d0d6df}
 .kcaption .kaccent{color:var(--ink)}
 .kcaption i{background:var(--accent);width:13px;height:13px;border-radius:50%;border:1px solid var(--hot)}
 .kcaption .kcolors{flex-direction:column}
 .kshared{display:grid;gap:12px;min-width:0;margin:0;padding:6px 0 0;border:0;border-top:1px solid var(--line)}
-.kshared legend{padding:0 8px 0 0;color:var(--dim);font-size:12px}
+.kshared legend{padding:0 8px 0 0;color:var(--ink);font-size:13px;font-weight:800}
 .kstart footer.keditor-footer{justify-content:flex-end}
 .kcaption .kaccent-tint{display:none;color:var(--dim)}
 [data-accent-lift] .kcaption .kaccent-tint{display:flex}
@@ -149,9 +152,9 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kcustom{display:grid;gap:16px}
 .kcustom label{display:grid;gap:6px;min-width:0}
 .kchoices{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px}
-.kedit-title{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 12px}
+.kedit-title{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);align-items:center;gap:4px 12px}
 .kedit-title h1{font-size:clamp(28px,2.85vw,36px);flex:1;align-self:center;margin:0;text-wrap:nowrap}
-.kedit-title h1:focus{outline:none}
+.kprofile-note{font-size:13px;margin-top:-8px}
 .kedit-title p{grid-column:1/-1;font-size:13px}
 .kcolor-heading{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .kcustom .kcolor-heading label{display:flex;align-items:center;gap:7px;color:var(--dim)}
@@ -204,6 +207,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kbody{gap:20px;grid-template-columns:minmax(278px,1fr) 1.36fr}
  .kbody h1{font-size:28px;margin-bottom:2px}
  .kbody p{font-size:12px}
+ .kmodes button[role=radio]{gap:8px;padding-inline:9px}
  .kmodes,.klooks{gap:8px}
  .kmodes{margin-top:12px}
  .kmodes button{padding:9px 11px;gap:10px}
@@ -212,7 +216,7 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kmodes button>svg.gicon{width:17px}
  .kcaption{padding-top:8px}
  .kcaption>div{flex-direction:column;row-gap:2px}
- .kshortcuts{width:71%;gap:6px}
+ .kshortcuts{width:75%;gap:6px}
  .kshortcuts span{padding:6px 7px}
  .kcaption .kaccent{gap:4px}
  .kcaption .kaccent code{font-size:12px}
@@ -223,13 +227,14 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kstart footer .primary{min-height:40px;padding-inline:14px}
  .kpreviews{gap:7px}
  .kcustom{gap:8px}
- .kcustom .kchoices{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:8px 12px}
+ .kcustom .kchoices{grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:8px 10px}
  .kedit-title h1{font-size:23px}
- .kedit-title{gap:2px 10px}
+ .kedit-title{gap:6px 16px}
  .kshared{gap:7px}
- .kshared legend{padding-right:5px;font-size:11px}
+ .kshared legend{padding-right:7px;font-size:13px}
+ .kprofile-note{margin-top:-3px}
  .kcustom label{gap:2px;font-size:13px}
- .kcustom select{min-height:35px;padding:5px 8px}
+ .kcustom select{min-height:35px;padding:5px 6px}
  .kcustom .row{margin-top:5px}
  .kcustom .row button,.kcustom .kpicker,.kcustom .kpicker input{width:30px;height:30px}
  .kmodes button.kedit{min-height:34px;font-size:12px}
@@ -306,20 +311,26 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kshortcuts span{padding-inline:4px}
 }
 @media(min-width:951px) and (min-height:681px) and (max-height:750px){
- .kstart section{padding-block:24px}
+ .kstart section{padding-block:20px}
+ .kstart:has(.kcustom){padding-block:10px}
+ .kcustom{gap:12px}
  .kstart header{margin-bottom:18px}
 }
 @media(max-height:540px) and (min-width:620px){
- .kstart:has(.kcustom) section{padding-block:8px}
+ .kstart:has(.kcustom){padding-block:3px}
+ .kstart:has(.kcustom) section{padding-block:7px}
+ .kcustom:has(.khex-error:not([hidden])) .kedit-title p{display:none}
  .kstart:has(.kcustom) header{margin-bottom:3px}
  .kcustom,.kcustom .kchoices,.kshared{row-gap:5px}
  .kcustom select{padding-block:4px;min-height:32px}
  .kstart footer.keditor-footer{margin-top:6px;padding-top:6px}
+ .kstart:has(.kcustom) header button{min-height:32px;padding-block:4px}
 }
 @media(max-width:710px){
  .kh-actions{flex-direction:column;align-items:stretch}
 }
 @media(min-width:620px) and (max-height:475px){
+ .kcustom .kedit-title p{display:none}
  .kstart section:has(.kcustom){display:grid;grid-template-columns:minmax(278px,1fr) 1.36fr;column-gap:14px;grid-template-rows:auto 1fr auto}
  .kstart section:has(.kcustom) header{grid-column:1/-1}
  .kbody:has(.kcustom){display:contents}

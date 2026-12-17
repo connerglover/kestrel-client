@@ -38,11 +38,11 @@ s.customStyle??='Modern'
 const mouseDisplay=keys=>!keys.mouse?'Hidden':keys.cps?'With CPS':'Buttons only'
 function hudSummary(layers,short=false){
  const items=[]
- if(hudLayerShown(layers,'fps'))items.push(short?'FPS':'Frame rate')
+ if(hudLayerShown(layers,'fps'))items.push('Frame rate')
  if(hudLayerShown(layers,'keystrokes')){
   const keys=layers.keystrokes
   if(!keys.mouseOnly)items.push('keys')
-  if(keys.mouse)items.push(keys.cps?'click rate':short?'mouse':'mouse buttons')
+  if(keys.mouse)items.push(short?(keys.cps?'clicks':'mouse'):keys.cps?'click rate':'mouse buttons')
  }
  if(!items.length)return 'Counters hidden'
  const summary=items.join(', ')+(items.length===1?' only':'')
@@ -82,9 +82,44 @@ const draftSources=()=>[...new Set([savedSource(),...Object.keys(s.customDrafts?
 function hudLayerShown(layers,id){
  return layers[id].visible&&!s.lockdown&&!s.removedPlugins?.includes(id)&&!s.disabled.includes(id)
 }
+// A preset can have an older custom draft. Show what Home uses first and
+// keep that draft intact, even if the player changed profile on Home.
+function homeLook(){
+ if(!s.setupFromHome||(s.experience==='Custom'&&s.profile===s.customProfile))return null
+ const {position,style}=savedMenu(),keys=displayLayers().keystrokes
+ return {setupProfile:s.profile,setupMenu:position,setupStyle:style,setupMouse:keys.visible?mouseDisplay(keys):'Hidden'}
+}
+const activeLook=()=>s.setupLook?null:homeLook()
 function updateDraft(key,value){
+ const active=activeLook()
+ if(key==='setupSource'){
+  if(value===''){
+   delete s.setupLook
+   delete s.setupSource
+   return
+  }
+  s.setupLook='Custom'
+  s.setupSource=value
+  return
+ }
+ if(active){
+  let source=s.experience
+  const used=draftSources()
+  for(let n=2;used.includes(source);n++)source=s.experience+' '+n
+  s.setupLook='Custom'
+  s.setupSource=source
+ }
  const source=draftSource()
- s.setupDrafts={...s.setupDrafts,[source]:{...draftFor(source),[key]:value}}
+ s.setupDrafts={...s.setupDrafts,[source]:{...(active??draftFor(source)),[key]:value}}
+}
+function focusLookEditor(){
+ document.querySelector('.kcustom select')?.focus({preventScroll:true})
+}
+function editHomeLook(){
+ s.setupFromHome=true
+ stack.push('welcome')
+ go('themes',true)
+ focusLookEditor()
 }
 function editSetupLook(){
  const {look}=previewLook()
@@ -95,7 +130,7 @@ function editSetupLook(){
  }
  s.setupLook='Custom'
  go('themes')
- document.querySelector('.kcustom h1').focus({preventScroll:true})
+ focusLookEditor()
 }
 // Preserve an open draft made before separate preset drafts were added.
 for(const key of draftKeys){
@@ -103,8 +138,9 @@ for(const key of draftKeys){
 }
 function previewLook(){
  const look=s.setupLook??s.experience
- const {setupProfile:customProfile,setupMenu:customMenu,setupStyle:customStyle,setupMouse:customMouse}=draftFor(draftSource())
- const profile=look==='Custom'?customProfile:presetProfile(look)
+ const active=activeLook()
+ const {setupProfile:customProfile,setupMenu:customMenu,setupStyle:customStyle,setupMouse:customMouse}=active??draftFor(draftSource())
+ const profile=(active||look==='Custom')?customProfile:presetProfile(look)
  return {look,profile,customProfile,customMenu,customStyle,customMouse,accent:s.setupAccent??s.accent,wallpaper:s.setupWallpaper??s.wallpaper}
 }
 function setupChanged(){
@@ -140,8 +176,11 @@ function finishSetup(){
  }
  const {look,profile,customProfile,customMenu,customStyle,customMouse,accent,wallpaper}=previewLook()
  s.customDrafts={...s.customDrafts,[savedSource()]:savedDraft(savedSource()),...s.setupDrafts}
- s.customSource=draftSource()
- Object.assign(s,{experience:look,accent,wallpaper,customProfile,customMenu,customStyle,customMouse})
+ if(!activeLook()){
+  s.customSource=draftSource()
+  Object.assign(s,{experience:look,customProfile,customMenu,customStyle,customMouse})
+ }
+ Object.assign(s,{accent,wallpaper})
  if(s.setupManualAccent)s.manualAccent=s.setupManualAccent
  if(!s.profiles.includes(profile))s.profiles.push(profile)
  choose(profile,false)
@@ -166,6 +205,8 @@ function render(){
 }
 function go(r,replace=false){
  const previous=s.route
+ const fromHome=s.setupFromHome
+ if(r==='welcome'||r==='home')delete s.setupFromHome
  if(r==='home'){
   for(const key of ['setupLook','setupSource','setupDrafts','setupAccent','setupManualAccent','setupWallpaper'])delete s[key]
  }
@@ -177,15 +218,15 @@ function go(r,replace=false){
  s.route=r;s.inSetup=inSetup();render()
  if(r==='home'&&['themes','welcome'].includes(previous))document.querySelector('.kh-launch button').focus({preventScroll:true})
  if(r==='welcome'&&['themes','migration'].includes(previous)){
-  const trigger=previous==='migration'?'go:migration':'custom'
-  document.querySelector('[data-action="'+trigger+'"]')?.focus()
+  const trigger=previous==='migration'?'[data-action="go:migration"]':fromHome?'.klooks [aria-checked=true]':'[data-action=custom]'
+  document.querySelector(trigger)?.focus()
  }
 }
 function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,previewLook,hudIndex,accentColors,accentName,displayLayers,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
+window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,homeLook,previewLook,hudIndex,accentColors,accentName,displayLayers,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -208,7 +249,7 @@ views.home=()=>{
  <div class="kh-look"><strong>Game menu · ${esc(s.experience)}${draft?' <small>'+esc(draft)+'</small>':''}</strong>
  <span>${esc(position)} position · ${esc(style)} buttons · All profiles</span>
  <span class="kh-colors">${esc(s.wallpaper)} background <i></i> ${esc(s.accent.toUpperCase())}</span></div>
- <div class="kh-actions">${act('go:welcome','Edit look','edit','quiet')}${act('go:themes','Appearance','palette','quiet')}</div></div>
+ <div class="kh-actions">${act('edit-look','Edit look','edit','quiet')}${act('go:themes','Appearance','palette','quiet')}</div></div>
  <div class="kh-copy"><h1>Kestrel</h1><p>Java Edition &nbsp;·&nbsp; 1.8.9 &nbsp;·&nbsp; Offline preview ${tip('Play opens sample menus. No game, connection or plugins will run.')}</p>
  <div class="row kh-launch">${act('go:title','Play','play','primary')}<label>${icon('layers')}<span>Play profile</span><select id="pickProfile" aria-label="Play profile">${opt(s.profiles,s.profile)}</select></label></div>
  <div class="kh-meta">${act('go:accounts',s.account||'Add account','user','quiet')}<span>·</span>${act('go:profiles',profileDetails,'layers','quiet')}</div>
@@ -256,7 +297,7 @@ views.welcome=()=>{
  return `<div class="kstart"><section>
  <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">${esc(skipNote)}</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
  <div class="kbody">
- <div><h1>Choose your look</h1><p>Pick a menu and what to show during play.</p>
+ <div><h1>Choose your look</h1><p>Each look picks a profile (saved play settings).</p>
  <div class="kmodes"><div class="klooks" role="radiogroup" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
  <button role="radio" aria-labelledby="look-${i}" aria-describedby="look-info-${i}" aria-checked="${look===looks[i]}" tabindex="${look===looks[i]?0:-1}" data-action="exp:${i}">${icon(symbol)}
  <span><strong id="look-${i}">${looks[i]}</strong>${i===2&&source!=='Custom'?'<small class="kdraft">'+esc(draftLabel(source))+'</small>':''}<small id="look-info-${i}">${description}</small></span>
@@ -320,11 +361,12 @@ document.addEventListener('click',e=>{
  case 'exp':
   s.setupLook=looks[i]
   render()
-  document.querySelector('.kmodes button[aria-checked=true]').focus({preventScroll:true})
+  document.querySelector('.klooks [aria-checked=true]').focus()
   break
  case 'skip':return skipSetup()
  case 'finish':return finishSetup()
  case 'custom':return editSetupLook()
+ case 'edit-look':return editHomeLook()
  case 'browse':s.game=true;go('servers');break
  case 'join':s.multiplayer=true;s.activeWorld=s.servers[i].name;go('world');break
  case 'choose':return choose(s.profiles[i])
@@ -424,5 +466,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  else if(Object.hasOwn(views,route)){s.route=route;s.game=['title','worlds','servers','world','pause','quick'].includes(route)}
  s.inSetup=inSetup()
  render()
+ if(s.route==='welcome')document.querySelector('.klooks [aria-checked=true]').focus({preventScroll:true})
+ if(s.route==='themes'&&s.inSetup)focusLookEditor()
 })
 })()
