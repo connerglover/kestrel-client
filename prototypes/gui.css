@@ -92,6 +92,8 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kshortcuts{width:76%}
 }
 .kcaption{display:flex;justify-content:space-between;color:var(--dim);font-size:13px;gap:10px;flex-wrap:wrap;padding-top:12px;overflow-wrap:anywhere}
+.kcaption>div{display:flex;flex-wrap:wrap;gap:0 8px}
+.kcaption>div span{color:var(--ink)}
 .kcaption span{display:flex;align-items:center;gap:7px}
 .kcaption i{background:var(--hot);width:12px;height:12px;border-radius:50%;border:1px solid #fff4}
 .kimport,.kstart footer p{display:flex;align-items:center;gap:12px;font-size:13px}
@@ -100,7 +102,11 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .kstart footer p{gap:7px;flex-wrap:wrap}
 .kstart footer .primary{min-height:46px;gap:13px;padding-inline:20px;flex:none}
 .kcustom{display:grid;gap:16px}
-.kcustom label{display:grid;gap:6px}
+.kcustom label{display:grid;gap:6px;min-width:0}
+.kchoices{display:grid;grid-template-columns:1.1fr 1fr;gap:12px}
+@media(min-width:951px) and (min-height:681px){
+ .kcustom+.kexample .kpreviews{min-height:316px}
+}
 .kcustom .row{margin-top:8px;flex-wrap:wrap;gap:9px}
 .kcustom input{margin-left:5px;cursor:pointer}
 .kmodes button>span:first-of-type{overflow-wrap:anywhere}
@@ -143,6 +149,8 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
  .kmodes small,.kstart footer p,.kcaption{font-size:12px}
  .kmodes button>svg.gicon{width:17px}
  .kcaption{padding-top:8px}
+ .kcaption>div{flex-direction:column}
+ .kcaption>span{align-self:flex-start}
  .kimport{margin-top:14px}
  .kstart footer{padding-top:12px;margin-top:12px}
  .kstart footer .primary{min-height:40px;padding-inline:14px}

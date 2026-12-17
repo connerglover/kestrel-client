@@ -30,14 +30,19 @@ function useLayout(profile){
 }
 useLayout(s.profile)
 const inSetup=()=>stack[0]==='welcome'
+// Previewing other presets must never seed or replace a Custom choice.
+s.customProfile??=s.experience==='Custom'?s.profile:'Minimal'
+s.customMenu??='Right'
 function previewLook(){
  const look=s.setupLook??s.experience
- const profile=look==='Custom'?(s.setupProfile??s.profile):hudNames[Number(look==='Familiar')]
- return {look,profile,accent:s.setupAccent??s.accent,wallpaper:s.setupWallpaper??s.wallpaper}
+ const customProfile=s.setupProfile??s.customProfile
+ const customMenu=s.setupMenu??s.customMenu
+ const profile=look==='Custom'?customProfile:hudNames[Number(look==='Familiar')]
+ return {look,profile,customProfile,customMenu,accent:s.setupAccent??s.accent,wallpaper:s.setupWallpaper??s.wallpaper}
 }
 function finishSetup(){
- const {look,profile,accent,wallpaper}=previewLook()
- Object.assign(s,{experience:look,accent,wallpaper})
+ const {look,profile,customProfile,customMenu,accent,wallpaper}=previewLook()
+ Object.assign(s,{experience:look,accent,wallpaper,customProfile,customMenu})
  if(!s.profiles.includes(profile))s.profiles.push(profile)
  choose(profile,false)
  go('home')
@@ -63,7 +68,7 @@ function render(){
 function go(r,replace=false){
  const previous=s.route
  if(r==='home'){
-  for(const key of ['setupLook','setupProfile','setupAccent','setupWallpaper'])delete s[key]
+  for(const key of ['setupLook','setupProfile','setupMenu','setupAccent','setupWallpaper'])delete s[key]
  }
  if(!Object.hasOwn(views,r)){toast('This screen is still being designed.');return}
  close();$('status').hidden=true
@@ -107,14 +112,12 @@ function onAccent(hex){
  return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722>.18?'#101419':'#fff'
 }
 views.welcome=()=>{
- const {look,profile,wallpaper,accent}=previewLook()
- const customProfile=s.setupProfile??profile
+ const {look,profile,customProfile,customMenu,wallpaper,accent}=previewLook()
  const experiences=[
   ['monitor','Centered · Frame rate only (FPS)'],
   ['keyboard','Left menu · FPS, keys and clicks'],
-  ['sliders',`Right menu · Edit ${esc(customProfile)} HUD`]
+  ['sliders',`${esc(customMenu)} menu · ${esc(customProfile)} HUD`]
  ]
- const restore=s.profiles.includes(profile)?'':'Restore '
  const custom=look==='Custom'
  return `<div class="kstart"><section>
  <header class="spread"><div class="kbrand">${mark} Kestrel</div>${act('go:home','Skip setup','','quiet')}</header>
@@ -126,8 +129,7 @@ views.welcome=()=>{
  <span class="kcheck">${look===looks[i]?icon('check'):''}</span></button>`).join('')}</div>
  </div>
  <div class="kexample" aria-live="polite">
- ${window.K.lookPreview(look,profile,wallpaper)}
- <div class="kcaption"><span>${restore}${esc(profile)} HUD</span><span><i></i>Accent ${esc(accent.toUpperCase())}</span></div>
+ ${window.K.lookPreview(look,profile,wallpaper,customMenu,accent)}
  </div></div>
  <div class="kimport">${act('go:migration','Import','folder')}<p>${s.importSummary?'Last preview · '+esc(s.importSummary):'Optional · Preview settings and files from another launcher.'}</p></div>
  <footer class="spread"><p>${icon('shield')} Local preview · No login or telemetry ${tip('Only sample data is used. No files are scanned or copied. Play uses an offline player and a still scene.')}</p>
@@ -178,7 +180,6 @@ document.addEventListener('click',e=>{
  case 'go':return go(id)
  case 'back':return back()
  case 'exp':
-  if(looks[i]==='Custom')s.setupProfile??=previewLook().profile
   s.setupLook=looks[i]
   render()
   document.querySelector('.kmodes button[aria-pressed=true]').focus({preventScroll:true})
@@ -254,14 +255,16 @@ function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
  if(!el){t.hidden=true;return}
  const b=el.getBoundingClientRect();($('sheet').open?$('sheet'):document.body).append(t)
  t.textContent=el.dataset.tip;t.hidden=false
- t.style.left=Math.max(6,Math.min(innerWidth-t.offsetWidth-6,b.left-12))+'px'
+ const edge=el.closest('.kstart')?b.right+6:innerWidth
+ t.style.left=Math.max(6,Math.min(edge-t.offsetWidth-6,b.left-12))+'px'
  t.style.top=(b.bottom+t.offsetHeight+10>innerHeight?b.top-t.offsetHeight-8:b.bottom+7)+'px'}
 for(const evt of ['mouseover','focusin']) document.addEventListener(evt,hint)
 document.addEventListener('focusout',()=>$('tooltip').hidden=true)
 document.addEventListener('DOMContentLoaded',()=>{
  const route=location.hash.slice(1)
- if(Object.hasOwn(views,route)){s.route=route;s.game=['title','worlds','servers','world','pause','quick'].includes(route)}
- if(!route&&s.inSetup&&['themes','migration'].includes(s.route))stack.push('welcome')
+ const restoreSetup=(!route||route==='welcome')&&s.inSetup&&['themes','migration'].includes(s.route)
+ if(restoreSetup)stack.push('welcome')
+ else if(Object.hasOwn(views,route)){s.route=route;s.game=['title','worlds','servers','world','pause','quick'].includes(route)}
  s.inSetup=inSetup()
  render()
 })

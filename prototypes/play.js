@@ -11,7 +11,10 @@
     ...(s.firstMenu==='servers'?[['servers','Multiplayer','grid'],['worlds','Singleplayer','world']]:[['worlds','Singleplayer','world'],['servers','Multiplayer','grid']]),
     ['settings','Settings','settings']
   ]
-  const titleStyle=(look,background)=>[look==='Familiar'?'p-classic':look==='Custom'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':''].join(' ')
+  const titleStyle=(look,background,customMenu=s.customMenu)=>{
+    const position=look==='Familiar'?'Center':look==='Modern'?'Left':customMenu
+    return [position==='Center'?'p-classic':position==='Right'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':''].join(' ')
+  }
   const menuItem = (action,label,glyph) => button(action,`<span>${label}</span>${icon('right')}`,glyph,'p-menu');
   let returnFocus=''
   views.title = () => {
@@ -139,17 +142,27 @@
     };
   }
 
-  window.K.lookPreview=(look,profile,wallpaper)=>`
+  window.K.lookPreview=(look,profile,wallpaper,customMenu,accent)=>{
+    const layers=s.hud.profiles[window.K.hudIndex(profile)]
+    const shown=id=>layers[id].visible&&!blocked(id)&&!s.disabled.includes(id)
+    const keys=layers.keystrokes.mouse?'Keys and clicks':'Keys'
+    const stats=shown('keystrokes')?keys:shown('fps')?'Frame rate only':'Counters hidden'
+    return `
     <div class="kpreviews" role="img" aria-label="${esc(profile)} on-screen stats. ${esc(look)} game menu with ${esc(wallpaper)} background.">
       <div class="kland">
         <div class="kpreview-title">During play</div>
         ${scene(window.K.hudIndex(profile),true)}
       </div>
-      <div class="kinset p-title ${titleStyle(look,wallpaper)}">
+      <div class="kinset p-title ${titleStyle(look,wallpaper,customMenu)}">
         <div class="kpreview-title">Game menu <span>${esc(wallpaper)}</span></div>
         <div class="kshortcuts"><strong>Kestrel</strong>${shortcuts().map(([,name,glyph])=>`<span>${icon(glyph)}${name}</span>`).join('')}</div>
       </div>
+    </div>
+    <div class="kcaption">
+      <div><span>${s.profiles.includes(profile)?'':'Restore '}${esc(profile)} HUD</span>${stats}</div>
+      <span><i></i>Accent ${esc(accent.toUpperCase())}</span>
     </div>`
+  }
   function scene(index=s.hud.index,mini=false) {
     const layers = s.hud.profiles[index];
     function layer(id,content) {
