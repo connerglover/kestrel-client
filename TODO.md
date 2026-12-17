@@ -35,7 +35,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Ordered play fixtures](docs/matrix.md#ordered-play-fixtures) through wgpu, including bulk terrain, camera changes, falling objects and session resets.
 - [x] [Encrypted stream and focused walk fixtures](docs/matrix.md#encrypted-play-and-walking). Test the account service boundary in memory, render terrain, encode focused steps and honor corrections.
 - [x] [Living entity rendering and server movement comparator](docs/matrix.md#living-entities-and-saved-positions) with authored packets and synthetic player records.
-- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect block-state materials to received chunks and verify retained frames against declared observations. Implement the approved live account adapter and trusted controls. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
+- [x] [Resolve terrain materials and check retained frames](docs/matrix.md#block-state-materials-and-retained-frames) with synthetic captures. Preserve input sampling during sustained replies.
+- [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect capture records to rendered markers and client revisions. Implement trusted controls and the approved live account adapter. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
@@ -46,6 +47,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 ## Checkpoints
 
 ### Reload handoff · 2026-12-17
+
+Same checkout and active goal. Source `a4d8184` integrates the [block catalog, material bindings, movement fix and retained PNG checks](docs/matrix.md#block-state-materials-and-retained-frames). Three parallel workers finished. The runtime reported four total slots including the lead. No pending writers. Next bind rendered markers and section/entity revisions to capture records. Owner EULA and startup, service registration and approval, live sign-in, playable controls and all paired vanilla evidence remain open.
+
+Locked offline fmt, Clippy with warnings denied, tests, build and examples passed. Cargo reported 407 passes. Credit 406 because Windows denied the catalog symlink fixture (1314), confirmed with nocapture. All 44 targeted GPU tests and 38 synthetic parity-tool tests passed. Audit of 322 packages against 1,659 cached advisories retained the ttf-parser 0.25.1 maintenance warning. Refreshed all three benchmark views and verified the new watcher milestone, 15 watcher tests, nine areas at five widths and zero paired harnesses. Weighted estimates are 4.2% in 1.8.9 and 14.51% overall.
+
+### Living entity checkpoint · 2026-12-17
 
 Same checkout and active goal. Source `ff442d5` includes bounded living metadata, original instanced models with visibility updates and [save-backed motion checks](tools/parity/README.md#compare-four-offline-local-sessions). Three parallel agents finished. No pending code writers. Next connect the material resolver to actual client presentation and bind the four-run comparison to retained frames. The owner controls the stock server EULA and startup. Service approval, a live adapter, native play, independently confirmed server motion and all paired vanilla results remain open.
 
