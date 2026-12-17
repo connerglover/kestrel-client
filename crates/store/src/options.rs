@@ -114,7 +114,7 @@ pub struct OptionsPreview {
 /// Parse only an explicitly selected 1.8.9 options.txt. The caller presents the
 /// preview and may remove any fields before applying with Store::apply_options.
 pub fn preview_options(path: impl AsRef<Path>) -> Result<OptionsPreview> {
-    let path = disk::local_path(path.as_ref())?;
+    let path = disk::selected(path.as_ref())?;
     if path.file_name().is_none_or(|name| name != "options.txt") {
         return Err(Error::Invalid("Select a local options.txt file."));
     }

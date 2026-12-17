@@ -1,0 +1,224 @@
+//! Local, user-directed transfers. Never activate plugins or change the current profile.
+use super::{hex, profile_id, require_extension};
+use kestrel_store::{
+    PersonalOptions, ProfileParts, SharedProfile, Store, preview_options, read_selected_file,
+    write_new_file,
+};
+use kestrel_styles::Sheet;
+use sha2::{Digest, Sha256};
+use std::{error::Error, ffi::OsString, path::Path};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn categories(list: &str, migration: bool) -> Result<ProfileParts> {
+    let mut parts = ProfileParts::default();
+    for category in list.split(',') {
+        let enabled = match category {
+            "preferences" => &mut parts.preferences,
+            "bindings" => &mut parts.bindings,
+            _ if migration => return Err("Migrate accepts only preferences and bindings.".into()),
+            "style" => &mut parts.style,
+            "plugins" => &mut parts.plugins,
+            "resources" => &mut parts.resources,
+            "shader" => &mut parts.shader,
+            _ => return Err("Unknown or empty profile category. See kestrel --help.".into()),
+        };
+        if std::mem::replace(enabled, true) {
+            return Err("Choose each category only once.".into());
+        }
+    }
+    Ok(parts)
+}
+
+// The current KSS grammar has no string literals. A comment is a token
+// separator. Keep one space so removing private notes cannot join tokens.
+fn public_style(source: &str) -> Result<String> {
+    Sheet::parse(source)?;
+    let mut output = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some((left, comment)) = rest.split_once("/*") {
+        output.push_str(left);
+        output.push(' ');
+        rest = comment.split_once("*/").ok_or("Unclosed KSS comment.")?.1;
+    }
+    output.push_str(rest);
+    Sheet::parse(&output)?;
+    Ok(output)
+}
+
+fn describe<T: std::fmt::Display>(label: &str, before: Option<T>, after: Option<T>) {
+    let display = |value: Option<T>| value.map_or_else(|| "unset".to_owned(), |v| v.to_string());
+    println!("{label}  {} -> {}", display(before), display(after));
+}
+
+fn show_changes(before: &SharedProfile, after: &SharedProfile, parts: ProfileParts) {
+    if parts.style {
+        println!("Replace style and layout with this KSS (empty uses defaults)");
+        for line in after.kss.lines() {
+            println!("  {line:?}");
+        }
+    }
+    let old = &before.options;
+    let new = &after.options;
+    if parts.preferences {
+        describe("FOV in degrees", old.fov_degrees, new.fov_degrees);
+        describe("Mouse sensitivity", old.sensitivity, new.sensitivity);
+        describe("Invert Y", old.invert_y, new.invert_y);
+        describe("GUI scale", old.gui_scale, new.gui_scale);
+    }
+    if parts.bindings {
+        for (action, code) in &new.keys {
+            describe(
+                &format!("Binding {action}"),
+                old.keys.get(action),
+                Some(code),
+            );
+        }
+    }
+    let old = &before.references;
+    let new = &after.references;
+    if parts.plugins {
+        println!("Plugin IDs {:?} -> {:?}", old.plugins, new.plugins);
+    }
+    if parts.resources {
+        println!("Resource IDs {:?} -> {:?}", old.resources, new.resources);
+    }
+    if parts.shader {
+        describe("Shader ID", old.shader.as_ref(), new.shader.as_ref());
+    }
+    println!("No installations or grants. The original and selection stay unchanged.");
+}
+
+// Length prefixes keep paths and command fields unambiguous even on non-UTF8 systems.
+// This is a local stale-preview check, never proof of authorship or permission.
+fn confirmation(fields: &[&[u8]]) -> String {
+    let mut hash = Sha256::new();
+    hash.update(b"kestrel/profile-transfer/v1");
+    for field in fields {
+        hash.update((field.len() as u64).to_le_bytes());
+        hash.update(field);
+    }
+    hex(hash.finalize().into())
+}
+
+fn receipt(store: &Store, root: &Path, id: u64) -> Result<String> {
+    Ok(confirmation(&[
+        b"undo-copy",
+        std::path::absolute(root)?.as_os_str().as_encoded_bytes(),
+        &store.revision().to_le_bytes(),
+        &serde_json::to_vec(&store.resolved(id)?)?,
+    ]))
+}
+
+pub(super) fn run(args: &[OsString]) -> Result<()> {
+    let usage = "Invalid profile arguments. See kestrel --help.";
+    if let [op, id, flag, token, data, root] = args
+        && op == "undo-copy"
+        && flag == "--receipt"
+        && data == "--data"
+    {
+        let id = profile_id(id)?;
+        let mut store = Store::open_existing(root)?;
+        if token.to_str() != Some(receipt(&store, Path::new(root), id)?.as_str()) {
+            return Err("Undo receipt mismatch or profiles have changed. Nothing removed.".into());
+        }
+        store.save_changes(|draft| draft.remove_profile(id))?;
+        println!("Removed copy {id}. Selection unchanged.");
+        return Ok(());
+    }
+    let [operation, id, file, n, name, p, list, d, data, tail @ ..] = args else {
+        return Err(usage.into());
+    };
+    if n != "--name" || p != "--parts" || d != "--data" {
+        return Err(usage.into());
+    }
+    let confirm = match tail {
+        [] => None,
+        [flag, value] if flag == "--confirm" && operation != "export" => {
+            Some(value.to_str().ok_or(usage)?)
+        }
+        _ => return Err(usage.into()),
+    };
+    let base_id = profile_id(id)?;
+    let name = name.to_str().ok_or("Profile name must be valid Unicode.")?;
+    let list = list.to_str().ok_or(usage)?;
+    let parts = categories(list, operation == "migrate")?;
+    let path = Path::new(file);
+    match operation.to_str() {
+        Some("export" | "import") => require_extension(path, "kprofile")?,
+        Some("migrate") => (),
+        _ => return Err(usage.into()),
+    }
+    let mut store = Store::open_existing(data)?;
+    let base = store.share(base_id)?;
+    if operation == "export" {
+        let mut outgoing = base.subset(name, parts)?;
+        if parts.style {
+            outgoing.kss = public_style(&outgoing.kss)?;
+        }
+        write_new_file(path, &outgoing.encode()?)?;
+        println!("Exported {name:?} ({list}). Inspect the local JSON before sharing.");
+        return Ok(());
+    }
+
+    let (incoming, source_digest) = if operation == "migrate" {
+        let parsed = preview_options(path)?;
+        let mut incoming = base.subset(name, parts)?;
+        incoming.options = parsed.options;
+        if incoming.subset(name, parts)?.options == PersonalOptions::default() {
+            return Err("No supported settings found in the chosen categories.".into());
+        }
+        println!("Skipped {} unrecognized lines.", parsed.skipped);
+        // Only supported settings contribute. Never copy or hash unrelated legacy data.
+        let digest = Sha256::digest(serde_json::to_vec(&incoming.options)?);
+        (incoming, digest)
+    } else {
+        let bytes = read_selected_file(path, 512 * 1024)?;
+        let mut incoming = SharedProfile::preview(&bytes)?;
+        if parts.style {
+            incoming.kss = public_style(&incoming.kss)?;
+        }
+        (incoming, Sha256::digest(&bytes))
+    };
+    let copy = store.preview_copy(base_id, name, &incoming, parts, |kss| {
+        Sheet::parse(kss)
+            .map(|_| ())
+            .map_err(|_| kestrel_store::Error::Invalid("The resulting KSS is invalid."))
+    })?;
+    let profile = store.resolved(base_id)?;
+    let digest = confirmation(&[
+        operation.as_encoded_bytes(),
+        std::path::absolute(data)?.as_os_str().as_encoded_bytes(),
+        std::path::absolute(file)?.as_os_str().as_encoded_bytes(),
+        &store.selected().id.to_le_bytes(),
+        &store.revision().to_le_bytes(),
+        &serde_json::to_vec(&profile)?,
+        list.as_bytes(),
+        &source_digest,
+        &copy.encode()?,
+    ]);
+    // Stage in memory on both paths to enforce the same name and capacity checks.
+    // Save compares against the snapshot opened above under the store writer lock.
+    if let Some(expected) = confirm {
+        if expected != digest {
+            return Err("Confirmation mismatch. Preview this transfer again.".into());
+        }
+        let id = store.add(profile.folder, copy)?;
+        store.save()?;
+        println!("Created profile {id} {name:?}. Selection unchanged.");
+        println!(
+            "To remove this copy before the next profile save, use profile undo-copy {id} with --receipt and the same --data directory."
+        );
+        println!("Undo receipt {}", receipt(&store, Path::new(data), id)?);
+    } else {
+        store.add(profile.folder, copy.clone())?;
+        println!(
+            "Preview {name:?} from profile {base_id} {:?} ({list})",
+            base.name
+        );
+        show_changes(&base, &copy, parts);
+        println!("To save a new independent copy, repeat with --confirm and this digest.");
+        println!("Confirmation SHA-256 {digest}");
+    }
+    Ok(())
+}

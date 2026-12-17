@@ -420,6 +420,11 @@ impl Store {
 }
 
 impl<Root> Store<Root> {
+    /// Local store generation. Advances on successful publication, never on preview.
+    pub fn revision(&self) -> u64 {
+        self.data.revision
+    }
+
     fn refresh(&mut self) -> Result<()> {
         self.effective = self.data.resolve(self.data.selected)?;
         Ok(())

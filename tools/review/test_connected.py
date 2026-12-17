@@ -1,0 +1,95 @@
+"""Exercise the connected draft using disposable offline Chromium contexts."""
+import argparse
+from pathlib import Path
+import re
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+SIZES = ((1280, 800), (720, 480))
+
+
+def exercise(browser, stage, width, height):
+    page = browser.new_page(
+        offline=True,
+        reduced_motion="reduce",
+        viewport={"width": width, "height": height},
+    )
+    page.set_default_timeout(3000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def button(name):
+        return page.get_by_role("button", name=name, exact=isinstance(name, str))
+
+    def heading(name):
+        return page.get_by_role("heading", name=name, exact=True)
+
+    try:
+        page.goto(stage.as_uri() + "#welcome")
+        expect(heading("Choose your look")).to_be_visible()
+        page.locator('[data-action="custom"]').click()
+        profile = page.locator('[data-pref="setupProfile"]')
+        profile.select_option("Minimal")
+        page.locator('[data-pref="setupWallpaper"]').select_option("Dusk")
+        button("Continue to Home").click()
+        home_profile = page.get_by_role("combobox", name="Play profile")
+        expect(home_profile).to_have_value("Minimal")
+
+        button("Play").click()
+        expect(button("Minimal")).to_be_visible()
+        title = page.locator(".p-title")
+        expect(title).to_have_class(re.compile(r"\bp-dusk\b"))
+        button("Singleplayer").click()
+        expect(heading("Singleplayer")).to_be_visible()
+        button("Play Pine Ridge").click()
+        expect(page.get_by_text("Pine Ridge", exact=True)).to_be_visible()
+        location = page.locator(".p-location")
+        expect(location).to_have_count(0)
+        button(re.compile(r"^Pause")).click()
+        expect(heading("Paused")).to_be_visible()
+        button("Settings").click()
+        expect(heading("Settings")).to_be_visible()
+        coordinates = page.get_by_role("switch", name="Coordinates", exact=True)
+        expect(coordinates).not_to_be_checked()
+        coordinates.click()
+        expect(coordinates).to_be_checked()
+        button("Back").click()
+        expect(heading("Paused")).to_be_visible()
+        button("Resume").click()
+        expect(location).to_be_visible()
+
+        button(re.compile(r"^Pause")).click()
+        button("Save and quit to title").click()
+        expect(button("Minimal")).to_be_visible()
+        expect(title).to_have_class(re.compile(r"\bp-dusk\b"))
+        button("Back to launcher").click()
+        expect(home_profile).to_have_value("Minimal")
+        button("Play").click()
+        button("Settings").click()
+        expect(coordinates).to_be_checked()
+        button("Back").click()
+        button("Back to launcher").click()
+        expect(home_profile).to_have_value("Minimal")
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", nargs="?", type=Path, default=ROOT / "prototypes")
+    args = parser.parse_args()
+    stage = (args.folder / "stage.html").resolve(strict=True)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chromium", headless=True)
+        try:
+            for width, height in SIZES:
+                exercise(browser, stage, width, height)
+                print(f"{width}x{height}: connected walkthrough passed")
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

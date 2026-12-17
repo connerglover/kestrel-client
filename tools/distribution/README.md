@@ -13,6 +13,34 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 
 After the first launch, close Studio and run `.\kestrel.exe profile list --data .\data` to find the source ID. To create a profile named Practice from profile 1, run `.\kestrel.exe profile duplicate 1 --name Practice --data .\data`. Reopen Studio and select the new name. The copy has its own editable settings and keeps the same dependency references. The selected profile stays unchanged. No account, permission grant or executable travels with the copy.
 
+## Share or migrate selected settings
+
+Close Studio. Run these examples from the extracted folder after the first launch. Choose an existing profile ID with `profile list`. Export writes a new local JSON file. Use a public name and review the file before sharing it. The exporter omits KSS comments, personal profile names, folders and links. Your chosen name, style identifiers and any dependency IDs you include remain visible.
+
+```powershell
+.\kestrel.exe profile export 1 .\MyLook.kprofile --name 'My look' --parts style --data .\data
+.\kestrel.exe profile import 2 .\MyLook.kprofile --name 'Practice look' --parts style --data .\data
+```
+
+The second command previews an independent copy of profile 2 with the exported style. Check the preview, then repeat the import command with `--confirm DIGEST` at the end, replacing DIGEST with the displayed confirmation SHA-256. If the preview is stale, start again. The digest checks the reviewed operation. It cannot verify a sender's identity.
+
+Choose a comma-separated list with no spaces. `style` replaces KSS and layout. `plugins`, `resources` and `shader` replace their respective dependency IDs, including empty lists. Only select categories the sender included. Nothing is downloaded or granted permission. `preferences` and `bindings` merge recognized values and retain unspecified ones.
+
+To preview legacy 1.8.9 options, substitute the exact local file you chose. This uses the same confirmation procedure.
+
+```powershell
+.\kestrel.exe profile migrate 1 'D:\MyInstance\options.txt' --name 'Legacy controls' --parts preferences,bindings --data .\data
+```
+
+Supported data includes field of view, mouse sensitivity, inverted Y, GUI scale and recognized numeric key bindings. These values are stored for future integration. Studio still uses its own controls. The command reads only that file and the specified profile store. Use trusted local directories with stable paths.
+
+Both commands leave the current profile selected. To discard the new copy immediately, use `profile undo-copy` with the ID and receipt printed on creation. Any subsequent profile save expires that receipt. To keep the copy, select its ID for the next launch instead. For example, if the new ID is 3, run **one** of the following commands.
+
+```powershell
+.\kestrel.exe profile undo-copy 3 --receipt RECEIPT --data .\data
+.\kestrel.exe profile select 3 --data .\data
+```
+
 ## Measuring Studio frame times
 
 Run `.\kestrel-studio.exe --frame-log .\frames.json` with a new local filename. On normal window exit Studio writes up to 2,000 recent active intervals between returns from presenting frames. The file includes percentiles, average FPS, low FPS and counts of interruptions and dropped samples. Unavailable measurements are null. The 1% and 0.1% lows require 100 and 1,000 intervals respectively. These are application timings. Physical latency, monitor refreshes and game performance need separate measurement. Leave out the flag to disable logging. Single-frame captures cannot use it.

@@ -19,6 +19,121 @@ function Get-BuildInputs {
     }
 }
 
+function Get-ProfileConfirmation([string[]] $Preview) {
+    $digest = @($Preview | Select-String -CaseSensitive '^Confirmation SHA-256 ([0-9a-f]{64})$')
+    if ($digest.Count -ne 1) { throw 'Expected one profile confirmation digest' }
+    $digest[0].Matches[0].Groups[1].Value
+}
+
+function Test-PortableProfileExchange([string] $Install, [string] $Report) {
+    $cli = Join-Path $Install 'kestrel.exe'
+    $exe = Join-Path $Install 'kestrel-studio.exe'
+    $data = (New-Item -ItemType Directory -Path "$Report/profile exchange").FullName
+    $store = Join-Path $data 'profiles.json'
+    Copy-Item -LiteralPath "$Install/data/profiles.json" -Destination $store
+    $before = Get-Content -LiteralPath $store -Raw | ConvertFrom-Json
+    $originalHash = (Get-FileHash -LiteralPath $store).Hash
+
+    $shared = Join-Path $Report 'selected style.kprofile'
+    & $cli profile export 1 $shared --name 'Public style' --parts style --data $data
+    if ($LASTEXITCODE) { throw 'Profile style export failed' }
+    $wire = Get-Content -LiteralPath $shared -Raw | ConvertFrom-Json
+    $expectedStyle = $before.profiles[0].kss -creplace '(?s)/\*.*?\*/', ' '
+    if ($wire.name -cne 'Public style' -or $wire.kss -cne $expectedStyle -or
+        $wire.kss.Contains('/*') -or $wire.references.plugins.Count) {
+        throw 'Style export did not contain only the intended shareable style'
+    }
+    $sharedHash = (Get-FileHash -LiteralPath $shared).Hash
+    $importArgs = @('profile', 'import', '2', $shared, '--name', 'Imported style', '--parts', 'style', '--data', $data)
+    $preview = & $cli @importArgs
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $store).Hash -ne $originalHash) {
+        throw 'Style export or import preview failed to preserve the profile store'
+    }
+    $digest = Get-ProfileConfirmation $preview
+    & $cli @importArgs --confirm $digest
+    if ($LASTEXITCODE) { throw 'Confirmed profile style import failed' }
+    $importedHash = (Get-FileHash -LiteralPath $store).Hash
+
+    $legacy = Join-Path $Report 'options.txt'
+    Set-Content -LiteralPath $legacy -Encoding utf8NoBOM -Value @(
+        'fov:0.5', 'mouseSensitivity:0.625', 'invertYMouse:true', 'guiScale:2',
+        'key_key.forward:17', 'key_key.attack:-100', 'lastServer:ignored.example.invalid',
+        'key_key.arbitrary:ignored-synthetic-binding'
+    )
+    $legacyHash = (Get-FileHash -LiteralPath $legacy).Hash
+    $migrationArgs = @('profile', 'migrate', '2', $legacy, '--name', 'Legacy settings',
+        '--parts', 'preferences,bindings', '--data', $data)
+    $preview = & $cli @migrationArgs
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $store).Hash -ne $importedHash) {
+        throw 'Legacy migration preview failed to preserve the profile store'
+    }
+    $digest = Get-ProfileConfirmation $preview
+    $committed = & $cli @migrationArgs --confirm $digest
+    if ($LASTEXITCODE) { throw 'Confirmed legacy migration failed' }
+
+    $raw = Get-Content -LiteralPath $store -Raw
+    $after = $raw | ConvertFrom-Json
+    $imported = $after.profiles | Where-Object name -CEQ 'Imported style'
+    $migrated = $after.profiles | Where-Object name -CEQ 'Legacy settings'
+    if ($after.selected -ne $before.selected -or $after.profiles.Count -ne ($before.profiles.Count + 2) -or
+        ($after.profiles.id | Sort-Object -Unique).Count -ne $after.profiles.Count -or
+        !$imported -or !$migrated) {
+        throw 'Confirmed operations did not create two distinct profiles and preserve selection'
+    }
+    foreach ($original in $before.profiles) {
+        $unchanged = $after.profiles | Where-Object id -EQ $original.id
+        if (($unchanged | ConvertTo-Json -Depth 10 -Compress) -cne
+            ($original | ConvertTo-Json -Depth 10 -Compress)) {
+            throw "Profile exchange changed original profile $($original.id)"
+        }
+    }
+    $base = $before.profiles[1]
+    if ($imported.kss -cne $wire.kss -or $migrated.kss -cne $base.kss -or
+        ($imported.options | ConvertTo-Json -Depth 10 -Compress) -cne
+        ($base.options | ConvertTo-Json -Depth 10 -Compress) -or
+        ($imported.references | ConvertTo-Json -Depth 10 -Compress) -cne
+        ($base.references | ConvertTo-Json -Depth 10 -Compress) -or
+        @($imported.sources.PSObject.Properties.Value | Where-Object { $null -ne $_ }).Count -or
+        @($migrated.sources.PSObject.Properties.Value | Where-Object { $null -ne $_ }).Count) {
+        throw 'Imported profiles did not preserve the intended categories or had source links'
+    }
+    $options = $migrated.options
+    if ($options.fov_degrees -ne 90 -or $options.sensitivity -ne 0.625 -or !$options.invert_y -or
+        $options.gui_scale -ne 2 -or $options.keys.forward -ne 17 -or $options.keys.attack -ne -100 -or
+        $raw.Contains('ignored.example.invalid') -or $raw.Contains('ignored-synthetic-binding') -or
+        (Get-FileHash -LiteralPath $legacy).Hash -ne $legacyHash -or
+        (Get-FileHash -LiteralPath $shared).Hash -ne $sharedHash) {
+        throw 'Legacy migration did not apply only the supported fields or changed a source file'
+    }
+
+    $undo = @($committed | Select-String -CaseSensitive '^Undo receipt ([0-9a-f]{64})$')
+    if ($undo.Count -ne 1) { throw 'Missing migration undo receipt' }
+    $receipt = $undo[0].Matches[0].Groups[1].Value
+    & $cli profile undo-copy $migrated.id --receipt $receipt --data $data
+    $afterUndo = Get-Content -LiteralPath $store -Raw | ConvertFrom-Json
+    if ($LASTEXITCODE -or $afterUndo.selected -ne $before.selected -or
+        $migrated.id -in $afterUndo.profiles.id -or $imported.id -notin $afterUndo.profiles.id -or
+        $afterUndo.profiles.Count -ne ($before.profiles.Count + 1)) {
+        throw 'Undo failed to remove exactly the migrated profile'
+    }
+    & $cli profile select 2 --data $data
+    if ($LASTEXITCODE) { throw 'Could not select original Minimal profile' }
+    & $exe --data $data --capture "$Report/original-minimal.png"
+    if ($LASTEXITCODE) { throw 'Original Minimal capture failed' }
+    & $cli profile select $imported.id --data $data
+    if ($LASTEXITCODE -or (Get-Content -LiteralPath $store -Raw | ConvertFrom-Json).selected -ne $imported.id) {
+        throw 'Profile selection failed'
+    }
+    & $exe --data $data --capture "$Report/imported-style.png"
+    if ($LASTEXITCODE -or !(Test-Path -LiteralPath "$Report/imported-style.png" -PathType Leaf)) {
+        throw 'Studio did not render the imported style'
+    }
+    if ((Get-FileHash -LiteralPath "$Report/imported-style.png").Hash -eq
+        (Get-FileHash -LiteralPath "$Report/original-minimal.png").Hash) {
+        throw 'Changing the FPS position produced no change in Studio'
+    }
+}
+
 function Test-PortableInstall([string] $Install, [string] $Report, [string] $Version) {
     $exe = Join-Path $Install 'kestrel-studio.exe'
     $cli = Join-Path $Install 'kestrel.exe'
@@ -92,7 +207,8 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
         '2 "Minimal"' -cnotin $after -or $after.Count -ne 3) {
         throw 'Unexpected stored profiles after reopening'
     }
-    foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps') {
+    Test-PortableProfileExchange $Install $Report
+    foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps', 'imported-style') {
         $image = [Drawing.Bitmap]::FromFile("$Report/$shot.png")
         try {
             $expected = if ($shot -eq 'compact') { '900x640' } else { '1320x790' }

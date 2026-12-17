@@ -178,23 +178,23 @@
  "team": [
   [
    "Lead",
-   "lighting.rs",
-   "Reviewers inherit their last scorecard and competitor estimates. Only retested parts may change."
+   "transfer.rs",
+   "Checking profile migration, immediate undo and selecting the imported look in an extracted Windows build."
   ],
   [
-   "Lighting fixtures",
-   "observe_light.rs",
-   "60 Kestrel cases now repeat. The GPU showed the new block lighting and removed it again without editing geometry."
+   "CLI tests",
+   "profile_transfer.rs",
+   "All six CLI transfer tests passed. A saved change expires the undo receipt."
   ],
   [
-   "Profiles",
-   "profiles.rs",
-   "The Windows package duplicated a profile and reopened with the original still selected."
+   "Windows package",
+   "windows.ps1",
+   "Fresh extraction checks are ready for the new CLI."
   ],
   [
-   "First launch",
-   "gui.js",
-   "Edit look takes one click instead of two at both sizes. Reviewers still found the distinction between saved and edited looks unclear."
+   "Connected draft",
+   "test_connected.py",
+   "Two viewport sizes passed setup through Play, settings and return in headless Chromium."
   ]
  ],
  "finished": [
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Test the connected workflow from setup through Home and game settings, and keep subjective findings separate from reproducible test results.",
+ "next": "Verify the selected style in the extracted build and check that emergency recovery still works.",
  "activeAgents": [],
  "ready": [
   [

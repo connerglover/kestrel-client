@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+#[path = "profile/transfer.rs"]
+mod transfer;
+
 use kestrel_runtime::{
     Capability, Display, Frame, MAX_MODULE_BYTES, Plugin, bundled,
     package::{
@@ -15,19 +18,31 @@ kestrel package <module.wasm> <output.kplugin> --id <id> --name <name> --publish
 kestrel inspect <package.kplugin>\n  \
 kestrel test <package.kplugin>\n  \
 kestrel profile list --data <studio-data-dir>\n  \
+kestrel profile select <id> --data <studio-data-dir>\n  \
 kestrel profile duplicate <id> --name <new-name> --data <studio-data-dir>\n  \
+kestrel profile export <id> <new.kprofile> --name <public-name> --parts <list> --data <dir>\n  \
+kestrel profile import <id> <file.kprofile> --name <new-name> --parts <list> --data <dir> [--confirm <digest>]\n  \
+kestrel profile migrate <id> <options.txt> --name <new-name> --parts <list> --data <dir> [--confirm <digest>]\n  \
+kestrel profile undo-copy <id> --receipt <digest> --data <dir>\n  \
 kestrel restore --list\n  \
 kestrel restore <fps|keystrokes> --from <distribution-root> --to <existing-plugins-dir>\n\n\
 Choose files in a trusted, stable local directory. Package accepts a compiled FPS Wasm module.\n\
 Inspect checks package metadata and integrity. Test runs fixed synthetic FPS samples.\n\
-List shows saved profile IDs and names. Close Studio before duplicating a profile.\n\
+List shows saved profile IDs and names. Close Studio before changing profiles.\n\
+Select sets the profile for next launch. Undo-copy removes an imported copy before the next save.\n\
 Duplicate copies effective settings and dependency IDs to a new profile in the same folder.\n\
 It leaves the selection unchanged. Reopen Studio with the same --data directory to switch.\n\
+Choose comma-separated parts from style,preferences,bindings,plugins,resources,shader.\n\
+Export writes a new local file. Check it before sharing. KSS comments are omitted.\n\
+Migrate accepts preferences and bindings from a selected 1.8.9 options.txt only.\n\
+Import and migrate preview a new copy. Review the result, then repeat with --confirm\n\
+and the displayed digest. Close Studio before confirming. No dependencies are installed.\n\
 Restore lists the built-in inventory or copies one missing guest from a matching offline\n\
 distribution with official.json and plugins/. It never replaces files or runs guests.";
 
 fn main() -> ExitCode {
-    let args: Vec<_> = env::args_os().skip(1).take(12).collect();
+    // Keep one extra argument so a valid prefix never hides unexpected input.
+    let args: Vec<_> = env::args_os().skip(1).take(13).collect();
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -60,17 +75,25 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
                 println!("{} {:?}{folder}{selected}", profile.id, profile.name);
             }
         }
+        [command, select, id, data, root]
+            if command == "profile" && select == "select" && data == "--data" =>
+        {
+            let id = profile_id(id)?;
+            let mut store = Store::open_existing(root)?;
+            let selected = store.resolved(id)?;
+            kestrel_styles::Sheet::parse(&selected.kss)?;
+            if id != store.selected().id {
+                store.save_changes(|draft| draft.select(id))?;
+            }
+            println!("Selected profile {id} {:?} for next launch.", selected.name);
+        }
         [command, duplicate, id, name_flag, name, data, root]
             if command == "profile"
                 && duplicate == "duplicate"
                 && name_flag == "--name"
                 && data == "--data" =>
         {
-            let id = id
-                .to_str()
-                .and_then(|s| s.parse::<u64>().ok())
-                .filter(|&id| id != 0)
-                .ok_or("Use a positive profile ID from profile list.")?;
+            let id = profile_id(id)?;
             let name = name.to_str().ok_or("Profile name must be valid Unicode.")?;
             let mut store = Store::open_existing(root)?;
             let copy = store.save_changes(|draft| {
@@ -84,6 +107,7 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
             })?;
             println!("Created profile {copy} {name:?}. Selection unchanged.");
         }
+        [command, fields @ ..] if command == "profile" => transfer::run(fields)?,
         [command, list] if command == "restore" && list == "--list" => {
             println!("{}", bundled::manifest());
         }
@@ -114,6 +138,13 @@ fn run(args: &[OsString]) -> Result<(), Box<dyn Error>> {
         _ => return Err("Invalid command or arguments. Run kestrel --help for usage.".into()),
     }
     Ok(())
+}
+
+fn profile_id(id: &std::ffi::OsStr) -> Result<u64, Box<dyn Error>> {
+    id.to_str()
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|&id| id != 0)
+        .ok_or_else(|| "Use a positive profile ID from profile list.".into())
 }
 
 fn require_extension(path: &Path, extension: &str) -> Result<(), Box<dyn Error>> {
