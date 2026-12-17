@@ -129,6 +129,7 @@ fn export_and_confirmed_import_resolve_links_and_preserve_selection() {
                 plugins: vec!["private.widget".into()],
                 resources: vec!["shareable.pack".into()],
                 shader: Some("private.shader".into()),
+                shader_settings: None,
             },
         )
         .unwrap();
@@ -602,6 +603,7 @@ fn theme_export_is_scoped_and_private_and_zip_import_is_read_only_until_confirme
                 plugins: vec!["private.plugin".into()],
                 resources: vec!["private.resource".into()],
                 shader: Some("private.shader".into()),
+                shader_settings: None,
             },
         )
         .unwrap();

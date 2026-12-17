@@ -7,7 +7,7 @@ use kestrel_store::{
 };
 use kestrel_styles::Sheet;
 use sha2::{Digest, Sha256};
-use std::{error::Error, ffi::OsString, path::Path};
+use std::{collections::BTreeSet, error::Error, ffi::OsString, path::Path};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -86,6 +86,36 @@ fn show_changes(before: &SharedProfile, after: &SharedProfile, parts: ProfilePar
     }
     if parts.shader {
         describe("Shader ID", old.shader.as_ref(), new.shader.as_ref());
+        let old = old.shader_settings.as_ref();
+        let new = new.shader_settings.as_ref();
+        if old.is_some() || new.is_some() {
+            describe(
+                "Pack SHA-256",
+                old.map(|s| &s.sha256),
+                new.map(|s| &s.sha256),
+            );
+            describe(
+                "Shader preset",
+                old.map(|s| &s.preset),
+                new.map(|s| &s.preset),
+            );
+            // This category replaces every override. Show removals as well as additions.
+            let keys: BTreeSet<_> = old
+                .into_iter()
+                .chain(new)
+                .flat_map(|s| s.overrides.keys())
+                .collect();
+            for key in keys {
+                describe(
+                    &format!("Shader override {key}"),
+                    old.and_then(|s| s.overrides.get(key)),
+                    new.and_then(|s| s.overrides.get(key)),
+                );
+            }
+        }
+        println!(
+            "Shader references cannot fetch, install or authorize packs. Verify local content before use."
+        );
     }
     println!("No installations or grants. The original and selection stay unchanged.");
 }

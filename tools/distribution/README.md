@@ -23,6 +23,31 @@ Open the PNGs in Comparison. Potato renders directly. Competitive lifts exposure
 
 Edit the copy in a text editor. For a monochrome look, set `saturation` in the Balanced preset to `0`, save and preview it in another new directory. The built-in pack never changes. Review third-party data before use. A pack can affect visibility, GPU load and compliance with server rules.
 
+### Save a shader with a profile
+
+After the first Studio launch, close the editor and run these commands from the extracted directory. Use an existing profile ID from the list. Each save replaces that profile's shader, preset and complete list of overrides. The active profile stays selected. To keep a previous look, [duplicate the profile](#copy-a-profile) first.
+
+```powershell
+.\kestrel.exe profile list --data .\data
+.\kestrel-shaders.exe --save-profile .\data 1 daylight balanced saturation=0
+.\kestrel-shaders.exe --show-profile .\data 1
+.\kestrel-shaders.exe .\Monochrome --profile .\data 1
+```
+
+Open `Monochrome\preview.png`. A save first validates the controls and renders an offscreen test frame at 1280×720. An invalid control, a failed render or a concurrent profile edit prevents the save. The stored choice is available to the preview tool and the trusted renderer. The HUD editor has no world background to shade. A first test frame cannot establish performance at other resolutions.
+
+For a local pack, select its JSON file explicitly both when saving and when previewing. Here profile 2 gets its own fog range. Use a new output folder for every render.
+
+```powershell
+.\kestrel-shaders.exe --save-profile .\data 2 .\MyLight.json cinematic fog=true fog_span=320
+.\kestrel-shaders.exe .\Mist --profile .\data 2 .\MyLight.json
+```
+
+- Use `true`, `false`, a number on the declared step or a zero-based choice index. Omit an override to use the preset's value. Unknown names and duplicate entries are rejected. Check the pack with `--check` before saving.
+- Local and built-in choices are bound to the SHA-256 of the exact pack bytes. No path or pack contents are saved. If the file moves, select the same bytes at the new location. Even whitespace edits or an updated built-in pack require review and a new save. A matching digest establishes content identity only.
+- Use `--show-profile` to inspect settings without the file or GPU. To restore direct rendering without the old pack, run `.\kestrel-shaders.exe --clear-profile .\data 2`. If references are inherited, edit their owner or duplicate the profile for independent changes.
+- Older builds can reject profiles containing these settings. Keep a separate [backup](#back-up-and-recover-profiles) before trying a different version.
+
 ### Reload on save
 
 Use the editable copy from the previous example. The first command checks the document and prints active and inactive controls for every preset without using the GPU. The second keeps one scene open while you edit.
@@ -105,7 +130,7 @@ Close Studio. Run these examples from the extracted folder after the first launc
 
 The second command previews an independent copy of profile 2 with the exported style. Check the preview, then repeat the import command with `--confirm DIGEST` at the end, replacing DIGEST with the displayed confirmation SHA-256. If the preview is stale, start again. The digest checks the reviewed operation. It cannot verify a sender's identity.
 
-Choose a comma-separated list with no spaces. `style` replaces KSS and layout. `plugins`, `resources` and `shader` replace their respective dependency IDs, including empty lists. Only select categories the sender included. Nothing is downloaded or granted permission. `preferences` and `bindings` merge recognized values and retain unspecified ones.
+Choose a comma-separated list with no spaces. `style` replaces KSS and layout. `plugins` and `resources` replace their respective dependency IDs, including empty lists. `shader` replaces the entire shader selection, including its digest, preset and overrides. Review those identifiers before sharing. An empty shader selection clears the copy's choice. A local pack must be supplied separately. Only select categories the sender included. Nothing is downloaded or granted permission. `preferences` and `bindings` merge recognized values and retain unspecified ones.
 
 To preview legacy 1.8.9 options, substitute the exact local file you chose. This uses the same confirmation procedure.
 

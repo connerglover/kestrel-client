@@ -90,6 +90,7 @@ impl ArtworkPass<'_> {
 
 pub struct Presenter {
     scene: Scene,
+    shader_owner: Option<u64>,
     hud: Studio,
     painter: Painter,
     canvas: Canvas,
@@ -113,6 +114,7 @@ impl Presenter {
         hud.mode(false);
         Self {
             scene: Scene::new(device, format, capacity, palette),
+            shader_owner: None,
             hud,
             painter: Painter::for_overlay(device, queue, format),
             canvas: Canvas::new(),
@@ -133,12 +135,36 @@ impl Presenter {
         epoch: &Epoch,
         shader: Option<kestrel_scene::shader::Prepared>,
     ) -> Result<(), Error> {
-        self.scene.set_shader(epoch, shader)
+        let owner = shader.as_ref().map(|_| self.hud.store.selected().id);
+        self.scene.set_shader(epoch, shader)?;
+        self.shader_owner = owner;
+        Ok(())
+    }
+
+    /// Trusted opt-in between frames, after a profile choice, resize or device
+    /// replacement. Never discover local files or activate an imported pack
+    /// automatically. A failed replacement retains the current profile's plan.
+    pub fn activate_profile_shader(
+        &mut self,
+        epoch: &Epoch,
+        local: Option<&[u8]>,
+        size: [u32; 2],
+        budget: u64,
+    ) -> Result<(), String> {
+        if !self.scene.is_current(epoch) {
+            return Err("The scene changed before shader activation.".into());
+        }
+        self.hud.check_session().map_err(|e| e.to_string())?;
+        let profile = self.hud.store.selected();
+        let prepared = crate::profile_shader::resolve(&profile.references, local, size, budget)?;
+        self.set_shader(epoch, prepared)
+            .map_err(|_| "The device rejected the selected shader plan.".into())
     }
 
     /// Switch scenes within the same profile. Drop stale guest outputs even
     /// when an old callback was already executing on another thread.
     pub fn reset(&mut self) -> Epoch {
+        self.shader_owner = None;
         self.sprite = None;
         self.painter.clear_sprites();
         self.canvas.reset(1, 1);
@@ -153,6 +179,7 @@ impl Presenter {
 
     /// Recreate device-bound resources, preserving current CPU snapshots.
     pub fn rebind(&mut self, device: &Device, queue: &Queue, format: TextureFormat) {
+        self.shader_owner = None;
         self.scene.rebind(device, queue, format);
         self.painter = Painter::for_overlay(device, queue, format);
         self.pacing.reset();
@@ -253,6 +280,14 @@ impl Presenter {
         let epoch = frame.epoch;
         let texture = frame.target.texture();
         let target = frame.target;
+        // A profile can also change through the HUD editor between two
+        // submissions. Never let the old look bleed into the next profile.
+        if self
+            .shader_owner
+            .is_some_and(|owner| owner != self.hud.store.selected().id || self.hud.locked())
+        {
+            self.set_shader(epoch, None)?;
+        }
         let scene = self.scene.render(queue, encoder, frame)?;
         let focused = actions.is_some() && !self.hud.edit && self.hud.focused;
         let input = &mut self.hud.signals.input;

@@ -15,6 +15,7 @@ fn scoped_exchange_copies_the_reviewed_content_without_changing_existing_profile
                 plugins: vec!["fps".into()],
                 resources: vec!["local".into()],
                 shader: Some("plain".into()),
+                shader_settings: None,
             },
         )
         .unwrap();
@@ -45,6 +46,7 @@ fn scoped_exchange_copies_the_reviewed_content_without_changing_existing_profile
         plugins: vec!["keystrokes".into()],
         resources: vec!["bright".into()],
         shader: Some("sharp".into()),
+        shader_settings: None,
     };
     source.options.fov_degrees = Some(100.);
     source.options.keys = [("jump".into(), 33)].into();

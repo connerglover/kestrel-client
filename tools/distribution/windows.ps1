@@ -71,6 +71,7 @@ function Test-ShaderWatch([string] $Install, [string] $Report) {
         if ((Wait-ShaderEvent 'Rejected') -ne $expected) { throw 'Missing file changed the preview' }
         [IO.File]::Move("$Report/grayscale.json", $source)
         if ((Wait-ShaderEvent 'Applied 2') -eq $expected) { throw 'Edited shader did not change the frame' }
+        Copy-Item -LiteralPath $preview -Destination "$Report/grayscale.png"
         [IO.File]::Move("$Report/world.json", $source, $true)
         $world = Wait-ShaderEvent 'Applied 3'
         if ($world -in $expected,(Get-FileHash -LiteralPath "$Report/daylight-potato.png").Hash) {
@@ -93,6 +94,74 @@ function Test-ShaderWatch([string] $Install, [string] $Report) {
                 Set-Content -LiteralPath "$Report/shader-watch.log" -Value $diagnostics.Result
             }
         } finally { $process.Dispose() }
+    }
+}
+
+function Test-ShaderProfiles([string] $Install, [string] $Report) {
+    $tool = Join-Path $Install 'kestrel-shaders.exe'
+    $data = (New-Item -ItemType Directory -Path "$Report/Shader profiles").FullName
+    $store = Join-Path $data 'profiles.json'
+    Copy-Item -LiteralPath "$Install/data/profiles.json" -Destination $store
+    $file = Join-Path $Report 'private shader copy.json'
+    Copy-Item -LiteralPath "$Install/daylight.json" -Destination $file
+    $digest = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
+    # Same settings, different byte identity from the built-in pack.
+    Add-Content -LiteralPath $file -Value '' -Encoding utf8NoBOM
+    $localDigest = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
+    $PSNativeCommandUseErrorActionPreference = $true
+    & $tool --save-profile $data 1 daylight balanced saturation=0
+    $saved = (& $tool --show-profile $data 1) -join "`n"
+    if ($saved -cnotmatch 'daylight' -or $saved -cnotmatch $digest -or
+        $saved -cnotmatch 'balanced' -or $saved -cnotmatch 'saturation=0\b') {
+        throw 'Stored Daylight override was not reported after reopening'
+    }
+    $before = (Get-FileHash -LiteralPath $store).Hash
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $tool --save-profile $data 1 daylight balanced saturation=3 2> "$Report/bad-override.log"
+    if (!$LASTEXITCODE -or (Get-FileHash -LiteralPath $store).Hash -ne $before) {
+        throw 'Invalid override accepted or modified the store'
+    }
+    $PSNativeCommandUseErrorActionPreference = $true
+    & $tool --save-profile $data 2 $file cinematic
+    $local = (& $tool --show-profile $data 2) -join "`n"
+    $stored = Get-Content -LiteralPath $store -Raw
+    if ($local -cnotmatch 'local' -or $local -cnotmatch $localDigest -or $local -cnotmatch 'cinematic' -or
+        $stored -match 'private shader copy|sun_azimuth' -or ($stored | ConvertFrom-Json).selected -ne 1) {
+        throw 'Local pack provenance, path privacy or profile selection failed'
+    }
+    & $tool "$Report/Profile local" --profile $data 2 $file
+    if ((Get-FileHash -LiteralPath "$Report/Profile local/preview.png").Hash -ne
+        (Get-FileHash -LiteralPath "$Report/daylight-cinematic.png").Hash) {
+        throw 'Explicit local pack differed from matching built-in Cinematic'
+    }
+    $before = (Get-FileHash -LiteralPath $store).Hash
+    # Whitespace leaves the document valid but changes the content digest.
+    Add-Content -LiteralPath $file -Value ' ' -Encoding utf8NoBOM
+    $PSNativeCommandUseErrorActionPreference = $false
+    foreach ($case in 'missing','changed') {
+        $output = Join-Path $Report "Rejected $case"
+        $files = @()
+        if ($case -eq 'changed') { $files = @($file) }
+        & $tool $output --profile $data 2 @files 2> "$Report/$case-pack.log"
+        if (!$LASTEXITCODE -or (Test-Path -LiteralPath $output) -or (Get-FileHash -LiteralPath $store).Hash -ne $before) {
+            throw "Unsafe fallback for $case shader pack"
+        }
+    }
+    $PSNativeCommandUseErrorActionPreference = $true
+    & $tool --clear-profile $data 2
+    $empty = (& $tool --show-profile $data 2) -join "`n"
+    $cleared = (Get-Content -LiteralPath $store -Raw | ConvertFrom-Json).profiles | Where-Object id -EQ 2
+    if (!$cleared -or $cleared.references.shader -or $cleared.references.shader_settings -or
+        $empty -cnotmatch 'No shader selected' -or ((& $tool --show-profile $data 1) -join "`n") -cne $saved) {
+        throw 'Clearing an unavailable pack failed or affected another profile'
+    }
+    & $tool "$Report/Profile cleared" --profile $data 2
+    & $tool "$Report/Profile built-in" --profile $data 1
+    if ((Get-FileHash -LiteralPath "$Report/Profile cleared/preview.png").Hash -ne
+        (Get-FileHash -LiteralPath "$Report/daylight-potato.png").Hash -or
+        (Get-FileHash -LiteralPath "$Report/Profile built-in/preview.png").Hash -ne
+        (Get-FileHash -LiteralPath "$Report/grayscale.png").Hash) {
+        throw 'Recovered direct rendering or independent saturation override failed'
     }
 }
 
@@ -132,6 +201,7 @@ function Test-ShaderPreviews([string] $Install, [string] $Report) {
         throw 'Malformed shader produced output'
     }
     Test-ShaderWatch $Install $Report
+    Test-ShaderProfiles $Install $Report
 }
 
 function Get-ProfileConfirmation([string[]] $Preview) {

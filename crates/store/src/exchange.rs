@@ -77,6 +77,9 @@ impl SharedProfile {
         }
         if parts.shader {
             copy.references.shader.clone_from(&self.references.shader);
+            copy.references
+                .shader_settings
+                .clone_from(&self.references.shader_settings);
         }
         Ok(copy)
     }

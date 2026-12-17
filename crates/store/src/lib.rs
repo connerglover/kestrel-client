@@ -10,6 +10,7 @@ mod lockdown;
 mod options;
 pub mod pack;
 mod preview;
+mod shader;
 
 pub use backup::ProfileBackup;
 pub use catalog::CatalogFile;
@@ -18,6 +19,7 @@ pub use exchange::ProfileParts;
 pub use lockdown::LockdownState;
 pub use options::{OptionsPreview, PersonalOptions, preview_options};
 pub use preview::PreviewFile;
+pub use shader::ShaderSettings;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -94,13 +96,15 @@ impl Sources {
     }
 }
 
-/// Inert identifiers only. Never interpret as paths, URLs, repository additions, or grants.
+/// Inert references. Never interpret as paths, URLs, repository additions, or grants.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct References {
     pub plugins: Vec<String>,
     pub resources: Vec<String>,
     pub shader: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shader_settings: Option<ShaderSettings>,
 }
 impl References {
     fn check(&self) -> Result<()> {
@@ -118,6 +122,12 @@ impl References {
         }
         if let Some(id) = &self.shader {
             check_ref(id)?
+        }
+        if let Some(settings) = &self.shader_settings {
+            if !matches!(self.shader.as_deref(), Some("daylight" | "local")) {
+                return Err(Error::Invalid("Shader settings require daylight or local."));
+            }
+            settings.validate()?;
         }
         Ok(())
     }

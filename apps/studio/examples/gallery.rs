@@ -22,6 +22,8 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+#[path = "gallery/profiles.rs"]
+mod profiles;
 #[path = "gallery/watch.rs"]
 mod watch;
 const SKY: u32 = 0xffdf9c;
@@ -509,7 +511,13 @@ fn view(eye: [f64; 3], target: [f64; 3], degrees: f32) -> Camera {
 
 const SIZE: [u32; 2] = [1280, 720];
 const SCRATCH_BUDGET: u64 = 96 << 20;
-const USAGE: &str = "Usage: kestrel-shaders NEW_DIR [--shader-presets | --shader-pack FILE.json PRESET [--watch]]\n       kestrel-shaders --check FILE.json";
+const USAGE: &str =
+    "Usage: kestrel-shaders NEW_DIR [--shader-presets | --shader-pack FILE.json PRESET [--watch]]
+       kestrel-shaders --check FILE.json
+       kestrel-shaders --save-profile DATA ID daylight|FILE.json PRESET [KEY=VALUE ...]
+       kestrel-shaders --show-profile DATA ID
+       kestrel-shaders --clear-profile DATA ID
+       kestrel-shaders NEW_DIR --profile DATA ID [FILE.json]";
 
 fn overview() -> Camera {
     view([57., 48., 144.], [-2., 31., 0.], 34.)
@@ -577,6 +585,9 @@ fn shots(options: &[OsString]) -> Result<Vec<Shot>> {
         })
     };
     match options {
+        [flag, data, id, files @ ..] if flag == "--profile" => {
+            Ok(vec![profiles::shot(data, id, files)?])
+        }
         [] => Ok([
             ("overview", overview),
             ("detail", view([10., 58., 76.], [-25., 49., 0.], 36.)),
@@ -686,6 +697,16 @@ fn write_png(dest: impl Write, pixels: &[u8]) -> Result<()> {
 
 pub fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    match args.first().and_then(|s| s.to_str()) {
+        Some("--save-profile" | "--clear-profile" | "--show-profile") => {
+            return profiles::command(&args);
+        }
+        Some("--help" | "-h") => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        _ => (),
+    }
     if let [flag, file] = args.as_slice()
         && flag == "--check"
     {

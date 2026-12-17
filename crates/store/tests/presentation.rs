@@ -10,6 +10,7 @@ fn switching_prepares_the_newly_inherited_state_and_preserves_other_references()
         plugins: vec!["keystrokes".into(), "other".into(), "fps".into()],
         resources: vec!["icons".into()],
         shader: Some("plain".into()),
+        shader_settings: None,
     };
     store.set_references(1, original.clone()).unwrap();
     let child = store.create("Child", "local").unwrap();

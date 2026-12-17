@@ -1214,6 +1214,117 @@ fn gpu_world_controls_light_and_fog_without_post_processing() {
 
 #[test]
 #[ignore = "requires a wgpu adapter, run with --ignored"]
+fn gpu_saved_shader_activation_is_profile_and_epoch_scoped() {
+    use kestrel_scene::{gpu::Camera, session::Frame, shader::DAYLIGHT};
+    use kestrel_store::ShaderSettings;
+    let (tmp, mut studio, mut empty) = setup();
+    let local = [DAYLIGHT, b"\n"].concat();
+    let settings = |bytes: &[u8]| ShaderSettings {
+        sha256: kestrel_runtime::package::sha256_hex(bytes),
+        preset: "balanced".into(),
+        overrides: [("sharpening".into(), true.into())].into(),
+    };
+    studio
+        .store
+        .save_changes(|d| {
+            d.set_shader(1, Some(("daylight", settings(DAYLIGHT))))?;
+            d.set_shader(2, Some(("local", settings(&local))))
+        })
+        .unwrap();
+    drop(studio);
+    let studio = Studio::open_capture(tmp.path(), None).unwrap();
+    let mut gpu = capture::Offscreen::new().unwrap();
+    let mut presenter = host::Presenter::new(
+        gpu.device(),
+        gpu.queue(),
+        capture::FORMAT,
+        studio,
+        2,
+        [[255; 4]; 256],
+    );
+    let epoch = presenter.epoch();
+    let size = [640, 480];
+    empty.reset(size[0], size[1]);
+    let mut number = 0;
+    let mut draw = |p: &mut host::Presenter, passes| {
+        number += 1;
+        gpu.readback_with(&empty, |q, e, target, _| {
+            let report = p
+                .encode(
+                    q,
+                    e,
+                    Frame {
+                        epoch: &p.epoch(),
+                        number,
+                        target,
+                        budget: Default::default(),
+                        camera: Camera {
+                            eye: [0.; 3],
+                            yaw: 0.,
+                            pitch: 0.,
+                            fov_y: 1.,
+                            near: 0.1,
+                            far: 100.,
+                        },
+                    },
+                    None,
+                )
+                .unwrap();
+            assert_eq!(report.scene.geometry.post_passes, passes);
+            Ok(true)
+        })
+        .unwrap();
+    };
+    // Opening a profile, including a shared one, never activates its references.
+    draw(&mut presenter, 0);
+    presenter
+        .activate_profile_shader(&epoch, None, size, 4 << 20)
+        .unwrap();
+    draw(&mut presenter, 2);
+    assert!(
+        presenter
+            .activate_profile_shader(&epoch, None, size, 0)
+            .is_err()
+    );
+    draw(&mut presenter, 2);
+    presenter.editor().choose(2).unwrap();
+    assert!(
+        presenter
+            .activate_profile_shader(&epoch, None, size, 4 << 20)
+            .is_err()
+    );
+    draw(&mut presenter, 0);
+    presenter
+        .activate_profile_shader(&epoch, Some(&local), size, 4 << 20)
+        .unwrap();
+    draw(&mut presenter, 2);
+    assert!(
+        presenter
+            .activate_profile_shader(&epoch, Some(DAYLIGHT), size, 4 << 20)
+            .is_err()
+    );
+    draw(&mut presenter, 2);
+    let current = presenter.reset();
+    assert!(
+        presenter
+            .activate_profile_shader(&epoch, Some(&local), size, 4 << 20)
+            .is_err()
+    );
+    draw(&mut presenter, 0);
+    presenter
+        .activate_profile_shader(&current, Some(&local), size, 4 << 20)
+        .unwrap();
+    presenter.editor().lockdown();
+    assert!(
+        presenter
+            .activate_profile_shader(&current, Some(&local), size, 4 << 20)
+            .is_err()
+    );
+    draw(&mut presenter, 0);
+}
+
+#[test]
+#[ignore = "requires a wgpu adapter, run with --ignored"]
 fn gpu_host_budget_session_and_device_recovery() {
     use kestrel_scene::{
         gpu::Camera,

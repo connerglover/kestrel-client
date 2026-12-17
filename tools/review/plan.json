@@ -236,8 +236,8 @@
  "team": [
   [
    "Lead",
-   "Surface lighting",
-   "Verified the packaged GPU lighting and fog, direct reload, transparent surfaces and HUD isolation. First launch remains in draft after round 19."
+   "Windows shader profiles",
+   "Verify the extracted Windows archive against the saved settings, direct, local and grayscale reference frames."
   ]
  ],
  "finished": [
@@ -251,7 +251,7 @@
   "flow",
   "access"
  ],
- "next": "Connect local shader settings to saved profiles and recover safely when a pack changes. Keep authorized host integration and comparative measurements open.",
+ "next": "Check conflict recovery and inspect selective shader transfers with the packaged tools.",
  "activeAgents": [],
  "ready": [
   [

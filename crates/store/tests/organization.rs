@@ -16,6 +16,7 @@ fn create_and_duplicate_in_nested_folders_keep_independent_ids_and_settings() {
                     plugins: vec!["unknown.widget".into(), "fps".into()],
                     resources: vec!["icons".into()],
                     shader: Some("minimal".into()),
+                    shader_settings: None,
                 },
             )?;
             draft.apply_options(

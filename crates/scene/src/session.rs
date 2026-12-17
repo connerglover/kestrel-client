@@ -115,7 +115,7 @@ impl Scene {
         match shader {
             Some(prepared) => self
                 .renderer
-                .set_shader(prepared)
+                .try_shader(prepared, |_| Ok::<_, String>(()))
                 .map_err(|_| Error::Graphics(gpu::Error::Target))?,
             None => self.renderer.clear_shader(),
         }
