@@ -38,6 +38,69 @@ fn fps_package(body: &str) -> Vec<u8> {
 }
 
 #[test]
+fn safe_mode_keeps_guests_disabled_while_recovering_profiles() {
+    let (tmp, normal, mut canvas) = setup();
+    let root = tmp.path();
+    let path = root.join("profiles.json");
+    let original = std::fs::read(&path).unwrap();
+    drop(normal);
+
+    let mut studio = Studio::open_safe_mode(root).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert_eq!(studio.visible, [true, true]);
+    let bytes = fps_package("i32.const 77");
+    let package = kestrel_runtime::package::inspect(&bytes).unwrap();
+    for profile in [1, 2, 1] {
+        studio.choose(profile).unwrap();
+        for command in [
+            Command::Toggle("fps"),
+            Command::Undo,
+            Command::Redo,
+            Command::Select("fps"),
+            Command::Reset,
+        ] {
+            studio.command(command).unwrap();
+            studio.draw(&mut canvas);
+            assert_eq!(studio.signals.available(), [false, false]);
+            assert_eq!(studio.signals.fps, None);
+            assert_eq!(studio.signals.keys, None);
+        }
+        let error = studio
+            .activate_fps_package(&package, package.package_sha256())
+            .unwrap_err();
+        assert_eq!(error.to_string(), "FPS packages are disabled in safe mode");
+        assert!(!studio.signals.session_active());
+    }
+    let recovered = format!("{DEFAULT}\n/* recovered */");
+    studio.editor.edit(&recovered).unwrap();
+    studio.command(Command::Toggle("keystrokes")).unwrap();
+    studio.command(Command::Save).unwrap();
+    let store = Store::open(root).unwrap();
+    assert_eq!(store.selected().kss, recovered);
+    assert_eq!(store.selected().references.plugins, ["fps"]);
+    assert_eq!(
+        Studio::open(root, root).unwrap().signals.available(),
+        [true, false]
+    );
+}
+
+#[test]
+fn safe_mode_does_not_write_on_fresh_entry_or_invalid_style() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("profiles.json");
+    let mut studio = Studio::open_safe_mode(tmp.path()).unwrap();
+    assert!(!path.exists());
+    studio.save().unwrap();
+    let mut store = Store::open(tmp.path()).unwrap();
+    assert_eq!(store.selected().name, "Competitive");
+    store.set_kss(1, "#fps {").unwrap();
+    store.save().unwrap();
+    let invalid = std::fs::read(&path).unwrap();
+    assert!(Studio::open_safe_mode(tmp.path()).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), invalid);
+}
+
+#[test]
 fn duplicated_profile_survives_selection_and_independent_edits() {
     let (tmp, mut original, _) = setup();
     let mut external = Store::open(tmp.path()).unwrap();

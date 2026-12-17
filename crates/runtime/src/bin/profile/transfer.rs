@@ -1,8 +1,8 @@
 //! Local, user-directed transfers. Never activate plugins or change the current profile.
 use super::{hex, profile_id, require_extension};
 use kestrel_store::{
-    PersonalOptions, ProfileParts, SharedProfile, Store, preview_options, read_selected_file,
-    write_new_file,
+    PersonalOptions, ProfileBackup, ProfileParts, SharedProfile, Store, preview_options,
+    read_selected_file, write_new_file,
 };
 use kestrel_styles::Sheet;
 use sha2::{Digest, Sha256};
@@ -110,8 +110,85 @@ fn receipt(store: &Store, root: &Path, id: u64) -> Result<String> {
     ]))
 }
 
+fn validate_style(kss: &str) -> kestrel_store::Result<()> {
+    Sheet::parse(kss)
+        .map(|_| ())
+        .map_err(|_| kestrel_store::Error::Invalid("A profile contains invalid KSS."))
+}
+
+fn backup(args: &[OsString]) -> Result<()> {
+    let usage = "Invalid backup or recovery arguments. See kestrel --help.";
+    let [op, file, flags @ ..] = args else {
+        return Err(usage.into());
+    };
+    let (data, confirm) = match flags {
+        [d, root] if d == "--data" => (root, None),
+        [d, root, c, token] | [c, token, d, root]
+            if op == "recover" && d == "--data" && c == "--confirm" =>
+        {
+            (root, Some(token.to_str().ok_or(usage)?))
+        }
+        _ => return Err(usage.into()),
+    };
+    let path = Path::new(file);
+    let root = Path::new(data);
+    require_extension(path, "kbackup")?;
+    if op == "backup" {
+        let snapshot = ProfileBackup::from_store(root, validate_style)?;
+        snapshot.write_new(path)?;
+        println!(
+            "Saved {} profiles and {} folders. Keep this private, unencrypted file secure.",
+            snapshot.profiles().len(),
+            snapshot.folder_count()
+        );
+        println!("Profile data SHA-256 {}", hex(snapshot.checksum()));
+        return Ok(());
+    }
+    let target = ProfileBackup::recovery_target(root)?;
+    let snapshot = ProfileBackup::read(path, validate_style)?;
+    let digest = confirmation(&[
+        b"recover",
+        std::path::absolute(path)?.as_os_str().as_encoded_bytes(),
+        target.as_os_str().as_encoded_bytes(),
+        &snapshot.checksum(),
+    ]);
+    if let Some(expected) = confirm {
+        if expected != digest {
+            return Err("Confirmation mismatch. Preview this recovery again.".into());
+        }
+        snapshot.recover(root)?;
+        println!("Recovered profiles. Open Studio with --safe-mode and the same --data directory.");
+    } else {
+        println!(
+            "Recover {} profiles and {} folders into the chosen empty directory.",
+            snapshot.profiles().len(),
+            snapshot.folder_count()
+        );
+        for profile in snapshot.profiles() {
+            let mark = if profile.id == snapshot.selected_id() {
+                " (selected)"
+            } else {
+                ""
+            };
+            println!("{} {:?}{mark}", profile.id, profile.name);
+        }
+        println!("Includes settings, private comments and dependency IDs. No plugins will run.");
+        println!("Use only your own backup. The checksum cannot identify its author.");
+        println!("Profile data SHA-256 {}", hex(snapshot.checksum()));
+        println!("Repeat with --confirm and this digest to create profiles.json.");
+        println!("Confirmation SHA-256 {digest}");
+    }
+    Ok(())
+}
+
 pub(super) fn run(args: &[OsString]) -> Result<()> {
     let usage = "Invalid profile arguments. See kestrel --help.";
+    if matches!(
+        args.first().and_then(|s| s.to_str()),
+        Some("backup" | "recover")
+    ) {
+        return backup(args);
+    }
     if let [op, id, flag, token, data, root] = args
         && op == "undo-copy"
         && flag == "--receipt"
@@ -180,11 +257,7 @@ pub(super) fn run(args: &[OsString]) -> Result<()> {
         }
         (incoming, Sha256::digest(&bytes))
     };
-    let copy = store.preview_copy(base_id, name, &incoming, parts, |kss| {
-        Sheet::parse(kss)
-            .map(|_| ())
-            .map_err(|_| kestrel_store::Error::Invalid("The resulting KSS is invalid."))
-    })?;
+    let copy = store.preview_copy(base_id, name, &incoming, parts, validate_style)?;
     let profile = store.resolved(base_id)?;
     let digest = confirmation(&[
         operation.as_encoded_bytes(),

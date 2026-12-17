@@ -32,6 +32,12 @@ impl Signals {
         });
         Self {
             workers,
+            ..Self::disabled()
+        }
+    }
+    pub fn disabled() -> Self {
+        Self {
+            workers: [None, None],
             session_fps: None,
             fps: None,
             keys: None,

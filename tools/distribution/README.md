@@ -41,6 +41,34 @@ Both commands leave the current profile selected. To discard the new copy immedi
 .\kestrel.exe profile select 3 --data .\data
 ```
 
+## Back up and recover profiles
+
+Backups are manual. Close Studio before taking one. Choose a new filename on a trusted local disk. Keep your own copies for as long as you want.
+
+```powershell
+.\kestrel.exe profile backup .\BeforeEditing.kbackup --data .\data
+```
+
+**Keep this unencrypted file private.** It contains all saved profile names, folders, links, local overrides, KSS comments, layout, controls, dependency IDs and the current selection. It excludes plugin files, permissions, accounts, external assets and unsaved edits. For sharing, use `profile export` above. The backup checksum can detect accidental damage. Only recover backups you trust.
+
+If a plugin causes trouble, start the trusted editor with `.\kestrel-studio.exe --safe-mode --data .\data`. This launch skips all guest execution and external visual assets. You can edit profiles and save changes. Omit the flag on a later launch to use your enabled displays again. Safe mode cannot repair malformed profile data or invalid KSS.
+
+If the store is damaged, leave it in place. Create an empty recovery folder, then preview the backup.
+
+```powershell
+New-Item -ItemType Directory -Path .\Recovered
+.\kestrel.exe profile recover .\BeforeEditing.kbackup --data .\Recovered
+```
+
+Check the names and selected profile. Replace DIGEST below with the displayed **Confirmation SHA-256**. Changing the backup or destination requires a fresh preview.
+
+```powershell
+.\kestrel.exe profile recover .\BeforeEditing.kbackup --data .\Recovered --confirm DIGEST
+.\kestrel-studio.exe --safe-mode --data .\Recovered
+```
+
+Recovery creates only `profiles.json` in the empty folder. Continue using `--data .\Recovered` when you reopen Studio. Without that option Studio uses its original data directory.
+
 ## Measuring Studio frame times
 
 Run `.\kestrel-studio.exe --frame-log .\frames.json` with a new local filename. On normal window exit Studio writes up to 2,000 recent active intervals between returns from presenting frames. The file includes percentiles, average FPS, low FPS and counts of interruptions and dropped samples. Unavailable measurements are null. The 1% and 0.1% lows require 100 and 1,000 intervals respectively. These are application timings. Physical latency, monitor refreshes and game performance need separate measurement. Leave out the flag to disable logging. Single-frame captures cannot use it.

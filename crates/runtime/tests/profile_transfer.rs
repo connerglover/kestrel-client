@@ -35,11 +35,15 @@ impl Fixture {
     }
 
     fn profile(&self, args: &[&str]) -> Output {
+        self.profile_at("local data", args)
+    }
+
+    fn profile_at(&self, data: &str, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_kestrel"))
             .current_dir(&self.0)
             .arg("profile")
             .args(args)
-            .args(["--data", "local data"])
+            .args(["--data", data])
             .output()
             .unwrap()
     }
@@ -391,4 +395,140 @@ fn refuse_extra_fields_even_if_the_rest_of_the_shared_file_is_valid() {
         failure(fixture.transfer("import", "file.kprofile", "Local", "style", &[]));
     }
     assert_eq!(fixture.saved(), original);
+}
+
+#[test]
+fn private_backup_recovers_the_complete_profile_tree_into_an_empty_directory() {
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    store.set_kss(1, "#fps { x: 42px; }").unwrap();
+    let parent = store.create_folder(None, "Practice").unwrap();
+    let nested = store.create_folder(Some(parent), "Duels").unwrap();
+    let linked = store
+        .create_in(Some(nested), "Private profile", "#fps { x: 75px; }")
+        .unwrap();
+    store
+        .set_sources(
+            linked,
+            Sources {
+                style: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store
+        .apply_options(
+            linked,
+            &PersonalOptions {
+                gui_scale: Some(3),
+                keys: [("jump".into(), 42)].into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store.select(linked).unwrap();
+    store.save().unwrap();
+    let source = fixture.saved();
+    let backup = "private snapshot.kbackup";
+    let archive = fixture.0.join(backup);
+
+    success(fixture.profile(&["backup", backup]));
+    let archived = fs::read(&archive).unwrap();
+    failure(fixture.profile(&["backup", backup]));
+    assert_eq!(fs::read(&archive).unwrap(), archived);
+    assert_eq!(fixture.saved(), source);
+
+    let destination = "recovered data";
+    let recovered_path = fixture.0.join(destination);
+    fs::create_dir(&recovered_path).unwrap();
+    let preview = success(fixture.profile_at(destination, &["recover", backup]));
+    assert_eq!(fs::read_dir(&recovered_path).unwrap().count(), 0);
+    let receipt = digest(&preview);
+    fs::create_dir(fixture.0.join("other")).unwrap();
+    failure(fixture.profile_at("other", &["recover", backup, "--confirm", receipt]));
+    assert_eq!(fs::read_dir(fixture.0.join("other")).unwrap().count(), 0);
+    let mut wrong = receipt.to_owned();
+    wrong.replace_range(..1, if receipt.starts_with('0') { "1" } else { "0" });
+    failure(fixture.profile_at(destination, &["recover", backup, "--confirm", &wrong]));
+    assert_eq!(fs::read_dir(&recovered_path).unwrap().count(), 0);
+
+    let marker = recovered_path.join("unrelated.txt");
+    fs::write(&marker, b"keep this").unwrap();
+    failure(fixture.profile_at(destination, &["recover", backup, "--confirm", receipt]));
+    assert_eq!(fs::read(&marker).unwrap(), b"keep this");
+    assert_eq!(fs::read_dir(&recovered_path).unwrap().count(), 1);
+    fs::remove_file(marker).unwrap();
+
+    // A different valid backup at the same name must invalidate this preview.
+    let other = "other data";
+    Store::open(fixture.0.join(other)).unwrap().save().unwrap();
+    success(fixture.profile_at(other, &["backup", "other.kbackup"]));
+    fs::copy(fixture.0.join("other.kbackup"), &archive).unwrap();
+    failure(fixture.profile_at(destination, &["recover", backup, "--confirm", receipt]));
+    assert_eq!(fs::read_dir(&recovered_path).unwrap().count(), 0);
+    fs::write(&archive, &archived).unwrap();
+
+    let preview = success(fixture.profile_at(destination, &["recover", backup]));
+    let receipt = digest(&preview);
+    success(fixture.profile_at(destination, &["recover", backup, "--confirm", receipt]));
+    let profile_path = recovered_path.join("profiles.json");
+    let recovered_bytes = fs::read(&profile_path).unwrap();
+    assert_eq!(fs::read_dir(&recovered_path).unwrap().count(), 1);
+    let recovered = Store::open(&recovered_path).unwrap();
+    assert_eq!(recovered.folders(), store.folders());
+    assert_eq!(recovered.profiles(), store.profiles());
+    assert_eq!(recovered.selected(), store.selected());
+    assert_eq!(
+        recovered.resolved(linked).unwrap(),
+        store.resolved(linked).unwrap()
+    );
+    failure(fixture.profile_at(destination, &["recover", backup, "--confirm", receipt]));
+    assert_eq!(fs::read(profile_path).unwrap(), recovered_bytes);
+    assert_eq!(fs::read(archive).unwrap(), archived);
+    assert_eq!(fixture.saved(), source);
+}
+
+#[test]
+fn backup_rejects_invalid_styles_and_recovery_preserves_damaged_stores() {
+    let fixture = Fixture::new();
+    let mut store = fixture.store();
+    store.create("Unused", "#fps { x: 90px; }").unwrap();
+    store.save().unwrap();
+    let backup = "validation.kbackup";
+    success(fixture.profile(&["backup", backup]));
+
+    let destination = "existing";
+    let recovered_path = fixture.0.join(destination);
+    fs::create_dir(&recovered_path).unwrap();
+    let preview = success(fixture.profile_at(destination, &["recover", backup]));
+    let receipt = digest(&preview);
+    let damaged = recovered_path.join("profiles.json");
+    fs::write(&damaged, b"damaged store").unwrap();
+    failure(fixture.profile_at(destination, &["recover", backup]));
+    failure(fixture.profile_at(destination, &["recover", backup, "--confirm", receipt]));
+    assert_eq!(fs::read(&damaged).unwrap(), b"damaged store");
+    assert_eq!(fs::read_dir(&recovered_path).unwrap().count(), 1);
+
+    let archive = fixture.0.join(backup);
+    fs::write(&archive, b"malformed archive").unwrap();
+    fs::remove_file(damaged).unwrap();
+    failure(fixture.profile_at(destination, &["recover", backup]));
+    failure(fixture.profile_at(destination, &["recover", backup, "--confirm", receipt]));
+    assert_eq!(fs::read_dir(&recovered_path).unwrap().count(), 0);
+    assert_eq!(fs::read(archive).unwrap(), b"malformed archive");
+
+    let stored = fixture.0.join("local data/profiles.json");
+    let mut data: serde_json::Value = serde_json::from_slice(&fixture.saved()).unwrap();
+    data["profiles"][1]["kss"] = "not valid KSS".into();
+    data["profiles"][1]["sources"]["style"] = 1.into();
+    let invalid = serde_json::to_vec(&data).unwrap();
+    fs::write(&stored, &invalid).unwrap();
+    failure(fixture.profile(&["backup", "invalid.kbackup"]));
+    assert!(!fixture.0.join("invalid.kbackup").exists());
+    assert_eq!(fixture.saved(), invalid);
+
+    fs::write(stored, b"damaged source").unwrap();
+    failure(fixture.profile(&["backup", "damaged.kbackup"]));
+    assert!(!fixture.0.join("damaged.kbackup").exists());
+    assert_eq!(fixture.saved(), b"damaged source");
 }

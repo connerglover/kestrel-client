@@ -8,7 +8,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .ok_or("Missing install directory")?
         .to_path_buf();
     let mut data = root.join("data");
-    let mut guests = root.join("plugins");
+    let mut guests = None;
+    let mut safe_mode = false;
     let mut shot = None;
     let mut log_path = None;
     let mut package_path = None;
@@ -18,23 +19,45 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut packs = Vec::new();
     let mut size = [1320, 790];
     while let Some(arg) = args.next() {
-        match arg.to_str(){
-            Some("--fps-plugin") if package_path.is_none()=>package_path=Some(PathBuf::from(args.next().ok_or("Expected an FPS .kplugin file")?)),
-            Some("--sha256") if approved_hash.is_none()=>approved_hash=Some(args.next().ok_or("Expected package SHA-256")?.into_string().map_err(|_|"Expected a hexadecimal digest")?),
-            Some("--base-assets")=>base=Some(PathBuf::from(args.next().ok_or("Expected a folder containing assets")?)),
-            Some("--resource-pack")=>packs.push(PathBuf::from(args.next().ok_or("Expected a local resource pack folder or ZIP")?)),
-            Some("--hud-font")=>bitmap=Some(PathBuf::from(args.next().ok_or("Expected a local bitmap font PNG")?)),
-            Some("--data")=>data=PathBuf::from(args.next().ok_or("Expected local data directory")?),
-            Some("--plugins")=>guests=PathBuf::from(args.next().ok_or("Expected trusted plugin directory")?),
-            Some("--capture")=>shot=Some(PathBuf::from(args.next().ok_or("Expected PNG path")?)),
-            Some("--frame-log") if log_path.is_none() => {
-                let name = args.next().filter(|s| !s.to_string_lossy().starts_with("--"))
-                    .ok_or("Expected a new local frame log file")?;
-                log_path = Some(PathBuf::from(name));
+        // A missing option argument must never consume a following --safe-mode.
+        let mut value = |message: &'static str| {
+            args.next()
+                .filter(|s| !s.is_empty() && !s.as_encoded_bytes().starts_with(b"--"))
+                .ok_or(message)
+        };
+        match arg.to_str() {
+            Some("--fps-plugin") if package_path.is_none() => {
+                package_path = Some(PathBuf::from(value("Expected an FPS .kplugin file")?))
             }
-            Some("--compact")=>size=[900,640],
-            _=>return Err("Usage: kestrel-studio [--data DIR] [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...] [--capture NEW.png | --frame-log NEW_FILE] [--compact]".into()),
+            Some("--sha256") if approved_hash.is_none() => {
+                approved_hash = Some(value("Expected package SHA-256")?
+                    .into_string().map_err(|_| "Expected a hexadecimal digest")?)
+            }
+            Some("--base-assets") => base = Some(PathBuf::from(value("Expected a folder containing assets")?)),
+            Some("--resource-pack") => packs.push(PathBuf::from(value("Expected a local resource pack folder or ZIP")?)),
+            Some("--hud-font") => bitmap = Some(PathBuf::from(value("Expected a local bitmap font PNG")?)),
+            Some("--data") => data = PathBuf::from(value("Expected local data directory")?),
+            Some("--plugins") => guests = Some(PathBuf::from(value("Expected trusted plugin directory")?)),
+            Some("--safe-mode") => safe_mode = true,
+            Some("--capture") => shot = Some(PathBuf::from(value("Expected PNG path")?)),
+            Some("--frame-log") if log_path.is_none() => {
+                log_path = Some(PathBuf::from(value("Expected a new local frame log file")?));
+            }
+            Some("--compact") => size = [900, 640],
+            _=>return Err("Usage: kestrel-studio [--data DIR] [--safe-mode | [--plugins DIR] [--fps-plugin FILE.kplugin --sha256 HEX] [--hud-font FILE.png | --base-assets DIR --resource-pack DIR_OR_ZIP ...]] [--capture NEW.png | --frame-log NEW_FILE] [--compact]".into()),
         }
+    }
+    if safe_mode
+        && (guests.is_some()
+            || package_path.is_some()
+            || approved_hash.is_some()
+            || bitmap.is_some()
+            || base.is_some()
+            || !packs.is_empty())
+    {
+        return Err(
+            "Safe mode rejects plugin paths, package approvals and external visual assets".into(),
+        );
     }
     if shot.is_some() && log_path.is_some() {
         return Err(
@@ -86,7 +109,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
-    let mut studio = Studio::open(&data, &guests)?;
+    let mut studio = if safe_mode {
+        Studio::open_safe_mode(&data)?
+    } else {
+        Studio::open(&data, &guests.unwrap_or_else(|| root.join("plugins")))?
+    };
     studio.set_hud_font(font);
     if let Some((package, digest)) = requested {
         eprintln!(

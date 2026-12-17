@@ -178,23 +178,23 @@
  "team": [
   [
    "Lead",
-   "run_geometry.py",
-   "Verified all nine watcher areas and three gallery images. 70 Kestrel cases have repeated, with no paired game comparisons."
+   "backup.rs",
+   "Building the Windows package and testing recovery in fresh temporary folders. All 221 default Rust tests passed."
   ],
   [
-   "GPU observer",
-   "observe_geometry.rs",
-   "85 settled Vulkan frames per run, including live changes to the hinged panel and seven layer heights."
+   "Studio safe mode",
+   "signals.rs",
+   "Safe mode opened without executing guests. Switching profiles and undoing visibility edits kept them disabled."
   ],
   [
-   "Geometry checks",
-   "geometry_oracle.py",
-   "All 5,570,560 coverage samples matched the CPU projection in each of two runs."
+   "Recovery tests",
+   "profile_transfer.rs",
+   "Rejected changed backups and destinations, invalid links, hidden KSS errors and an injected permissions field."
   ],
   [
-   "Profiles",
-   "transfer.rs",
-   "Windows 000053-164 passed selective sharing, migration and undo after a clean extraction."
+   "Connected walkthrough",
+   "test_connected.py",
+   "Headless Chromium verified profile edits, lockdown, plugin removal and reinstallation at two window sizes."
   ]
  ],
  "finished": [
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Extend local recovery to user-chosen backups of profiles and settings. Real sessions still need a verified native provider.",
+ "next": "Verify recovery on a clean Windows extraction, with missing plugins and a damaged source.",
  "activeAgents": [],
  "ready": [
   [

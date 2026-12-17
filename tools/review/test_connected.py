@@ -9,6 +9,87 @@ ROOT = Path(__file__).resolve().parents[2]
 SIZES = ((1280, 800), (720, 480))
 
 
+def exercise_profiles(page):
+    def button(name, scope=page):
+        return scope.get_by_role("button", name=name, exact=True)
+
+    def profile_row(name):
+        return page.locator(".kh-entry").filter(
+            has=page.get_by_role("heading", name=name, exact=True)
+        )
+
+    launcher = page.get_by_role("navigation", name="Launcher")
+    dialog = page.get_by_role("dialog")
+    home_profile = page.get_by_role("combobox", name="Play profile")
+    button("Profiles", launcher).click()
+    button("Duplicate Minimal").click()
+    dialog.get_by_role("textbox", name="Profile name").fill("Review layout")
+    button("Create profile", dialog).click()
+    expect(profile_row("Minimal").get_by_text("Active", exact=True)).to_be_visible()
+    button("Select", profile_row("Review layout")).click()
+    button("Edit Review layout").click()
+    expect(button("Delete profile", dialog)).to_be_disabled()
+    dialog.get_by_role("textbox", name="Profile name").fill("Revised layout")
+    button("Save", dialog).click()
+
+    button("Home", launcher).click()
+    expect(home_profile).to_have_value("Revised layout")
+    home_profile.select_option("Minimal")
+    button("Profiles", launcher).click()
+    button("Edit Revised layout").click()
+    button("Delete profile", dialog).click()
+    button("Cancel", dialog).click()
+    expect(profile_row("Revised layout")).to_be_visible()
+    button("Edit Revised layout").click()
+    button("Delete profile", dialog).click()
+    button("Delete", dialog).click()
+    expect(profile_row("Revised layout")).to_have_count(0)
+    expect(profile_row("Minimal").get_by_text("Active", exact=True)).to_be_visible()
+    button("Home", launcher).click()
+    expect(home_profile).to_have_value("Minimal")
+    expect(home_profile.get_by_role("option", name="Revised layout")).to_have_count(0)
+
+
+def exercise_recovery(page):
+    def button(name, scope=page):
+        return scope.get_by_role("button", name=name, exact=True)
+
+    launcher = page.get_by_role("navigation", name="Launcher")
+    dialog = page.get_by_role("dialog")
+    frame_counter = page.get_by_role("switch", name="Frame counter", exact=True)
+    button("Plugins", launcher).click()
+    expect(frame_counter).to_be_checked()
+    frame_counter.click()
+    expect(frame_counter).not_to_be_checked()
+    frame_counter.click()
+    expect(frame_counter).to_be_checked()
+
+    button("Recovery", launcher).click()
+    button("Activate lockdown").click()
+    expect(button("End lockdown")).to_be_visible()
+    button("Manage").click()
+    expect(frame_counter).not_to_be_checked()
+    expect(frame_counter).to_be_disabled()
+    button("Recovery", launcher).click()
+    button("End lockdown").click()
+    button("Manage").click()
+    expect(frame_counter).to_be_enabled()
+    expect(frame_counter).not_to_be_checked()
+
+    button("Details for Frame counter").click()
+    button("Remove", dialog).click()
+    button("Remove", dialog).click()
+    expect(frame_counter).to_have_count(0)
+    button("Add plugin").click()
+    entry = dialog.locator(".kl-row").filter(has_text="Frame counter")
+    button("Review", entry).click()
+    button("Install disabled", dialog).click()
+    expect(frame_counter).to_be_enabled()
+    expect(frame_counter).not_to_be_checked()
+    frame_counter.click()
+    expect(frame_counter).to_be_checked()
+
+
 def exercise(browser, stage, width, height):
     page = browser.new_page(
         offline=True,
@@ -71,6 +152,8 @@ def exercise(browser, stage, width, height):
         button("Back").click()
         button("Back to launcher").click()
         expect(home_profile).to_have_value("Minimal")
+        exercise_profiles(page)
+        exercise_recovery(page)
         assert not errors, errors
     finally:
         page.close()
@@ -86,7 +169,7 @@ def main():
         try:
             for width, height in SIZES:
                 exercise(browser, stage, width, height)
-                print(f"{width}x{height}: connected walkthrough passed")
+                print(f"{width}x{height}: connected walkthrough, profiles and recovery passed")
         finally:
             browser.close()
 

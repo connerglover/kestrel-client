@@ -2,11 +2,13 @@
 //! with the style engine before committing it. No discovery, account or plugin activation.
 //! All mutations are staged until save. Re-open on conflict and review changes before retrying.
 
+mod backup;
 mod disk;
 mod exchange;
 mod options;
 pub mod pack;
 
+pub use backup::ProfileBackup;
 pub use disk::{check_new_file, read_selected_file, write_new_file};
 pub use exchange::ProfileParts;
 pub use options::{OptionsPreview, PersonalOptions, preview_options};

@@ -24,6 +24,8 @@ kestrel profile export <id> <new.kprofile> --name <public-name> --parts <list> -
 kestrel profile import <id> <file.kprofile> --name <new-name> --parts <list> --data <dir> [--confirm <digest>]\n  \
 kestrel profile migrate <id> <options.txt> --name <new-name> --parts <list> --data <dir> [--confirm <digest>]\n  \
 kestrel profile undo-copy <id> --receipt <digest> --data <dir>\n  \
+kestrel profile backup <new.kbackup> --data <dir>\n  \
+kestrel profile recover <file.kbackup> --data <empty-dir> [--confirm <digest>]\n  \
 kestrel restore --list\n  \
 kestrel restore <fps|keystrokes> --from <distribution-root> --to <existing-plugins-dir>\n\n\
 Choose files in a trusted, stable local directory. Package accepts a compiled FPS Wasm module.\n\
@@ -37,6 +39,8 @@ Export writes a new local file. Check it before sharing. KSS comments are omitte
 Migrate accepts preferences and bindings from a selected 1.8.9 options.txt only.\n\
 Import and migrate preview a new copy. Review the result, then repeat with --confirm\n\
 and the displayed digest. Close Studio before confirming. No dependencies are installed.\n\
+Backup saves private profile data including KSS comments. Keep this unencrypted file local.\n\
+Recover previews your own backup. Repeat with --confirm to write to an empty directory.\n\
 Restore lists the built-in inventory or copies one missing guest from a matching offline\n\
 distribution with official.json and plugins/. It never replaces files or runs guests.";
 

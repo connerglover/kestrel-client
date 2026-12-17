@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-const MAX_BYTES: usize = 4 * 1024 * 1024;
+pub(super) const MAX_BYTES: usize = 4 * 1024 * 1024;
 
 struct Buffer {
     limit: usize,

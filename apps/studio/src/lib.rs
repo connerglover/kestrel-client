@@ -42,7 +42,7 @@ struct Drag {
 }
 pub struct Studio {
     hud_font: Option<std::sync::Arc<bitmap::BitmapFont>>,
-    dir: PathBuf,
+    plugins: Option<PathBuf>,
     store: Store,
     editor: Editor,
     signals: Signals,
@@ -71,6 +71,15 @@ pub struct Studio {
 }
 impl Studio {
     pub fn open(data: &Path, plugins: &Path) -> Result<Self> {
+        Self::open_with_plugins(data, Some(plugins))
+    }
+
+    /// Open the trusted editor without any guest or external visual assets.
+    pub fn open_safe_mode(data: &Path) -> Result<Self> {
+        Self::open_with_plugins(data, None)
+    }
+
+    fn open_with_plugins(data: &Path, plugins: Option<&Path>) -> Result<Self> {
         let mut store = Store::open(data)?;
         if store.is_new() {
             let id = store.selected().id;
@@ -92,14 +101,16 @@ impl Studio {
                 },
             )?;
             store.select(id)?;
-            store.save()?;
+            if plugins.is_some() {
+                store.save()?;
+            }
         }
         let editor = Editor::new(&store.selected().kss)?;
         let visible = IDS.map(|id| store.selected().references.plugins.iter().any(|p| p == id));
-        let signals = Signals::load(plugins, visible);
+        let signals = plugins.map_or_else(Signals::disabled, |dir| Signals::load(dir, visible));
         Ok(Self {
             hud_font: None,
-            dir: plugins.into(),
+            plugins: plugins.map(PathBuf::from),
             store,
             editor,
             signals,
@@ -129,7 +140,9 @@ impl Studio {
     }
     /// Host-selected data only. KSS chooses a family, never a path.
     pub fn set_hud_font(&mut self, font: Option<bitmap::BitmapFont>) {
-        self.hud_font = font.map(std::sync::Arc::new);
+        if self.plugins.is_some() {
+            self.hud_font = font.map(std::sync::Arc::new);
+        }
     }
     pub fn presented(&mut self) {
         self.signals.presented()
@@ -232,6 +245,9 @@ impl Studio {
         package: &kestrel_runtime::package::Package<'_>,
         approved: [u8; 32],
     ) -> Result<()> {
+        if self.plugins.is_none() {
+            return Err("FPS packages are disabled in safe mode".into());
+        }
         if package.package_sha256() != approved {
             return Err("FPS package differs from the approved SHA-256".into());
         }
@@ -254,7 +270,9 @@ impl Studio {
         Err("No FPS package response for capture".into())
     }
     fn restart(&mut self) {
-        self.signals.reload(&self.dir, self.visible);
+        if let Some(dir) = &self.plugins {
+            self.signals.reload(dir, self.visible);
+        }
         self.signals.focus(self.focused && !self.edit);
     }
     fn persist<T>(
@@ -297,7 +315,9 @@ impl Studio {
         self.locate();
         self.uncover = true;
         // Never move a session grant into a different profile.
-        self.signals = Signals::load(&self.dir, self.visible);
+        if let Some(dir) = &self.plugins {
+            self.signals = Signals::load(dir, self.visible);
+        }
         self.signals.focus(self.focused && !self.edit);
         Ok(())
     }

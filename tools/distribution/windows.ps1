@@ -134,6 +134,53 @@ function Test-PortableProfileExchange([string] $Install, [string] $Report) {
     }
 }
 
+function Test-ProfileRecovery([string] $Install, [string] $Report) {
+    # Exercise recovery from a separate installation with no plugin folder.
+    $bare = (New-Item -ItemType Directory -Path "$Report/bare recovery").FullName
+    $cli = Join-Path $bare 'kestrel.exe'
+    $studio = Join-Path $bare 'kestrel-studio.exe'
+    Copy-Item -LiteralPath "$Install/kestrel.exe" -Destination $cli
+    Copy-Item -LiteralPath "$Install/kestrel-studio.exe" -Destination $studio
+    $scratch = (New-Item -ItemType Directory -Path "$bare/old data").FullName
+    $destination = (New-Item -ItemType Directory -Path "$bare/new data").FullName
+    $source = Join-Path $scratch 'profiles.json'
+    $archive = Join-Path $bare 'private.kbackup'
+    Copy-Item -LiteralPath "$Install/data/profiles.json" -Destination $source
+    $original = (Get-FileHash -LiteralPath $source).Hash
+    & $cli profile backup $archive --data $scratch
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $source).Hash -ne $original) {
+        throw 'Backing up a portable profile store failed'
+    }
+    # Only the synthetic copy in this test directory is damaged.
+    Set-Content -LiteralPath $source -Value 'incomplete {' -Encoding utf8NoBOM
+    $damaged = (Get-FileHash -LiteralPath $source).Hash
+    $recovery = @('profile', 'recover', $archive, '--data', $destination)
+    $preview = & $cli @recovery
+    if ($LASTEXITCODE -or (Get-ChildItem -LiteralPath $destination -Force)) {
+        throw 'Recovery preview failed or wrote files'
+    }
+    $digest = Get-ProfileConfirmation $preview
+    & $cli @recovery --confirm $digest
+    if ($LASTEXITCODE) { throw 'Could not recover into an empty directory' }
+    & $studio --data $destination --safe-mode --capture "$Report/recovered-bare.png"
+    if ($LASTEXITCODE) { throw 'Safe launch without a plugin directory failed' }
+    & "$Install/kestrel-studio.exe" --safe-mode --data $destination --capture "$Report/recovered-safe.png"
+    if ($LASTEXITCODE) { throw 'Safe launch with installed plugins failed' }
+    foreach ($image in 'recovered-bare', 'recovered-safe') {
+        if ((Get-FileHash -LiteralPath "$Report/$image.png").Hash -ne
+            (Get-FileHash -LiteralPath "$Report/no-plugins.png").Hash) {
+            throw 'Safe launch did not match the guest-free editor'
+        }
+    }
+    & "$Install/kestrel-studio.exe" --data $destination --capture "$Report/recovered-normal.png"
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$Report/recovered-normal.png").Hash -ne
+        (Get-FileHash -LiteralPath "$Report/first.png").Hash -or
+        (Get-FileHash -LiteralPath "$destination/profiles.json").Hash -ne $original -or
+        (Get-FileHash -LiteralPath $source).Hash -ne $damaged) {
+        throw 'Recovery changed the damaged copy or failed to restore the original state'
+    }
+}
+
 function Test-PortableInstall([string] $Install, [string] $Report, [string] $Version) {
     $exe = Join-Path $Install 'kestrel-studio.exe'
     $cli = Join-Path $Install 'kestrel.exe'
@@ -208,6 +255,7 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
         throw 'Unexpected stored profiles after reopening'
     }
     Test-PortableProfileExchange $Install $Report
+    Test-ProfileRecovery $Install $Report
     foreach ($shot in 'first', 'compact', 'no-plugins', 'keys-only', 'selected-fps', 'imported-style') {
         $image = [Drawing.Bitmap]::FromFile("$Report/$shot.png")
         try {
