@@ -167,7 +167,13 @@ class Watcher(unittest.TestCase):
         base = f"http://127.0.0.1:{http.server_port}/"
         with patch.object(server, "PORT", http.server_port), TemporaryDirectory() as directory, \
                 patch.object(server, "OUTPUT", Path(directory).resolve()), \
+                patch.object(server, "STUDIO", server.OUTPUT / "fixture"), \
+                patch.dict(server.STUDIO_FRAMES, dict.fromkeys(server.STUDIO_FRAMES, DIGEST)), \
                 patch.object(server, "gallery_checks", {}), sync_playwright() as browser:
+            smoke = server.STUDIO.parent / "smoke test"
+            smoke.mkdir()
+            for route in server.STUDIO_FRAMES:
+                (smoke / Path(route).name).write_bytes(PNG)
             gallery = server.OUTPUT / "gallery"
             gallery.mkdir()
             (gallery / (DIGEST + ".png")).write_bytes(PNG)
@@ -184,20 +190,66 @@ class Watcher(unittest.TestCase):
                        and r.request.method == "GET" else r.abort())
             page.goto(base + "#parity")
             page.wait_for_selector("#cases details")
+            total_cases = page.locator("#cases section").count()
+            self.assertGreater(total_cases, 0)
             page.click("#onlyTested")
+            self.assertLess(page.locator("#cases section").count(), total_cases)
             page.fill("#searchCase", "seams")
             matches = page.locator("#cases section").count()
             self.assertGreater(matches, 0)
-            page.click("#areas [data-area=scene]")
+            page.select_option("#jumpArea", "scene")
+            self.assertTrue(page.locator("#areaInfo:focus").count())
+            page.keyboard.press("Tab")
+            self.assertTrue(page.locator("#backToAreas:focus").count())
+            page.keyboard.press("Enter")
+            self.assertTrue(page.locator("#areas [data-area=scene]:focus").count())
+            page.keyboard.press("ArrowUp")
+            self.assertTrue(page.locator("#areas [data-area=game]:focus").count())
+            page.keyboard.press("ArrowDown")
+            page.keyboard.press("Enter")
+            self.assertTrue(page.locator("#areaInfo:focus").count())
             page.press("#feature [data-key=wide]", "Enter")
             page.locator("#feature img").evaluate("img => img.decode()")
             index.unlink()
             page.get_by_text("No verified scene capture yet").wait_for()
             index.write_text(json.dumps(data), encoding="utf-8")
             page.locator('#feature img[src*="wide.png"]').evaluate("img => img.decode()")
-            page.click("#areas [data-area=game]")
+            # Each area has its own evidence. Navigate through actual controls
+            # and make sure the harness browser stays scoped to the game.
+            selectors = {
+                "hud": '[data-key="compact"]',
+                "plugins": '[data-key="selected-fps"]',
+                "shaders": '[data-key="Checkerboard"]',
+                "home": 'a[href$="#profiles"]',
+                "privacy": 'a[href$="#firewall"]',
+                "release": "details code",
+                "demo": 'a[href$="#welcome"]',
+            }
+            self.assertEqual(page.locator("#areas button").count(), len(selectors) + 2)
+            for area, selector in selectors.items():
+                page.click(f"#areas [data-area={area}]")
+                self.assertTrue(page.is_hidden("#parity"))
+                self.assertEqual(page.locator("#areaInfo").get_attribute("data-area"), area)
+                self.assertEqual(page.locator("#feature " + selector).count(), 1, area)
+                if area in {"hud", "plugins"}:
+                    for button in page.locator("#feature [data-key]").all():
+                        button.press("Enter")
+                        image = page.locator("#feature img")
+                        image.evaluate("img => img.decode()")
+                        self.assertEqual(image.get_attribute("src"), f"/studio/{button.get_attribute('data-key')}.png")
+                self.assertTrue(page.url.endswith("#area-" + area))
+                self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+            page.click("#areas [data-area=scene]")
+            self.assertEqual(page.get_attribute("#feature [data-key=wide]", "aria-pressed"), "true")
+            page.click("#projectStats button")
+            self.assertTrue(page.is_hidden("#feature"))
+            self.assertTrue(page.is_visible("#parity"))
             self.assertEqual(page.locator("#cases section").count(), matches)
             self.assertEqual(page.input_value("#searchCase"), "seams")
+            page.click("#zoom")
+            for segment in page.locator("#totalTrack button").all():
+                segment.press("Space")
+                self.assertEqual(page.get_attribute("#areaInfo", "data-area"), segment.get_attribute("data-area"))
             self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
             self.assertFalse(errors)
             chrome.close()
@@ -410,7 +462,7 @@ class Watcher(unittest.TestCase):
                 request("/open-studio", 412, b"", **good)
             spawn.assert_not_called()
             package = "Kestrel-Studio-0.1.0-dev.1-win64"
-            current = server.DISTRIBUTION / "20261216-224132-352" / package
+            current = server.DISTRIBUTION / "20261216-225743-513" / package
             previous = server.DISTRIBUTION / "20261216-195237-406" / package / "data"
             self.assertEqual(server.STUDIO, current)
             self.assertEqual(server.PREVIOUS_DATA, previous)

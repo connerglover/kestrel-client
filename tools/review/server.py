@@ -26,10 +26,11 @@ OUTPUT = HERE.parents[1] / "out"
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
 DISTRIBUTION = OUTPUT / "distribution"
 PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
-STUDIO = DISTRIBUTION / "20261216-224132-352" / PACKAGE
+STUDIO = DISTRIBUTION / "20261216-225743-513" / PACKAGE
 PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
 ARTIFACTS = {
-    "kestrel-studio.exe": "4d4404d099b4b3c12d0eb0b13ff06cdaa04735dd9a82c00248b62fe33f9ca124",
+    "kestrel-studio.exe": "3f7a6fadbe3c41ced073d4078f2dc45c357b2ddc40ce522c7806c134b680d5eb",
+    "kestrel.exe": "eb84203a5ef65108be4922980edf44f7eecc4420e016b2fad984a39dbc01bde2",
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }
@@ -37,6 +38,8 @@ STUDIO_FRAMES = {
     "/studio/first.png": "468a8752510da150abd536dc30e2af06d101100d6bbed96b0bdf01d6554b2827",
     "/studio/compact.png": "6ba9fb2733fcc658d2e731dd3c79e6e503695352eac11e56276b9dd5c4084c04",
     "/studio/no-plugins.png": "89281f91f41dd6b89e7280aa8db960575c5c1fe86ca363768102b7967b642d0d",
+    "/studio/keys-only.png": "de73ab778e83b24f0e0568f40ffd653e5b245c2a76a3599754b04ee691dd824c",
+    "/studio/selected-fps.png": "fae1e5af710c9432ddfd0ee9a3bdb8f9e7fecad8eeea49eff7a77c31c0e51f9b",
 }
 GALLERY_IDS = ("overview", "detail", "wide")
 GALLERY_METRICS = ("draws", "triangles", "culled", "resident_bytes")

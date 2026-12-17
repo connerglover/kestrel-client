@@ -1,5 +1,5 @@
 {
-  "checkpoint": "6385554", "verified": "2026-12-16", "tests": 173, "gpuTests": 7,
+  "checkpoint": "9858fd7", "verified": "2026-12-16", "tests": 191, "gpuTests": 8,
   "observations": {
     "render-view": {
       "cases": ["baseline","wide","square","odd","narrow","wide-angle","left-fringe","right-fringe","downward","rear"],
@@ -21,8 +21,8 @@
   "demoPoints": 10,
   "evidence": {
     "hud": {
-      "build": "224132-352",
-      "detail": "Windows Studio 224132-352. Ctrl+Shift+Z and Ctrl+Y redo visual and KSS changes. Both editors use the same style data."
+      "build": "225743-513",
+      "detail": "Windows Studio 225743-513. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
     },
     "home": {
       "title": "Local profile checks",
@@ -34,8 +34,13 @@
       ]
     },
     "plugins": {
-      "stats": [["2","Bundled plugins"],["65,536","Samples per plugin"],["11","Runtime checks"]],
-      "detail": "Compare the same Studio launch with both display plugins installed and with an empty plugin folder."
+      "stats": [["2","Bundled plugins"],["65,536","Samples per plugin"],["4","Launch configurations"]],
+      "captions": {
+        "first": "The two included plugins show movement keys and a frame counter.",
+        "keys-only": "The movement keys remain. The frame counter is gone.",
+        "selected-fps": "A local package restores the counter. It reads 0 because this image was taken before the first frame.",
+        "no-plugins": "Both displays are gone. The editor still opens."
+      }
     },
     "privacy": {
       "title": "Permission broker · 18 passing checks",
@@ -55,11 +60,11 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","224132-352 · Fresh extraction, profile persistence and missing-plugin recovery passed."],
+        ["Portable package","Verified","225743-513 · Fresh extraction, profile persistence, missing-plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
-      "checksum":"F13F26E097616950867453FAEC27B3FD04ADEBEEDA60EF7791B7127AEB8FD56F"
+      "checksum":"1B81F592925C2E90B09397FDBFD8FC84E6742155BA189A17D771D60BE52AFBEF"
     }
   },
   "areas": [
@@ -79,7 +84,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "The lookout now uses cutout foliage. Gaps between the needles reveal the surfaces behind them. This adds 2.71 MB of geometry with the same draw counts in all three views.",
+      "note": "The test scene now shows the landscape through gaps in the foliage. Compared with the previous version, geometry grew by 2.71 MB and each camera kept its previous draw count.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -102,7 +107,7 @@
         ["active",12,"Full KSS and theme packs","Finish selectors, animation, effects, reusable themes, asset import and export."],
         ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, opaque tiles, host-selected animated cutouts, HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
         ["todo",26,"All in-game screens","Chat, tab, hotbar, scoreboard, inventory, menus and settings need native integration."],
-        ["active",7,"Click and layout parity","Verified scaled pointer mapping and stale-frame rejection. Actual slot actions need a game host."],
+        ["active",7,"Click and layout parity","Packed and themed grids retained their slot IDs after resizing. Stale frames and focus loss reject clicks. Actual slot actions need a game host."],
         ["todo",4,"Native workflow verification","Check the integrated native interfaces against the approved walkthrough."]
       ]
     },
@@ -121,11 +126,12 @@
     },
     {
       "id": "plugins", "name": "Plugins and SDK", "color": "#60d3c5", "refs": "SDK SRC CAT",
-      "note": "The two bundled display plugins are running. The broader package ecosystem is unfinished.",
+      "note": "You can approve a local frame counter for one session. Hiding it or switching profiles ends access. Publisher identity remains unverified.",
       "items": [
         ["done",6,"Rust guest execution","Bounded Wasm worker, admission checks and isolated display outputs tested."],
         ["done",2,"Removable display plugins","Verified missing plugin recovery and reload in Studio."],
-        ["active",14,"Public SDK and author tools","The display ABI exists. Add custom elements, versioning, packaging and developer commands."],
+        ["done",2,"Local FPS package workflow","The extracted CLI packaged, inspected and tested a Wasm display. Studio rendered it with a matching SHA-256."],
+        ["active",12,"Public SDK and author tools","Add custom elements, broader bindings, version migration and the rest of the development commands."],
         ["todo",18,"Official plugin collection","Check every requested plugin against its allowed inputs, removal and restoration."],
         ["todo",10,"Local install and repositories","Support package review, offline restore and optional third-party sources."],
         ["todo",10,"Isolated source builds","Verify the disposable build environment and pinned source workflow."]
@@ -157,7 +163,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","224132-352 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","225743-513 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

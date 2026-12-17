@@ -183,11 +183,33 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 @media(max-width:890px){.breakdown{grid-template-columns:1fr;gap:16px}#areaInfo{padding:16px}#items{grid-template-columns:1fr}#areas button{min-height:36px}}
 @media(max-width:500px){.miniStats{grid-template-columns:repeat(2,minmax(0,1fr))}.proof{grid-template-columns:1fr}#parityTools input{flex-basis:100%}.viewOptions button,.actions a{padding:7px 9px;font-size:12px}}
 @media(prefers-reduced-motion:no-preference){#feature:not([hidden]),#parity:not([hidden]){animation:enter .18s ease-out}@keyframes enter{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}}
+#areaInfo:focus-visible{outline:2px solid var(--tone);outline-offset:3px}
+#backToAreas{font-size:12px;color:var(--muted);padding:4px 6px}
+#backToAreas:hover{color:white;background:#303742}
+#projectStats button{padding:0;text-align:left;color:inherit}
+#projectStats button:is(:hover,:focus-visible) small{color:white;text-decoration:underline}
+#jumpArea{padding:6px 10px;font-size:13px;max-width:210px}
+@media(max-width:890px){
+ header{height:auto;padding:12px 0;flex-wrap:wrap;gap:8px 14px}
+ header a{display:block}header span{display:none}
+ header #live{order:-1}header svg,header strong{order:-2}
+ #jumpArea{order:1;margin-left:auto}
+ #build>.row{margin:16px 0 12px}
+ #projectStats{margin:12px 0 16px}
+ #statusText{margin:10px 0}
+ #areaInfo .row h2{font-size:17px}
+}
+@media(max-width:620px){
+ header a:first-of-type{margin-left:0}
+ header #live{margin-right:0}
+ #jumpArea{width:100%;max-width:none;order:1}
+ #build .row h1{width:auto;margin-bottom:0}
+}
 </style></head><body>
 <header><svg width="34" height="34" viewBox="0 0 44 40"><path fill="#ffa567" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><strong>Kestrel</strong><span>Client progress</span><a href="#activity">Activity</a><a href="#demo">Demos</a><a href="#panel">Panel</a><div id="live" role="status">Connecting</div></header>
 <main>
 <section id="build">
-<div class="row"><h1>Development build</h1><strong id="overall">—</strong></div>
+<div class="row"><h1>Development build</h1><select id="jumpArea" aria-label="Jump to project area"><option value="">Jump to area…</option></select><strong id="overall">—</strong></div>
 <div id="totalTrack" role="group" aria-label="Completed share by area"></div>
 <div class="trackText"><span id="earned"></span><button id="zoom" aria-pressed="false" aria-controls="totalTrack">Expand completed portion</button><details><summary>How the estimate works</summary>
 <p>Each milestone has an estimated share of the full build. Only verified milestones earn their share. Select a row and expand a milestone to see its weight and evidence. Gray is remaining work, including partial and blocked milestones.</p>
@@ -198,8 +220,8 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 <div class="keyrow"><span>Area</span><span title="Share of the whole build">Weight</span><span title="Verified within this area">Verified</span><span title="Verified contribution to the whole build">Earned</span></div>
 <div id="areas"></div><small>Select an area to inspect its latest results.</small>
 </section>
-<section id="areaInfo" aria-labelledby="areaName">
-<div class="row"><h2 id="areaName"></h2><div class="spacer"></div><strong id="areaPercent"></strong></div>
+<section id="areaInfo" tabindex="-1" aria-labelledby="areaName">
+<div class="row"><h2 id="areaName"></h2><div class="spacer"></div><button id="backToAreas" aria-label="Return to area list">↑ Areas</button><strong id="areaPercent"></strong></div>
 <div class="track" role="progressbar" aria-label="Area completion" id="areaProgress"><div class="bar" id="areaBar"></div></div>
 <small id="areaCount"></small><p id="areaNote"></p>
 <div id="feature"></div>
@@ -368,8 +390,11 @@ function areaEvidence(){
    if(changedSinceCapture)add(root,'p','Renderer files changed after this capture. Showing the last verified frame.')
   }
  }else if(id==='hud'||id==='plugins'){
-  const options=id==='hud'?[['first','Full editor'],['compact','Compact']]:[['first','Both plugins'],['no-plugins','No plugins']]
-  switcher(root,id,options,(body,key)=>picture(body,'/studio/'+key+'.png','Windows Studio · '+options.find(v=>v[0]===key)[1]))
+  const options=id==='hud'?[['first','Full editor'],['compact','Compact']]:[['first','Bundled pair'],['keys-only','Keys only'],['selected-fps','Keys + FPS package'],['no-plugins','No plugins']]
+  switcher(root,id,options,(body,key)=>{
+   if(data.captions?.[key])add(body,'small',data.captions[key])
+   picture(body,'/studio/'+key+'.png','Windows Studio · '+options.find(v=>v[0]===key)[1])
+  })
   previews(root,id==='hud'?[['hud','Try HUD editor'],['themes','Theme draft']]:[['plugins','Plugin library draft']])
  }else if(id==='shaders'){
   switcher(root,id,Object.keys(data.series).map(k=>[k,k]),(body,key)=>{
@@ -460,6 +485,7 @@ function project(active){
   const prevArea=focused.closest('#areas button')?.dataset.area
   const prevSegment=focused.closest('#totalTrack button')?.dataset.area
   $('totalTrack').replaceChildren();$('areas').replaceChildren()
+  $('jumpArea').replaceChildren(new Option('Jump to area…',''),...areas.map(a=>new Option(a.name,a.id)))
   for(const a of areas){
    if(a.earned>0){
     const seg=add($('totalTrack'),'button','')
@@ -496,7 +522,12 @@ function project(active){
  const values=[[pc(game.percent),'Minecraft 1.8.9'],[count('done')+' / '+items.length,'Native milestones'],[count('blocked'),'Blocked milestones'],[active,'Active subagents'],[src?src.lines.toLocaleString()+(src.complete?'':'+'):'—','Native source lines']]
  if($('projectStats').dataset.key!==JSON.stringify(values)){
   $('projectStats').replaceChildren()
-  for(const [num,label] of values){const stat=add($('projectStats'),'div','');add(stat,'b',num);add(stat,'small',label)}
+  for(const [num,label] of values){
+   const cell=add($('projectStats'),'div','')
+   const stat=label===game.name?add(cell,'button',''):cell
+   if(stat!==cell){stat.onclick=()=>chooseArea('game');stat.setAttribute('aria-controls','areaInfo')}
+   add(stat,'b',num);add(stat,'small',label+(stat===cell?'':' ↗'))
+  }
   $('projectStats').dataset.key=JSON.stringify(values)
  }
  if(src&&sourceKey!==JSON.stringify(src)){
@@ -688,7 +719,7 @@ function listCases(){
    }
   }
  }
- $('matched').textContent=matched+' cases'
+ $('matched').textContent=matched+(matched===1?' matching case':' matching cases')
  if(!matched)add(target,'p','No cases match. Try another search or select all suites.')
 }
 async function loadCatalog(){
@@ -702,7 +733,7 @@ async function loadCatalog(){
    $('suite').replaceChildren(new Option('All suites',''))
    for(const [key,groups] of Object.entries(data)){
     const n=sumBy(groups,g=>g.cases.length)
-    $('suite').add(new Option(labels[key]+' · '+n,key))
+    $('suite').add(new Option(labels[key]+' · '+n+' total',key))
    }
    $('suite').value=selected
    listCases()
@@ -715,13 +746,28 @@ $('onlyTested').onclick=()=>{
  $('onlyTested').setAttribute('aria-pressed',$('onlyTested').getAttribute('aria-pressed')!=='true')
  listCases()
 }
+$('jumpArea').onchange=e=>{
+ const id=e.target.value
+ e.target.value=''
+ if(id)chooseArea(id)
+}
+$('backToAreas').onclick=()=>$('areas').querySelector('[aria-pressed=true]').focus()
+$('areas').onkeydown=event=>{
+ if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return
+ const buttons=[...$('areas').children],index=buttons.indexOf(event.target)
+ if(index<0)return
+ event.preventDefault()
+ const to={ArrowUp:index-1,ArrowDown:index+1,Home:0,End:buttons.length-1}[event.key]
+ buttons[(to+buttons.length)%buttons.length].focus()
+}
 function chooseArea(id){
  selectArea(id)
  if(id==='game')$('parityBrowse').open=true
  history.replaceState(null,'',id==='game'?'#parity':'#area-'+id)
  const info=$('areaInfo')
  const top=info.getBoundingClientRect().top
- if(top>innerHeight*.6||top<0)info.scrollIntoView({block:'start'})
+ info.focus({preventScroll:true})
+ if(top>innerHeight*.2||top<0)info.scrollIntoView({block:'start'})
 }
 window.addEventListener('hashchange',()=>{
  const id=location.hash==='#parity'?'game':location.hash.startsWith('#area-')?location.hash.slice(6):''

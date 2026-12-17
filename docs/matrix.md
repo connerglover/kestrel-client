@@ -20,11 +20,11 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |REC|80|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Pending|
 |STYLE|82–85|1–3 • TECH|KSS round-trips, declaration bindings, responsive layout, all requested effects and examples|Partial [Studio results](#native-studio)|
 |EDIT|86|3 • STYLE, UX|Right Shift and full settings parity, panel workspaces, direct manipulation and history|HTML 16 and native proof. Full editor parity pending.|
-|MAP|87|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Partial [panel mapping](#offscreen-renderer-checkpoint). Game actions and cursor grid remain open.|
+|MAP|87|3 • GAME, STYLE|Transformed hit targets, fixed-on-open grid, no extra actions|Partial [slot mapping](#slot-mapping-and-local-fps-packages). Native game actions remain unverified.|
 |PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks). Themes and full pack coverage pending.|
 |HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
-|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio)|
+|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio) and [local FPS packages](#slot-mapping-and-local-fps-packages)|
 |SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|External builder verification pending|
 |POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Pending|
 |NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
@@ -176,6 +176,8 @@ The frame tracker records the last 2,000 application presentation intervals, wit
 
 - Round 14 • 005f9e2. Basic 8.567, Advanced 8.783, Expert 9.029. Total 26.379, spread 0.462. Three revise verdicts. Verified 4/1, 19/22 and 15/50 pointer or control / keyboard actions on final traces with at least one resize and no failed calls. Basic attempt 3 and Expert attempt 2 followed tooling and locator errors. Compact Home completion, keyboard color recovery and per-look draft restoration succeeded. Simplify profile terminology, improve compact preview readability and heading wrapping, identify the game menu and draft source on Home, and clarify shared appearance scope. A separate request calls for mouse buttons without movement keys. This screen still awaits qualification and owner approval.
 
+- Round 15 • b910c0c. Basic 8.502, Advanced 9.111, Expert 8.625. Total 26.238, spread 0.609. All requested revision. The final traces recorded 3/1, 7/12 and 7/71 pointer or control / keyboard actions. Basic used attempt 3 after two console input failures. Expert had one 800 ms timeout reading focus. Independent drafts, shared color and background, reversal and Home handoff worked. Explain frame rate, make the compact preview clearer, keep Continue in view when click settings wrap, and explain per-look drafts. Exact color and background are one step away in Appearance. Separate request for mouse buttons without movement keys remains open. No promotion.
+
 ### Native resource checks
 
 - 7e93b28 and 2bc5bfe • Windows HUD Studio accepts an explicitly selected local bitmap font with per-glyph fallback. The selected atlas and default interface captures differed only within HUD bounds. The extracted 211737-793 package reproduced the bitmap capture byte for byte. Fresh extraction passed profile checks and 65,536 guest samples per plugin. The package predates the scene material API. No external textures or game code included.
@@ -204,7 +206,15 @@ Windows • `python -B tools/parity/test_compare.py` passed four tests, includin
 
 ### Local area views
 
-2026-12-16 • [Project watcher](http://127.0.0.1:47891/). Nine selectable areas and seven earned progress segments passed local headless Chromium checks. Tested 320, 390, 768, 915 and 1280 px widths, keyboard image selection, three Studio files, geometry comparisons and retention of harness filters. The 347 planned cases include 40 repeated Kestrel checks and zero paired runs. The weighted estimate remains 7.61%.
+2026-12-16 • 9858fd7. [Minecraft 1.8.9](http://127.0.0.1:47891/#parity) shows 347 planned cases, 40 Kestrel-only checks and zero paired results. Filters survive area changes. [3D renderer](http://127.0.0.1:47891/#area-scene) refreshed on Vulkan. All three HTTP images matched both the manifest and the earlier cutout captures by SHA-256. [Plugins](http://127.0.0.1:47891/#area-plugins) compares four verified offscreen launches. The 2 points for the FPS workflow came from the 14 previously allocated to author tools, leaving 12 in progress. The overall estimate rose by 0.20 percentage points to 7.81%. This is a weighted plan, independent of source volume.
+
+The local watcher regression covers nine area selectors, earned segments, harness retention, viewport width, selected evidence and missing gallery recovery. Verified live in headless Chromium at widths 320, 390, 768, 915 and 1280. Product GUI reviews remain separate from the internal project watcher.
+
+- Internal watcher review 1. Basic 7.486, Advanced 8.813, Expert 8.412. Total 24.711, spread 1.327. Reviewers used real keyboard and pointer navigation, filters, capture variants and compact layouts. Selection initially scrolled focused rows offscreen. Added direct area selection near overall progress, a shortcut from the Minecraft metric, visible focus on the evidence, return to the selected row and list navigation keys. Kept compact header links visible, distinguished suite totals from matches and explained the change between plugin captures. Clarified that draw counts are stable across versions for each camera.
+
+- Internal watcher review 2. Basic 8.030, Advanced 8.534, Expert 8.864. Total 25.428, spread 0.834. Separate reviewers confirmed that the active area receives focus, Return restores the selected row, camera and filter choices persist, and captions explain the plugin changes. All nine area links selected the correct content after reload at 390 px. The status tool remains a working draft. Reviewers want clearer technical terminology, better compact list and screenshot readability, stronger metadata contrast, and a clearer checksum disclosure. The filtered list has a generic empty-state suggestion, with no dedicated reset action.
+
+Earlier checkpoint • [Project watcher](http://127.0.0.1:47891/). Nine selectable areas and seven earned progress segments passed local headless Chromium checks. Tested 320, 390, 768, 915 and 1280 px widths, keyboard image selection, three Studio files, geometry comparisons and retention of harness filters. The 347 planned cases included 40 repeated Kestrel checks and zero paired runs. The weighted estimate was 7.61%.
 
 Run `python -B tools/review/capture_scene.py` after each committed renderer change. It builds the offline gallery, reads three real 1280 × 720 PNGs and publishes the manifest in out/gallery only after verification. The watcher polls it locally. At 901c207 the RTX 5070 Ti Vulkan runs matched out/gallery-draft-06 byte for byte. Refreshing during a live session updated the time and preserved the wide camera. This original test landscape demonstrates the renderer in isolation.
 
@@ -215,6 +225,14 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Slot mapping and local FPS packages
+
+2026-12-16 • 9858fd7. Presented slot IDs use the exact rectangles drawn for a host-supplied grid. The opening cursor position stays fixed through pointer movement. Tests check clipping, scaling, overlapping or duplicate slots, seams, viewport changes, stale presentations and lost focus. Packed art and themed fallback passed Vulkan pixel checks. No game actions, inventory state or network access were exercised.
+
+The extracted Windows package 225743-513 contains Studio and the offline `kestrel` CLI. Both bundled display guests passed 65,536 inputs apiece. New checks covered a bounded v1 envelope, a single FPS Wasm module, strict metadata, whole-package consent and session expiry. A substituted keys guest failed admission. A trapped FPS guest fell back to the bundled display. Turning FPS off, undoing that edit and switching profiles did not restore a grant. Four invalid CLI approvals failed before creating a profile or capture. A separate synthetic guest returned 77 on all four test inputs and rendered a different frame from the official FPS package. The module only receives FPS. Published names are self-declared, and a digest identifies bytes without authenticating the publisher.
+
+The ZIP passed extraction, archive integrity and SHA-256 verification. Size 10,284,050 bytes, digest `1B81F592925C2E90B09397FDBFD8FC84E6742155BA189A17D771D60BE52AFBEF`. Build metadata lists 129 external crates. Use explicitly selected files in a trusted, stable local directory. Mapped network drives and concurrent directory replacement remain outside the file checks. No installed package persistence, new launcher, external repositories or general plugin authority is implied.
 
 ### Animated cutouts and Windows Studio
 

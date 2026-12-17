@@ -149,7 +149,7 @@
   [
    "Lead",
    "client.json",
-   "Refreshing area evidence and checking the Windows package."
+   "Verified all nine area views and the latest Windows Studio build. No paired Minecraft runs yet."
   ],
   [
    "Renderer",
@@ -159,12 +159,17 @@
   [
    "Developer tools",
    "kestrel.rs",
-   "CLI and session-only FPS activation passed workspace tests. Extraction test pending."
+   "Extracted CLI and Studio passed FPS package checks, including rejection before profile writes."
   ],
   [
    "First launch",
    "gui.js",
    "Round 15 needs revision. Compact controls and clarity of saved choices remain open."
+  ],
+  [
+   "Watcher review",
+   "index.html",
+   "Keyboard return, filters and capture selection passed. Compact readability and technical labels need work."
   ]
  ],
  "finished": [
@@ -178,7 +183,7 @@
   "flow",
   "access"
  ],
- "next": "Check all nine area views, including the latest renderer frames and the 1.8.9 harness filters.",
+ "next": "Continue renderer and plugin integration. Keep gameplay, sign-in and paired 1.8.9 results pending verified native host access.",
  "activeAgents": [],
  "ready": [
   [
