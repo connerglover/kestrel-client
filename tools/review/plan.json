@@ -179,7 +179,7 @@
   [
    "Lead",
    "library.rs",
-   "Check the Windows package against the plugin library tests. All 232 workspace tests and 12 Vulkan tests passed."
+   "Windows Studio 003311-658 verified. Switching between two installed versions and back reproduced the original frame. A normal restart kept both disabled."
   ],
   [
    "Library tests",
@@ -189,7 +189,7 @@
   [
    "Windows packaging",
    "windows.ps1",
-   "Fresh-extraction checks are ready to compare frames before installation, while disabled and after activation."
+   "Fresh extraction confirmed inactive installation, explicit FPS approval, next-launch inactivity and removal. The original package stayed unchanged."
   ],
   [
    "Connected walkthrough",
@@ -208,7 +208,7 @@
   "flow",
   "access"
  ],
- "next": "Compare the installed, activated and reopened frames and verify the plugin library from a fresh extraction.",
+ "next": "Build the trusted local Rust author workflow, starting with a minimal FPS project and offline SDK. Keep untrusted repository builds disabled until the isolated builder is verified.",
  "activeAgents": [],
  "ready": [
   [

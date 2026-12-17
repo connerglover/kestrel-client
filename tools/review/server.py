@@ -27,11 +27,11 @@ OUTPUT = HERE.parents[1] / "out"
 # arguments, paths, package IDs or commands. Other checkouts stay read-only.
 DISTRIBUTION = OUTPUT / "distribution"
 PACKAGE = "Kestrel-Studio-0.1.0-dev.1-win64"
-STUDIO = DISTRIBUTION / "20261217-002428-061" / PACKAGE
+STUDIO = DISTRIBUTION / "20261217-003311-658" / PACKAGE
 PREVIOUS_DATA = DISTRIBUTION / "20261216-195237-406" / PACKAGE / "data"
 ARTIFACTS = {
-    "kestrel-studio.exe": "e86f67d6b7dbd9413c7dbf8f8923bb8e87f221ef9daba67360422084c3a7019e",
-    "kestrel.exe": "5fe504b5ceb47275fceeb5e1d233717ece4543ada66b855aaec86b2c2ca35291",
+    "kestrel-studio.exe": "f9d78c032cbd08dccffd3ef5224417de0132b9279aa23434a2a560345f44c48e",
+    "kestrel.exe": "f8089f17492665fc2313e555932b2f4aa008093ab9890eba2e6f4e02df0b2249",
     "plugins/fps.wasm": "7f045fce07b6d1f87050f75f3ee40a7910fa6d1b0e859ada095543222f20f7ea",
     "plugins/keystrokes.wasm": "efac56f8de7cd35d63f5f7fd8324bae9ccf7689fc8eba3380dd76a39f33fba69",
 }

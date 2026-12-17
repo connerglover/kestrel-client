@@ -24,7 +24,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) at 89
 |PACK|88–89|3 • STYLE|Theme folder/ZIP differential, asset limits, per-element pack fallback, stack and extension matrix|Partial [local stacks](#local-resource-stacks) and [blended surfaces](#blended-surfaces-and-offline-recovery). Themes and full pack coverage pending.|
 |HUD|90,103|1 • STYLE, SDK|FPS, focused action states, worker isolation, real GPU readback, draw/cache counters|Partial [Studio results](#native-studio)|
 |CAT|92–103|4 • SDK, MAP|Per-item tests in all six [official groups](clients.md), restricted modes, removability|Pending|
-|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio) and [local FPS packages](#slot-mapping-and-local-fps-packages)|
+|SDK|107–112|1–4 • TECH|Rust build, drag/drop, all CLI commands, example bindings, ABI migration, invalid dependency and quota tests|Partial [Studio results](#native-studio), [local FPS packages](#slot-mapping-and-local-fps-packages) and [managed library](#local-plugin-library)|
 |SRC|113–115|4 • SDK, POLICY|Remove and restore offline, alternate source, pinned build in verified disposable confinement, update diff|[Offline restore](#blended-surfaces-and-offline-recovery) for two bundled displays. External builder verification pending.|
 |POLICY|119–121|1–4 • TECH|Default-deny, scoped broker decisions, Expert briefing and cancellation, malicious input containment|Pending|
 |NET|122–123|4 • POLICY|Permission before DNS, async decisions and expiry, redirect recheck and session invalidation|Pending|
@@ -239,6 +239,15 @@ Run `python -B tools/review/capture_scene.py` after each committed renderer chan
 |Wide angle|1,063|278,996|883|
 
 All views used 7,759,696 bytes of geometry. The gallery stays local. Setting KESTREL_WATCHER_UI=1 for `python -B tools/review/test_watcher.py` includes a Chromium test of missing and restored captures using a temporary gallery.
+
+### Local plugin library
+
+Windows x64 development build 20261217-003311-658 from clean 6361353. ZIP SHA-256 `A4FE3C4B1A9E2CF6FBF2EACFD349D9B73286911CDAE3198BE5E5405D009838E9`, source ZIP `4FB5807F77AA9783E739BDF06C361024E48F8CE23E0DE2CD940EBA6EAF38F05F`. Rebuild via `pwsh -NoProfile -File tools/distribution/windows.ps1 -Sysroot out/sysroot`. [Install, choose, roll back and remove](../tools/distribution/README.md#keep-multiple-versions-locally).
+
+- Managed files use a fixed prefix and the entire package SHA-256. Installing validates the pinned bytes, compatible envelope, Wasm and FPS signature without creating a guest instance. Each version gets its own file, published without replacing an existing copy. Listing reads metadata and digests. Removal requires the exact bytes or a separate current digest for a damaged copy. Neither operation compiles or runs Wasm. The supervisor assumes a trusted stable local directory. Concurrent hostile filesystem changes are outside these checks. Manually remove oversized or unreadable files with Studio closed.
+- `cargo test --locked --offline -p kestrel-runtime --test cli offline_library` passed five tests. One fixture fails at instantiation and a second traps on update. Management remained available. Tests cover substituted and unreadable headers, wrong hashes, imports, a full library, aliases, duplicate installs and unrelated files. `cargo test --locked --offline -p kestrel-studio --test safe_mode` passed three tests. Wrong versions, ambiguous requests and safe-mode conflicts failed before opening a profile. Unix-only checks did not run on Windows.
+- Fresh extraction verified package metadata, library insertion, explicit one-session use, next-launch inactivity, removal, original file integrity and profile preservation. The inactive and reopened frames matched the keystrokes-only PNG. The approved frame matched standalone activation. An additional isolated test in `out/distribution/20261217-003311-658/version-d5ampqza` used two original same-ID modules returning 11 or 22. Both versions were installed together. Selecting 1.0.0, 2.0.0, 1.0.0 produced two distinct images and an exact repeat. Omitting the flag restored the disabled frame. All five pinned PNGs matched the previous build.
+- Scope is precompiled FPS packages and the CLI. A digest identifies content only. Removal on disk cannot end a running session. Publisher authentication, live lockdown, drag-and-drop, graphical management, repositories, nonempty dependency sets and isolated source builds remain open. Offline Chromium checked the HTML draft for source removal, inactive installation, Expert acknowledgment, profile isolation and revocation. The draft uses sample data. No native permission claim or new UI verdict.
 
 ### Studio CPU timing reports
 

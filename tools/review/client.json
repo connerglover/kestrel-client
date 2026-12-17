@@ -1,5 +1,5 @@
 {
-  "checkpoint": "584eab9", "verified": "2026-12-17", "tests": 226, "gpuTests": 12,
+  "checkpoint": "6361353", "verified": "2026-12-17", "tests": 232, "gpuTests": 12,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -105,8 +105,8 @@
       ]
     },
     "hud": {
-      "build": "002428-061",
-      "detail": "Windows Studio 002428-061. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
+      "build": "003311-658",
+      "detail": "Windows Studio 003311-658. Both editors use the same style data. A separate GPU test verified pointer mapping for a grid placed beside the cursor when opened."
     },
     "home": {
       "title": "Local profile checks",
@@ -124,8 +124,8 @@
       "stats": [["2","Bundled plugins"],["65,536","Samples per plugin"],["4","Launch configurations"]],
       "captions": {
         "first": "The two included plugins show movement keys and a frame counter.",
-        "keys-only": "The movement keys remain. The frame counter is gone.",
-        "selected-fps": "A local package restores the counter. It reads 0 because this image was taken before the first frame.",
+        "keys-only": "An installed FPS package stays off. This frame matched both the pre-install view and a restart after one session.",
+        "selected-fps": "Explicit session approval shows the installed counter. Its initial value is 0. Selecting the same standalone package produced identical pixels.",
         "no-plugins": "Both displays are gone. The editor still opens. Offline restore reproduced the first image exactly."
       }
     },
@@ -147,7 +147,7 @@
     "release": {
       "title": "Studio 0.1.0-dev.1 · Windows x64",
       "rows": [
-        ["Portable package","Verified","002428-061 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
+        ["Portable package","Verified","003311-658 · Fresh extraction, profile backups, safe mode, plugin recovery and the FPS package workflow passed."],
         ["Dependency audit","1 warning","The local advisory snapshot flags ttf-parser in build tooling. A current online audit is pending."],
         ["Linux and macOS","Pending","Native installation, launch and recovery still need testing."]
       ],
@@ -227,7 +227,8 @@
         ["active",12,"Public SDK and author tools","Add custom elements, broader bindings, version migration and the rest of the development commands."],
         ["todo",18,"Official plugin collection","Check every requested plugin against its allowed inputs, removal and restoration."],
         ["done",2,"Offline display restoration","Restored both bundled plugins offline. The resulting frame matched the original byte for byte."],
-        ["todo",8,"Local install and repositories","Finish package review and optional third-party sources."],
+        ["done",2,"Local plugin library","Install disabled, select one version by hash and remove a damaged copy. A switch from 1 to 2 and back reproduced the original frame."],
+        ["active",6,"Plugin manager and repositories","Add drag-and-drop, package review and removable third-party sources."],
         ["todo",10,"Isolated source builds","Verify the disposable build environment and pinned source workflow."]
       ]
     },
@@ -257,7 +258,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
       "items": [
-        ["done",2,"Windows Studio package","002428-061 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","003311-658 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],
