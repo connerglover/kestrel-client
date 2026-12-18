@@ -57,6 +57,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 
 ## Checkpoints
 
+### Slate and server health · 2026-12-17
+
+The [connected HTML draft](http://127.0.0.1:47893/) now defaults to Slate. Choose Customize → Reset → Apply to try it from a saved theme. [Home and Profiles passed review](docs/matrix.md#slate-and-gpui) at `fbfe959`. The isolated GPUI 0.2.2 style and action probe passed. Owner approval and a native implementation remain open. Keep the HUD on the shared graphics device while evaluating framework choices.
+
+The [client checkpoint](docs/matrix.md#server-health-and-deliberate-respawn) at `62e2261` covers server health, focused respawn, deadlines, loader teardown and comparison gaps. Credited 509 workspace tests, 79 GPU cases and 64 offline comparator tests. Next, separate first-time account discovery and selection from the existing known-profile connection path. Check revocation and expiry offline before considering a live provider. No service access, account consent, owner startup, paired gameplay or physical session verified.
+
 ### Connected HTML draft · 2026-12-17
 
 Use `python -B tools/review/bundle_workspace.py --check` to rebuild `out/Kestrel-preview.html` for direct offline use. Use `--serve` for the loopback link above if needed. The [launcher review record](docs/matrix.md#connected-launcher-draft) covers 28 routes, profile copies, HUD sample behavior and the outstanding panel work. The owner wants a small Customize panel for this demo and [full launcher layout control](docs/design.md#launcher-layout-and-actions) in the product. Owner approval remains open outside the prior HUD direction.

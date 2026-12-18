@@ -164,6 +164,14 @@ Windows, RTX 5070 Ti Vulkan · 2026-12-17 · `a92bbee`. The [client viewport](..
 - The host test changed devices and switched RGBA to BGRA at 129 × 97. Identical normalized pixels verified channel order and row padding. Rejected zero width did not consume a frame number. `python -B tools/parity/run_viewport.py` separately checked four frames and eight RGB regions in `out/viewport-ShBnQL`. The watcher gallery was regenerated at the same revision.
 - Stock server persistence, physical display and input, and paired reference observations remain unverified.
 
+### Server health and deliberate respawn
+
+Windows x64, RTX 5070 Ti Vulkan, 2026-12-17, `62e2261`. [Wire decoding](../crates/protocol/src/vitals.rs) follows the [public 1.8 schema](https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml). The client stores the server's health, food and saturation. On a death reading the [pump](../apps/client/src/transport.rs) retires trial evidence, clears held controls and stops ordinary movement. A current focused, captured physical Enter press requests respawn once. Retain the last pose for presentation. Only a server Respawn releases the movement gate and clears the old position. A new correction and capture are required before desktop walking resumes. There is no automatic request or simulated revival.
+
+Checks included fragmented and invalid health updates, the same and different dimensions, stale focus, a partial write across blur, negotiated framing, a pending keepalive, repeated Enter, a second death and a 30-second wait after flush despite intervening traffic. Rerun `cargo test --offline --locked -p kestrel-client --test respawn --test vitals -- --ignored --test-threads=1` and the ignored library test `gpu_enter_after_death_requires_current_window_focus_and_capture`. The host now rejects a position at or beyond its deadline. A stalled pack read no longer retains a pending selection after loader teardown. Active file reads cannot be interrupted. Duplicate evidence options, explicit dead-player saves and reconnects with no net forward displacement fail offline comparisons. Endpoint snapshots alone cannot prove uninterrupted movement.
+
+Workspace format, locked offline all-target Clippy with warnings denied, debug build and examples passed. Cargo reported 510 passes, 509 credited because Windows denied creation of a symlink. All 79 ignored `gpu_` cases, 64 Python comparison tests and 16 watcher tests passed. The cached audit covered 322 dependencies and 1,659 advisories with the prior ttf-parser maintenance warning. Refreshed all three offscreen gallery views. No paired observations, owner startup, live provider, physical input, native game HUD, desktop session, new release archive, Linux or macOS evidence. This fixture work earns no additional gameplay points.
+
 ### Interrupted sessions and resource work
 
 Windows x64, RTX 5070 Ti Vulkan, 2026-12-17, `b23dbb4`. On a truncated encrypted disconnect the retained viewport used to accept the outstanding resource ticket. The failing test observed `Ok(())` after EOF. The same fixture now rejects completion, a fresh selection and rebinding after a short packet, clean disconnect or packet-boundary EOF. Test this with `cargo test --offline --locked -p kestrel-client --test play gpu_host_ -- --ignored --nocapture`. All four passed. The host also rejects an invalid lens before admission, preserves cleanup errors, releases input on capture races and retires a borrowed login approval after a partial challenge. No live credentials or network were used.
@@ -250,6 +258,20 @@ The lead reproduced a second copy issue. Open a Competitive copy, choose Minimal
 Revision `e379f2a` produced the 4,539,202-byte draft with SHA-256 `d0ae070b9d00d003d0b4bf68d152e763933b3597411a95d84335de5c9f5dd6c6`. A fresh reload at the root opens Home, while a direct `#profiles` link reopens Profiles. The first expanded test assumed both opened Profiles. The corrected run checked the selected copy on Home, reopened its folder and verified cyan FPS on the copy and white on the original. The closed Layers picker now wraps the active name. A 720×480 Chromium check at simulated 2× pixel density also preserved copy 4 and Finch through a second layout save.
 
 The earlier first-run and game menu findings, remaining per-element reviews, integrated accessibility checks, final GUI.html assembly and owner decisions remain open. Compass and Tide have no simulated HUD output. Nonzero scroll restoration in the four-row library still needs an overflowing example. HTML results earn no 1.8.9 gameplay credit.
+
+### Slate and GPUI
+
+The owner's Greenway desktop reference informed the continuous light and dark neutral frame, raised document pane, Segoe UI and green primary action. Arc's navigation and pinned controls remain. `fbfe959` keeps manually chosen colors and Twilight available. The previous default migrated only for implicit visits. The [single-file draft](../tools/review/bundle_workspace.py) is 4,546,832 bytes, SHA-256 `3d5612c8006c66b41282d4ad7d3d8e52c979110f42ab267552f005aa688b7ce9`. The [workspace checks](../tools/review/test_workspace.py) covered contrast on painted buttons, custom colors, resets and reloads, six palettes and both menu backgrounds. Full source and export workflows passed at 1280×800 and 720×480. The export also passed all 28 route checks at 390×844, 480×640 and 1024×600.
+
+|Screen and revision|Basic|Advanced|Expert|Decision|
+|---|---:|---:|---:|---|
+|Home 5|9.423|9.512|9.459|Design clear. Reproduced Valley reverting to full saturation after Play.|
+|Home 6|9.423|9.512|9.459|Clear, 28.394 total, 0.089 spread. Slate retained both muted scenes. Twilight and Rose restored color.|
+|Profiles 6|9.285|9.330|9.189|Clear, 27.804 total, 0.141 spread. Mint active markers, keyboard focus and wrapped copy numbers remained distinct.|
+
+All nine `out/guiROUND-ROLE-ELEMENT.zip` traces for these rows passed `tools/review/check_trace.py --workspace --element ELEMENT` with both input methods, resizing and no failed calls. The Valley correction changed only menu paint. The independent reviewers retained their earlier design ratings. Full connected sign-off and owner approval remain open.
+
+The [isolated GPUI test](../tools/review/check_gpui.py) compiled the reference app's GPUI 0.2.2 on Rust 1.98.1 Windows MSVC with default features off. Two checks exercised typed launcher actions, solid KSS colors and alpha, GPUI element styling and undo without creating a window. GPUI 0.3.0 with gpui_platform 0.3.0 failed locally in gpui-macros on unstable `trim_prefix_suffix` (E0658). The 0.2.2 experiment warned about future compatibility in proc-macro-error2 and its separate 592-dependency lockfile produced 11 maintenance warnings in the cached audit. Keep it isolated pending dependency review. No native screen, release dependency choice, new device, GPUI HUD or performance claim follows from this experiment.
 
 ## Kestrel review desk
 

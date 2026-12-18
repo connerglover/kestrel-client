@@ -1,5 +1,5 @@
 {
-  "checkpoint": "b23dbb4", "verified": "2026-12-17", "tests": 501, "gpuTests": 71,
+  "checkpoint": "62e2261", "verified": "2026-12-17", "tests": 509, "gpuTests": 79,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -194,7 +194,7 @@
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
         ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
         ["done",2,"Movement trial recorder","Two encrypted fixture pairs each recorded 12 forward samples, 12 flushed steps and an idle reconnect. Checked decoded packets and repeated traces. Server saves and vanilla observations remain pending."],
-        ["active",97,"Movement, combat and interaction","Verify the play window, ordinary movement on a real server, clicks, inventory actions and timing against 1.8.9."],
+        ["active",97,"Movement, combat and interaction","Offline tests verified server health readings, suppression of movement after death and a single focused Enter request for respawn. Physical input, real movement, clicks, inventory and timing remain unverified."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
@@ -238,7 +238,7 @@
     },
     {
       "id": "home", "name": "Launcher and profiles", "color": "#bda5ff", "refs": "HOME DATA FILES REC",
-      "note": "Local profile storage is usable. The launcher's current screens are HTML drafts.",
+      "note": "The HTML draft opens in Slate. The isolated Rust GPUI check passed action IDs and KSS style conversion. The native launcher still needs implementation and approval.",
       "items": [
         ["done",5,"Portable profile storage","Nested folders, atomic saves, selection, conflicts and reloads tested."],
         ["done",2,"Profile exchange checks","Selective .kprofile export and import passed fresh installation checks. Changed previews and imported privileges were rejected."],

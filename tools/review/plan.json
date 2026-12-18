@@ -1,5 +1,38 @@
 {
  "reviewChanges": {
+  "html/home/6": {
+   "from": 5,
+   "changes": {
+    "valley": {
+     "fields":["imagery","feedback"],
+     "basic":"Slate now carries muted Valley through Play, Ctrl+K Play and All servers. Repeat the same tasks and verify both backgrounds at both sizes. Keep unrelated scores fixed. Separate rendering faults from design.",
+     "advanced":"Retest the Slate Valley handoff in both frames and check Alpenglow, Reset and the original recovery tasks. Only the Valley menu background tint changed. Keep technical reports separate.",
+     "expert":"Retry the same keyboard and compact tasks. Check the muted Valley scenery in Slate behind Play and Multiplayer at both sizes, then switch back to a color palette. The Valley menu tint alone changed."
+    }
+   }
+  },
+  "html/home/5": {
+   "from": 4,
+   "changes": {
+    "slate": {
+     "fields":["composition","type","imagery","identity","states","readability","customization","feedback"],
+     "basic":"The owner wants less color. Slate is now the default with muted art, gray surfaces, neutral pinned icons, system type and a green Play button. Repeat your Home tasks and inspect Light, Dark, Twilight and Reset. Is Play clear, and can you restore the calmer look?",
+     "advanced":"Repeat your prior Home and favorite tasks. Check the new neutral Slate in both frame modes and the search panel. Inspect the artwork and previews, switch to Twilight, cancel a reset and apply a reset. Rate only changes you experience.",
+     "expert":"Repeat your keyboard and resize tasks with Slate as default. Check focus, captions, search, the six swatches, exact custom hex during frame changes, Reset and Play handoff. Sidebar, typography, panel colors and landscape contrast changed."
+    }
+   }
+  },
+  "html/profiles/6": {
+   "from": 5,
+   "changes": {
+    "slate": {
+     "fields":["composition","type","imagery","identity","states","readability"],
+     "basic":"Repeat copy and recovery at both sizes, including numbered names in Layers. Only the shared launcher styling changed. Check the new gray pane and mint actions for legibility, including selected rows.",
+     "advanced":"Repeat your long-name and player workflow. The frame, typography, surfaces and action colors now use Slate. Check focus, active location, sharing and compact rows with the new styles.",
+     "expert":"Repeat your numbered copies and keyboard recovery with the new Slate default. Check contrast, field labels, compact typography and focus. Verify prior selection after Preview. No changes to the copy or editor logic."
+    }
+   }
+  },
   "html/profiles/5": {
    "from": 4,
    "changes": {
