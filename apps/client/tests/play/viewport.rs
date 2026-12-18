@@ -601,6 +601,9 @@ fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconne
     let other = WindowId::from(u64::from(window) ^ 1);
     let ninth = physical_press(KeyCode::Digit9);
     let held = zipped(&[0x09, 0, 8]);
+    let settings = zipped(SETTINGS);
+    let mut ack = correction([8.5, 3., 8.5], 0., 0);
+    ack[0] = 6;
     for _ in 0..2 {
         let (mut account, phase, writes) = staged_fixture(transcript);
         let mut session = viewport::connect(
@@ -612,11 +615,19 @@ fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconne
             Instant::now() + Duration::from_secs(15),
         )
         .unwrap();
+        // Each connection retains its RSA response before decrypted play bytes.
+        let play_start = writes.lock().unwrap().len();
         let now = Instant::now();
         assert!(matches!(next(&mut session, now), Event::Join(_)));
+        assert_eq!(writes.lock().unwrap().len(), play_start);
         assert_eq!(next(&mut session, now), Event::Correction);
+        assert_eq!(&writes.lock().unwrap()[play_start..], settings);
         assert_eq!(next(&mut session, now), Event::Terrain);
         assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(
+            &writes.lock().unwrap()[play_start + settings.len()..],
+            zipped(&ack)
+        );
         let offset = writes.lock().unwrap().len();
         assert!(!session.is_captured());
         assert_eq!(session.hotbar().unwrap(), [None; 9]);

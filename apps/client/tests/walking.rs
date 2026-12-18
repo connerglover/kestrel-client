@@ -117,9 +117,26 @@ fn admit(scene: &mut Scene, now: Instant) -> (Pump<Stream>, Stream) {
     let profile = ExpectedProfile::new(uuid, "Pump_Test").unwrap();
     let mut pump = Pump::admit(scene, stream.clone(), profile, now).unwrap();
     assert!(matches!(
-        settle(&mut pump, scene, now).as_slice(),
-        [Event::Join(_), Event::Terrain, Event::Correction]
+        pump.poll(scene, now),
+        Ok(Step::Event(Event::Join(_)))
     ));
+    // Settings must flush before the already buffered terrain and correction.
+    assert!(stream.0.borrow().sent.is_empty());
+    assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+    assert_eq!(stream.0.borrow().flushed, 0);
+    assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+    {
+        let mut script = stream.0.borrow_mut();
+        assert_eq!(script.sent.as_slice(), b"\x0b\x15\x05en_US\x06\x02\x00\x00");
+        assert_eq!(script.flushed, 1);
+        // Count movement writes and flushes from the initial correction.
+        script.sent.clear();
+        script.flushed = 0;
+    }
+    assert_eq!(
+        settle(&mut pump, scene, now),
+        [Event::Terrain, Event::Correction]
+    );
     assert_eq!(pose(&pump, scene).feet, SPAWN);
     let mut script = stream.0.borrow_mut();
     assert_eq!(script.sent.len(), 35);

@@ -509,6 +509,19 @@ mod handoff_tests {
         view
     }
 
+    fn assert_hotbar_writes(sent: &[u8], selections: &[u8]) {
+        // One Client Settings frame, the correction acknowledgement, then
+        // only the selections made while this window had capture.
+        let mut expected = b"\x0b\x15\x05en_US\x06\x02\x00\x00".to_vec();
+        expected.extend([34, 6]);
+        for coord in [8.5_f64, 4., 8.5] {
+            expected.extend(coord.to_be_bytes());
+        }
+        expected.extend([0; 9]);
+        expected.extend_from_slice(selections);
+        assert_eq!(sent, expected);
+    }
+
     #[test]
     #[ignore = "requires wgpu"]
     fn gpu_hotbar_requires_fresh_capture_on_the_play_window() {
@@ -561,9 +574,7 @@ mod handoff_tests {
         view.keyboard_event(window, press(KeyCode::Digit9)).unwrap();
         settle(&mut view, now);
         view.close().unwrap();
-        // Only the correction acknowledgement and one captured key.
-        assert_eq!(&sent[..2], &[34, 6]);
-        assert_eq!(&sent[35..], &[3, 9, 0, 8]);
+        assert_hotbar_writes(&sent, &[3, 9, 0, 8]);
     }
 
     #[test]
@@ -628,8 +639,7 @@ mod handoff_tests {
         view.window_event(window, &pixels(-30.)).unwrap();
         check(&mut view, 0);
         view.close().unwrap();
-        assert_eq!(&sent[..2], &[34, 6]);
-        assert_eq!(&sent[35..], &[3, 9, 0, 8, 3, 9, 0, 0]);
+        assert_hotbar_writes(&sent, &[3, 9, 0, 8, 3, 9, 0, 0]);
     }
 
     #[test]

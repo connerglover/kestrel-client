@@ -1,4 +1,10 @@
 //! Synthetic decrypted transport scripts. They do not open network connections.
+#[path = "pump/settings.rs"]
+mod settings;
+#[path = "pump/settings_failure.rs"]
+mod settings_failure;
+#[path = "pump/spawn.rs"]
+mod spawn;
 
 use kestrel_client::{
     Error,
@@ -20,6 +26,7 @@ use std::{
 const UUID: [u8; 16] = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
 const LOGIN: &[u8] = b"\x30\x02\x2400112233-4455-4677-8899-aabbccddeeff\x09Pump_Test";
 const JOIN: &[u8] = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0";
+const SETTINGS: &[u8] = b"\x0b\x15\x05en_US\x06\x02\x00\x00";
 const ECHO: &[u8] = b"\x03\0\xac\x02";
 // Join assigns entity 66. A single signed, nonzero velocity axis is enough.
 const IMPULSE: &[u8] = &[8, 0x12, 66, 0, 0, 0xff, 0xff, 0, 0];
@@ -120,6 +127,24 @@ fn check_flushed(stream: &Stream, bytes: &[u8]) {
     assert_eq!(std::mem::take(&mut script.flushed), 1);
 }
 
+fn expect_join(pump: &mut Pump<Stream>, scene: &mut Scene, stream: &Stream, now: Instant) {
+    assert!(matches!(next(pump, scene, now), Event::Join(_)));
+    let remaining = {
+        let mut script = stream.0.borrow_mut();
+        assert!(script.sent.is_empty());
+        assert_eq!(script.flushed, 0);
+        // Reserve the existing write and flush scripts for the next event.
+        script.writes.push_front(Ok(SETTINGS.len()));
+        script.flushes.push_front(Ok(()));
+        script.reads.len()
+    };
+    assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+    assert_eq!(stream.0.borrow().sent, SETTINGS);
+    assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+    check_flushed(stream, SETTINGS);
+    assert_eq!(stream.0.borrow().reads.len(), remaining);
+}
+
 fn on_floor(scene: &mut Scene, now: Instant) -> (Pump<Stream>, Stream) {
     // One full skylit column with a stone floor cell below the player.
     let (mut pump, stream) = admit(
@@ -137,7 +162,7 @@ fn on_floor(scene: &mut Scene, now: Instant) -> (Pump<Stream>, Stream) {
         },
         now,
     );
-    assert!(matches!(next(&mut pump, scene, now), Event::Join(_)));
+    expect_join(&mut pump, scene, &stream, now);
     assert_eq!(next(&mut pump, scene, now), Event::Terrain);
     assert_eq!(next(&mut pump, scene, now), Event::Correction);
     let mut ack = CORRECTION;
@@ -732,7 +757,7 @@ fn gpu_pump_resumes_a_partial_pack_decline_before_a_buffered_keepalive() {
             },
             now,
         );
-        assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+        expect_join(&mut pump, &mut scene, &stream, now);
         assert_eq!(next(&mut pump, &mut scene, now), Event::PackDeclined);
         assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
         assert_eq!(pump.poll(&mut scene, now), Ok(Step::Pending));
@@ -788,7 +813,7 @@ fn gpu_pump_retries_echo_before_next_event_and_resets_on_disconnect() {
         now,
     );
     assert!(!scene.is_current(&before_admission));
-    assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+    expect_join(&mut pump, &mut scene, &stream, now);
     let active = scene.epoch();
     assert_eq!(next(&mut pump, &mut scene, now), Event::KeepAlive(300));
     assert_eq!(next(&mut pump, &mut scene, now), Event::Unsupported(0x41));
@@ -820,7 +845,7 @@ fn gpu_pump_does_not_resume_a_partial_reply_after_scene_replacement() {
         },
         now,
     );
-    assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+    expect_join(&mut pump, &mut scene, &stream, now);
     assert_eq!(next(&mut pump, &mut scene, now), Event::KeepAlive(300));
     for _ in 0..2 {
         if stream.0.borrow().sent == ECHO[..1] {
@@ -849,7 +874,7 @@ fn gpu_pump_distinguishes_partial_frame_from_boundary_eof() {
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let now = Instant::now();
     for partial in [&ECHO[..1], &ECHO[..3]] {
-        let (mut pump, _) = admit(
+        let (mut pump, stream) = admit(
             &mut scene,
             Script {
                 reads: [Ok(LOGIN), Ok(JOIN), Ok(partial), Ok(&[][..])].into(),
@@ -857,7 +882,7 @@ fn gpu_pump_distinguishes_partial_frame_from_boundary_eof() {
             },
             now,
         );
-        assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+        expect_join(&mut pump, &mut scene, &stream, now);
         let epoch = scene.epoch();
         assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
         assert_eq!(
@@ -869,7 +894,7 @@ fn gpu_pump_distinguishes_partial_frame_from_boundary_eof() {
         assert!(!scene.is_current(&epoch));
         assert_eq!(pump.poll(&mut scene, now), Err(Error::Closed));
     }
-    let (mut pump, _) = admit(
+    let (mut pump, stream) = admit(
         &mut scene,
         Script {
             reads: [Ok(LOGIN), Ok(JOIN), Ok(&[][..])].into(),
@@ -877,7 +902,7 @@ fn gpu_pump_distinguishes_partial_frame_from_boundary_eof() {
         },
         now,
     );
-    assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+    expect_join(&mut pump, &mut scene, &stream, now);
     let epoch = scene.epoch();
     assert_eq!(pump.poll(&mut scene, now), Ok(Step::Eof));
     assert!(!scene.is_current(&epoch));
@@ -891,7 +916,7 @@ fn gpu_pump_idle_deadline_tracks_completed_frames_not_dribbled_bytes() {
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let admitted = Instant::now();
     let joined = admitted + Duration::from_secs(10);
-    let (mut pump, _) = admit(
+    let (mut pump, stream) = admit(
         &mut scene,
         Script {
             reads: [
@@ -906,10 +931,7 @@ fn gpu_pump_idle_deadline_tracks_completed_frames_not_dribbled_bytes() {
         },
         admitted,
     );
-    assert!(matches!(
-        next(&mut pump, &mut scene, joined),
-        Event::Join(_)
-    ));
+    expect_join(&mut pump, &mut scene, &stream, joined);
     let epoch = scene.epoch();
     assert_eq!(
         pump.poll(&mut scene, joined + Duration::from_secs(25)),
@@ -942,7 +964,7 @@ fn gpu_pump_retires_response_on_zero_write_or_stall() {
         },
         now,
     );
-    assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+    expect_join(&mut pump, &mut scene, &stream, now);
     assert_eq!(next(&mut pump, &mut scene, now), Event::KeepAlive(300));
     let epoch = scene.epoch();
     assert_eq!(
@@ -964,7 +986,7 @@ fn gpu_pump_retires_response_on_zero_write_or_stall() {
         },
         now,
     );
-    assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+    expect_join(&mut pump, &mut scene, &stream, now);
     let received = now + Duration::from_secs(2);
     assert_eq!(next(&mut pump, &mut scene, received), Event::KeepAlive(300));
     let epoch = scene.epoch();
@@ -987,7 +1009,7 @@ fn gpu_pump_rejects_wrong_identity_without_resetting_and_retires_backwards_clock
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let now = Instant::now();
-    let (mut pump, _) = admit(
+    let (mut pump, stream) = admit(
         &mut scene,
         Script {
             reads: [Ok(LOGIN), Ok(JOIN), Err(ErrorKind::WouldBlock.into())].into(),
@@ -995,7 +1017,7 @@ fn gpu_pump_rejects_wrong_identity_without_resetting_and_retires_backwards_clock
         },
         now,
     );
-    assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+    expect_join(&mut pump, &mut scene, &stream, now);
     let epoch = scene.epoch();
     let wrong = Stream(Rc::new(RefCell::new(Script {
         reads: [Ok(LOGIN)].into(),

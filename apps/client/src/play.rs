@@ -307,6 +307,9 @@ impl Session {
     pub(crate) fn selected(&mut self, slot: u8) {
         self.inventory.selected = Some(slot);
     }
+    pub(crate) fn client_settings(&self) -> Result<Vec<u8>, Error> {
+        Ok(self.framing.encode(&Outbound::ClientSettings)?)
+    }
     pub(crate) fn respawn_request(&self) -> Result<Vec<u8>, Error> {
         Ok(self.framing.encode(&Outbound::RequestRespawn)?)
     }

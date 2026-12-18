@@ -569,7 +569,9 @@ fn record_session(
     session.begin_trial().unwrap();
     assert_eq!(session.begin_trial(), Err(Error::Phase));
     let mut now = Instant::now();
+    let play_start = writes.lock().unwrap().len();
     assert!(matches!(next(&mut session, now), Event::Join(_)));
+    assert_eq!(writes.lock().unwrap().len(), play_start);
     if reconnect {
         assert!(
             draw(gpu, &mut session, now, &reconnect_options())
@@ -579,6 +581,8 @@ fn record_session(
         );
     }
     assert_eq!(next(&mut session, now), Event::Correction);
+    // Each connection sends exactly one compressed Client Settings before the correction.
+    assert_eq!(&writes.lock().unwrap()[play_start..], zipped(SETTINGS));
     for _ in 0..2 {
         assert_eq!(next(&mut session, now), Event::Terrain);
     }

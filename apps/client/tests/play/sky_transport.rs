@@ -56,7 +56,10 @@ fn gpu_encrypted_time_keeps_reply_order_and_resets_on_reconnect() {
             panic!("encrypted time transcript did not advance")
         };
         assert!(matches!(next(None), Step::Event(Event::Join(_))));
+        assert_eq!(writes.lock().unwrap().len(), offset);
         assert_eq!(next(None), Step::Pending);
+        let settings = zipped(SETTINGS);
+        assert_eq!(&writes.lock().unwrap()[offset..], settings);
         phase.store(1, Ordering::Release);
         assert_eq!(next(Some(FIRST)), Step::Event(Event::Time));
         assert_eq!(next(Some(FIRST)), Step::Event(Event::KeepAlive(42)));
@@ -71,7 +74,7 @@ fn gpu_encrypted_time_keeps_reply_order_and_resets_on_reconnect() {
         // The peer decrypts every play write. Neither clock update gets a reply.
         let mut ack = correction(FEET, 180., 0);
         ack[0] = 6;
-        let expected = [zipped(&[0, 42]), zipped(&ack)].concat();
+        let expected = [settings, zipped(&[0, 42]), zipped(&ack)].concat();
         assert_eq!(&writes.lock().unwrap()[offset..], expected);
     }
 }

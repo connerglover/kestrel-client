@@ -118,7 +118,9 @@ fn gpu_walk_across_column_then_stop_at_unloaded_support() {
     let tick = Duration::from_millis(50);
     let mut z = START[2];
     assert!(matches!(next(&mut session, now), Event::Join(_)));
+    reply(&[]);
     assert_eq!(next(&mut session, now), Event::Correction);
+    reply(SETTINGS);
     for _ in 0..2 {
         assert_eq!(next(&mut session, now), Event::Terrain);
     }

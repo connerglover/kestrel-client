@@ -23,6 +23,10 @@ pub enum Outbound {
     },
     /// Zero-based hotbar slot (0–8), sent as a signed short.
     HeldItem(u8),
+    /// Stage 2a uses a fixed locale and view distance for repeatable local trials.
+    /// Chat, chat colors and outer skin layers are disabled to match the current client.
+    /// [Protocol 47 settings layout and ID](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L964-L1006).
+    ClientSettings,
     /// Only on an explicit player request. The server decides whether to respawn.
     /// [1.8 client_command, perform_respawn](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L970-L1007).
     RequestRespawn,
@@ -67,6 +71,14 @@ impl Outbound {
                 }
                 put(&mut body, 0x09);
                 body.extend_from_slice(&i16::from(slot).to_be_bytes());
+            }
+            Self::ClientSettings => {
+                let locale = b"en_US";
+                put(&mut body, 0x15);
+                put(&mut body, locale.len() as i32);
+                body.extend_from_slice(locale);
+                // Six chunks, hidden chat, no colors, no outer skin layers.
+                body.extend_from_slice(&[6, 2, 0, 0]);
             }
             Self::RequestRespawn => {
                 put(&mut body, 0x16);
@@ -126,6 +138,21 @@ fn held_item_accepts_only_the_nine_hotbar_slots() {
         assert_eq!(packet.payload(), [0, slot]);
         assert!(input.is_empty());
     }
+}
+
+#[test]
+fn client_settings_match_the_fixed_stage_2a_profile() {
+    use crate::framing::Framing;
+
+    let request = Outbound::ClientSettings;
+    assert_eq!(
+        request.body().unwrap().as_slice(),
+        b"\x15\x05en_US\x06\x02\x00\x00"
+    );
+    assert_eq!(
+        Framing::default().encode(&request).unwrap().as_slice(),
+        b"\x0b\x15\x05en_US\x06\x02\x00\x00"
+    );
 }
 
 #[test]

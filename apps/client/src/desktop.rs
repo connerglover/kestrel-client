@@ -536,6 +536,10 @@ mod tests {
             input.poll(&mut pump, &mut scene, now),
             Ok(Step::Event(Event::Join(_)))
         ));
+        // Write and flush Client Settings before reading the correction.
+        for _ in 0..2 {
+            assert_eq!(input.poll(&mut pump, &mut scene, now), Ok(Step::Progress));
+        }
         assert_eq!(
             input.poll(&mut pump, &mut scene, now),
             Ok(Step::Event(Event::Correction))
@@ -598,7 +602,8 @@ mod tests {
             .keyboard_event(&mut pump, &scene, window, press)
             .unwrap();
         drop(pump);
-        let mut expected = vec![34, 6];
+        let mut expected = b"\x0b\x15\x05en_US\x06\x02\x00\x00".to_vec();
+        expected.extend([34, 6]);
         expected.extend([0; 33]);
         expected.extend([2, 0x16, 0]);
         assert_eq!(peer.sent, expected);

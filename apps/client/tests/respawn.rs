@@ -19,6 +19,7 @@ use std::{
 
 const LOGIN: &[u8] = b"\x30\x02\x2400112233-4455-4677-8899-aabbccddeeff\x09Pump_Test";
 const JOIN: &[u8] = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0";
+const SETTINGS: &[u8] = b"\x0b\x15\x05en_US\x06\x02\x00\x00";
 const RESPAWN: &[u8] = b"\x0c\x07\0\0\0\0\x01\0\x04flat";
 const KEEPALIVE: &[u8] = &[3, 0, 0xac, 2];
 const REQUEST: &[u8] = &[2, 0x16, 0];
@@ -100,6 +101,9 @@ fn admit(scene: &mut Scene, now: Instant) -> (Pump<Peer>, Peer) {
         Ok(Step::Event(Event::Join(_)))
     ));
     assert!(pump.session(scene).unwrap().vitals().is_none());
+    peer.expect(&[], &[]);
+    assert!(drain(&mut pump, scene, now).is_empty());
+    peer.expect(SETTINGS, &[SETTINGS.len()]);
     (pump, peer)
 }
 
@@ -174,6 +178,7 @@ fn gpu_death_suppresses_normal_samples_until_a_new_spawn() {
     peer.expect(REQUEST, &[3]);
     peer.send(RESPAWN);
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Respawn]);
+    peer.expect(&[], &[]);
     assert!(pump.session(&scene).unwrap().vitals().is_none());
     assert_eq!(pump.session(&scene).unwrap().camera_target(), Some(0x42));
     peer.send(&correction);

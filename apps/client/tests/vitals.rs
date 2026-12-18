@@ -38,6 +38,7 @@ fn joined(scene: &mut Scene) -> Session {
     ));
     assert!(input.is_empty());
     assert_eq!(session.vitals(), None);
+    assert_eq!(session.take_reply(scene), Ok(None));
     session
 }
 
@@ -250,7 +251,8 @@ fn gpu_dead_or_displaced_players_cannot_send_or_defer_slot_selection() {
             Event::HeldItem
         ]
     ));
-    assert_eq!(peer.sent.take(), ack);
+    let settings: &[u8] = b"\x0b\x15\x05en_US\x06\x02\x00\x00";
+    assert_eq!(peer.sent.take(), [settings, &ack].concat());
     assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
     pump.input(&scene, Input::Focus(true)).unwrap();
     pump.input(&scene, Input::SelectSlot(8)).unwrap();

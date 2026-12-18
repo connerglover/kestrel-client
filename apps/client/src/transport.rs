@@ -101,6 +101,8 @@ struct Live<T> {
     // Replacing an unstarted movement cannot restart the write deadline.
     withdrawn: Option<Instant>,
     last_frame: Instant,
+    // An active stream of unrelated packets cannot stand in for a position.
+    waiting_position: Option<Instant>,
     last_poll: Instant,
     last_sample: Instant,
     last_position: Instant,
@@ -154,6 +156,7 @@ impl<T: Read + Write> Pump<T> {
                 sending: None,
                 withdrawn: None,
                 last_frame: now,
+                waiting_position: None,
                 last_poll: now,
                 last_sample: now,
                 last_position: now,
@@ -468,6 +471,9 @@ impl<T: Read + Write> Live<T> {
                 .as_ref()
                 .is_some_and(|out| now.duration_since(out.started) >= WRITE_LIMIT)
             || now.duration_since(self.last_frame) >= IDLE
+            || self
+                .waiting_position
+                .is_some_and(|start| now.duration_since(start) >= IDLE)
             || matches!(self.life, Life::Awaiting(sent) | Life::Displaced(sent) if now.duration_since(sent)>=IDLE)
         {
             return Err(Error::Timeout);
@@ -506,6 +512,9 @@ impl<T: Read + Write> Live<T> {
                     return Ok(Step::Pending);
                 }
                 if let SendKind::Respawn = out.kind {
+                    // A death can precede the first position. Once the player's
+                    // deliberate request is flushed, its own reply timer applies.
+                    self.waiting_position = None;
                     self.life = Life::Awaiting(now);
                 }
                 if let SendKind::Selection(slot) = out.kind {
@@ -579,6 +588,14 @@ impl<T: Read + Write> Live<T> {
             return Ok(Step::Progress);
         };
         self.last_frame = now;
+        match event {
+            Event::Join(_) | Event::Respawn => {
+                // Repeated respawns without a position share one deadline.
+                self.waiting_position.get_or_insert(now);
+            }
+            Event::Correction => self.waiting_position = None,
+            _ => {}
+        }
         if self.pending_slot.is_some()
             && (matches!(event, Event::HeldItem | Event::Correction | Event::Respawn)
                 || !self.can_select())
@@ -652,7 +669,13 @@ impl<T: Read + Write> Live<T> {
             self.incoming = self.incoming.saturating_add(1);
         }
         if event != Event::Disconnect {
-            self.sending = self.session.take_reply(scene)?.map(|bytes| Sending {
+            // Only the trusted pump announces the fixed development profile.
+            // A connection accepts exactly one Join, before any correction.
+            let reply = match event {
+                Event::Join(_) => Some(self.session.client_settings()?),
+                _ => self.session.take_reply(scene)?,
+            };
+            self.sending = reply.map(|bytes| Sending {
                 kind: SendKind::Reply,
                 bytes,
                 offset: 0,
@@ -699,7 +722,7 @@ mod tests {
 
         fn flush(&mut self) -> io::Result<()> {
             self.flushes += 1;
-            if self.flushes == 1 {
+            if self.flushes == 2 {
                 return Err(ErrorKind::Interrupted.into());
             }
             Ok(())
@@ -731,6 +754,15 @@ mod tests {
             pump.poll(scene, now),
             Ok(Step::Event(Event::Join(_)))
         ));
+        // Finish the settings frame before testing correction writes.
+        assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+        assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+        let peer = &mut pump.live.as_mut().unwrap().stream;
+        assert_eq!(
+            std::mem::take(&mut peer.sent),
+            b"\x0b\x15\x05en_US\x06\x02\x00\x00"
+        );
+        assert_eq!(peer.flushes, 1);
         assert_eq!(pump.poll(scene, now), Ok(Step::Event(Event::Terrain)));
         assert_eq!(pump.poll(scene, now), Ok(Step::Event(Event::Correction)));
         pump
@@ -758,12 +790,12 @@ mod tests {
         assert_eq!(pump.poll(&mut scene, now + SAMPLE), Ok(Step::Pending));
         assert_eq!(pump.poll(&mut scene, now + SAMPLE), Ok(Step::Eof));
         assert_eq!(pump.poll(&mut scene, now + SAMPLE), Err(Error::Closed));
-        // The only outgoing bytes are the correction acknowledgement.
+        // The only subsequent bytes are the correction acknowledgement.
         let incoming = peer.incoming.into_inner();
         let mut expected = incoming[incoming.len() - 35..].to_vec();
         expected[1] = 6;
         assert_eq!(peer.sent, expected);
-        assert_eq!(peer.flushes, 2);
+        assert_eq!(peer.flushes, 3);
     }
 
     #[test]
@@ -790,7 +822,7 @@ mod tests {
             assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Closed));
             assert_eq!(
                 (peer.sent.len(), peer.flushes),
-                if cancel { (20, 0) } else { (35, 1) }
+                if cancel { (20, 1) } else { (35, 2) }
             );
         }
     }

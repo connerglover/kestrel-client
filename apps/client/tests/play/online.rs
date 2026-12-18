@@ -5,6 +5,8 @@ use super::*;
 mod account;
 #[path = "expiry.rs"]
 mod expiry;
+#[path = "join_settings.rs"]
+mod join_settings;
 #[path = "sky_transport.rs"]
 mod sky_transport;
 #[path = "viewport.rs"]
@@ -79,6 +81,7 @@ enum Gate {
 }
 
 const NAME: &str = "Test_123";
+const SETTINGS: &[u8] = b"\x15\x05en_US\x06\x02\x00\x00";
 const SUCCESS: &[u8] = b"\x02\x2400112233-4455-4677-8899-aabbccddeeff\x08Test_123";
 const UUID: [u8; 16] = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
 
@@ -244,7 +247,9 @@ impl Read for Channel {
         }
         let gate_closed = match &self.gate {
             Some(Gate::Disconnect(flag)) => !flag.load(Ordering::Acquire),
-            _ => self.flushes < 5,
+            // Two login flushes, settings, correction acknowledgement,
+            // keepalive and finally the first movement.
+            _ => self.flushes < 6,
         };
         if self.tail > 0 && gate_closed {
             let available = self.tail.saturating_sub(self.reads.position() as usize);
@@ -425,6 +430,7 @@ fn gpu_encrypted_pack_decline_preserves_scene_and_subsequent_updates() {
     let empty = h.center();
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut pump = login_local(&mut h.scene, &mut account, deadline).unwrap();
+    let play_start = writes.lock().unwrap().len();
     let now = Instant::now();
     let mut advance = |index, h: &mut Harness| {
         phase.store(index, Ordering::Release);
@@ -457,6 +463,12 @@ fn gpu_encrypted_pack_decline_preserves_scene_and_subsequent_updates() {
         advance(0, &mut h).as_slice(),
         [Event::Join(_), Event::Correction, Event::Terrain]
     ));
+    let mut ack = correction([-8.5, 3., 20.], 180., 0);
+    ack[0] = 6;
+    assert_eq!(
+        &writes.lock().unwrap()[play_start..],
+        [zipped(SETTINGS), zipped(&ack)].concat()
+    );
     let wall = h.center();
     assert_ne!(wall, empty);
     let framing = Framing::negotiated(&[0]).unwrap();
@@ -553,6 +565,11 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
         };
         let mut pump = login.unwrap();
         assert!(!h.scene.is_current(&epoch));
+        let settings = if SETTINGS.len() >= usize::from(threshold) {
+            zipped(SETTINGS)
+        } else {
+            frame(&[&[0][..], SETTINGS].concat())
+        };
         let mut events = vec![];
         let mut terrain = None;
         let mut objects = Vec::new();
@@ -564,6 +581,14 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
             }
             if let Step::Event(event) = pump.poll(&mut h.scene, now).unwrap() {
                 events.push(event);
+                // The RSA response is the only write until Join is validated.
+                // The first correction must wait for the entire settings frame.
+                if matches!(event, Event::Join(_)) {
+                    assert_eq!(svc.writes.lock().unwrap().len(), 263);
+                }
+                if event == Event::Correction && events.len() == 2 {
+                    assert_eq!(svc.writes.lock().unwrap().len(), 263 + settings.len());
+                }
                 if event == Event::KeepAlive(42) {
                     pump.input(&h.scene, Input::Focus(true)).unwrap();
                     pump.input(&h.scene, Input::Key(Key::Forward, true))
@@ -652,7 +677,9 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
         assert!(svc.hash == expected);
         let response = &mut bytes[263..];
         cfb8::Decryptor::<Aes128>::new((&secret).into(), (&secret).into()).decrypt(response);
-        let mut input = &response[..];
+        let mut input = response
+            .strip_prefix(settings.as_slice())
+            .expect("expected Client Settings first under the negotiated compression");
         let framing = Framing::negotiated(&[threshold]).unwrap();
         let first = framing.read(&mut input).unwrap();
         assert_eq!(first.id(), 6);

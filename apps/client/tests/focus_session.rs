@@ -40,6 +40,18 @@ impl Stream {
     fn send(&self, frame: &[u8]) {
         self.incoming.borrow_mut().extend(frame);
     }
+
+    fn expect_join(&self, pump: &mut Pump<Self>, scene: &mut Scene, now: Instant) {
+        assert!(matches!(next(pump, scene, now), Event::Join(_)));
+        assert!(self.outgoing.borrow().is_empty());
+        // Write and flush settings before processing the buffered world frames.
+        assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+        assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+        assert_eq!(
+            self.outgoing.take().as_slice(),
+            b"\x0b\x15\x05en_US\x06\x02\x00\x00"
+        );
+    }
 }
 
 impl Read for Stream {
@@ -103,8 +115,8 @@ fn gpu_focused_input_cannot_move_over_unknown_terrain_or_cross_scene_epoch() {
     let now = Instant::now();
     let (peer, mut pump) = Stream::admit(&mut scene, now);
     peer.send(&pose_frame(0x08, feet, 90.0, -10.0));
+    peer.expect_join(&mut pump, &mut scene, now);
     let outgoing = peer.outgoing;
-    assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
     assert_eq!(next(&mut pump, &mut scene, now), Event::Correction);
     for _ in 0..8 {
         let step = pump.poll(&mut scene, now).unwrap();
@@ -218,7 +230,7 @@ fn gpu_first_five_seconds_wait_for_a_supported_server_position() {
         let (peer, mut pump) = Stream::admit(&mut scene, start);
         peer.send(&floor_column());
         peer.send(&pose_frame(0x08, feet, 0., 0.));
-        assert!(matches!(next(&mut pump, &mut scene, start), Event::Join(_)));
+        peer.expect_join(&mut pump, &mut scene, start);
         assert_eq!(next(&mut pump, &mut scene, start), Event::Terrain);
         assert_eq!(
             pump.session(&scene).unwrap().readiness(),
@@ -280,9 +292,9 @@ fn gpu_same_dimension_respawn_clears_held_and_pending_input_but_preserves_focus(
     peer.send(&pose_frame(0x08, [4.5, 4.0, 4.5], 0.0, 0.0));
     peer.send(RESPAWN);
     peer.send(&pose_frame(0x08, respawn_feet, 0.0, 0.0));
+    peer.expect_join(&mut pump, &mut scene, now);
     let outgoing = peer.outgoing;
 
-    assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
     assert_eq!(next(&mut pump, &mut scene, now), Event::Terrain);
     assert_eq!(next(&mut pump, &mut scene, now), Event::Correction);
     let epoch = scene.epoch();

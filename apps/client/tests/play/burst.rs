@@ -90,14 +90,25 @@ fn gpu_burst_spawn_traversal_and_replacement() {
         Instant::now() + Duration::from_secs(15),
     )
     .unwrap();
+    let written = || writes.lock().unwrap().len();
+    let assert_reply = |offset, expected: &[u8]| {
+        assert_eq!(&writes.lock().unwrap()[offset..], zipped(expected));
+    };
+    let before = written();
     let now = Instant::now();
     assert!(matches!(next(&mut session, now), Event::Join(_)));
+    assert_eq!(written(), before);
     assert_eq!(next(&mut session, now), Event::Correction);
+    assert_reply(before, SETTINGS);
+    let before = written();
     for _ in 0..34 {
         assert_eq!(next(&mut session, now), Event::Terrain);
     }
     assert_eq!(next(&mut session, now), Event::Object);
     assert_eq!(sample(&mut session, now), Step::Pending);
+    let mut ack = correction([-8.5, 3., 20.], 180., 0);
+    ack[0] = 6;
+    assert_reply(before, &ack);
     session
         .window_event(window, &WindowEvent::Focused(true))
         .unwrap();
@@ -109,10 +120,6 @@ fn gpu_burst_spawn_traversal_and_replacement() {
     assert_eq!((frame.sections.sent, frame.sections.pending), (8, 161));
     assert!(frame.gpu.pending > 0 && frame.observation.is_none());
 
-    let written = || writes.lock().unwrap().len();
-    let assert_reply = |offset, expected: &[u8]| {
-        assert_eq!(&writes.lock().unwrap()[offset..], zipped(expected));
-    };
     let before = written();
     gate.store(1, Ordering::Release);
     assert_eq!(next(&mut session, now), Event::KeepAlive(11));
