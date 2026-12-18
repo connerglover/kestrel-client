@@ -44,11 +44,21 @@ Apply validated explosion removals only within full columns. A nonzero server im
 
 The [protocol FAQ](https://c4k3.github.io/wiki.vg/Protocol_FAQ.html) is a community reference. The ground flag, speed, cadence, footprint and correction response still need independent observation. Unknown terrain, synthesized air and unsupported shapes cannot authorize movement. Physical input delivery, physics and stock server acceptance remain unverified.
 
+### When the server changes control
+
+Track the local camera target, normalized game mode and the latest player abilities separately from terrain support. A new life uses the respawn mode, resets the target to the local player and discards the old abilities. Camera requests for another entity, spectator mode and active flight suspend the grounded trial. A nonpositive final abilities float also suspends it conservatively. Flight permission alone is harmless. The [1.8 schema](https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml) calls this field walkingSpeed. A [later protocol table](https://c4k3.github.io/wiki.vg/Protocol.html#Player_Abilities_.28clientbound.29) describes a field of view modifier. Do not use this field to calculate displacement.
+
+Clear held actions immediately and require a fresh eligible frame, capture and key press even if the same read restores control. Keep death and the explicit respawn action separate. Preserve the last local view while the camera points elsewhere. Remote viewpoint rendering, actual movement attributes and flight controls remain open. The single-mode comparison must reject a temporary change even between samples.
+
 ### Hotbar selection
 
 The trusted play session owns the latest player-window contents and selected slot. Window zero uses the provisional 45-slot layout. Each slot starts unknown. A validated empty update is distinct from missing information. Apply full windows atomically and keep individual slot deltas in wire order. Discard unneeded tag data after structural validation. Other containers and cursor stacks never populate this view. Reset on every respawn and disconnect. Do not infer item actions or equip effects from a selection.
 
 Map physical 1 through 9 to indices 0 through 8 only on a focused, captured, ready play surface. Keep at most one deferred choice. An authoritative held-item update supersedes pending input even when it repeats the old slot. A changed local choice may replace an untouched selection frame without extending its deadline. After any accepted byte, finish the entire frame and flush before updating the local selection. A later number press can reverse that change. Alternate selection and movement if polling is slow enough to make both consistently due. No plugin receives an input or packet sender.
+
+Use only the play window's vertical wheel events. Up selects the previous slot, down the next. Wrap over nine slots from the newest deferred choice, then the frame in flight, then the known selection. Ignore relative input without a starting point. Accumulate fractional lines or 40 physical pixels per step, provisionally. Drop fractions on gesture and capture boundaries, a unit change, direct number input, position correction or server selection.
+
+If an input write stalls before accepting any byte, check for incoming changes before retrying. Keep the original deadline while replacing a pending slot. A stalled movement can retry its exact sample if no inbound data arrived. Otherwise withdraw it before decoding and preserve the sampled turn unless a correction or loss of control clears it. Finish any accepted prefix and flush the frame before processing later input.
 
 ### Displaying mouse turns
 

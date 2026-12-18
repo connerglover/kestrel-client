@@ -1,5 +1,5 @@
 {
-  "checkpoint": "f3610b4", "verified": "2026-12-17", "tests": 580, "gpuTests": 113,
+  "checkpoint": "2b42d2b", "verified": "2026-12-17", "tests": 592, "gpuTests": 130,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -176,7 +176,7 @@
         ["active",3,"Session negotiation","The supervisor kept the confirmed player through scripted encrypted viewport delivery. Cancellation before dispatch and before delivery prevented entry. Reconnect requires a fresh selection. Registration, service approval, a live provider and separate account consent remain open."],
         ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
         ["blocked",49,"Native game connection","The offline reference check passed both pinned files and eight settings. Owner startup, effective runtime settings and authorized service access are unverified. No connection attempted."],
-        ["done",3,"Offline account checks","18 synthetic tests covered browser handoff, ownership and multiplayer denials, profile changes, expiry and reuse. An in-memory provider reached the encrypted GPU session. No Microsoft or stock server connection."],
+        ["done",3,"Offline account checks","Scripted browser callbacks preserved a complete request after losing the receipt. Cancellation, expiry and state mismatch still prevented acceptance. No live account or stock server connection."],
         ["blocked",32,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
         ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
@@ -193,8 +193,8 @@
         ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
         ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
-        ["done",2,"Movement trial recorder","A local velocity or explosion impulse invalidated the entire trial even after a fresh position and stationary flush. An explosion without player motion removed the floor and released capture. Synthetic Vulkan frames matched after restoration. No paired saves."],
-        ["active",97,"Movement, combat and interaction","The encrypted test peer supplied inventory and held-item updates. Number-key tests checked focus, partial writes, server overrides and reconnect. No real input, visible inventory, item use, combat, stock movement or timing evidence yet."],
+        ["done",2,"Movement trial recorder","A temporary change of camera, active flight or game mode invalidated the movement record. The comparison tool rejected spectator and off-course runs even when all four records agreed. No paired saves."],
+        ["active",97,"Movement, combat and interaction","Wheel and number-key fixtures checked capture, server overrides and reconnect. Unsent steps and hotbar changes now check for server updates after a stalled write. Physical input, visible inventory, item use, combat and stock movement remain open."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
@@ -238,7 +238,7 @@
     },
     {
       "id": "home", "name": "Launcher and profiles", "color": "#bda5ff", "refs": "HOME DATA FILES REC",
-      "note": "Slate uses a neutral frame and a green Play button. Five isolated GPUI tests covered styling, typed actions and Ctrl+K contexts. Native window input, launcher approval and implementation remain open.",
+      "note": "Slate uses a neutral frame and a green Play button. Six isolated GPUI tests covered styling, typed actions and Ctrl+K contexts. Native window input, launcher approval and implementation remain open.",
       "items": [
         ["done",5,"Portable profile storage","Nested folders, atomic saves, selection, conflicts and reloads tested."],
         ["done",2,"Profile exchange checks","Selective .kprofile export and import passed fresh installation checks. Changed previews and imported privileges were rejected."],

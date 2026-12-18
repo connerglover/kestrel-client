@@ -84,8 +84,15 @@ class Watcher(unittest.TestCase):
         client = plan["client"]
         areas = client["areas"]
         ledger = (server.HERE.parents[1] / "docs/matrix.md").read_text("utf-8")
-        expected = {s.split("|")[1] for s in ledger.splitlines()
-                    if s.startswith("|") and s.split("|")[1].isupper()} - {"ID"}
+        # Only the requirements table defines IDs. Other tables may contain
+        # uppercase labels such as "HUD 3" in their first column.
+        header, *rows = ledger.split("|ID|Lines|", 1)[1].split("\n\n", 1)[0].splitlines()
+        self.assertIn("Required proof", header)
+        ids = [row.split("|")[1] for row in rows[1:]]
+        self.assertTrue(ids)
+        self.assertTrue(all(name.isupper() for name in ids))
+        expected = set(ids)
+        self.assertEqual(len(ids), len(expected))
         self.assertEqual({ref for a in areas for ref in a["refs"].split()}, expected)
         self.assertEqual(len(areas), len({a["color"] for a in areas}))
         self.assertEqual(len(areas), len({a["id"] for a in areas}))

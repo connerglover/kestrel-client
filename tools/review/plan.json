@@ -1011,7 +1011,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Assembled out/GUI.html after 51 independent verdicts across 17 checks. The Slate launcher is ready for owner review. GPUI styles passed headless checks. Encrypted fixtures cover inventory and hotbar selection. No live game session yet."
+   "The Slate launcher in out/GUI.html is ready for owner review. Encrypted fixtures verified wheel selection and loss of input capture when the server changes camera, activates flight or switches to spectator mode. No live game session yet."
   ]
  ],
  "finished": [
