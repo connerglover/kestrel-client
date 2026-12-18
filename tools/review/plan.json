@@ -1,5 +1,60 @@
 {
  "reviewChanges": {
+  "html/accounts/4": {
+   "from": 3,
+   "changes": {
+    "replacement": {
+     "fields":["type","states","ease","feedback","customization","precision","recovery","readability"],
+     "basic":"Replace with now lists saved players when available and explains how to switch for one visit. Repeat your earlier tasks. With a temporary player active, remove a player on another profile. Which player will be there after reload?",
+     "advanced":"Repeat both removal cases with Wren. Replace with now uses saved names whenever available, otherwise explains temporary expiry. Check who inherits Minimal and Competitive when Finch has live and saved links. Verify both after reload.",
+     "expert":"Repeat all keyboard cases. Replace with now excludes temporary players while saved options exist. Check live and saved links on one player, simultaneous replacements, focus, Cancel and reload. Test the message when only temporary players remain."
+    }
+   }
+  },
+  "html/welcome/21": {
+   "from": 20,
+   "changes": {
+    "look": {
+     "fields":["composition","type","imagery","identity","states","ease","navigation","feedback","efficiency","recovery","readability"],
+     "basic":"Slate now uses neutral panels, quieter previews and a named accent. Home Customize now offers Edit look and search accepts its title. Repeat the same tasks, find your way back without Offline preview, check that the saved settings make sense.",
+     "advanced":"Retest both sizes. Slate setup has a neutral canvas and quieter scene previews. Reopen from Customize and search Edit game menus. Check the conditional Apply & edit look label after changing appearance and cancel once before trying again.",
+     "expert":"Repeat keyboard and compact tests. Slate setup now mutes previews and uses system type and a named accent. Try Ctrl+K Edit look and Edit game menus. Verify focus, cancellation, the Customize shortcut and the changed label for applying a pending theme."
+    }
+   }
+  },
+  "html/accounts/3": {
+   "from": 2,
+   "changes": {
+    "restore": {
+     "fields":["type","states","ease","feedback","efficiency","precision","recovery","readability"],
+     "basic":"The saved player now names profiles that return after reload. Repeat the same tasks, then switch to a session player and remove the saved one underneath. Can you cancel and choose who comes back without losing the current player?",
+     "advanced":"After reload now lists saved links and a separate saved replacement. Repeat the same tasks including Falcon underneath temporary Wren with Finch on Minimal. Try Cancel and confirm a replacement, checking both profiles before and after reload.",
+     "expert":"After reload now distinguishes the saved binding and accepts only durable replacements. Repeat your keyboard cases including temporary Finch 02 above saved Finch. Check Cancel, explicit replacement, current selection and both profiles after reload."
+    }
+   }
+  },
+  "html/accounts/2": {
+   "from": 1,
+   "changes": {
+    "players": {
+     "fields":["composition","type","imagery","identity","states","ease","navigation","feedback","customization","efficiency","precision","recovery","readability"],
+     "basic":"Connected Slate Accounts replaces the earlier draft. Add Finch, try a duplicate and correct it to a session-only name. Switch, cancel removal, then remove and reload. Can you see who is playing and what stays? Check new inline messages, scope and replacement choice.",
+     "advanced":"Connected Slate adds linked profiles, session-only players, duplicate recovery, targeted replacement and inline status. Add Finch, try a duplicate, fix it, switch players across two profiles, cancel and retry removal. Check temporary names and saved assignments on reload.",
+     "expert":"Connected Slate adds inline errors and status, per-profile bindings, session-only cleanup and a replacement picker. Use keys to add Finch, submit a duplicate, fix, switch, cancel removal, change the replacement and retry. Verify focus, scope, and reload after two temporary players."
+    }
+   }
+  },
+  "html/welcome/20": {
+   "from": 19,
+   "changes": {
+    "workspace": {
+     "fields":["composition","type","imagery","identity","states","ease","navigation","feedback","efficiency","precision","recovery","readability"],
+     "basic":"Connected Slate replaces the earlier Home and its route back to Edit look. Play profile now explains a HUD layout, WASD and where to switch back. Repeat the first-launch task. Find the path back unaided, then try Offline preview and Edit game menus if stuck.",
+     "advanced":"Retest first launch. The profile hint now calls it a HUD layout and describes reversal. Slate Home now routes back through Offline preview and Edit game menus. Check retained choices, legibility and how easily you return.",
+     "expert":"Retest first launch including keyboard and next Tab. Changed the HUD layout hint and connected Slate Home. Reopening now uses Offline preview and Edit game menus. Check return focus, scope and retention."
+    }
+   }
+  },
   "html/home/6": {
    "from": 5,
    "changes": {
@@ -335,7 +390,7 @@
   [
    "welcome",
    "First launch",
-   "Experience presets, privacy, import, offline account and skip",
+   "Slate presets, Edit look, saved layouts, local preview and skip",
    "gui.js"
   ],
   [
@@ -347,7 +402,7 @@
   [
    "accounts",
    "Accounts",
-   "Switch identity, disconnect, local or session-only login, sign out",
+   "Switch sample players, see saved and temporary assignments, cancel or replace on removal",
    "gui.js"
   ],
   [
@@ -465,12 +520,18 @@
   "plugins"
  ],
  "active": [
+  "accounts",
+  "welcome",
   "flow",
   "access"
  ],
  "next": "Review first launch and accounts in the connected draft, then check the game menus. Live service approval, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
+  [
+   "accounts",
+   "Accounts draft"
+  ],
   [
    "workspace",
    "Connected HTML draft"

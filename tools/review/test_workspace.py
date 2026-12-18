@@ -402,6 +402,167 @@ def profile_and_plugin_scope(page):
     expect(page.locator("#pickProfile")).to_have_value("Minimal")
 
 
+def account_assignments(page):
+    nav = page.locator("#ws-nav")
+    profile = page.locator("#pickProfile")
+    dialog = page.get_by_role("dialog")
+    name = dialog.get_by_role("textbox", name="Sample player")
+    temporary = dialog.get_by_role("checkbox", name="Session only")
+    expect(profile).to_have_value("Minimal")
+    button(nav, "Accounts").click()
+    accounts = route(page, "accounts")
+
+    def player(label):
+        return accounts.get_by_role("group", name=label, exact=True)
+
+    def selected(label, setup="Minimal"):
+        expect(player(label).get_by_text("Selected", exact=True)).to_be_visible()
+        expect(player(label)).to_contain_text(setup)
+
+    selected("Robin")
+    button(player("Finch"), "Switch").click()
+    selected("Finch")
+    expect(player("Robin")).to_contain_text("Competitive")
+    expect(player("Robin")).not_to_contain_text("Minimal")
+
+    button(accounts, "Add account").click()
+    name.fill(" fInCh ")
+    temporary.check()
+    button(dialog, "Add player").click()
+    expect(name).to_have_attribute("aria-invalid", "true")
+    expect(name).to_be_focused()
+    expect(dialog.get_by_role("alert")).to_contain_text("already in use")
+    expect(temporary).to_be_checked()
+    name.fill("Swift")
+    expect(dialog.get_by_role("alert")).to_be_hidden()
+    button(dialog, "Add player").click()
+    expect(button(player("Swift"), "Switch")).to_be_focused()
+    expect(player("Swift")).to_contain_text("Session only")
+    selected("Finch")
+    button(player("Swift"), "Switch").click()
+    selected("Swift")
+    button(accounts, "Remove Swift").click()
+    expect(dialog).to_contain_text("Minimal")
+    replacement = dialog.get_by_role("combobox", name="Replace with")
+    expect(replacement).to_have_value("Finch")
+    replacement.select_option(label="Robin")
+    button(dialog, "Cancel").click()
+    selected("Swift")
+    expect(player("Robin")).not_to_contain_text("Minimal")
+
+    # Adding a second temporary player must not persist the first one.
+    button(accounts, "Add account").click()
+    name.fill("Kite")
+    temporary.check()
+    button(dialog, "Add player").click()
+    expect(player("Kite")).to_contain_text("Session only")
+    saved = page.evaluate("JSON.parse(localStorage.getItem('kestrel-workspace-v1'))")
+    assert saved["account"] == saved["bindingsByProfile"]["Minimal"] == "Finch"
+    for label in ("Swift", "Kite"):
+        assert label not in saved["accounts"] and label not in saved["bindingsByProfile"].values()
+    page.reload()
+    expect(profile).to_have_value("Minimal")
+    button(nav, "Accounts").click()
+    for label in ("Swift", "Kite"):
+        expect(player(label)).to_have_count(0)
+    selected("Finch")
+
+    # Replacing a saved player underneath a temporary selection must affect
+    # only the next visit. Cancel must preserve both layers of the choice.
+    button(nav, "Home").click()
+    profile.select_option("Competitive")
+    button(nav, "Accounts").click()
+    button(accounts, "Add account").click()
+    name.fill("Falcon")
+    button(dialog, "Add player").click()
+    button(player("Falcon"), "Switch").click()
+    selected("Falcon", "Competitive")
+    expect(player("Finch")).to_contain_text("Minimal")
+    after_reload = dialog.get_by_role("combobox", name="After reload", exact=True)
+    for action, restored in (("Cancel", "Falcon"), ("Remove", "Finch")):
+        button(accounts, "Add account").click()
+        name.fill("Wren")
+        temporary.check()
+        button(dialog, "Add player").click()
+        button(player("Wren"), "Switch").click()
+        selected("Wren", "Competitive")
+        expect(player("Falcon")).to_contain_text("After reload: Competitive")
+        button(accounts, "Remove Finch").click()
+        expect(replacement.get_by_role("option", name="Wren")).to_have_count(0)
+        expect(replacement.get_by_role("option", name="Robin")).to_have_count(1)
+        expect(dialog).to_contain_text("Choose a saved player")
+        button(dialog, "Cancel").click()
+        button(accounts, "Remove Falcon").click()
+        expect(dialog).to_contain_text("Competitive")
+        expect(after_reload.get_by_role("option", name="Wren")).to_have_count(0)
+        after_reload.select_option(label="Finch")
+        button(dialog, action).click()
+        selected("Wren", "Competitive")
+        expect(player(restored)).to_contain_text("After reload: Competitive")
+        page.reload()
+        expect(profile).to_have_value("Competitive")
+        button(nav, "Accounts").click()
+        selected(restored, "Competitive")
+        expect(player("Wren")).to_have_count(0)
+        expect(player("Finch")).to_contain_text("Minimal")
+    expect(player("Falcon")).to_have_count(0)
+    button(player("Robin"), "Switch").click()
+    button(nav, "Home").click()
+    profile.select_option("Minimal")
+    button(nav, "Accounts").click()
+    selected("Finch")
+
+    # Replace the active player explicitly, then revisit both setups.
+    button(accounts, "Add account").click()
+    name.fill("Lark")
+    expect(temporary).not_to_be_checked()
+    button(dialog, "Add player").click()
+    button(accounts, "Remove Finch").click()
+    expect(dialog).to_contain_text("Minimal")
+    replacement.select_option(label="Lark")
+    button(dialog, "Remove").click()
+    selected("Lark")
+    expect(player("Lark").get_by_role("heading")).to_be_focused()
+    expect(player("Finch")).to_have_count(0)
+    page.reload()
+    expect(profile).to_have_value("Minimal")
+    button(nav, "Accounts").click()
+    selected("Lark")
+    expect(player("Finch")).to_have_count(0)
+    button(nav, "Home").click()
+    profile.select_option("Competitive")
+    button(nav, "Accounts").click()
+    expect(player("Robin").get_by_text("Selected", exact=True)).to_be_visible()
+    expect(player("Lark")).to_contain_text("Minimal")
+    button(nav, "Home").click()
+    profile.select_option("Minimal")
+
+
+def reopen_look(page, url):
+    page.goto(url + "#welcome")
+    page.locator('[data-action="custom"]').click()
+    def field(name):
+        return page.locator(f'[data-pref="setup{name}"]')
+    field("Wallpaper").select_option("Dusk")
+    field("Profile").select_option("Minimal")
+    for choice in ("Buttons only", "Hidden", "Buttons only"):
+        field("Mouse").select_option(choice)
+    for command in (None, "Edit look", "Edit game menus"):
+        page.locator('[data-action="finish"]').click()
+        if command is None:
+            page.locator("#ws-customize").click()
+            button(page, "Edit look").click()
+        else:
+            page.keyboard.press("Control+k")
+            page.get_by_role("combobox", name="Search pages and actions").fill(command)
+            page.keyboard.press("Enter")
+        expect(field("Profile")).to_have_value("Minimal")
+        expect(field("Wallpaper")).to_have_value("Dusk")
+        expect(field("Mouse")).to_have_value("Buttons only")
+        expect(page.locator(".kcustom select").first).to_be_focused()
+        expect(page.locator('[data-action="finish"]')).to_be_in_viewport(ratio=1)
+
+
 def exercise(browser, path, width, height):
     page = browser.new_page(offline=True, reduced_motion="reduce", viewport=dict(width=width, height=height))
     page.set_default_timeout(4000)
@@ -435,10 +596,14 @@ def exercise(browser, path, width, height):
         expect(page.locator("#pickProfile")).to_have_value("Minimal")
         commands_and_hud(page)
         play_and_return(page)
+        account_assignments(page)
         count = scan_routes(page, url)
+        page.evaluate("localStorage.clear()")
+        page.goto("about:blank")
+        reopen_look(page, url)
         if errors:
             raise AssertionError(sorted(errors))
-        print(f"{width}x{height} passed {count} routes, profile, Customize, search, history, HUD and offline scene")
+        print(f"{width}x{height} passed {count} routes, profile, accounts, Customize, search, history, HUD and offline scene")
     finally:
         page.close()
 

@@ -130,6 +130,22 @@ html[data-workspace]{--bg:#141521;--panel:#202130;--line:#ffffff18;--dim:#b7b8cc
 [data-palette=slate] .ws-server strong{font-weight:650}
 [data-palette=slate] .ws-thumb{border-radius:8px;filter:grayscale(.85)}
 [data-palette=slate][data-frame=light] .ws-favorites :focus-visible{outline-color:#08603c}
+/* First launch uses the same neutral pane as Home. Blend the two preview
+   images independently so the selected accent and game controls stay legible. */
+[data-palette=slate] .kstart{
+ --bg:#191919;--panel:#292929;--dim:#c4c4c4;--ink:#f5f5f5;
+ background:var(--bg);font-family:"Segoe UI",Manrope,sans-serif;font-weight:500
+}
+[data-palette=slate] .kstart :is(button,.kpreview-title,select){font-weight:600}
+[data-palette=slate] .kstart :is(.kbrand,.kbody h1,.kmodes strong){font-weight:700}
+[data-palette=slate] .kstart section{background:#232323;border-radius:14px;box-shadow:0 2px 8px #0003}
+[data-palette=slate] .kstart :is(.kmodes button:not([aria-checked=true]),select,.kpreview-title,.kimport button){background:#363636}
+[data-palette=slate] .kstart :is(.kmodes button:not([aria-checked=true]),select,.kimport button):hover{background:#414141}
+[data-palette=slate] .kstart :focus-visible{outline-color:#f5f5f5}
+[data-palette=slate] .kstart .kpreview-title span{color:var(--dim)}
+[data-palette=slate] .kstart :is(.kland,.kinset:not(.p-dusk,.p-dark)){
+ background-color:#212725;background-blend-mode:normal,luminosity
+}
 [data-palette=slate]:is([data-scenery=alpenglow],[data-scenery=valley]) .play:not(.p-view,.p-quick,.p-dark,.p-dusk){
  background-color:#212725;background-blend-mode:normal,luminosity
 }

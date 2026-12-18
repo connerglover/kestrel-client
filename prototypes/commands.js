@@ -69,6 +69,11 @@
 
   function groups() {
     const actions = [['title','Play','play','launch minecraft java edition game menus',()=>navigate('title')]]
+    if (s.route === 'home' && window.Workspace) {
+      const editor = ['edit-look','Edit look','edit','edit game menus first launch startup',window.K.editHomeLook]
+      if (/^edit\b/i.test(search.value.trim())) actions.unshift(editor)
+      else actions.push(editor)
+    }
     if (window.Personalize?.open) {
       actions.push(['appearance', 'Customize', 'palette', 'theme palette color appearance accent wallpaper personalize background',
         () => window.Personalize.open(opener)])

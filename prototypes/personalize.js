@@ -48,6 +48,7 @@
     dialog.innerHTML = `
       <div class="kt-top">
         <h2 id="kt-heading">Customize</h2>
+        ${s.route==='home'?'<button type="button" data-kt="look">Edit look</button>':''}
         <button type="button" data-kt="cancel" aria-label="Close without saving">${icon('x')}</button>
       </div>
       <div class="kt-options">
@@ -82,6 +83,8 @@
       </div>`
     document.body.append(dialog)
     const hex = dialog.querySelector('#kt-hex')
+    const edit = dialog.querySelector('[data-kt="look"]')
+    const changed = () => JSON.stringify(draft) !== JSON.stringify(original)
     function sync() {
       dialog.dataset.frame = draft.frame
       for (const input of dialog.querySelectorAll('input')) {
@@ -94,6 +97,7 @@
       hex.value = draft.accent.toUpperCase()
     }
     function preview() {
+      if(edit) edit.textContent = changed() ? 'Apply & edit look' : 'Edit look'
       window.dispatchEvent(new CustomEvent('kestrel-theme', { detail: theme(draft) }))
     }
     function finish(apply) {
@@ -146,7 +150,11 @@
     dialog.addEventListener('click', event => {
       event.stopPropagation()
       const action = event.target.closest('button')?.dataset.kt
-      if (action === 'reset') {
+      if (action === 'look') {
+        if(!hex.reportValidity()) return
+        finish(changed())
+        window.K.editHomeLook()
+      } else if (action === 'reset') {
         draft = theme()
         sync()
         preview()

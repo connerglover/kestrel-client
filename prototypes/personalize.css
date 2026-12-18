@@ -68,6 +68,7 @@
 }
 #kt-customize button:hover { background: var(--kt-hover) }
 #kt-customize .kt-top button { min-height: 32px; width: 32px; padding: 0; color: var(--kt-soft) }
+#kt-customize .kt-top [data-kt=look] { width:auto; margin-left:auto; padding:0 8px; color:var(--kt-text); text-decoration:underline; text-underline-offset:3px }
 #kt-customize .kt-options {
   display: grid;
   gap: 14px;

@@ -252,8 +252,8 @@ class Watcher(unittest.TestCase):
             page.set_default_timeout(6000)
             errors = []
             page.on("pageerror", lambda error: errors.append(error))
-            page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base)
-                       and r.request.method == "GET" else r.abort())
+            page.context.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base)
+                               and r.request.method == "GET" else r.abort())
             page.goto(base + "#parity")
             comparison = page.locator("#people article").filter(has_text="Kestrel comparable vs Feather")
             comparison.wait_for(state="attached")
@@ -348,8 +348,35 @@ class Watcher(unittest.TestCase):
                 self.assertEqual(page.locator("#areaInfo").get_attribute("data-area"), area)
                 self.assertEqual(page.locator("#feature " + selector).count(), 1, area)
                 if area in {"home", "demo"}:
-                    self.assertEqual(page.locator('#feature a[href="/demo/workspace.html"]').count(), 1)
-                    self.assertEqual(page.locator('#feature a[href="/demo/workspace.html#profiles"]').count(), 1)
+                    for fragment in ("", "#profiles", "#accounts", "#welcome"):
+                        link = f'a[href="/demo/workspace.html{fragment}"]'
+                        self.assertEqual(page.locator("#feature " + link).count(), 1, (area, fragment))
+                        self.assertEqual(page.locator("#open " + link).count(), 1, fragment)
+                    self.assertEqual(page.locator('#feature a[href="/demo/stage.html#home"]').count(), 1)
+                if area == "demo":
+                    for screen in ("accounts", "welcome", "home"):
+                        draft_file = "stage" if screen == "home" else "workspace"
+                        path = f'demo/{draft_file}.html#{screen}'
+                        with page.context.expect_page() as opened:
+                            page.click(f'#feature a[href="/{path}"]')
+                        draft = opened.value
+                        try:
+                            draft.locator(f'#main[data-route="{screen}"] h1').first.wait_for(timeout=6000)
+                            self.assertEqual(draft.locator("html[data-workspace]").count(), int(screen != "home"))
+                            self.assertEqual(draft.url, base + path)
+                        finally:
+                            draft.close()
+                    # An older watcher has no workspace flag. Verify the link
+                    # switch on the next poll without contacting the fallback.
+                    legacy = server.snapshot()
+                    legacy.pop("workspace")
+                    page.route("**/plan", lambda r: r.fulfill(json=legacy))
+                    for screen in ("profiles", "accounts", "welcome"):
+                        link = f'a[href="http://127.0.0.1:47893/#{screen}"]'
+                        page.locator("#feature " + link).wait_for()
+                        page.locator("#open " + link).wait_for()
+                    page.unroute("**/plan")
+                    page.locator('#feature a[href="/demo/workspace.html#accounts"]').wait_for()
                 if area == "shaders":
                     for preset in ("potato", "competitive", "balanced", "cinematic"):
                         key = "daylight-" + preset

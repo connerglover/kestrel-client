@@ -17,9 +17,12 @@ try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
 // implicit choice. An applied Twilight theme or manual color is intentional.
 if(workspace&&!s.workspaceTheme&&!s.manualAccent&&s.accent==='#c1b8ff')s.accent='#83dbaa'
 s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
+// A first visit to Accounts can precede opening Profiles. Pin the initial
+// assignments before switching so untouched profiles keep their player.
+for(const profile of s.profiles)s.bindingsByProfile[profile]??=s.account
 const looks=['Familiar','Modern','Custom']
 const accentColors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adff':'Lavender','#ffa8bb':'Pink'}
-const accentName=hex=>accentColors[hex]??'Custom'
+const accentName=hex=>accentColors[hex]??(workspace&&['#83dbaa','#08603c'].includes(hex)?'Slate':'Custom')
 if(!looks.includes(s.experience))s.experience='Modern'
 const hudNames=['Competitive','Minimal']
 const hudIndex=profile=>Number((s.spaces?.items?.[profile]?.preset??profile)==='Minimal')
@@ -194,7 +197,37 @@ function finishSetup(){
 }
 let timer
 function toast(t){const el=$('status');el.textContent=t;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,3300)}
-function save(){try{localStorage.setItem(store,JSON.stringify(s.sessionAccount?{...s,accounts:s.accounts.filter(x=>x!==s.sessionAccount),account:s.account===s.sessionAccount?'':s.account,sessionAccount:null,bindingsByProfile:Object.fromEntries(Object.entries(s.bindingsByProfile||{}).filter(([,v])=>v!==s.sessionAccount))}:s))}catch{toast('Storage unavailable. Changes last for this visit.')}}
+// A temporary player can be selected on several profiles. Keep all such
+// names in memory and persist each profile's last durable selection instead.
+const sessionPlayers=new Set(),savedPlayers=new Map(),previousPlayers=new Map()
+function savedPlayer(profile){
+ const prior=savedPlayers.get(profile)
+ return s.accounts.includes(prior)?prior:s.accounts.find(name=>!sessionPlayers.has(name))||''
+}
+function restoredProfiles(name){
+ return s.profiles.filter(key=>sessionPlayers.has(s.bindingsByProfile[key])&&savedPlayer(key)===name)
+}
+function playerScope(name){
+ const active=assigned(name),restored=restoredProfiles(name)
+ const details=[sessionPlayers.has(name)?'Session only':'Saved locally']
+ if(active.length)details.push(active.join(', '))
+ if(restored.length)details.push('After reload: '+restored.join(', '))
+ if(details.length===1)details.push('No linked profiles')
+ return esc(details.join(' · '))
+}
+function accountSnapshot(){
+ const bindingsByProfile=Object.fromEntries(s.profiles.map(profile=>{
+  const player=s.bindingsByProfile[profile]
+  if(player&&!sessionPlayers.has(player))savedPlayers.set(profile,player)
+  return [profile,sessionPlayers.has(player)?savedPlayer(profile):player]
+ }))
+ if(!sessionPlayers.size)return s
+ const temporary=sessionPlayers.has(s.account)
+ return {...s,bindingsByProfile,accounts:s.accounts.filter(name=>!sessionPlayers.has(name)),
+  account:temporary?savedPlayer(s.profile):s.account,
+  ...(temporary&&s.activeWorld?{activeWorld:'',route:'title'}:{})}
+}
+function save(){try{localStorage.setItem(store,JSON.stringify(accountSnapshot()))}catch{toast('Storage unavailable. Changes last for this visit.')}}
 function close(){document.body.append($('tooltip'));$('sheet').close();$('tooltip').hidden=true}
 let pluginScroll=0,pluginControl
 document.addEventListener('focusin',e=>{
@@ -249,7 +282,7 @@ function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,defaultHud,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,homeLook,previewLook,hudIndex,accentColors,accentName,displayLayers,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
+window.K={views,editHomeLook,defaultHud,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,homeLook,previewLook,hudIndex,accentColors,accentName,displayLayers,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -337,9 +370,13 @@ views.welcome=()=>{
  </section></div>`
 }
 function heading(title,copy){return `<div class="row">${act('back','Back','back','square kh-icon quiet')}<h1>${title}</h1></div><p>${copy}</p>`}
-views.accounts=()=>`<section class="page stack kh-page">${heading('Accounts','Switch the player for '+esc(s.profile)+'. '+tip('Only fictional players are stored in this preview. No login or account service is contacted.'))}
- ${s.accounts.map((name,i)=>`<div class="kh-entry"><i>${esc(name[0])}</i><div><h3>${esc(name)}</h3><p>${name===s.sessionAccount?'Session only':'Offline player'} · ${esc(assigned(name).join(', ')||'No linked profiles')}</p></div>${name===s.account?'<b>Selected</b>':act('use:'+i,'Switch','user')}${act('forget:'+i,'Remove '+name,'trash','square kh-icon quiet')}</div>`).join('')||'<p>No players saved. Add a sample player to get started.</p>'}
- <div>${act('add','Add account','plus','primary')}</div></section>`
+views.accounts=()=>`<section class="page stack kh-page">${heading('Accounts','Choose a sample player for <strong>'+esc(s.profile)+'</strong>. Switching affects only this profile.')}
+ ${s.accounts.map((name,i)=>`<div class="kh-entry" role="group" aria-labelledby="player-${i}">
+ <i aria-hidden="true">${esc([...name][0])}</i><div><h3 id="player-${i}" tabindex="-1">${esc(name)}</h3>
+ <p>${playerScope(name)}</p></div>
+ ${name===s.account?'<b>'+icon('check')+' Selected</b>':act('use:'+i,'Switch','user')}
+ ${act('forget:'+i,'Remove '+name,'trash','square kh-icon quiet')}</div>`).join('')||'<p>No players saved. Add a sample player to get started.</p>'}
+ <div class="row">${act('add','Add account','plus','primary')}<p role="status" id="player-status"></p></div></section>`
 views.profiles=()=>`<section class="page stack kh-page">${heading('Profiles','Choose a layout and plugin set before playing. '+tip('The walkthrough previews sharing and plugin choices. No packages or files are imported.'))}
  ${s.profiles.map((name,i)=>`<div class="kh-entry"><i>${icon('layers')}</i><div><h3>${esc(name)}</h3><p>${esc(s.bindingsByProfile?.[name]||'Uses active player')} · ${name==='Minimal'?'FPS only':name==='Competitive'?'FPS and keystrokes':'Custom layout'}</p></div>${name===s.profile?'<b>Active</b>':act('choose:'+i,'Select')}${act('copy:'+i,'Duplicate '+name,'copy','square kh-icon quiet')}${act('share:'+i,'Share','arrow','quiet')}${act('manage:'+i,'Edit '+name,'edit','quiet square kh-icon')}</div>`).join('')}
  <div class="row">${act('new','New profile','plus','primary')}${act('go:plugins','Manage plugins','box')}${act('go:hud','Edit HUD','layers')}</div></section>`
@@ -354,24 +391,96 @@ function choose(name,refresh=true){
  useLayout(name)
  if(refresh)render()
 }
+function showPlayers(name,message,added=false){
+ render()
+ $('player-status').textContent=message
+ const i=s.accounts.indexOf(name)
+ const focus=added?document.querySelector('[data-action="use:'+i+'"]'):$('player-'+i)
+ const target=focus||document.querySelector('[data-action="add"]')
+ target?.focus()
+}
 function switchTo(name){
- const swap=()=>{s.account=name;s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=name;close()
- if(s.activeWorld)go('title');else render();toast('Playing as '+name)}
+ const swap=()=>{
+  const leave=!!s.activeWorld
+  if(leave)s.activeWorld=''
+  if(s.account&&!sessionPlayers.has(s.account))previousPlayers.set(s.profile,s.account)
+  s.account=name;s.bindingsByProfile[s.profile]=name;close()
+  const message=name+' selected for '+s.profile
+  if(leave){go('title');toast(message)}else showPlayers(name,message)
+ }
  if(!s.activeWorld)return swap()
  modal('Disconnect first?',`<p>Leave ${esc(s.activeWorld)} before switching to ${esc(name)}.</p><div class="actions"><button data-dismiss>Cancel</button><button id="swap" class="primary">Disconnect and switch</button></div>`)
  $('swap').onclick=swap
 }
+function forgetPlayer(i){
+ const name=s.accounts[i],affected=assigned(name),remaining=s.accounts.filter(v=>v!==name)
+ const restored=restoredProfiles(name),saved=remaining.filter(v=>!sessionPlayers.has(v))
+ const selected=s.account===name,leave=selected&&s.activeWorld
+ const previous=previousPlayers.get(s.profile)
+ // Assigning a temporary player here could hide an unchosen saved fallback.
+ // A session override remains available through Switch after removal.
+ const options=saved.length?saved:remaining
+ const replacement=selected&&options.includes(previous)?previous:
+  options.includes(s.account)?s.account:options[0]
+ const scope=remaining.length===saved.length?'':saved.length?
+  '<p>Choose a saved player. You can switch to a temporary player afterward.</p>':
+  '<p>Only temporary players remain. No player will be selected on reload.</p>'
+ const impact=affected.length?`<p>Affected profiles · ${esc(affected.join(', '))}</p>
+  ${remaining.length?`${scope}<label class="row">Replace with <select id="replacement">${opt(options,replacement)}</select></label>`:
+  '<p>No player will be selected.</p>'}`:restored.length?'':'<p>No profiles use this player.</p>'
+ const onReload=restored.length?`<p>${esc(restored.join(', '))} will keep the temporary player until reload.</p>
+  ${saved.length?`<label class="row">After reload <select id="restored-player">${opt(saved,saved[0])}</select></label>`:
+  '<p>No saved player will remain after reload.</p>'}`:''
+ modal('Remove '+name+'?',`<div class="stack">${impact}${onReload}
+  ${leave?'<p>You will leave '+esc(s.activeWorld)+' before switching players.</p>':''}</div>
+  <div class="actions"><button data-dismiss>Cancel</button><button class="danger" id="forget">Remove</button></div>`)
+ $('forget').onclick=()=>{
+  const next=$('replacement')?.value||''
+  if(leave)s.activeWorld=''
+  s.accounts.splice(i,1);sessionPlayers.delete(name)
+  for(const key of affected)s.bindingsByProfile[key]=next
+  for(const map of [savedPlayers,previousPlayers])for(const [key,value] of map)if(value===name)map.delete(key)
+  const restore=$('restored-player')?.value
+  if(restore)for(const key of restored){
+   savedPlayers.set(key,restore)
+   previousPlayers.set(key,restore)
+  }
+  if(selected)s.account=next
+  close()
+  const message='Removed '+name+(selected&&next?' · '+next+' selected':'')
+  if(leave){go('title');toast(message)}else showPlayers(s.account,message)
+ }
+}
 function create(kind,i){
  const player=kind==='add',names=player?s.accounts:s.profiles
  modal(player?'Add account':kind==='new'?'New profile':'Duplicate profile',`<form id="kcreate" class="stack"><label>${player?'Sample player':'Profile name'}<input required name="alias" maxlength="28" autocomplete="off" value="${kind==='copy'?esc(s.profiles[i]+' copy'):''}"></label>
- ${player?`<label class="row"><input type="checkbox" name="session"> Session only</label><p>Use a made-up name. Browser sign-in is only available in the native design.</p>`:`<label>Player<select name="player">${opt(s.accounts,s.account)}</select></label><p>${kind==='copy'?'Copies ordinary preferences only. Permissions stay separate.':'You can edit your HUD after selecting this profile.'}</p>`}
+ ${player?`<p role="alert" id="alias-error" class="danger" hidden></p>
+ <label class="row"><input type="checkbox" name="session" aria-describedby="session-help"> Session only</label>
+ <p id="session-help">Use a made-up name. Session players disappear on reload. Other names stay in this browser.</p>`:`<label>Player<select name="player">${opt(s.accounts,s.account)}</select></label><p>${kind==='copy'?'Copies ordinary preferences only. Permissions stay separate.':'You can edit your HUD after selecting this profile.'}</p>`}
  <div class="actions"><button type="button" data-dismiss>Cancel</button><button class="primary">${player?'Add player':'Create profile'}</button></div></form>`)
  const form=$('kcreate');form.elements.alias.focus()
+ if(player){
+  const input=form.elements.alias
+  input.setAttribute('aria-describedby','alias-error')
+  input.oninput=()=>{input.removeAttribute('aria-invalid');$('alias-error').hidden=true}
+ }
  form.onsubmit=e=>{e.preventDefault();const f=form.elements,name=f.alias.value.trim()
+ if(player){
+  const duplicate=names.some(v=>v.toLowerCase()===name.toLowerCase())
+  if(!name||duplicate||Object.hasOwn(Object.prototype,name)){
+   const error=$('alias-error')
+   error.textContent=duplicate?'That name is already in use. Choose another.':'Choose a different sample name.'
+   error.hidden=false;f.alias.setAttribute('aria-invalid','true');f.alias.focus();f.alias.select()
+   return
+  }
+  names.push(name)
+  if(f.session.checked)sessionPlayers.add(name)
+  close();showPlayers(name,'Added '+name+' · Switch to select this player',true)
+  return
+ }
  if(!name||names.includes(name)||Object.hasOwn(Object.prototype,name)){
  f.alias.setCustomValidity('Choose a different name.');f.alias.reportValidity();f.alias.oninput=()=>f.alias.setCustomValidity('');return}
- names.push(name);if(player){if(f.session.checked)s.sessionAccount=name}
- else{s.bindingsByProfile??={};s.bindingsByProfile[name]=f.player.value}close();render();toast('Added '+name)}
+ names.push(name);s.bindingsByProfile??={};s.bindingsByProfile[name]=f.player.value;close();render();toast('Added '+name)}
 }
 document.addEventListener('change',e=>{
  if(e.target.id==='pickProfile'){choose(e.target.value);$('pickProfile')?.focus({preventScroll:true})}
@@ -395,10 +504,7 @@ document.addEventListener('click',e=>{
  case 'join':s.multiplayer=true;s.activeWorld=s.servers[i].name;go('world');break
  case 'choose':return choose(s.profiles[i])
  case 'use':return switchTo(s.accounts[i])
- case 'forget':{
-  const name=s.accounts[i],next=s.accounts.find(v=>v!==name)||'',affected=assigned(name)
-  modal('Remove '+name+'?',`<p>Affected profiles · ${esc(affected.join(', ')||'None')}. ${next?'These profiles will use '+esc(next)+'.':'There will be no player selected.'}${s.activeWorld&&s.account===name?' You will leave the current session.':''}</p><div class="actions"><button data-dismiss>Cancel</button><button class="danger" id="forget">Remove</button></div>`)
-  $('forget').onclick=()=>{close();s.accounts.splice(i,1);for(const key of affected)s.bindingsByProfile[key]=next;if(name===s.sessionAccount)delete s.sessionAccount;if(s.account===name){s.account=next;if(s.activeWorld)return go('title')}render()};break}
+ case 'forget':return forgetPlayer(i)
  case 'add':case 'copy':case 'new':return create(a,i)
  case 'manage':{
   const old=s.profiles[i]

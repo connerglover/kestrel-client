@@ -175,7 +175,7 @@
   function setupPalette(accent){
     const colors={...window.K.accentColors}
     const manualAccent=s.setupManualAccent??s.manualAccent??(Object.hasOwn(colors,s.accent)?null:s.accent)
-    if(manualAccent&&!Object.hasOwn(colors,manualAccent))colors[manualAccent]='Custom color'
+    if(manualAccent&&!Object.hasOwn(colors,manualAccent))colors[manualAccent]=window.K.accentName(manualAccent)==='Slate'?'Slate':'Custom color'
     const tabColor=Object.hasOwn(colors,accent)?accent:Object.keys(colors)[0]
     return Object.entries(colors).map(([color,name])=>`
       <button role="radio" data-color="${esc(color)}" aria-label="${name} ${esc(color)}" title="${name} ${esc(color.toUpperCase())}" aria-checked="${accent===color}" tabindex="${tabColor===color?0:-1}" style="background:${esc(color)}">${accent===color?icon('check'):''}</button>`).join('')
@@ -223,7 +223,7 @@
       ${options('setupProfile','Play profile',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
       ${options('setupMouse','Mouse buttons',['With CPS','Buttons only','Hidden'],customMouse,mouseLabel)}
      </div>
-     <p class="kprofile-note" id="profileNote">This profile ${keys?'shows':'hides'} WASD on the HUD.</p>
+     <p class="kprofile-note" id="profileNote">This HUD layout ${keys?'shows':'hides'} WASD. Switch back here.</p>
      <fieldset class="kshared"><legend>Shared across all looks and profiles</legend>
      <div class="kcolor-group">
       <div class="kcolor-heading"><span>Accent color</span><label>Hex <input id="setupHex" aria-label="Accent hex color" aria-errormessage="setupHexError" value="${esc(accent.toUpperCase())}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>

@@ -400,7 +400,7 @@ function proofRows(root,rows){
 function draftLink(id){
  if(id==='hud')return '/demo/hud.html'
  if(id==='workspace')return plan.workspace?'/demo/workspace.html':'http://127.0.0.1:47893/'
- if(id==='profiles')return draftLink('workspace')+'#profiles'
+ if(['profiles','accounts','welcome'].includes(id))return draftLink('workspace')+'#'+id
  return '/demo/stage.html#'+id
 }
 function previews(root,links){
@@ -442,7 +442,7 @@ function areaEvidence(){
  const latest=entries.findLast(e=>e.element)
  const changedSinceCapture=id==='scene'&&plan.gallery&&Object.entries(plan.changed).some(([name,time])=>
   /\.(rs|wgsl)$/.test(name)&&time*1000>Date.parse(plan.gallery.captured)+1000)
- const stamp=JSON.stringify([id,data,id==='scene'&&plan.gallery,changedSinceCapture,id==='demo'&&[latest?.time,plan.finished,plan.ready],c.checkpoint,c.tests,c.gpuTests])
+ const stamp=JSON.stringify([id,data,id==='scene'&&plan.gallery,changedSinceCapture,plan.workspace,id==='demo'&&[latest?.time,plan.finished,plan.ready],c.checkpoint,c.tests,c.gpuTests])
  if(stamp===proofKey)return
  proofKey=stamp
  const focusKey=root.contains(document.activeElement)?document.activeElement.dataset.key:null
@@ -495,7 +495,7 @@ function areaEvidence(){
   })
   previews(root,[['video','Video settings draft']])
  }else if(id==='privacy')previews(root,[['firewall','Firewall draft']])
- else if(id==='home')previews(root,[['workspace','Connected HTML draft'],['home','Earlier launcher'],['welcome','First launch'],['profiles','Profiles']])
+ else if(id==='home')previews(root,[['workspace','Connected HTML draft'],['home','Earlier launcher'],['welcome','First launch'],['accounts','Accounts'],['profiles','Profiles']])
  else if(id==='release'){
   const details=add(root,'details','');details.className='why'
   add(details,'summary','Windows ZIP · SHA-256');add(details,'code',data.checksum)
