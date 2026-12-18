@@ -5,7 +5,7 @@
   const K = window.K
   const { s, esc, icon, go } = K
   const root = document.documentElement
-  const fallback = { from:'#262641', to:'#494377', accent:'#c1b8ff', frame:'dark',
+  const fallback = { from:'#191919', to:'#232323', accent:'#83dbaa', frame:'dark',
     wallpaper:'alpenglow', pins:['hud','themes','video'], compactSidebar:false }
   let theme = window.Personalize?.current() ?? fallback
   let compact = theme.compactSidebar
@@ -100,6 +100,7 @@
     compact = theme.compactSidebar || media.matches
     root.dataset.rail = compact?'compact':'open'
     root.dataset.frame = theme.frame
+    root.dataset.palette = theme.from==='#191919'?'slate':'custom'
     root.dataset.scenery = theme.wallpaper
     const tint = color => theme.frame==='light' ? 'color-mix(in srgb,'+color+' 22%, white)' : color
     root.style.setProperty('--ws-from',tint(theme.from))

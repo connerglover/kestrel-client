@@ -1,4 +1,4 @@
-/* Twilight. The outer frame, controls and content surface use separate paints. */
+/* The outer frame, controls and content surface use separate paints. */
 html[data-workspace]{--bg:#141521;--panel:#202130;--line:#ffffff18;--dim:#b7b8cc;--ink:#f5f5fe;--rail-size:226px;--bar-size:54px;--edge:10px}
 .ws-active{--chrome:#f6f6ff;--quiet:#dcddf3;--glass:#ffffff10;--hover:#ffffff1c;--active:#ffffff27;--seam:#ffffff20;--soft:#d1d2ec;--chrome-shadow:0 1px 3px #08092316}
 .ws-active[data-frame="light"]{--chrome:#252440;--quiet:#393954;--glass:#ffffff52;--hover:#ffffff86;--active:#ffffffe0;--seam:#17183920;--soft:#50516c}
@@ -85,6 +85,54 @@ html[data-workspace]{--bg:#141521;--panel:#202130;--line:#ffffff18;--dim:#b7b8cc
 .ws-empty{grid-column:1/-1;border-style:dashed;color:var(--dim)}
 [data-scenery=alpenglow] .play:not(.p-view,.p-quick,.p-dark,.p-dusk){background-image:linear-gradient(#0a111762,#070b12a8),url(alpenglow.svg)}
 [data-workspace] .kinset.p-title.p-alpenglow{background-image:linear-gradient(#0a111762,#070b12a8),url(alpenglow.svg)}
+/* Slate uses continuous neutral chrome and a single raised document pane.
+   Keep the landscape on its own layer so a chosen accent is never filtered. */
+.ws-active[data-palette=slate]{
+ --canvas:#191919;--bg:#232323;--panel:#292929;--ink:#f5f5f5;--dim:#bdbdbd;
+ --chrome:#f5f5f5;--quiet:#dedede;--soft:#bdbdbd;--seam:#ffffff1c;
+ --glass:#ffffff0c;--active:#ffffff20;--hover:#ffffff15;--chrome-shadow:0 1px 3px #0002;
+ --paper:#232323;--paper-ink:#f5f5f5;--paper-dim:#bdbdbd;--rim:#ffffff1c;
+ font-family:"Segoe UI",Manrope,sans-serif;font-weight:500
+}
+.ws-active[data-palette=slate][data-frame=light]{
+ --canvas:#eaeaea;--chrome:#202020;--quiet:#333;--soft:#565656;--seam:#0000001c;
+ --glass:#0000000c;--active:#ffffffdc;--hover:#ffffff9e;
+ --paper:#fff;--paper-ink:#202020;--paper-dim:#565656;--rim:#00000017
+}
+.ws-active[data-palette=slate] #app,.ws-overlay[data-palette=slate] #ws-nav{background:var(--canvas)}
+[data-palette=slate] #ws-nav .ws-pins .ws-link{color:var(--quiet)}
+[data-palette=slate] #ws-bar #ws-search{border-color:var(--rim)}
+[data-palette=slate] #ws-nav .ws-player b{background:var(--active);color:var(--chrome)}
+[data-palette=slate] #ws-nav button,[data-palette=slate] #ws-bar button{font-weight:600}
+[data-palette=slate] #ws-nav .ws-group .is-here{color:var(--chrome);font-weight:700}
+.ws-active[data-palette=slate] #main{border-radius:12px;box-shadow:0 0 0 1px var(--rim),0 2px 6px #0002}
+[data-palette=slate] .ws-home{background:var(--paper);color:var(--paper-ink);--dim:var(--paper-dim);--ink:var(--paper-ink)}
+[data-palette=slate] .ws-hero:after{content:"";position:absolute;inset:0;background:inherit;filter:grayscale(.82);z-index:-2}
+[data-palette=slate] :is(.ws-brand,.ws-player strong,.ws-launch label){font-weight:650}
+[data-palette=slate] .ws-brand{letter-spacing:-.035em}
+[data-palette=slate] .ws-group h2,[data-palette=slate] .ws-link small{font-weight:600}
+[data-palette=slate] .sp-page button:not(.primary,.quiet,.danger){background:#363636}
+[data-palette=slate] .sp-page button:not(.primary,.quiet,.danger):hover{background:#414141}
+[data-palette=slate] .sp-page button{font-weight:600}
+[data-palette=slate] .ws-hero:before{background:linear-gradient(37deg,#0e1111d9,transparent 70%),linear-gradient(0deg,#12161588,transparent 55%),#193e341a}
+[data-palette=slate] .ws-copy h1{font-family:Manrope,sans-serif;font-weight:750;letter-spacing:-.055em}
+[data-palette=slate] .ws-edition{font-weight:600;letter-spacing:.025em}
+[data-palette=slate] .ws-launch :is(button,label){border-radius:9px}
+[data-palette=slate] #ws-play{font-weight:700;box-shadow:0 2px 5px #0002}
+[data-palette=slate] :is(.ws-launch label,.ws-badge){background:#232323ad}
+[data-palette=slate] :is(.ws-launch label,.ws-badge):hover{background:#363636}
+[data-palette=slate] .ws-launch label small{color:#e3e3e3}
+[data-palette=slate] .ws-badge{border-radius:8px;font-weight:600}
+[data-palette=slate] .ws-favorites{border-color:var(--rim)}
+[data-palette=slate] .ws-favorites h2{font-weight:650;letter-spacing:-.025em}
+[data-palette=slate] :is(.ws-server,.ws-empty){background:var(--glass);border-color:var(--rim);border-radius:9px}
+[data-palette=slate] :is(.ws-server,.ws-empty):hover{border-color:var(--accent);box-shadow:var(--chrome-shadow)}
+[data-palette=slate] .ws-server strong{font-weight:650}
+[data-palette=slate] .ws-thumb{border-radius:8px;filter:grayscale(.85)}
+[data-palette=slate][data-frame=light] .ws-favorites :focus-visible{outline-color:#08603c}
+[data-palette=slate]:is([data-scenery=alpenglow],[data-scenery=valley]) .play:not(.p-view,.p-quick,.p-dark,.p-dusk){
+ background-color:#212725;background-blend-mode:normal,luminosity
+}
 .ws-active[data-rail=compact]:not(.ws-overlay){--rail-size:74px}
 [data-rail=compact]:not(.ws-overlay) #ws-nav{padding:0 7px}
 [data-rail=compact]:not(.ws-overlay) #ws-nav :is(.ws-brand span,.ws-link span,.ws-group h2,.ws-player span,.ws-player svg){display:none}

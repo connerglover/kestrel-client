@@ -83,6 +83,46 @@
 #commands .cmd-help [role=status] { margin-right: auto }
 #commands .cmd-none:not([hidden]) + .cmd-help [aria-hidden] { display: none }
 #commands kbd { padding: 1px 5px; margin-right: 2px }
+
+/* Keep the selection tint tied to the chosen accent. The small glyphs and
+   focus ring need a darker color against a light search field. */
+[data-palette=slate][data-frame=dark] #commands {
+  color-scheme: dark;
+  --panel: #232323;
+  --cmd-field: #363636;
+  --line: #494949;
+  --ink: #f5f5f5;
+  --dim: #bdbdbd;
+  --cmd-thumb: #767676;
+}
+[data-palette=slate][data-frame=light] #commands {
+  color-scheme: light;
+  --panel: #fff;
+  --cmd-field: #eaeaea;
+  --line: #d1d1d1;
+  --ink: #202020;
+  --dim: #565656;
+  --hot: #08603c;
+  --cmd-thumb: #888;
+}
+@supports (color: oklch(from red l c h)) {
+  [data-palette=slate][data-frame=light] #commands {
+    --hot: oklch(from var(--accent) min(l, .46) min(c, .14) h);
+  }
+}
+[data-palette=slate] #commands { background: var(--panel); border-color: var(--line) }
+[data-palette=slate] #commands::backdrop { background: #0007 }
+[data-palette=slate] #commands .cmd-search { background: var(--cmd-field) }
+[data-palette=slate] #commands .cmd-search:focus-within { border-color: var(--hot) }
+[data-palette=slate] #commands input::selection { background: var(--accent); color: var(--on-accent) }
+[data-palette=slate] #commands button { background: var(--panel) }
+[data-palette=slate] #commands button:hover { background: var(--line) }
+[data-palette=slate] #commands kbd { background: var(--cmd-field) }
+[data-palette=slate] #cmd-results { scrollbar-color: var(--cmd-thumb) transparent }
+[data-palette=slate] #commands [aria-selected=true] {
+  background: color-mix(in srgb, var(--accent) 17%, var(--cmd-field));
+}
+
 @media (max-height: 550px) {
   #commands { --cmd-edge: max(12px, 8dvh) }
 }

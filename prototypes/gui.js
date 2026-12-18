@@ -11,8 +11,11 @@ const assigned=name=>s.profiles.filter(key=>s.bindingsByProfile?.[key]===name||(
 const workspace=document.documentElement.hasAttribute('data-workspace')
 const store=workspace?'kestrel-workspace-v1':'kestrel-walkthrough-v1'
 const s={route:'welcome',game:false,activeWorld:'',account:'Robin',accounts:['Robin','Finch'],profile:'Competitive',profiles:['Competitive','Minimal'],servers:[{name:'Summit',address:'summit.example',favorite:true},{name:'Meadow',address:'meadow.example',favorite:true}],worlds:[{name:'Pine Ridge',mode:'Survival'}],fov:90,volume:65,shader:'Kestrel',fullscreen:false,experience:'Modern',compact:false,accent:'#ffa567',expert:false,disabled:[],motion:true,wallpaper:'Valley',launchBehavior:'Minimize'}
-if(workspace)Object.assign(s,{accent:'#c1b8ff',wallpaper:'Alpenglow'})
+if(workspace)Object.assign(s,{accent:'#83dbaa',wallpaper:'Alpenglow'})
 try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
+// Older visits persisted the default on first render. Only migrate that
+// implicit choice. An applied Twilight theme or manual color is intentional.
+if(workspace&&!s.workspaceTheme&&!s.manualAccent&&s.accent==='#c1b8ff')s.accent='#83dbaa'
 s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
 const looks=['Familiar','Modern','Custom']
 const accentColors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adff':'Lavender','#ffa8bb':'Pink'}

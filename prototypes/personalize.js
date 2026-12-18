@@ -2,19 +2,25 @@
   'use strict'
   const { s, save, icon, esc } = window.K
   const palettes = [
+    { name: 'Slate', from: '#191919', to: '#232323', accent: '#83dbaa', light: '#08603c' },
     { name: 'Twilight', from: '#262641', to: '#494377', accent: '#c1b8ff' },
     { name: 'Glacier', from: '#142d48', to: '#28617a', accent: '#86dfff' },
     { name: 'Rose', from: '#3c2038', to: '#843e5d', accent: '#ffaac8' },
     { name: 'Forest', from: '#16332f', to: '#2e6557', accent: '#87e4b4' },
     { name: 'Amber', from: '#3f2b26', to: '#82502d', accent: '#ffcb82' }
   ]
+  const paletteAccent = (palette, frame) => frame === 'light' && palette.light ? palette.light : palette.accent
   function theme(saved) {
     const palette = palettes.find(p => p.from === saved?.from && p.to === saved?.to) || palettes[0]
+    const frame = saved?.frame === 'light' ? 'light' : 'dark'
+    const standard = paletteAccent(palette, frame)
+    const accent = typeof saved?.accent === 'string' && /^#[a-f\d]{6}$/i.test(saved.accent)
+      ? saved.accent.toLowerCase() : standard
     return {
-      version: 1, from: palette.from, to: palette.to,
-      accent: typeof saved?.accent === 'string' && /^#[a-f\d]{6}$/i.test(saved.accent)
-        ? saved.accent.toLowerCase() : palette.accent,
-      frame: saved?.frame === 'light' ? 'light' : 'dark',
+      version: 1, from: palette.from, to: palette.to, frame, accent,
+      // Older themes stored just the color. Keep an explicit choice even
+      // when its value happens to match this frame's default.
+      manualAccent: saved?.manualAccent === true || accent !== standard,
       wallpaper: ['valley','dusk','graphite'].includes(saved?.wallpaper) ? saved.wallpaper : 'alpenglow',
       compactSidebar: saved?.compactSidebar === true,
       density: 'comfortable', font: 'manrope', radius: 16, width: 226, side: 'left',
@@ -77,6 +83,7 @@
     document.body.append(dialog)
     const hex = dialog.querySelector('#kt-hex')
     function sync() {
+      dialog.dataset.frame = draft.frame
       for (const input of dialog.querySelectorAll('input')) {
         if (input.type === 'color') input.value = draft.accent
         else if (input.type === 'checkbox') input.checked = draft.compactSidebar
@@ -109,15 +116,25 @@
       if (target === hex) {
         if (!hex.validity.valid) return
         draft.accent = '#'+hex.value.replace('#','').toLowerCase()
+        draft.manualAccent = true
         dialog.querySelector('#kt-color').value = draft.accent
         dialog.style.setProperty('--kt-accent',draft.accent)
         preview()
         return
       } else if (target.name === 'palette') {
-        const { from, to, accent } = palettes.find(p => p.name === target.value)
-        Object.assign(draft, { from, to, accent })
+        const palette = palettes.find(p => p.name === target.value)
+        draft.from = palette.from
+        draft.to = palette.to
+        draft.accent = paletteAccent(palette, draft.frame)
+        draft.manualAccent = false
+      } else if (target.name === 'frame') {
+        draft.frame = target.value
+        if (!draft.manualAccent) draft.accent = paletteAccent(palettes.find(p => p.from === draft.from), draft.frame)
+      } else if (target.name === 'accent') {
+        draft.accent = target.value
+        draft.manualAccent = true
       } else if (target.type === 'checkbox') draft.compactSidebar = target.checked
-      else draft[target.name] = target.value
+      else if (target.name === 'wallpaper') draft.wallpaper = target.value
       sync()
       preview()
     })

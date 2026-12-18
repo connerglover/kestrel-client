@@ -1,5 +1,6 @@
 """Smoke-test the local launcher draft or a single-file export in offline Chromium."""
 import argparse
+from base64 import b64encode
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urldefrag
@@ -64,20 +65,113 @@ def scan_routes(page, url):
     return len(names)
 
 
+def expect_palette(page, palette, frame, accent):
+    root = page.locator("html")
+    expect(root).to_have_attribute("data-palette", palette)
+    expect(root).to_have_attribute("data-frame", frame)
+    expect(root).to_have_css("--accent", accent)
+    red, green, blue = bytes.fromhex(accent[1:])
+    expect(page.locator("#ws-play")).to_have_css("background-color", f"rgb({red}, {green}, {blue})")
+
+
+def check_slate_contrast(page, frame):
+    # Sample the actual paint in the left padding. Search and Customize
+    # have translucent backgrounds over the launcher frame.
+    page.mouse.move(1, 1)
+    for selector in ("#ws-search", "#ws-customize", "#ws-play"):
+        control = page.locator(selector)
+        expect(control).to_be_in_viewport(ratio=1)
+        png = control.screenshot(scale="css", animations="disabled")
+        ratio, background = control.evaluate("""async (el, data) => {
+          const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0))
+          const image = await createImageBitmap(new Blob([bytes], {type:'image/png'}))
+          const ctx = document.createElement('canvas').getContext('2d')
+          ctx.drawImage(image, -5, -Math.floor(image.height / 2))
+          image.close()
+          const pixel = () => [...ctx.getImageData(0,0,1,1).data].slice(0,3)
+          function luminance(rgb) {
+            const [r,g,b] = rgb.map(c => c/255).map(v =>
+              v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4)
+            return .2126*r + .7152*g + .0722*b
+          }
+          const background = pixel()
+          const bg = luminance(background)
+          ctx.fillStyle = getComputedStyle(el).color
+          ctx.fillRect(0,0,1,1)
+          const fg = luminance(pixel())
+          return [(Math.max(fg,bg)+0.05)/(Math.min(fg,bg)+0.05), background]
+        }""", b64encode(png).decode("ascii"))
+        assert ratio >= 4.5, f"{selector} contrast fell to {ratio:.2f}"
+        if selector == "#ws-customize":
+            assert max(background) - min(background) <= 8, f"Tinted Slate toolbar {background}"
+            assert (max(background) < 128) == (frame == "dark"), f"Wrong {frame} paint {background}"
+
+
 def customize(page):
     root = page.locator("html")
     trigger = page.locator("#ws-customize")
     dialog = page.get_by_role("dialog", name="Customize")
+    hex_value = dialog.get_by_label("Accent hex")
 
     def select(name):
         dialog.get_by_role("radio", name=name, exact=True).check()
 
     trigger.click()
+    expect(dialog.get_by_role("radio", name="Slate", exact=True)).to_be_checked()
+    expect(hex_value).to_have_value("#83DBAA")
+    select("Light")
+    expect_palette(page, "slate", "light", "#08603c")
+    expect(hex_value).to_have_value("#08603C")
+    button(dialog, "Apply").click()
+    expect(dialog).to_be_hidden()
+    check_slate_contrast(page, "light")
+
+    # Keep the same muted artwork on both sides of the launcher handoff.
+    # The sample world itself is deliberately outside the menu theme.
+    for background in ("Alpenglow", "Valley"):
+        trigger.click()
+        select(background)
+        button(dialog, "Apply").click()
+        page.locator("#ws-play").click()
+        title = route(page, "title")
+        expect(title.locator(".play")).to_have_css("background-blend-mode", "normal, luminosity")
+        button(title, "Multiplayer").click()
+        servers = route(page, "servers")
+        expect(servers.locator(".play")).to_have_css("background-blend-mode", "normal, luminosity")
+        page.keyboard.press("Escape")
+        route(page, "title")
+        page.keyboard.press("Escape")
+        route(page, "home")
+
+    trigger.click()
+    select("Dark")
+    expect_palette(page, "slate", "dark", "#83dbaa")
+    expect(hex_value).to_have_value("#83DBAA")
+    select("Twilight")
+    button(dialog, "Apply").click()
+    expect(dialog).to_be_hidden()
+    page.reload()
+    route(page, "home")
+    expect_palette(page, "custom", "dark", "#c1b8ff")
+    trigger.click()
+    expect(dialog.get_by_role("radio", name="Twilight")).to_be_checked()
+    button(dialog, "Reset").click()
+    expect_palette(page, "slate", "dark", "#83dbaa")
+    expect(dialog.get_by_role("radio", name="Slate", exact=True)).to_be_checked()
+    expect(hex_value).to_have_value("#83DBAA")
+    button(dialog, "Cancel").click()
+    expect_palette(page, "custom", "dark", "#c1b8ff")
+    expect(trigger).to_be_focused()
+
+    page.reload()
+    route(page, "home")
+    trigger.click()
+    expect(dialog.get_by_role("radio", name="Twilight")).to_be_checked()
+    expect(hex_value).to_have_value("#C1B8FF")
     select("Light")
     select("Forest")
-    dialog.get_by_label("Accent hex").fill("#ec7609")
-    expect(page.locator("#ws-play")).to_have_css("background-color","rgb(236, 118, 9)")
-    expect(root).to_have_attribute("data-frame", "light")
+    hex_value.fill("#ec7609")
+    expect_palette(page, "custom", "light", "#ec7609")
     button(dialog, "Cancel").click()
     expect(root).to_have_attribute("data-frame", "dark")
     expect(trigger).to_be_focused()
@@ -86,7 +180,6 @@ def customize(page):
     select("Light")
     select("Glacier")
     select("Valley")
-    hex_value = dialog.get_by_label("Accent hex")
     hex_value.fill("zzz")
     button(dialog, "Apply").click()
     expect(hex_value).to_be_focused()
@@ -95,7 +188,7 @@ def customize(page):
     expect(dialog).to_be_hidden()
     page.reload()
     route(page, "home")
-    expect(root).to_have_attribute("data-frame", "light")
+    expect_palette(page, "custom", "light", "#a4d5f0")
     expect(root).to_have_attribute("data-scenery", "valley")
     trigger.click()
     expect(hex_value).to_have_value("#A4D5F0")
@@ -327,7 +420,9 @@ def exercise(browser, path, width, height):
     try:
         page.goto(url)
         route(page, "home")
-        expect(page.locator("#ws-play")).to_be_in_viewport(ratio=1)
+        expect_palette(page, "slate", "dark", "#83dbaa")
+        expect(page.locator("html")).to_have_attribute("data-scenery", "alpenglow")
+        check_slate_contrast(page, "dark")
         if width == 1280:
             resize_launcher(page)
         # Exercise the untouched second layout while it has no prior selection.
