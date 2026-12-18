@@ -263,6 +263,7 @@ function render(){
 let quickOrigin='world',quickTool='',serverOrigin='',pinnedServer=null
 function go(r,replace=false){
  const previous=s.route
+ const leavingSettings=!!$('ks-search')
  const fromHome=s.setupFromHome
  if(r==='welcome'||r==='home')delete s.setupFromHome
  if(r==='home'){
@@ -292,14 +293,17 @@ function go(r,replace=false){
    search?.focus()
    if(search)search.setSelectionRange(search.value.length,search.value.length)
   }
-  if(r==='settings')$('ks-search')?.focus()
  }
+ if(workspace&&r==='settings')$('ks-search')?.focus()
  if(r==='quick'){
   const tool=quickTool&&document.querySelector('.p-quick [data-play="'+quickTool+'"]')
   const target=tool||document.querySelector('.p-quick [data-p-find]')
   target?.focus({preventScroll:true})
  }
- if(workspace&&r==='pause')document.querySelector('.p-pause [data-play="'+(previous==='quick'?'quick':'world')+'"]')?.focus()
+ if(workspace&&r==='pause'){
+  const from=previous==='quick'?'quick':leavingSettings?'settings':'world'
+  document.querySelector('.p-pause [data-play="'+from+'"]')?.focus()
+ }
  if(workspace&&r==='world')$('main')?.focus({preventScroll:true})
  if(workspace&&r==='home'&&['servers','worlds'].includes(previous)){
   const pin=previous==='servers'&&pinnedServer&&document.querySelector('[data-action="join:'+s.servers.indexOf(pinnedServer)+'"]')
@@ -308,7 +312,8 @@ function go(r,replace=false){
   target?.focus()
  }
  if(workspace&&r==='home'&&previous==='title')$('ws-play')?.focus({preventScroll:true})
- if(r==='home'&&['themes','welcome'].includes(previous))document.querySelector('.kh-launch button, #ws-play')?.focus({preventScroll:true})
+ if(workspace&&r==='home'&&leavingSettings)document.querySelector('#ws-nav [data-action="go:settings"]')?.focus()
+ else if(r==='home'&&['themes','welcome'].includes(previous))document.querySelector('.kh-launch button, #ws-play')?.focus({preventScroll:true})
  if(r==='welcome'&&['themes','migration'].includes(previous)){
   const trigger=previous==='migration'?'[data-action="go:migration"]':fromHome?'.klooks [aria-checked=true]':'[data-action=custom]'
   document.querySelector(trigger)?.focus()
@@ -662,6 +667,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  s.inSetup=inSetup()
  render()
  if(['quick','servers'].includes(s.route))document.querySelector('[data-p-find]')?.focus()
+ if(workspace&&s.route==='settings')$('ks-search')?.focus()
  if(s.route==='welcome')document.querySelector('.klooks [aria-checked=true]').focus({preventScroll:true})
  if(s.route==='themes'&&s.inSetup)focusLookEditor()
 })

@@ -5,8 +5,21 @@
 .ks .ks-nav button{padding:7px 12px}
 .ks .ks-scope{margin-top:13px}
 .ks .ks-pack{justify-content:flex-start;gap:8px}
-.ks .ks-pack svg{color:var(--hot)}
-.ks .ks-pack+p{margin-left:26px}
+.ks .ks-pack svg{width:38px;height:38px;position:absolute;left:0;top:50%;transform:translateY(-50%);border-radius:7px;background:#35424b}
+.ks .ks-row>div:has(>.ks-pack){position:relative;padding-left:50px}
+.ks .ks-symbol{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;color:var(--dim);position:absolute;left:0;top:50%;transform:translateY(-50%)}
+.ks .ks-row>div:has(.ks-symbol){position:relative;padding-left:31px}
+/* Leave room for the scope above and the priority toast below. The
+   in-game preview has a taller, wrapping navigation row at compact sizes. */
+[data-route=packs] section:has(.ks-pack){scroll-margin-block:122px 74px}
+@media(min-height:480px){
+  html:not(.ws-active) [data-route=packs] section:has(.ks-pack){scroll-margin-block-start:170px}
+}
+[data-route=packs] .ks-row:has(.ks-pack){scroll-margin-block:10px 74px}
+[data-route=packs] .ks-row:has(.ks-pack) button:focus{outline:2px solid var(--hot);outline-offset:2px}
+@media(max-height:540px){
+  [data-route=packs] .ks-row:has(.ks-pack){padding-block:8px}
+}
 .ks .ks-percent{display:flex;align-items:center;gap:5px;font-size:13px}
 .ks .ks-percent input{width:66px;padding:6px;text-align:center;font-variant-numeric:tabular-nums}
 @media(min-height:420px) and (min-width:640px){
@@ -47,8 +60,13 @@
 .ks .ks-scene button:first-child:before{filter:grayscale(.96);background-position:left}
 .ks .ks-scene button:nth-child(2):before{background-position:32%;filter:hue-rotate(35deg)}
 .ks .ks-scene button:last-child:before{background-position:right;filter:saturate(1.8) hue-rotate(-26deg)}
+[data-palette=slate] .ks .ks-scene button::before{filter:saturate(.38);background-position:center}
+[data-palette=slate] .ks .ks-scene button:first-child::before{background-image:linear-gradient(transparent,#111e),url(alpenglow.svg);filter:grayscale(1);background-position:left}
+[data-palette=slate] .ks .ks-scene button:nth-child(2)::before{background-position:15%;filter:saturate(.19) contrast(1.1)}
+[data-palette=slate] .ks .ks-scene button:last-child::before{background-image:linear-gradient(transparent,#111e),url(alpenglow.svg);background-position:right;filter:saturate(.62)}
+.ks .ks-scene button{color:white}
 .ks .ks-scene button[aria-pressed=true]{border-color:var(--hot)}
-.ks .ks-scene button[aria-pressed=true]:after{content:'✓';position:absolute;top:10px;right:10px;background:var(--hot);color:#111;border-radius:50%;width:22px;text-align:center}
+.ks .ks-scene button[aria-pressed=true]:after{content:'✓';position:absolute;top:10px;right:10px;background:var(--accent);color:var(--on-accent);border-radius:50%;width:22px;text-align:center}
 .ks .ks-scene b{font-size:16px}
 .ks .ks-scene small{color:#d4dbe4}
 .ks .ks-paint{display:grid;grid-template-columns:2fr 3fr;gap:20px;align-items:start}
@@ -74,4 +92,29 @@
   .ks .ks-row{padding:12px}
   .ks .ks-range,.ks .ks-title input{width:100%}
   .ks .ks-scene{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+}
+.ks .ks-nav{gap:4px;padding-block:4px 10px}
+.ks .ks-nav button{gap:7px;padding-inline:10px;font-weight:600}
+.ks .ks-nav kbd{background:#ffffff0b;border:1px solid var(--line);padding:0;min-width:16px;line-height:17px;text-align:center;color:inherit;font:500 11px/17px "Segoe UI",sans-serif;border-radius:4px}
+.ks .ks-hint{color:var(--dim);font-size:12px;margin-left:auto;padding-inline:4px}
+.ks .ks-nav button:focus-visible{outline-offset:-2px}
+[data-palette=slate] .ks :is(input[type=search],input[type=number],select){background:#191919}
+[data-palette=slate] .ks .ks-list{border-radius:10px}
+[data-palette=slate] .ks .ks-row{font-weight:600}
+[data-palette=slate] .ks p{font-weight:450}
+[data-palette=slate] .ks input[role=switch]:not(:checked){background:#606060}
+[data-palette=slate] .ks button:not(.primary,.quiet,.danger,.ks-scene button,.ks-jumps button){background-color:#393939}
+[data-palette=slate] .ks button:not(.primary,.danger,.ks-scene button):hover{background-color:#454545}
+@media(max-width:1120px){
+ .ks .ks-nav{gap:2px}
+ .ks .ks-nav button{font-size:12px;gap:4px;min-height:32px;padding:5px 4px}
+ .ks .ks-nav kbd{font-size:10px;min-width:12px;line-height:15px;border:none}
+ .ks .ks-hint{font-size:11px}
+}
+@media(max-height:580px){
+ .ks .ks-title{margin-bottom:8px}
+ .ks .ks-head{margin:14px 0 8px}
+ .ks .ks-scope{margin-top:8px}
+ .ks .ks-row{padding:8px 14px;min-height:50px}
+ .ks .ks-nav{padding-block:3px 6px}
 }

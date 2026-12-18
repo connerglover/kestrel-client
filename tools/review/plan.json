@@ -1,5 +1,22 @@
 {
  "reviewChanges": {
+  "html/settings/3": {
+   "from": 2,
+   "changes": {
+    "categories": {
+     "fields":["composition","type","identity","states","navigation","efficiency","ease","recovery","feedback","readability"],
+     "basic":"Repeat the same miss, launcher choice, audio and Forward mistake on the connected Slate draft. Settings opens with Search focused. Escape clears results and category buttons now show keyboard hints. Check audio after restoring Forward.",
+     "advanced":"Repeat both task orders and key recovery in the Slate workspace. Direct entry and Escape now restore focus. Numbered category buttons support Alt and arrows and keep focus after activation. Check the compact toolbar and After launch scope.",
+     "expert":"Repeat the keyboard path, 37 percent and W conflict, J edit and Jump restore. Check entry, Escape after tabbing to a result and Audio access from Jump with the new category shortcuts. Inspect focus and Tab into the panel at both sizes."
+    },
+    "artwork": {
+     "fields":["composition","imagery","identity","states","feedback","precision","readability"],
+     "basic":"The launcher and mixer have individual symbols. Sample packs now have illustrated covers. Check the audio and launcher rows and whether each cover helps you identify the pack. Separate technical faults and suggestions.",
+     "advanced":"Resource packs now shows distinct covers, anchors the moved group and outlines its destination. Repeat Field notes at compact size. Check visible priority after enable, disable and reorder and the retained audio setting.",
+     "expert":"Retest pack priority and scope. A move now anchors the group and outlines its control. Check reverse Tab from below, direction after a move, priority text and keyboard focus at both sizes. Mixer and launcher symbols and pack artwork changed."
+    }
+   }
+  },
   "html/servers/4": {
    "from": 3,
    "changes": {
@@ -647,6 +664,8 @@
   "quick"
  ],
  "active": [
+  "settings",
+  "video",
   "flow",
   "access"
  ],

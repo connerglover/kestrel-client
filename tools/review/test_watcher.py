@@ -217,7 +217,7 @@ class Watcher(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("KESTREL_WATCHER_UI") == "1", "opt-in headless Chromium")
     def test_area_interactions(self):
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import expect, sync_playwright
 
         http = ThreadingHTTPServer(("127.0.0.1", 0), server.Review)
         self.addCleanup(http.server_close)
@@ -342,19 +342,22 @@ class Watcher(unittest.TestCase):
                 "demo": 'a[href$="#welcome"]',
             }
             self.assertEqual(page.locator("#areas button").count(), len(selectors) + 2)
+            launcher_drafts = ("profiles", "accounts", "welcome", "servers", "quick", "settings", "video")
+            connected = launcher_drafts + ("title", "worlds")
             for area, selector in selectors.items():
                 page.click(f"#areas [data-area={area}]")
                 self.assertTrue(page.is_hidden("#parity"))
                 self.assertEqual(page.locator("#areaInfo").get_attribute("data-area"), area)
                 self.assertEqual(page.locator("#feature " + selector).count(), 1, area)
                 if area in {"home", "demo"}:
-                    for fragment in ("", "#profiles", "#accounts", "#welcome", "#servers", "#quick"):
+                    for screen in ("", *launcher_drafts):
+                        fragment = "#" + screen if screen else ""
                         link = f'a[href="/demo/workspace.html{fragment}"]'
-                        self.assertEqual(page.locator("#feature " + link).count(), 1, (area, fragment))
-                        self.assertEqual(page.locator("#open " + link).count(), 1, fragment)
+                        self.assertEqual(page.locator("#feature " + link).count(), 1, (area, screen))
+                        self.assertEqual(page.locator("#open " + link).count(), 1, screen)
                     self.assertEqual(page.locator('#feature a[href="/demo/stage.html#home"]').count(), 1)
                 if area == "demo":
-                    for screen in ("accounts", "welcome", "title", "worlds", "servers", "quick", "home"):
+                    for screen in (*connected, "home"):
                         draft_file = "stage" if screen == "home" else "workspace"
                         path = f'demo/{draft_file}.html#{screen}'
                         self.assertEqual(page.locator(f'#open a[href="/{path}"]').count(), 1, screen)
@@ -382,6 +385,14 @@ class Watcher(unittest.TestCase):
                                 draft.locator('#main[data-route="world"]').wait_for(timeout=6000)
                                 draft.keyboard.press("ShiftRight")
                                 main.get_by_role("searchbox", name="Search quick settings").wait_for(timeout=6000)
+                            if screen == "settings":
+                                search = main.get_by_role("searchbox", name="Find a setting")
+                                search.fill("Master volume", timeout=6000)
+                                search.press("Enter", timeout=6000)
+                                audio = draft.locator('#main[data-route="audio"]')
+                                expect(audio.get_by_role("slider", name="Master volume")).to_be_focused()
+                            if screen == "video":
+                                expect(main.get_by_role("combobox", name="Graphics device")).to_be_visible()
                         finally:
                             draft.close()
                     # An older watcher has no workspace flag. Verify the link
@@ -389,13 +400,14 @@ class Watcher(unittest.TestCase):
                     legacy = server.snapshot()
                     legacy.pop("workspace")
                     page.route("**/plan", lambda r: r.fulfill(json=legacy))
-                    for screen in ("profiles", "accounts", "welcome", "title", "worlds", "servers", "quick"):
+                    for screen in connected:
                         link = f'a[href="http://127.0.0.1:47893/#{screen}"]'
                         page.locator("#feature " + link).wait_for()
                         page.locator("#open " + link).wait_for()
                     page.unroute("**/plan")
                     page.locator('#feature a[href="/demo/workspace.html#accounts"]').wait_for()
                 if area == "shaders":
+                    self.assertEqual(page.locator('#feature a[href="/demo/workspace.html#video"]').count(), 1)
                     for preset in ("potato", "competitive", "balanced", "cinematic"):
                         key = "daylight-" + preset
                         page.locator(f"#feature [data-key={key}]").press("Enter")

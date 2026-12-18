@@ -400,7 +400,7 @@ function proofRows(root,rows){
 function draftLink(id){
  if(id==='hud')return '/demo/hud.html'
  if(id==='workspace')return plan.workspace?'/demo/workspace.html':'http://127.0.0.1:47893/'
- if(['profiles','accounts','welcome','title','worlds','servers','quick'].includes(id))return draftLink('workspace')+'#'+id
+ if(['profiles','accounts','welcome','title','worlds','servers','quick','settings','video'].includes(id))return draftLink('workspace')+'#'+id
  return '/demo/stage.html#'+id
 }
 function previews(root,links){
@@ -495,7 +495,10 @@ function areaEvidence(){
   })
   previews(root,[['video','Video settings draft']])
  }else if(id==='privacy')previews(root,[['firewall','Firewall draft']])
- else if(id==='home')previews(root,[['workspace','Connected HTML draft'],['home','Earlier launcher'],['welcome','First launch'],['accounts','Accounts'],['profiles','Profiles'],['servers','Multiplayer'],['quick','Quick settings']])
+ else if(id==='home')previews(root,[
+  ['workspace','Connected HTML draft'],['home','Earlier launcher'],['welcome','First launch'],
+  ['accounts','Accounts'],['profiles','Profiles'],['servers','Multiplayer'],['quick','Quick settings'],
+  ['settings','Settings'],['video','Video settings']])
  else if(id==='release'){
   const details=add(root,'details','');details.className='why'
   add(details,'summary','Windows ZIP · SHA-256');add(details,'code',data.checksum)

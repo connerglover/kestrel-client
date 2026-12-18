@@ -66,6 +66,23 @@
     <div class="ks-list">${html}</div></section>`
   const row = (name,control,desc='') => `<div class="ks-row"><div>${name}${desc ? `<p>${desc}</p>` : ''}</div>${control}</div>`
   const mixer = ['volume','music','effects','voice']
+  const fieldArt = {
+    launchBehavior:'M3 5h18v13H3zM3 9h18M14 12v9m-3-3 3 3 3-3',
+    compact:'M3 4h18v16H3zM9 4v16M5.5 8h1M5.5 12h1M5.5 16h1M12 8h6M12 12h4',
+    motion:'M3 8h5M2 12h4M3 16h5M13 5l8 7-8 7M9 5l8 7-8 7',
+    crosshair:'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16M12 12h.1',
+    coords:'M12 21s7-7 7-12a7 7 0 1 0-14 0c0 5 7 12 7 12ZM12 6a3 3 0 1 0 0 6 3 3 0 1 0 0-6',
+    fps:'M3 18V8m5 10V4m5 14v-8m5 8V6M2 21h20',
+    keystrokes:'M2 6h20v13H2zM6 10h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M7 15h10',
+    output:'M3 16v-4a9 9 0 0 1 18 0v4M3 13h4v7H5a2 2 0 0 1-2-2zM21 13h-4v7h2a2 2 0 0 0 2-2z',
+    volume:'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6m3-9q6 6 0 12',
+    effects:'M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4',
+    music:'M9 17V6l11-3v12M9 9l11-3M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0m11-2a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+    voice:'M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 12h6',
+    mute:'M3 9h4l5-5v16l-5-5H3zM16 10l5 5m0-5-5 5'
+  }
+  const illustrated = (name,id) => fieldArt[id] ?
+    `<svg aria-hidden="true" class="ks-symbol" viewBox="0 0 24 24"><path d="${fieldArt[id]}"/></svg>${name}` : name
   const field = id => {
     const [name,value,desc,min,max,unit] = inputs[id]
     const attrs = `id="ks-${id}" data-pref="${id}" aria-label="${name}"`
@@ -77,7 +94,7 @@
     else if(typeof value === 'boolean') control = `<input ${attrs} type="checkbox" role="switch" ${locked?'disabled':''} ${current?'checked':''}>`
     else control = `<div class="ks-range"><input ${attrs} type="range" min="${min}" max="${max}" value="${current}">
       ${mixer.includes(id)?`<label class="ks-percent"><input aria-label="${name} percent" type="number" data-level="${id}" min="0" max="100" value="${current}">%</label>`:`<output for="ks-${id}">${current}${unit}</output>`}</div>`
-    return row(`<label for="ks-${id}">${name}</label>`,control,locked?(s.lockdown?"Suspended during lockdown.":"Restore this plugin in Plugins."):desc)
+    return row(`<label for="ks-${id}">${illustrated(name,id)}</label>`,control,locked?(s.lockdown?"Suspended during lockdown.":"Restore this plugin in Plugins."):desc)
   }
   const fields = ids => ids.map(field).join('')
   const segmented = (key,options,value) => `<div class="ks-seg">${options.map((name,i) =>
@@ -98,7 +115,7 @@
       route('author',icon('tools')+' Shader workshop'))+
       (full ? `<div class="ks-scene">${Object.entries(presets).map(([name,[range,cap]],i) =>
         button('preset-'+i,`<b>${name}</b><small>${range} chunks · ${cap} fps</small>`,'',`aria-pressed="${name===s.preset}"`)).join('')}</div>`+
-        group('Display',fields(['resolution','fullscreen','gpu','cap','fov']),`<p>${esc(s.preset)} preset</p>`)+
+        group('Display',fields(['resolution','fullscreen','gpu','cap','fov']),`<p id="ks-preset">${esc(s.preset)} preset</p>`)+
         group('World',fields(['distance','brightness','aa','particles','shadows'])+(s.shadows?field('softness'):''))+
         group('Performance',field('adaptive')+(s.adaptive?field('target'):''),route('profiler','Open profiler '+icon('right'),'quiet')) : '')+
       group('Display recovery',row('Restore safe display',button('display','Reset display'),'Return to Kestrel, windowed at 1280 × 720 with automatic GPU selection.'))
@@ -127,11 +144,25 @@
     return group('Sound '+simulated('Mixer values are saved locally. No sound plays and no device is accessed.'),
       fields(['output','volume','music','effects','voice','mute']))
   }
+  function focusPack(action){
+    render()
+    const control=document.querySelector(`[data-settings="${action}"]`)
+    control.focus({preventScroll:true})
+    // Keep the order and its heading together. On a shorter display give
+    // the moved row precedence if the group is taller than the viewport.
+    control.closest('section').scrollIntoView({block:'nearest'})
+    control.closest('.ks-row').scrollIntoView({block:'nearest'})
+  }
   function resources(){
+    const covers=[
+      '<circle cx="29" cy="10" r="5" fill="#efe9d8"/><path fill="#a8bdc6" d="M0 24 9 17h10l4 4h12l5 4v15H0Z"/><path fill="#4e626d" d="m0 32 16-6 10 5 14-3v12H0Z"/>',
+      '<path fill="#e7dcc5" d="m8 7 24-2v27L8 34Z"/><path fill="none" stroke="#736552" stroke-width="2" d="m13 13 14-1m-14 7 9-1m-9 8 13-1"/><path fill="#867d68" d="M8 7h3v27H8Z"/>',
+      '<path fill="#95a699" d="M0 26 14 13l8 8 5-4 13 12v11H0Z"/><path fill="#58716b" d="M0 39 25 6l15 23v11H0Z"/><path fill="#e0e9df" d="M15 19 25 6l9 14-9-6-3 5-2-3Z"/>'
+    ]
     const list = enabled => (enabled?s.packOrder:Object.keys(packs).filter(k=>!s.packOrder.includes(k))).map((name,i)=>{
       const id=Object.keys(packs).indexOf(name)
       const move=(dir,label,disabled)=>button(dir+'-'+id,label,'',`aria-label="Move ${name} ${dir}" ${disabled?'disabled':''}`)
-      return row(`<span class="ks-pack">${icon(['cloud','grid','images'][id])} ${name}</span>`,
+      return row(`<span class="ks-pack"><svg aria-hidden="true" viewBox="0 0 40 40">${covers[id]}</svg>${name}</span>`,
         `<div class="row">${enabled?move('up','↑',!i)+move('down','↓',i===s.packOrder.length-1):''}
         ${button('pack-'+id,enabled?'Disable':'Enable','',`aria-label="${enabled?'Disable':'Enable'} ${name}"`)}</div>`,packs[name])
     }).join('')
@@ -278,9 +309,12 @@
   }
   function matches(query){
     const index = {...tabs,author:'Shader workshop',...Object.fromEntries(Object.entries(extras).map(([id,[name]])=>[id,name]))}
+    const hasFov = s.shader==='Kestrel'||(s.shader==='Workshop'&&s.workshop.includes('fov'))
+    const term=query.toLowerCase()
     const direct = Object.entries(targets).flatMap(([id,keys])=>keys.map(key=>[id,key,inputs[key][0]]))
+      .concat(hasFov?[['video','fov',inputs.fov[0]]]:[])
       .concat(Object.keys(bindings).map(name=>['controls',name,name]))
-      .filter(([,key,label])=>label.toLowerCase().includes(query.toLowerCase()))
+      .filter(([,key,label])=>label.toLowerCase().includes(term)||(key==='fov'&&term==='fov'))
       .sort((a,b)=>a[2].length-b[2].length)
       .map(([id,key,label])=>button('find-'+id+'-'+key,`<span>${label}<p>${tabs[id]}</p></span>${icon('right')}`)).join('')
     const categories = Object.entries(index).filter(([id,name])=>{
@@ -289,13 +323,29 @@
     }).map(([id,name])=>route(id,name+icon('right'))).join('')
     return direct+categories||'<p role="status">No matching settings. Try “video” or “audio”.</p>'
   }
+  const categoryKeys = Object.keys(tabs)
+  function categories(id){
+    const current = id==='author'?'video':id
+    const controls = categoryKeys.map((key,index)=>{
+      const number = index+1
+      const label = tabs[key]+' <kbd aria-hidden="true">'+number+'</kbd>'
+      const state = key===current?'aria-current="page"':'tabindex="-1"'
+      return button('go-'+key,label,'quiet',state+' aria-keyshortcuts="Alt+'+number+'"')
+    })
+    return `<div class="ks-nav" role="toolbar" aria-label="Settings categories">
+      ${controls.join('')}<span class="ks-hint">Alt + number</span></div>`
+  }
+  function openCategory(key){
+    go(key,true)
+    document.querySelector('.ks-nav [aria-current]')?.focus()
+  }
   for(const [id,page] of Object.entries(pages)) views[id]=()=>{
     defaults()
     if(id==='themes'&&window.K.inSetup())return setupAppearance()
     return `<div class="page ks"><div class="ks-title"><div class="row">${button('back',icon('back'),'quiet square','aria-label="Back"')}<h1>Settings</h1></div>
       <input id="ks-search" type="search" placeholder="Find a setting" aria-label="Find a setting"></div>
       <div id="ks-results" hidden></div>
-      <div id="ks-body"><div class="ks-nav">${Object.entries(tabs).map(([key,name])=>button('go-'+key,name,'quiet',key===(id==='author'?'video':id)?'aria-current="page"':'')).join('')}</div>
+      <div id="ks-body">${categories(id)}
       ${Object.hasOwn(targets,id)?'<p class="ks-scope">Shared across all profiles in this preview</p>':''}
       ${page()}</div></div>`
   }
@@ -334,7 +384,11 @@
       s[pref]=Number(el.value)
       if(mixer.includes(pref))el.nextElementSibling.querySelector('input').value=el.value
       else el.nextElementSibling.textContent=el.value+inputs[pref][5]
-      if(tuned.includes(pref)) s.preset='Custom'
+      if(tuned.includes(pref)){
+        s.preset='Custom'
+        if(find('preset'))find('preset').textContent='Custom preset'
+        document.querySelector('.ks-scene button[aria-pressed=true]')?.setAttribute('aria-pressed','false')
+      }
     }else return
     if(find('swatch'))find('swatch').style.cssText=paintStyle()
     save()
@@ -364,7 +418,31 @@
   document.addEventListener('focusout',e=>{
     if(e.target.id==='setupHex'&&e.target.isConnected)setSetupHex(e.target,true)
   })
+  // Capturing Alt as a binding can close its dialog before the digit arrives.
+  let altFromDialog=false
   document.addEventListener('keydown',e=>{
+    if(e.key==='Alt'&&!e.repeat)altFromDialog=!!document.querySelector('dialog[open]')
+    const bar=document.querySelector('#ks-body:not([hidden]) .ks-nav')
+    if(bar&&!e.isComposing&&!e.defaultPrevented&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&
+       !document.querySelector('dialog[open]')){
+      if(e.altKey&&!altFromDialog&&/^Digit[1-7]$/.test(e.code)&&!e.target.matches('textarea,[contenteditable]')){
+        e.preventDefault()
+        if(!e.repeat)openCategory(categoryKeys[Number(e.code.slice(-1))-1])
+        return
+      }
+      if(!e.altKey&&bar.contains(e.target)){
+        const items=[...bar.querySelectorAll('button')]
+        const index=items.indexOf(e.target)
+        const next={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:items.length-1}[e.key]
+        if(next!=null){
+          e.preventDefault()
+          const target=items[(next+items.length)%items.length]
+          for(const item of items)item.tabIndex=item===target?0:-1
+          target.focus()
+          return
+        }
+      }
+    }
     if(e.target.dataset.level&&e.key==='Enter'){
       e.preventDefault()
       find(e.target.dataset.level).focus()
@@ -375,17 +453,20 @@
       setSetupHex(e.target,true)
       return
     }
-    if(e.target===find('search')){
+    const search=find('search')
+    if(e.key==='Escape'&&search?.value&&(e.target===search||find('results').contains(e.target))){
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      search.value=''
+      find('results').hidden=true
+      find('body').hidden=false
+      search.focus()
+      return
+    }
+    if(e.target===search){
       if(e.key==='Enter'&&!find('results').hidden){
         e.preventDefault()
         find('results').querySelector('button')?.click()
-      }
-      if(e.key==='Escape'&&e.target.value){
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        e.target.value=''
-        find('results').hidden=true
-        find('body').hidden=false
       }
     }
     const capture=find('capture')
@@ -429,7 +510,7 @@
         focus?.scrollIntoView({block:'center'})
         return
       }
-      case 'go': return go(key,Object.hasOwn(pages,key))
+      case 'go': return Object.hasOwn(pages,key)?openCategory(key):go(key)
       case 'back': return back()
       case 'preset':
         s.preset=Object.keys(presets)[key]
@@ -462,15 +543,18 @@
         return modal('Restore all key bindings?',`<p>Replace custom keys with the original bindings.</p><div class="actions">${button('cancel','Cancel')}${button('confirm','Restore','primary')}</div>`)
       case 'cancel':return close()
       case 'confirm': s.bindings={...bindings};close();toast('All key bindings restored.');break
-      case 'pack':
-        s.packOrder=s.packOrder.includes(pack)?s.packOrder.filter(name=>name!==pack):[...s.packOrder,pack]
-        break
+      case 'pack':{
+        const disable=s.packOrder.includes(pack)
+        s.packOrder=disable?s.packOrder.filter(name=>name!==pack):[...s.packOrder,pack]
+        toast(disable?pack+' disabled':pack+' enabled at priority '+s.packOrder.length+' of '+s.packOrder.length)
+        return focusPack('pack-'+key)
+      }
       case 'up':case 'down':{
         reorder(s.packOrder,s.packOrder.indexOf(pack),op==='up'?-1:1)
         const i=s.packOrder.indexOf(pack)
         const dir=i===0?'down':i===s.packOrder.length-1?'up':op
         toast(pack+' moved to priority '+(i+1)+' of '+s.packOrder.length)
-        return refresh(`[data-settings="${dir}-${key}"]`)
+        return focusPack(dir+'-'+key)
       }
       case 'trace':s.devTrace=key==='1';break
       case 'scenario':s.traceIndex=Number(key);break
