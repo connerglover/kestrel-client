@@ -17,7 +17,7 @@ pub struct Turn {
     pub respawned: bool,
     /// A position became ineligible, even if terrain arrived later this turn.
     pub capture_invalidated: bool,
-    /// A correction received this turn survived any respawn or disconnect.
+    /// A correction survived any later impulse, respawn or disconnect.
     pub ready: bool,
     pub steps: usize,
 }
@@ -28,8 +28,10 @@ pub fn poll_turn<T: Read + Write>(viewport: &mut Viewport<T>) -> Result<Turn, Er
         let step = viewport.poll(now)?;
         // Release before the next poll. An unload and a replacement column
         // can arrive in one read, and neither may silently restore held keys.
-        if matches!(step, Step::Event(Event::Terrain | Event::Correction))
-            && !viewport.readiness()?.allows_capture()
+        if matches!(
+            step,
+            Step::Event(Event::Terrain | Event::Correction | Event::Impulse)
+        ) && !viewport.readiness()?.allows_capture()
         {
             invalidated = true;
             if viewport.is_captured() {
@@ -62,6 +64,7 @@ fn poll_with(
                 turn.ready = false;
             }
             Step::Event(Event::Correction) => turn.ready = true,
+            Step::Event(Event::Impulse) => turn.ready = false,
             Step::Progress | Step::Event(_) => {}
         }
         turn.steps += 1;
@@ -149,6 +152,22 @@ mod tests {
             assert_eq!(polled, want);
             assert!(turn.exhausted);
             assert!(times.next().is_none());
+        }
+    }
+
+    #[test]
+    fn only_a_correction_after_the_last_impulse_restores_position() {
+        let now = Instant::now();
+        let correction = Step::Event(Event::Correction);
+        let impulse = Step::Event(Event::Impulse);
+        for (steps, ready) in [
+            ([correction, impulse, Step::Pending], false),
+            ([impulse, correction, Step::Pending], true),
+        ] {
+            let mut steps = steps.into_iter();
+            let turn = poll_with(|| now, |_| Ok(steps.next().unwrap())).unwrap();
+            assert_eq!(turn.ready, ready);
+            assert!(!turn.respawned);
         }
     }
 

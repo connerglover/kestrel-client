@@ -4,11 +4,34 @@
 use crate::{Data, Region, View, index, play::Readiness};
 use std::collections::BTreeMap;
 
-// Trial assumptions, pending paired observations. Require exact legacy
-// state words (stone, grass, dirt and bedrock, all with metadata zero).
-const SUPPORT: [u16; 4] = [1 << 4, 2 << 4, 3 << 4, 7 << 4];
 const HALF_WIDTH: f64 = 0.30;
 const LIMIT: f64 = 30_000_000.0;
+
+// ID and metadata reference: https://www.digminecraft.com/lists/item_name_list_pc_1_8.php
+// Provisional ordinary full cubes only. A renderer mapping never grants
+// footing. In particular, ice, packed ice, slime and soul sand stay out.
+// Sand and gravel count only while present in the server's column.
+fn supports(word: u16) -> bool {
+    matches!(
+        (word >> 4, word & 0xf),
+        (1, 0..=6)              // stone, granite, diorite and andesite
+        | (2 | 4 | 7 | 13, 0)   // grass, cobblestone, bedrock and gravel
+        | (3, 0..=2)            // dirt, coarse dirt and podzol
+        | (5, 0..=5)            // planks
+        | (12, 0..=1)           // sand and red sand
+        | (17, 0..=3) | (162, 0..=1) // vertical logs
+        | (14..=16 | 21 | 56 | 73 | 74 | 129 | 153, 0) // ores
+        | (22 | 41 | 42 | 57 | 133 | 152 | 173, 0) // mineral blocks
+        | (24 | 179, 0..=2)     // sandstone and red sandstone
+        | (35, 0..=15)          // wool
+        | (45 | 47..=49, 0)     // bricks, bookshelf, mossy cobblestone, obsidian
+        | (80 | 82 | 172, 0)    // snow block, clay and hardened clay
+        | (87 | 89 | 112 | 121, 0) // netherrack, glowstone, nether brick, end stone
+        | (98, 0..=3)           // stone bricks
+        | (103 | 110 | 169, 0)  // melon, mycelium and sea lantern
+        | (155 | 168, 0..=2) // quartz (upright pillar only) and prismarine
+    )
+}
 
 pub(crate) fn allows(view: &View, from: [f64; 3], to: [f64; 3]) -> bool {
     classify(view, from, to) == Readiness::Ready
@@ -67,7 +90,7 @@ fn swept_clearance(
             }
             // Wait for the entire footprint before classifying a seam as
             // unsupported, independent of the arrival order of its columns.
-            if !SUPPORT.contains(&state([i, feet - 1, k]))
+            if !supports(state([i, feet - 1, k]))
                 || state([i, feet, k]) != 0
                 || state([i, feet + 1, k]) != 0
             {
@@ -119,7 +142,7 @@ mod tests {
     #[test]
     fn mixed_unsupported_and_missing_columns_wait_in_either_arrival_order() {
         let feet = [0., 4., -0.5];
-        let sections = BTreeMap::from([([-1, 0, -1], floor(17)), ([0, 0, -1], floor(17))]);
+        let sections = BTreeMap::from([([-1, 0, -1], floor(23)), ([0, 0, -1], floor(23))]);
         for first in [[-1, -1], [0, -1]] {
             assert_eq!(
                 swept_clearance(&sections, |column| column == first, feet, feet),
@@ -176,13 +199,63 @@ mod tests {
             (48, true),
             (112, true),
             (0, false),
-            (17, false),
+            (17, true),
+            (23, false),
             (44 << 4, false),
             (u16::MAX, false),
         ] {
             let sections = BTreeMap::from([([0; 3], floor(word))]);
             assert_eq!(clear(&sections, [0.5, 4., 0.5], [0.75, 4., 0.5]), allowed);
         }
+    }
+
+    #[test]
+    fn support_is_limited_to_the_reviewed_ninety_words() {
+        let mut accepted: Vec<u16> = [
+            2, 4, 7, 13, 14, 15, 16, 21, 22, 41, 42, 45, 47, 48, 49, 56, 57, 73, 74, 80, 82, 87,
+            89, 103, 110, 112, 121, 129, 133, 152, 153, 169, 172, 173,
+        ]
+        .map(|id: u16| id << 4)
+        .to_vec();
+        for (id, variants) in [
+            (1, 7),
+            (3, 3),
+            (5, 6),
+            (12, 2),
+            (17, 4),
+            (24, 3),
+            (35, 16),
+            (98, 4),
+            (155, 3),
+            (162, 2),
+            (168, 3),
+            (179, 3),
+        ] {
+            accepted.extend((0..variants).map(|meta| (id << 4) | meta));
+        }
+        accepted.sort_unstable();
+        assert_eq!(accepted.len(), 90);
+        let actual: Vec<_> = (0..=u16::MAX).filter(|&word| supports(word)).collect();
+        assert_eq!(actual, accepted);
+    }
+
+    #[test]
+    fn mixed_floor_stops_at_partial_slippery_or_unrecognized_neighbors() {
+        let from = [-0.4, 4., 2.5];
+        let to = [-0.2, 4., 2.5];
+        let mut sections = BTreeMap::from([([-1, 0, 0], floor((12 << 4) | 1))]);
+        // The player remains above red sand until the leading edge crosses
+        // into the second column. Every touched floor cell must be eligible.
+        for id in [8, 44, 53, 60, 78, 79, 88, 165, 174, 4095] {
+            sections.insert([0, 0, 0], floor(id << 4));
+            assert!(clear(&sections, from, from));
+            assert!(!clear(&sections, from, to), "block {id}");
+        }
+        sections.insert([0, 0, 0], floor((35 << 4) | 15));
+        assert!(clear(&sections, from, to));
+        let next = sections.get_mut(&[0, 0, 0]).unwrap();
+        next.states[index([0, 4, 2])] = 13 << 4;
+        assert!(!clear(&sections, from, to));
     }
 
     #[test]

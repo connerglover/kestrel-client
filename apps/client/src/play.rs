@@ -69,6 +69,8 @@ pub struct Observation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Readiness {
     WaitingPosition,
+    /// A server impulse made the last rendered position unsuitable for movement.
+    WaitingCorrection,
     WaitingTerrain,
     Unsupported,
     Ready,
@@ -91,6 +93,8 @@ pub enum Event {
     Spawn,
     Vitals,
     Correction,
+    /// Server-applied motion to this player. May include terrain removals.
+    Impulse,
     Respawn,
     Terrain,
     Object,
@@ -112,6 +116,7 @@ pub struct Session {
     spawn: Option<[i32; 3]>,
     vitals: Option<kestrel_protocol::vitals::Vitals>,
     dead: bool,
+    displaced: bool,
     pose: Option<Pose>,
     framing: Framing,
     assembler: Assembler,
@@ -133,6 +138,7 @@ impl Session {
             spawn: None,
             vitals: None,
             dead: false,
+            displaced: false,
             pose: None,
             framing,
             assembler: Assembler::default(),
@@ -163,6 +169,9 @@ impl Session {
         if self.dead {
             return Readiness::Dead;
         }
+        if self.displaced {
+            return Readiness::WaitingCorrection;
+        }
         crate::clearance::readiness(&self.view, pose.feet)
     }
     /// Latest server reading for this life. No health is assumed on join.
@@ -183,6 +192,9 @@ impl Session {
         intent: crate::controls::Intent,
         refresh: bool,
     ) -> Result<Option<(Vec<u8>, Pose)>, Error> {
+        if self.dead || self.displaced {
+            return Ok(None);
+        }
         let Some(base) = self.pose else {
             return Ok(None);
         };
@@ -275,6 +287,7 @@ impl Session {
         self.spawn = None;
         self.vitals = None;
         self.dead = false;
+        self.displaced = false;
         self.objects.clear();
         self.objects_dirty = false;
         self.entity_revision = None;
@@ -393,11 +406,19 @@ impl Session {
                 self.pose = None;
                 self.vitals = None;
                 self.dead = false;
+                self.displaced = false;
                 self.dimension = Some(next);
                 Event::Respawn
             }
             8 => {
+                // We retain the last camera for display. It is not a valid
+                // reference for relative coordinates after unmodeled motion.
+                // A relative yaw or pitch still has a known base.
+                if self.displaced && payload.last().is_some_and(|flags| flags & 7 != 0) {
+                    return Err(Error::Phase);
+                }
                 self.pose = Some(pose::correct(payload, self.pose)?);
+                self.displaced = false;
                 Event::Correction
             }
             0x0c | 0x0e | 0x0f => {
@@ -432,6 +453,24 @@ impl Session {
                 self.objects.insert(key, tracked);
                 self.objects_dirty = true;
                 Event::Object
+            }
+            0x12 => {
+                let (key, velocity) = entity::velocity(payload)?;
+                if self.local_id == Some(key) {
+                    if velocity == [0; 3] {
+                        // Stopping does not tell us where the player stopped.
+                        Event::Object
+                    } else {
+                        self.displaced = true;
+                        Event::Impulse
+                    }
+                } else if let Some(tracked) = self.objects.get_mut(&key) {
+                    // Record the server value without extrapolating a transform.
+                    tracked.object.velocity = Some(velocity);
+                    Event::Object
+                } else {
+                    Event::Unsupported(id)
+                }
             }
             0x13 => {
                 for key in entity::remove(payload)? {
@@ -490,6 +529,23 @@ impl Session {
                 self.view
                     .change(self.sequence, &[changes::single(payload)?])?;
                 Event::Terrain
+            }
+            0x27 => {
+                let mut explosion = changes::explosion(payload)?;
+                // The affected area can cross the edge of the supplied world.
+                // Remove only cells in full columns, without allocating air
+                // sections or inventing information for an unseen neighbor.
+                explosion.changes.retain(|change| {
+                    let [x, _, z] = change.position;
+                    self.view.biome(x, z).is_some()
+                });
+                self.view.change(self.sequence, &explosion.changes)?;
+                if explosion.motion == [0.; 3] {
+                    Event::Terrain
+                } else {
+                    self.displaced = true;
+                    Event::Impulse
+                }
             }
             0x46 => {
                 self.framing = Framing::negotiated(payload)?;

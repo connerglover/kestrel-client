@@ -2,8 +2,9 @@
 
 use kestrel_client::{
     Error,
-    play::Event,
-    transport::{Pump, Step},
+    controls::Key,
+    play::{Event, Readiness},
+    transport::{Input, Pump, Step},
 };
 use kestrel_protocol::admission::ExpectedProfile;
 use kestrel_scene::session::{self, Scene};
@@ -20,6 +21,21 @@ const UUID: [u8; 16] = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes()
 const LOGIN: &[u8] = b"\x30\x02\x2400112233-4455-4677-8899-aabbccddeeff\x09Pump_Test";
 const JOIN: &[u8] = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0";
 const ECHO: &[u8] = b"\x03\0\xac\x02";
+// Join assigns entity 66. A single signed, nonzero velocity axis is enough.
+const IMPULSE: &[u8] = &[8, 0x12, 66, 0, 0, 0xff, 0xff, 0, 0];
+const CORRECTION: [u8; 35] = {
+    // Absolute (0.5, 1, 0.5), zero yaw and pitch.
+    let mut frame = [0; 35];
+    frame[0] = 34;
+    frame[1] = 8;
+    frame[2] = 0x3f;
+    frame[3] = 0xe0;
+    frame[10] = 0x3f;
+    frame[11] = 0xf0;
+    frame[18] = 0x3f;
+    frame[19] = 0xe0;
+    frame
+};
 
 #[derive(Default)]
 struct Script {
@@ -81,6 +97,137 @@ fn next(pump: &mut Pump<Stream>, scene: &mut Scene, now: Instant) -> Event {
         }
     }
     panic!("no event after 32 polls");
+}
+
+fn expect_flush(
+    pump: &mut Pump<Stream>,
+    scene: &mut Scene,
+    stream: &Stream,
+    now: Instant,
+    bytes: &[u8],
+) {
+    stream.0.borrow_mut().writes.push_back(Ok(bytes.len()));
+    stream.0.borrow_mut().flushes.push_back(Ok(()));
+    for _ in 0..2 {
+        assert_eq!(pump.poll(scene, now), Ok(Step::Progress));
+    }
+    let mut script = stream.0.borrow_mut();
+    assert_eq!(std::mem::take(&mut script.sent), bytes);
+    assert_eq!(std::mem::take(&mut script.flushed), 1);
+}
+
+fn on_floor(scene: &mut Scene, now: Instant) -> (Pump<Stream>, Stream) {
+    // One full skylit column with a stone floor cell below the player.
+    let (mut pump, stream) = admit(
+        scene,
+        Script {
+            reads: [
+                Ok(LOGIN),
+                Ok(JOIN),
+                Ok(&[0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 16]),
+                Ok(&[0; 12_288 + 256 - 1]),
+                Ok(&CORRECTION),
+            ]
+            .into(),
+            ..Script::default()
+        },
+        now,
+    );
+    assert!(matches!(next(&mut pump, scene, now), Event::Join(_)));
+    assert_eq!(next(&mut pump, scene, now), Event::Terrain);
+    assert_eq!(next(&mut pump, scene, now), Event::Correction);
+    let mut ack = CORRECTION;
+    ack[1] = 6;
+    expect_flush(&mut pump, scene, &stream, now, &ack);
+    assert_eq!(pump.session(scene).unwrap().readiness(), Readiness::Ready);
+    (pump, stream)
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_local_impulse_clears_controls_and_requires_fresh_input_after_correction() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let start = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, start);
+    let initial = pump.display_pose(&scene).unwrap().unwrap();
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
+    pump.input(&scene, Input::Look(20., -5.)).unwrap();
+    assert_eq!(pump.display_pose(&scene).unwrap().unwrap().yaw, 20.);
+    stream.0.borrow_mut().reads.push_back(Ok(IMPULSE));
+    assert_eq!(next(&mut pump, &mut scene, start), Event::Impulse);
+    assert_eq!(pump.display_pose(&scene), Ok(Some(initial)));
+    pump.input(&scene, Input::Key(Key::Right, true)).unwrap();
+    pump.input(&scene, Input::Look(-10., 3.)).unwrap();
+    assert_eq!(pump.display_pose(&scene), Ok(Some(initial)));
+
+    let idle = || {
+        stream
+            .0
+            .borrow_mut()
+            .reads
+            .push_back(Err(ErrorKind::WouldBlock.into()))
+    };
+    let later = start + Duration::from_secs(2);
+    stream.0.borrow_mut().reads.push_back(Ok(ECHO));
+    assert_eq!(next(&mut pump, &mut scene, later), Event::KeepAlive(300));
+    expect_flush(&mut pump, &mut scene, &stream, later, ECHO);
+    idle();
+    assert_eq!(pump.poll(&mut scene, later), Ok(Step::Pending));
+    assert_eq!(
+        pump.session(&scene).unwrap().readiness(),
+        Readiness::WaitingCorrection
+    );
+
+    stream.0.borrow_mut().reads.push_back(Ok(&CORRECTION));
+    assert_eq!(next(&mut pump, &mut scene, later), Event::Correction);
+    let mut ack = CORRECTION;
+    ack[1] = 6;
+    expect_flush(&mut pump, &mut scene, &stream, later, &ack);
+    assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
+    let tick = Duration::from_millis(50);
+    idle();
+    assert_eq!(pump.poll(&mut scene, later + tick), Ok(Step::Progress));
+    expect_flush(&mut pump, &mut scene, &stream, later + tick, &[2, 3, 1]);
+    assert_eq!(pump.display_pose(&scene), Ok(Some(initial)));
+
+    pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
+    idle();
+    let moved = later + tick * 2;
+    assert_eq!(pump.poll(&mut scene, moved), Ok(Step::Progress));
+    let mut step = vec![26, 4];
+    for value in [0.5_f64, 1., 0.6] {
+        step.extend(value.to_be_bytes());
+    }
+    step.push(1);
+    expect_flush(&mut pump, &mut scene, &stream, moved, &step);
+    assert_eq!(
+        pump.session(&scene).unwrap().pose().unwrap().feet,
+        [0.5, 1., 0.6]
+    );
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_impulses_and_keepalives_cannot_extend_the_correction_deadline() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let start = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, start);
+    let epoch = scene.epoch();
+    let first = start + Duration::from_secs(3);
+    for now in [first, first + Duration::from_secs(29)] {
+        stream.0.borrow_mut().reads.extend([Ok(IMPULSE), Ok(ECHO)]);
+        assert_eq!(next(&mut pump, &mut scene, now), Event::Impulse);
+        assert_eq!(next(&mut pump, &mut scene, now), Event::KeepAlive(300));
+        expect_flush(&mut pump, &mut scene, &stream, now, ECHO);
+    }
+    let deadline = first + Duration::from_secs(30);
+    stream.0.borrow_mut().reads.push_back(Ok(&CORRECTION));
+    assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Timeout));
+    assert!(!scene.is_current(&epoch));
+    assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Closed));
 }
 
 #[test]

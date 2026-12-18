@@ -212,6 +212,59 @@ fn gpu_walking_on_top_of_full_column_uses_omitted_air_until_unload() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_walking_crosses_podzol_and_planks_but_stops_at_unknown_metadata() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let at = |ms| now + Duration::from_millis(ms);
+    let (mut pump, stream) = admit(&mut scene, now);
+
+    // Clear the wall in the player's lane. The two plank words differ
+    // only in metadata: dark oak is supported, the next value is unknown.
+    for (y, z, state) in [
+        (4u64, 2u64, 0),
+        (3, 1, (3 << 4) | 2),
+        (3, 2, (5 << 4) | 5),
+        (3, 3, (5 << 4) | 6),
+    ] {
+        let mut edit = vec![0x23];
+        edit.extend(((4u64 << 38) | (y << 26) | z).to_be_bytes());
+        edit.push(state);
+        framed(stream.0.borrow_mut().incoming.get_mut(), &edit);
+    }
+    assert_eq!(settle(&mut pump, &mut scene, now), [Event::Terrain; 4]);
+    forward(&mut pump, &scene);
+    for tick in 1..=12 {
+        settle(&mut pump, &mut scene, at(tick * 50));
+        check_position(&stream, [4.5, 4., SPAWN[2] + tick as f64 / 10.]);
+    }
+
+    // The next footprint reaches z=3. No forward position may be sent.
+    let stopped = pose(&pump, &scene);
+    assert!((stopped.feet[2] - 2.65).abs() < 1e-12);
+    settle(&mut pump, &mut scene, at(650));
+    assert_eq!(pose(&pump, &scene), stopped);
+    assert_eq!(std::mem::take(&mut stream.0.borrow_mut().sent), [2, 3, 1]);
+
+    // A correction to the podzol replaces the old position. Even with
+    // forward held the next step waits for a full sample after the ack.
+    append_correction(stream.0.borrow_mut().incoming.get_mut());
+    assert_eq!(settle(&mut pump, &mut scene, at(675)), [Event::Correction]);
+    assert_eq!(pose(&pump, &scene).feet, SPAWN);
+    let mut ack = vec![34, 6];
+    for coordinate in SPAWN {
+        ack.extend(coordinate.to_be_bytes());
+    }
+    ack.extend([0; 9]);
+    assert_eq!(std::mem::take(&mut stream.0.borrow_mut().sent), ack);
+    settle(&mut pump, &mut scene, at(724));
+    assert!(stream.0.borrow().sent.is_empty());
+    settle(&mut pump, &mut scene, at(725));
+    check_position(&stream, [4.5, 4., 1.55]);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_walking_through_pump_stops_at_wall_and_never_catches_up() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);

@@ -56,6 +56,7 @@ struct Sending {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Life {
     Active,
+    Displaced(Instant),
     Dead,
     Requested,
     Writing,
@@ -347,7 +348,7 @@ impl<T: Read + Write> Live<T> {
         }
         self.last_poll = now;
         if now.duration_since(self.last_frame) >= IDLE
-            || matches!(self.life, Life::Awaiting(sent) if now.duration_since(sent)>=IDLE)
+            || matches!(self.life, Life::Awaiting(sent) | Life::Displaced(sent) if now.duration_since(sent)>=IDLE)
         {
             return Err(Error::Timeout);
         }
@@ -437,14 +438,26 @@ impl<T: Read + Write> Live<T> {
         // correction arrives before the server accepts the request.
         if event == Event::Vitals && self.session.vitals().is_some_and(|v| v.health <= 0.) {
             self.trial = None;
-            if self.life == Life::Active {
+            if matches!(self.life, Life::Active | Life::Displaced(_)) {
                 self.life = Life::Dead;
                 self.controls.reset_held();
+            }
+        } else if event == Event::Impulse {
+            // The trial can no longer attribute displacement to the player.
+            // Repeated impulses and keepalives cannot extend this wait.
+            self.trial = None;
+            self.withdrawn = None;
+            self.controls.reset_held();
+            if self.life == Life::Active {
+                self.life = Life::Displaced(now);
             }
         } else if event == Event::Respawn {
             self.life = Life::Active;
             self.controls.reset_held();
         } else if event == Event::Correction {
+            if matches!(self.life, Life::Displaced(_)) {
+                self.life = Life::Active;
+            }
             // The peer's orientation supersedes unsampled local turns.
             self.controls.clear_look();
         }

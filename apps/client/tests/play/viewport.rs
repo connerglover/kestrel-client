@@ -550,15 +550,37 @@ fn sample<T: Read + Write>(session: &mut Viewport<T>, now: Instant) -> Step {
     panic!("sample did not finish");
 }
 
-#[test]
-#[ignore = "requires wgpu"]
-fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
-    use kestrel_client::{desktop::KeyStroke, host};
+fn forward_press() -> kestrel_client::desktop::KeyStroke {
     use winit::{
         event::ElementState,
         keyboard::{KeyCode, PhysicalKey},
     };
+    kestrel_client::desktop::KeyStroke {
+        physical_key: PhysicalKey::Code(KeyCode::KeyW),
+        state: ElementState::Pressed,
+        repeat: false,
+        synthetic: false,
+    }
+}
 
+// All edits currently released by the fixture, including any budget yields.
+fn drain_edits<T: Read + Write>(session: &mut Viewport<T>, expect_invalidation: bool) -> usize {
+    let mut invalidated = false;
+    for turns in 1..=64 {
+        let turn = kestrel_client::host::poll_turn(session).unwrap();
+        assert!(!turn.disconnected);
+        invalidated |= turn.capture_invalidated;
+        if !turn.exhausted {
+            assert_eq!(invalidated, expect_invalidation);
+            return turns;
+        }
+    }
+    panic!("host did not drain the released terrain edits");
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
     fn transcript() -> Vec<Vec<u8>> {
         let initial = [
             frame(&[3, 0]),
@@ -595,12 +617,7 @@ fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
     session
         .window_event(window, &WindowEvent::Focused(true))
         .unwrap();
-    let forward = KeyStroke {
-        physical_key: PhysicalKey::Code(KeyCode::KeyW),
-        state: ElementState::Pressed,
-        repeat: false,
-        synthetic: false,
-    };
+    let forward = forward_press();
     let offset = writes.lock().unwrap().len();
     // The host can yield after 2 ms. If preempted, check the split case too,
     // but require at least one complete edit pair in a single scheduler turn.
@@ -609,18 +626,10 @@ fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
         assert!(session.is_captured());
         session.keyboard_event(window, forward).unwrap();
         phase.store(index, Ordering::Release);
-        let mut turn = host::poll_turn(&mut session).unwrap();
-        let split = turn.exhausted;
-        let mut invalidated = turn.capture_invalidated;
-        while turn.exhausted {
-            turn = host::poll_turn(&mut session).unwrap();
-            invalidated |= turn.capture_invalidated;
-        }
-        assert!(invalidated);
-        assert!(!turn.disconnected);
+        let turns = drain_edits(&mut session, true);
         assert_eq!(session.readiness(), Ok(Readiness::Ready));
         assert!(!session.is_captured());
-        if !split {
+        if turns == 1 {
             break;
         }
         assert!(index < 3, "every edit pair exceeded the host turn budget");
@@ -641,6 +650,145 @@ fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
     position.extend([8.5_f64, 3., 8.6].into_iter().flat_map(f64::to_be_bytes));
     position.push(1);
     assert_eq!(&writes.lock().unwrap()[offset..], zipped(&position));
+    session.close().unwrap();
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_explosion_removes_floor_pixels_and_releases_held_input_until_recapture() {
+    const FLOOR: [i32; 3] = [8, 2, 8];
+    fn transcript() -> Vec<Vec<u8>> {
+        let mut pose = correction([8.5, 3., 8.5], 0., 0);
+        pose[29..33].copy_from_slice(&80_f32.to_be_bytes()); // Look at the floor.
+        let mut actor = animal(9, 91, 12);
+        actor[3..7].copy_from_slice(&(10_i32 * 32).to_be_bytes());
+        let initial = [
+            frame(&[3, 0]),
+            zipped(SUCCESS),
+            zipped(JOIN),
+            zipped(&pose),
+            walk::column(0, Some(16)),
+            zipped(&actor),
+        ]
+        .concat();
+        // A repeated hit on the floor and a removal beyond the supplied
+        // column. The unknown neighbor must not swallow the local edits.
+        let mut blast = vec![0x27];
+        blast.extend(
+            [9.5_f32, 3.5, 9.5, 4.0]
+                .into_iter()
+                .flat_map(f32::to_be_bytes),
+        );
+        blast.extend(3_i32.to_be_bytes());
+        blast.extend([7, 0xff, 0xff]);
+        blast.extend([0xff; 6]);
+        blast.extend([0; 12]);
+        let mut force = blast.clone();
+        let offset = force.len() - 12;
+        force[offset..offset + 4].copy_from_slice(&0.25_f32.to_be_bytes());
+        let restore = zipped(&[&[0x23][..], &packed(FLOOR), &[16]].concat());
+        vec![
+            initial,
+            zipped(&blast),
+            restore.clone(),
+            zipped(&blast),
+            restore,
+            zipped(&force),
+            zipped(&pose),
+        ]
+    }
+
+    let mut gpu = Offscreen::new().unwrap();
+    let window = WindowId::dummy();
+    let (mut account, phase, writes) = staged_fixture(transcript);
+    let mut session = viewport::connect(
+        window,
+        gpu.device(),
+        capture::FORMAT,
+        Terrain::load(None, &[]).unwrap(),
+        &mut account,
+        Instant::now() + Duration::from_secs(15),
+    )
+    .unwrap();
+    let now = Instant::now();
+    assert!(matches!(next(&mut session, now), Event::Join(_)));
+    assert_eq!(next(&mut session, now), Event::Correction);
+    assert_eq!(next(&mut session, now), Event::Terrain);
+    assert_eq!(next(&mut session, now), Event::Object);
+    assert_eq!(sample(&mut session, now), Step::Pending);
+    let options = Options {
+        observe: Some((FLOOR, 9)),
+        ..reconnect_options()
+    };
+    let (before, original) = settle(&mut gpu, &mut session, now, &options);
+    let stone = original.observation.unwrap();
+    assert_eq!(stone.state, 16);
+    assert_eq!(session.readiness(), Ok(Readiness::Ready));
+    let offset = writes.lock().unwrap().len();
+    phase.store(1, Ordering::Release);
+    assert_eq!(next(&mut session, now), Event::Terrain);
+    assert_eq!(session.readiness(), Ok(Readiness::Unsupported));
+    let (hole, removed) = settle(&mut gpu, &mut session, now, &options);
+    assert_eq!(removed.pose, original.pose);
+    assert!(removed.observation.is_none()); // Air has no block observation.
+    assert_ne!(rgb(&before, UPDATE), rgb(&hole, UPDATE));
+    phase.store(2, Ordering::Release);
+    assert_eq!(next(&mut session, now), Event::Terrain);
+    let (after, restored) = settle(&mut gpu, &mut session, now, &options);
+    assert_eq!(after, before);
+    assert_eq!(restored.pose, original.pose);
+    let replacement = restored.observation.unwrap();
+    assert_eq!(replacement.state, stone.state);
+    assert!(replacement.section_revision > stone.section_revision);
+    assert_eq!(replacement.entity_revision, stone.entity_revision);
+    assert_eq!(session.readiness(), Ok(Readiness::Ready));
+
+    // Repeat the same server edits through the host's capture policy.
+    session
+        .window_event(window, &WindowEvent::Focused(true))
+        .unwrap();
+    session.set_captured(true).unwrap();
+    assert!(session.is_captured());
+    let forward = forward_press();
+    session.keyboard_event(window, forward).unwrap();
+    for (index, readiness) in [(3, Readiness::Unsupported), (4, Readiness::Ready)] {
+        phase.store(index, Ordering::Release);
+        drain_edits(&mut session, readiness == Readiness::Unsupported);
+        assert_eq!(session.readiness(), Ok(readiness));
+        assert!(!session.is_captured());
+        session.keyboard_event(window, forward).unwrap();
+    }
+    let tick = Duration::from_millis(50);
+    let due = Instant::now() + tick;
+    assert_eq!(sample(&mut session, due), Step::Pending);
+    assert_eq!(writes.lock().unwrap().len(), offset);
+    session.set_captured(true).unwrap();
+    assert!(session.is_captured());
+    assert_eq!(sample(&mut session, due + tick), Step::Pending);
+    assert_eq!(
+        settle(&mut gpu, &mut session, due + tick, &options).1.pose,
+        original.pose
+    );
+    session.keyboard_event(window, forward).unwrap();
+    let moved = due + tick * 2;
+    assert_eq!(sample(&mut session, moved), Step::Pending);
+    assert_eq!(
+        settle(&mut gpu, &mut session, moved, &options).1.pose.feet,
+        [8.5, 3., 8.6]
+    );
+    // A single frame can also displace the player while removing terrain.
+    // Correction alone cannot re-enable walking over the destroyed block.
+    phase.store(5, Ordering::Release);
+    assert_eq!(next(&mut session, moved), Event::Impulse);
+    assert_eq!(session.readiness(), Ok(Readiness::WaitingCorrection));
+    assert!(!session.is_captured());
+    phase.store(6, Ordering::Release);
+    assert_eq!(next(&mut session, moved), Event::Correction);
+    assert_eq!(session.readiness(), Ok(Readiness::Unsupported));
+    let (again, corrected) = settle(&mut gpu, &mut session, moved, &options);
+    assert_eq!(corrected.pose, original.pose);
+    assert!(corrected.observation.is_none());
+    assert_eq!(again, hole);
     session.close().unwrap();
 }
 

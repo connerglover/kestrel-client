@@ -1171,6 +1171,7 @@ mod tests {
         for status in [
             Readiness::Unsupported,
             Readiness::WaitingTerrain,
+            Readiness::WaitingCorrection,
             Readiness::WaitingPosition,
         ] {
             state.submitted(Readiness::Ready);

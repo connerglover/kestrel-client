@@ -18,7 +18,7 @@ pub struct Object {
     pub yaw: u8,
     pub pitch: u8,
     pub data: i32,
-    /// Original spawn values, never integrated into local motion.
+    /// Latest reported velocity, never integrated into local motion.
     pub velocity: Option<[i16; 3]>,
     pub on_ground: Option<bool>,
 }
@@ -44,6 +44,14 @@ pub(crate) fn position(bytes: &mut &[u8]) -> Result<[i32; 3]> {
     checked(xyz)
 }
 
+fn velocity_axes(bytes: &mut &[u8]) -> Result<[i16; 3]> {
+    let mut xyz = [0; 3];
+    for value in &mut xyz {
+        *value = i16::from_be_bytes(take(bytes)?);
+    }
+    Ok(xyz)
+}
+
 /// Spawn Object (0x0e). The angle order is reversed from motion packets.
 pub fn spawn(mut payload: &[u8]) -> Result<Object> {
     let id = integer(&mut payload, 5)?;
@@ -54,11 +62,7 @@ pub fn spawn(mut payload: &[u8]) -> Result<Object> {
     let velocity = if data == 0 {
         None
     } else {
-        let mut xyz = [0; 3];
-        for value in &mut xyz {
-            *value = i16::from_be_bytes(take(&mut payload)?);
-        }
-        Some(xyz)
+        Some(velocity_axes(&mut payload)?)
     };
     if !payload.is_empty() {
         return Err(Error::FrameSize);
@@ -73,6 +77,16 @@ pub fn spawn(mut payload: &[u8]) -> Result<Object> {
         velocity,
         on_ground: None,
     })
+}
+
+/// Entity Velocity (0x12). Preserve signed X, Y and Z in wire units.
+pub fn velocity(mut payload: &[u8]) -> Result<(i32, [i16; 3])> {
+    let id = integer(&mut payload, 5)?;
+    let xyz = velocity_axes(&mut payload)?;
+    if !payload.is_empty() {
+        return Err(Error::FrameSize);
+    }
+    Ok((id, xyz))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,4 +172,31 @@ pub fn remove(mut payload: &[u8]) -> Result<Vec<i32>> {
         return Err(Error::FrameSize);
     }
     Ok(ids)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn velocity_preserves_signed_components_and_requires_exact_length() {
+        let bytes = [0xac, 0x02, 0x80, 0, 0xff, 0xfe, 0x7f, 0xff];
+        assert_eq!(velocity(&bytes).unwrap(), (300, [i16::MIN, -2, i16::MAX]));
+        for end in 0..bytes.len() {
+            assert!(velocity(&bytes[..end]).is_err());
+        }
+        let mut trailing = bytes.to_vec();
+        trailing.push(0);
+        assert!(matches!(velocity(&trailing), Err(Error::FrameSize)));
+    }
+
+    #[test]
+    fn velocity_accepts_signed_ids_but_rejects_malformed_varints() {
+        let mut bytes = [0xff, 0xff, 0xff, 0xff, 0x0f, 0, 0, 0, 0, 0, 0];
+        assert_eq!(velocity(&bytes).unwrap(), (-1, [0; 3]));
+        for invalid in [0x10, 0x80] {
+            bytes[4] = invalid;
+            assert!(matches!(velocity(&bytes), Err(Error::VarInt)));
+        }
+    }
 }

@@ -1,6 +1,6 @@
 //! Retain observations only from two pairs of independently admitted in-memory sessions.
 use super::*;
-use kestrel_client::{desktop::KeyStroke, resource_update};
+use kestrel_client::{desktop::KeyStroke, play::Readiness, resource_update};
 use std::sync::atomic::Ordering;
 use winit::{
     event::ElementState,
@@ -48,11 +48,51 @@ fn w(state: ElementState) -> KeyStroke {
     }
 }
 
+fn stationary_trial<A: Account>(
+    gpu: &Offscreen,
+    account: &mut A,
+    walked: bool,
+) -> (Viewport<impl Read + Write + use<A>>, Instant) {
+    let window = WindowId::dummy();
+    let mut session = viewport::connect(
+        window,
+        gpu.device(),
+        capture::FORMAT,
+        Terrain::load(None, &[]).unwrap(),
+        account,
+        Instant::now() + Duration::from_secs(15),
+    )
+    .unwrap();
+    session.begin_trial().unwrap();
+    let mut now = Instant::now();
+    assert!(matches!(next(&mut session, now), Event::Join(_)));
+    for event in [Event::Correction, Event::Terrain, Event::Terrain] {
+        assert_eq!(next(&mut session, now), event);
+    }
+    assert_eq!(session.readiness(), Ok(Readiness::Ready));
+    session
+        .window_event(window, &WindowEvent::Focused(true))
+        .unwrap();
+    session.set_captured(true).unwrap();
+    let tick = Duration::from_millis(50);
+    if walked {
+        session
+            .keyboard_event(window, w(ElementState::Pressed))
+            .unwrap();
+        now += tick;
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        session
+            .keyboard_event(window, w(ElementState::Released))
+            .unwrap();
+    }
+    now += tick;
+    assert_eq!(sample(&mut session, now), Step::Pending);
+    (session, now)
+}
+
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_trial_lost_support_requires_another_stationary_flush() {
-    use kestrel_client::play::Readiness;
-
     // Both the idle and one-step positions stand on (8, 2, 16).
     fn support_change(walked: bool) -> Vec<Vec<u8>> {
         let start = transcript(true).remove(0);
@@ -81,39 +121,7 @@ fn gpu_trial_lost_support_requires_another_stationary_flush() {
             || support_change(false)
         };
         let (mut account, phase, writes) = super::super::staged_fixture(script);
-        let window = WindowId::dummy();
-        let mut session = viewport::connect(
-            window,
-            gpu.device(),
-            capture::FORMAT,
-            Terrain::load(None, &[]).unwrap(),
-            &mut account,
-            Instant::now() + Duration::from_secs(15),
-        )
-        .unwrap();
-        session.begin_trial().unwrap();
-        let mut now = Instant::now();
-        assert!(matches!(next(&mut session, now), Event::Join(_)));
-        for event in [Event::Correction, Event::Terrain, Event::Terrain] {
-            assert_eq!(next(&mut session, now), event);
-        }
-        assert_eq!(session.readiness(), Ok(Readiness::Ready));
-        session
-            .window_event(window, &WindowEvent::Focused(true))
-            .unwrap();
-        session.set_captured(true).unwrap();
-        if walked {
-            session
-                .keyboard_event(window, w(ElementState::Pressed))
-                .unwrap();
-            now += tick;
-            assert_eq!(sample(&mut session, now), Step::Pending);
-            session
-                .keyboard_event(window, w(ElementState::Released))
-                .unwrap();
-        }
-        now += tick;
-        assert_eq!(sample(&mut session, now), Step::Pending);
+        let (mut session, mut now) = stationary_trial(&gpu, &mut account, walked);
         assert!(writes.lock().unwrap().ends_with(&idle));
         let offset = writes.lock().unwrap().len();
 
@@ -151,6 +159,99 @@ fn gpu_trial_lost_support_requires_another_stationary_flush() {
             assert_eq!(report.held_ticks, u32::from(walked));
             assert_eq!(report.steps, u32::from(walked));
         }
+        assert!(session.take_trial().is_none());
+    }
+}
+
+fn impulse_transcript(packet: &[u8]) -> Vec<Vec<u8>> {
+    vec![
+        transcript(true).remove(0),
+        zipped(packet),
+        zipped(&correction(SPAWN, 0., 0)),
+        zipped(BYE),
+    ]
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_trial_local_velocity_invalidates_idle_completion() {
+    // Join identifies the local player as 0x42. Nonzero signed Z velocity.
+    check_impulse(false, || {
+        impulse_transcript(&[0x12, 0x42, 0, 0, 0, 0, 0xff, 0x80])
+    });
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_trial_explosion_without_edits_invalidates_walk_completion() {
+    check_impulse(true, || {
+        let mut explosion = vec![0x27];
+        for value in [8.5_f32, 3., 16., 1.] {
+            explosion.extend(value.to_be_bytes());
+        }
+        explosion.extend(0_i32.to_be_bytes()); // No affected blocks.
+        for value in [0.25_f32, 0., 0.] {
+            explosion.extend(value.to_be_bytes());
+        }
+        impulse_transcript(&explosion)
+    });
+}
+
+fn check_impulse(walked: bool, script: fn() -> Vec<Vec<u8>>) {
+    let mut gpu = Offscreen::new().unwrap();
+    let tick = Duration::from_millis(50);
+    for correct in [false, true] {
+        let (mut account, phase, writes) = super::super::staged_fixture(script);
+        let (mut session, mut now) = stationary_trial(&gpu, &mut account, walked);
+        let idle = zipped(&[3, 1]);
+        assert!(writes.lock().unwrap().ends_with(&idle));
+        let offset = writes.lock().unwrap().len();
+        let pose = |gpu: &mut Offscreen, session: &mut Viewport<_>, now| {
+            draw(gpu, session, now, &reconnect_options())
+                .1
+                .unwrap()
+                .unwrap()
+                .pose
+        };
+        let previous = pose(&mut gpu, &mut session, now);
+        phase.store(1, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Impulse);
+        assert_eq!(session.readiness(), Ok(Readiness::WaitingCorrection));
+        assert!(!session.is_captured());
+        session.set_captured(true).unwrap();
+        assert!(!session.is_captured());
+        session
+            .keyboard_event(WindowId::dummy(), w(ElementState::Pressed))
+            .unwrap();
+        now += tick;
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(writes.lock().unwrap().len(), offset);
+        assert_eq!(pose(&mut gpu, &mut session, now), previous);
+        if !correct {
+            assert!(session.close_trial().unwrap().is_none());
+            continue;
+        }
+
+        phase.store(2, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Correction);
+        assert_eq!(session.readiness(), Ok(Readiness::Ready));
+        assert!(!session.is_captured());
+        assert_eq!(pose(&mut gpu, &mut session, now).feet, SPAWN);
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        // Check the mandatory correction acknowledgement separately.
+        let mut ack = correction(SPAWN, 0., 0);
+        ack[0] = 6;
+        assert_eq!(&writes.lock().unwrap()[offset..], zipped(&ack));
+        // A fresh stationary flush resumes play but cannot restore attribution
+        // of the interrupted trial to player input alone.
+        session.set_captured(true).unwrap();
+        assert!(session.is_captured());
+        let offset = writes.lock().unwrap().len();
+        now += tick;
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(&writes.lock().unwrap()[offset..], idle);
+        phase.store(3, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Disconnect);
         assert!(session.take_trial().is_none());
     }
 }

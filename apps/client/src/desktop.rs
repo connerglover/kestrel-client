@@ -80,7 +80,8 @@ impl DesktopInput {
     }
 
     /// Pass false before opening menus, releasing the pointer, or detaching.
-    /// Entering play requires focus and a session with an initial pose.
+    /// Require a pose that is not awaiting correction after external motion.
+    /// The desktop host also requires a presented, eligible frame.
     pub fn set_captured<T: Read + Write>(
         &mut self,
         pump: &mut Pump<T>,
@@ -93,7 +94,11 @@ impl DesktopInput {
             }
         } else if self.focused && !self.is_captured(scene) {
             self.capture = None;
-            if pump.session(scene)?.pose().is_some() {
+            use crate::play::Readiness;
+            if !matches!(
+                pump.session(scene)?.readiness(),
+                Readiness::WaitingPosition | Readiness::WaitingCorrection
+            ) {
                 pump.input(scene, Input::Focus(true))?;
                 self.capture = Some(scene.epoch());
             }
@@ -197,7 +202,9 @@ impl DesktopInput {
     ) -> Result<Step, Error> {
         let result = pump.poll(scene, now);
         match result {
-            Ok(Step::Event(Event::Respawn)) => self.set_captured(pump, scene, false)?,
+            Ok(Step::Event(Event::Respawn | Event::Impulse)) => {
+                self.set_captured(pump, scene, false)?
+            }
             Ok(Step::Eof | Step::Event(Event::Disconnect)) | Err(_) => self.capture = None,
             _ => {}
         }
