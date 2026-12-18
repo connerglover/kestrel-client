@@ -1,4 +1,5 @@
 use super::*;
+use kestrel_client::terrain::Terrain;
 
 const ACTOR: u8 = 9;
 
@@ -30,6 +31,116 @@ fn teleport(z: i32) -> Vec<u8> {
     }
     packet.extend([0, 0, 1]);
     packet
+}
+
+fn sample_actor(h: &mut Harness, play: &mut Session, terrain: &Terrain, packet: &[u8]) -> [u8; 4] {
+    assert!(matches!(
+        one(play, h, packet),
+        Event::Object | Event::Terrain
+    ));
+    let progress = play
+        .present(&mut h.scene, h.gpu.queue(), 32, terrain)
+        .unwrap();
+    assert_eq!(
+        (
+            progress.pending,
+            progress.unmapped_cells,
+            progress.unsupported_objects
+        ),
+        (0, 0, 0)
+    );
+    h.center()
+}
+
+fn wall(word: usize) -> Vec<u8> {
+    let mut change = vec![0x23];
+    change.extend(packed(POS));
+    change.extend(sized(word));
+    change
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_glass_blends_over_rear_actor_and_respects_front_actor_depth() {
+    fn linear(byte: u8) -> f32 {
+        let value = f32::from(byte) / 255.;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    let base = tempfile::tempdir().unwrap();
+    let folder = base.path().join("assets/minecraft/textures/blocks");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = std::fs::File::create(folder.join("glass.png")).unwrap();
+    let mut png = png::Encoder::new(file, 1, 1);
+    png.set_color(png::ColorType::Rgba);
+    let mut writer = png.write_header().unwrap();
+    writer.write_image_data(&[5, 255, 34, 128]).unwrap();
+    writer.finish().unwrap();
+    let terrain = Terrain::load(Some(base.path()), &[]).unwrap();
+    for srgb in [false, true] {
+        let mut h = Harness::with_palette(srgb, *terrain.palette());
+        h.camera.eye[1] = 4.85;
+        let mut play = Session::new(&mut h.scene, Framing::negotiated(&[0]).unwrap());
+        one(&mut play, &mut h, JOIN);
+        one(&mut play, &mut h, &bulk());
+        let mut sample = |packet: &[u8]| sample_actor(&mut h, &mut play, &terrain, packet);
+        let empty = sample(&wall(0));
+        let rear = sample(&spawn(None, 12));
+        let through = sample(&wall(20 << 4));
+        let hidden = sample(&[0x1c, ACTOR, 0, 0x20, 127]);
+        assert_ne!(hidden, empty);
+        assert_ne!(through, hidden);
+        // Subtract the same glass over the empty scene. Its own lighting
+        // cancels, leaving only the expected attenuation of the actor.
+        for c in 0..3 {
+            let expected = (linear(rear[c]) - linear(empty[c])) * (127. / 255.);
+            let observed = linear(through[c]) - linear(hidden[c]);
+            assert!(
+                (observed - expected).abs() < 0.025,
+                "sRGB={srgb} channel={c} {expected} vs {observed}"
+            );
+        }
+        assert_eq!(sample(&[0x1c, ACTOR, 0, 0, 127]), through);
+        let front = sample(&teleport(17));
+        assert_ne!(front, through);
+        assert_eq!(sample(&wall(0)), front);
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_rebind_never_exposes_rear_actor_before_wall_upload() {
+    let terrain = Terrain::load(None, &[]).unwrap();
+    let mut h = Harness::with_palette(true, *terrain.palette());
+    h.camera.eye[1] = 4.85;
+    let mut play = Session::new(&mut h.scene, Framing::negotiated(&[0]).unwrap());
+    one(&mut play, &mut h, JOIN);
+    let empty = h.center();
+    let stone = sample_actor(&mut h, &mut play, &terrain, &bulk());
+    assert_ne!(empty, stone);
+    assert_eq!(
+        sample_actor(&mut h, &mut play, &terrain, &spawn(None, 12)),
+        stone
+    );
+
+    let replacement = Offscreen::rgba8(true).unwrap();
+    h.scene
+        .rebind(replacement.device(), replacement.queue(), capture::FORMAT);
+    h.gpu = replacement;
+    // Sixteen bytes can fit the moving instance but cannot restore the
+    // wall. Do not expose a previously occluded actor while rebuilding.
+    for _ in 0..3 {
+        let (pixel, metrics) = h.frame(16);
+        assert!(metrics.pending > 0);
+        assert_eq!(pixel, empty);
+    }
+    assert_eq!(h.center(), stone);
+    let visible = sample_actor(&mut h, &mut play, &terrain, &wall(0));
+    assert_ne!(visible, stone);
+    assert_ne!(visible, empty);
 }
 
 #[test]

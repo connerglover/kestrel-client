@@ -240,6 +240,44 @@ mod tests {
     }
 
     #[test]
+    fn mapped_leaves_glass_and_ice_neither_support_nor_clear_a_step() {
+        let terrain = crate::terrain::Terrain::load(None, &[]).unwrap();
+        // Only the leading edge enters the adjacent column during this step.
+        let from = [-0.35, 4., 2.5];
+        let to = [-0.25, 4., 2.5];
+        let mut sections = BTreeMap::from([([-1, 0, 0], floor(16)), ([0; 3], floor(16))]);
+        assert!(clear(&sections, from, to));
+
+        for id in [18, 161, 20, 95, 79] {
+            for meta in 0..16 {
+                let word = (id << 4) | meta;
+                // Leaf decay flags preserve species. The second leaf family
+                // only defines two species. Plain glass and ice use metadata 0.
+                let mapped = match id {
+                    18 | 95 => true,
+                    161 => meta & 3 < 2,
+                    _ => meta == 0,
+                };
+                assert_eq!(terrain.slot(word).is_some(), mapped, "{id}:{meta}");
+                for (height, original) in [(3, 16), (4, 0), (5, 0)] {
+                    let cell = index([0, height, 2]);
+                    sections.get_mut(&[0; 3]).unwrap().states[cell] = word;
+                    assert!(clear(&sections, from, from));
+                    for start in [from, to] {
+                        assert_eq!(
+                            swept_clearance(&sections, |_| true, start, to),
+                            Unsupported,
+                            "{id}:{meta} at y={height}, start={start:?}"
+                        );
+                    }
+                    sections.get_mut(&[0; 3]).unwrap().states[cell] = original;
+                }
+            }
+        }
+        assert!(clear(&sections, from, to));
+    }
+
+    #[test]
     fn mixed_floor_stops_at_partial_slippery_or_unrecognized_neighbors() {
         let from = [-0.4, 4., 2.5];
         let to = [-0.2, 4., 2.5];

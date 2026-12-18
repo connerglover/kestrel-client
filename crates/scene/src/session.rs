@@ -284,13 +284,26 @@ impl Scene {
 
     /// Hide superseded terrain while its replacement or removal awaits submission.
     /// Filtering affects both opaque and blended draws, without evicting batches
-    /// or blocking mesh uploads. Moving instances are independent of terrain.
+    /// or blocking mesh uploads. For unpublished updates use render_streaming.
     pub fn render_filtered(
         &mut self,
         queue: &Queue,
         encoder: &mut CommandEncoder,
         frame: Frame<'_>,
         current: impl Fn(Region) -> bool,
+    ) -> Result<Metrics, Error> {
+        self.render_streaming(queue, encoder, frame, current, std::iter::empty())
+    }
+
+    /// Do not show actors through missing walls. Include changed sections
+    /// still awaiting publication by the host as well as pending meshes.
+    pub fn render_streaming(
+        &mut self,
+        queue: &Queue,
+        encoder: &mut CommandEncoder,
+        frame: Frame<'_>,
+        current: impl Fn(Region) -> bool,
+        mut unpublished: impl Iterator<Item = Region>,
     ) -> Result<Metrics, Error> {
         let Frame {
             epoch,
@@ -341,9 +354,17 @@ impl Scene {
             stats.completed += 1;
         }
         stats.pending = self.pending_regions() + usize::from(self.moving_dirty);
-        stats.geometry = self
-            .renderer
-            .encode(queue, encoder, target, frustum, None, current);
+        let moving = (self.actors.is_empty() && self.falling.is_empty())
+            || !(self.cache.pending_in(|region| frustum.visible(region))
+                || unpublished.any(|region| frustum.visible(region)));
+        stats.geometry = self.renderer.encode(
+            queue,
+            encoder,
+            target,
+            frustum,
+            None,
+            gpu::Visibility { current, moving },
+        );
         self.frame = Some(number);
         Ok(stats)
     }

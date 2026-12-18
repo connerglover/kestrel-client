@@ -1,8 +1,67 @@
-//! Opaque, axis-aligned full cubes with a shared horizontal side texture.
+//! Full cubes, with separate tables for opaque and host-approved alpha states.
 //!
 //! IDs and metadata: https://www.digminecraft.com/lists/item_name_list_pc_1_8.php
 //! Texture filenames: https://convertmcpack.net/pages/item_lists.html (Java 1.8.9).
 //! Colors are original placeholders. Biome tint and state-dependent overlays are separate.
+
+mod foliage;
+mod glass;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Surface {
+    Leaves,
+    Clear,
+    Stained,
+    Ice,
+}
+
+impl Surface {
+    // Small original masks. Pack textures supply their own alpha instead.
+    pub(crate) fn mask(self) -> [u8; 64] {
+        std::array::from_fn(|i| {
+            let (x, y) = (i % 8, i / 8);
+            match self {
+                Self::Leaves => {
+                    const ROWS: [u8; 8] = [0x6e, 0xf7, 0x39, 0xdc, 0xfa, 0x8f, 0x73, 0xb6];
+                    if ROWS[y] & (1 << x) == 0 { 0 } else { 255 }
+                }
+                Self::Clear | Self::Stained if x == 0 || y == 0 => 158,
+                Self::Clear => 36,
+                Self::Stained => 110,
+                Self::Ice => {
+                    if (x + 2 * y) % 11 == 3 {
+                        185
+                    } else {
+                        125
+                    }
+                }
+            }
+        })
+    }
+}
+
+pub(crate) fn alpha_states() -> impl Iterator<Item = (u16, &'static str, [u8; 3], Surface)> {
+    [18u16, 20, 79, 95, 161].into_iter().flat_map(|id| {
+        (0..16).filter_map(move |meta| {
+            let state = (id << 4) | meta;
+            let (key, color) = foliage::foliage(state).or_else(|| glass::glass(state))?;
+            let kind = match id {
+                18 | 161 => Surface::Leaves,
+                20 => Surface::Clear,
+                79 => Surface::Ice,
+                _ => Surface::Stained,
+            };
+            Some((state, key, color, kind))
+        })
+    })
+}
+
+pub(crate) fn mapped(state: u16) -> bool {
+    BLOCKS
+        .iter()
+        .any(|block| (block.id << 4) | u16::from(block.meta) == state)
+        || alpha_states().any(|(word, ..)| word == state)
+}
 
 pub(crate) struct Block {
     pub id: u16,

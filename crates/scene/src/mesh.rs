@@ -72,24 +72,37 @@ pub(crate) fn extract(
     output
 }
 
-// Pack one bit per cell. Cyclic axes ensure column Ã— row points along +D.
+#[derive(Default)]
+struct Occupancy {
+    present: Plane,
+    opaque: Plane,
+}
+
+// Pack one bit per cell. Cyclic axes ensure column × row points along +D.
 // Specializing D keeps all three strides constant in the innermost loops.
 fn occupancy<const D: usize, const MASKED: bool>(
     cells: &Cells,
     depth: usize,
     coverage: Coverage,
-) -> Plane {
+) -> Occupancy {
     let du = STRIDE[(D + 1) % 3];
     let dv = STRIDE[(D + 2) % 3];
-    std::array::from_fn(|row| {
+    let mut plane = Occupancy::default();
+    for row in 0..EDGE {
         let start = depth * STRIDE[D] + row * dv;
-        let mut bits = 0;
+        let mut present = 0;
+        let mut open = 0;
         for col in 0..EDGE {
             let id = cells[start + col * du];
-            bits |= u16::from(id != 0 && (!MASKED || !coverage.contains(id))) << col;
+            present |= u16::from(id != 0) << col;
+            if MASKED {
+                open |= u16::from(coverage.contains(id)) << col;
+            }
         }
-        bits
-    })
+        plane.present[row] = present;
+        plane.opaque[row] = present & !open;
+    }
+    plane
 }
 
 fn sweep<const D: usize, const MASKED: bool>(
@@ -100,32 +113,25 @@ fn sweep<const D: usize, const MASKED: bool>(
     coverage: Coverage,
     lighting: Option<&Section>,
 ) {
-    let mut planes = [[0; EDGE]; EDGE + 2];
-    // Read only the touching plane from each neighbor. The two extra planes
-    // participate in culling but never contribute geometry to this mesh.
-    if let Some(before) = neighbors[2 * D] {
-        planes[0] = occupancy::<D, MASKED>(before, EDGE - 1, coverage);
-    }
-    if let Some(after) = neighbors[2 * D + 1] {
-        planes[EDGE + 1] = occupancy::<D, MASKED>(after, 0, coverage);
-    }
-    for depth in 0..EDGE {
-        planes[depth + 1] = occupancy::<D, MASKED>(cells, depth, coverage);
-    }
+    // Slide over three planes. Alpha cells contribute geometry at their own
+    // depth, but only the opaque mask can hide faces on adjacent planes.
+    let mut before = neighbors[2 * D].map_or([0; EDGE], |n| {
+        occupancy::<D, MASKED>(n, EDGE - 1, coverage).opaque
+    });
+    let mut here = occupancy::<D, MASKED>(cells, 0, coverage);
 
     let du = STRIDE[(D + 1) % 3];
     let dv = STRIDE[(D + 2) % 3];
-    for (depth, [before, here, after]) in planes.array_windows().enumerate() {
-        // Alpha surfaces contribute geometry without hiding opaque neighbors.
-        let present;
-        let here = if MASKED {
-            present = occupancy::<D, false>(cells, depth, coverage);
-            &present
+    for depth in 0..EDGE {
+        let after = if depth + 1 < EDGE {
+            occupancy::<D, MASKED>(cells, depth + 1, coverage)
         } else {
-            here
+            neighbors[2 * D + 1].map_or_else(Occupancy::default, |n| {
+                occupancy::<D, MASKED>(n, 0, coverage)
+            })
         };
-        for (positive, adjacent) in [(false, before), (true, after)] {
-            let mut exposed: Plane = std::array::from_fn(|r| here[r] & !adjacent[r]);
+        for (positive, adjacent) in [(false, &before), (true, &after.opaque)] {
+            let mut exposed: Plane = std::array::from_fn(|r| here.present[r] & !adjacent[r]);
             for row in 0..EDGE {
                 while exposed[row] != 0 {
                     let col = exposed[row].trailing_zeros() as usize;
@@ -190,6 +196,8 @@ fn sweep<const D: usize, const MASKED: bool>(
                 }
             }
         }
+        before = here.opaque;
+        here = after;
     }
 }
 
@@ -260,7 +268,11 @@ mod tests {
                     neighbor.unwrap_or(&EMPTY)
                 };
                 p[axis] = q.rem_euclid(EDGE as isize) as usize;
-                if other[index(p)] == 0 || coverage.contains(other[index(p)]) {
+                let neighbor_id = other[index(p)];
+                if neighbor_id == 0
+                    || (coverage.contains(neighbor_id)
+                        && !(coverage.blended(id) && neighbor_id == id))
+                {
                     faces[i][side] = id;
                 }
             }
@@ -339,6 +351,19 @@ mod tests {
                 }
             }
         }
+        for face in &m.blended {
+            let p = face.position().map(usize::from);
+            let normal = face.normal();
+            let axis = normal.iter().position(|x| x.abs() == 1).unwrap();
+            let side = 2 * axis + usize::from(normal[axis] > 0);
+            let id = std::mem::take(&mut faces[index(p)][side]);
+            assert!(
+                coverage.blended(id),
+                "unexpected blend at {p:?} side {side}"
+            );
+            assert_eq!(face.material, id);
+            assert_eq!(face.color, palette[id as usize]);
+        }
         assert!(faces.iter().all(|f| *f == [0; 6]), "missing faces");
         count
     }
@@ -354,6 +379,27 @@ mod tests {
             neighbors[side] = Some(&solid);
             assert_eq!(check(&solid, neighbors), 5);
         }
+    }
+
+    #[test]
+    fn alpha_masks_match_solid_geometry_and_keep_seams_visible_on_all_axes() {
+        let coverage = Coverage::from_lists(&[64], &[127, 192]).unwrap();
+        let solid = [1; EMPTY.len()];
+        let palette = [[255; 4]; 256];
+        let neighbors = [Some(&solid), None, None, Some(&solid), Some(&solid), None];
+        assert_eq!(
+            mesh(&solid, &palette, neighbors),
+            extract(&solid, &palette, neighbors, coverage, None)
+        );
+
+        // Every opaque boundary face remains visible behind glass or leaves.
+        let leaves = [64; EMPTY.len()];
+        let glass = [127; EMPTY.len()];
+        for neighbor in [&leaves, &glass] {
+            assert_eq!(check_with(&solid, [Some(neighbor); 6], coverage), 6);
+        }
+        // The seam between identical glass volumes disappears.
+        assert_eq!(check_with(&glass, [Some(&glass); 6], coverage), 0);
     }
 
     #[test]
@@ -393,6 +439,11 @@ mod tests {
                 &cells,
                 borders.each_ref().map(Some),
                 Coverage::new(&[1, 3]).unwrap(),
+            );
+            check_with(
+                &cells,
+                borders.each_ref().map(Some),
+                Coverage::from_lists(&[1], &[3]).unwrap(),
             );
         }
     }

@@ -159,6 +159,14 @@ impl Cache {
         self.dirty.len() + self.submitted
     }
 
+    pub(crate) fn pending_in(&self, visible: impl Fn(Region) -> bool) -> bool {
+        self.pending() != 0
+            && self
+                .regions
+                .iter()
+                .any(|(&region, resident)| resident.work != Work::Clean && visible(region))
+    }
+
     /// Polling also advances the bounded submission window.
     pub fn try_recv(&mut self) -> Option<Ready> {
         self.try_recv_if(|_| true)

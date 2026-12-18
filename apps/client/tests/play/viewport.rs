@@ -1330,6 +1330,11 @@ pub(super) fn burst_transcript() -> Vec<Vec<u8>> {
 #[path = "walk.rs"]
 mod walk;
 
+#[path = "alpha_recovery.rs"]
+mod alpha_recovery;
+#[path = "alpha_reload.rs"]
+mod alpha_reload;
+
 #[path = "abilities.rs"]
 mod abilities;
 

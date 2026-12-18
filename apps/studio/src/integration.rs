@@ -2016,7 +2016,8 @@ fn gpu_blended_color_matches_across_display_formats_and_resizes() {
     encoder
         .write_header()
         .unwrap()
-        .write_image_data(&[255, 0, 0, 0, 255, 0, 0, 255])
+        // RGB hidden beneath zero alpha must not bleed into a red transition.
+        .write_image_data(&[0, 255, 0, 0, 255, 0, 0, 255])
         .unwrap();
     let meta = br#"{"animation":{"frametime":4,"interpolate":true}}"#;
     let m = Materials::decode_with_alpha([(1, strip.as_slice(), Some(meta.as_slice()))], &[], &[1])
@@ -2094,6 +2095,7 @@ fn gpu_blended_color_matches_across_display_formats_and_resizes() {
     let srgb = capture(true);
     assert_eq!(srgb, capture(false));
     assert_eq!(srgb[0][0], 0);
+    assert_eq!(srgb[2][1], 0);
     assert!(srgb[1][0] > 0 && srgb[1][0] < srgb[1][2]);
     assert!(srgb[2][0].abs_diff(srgb[2][2]) <= 1);
     assert_eq!(srgb[4][2], 0);

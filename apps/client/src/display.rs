@@ -189,12 +189,15 @@ fn select_format(
     caps.formats
         .iter()
         .copied()
-        .find(|&format| {
+        .filter(|&format| {
             matches!(
                 format,
                 Rgba8Unorm | Rgba8UnormSrgb | Bgra8Unorm | Bgra8UnormSrgb
             ) && required.is_none_or(|old| old == format)
         })
+        // sRGB targets blend in linear light without the scene's extra
+        // display copy. Preserve the surface's order within each class.
+        .min_by_key(|format| !format.is_srgb())
         .ok_or(DisplayError::Incompatible)
 }
 
@@ -243,6 +246,31 @@ mod tests {
     }
 
     #[test]
+    fn prefers_advertised_srgb_and_keeps_the_first_compatible_fallback() {
+        use TextureFormat::{Bgra8Unorm, Bgra8UnormSrgb, Rgba8Unorm, Rgba8UnormSrgb, Rgba16Float};
+        let mut caps = SurfaceCapabilities {
+            formats: vec![
+                Rgba16Float,
+                Rgba8Unorm,
+                Bgra8Unorm,
+                Bgra8UnormSrgb,
+                Rgba8UnormSrgb,
+            ],
+            present_modes: vec![wgpu::PresentMode::Fifo],
+            ..Default::default()
+        };
+        assert_eq!(select_format(&caps, None), Ok(Bgra8UnormSrgb));
+        caps.formats.swap(3, 4);
+        assert_eq!(select_format(&caps, None), Ok(Rgba8UnormSrgb));
+        caps.formats.truncate(3);
+        assert_eq!(select_format(&caps, None), Ok(Rgba8Unorm));
+        caps.formats.swap(1, 2);
+        assert_eq!(select_format(&caps, None), Ok(Bgra8Unorm));
+        caps.formats.truncate(1);
+        assert_eq!(select_format(&caps, None), Err(DisplayError::Incompatible));
+    }
+
+    #[test]
     fn preserves_pipeline_format_when_preference_changes() {
         use TextureFormat::{Bgra8Unorm, Rgba8UnormSrgb, Rgba16Float};
         let mut caps = SurfaceCapabilities {
@@ -250,7 +278,8 @@ mod tests {
             present_modes: vec![wgpu::PresentMode::Fifo],
             ..Default::default()
         };
-        assert_eq!(select_format(&caps, None), Ok(Bgra8Unorm));
+        assert_eq!(select_format(&caps, None), Ok(Rgba8UnormSrgb));
+        assert_eq!(select_format(&caps, Some(Bgra8Unorm)), Ok(Bgra8Unorm));
         assert_eq!(
             select_format(&caps, Some(Rgba8UnormSrgb)),
             Ok(Rgba8UnormSrgb)

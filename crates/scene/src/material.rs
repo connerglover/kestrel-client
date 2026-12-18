@@ -146,6 +146,18 @@ impl Materials {
         cutouts: &[u8],
         blended: &[u8],
     ) -> io::Result<Self> {
+        Self::decode_with_masks(entries, cutouts, blended, &[])
+    }
+
+    /// Supply original 8×8 alpha masks for untextured open cells. Identical
+    /// masks share an array layer, with the host tint supplying RGB. Coverage
+    /// remains stable when an override is installed or removed.
+    pub fn decode_with_masks<'a>(
+        entries: impl IntoIterator<Item = (u8, &'a [u8], Option<&'a [u8]>)>,
+        cutouts: &[u8],
+        blended: &[u8],
+        masks: &[(u8, [u8; 64])],
+    ) -> io::Result<Self> {
         let mut materials = Self {
             coverage: Coverage::from_lists(cutouts, blended)?,
             ..Self::default()
@@ -166,6 +178,19 @@ impl Materials {
             *layer = images.len() as u32;
         }
 
+        let mut unique = Vec::new();
+        for (id, mask) in masks {
+            let slot = &mut materials.lookup[usize::from(*id)];
+            if !materials.coverage.contains(*id) || *slot != 0 {
+                return Err(Error::new(InvalidData, "invalid or duplicate alpha mask"));
+            }
+            let layer = unique.iter().position(|m| m == mask).unwrap_or_else(|| {
+                unique.push(*mask);
+                unique.len() - 1
+            });
+            *slot = (layer + 1) as u32;
+            materials.side = 8;
+        }
         if cutouts
             .iter()
             .chain(blended)
@@ -173,7 +198,7 @@ impl Materials {
         {
             return Err(Error::new(InvalidData, "missing alpha material"));
         }
-        let mut count = 1usize;
+        let mut count = 1 + unique.len();
         let mut tracks = Vec::new();
         // Size every layer before allocating. One high-res override can raise
         // the storage requirement for all the lower-resolution fallbacks.
@@ -214,6 +239,17 @@ impl Materials {
             return Err(Error::new(InvalidData, "material array exceeds byte limit"));
         }
         materials.layers = vec![255; count * stride];
+        let side = materials.side as usize;
+        for (mask, layer) in unique
+            .iter()
+            .zip(materials.layers[stride..].chunks_exact_mut(stride))
+        {
+            for (i, pixel) in layer.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let x = (i % side) * 8 / side;
+                let y = (i / side) * 8 / side;
+                pixel[3] = mask[y * 8 + x];
+            }
+        }
         let mut scratch = Vec::new();
         let mut small = Vec::new();
         let mut options = DecodeOptions::default();
@@ -330,6 +366,32 @@ mod tests {
 
     fn gray(width: u32, height: u32) -> Vec<u8> {
         encode(width, height, &vec![123; (width * height) as usize], |_| {})
+    }
+
+    #[test]
+    fn fallback_masks_share_storage_without_changing_other_layers() {
+        let png = gray(16, 16);
+        let tile = [(4, png.as_slice(), None)];
+        let mask = std::array::from_fn(|i| (3 * i) as u8);
+        let masks = [(1, mask), (2, mask), (3, [22; 64])];
+        let m = Materials::decode_with_masks(tile, &[1], &[2, 3], &masks).unwrap();
+        assert_eq!(m.lookup[..5], [0, 1, 1, 2, 3]);
+        let stride = 16 * 16 * 4;
+        assert_eq!(m.layers.len(), 4 * stride);
+        for (i, pixel) in m.layers[stride..2 * stride]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(*pixel, [255, 255, 255, mask[(i / 32) * 8 + (i % 16) / 2]]);
+        }
+        assert_eq!(&m.layers[2 * stride..2 * stride + 4], &[255, 255, 255, 22]);
+        assert_eq!(&m.layers[3 * stride..3 * stride + 4], &[123, 123, 123, 255]);
+        assert!(Materials::decode_with_masks(tile, &[1], &[], &masks).is_err());
+        assert!(Materials::decode_with_masks(tile, &[4], &[], &[(4, mask)]).is_err());
+        assert!(Materials::decode_with_masks([], &[1], &[], &[(1, mask); 2]).is_err());
+        assert!(Materials::decode_with_masks([], &[], &[1], &[]).is_err());
     }
 
     #[test]

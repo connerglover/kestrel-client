@@ -1,6 +1,12 @@
 //! Authored packet transcripts, never a stock session or paired evidence.
 #[path = "play/actors.rs"]
 mod actors;
+#[path = "play/foliage.rs"]
+mod foliage;
+#[path = "play/glass.rs"]
+mod glass;
+#[path = "play/ice.rs"]
+mod ice;
 #[path = "play/materials.rs"]
 mod materials;
 #[path = "play/online.rs"]

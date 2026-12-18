@@ -40,6 +40,12 @@ impl Dirty {
         !self.removals.contains(&region) && !self.updates.get(&region).is_some_and(|u| u.replaced)
     }
 
+    pub fn pending_geometry(&self) -> impl Iterator<Item = Region> + '_ {
+        self.updates
+            .iter()
+            .filter_map(|(&region, u)| u.replaced.then_some(region))
+    }
+
     pub fn focus(&mut self, focus: Option<Region>) {
         if self.focus != focus {
             self.focus = focus;

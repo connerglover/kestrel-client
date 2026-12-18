@@ -323,11 +323,7 @@ impl Session {
         }
         let (state, section_revision) = self.view.submitted_state(position).ok_or(Error::Phase)?;
         // Pack selection changes textures, never the set of mapped states.
-        if state == 0
-            || !crate::blocks::BLOCKS
-                .iter()
-                .any(|block| (block.id << 4) | u16::from(block.meta) == state)
-        {
+        if !crate::blocks::mapped(state) {
             return Err(Error::Phase);
         }
         Ok(Observation {

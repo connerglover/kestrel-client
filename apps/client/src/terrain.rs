@@ -1,7 +1,7 @@
-//! Stable mapping from wire states to opaque scene materials. Resolve local
+//! Stable mapping from wire states to host-approved scene materials. Resolve local
 //! files once on the host, never on the network or render hot path.
 use crate::{
-    blocks::BLOCKS,
+    blocks::{BLOCKS, Surface, alpha_states},
     resource_update::{Rejected, Ticket},
 };
 use kestrel_scene::{Palette, material::Materials};
@@ -50,7 +50,7 @@ impl Terrain {
         mut check: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
         check()?;
-        let mut stack = Stack::open(base, overrides)?;
+        let mut stack = Stack::open_checked(base, overrides, &mut check)?;
         let mut slots = vec![0; 1 << 16].into_boxed_slice();
         let mut palette = [[0; 4]; 256];
         palette[255] = [255, 0, 255, 255];
@@ -67,7 +67,17 @@ impl Terrain {
                 register(&mut ids, &mut palette, key, block.color)?;
             }
         }
+        // Append only after all legacy face IDs. Decay flags alias a single
+        // species texture and therefore a single coverage entry.
+        let mut alpha = BTreeMap::new();
+        for (state, key, color, kind) in alpha_states() {
+            register(&mut ids, &mut palette, key, color)?;
+            let id = ids[key];
+            slots[usize::from(state)] = id;
+            alpha.insert(id, kind);
+        }
         let mut layers = BTreeMap::new();
+        let mut masks = Vec::new();
         let mut input = Vec::new();
         let mut remaining = 32usize * 1024 * 1024;
         for (&key, &id) in &ids {
@@ -77,21 +87,34 @@ impl Terrain {
                 remaining = remaining.checked_sub(size).ok_or(Error::TooLarge)?;
                 layers.insert(key, tile.layer);
                 input.push((id, tile));
+            } else if let Some(kind) = alpha.get(&id) {
+                masks.push((id, kind.mask()));
             }
         }
+        drop(stack);
         check()?;
-        let mut materials = Materials::decode_pack(
+        let (cutouts, blended): (Vec<_>, Vec<_>) = alpha
+            .keys()
+            .copied()
+            .partition(|id| alpha[id] == Surface::Leaves);
+        let mut materials = Materials::decode_with_masks(
             input
                 .iter()
                 .map(|(id, tile)| (*id, tile.bytes.as_slice(), tile.metadata.as_deref())),
+            &cutouts,
+            &blended,
+            &masks,
         )?;
         for block in BLOCKS {
             materials.set_faces(ids[block.side], ids[block.top], ids[block.bottom])?;
         }
         for (&key, &id) in &ids {
             let [r, g, b, _] = palette[usize::from(id)];
-            // Grass uses a fixed tint until biome color lookup is available.
-            let tint = if key == "blocks/grass_top" || !layers.contains_key(key) {
+            // Grass and leaves use fixed tints until biome colors are available.
+            let tint = if key == "blocks/grass_top"
+                || alpha.get(&id) == Some(&Surface::Leaves)
+                || !layers.contains_key(key)
+            {
                 [r, g, b]
             } else {
                 [255; 3]
@@ -171,14 +194,14 @@ fn cancellation_between_texture_lookups_stops_before_decode() {
     let mut checks = 0;
     let candidate = Terrain::load_checked(Some(root.path()), &[], || {
         checks += 1;
-        if checks == 3 {
+        if checks == 4 {
             // Stack opened and first lookup returned. Withdraw the request
             // deterministically without races or wall-clock assumptions.
             ticket.cancellation().cancel().unwrap();
         }
         ticket.check_current().map_err(|_| Error::Conflict)
     });
-    assert_eq!(checks, 3);
+    assert_eq!(checks, 4);
     assert!(matches!(candidate, Err(Error::Conflict)));
     assert_eq!(ticket.complete(candidate), Err(Rejected::Superseded));
     assert!(receiver.try_take().is_none());

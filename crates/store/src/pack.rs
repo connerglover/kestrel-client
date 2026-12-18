@@ -109,6 +109,17 @@ impl Stack {
     /// Supply overrides from highest priority to lowest. Only the explicit
     /// base folder (the parent of assets/) may omit the format-1 manifest.
     pub fn open(base: Option<&Path>, overrides: &[PathBuf]) -> Result<Self> {
+        Self::open_checked(base, overrides, || Ok(()))
+    }
+
+    /// Like [`Self::open`], with a cancellation check before opening each
+    /// override and the optional base. An in-progress read or ZIP index
+    /// finishes before the next check. An empty stack needs no checks.
+    pub fn open_checked(
+        base: Option<&Path>,
+        overrides: &[PathBuf],
+        mut check: impl FnMut() -> Result<()>,
+    ) -> Result<Self> {
         if overrides.len() > MAX_STACK {
             return Err(Error::TooLarge);
         }
@@ -120,6 +131,7 @@ impl Stack {
             .chain(base)
             .enumerate()
         {
+            check()?;
             let base = i == overrides.len();
             if path
                 .components()
@@ -205,6 +217,55 @@ mod tests {
         )
         .unwrap();
     }
+
+    #[test]
+    fn cancelled_open_stops_before_the_next_layer() {
+        let dir = tempfile::tempdir().unwrap();
+        let valid = dir.path().join("valid");
+        fixture(&valid, 1);
+        let broken = dir.path().join("broken.zip");
+        fs::write(&broken, b"invalid archive").unwrap();
+        let missing = dir.path().join("missing-base");
+        for (overrides, stop) in [
+            (vec![broken.clone()], 1),
+            (vec![valid.clone(), broken], 2),
+            (vec![valid.clone(), valid], 3),
+        ] {
+            // Without cancellation each stack reaches a broken ZIP or
+            // missing base. The caller's error must win before that I/O.
+            assert!(Stack::open(Some(&missing), &overrides).is_err());
+            let mut checks = 0;
+            let result = Stack::open_checked(Some(&missing), &overrides, || {
+                checks += 1;
+                if checks == stop {
+                    return Err(Error::Conflict);
+                }
+                Ok(())
+            });
+            assert!(matches!(result, Err(Error::Conflict)));
+            assert_eq!(checks, stop);
+        }
+    }
+
+    #[test]
+    fn opening_checks_exactly_once_per_layer_after_validating_the_count() {
+        let dir = tempfile::tempdir().unwrap();
+        fixture(dir.path(), 1);
+        let layers = vec![dir.path().to_path_buf(); MAX_STACK + 1];
+        let mut checks = 0;
+        let mut check = || {
+            checks += 1;
+            Ok(())
+        };
+        Stack::open_checked(None, &[], &mut check).unwrap();
+        assert!(matches!(
+            Stack::open_checked(None, &layers, &mut check),
+            Err(Error::TooLarge)
+        ));
+        Stack::open_checked(Some(dir.path()), &layers[..MAX_STACK], check).unwrap();
+        assert_eq!(checks, MAX_STACK + 1);
+    }
+
     #[test]
     fn first_matching_layer_and_fallback() {
         let dir = tempfile::tempdir().unwrap();

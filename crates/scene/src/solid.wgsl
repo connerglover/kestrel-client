@@ -195,7 +195,11 @@ fn tile_color(in: Surface)->vec4f {
     if alpha_test && alpha < 0.5 { discard; }
     let a=vec3u(round(255.0*display_rgb(first.rgb)));
     let b=vec3u(round(255.0*display_rgb(second.rgb)));
-    let rgb=vec3f((a*(frame.w-frame.z)+b*frame.z)/frame.w)/255.0;
+    // Weight by coverage before converting back to straight alpha. Hidden
+    // RGB cannot color an intermediate frame. 255*255*65535 fits in u32.
+    let wa=u32(round(255.0*first.a))*(frame.w-frame.z);
+    let wb=u32(round(255.0*second.a))*frame.z;
+    let rgb=vec3f((a*wa+b*wb)/max(1u,wa+wb))/255.0;
     let linear=select(pow((rgb+0.055)/1.055,vec3f(2.4)),rgb/12.92,rgb<=vec3f(0.04045));
     return vec4f(linear,select(1.0,alpha,translucent));
 }

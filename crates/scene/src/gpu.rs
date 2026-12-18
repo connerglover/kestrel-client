@@ -173,6 +173,11 @@ impl Camera {
     }
 }
 
+pub(crate) struct Visibility<F> {
+    pub current: F,
+    pub moving: bool,
+}
+
 #[derive(Debug)]
 pub struct Frustum {
     view: View,
@@ -912,7 +917,17 @@ impl Renderer {
         camera: Camera,
     ) -> Result<Stats, Error> {
         let frustum = self.validate(target, size, camera)?;
-        Ok(self.encode(queue, encoder, target, frustum, None, |_| true))
+        Ok(self.encode(
+            queue,
+            encoder,
+            target,
+            frustum,
+            None,
+            Visibility {
+                current: |_| true,
+                moving: true,
+            },
+        ))
     }
 
     /// Explicit diagnostics. Supply a fresh or resolved timestamp set on this
@@ -942,7 +957,17 @@ impl Renderer {
         {
             return Err(Error::Target);
         }
-        Ok(self.encode(queue, encoder, target, frustum, Some(queries), |_| true))
+        Ok(self.encode(
+            queue,
+            encoder,
+            target,
+            frustum,
+            Some(queries),
+            Visibility {
+                current: |_| true,
+                moving: true,
+            },
+        ))
     }
 
     pub(crate) fn validate(
@@ -981,7 +1006,7 @@ impl Renderer {
         target: &g::TextureView,
         frustum: Frustum,
         queries: Option<&g::QuerySet>,
-        current: impl Fn(Region) -> bool,
+        visibility: Visibility<impl Fn(Region) -> bool>,
     ) -> Stats {
         let size = [target.texture().width(), target.texture().height()];
         let view = frustum.view;
@@ -1076,7 +1101,7 @@ impl Renderer {
         self.sorted_regions.clear();
         for (&region, batch) in &mut self.batches {
             let Some(data) = &batch.data else { continue };
-            if !frustum.visible(region) || !current(region) {
+            if !frustum.visible(region) || !(visibility.current)(region) {
                 stats.culled += 1;
                 continue;
             }
@@ -1118,7 +1143,7 @@ impl Renderer {
             stats.triangles += batch.indices as usize / 3;
         }
         for (batch, vertices) in self.moving.iter().zip([36u32, 8 * 36]) {
-            let Some(moving) = batch.as_ref().filter(|m| m.count > 0) else {
+            let Some(moving) = batch.as_ref().filter(|m| visibility.moving && m.count > 0) else {
                 continue;
             };
             let pipeline = &moving.pipeline;

@@ -350,7 +350,7 @@ impl<T: Read + Write> Viewport<T> {
         let view = self.pump.session(&self.scene)?.view();
         let gpu = self
             .scene
-            .render_filtered(
+            .render_streaming(
                 queue,
                 encoder,
                 Frame {
@@ -361,6 +361,7 @@ impl<T: Read + Write> Viewport<T> {
                     budget: options.upload,
                 },
                 |region| view.dirty.current(region),
+                view.dirty.pending_geometry(),
             )
             .map_err(Error::Presentation)?;
         self.frame = number;
