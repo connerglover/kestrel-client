@@ -1,5 +1,12 @@
 use super::*;
-use std::{net::TcpStream, time::Duration};
+use std::{
+    net::TcpStream,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 const CLIENT: [u8; 16] = 0x11223344_5566_4788_99aa_bbccddeeff00_u128.to_be_bytes();
 const PROFILE: [u8; 16] = [5; 16];
@@ -7,8 +14,9 @@ const PORT: u16 = 49612;
 
 struct Fixture {
     approval: Option<Approval>,
-    identity: Option<Identity<()>>,
+    identity: Option<Identity<Arc<()>>>,
     valid_state: bool,
+    cancel_on_redeem: Option<Arc<AtomicBool>>,
     calls: Vec<&'static str>,
 }
 
@@ -25,7 +33,7 @@ impl Fixture {
                 isolated_server: true,
             }),
             identity: Some(Identity {
-                session: (),
+                session: Arc::new(()),
                 profile: Player {
                     uuid: PROFILE,
                     name: "Fixture".into(),
@@ -35,6 +43,7 @@ impl Fixture {
                 multiplayer: true,
             }),
             valid_state: true,
+            cancel_on_redeem: None,
             calls: Vec::new(),
         }
     }
@@ -42,7 +51,7 @@ impl Fixture {
 
 impl Provider for Fixture {
     type Channel = TcpStream;
-    type Session = ();
+    type Session = Arc<()>;
 
     fn review(&mut self, _: &Limit) -> Result<Approval, Failure> {
         self.calls.push("review");
@@ -69,8 +78,11 @@ impl Provider for Fixture {
         ))
     }
 
-    fn redeem(&mut self, _: &str, _: &str, _: &Limit) -> Result<Identity<()>, Failure> {
+    fn redeem(&mut self, _: &str, _: &str, _: &Limit) -> Result<Identity<Self::Session>, Failure> {
         self.calls.push("redeem");
+        if let Some(flag) = self.cancel_on_redeem.take() {
+            flag.store(true, Ordering::Release);
+        }
         self.identity.take().ok_or(Failure::Denied)
     }
 
@@ -78,8 +90,66 @@ impl Provider for Fixture {
         panic!("a rejected session reached the connection provider");
     }
 
-    fn join(&mut self, _: (), _: &Player, _: &str, _: &Limit) -> Result<(), Failure> {
+    fn join(&mut self, _: Self::Session, _: &Player, _: &str, _: &Limit) -> Result<(), Failure> {
         panic!("a rejected session reached the join provider");
+    }
+}
+
+#[test]
+fn abort_releases_redeemed_session_and_spends_approval() {
+    let until = deadline();
+    let fixture = Fixture::new(until);
+    let session = Arc::downgrade(&fixture.identity.as_ref().unwrap().session);
+    let mut local = LocalAccount::new(fixture);
+    local.authorize(until).unwrap();
+    assert_eq!(session.strong_count(), 1);
+    local.abort_login();
+    local.abort_login();
+    assert_eq!(session.strong_count(), 0);
+    assert!(local.login_expiry().is_none());
+    assert!(local.open(LOCAL, until).is_err());
+    assert!(local.authorize(until).is_err());
+    assert_eq!(local.provider.calls, ["review", "browser", "redeem"]);
+}
+
+#[test]
+fn provider_denial_after_expiry_is_a_timeout() {
+    let limit = Limit::new(Instant::now() + Duration::from_millis(100));
+    let mut entered = false;
+    let result = limit.run(|limit| {
+        entered = true;
+        std::thread::sleep(limit.deadline().saturating_duration_since(Instant::now()));
+        Err::<(), _>(Failure::Denied)
+    });
+    assert!(entered);
+    assert_eq!(result, Err(Failure::Timeout));
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_cancellation_during_redemption_supersedes_both_provider_results() {
+    use crate::{online::login_until, terrain::Terrain};
+    use kestrel_scene::session::Scene;
+    use kestrel_studio::capture::{FORMAT, Offscreen};
+
+    let gpu = Offscreen::new().unwrap();
+    let terrain = Terrain::load(None, &[]).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 1, *terrain.palette());
+    for approved in [false, true] {
+        let until = deadline();
+        let mut fixture = Fixture::new(until);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        fixture.cancel_on_redeem = Some(cancelled.clone());
+        if !approved {
+            fixture.identity = None;
+        }
+        let mut local = LocalAccount::new(fixture);
+        let result = login_until(&mut scene, &mut local, until, Some(cancelled));
+        assert_eq!(result.err(), Some(Error::Closed));
+        assert_eq!(local.provider.calls, ["review", "browser", "redeem"]);
+        assert!(local.login_expiry().is_none());
+        assert!(local.open(LOCAL, until).is_err());
+        assert!(local.authorize(until).is_err());
     }
 }
 
@@ -185,7 +255,7 @@ fn wire_deadline_never_outlives_the_grant_session_or_worker() {
 #[test]
 fn invalid_or_ineligible_redeemed_identity_cannot_dial() {
     let until = deadline();
-    let failures: [fn(&mut Identity<()>); 5] = [
+    let failures: [fn(&mut Identity<Arc<()>>); 5] = [
         |identity| identity.profile.uuid = [9; 16],
         |identity| identity.profile.name = "Invalid Name".into(),
         |identity| identity.expires = Instant::now(),

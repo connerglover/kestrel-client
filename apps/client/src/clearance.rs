@@ -42,24 +42,21 @@ fn swept_clearance(
         (a.min(b) - HALF_WIDTH).ceil() as i32 - 1..=(a.max(b) + HALF_WIDTH).floor() as i32
     };
     let state = |position: [i32; 3]| {
-        let region @ [cx, _, cz] = position.map(|v| v.div_euclid(16));
-        let section = sections.get(&region);
-        // A full column establishes air in every omitted section. Partial
-        // updates retain that baseline and unloads remove it. Respect edits
-        // within those sections without inventing a full light snapshot.
-        if section.is_none_or(|data| !data.received) && !full_column([cx, cz]) {
-            return None;
-        }
-        Some(section.map_or(0, |data| {
+        let region = position.map(|v| v.div_euclid(16));
+        sections.get(&region).map_or(0, |data| {
             data.states[index(position.map(|v| v.rem_euclid(16) as usize))]
-        }))
+        })
     };
     let feet = y as i32;
     span(x, tx).all(|i| {
         span(z, tz).all(|k| {
-            state([i, feet - 1, k]).is_some_and(|word| SUPPORT.contains(&word))
-                && state([i, feet, k]) == Some(0)
-                && state([i, feet + 1, k]) == Some(0)
+            // Column membership authorizes all three reads together. A full
+            // column establishes air in omitted sections until edited or
+            // unloaded. A section snapshot alone cannot establish membership.
+            full_column([i.div_euclid(16), k.div_euclid(16)])
+                && SUPPORT.contains(&state([i, feet - 1, k]))
+                && state([i, feet, k]) == 0
+                && state([i, feet + 1, k]) == 0
         })
     })
 }
@@ -69,7 +66,7 @@ mod tests {
     use super::*;
 
     fn clear(sections: &BTreeMap<Region, Data>, from: [f64; 3], to: [f64; 3]) -> bool {
-        swept_clearance(sections, |_| false, from, to)
+        swept_clearance(sections, |_| true, from, to)
     }
 
     fn floor(word: u16) -> Data {
@@ -115,7 +112,7 @@ mod tests {
         let mut data = floor(16);
         data.received = false;
         sections.insert(corner, data);
-        assert!(!clear(&sections, from, to));
+        assert!(!swept_clearance(&sections, |c| c != [-1, 0], from, to));
         sections.insert(corner, floor(16));
         assert!(clear(&sections, from, to));
         for (height, word) in [(3, 0), (4, 1), (5, 16)] {
@@ -133,6 +130,11 @@ mod tests {
         let mut sections = BTreeMap::from([([0; 3], data)]);
         let from = [2.5, 15., 3.5];
         let to = [2.6, 15., 3.5];
+        assert!(!swept_clearance(&sections, |_| false, from, to));
+        assert!(clear(&sections, from, to));
+        let mut head = Data::empty();
+        head.states[index([2, 0, 3])] = 16;
+        sections.insert([0, 1, 0], head);
         assert!(!clear(&sections, from, to));
         sections.insert([0, 1, 0], floor(16));
         assert!(clear(&sections, from, to));
@@ -156,6 +158,27 @@ mod tests {
         sections.insert([0, 0, 0], right);
         assert!(!swept_clearance(&sections, left, from, to));
         assert!(swept_clearance(&sections, |_| true, from, to));
+    }
+
+    #[test]
+    fn section_snapshots_alone_cannot_restore_clearance_after_unload() {
+        let sections = BTreeMap::from([([-1, 0, 0], floor(16)), ([0, 0, 0], floor(16))]);
+        let from = [-0.35, 4., 3.5];
+        let to = [-0.25, 4., 3.5];
+        let mut loaded = std::collections::BTreeSet::from([[-1, 0], [0, 0]]);
+        let check = |loaded: &std::collections::BTreeSet<_>, destination| {
+            swept_clearance(&sections, |c| loaded.contains(&c), from, destination)
+        };
+        assert!(check(&loaded, to));
+        // Even a complete section may not authorize stepping into a column
+        // that has lost its baseline. The current footprint remains valid.
+        loaded.remove(&[0, 0]);
+        assert!(check(&loaded, from));
+        assert!(!check(&loaded, to));
+        loaded.clear();
+        assert!(!check(&loaded, from));
+        loaded.extend([[-1, 0], [0, 0]]);
+        assert!(check(&loaded, to));
     }
 
     #[test]

@@ -99,6 +99,37 @@ class FrameEvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             frames.read_frame(path.name)
 
+    def test_changed_png_bytes_do_not_establish_a_changed_frame(self):
+        names = [f"private{i}.png" for i in range(8)]
+        first = png(width=2, rows=b"\0abcdef")
+        other = png(width=2, rows=b"\0abcdeg")
+
+        def verify(before, after):
+            files = [first, other] * 3 + [before, after]
+            captures = [
+                {stage: {"frame_sha256": sha256(files[index + offset]).hexdigest()}
+                 for offset, stage in enumerate(("before", "after"))}
+                for index in range(0, 8, 2)
+            ]
+            with patch.object(frames, "read_frame", side_effect=files):
+                frames.verify_frames(names, captures)
+
+        verify(first, other)
+        transparent = png(width=2, color=6, rows=b"\0abc\xffdef\0")
+        verify(first, transparent)
+        # The Up filter still uses hidden color bytes in the preceding row.
+        filtered = png(height=2, color=6, rows=b"\0abc\0\2\3\3\3\xff")
+        for before, after in (
+            (first, png(width=2, rows=b"\1abc\3\3\3")),
+            (first, png(width=2, color=6, rows=b"\0abc\xffdef\xff")),
+            (transparent, png(width=2, color=6, rows=b"\0abc\xffxyz\0")),
+            (filtered, png(height=2, color=6, rows=b"\0xyz\0\0def\xff")),
+        ):
+            self.assertNotEqual(before, after)
+            with self.subTest(after=after), self.assertRaisesRegex(
+                    ValueError, r"capture 4 after: unchanged visible pixels"):
+                verify(before, after)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,9 +1,9 @@
 """Bind records to retained PNG bytes in a trusted, quiescent local directory.
 
 Only accept noninterlaced 8-bit RGB/RGBA with IHDR, IDAT+ and IEND.
-Check framing, CRCs and a bounded zlib stream. A marker plan also checks
-selected RGB pixels after reversing PNG row filters. Capture origin, visual
-equivalence outside the rectangles and movement require separate evidence.
+Check framing, CRCs, a bounded zlib stream and reject unchanged visible pixels
+in a before/after pair. A marker plan checks the specific RGB rectangles.
+Capture origin, visual equivalence and movement require separate evidence.
 """
 from hashlib import sha256
 import os
@@ -115,22 +115,50 @@ def unfilter(row, previous, channels, method):
             row[column] = (row[column] + prediction) & 255
 
 
+def decoded_rows(image, count):
+    width, _, channels, rows = image
+    stride = 1 + width * channels
+    previous = bytearray(stride - 1)
+    for y in range(count):
+        offset = stride * y
+        row = bytearray(rows[offset + 1:offset + stride])
+        unfilter(row, previous, channels, rows[offset])
+        yield row
+        previous = row
+
+
+def visible_digest(image):
+    """Ignore encoding differences and colors hidden by zero alpha."""
+    width, height, channels, _ = image
+    digest = sha256(struct.pack(">II", width, height))
+    for row in decoded_rows(image, height):
+        if channels == 3:
+            rgba = bytearray(b"\xff") * (width * 4)
+            for channel in range(3):
+                rgba[channel::4] = row[channel::3]
+        else:
+            rgba = row
+            if 0 in row[3::4]:
+                # Preserve the original row for the next PNG filter.
+                rgba = row.copy()
+                for offset in range(0, len(row), 4):
+                    if not row[offset + 3]:
+                        rgba[offset:offset + 3] = b"\0\0\0"
+        digest.update(rgba)
+    return digest.digest()
+
+
 def pixel_digests(image, plan):
-    width, height, channels, rows = image
+    width, height, channels, _ = image
     if (width, height) != (plan["width"], plan["height"]):
         raise ValueError("retained PNG dimensions differ from marker plan")
-    width_bytes = width * channels
-    stride = 1 + width_bytes
     regions = {}
     for key in ("marker", "update"):
         x, y, w, h = plan[key]
         regions[key] = (x * channels, (x + w) * channels, y, y + h)
     digests = {key: sha256() for key in regions}
-    previous = bytearray(width_bytes)
-    for y in range(max(rectangle[3] for rectangle in regions.values())):
-        offset = stride * y
-        row = bytearray(rows[offset + 1:offset + stride])
-        unfilter(row, previous, channels, rows[offset])
+    count = max(rectangle[3] for rectangle in regions.values())
+    for y, row in enumerate(decoded_rows(image, count)):
         for key, (start, end, top, bottom) in regions.items():
             if top <= y < bottom:
                 pixels = row[start:end]
@@ -143,7 +171,6 @@ def pixel_digests(image, plan):
                     rgb[2::3] = pixels[2::4]
                     pixels = rgb
                 digests[key].update(pixels)
-        previous = row
     return {key: digest.hexdigest() for key, digest in digests.items()}
 
 
@@ -155,14 +182,16 @@ def _verify_frame(name, context, expected_hash, marker_plan, rectangles):
         del data
     except (ValueError, OSError, zlib.error):
         raise ValueError(f"{context}: invalid or inconsistent retained PNG") from None
-    if marker_plan is not None:
-        try:
-            actual = pixel_digests(image, marker_plan)
-            for rectangle, field, expected in rectangles:
-                if actual[rectangle] != expected:
-                    raise ValueError(f"{rectangle} rectangle RGB digest differs from {field}")
-        except ValueError as error:
-            raise ValueError(f"{context}: {error}") from None
+    if marker_plan is None:
+        return visible_digest(image)
+    try:
+        actual = pixel_digests(image, marker_plan)
+        for rectangle, field, expected in rectangles:
+            if actual[rectangle] != expected:
+                raise ValueError(f"{rectangle} rectangle RGB digest differs from {field}")
+        return actual["update"]
+    except ValueError as error:
+        raise ValueError(f"{context}: {error}") from None
 
 
 def verify_frames(names, captures, marker_plan=None):
@@ -175,7 +204,11 @@ def verify_frames(names, captures, marker_plan=None):
         context = f"capture {index // 2 + 1} {stage}"
         rectangles = (("marker", "marker", observed["marker"]),
                       ("update", "block", observed["block"])) if marker_plan is not None else ()
-        _verify_frame(name, context, observed["frame_sha256"], marker_plan, rectangles)
+        digest = _verify_frame(name, context, observed["frame_sha256"], marker_plan, rectangles)
+        if stage == "before":
+            before = digest
+        elif digest == before:
+            raise ValueError(f"{context}: unchanged visible pixels")
 
 
 def verify_resources(names, captures, marker_plan):

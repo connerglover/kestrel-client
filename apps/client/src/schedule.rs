@@ -15,6 +15,7 @@ pub struct Turn {
     pub exhausted: bool,
     pub disconnected: bool,
     pub respawned: bool,
+    /// A correction received this turn survived any respawn or disconnect.
     pub ready: bool,
     pub steps: usize,
 }
@@ -35,6 +36,7 @@ fn poll_with(
             Step::Pending => return Ok(turn),
             Step::Eof | Step::Event(Event::Disconnect) => {
                 turn.disconnected = true;
+                turn.ready = false;
                 return Ok(turn);
             }
             Step::Event(Event::Respawn) => {
@@ -175,6 +177,51 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn disconnect_retires_a_correction_in_the_same_turn() {
+        let now = Instant::now();
+        for end in [Step::Eof, Step::Event(Event::Disconnect)] {
+            let mut steps = [
+                Step::Event(Event::Respawn),
+                Step::Event(Event::Correction),
+                end,
+            ]
+            .into_iter();
+            let turn = poll_with(|| now, |_| Ok(steps.next().unwrap())).unwrap();
+            assert_eq!(
+                turn,
+                Turn {
+                    disconnected: true,
+                    respawned: true,
+                    steps: 2,
+                    ..Turn::default()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn backpressure_after_a_full_turn_waits_until_the_terminal_error() {
+        let mut now = Instant::now();
+        let mut steps = std::iter::repeat_n(Step::Progress, MAX_STEPS)
+            .map(Ok)
+            .chain([Ok(Step::Pending), Ok(Step::Pending), Err(Error::Timeout)]);
+        let mut poll = |now| poll_with(|| now, |_| steps.next().unwrap());
+        let full = poll(now).unwrap();
+        assert_eq!(wake(now, full.exhausted, true, None), ControlFlow::Poll);
+        for _ in 0..2 {
+            let blocked = poll(now).unwrap();
+            assert_eq!(blocked, Turn::default());
+            let next = now + PLAY_INTERVAL;
+            assert_eq!(
+                wake(now, blocked.exhausted, true, None),
+                ControlFlow::WaitUntil(next)
+            );
+            now = next;
+        }
+        assert_eq!(poll(now), Err(Error::Timeout));
     }
 
     #[test]

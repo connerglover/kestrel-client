@@ -62,13 +62,43 @@ class SavedMovement(unittest.TestCase):
         })
 
     def verify(self, pos=(1., 65., -6.), feet=(1., 65., -3.), dimension=0,
-               facing=(-180., -5.), end_angle=(179., -4.), saved=None, sign=-1):
+               facing=(-180., -5.), end_angle=(179., -4.), saved=None, sign=-1,
+               end_extra=b"", mode=0):
         self.before.write_bytes(gzip.compress(player(angle=(181., -6.))))
-        self.after.write_bytes(gzip.compress(player(pos, angle=end_angle)))
+        self.after.write_bytes(gzip.compress(player(pos, angle=end_angle, extra=end_extra)))
         manifest = {"forward_axis": "z", "forward_sign": sign}
-        capture = {"spawn": {"dimension": dimension, "facing": list(facing), "feet": list(feet)},
+        capture = {"spawn": {"dimension": dimension, "facing": list(facing),
+                             "feet": list(feet), "mode": mode},
                    "movement": {"saved_feet": list(pos if saved is None else saved)}}
         motion.verify_capture(self.before.name, self.after.name, manifest, capture)
+
+    def test_ambiguous_second_position_cannot_mask_stationary_player(self):
+        stationary = pack(">Biddd", 6, 3, 1., 65., -3.)
+        for name in (b"Pos", b"\xc1\x90os", b"P\xe0\x81\xafs"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.verify(end_extra=tag(9, name, stationary))
+            self.assertIsNone(self.run_cli())
+
+    def test_modified_utf8_strings(self):
+        # NUL, a two-byte character, a BMP character and a surrogate pair.
+        text = b"\xc0\x80\xc2\xa0\xe0\xa0\x80\xed\xa0\xbd\xed\xb8\x80"
+        self.verify(end_extra=tag(8, text, pack(">H", len(text)) + text))
+        for invalid in (b"\0", b"\x80", b"\xe1\x80", b"\xf0\x9f\x98\x80"):
+            extra = tag(8, b"Note", pack(">H", len(invalid)) + invalid)
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.verify(end_extra=extra)
+
+    def test_saved_mode_cannot_contradict_spawn(self):
+        creative = tag(3, b"playerGameType", pack(">i", 1))
+        self.verify(end_extra=creative, mode=1)
+        self.assertEqual(set(self.run_cli()), {"baseline_feet", "movement", "displacement"})
+        with self.assertRaises(ValueError):
+            self.verify(end_extra=creative, mode=0)
+        for extra in (creative * 2, tag(1, b"playerGameType", b"\1"),
+                      tag(3, b"playerGameType", pack(">i", 4))):
+            with self.subTest(extra=extra):
+                self.after.write_bytes(gzip.compress(player(extra=extra)))
+                self.assertIsNone(self.run_cli())
 
     def test_direct_record_inclusive_tolerances_and_yaw_wrap(self):
         self.verify(pos=(1.04, 65.03125, -6.), feet=(1., 65., -3.03125))

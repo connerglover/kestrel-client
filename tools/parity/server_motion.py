@@ -14,12 +14,15 @@ Neither file proves provenance, version, order, flush, inputs or corrections.
 Verify these separately. Pass --saves to local_session.py for all four pairs
 to check claimed coordinates exactly, baseline and vertical drift within
 1/32 block per axis, positive forward travel, matching dimension and both
-rotations within one degree of the observed spawn facing.
+rotations within one degree of the observed spawn facing. When the final save
+contains playerGameType, require agreement with the reported spawn mode.
 
 Format references (legacy subset, no general NBT validation)
 https://minecraft.wiki/w/NBT_format
 https://minecraft.wiki/w/Player.dat_format
 https://pkg.go.dev/github.com/VacPlusPlus/go-mc/save#PlayerData
+https://wikivg.booky.dev/NBT
+https://docs.oracle.com/javase/8/docs/api/java/io/DataInput.html
 """
 from hashlib import sha256
 import json
@@ -37,8 +40,15 @@ MAX_FILE = 1024 * 1024
 MAX_RAW = 4 * MAX_FILE
 MAX_TAGS = 65536
 MAX_DEPTH = 32
-TYPES = {b"UUIDMost": 4, b"UUIDLeast": 4, b"Dimension": 3, b"OnGround": 1,
-         b"Pos": 9, b"Rotation": 9}
+REQUIRED = {b"UUIDMost": 4, b"UUIDLeast": 4, b"Dimension": 3, b"OnGround": 1,
+            b"Pos": 9, b"Rotation": 9}
+TYPES = {**REQUIRED, b"playerGameType": 3}
+# One canonical encoding per Java UTF-16 code unit. Without this check an
+# overlong alias of a field like Pos would evade the duplicate-name check.
+MODIFIED_UTF8 = re.compile(
+    rb"(?:[\x01-\x7f]|\xc0\x80|[\xc2-\xdf][\x80-\xbf]"
+    rb"|\xe0[\xa0-\xbf][\x80-\xbf]|[\xe1-\xef][\x80-\xbf]{2})*"
+)
 
 
 def check(ok):
@@ -63,7 +73,9 @@ class Reader:
         return struct.unpack(fmt, self.take(struct.calcsize(fmt)))
 
     def string(self):
-        return self.take(self.unpack(">H")[0])
+        raw = self.take(self.unpack(">H")[0])
+        check(MODIFIED_UTF8.fullmatch(raw))
+        return raw
 
     def charge(self, count):
         check(0 <= count <= self.remaining)
@@ -110,7 +122,9 @@ class Reader:
                 fields[name] = self.unpack(">ff")
             else:
                 fields[name] = self.unpack({1: ">b", 3: ">i", 4: ">q"}[kind])[0]
-        check(self.offset == len(self.data) and fields.keys() == TYPES.keys())
+        check(self.offset == len(self.data) and REQUIRED.keys() <= fields.keys())
+        if b"playerGameType" in fields:
+            check(fields[b"playerGameType"] in range(4))
         check(fields[b"UUIDMost"] or fields[b"UUIDLeast"])
         check(fields[b"Dimension"] in (-1, 0, 1) and fields[b"OnGround"] == 1)
         check(all(abs(value) <= 30_000_000 for value in fields[b"Pos"]))
@@ -154,7 +168,7 @@ def snapshot(name):
     return Reader(data).player(), sha256(data).digest()
 
 
-def _pair(before, after, *, dimension=None, facing=None):
+def _pair(before, after, *, dimension=None, facing=None, mode=None):
     check(before.casefold() != after.casefold())
     start, baseline = snapshot(before)
     end, _ = snapshot(after)
@@ -162,6 +176,8 @@ def _pair(before, after, *, dimension=None, facing=None):
         check(start[key] == end[key])
     if dimension is not None:
         check(start[b"Dimension"] == dimension)
+    if mode is not None and b"playerGameType" in end:
+        check(end[b"playerGameType"] == mode)
     if facing is not None:
         for sample in (start, end):
             yaw, pitch = sample[b"Rotation"]
@@ -184,7 +200,8 @@ def verify_capture(before, after, manifest, capture):
     raw fields. These two endpoints cannot rule out a mid-run deviation.
     """
     spawn = capture["spawn"]
-    fingerprint, result = _pair(before, after, dimension=spawn["dimension"], facing=spawn["facing"])
+    fingerprint, result = _pair(before, after, dimension=spawn["dimension"],
+                                facing=spawn["facing"], mode=spawn["mode"])
     for baseline, observed in zip(result["baseline_feet"], spawn["feet"], strict=True):
         check(abs(baseline - observed) <= 1 / 32)
     check(result["movement"]["saved_feet"] == capture["movement"]["saved_feet"])

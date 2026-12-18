@@ -94,9 +94,33 @@ fn send(out: &mut impl Write, payload: &[u8]) -> Result<()> {
     Ok(())
 }
 
+// Derived structs accept positional arrays as well as maps. Require objects
+// while still letting Serde reject duplicate fields and skip unrelated data.
+fn object<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    input: D,
+) -> std::result::Result<T, D::Error> {
+    use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+    use std::marker::PhantomData;
+
+    struct Object<T>(PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Object<T> {
+        type Value = T;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a JSON object")
+        }
+
+        fn visit_map<M: MapAccess<'de>>(self, map: M) -> std::result::Result<T, M::Error> {
+            T::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+    input.deserialize_map(Object(PhantomData))
+}
+
 // Discard server text, favicon, player samples and identifiers during parsing.
 #[derive(Deserialize)]
 struct Response {
+    #[serde(deserialize_with = "object")]
     version: Version,
 }
 #[derive(Deserialize)]
@@ -117,7 +141,9 @@ fn status(mut body: &[u8]) -> Result<()> {
     if text.encode_utf16().count() > MAX_STRING {
         return Err(Error::StringSize);
     }
-    let reply: Response = serde_json::from_str(text).map_err(|_| Error::Json)?;
+    let mut json = serde_json::Deserializer::from_str(text);
+    let reply: Response = object(&mut json).map_err(|_| Error::Json)?;
+    json.end().map_err(|_| Error::Json)?;
     if reply.version.protocol != PROTOCOL || reply.version.name != "1.8.9" {
         return Err(Error::Version);
     }
@@ -157,4 +183,19 @@ pub fn check_status(stream: &mut (impl Read + Write), nonce: i64) -> Result<()> 
         return Err(Error::Echo);
     }
     Ok(())
+}
+
+#[test]
+fn status_requires_named_fields_at_both_levels() {
+    for text in [
+        r#"[{"name":"1.8.9","protocol":47}]"#,
+        r#"{"version":["1.8.9",47]}"#,
+        r#"[["1.8.9",47]]"#,
+        r#"{"version":{"name":"1.8.9","protocol":47}} []"#,
+    ] {
+        let mut body = vec![0];
+        put(&mut body, text.len() as i32);
+        body.extend_from_slice(text.as_bytes());
+        assert_eq!(status(&body), Err(Error::Json), "{text}");
+    }
 }

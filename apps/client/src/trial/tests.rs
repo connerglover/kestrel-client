@@ -37,6 +37,57 @@ fn held_sample() -> Trial {
 }
 
 #[test]
+fn an_unsampled_tap_is_neither_a_hold_nor_an_idle_reconnect() {
+    let mut trial = spawned();
+    trial.sample(0.);
+    trial.input(&Input::Key(Key::Forward, true));
+    trial.input(&Input::Key(Key::Forward, false));
+    trial.flushed(SPAWN); // Earlier idle proposal, delayed until after release.
+    trial.sample(0.);
+    trial.flushed(SPAWN);
+    assert!(trial.finish().is_none());
+}
+
+#[test]
+fn a_translated_flush_requires_its_own_forward_sample() {
+    let mut idle = spawned();
+    idle.sample(0.);
+    idle.flushed(MOVED);
+    idle.sample(0.);
+    idle.flushed(MOVED);
+    assert!(idle.finish().is_none());
+
+    let mut replayed = held_sample();
+    replayed.flushed(SPAWN); // A blocked step consumes the proposal too.
+    replayed.flushed(MOVED);
+    replayed.input(&Input::Key(Key::Forward, false));
+    replayed.sample(0.);
+    replayed.flushed(MOVED);
+    assert!(replayed.finish().is_none());
+}
+
+#[test]
+fn a_correction_cannot_reuse_an_unflushed_idle_sample() {
+    let mut trial = spawned();
+    trial.sample(0.); // Without support the transport queues no proposal.
+    trial.event(Event::Correction, Some(MOVED));
+    trial.flushed(MOVED);
+    assert!(trial.finish().is_none());
+}
+
+#[test]
+fn a_missing_held_direction_interrupts_the_walk() {
+    let mut trial = held_sample();
+    trial.flushed(MOVED);
+    trial.sample(0.);
+    trial.flushed(MOVED);
+    trial.input(&Input::Key(Key::Forward, false));
+    trial.sample(0.);
+    trial.flushed(MOVED);
+    assert!(trial.finish().is_none());
+}
+
+#[test]
 fn release_before_last_step_flush_needs_a_later_stationary_flush() {
     let mut prior = spawned();
     prior.sample(0.);

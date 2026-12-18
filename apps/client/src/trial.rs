@@ -34,12 +34,17 @@ enum Phase {
     Invalid,
 }
 
+enum Sample {
+    Idle,
+    Forward,
+}
+
 #[derive(Default)]
 pub(crate) struct Trial {
     join: Option<(i32, u8)>,
     report: Option<Report>,
     phase: Phase,
-    idle_queued: bool,
+    pending: Option<Sample>,
     observed_idle: bool,
 }
 
@@ -48,6 +53,9 @@ impl Trial {
         match event {
             Event::Join(join) => self.join = Some((join.dimension, join.game_mode)),
             Event::Correction => {
+                // A correction supersedes any sample that lacked support.
+                // The transport finishes actual writes before reading it.
+                self.pending = None;
                 let (Some((dimension, mode)), Some(pose)) = (self.join, pose) else {
                     self.phase = Phase::Invalid;
                     return;
@@ -82,11 +90,12 @@ impl Trial {
             Input::Key(Key::Forward, true)
                 if self.phase == Phase::Idle && self.report.is_some() =>
             {
-                // A pre-press idle frame could still be in flight.
-                self.idle_queued = false;
                 self.phase = Phase::Held;
             }
-            Input::Key(Key::Forward, false) if self.phase == Phase::Held => {
+            Input::Key(Key::Forward, false)
+                if self.phase == Phase::Held
+                    && self.report.as_ref().is_some_and(|r| r.held_ticks > 0) =>
+            {
                 self.phase = Phase::Released;
             }
             // A second press, other directions or look changes would no
@@ -96,28 +105,46 @@ impl Trial {
     }
 
     pub(crate) fn sample(&mut self, forward: f64) {
-        if self.phase == Phase::Held
-            && forward == 1.0
-            && let Some(report) = &mut self.report
-        {
-            report.held_ticks = report.held_ticks.saturating_add(1);
-        }
-        self.idle_queued = matches!(self.phase, Phase::Idle | Phase::Released) && forward == 0.0;
+        let Some(report) = &mut self.report else {
+            return;
+        };
+        // A new sample replaces a proposal that lacked terrain support.
+        // The transport cannot sample again while a write is in flight.
+        self.pending = match (&self.phase, forward) {
+            (Phase::Held, 1.0) => {
+                report.held_ticks = report.held_ticks.saturating_add(1);
+                Some(Sample::Forward)
+            }
+            (Phase::Idle | Phase::Released | Phase::Settled, 0.0) => Some(Sample::Idle),
+            _ => {
+                self.phase = Phase::Invalid;
+                None
+            }
+        };
     }
 
     pub(crate) fn flushed(&mut self, next: Pose) {
-        if let Some(report) = &mut self.report {
-            if next.feet != report.final_feet {
+        let Some(report) = &mut self.report else {
+            self.phase = Phase::Invalid;
+            return;
+        };
+        match (self.pending.take(), next.feet != report.final_feet) {
+            (Some(Sample::Forward), true) => {
                 report.steps = report.steps.saturating_add(1);
                 report.final_feet = next.feet;
-            } else if self.idle_queued {
-                self.observed_idle = true;
-                if self.phase == Phase::Released {
+            }
+            // A wall can stop movement. Even after release this flush
+            // belongs to the held sample and cannot establish settlement.
+            (Some(Sample::Forward), false) => {}
+            (Some(Sample::Idle), false) => match self.phase {
+                Phase::Idle => self.observed_idle = true,
+                Phase::Released => {
                     report.released = true;
                     self.phase = Phase::Settled;
                 }
-            }
-            self.idle_queued = false;
+                _ => {}
+            },
+            _ => self.phase = Phase::Invalid,
         }
     }
 

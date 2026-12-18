@@ -60,6 +60,15 @@ impl Limit {
         self.deadline = until.min(self.deadline);
         self.check()
     }
+
+    // A late denial must not hide that the host cancelled the login or
+    // its budget expired. Discard a late success under the same conditions.
+    fn run<T>(&self, operation: impl FnOnce(&Self) -> Result<T, Failure>) -> Result<T, Failure> {
+        self.check()?;
+        let result = operation(self);
+        self.check()?;
+        result
+    }
 }
 
 /// Issued by the trusted supervisor for one attempt. Never deserialize from
@@ -163,13 +172,18 @@ impl<P: Provider> Account for LocalAccount<P> {
         }
     }
 
+    fn abort_login(&mut self) {
+        // The caller can retain this account after the login stream closes.
+        // Release any unused session and require fresh consent to reconnect.
+        drop(self.take());
+    }
+
     fn authorize(&mut self, deadline: Instant) -> Result<Player, Error> {
         let State::Fresh(cancel) = self.take() else {
             return Err(Error::Authorization);
         };
         let mut limit = Limit { deadline, cancel };
-        limit.check()?;
-        let grant = self.provider.review(&limit)?;
+        let grant = limit.run(|limit| self.provider.review(limit))?;
         limit.narrow(grant.expires)?;
         let port = grant.redirect_port;
         if !grant.service_approved
@@ -195,14 +209,11 @@ impl<P: Provider> Account for LocalAccount<P> {
         let identity = {
             let attempt = pkce::Attempt::new()?;
             let url = attempt.authorize_url(&id, port);
-            limit.check()?;
-            let request = self.provider.browser(&url, port, &limit)?;
-            limit.check()?;
+            let request = limit.run(|limit| self.provider.browser(&url, port, limit))?;
             let code = callback::parse(&request, port, attempt.state())?;
             let form = attempt.token_form(&id, port, &code);
             drop((request, code, url));
-            limit.check()?;
-            self.provider.redeem(TOKEN, &form, &limit)?
+            limit.run(|limit| self.provider.redeem(TOKEN, &form, limit))?
         };
         limit.narrow(identity.expires)?;
         let profile = identity.profile;
@@ -240,9 +251,11 @@ impl<P: Provider> Account for LocalAccount<P> {
         if endpoint != LOCAL {
             return Err(Error::Authorization);
         }
-        let channel = self.provider.open(LOCAL, &ticket.limit)?;
-        ticket.limit.check()?;
-        if channel.peer().ok() != Some(LOCAL) {
+        let channel = ticket.limit.run(|limit| self.provider.open(LOCAL, limit))?;
+        let peer = ticket
+            .limit
+            .run(|_| channel.peer().map_err(|_| Failure::Denied))?;
+        if peer != LOCAL {
             return Err(Error::Authorization);
         }
         self.state = State::Opened(ticket);
@@ -260,9 +273,10 @@ impl<P: Provider> Account for LocalAccount<P> {
         {
             return Err(Error::Authorization);
         }
-        self.provider
-            .join(ticket.session, &ticket.profile, hash, &ticket.limit)?;
-        ticket.limit.check()?;
+        ticket.limit.run(|limit| {
+            self.provider
+                .join(ticket.session, &ticket.profile, hash, limit)
+        })?;
         Ok(())
     }
 }

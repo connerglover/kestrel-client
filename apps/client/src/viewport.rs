@@ -45,6 +45,21 @@ pub struct Options {
     pub observe: Option<([i32; 3], i32)>,
 }
 
+impl Options {
+    /// Check the lens and eye offset before login. The first draw still
+    /// validates the actual position supplied by the server.
+    pub(crate) fn validate_camera(&self) -> Result<(), Error> {
+        let origin = kestrel_protocol::pose::Pose {
+            feet: [0.; 3],
+            yaw: 0.,
+            pitch: 0.,
+        };
+        crate::play::Session::camera_for(origin, self.eye_height, self.fov_y, self.far)
+            .map(|_| ())
+            .ok_or(Error::Coordinates)
+    }
+}
+
 /// Metadata for this encoded frame only. A host collecting evidence must
 /// submit and read back this exact target before retaining any observation.
 pub struct Encoded {
@@ -118,9 +133,9 @@ pub(crate) fn connect_until<A: Account>(
 
 impl<T: Read + Write> Viewport<T> {
     /// Bind the trusted supervisor's selection stream to this session.
-    /// Dropping the viewport also retires pending selections.
+    /// A retired session cannot accept more work, even while retained for diagnostics.
     pub fn with_resource_updates(mut self, receiver: crate::resource_update::Receiver) -> Self {
-        self.resources = Some(receiver);
+        self.resources = self.pump.session(&self.scene).is_ok().then_some(receiver);
         self
     }
 
@@ -163,7 +178,14 @@ impl<T: Read + Write> Viewport<T> {
     }
 
     pub fn poll(&mut self, now: Instant) -> Result<Step, Error> {
-        self.input.poll(&mut self.pump, &mut self.scene, now)
+        let step = self.input.poll(&mut self.pump, &mut self.scene, now);
+        if matches!(
+            step,
+            Err(_) | Ok(Step::Eof | Step::Event(crate::play::Event::Disconnect))
+        ) {
+            self.resources = None;
+        }
+        step
     }
 
     pub fn window_event(&mut self, window: WindowId, event: &WindowEvent) -> Result<(), Error> {
@@ -318,5 +340,40 @@ impl<T: Read + Write> Viewport<T> {
     /// Consuming the viewport retires all queued input and scene state.
     pub fn close(mut self) -> Result<(), Error> {
         self.pump.close(&mut self.scene)
+    }
+}
+
+#[cfg(test)]
+mod camera_tests {
+    use super::*;
+
+    #[test]
+    fn launch_camera_uses_the_renderer_limits_before_a_pose_exists() {
+        let options = Options {
+            eye_height: 1.62,
+            fov_y: 1.,
+            far: 128.,
+            sections: 8,
+            upload: Budget::default(),
+            observe: None,
+        };
+        assert_eq!(options.validate_camera(), Ok(()));
+        for (eye_height, fov_y, far) in [
+            (f64::NAN, 1., 128.),
+            (f64::MAX, 1., 128.),
+            (1.62, 0., 128.),
+            (1.62, std::f32::consts::PI, 128.),
+            (1.62, f32::NAN, 128.),
+            (1.62, 1., 0.05),
+            (1.62, 1., f32::INFINITY),
+        ] {
+            let invalid = Options {
+                eye_height,
+                fov_y,
+                far,
+                ..options
+            };
+            assert_eq!(invalid.validate_camera(), Err(Error::Coordinates));
+        }
     }
 }

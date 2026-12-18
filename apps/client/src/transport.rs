@@ -237,7 +237,7 @@ impl<T: Read + Write> Pump<T> {
     }
 }
 
-fn attempt<T>(op: std::io::Result<T>) -> Result<Option<T>, Error> {
+fn attempt_send<T>(op: std::io::Result<T>) -> Result<Option<T>, Error> {
     match op {
         Ok(value) => Ok(Some(value)),
         Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(None),
@@ -290,14 +290,14 @@ impl<T: Read + Write> Live<T> {
             }
             if out.offset < out.bytes.len() {
                 let remaining = &out.bytes[out.offset..];
-                match attempt(self.stream.write(remaining))? {
+                match attempt_send(self.stream.write(remaining))? {
                     None => return Ok(Step::Pending),
                     Some(0) => return Err(kestrel_protocol::Error::Io(ErrorKind::WriteZero).into()),
                     Some(n) if n <= remaining.len() => out.offset += n,
                     _ => return Err(Error::Order),
                 }
             } else {
-                if attempt(self.stream.flush())?.is_none() {
+                if attempt_send(self.stream.flush())?.is_none() {
                     return Ok(Step::Pending);
                 }
                 if let Some(next) = out.prediction {
@@ -326,8 +326,11 @@ impl<T: Read + Write> Live<T> {
             return Ok(Step::Progress);
         }
         if self.unread.is_empty() {
-            match attempt(self.stream.read(&mut self.buffer[..]))? {
-                None => {
+            match self.stream.read(&mut self.buffer[..]) {
+                // An interrupted read says nothing about readiness. Retry on
+                // the next poll before sampling ahead of corrections or EOF.
+                Err(e) if e.kind() == ErrorKind::Interrupted => return Ok(Step::Pending),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {
                     self.sample(now)?;
                     return Ok(if self.sending.is_some() {
                         Step::Progress
@@ -335,11 +338,12 @@ impl<T: Read + Write> Live<T> {
                         Step::Pending
                     });
                 }
-                Some(0) if self.session.partial_frame() => {
+                Err(e) => return Err(kestrel_protocol::Error::from(e).into()),
+                Ok(0) if self.session.partial_frame() => {
                     return Err(kestrel_protocol::Error::Io(ErrorKind::UnexpectedEof).into());
                 }
-                Some(0) => return Ok(Step::Eof),
-                Some(n) if n <= READ_SIZE => self.unread = 0..n,
+                Ok(0) => return Ok(Step::Eof),
+                Ok(n) if n <= READ_SIZE => self.unread = 0..n,
                 _ => return Err(Error::Order),
             }
         }
@@ -380,5 +384,132 @@ impl<T: Read + Write> Live<T> {
             }
         }
         Ok(Step::Event(event))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kestrel_studio::capture::{FORMAT, Offscreen};
+    use std::io::{self, Cursor};
+
+    struct Peer {
+        incoming: Cursor<Vec<u8>>,
+        interrupt_eof: bool,
+        sent: Vec<u8>,
+        flushes: usize,
+    }
+
+    impl Read for Peer {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let count = self.incoming.read(buf)?;
+            if count == 0 && std::mem::take(&mut self.interrupt_eof) {
+                return Err(ErrorKind::Interrupted.into());
+            }
+            Ok(count)
+        }
+    }
+
+    impl Write for Peer {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.sent.write(&buf[..buf.len().min(20)])
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushes += 1;
+            if self.flushes == 1 {
+                return Err(ErrorKind::Interrupted.into());
+            }
+            Ok(())
+        }
+    }
+
+    fn positioned() -> Peer {
+        // Join, one full column with a support block at (0, 0, 0), then a correction.
+        let mut incoming = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0".to_vec();
+        incoming.extend([0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        incoming.push(16);
+        incoming.resize(incoming.len() + 12_288 + 256 - 1, 0);
+        incoming.extend([34, 8]);
+        for coordinate in [0.5_f64, 1.0, 0.5] {
+            incoming.extend(coordinate.to_be_bytes());
+        }
+        incoming.extend([0; 9]);
+        Peer {
+            incoming: Cursor::new(incoming),
+            interrupt_eof: true,
+            sent: Vec::new(),
+            flushes: 0,
+        }
+    }
+
+    fn correction<'a>(scene: &mut Scene, peer: &'a mut Peer, now: Instant) -> Pump<&'a mut Peer> {
+        let mut pump = Pump::start(scene, peer, Default::default(), now);
+        assert!(matches!(
+            pump.poll(scene, now),
+            Ok(Step::Event(Event::Join(_)))
+        ));
+        assert_eq!(pump.poll(scene, now), Ok(Step::Event(Event::Terrain)));
+        assert_eq!(pump.poll(scene, now), Ok(Step::Event(Event::Correction)));
+        pump
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_interrupted_read_cannot_send_a_step_ahead_of_eof() {
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+        let now = Instant::now();
+        let mut peer = positioned();
+        let mut pump = correction(&mut scene, &mut peer, now);
+        // Two writes, an interrupted flush and a successful retry.
+        for expected in [
+            Step::Progress,
+            Step::Progress,
+            Step::Pending,
+            Step::Progress,
+        ] {
+            assert_eq!(pump.poll(&mut scene, now), Ok(expected));
+        }
+        pump.input(&scene, Input::Focus(true)).unwrap();
+        pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
+        assert_eq!(pump.poll(&mut scene, now + SAMPLE), Ok(Step::Pending));
+        assert_eq!(pump.poll(&mut scene, now + SAMPLE), Ok(Step::Eof));
+        assert_eq!(pump.poll(&mut scene, now + SAMPLE), Err(Error::Closed));
+        // The only outgoing bytes are the correction acknowledgement.
+        let incoming = peer.incoming.into_inner();
+        let mut expected = incoming[incoming.len() - 35..].to_vec();
+        expected[1] = 6;
+        assert_eq!(peer.sent, expected);
+        assert_eq!(peer.flushes, 2);
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_cancel_mid_write_or_timeout_during_flush_retires_the_stream() {
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+        let now = Instant::now();
+        let deadline = now + WRITE_LIMIT;
+        for cancel in [true, false] {
+            let mut peer = positioned();
+            let mut pump = correction(&mut scene, &mut peer, now);
+            let epoch = scene.epoch();
+            assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
+            if cancel {
+                pump.close(&mut scene).unwrap();
+            } else {
+                let last = deadline - Duration::from_millis(1);
+                assert_eq!(pump.poll(&mut scene, last), Ok(Step::Progress));
+                assert_eq!(pump.poll(&mut scene, last), Ok(Step::Pending));
+                assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Timeout));
+            }
+            assert!(!scene.is_current(&epoch));
+            assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Closed));
+            assert_eq!(
+                (peer.sent.len(), peer.flushes),
+                if cancel { (20, 0) } else { (35, 1) }
+            );
+        }
     }
 }

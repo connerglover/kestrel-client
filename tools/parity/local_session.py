@@ -13,7 +13,8 @@ to check the unchanged landmark and the pack tile in the update rectangle.
 Append --client-traces TRACE2 TRACE3 to check the two Kestrel client traces.
 Client traces and record-only comparisons cannot establish server movement.
 See the test fixture for the v1 JSON shape. Freeze the manifest before capture.
-Its digests identify the claimed server snapshot, input and artifacts. The
+Local observations must name the stock server SHA-256 pinned in docs/matrix.md.
+The digests identify the claimed server snapshot, input and artifacts. The
 manifest digest in each capture binds the exact manifest bytes. The tool
 checks retained bytes only when requested. Verify origin and visuals separately.
 """
@@ -32,6 +33,7 @@ else:
 
 MAX_BYTES = 1024 * 1024
 ROLES = ("vanilla", "kestrel", "kestrel", "vanilla")
+STOCK_SERVER_SHA256 = "c18e4245073aaff580eb7359902f0251436568b1647a9e443a924cdb73fa8312"
 POSITION_TOLERANCE = 1 / 32
 ANGLE_TOLERANCE = 1
 
@@ -66,6 +68,15 @@ def vector(value, size, limit, field):
     require(type(value) is list and len(value) == size, field)
     for item in value:
         require(type(item) in (int, float) and -limit <= item <= limit, field)
+
+
+def update_block(value, field):
+    # Match the block height admitted by the protocol 47 change decoder.
+    require(type(value) is list and len(value) == 3, field)
+    x, y, z = value
+    integer(x, -30_000_000, 30_000_000, field)
+    integer(y, 0, 255, field)
+    integer(z, -30_000_000, 30_000_000, field)
 
 
 def unique_object(items):
@@ -122,6 +133,9 @@ def validate_manifest(data):
     for field in ("fixture_sha256", "input_sha256", "server_build_sha256", "marker",
                   "resource", "fallback"):
         digest(data[field], f"manifest.{field}")
+    if data["evidence"] == "local-observation":
+        require(data["server_build_sha256"] == STOCK_SERVER_SHA256,
+                "manifest.server_build_sha256 differs from the pinned stock 1.8.9 server")
     require(data["resource"] != data["fallback"], "distinct resource marker")
     for field in ("builds", "observers"):
         fields(data[field], "vanilla kestrel", f"manifest.{field}")
@@ -131,9 +145,7 @@ def validate_manifest(data):
     require(data["forward_axis"] in ("x", "z"), "manifest.forward_axis")
     integer(data["forward_sign"], -1, 1, "manifest.forward_sign")
     require(data["forward_sign"] != 0, "manifest.forward_sign")
-    vector(data["update_block"], 3, 30_000_000, "manifest.update_block")
-    for coordinate in data["update_block"]:
-        integer(coordinate, -30_000_000, 30_000_000, "manifest.update_block")
+    update_block(data["update_block"], "manifest.update_block")
     for stage in ("before", "after"):
         validate_visible(data[stage], f"manifest.{stage}")
     require(data["before"]["block"] != data["after"]["block"], "distinct block states")
@@ -179,10 +191,7 @@ def validate(data, role, sequence, manifest, manifest_sha256, *, resource_frames
             keys += " section_revision entity_revision"
         fields(visible, keys, f"{stage} fields")
         validate_visible({key: visible[key] for key in ("block", "entity_present", "entity_visible")}, stage)
-        require(type(visible["update_block"]) is list and len(visible["update_block"]) == 3,
-                f"{stage}.update_block")
-        for coordinate in visible["update_block"]:
-            integer(coordinate, -30_000_000, 30_000_000, f"{stage}.update_block")
+        update_block(visible["update_block"], f"{stage}.update_block")
         for key in ("marker", "frame_sha256"):
             digest(visible[key], f"{stage}.{key}")
         if role == "kestrel":
@@ -334,6 +343,9 @@ def verify_client_trace(trace, capture, manifest):
     match(reconnect["mode"], initial["mode"], "reconnect.mode")
     near(reconnect["feet"], capture["reconnect"]["feet"], POSITION_TOLERANCE, "reconnect.feet")
     near(reconnect["feet"], initial["final_feet"], POSITION_TOLERANCE, "reconnect.feet")
+    # Neither nearby observation can stand in for the saved position itself.
+    near(reconnect["feet"], capture["movement"]["saved_feet"], POSITION_TOLERANCE,
+         "reconnect.feet")
     for key in ("held_ticks", "steps", "corrections"):
         match(reconnect[key], 0, f"reconnect.{key}")
     match(reconnect["released"], False, "reconnect.released")

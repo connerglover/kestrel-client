@@ -17,7 +17,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 pub(crate) const LOCAL: SocketAddr =
@@ -45,6 +45,9 @@ pub struct Player {
 pub trait Account {
     type Channel: LocalStream;
     fn set_cancellation(&mut self, _: Cancellation) {}
+    /// Retire any outstanding approval and session on a failed handshake.
+    /// Stateful accounts must implement this even if the caller retains them.
+    fn abort_login(&mut self) {}
     /// Check owner consent, isolated server, application approval, valid
     /// Microsoft session, ownership and selected Java profile before dialing.
     fn authorize(&mut self, deadline: Instant) -> Result<Player, Error>;
@@ -87,20 +90,27 @@ struct Channel<T> {
     cancel: Option<Arc<AtomicBool>>,
 }
 impl<T: LocalStream> Channel<T> {
+    fn remaining(&self, until: Instant) -> io::Result<Duration> {
+        if self
+            .cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+        {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(left)
+    }
+
     fn bound(&mut self) -> io::Result<()> {
         if let Some(until) = self.deadline {
-            if self
-                .cancel
-                .as_ref()
-                .is_some_and(|flag| flag.load(Ordering::Acquire))
-            {
-                return Err(io::ErrorKind::ConnectionAborted.into());
-            }
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
+            let left = self.remaining(until)?;
             self.inner.set_limit(left)?;
+            // Configuring the stream can itself outlast the login attempt.
+            self.remaining(until)?;
         }
         Ok(())
     }
@@ -148,6 +158,17 @@ pub fn login_local<A: Account>(
 /// Recheck cancellation between account operations and individual transfers.
 /// Already executing service calls remain subject to the original deadline.
 pub(crate) fn login_until<A: Account>(
+    scene: &mut Scene,
+    service: &mut A,
+    deadline: Instant,
+    cancel: Option<Arc<AtomicBool>>,
+) -> Result<Pump<impl Read + Write + use<A>>, Error> {
+    // The caller can keep the account after the stream is dropped. An early
+    // wire failure must retire the approval even when join was never reached.
+    handshake(scene, service, deadline, cancel).inspect_err(|_| service.abort_login())
+}
+
+fn handshake<A: Account>(
     scene: &mut Scene,
     service: &mut A,
     deadline: Instant,
@@ -202,4 +223,72 @@ pub(crate) fn login_until<A: Account>(
     channel.cancel = None;
     guard(deadline, &cancel)?;
     Ok(Pump::start(scene, protected, framing, Instant::now()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Interrupted(Option<Arc<AtomicBool>>);
+
+    impl LocalStream for Interrupted {
+        fn peer(&self) -> io::Result<SocketAddr> {
+            Ok(LOCAL)
+        }
+
+        fn set_limit(&mut self, remaining: Duration) -> io::Result<()> {
+            if let Some(cancel) = &self.0 {
+                cancel.store(true, Ordering::Release);
+            } else {
+                std::thread::sleep(remaining);
+            }
+            Ok(())
+        }
+
+        fn start_play(&mut self) -> io::Result<()> {
+            panic!("interrupted login entered play")
+        }
+    }
+
+    impl Read for Interrupted {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            panic!("read after interruption")
+        }
+    }
+
+    impl Write for Interrupted {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            panic!("write after interruption")
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            panic!("flush after interruption")
+        }
+    }
+
+    #[test]
+    fn cancellation_during_set_limit_prevents_each_transfer() {
+        let channel = || {
+            let flag = Arc::new(AtomicBool::new(false));
+            Channel {
+                inner: Interrupted(Some(flag.clone())),
+                deadline: Some(Instant::now() + Duration::from_secs(5)),
+                cancel: Some(flag),
+            }
+        };
+        let aborted = io::ErrorKind::ConnectionAborted;
+        assert_eq!(channel().read(&mut [0]).unwrap_err().kind(), aborted);
+        assert_eq!(channel().write(&[1]).unwrap_err().kind(), aborted);
+        assert_eq!(channel().flush().unwrap_err().kind(), aborted);
+    }
+
+    #[test]
+    fn expiry_during_set_limit_prevents_transfer() {
+        let mut channel = Channel {
+            inner: Interrupted(None),
+            deadline: Some(Instant::now() + Duration::from_millis(25)),
+            cancel: None,
+        };
+        assert_eq!(channel.flush().unwrap_err().kind(), io::ErrorKind::TimedOut);
+    }
 }

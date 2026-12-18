@@ -10,6 +10,7 @@ use winit::{
 
 #[derive(Debug)]
 pub enum GrabError {
+    WindowUnavailable,
     Acquire {
         locked: ExternalError,
         confined: ExternalError,
@@ -20,6 +21,7 @@ pub enum GrabError {
 impl fmt::Display for GrabError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::WindowUnavailable => formatter.write_str("play window unavailable for capture"),
             Self::Acquire { locked, confined } => {
                 write!(
                     formatter,
@@ -47,11 +49,17 @@ impl Grab {
 }
 
 trait Cursor {
+    fn can_capture(&self) -> bool;
     fn set_grab(&self, mode: CursorGrabMode) -> Result<(), ExternalError>;
     fn set_visible(&self, visible: bool);
 }
 
 impl Cursor for Arc<Window> {
+    fn can_capture(&self) -> bool {
+        let size = self.inner_size();
+        size.width != 0 && size.height != 0 && self.is_minimized() != Some(true) && self.has_focus()
+    }
+
     fn set_grab(&self, mode: CursorGrabMode) -> Result<(), ExternalError> {
         self.set_cursor_grab(mode)
     }
@@ -68,17 +76,31 @@ struct Guard<C: Cursor> {
 
 impl<C: Cursor> Guard<C> {
     fn acquire(cursor: C) -> Result<Self, GrabError> {
+        // Focus can change during a platform call, before the host receives
+        // the corresponding window event. Never carry a stale click forward.
+        if !cursor.can_capture() {
+            return Err(GrabError::WindowUnavailable);
+        }
         if let Err(locked) = cursor.set_grab(CursorGrabMode::Locked) {
+            if !cursor.can_capture() {
+                return Err(GrabError::WindowUnavailable);
+            }
             cursor
                 .set_grab(CursorGrabMode::Confined)
                 .map_err(|confined| GrabError::Acquire { locked, confined })?;
         }
-        let guard = Self {
+        let mut guard = Self {
             cursor,
             active: true,
         };
-        guard.cursor.set_visible(false);
-        Ok(guard)
+        if guard.cursor.can_capture() {
+            guard.cursor.set_visible(false);
+            if guard.cursor.can_capture() {
+                return Ok(guard);
+            }
+        }
+        guard.release()?;
+        Err(GrabError::WindowUnavailable)
     }
 
     fn release(&mut self) -> Result<(), GrabError> {
@@ -154,12 +176,21 @@ mod tests {
     struct FakeCursor {
         calls: RefCell<Vec<Call>>,
         results: RefCell<VecDeque<bool>>,
+        lose_focus_after: Option<usize>,
     }
 
     impl FakeCursor {
         fn new<const N: usize>(results: [bool; N]) -> Rc<Self> {
             Rc::new(Self {
                 results: RefCell::new(results.into()),
+                ..Self::default()
+            })
+        }
+
+        fn interrupted<const N: usize>(after: usize, results: [bool; N]) -> Rc<Self> {
+            Rc::new(Self {
+                results: RefCell::new(results.into()),
+                lose_focus_after: Some(after),
                 ..Self::default()
             })
         }
@@ -171,6 +202,11 @@ mod tests {
     }
 
     impl Cursor for Rc<FakeCursor> {
+        fn can_capture(&self) -> bool {
+            self.lose_focus_after
+                .is_none_or(|limit| self.calls.borrow().len() < limit)
+        }
+
         fn set_grab(&self, mode: CursorGrabMode) -> Result<(), ExternalError> {
             self.calls.borrow_mut().push(Mode(mode));
             if self.results.borrow_mut().pop_front().expect("extra grab") {
@@ -239,6 +275,47 @@ mod tests {
             Err(GrabError::Release(ExternalError::Ignored))
         ));
         drop(guard);
+        cursor.expect_calls(&[
+            Mode(Locked),
+            Visible(false),
+            Visible(true),
+            Mode(Ungrab),
+            Visible(true),
+            Mode(Ungrab),
+            Visible(true),
+        ]);
+    }
+
+    #[test]
+    fn lost_focus_prevents_initial_grab_and_confinement_fallback() {
+        let cursor = FakeCursor::interrupted(0, []);
+        assert!(Guard::acquire(Rc::clone(&cursor)).is_err());
+        cursor.expect_calls(&[]);
+        let cursor = FakeCursor::interrupted(1, [false]);
+        assert!(Guard::acquire(Rc::clone(&cursor)).is_err());
+        cursor.expect_calls(&[Mode(Locked)]);
+    }
+
+    #[test]
+    fn losing_focus_during_confinement_rolls_back_before_hiding() {
+        let cursor = FakeCursor::interrupted(2, [false, true, true]);
+        assert!(Guard::acquire(Rc::clone(&cursor)).is_err());
+        cursor.expect_calls(&[
+            Mode(Locked),
+            Mode(Confined),
+            Visible(true),
+            Mode(Ungrab),
+            Visible(true),
+        ]);
+    }
+
+    #[test]
+    fn losing_focus_while_hiding_reports_failed_rollback_and_retries() {
+        let cursor = FakeCursor::interrupted(2, [true, false, true]);
+        assert!(matches!(
+            Guard::acquire(Rc::clone(&cursor)),
+            Err(GrabError::Release(ExternalError::Ignored))
+        ));
         cursor.expect_calls(&[
             Mode(Locked),
             Visible(false),

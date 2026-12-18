@@ -278,10 +278,9 @@ impl Session {
         scene: &mut Scene,
         input: &mut &[u8],
     ) -> Result<Option<Event>, Error> {
-        let Some(frame) = self.assembler.push(input)? else {
+        let Some(packet) = self.assembler.packet(input, self.framing)? else {
             return Ok(None);
         };
-        let packet = self.framing.read(&mut frame.as_slice())?;
         let event = self.apply(scene, packet)?;
         // Encode now so a later threshold change cannot reframe an older reply.
         // Protocol 47 has no teleport ID. The ground value is provisional

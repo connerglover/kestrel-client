@@ -1,4 +1,7 @@
-use kestrel_client::terrain::Terrain;
+use kestrel_client::{
+    resource_update::{Rejected, channel},
+    terrain::Terrain,
+};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -92,4 +95,43 @@ fn selected_corrupt_or_translucent_texture_rejects_reload() {
     assert!(Terrain::load(Some(&base), overrides).is_err());
     texture(&top, "stone", [100, 101, 102, 255]);
     assert!(Terrain::load(Some(&base), overrides).is_ok());
+}
+
+#[test]
+fn worker_rejects_broken_or_unavailable_layer_then_recovers_with_fresh_selection() {
+    let root = tempfile::tempdir().unwrap();
+    let top = pack(root.path(), "top");
+    let lower = pack(root.path(), "lower");
+    texture(&top, "stone", [140, 141, 142, 255]);
+    texture(&lower, "dirt", [30, 31, 32, 255]);
+    texture(&lower, "stone", [80, 81, 82, 255]);
+    let sidecar = texture_path(&lower, "stone").with_extension("png.mcmeta");
+    fs::write(&sidecar, r#"{"animation":{"frames":[1]}}"#).unwrap();
+
+    let (sender, receiver) = channel();
+    let stack = [top, lower];
+    // The chosen PNG only inherits metadata from its own layer.
+    let installed = Terrain::load(None, &stack).unwrap();
+    assert_eq!(installed.layer("blocks/stone"), Some(0));
+    assert_eq!(installed.layer("blocks/dirt"), Some(1));
+    let stale = sender.begin().unwrap();
+    fs::remove_file(texture_path(&stack[0], "stone")).unwrap();
+    let reload = || sender.begin().unwrap().load_terrain(None, &stack);
+    assert_eq!(reload(), Err(Rejected::Load));
+    assert_eq!(stale.load_terrain(None, &[]), Err(Rejected::Superseded));
+
+    fs::remove_file(sidecar).unwrap();
+    let detached = root.path().join("detached");
+    fs::rename(&stack[1], &detached).unwrap();
+    assert_eq!(reload(), Err(Rejected::Load));
+    assert_eq!(installed.layer("blocks/stone"), Some(0));
+    assert_eq!(installed.layer("blocks/dirt"), Some(1));
+    fs::rename(detached, &stack[1]).unwrap();
+    assert_eq!(reload(), Ok(()));
+    let repaired = Terrain::load(None, &stack).unwrap();
+    assert_eq!(repaired.layer("blocks/stone"), Some(1));
+    assert_eq!(repaired.slot(1 << 4), installed.slot(1 << 4));
+    let late = sender.begin().unwrap();
+    drop(receiver);
+    assert_eq!(late.load_terrain(None, &stack), Err(Rejected::Closed));
 }

@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::str;
 
 use zeroize::Zeroizing;
@@ -13,8 +13,8 @@ const END_OF_HEADERS: &str = "\r\n\r\n";
 
 /// Read one complete callback header from the accepted loopback connection.
 ///
-/// The caller must verify the peer, enforce finite per-read timeouts and close
-/// this connection after handling the callback. HTTP request validation follows
+/// The caller must verify the peer, enforce finite per-read timeouts on the
+/// blocking stream and close it after the callback. HTTP request validation follows
 /// separately. This function stops at the first complete header.
 pub fn read_callback(stream: &mut impl Read, limit: &Limit) -> Result<Zeroizing<Vec<u8>>, Failure> {
     let mut request = Zeroizing::new(vec![0; MAX_REQUEST]);
@@ -24,7 +24,14 @@ pub fn read_callback(stream: &mut impl Read, limit: &Limit) -> Result<Zeroizing<
         limit.check()?;
         let read = stream.read(&mut request[filled..]);
         limit.check()?;
-        let count = read.map_err(|_| Failure::InvalidCallback)?;
+        let count = match read {
+            Ok(count) => count,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                return Err(Failure::Timeout);
+            }
+            Err(_) => return Err(Failure::InvalidCallback),
+        };
         if count == 0 || count > MAX_REQUEST - filled {
             return Err(Failure::InvalidCallback);
         }
@@ -275,6 +282,30 @@ mod tests {
             Err(Failure::Timeout)
         ));
         assert_eq!(input.position(), 0);
+    }
+
+    #[test]
+    fn reader_resumes_an_interrupted_header_and_distinguishes_socket_timeouts() {
+        struct Once(Option<ErrorKind>);
+        impl Read for Once {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                self.0.take().map_or(Ok(0), |kind| Err(kind.into()))
+            }
+        }
+
+        let exact = request("code=synthetic&state=synthetic-state");
+        let (first, rest) = exact.as_bytes().split_at(exact.len() - 2);
+        let mut input = first.chain(Once(Some(ErrorKind::Interrupted))).chain(rest);
+        assert_eq!(
+            read_callback(&mut input, &read_limit()).unwrap().as_slice(),
+            exact.as_bytes()
+        );
+        for kind in [ErrorKind::TimedOut, ErrorKind::WouldBlock] {
+            assert!(matches!(
+                read_callback(&mut Once(Some(kind)), &read_limit()),
+                Err(Failure::Timeout)
+            ));
+        }
     }
 
     const PORT: u16 = 49612;

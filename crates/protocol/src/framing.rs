@@ -76,9 +76,16 @@ impl Framing {
         Ok(wire)
     }
 
+    /// Read one whole packet. A read error may have consumed part of the
+    /// stream. For nonblocking input use [`crate::stream::Assembler::packet`].
     pub fn read(self, stream: &mut impl Read) -> Result<Packet> {
-        let mut bytes = frame(stream, MAX_WIRE)?;
-        let mut data = bytes.as_slice();
+        self.decode(frame(stream, MAX_WIRE)?, 0)
+    }
+
+    // Both callers have already validated the wire length. Incremental
+    // assembly retains its prefix, while a blocking read strips it.
+    pub(super) fn decode(self, mut bytes: Vec<u8>, start: usize) -> Result<Packet> {
+        let mut data = &bytes[start..];
         if let Some(threshold) = self.threshold {
             let length = usize::try_from(integer(&mut data, 5)?).map_err(|_| Error::Compression)?;
             if length == 0 {

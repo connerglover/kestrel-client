@@ -68,25 +68,32 @@ fn swap_packs<T: Read + Write>(
     session: &mut Viewport<T>,
     now: Instant,
     packs: &Path,
-    requests: &resource_update::Sender,
+    loader: &mut resource_update::Loader,
     shots: &mut Vec<Shot>,
 ) {
     let base = packs.join("base");
     let layers = [packs.join("green"), packs.join("yellow")];
-    let select = requests.begin().unwrap();
     let selected = Terrain::load(Some(&base), &layers).unwrap();
     assert_eq!(selected.layer("blocks/dirt"), Some(0));
     assert_eq!(selected.layer("blocks/stone"), Some(2));
-    select.complete(Ok(selected)).unwrap();
+    let mut apply = |layers| {
+        let receipt = loader.select(Some(base.clone()), layers).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(outcome) = receipt.try_result() {
+                break outcome;
+            }
+            assert!(Instant::now() < deadline, "resource worker did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    apply(layers.into()).unwrap();
     let green = capture(gpu, session, now, "override");
 
     // A broken highest-priority dirt tile rejects its entire candidate.
     // The selected green pack must still be active at the next presentation.
     let invalid = [packs.join("broken"), packs.join("yellow")];
-    let result = requests
-        .begin()
-        .unwrap()
-        .complete(Terrain::load(Some(&base), &invalid));
+    let result = apply(invalid.into());
     assert_eq!(result, Err(resource_update::Rejected::Load));
     let unchanged = capture(gpu, session, now, "rejected reload");
     assert_eq!(unchanged.pixels, green.pixels);
@@ -97,11 +104,7 @@ fn swap_packs<T: Read + Write>(
     );
     shots.push(green);
 
-    requests
-        .begin()
-        .unwrap()
-        .complete(Terrain::load(Some(&base), &[]))
-        .unwrap();
+    apply(Vec::new()).unwrap();
     shots.push(capture(gpu, session, now, "fallback"));
 }
 
@@ -120,6 +123,7 @@ fn record_session(
     let (mut account, phase, writes) = super::super::staged_fixture(script);
     let window = WindowId::dummy();
     let (requests, receiver) = resource_update::channel();
+    let mut loader = resource_update::Loader::new(requests).unwrap();
     let mut session = viewport::connect(
         window,
         gpu.device(),
@@ -163,7 +167,7 @@ fn record_session(
     } else {
         assert_eq!(next(&mut session, now), Event::Object);
         shots.push(capture(gpu, &mut session, now, "before"));
-        swap_packs(gpu, &mut session, now, pack, &requests, shots);
+        swap_packs(gpu, &mut session, now, pack, &mut loader, shots);
         phase.store(1, Ordering::Release);
         assert_eq!(next(&mut session, now), Event::Terrain);
         shots.push(capture(gpu, &mut session, now, "after"));
@@ -206,6 +210,10 @@ fn record_session(
     }
     phase.store(if reconnect { 2 } else { 3 }, Ordering::Release);
     assert_eq!(next(&mut session, now), Event::Disconnect);
+    assert!(matches!(
+        loader.select(None, vec![]),
+        Err(resource_update::Rejected::Closed)
+    ));
     let report = session.take_trial().expect("clean session report");
     assert!(session.take_trial().is_none());
 

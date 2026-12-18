@@ -42,6 +42,7 @@ enum Reconnect {
     First,
     Second,
     SameProfile,
+    Truncated,
 }
 
 struct Service {
@@ -51,6 +52,7 @@ struct Service {
     joins: usize,
     hash: String,
     opens: usize,
+    aborts: usize,
 }
 pub(super) struct Channel {
     tail: usize,
@@ -150,11 +152,15 @@ fn fixture_service(mode: Mode) -> Service {
         joins: 0,
         hash: String::new(),
         opens: 0,
+        aborts: 0,
     }
 }
 
 impl Account for Service {
     type Channel = Channel;
+    fn abort_login(&mut self) {
+        self.aborts += 1;
+    }
     fn authorize(&mut self, _: Instant) -> Result<Player, Error> {
         if self.mode == Mode::Deny {
             return Err(Error::Authorization);
@@ -329,6 +335,9 @@ impl Write for Channel {
                             .len();
                         if kind == Reconnect::SameProfile {
                             payload.truncate(self.tail);
+                        } else if kind == Reconnect::Truncated {
+                            // Deliver the length prefix, then lose the peer.
+                            payload.truncate(self.tail + 1);
                         }
                         payload
                     }
@@ -412,6 +421,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
             joins: 0,
             hash: String::new(),
             opens: 0,
+            aborts: 0,
         };
         let epoch = h.scene.epoch();
         assert!(matches!(
@@ -419,12 +429,14 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
             Err(Error::Timeout)
         ));
         assert_eq!(svc.opens, 0);
+        assert_eq!(svc.aborts, 1);
         let login = login_local(
             &mut h.scene,
             &mut svc,
             Instant::now() + Duration::from_secs(10),
         );
         assert_eq!(svc.opens, usize::from(mode != Mode::Deny));
+        assert_eq!(svc.aborts, 1 + usize::from(login.is_err()));
         assert_eq!(
             svc.joins,
             usize::from(!matches!(mode, Mode::Deny | Mode::WrongPeer))

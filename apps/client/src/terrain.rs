@@ -1,6 +1,9 @@
 //! Stable mapping from wire states to opaque scene materials. Resolve local
 //! files once on the host, never on the network or render hot path.
-use crate::blocks::BLOCKS;
+use crate::{
+    blocks::BLOCKS,
+    resource_update::{Rejected, Ticket},
+};
 use kestrel_scene::{Palette, material::Materials};
 use kestrel_store::{Error, Result, pack::Stack};
 use std::{
@@ -16,10 +19,37 @@ pub struct Terrain {
     pub(crate) materials: Arc<Materials>,
 }
 
+impl Ticket {
+    /// Resolve a local selection on a worker and queue it for the next frame.
+    /// Cancellation stops subsequent lookups, but cannot interrupt an in-flight
+    /// filesystem read or decode. Completion always rechecks the ticket.
+    pub fn load_terrain(
+        self,
+        base: Option<&Path>,
+        overrides: &[PathBuf],
+    ) -> std::result::Result<(), Rejected> {
+        let candidate = Terrain::load_checked(base, overrides, || {
+            // A retired ticket cannot become current again. complete() reports
+            // the actual rejection without exposing local loader errors.
+            self.check_current().map_err(|_| Error::Conflict)
+        });
+        self.complete(candidate)
+    }
+}
+
 impl Terrain {
     /// Highest priority first. Missing textures use original flat colors.
     /// Invalid selected files reject the entire candidate before GPU upload.
     pub fn load(base: Option<&Path>, overrides: &[PathBuf]) -> Result<Self> {
+        Self::load_checked(base, overrides, || Ok(()))
+    }
+
+    fn load_checked(
+        base: Option<&Path>,
+        overrides: &[PathBuf],
+        mut check: impl FnMut() -> Result<()>,
+    ) -> Result<Self> {
+        check()?;
         let mut stack = Stack::open(base, overrides)?;
         let mut slots = vec![0; 1 << 16].into_boxed_slice();
         let mut palette = [[0; 4]; 256];
@@ -41,6 +71,7 @@ impl Terrain {
         let mut input = Vec::new();
         let mut remaining = 32usize * 1024 * 1024;
         for (&key, &id) in &ids {
+            check()?;
             if let Some(tile) = stack.texture("minecraft", key)? {
                 let size = tile.bytes.len() + tile.metadata.as_ref().map_or(0, Vec::len);
                 remaining = remaining.checked_sub(size).ok_or(Error::TooLarge)?;
@@ -48,6 +79,7 @@ impl Terrain {
                 input.push((id, tile));
             }
         }
+        check()?;
         let mut materials = Materials::decode_pack(
             input
                 .iter()
@@ -124,4 +156,38 @@ fn shared_side_materials_agree_on_faces_and_color() {
             assert_eq!(previous, style, "{}", block.side);
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn cancellation_between_texture_lookups_stops_before_decode() {
+    let root = tempfile::tempdir().unwrap();
+    let blocks = root.path().join("assets/minecraft/textures/blocks");
+    std::fs::create_dir_all(&blocks).unwrap();
+    // A full pass would reach the PNG decoder and fail on this tile.
+    std::fs::write(blocks.join("bedrock.png"), b"invalid PNG").unwrap();
+    let (sender, mut receiver) = crate::resource_update::channel();
+    let ticket = sender.begin().unwrap();
+    let mut checks = 0;
+    let candidate = Terrain::load_checked(Some(root.path()), &[], || {
+        checks += 1;
+        if checks == 3 {
+            // Stack opened and first lookup returned. Withdraw the request
+            // deterministically without races or wall-clock assumptions.
+            ticket.cancellation().cancel().unwrap();
+        }
+        ticket.check_current().map_err(|_| Error::Conflict)
+    });
+    assert_eq!(checks, 3);
+    assert!(matches!(candidate, Err(Error::Conflict)));
+    assert_eq!(ticket.complete(candidate), Err(Rejected::Superseded));
+    assert!(receiver.try_take().is_none());
+    // The same input without cancellation reaches the invalid PNG.
+    assert_eq!(
+        sender.begin().unwrap().load_terrain(Some(root.path()), &[]),
+        Err(Rejected::Load)
+    );
+    assert!(receiver.try_take().is_none());
+    sender.begin().unwrap().load_terrain(None, &[]).unwrap();
+    assert!(receiver.try_take().is_some());
 }

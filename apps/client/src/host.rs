@@ -150,6 +150,7 @@ impl<A> Launch<A> {
         {
             return Err(Error::UploadBudget);
         }
+        self.options.validate_camera()?;
         Ok(())
     }
 }
@@ -370,18 +371,21 @@ where
         self.resources = None;
         self.pending = None;
         let released = self.release();
-        let report = self.play.take().and_then(|mut play| match self.ended {
-            Some(Ended::Disconnected) => play.take_trial(),
-            Some(Ended::WindowClosed) if self.trial.is_some() => play.close_trial().ok().flatten(),
-            _ => {
-                let _ = play.close();
-                None
+        // Always finish releasing the display, even if session cleanup fails.
+        // A failed teardown must never offer a reconnect or publish a trial.
+        let closed = match self.play.take() {
+            Some(mut play) if self.ended == Some(Ended::Disconnected) => Ok(play.take_trial()),
+            Some(play) if self.ended == Some(Ended::WindowClosed) && self.trial.is_some() => {
+                play.close_trial()
             }
-        });
+            Some(play) => play.close().map(|()| None),
+            None => Ok(None),
+        };
         self.display = None;
         self.window = None;
+        let trial = self.trial.take();
         released?;
-        if let (Some(sender), Some(report)) = (self.trial.take(), report) {
+        if let (Some(sender), Some(report)) = (trial, closed?) {
             // The consumer may have cancelled. Never stall shutdown or a
             // later session waiting for evidence collection.
             let _ = sender.try_send(report);
@@ -647,13 +651,16 @@ where
                     && window.is_minimized() != Some(true)
                     && play.has_position()? =>
             {
-                if let Ok(mut guard) = Grab::acquire(window) {
-                    play.set_captured(true)?;
-                    if play.is_captured() {
-                        self.grab = Some(guard);
-                    } else {
-                        guard.release().map_err(|_| Error::Release)?;
-                    }
+                let mut guard = match Grab::acquire(window) {
+                    Ok(guard) => guard,
+                    Err(grab::GrabError::Release(_)) => return Err(Error::Release),
+                    Err(_) => return Ok(()),
+                };
+                play.set_captured(true)?;
+                if play.is_captured() {
+                    self.grab = Some(guard);
+                } else {
+                    guard.release().map_err(|_| Error::Release)?;
                 }
             }
             _ => {}
@@ -897,6 +904,20 @@ mod tests {
         assert_eq!(
             host.accept(expired),
             Err(Error::Client(crate::Error::Timeout))
+        );
+        let (sender, receiver) = resource_update::channel();
+        let mut invalid = launch(3);
+        invalid.resources = Some(receiver);
+        invalid.options.fov_y = f32::NAN;
+        let queued = sender.begin().unwrap();
+        assert_eq!(
+            host.accept(invalid),
+            Err(Error::Client(crate::Error::Coordinates))
+        );
+        assert!(host.active.is_none());
+        assert_eq!(
+            queued.check_current(),
+            Err(resource_update::Rejected::Closed)
         );
         let next = launch(4);
         let end = next.deadline;

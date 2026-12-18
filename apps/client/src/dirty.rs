@@ -68,6 +68,11 @@ impl Dirty {
             self.by_age.remove(&(old.received, region));
             self.by_distance
                 .remove(&(distance(self.focus, region), region));
+            // Count deliveries only while a backlog survives. An unload can
+            // clear the last waiter without publishing it to the scene.
+            if self.updates.is_empty() {
+                self.consecutive = 0;
+            }
         }
     }
 
@@ -94,12 +99,8 @@ impl Dirty {
 
     pub fn accepted(&mut self, region: Region) {
         if !self.removals.remove(&region) {
+            self.consecutive = (self.consecutive + 1) % 9;
             self.cancel(region);
-            self.consecutive = if self.updates.is_empty() {
-                0
-            } else {
-                (self.consecutive + 1) % 9
-            };
         }
     }
 }
@@ -141,6 +142,60 @@ mod tests {
         assert_eq!(dirty.next(), Some([7; 3]));
         dirty.accepted([7; 3]);
         assert!(dirty.current([7; 3]));
+    }
+
+    #[test]
+    fn cancelling_the_last_waiter_restores_nearest_first_for_the_next_burst() {
+        for resident in [false, true] {
+            let mut dirty = Dirty::default();
+            dirty.focus(Some([0; 3]));
+            let waiting = [6, 0, 0];
+            dirty.update(waiting, 1, true);
+            for n in 2..=9 {
+                dirty.update([0; 3], n, true);
+                assert_eq!(dirty.next(), Some([0; 3]));
+                dirty.accepted([0; 3]);
+            }
+            dirty.unload(waiting, resident);
+            if resident {
+                assert_eq!(dirty.next(), Some(waiting));
+                dirty.accepted(waiting);
+            }
+            assert_eq!(dirty.next(), None);
+
+            // The previous ninth (oldest) slot has no surviving waiter.
+            dirty.focus(Some([-10, 0, 0]));
+            dirty.update([-16, 0, 0], 10, true);
+            dirty.update([-10, 0, 0], 11, true);
+            assert_eq!(dirty.next(), Some([-10, 0, 0]));
+        }
+    }
+
+    #[test]
+    fn cancelled_replacements_leave_no_index_entries_or_lost_age_slots() {
+        let mut dirty = Dirty::default();
+        let waiting = [12, 0, 0];
+        dirty.update(waiting, 1, true);
+        for n in 2..=10 {
+            let near = [n, 0, 0];
+            dirty.focus(Some(near));
+            dirty.update(near, n as u64, true);
+            // Repeated arrivals and withdrawals before the next publication.
+            for z in 1..=512 {
+                let temporary = [n, 0, z];
+                dirty.update(temporary, n as u64, true);
+                dirty.update(temporary, n as u64, false);
+                dirty.unload(temporary, false);
+            }
+            assert_eq!(dirty.len(), 2);
+            assert_eq!(dirty.by_age.len(), 2);
+            assert_eq!(dirty.by_distance.len(), 2);
+            if n < 10 {
+                assert_eq!(dirty.next(), Some(near));
+                dirty.accepted(near);
+            }
+        }
+        assert_eq!(dirty.next(), Some(waiting));
     }
 
     #[test]

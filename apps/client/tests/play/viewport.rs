@@ -217,6 +217,7 @@ fn gpu_host_login_turns_and_rebind_preserve_world_without_reauthorizing() {
         joins: 0,
         hash: String::new(),
         opens: 0,
+        aborts: 0,
     };
     let base = tempfile::tempdir().unwrap();
     write_tile(base.path(), "blocks/stone", &[[255, 0, 0]]);
@@ -410,6 +411,64 @@ where
     session.set_captured(true).unwrap();
     assert!(session.is_captured());
     session
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_host_terminal_stream_retires_resource_workers_before_viewport_drop() {
+    use kestrel_client::{
+        host,
+        resource_update::{self, Rejected},
+    };
+    let window = WindowId::dummy();
+    let mut gpu = Offscreen::new().unwrap();
+    let base = tempfile::tempdir().unwrap();
+    let options = reconnect_options();
+    for kind in [
+        Reconnect::Truncated,
+        Reconnect::First,
+        Reconnect::SameProfile,
+    ] {
+        let (account, disconnect, _) = fixture(kind);
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let (sender, updates) = resource_update::channel();
+        let mut play = begin_reconnect(window, &mut gpu, base.path(), account, deadline, &options)
+            .with_resource_updates(updates);
+        let loading = sender.begin().unwrap();
+        play.device_event(&DeviceEvent::MouseMotion { delta: (22., -3.) })
+            .unwrap();
+        disconnect.store(true, Ordering::Release);
+        loop {
+            assert!(Instant::now() < deadline);
+            match host::poll_turn(&mut play) {
+                Ok(turn) if !turn.disconnected => continue,
+                Ok(_) => assert!(kind != Reconnect::Truncated),
+                Err(error) => {
+                    assert!(kind == Reconnect::Truncated);
+                    assert_eq!(
+                        error,
+                        Error::Wire(kestrel_protocol::Error::Io(io::ErrorKind::UnexpectedEof))
+                    );
+                }
+            }
+            break;
+        }
+        assert!(!play.is_captured());
+        assert!(play.take_trial().is_none());
+        assert_eq!(
+            loading.complete(Terrain::load(None, &[])),
+            Err(Rejected::Closed)
+        );
+        assert!(matches!(sender.begin(), Err(Rejected::Closed)));
+        // Keeping an ended viewport for diagnostics must not revive it.
+        let (fresh, updates) = resource_update::channel();
+        let mut play = play.with_resource_updates(updates);
+        assert!(matches!(fresh.begin(), Err(Rejected::Closed)));
+        assert!(matches!(
+            draw(&mut gpu, &mut play, Instant::now(), &options).1,
+            Err(Error::Closed)
+        ));
+    }
 }
 
 #[test]
@@ -643,6 +702,7 @@ fn gpu_encrypted_viewport_captures() {
         joins: 0,
         hash: String::new(),
         opens: 0,
+        aborts: 0,
     };
     let base = tempfile::tempdir().unwrap();
     write_tile(base.path(), "blocks/stone", &[[255, 0, 0]]);

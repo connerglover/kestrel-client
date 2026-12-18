@@ -11,7 +11,7 @@ import unittest
 
 from unittest.mock import patch
 
-from local_session import ROLES, main
+from local_session import ROLES, main, validate_manifest
 from test_frame_evidence import png
 from test_server_motion import player
 
@@ -140,6 +140,23 @@ class LocalSessionTest(unittest.TestCase):
                 code, report = self.run_case(manifest, captures, traces=traces)
                 self.assertEqual(code, 1, report)
                 self.assertIn(f"client trace 3: {field}", report)
+
+    def test_reconnect_trace_is_directly_bound_to_saved_position(self):
+        # The settled reconnect and final client positions may each be at
+        # the tolerance limit. A second tolerance must not accumulate.
+        for axis in range(3):
+            with self.subTest(axis=axis):
+                manifest, captures = fixture()
+                captures[1]["reconnect"]["feet"][axis] += 1 / 32
+                traces = client_traces(manifest, captures)
+                traces[0]["initial"]["final_feet"][axis] += 1 / 32
+                code, report = self.run_case(manifest, captures, traces=traces)
+                self.assertEqual(code, 0, report)
+                for key in ("feet", "final_feet"):
+                    traces[0]["reconnect"][key][axis] += 1 / 32
+                code, report = self.run_case(manifest, captures, traces=traces)
+                self.assertEqual(code, 1, report)
+                self.assertIn(f"client trace 2: reconnect.feet[{axis}]", report)
 
     def test_missing_inputs_do_not_disclose_paths(self):
         root = Path(self.enterContext(TemporaryDirectory()))
@@ -558,7 +575,13 @@ class LocalSessionTest(unittest.TestCase):
             ("movement", "saved_feet", [0, 65, 0]),
             ("movement", "flushed", False),
             ("resource", "fallback", "d" * 64),
+            ("reconnect", "server_leave", False),
+            ("reconnect", "fresh_login", False),
+            ("reconnect", "dimension", 1),
+            ("reconnect", "marker", "d" * 64),
             ("reconnect", "feet", [0, 65, -2]),
+            ("reconnect", "stale_entities", True),
+            ("reconnect", "stale_bindings", True),
             ("reconnect", "stale_frames", True),
         ):
             with self.subTest(field=field, key=key):
@@ -567,6 +590,41 @@ class LocalSessionTest(unittest.TestCase):
                 code, report = self.run_case(manifest, captures)
                 self.assertEqual(code, 1, report)
                 self.assertIn(f"capture 3 (kestrel) {field}.{key}", report)
+
+    def test_join_and_reconnect_require_complete_typed_evidence(self):
+        manifest, captures = fixture()
+        for section in ("spawn", "reconnect"):
+            for field in captures[-1][section]:
+                with self.subTest(section=section, field=field):
+                    bad = deepcopy(captures)
+                    del bad[-1][section][field]
+                    code, report = self.run_case(manifest, bad)
+                    self.assertEqual(code, 2, report)
+                    self.assertIn(f"capture 4: {section} fields", report)
+        for section, field, value in (("spawn", "accepted", 1), ("spawn", "mode", False),
+                                      ("reconnect", "fresh_login", "true"),
+                                      ("reconnect", "stale_frames", 0),
+                                      ("reconnect", "feet", [0, 65, True])):
+            with self.subTest(section=section, field=field):
+                bad = deepcopy(captures)
+                bad[0][section][field] = value
+                code, report = self.run_case(manifest, bad)
+                self.assertEqual(code, 2, report)
+                self.assertIn("capture 1", report)
+
+    def test_update_block_must_fit_protocol_height(self):
+        manifest, captures = fixture()
+        for y, expected in ((0, 0), (255, 0), (-1, 2), (256, 2)):
+            with self.subTest(y=y):
+                # The records all agree with the frozen coordinate.
+                manifest["update_block"][1] = y
+                code, report = self.run_case(manifest, captures)
+                self.assertEqual(code, expected, report)
+        manifest["update_block"][1] = 65
+        captures[1]["after"]["update_block"] = [1, 256, -4]
+        code, report = self.run_case(manifest, captures)
+        self.assertEqual(code, 2, report)
+        self.assertIn("capture 2: after.update_block", report)
 
     def test_replica_disagrees_within_opposite_baseline_tolerances(self):
         manifest, captures = fixture()
@@ -585,6 +643,16 @@ class LocalSessionTest(unittest.TestCase):
                 bad = deepcopy(captures)
                 bad[2][key] = value
                 self.assertEqual(self.run_case(manifest, bad)[0], 2)
+
+    def test_stock_server_pin_for_observation_manifests_only(self):
+        # Validate the manifest in isolation. No captures are supplied.
+        manifest, _ = fixture()
+        validate_manifest(manifest)
+        manifest["evidence"] = "local-observation"
+        with self.assertRaisesRegex(ValueError, "manifest.server_build_sha256"):
+            validate_manifest(manifest)
+        manifest["server_build_sha256"] = "c18e4245073aaff580eb7359902f0251436568b1647a9e443a924cdb73fa8312"
+        validate_manifest(manifest)
 
     def test_rejects_trailing_or_excessive_bytes(self):
         manifest, captures = fixture()

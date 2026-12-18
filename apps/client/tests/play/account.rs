@@ -16,6 +16,7 @@ pub(super) fn wrap_with_gate(
         service,
         gate,
         challenge: None,
+        challenge_prefix: 0,
     })
 }
 
@@ -23,6 +24,7 @@ struct Fixture {
     service: Service,
     gate: Option<Gate>,
     challenge: Option<String>,
+    challenge_prefix: usize,
 }
 
 fn check_parameter(value: &str) {
@@ -47,9 +49,11 @@ fn one_approval_cannot_change_server_profile_or_challenge_or_be_reused() {
                 joins: 0,
                 hash: String::new(),
                 opens: 0,
+                aborts: 0,
             },
             gate: None,
             challenge: None,
+            challenge_prefix: 0,
         })
     };
     let endpoint = "127.0.0.1:25565".parse().unwrap();
@@ -98,6 +102,44 @@ fn one_approval_cannot_change_server_profile_or_challenge_or_be_reused() {
         );
         assert!(local.authorize(until).is_err());
     }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_interrupted_challenge_retires_borrowed_account() {
+    use super::{Duration, Error, Harness, Instant, Mode, fixture_service, io, login_local};
+
+    let mut h = Harness::new(true);
+    let epoch = h.scene.epoch();
+    let service = fixture_service(Mode::Host);
+    let writes = service.writes.clone();
+    let mut account = LocalAccount::new(Fixture {
+        service,
+        gate: None,
+        challenge: None,
+        // Stop in the middle of the challenge's two-byte length.
+        challenge_prefix: 1,
+    });
+    let until = Instant::now() + Duration::from_secs(15);
+    assert!(matches!(
+        login_local(&mut h.scene, &mut account, until),
+        Err(Error::Wire(kestrel_protocol::Error::Io(
+            io::ErrorKind::WouldBlock
+        )))
+    ));
+    assert!(h.scene.is_current(&epoch));
+    assert!(writes.lock().unwrap().is_empty());
+    assert!(account.login_expiry().is_none());
+    let (uuid, name, _) = Mode::Host.profile();
+    let player = Player {
+        uuid,
+        name: name.into(),
+    };
+    assert_eq!(
+        account.join(&player, "-ae12", until),
+        Err(Error::Authorization)
+    );
+    assert!(account.authorize(until).is_err());
 }
 
 #[test]
@@ -208,10 +250,13 @@ impl Provider for Fixture {
             .open(endpoint, limit.deadline())
             .map_err(|_| Failure::Denied)?;
         channel.gate = self.gate.take();
+        // The fixture's gate blocks reads after this many bytes, or never at 0.
+        channel.tail = self.challenge_prefix;
         Ok(channel)
     }
 
     fn join(&mut self, (): (), player: &Player, hash: &str, limit: &Limit) -> Result<(), Failure> {
+        assert_eq!(self.challenge_prefix, 0, "join after a partial challenge");
         self.service
             .join(player, hash, limit.deadline())
             .map_err(|_| Failure::Denied)
