@@ -1,5 +1,16 @@
 {
  "reviewChanges": {
+  "html/servers/4": {
+   "from": 3,
+   "changes": {
+    "receipt": {
+     "fields":["feedback","recovery"],
+     "basic":"Repeat Pine Club with your original errors and canceled removal. Then remove your test server and re-add it promptly. Removal now uses the same confirmation line as Add and Save. Does the current message match your last action?",
+     "advanced":"Repeat your Pine workflow. Retest the rapid remove and re-add observation. The inline confirmation now replaces the older server removal notice. Check the new pin after reload. Keep technical corrections separate from design ratings.",
+     "expert":"Repeat your Pine ports and cancellation cases. Remove one test entry and quickly add it again at both sizes. The removal now occupies the shared confirmation line and clears when replaced. Verify visible result and focus."
+    }
+   }
+  },
   "html/home/7": {
    "from": 6,
    "changes": {

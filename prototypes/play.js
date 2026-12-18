@@ -203,7 +203,12 @@
       items.splice(index,1);
       close();
       returnToList(Math.max(0,Math.min(index,items.length-1)));
-      toast(multi ? 'Server removed' : 'World deleted');
+      if(multi){
+        // The next add/edit replaces this confirmation in the same place.
+        const note=document.querySelector('.p-library .p-note')
+        note.setAttribute('role','status')
+        note.textContent='Server removed · Offline preview'
+      }else toast('World deleted');
     };
   }
 
