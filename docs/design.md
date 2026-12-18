@@ -130,6 +130,10 @@ Freeze the fixture manifest, observer versions, exact inputs, camera, resource c
 |Resource handling|Use the same explicitly selected original test pack with a distinct marker. Compare selected marker and fallback identity exactly at the same target. Server downloads remain a separate test.|
 |Disconnect and reconnect|Require server-observed leave followed by a fresh accepted login, identical world marker and dimension, restored position within 1/32 block per axis of that client's saved position and no stale entities, bindings or frames.|
 
+### Server resource pack offers
+
+After Join Game, the client [declines each offer](../crates/protocol/src/pack.rs) on the same protected connection. Follow the [1.8 layout](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L710-L712) and [status packet](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L980-L982) with the [1.8.X decline value](https://protocol.griefergames.dev/version/1.8.X). Validate the two strings and discard the URL without resolving it, including local paths. Echo only the opaque hash and status 1. Keep both strings out of the event and plugin interfaces. Use defensive limits of 32,767 and 40 UTF-16 units respectively pending reference verification. Frame each reply with the current compression threshold before queuing it. Malformed fields retire the session. A valid decline leaves local resources untouched. This policy grants no download permission and a server can still disconnect the client.
+
 ## Ownership and flow
 
 Use edition 2024 Cargo workspace and a shared lock. A single package can own several private modules. Separate compilation for toolkits, standalone SDKs, tests and build tools keeps the HUD runtime lean. Initial dependency choices are experiments, subject to locked license and advisory checks.

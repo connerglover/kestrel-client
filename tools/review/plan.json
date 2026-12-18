@@ -1050,7 +1050,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "The Slate launcher in out/GUI.html is ready for owner review. Encrypted viewport tests verified glass reload and device recovery. The gallery shows independent renderer checks. Live gameplay remains unverified."
+   "Slate has quieter plugin icons, sliding switches and stable HUD Preview actions. The connected export passed review. Encrypted tests declined pack offers while preserving local assets. Live gameplay remains unverified."
   ]
  ],
  "finished": [
@@ -1061,6 +1061,7 @@
   "round1",
   "home",
   "profiles",
+  "plugins",
   "accounts",
   "welcome",
   "title",
@@ -1072,11 +1073,14 @@
   "files",
   "themes",
   "firewall",
+  "hud",
   "flow",
-  "access"
+  "access",
+  "audit",
+  "handoff"
  ],
- "active": ["plugins","hud"],
- "next": "Review the updated Installed list and switches, then verify the connected export.",
+ "active": [],
+ "next": "Review the revised Plugins page in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [

@@ -52,6 +52,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Player inventory and hotbar input](docs/matrix.md#player-inventory-and-hotbar-input). Validate player-window updates, number-key selection and server overrides on encrypted fixtures. Inventory presentation, clicks and stock comparison remain open.
 - [x] [Wheel input and server control changes](docs/matrix.md#wheel-input-and-server-control-changes). Verify selection, interrupted walking and stalled writes on scripted peers. Exclude spectator and off-course records from the ground comparison.
 - [x] [Glass, ice and foliage](docs/matrix.md#glass-ice-and-foliage). Render 42 additional received states. Check alpha, animated tiles, seams, actor occlusion and GPU recovery. No additional footing or stock parity claims.
+- [x] [Decline server pack offers](docs/matrix.md#server-pack-declines). Verify reply ordering, encrypted traversal and preservation of local assets with authored packets. Live server behavior and downloads remain open.
 - [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [x] **Connected HTML walkthrough** — [Open the local preview](http://127.0.0.1:47893/) or [inspect the reviews](http://127.0.0.1:47891/#area-demo). All 17 checks passed. The standalone file is `out/GUI.html`. Owner feedback and native launcher approval remain open.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
@@ -61,6 +62,10 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+### Slate plugin icons and motion · 2026-12-18
+
+[Open Plugins](http://127.0.0.1:47893/#plugins) or open `out/GUI.html`. The [review record](docs/matrix.md#installed-icons-and-preview-actions) covers unboxed icons, switch motion, both motion opt-outs and stable Preview actions. Rerun `python -B tools/review/test_plugin_motion.py out/GUI.html` for the keyboard and repeat-click regressions. Native launcher approval remains open.
 
 ### Connected Slate launcher · 2026-12-17
 

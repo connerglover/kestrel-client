@@ -467,7 +467,27 @@ The [renderer dashboard](http://127.0.0.1:47891/#area-scene) displayed Overview,
 
 The [coverage policy](design.md#terrain-coverage-during-streaming) can hide moving objects during unrelated visible updates. Dense translucent geometry remains limited by blend storage and camera sorting costs. Fixed leaf tints and original fallback masks are provisional. No real window, stock traffic, authorized account, pack parity, physical latency, cross-platform test or updated release archive was established.
 
+### Server pack declines
+
+At `d01a431` the [play session](../apps/client/src/play.rs) queues a decline for a validated [resource pack offer](design.md#server-resource-pack-offers). The event conveys queueing only. No download, file lookup or plugin callback occurs. The reference preflight still requires an empty pack URL.
+
+- [Parser checks](../crates/protocol/src/pack.rs) cover empty, opaque and multibyte identifiers, malformed UTF-8, bounded strings and exact consumption. [Ordering](../apps/client/tests/play/offer_order.rs) crosses compression thresholds of 44 and 43 bytes around a 43-byte status body. [Backpressure](../apps/client/tests/pump.rs) covers all 43 possible interior splits of the 44-byte plain frame, a stalled flush and a waiting keepalive.
+- [Queue checks](../apps/client/tests/play/offer_queue.rs) verified the 32-reply limit, expiry and reuse. [Malformed and early offers](../apps/client/tests/play/offer_invalid.rs) closed the session. [Encrypted fixtures](../apps/client/tests/play/online.rs) continued through terrain edits and disconnect. Another [local override check](../apps/client/tests/play/alpha_reload.rs) kept the same pixels, resource revision and observation.
+- Formatting, strict Clippy, locked offline workspace tests, builds and examples passed. Credit 612 of 613 ordinary passes because Windows denied the symlink fixture. All 146 opt-in GPU checks passed on RTX 5070 Ti Vulkan. The cached audit checked 322 dependencies against 1,659 advisories and retained the unmaintained ttf-parser warning. Offline reference files and settings passed. All 66 comparison-tool tests passed. The encrypted fixtures in `out/viewport-dNxv5Q` and `out/trial-wGq3NF` verified four viewport frames and sixteen walk and reconnect frames.
+
+No live join, stock server observation, account use, gameplay, release artifact, additional renderer capture or new paired comparison. The 1.8.9 estimate remains 10%.
+
 ### Connected launcher review
+
+#### Installed icons and Preview actions
+
+On 2026-12-18, `d459684` removed colored tiles from the Installed list in the [connected launcher](../prototypes/workspace.html). Slim neutral icons enter in sequence, rows respond to hover and focus, and a 190 ms slide follows a switch change. The [motion regression](../tools/review/test_plugin_motion.py) caught the former painted tiles and verified transparent backgrounds, keyboard state and focus for all four switches, including both system and launcher motion opt-outs. A separate browser check observed intermediate thumb positions from 100% to 0%.
+
+- Plugins 8 identified the pulse as too general for Frame counter. `77c0180` put a frame graph inside a monitor. The same reviewers confirmed clearer recognition in round 9. The title identifies the exact metric.
+- Advanced missed Done at 720×480 after enabling FPS. The regression measured a shift from x 549.80 to 510.26 on the earlier export. Above 520px the Preview status now reserves 172px. Both Save and Done held their positions on Minimal at 720×480 and 1280×800. A second click at the preceding Done coordinates returned to the intended switch. Independent HUD round 4 repeated the profile, focus, placement and recovery tasks. Preview returns focus to its origin, including Undo. Overlapping layers can intercept a drag through gaps in the upper layer. The reviewer recovered with Undo and the exposed edge. Keep this separate observation on watch.
+- Both follow-up panels used the same estimated Lunar comparison and their own prior verdicts. Each latest trace includes real pointer and keyboard interaction at both sizes. The [walkthrough audit](../tools/review/audit_walkthrough.py) passed 17 elements with 51 final reports and 55 trace archives without failed calls. The 28 routes passed checks at 1280×800, 720×480, 390×844, 480×640 and 1024×600. The [HUD flow](../tools/review/test_hud_flow.py), four audit tests, file and loopback HTTP round trips passed. The local [Plugins preview](http://127.0.0.1:47893/#plugins), `out/GUI.html`, and tested candidate shared 4,609,462 bytes and SHA-256 `60068cfbc167eba1285613ee5e0e452a43eb1b49f845e786f200fdbeff989f51`. Six isolated headless GPUI tests also passed. This iteration changes HTML only. Native launcher approval and integration remain open.
+
+#### Original connected export
 
 At `c7b8ab8` the [connected prototype](../prototypes/workspace.html) qualified for owner review. The [audit](../tools/review/audit_walkthrough.py) checked the latest assigned or submitted round per element, three distinct roles, rubric 4, the same named comparison per element, total ≥27, spread ≤1 and no open design verdict. Comparisons were reviewer estimates. The 17 final rounds had 51 verdicts and 56 trace archives with zero failed calls. Traces covered pointer and keyboard input, browser frames and both 1280×800 and 720×480. Earlier superseded attempts remain under `out/`, including two lookup timeouts during Worlds 5.
 
@@ -491,6 +511,9 @@ At `c7b8ab8` the [connected prototype](../prototypes/workspace.html) qualified f
 |Plugins 5|9.328|9.336|9.279|27.943|Revise|
 |Plugins 6|9.373|9.336|9.279|27.988|Revise|
 |Plugins 7|9.373|9.364|9.285|28.022|Clear|
+|Plugins 8|9.373|9.388|9.301|28.062|Clear, follow up on icon specificity and Done movement|
+|Plugins 9|9.389|9.424|9.341|28.154|Clear|
+|HUD 4|9.114|9.405|9.322|27.841|Clear|
 
 The [round briefs](../tools/review/plan.json) specify changes and repeat tasks for each role. Findings and follow-ups were checked separately from numeric scores.
 

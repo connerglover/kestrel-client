@@ -1,5 +1,5 @@
 {
-  "checkpoint": "86ed728", "verified": "2026-12-18", "tests": 608, "gpuTests": 138,
+  "checkpoint": "d01a431", "verified": "2026-12-18", "tests": 612, "gpuTests": 146,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -230,7 +230,7 @@
         ["done",3,"Local HUD theme packs","Share FPS and keystrokes as a folder or ZIP. A GPU preview matched the imported copy. Immediate undo preserved the original profiles."],
         ["done",1,"Per-display PNG backgrounds","FPS and keystrokes can carry separate local images. A Vulkan test checked cover, contain, stretch and tile, opacity, rounded edges and upload reuse."],
         ["active",8,"Full KSS and theme packs","Finish selectors, animation, effects, visual asset controls and theme editing across all screens."],
-        ["active",8,"Resource pack overrides","Verified folder and ZIP stacks, opaque tiles, host-selected animated cutouts and blended cells, HUD crops and whole-panel fallback. Integrated screens, extensions and server packs remain."],
+        ["active",8,"Resource pack overrides","Verified local folder and ZIP stacks, animated cutouts, blended cells and HUD crops. Encrypted fixtures declined server offers without changing local pixels. Integrated screens, extensions and authorized server pack handling remain."],
         ["todo",26,"All in-game screens","Chat, tab, hotbar, scoreboard, inventory, menus and settings need native integration."],
         ["active",7,"Click and layout parity","Packed and themed grids retained their slot IDs after resizing. Stale frames and focus loss reject clicks. Actual slot actions need an authenticated session."],
         ["todo",4,"Native workflow verification","Check the integrated native interfaces against the approved walkthrough."]
