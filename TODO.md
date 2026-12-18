@@ -57,6 +57,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 
 ## Checkpoints
 
+### Callback transport and isolated reference · 2026-12-17
+
+Run `cargo run --offline --locked -p kestrel-client --bin kestrel-reference-check` from the checkout. Both pinned files and all eight settings passed the [offline inventory](docs/matrix.md#browser-callback-and-reference-check) at `1050174`. Owner terms, server startup, effective logging settings and service approval remain separate. The callback handoff and interrupted TCP login passed scripted tests. The system browser opener, authorized token and service provider, account consent, real server verification, physical gameplay and paired comparisons remain open.
+
+The [Game menus and Singleplayer draft](docs/matrix.md#game-menus-and-singleplayer) at `98dbf8e` restores the retained server search after Disconnect. It includes compact forms, direct profile selection and a separate confirmation press for search results. Run `python -B tools/review/test_game_menu.py` and `python -B tools/review/test_worlds.py` against source or append `out/Kestrel-preview.html` to exercise the export. Title round 5 and Singleplayer round 4 passed review. Next check the full Multiplayer list.
+
 ### Player selection and Slate setup · 2026-12-17
 
 The [connected HTML draft](http://127.0.0.1:47893/) at `612d6ab` uses Slate through first launch and the menu previews. Customize → Edit look and Ctrl+K return to the saved layout. [First launch and Accounts](docs/matrix.md#slate-first-launch-and-player-choices) passed rounds 22 and 4. Check game menus next. Keep an eye on compact confirmation visibility. The separate GPUI 0.2.2 check covers resolved box styles. Keep native launcher work pending owner approval and the HUD on the shared wgpu device.

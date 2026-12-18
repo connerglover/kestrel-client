@@ -5,7 +5,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) revis
 |ID|Lines|Stage • prerequisites|Required proof|State or evidence|
 |---|---|---|---|---|
 |BASE|3–17|0 • none|Independent, usable local builds with status and source|Fresh root 890b8d1, [Windows proof](#native-studio)|
-|HOST|18–21|0/2a • BASE|Pinned stock 1.8.9 server, supported local endpoint and service access|[Stock metadata](research.md#local-reference-gate) and [local preparation](#local-189-connection). Startup and authorization pending|
+|HOST|18–21|0/2a • BASE|Pinned stock 1.8.9 server, supported local endpoint and service access|[Stock metadata](research.md#local-reference-gate) and [local preparation](#local-189-connection), [read-only inventory](#browser-callback-and-reference-check). Startup and authorization pending|
 |FREE|22–23|all • BASE|License scan, notices, source, free functionality, philosophy and distribution review|Pending|
 |OPS|27–32|all • BASE|TODO, decisions, parallel ownership, checkpoints, guarded tests|Active, [workflow](../AGENTS.md)|
 |FO|36–39|0 • none|Pinned manifests, history reconciliation, per-entry tests and gaps|Review [inventory](fabulously-optimized.md)|
@@ -14,7 +14,7 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) revis
 |GAME|61–65,173–174|2a/2b • HOST, AUTH|Stock join, spawn, rendered server data, observed motion and reconnect. Paired vanilla checks before public servers. Verify LAN, singleplayer and saves separately.|Partial [encrypted play and walking fixtures](#encrypted-play-and-walking), [living entities and saved positions](#living-entities-and-saved-positions), [terrain and frame checks](#block-state-materials-and-retained-frames), [native viewport](#native-viewport-and-pixel-evidence), [desktop host](#desktop-host-and-recovery) and [supervised reconnect](#supervised-reconnect). No live session or paired result|
 |UX|69–73|1–5 • each surface approval|Interactive HTML, options, accessibility, empty/error states and approval before native work|HUD direction approved. [Connected drafts](#walkthrough) in progress.|
 |HOME|74–76|2 • UX, HUD|Offline home, onboarding modes, launch transitions, no arbitrary plugin startup or traffic|Pending|
-|AUTH|77|2a/2b • BASE|Microsoft account and identity switch, revoked grants, session-only and sign-out|[Offline account checks](#offline-account-checks) and [owner checklist](research.md#owner-application-checklist). No application registration or service approval|
+|AUTH|77|2a/2b • BASE|Microsoft account and identity switch, revoked grants, session-only and sign-out|[Offline account checks](#offline-account-checks), [selection](#player-selection-and-launch-delivery), [callback](#browser-callback-and-reference-check) and [owner checklist](research.md#owner-application-checklist). No application registration or service approval|
 |DATA|78–79|1–3 • BASE|Profile selection, nested sharing, repeat launch, portable mode, safe profile exchange and denied privilege transfer|Partial [profile transfer](#selective-profile-transfer), [saved shader choices](#saved-shader-choices) and [Studio results](#native-studio)|
 |FILES|80–81|2 • DATA|Opt-in migration, management, backups and manual removal, no writes to source|Partial [1.8.9 options import](#selective-profile-transfer) and [private profile backups](#profile-backups-and-safe-mode). Other content, retention and file management pending.|
 |REC|85|2–4 • DATA|Recovery without any plugin, absent in-game account control, restore and emergency UI|Partial [offline display recovery](#blended-surfaces-and-offline-recovery) and [plugin-free startup](#profile-backups-and-safe-mode). Trusted launcher and emergency UI still pending.|
@@ -273,6 +273,16 @@ All nine `out/guiROUND-ROLE-ELEMENT.zip` traces for these rows passed `tools/rev
 
 The [isolated GPUI test](../tools/review/check_gpui.py) compiled the reference app's GPUI 0.2.2 on Rust 1.98.1 Windows MSVC with default features off. Two checks exercised typed launcher actions, solid KSS colors and alpha, GPUI element styling and undo without creating a window. GPUI 0.3.0 with gpui_platform 0.3.0 failed locally in gpui-macros on unstable `trim_prefix_suffix` (E0658). The 0.2.2 experiment warned about future compatibility in proc-macro-error2 and its separate 592-dependency lockfile produced 11 maintenance warnings in the cached audit. Keep it isolated pending dependency review. No native screen, release dependency choice, new device, GPUI HUD or performance claim follows from this experiment.
 
+### Browser callback and reference check
+
+Windows · 2026-12-17 · `1050174`. From the repository root, run `cargo run --offline --locked -p kestrel-client --bin kestrel-reference-check`. The [command](../apps/client/src/bin/kestrel-reference-check.rs) takes no file or connection parameters. The [file reader](../apps/client/src/reference.rs) checked the size and SHA-256 of the prepared server and logging XML. The [bounded properties reader](../apps/client/src/reference/properties.rs) verified the IPv4 loopback address, port, online authentication, disabled query, RCON and snooping, isolated world name and empty resource pack. Both pinned files and all eight settings passed. Five library and two CLI tests include incomplete or modified files, ambiguous keys, duplicate settings, denied arguments and redacted failures. The debug executable returned 0 in the prepared checkout, 1 in an empty folder, 0 for help and 2 on an unrecognized argument. It did not echo the argument or populate the empty folder.
+
+This is an inventory of a stable owner-controlled tree. Recheck after changes. It does not inspect EULA decisions, start processes, identify a listening process, verify the Java build or prove that the logging flag and settings took effect. The owner still controls terms and startup.
+
+The [browser handoff](../apps/client/src/account/browser.rs) binds the registered local port before invoking the opener. It closes the listener on the first accept and reads one bounded request on a nonblocking stream. A static receipt with a 500 ms maximum write budget precedes state validation. First-time discovery used the same handoff with a scripted listener, browser and service. Thirteen listener, port and exchange tests include canceled binding, peer rejection, fragmented headers, stalled I/O and response privacy. The [login stream](../apps/client/src/online.rs) now retries stalled TCP transfers under the same cancellation and expiry bounds, preserving accepted prefixes. Status and play still use separate retry policies.
+
+Formatting, locked offline workspace Clippy with warnings denied, ordinary and example builds passed. Cargo reported 548 ordinary passes. Credit 547 because Windows denied the symlink fixture. All 84 opt-in Vulkan tests passed on the RTX 5070 Ti. All 64 comparison-tool tests passed with local fixtures. A cached audit checked 322 dependencies against 1,659 advisories and retained the ttf-parser maintenance warning. No release package or live listener test. Registration, service approval, browser and account use, server process verification, platform checks and paired vanilla observations remain outstanding.
+
 ### Player selection and launch delivery
 
 At `0bb2ddc`, the [account adapter](../apps/client/src/account/discovery.rs) can discover an unknown player with an in-memory provider. [Seven selection tests](../apps/client/src/account/selection_tests.rs) exercise consent, eligibility, a changed name or ID, session release on dismissal, expiration and renewed review. A wrong client, redirect, isolation flag or player blocks launch. An [encrypted transcript](../apps/client/tests/play/account.rs) reached the first scene and disconnect with one simulated browser exchange and two independent reviews. No live sign-in took place.
@@ -301,6 +311,24 @@ The isolated launcher audit checked 592 dependencies against 1,659 cached adviso
 |First launch 22|9.238|9.245|8.997|Clear, 27.480 total and 0.248 spread. All four backgrounds remained selectable and Dusk matched both views. Cancel, keyboard return and the corrected mouse setting passed at both sizes.|
 
 The lead checked all interaction traces for these five rounds and the final first-launch revision. Both screens meet the design review threshold. Owner approval and review of the remaining connected screens are still required.
+
+### Game menus and Singleplayer
+
+The connected draft at `55a033e` with the Disconnect fix at `98dbf8e` keeps a direct Play profile picker on the title screen, distinguishes the player and repeats the active layout on Pause. The [game-menu test](../tools/review/test_game_menu.py) reproduces the opening Enter that formerly activated two screens. It checks canceled customization, entry and return focus, world and server search, and the active HUD through resume and quit. Search Enter focuses the first visible action. A second deliberate press activates it. Missing results leave the search editable.
+
+[Singleplayer tests](../tools/review/test_worlds.py) cover visible and canonically equivalent names, compact duplicate errors, favorites, filtered rename, sort, cancellation and explicit removal. No files or playable worlds are created. The list uses fictional sample data. Source and export passed both test scripts and the workspace suite at 1280×800 and 720×480. All 28 exported routes also opened at 390×844, 480×640 and 1024×600. The earlier connected suite passed. The live loopback preview matched the 4,558,871-byte single-file export, SHA-256 `ae7205765bb0c795dc4acf28cff0cf6d9feb1426ca72965d2c7bf5e5ce37001d`. The static scan found no external src or href links or absolute Windows user paths.
+
+|Screen and revision|Basic|Advanced|Expert|Result|
+|---|---:|---:|---:|---|
+|Game menus 2|8.796|9.155|8.658|Revise. Profile selection opened management. Pause lacked the profile, the shortcut scope was unclear and Valley obscured lower links.|
+|Game menus 3|9.406|9.450|9.146|Clear on assigned tasks. Additional Enter check opened Summit immediately from empty search. Reproduced on both lists.|
+|Singleplayer 2|8.481|8.413|8.737|Revise. The favorites filter obscured search matches. Compact actions and validation were below the fold. A renamed world could disappear under a stale filter.|
+|Singleplayer 3|9.271|9.307|9.265|Clear. Compact actions and errors stayed visible, rename revealed the saved row and cancellation restored focus. Search Enter needed a separate retest.|
+|Singleplayer 4|9.326|9.307|9.327|Clear, 27.960 total with 0.020 spread. Sort, filters and held Enter focused the correct visible Play button.|
+|Game menus 4|9.406|9.450|9.178|Design clear. Disconnect returned with no focus, retaining the filter but discarding subsequent typing. Reproduced in isolated Chromium at 720×480.|
+|Game menus 5|9.406|9.450|9.178|Clear, 28.034 total and 0.272 spread. Disconnect restored focus at the end of the retained query. Typing and both Escape destinations passed.|
+
+The lead verified 22 traces across these seven review rounds, including the compact retry. All three roles used both sizes on the final revisions. The optional suggestions were profile descriptions in the picker and more varied thumbnails. Returning to a retained search currently appends typed text. Neither screen has native design approval. The full Multiplayer list still needs independent review.
 
 ## Kestrel review desk
 

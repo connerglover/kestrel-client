@@ -15,6 +15,7 @@ offscreen results do not establish gameplay compatibility for the main client.
 | From the repository root | Command |
 | --- | --- |
 | Build the native workspace | `cargo build --workspace --locked` |
+| Inspect the prepared 1.8.9 server files offline | `cargo run --locked --offline -p kestrel-client --bin kestrel-reference-check` |
 | Build the self-contained HTML walkthrough | `python -B tools/review/bundle_workspace.py` |
 | Run the [local HTML draft](http://127.0.0.1:47893/) | `python -B tools/review/bundle_workspace.py --serve` |
 | Check the isolated GPUI adapter from cached dependencies | `python -B tools/review/check_gpui.py` |
@@ -32,4 +33,7 @@ sample data. It does not sign in, connect to a game server or run plugins.
 
 Each workspace keeps its own local build products and evidence in ignored
 `target/` and `out/` directories. Keep the local 1.8.9 reference under
-`out/local-189/` in the main workspace.
+`out/local-189/` in the main workspace. The [offline reference check](docs/matrix.md#browser-callback-and-reference-check)
+reads the server archive, logging XML and selected properties in the prepared
+server directory. It cannot verify a live instance or authorize a connection.
+The owner handles terms and startup.
