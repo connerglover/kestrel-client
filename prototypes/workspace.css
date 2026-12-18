@@ -224,3 +224,36 @@ html[data-workspace]{--bg:#141521;--panel:#202130;--line:#ffffff18;--dim:#b7b8cc
  .ws-hero{background-position:69% center}
 }
 @media(max-width:360px){.ws-launch{gap:6px}#ws-play{min-width:88px;font-size:15px;gap:6px}.ws-controls button[data-history]{display:none}.ws-favorites .ws-all .gicon{display:none}}
+
+/* Installed plugins use a quiet glyph column. Only the controls are clickable. */
+#main[data-route=plugins] {
+  .kl-list { background:var(--panel); border-radius:11px }
+  .kl-row:first-child { border-radius:10px 10px 0 0 }
+  .kl-row:last-child { border-radius:0 0 10px 10px }
+  .kl-icon {
+    width:26px; height:26px; color:var(--dim);
+    background:none; box-shadow:none; border-radius:0
+  }
+  .kl-icon svg { width:22px; height:22px; stroke-width:1.7 }
+  .kl-row:has([aria-checked=true]) .kl-icon { color:var(--ink) }
+  .kl-row:focus-within, .kl-row:hover { background:color-mix(in srgb,var(--ink) 4%,transparent) }
+  .kl-switch::after {
+    background:radial-gradient(circle,var(--ink) 6px,transparent 6.8px) left center / 18px 18px no-repeat #686868
+  }
+  .kl-switch[aria-checked=true]::after {
+    background-image:radial-gradient(circle,var(--bg) 6px,transparent 6.8px);
+    background-position:right center; background-color:var(--kl-accent)
+  }
+}
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.still) #main[data-route=plugins] {
+    .kl-row { transition:background-color 140ms ease-out }
+    .kl-icon, .kl-effective { transition:color 160ms ease-out }
+    .kl-switch::after { transition:background-position 190ms cubic-bezier(.2,.8,.2,1),background-color 150ms }
+    &.arrive .kl-icon svg { animation:plugin-in 230ms ease-out backwards }
+    &.arrive .kl-row:nth-child(2) svg { animation-delay:30ms }
+    &.arrive .kl-row:nth-child(3) svg { animation-delay:60ms }
+    &.arrive .kl-row:nth-child(n+4) svg { animation-delay:90ms }
+  }
+}
+@keyframes plugin-in { from { opacity:0; transform:translateX(-4px) } }

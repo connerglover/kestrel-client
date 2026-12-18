@@ -12,8 +12,15 @@
     return `<label class="kl-select">${label}<select data-kl="${key}">${options.map(x =>
       `<option ${current === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
   }
-  function row(symbol, title, detail, controls = '', prefix = '') {
-    return `<div class="kl-row">${prefix}${symbol ? `<span class="kl-icon ${['shield','layers','monitor','download'].includes(symbol) ? 'kl-warm' : ''}">${icon(symbol)}</span>` : ''}
+  const installedPaths = {
+    monitor:'M3 12h4l3-8 4 16 3-8h4',
+    keyboard:'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15.5h8',
+    user:'M13 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM2.5 19.5c0-6.2 14-6.2 14 0M16 5a3.5 3.5 0 0 1 0 6.5M18.5 15c2 .7 3 2.2 3 4.5',
+    compass:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0ZM16.4 7.6l-2.7 6.1-6.1 2.7 2.7-6.1Z'
+  };
+  function row(symbol, title, detail, controls = '', prefix = '', path = '') {
+    const glyph = path ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>` : icon(symbol);
+    return `<div class="kl-row">${prefix}${symbol ? `<span class="kl-icon ${['shield','layers','monitor','download'].includes(symbol) ? 'kl-warm' : ''}">${glyph}</span>` : ''}
       <div class="kl-copy"><strong>${title}</strong>${note(detail)}</div>
       ${controls ? `<div class="kl-choices">${controls}</div>` : ''}</div>`;
   }
@@ -80,7 +87,8 @@
     const [glyph,title,detail] = packages[id];
     const status = ` <span class="kl-effective" id="toggle:${id}">${effective(id)}</span>`;
     return row(glyph, title + status, detail,
-      button('info:'+id,'Details','quiet',`aria-label="Details for ${title}"`)+packageSwitch(id));
+      button('info:'+id,'Details','quiet',`aria-label="Details for ${title}"`)+packageSwitch(id),
+      '', document.documentElement.hasAttribute('data-workspace') && installedPaths[glyph]);
   }
   const locked = () => s.lockdown ? warn('Lockdown is active. Plugins and community sources are suspended. '+button('go:recovery','Recovery')) : '';
   views.plugins = () => {
