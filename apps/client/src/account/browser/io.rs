@@ -83,14 +83,18 @@ pub(super) fn exchange(
 ) -> Result<Zeroizing<Vec<u8>>, Failure> {
     let request = read_callback(&mut PollReader(stream, limit), limit)?;
     let deadline = limit.deadline().min(Instant::now() + WRITE_BUDGET);
-    respond(stream, limit, deadline)?;
+    // A tab may close after sending a complete request. Only the static
+    // receipt is best effort. The original attempt must still be current
+    // before handing the untrusted request back for state validation.
+    let _ = respond(stream, limit, deadline);
+    limit.check()?;
     Ok(request)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::online::Cancellation;
+    use crate::{account::callback::parse, online::Cancellation};
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -114,6 +118,7 @@ mod tests {
         input: &'static [u8],
         output: Vec<u8>,
         stall: Option<At>,
+        fail_receipt: Option<(usize, ErrorKind)>,
         cancel: Option<(At, Arc<AtomicBool>)>,
         flushed: bool,
     }
@@ -133,6 +138,12 @@ mod tests {
             if self.stall == Some(at) && partial {
                 self.stall = None;
                 return Err(ErrorKind::WouldBlock.into());
+            }
+            if at != At::Read
+                && let Some((offset, error)) = self.fail_receipt
+                && self.output.len() == offset
+            {
+                return Err(error.into());
             }
             Ok(())
         }
@@ -189,7 +200,33 @@ mod tests {
     }
 
     #[test]
-    fn zero_progress_after_partial_response_is_terminal() {
+    fn failed_receipt_preserves_the_complete_request_for_validation() {
+        let input = b"GET /kestrel/callback?code=sample&state=fixture HTTP/1.1\r\nHost: 127.0.0.1:49152\r\n\r\n";
+        for (offset, error) in [
+            (0, ErrorKind::BrokenPipe),
+            (11, ErrorKind::BrokenPipe),
+            (11, ErrorKind::TimedOut),
+            (RESPONSE.len(), ErrorKind::ConnectionReset),
+        ] {
+            let mut stream = Browser {
+                input,
+                fail_receipt: Some((offset, error)),
+                ..Browser::default()
+            };
+            let request = exchange(&mut stream, &limit()).unwrap();
+            assert_eq!(request.as_slice(), input);
+            assert_eq!(stream.output, &RESPONSE[..offset]);
+            assert!(!stream.flushed);
+            assert!(parse(&request, 49152, "fixture").is_ok());
+            assert!(matches!(
+                parse(&request, 49152, "different"),
+                Err(Failure::InvalidCallback)
+            ));
+        }
+    }
+
+    #[test]
+    fn zero_progress_after_partial_response_stops_receipt() {
         let mut bytes = [0; 7];
         let limit = limit();
         assert_eq!(
@@ -230,6 +267,12 @@ mod tests {
             exchange(&mut stream, &limit()),
             Err(Failure::InvalidCallback)
         ));
+        stream.input = INPUT;
+        assert!(matches!(
+            exchange(&mut stream, &Limit::new(Instant::now())),
+            Err(Failure::Timeout)
+        ));
+        assert_eq!(stream.input, INPUT);
         assert_eq!(
             respond(&mut stream, &limit(), Instant::now()),
             Err(Failure::Timeout)
