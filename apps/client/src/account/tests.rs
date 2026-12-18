@@ -17,6 +17,8 @@ struct Fixture {
     identity: Option<Identity<Arc<()>>>,
     valid_state: bool,
     cancel_on_redeem: Option<Arc<AtomicBool>>,
+    revalidation: Result<Instant, Failure>,
+    cancel_on_revalidate: Option<Arc<AtomicBool>>,
     calls: Vec<&'static str>,
 }
 
@@ -44,6 +46,8 @@ impl Fixture {
             }),
             valid_state: true,
             cancel_on_redeem: None,
+            revalidation: Ok(expires),
+            cancel_on_revalidate: None,
             calls: Vec::new(),
         }
     }
@@ -92,6 +96,15 @@ impl Provider for Fixture {
         self.identity.take().ok_or(Failure::Denied)
     }
 
+    fn revalidate(&mut self, limit: &Limit) -> Result<Instant, Failure> {
+        self.calls.push("revalidate");
+        limit.check().unwrap();
+        if let Some(flag) = self.cancel_on_revalidate.take() {
+            flag.store(true, Ordering::Release);
+        }
+        self.revalidation
+    }
+
     fn open(&mut self, _: SocketAddr, _: &Limit) -> Result<Self::Channel, Failure> {
         panic!("a rejected session reached the connection provider");
     }
@@ -116,6 +129,60 @@ fn abort_releases_redeemed_session_and_spends_approval() {
     assert!(local.open(LOCAL, until).is_err());
     assert!(local.authorize(until).is_err());
     assert_eq!(local.provider.calls, ["review", "browser", "redeem"]);
+}
+
+fn check_rejected_open(fixture: Fixture, endpoint: SocketAddr, expected: Error) {
+    let until = deadline();
+    let session = Arc::downgrade(&fixture.identity.as_ref().unwrap().session);
+    let mut local = LocalAccount::new(fixture);
+    if let Some(flag) = local.provider.cancel_on_revalidate.clone() {
+        local.set_cancellation(Cancellation::from_flag(flag));
+    }
+    local.authorize(until).unwrap();
+    assert_eq!(local.provider.calls, ["review", "browser", "redeem"]);
+    assert_eq!(session.strong_count(), 1);
+
+    assert_eq!(local.open(endpoint, until).err(), Some(expected));
+    assert_eq!(session.strong_count(), 0);
+    assert!(local.login_expiry().is_none());
+    assert_eq!(local.open(LOCAL, until).err(), Some(Error::Authorization));
+    assert!(local.authorize(until).is_err());
+    if endpoint == LOCAL {
+        assert_eq!(
+            local.provider.calls,
+            ["review", "browser", "redeem", "revalidate"]
+        );
+    } else {
+        assert_eq!(local.provider.calls, ["review", "browser", "redeem"]);
+    }
+}
+
+#[test]
+fn expired_or_denied_revalidation_releases_session_before_dial() {
+    let mut expired = Fixture::new(deadline());
+    expired.revalidation = Ok(Instant::now());
+    check_rejected_open(expired, LOCAL, Error::Timeout);
+
+    let mut denied = Fixture::new(deadline());
+    denied.revalidation = Err(Failure::Denied);
+    check_rejected_open(denied, LOCAL, Error::Authorization);
+}
+
+#[test]
+fn cancellation_during_revalidation_supersedes_success_and_denial() {
+    for result in [Ok(deadline()), Err(Failure::Denied)] {
+        let mut fixture = Fixture::new(deadline());
+        fixture.revalidation = result;
+        fixture.cancel_on_revalidate = Some(Arc::new(AtomicBool::new(false)));
+        check_rejected_open(fixture, LOCAL, Error::Closed);
+    }
+}
+
+#[test]
+fn wrong_endpoint_spends_approval_without_revalidation() {
+    let mut wrong = LOCAL;
+    wrong.set_port(PORT);
+    check_rejected_open(Fixture::new(deadline()), wrong, Error::Authorization);
 }
 
 #[test]

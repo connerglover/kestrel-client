@@ -105,6 +105,15 @@ pub(in crate::account) fn fixture_callback(
     request: super::BrowserRequest<'_>,
     input: &[u8],
 ) -> Result<super::Zeroizing<Vec<u8>>, Failure> {
+    fixture_launch(request, input, |_, _| Ok(()))
+}
+
+/// Run the supplied test opener while the scripted listener is bound.
+pub(in crate::account) fn fixture_launch(
+    request: super::BrowserRequest<'_>,
+    input: &[u8],
+    launch: impl FnOnce(&str, &Limit) -> Result<(), Failure>,
+) -> Result<super::Zeroizing<Vec<u8>>, Failure> {
     let trace = Trace::default();
     let bound = Cell::new(false);
     let port = request.port();
@@ -117,10 +126,11 @@ pub(in crate::account) fn fixture_callback(
             script.input = input;
             Ok(script)
         },
-        |actual, _| {
+        |actual, limit| {
             assert!(bound.get() && !trace.released.get());
             assert!(actual == url);
-            trace.launch()
+            trace.launch()?;
+            launch(actual, limit)
         },
     );
     if result.is_ok() {

@@ -10,6 +10,16 @@ use zeroize::Zeroizing;
 
 const CLIENT_ID: [u8; 16] = 0x11223344_5566_4788_99aa_bbccddeeff00_u128.to_be_bytes();
 const REDIRECT_PORT: u16 = 49612;
+const CONFIRMED_PLAY: [&str; 8] = [
+    "review_discovery",
+    "browser",
+    "redeem",
+    "review",
+    "revalidate",
+    "open",
+    "revalidate",
+    "join",
+];
 
 pub(super) fn wrap(service: Service) -> impl Account<Channel = Channel> {
     wrap_with_gate(service, None)
@@ -27,21 +37,45 @@ pub(super) fn wrap_with_gate(
 
 struct Fixture {
     service: Service,
+    grants: Option<Grants>,
+    revoke_on_join_review: Option<(Discovery, Result<(), Failure>)>,
     gate: Option<Gate>,
     challenge: Option<String>,
     challenge_prefix: usize,
     calls: Arc<Mutex<Vec<&'static str>>>,
 }
 
+#[derive(Clone, Copy)]
+struct Grants {
+    launch: super::Instant,
+    open: super::Instant,
+    join: super::Instant,
+}
+
 impl Fixture {
     fn new(service: Service) -> Self {
         Self {
             service,
+            grants: None,
+            revoke_on_join_review: None,
             gate: None,
             challenge: None,
             challenge_prefix: 0,
             calls: Default::default(),
         }
+    }
+
+    fn with_shorter_grants() -> (Self, Grants) {
+        use super::{Duration, Instant, Mode, fixture_service};
+        let mut provider = Self::new(fixture_service(Mode::Capture));
+        let now = Instant::now();
+        let grants = Grants {
+            launch: now + Duration::from_secs(30),
+            open: now + Duration::from_secs(20),
+            join: now + Duration::from_secs(15),
+        };
+        provider.grants = Some(grants);
+        (provider, grants)
     }
 
     fn record(&self, operation: &'static str) {
@@ -175,16 +209,60 @@ fn reconnect_authorizes_two_distinct_profiles() {
 }
 
 #[test]
+fn selection_revoked_during_join_review_overrides_approval_and_denial() {
+    use super::Error;
+
+    let endpoint = "127.0.0.1:25565".parse().unwrap();
+    for result in [Ok(()), Err(Failure::Denied)] {
+        let (mut provider, grants) = Fixture::with_shorter_grants();
+        let calls = Arc::clone(&provider.calls);
+        let mut owner = Discovery::default();
+        let attempt = owner.begin();
+        // Drop the owner inside the second review, without racing a worker.
+        provider.revoke_on_join_review = Some((owner, result));
+        let deadline = grants.launch;
+        let pending = attempt.discover(provider, deadline).unwrap();
+        let selected = Player {
+            uuid: pending.profile().uuid,
+            name: pending.profile().name.clone(),
+        };
+        let mut account = pending.confirm(&selected).unwrap();
+        let token = account.selection_cancellation();
+        let player = account.authorize(deadline).unwrap();
+        let _channel = account.open(endpoint, deadline).unwrap();
+        assert_eq!(account.login_expiry(), Some(grants.open));
+        assert!(!token.cancelled());
+
+        assert_eq!(account.join(&player, "-ae12", deadline), Err(Error::Closed));
+        assert!(token.cancelled());
+        assert!(account.login_expiry().is_none());
+        assert_eq!(
+            account.join(&player, "-ae12", deadline),
+            Err(Error::Authorization)
+        );
+        assert!(matches!(
+            account.open(endpoint, deadline),
+            Err(Error::Authorization)
+        ));
+        assert!(matches!(
+            account.authorize(deadline),
+            Err(Error::Authorization)
+        ));
+        assert_eq!(*calls.lock().unwrap(), CONFIRMED_PLAY[..7]);
+    }
+}
+
+#[test]
 #[ignore = "requires wgpu"]
 fn gpu_discovered_profile_requires_confirmation_before_encrypted_play() {
-    use super::{Duration, Harness, Instant, Mode, fixture_service, login_local};
+    use super::{Harness, Instant, login_local};
 
     let mut h = Harness::new(true);
     let old_epoch = h.scene.epoch();
-    let provider = Fixture::new(fixture_service(Mode::Capture));
+    let (provider, grants) = Fixture::with_shorter_grants();
     let calls = Arc::clone(&provider.calls);
     let mut discovery = Discovery::default();
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = grants.launch;
     let pending = discovery.begin().discover(provider, deadline).unwrap();
     let selected = Player {
         uuid: pending.profile().uuid,
@@ -199,28 +277,20 @@ fn gpu_discovered_profile_requires_confirmation_before_encrypted_play() {
     assert!(h.scene.is_current(&old_epoch));
 
     let mut pump = login_local(&mut h.scene, &mut account, deadline).unwrap();
-    assert_eq!(
-        *calls.lock().unwrap(),
-        [
-            "review_discovery",
-            "browser",
-            "redeem",
-            "review",
-            "open",
-            "join"
-        ]
-    );
+    // Join spent the session, but the host still needs the final grant for delivery.
+    assert_eq!(account.login_expiry(), Some(grants.join));
+    assert_eq!(*calls.lock().unwrap(), CONFIRMED_PLAY);
     assert!(!h.scene.is_current(&old_epoch));
     let now = Instant::now();
     check_capture_transcript(|| pump.poll(&mut h.scene, now).unwrap());
     assert!(account.authorize(deadline).is_err());
-    assert_eq!(calls.lock().unwrap().len(), 6);
+    assert_eq!(*calls.lock().unwrap(), CONFIRMED_PLAY);
 }
 
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_supervisor_selection_is_required_through_viewport_delivery() {
-    use super::{Duration, Error, Instant, Mode, Offscreen, capture, fixture_service};
+    use super::{Duration, Error, Instant, Offscreen, capture};
     use kestrel_client::{host, supervisor::Selection, terrain::Terrain, viewport::Options};
     use winit::window::WindowId;
 
@@ -235,10 +305,10 @@ fn gpu_supervisor_selection_is_required_through_viewport_delivery() {
         Revoke::BeforeDelivery,
         Revoke::AfterDisconnect,
     ] {
-        let provider = Fixture::new(fixture_service(Mode::Capture));
+        let (provider, grants) = Fixture::with_shorter_grants();
         let calls = Arc::clone(&provider.calls);
         let writes = Arc::clone(&provider.service.writes);
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let deadline = grants.launch;
         let mut selection = Selection::start(provider, deadline).unwrap();
         let selected = loop {
             if let Some(player) = selection.poll().unwrap() {
@@ -320,17 +390,7 @@ fn gpu_supervisor_selection_is_required_through_viewport_delivery() {
             std::thread::sleep(Duration::from_millis(1));
         };
         assert!(!token.cancelled());
-        assert_eq!(
-            *calls.lock().unwrap(),
-            [
-                "review_discovery",
-                "browser",
-                "redeem",
-                "review",
-                "open",
-                "join"
-            ]
-        );
+        assert_eq!(*calls.lock().unwrap(), CONFIRMED_PLAY);
         let now = Instant::now();
         check_capture_transcript(|| viewport.poll(now).unwrap());
         drop(owner);
@@ -464,8 +524,29 @@ impl Provider for Fixture {
         })
     }
 
+    fn revalidate(&mut self, limit: &Limit) -> Result<super::Instant, Failure> {
+        self.record("revalidate");
+        let Some(grants) = self.grants else {
+            return Ok(limit.deadline());
+        };
+        if self.service.opens == 0 {
+            assert_eq!(limit.deadline(), grants.launch);
+            Ok(grants.open)
+        } else {
+            assert_eq!(limit.deadline(), grants.open);
+            if let Some((owner, result)) = self.revoke_on_join_review.take() {
+                drop(owner);
+                result?;
+            }
+            Ok(grants.join)
+        }
+    }
+
     fn open(&mut self, endpoint: SocketAddr, limit: &Limit) -> Result<Channel, Failure> {
         self.record("open");
+        if let Some(grants) = self.grants {
+            assert_eq!(limit.deadline(), grants.open);
+        }
         let mut channel = self
             .service
             .open(endpoint, limit.deadline())
@@ -478,6 +559,9 @@ impl Provider for Fixture {
 
     fn join(&mut self, (): (), player: &Player, hash: &str, limit: &Limit) -> Result<(), Failure> {
         self.record("join");
+        if let Some(grants) = self.grants {
+            assert_eq!(limit.deadline(), grants.join);
+        }
         assert_eq!(self.challenge_prefix, 0, "join after a partial challenge");
         self.service
             .join(player, hash, limit.deadline())

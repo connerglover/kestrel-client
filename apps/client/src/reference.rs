@@ -3,6 +3,7 @@
 //! to connect. The owner must separately verify the running instance.
 mod properties;
 
+use crate::account::Failure;
 use kestrel_store::{read_selected_file, selected_directory};
 use sha2::{Digest, Sha256};
 use std::{fmt::Write, path::Path};
@@ -18,6 +19,14 @@ pub enum Issue {
     Properties,
     Configuration,
 }
+
+impl From<Issue> for Failure {
+    fn from(_: Issue) -> Self {
+        Self::Denied
+    }
+}
+
+const ROOT: &str = "out/local-189/server";
 
 struct Pin {
     filename: &'static str,
@@ -58,13 +67,34 @@ impl Pin {
 /// Run from the repository root, with the reference tree stable and under
 /// the owner's control. This snapshot cannot attest to a later process.
 pub fn inspect() -> Result<(), Issue> {
-    inspect_files(Path::new("out/local-189/server"), &SERVER, &LOGGING)
+    inspect_files(Path::new(ROOT), &SERVER, &LOGGING, || Ok(()))
 }
 
-fn inspect_files(root: &Path, server: &Pin, logging: &Pin) -> Result<(), Issue> {
-    let dir = selected_directory(root).map_err(|_| Issue::Directory)?;
-    server.verify(&dir)?;
-    logging.verify(&dir)?;
+pub(crate) fn inspect_while(check: impl FnMut() -> Result<(), Failure>) -> Result<(), Failure> {
+    inspect_files(Path::new(ROOT), &SERVER, &LOGGING, check)
+}
+
+fn inspect_files<E: From<Issue>>(
+    root: &Path,
+    server: &Pin,
+    logging: &Pin,
+    mut check: impl FnMut() -> Result<(), E>,
+) -> Result<(), E> {
+    // A cancellation or timeout during a bounded step supersedes its result.
+    check()?;
+    let dir = selected_directory(root);
+    check()?;
+    let dir = dir.map_err(|_| Issue::Directory)?;
+    let mut after = |result: Result<(), Issue>| {
+        check()?;
+        result.map_err(E::from)
+    };
+    after(server.verify(&dir))?;
+    after(logging.verify(&dir))?;
+    after(verify_settings(&dir))
+}
+
+fn verify_settings(dir: &Path) -> Result<(), Issue> {
     let settings = Zeroizing::new(
         read_selected_file(&dir.join("server.properties"), properties::MAX_BYTES)
             .map_err(|_| Issue::Properties)?,
@@ -75,7 +105,12 @@ fn inspect_files(root: &Path, server: &Pin, logging: &Pin) -> Result<(), Issue> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use Failure::{Cancelled, Denied, Timeout};
     use std::fs;
+
+    const EXPECTED: &str = "server-ip=127.0.0.1\nserver-port=25565\nonline-mode=true\n\
+        enable-rcon=false\nenable-query=false\nsnooper-enabled=false\n\
+        level-name=kestrel-reference\nresource-pack=\n";
 
     fn fixture(pin: &Pin) -> Pin {
         Pin {
@@ -89,7 +124,8 @@ mod tests {
     fn reject_missing_truncated_changed_or_oversize_reference() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("server");
-        let check = || inspect_files(&root, &fixture(&SERVER), &fixture(&LOGGING));
+        let check =
+            || inspect_files::<Issue>(&root, &fixture(&SERVER), &fixture(&LOGGING), || Ok(()));
         assert_eq!(check(), Err(Issue::Directory));
         assert!(!root.exists());
         fs::create_dir(&root).unwrap();
@@ -108,10 +144,35 @@ mod tests {
         assert_eq!(check(), Err(Issue::Properties));
         fs::write(&config, "online-mode=false").unwrap();
         assert_eq!(check(), Err(Issue::Configuration));
-        let expected = "server-ip=127.0.0.1\nserver-port=25565\nonline-mode=true\nenable-rcon=false\nenable-query=false\nsnooper-enabled=false\nlevel-name=kestrel-reference\nresource-pack=\n";
-        fs::write(&config, expected).unwrap();
+        fs::write(&config, EXPECTED).unwrap();
         assert_eq!(check(), Ok(()));
-        assert_eq!(fs::read_to_string(config).unwrap(), expected);
+        assert_eq!(fs::read_to_string(config).unwrap(), EXPECTED);
         assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn launch_checks_before_and_after_each_bounded_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("server");
+        let run = |stop, failure| {
+            let mut calls = 0;
+            let result = inspect_files(&root, &fixture(&SERVER), &fixture(&LOGGING), || {
+                calls += 1;
+                if calls == stop { Err(failure) } else { Ok(()) }
+            });
+            (result, calls)
+        };
+        assert_eq!(run(1, Cancelled), (Err(Cancelled), 1));
+        assert_eq!(run(2, Timeout), (Err(Timeout), 2));
+        fs::create_dir(&root).unwrap();
+        for (step, pin) in [(3, &SERVER), (4, &LOGGING)] {
+            assert_eq!(run(0, Cancelled), (Err(Denied), step));
+            assert_eq!(run(step, Cancelled), (Err(Cancelled), step));
+            fs::write(root.join(pin.filename), "abc").unwrap();
+        }
+        assert_eq!(run(0, Cancelled), (Err(Denied), 5));
+        fs::write(root.join("server.properties"), EXPECTED).unwrap();
+        assert_eq!(run(5, Timeout), (Err(Timeout), 5));
+        assert_eq!(run(0, Cancelled), (Ok(()), 5));
     }
 }

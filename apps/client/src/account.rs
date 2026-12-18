@@ -3,7 +3,10 @@ mod browser;
 mod loopback;
 pub use browser::BrowserRequest;
 mod callback;
+mod dial;
+mod reference_host;
 pub use callback::read_callback;
+pub use reference_host::{ReferenceProvider, ReferenceReview, ReferenceService};
 mod discovery;
 mod pkce;
 pub use discovery::{
@@ -123,6 +126,12 @@ pub trait Provider {
         form: &str,
         limit: &Limit,
     ) -> Result<Identity<Self::Session>, Failure>;
+    /// Check for revocation or a shorter grant just before dial and join.
+    /// Immutable test grants keep the original deadline. The reference
+    /// provider rechecks current approval at both boundaries.
+    fn revalidate(&mut self, limit: &Limit) -> Result<Instant, Failure> {
+        Ok(limit.deadline())
+    }
     fn open(&mut self, endpoint: SocketAddr, limit: &Limit) -> Result<Self::Channel, Failure>;
     /// Return success only for a confirmed join on this challenge.
     fn join(
@@ -213,6 +222,8 @@ enum State<S> {
     },
     Authorized(Ticket<S>),
     Opened(Ticket<S>),
+    // Only the final time bound survives the one-use service exchange.
+    Joined(Instant),
     Spent,
 }
 
@@ -233,6 +244,11 @@ impl<P: Provider> LocalAccount<P> {
 
     fn take(&mut self) -> State<P::Session> {
         std::mem::replace(&mut self.state, State::Spent)
+    }
+
+    fn revalidate(&mut self, limit: &mut Limit) -> Result<(), Failure> {
+        let until = limit.run(|limit| self.provider.revalidate(limit))?;
+        limit.narrow(until)
     }
 }
 
@@ -310,6 +326,7 @@ impl<P: Provider> Account for LocalAccount<P> {
     fn login_expiry(&self) -> Option<Instant> {
         match &self.state {
             State::Authorized(ticket) | State::Opened(ticket) => Some(ticket.limit.deadline()),
+            State::Joined(until) => Some(*until),
             _ => None,
         }
     }
@@ -322,6 +339,7 @@ impl<P: Provider> Account for LocalAccount<P> {
         if endpoint != LOCAL {
             return Err(Error::Authorization);
         }
+        self.revalidate(&mut ticket.limit)?;
         let channel = ticket.limit.run(|limit| self.provider.open(LOCAL, limit))?;
         let peer = ticket
             .limit
@@ -344,10 +362,12 @@ impl<P: Provider> Account for LocalAccount<P> {
         {
             return Err(Error::Authorization);
         }
+        self.revalidate(&mut ticket.limit)?;
         ticket.limit.run(|limit| {
             self.provider
                 .join(ticket.session, &ticket.profile, hash, limit)
         })?;
+        self.state = State::Joined(ticket.limit.deadline());
         Ok(())
     }
 }

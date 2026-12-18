@@ -60,7 +60,8 @@ pub trait Account {
     /// Check owner consent, isolated server, application approval, valid
     /// Microsoft session, ownership and selected Java profile before dialing.
     fn authorize(&mut self, deadline: Instant) -> Result<Player, Error>;
-    /// A shorter grant must bound the wire handshake as well as service calls.
+    /// Report the current grant expiry after authorize, open and join, even
+    /// after consuming the session. Shorter grants bound I/O and delivery.
     fn login_expiry(&self) -> Option<Instant> {
         None
     }
@@ -113,8 +114,16 @@ struct Channel<T> {
     cancel: Option<LoginIo>,
 }
 impl<T: LocalStream> Channel<T> {
-    fn login(mut inner: T, until: Instant, tokens: [Cancellation; 2]) -> io::Result<Self> {
-        let nonblocking = inner.prepare_login()?;
+    fn login(mut inner: T, until: Instant, tokens: [Cancellation; 2]) -> Result<Self, Error> {
+        let peer = inner.peer();
+        let [worker, selection] = &tokens;
+        check_login(until, worker, selection)?;
+        if peer.map_err(kestrel_protocol::Error::from)? != LOCAL {
+            return Err(Error::Authorization);
+        }
+        let prepared = inner.prepare_login();
+        check_login(until, worker, selection)?;
+        let nonblocking = prepared.map_err(kestrel_protocol::Error::from)?;
         Ok(Self {
             inner,
             deadline: Some(until),
@@ -147,9 +156,10 @@ impl<T: LocalStream> Channel<T> {
         };
         loop {
             let left = self.remaining(until)?;
-            self.inner.set_limit(left)?;
+            let configured = self.inner.set_limit(left);
             // Configuring the stream can itself outlast the login attempt.
             self.remaining(until)?;
+            configured?;
             let result = operation(&mut self.inner);
             // Status is a single blocking exchange with its own timeout.
             let (Some(login), Err(error)) = (&self.cancel, &result) else {
@@ -174,11 +184,10 @@ impl<T: LocalStream> Channel<T> {
         let deadline = self.deadline.ok_or(Error::Closed)?;
         let [worker, selection] = &self.cancel.as_ref().ok_or(Error::Closed)?.tokens;
         check_login(deadline, worker, selection)?;
-        self.inner
-            .start_play()
-            .map_err(kestrel_protocol::Error::from)?;
+        let started = self.inner.start_play();
         // A selection can change while the adapter switches to nonblocking I/O.
         check_login(deadline, worker, selection)?;
+        started.map_err(kestrel_protocol::Error::from)?;
         self.deadline = None;
         self.cancel = None;
         Ok(())
@@ -233,7 +242,7 @@ pub fn login_local<A: Account>(
 }
 
 /// Recheck cancellation between account operations and individual transfers.
-/// Already executing service calls remain subject to the original deadline.
+/// Each call must respect the shortest deadline established so far.
 pub(crate) fn login_until<A: Account>(
     scene: &mut Scene,
     service: &mut A,
@@ -266,25 +275,22 @@ fn handshake<A: Account>(
     worker: Cancellation,
     selection: Cancellation,
 ) -> Result<(Pump<impl Read + Write + use<A>>, Instant), Error> {
+    let checked_deadline = |deadline: Instant, expiry: Option<Instant>| -> Result<Instant, Error> {
+        let deadline = deadline.min(expiry.unwrap_or(deadline));
+        check_login(deadline, &worker, &selection)?;
+        Ok(deadline)
+    };
     check_login(deadline, &worker, &selection)?;
     service.set_cancellation(worker.clone());
     check_login(deadline, &worker, &selection)?;
     let player = service.authorize(deadline)?;
-    check_login(deadline, &worker, &selection)?;
-    let deadline = service
-        .login_expiry()
-        .map_or(deadline, |expiry| deadline.min(expiry));
+    let deadline = checked_deadline(deadline, service.login_expiry())?;
     let profile = ExpectedProfile::new(player.uuid, &player.name)?;
     let start = LoginStart::new(&player.name)?;
     check_login(deadline, &worker, &selection)?;
     let inner = service.open(LOCAL, deadline)?;
-    check_login(deadline, &worker, &selection)?;
-    if inner.peer().map_err(kestrel_protocol::Error::from)? != LOCAL {
-        return Err(Error::Authorization);
-    }
-    check_login(deadline, &worker, &selection)?;
-    let mut stream = Channel::login(inner, deadline, [worker.clone(), selection.clone()])
-        .map_err(kestrel_protocol::Error::from)?;
+    let deadline = checked_deadline(deadline, service.login_expiry())?;
+    let mut stream = Channel::login(inner, deadline, [worker.clone(), selection.clone()])?;
     stream
         .write_all(start.bytes())
         .map_err(kestrel_protocol::Error::from)?;
@@ -296,7 +302,8 @@ fn handshake<A: Account>(
     let prepared = exchange::prepare(challenge)?;
     check_login(deadline, &worker, &selection)?;
     service.join(&player, &prepared.server_hash, deadline)?;
-    check_login(deadline, &worker, &selection)?;
+    let deadline = checked_deadline(deadline, service.login_expiry())?;
+    stream.deadline = Some(deadline);
     stream
         .write_all(&prepared.response)
         .map_err(kestrel_protocol::Error::from)?;
@@ -322,6 +329,7 @@ mod tests {
     #[derive(Default)]
     struct Script {
         transfers: VecDeque<Result<(), ErrorKind>>,
+        peer: Option<Result<SocketAddr, ErrorKind>>,
         revoke: Option<Arc<AtomicBool>>,
         limits: Vec<Duration>,
         sent: Vec<u8>,
@@ -342,7 +350,10 @@ mod tests {
 
     impl LocalStream for Script {
         fn peer(&self) -> io::Result<SocketAddr> {
-            Ok(LOCAL)
+            if let Some(flag) = &self.revoke {
+                flag.store(true, Ordering::Release);
+            }
+            self.peer.unwrap_or(Ok(LOCAL)).map_err(Into::into)
         }
         fn prepare_login(&mut self) -> io::Result<bool> {
             Ok(true)
@@ -386,6 +397,34 @@ mod tests {
             Default::default(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn cancellation_and_expiry_take_precedence_over_peer_failures() {
+        let wrong = SocketAddr::from(([127, 0, 0, 1], 25566));
+        for peer in [Ok(wrong), Err(ErrorKind::NotConnected)] {
+            let stream = |revoke| Script {
+                peer: Some(peer),
+                revoke,
+                ..Script::default()
+            };
+            let until = Instant::now() + Duration::from_secs(5);
+            let active = Channel::login(stream(None), until, Default::default());
+            let expected = match peer {
+                Ok(_) => Error::Authorization,
+                Err(kind) => Error::Wire(kestrel_protocol::Error::Io(kind)),
+            };
+            assert_eq!(active.err(), Some(expected));
+            for index in 0..2 {
+                let flag = Arc::new(AtomicBool::new(false));
+                let mut tokens = [Cancellation::default(), Cancellation::default()];
+                tokens[index] = Cancellation::from_flag(flag.clone());
+                let result = Channel::login(stream(Some(flag)), until, tokens);
+                assert_eq!(result.err(), Some(Error::Closed));
+            }
+            let expired = Channel::login(stream(None), Instant::now(), Default::default());
+            assert_eq!(expired.err(), Some(Error::Timeout));
+        }
     }
 
     #[test]
@@ -471,6 +510,7 @@ mod tests {
     struct Interrupted {
         cancel: Option<Arc<AtomicBool>>,
         prepared: bool,
+        fail: bool,
     }
 
     impl LocalStream for Interrupted {
@@ -481,6 +521,10 @@ mod tests {
         fn prepare_login(&mut self) -> io::Result<bool> {
             assert!(!self.prepared);
             self.prepared = true;
+            if self.fail {
+                self.cancel.as_ref().unwrap().store(true, Ordering::Release);
+                return Err(ErrorKind::NotConnected.into());
+            }
             Ok(false)
         }
 
@@ -491,11 +535,17 @@ mod tests {
             } else {
                 std::thread::sleep(remaining);
             }
+            if self.fail {
+                return Err(ErrorKind::NotConnected.into());
+            }
             Ok(())
         }
 
         fn start_play(&mut self) -> io::Result<()> {
             self.cancel.as_ref().unwrap().store(true, Ordering::Release);
+            if self.fail {
+                return Err(ErrorKind::NotConnected.into());
+            }
             Ok(())
         }
     }
@@ -525,11 +575,36 @@ mod tests {
             Interrupted {
                 cancel: Some(flags[revoke].clone()),
                 prepared: false,
+                fail: false,
             },
             Instant::now() + Duration::from_secs(5),
             flags.map(Cancellation::from_flag),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn revocation_supersedes_setup_errors() {
+        for revoke in 0..2 {
+            let mut setup = interrupted(revoke);
+            setup.inner.fail = true;
+            setup.inner.prepared = false;
+            let result = Channel::login(
+                setup.inner,
+                setup.deadline.unwrap(),
+                setup.cancel.unwrap().tokens,
+            );
+            assert_eq!(result.err(), Some(Error::Closed));
+            let mut transfer = interrupted(revoke);
+            transfer.inner.fail = true;
+            assert_eq!(
+                transfer.flush().unwrap_err().kind(),
+                ErrorKind::ConnectionAborted
+            );
+            let mut play = interrupted(revoke);
+            play.inner.fail = true;
+            assert_eq!(play.enter_play(), Err(Error::Closed));
+        }
     }
 
     #[test]
@@ -566,6 +641,7 @@ mod tests {
             inner: Interrupted {
                 cancel: None,
                 prepared: true,
+                fail: false,
             },
             deadline: Some(Instant::now() + Duration::from_millis(25)),
             cancel: None,
@@ -622,6 +698,7 @@ mod tests {
         fn open(&mut self, _: SocketAddr, _: Instant) -> Result<Self::Channel, Error> {
             assert!(self.revoke == Revoke::SetLimit);
             Ok(Interrupted {
+                fail: false,
                 cancel: Some(self.selected.clone()),
                 prepared: false,
             })

@@ -3,7 +3,7 @@ mod io;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub(super) use tests::fixture_callback;
+pub(super) use tests::{fixture_callback, fixture_launch};
 
 use super::{Failure, Limit, loopback};
 use std::{

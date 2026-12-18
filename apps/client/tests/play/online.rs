@@ -3,6 +3,8 @@
 use super::*;
 #[path = "account.rs"]
 mod account;
+#[path = "expiry.rs"]
+mod expiry;
 #[path = "viewport.rs"]
 mod viewport;
 use aes::{Aes128, cipher::KeyIvInit};
