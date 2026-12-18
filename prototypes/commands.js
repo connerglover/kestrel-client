@@ -46,7 +46,7 @@
       <button type="button" aria-label="Close search">Esc</button>
     </div>
     <div id="cmd-results" role="listbox" tabindex="-1" aria-label="Pages and actions"></div>
-    <p class="cmd-none" hidden>No matches. Try “video” or “profiles”.</p>
+    <p class="cmd-none" hidden></p>
     <div class="cmd-help">
       <span role="status" aria-atomic="true"></span>
       <span aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> Move</span>
@@ -129,6 +129,11 @@
     }
     results.scrollTop = 0
     empty.hidden = !!matches.length
+    if(!matches.length){
+      // The current page is omitted from navigation results.
+      const hint=s.route==='video'?'shader pack':s.route==='profiles'?'audio':'profiles'
+      empty.textContent=`No matches. Try “${hint}”.`
+    }
     status.textContent = matches.length + (matches.length === 1 ? ' result' : ' results')
     select(0)
   }

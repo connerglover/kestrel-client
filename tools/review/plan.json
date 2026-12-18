@@ -1,5 +1,27 @@
 {
  "reviewChanges": {
+  "html/settings/6": {
+   "from": 5,
+   "changes": {
+    "landing": {
+     "fields":["composition","states","readability","navigation"],
+     "basic":"Both searches now preserve the full heading when the target row fits from the top. Repeat Master volume from scrolled Controls through Search Kestrel and Find a setting, by click and Enter. Check the heading, saved slider and your regular tasks.",
+     "advanced":"Both search paths keep early matches at the top of the page. Repeat Master volume via Enter and click from a slider, switch and Audio itself. Check the title, input, focused value, then repeat your original tasks.",
+     "expert":"From Resource packs after reload retry Ctrl K then master. Early matches now keep the full header in both searches. Repeat it from Audio itself and check focus after a deep match like Jump, then repeat the correction and retained choices."
+    }
+   }
+  },
+  "html/video/4": {
+   "from": 3,
+   "changes": {
+    "search": {
+     "fields":["navigation","feedback","recovery","readability"],
+     "basic":"A miss in Video now suggests shader pack, and near-top results retain the heading. Try Frame limit in Lightweight, follow the suggestion and switch back. Check Frame limit, earlier preset and reset tasks in both windows.",
+     "advanced":"Search Kestrel now suggests shader pack on a miss in Video. Early matches keep the heading and lower ones still scroll. Try a miss and its suggestion, then repeat your cap and target searches, correction and reset.",
+     "expert":"Repeat the search and settings tests including Ctrl K on a slider. A miss in Video now suggests shader pack. Early matches keep the heading. Check the suggestion, local search and deep targets for accurate focus and clipping."
+    }
+   }
+  },
   "html/settings/5": {
    "from": 4,
    "changes": {

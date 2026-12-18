@@ -343,8 +343,16 @@
     const target=find(key)||document.querySelector(`[data-settings="bind-${key}"]`)
     if(target?.disabled)target.closest('.ks-row').tabIndex=-1
     const focus=target?.disabled?target.closest('.ks-row'):target
-    focus?.focus({preventScroll:true})
-    focus?.scrollIntoView({block:'center'})
+    if(!focus)return
+    focus.focus({preventScroll:true})
+    // Keep the full heading for early matches. Center only the rows that
+    // need scrolling, including when searching again on the same page.
+    const pane=document.getElementById('main')
+    pane.scrollTop=0
+    const row=focus.closest('.ks-row')||focus
+    if(row.getBoundingClientRect().bottom>pane.getBoundingClientRect().bottom-12){
+      focus.scrollIntoView({block:'center'})
+    }
   }
   window.K.settingCommands=query=>{
     if(!find('search')||!query.trim())return []

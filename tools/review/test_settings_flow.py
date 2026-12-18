@@ -54,6 +54,7 @@ def exercise(page, compact):
 
     def set_volume():
         find("Master volume", master)
+        expect(main.locator(".ks-title")).to_be_in_viewport(ratio=1)
         expect(master).to_have_value("65")
         key("Tab")
         expect(percent).to_be_focused()
@@ -166,6 +167,23 @@ def exercise(page, compact):
     expect(packs).to_be_focused()
     expect(packs).to_have_attribute("aria-current", "page")
     check_priority()
+
+    # Both search entry points should show the same focused control without
+    # cutting off the heading or input when the destination is near the top.
+    global_search = page.get_by_role("combobox", name="Search pages and actions")
+    for pointer in (False, True):
+        key("Alt+6")
+        key("Control+k")
+        expect(global_search).to_be_focused()
+        global_search.fill("Master volume")
+        if pointer:
+            page.get_by_role("option", name="Master volume", exact=True).click()
+        else:
+            key("Enter")
+        expect(master).to_be_focused()
+        expect(main.locator(".ks-title")).to_be_in_viewport(ratio=1)
+        expect(master).to_be_in_viewport(ratio=1)
+        check_volume()
 
     # Reopen under another profile to verify the displayed scope.
     key("Escape")

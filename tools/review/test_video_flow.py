@@ -129,6 +129,13 @@ def exercise(page):
 
     main.get_by_role("button", name=re.compile(r"^Potato\b")).click()
     shader.select_option(label="Lightweight")
+    page.locator("#ws-search").click()
+    search.fill("Frame limit")
+    expect(page.locator(".cmd-none")).to_contain_text("shader pack")
+    search.fill("shader pack")
+    search.press("Enter")
+    expect(shader).to_be_focused()
+    expect(shader).to_have_value("Lightweight")
     button(main, "Reset display").click()
     expect(resolution).to_be_focused()
     expect(cap).to_have_value("60")
