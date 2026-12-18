@@ -273,6 +273,35 @@ All nine `out/guiROUND-ROLE-ELEMENT.zip` traces for these rows passed `tools/rev
 
 The [isolated GPUI test](../tools/review/check_gpui.py) compiled the reference app's GPUI 0.2.2 on Rust 1.98.1 Windows MSVC with default features off. Two checks exercised typed launcher actions, solid KSS colors and alpha, GPUI element styling and undo without creating a window. GPUI 0.3.0 with gpui_platform 0.3.0 failed locally in gpui-macros on unstable `trim_prefix_suffix` (E0658). The 0.2.2 experiment warned about future compatibility in proc-macro-error2 and its separate 592-dependency lockfile produced 11 maintenance warnings in the cached audit. Keep it isolated pending dependency review. No native screen, release dependency choice, new device, GPUI HUD or performance claim follows from this experiment.
 
+### Player selection and launch delivery
+
+At `0bb2ddc`, the [account adapter](../apps/client/src/account/discovery.rs) can discover an unknown player with an in-memory provider. [Seven selection tests](../apps/client/src/account/selection_tests.rs) exercise consent, eligibility, a changed name or ID, session release on dismissal, expiration and renewed review. A wrong client, redirect, isolation flag or player blocks launch. An [encrypted transcript](../apps/client/tests/play/account.rs) reached the first scene and disconnect with one simulated browser exchange and two independent reviews. No live sign-in took place.
+
+[Cancellation cases](../apps/client/tests/host_cancel.rs) cover replacement before redemption, during launch, after confirmation and on owner drop. The original selection token follows the worker through stream setup and viewport delivery. The host rejects a queued result after the earliest grant or identity expiry. This evidence covers local code and synthetic streams. The owner must separately verify registration, consent, service approval, server isolation, startup and an actual session. Paired gameplay, movement and performance checks remain open.
+
+Windows checks passed formatting, locked offline Clippy with warnings denied, builds including examples, 524 ordinary test results and 84 explicit GPU checks on Vulkan. Credit 523 ordinary cases because Windows denied creation of the symlink fixture. A cached audit of 322 dependencies against 1,659 advisories retained the ttf-parser maintenance warning. No release package was created or certified.
+
+### Slate first launch and player choices
+
+At `64bdc00`, first launch carries Slate into setup and both preview panes. Home offers Edit look through Customize and search. Changing a launcher choice first relabels the shortcut Apply & edit look. [The GPUI probe](../tools/review/gpui_probe.rs) now passes three offline checks. These compare typed actions and GPUI style properties including gradient angles and stops, adjusted individual radii, border, padding, shadow and opacity. No native pixels, window, GPU sharing or approval are implied.
+
+[Accounts regression cases](../tools/review/test_workspace.py) cover two temporary aliases, per-profile saved choices, duplicate correction, cancellation and removal while another player is active. The draft labels saved links that return on reload. Removing a saved player offers durable replacements while any remain. Without one, temporary replacements expire. A new profile with no saved history uses the first saved player on reload, or stays empty if none exists. Check this default with the owner before native work.
+
+The updated single-file export at `612d6ab` measures 4,553,714 bytes with SHA-256 `64337509fc3d480be75abb9eb9ddedc7faca57a5d4cf5ea3e862704cef30162f`. The local server returned identical bytes. The export carried nine inline scripts and no external asset references or absolute user paths in the static scan. Source and export passed the connected checks at 1280×800 and 720×480, including correction and return through both search terms. The export passed 28-route checks at 390×844, 480×640 and 1024×600 as well. The earlier connected and first-launch checks and 16 watcher tests passed. Browser traces include separate compact attempts when a prior run retained choices.
+
+The isolated launcher audit checked 592 dependencies against 1,659 cached advisories and reported 11 allowed warnings. Keep the test dependency isolated. Test the approved native launcher and its distribution separately.
+
+|Screen and revision|Basic|Advanced|Expert|Result|
+|---|---:|---:|---:|---|
+|Accounts 2|9.219|8.243|8.360|Revise. Removing the saved player underneath a session override hid its affected profiles.|
+|Accounts 3|9.273|8.575|8.991|Revise. Replacing a linked player with a temporary choice could silently select a different saved player on reload.|
+|Accounts 4|9.321|8.908|9.004|Clear, 27.233 total and 0.413 spread. Both saved replacements survived reload. The compact confirmation can require scrolling with four players.|
+|First launch 20|8.003|8.713|8.517|Revise. Returning to Edit look required finding the Offline preview menu.|
+|First launch 21|8.943|9.096|8.831|26.870 total. Search and Customize returned to the retained choices. Dusk was desaturated on Home and the two background lists differed.|
+|First launch 22|9.238|9.245|8.997|Clear, 27.480 total and 0.248 spread. All four backgrounds remained selectable and Dusk matched both views. Cancel, keyboard return and the corrected mouse setting passed at both sizes.|
+
+The lead checked all interaction traces for these five rounds and the final first-launch revision. Both screens meet the design review threshold. Owner approval and review of the remaining connected screens are still required.
+
 ## Kestrel review desk
 
 From the repository root run `python -B tools/review/server.py`. Visit http://127.0.0.1:47891/ on this computer. Stop with Ctrl+C. This development tool is separate from the application. The page polls local progress and per-element verdicts. It serves allowlisted demo assets and optional synthetic viewport snapshots shared by reviewers. No automatic desktop capture, model transcripts, LAN access or real accounts. The Windows button is available only for the specific local Studio proof above. A same-origin request with the page token and no arguments can open that one hash-checked build. Run `python -B tools/review/test_watcher.py` for a mock-process smoke test. The panel reports its own reactions. The team assignments, lead updates and verified milestones are maintained manually. File times and review activity update automatically. Local users of this computer can read the dashboard. Never put sensitive details in a report.

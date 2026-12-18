@@ -517,7 +517,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Verified 28 connected HTML views. The launcher, profiles and plugin library passed independent reviews. No live game session yet."
+   "Verified 28 connected HTML views. Home, first launch, accounts, profiles and the plugin library passed independent reviews. No live game session yet."
   ]
  ],
  "finished": [
@@ -529,14 +529,15 @@
   "home",
   "profiles",
   "plugins",
-  "accounts"
+  "accounts",
+  "welcome"
  ],
  "active": [
-  "welcome",
+  "title",
   "flow",
   "access"
  ],
- "next": "Review first launch and accounts in the connected draft, then check the game menus. Live service approval, owner startup and paired vanilla checks remain open.",
+ "next": "Review the game menus and return to Home. Keep native launcher approval separate. Live service approval, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [

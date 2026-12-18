@@ -57,6 +57,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 
 ## Checkpoints
 
+### Player selection and Slate setup · 2026-12-17
+
+The [connected HTML draft](http://127.0.0.1:47893/) at `612d6ab` uses Slate through first launch and the menu previews. Customize → Edit look and Ctrl+K return to the saved layout. [First launch and Accounts](docs/matrix.md#slate-first-launch-and-player-choices) passed rounds 22 and 4. Check game menus next. Keep an eye on compact confirmation visibility. The separate GPUI 0.2.2 check covers resolved box styles. Keep native launcher work pending owner approval and the HUD on the shared wgpu device.
+
+[First-time player selection](docs/matrix.md#player-selection-and-launch-delivery) at `0bb2ddc` passed in-memory selection, launch, expiry and cancellation checks through viewport delivery. A registered application, approved services, account consent and a real provider remain outstanding. The owner controls terms, server startup and authorization. No live gameplay, paired comparisons or platform certification yet.
+
 ### Slate and server health · 2026-12-17
 
 The [connected HTML draft](http://127.0.0.1:47893/) now defaults to Slate. Choose Customize → Reset → Apply to try it from a saved theme. [Home and Profiles passed review](docs/matrix.md#slate-and-gpui) at `fbfe959`. The isolated GPUI 0.2.2 style and action probe passed. Owner approval and a native implementation remain open. Keep the HUD on the shared graphics device while evaluating framework choices.

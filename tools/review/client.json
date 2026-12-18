@@ -1,5 +1,5 @@
 {
-  "checkpoint": "62e2261", "verified": "2026-12-17", "tests": 509, "gpuTests": 79,
+  "checkpoint": "0bb2ddc", "verified": "2026-12-17", "tests": 523, "gpuTests": 84,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -173,7 +173,7 @@
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
         ["done",3,"Encrypted stream to GPU","Two in-memory sessions used fresh keys, compressed terrain, encrypted replies and a cleared scene on disconnect. Tests also rejected denied access and a wrong player identity."],
-        ["active",3,"Session negotiation","Connect the approved account service and test deadlines and encrypted transport with a live authorized session."],
+        ["active",3,"Session negotiation","First-time player selection, replacement, deadline and encrypted handoff passed in memory. App registration, service approval, a live provider and separate account consent are still needed."],
         ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
         ["blocked",49,"Native game connection","Prepared the stock server folder for owner startup on 127.0.0.1:25565. Verify service access and connect through the normal login path."],
         ["done",3,"Offline account checks","18 synthetic tests covered browser handoff, ownership and multiplayer denials, profile changes, expiry and reuse. An in-memory provider reached the encrypted GPU session. No Microsoft or stock server connection."],
@@ -238,7 +238,7 @@
     },
     {
       "id": "home", "name": "Launcher and profiles", "color": "#bda5ff", "refs": "HOME DATA FILES REC",
-      "note": "The HTML draft opens in Slate. The isolated Rust GPUI check passed action IDs and KSS style conversion. The native launcher still needs implementation and approval.",
+      "note": "Slate now extends to first launch. The isolated GPUI check passed action IDs and KSS conversion including gradients, borders and pressed states. The native launcher still needs implementation and approval.",
       "items": [
         ["done",5,"Portable profile storage","Nested folders, atomic saves, selection, conflicts and reloads tested."],
         ["done",2,"Profile exchange checks","Selective .kprofile export and import passed fresh installation checks. Changed previews and imported privileges were rejected."],
