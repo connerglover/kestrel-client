@@ -18,6 +18,9 @@ type Host = ReferenceProvider<Authority, Script>;
 struct Authority {
     calls: Calls,
     grants: VecDeque<ReferenceReview>,
+    response: &'static [u8],
+    java_deadline: Option<Instant>,
+    identity_expires: Instant,
     session: Option<Arc<()>>,
 }
 
@@ -34,6 +37,9 @@ fn fixture(expiries: [Instant; 3]) -> (Host, Calls, Weak<()>) {
     let service = Authority {
         calls: calls.clone(),
         grants: expiries.map(super::policy_tests::reviewed).into(),
+        response: br#"{"token_type":"Bearer","access_token":"fixture","expires_in":3600,"scope":"XboxLive.signin"}"#,
+        java_deadline: None,
+        identity_expires: expiries[0],
         session: Some(session),
     };
     let platform = Script {
@@ -108,22 +114,27 @@ impl ReferenceService for Authority {
         self.calls.lock().unwrap().push("browser");
         Ok(())
     }
-    fn redeem(
+    fn exchange_code(
         &mut self,
         endpoint: &str,
         form: &str,
-        limit: &Limit,
-    ) -> Result<Identity<Arc<()>>, Failure> {
+        _: &Limit,
+    ) -> Result<Zeroizing<Vec<u8>>, Failure> {
         assert_eq!(endpoint, TOKEN);
         assert!(form.contains("&code=fixture&code_verifier="));
         self.calls.lock().unwrap().push("redeem");
+        Ok(Zeroizing::new(self.response.to_vec()))
+    }
+    fn verify_java(&mut self, access: &str, limit: &Limit) -> Result<Identity<Arc<()>>, Failure> {
+        self.java_deadline = Some(limit.deadline());
+        assert_eq!(access, "fixture");
         Ok(Identity {
             session: self.session.take().unwrap(),
             profile: Player {
                 uuid: [2; 16],
                 name: "Fixture".into(),
             },
-            expires: limit.deadline(),
+            expires: self.identity_expires,
             owns_java: true,
             multiplayer: true,
         })
@@ -147,6 +158,38 @@ impl ReferenceService for Authority {
 const KNOWN: [&str; 9] = [
     "review", "browser", "redeem", "inspect", "review", "dial", "inspect", "review", "join",
 ];
+
+#[test]
+fn microsoft_lifetime_bounds_java_verification_and_later_approvals() {
+    let lifetime = Duration::from_secs(3600);
+    let until = Instant::now() + lifetime * 2;
+    let (provider, calls, _) = fixture([until; 3]);
+    let mut account = LocalAccount::new(provider);
+    let before = Instant::now();
+    let player = account.authorize(until).unwrap();
+    let deadline = account.provider.service.java_deadline.unwrap();
+    assert!((before + lifetime..=Instant::now() + lifetime).contains(&deadline));
+    assert_eq!(account.login_expiry(), Some(deadline));
+    let _stream = account.open(LOCAL, until).unwrap();
+    account.join(&player, "-ae12", until).unwrap();
+    assert_eq!(account.login_expiry(), Some(deadline));
+    assert_eq!(*calls.lock().unwrap(), KNOWN);
+}
+
+#[test]
+fn ambiguous_exchange_stops_before_java_verification_and_cannot_retry() {
+    let until = Instant::now() + Duration::from_secs(60);
+    let (mut provider, calls, _) = fixture([until; 3]);
+    provider.service.response = br#"{"access_token":"fixture","token_type":"Bearer",
+        "scope":"XboxLive.signin","expires_in":60,"expires_in":3600}"#;
+    let mut account = LocalAccount::new(provider);
+    assert_eq!(account.authorize(until).err(), Some(Error::Authorization));
+    assert_eq!(account.login_expiry(), None);
+    assert!(account.open(LOCAL, until).is_err());
+    assert!(account.authorize(until).is_err());
+    assert_eq!(account.provider.service.java_deadline, None);
+    assert_eq!(*calls.lock().unwrap(), ["review", "browser", "redeem"]);
+}
 
 #[test]
 fn known_player_rechecked_at_each_boundary_and_session_spent() {

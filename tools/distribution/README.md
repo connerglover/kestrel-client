@@ -1,8 +1,33 @@
 # Kestrel Studio for Windows
 
-This unsigned development build is an offline HUD editor. It has no game host, accounts, multiplayer or update service. Kestrel is independent of Mojang and Microsoft. The FPS reading measures Studio itself.
+This unsigned development package includes four offline Windows tools. Kestrel is independent of Mojang and Microsoft. The package includes no Minecraft software or assets and has no account, multiplayer or update service.
 
-Extract the entire ZIP to a new writable local folder. Keep the two bundled WebAssembly files in `plugins`. In the extracted Studio directory run `.\kestrel-studio.exe` in PowerShell. Use an x64 Windows machine with a supported Vulkan or DX12 driver.
+Extract the entire ZIP to a new writable local folder. Keep the two bundled WebAssembly files in `plugins`. Open PowerShell in the extracted folder. Use an x64 Windows machine with a supported Vulkan or DX12 driver.
+
+| Executable | Purpose |
+|---|---|
+| `kestrel-client.exe` | Review the sample or your own local recording in the native viewer. |
+| `kestrel-studio.exe` | Edit and preview the HUD. |
+| `kestrel-shaders.exe` | Preview shaders and measure GPU time. |
+| `kestrel.exe` | Manage profiles, themes and plugins from the command line. |
+
+## Review a recording offline
+
+Use `.\kestrel-client.exe --sample` to open the built-in sample. To review your own local recording, replace `--sample` with `--replay .\own.kstrpl`. The viewer only plays recordings. It cannot start a game, sign in or connect to a server.
+
+```powershell
+.\kestrel-client.exe --sample
+.\kestrel-client.exe --sample --capture .\first-frame.png
+.\kestrel-client.exe --replay .\own.kstrpl --capture .\review.png --at-ms 1500
+```
+
+With either source, `--capture <new.png>` saves one frame without opening a window. Choose a new filename in an existing writable local folder. The default capture time is 0 ms. Use `--at-ms` only with `--capture` and specify a whole number from 0 through 600000 milliseconds. The 16-second lighthouse sample moves from noon to night. After the last packet, the viewer holds the final frame, including for later capture times. A recorded disconnect ends playback. Escape closes the window.
+
+Use a stable local directory and a recording you trust. A .kstrpl file begins with the eight ASCII bytes `KSTRPL01`. Each entry contains elapsed milliseconds and body length as two unsigned big-endian 32-bit integers, then one uncompressed clientbound Protocol 47 Play body including the packet ID. Omit network framing, encryption and compression. Begin with Join at 0 ms. Times may repeat and must never decrease. Limits are 32 MiB per file, 65,536 entries and 600,000 ms. To capture a frame, choose a time with a valid position before disconnect. Recordings can contain private data. Keep them local.
+
+## Edit the HUD
+
+Run `.\kestrel-studio.exe`. The FPS reading measures Studio itself.
 
 - Select Competitive for both displays or Minimal for FPS alone. Drag a layer or edit its KSS, then press Ctrl+S to save.
 - Leave the text editor and press Right Shift to switch between editing and preview. Try W, A, S, D and Space with the preview focused. Ctrl+S saves in place. Done saves and previews. In the visual editor, H hides or shows the panels. Arrow keys nudge by one pixel and Shift+arrow nudges by ten.
@@ -455,12 +480,12 @@ Unpack `source.zip` separately. Use PowerShell 7.2+, the x64 MSVC Rust toolchain
 pwsh -NoProfile -File tools/distribution/windows.ps1
 ```
 
-If the matching Wasm sysroot is unpacked separately, append `-Sysroot <path>` pointing at the directory containing `lib\rustlib\wasm32-unknown-unknown`. Use only trusted local source and tools. The script builds both executables offline with path remapping and the reproducible-link flag. It verifies the two raw guest digests against pins, then uses a separate extraction to validate the guests, package and test the bundled FPS guest, and verify that its pinned package changes Studio's offscreen frame. The temporary package and captures stay outside the ZIP. Look under `out\distribution` for a new timestamped folder. A sibling `.zip.sha256` is written after checks pass. Compare with `Get-FileHash` to detect accidental changes. These hashes do not authenticate a publisher.
+If the matching Wasm sysroot is unpacked separately, append `-Sysroot <path>` pointing at the directory containing `lib\rustlib\wasm32-unknown-unknown`. Use only trusted local source and tools. The script builds all four executables offline with path remapping and the reproducible-link flag. It verifies the two raw guest digests against pins, then uses a separate extraction to validate the guests, package and test the bundled FPS guest, and verify that its pinned package changes Studio's offscreen frame. The temporary package and captures stay outside the ZIP. Look under `out\distribution` for a new timestamped folder. A sibling `.zip.sha256` is written after checks pass. Compare with `Get-FileHash` to detect accidental changes. These hashes do not authenticate a publisher.
 
-`build.json` identifies the source ZIP and bundled Wasm guests by SHA-256. A dirty revision includes local edits. `SHA256SUMS` covers the shipped files except itself. The source snapshot covers both executables' Kestrel build inputs. Cargo dependencies remain pinned by the lockfile. No bit-for-bit reproducibility or clean-machine verification is claimed.
+`build.json` identifies the source ZIP and bundled Wasm guests by SHA-256. A dirty revision includes local edits. `SHA256SUMS` covers the shipped files except itself. The source snapshot covers the Kestrel build inputs for all four executables. Cargo dependencies remain pinned by the lockfile. No bit-for-bit reproducibility or clean-machine verification is claimed.
 
 ## Notices
 
-Copyright 2026 Kestrel contributors. Original Studio, official plugins and tooling use GPL-3.0-only. The plugin SDK uses MIT OR Apache-2.0. Original documentation uses CC BY-SA 4.0. See `LICENSES` for these terms, the bundled Manrope typeface's SIL Open Font License and Rust standard library notices. `THIRD-PARTY.txt` lists third-party Cargo packages from both release executables, including build-time dependencies, with their published notices.
+Copyright 2026 Kestrel contributors. The original viewer, Studio, official plugins and tooling use GPL-3.0-only. The plugin SDK uses MIT OR Apache-2.0. Original documentation uses CC BY-SA 4.0. See `LICENSES` for these terms, the bundled Manrope typeface's SIL Open Font License and Rust standard library notices. `THIRD-PARTY.txt` lists third-party Cargo packages from all four executables, including build-time dependencies, with their published notices.
 
 The project-generated backdrop in `prototypes/valley.png` first appeared in 9ad5157. Its metadata identifies ChatGPT image generation. No separate express license was identified for this development artwork. Confirm redistribution terms before publishing.

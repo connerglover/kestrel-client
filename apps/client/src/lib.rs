@@ -16,6 +16,7 @@ pub mod online;
 pub mod play;
 mod protected;
 pub mod reference;
+pub mod replay;
 pub mod resource_update;
 mod schedule;
 pub mod sky;
@@ -47,6 +48,9 @@ const COLUMNS: usize = 512;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
+    Device,
+    Recording,
+    Export,
     Wire(kestrel_protocol::Error),
     Closed,
     Timeout,

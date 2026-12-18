@@ -139,6 +139,30 @@ pub(crate) fn connect_until<A: Account>(
         .inspect_err(|_| service.abort_login())
 }
 
+impl Viewport<crate::replay::Playback> {
+    pub(crate) fn recording(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        terrain: Terrain,
+        stream: crate::replay::Playback,
+        origin: Instant,
+    ) -> Self {
+        let mut scene = Scene::new(device, format, crate::SECTIONS, *terrain.palette());
+        let pump = Pump::start(&mut scene, stream, Default::default(), origin);
+        let mut view = Self::new(WindowId::dummy(), device, format, terrain, scene, pump);
+        view.animation_start = Some(origin);
+        view
+    }
+
+    pub(crate) fn advance_recording(
+        &mut self,
+        origin: Instant,
+        elapsed: std::time::Duration,
+    ) -> Result<(), Error> {
+        self.pump.replay_until(&mut self.scene, origin, elapsed)
+    }
+}
+
 impl<T: Read + Write> Viewport<T> {
     fn new(
         window: WindowId,

@@ -4,6 +4,7 @@ mod loopback;
 pub use browser::BrowserRequest;
 mod callback;
 mod dial;
+mod microsoft;
 mod reference_host;
 pub use callback::read_callback;
 pub use reference_host::{ReferenceProvider, ReferenceReview, ReferenceService};

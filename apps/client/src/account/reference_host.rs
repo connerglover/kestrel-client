@@ -45,12 +45,19 @@ pub trait ReferenceService {
     fn review_reference(&mut self, limit: &Limit) -> Result<ReferenceReview, Failure>;
     /// Pass only to the approved system browser, without shell interpretation.
     fn launch_browser(&mut self, url: &str, limit: &Limit) -> Result<(), Failure>;
-    /// Redeem the exact form at the pinned endpoint with verified TLS and
-    /// no redirects. Verify ownership, profile and multiplayer permission.
-    fn redeem(
+    /// Submit the form once with verified TLS, no redirects or retries.
+    /// Return only a successful JSON response, bounded at 64 KiB while reading.
+    fn exchange_code(
         &mut self,
         endpoint: &str,
         form: &str,
+        limit: &Limit,
+    ) -> Result<Zeroizing<Vec<u8>>, Failure>;
+    /// Use the approved service chain to check entitlement and multiplayer
+    /// permission. Do not persist the Microsoft token or expose it to the UI.
+    fn verify_java(
+        &mut self,
+        access: &str,
         limit: &Limit,
     ) -> Result<Identity<Self::Session>, Failure>;
     /// Confirm only a successful join for this player and exact challenge.
@@ -194,7 +201,23 @@ impl<S: ReferenceService, I: Platform> Provider for ReferenceProvider<S, I> {
         form: &str,
         limit: &Limit,
     ) -> Result<Identity<S::Session>, Failure> {
-        self.service.redeem(endpoint, form, limit)
+        if endpoint != super::TOKEN {
+            return Err(Failure::Denied);
+        }
+        // Count transit time against the returned lifetime. No retry on an
+        // ambiguous exchange. Only a fresh authorization supplies a new code.
+        let start = Instant::now();
+        let response = limit.run(|l| self.service.exchange_code(endpoint, form, l))?;
+        let grant = super::microsoft::parse(&response, start)?;
+        let mut remaining = Limit {
+            deadline: limit.deadline().min(grant.expires),
+            cancel: limit.cancel.clone(),
+            selection: limit.selection.clone(),
+        };
+        let mut identity = remaining.run(|l| self.service.verify_java(grant.access, l))?;
+        remaining.narrow(identity.expires)?;
+        identity.expires = remaining.deadline();
+        Ok(identity)
     }
 
     fn revalidate(&mut self, limit: &Limit) -> Result<Instant, Failure> {

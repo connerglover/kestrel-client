@@ -852,11 +852,63 @@ function Test-InstallLockdown([string] $Install, [string] $Report, [string] $Fps
     }
 }
 
+function Invoke-OfflineClientCheck([string] $Install, [string] $Work, [string[]] $Flags, [int] $Timeout) {
+    $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $Install 'kestrel-client.exe'))
+    $start.WorkingDirectory = $Work
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    foreach ($flag in $Flags) { $start.ArgumentList.Add($flag) }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $process.StandardInput.Close()
+        $output = $process.StandardOutput.ReadToEndAsync()
+        $diagnostics = $process.StandardError.ReadToEndAsync()
+        if (!$process.WaitForExit($Timeout)) { throw "Native client $($Flags[0]) timed out" }
+        if ($process.ExitCode -ne 0 -or ($Flags[0] -eq '--help' -and $diagnostics.Result)) {
+            throw "Native client $($Flags[0]) failed"
+        }
+        if ((Get-ChildItem -LiteralPath $start.WorkingDirectory -Force) -or (Test-Path -LiteralPath "$Install/data")) {
+            throw 'Native client created unexpected local files or profile data'
+        }
+        $output.Result
+    } finally {
+        try {
+            if (!$process.HasExited) { $process.Kill($true) }
+        } finally { $process.Dispose() }
+    }
+}
+
+function Test-OfflineClient([string] $Install, [string] $Report) {
+    # Keep both invocations away from the checkout and its private reference.
+    $work = (New-Item -ItemType Directory -Path "$Report/client work").FullName
+    $usage = Invoke-OfflineClientCheck $Install $work @('--help') 10000
+    if (!$usage -or $usage -cnotmatch '\bkestrel-client\b') { throw 'Unexpected native client help response' }
+    $shot = Join-Path $Report 'client-sample.png'
+    if (Test-Path -LiteralPath $shot) { throw 'Sample capture requires a fresh output path' }
+    Invoke-OfflineClientCheck $Install $work @('--sample', '--capture', $shot, '--at-ms', '0') 60000 | Out-Null
+    # Check the original IHDR depth and color type before any decoder conversion.
+    $header = Get-Content -LiteralPath $shot -AsByteStream -TotalCount 26
+    if ($header.Count -ne 26 -or $header[24] -ne 8 -or $header[25] -ne 6) {
+        throw 'Expected a native client RGBA8 capture'
+    }
+    $image = [Drawing.Bitmap]::FromFile($shot)
+    try {
+        if ($image.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid -or
+            $image.Width -ne 1280 -or $image.Height -ne 720) {
+            throw 'Expected a 1280 by 720 PNG from the native client sample'
+        }
+    } finally { $image.Dispose() }
+}
+
 function Test-PortableInstall([string] $Install, [string] $Report, [string] $Version) {
     $exe = Join-Path $Install 'kestrel-studio.exe'
     $cli = Join-Path $Install 'kestrel.exe'
     $profile = Join-Path $Install 'data/profiles.json'
     if (Test-Path -LiteralPath "$Install/data") { throw 'Unexpected packaged data' }
+    Test-OfflineClient $Install $Report
     # Synthetic CPU timings exercise the standalone reader without a desktop session.
     $sample = Join-Path $Report 'timing fixture.json'
     Set-Content -LiteralPath $sample -Encoding utf8NoBOM -Value @'
@@ -1044,7 +1096,12 @@ try {
         $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$env:USERPROFILE=/user",
             "--remap-path-prefix=$PWD=/kestrel") -join [char]31
         # Pass /Brepro only at final link so timestamps and debug IDs are stable.
-        $binaries = [ordered]@{ 'kestrel-studio' = 'kestrel-studio'; 'kestrel' = 'kestrel-runtime'; 'kestrel-shaders' = 'kestrel-studio' }
+        $binaries = [ordered]@{
+            'kestrel-studio' = 'kestrel-studio'
+            'kestrel' = 'kestrel-runtime'
+            'kestrel-shaders' = 'kestrel-studio'
+            'kestrel-client' = 'kestrel-client'
+        }
         $events = foreach ($executable in $binaries.Keys) {
             cargo rustc --offline --locked --release --package ($binaries[$executable]) --bin $executable `
                 --target-dir target/distribution --message-format=json-render-diagnostics -- -C link-arg=/Brepro |
@@ -1118,7 +1175,7 @@ try {
         source_sha256 = $digest
         rustc = rustc -V
         cargo = cargo -V
-        executables = @('kestrel-studio.exe', 'kestrel.exe', 'kestrel-shaders.exe')
+        executables = @($binaries.Keys | ForEach-Object { "$_.exe" })
         bundled_guest_sha256 = $guestHashes
         third_party_crates = $deps.Count
     } | ConvertTo-Json | Set-Content "$package/build.json"
@@ -1139,6 +1196,6 @@ try {
     Test-PortableInstall $install $report $version
     Test-ShaderPreviews $install $report
     "$((Get-FileHash -LiteralPath $zip).Hash)  $name.zip" | Set-Content "$zip.sha256" -PassThru
-    Write-Host "Passed fresh extraction, guest validation, FPS packaging and development, offline captures, profile checks and HUD theme exchange."
+    Write-Host "Passed fresh extraction, native client help and sample capture, guest validation, FPS packaging and development, offline captures, profile checks and HUD theme exchange."
     Write-Host "Run  & '$(Join-Path $package 'kestrel-studio.exe')'"
 } finally { Pop-Location }

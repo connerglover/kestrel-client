@@ -4,7 +4,7 @@ use zeroize::Zeroizing;
 use super::{Failure, callback::PATH};
 
 const AUTHORIZE: &str = "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?";
-const SCOPE: &str = "XboxLive.signin";
+pub(super) const SCOPE: &str = "XboxLive.signin";
 
 pub(super) struct Attempt {
     verifier: Zeroizing<String>,

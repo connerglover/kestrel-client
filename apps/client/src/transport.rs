@@ -323,7 +323,7 @@ impl<T: Read + Write> Pump<T> {
     /// Never apply an old epoch's input or write its queued replies.
     pub fn poll(&mut self, scene: &mut Scene, now: Instant) -> Result<Step, Error> {
         let live = self.live.as_mut().ok_or(Error::Closed)?;
-        let result = live.step(scene, now);
+        let result = live.step(scene, now, now);
         let ended = matches!(result, Ok(Step::Eof | Step::Event(Event::Disconnect)));
         if ended && let Some(trial) = live.trial.take() {
             self.finished = trial.finish().map(Box::new);
@@ -334,6 +334,36 @@ impl<T: Read + Write> Pump<T> {
             let _ = self.close(scene);
         }
         result
+    }
+}
+
+impl Pump<crate::replay::Playback> {
+    // Recorded gaps are independent of network timeouts. All I/O is local
+    // and immediate. Only the presentation clock advances between records.
+    pub(crate) fn replay_until(
+        &mut self,
+        scene: &mut Scene,
+        origin: Instant,
+        elapsed: Duration,
+    ) -> Result<(), Error> {
+        let live = self.live.as_mut().ok_or(Error::Closed)?;
+        while let Some(at) = live.stream.pending().filter(|at| *at <= elapsed) {
+            live.stream.advance(at);
+            let received = origin.checked_add(at).ok_or(Error::Order)?;
+            // A read never crosses a packet boundary. Drain all events at
+            // this timestamp and their local replies before advancing.
+            loop {
+                match live.step(scene, origin, received)? {
+                    Step::Pending => break,
+                    Step::Eof | Step::Event(Event::Disconnect) => return Err(Error::Closed),
+                    _ => {}
+                }
+            }
+            if live.session.partial_frame() || live.stream.pending().is_some_and(|t| t <= at) {
+                return Err(Error::Recording);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -456,7 +486,7 @@ impl<T: Read + Write> Live<T> {
         Ok(())
     }
 
-    fn step(&mut self, scene: &mut Scene, now: Instant) -> Result<Step, Error> {
+    fn step(&mut self, scene: &mut Scene, now: Instant, received: Instant) -> Result<Step, Error> {
         self.session.check(scene)?;
         if now < self.last_poll {
             return Err(Error::Order);
@@ -582,7 +612,7 @@ impl<T: Read + Write> Live<T> {
         // decoding so no new pose can be mistaken for its starting point.
         self.withdraw_movement();
         let mut bytes = &self.buffer[self.unread.clone()];
-        let event = self.session.ingest_at(scene, &mut bytes, now)?;
+        let event = self.session.ingest_at(scene, &mut bytes, received)?;
         self.unread.start = self.unread.end - bytes.len();
         let Some(event) = event else {
             return Ok(Step::Progress);
