@@ -396,6 +396,90 @@ impl Write for Channel {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_encrypted_pack_decline_preserves_scene_and_subsequent_updates() {
+    const HASH: &[u8] = b"0123456789abcdef0123456789abcdef01234567";
+    let (mut account, phase, writes) = staged_fixture(|| {
+        let url = b"https://packs.invalid/fixture.zip";
+        let offer = [&[0x48][..], &frame(url), &frame(HASH)].concat();
+        let clear = [&[0x23][..], &packed(POS), &[0]].concat();
+        vec![
+            [
+                frame(&[3, 0]),
+                zipped(SUCCESS),
+                zipped(JOIN),
+                zipped(&correction([-8.5, 3., 20.], 180., 0)),
+                zipped(&bulk()),
+            ]
+            .concat(),
+            zipped(&offer),
+            [zipped(&clear), zipped(&[0, 42])].concat(),
+            zipped(BYE),
+        ]
+    });
+    let pack = kestrel_client::terrain::Terrain::load(None, &[]).unwrap();
+    let mut h = Harness::with_palette(true, *pack.palette());
+    let empty = h.center();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut pump = login_local(&mut h.scene, &mut account, deadline).unwrap();
+    let now = Instant::now();
+    let mut advance = |index, h: &mut Harness| {
+        phase.store(index, Ordering::Release);
+        let mut events = Vec::new();
+        for _ in 0..128 {
+            match pump.poll(&mut h.scene, now).unwrap() {
+                Step::Progress => continue,
+                Step::Event(event) => {
+                    events.push(event);
+                    if event == Event::Disconnect {
+                        return events;
+                    }
+                }
+                Step::Pending => {
+                    h.camera = pump
+                        .session(&h.scene)
+                        .unwrap()
+                        .camera(1.5, 1., 128.)
+                        .unwrap();
+                    pump.present(&mut h.scene, h.gpu.queue(), 32, &pack)
+                        .unwrap();
+                    return events;
+                }
+                Step::Eof => panic!("premature end of transcript"),
+            }
+        }
+        panic!("stage {index} did not drain")
+    };
+    assert!(matches!(
+        advance(0, &mut h).as_slice(),
+        [Event::Join(_), Event::Correction, Event::Terrain]
+    ));
+    let wall = h.center();
+    assert_ne!(wall, empty);
+    let framing = Framing::negotiated(&[0]).unwrap();
+    let mut offset = writes.lock().unwrap().len();
+    let mut one_reply = || {
+        let bytes = writes.lock().unwrap();
+        let mut input = &bytes[offset..];
+        let reply = framing.read(&mut input).unwrap();
+        assert!(input.is_empty());
+        offset = bytes.len();
+        reply
+    };
+    assert_eq!(advance(1, &mut h), [Event::PackDeclined]);
+    assert_eq!(h.center(), wall);
+    let decline = one_reply();
+    assert_eq!(decline.id(), 0x19);
+    assert_eq!(decline.payload(), [frame(HASH), vec![1]].concat());
+    assert_eq!(advance(2, &mut h), [Event::Terrain, Event::KeepAlive(42)]);
+    assert_eq!(h.center(), empty);
+    let heartbeat = one_reply();
+    assert_eq!((heartbeat.id(), heartbeat.number()), (0, Ok(42)));
+    assert_eq!(advance(3, &mut h), [Event::Disconnect]);
+    assert_eq!(writes.lock().unwrap().len(), offset);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_encrypted_login_to_render_with_auth_denials() {
     let base = tempfile::tempdir().unwrap();
     write_tile(base.path(), "blocks/stone", &[[255, 0, 0]]);

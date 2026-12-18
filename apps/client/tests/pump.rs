@@ -662,6 +662,49 @@ fn gpu_pump_impulses_and_keepalives_cannot_extend_the_correction_deadline() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_pump_resumes_a_partial_pack_decline_before_a_buffered_keepalive() {
+    // Offer and keepalive arrive in the same read.
+    const OFFER_AND_ECHO: &[u8] = b"\x42\x48\x17https://a.invalid/p.zip\
+        \x280123456789abcdef0123456789abcdef01234567\x03\0\xac\x02";
+    const DECLINE: &[u8] = b"\x2b\x19\x280123456789abcdef0123456789abcdef01234567\x01";
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    for split in 1..DECLINE.len() {
+        let (mut pump, stream) = admit(
+            &mut scene,
+            Script {
+                reads: [Ok(LOGIN), Ok(JOIN), Ok(OFFER_AND_ECHO)].into(),
+                writes: [
+                    Ok(split),
+                    Err(ErrorKind::WouldBlock.into()),
+                    Ok(DECLINE.len() - split),
+                ]
+                .into(),
+                flushes: [Err(ErrorKind::WouldBlock.into()), Ok(())].into(),
+                ..Script::default()
+            },
+            now,
+        );
+        assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
+        assert_eq!(next(&mut pump, &mut scene, now), Event::PackDeclined);
+        assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
+        assert_eq!(pump.poll(&mut scene, now), Ok(Step::Pending));
+        assert_eq!(stream.0.borrow().sent, DECLINE[..split]);
+        assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
+        assert_eq!(pump.poll(&mut scene, now), Ok(Step::Pending));
+        assert_eq!(stream.0.borrow().sent, DECLINE);
+        assert_eq!(stream.0.borrow().flushed, 0);
+        assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
+        check_flushed(&stream, DECLINE);
+        assert_eq!(next(&mut pump, &mut scene, now), Event::KeepAlive(300));
+        expect_flush(&mut pump, &mut scene, &stream, now, ECHO);
+        expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_pump_retries_echo_before_next_event_and_resets_on_disconnect() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);

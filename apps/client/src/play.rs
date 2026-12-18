@@ -20,7 +20,7 @@ use kestrel_scene::{
 };
 use std::collections::{BTreeMap, VecDeque};
 
-// Each reply is a framed, optionally compressed message of at most 34 raw
+// Each reply is a framed, optionally compressed message of at most 123 raw
 // bytes. Do not let a peer that refuses to read accumulate unlimited work.
 const MAX_REPLIES: usize = 32;
 
@@ -91,6 +91,8 @@ impl Readiness {
 pub enum Event {
     Join(Join),
     KeepAlive(i32),
+    /// A decline was queued. No pack URL or identifier is exposed.
+    PackDeclined,
     Compression,
     Spawn,
     Vitals,
@@ -425,22 +427,23 @@ impl Session {
         let Some(packet) = self.assembler.packet(input, self.framing)? else {
             return Ok(None);
         };
-        let event = self.apply(scene, packet)?;
+        let event = self.apply(scene, &packet)?;
         // Encode now so a later threshold change cannot reframe an older reply.
         // Protocol 47 has no teleport ID. The ground value is provisional
         // pending observation of an authorized reference session.
         let response = match event {
-            Event::KeepAlive(id) => Outbound::KeepAlive(id),
-            Event::Correction => Outbound::PositionLook {
+            Event::KeepAlive(id) => self.framing.encode(&Outbound::KeepAlive(id))?,
+            Event::PackDeclined => self.framing.decline_pack(packet.payload())?,
+            Event::Correction => self.framing.encode(&Outbound::PositionLook {
                 pose: self.pose.ok_or(Error::Phase)?,
                 on_ground: false,
-            },
+            })?,
             _ => return Ok(Some(event)),
         };
         if self.replies.len() >= MAX_REPLIES {
             return Err(Error::Capacity);
         }
-        self.replies.push_back(self.framing.encode(&response)?);
+        self.replies.push_back(response);
         Ok(Some(event))
     }
 
@@ -454,7 +457,7 @@ impl Session {
         !self.assembler.is_empty()
     }
 
-    fn apply(&mut self, scene: &mut Scene, packet: Packet) -> Result<Event, Error> {
+    fn apply(&mut self, scene: &mut Scene, packet: &Packet) -> Result<Event, Error> {
         let id = packet.id();
         let payload = packet.payload();
         self.sequence = self.sequence.checked_add(1).ok_or(Error::Order)?;
@@ -678,6 +681,7 @@ impl Session {
                 self.framing = Framing::negotiated(payload)?;
                 Event::Compression
             }
+            0x48 => Event::PackDeclined,
             _ if id <= 0x49 => Event::Unsupported(id),
             _ => return Err(Error::Phase),
         };

@@ -131,3 +131,77 @@ fn gpu_encrypted_glass_reload_preserves_geometry_and_restores_fallback() {
     assert_eq!(next(&mut session, now), Event::Disconnect);
     assert_eq!(writes.lock().unwrap().len(), sent);
 }
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_encrypted_server_pack_decline_preserves_local_override() {
+    const HASH: &[u8] = b"0123456789abcdef0123456789abcdef01234567";
+    let (mut account, phase, writes) = staged_fixture(|| {
+        let mut stages = glass_transcript(LIME);
+        let mut offer = vec![0x48];
+        offer.extend(frame(b"https://example.invalid/pack.zip"));
+        offer.extend(frame(HASH));
+        stages.insert(1, zipped(&offer));
+        stages
+    });
+    let pack = tempfile::tempdir().unwrap();
+    std::fs::write(
+        pack.path().join("pack.mcmeta"),
+        br#"{"pack":{"pack_format":1,"description":"Local override"}}"#,
+    )
+    .unwrap();
+    write_tile(pack.path(), "blocks/stone", &[[0, 0, 255]]);
+    red_tile(
+        &pack
+            .path()
+            .join("assets/minecraft/textures/blocks/glass_lime.png"),
+        128,
+    );
+    let mut gpu = Offscreen::new().unwrap();
+    let mut session = viewport::connect(
+        WindowId::dummy(),
+        gpu.device(),
+        capture::FORMAT,
+        Terrain::load(None, &[pack.path().to_owned()]).unwrap(),
+        &mut account,
+        Instant::now() + Duration::from_secs(15),
+    )
+    .unwrap();
+    let now = Instant::now();
+    assert!(matches!(next(&mut session, now), Event::Join(_)));
+    for event in [
+        Event::Correction,
+        Event::Terrain,
+        Event::Terrain,
+        Event::Object,
+    ] {
+        assert_eq!(next(&mut session, now), event);
+    }
+    assert_eq!(sample(&mut session, now), Step::Pending);
+    let options = Options {
+        observe: Some((GLASS, 9)),
+        ..reconnect_options()
+    };
+    let (before, original) = settle(&mut gpu, &mut session, now, &options);
+    assert_eq!(original.observation.unwrap().state, LIME);
+    // Red glass over blue stone distinguishes the local pack from fallback.
+    for pixel in rgb(&before, UPDATE).as_chunks::<3>().0 {
+        assert!(pixel[0] > 0 && pixel[1] == 0 && pixel[2] > 0);
+    }
+
+    let offset = writes.lock().unwrap().len();
+    phase.store(1, Ordering::Release);
+    assert_eq!(next(&mut session, now), Event::PackDeclined);
+    assert_eq!(sample(&mut session, now), Step::Pending);
+    let mut decline = vec![0x19];
+    decline.extend(frame(HASH));
+    decline.push(1);
+    assert_eq!(&writes.lock().unwrap()[offset..], zipped(&decline));
+
+    let (after, retained) = settle(&mut gpu, &mut session, now, &options);
+    assert_eq!(retained.resource_revision, original.resource_revision);
+    assert_eq!(retained.observation, original.observation);
+    assert_eq!(after, before);
+    phase.store(2, Ordering::Release);
+    assert_eq!(next(&mut session, now), Event::Disconnect);
+}

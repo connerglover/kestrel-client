@@ -53,25 +53,28 @@ impl Framing {
 
     /// Encode one validated serverbound play packet for the current framing mode.
     pub fn encode(self, packet: &Outbound) -> Result<Vec<u8>> {
-        let body = packet.body()?;
+        self.encode_body(&packet.body()?)
+    }
+
+    pub(crate) fn encode_body(self, body: &[u8]) -> Result<Vec<u8>> {
         let mut wire = Vec::new();
         if let Some(threshold) = self.threshold {
             let mut envelope = Vec::new();
             if body.len() < threshold {
                 put(&mut envelope, 0);
-                envelope.extend_from_slice(&body);
+                envelope.extend_from_slice(body);
             } else {
                 if body.len() > MAX_DECODED {
                     return Err(Error::Compression);
                 }
                 put(&mut envelope, body.len() as i32);
                 let mut encoder = ZlibEncoder::new(envelope, Compression::fast());
-                encoder.write_all(&body).map_err(|_| Error::Compression)?;
+                encoder.write_all(body).map_err(|_| Error::Compression)?;
                 envelope = encoder.finish().map_err(|_| Error::Compression)?;
             }
             send(&mut wire, &envelope)?;
         } else {
-            send(&mut wire, &body)?;
+            send(&mut wire, body)?;
         }
         Ok(wire)
     }

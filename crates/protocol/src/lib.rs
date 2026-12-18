@@ -16,6 +16,7 @@ pub mod inventory;
 pub mod login;
 pub mod metadata;
 pub mod outbound;
+mod pack;
 pub mod pose;
 pub mod stream;
 pub mod vitals;

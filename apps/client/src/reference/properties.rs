@@ -92,6 +92,22 @@ mod tests {
     }
 
     #[test]
+    fn rejects_ambiguous_pack_settings_after_an_empty_pack() {
+        for extra in [
+            "resource-pack=local.zip",
+            r"resource\u002dpack=local.zip",
+            r"resource\-pack=local.zip",
+            "resource-pack =local.zip",
+            "resource-pack\tlocal.zip",
+            "resource-pack-hash= ",
+            r"resource-pack\u002dhash=abc",
+        ] {
+            let input = format!("{SAFE}{extra}");
+            assert_eq!(validate(input.as_bytes()), Err(Issue::Properties));
+        }
+    }
+
+    #[test]
     fn missing_or_unsafe_isolation_fails() {
         for (line, alternative) in [
             ("server-ip=127.0.0.1", "server-ip=0.0.0.0"),

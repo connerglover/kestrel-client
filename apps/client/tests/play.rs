@@ -9,6 +9,12 @@ mod glass;
 mod ice;
 #[path = "play/materials.rs"]
 mod materials;
+#[path = "play/offer_invalid.rs"]
+mod offer_invalid;
+#[path = "play/offer_order.rs"]
+mod offer_order;
+#[path = "play/offer_queue.rs"]
+mod offer_queue;
 #[path = "play/online.rs"]
 mod online;
 use flate2::{Compression, write::ZlibEncoder};
