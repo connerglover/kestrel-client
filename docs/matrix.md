@@ -427,6 +427,55 @@ The [single-file export](../tools/review/bundle_workspace.py) measured 4,595,535
 
 At `3429dda`, the [GPUI probe](../tools/review/gpui_probe.rs) and [HTML test](../tools/review/test_workspace.py) shared light and dark values for neutral pinned controls, the selected page, search field and translucent border. Six headless GPUI tests, strict Clippy and formatting passed. This verifies style properties. Native rendering and input remain untested. The isolated probe still warns about future Rust compatibility in proc-macro-error2 2.0.1.
 
+### Player inventory and hotbar input
+
+`f3610b4` on Windows x64. The [1.8 wire schema](https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml) specifies a signed byte for inbound Held Item Change and a signed short for the outgoing selection. The player-window length and hotbar placement are provisional until stock comparison.
+
+- The [slot reader](../crates/protocol/src/metadata.rs) validates the complete named compound before returning ID, signed count and damage. The [inventory decoder](../crates/protocol/src/inventory.rs) rejects malformed frames and validates other containers without mapping them into window zero. [Session](../apps/client/src/play.rs) distinguishes unknown, empty and occupied. The [life cycle tests](../apps/client/tests/vitals.rs) checked individual changes and full replacements, slots 35, 36 and 44, death, both respawn paths and teardown. The viewport exposes read-only stack summaries. No inventory rendering or click behavior was tested.
+- [Physical key mapping](../apps/client/src/desktop.rs) tests used synthetic winit fields. Digit1 through Digit9 mapped to zero through eight. Repeat, release, synthetic and keypad events produced no selection. Wrong-window input and uncaptured input were ignored. Resize, scale and occlusion released logical capture. The [outbound tests](../crates/protocol/src/outbound.rs) checked all 256 possible indices against plain and negotiated compression framing.
+- [Pump tests](../apps/client/tests/pump.rs) verified cancellation before byte one, each partial selection split, duplicate suppression, queued reversal, deadline preservation after a 4.999-second retarget, and a server selection in the same buffer after sixteen events. A new slow-poll regression initially sent another ground frame instead of a pending slot. Alternating when both are due passed six consecutive 50 ms turns. [Encrypted viewport tests](../apps/client/tests/play/viewport.rs) checked the selected slot only changes after flush, then verified override and fresh reconnect state. [Encrypted trial tests](../apps/client/tests/play/trial.rs) distinguished server sync from deliberate selection, including a redundant press that sent no bytes.
+- Format, strict all-target Clippy, locked offline workspace tests and builds including examples passed. Of 581 ordinary passes, credit 580 because Windows denied the symlink fixture. All 113 opted-in Vulkan tests passed on RTX 5070 Ti. All 64 comparison-tool tests and the offline local reference checks passed. The cached audit covered 322 dependencies and 1,659 advisories, with the existing ttf-parser 0.25.1 maintenance warning.
+
+No stock session, physical keyboard input, item use, visible inventory, real account, other platform, packaged game or vanilla comparison was established. The owner still controls the reference EULA and startup. Live authorization, provider and session evidence remain open.
+
+### Connected launcher review
+
+At `c7b8ab8` the [connected prototype](../prototypes/workspace.html) qualified for owner review. The [audit](../tools/review/audit_walkthrough.py) checked the latest assigned or submitted round per element, three distinct roles, rubric 4, the same named comparison per element, total ≥27, spread ≤1 and no open design verdict. Comparisons were reviewer estimates. The 17 final rounds had 51 verdicts and 56 trace archives with zero failed calls. Traces covered pointer and keyboard input, browser frames and both 1280×800 and 720×480. Earlier superseded attempts remain under `out/`, including two lookup timeouts during Worlds 5.
+
+|Check and round|Basic|Advanced|Expert|Total|Outcome|
+|---|---:|---:|---:|---:|---|
+|HUD 1|8.966|9.222|8.704|26.892|Revise|
+|HUD 2|9.114|9.393|9.322|27.829|Retest Preview focus|
+|HUD 3|9.114|9.393|9.322|27.829|Clear|
+|Connected flow 1|8.732|9.138|9.117|26.987|Revise|
+|Connected flow 2|9.083|9.360|9.421|27.864|Revise|
+|Connected flow 3|9.191|9.360|9.421|27.972|Clear|
+|Interaction 1|8.960|8.849|8.708|26.517|Revise|
+|Interaction 2|9.203|9.196|9.136|27.535|Clear|
+|Settings 7|9.226|9.171|9.168|27.565|Clear|
+|Worlds 5|9.211|9.307|9.366|27.884|Revise|
+|Worlds 6|9.257|9.307|9.310|27.874|Revise|
+|Worlds 7|9.372|9.320|9.366|28.058|Clear|
+|Quick 4|9.358|9.256|9.424|28.038|Revise|
+|Quick 5|9.358|9.326|9.424|28.108|Revise|
+|Quick 6|9.392|9.342|9.432|28.166|Clear|
+|Plugins 5|9.328|9.336|9.279|27.943|Revise|
+|Plugins 6|9.373|9.336|9.279|27.988|Revise|
+|Plugins 7|9.373|9.364|9.285|28.022|Clear|
+
+The [round briefs](../tools/review/plan.json) specify changes and repeat tasks for each role. Findings and follow-ups were checked separately from numeric scores.
+
+- `6d1903a` moved compact Layers clear of the centered FPS display, separated focus from activation and restored 0.92 after canceling a 1.2 scale edit. Save stays in Preview and Done exits. Shared plugin visibility and per-profile settings have distinct explanations. Compact navigation blocks clicks through a modal. General shows sync status. Search offers a direct path from “Wrolds”.
+- `fdacc24` positioned Preview before focusing Edit HUD when opening with Right Shift from Appearance. Disabled FPS feedback stayed visible with Keystrokes selected.
+- `1e64929` kept compact plugin links visible, restored the bottom of Favorites after resizing, and corrected the editor readout from 0,0 to 24,76 on return from a resized preview with FPS off. Home selected the prior Worlds query. Initial Quick help placement cleared the default layers.
+- `c7b8ab8` selected the saved query through Singleplayer too. Typing 11 over 13 now yields 11. Quick help fits beside the counter even with Coordinates enabled. The HUD save message now sits in the plugin tab strip and leaves Updates visible. See [game menu](../tools/review/test_game_menu.py), [Quick settings](../tools/review/test_quick.py) and [workspace](../tools/review/test_workspace.py) regressions.
+
+One reported partial FPS overlap on initial wide entry did not reproduce after reload. Keep it on watch. Layers can reposition when a layer is hidden. Space activates focused Edit HUD until focus moves to the canvas.
+
+The local `out/GUI.html` measured 4,606,902 bytes, SHA-256 `4b734345ed9d284625f3383a0a0b8da055f2cb27a434562a967a0ff2f4ad9ee2`. It matched the preview file and [local server](http://127.0.0.1:47893/) byte for byte at handoff. Fourteen source suites and thirteen export suites passed at both review sizes. The export also reached all 28 routes at 390×844, 480×640 and 1024×600. The standalone file passed the workspace suite and HUD round trips over file and HTTP. Four [audit tests](../tools/review/test_walkthrough_audit.py) and 16 watcher tests passed. The [watcher](http://127.0.0.1:47891/#area-demo) lists 24 of 24 walkthrough tasks complete.
+
+To repeat the check, run `python -B tools/review/audit_walkthrough.py` with the local reports and traces intact. After inspecting findings and confirming the tested preview digest, add `--assemble REVIEWED_SHA256` to replace the local export. The launcher still needs owner design approval. This sample grants no new 1.8.9 gameplay credit.
+
 ## Kestrel review desk
 
 From the repository root run `python -B tools/review/server.py`. Visit http://127.0.0.1:47891/ on this computer. Stop with Ctrl+C. This development tool is separate from the application. The page polls local progress and per-element verdicts. It serves allowlisted demo assets and optional synthetic viewport snapshots shared by reviewers. No automatic desktop capture, model transcripts, LAN access or real accounts. The Windows button is available only for the specific local Studio proof above. A same-origin request with the page token and no arguments can open that one hash-checked build. Run `python -B tools/review/test_watcher.py` for a mock-process smoke test. The panel reports its own reactions. The team assignments, lead updates and verified milestones are maintained manually. File times and review activity update automatically. Local users of this computer can read the dashboard. Never put sensitive details in a report.

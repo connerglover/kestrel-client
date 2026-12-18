@@ -49,8 +49,9 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [In-session resource changes and walking](docs/matrix.md#in-session-resource-changes-and-walking). Verify local override and fallback, interrupted selection, device recovery and walking above a section boundary.
 - [x] [Footing and input readiness](docs/matrix.md#footing-and-input-readiness). Revoke capture on loss of support, cancel unsent steps on key changes and require a fresh stationary sample in the encrypted test harness.
 - [x] [External motion and explosion updates](docs/matrix.md#external-motion-and-explosion-updates). Check signed velocity, floor edits and withdrawal of movement evidence in encrypted fixtures. Repeat flat-ground checks against the expanded set of provisional floor states.
+- [x] [Player inventory and hotbar input](docs/matrix.md#player-inventory-and-hotbar-input). Validate player-window updates, number-key selection and server overrides on encrypted fixtures. Inventory presentation, clicks and stock comparison remain open.
 - [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
-- [ ] **Parallel GUI** — [Open the connected HTML draft](http://127.0.0.1:47893/) or [watch the reviews](http://127.0.0.1:47891/#area-demo). The [workspace](prototypes/workspace.html) is the launcher entry. Keep stage.html for earlier comparison tasks. Finish the [individual design reviews](tools/review/plan.json) and the connected checks before promoting qualified screens to GUI.html and requesting owner review.
+- [x] **Connected HTML walkthrough** — [Open the local preview](http://127.0.0.1:47893/) or [inspect the reviews](http://127.0.0.1:47891/#area-demo). All 17 checks passed. The standalone file is `out/GUI.html`. Owner feedback and native launcher approval remain open.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
 - [ ] 4. Package ecosystem, official inventory, SDK, permission broker, source builder and recovery tests.
@@ -58,6 +59,10 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+### Connected Slate launcher · 2026-12-17
+
+Open [GUI.html](out/GUI.html) locally for owner review. The [workspace](prototypes/workspace.html) remains the editable source. The [review ledger](docs/matrix.md#connected-launcher-review) records the tested export, keyboard and pointer checks, fixes and review rounds. A returning browser keeps its saved choices. Choose Customize → Reset → Apply to restore Slate. Play leads to a sample flow. Live game access remains unavailable.
 
 ### Slate controls and movement evidence · 2026-12-17
 

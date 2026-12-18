@@ -44,6 +44,12 @@ Apply validated explosion removals only within full columns. A nonzero server im
 
 The [protocol FAQ](https://c4k3.github.io/wiki.vg/Protocol_FAQ.html) is a community reference. The ground flag, speed, cadence, footprint and correction response still need independent observation. Unknown terrain, synthesized air and unsupported shapes cannot authorize movement. Physical input delivery, physics and stock server acceptance remain unverified.
 
+### Hotbar selection
+
+The trusted play session owns the latest player-window contents and selected slot. Window zero uses the provisional 45-slot layout. Each slot starts unknown. A validated empty update is distinct from missing information. Apply full windows atomically and keep individual slot deltas in wire order. Discard unneeded tag data after structural validation. Other containers and cursor stacks never populate this view. Reset on every respawn and disconnect. Do not infer item actions or equip effects from a selection.
+
+Map physical 1 through 9 to indices 0 through 8 only on a focused, captured, ready play surface. Keep at most one deferred choice. An authoritative held-item update supersedes pending input even when it repeats the old slot. A changed local choice may replace an untouched selection frame without extending its deadline. After any accepted byte, finish the entire frame and flush before updating the local selection. A later number press can reverse that change. Alternate selection and movement if polling is slow enough to make both consistently due. No plugin receives an input or packet sender.
+
 ### Displaying mouse turns
 
 Build the camera at encode time. Start at the latest flushed feet. Use the sampled orientation if a movement packet is in flight, otherwise use the current session orientation. Add the pending mouse deltas and clamp pitch to ±90° using the same calculation as the next movement sample. Drawing consumes no input and sends no packet. Retain the pending turn while there is no verified footing. Focus loss clears uncommitted input, subject to completing any frame already started. A server correction replaces unsampled angles. Resolve relative corrections against the session pose only. Clear pending turns on respawn and start a reconnect with fresh controls.

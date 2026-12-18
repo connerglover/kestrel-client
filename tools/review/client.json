@@ -1,5 +1,5 @@
 {
-  "checkpoint": "26a9520", "verified": "2026-12-17", "tests": 571, "gpuTests": 101,
+  "checkpoint": "f3610b4", "verified": "2026-12-17", "tests": 580, "gpuTests": 113,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -194,7 +194,7 @@
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
         ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
         ["done",2,"Movement trial recorder","A local velocity or explosion impulse invalidated the entire trial even after a fresh position and stationary flush. An explosion without player motion removed the floor and released capture. Synthetic Vulkan frames matched after restoration. No paired saves."],
-        ["active",97,"Movement, combat and interaction","Offline tests verified server health readings, suppression of movement after death and a single focused Enter request for respawn. Physical input, real movement, clicks, inventory and timing remain unverified."],
+        ["active",97,"Movement, combat and interaction","The encrypted test peer supplied inventory and held-item updates. Number-key tests checked focus, partial writes, server overrides and reconnect. No real input, visible inventory, item use, combat, stock movement or timing evidence yet."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
