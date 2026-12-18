@@ -177,7 +177,7 @@ fn reconnect_authorizes_two_distinct_profiles() {
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_discovered_profile_requires_confirmation_before_encrypted_play() {
-    use super::{Duration, Event, Harness, Instant, Mode, Step, fixture_service, login_local};
+    use super::{Duration, Harness, Instant, Mode, fixture_service, login_local};
 
     let mut h = Harness::new(true);
     let old_epoch = h.scene.epoch();
@@ -212,9 +212,138 @@ fn gpu_discovered_profile_requires_confirmation_before_encrypted_play() {
     );
     assert!(!h.scene.is_current(&old_epoch));
     let now = Instant::now();
+    check_capture_transcript(|| pump.poll(&mut h.scene, now).unwrap());
+    assert!(account.authorize(deadline).is_err());
+    assert_eq!(calls.lock().unwrap().len(), 6);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_supervisor_selection_is_required_through_viewport_delivery() {
+    use super::{Duration, Error, Instant, Mode, Offscreen, capture, fixture_service};
+    use kestrel_client::{host, supervisor::Selection, terrain::Terrain, viewport::Options};
+    use winit::window::WindowId;
+
+    enum Revoke {
+        BeforeLaunch,
+        BeforeDelivery,
+        AfterDisconnect,
+    }
+    let gpu = Offscreen::new().unwrap();
+    for revoke in [
+        Revoke::BeforeLaunch,
+        Revoke::BeforeDelivery,
+        Revoke::AfterDisconnect,
+    ] {
+        let provider = Fixture::new(fixture_service(Mode::Capture));
+        let calls = Arc::clone(&provider.calls);
+        let writes = Arc::clone(&provider.service.writes);
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut selection = Selection::start(provider, deadline).unwrap();
+        let selected = loop {
+            if let Some(player) = selection.poll().unwrap() {
+                break Player {
+                    uuid: player.uuid,
+                    name: player.name.clone(),
+                };
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(selected.uuid, super::UUID);
+        assert_eq!(selected.name, super::NAME);
+        let plan = host::Launch {
+            account: (),
+            terrain: Terrain::load(None, &[]).unwrap(),
+            resources: None,
+            options: Options {
+                eye_height: 1.5,
+                fov_y: 1.,
+                far: 128.,
+                sections: 8,
+                upload: Default::default(),
+                observe: None,
+            },
+            deadline,
+            trial: None,
+        };
+        let (owner, launch) = selection.confirm(&selected, plan).unwrap().into_parts();
+        let token = launch.account.selection_cancellation();
+        assert!(!token.cancelled());
+        let discovery_only = ["review_discovery", "browser", "redeem"];
+        assert_eq!(*calls.lock().unwrap(), discovery_only);
+        let begin = || {
+            host::begin(
+                WindowId::dummy(),
+                gpu.device(),
+                capture::FORMAT,
+                launch.terrain,
+                launch.account,
+                launch.deadline,
+            )
+        };
+        if matches!(revoke, Revoke::BeforeLaunch) {
+            drop(owner);
+            assert!(token.cancelled());
+            assert!(matches!(begin(), Err(host::Error::Client(Error::Closed))));
+            assert_eq!(*calls.lock().unwrap(), discovery_only);
+            continue;
+        }
+        let mut pending = begin().unwrap();
+        if matches!(revoke, Revoke::BeforeDelivery) {
+            // The scripted peer has received the complete encryption response.
+            // Revoke after dispatch, before the host accepts the worker result.
+            while writes.lock().unwrap().len() < 263 {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            drop(owner);
+            assert!(token.cancelled());
+            assert!(matches!(
+                pending.take_ready(),
+                Err(host::Error::Client(Error::Closed))
+            ));
+            // The worker may still be unwinding. Both its provider and the
+            // encrypted channel must release the transcript without delivery.
+            while Arc::strong_count(&writes) != 1 {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            assert_eq!(calls.lock().unwrap().last(), Some(&"join"));
+            continue;
+        }
+        let mut viewport = loop {
+            if let Some(viewport) = pending.take_ready().unwrap() {
+                break viewport;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        assert!(!token.cancelled());
+        assert_eq!(
+            *calls.lock().unwrap(),
+            [
+                "review_discovery",
+                "browser",
+                "redeem",
+                "review",
+                "open",
+                "join"
+            ]
+        );
+        let now = Instant::now();
+        check_capture_transcript(|| viewport.poll(now).unwrap());
+        drop(owner);
+        assert!(token.cancelled());
+    }
+}
+
+fn check_capture_transcript(mut poll: impl FnMut() -> super::Step) {
+    use super::{Event, Step};
+
     let mut next = || {
         for _ in 0..4096 {
-            match pump.poll(&mut h.scene, now).unwrap() {
+            match poll() {
                 Step::Event(event) => return event,
                 Step::Progress => continue,
                 other => panic!("expected another encrypted play event, got {other:?}"),
@@ -231,8 +360,6 @@ fn gpu_discovered_profile_requires_confirmation_before_encrypted_play() {
     assert_eq!(next(), Event::Terrain);
     assert_eq!(next(), Event::Object);
     assert_eq!(next(), Event::Disconnect);
-    assert!(account.authorize(deadline).is_err());
-    assert_eq!(calls.lock().unwrap().len(), 6);
 }
 
 impl DiscoveryProvider for Fixture {

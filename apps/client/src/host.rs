@@ -172,7 +172,7 @@ pub struct Launch<A> {
 }
 
 impl<A> Launch<A> {
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if Instant::now() >= self.deadline {
             return Err(Error::Client(crate::Error::Timeout));
         }
@@ -204,7 +204,9 @@ pub struct Reconnect<A> {
 type Reply<A> = Box<dyn FnOnce(Option<Launch<A>>) -> Result<()> + Send>;
 
 impl<A> Reconnect<A> {
-    fn new(reply: impl FnOnce(Option<Launch<A>>) -> Result<()> + Send + 'static) -> Self {
+    pub(crate) fn new(
+        reply: impl FnOnce(Option<Launch<A>>) -> Result<()> + Send + 'static,
+    ) -> Self {
         Self {
             reply: Some(Box::new(reply)),
         }
@@ -993,6 +995,40 @@ mod tests {
             Err(Error::Window)
         });
         assert_eq!(reply.open(launch(3)), Err(Error::Window));
+    }
+
+    #[test]
+    fn a_delayed_reconnect_cannot_extend_its_deadline_or_keep_resources_alive() {
+        let mut driver = Driver {
+            active: None,
+            build,
+            resumed: false,
+            notify: &mut |_| panic!("an expired launch must not offer another reconnect"),
+            error: None,
+        };
+        let (requests, receiver) = resource_update::channel();
+        let ticket = requests.begin().unwrap();
+        let mut next = launch(2);
+        next.resources = Some(receiver);
+        let deadline = next.deadline;
+        next.validate().unwrap();
+
+        let (send, receive) = std::sync::mpsc::channel();
+        Reconnect::new(move |choice| send.send(choice).map_err(|_| Error::Window))
+            .open(next)
+            .unwrap();
+        driver.accept(receive.recv().unwrap().unwrap()).unwrap();
+        // The OS is still suspended when the original deadline passes.
+        let app = driver.active.as_ref().unwrap();
+        assert!(app.suspended && app.pending.is_none());
+        let result = app.deferred_deadline(deadline).map(|_| ());
+        driver.finish_turn(result, false);
+        assert_eq!(driver.error, Some(Error::Client(crate::Error::Timeout)));
+        assert!(driver.active.is_none());
+        assert_eq!(
+            ticket.check_current(),
+            Err(resource_update::Rejected::Closed)
+        );
     }
 
     #[test]

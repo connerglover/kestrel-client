@@ -19,6 +19,7 @@ pub mod reference;
 pub mod resource_update;
 mod schedule;
 mod step;
+pub mod supervisor;
 pub mod surface;
 pub mod terrain;
 pub mod transport;

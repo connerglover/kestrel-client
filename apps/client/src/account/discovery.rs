@@ -95,6 +95,11 @@ pub struct PendingProfile<P: Provider> {
     port: u16,
 }
 impl<P: Provider> PendingProfile<P> {
+    pub(crate) fn valid_until(&self) -> Result<Instant, Failure> {
+        self.ticket.limit.check()?;
+        Ok(self.ticket.limit.deadline())
+    }
+
     pub fn profile(&self) -> &Player {
         &self.ticket.profile
     }
