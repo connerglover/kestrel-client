@@ -846,7 +846,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Checked 28 connected HTML views. Settings and Graphics passed follow-up review. Offline input tests now cover loss of footing within a single update. No live game session yet."
+   "Checked 28 connected HTML views. Theme studio, Files and Permissions passed follow-up review. The GPUI experiment matches Slate navigation colors. Encrypted fixtures cover explosions and movement interruption. No live game session yet."
   ]
  ],
  "finished": [
@@ -866,15 +866,16 @@
   "quick",
   "settings",
   "video",
-  "files"
+  "files",
+  "themes",
+  "firewall"
  ],
  "active": [
-  "themes",
-  "firewall",
+  "hud",
   "flow",
   "access"
  ],
- "next": "Check Theme studio, Files and updates, then Security and recovery. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "next": "Check the approved HUD editor in the connected launcher, then profile and world choices, keyboard navigation and compact layouts across screens. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [

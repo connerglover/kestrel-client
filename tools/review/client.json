@@ -1,5 +1,5 @@
 {
-  "checkpoint": "75cbba9", "verified": "2026-12-17", "tests": 563, "gpuTests": 92,
+  "checkpoint": "26a9520", "verified": "2026-12-17", "tests": 571, "gpuTests": 101,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -188,12 +188,12 @@
         ["done",2,"Integrated world capture","The Rust client captured eight frames in each of two encrypted trials. Checked the block edit, actor visibility, walking and reconnect against the received fixture data. Stock server and vanilla comparisons remain open."],
         ["done",2,"Resource changes during play","The selected pack changed only the requested marker. A broken pack left it intact. Removing the override restored the original PNG exactly. Both encrypted trials used local test packs."],
         ["active",71,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
-        ["done",2,"Flat-ground movement fixtures","Five scripted seconds at each of three unready positions produced no grounded steps. A valid server correction enabled the next supported walk. Trial support still covers four exact block states. No stock session."],
+        ["done",2,"Flat-ground movement fixtures","The trial accepts 90 exact floor states across 46 block IDs. Twelve scripted steps crossed podzol and dark oak planks. Unknown plank metadata stopped translation. No stock session."],
         ["done",2,"Native input routing tests","Removing and restoring the floor in one encrypted polling turn released logical capture. Releasing Forward canceled an unsent step and kept its turn. A partially written step still finished. No physical input tested."],
         ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
         ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
-        ["done",2,"Movement trial recorder","Six encrypted sessions checked that losing support invalidates prior idle or stopped evidence until a fresh stationary flush. The comparison test rejected an independent stationary save despite a moving trace. Real paired saves remain pending."],
+        ["done",2,"Movement trial recorder","A local velocity or explosion impulse invalidated the entire trial even after a fresh position and stationary flush. An explosion without player motion removed the floor and released capture. Synthetic Vulkan frames matched after restoration. No paired saves."],
         ["active",97,"Movement, combat and interaction","Offline tests verified server health readings, suppression of movement after death and a single focused Enter request for respawn. Physical input, real movement, clicks, inventory and timing remain unverified."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],

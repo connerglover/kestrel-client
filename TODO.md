@@ -48,6 +48,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Integrated world capture](docs/matrix.md#integrated-world-capture). Observe edits, actor visibility, walking and reconnect in the same encrypted fixture. Verify settled client pixels.
 - [x] [In-session resource changes and walking](docs/matrix.md#in-session-resource-changes-and-walking). Verify local override and fallback, interrupted selection, device recovery and walking above a section boundary.
 - [x] [Footing and input readiness](docs/matrix.md#footing-and-input-readiness). Revoke capture on loss of support, cancel unsent steps on key changes and require a fresh stationary sample in the encrypted test harness.
+- [x] [External motion and explosion updates](docs/matrix.md#external-motion-and-explosion-updates). Check signed velocity, floor edits and withdrawal of movement evidence in encrypted fixtures. Repeat flat-ground checks against the expanded set of provisional floor states.
 - [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Open the connected HTML draft](http://127.0.0.1:47893/) or [watch the reviews](http://127.0.0.1:47891/#area-demo). The [workspace](prototypes/workspace.html) is the launcher entry. Keep stage.html for earlier comparison tasks. Finish the [individual design reviews](tools/review/plan.json) and the connected checks before promoting qualified screens to GUI.html and requesting owner review.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
@@ -57,6 +58,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+### Slate controls and movement evidence · 2026-12-17
+
+Use [the launcher preview](http://127.0.0.1:47893/) or open `out/Kestrel-preview.html`. Choose Customize → Reset → Apply to see Slate if you saved another theme. Search for KSS with Ctrl+K. [Review details](docs/matrix.md#theme-studio-files-and-permissions) cover theme editing, file choices, recovery and the independent GPUI checks. Native launcher design approval remains pending.
+
+At `26a9520`, the encrypted fixture removed and restored the ground under the player. A local impulse now invalidates the trial until a new run. Motion requires a new position correction. Stock behavior remains unverified.
 
 ### Slate Settings, Graphics and native input · 2026-12-17
 

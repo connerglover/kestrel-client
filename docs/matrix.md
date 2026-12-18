@@ -388,6 +388,45 @@ At `5808efd`, [Settings](../tools/review/test_settings_flow.py), [pack order](..
 
 `2614d22` extended the [isolated GPUI 0.2.2 experiment](../tools/review/gpui_probe.rs). Five tests, formatting and strict Clippy passed. The keymap resolved Ctrl+K to Search in the launcher, on a slider and on a switch. It returned no match in text entry, key capture, their tested children, game or HUD contexts. The contexts were constructed explicitly. Window dispatch, actual focus, accessibility and frame delivery remain unverified. The proc-macro-error2 future compatibility warning remains.
 
+### External motion and explosion updates
+
+`26a9520` on Windows x64. The [1.8 schema](https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml) provides the velocity and explosion fields. [Explosion offsets](https://c4k3.github.io/wiki.vg/Protocol.html#Explosion) use signed bytes relative to the center converted to integers. Negative fractional centers use truncation toward zero pending stock comparison.
+
+- The [decoders](../crates/protocol/src/changes.rs) validate exact lengths, coordinate and numeric bounds, up to 65,536 records and [signed velocities](../crates/protocol/src/entity.rs). The encrypted [viewport test](../apps/client/tests/play/viewport.rs) first returned Unsupported(39). After integration, duplicate removals and an unseen neighbor in one message removed the supplied floor once. Restoring the floor restored the entire earlier frame. A blast with both edits and motion required a position correction and still left the new hole unsupported.
+- [Clearance](../apps/client/src/clearance.rs) checked all 65,536 state words against an independent test list. 90 provisional floor states span 46 IDs. [Walking](../apps/client/tests/walking.rs) initially emitted no step on podzol. After expansion twelve steps crossed onto dark oak planks, translation stopped at undefined metadata and a server correction allowed a fresh step at 50 ms.
+- [Pump](../apps/client/tests/pump.rs) and [life cycle](../apps/client/tests/vitals.rs) tests checked partial input, old key and look removal, heartbeats, a fixed 30-second correction deadline, death and respawn. [Encrypted trials](../apps/client/tests/play/trial.rs) retained no movement report after a player impulse, including after recovery and a new stationary flush. Remote velocity never advances an actor's position locally.
+- Locked offline workspace format, strict Clippy, builds, examples and tests passed. Credit 571 of 572 ordinary checks because Windows denied the catalog symlink fixture. 101 opted-in Vulkan checks passed on RTX 5070 Ti. All 64 comparison-tool tests passed. The two reference files and eight selected properties passed offline checks. The local audit covered 322 dependencies and 1,659 advisories, with the existing ttf-parser 0.25.1 maintenance warning. The three synthetic gallery views were recaptured separately.
+
+No live account, server, physical input or paired reference session was used. The client cannot yet follow airborne movement. A missing correction can time out the trial. Explosion effects, subsequent lighting, real server responses and other platforms remain unverified.
+
+### Theme studio, files and permissions
+
+Connected prototype at `6b1afa0`. [Follow-up briefs](../tools/review/plan.json) preserve each reviewer's task, prior verdict and unchanged criteria. Comparisons with Lunar were estimates. Totals below use the recorded scores. The first Advanced permissions trace lacked keyboard input, so its first rating remains provisional.
+
+|Screen and round|Basic|Advanced|Expert|Total|Spread|Outcome|
+|---|---:|---:|---:|---:|---:|---|
+|Theme studio 1|8.007|8.327|7.968|24.302|0.359|Revise the compact preview, accent and recovery.|
+|Theme studio 2|9.073|9.115|8.917|27.105|0.198|Revise partial opacity edits, compact swatches, undo and KSS search.|
+|Theme studio 3|9.184|9.069|9.197|27.450|0.128|Revise the explanation of which valid panel returns on error.|
+|Theme studio 4|9.248|9.177|9.223|27.648|0.071|Clear. Both recovery paths matched the message and sample.|
+|Files 1|8.286|8.877|8.779|25.942|0.591|Revise pending import choices, update feedback and backup names.|
+|Files 2|9.174|9.276|9.154|27.604|0.122|Revise completed selections after switching sources and focus on entry.|
+|Files 3|9.180|9.303|9.320|27.803|0.140|Clear. Only the last confirmed preview can be reopened on its matching source.|
+|Permissions 1|8.866|8.580|8.073|25.519|0.793|Revise Expert Mode entry, saved denials and lockdown.|
+|Permissions 2|9.230|9.153|9.042|27.425|0.188|Revise active grant destination, scope and expiry.|
+|Permissions 3|9.209|9.205|9.217|27.631|0.012|Revise the clipped warning and overlapping confirmation at 720×480.|
+|Permissions 4|9.254|9.221|9.256|27.731|0.035|Clear. Warning, confirmation and focused action stayed visible together.|
+
+The [trace checker](../tools/review/check_trace.py) accepted 36 of 37 recordings. The one provisional recording was superseded in the next round. Advanced permissions round 3 included one locator timeout from a misplaced click followed by a successful compact repeat. The ten final recordings across the three screens had pointer and keyboard interaction, resizing and zero failed calls.
+
+At `2adce9b`, [Theme studio](../tools/review/test_theme_flow.py) gained a live sample and compact editing controls. [Files](../tools/review/test_files_flow.py) preserved pending categories and identified restore points. [Firewall](../tools/review/test_firewall_flow.py) distinguished the independent sample from installed Tide and retained saved denials through lockdown. At `41e7de9`, both methods of replacing 86% with 101% kept 86% through reload and discard. Slider shortcuts left the previous text field intact. Search focused KSS from Home and Settings. Import and Backups focused their first setting and completed choices survived a round trip through Source. The active permission row named the POST path, data and prompt rule.
+
+At `6b1afa0`, changing 3px to 6px and then 62px restored 3px in a continuous edit. Tabbing away at 6px established that fallback. The status explains both outcomes. Confirmation moved into the Firewall tabs. The compact warning now fits before scrolling. History records past choices and may still list a previous grant after disabling Expert Mode. The active row shows present access. Wide native color picker behavior remains unverified in headless Chromium. No actual files, updates or network requests were authorized by these samples.
+
+The [single-file export](../tools/review/bundle_workspace.py) measured 4,595,535 bytes, SHA-256 `77918ee14eb0ad3e6001089fe7bb04bc1ec3325bcdc6e4cf6de9ac55656cb0cd`. The local preview served identical bytes. Eleven source and export suites passed at 1280×800 and 720×480, plus the separate connected test and HUD round trips over file and HTTP. The export reached all 28 routes at both sizes and at 390×844, 480×640 and 1024×600. Full walkthrough review, GUI.html promotion and native launcher approval remain open.
+
+At `3429dda`, the [GPUI probe](../tools/review/gpui_probe.rs) and [HTML test](../tools/review/test_workspace.py) shared light and dark values for neutral pinned controls, the selected page, search field and translucent border. Six headless GPUI tests, strict Clippy and formatting passed. This verifies style properties. Native rendering and input remain untested. The isolated probe still warns about future Rust compatibility in proc-macro-error2 2.0.1.
+
 ## Kestrel review desk
 
 From the repository root run `python -B tools/review/server.py`. Visit http://127.0.0.1:47891/ on this computer. Stop with Ctrl+C. This development tool is separate from the application. The page polls local progress and per-element verdicts. It serves allowlisted demo assets and optional synthetic viewport snapshots shared by reviewers. No automatic desktop capture, model transcripts, LAN access or real accounts. The Windows button is available only for the specific local Studio proof above. A same-origin request with the page token and no arguments can open that one hash-checked build. Run `python -B tools/review/test_watcher.py` for a mock-process smoke test. The panel reports its own reactions. The team assignments, lead updates and verified milestones are maintained manually. File times and review activity update automatically. Local users of this computer can read the dashboard. Never put sensitive details in a report.
