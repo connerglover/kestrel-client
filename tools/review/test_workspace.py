@@ -79,7 +79,9 @@ def check_slate_contrast(page, frame):
     # One palette fixture exercises both the Rust style adapter and the HTML
     # controls. Read the controls' resolved colors, including Play foreground.
     fixture = Path(__file__).with_name(f"slate-{frame}.kss").read_text(encoding="utf-8")
-    colors = dict(re.findall(r"--([a-z-]+):\s*#([0-9a-f]{6});", fixture))
+    colors = dict(re.findall(r"--([a-z-]+):\s*#([0-9a-f]{6}(?:[0-9a-f]{2})?);", fixture))
+    page.mouse.move(1, 1)
+    pins = "#ws-nav .ws-pins .ws-link"
     for token, selector, prop in [
         ("canvas", "#app", "background-color"),
         ("paper", ".ws-home", "background-color"),
@@ -87,14 +89,26 @@ def check_slate_contrast(page, frame):
         ("quiet", "#ws-bar button[data-history='1']", "color"),
         ("accent", "#ws-play", "background-color"),
         ("on-accent", "#ws-play", "color"),
+        ("chrome", "#ws-nav .ws-group .is-here", "color"),
+        ("active", "#ws-nav .ws-group .is-here", "background-color"),
+        ("quiet", pins, "color"),
+        ("glass", pins, "background-color"),
+        ("glass", "#ws-search", "background-color"),
+        ("soft", "#ws-search", "color"),
+        ("rim", "#ws-search", "border-top-color"),
     ]:
-        r, g, b = bytes.fromhex(colors[token])
-        expect(page.locator(selector)).to_have_css(prop, f"rgb({r}, {g}, {b})")
+        r, g, b, *alpha = bytes.fromhex(colors[token])
+        css = f"rgb({r}, {g}, {b})"
+        if alpha:
+            css = f"rgba({r}, {g}, {b}, {round(alpha[0] / 255, 3)})"
+        controls = page.locator(selector)
+        expect(controls).to_have_count(3 if selector == pins else 1)
+        for control in controls.all():
+            expect(control).to_have_css(prop, css)
     expect(page.locator("#ws-bar button[data-history='1']")).to_have_css("opacity", "0.34")
 
     # Sample the actual paint in the left padding. Search and Customize
     # have translucent backgrounds over the launcher frame.
-    page.mouse.move(1, 1)
     for selector in ("#ws-search", "#ws-customize", "#ws-play"):
         control = page.locator(selector)
         expect(control).to_be_in_viewport(ratio=1)

@@ -3,6 +3,10 @@
     --paper: #232323;
     --chrome: #f5f5f5;
     --quiet: #dedede;
+    --soft: #bdbdbd;
+    --glass: #ffffff0c;
+    --active: #ffffff20;
+    --rim: #ffffff1c;
     --accent: #83dbaa;
     --on-accent: #101419;
 }

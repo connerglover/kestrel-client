@@ -58,6 +58,9 @@ const CONTROLS: &str = "
     }
     #history-off { opacity: 0.34; }
     #history-ring { border: 2px solid var(--chrome); }
+    #pin { background: var(--glass); color: var(--quiet); }
+    #selected { background: var(--active); color: var(--chrome); }
+    #search { background: var(--glass); color: var(--soft); border: 1px solid var(--rim); }
 ";
 
 fn assert_paint(editor: &Editor, id: &str, fill: u32, ink: u32) {
@@ -109,6 +112,26 @@ fn slate_history_button_disabled_and_focus_paints() {
         assert_eq!(style.border_color, Some(rgba(chrome).into()));
         assert_eq!(style.border_widths.left, Some(px(2.).into()));
         assert_eq!(style.corner_radii.top_left, Some(px(9.).into()));
+    }
+}
+
+#[test]
+fn slate_sidebar_and_search_keep_neutral_translucency() {
+    for (palette, glass, active, rim, chrome, quiet, soft) in [
+        (
+            DARK, 0xffffff0c, 0xffffff20, 0xffffff1c, 0xf5f5f5ff, 0xdededeff, 0xbdbdbdff,
+        ),
+        (
+            LIGHT, 0x0000000c, 0xffffffdc, 0x00000017, 0x202020ff, 0x333333ff, 0x565656ff,
+        ),
+    ] {
+        let editor = Editor::new(&format!("{palette}{CONTROLS}")).unwrap();
+        assert_paint(&editor, "pin", glass, quiet);
+        assert_paint(&editor, "selected", active, chrome);
+        assert_paint(&editor, "search", glass, soft);
+        let mut search = decorate(editor.style("search", false), 320., 33.);
+        assert_eq!(search.style().border_color, Some(rgba(rim).into()));
+        assert_eq!(search.style().border_widths.left, Some(px(1.).into()));
     }
 }
 
