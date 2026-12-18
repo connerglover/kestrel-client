@@ -47,6 +47,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Movement trial recorder](docs/matrix.md#movement-trial-recorder). Compare retained Rust observations from two encrypted walk and reconnect pairs. Check held input separately from flushed positions.
 - [x] [Integrated world capture](docs/matrix.md#integrated-world-capture). Observe edits, actor visibility, walking and reconnect in the same encrypted fixture. Verify settled client pixels.
 - [x] [In-session resource changes and walking](docs/matrix.md#in-session-resource-changes-and-walking). Verify local override and fallback, interrupted selection, device recovery and walking above a section boundary.
+- [x] [Footing and input readiness](docs/matrix.md#footing-and-input-readiness). Revoke capture on loss of support, cancel unsent steps on key changes and require a fresh stationary sample in the encrypted test harness.
 - [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
 - [ ] **Parallel GUI** — [Open the connected HTML draft](http://127.0.0.1:47893/) or [watch the reviews](http://127.0.0.1:47891/#area-demo). The [workspace](prototypes/workspace.html) is the launcher entry. Keep stage.html for earlier comparison tasks. Finish the [individual design reviews](tools/review/plan.json) and the connected checks before promoting qualified screens to GUI.html and requesting owner review.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
@@ -56,6 +57,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+### Slate Settings, Graphics and native input · 2026-12-17
+
+[Settings 6 and Graphics 4](docs/matrix.md#slate-settings-and-graphics) passed at `5808efd`. [Open the draft](http://127.0.0.1:47893/) or use `out/Kestrel-preview.html`. Try Ctrl+K from an Audio slider or switch. Search for Master volume, then switch to Video with Alt+2. Use Customize → Reset → Apply to try Slate on a previously customized installation. Five headless GPUI tests passed at `2614d22`. Check Theme studio next. Keep native screens pending approval.
+
+[Native footing](docs/matrix.md#footing-and-input-readiness) passed offline at `75cbba9`. Verify provider authorization, owner startup, physical input and stock movement before crediting any live behavior. Keep synthetic and paired evidence separate.
 
 ### Slate, Quick settings and launch handoff · 2026-12-17
 

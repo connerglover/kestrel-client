@@ -734,7 +734,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Checked 28 connected HTML views. Home, first launch, accounts, profiles, plugins, game menus, Singleplayer, Multiplayer and Quick settings passed design review. No live game session yet."
+   "Checked 28 connected HTML views. Settings and Graphics passed follow-up review. Offline input tests now cover loss of footing within a single update. No live game session yet."
   ]
  ],
  "finished": [
@@ -751,15 +751,16 @@
   "title",
   "worlds",
   "servers",
-  "quick"
+  "quick",
+  "settings",
+  "video"
  ],
  "active": [
-  "settings",
-  "video",
+  "themes",
   "flow",
   "access"
  ],
- "next": "Check the Settings workflow from Quick settings, then Graphics and Theme studio. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "next": "Check Theme studio, Files and updates, then Security and recovery. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [

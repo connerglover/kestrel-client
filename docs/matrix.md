@@ -356,6 +356,38 @@ The [single-file export](../tools/review/bundle_workspace.py) at `bf98f92` match
 
 All 26 hands-on traces for the seven rounds above passed the trace checker. The final reviews kept unrelated ratings fixed. All 16 watcher tests passed with browser coverage enabled.
 
+### Footing and input readiness
+
+`75cbba9` on Windows x64 with RTX 5070 Ti Vulkan. The [session and viewport](../apps/client/src/viewport.rs) expose readiness independently of pose availability and mesh upload progress. [Clearance](../apps/client/src/clearance.rs) checks full column coverage across the entire footprint, including negative seams. A missing column means wait. A known gap, obstruction or fractional height cannot authorize the trial's grounded movement. Only four exact states support this preliminary walk.
+
+- [Five-second trials](../apps/client/tests/focus_session.rs) withheld movement while answering keepalives across 100 ticks each with a missing column, fractional height and unsupported integer height. A server correction restored the supported position. [Vitals tests](../apps/client/tests/vitals.rs) retained death through positive health and corrections until respawn.
+- An [encrypted viewport case](../apps/client/tests/play/viewport.rs) removed and restored the floor within one host turn. Recapture required a new decision. Held and uncaptured Forward produced no movement on recovery. A fresh keypress worked. [Walking tests](../apps/client/tests/walking.rs) reproduced a late step after releasing Forward during a blocked write and a duplicate position refresh at the one-second boundary. Both regressions passed, including the five-second blocked-write deadline under repeated key changes and completion of partially written frames.
+- Six [encrypted recorder cases](../apps/client/tests/play/trial.rs) rejected stale settlement after an unload or floor removal. Replacing terrain alone did not restore it. An actual stationary flush did. The [offline comparison](../tools/parity/test_local_session.py) rejected a stationary server save despite matching client movement and capture evidence.
+- Locked workspace formatting, strict all-target Clippy, tests, builds and examples passed. Credit 563 ordinary checks of 564 reported because Windows denied creation of the catalog symlink fixture. All 92 GPU checks and 64 comparison tests passed. Offline reference file checks passed. The cached audit of 322 dependencies against 1,659 advisories retained the ttf-parser 0.25.1 maintenance warning.
+
+These tests used authored data and offscreen devices. Physical focus, presentation and latency remain untested. No authorization, stock session, vertical movement, accepted motion or paired vanilla behavior has been demonstrated.
+
+### Slate settings and graphics
+
+The [connected draft](../prototypes/workspace.html) now carries Slate through Settings and Graphics. A conflict pauses key capture before Enter can become a new binding. The pinned category strip uses Alt+1 through Alt+7 and arrow keys. Audio and pack choices remain independent. Both search fields reach the same available settings. The display section confirms recovery above Resolution. The preset label follows the effective settings and adaptive quality explains which limit takes precedence.
+
+|Screen and revision|Basic|Advanced|Expert|Result|
+|---|---:|---:|---:|---|
+|Settings 3 · 74963c6|8.922|9.062|8.892|Revise, 26.876. Enter could rebind Jump during a conflict. Compact reordering clipped the title.|
+|Settings 4 · a19bcee|9.175|9.171|9.136|Clear, 27.482. A separate compact title issue appeared when disabling North slope.|
+|Settings 5 · 4b983d3|9.226|9.171|9.168|Revise despite 27.565. Disabling the pack passed, but searching for Master volume cropped the heading.|
+|Settings 6 · 5808efd|9.226|9.171|9.168|Clear, 27.565 total and 0.058 spread. Both searches retained the full title, search field and saved slider.|
+|Graphics 1 · 74963c6|8.648|8.813|8.649|Revise, 26.110. Preset reversal, target conflict, profile scope and reset consequences were unclear.|
+|Graphics 2 · a19bcee|9.143|9.177|9.278|Revise despite 27.598. The compact reset message covered Frame limit, and the top search missed the adaptive target. Ctrl+K failed on sliders and switches.|
+|Graphics 3 · 4b983d3|9.206|9.289|9.337|Clear, 27.832. Reset and search passed. A miss in Video suggested searching for the current page, which was excluded.|
+|Graphics 4 · 5808efd|9.232|9.289|9.337|Clear, 27.858 total and 0.105 spread. The Shader pack hint led to a usable control and deep searches retained focus.|
+
+The trace checker accepted 28 recordings across these eight rounds. Both final reviews had three independent clear verdicts and no outstanding design complaints. After a local search result click the slider ring appeared on the first arrow, which adjusted volume immediately. Direct numeric entry for large frame limit changes remains an optional suggestion.
+
+At `5808efd`, [Settings](../tools/review/test_settings_flow.py), [pack order](../tools/review/test_pack_flow.py) and [Graphics](../tools/review/test_video_flow.py) cover the reported paths. Both source and standalone passed those tests and the workspace, server, Quick settings, game menu and world suites at 1280×800 and 720×480. The connected suite passed both sizes and the HUD round trips over file and HTTP. The exported draft opened all 28 routes at those sizes plus 390×844, 480×640 and 1024×600. The local preview matched the 4,577,230-byte export with SHA-256 `1601971e68b4af5a899ee01c3abea8a93f3b801011b9f5df7e18df20c0b49e32`. All 16 watcher tests passed with browser coverage. Reference scores use Lunar estimates. Keep the full handoff and native approval open.
+
+`2614d22` extended the [isolated GPUI 0.2.2 experiment](../tools/review/gpui_probe.rs). Five tests, formatting and strict Clippy passed. The keymap resolved Ctrl+K to Search in the launcher, on a slider and on a switch. It returned no match in text entry, key capture, their tested children, game or HUD contexts. The contexts were constructed explicitly. Window dispatch, actual focus, accessibility and frame delivery remain unverified. The proc-macro-error2 future compatibility warning remains.
+
 ## Kestrel review desk
 
 From the repository root run `python -B tools/review/server.py`. Visit http://127.0.0.1:47891/ on this computer. Stop with Ctrl+C. This development tool is separate from the application. The page polls local progress and per-element verdicts. It serves allowlisted demo assets and optional synthetic viewport snapshots shared by reviewers. No automatic desktop capture, model transcripts, LAN access or real accounts. The Windows button is available only for the specific local Studio proof above. A same-origin request with the page token and no arguments can open that one hash-checked build. Run `python -B tools/review/test_watcher.py` for a mock-process smoke test. The panel reports its own reactions. The team assignments, lead updates and verified milestones are maintained manually. File times and review activity update automatically. Local users of this computer can read the dashboard. Never put sensitive details in a report.
