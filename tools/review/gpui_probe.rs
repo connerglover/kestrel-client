@@ -120,6 +120,42 @@ fn launcher_actions_keep_distinct_ids() {
 }
 
 #[test]
+fn settings_search_shortcut_is_scoped_to_the_launcher() {
+    use gpui::{KeyBinding, KeyContext, Keymap, Keystroke};
+
+    let mut map = Keymap::default();
+    map.add_bindings([KeyBinding::new(
+        "ctrl-k",
+        Search,
+        Some("Launcher && !Capture && !TextInput"),
+    )]);
+    let chord = Keystroke::parse("ctrl-k").unwrap();
+    for (stack, active) in [
+        ("Launcher", true),
+        ("Launcher/Settings/Slider", true),
+        ("Launcher/Settings/Switch", true),
+        ("Launcher Capture", false),
+        ("Launcher/Settings/Capture", false),
+        ("Launcher/Settings/Capture/Button", false),
+        ("Launcher/Settings/TextInput", false),
+        ("Launcher/Settings/TextInput/Selection", false),
+        ("Game", false),
+        ("HUD", false),
+    ] {
+        let contexts: Vec<_> = stack
+            .split('/')
+            .map(|s| KeyContext::parse(s).unwrap())
+            .collect();
+        let (matches, pending) = map.bindings_for_input(std::slice::from_ref(&chord), &contexts);
+        assert!(!pending);
+        assert_eq!(matches.len(), usize::from(active), "{stack}");
+        if active {
+            assert_eq!(matches[0].action().name(), Search.name());
+        }
+    }
+}
+
+#[test]
 fn synthetic_pressed_decoration_preserves_alpha_geometry_and_effects() {
     let editor = Editor::new(
         "
