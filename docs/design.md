@@ -8,12 +8,20 @@ The [revised brief](../Kestrel-Goal.md#4-architecture-and-gameplay-integration) 
 |---|---|
 |0 · Research|Pin the brief, interfaces, provenance, permissions, dependency reviews, FO inventory and benchmark conditions. Keep unresolved platform and service constraints explicit.|
 |1 · Studio|Test semantic input, KSS, profiles and isolated Wasm displays. Approve the HTML design before the native window. Package the runnable offline HUD editor and check pixels, persistence, recovery and latency separately.|
-|2a · Local play|Prioritize the [connection sequence](#first-local-session) below. Verify a real authorized join, rendered server data, server-observed movement, disconnect, reconnect and paired vanilla cases. Keep desktop prototypes and supervised account preparation in parallel.|
+|2a · Local play|Use [offline players](#offline-players) for development. Prioritize native rendering, controls and in-memory session tests. Defer Microsoft integration until Hypixel preparation. Keep the [connection sequence](#first-local-session), stock movement and paired vanilla checks open until authorized.|
 |2b · Launcher and multiplayer|Connect a separate GPUI process to the supervisor. Complete onboarding, account switching, recovery, migration, files, instances, profiles, updates and plugin management. Verify LAN, packs and proxy handling separately. Evaluate Hypixel only after 2a and fresh service and server permission reviews. Apply the same gates to later networks. Full offline singleplayer requires its own compatible simulation provider.|
 |3 · Customization|Use one compositor for both editors, regular menus and game displays. Verify transformed interaction, accessibility, pack handling, sharing and rollback.|
 |4 · Extensions|Complete the official inventory, repository and SDK tools, permissions and emergency recovery. Verify offline restoration of every optional package.|
 |5 · Graphics|Validate shader authoring, hardware recovery, measured optimizations and the paired performance suite on real workloads.|
 |6 · Development audit|Run clean installations on each OS, exercise all workflows and conduct independent reviews. Fix defects and retest before claiming completion. Public distribution remains a separate decision.|
+
+## Offline players
+
+For the current development pass use `kestrel-client --sample` with Guest or a [saved local player](../tools/distribution/README.md#choose-an-offline-player). The [local store](../crates/store/src/offline.rs) holds names, a selection and per-player vertical field of view. A new process snapshots the selected player. Switching affects subsequent launches. Keep offline names out of Studio profile sharing, plugin data, PNG metadata and online account discovery. No password, UUID or service token is required or created.
+
+The [native viewer](../apps/client/src/replay.rs) reads the original lighthouse sample or a bounded, explicitly selected Play transcript. It shares the client presentation path. In-memory transport discards every reply. Packet timestamps drive the view independently of network timeouts. The first positioned frame must settle before playback advances. An explicit headless capture holds time fixed through GPU publication. The sample contains original geometry and a scripted camera. Gameplay recording, world simulation and saves remain out of scope for this tool.
+
+Resume Microsoft sign-in when preparing for Hypixel. Verify approvals, service permissions and an authorized stock session before any public server trial. The future identity must come from the approved account service. A local name cannot satisfy any online check. Keep the stock reference configuration unchanged.
 
 ## First local session
 

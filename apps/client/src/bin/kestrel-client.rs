@@ -84,7 +84,12 @@ fn accounts(args: &[OsString]) -> ExitCode {
         _ => return invalid(),
     };
     if let Err(error) = result {
-        eprintln!("Offline account change failed. {error}");
+        match error {
+            kestrel_store::Error::Conflict => eprintln!(
+                "Another process changed or is saving offline players. Run 'kestrel-client accounts list' before retrying."
+            ),
+            other => eprintln!("Offline account change failed. {other}"),
+        }
         return ExitCode::FAILURE;
     }
     if args == ["list"] {

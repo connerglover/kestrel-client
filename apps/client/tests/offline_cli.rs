@@ -71,6 +71,27 @@ impl Install {
 }
 
 #[test]
+fn concurrent_player_edit_points_to_the_account_list_and_can_be_retried() {
+    let client = Install::new();
+    client.ok(&["add", "Birch"]);
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(client.home.path().join("offline-accounts.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    let failed = client.accounts(&["add", "Fern"]);
+    assert!(!failed.status.success());
+    let message = String::from_utf8(failed.stderr).unwrap();
+    assert!(message.contains("accounts list"), "{message}");
+    assert!(!message.contains("profiles"));
+    client.selected("Birch");
+    drop(lock);
+    client.ok(&["add", "Fern"]);
+    client.selected("Fern");
+}
+
+#[test]
 fn list_is_read_only_and_edits_persist_beside_the_executable() {
     let client = Install::new();
     let guest = client.selected("Guest");
