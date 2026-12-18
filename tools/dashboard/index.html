@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="page-type" content="software"><meta name="site-kind" content="software">
+<meta name="description" content="Kestrel development progress, task evidence and local design reviews.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data:; frame-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>Kestrel · Development</title>
+<link rel="stylesheet" href="panel.css">
+<script defer src="panel.js"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to progress</a>
+<aside id="sidebar"></aside>
+<header><button id="menu" aria-expanded="false" aria-controls="sidebar">Menu</button><span id="crumb"></span>
+<span id="connection" aria-live="polite" hidden></span>
+<button id="search" aria-label="Search tasks">Find a task <kbd>/</kbd></button>
+<button id="refresh" title="Reload saved reports" aria-label="Refresh saved reports">↻</button></header>
+<main tabindex="-1" id="content"><p>Opening saved reports…</p></main>
+<dialog id="finder"><form method="dialog"><button>Close</button></form><label for="query">Find a task</label>
+<input id="query" placeholder="Search  by ID, name or evidence" type="search"><div id="matches"></div></dialog>
+<div id="notice" role="status"></div>
+<div id="progress-alert" hidden>
+<div id="progress-message" role="status" aria-live="polite" aria-atomic="true"></div>
+<button type="button" id="dismiss-progress" aria-label="Dismiss progress notification">Dismiss</button>
+</div>
+</body></html>

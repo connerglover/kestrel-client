@@ -1,0 +1,35 @@
+{
+  "role": "Medium",
+  "scope": "Regular PvP player, offline headless Chromium at 1280×720. Both HUD and launcher layouts.",
+  "date": "2026-12-17",
+  "checks": [
+    {
+      "title": "Diagonal movement clears correctly",
+      "surface": "hud",
+      "result": "pass",
+      "observation": "In Corner and Ribbon, focus the scene and hold W and D. Both highlight. Release W and only D remains lit. Tab away and D clears.",
+      "action": "Keep independent key releases and focus-loss clearing."
+    },
+    {
+      "title": "Sample keys overlap actual input",
+      "surface": "hud",
+      "result": "issue",
+      "observation": "Enable Hold W + D, focus the scene and press A. W, A and D all light up under “Keys active”. Only A came from the keyboard.",
+      "action": "Pause the sample while the scene has focus, or label simulated keys separately."
+    },
+    {
+      "title": "Switch profile returns directly to Play",
+      "surface": "launcher",
+      "result": "pass",
+      "observation": "In Vista and Compact, choose Switch profile, then Everyday. Play immediately shows Everyday, Familiar and Balanced. Details explains why Play is disabled.",
+      "action": "Keep the two-step return and the visible host requirement."
+    },
+    {
+      "title": "Input device disappears after switching",
+      "surface": "launcher",
+      "result": "issue",
+      "observation": "Switch from Competition to Everyday. Profiles shows Controller instead of Mouse & keyboard, but the Play summary omits the new input mode.",
+      "action": "Show the active input mode beside the graphics preset so a player can catch the wrong controls before launch."
+    }
+  ]
+}

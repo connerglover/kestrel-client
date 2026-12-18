@@ -1,0 +1,28 @@
+{
+  "role": "Basic",
+  "scope": "First-time setup, HUD editing and preview navigation in offline headless Chromium at 1280 × 720",
+  "date": "2026-12-17",
+  "checks": [
+    {
+      "title": "The setup recommendation differs from the selected preset",
+      "surface": "launcher",
+      "result": "issue",
+      "observation": "Open First run on the default Competition profile and choose Continue. Step 2 recommends Balanced, but Graphics preset shows Competitive. A first-time player has to guess which setting Continue will use.",
+      "action": "Label Competitive as the profile default and offer a separate Use Balanced action. Confirm the selected preset on step 3."
+    },
+    {
+      "title": "Undo recovers a style without rewriting it",
+      "surface": "hud",
+      "result": "pass",
+      "observation": "Set FPS size to 30 px, replace the stylesheet with oops and choose Undo. The preview keeps the last valid style during the error and Undo restores the 30 px setting and editable controls.",
+      "action": "Keep this recovery path and add an Undo to restore hint beside the error for players unfamiliar with KSS."
+    },
+    {
+      "title": "The preview stops cycling at Disabled",
+      "surface": "identity",
+      "result": "issue",
+      "observation": "From Offline, choose Next state four times. The button becomes Unavailable. Returning to Offline requires switching to the separate Component state menu or resetting the preview.",
+      "action": "Keep Next state outside the disabled example so the same button can return to Offline without resetting design choices."
+    }
+  ]
+}

@@ -1,0 +1,379 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HUD review · Kestrel</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark;
+  --bg:#111316; --panel:#1b1e22; --line:#34383f; --dim:#b0b8c3;
+  --accent:#ff9c62; --slate:#93b9e4;
+  font:15px/1.5 "Segoe UI",system-ui,sans-serif;
+  color:#f3f4f6; background:var(--bg);
+}
+body,h1,h2,p { margin:0 }
+body { padding:0 clamp(14px,4vw,70px) 32px; max-width:1780px; margin:auto }
+header,.row,.brand,.options,.actions,.controls { display:flex; align-items:center; gap:12px }
+header,.row { justify-content:space-between; flex-wrap:wrap }
+header { padding:18px 0; border-bottom:1px solid var(--line) }
+.brand { font-size:21px; font-weight:650; letter-spacing:-.025em }
+header span { font-size:13px; font-weight:400; letter-spacing:0; margin-left:6px; padding-left:17px; border-left:1px solid #464a50 }
+h1 { font-size:clamp(26px,3vw,38px); line-height:1.2; font-weight:610; letter-spacing:-.035em }
+h2 { font-size:18px; line-height:1.3; font-weight:600; letter-spacing:-.02em }
+small,p,header span,.controls { color:var(--dim); font-size:14px }
+button,select,textarea,input { font:inherit; color:inherit; accent-color:var(--accent); margin:0; min-width:0 }
+select,button { padding:8px 14px; background:#272a2e; border:1px solid #40444c; border-radius:7px; cursor:pointer; min-height:44px }
+select { color:white; padding-right:24px }
+button { font-weight:550; font-size:14px }
+button:not(:disabled):hover,select:hover { background:#373c44 }
+button:not(:disabled):active { transform:translateY(1px) }
+button:disabled { color:#8d949f; cursor:default; background:transparent }
+button[aria-pressed=true]:not(:disabled),button[aria-pressed=true]:not(:disabled):hover { color:#211b15; background:var(--accent); border-color:var(--accent) }
+:focus-visible { outline:3px solid #a1caff; outline-offset:4px }
+.intro { margin:clamp(20px,4vh,45px) 0 22px; gap:18px }
+.intro p { margin-top:6px }
+.options { gap:4px; padding:4px; background:#1d2024; border:1px solid var(--line); border-radius:11px }
+.options button { background:transparent; border-color:transparent; display:flex; align-items:center; gap:10px; padding:8px 16px }
+.options svg { width:30px; height:23px; fill:currentColor }
+main { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,25%); gap:20px }
+.preview { min-width:0; display:flex; flex-direction:column }
+#scene { min-height:365px; flex:1; position:relative; overflow:hidden; border-radius:12px; background:#34475b; isolation:isolate; --edge:clamp(14px,2vw,32px) }
+#scene:focus-visible { outline-color:var(--accent) }
+.art { position:absolute; z-index:-1; width:100%; height:100%; inset:0 }
+#hud { position:absolute; inset:var(--edge); display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:5px }
+#fps,#keys b { background:#10161bed; font-weight:680; font-variant-numeric:tabular-nums; border-radius:6px; box-shadow:0 1px 2px #07152040 }
+#fps { display:flex; gap:.35em; align-items:baseline; padding:.16em .55em }
+#fps span { font-size:.62em; letter-spacing:.04em }
+#keys { display:grid; grid-template-columns:repeat(3,1fr); gap:4px }
+#keys[hidden],#fps[hidden],[hidden] { display:none }
+#keys b { width:2.65em; height:2.5em; display:grid; place-items:center; border:1px solid #ffffff29 }
+#keys b:first-child { grid-column:2 }
+#keys b:nth-child(2) { grid-column:1 }
+#keys .down { color:#121315; background:var(--accent); border-color:#15191d; outline:2px solid white }
+.ribbon #hud { inset:auto 0 var(--edge); justify-content:center; flex-direction:row; align-items:stretch; gap:2px; flex-wrap:wrap }
+.ribbon #keys { display:flex; gap:1px }
+.ribbon #keys b { width:2em; height:auto; min-height:2.25em; border-radius:0 }
+.ribbon #keys b:last-child { border-radius:0 8px 8px 0 }
+.ribbon #fps { align-items:center; padding:0 .5em; min-height:1.7em; border-radius:8px 0 0 8px; border-left:4px solid var(--accent) }
+.ribbon #fps span { font-weight:550 }
+#empty { margin:auto; align-self:center; font-size:15px; background:#10161bed; border-radius:8px; padding:14px 18px; text-align:center }
+.hint { padding:15px 0; gap:8px }
+.hint span { color:var(--slate) }
+.samples { padding:17px 0 10px; border-top:1px solid var(--line); gap:16px }
+.samples label { display:flex; gap:12px; align-items:center }
+.samples input { width:clamp(90px,12vw,225px) }
+output { font-variant-numeric:tabular-nums; width:3ch; font-weight:600 }
+aside { background:var(--panel); padding:22px; border:1px solid var(--line); border-radius:12px; min-width:0 }
+.layers { padding:9px 0 14px; border-bottom:1px solid var(--line); margin-bottom:19px }
+.layers label { cursor:pointer; min-height:44px }
+.layers input { width:20px; height:20px; cursor:pointer }
+.settings { margin:15px 0; display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.settings label { display:grid; gap:4px; font-size:14px; color:var(--dim) }
+.settings select { padding:5px }
+.settings input { width:100% }
+textarea { display:block; width:100%; font:14px/1.55 Consolas,monospace; background:#111419; color:#c2dafa; border:1px solid #3e464f; border-radius:6px; padding:11px; resize:vertical; min-height:120px }
+textarea[aria-invalid=true] { border-color:var(--accent) }
+#msg { margin:9px 0 15px; font-size:13px; color:#a8d7c2; overflow-wrap:anywhere }
+textarea[aria-invalid=true]+#msg { color:#ffb18d }
+.actions { gap:8px; flex-wrap:wrap }
+.actions button { padding:7px 10px; flex:auto }
+footer { margin-top:22px; padding-top:18px; border-top:1px solid var(--line) }
+@media(min-width:961px) and (min-height:920px) { #scene { min-height:min(65vh,780px) } }
+@media(max-width:960px) {
+  main { grid-template-columns:1fr }
+  #scene { min-height:clamp(330px,59vw,520px) }
+  .samples input { width:30vw }
+}
+@media(max-width:560px) {
+  .options { width:100% }
+  .options button { flex:1; justify-content:center; padding:7px; gap:6px }
+  .controls { width:100%; justify-content:space-between }
+  .samples label { width:100% }
+  .samples input { flex:1 }
+  aside { padding:16px }
+  .ribbon #hud { max-width:100% }
+}
+@media(prefers-reduced-motion:no-preference) {
+  button { transition:transform 120ms }
+  @keyframes settle { from { transform:translateY(4px); opacity:.85 } }
+  #hud { animation:settle 200ms ease-out }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg aria-hidden="true" width="34" height="39" viewBox="0 0 44 50">
+      <path fill="#8eb1d3" d="M0 5 17 0 36 7 43 20 28 19 23 35 10 49 11 25Z"/>
+      <path fill="#ed8852" d="M0 5 22 8 38 16 25 20 18 34 16 18 8 15 12 31Z"/>
+      <path fill="#f6ebd7" d="m8 14 17-2 11 5-8 8-7 16 1-18-5 3-2-9Z"/>
+      <path fill="#121519" d="m13 13 18 1-2 3-6 1-3 13-2-14Zm17 7 12-1-6 7 1-4Z"/>
+    </svg>
+    Kestrel <span>Offline prototype</span>
+  </div>
+  <label class="controls">Local profile
+    <select id="profile">
+      <option value="0">Everyday</option><option value="1">Competitive</option>
+    </select>
+  </label>
+</header>
+<div class="row intro">
+  <div><h1>HUD preview</h1><p>Compare layouts on the same sample scene.</p></div>
+  <div class="options" role="group" aria-label="Layout">
+    <button id="corner" aria-pressed="true">
+      <svg aria-hidden="true" viewBox="0 0 32 24">
+        <rect x="1" y="1" width="30" height="22" rx="3" stroke="currentColor" fill="none" stroke-width="1.5"/>
+        <path d="M4 4h9v4H4zM4 16h11v4H4zM8 12h3v3H8z"/>
+      </svg>A · Corner
+    </button>
+    <button id="ribbon" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 32 24">
+        <rect x="1" y="1" width="30" height="22" rx="3" stroke="currentColor" fill="none" stroke-width="1.5"/>
+        <path d="M6 15h7v5H6zM14 15h12v5H14z"/>
+      </svg>B · Ribbon
+    </button>
+  </div>
+</div>
+<main>
+  <section class="preview" aria-label="Layout preview">
+    <div id="scene" tabindex="0" role="group" aria-label="Sample HUD" aria-describedby="hint">
+      <svg class="art" aria-hidden="true" viewBox="0 0 1100 700" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#456383"/><stop offset=".29" stop-color="#9da3b0"/>
+            <stop offset=".49" stop-color="#fbb07b"/><stop offset=".7" stop-color="#ffddab"/>
+          </linearGradient>
+          <linearGradient id="rocks" x2=".45" y2="1">
+            <stop stop-color="#526779"/><stop offset="1" stop-color="#212e43"/>
+          </linearGradient>
+          <linearGradient id="shadow" x2="0" y2="1">
+            <stop stop-color="#172737"/><stop offset="1" stop-color="#0e1821"/>
+          </linearGradient>
+          <path id="pine" d="m0 0-4 19 2-1-5 12 3-1-6 13 6-2-9 16 11-3v8h4v-8l11 3-9-16 6 2-6-13 3 1-5-12 2 1z"/>
+        </defs>
+        <path fill="url(#sky)" d="M0 0h1100v700H0z"/>
+        <circle cx="662" cy="270" r="115" fill="#ffdaa7" opacity=".1"/>
+        <circle cx="662" cy="270" r="81" fill="#ffedc2"/>
+        <g fill="#fff1d6" opacity=".42">
+          <path d="M0 212 174 199l86 7 296 8-286 4-131 13H0zM1100 151 965 142l-91 7-264 6 240 7 55 9 195-3zM217 162l118-6 69 6z"/>
+          <path d="m538 282 340-6 54-8 168-3v18zm43 16 251-5 64 6z"/>
+        </g>
+        <path fill="#be8981" d="m0 292 209-34 93 22 52-6 147 74 108-26 42 6 95-24 21 4 122-71 44 7 167-103v559H0z"/>
+        <path fill="#987881" d="m0 190 123 28 35 51 60-13 101 29 36 42 54 13 27 38 78 9 32 31 152-62 41 5 160-93 50 17 151-46v461H0z"/>
+        <path fill="#696278" d="m0 392 193-85 124 28 103 87 144 31 114-44 84-59 48 4 91-76 97-11 102-90v523H0z"/>
+        <path fill="#d4927e" d="m755 372 55-18 91-76 31-4-27 30 18 4-53 13-42 44-22-5z"/>
+        <path fill="#596079" d="m0 303 115-37 77 52 151 44 56 84 104 27 173-25 150-73 96 8 178-76v393H0z"/>
+        <path fill="#eed1ab" d="m434 455 158 6 81 17-82 22 51 21-147 45-80-15 173-27-62-29 104-16-50-8-124-5z"/>
+        <path fill="url(#rocks)" d="m0 125 89 77 83 12 64 86 93 48 59 77 151 97-48 56 350-65 259-22v209H0z"/>
+        <path fill="#c1816d" d="m89 202 83 12 64 86 93 48 59 77 151 97-91-45-74-27-103-109-58-22-70-95z"/>
+        <path fill="#39475c" d="m0 212 90 61 63 25-23 13 76 28 111 107 50 3 81 28-59 5 166 102L0 610z"/>
+        <path fill="#344359" d="m1100 248-70 46-44 5-47 41-119 45-58 53-52 11-89 56-67 42-85 17 25 33 606 103z"/>
+        <path fill="#996b64" d="m1100 248-70 46-44 5-47 41-119 45-58 53-52 11-89 56 93-43 58-7 66-60 118-45 37-37 64-8z"/>
+        <g fill="#263749" id="ridge">
+          <path d="m0 350 180 78 120 70 117 30 103 68 144-60 91-35 73-63 272-96v358H0z"/>
+        </g>
+        <g fill="url(#shadow)" id="near">
+          <path d="m0 391 84 55 73 16 118 82 53 9 70 45 132 51 79 51H0zM1100 401 974 438l-140 95-59 22-76 62-103 37-93 46h597z"/>
+        </g>
+        <g fill="#213146">
+          <path d="m475 207 24 5 10 7 9-9 19-6-17 10-11 12-12-10zm84-40 16 3 5 5 7-7 13-3-11 6-9 8-7-6zm-107-9 11 2 4 3 5-5 11-2-10 5-6 6-6-5z"/>
+        </g>
+      </svg>
+      <div id="hud">
+        <div id="fps"><strong>144</strong><span>FPS</span></div>
+        <div id="keys" aria-label="Keystrokes"><b>W</b><b>A</b><b>S</b><b>D</b></div>
+        <div id="empty" hidden>Turn on a layer to preview it.</div>
+      </div>
+    </div>
+    <p class="row hint" id="hint">Click or Tab into the scene to try W, A, S and D. <span id="focusState"></span></p>
+    <div class="row samples">
+      <label>Sample FPS <input id="sample" type="range" min="30" max="360" step="1"><output for="sample" id="rate"></output></label>
+      <button id="hold" aria-pressed="false">Hold W + D</button>
+    </div>
+  </section>
+  <aside aria-label="HUD settings">
+    <h2>Layers</h2>
+    <div class="layers">
+      <label class="row">FPS counter <input type="checkbox" id="showFps"></label>
+      <label class="row">Keystrokes <input type="checkbox" id="showKeys"></label>
+    </div>
+    <h2><label for="sheet">Style · KSS</label></h2>
+    <div class="settings">
+      <label>FPS size<select id="size"></select></label>
+      <label>Key size<select id="keySize"></select></label>
+    </div>
+    <textarea id="sheet" maxlength="512" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="msg"></textarea>
+    <p id="msg" role="status"></p>
+    <div class="actions"><button id="undo">Undo</button><button id="redo">Redo</button><button id="reset">Reset style</button></div>
+  </aside>
+</main>
+<footer class="row">
+  <p>Sample data only. Changes stay in this tab until reload.</p>
+  <p>Gameplay and sign-in unavailable.</p>
+</footer>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const scene = byId("scene"), fps = byId("fps"), keys = byId("keys");
+const sheet = byId("sheet"), size = byId("size"), keySize = byId("keySize");
+const showFps = byId("showFps"), showKeys = byId("showKeys"), sample = byId("sample");
+const hold = byId("hold"), undo = byId("undo"), redo = byId("redo");
+
+// Original illustration. Keep the tree line deterministic at every display size.
+function grove(id, points, step, scale) {
+  for (let i = 2; i < points.length; i += 2) {
+    const [x0,y0,x1,y1] = points.slice(i-2,i+2);
+    for (let x = x0; x < x1; x += step) {
+      const y = y0 + (y1-y0)*(x-x0)/(x1-x0);
+      const s = scale * (.6+.22*Math.sin(x*7)+.18*Math.sin(x*3.49));
+      const tree = document.createElementNS("http://www.w3.org/2000/svg","use");
+      tree.setAttribute("href","#pine");
+      tree.setAttribute("transform","translate("+x+" "+(y-46*s)+") scale("+s+")");
+      tree.setAttribute("fill",id === "near" ? "#142231" : "#263749");
+      byId(id).append(tree);
+    }
+  }
+}
+grove("ridge",[0,350,180,428,300,498,417,528,520,596,664,536,755,501,828,438,1100,342],4,.64);
+grove("near",[0,391,84,446,157,462,275,544,328,553,398,598,530,649],13,2.15);
+grove("near",[596,654,699,617,775,555,834,533,974,438,1100,401],11,1.8);
+
+const styles = [
+  "#fps {\n  font-size: 24px;\n  color: #ffffff;\n}\n#keys {\n  font-size: 16px;\n  color: #ddecff;\n}",
+  "#fps {\n  font-size: 20px;\n  color: #ffc097;\n}\n#keys {\n  font-size: 14px;\n  color: #ffffff;\n}"
+];
+const profiles = styles.map((initial, i) => ({
+  initial, valid:initial, draft:initial, past:[], future:[], fps:true, keys:true,
+  ribbon:Boolean(i), sample:i ? 240 : 144, hold:false
+}));
+let current = profiles[0];
+for (const [menu,max] of [[size,30],[keySize,18]]) {
+  for (let n=12; n<=max; n++) menu.add(new Option(n+" px",n));
+}
+
+// This review accepts only two fixed rules. Never inject textarea text into CSS.
+function parse(text) {
+  const pattern = /#(fps|keys)\s*\{\s*font-size\s*:\s*(\d{2})px\s*;\s*color\s*:\s*(#[0-9a-fA-F]{6})\s*;\s*\}/gy;
+  let pos = 0;
+  const result = {};
+  for (const id of ["fps","keys"]) {
+    while (/\s/.test(text.charAt(pos))) pos++;
+    pattern.lastIndex = pos;
+    const m = pattern.exec(text);
+    if (!m || m[1] !== id) throw Error("Use #"+id+" { font-size: 16px; color: #ffffff; }");
+    const max = id === "fps" ? 30 : 18;
+    if (+m[2] < 12 || +m[2] > max) throw Error("Use 12 to "+max+" px for #"+id+".");
+    result[id] = { size:m[2], color:m[3], offset:pos+m[0].indexOf(m[2]+"px") };
+    pos = pattern.lastIndex;
+  }
+  if (text.slice(pos).trim()) throw Error("Only #fps and #keys are available.");
+  return result;
+}
+function preview() {
+  let model;
+  try {
+    model = parse(current.draft);
+    current.valid = current.draft;
+    sheet.setAttribute("aria-invalid","false");
+    byId("msg").textContent = "Preview updated. Edit sizes or six-digit colors.";
+    size.disabled = keySize.disabled = false;
+  } catch (error) {
+    model = parse(current.valid);
+    sheet.setAttribute("aria-invalid","true");
+    byId("msg").textContent = error.message+" Showing the last valid style.";
+    size.disabled = keySize.disabled = true;
+  }
+  for (const [node, menu] of [[fps,size],[keys,keySize]]) {
+    const rule = model[node.id];
+    node.style.color = rule.color;
+    node.style.fontSize = rule.size+"px";
+    menu.value = rule.size;
+  }
+  undo.disabled = !current.past.length;
+  redo.disabled = !current.future.length;
+  byId("reset").disabled = current.initial === current.draft;
+}
+function change(text) {
+  if (text === current.draft) return;
+  current.past.push({draft:current.draft,valid:current.valid});
+  if (current.past.length > 100) current.past.shift();
+  current.future = [];
+  current.draft = text;
+  if (sheet.value !== text) sheet.value = text;
+  preview();
+}
+function historyStep(from, to) {
+  if (!from.length) return;
+  to.push({draft:current.draft,valid:current.valid});
+  Object.assign(current,from.pop());
+  sheet.value = current.draft;
+  preview();
+}
+sheet.oninput = () => change(sheet.value);
+undo.onclick = () => historyStep(current.past,current.future);
+redo.onclick = () => historyStep(current.future,current.past);
+byId("reset").onclick = () => change(current.initial);
+for (const [id, menu] of [["fps",size],["keys",keySize]]) {
+  menu.onchange = () => {
+    const start = parse(current.valid)[id].offset;
+    change(current.valid.slice(0,start)+menu.value+current.valid.slice(start+2));
+  };
+}
+
+const pressed = new Set();
+function drawKeys() {
+  for (const key of keys.children) {
+    const down = pressed.has(key.textContent) || (current.hold && "WD".includes(key.textContent));
+    key.classList.toggle("down",down);
+    key.setAttribute("aria-label", key.textContent + (down ? " pressed" : " released"));
+  }
+}
+function clearKeys() {
+  pressed.clear();
+  drawKeys();
+  byId("focusState").textContent = "";
+}
+scene.onfocus = () => { byId("focusState").textContent = current.keys ? "Keys active" : "Keystrokes hidden"; };
+scene.onblur = window.onblur = clearKeys;
+scene.onkeydown = scene.onkeyup = event => {
+  if (!current.keys || !/^Key[WASD]$/.test(event.code)) return;
+  const key = event.code.slice(-1);
+  if (event.type === "keyup") pressed.delete(key);
+  else if (!(event.altKey || event.ctrlKey || event.metaKey)) pressed.add(key);
+  drawKeys();
+};
+function render() {
+  scene.classList.toggle("ribbon",current.ribbon);
+  byId("corner").setAttribute("aria-pressed",!current.ribbon);
+  byId("ribbon").setAttribute("aria-pressed",current.ribbon);
+  showFps.checked = current.fps;
+  showKeys.checked = current.keys;
+  sample.disabled = fps.hidden = !current.fps;
+  hold.disabled = keys.hidden = !current.keys;
+  byId("empty").hidden = current.fps || current.keys;
+  hold.setAttribute("aria-pressed",current.hold);
+  sample.value = current.sample;
+  byId("rate").value = fps.firstElementChild.textContent = current.sample;
+  sheet.value = current.draft;
+  preview();
+  clearKeys();
+}
+byId("profile").onchange = event => { current = profiles[event.target.value]; render(); };
+byId("corner").onclick = () => { current.ribbon = false; render(); };
+byId("ribbon").onclick = () => { current.ribbon = true; render(); };
+showFps.onchange = () => { current.fps = showFps.checked; render(); };
+showKeys.onchange = () => { current.keys = showKeys.checked; current.hold = false; render(); };
+hold.onclick = () => { current.hold = !current.hold; render(); };
+sample.oninput = () => {
+  current.sample = sample.value;
+  byId("rate").value = fps.firstElementChild.textContent = current.sample;
+};
+byId("profile").value = "0";
+render();
+</script>
+</body>
+</html>
