@@ -24,6 +24,8 @@
   }
   function sync() {
     for (const name of s.profiles) {
+      // Pin defaults before the first switch, while the original player is known.
+      if (!s.accounts.includes(s.bindingsByProfile[name])) s.bindingsByProfile[name] = s.account
       if (!Object.hasOwn(items,name)) {
         items[name] = fresh(name === 'Minimal' ? 'Minimal' : 'Competitive')
         capture(name)
@@ -51,6 +53,7 @@
   const inFolder = id => s.profiles.filter(name => items[name].folder === id)
   const children = id => folders.filter(f => f.parent === id)
   const count = id => children(id).length + inFolder(id).length
+  const folderPath = id => ['Profiles', ...path(id).map(f=>f.name)].join(' / ')
   const player = name => s.accounts.includes(s.bindingsByProfile[name]) ? s.bindingsByProfile[name] : s.account
   const summary = name => hudSummary(name === s.profile ? displayLayers() : items[name].layout, true)
   const button = (action,label,glyph='',style='quiet') =>
@@ -61,11 +64,13 @@
   function entry(name) {
     const i = s.profiles.indexOf(name)
     const active = name === s.profile
+    const glyph = items[name].layout.keystrokes.visible ? 'keyboard' : 'monitor'
     return `<div class="kh-entry sp-entry${active?' sp-current':''}">
-      <i>${icon('layers')}</i><div><h3 tabindex="-1">${esc(name)}</h3><p>${esc(player(name)||'No player')} · ${esc(summary(name))}</p></div>
+      <i>${icon(glyph)}</i><div><h3 tabindex="-1">${esc(name)}</h3><p>${esc(player(name)||'No player')} · ${esc(summary(name))}</p></div>
       <section class="sp-tools">
         ${active ? '<b>'+icon('check')+' Active</b>' : '<button data-action="choose:'+i+'">Select</button>'}
-        ${tool('copy:'+i,'Duplicate '+name,'copy')}${button('share:'+i,'Share','arrow')}${tool('edit:'+i,'Edit '+name,'edit')}
+        <button data-space="copy:${i}" class="quiet" aria-label="Duplicate ${esc(name)}">${icon('copy')}Duplicate</button>
+        ${button('share:'+i,'Share','arrow')}${tool('edit:'+i,'Edit '+name,'edit')}
       </section></div>`
   }
   views.profiles = () => {
@@ -78,7 +83,13 @@
         <div class="sp-tools">${button('new-folder','New folder','folder')}${button('new','New profile','plus','primary')}</div>
       </header>
       <p>Each profile keeps its own HUD and player. Settings and plugin switches are shared.</p>
-      <nav class="sp-path" aria-label="Profile folders">${nav.map(f=>f.id===current ? '<strong aria-current="page">'+esc(f.name)+'</strong>' : button('folder:'+f.id,f.name)+icon('right')).join('')}</nav>
+      <div class="sp-locations">
+        <button class="quiet sp-active" data-space="active" title="Show active profile">
+          <span>Active · <strong>${esc(s.profile)}</strong></span>
+          <span>${icon('folder')}${esc(folderPath(items[s.profile].folder))}</span>${icon('arrow')}
+        </button>
+        <nav class="sp-path" aria-label="Profile folders">${nav.map(f=>f.id===current ? '<strong aria-current="page">'+esc(f.name)+'</strong>' : button('folder:'+f.id,f.name)+icon('right')).join('')}</nav>
+      </div>
       <div class="sp-list">
       ${children(current).map(f=>`<div class="sp-folder">
         ${button('folder:'+f.id,f.name,'folder')}<small>${count(f.id)} ${count(f.id)===1?'item':'items'}</small>
@@ -86,7 +97,7 @@
       ${inFolder(current).map(entry).join('')}
       ${count(current) ? '' : '<p class="sp-empty">Empty folder. Create a profile here or edit an existing profile to move it here.</p>'}
       </div>
-      <footer><span>Active · <strong>${esc(s.profile)}</strong></span><div class="sp-tools">
+      <footer><div class="sp-tools">
         <button class="quiet" data-action="go:plugins">${icon('box')}Manage plugins</button>
         <button data-action="go:hud">${icon('layers')}Edit HUD</button></div></footer>
     </section>`
@@ -106,22 +117,61 @@
     document.querySelector('[data-space="'+focus+'"]')?.focus()
     toast(message)
   }
+  const nameLimit = 28
+  function nameField(id,label,initial='') {
+    return `<div class="sp-name">
+      <label for="sp-${id}">${label}</label><small id="sp-${id}-help"></small>
+      <input id="sp-${id}" name="${id}" required value="${esc(initial)}" autocomplete="off" aria-describedby="sp-${id}-help">
+    </div>`
+  }
+  function validateName(field,error='') {
+    const n = Array.from(field.value.trim()).length
+    if (n > nameLimit) error = 'Too long · '+n+' of '+nameLimit+' characters'
+    document.getElementById(field.id+'-help').textContent = error || n+' / '+nameLimit
+    field.setAttribute('aria-invalid',String(Boolean(error)))
+    return !error
+  }
   function form(title,label,initial,body,save,remove,submit) {
-    modal(title,`<form id="sp-form" class="stack"><label>${label}<input name="alias" required maxlength="28" value="${esc(initial)}" autocomplete="off"></label>
+    modal(title,`<form id="sp-form" class="stack" novalidate>${nameField('alias',label,initial)}
       ${body}<div class="actions">${remove}<button type="button" data-dismiss>Cancel</button>
         <button class="primary">${save}</button></div></form>`)
     const el = document.getElementById('sp-form')
     const fields = el.elements
+    for (const field of el.querySelectorAll('.sp-name input')) {
+      validateName(field)
+      field.oninput = () => validateName(field)
+    }
+    const add = el.querySelector('#sp-add-folder')
+    if (add) {
+      const inline = el.querySelector('#sp-inline')
+      fields.child.disabled = true
+      add.onclick = () => {
+        inline.hidden = !inline.hidden
+        add.setAttribute('aria-expanded',String(!inline.hidden))
+        add.textContent = inline.hidden ? 'New folder' : 'Use existing'
+        fields.folder.parentElement.firstChild.textContent = inline.hidden ? 'Folder' : 'Parent folder'
+        fields.child.disabled = inline.hidden
+        if (!inline.hidden) fields.child.focus()
+      }
+      fields.folder.onchange = () => validateName(fields.child)
+    }
     fields.alias.focus()
     fields.alias.select()
-    el.oninput = () => fields.alias.setCustomValidity('')
     el.onsubmit = event => {
       event.preventDefault()
       const name = fields.alias.value.trim()
-      const problem = name ? submit(name, Number(fields.folder.value),fields) : 'Enter a name.'
+      if (!validateName(fields.alias,name?'':'Enter a name.')) return fields.alias.focus()
+      const parent = Number(fields.folder.value)
+      let nested = ''
+      if (add && !fields.child.disabled) {
+        nested = fields.child.value.trim()
+        const conflict = children(parent).some(f=>f.name.toLowerCase()===nested.toLowerCase())
+        if (!validateName(fields.child,!nested?'Enter a folder name.':conflict?'Folder already exists.':'')) return fields.child.focus()
+      }
+      const problem = submit(name,parent,fields,nested)
       if (problem) {
-        fields.alias.setCustomValidity(problem)
-        fields.alias.reportValidity()
+        validateName(fields.alias,problem)
+        fields.alias.focus()
       }
     }
   }
@@ -140,12 +190,21 @@
         finish(target?'Folder updated':'Folder created','folder:'+f.id)
       })
   }
+  function copyName(source) {
+    const used = new Set(s.profiles.map(name=>name.toLowerCase()))
+    const letters = Array.from(source)
+    for (let n=1; ; n++) {
+      const suffix = n===1 ? ' copy' : ' copy '+n
+      const suggestion = letters.slice(0,nameLimit-suffix.length).join('').trimEnd()+suffix
+      if (!used.has(suggestion.toLowerCase())) return suggestion
+    }
+  }
   function profileForm(kind,index) {
     const old = s.profiles[index], editing = kind==='edit', copying = kind==='copy'
     const active = editing && old===s.profile
-    const initial = editing ? old : copying ? old.slice(0,23)+' copy' : ''
+    const initial = editing ? old : copying ? copyName(old) : ''
     const source = kind === 'new' ? null : items[old]
-    const account = editing ? player(old) : s.account
+    const account = source ? player(old) : s.account
     const choices = s.accounts.map(a=>`<option ${a===account?'selected':''}>${esc(a)}</option>`).join('')
     const preset = kind==='new' ? `<label>Starter layout<select name="preset">
       <option value="Competitive">Competitive · FPS and keystrokes</option><option value="Minimal">Minimal · FPS only</option></select></label>` : ''
@@ -154,8 +213,12 @@
     const hint = editing ? 'Renaming clears permission choices.'+(active?' Switch profiles before deleting the active one.':'') :
       copying ? 'Copies the HUD from '+esc(old)+'. Permissions stay separate.' : 'You can edit your HUD after selecting this profile.'
     const remove = editing ? `<button type="button" class="danger" data-space="remove:${index}" ${active?'disabled':''}>Delete profile</button>` : ''
+    const destination = locations(source?.folder??current)
+    const chooser = copying ? `<div class="sp-destination">${destination}
+      <button type="button" id="sp-add-folder" aria-expanded="false" aria-controls="sp-inline">New folder</button>
+      <div id="sp-inline" hidden>${nameField('child','New folder name')}</div></div>` : destination
     form(editing?'Edit profile':copying?'Duplicate profile':'New profile','Profile name',initial,
-      preset+playerField+locations(source?.folder??current)+'<p>'+hint+'</p>',editing?'Save':'Create profile',remove,(name,destination,fields)=>{
+      preset+playerField+chooser+'<p>'+hint+'</p>',editing?'Save':'Create profile',remove,(name,parent,fields,nested)=>{
         if (Object.hasOwn(Object.prototype,name) || [...s.profiles,...starters].some(p=>!(editing&&p===old)&&p.toLowerCase()===name.toLowerCase()))
           return 'Choose a unique profile name.'
         const chosen = fields.player?.value ?? s.account
@@ -172,7 +235,9 @@
           if (active) s.account = chosen
         } else s.profiles.push(name)
         items[name] = editing ? source : copying ? structuredClone(source) : fresh(fields.preset.value)
-        items[name].folder = current = destination
+        const target = nested ? data.next++ : parent
+        if (nested) folders.push({id:target,parent,name:nested})
+        items[name].folder = current = target
         s.bindingsByProfile[name] = chosen
         finish(editing?'Profile saved':'Created '+name,'edit:'+s.profiles.indexOf(name))
       })
@@ -192,8 +257,17 @@
   function share(index) {
     const name = s.profiles[index]
     const layout = items[name].layout
+    const measure = item => `${item.scale}% at X ${item.x}, Y ${item.y}`
+    const keys = layout.keystrokes
+    const clicks = !keys.visible || !keys.mouse ? 'hidden' : keys.cps ? 'shown with CPS' : 'buttons only'
+    const placement = [
+      s.wallpaper+' · '+s.accent,
+      'FPS '+(layout.fps.visible ? measure(layout.fps) : 'hidden'),
+      'Keystrokes '+(keys.visible && !keys.mouseOnly ? measure(keys) : 'hidden'),
+      'Clicks '+clicks
+    ].join('\n')
     const fields = [
-      ['Theme and layout',`${s.wallpaper} · ${s.accent} · ${['fps','keystrokes'].map(id=>`${id==='fps'?'FPS':'Keys'} ${layout[id].visible?layout[id].scale+'%':'hidden'}`).join(' · ')}`],
+      ['Theme and layout',placement],
       ['Controls',`Forward ${s.bindings?.Forward??'W'} · Jump ${s.bindings?.Jump??'Space'} · Sensitivity ${s.sensitivity??65}%`],
       ['Shader preferences',`${s.shader} · ${s.preset??'Balanced'} · ${s.fov}° field of view`],
       ['Plugin names',[['fps','Frame counter'],['keystrokes','Keystrokes'],['accounts','Account switcher'],['compass','Compass'],['tide','Tide']]
@@ -230,6 +304,14 @@
     const [action,value] = el.dataset.space.split(':')
     const id = Number(value)
     switch (action) {
+      case 'active': {
+        current = items[s.profile].folder
+        render()
+        const row = document.querySelector('.sp-current')
+        row.scrollIntoView({block:'nearest'})
+        row.querySelector('h3').focus({preventScroll:true})
+        break
+      }
       case 'folder': current=id; render(); document.querySelector('[data-space="new"]')?.focus(); break
       case 'new-folder': case 'edit-folder': editFolder(folder(id)); break
       case 'remove-folder':

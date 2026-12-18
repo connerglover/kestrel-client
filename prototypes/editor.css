@@ -48,6 +48,7 @@ input[type=text]{min-width:0;background:#ffffff0c;border:1px solid #ffffff18;bor
 #notice{pointer-events:none}
 #stage.grid{background-image:linear-gradient(#fff2 1px,transparent 1px),linear-gradient(90deg,#fff2 1px,transparent 1px);background-size:8px 8px}
 .play #stage{background:none}
+.play #stage [data-inactive]{display:none!important}
 .guide{position:absolute;pointer-events:none;background:#77eaff;box-shadow:0 0 2px #003c4c;z-index:3}
 #guideX{width:1px;inset:0 auto 0 0}
 #guideY{height:1px;inset:0 0 auto 0}
@@ -205,3 +206,9 @@ button:active:not(:disabled){scale:.954}
  aside.fold{display:none}
 }
 @media(max-width:555px){#mode{flex-wrap:wrap;justify-content:center}header{width:99vw}}
+#hint #resume .preview-status{display:inline}
+.edit:has(#fps[data-inactive]:not([hidden])) #hint>span:first-child{display:inline}
+@media(max-width:520px){
+ #hint #resume .preview-status{display:block;white-space:normal;border:0;padding:0 0 4px}
+ .edit:has(#fps[data-inactive]) #hint{flex-wrap:wrap;justify-content:center}
+}

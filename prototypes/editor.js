@@ -545,6 +545,14 @@ function preview(on){
  document.body.className=on?'play':'edit';
  $('hint').innerHTML=on?'<button id="resume"><span>Try WASD and mouse clicks</span> <kbd>Right Shift</kbd> Edit HUD</button><button id="savePreview" class="primary">Save</button>':editHint;
  if(on){
+  const disabled=ids.filter(id=>$(id).hasAttribute('data-inactive')&&profile()[id].visible);
+  if(walkthrough){
+   const hint=$('resume').querySelector('span'), {fps,keystrokes}=profile();
+   hint.className='preview-status';
+   if(disabled.length)hint.textContent=disabled.map(id=>names[id]).join(' and ')+' off in Plugins';
+   else if(!keystrokes.visible)hint.textContent=fps.visible?'Sample FPS':'No visible layers';
+   else if(!keystrokes.mouse)hint.textContent='Try WASD';
+  }
   $('resume').onclick=()=>preview(false);
   $('savePreview').onclick=saveProfiles;
  }else panels.forEach(fitPanel);

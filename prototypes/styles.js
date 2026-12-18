@@ -320,6 +320,14 @@ if(walkthrough){
   if(event.source!==window.parent||event.origin!==window.origin||event.data?.type!=='hud-open')return;
   window.removeEventListener('message',receiveHud);
   document.documentElement.style.setProperty('--hot',event.data.accent);
+  if(Array.isArray(event.data.labels)) {
+   for(const option of $('profile').options){
+    const name=event.data.labels[option.index];
+    option.disabled=option.hidden=!name;
+    if(name)option.textContent=name;
+   }
+  }
+  for(const id of ids) $(id).toggleAttribute('data-inactive',event.data.inactive?.includes(id));
   loadEditor(()=>event.data.hud);
  }
  window.addEventListener('message',receiveHud);

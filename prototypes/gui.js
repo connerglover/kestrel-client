@@ -428,7 +428,9 @@ window.addEventListener('message',e=>{
    const keys=hud.profiles[hudIndex(s.customProfile)].keystrokes
    Object.assign(keys,{mouse:s.customMouse!=='Hidden',cps:s.customMouse==='With CPS'})
   }
-  e.source.postMessage({type:'hud-open',hud,accent:document.documentElement.style.getPropertyValue('--hot')},location.protocol==='file:'?'*':location.origin)
+  const labels=hudNames.map((name,i)=>i===hud.index?s.profile:s.profiles.includes(name)?name:null)
+  const inactive=['fps','keystrokes'].filter(id=>s.lockdown||s.removedPlugins?.includes(id)||s.disabled.includes(id))
+  e.source.postMessage({type:'hud-open',hud,labels,inactive,accent:document.documentElement.style.getPropertyValue('--hot')},location.protocol==='file:'?'*':location.origin)
  }else if(e.data?.type==='hud-saved'){
   if(s.experience==='Custom'){
    const index=hudIndex(s.customProfile)
@@ -440,7 +442,9 @@ window.addEventListener('message',e=>{
   s.hud=e.data.hud
   if(s.hud.index!==hudIndex(s.profile)){
    const name=hudNames[s.hud.index]
-   if(s.profiles.includes(name))choose(name,false)
+   // Preview can save more than once. Keep the editor's borrowed slot
+   // bound to its named copy until the user leaves with Done.
+   if(e.data.done&&s.profiles.includes(name))choose(name,false)
    useLayout(s.profile)
   }
   save()
