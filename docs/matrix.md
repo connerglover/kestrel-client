@@ -488,6 +488,17 @@ At `2b3ce33`, the [local session](../apps/client/src/play.rs) recognizes mount, 
 
 All 16 watcher tests passed. The running [dashboard](http://127.0.0.1:47891/#area-game) reported 10% for 1.8.9. All three existing renderer PNGs matched their manifest and the live launcher matched the reviewed HTML. No account or game connection, desktop interaction, platform expansion or release rebuild. The live provider, owner startup, real stock movement and paired vanilla evidence remain outstanding.
 
+### Reference launch checks
+
+At `35b648e`, the [reference adapter](../apps/client/src/account/reference_host.rs) connects the supervisor's discovery and known-player paths to the browser callback, offline reference checks and one fixed loopback destination. An approved service still has to supply independent evidence of the running instance, registration, account consent, ownership and multiplayer permission.
+
+- [Scripted reviews](../apps/client/src/account/reference_host/tests.rs) covered changed files, server replacement at the same address, a different player, loss of listener approval and expired consent at both checks. Each stopped the next operation and released the one-use session. Initial denial prevented browser launch. Discovery required a separate launch decision.
+- [Login tests](../apps/client/tests/play/expiry.rs) observed zero bytes sent after expiry at open and only Login Start after expiry at join. Both retained the old scene. A shorter valid grant narrowed subsequent transfers. Cancellation while checking the peer, preparing login, setting limits or switching to play took priority over simultaneous transport errors.
+- Formatting, strict all-target Clippy and locked offline workspace tests and builds including examples passed. Credit 633 of 634 ordinary passes because Windows denied the symlink fixture. All 160 Vulkan checks passed on RTX 5070 Ti. All 67 comparison-tool tests passed. The cached audit of 322 dependencies retained the unmaintained ttf-parser warning. Release artifacts were not rebuilt.
+- After commit, `out/viewport-1tIqol` verified four frames and eight regions. `out/trial-hIUvBk` verified 16 frames across two encrypted walk and reconnect pairs. These are Kestrel fixtures. The offline reference checker passed the two file pins and selected properties. No account, browser sign-in, server connection, live runtime or stock gameplay comparison was exercised.
+
+All 16 watcher tests passed. The live [dashboard](http://127.0.0.1:47891/#area-game) showed 10% for 1.8.9. All three existing renderer images matched the manifest. The live HTML matched the reviewed export and passed the plugin motion regression and walkthrough audit again.
+
 ### Connected launcher review
 
 #### Installed icons and Preview actions

@@ -1,5 +1,5 @@
 {
-  "checkpoint": "2b3ce33", "verified": "2026-12-18", "tests": 616, "gpuTests": 159,
+  "checkpoint": "35b648e", "verified": "2026-12-18", "tests": 633, "gpuTests": 160,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -173,7 +173,7 @@
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
         ["done",3,"Encrypted stream to GPU","Two in-memory sessions used fresh keys, compressed terrain, encrypted replies and a cleared scene on disconnect. Tests also rejected denied access and a wrong player identity."],
-        ["active",3,"Session negotiation","The supervisor kept the confirmed player through scripted encrypted viewport delivery. Cancellation before dispatch and before delivery prevented entry. Reconnect requires a fresh selection. Registration, service approval, a live provider and separate account consent remain open."],
+        ["active",3,"Session negotiation","The reference adapter rechecks the selected player, server instance, permissions and files before connect and session join. In scripted tests a changed grant stopped the next operation. Earlier expiry stopped login writes and preserved the current scene. Live registration, service approval, account consent and a provider remain open."],
         ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
         ["blocked",49,"Native game connection","The offline reference check passed both pinned files and eight settings. Owner startup, effective runtime settings and authorized service access are unverified. No connection attempted."],
         ["done",3,"Offline account checks","Scripted browser callbacks preserved a complete request after losing the receipt. Cancellation, expiry and state mismatch still prevented acceptance. No live account or stock server connection."],
