@@ -1050,7 +1050,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "The connected Slate export passed review. The reference adapter rechecks consent and server identity before connect and join. Scripted tests stopped expired logins before the next write. Live gameplay remains unverified."
+   "The native viewport now responds to time and weather. Two encrypted test sessions reproduced all five lighting frames. The reference adapter still requires a live provider and approved session before gameplay can be verified."
   ]
  ],
  "finished": [

@@ -499,6 +499,19 @@ At `35b648e`, the [reference adapter](../apps/client/src/account/reference_host.
 
 All 16 watcher tests passed. The live [dashboard](http://127.0.0.1:47891/#area-game) showed 10% for 1.8.9. All three existing renderer images matched the manifest. The live HTML matched the reviewed export and passed the plugin motion regression and walkthrough audit again.
 
+### Overworld daylight
+
+At `3a32a99`, the [native viewport](../apps/client/src/viewport.rs) applies [server time and weather](design.md#server-time-and-weather) to terrain and moving objects. Protocol tests cover [signed time fields](../crates/protocol/src/time.rs), exact frame boundaries and [bounded rain and thunder readings](../crates/protocol/src/weather.rs). Encrypted tests checked reply ordering, new time anchors, unaltered controls and session isolation. An incomplete update left the old reading intact. Malformed frames retired the session. Both types of respawn cleared the readings.
+
+- Run `python -B tools/parity/run_sky.py` from the checkout. Two encrypted fixtures in `out/sky-u4unpt` and `out/sky-PvajiQ` reproduced all five 128×96 frames. At noon, in rain, in a storm, at midnight and back at noon, the sky blue channel at (4, 4) measured 243, 201, 139, 53 and 243. The marker at (62, 46) measured 149, 120, 84, 55 and 149. Both complete 4×4 patches passed the ordering checks. The restored frame matched noon byte for byte.
+- [Independent light bands](../apps/client/tests/daylight.rs) kept the warm block and dark samples unchanged. Changing intensity at a fixed camera wrote 48 uniform bytes and no mesh data. A repeated frame wrote zero uniform bytes. Replacing the graphics device preserved the midnight actor sample. A hidden-actor control identified the foreground pixels.
+- Formatting, strict all-target Clippy, locked offline workspace tests and builds including examples passed. Credit 646 of 647 ordinary passes because Windows denied the symlink fixture. All 169 GPU checks passed on RTX 5070 Ti Vulkan. All 71 comparison-tool tests passed. The reference file checker passed. The cached audit of 322 dependencies retained the ttf-parser warning. Release artifacts were not rebuilt.
+- After commit, `python -B tools/review/capture_scene.py` reproduced every previous frame hash and geometry count. The fixed-light gallery is separate from the sky checks. `out/viewport-PMILbS` verified four frames and eight regions. `out/trial-WQ77v2` verified 16 frames across two encrypted walk and reconnect pairs.
+
+All 16 watcher tests passed. The running [gallery](http://127.0.0.1:47891/#area-scene) served the three expected 1280×720 PNGs with matching hashes. The live launcher matched the reviewed export. The 1.8.9 estimate stayed at 10%.
+
+The palette and fades are provisional. Rain labels conflict across public references. Precipitation, local light on moving objects, live time behavior and a paired vanilla run remain open. No account or game connection was used.
+
 ### Connected launcher review
 
 #### Installed icons and Preview actions
