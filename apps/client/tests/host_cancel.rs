@@ -130,10 +130,11 @@ impl Provider for Service {
 
     fn browser(
         &mut self,
-        url: &str,
-        port: u16,
-        limit: &Limit,
+        request: kestrel_client::account::BrowserRequest<'_>,
     ) -> Result<zeroize::Zeroizing<Vec<u8>>, Failure> {
+        let url = request.url();
+        let port = request.port();
+        let limit = request.limit();
         self.actions.send(Action::Browser).unwrap();
         // Return a valid callback even if the owner cancelled while it was pending.
         self.proceed

@@ -1,4 +1,7 @@
 //! One-use account approval for the trusted local host.
+mod browser;
+mod loopback;
+pub use browser::BrowserRequest;
 mod callback;
 pub use callback::read_callback;
 mod discovery;
@@ -108,14 +111,9 @@ pub trait Provider {
     /// Check current owner consent, registered application, approved scope
     /// and redirect, server isolation and selected profile independently.
     fn review(&mut self, limit: &Limit) -> Result<Approval, Failure>;
-    /// Bind only the reviewed IPv4 loopback port before opening the system
-    /// browser. Check the peer and close the listener after one request.
-    fn browser(
-        &mut self,
-        url: &str,
-        port: u16,
-        limit: &Limit,
-    ) -> Result<Zeroizing<Vec<u8>>, Failure>;
+    /// Use BrowserRequest::receive on the trusted worker with an approved
+    /// system browser launcher. Tests supply a synthetic response instead.
+    fn browser(&mut self, request: BrowserRequest<'_>) -> Result<Zeroizing<Vec<u8>>, Failure>;
     /// POST only to the pinned token endpoint over verified TLS without
     /// redirects. Verify Java ownership, profile and multiplayer permission
     /// via approved services before returning a session.
@@ -145,7 +143,7 @@ struct Ticket<S> {
 }
 
 fn valid_application(client_id: [u8; 16], port: u16, approved: bool, consent: bool) -> bool {
-    approved && consent && client_id != [0; 16] && port >= 1024 && port != LOCAL.port()
+    approved && consent && client_id != [0; 16] && loopback::endpoint(port).is_ok()
 }
 
 fn review_launch<P: Provider>(provider: &mut P, limit: &mut Limit) -> Result<Approval, Failure> {
@@ -183,7 +181,8 @@ fn authenticate<P: Provider>(
     let identity = {
         let attempt = pkce::Attempt::new()?;
         let url = attempt.authorize_url(&id, port);
-        let request = limit.run(|limit| provider.browser(&url, port, limit))?;
+        let request =
+            limit.run(|limit| provider.browser(BrowserRequest::new(&url, port, limit)))?;
         let code = callback::parse(&request, port, attempt.state())?;
         let form = attempt.token_form(&id, port, &code);
         drop((request, code, url));

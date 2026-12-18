@@ -267,10 +267,11 @@ impl Provider for Fixture {
 
     fn browser(
         &mut self,
-        url: &str,
-        port: u16,
-        limit: &Limit,
+        request: kestrel_client::account::BrowserRequest<'_>,
     ) -> Result<Zeroizing<Vec<u8>>, Failure> {
+        let url = request.url();
+        let port = request.port();
+        let limit = request.limit();
         self.record("browser");
         assert_eq!(port, REDIRECT_PORT);
         let prefix = concat!(

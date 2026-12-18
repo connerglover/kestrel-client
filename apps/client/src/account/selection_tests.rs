@@ -99,7 +99,13 @@ impl Provider for Fixture {
         self.launch.take().ok_or(Failure::Denied)
     }
 
-    fn browser(&mut self, url: &str, port: u16, _: &Limit) -> Result<Zeroizing<Vec<u8>>, Failure> {
+    fn browser(
+        &mut self,
+        request: crate::account::BrowserRequest<'_>,
+    ) -> Result<Zeroizing<Vec<u8>>, Failure> {
+        let url = request.url();
+        let port = request.port();
+
         self.probe.record("browser");
         assert_eq!(port, PORT);
         let state = if self.unrelated_callback {
@@ -109,13 +115,14 @@ impl Provider for Fixture {
                 .find_map(|field| field.strip_prefix("state="))
                 .expect("missing request state")
         };
-        Ok(Zeroizing::new(
+        let input = Zeroizing::new(
             format!(
                 "GET {}?state={state}&code=fixture HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n",
                 callback::PATH
             )
             .into_bytes(),
-        ))
+        );
+        browser::fixture_callback(request, &input)
     }
 
     fn redeem(&mut self, _: &str, _: &str, _: &Limit) -> Result<Identity<Self::Session>, Failure> {

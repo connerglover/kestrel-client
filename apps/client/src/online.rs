@@ -73,6 +73,11 @@ pub trait Account {
 
 pub trait LocalStream: Read + Write {
     fn peer(&self) -> io::Result<SocketAddr>;
+    /// Return true after switching to nonblocking login I/O. Blocking
+    /// adapters may report WouldBlock for an expired operation timeout.
+    fn prepare_login(&mut self) -> io::Result<bool> {
+        Ok(false)
+    }
     fn set_limit(&mut self, remaining: std::time::Duration) -> io::Result<()>;
     fn start_play(&mut self) -> io::Result<()>;
 }
@@ -80,6 +85,10 @@ pub trait LocalStream: Read + Write {
 impl LocalStream for TcpStream {
     fn peer(&self) -> io::Result<SocketAddr> {
         self.peer_addr()
+    }
+    fn prepare_login(&mut self) -> io::Result<bool> {
+        self.set_nonblocking(true)?;
+        Ok(true)
     }
     fn set_limit(&mut self, remaining: std::time::Duration) -> io::Result<()> {
         self.set_read_timeout(Some(remaining))?;
@@ -91,19 +100,36 @@ impl LocalStream for TcpStream {
     }
 }
 
+struct LoginIo {
+    tokens: [Cancellation; 2],
+    nonblocking: bool,
+}
+
 // A socket's per-operation timeout alone allows a slow sender to keep the
 // handshake open indefinitely. Recompute the remaining time on each transfer.
 struct Channel<T> {
     inner: T,
     deadline: Option<Instant>,
-    cancel: Option<[Cancellation; 2]>,
+    cancel: Option<LoginIo>,
 }
 impl<T: LocalStream> Channel<T> {
+    fn login(mut inner: T, until: Instant, tokens: [Cancellation; 2]) -> io::Result<Self> {
+        let nonblocking = inner.prepare_login()?;
+        Ok(Self {
+            inner,
+            deadline: Some(until),
+            cancel: Some(LoginIo {
+                tokens,
+                nonblocking,
+            }),
+        })
+    }
+
     fn remaining(&self, until: Instant) -> io::Result<Duration> {
         if self
             .cancel
             .as_ref()
-            .is_some_and(|tokens| tokens.iter().any(Cancellation::cancelled))
+            .is_some_and(|login| login.tokens.iter().any(Cancellation::cancelled))
         {
             return Err(io::ErrorKind::ConnectionAborted.into());
         }
@@ -114,19 +140,39 @@ impl<T: LocalStream> Channel<T> {
         Ok(left)
     }
 
-    fn bound(&mut self) -> io::Result<()> {
-        if let Some(until) = self.deadline {
+    fn transfer<R>(&mut self, mut operation: impl FnMut(&mut T) -> io::Result<R>) -> io::Result<R> {
+        let Some(until) = self.deadline else {
+            // Play is already nonblocking. The frame scheduler owns retries.
+            return operation(&mut self.inner);
+        };
+        loop {
             let left = self.remaining(until)?;
             self.inner.set_limit(left)?;
             // Configuring the stream can itself outlast the login attempt.
             self.remaining(until)?;
+            let result = operation(&mut self.inner);
+            // Status is a single blocking exchange with its own timeout.
+            let (Some(login), Err(error)) = (&self.cancel, &result) else {
+                return result;
+            };
+            let left = self.remaining(until)?;
+            if !login.nonblocking
+                || !matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                )
+            {
+                return result;
+            }
+            // Retry only an unaccepted transfer, never a frame or its
+            // previously accepted prefix. The original deadline still applies.
+            std::thread::sleep(left.min(Duration::from_millis(2)));
         }
-        Ok(())
     }
 
     fn enter_play(&mut self) -> Result<(), Error> {
         let deadline = self.deadline.ok_or(Error::Closed)?;
-        let [worker, selection] = self.cancel.as_ref().ok_or(Error::Closed)?;
+        let [worker, selection] = &self.cancel.as_ref().ok_or(Error::Closed)?.tokens;
         check_login(deadline, worker, selection)?;
         self.inner
             .start_play()
@@ -140,18 +186,15 @@ impl<T: LocalStream> Channel<T> {
 }
 impl<T: LocalStream> Read for Channel<T> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.bound()?;
-        self.inner.read(buf)
+        self.transfer(|inner| inner.read(buf))
     }
 }
 impl<T: LocalStream> Write for Channel<T> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.bound()?;
-        self.inner.write(buf)
+        self.transfer(|inner| inner.write(buf))
     }
     fn flush(&mut self) -> io::Result<()> {
-        self.bound()?;
-        self.inner.flush()
+        self.transfer(Write::flush)
     }
 }
 
@@ -239,11 +282,9 @@ fn handshake<A: Account>(
     if inner.peer().map_err(kestrel_protocol::Error::from)? != LOCAL {
         return Err(Error::Authorization);
     }
-    let mut stream = Channel {
-        inner,
-        deadline: Some(deadline),
-        cancel: Some([worker.clone(), selection.clone()]),
-    };
+    check_login(deadline, &worker, &selection)?;
+    let mut stream = Channel::login(inner, deadline, [worker.clone(), selection.clone()])
+        .map_err(kestrel_protocol::Error::from)?;
     stream
         .write_all(start.bytes())
         .map_err(kestrel_protocol::Error::from)?;
@@ -276,16 +317,176 @@ fn handshake<A: Account>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{collections::VecDeque, io::ErrorKind};
 
-    struct Interrupted(Option<Arc<AtomicBool>>);
+    #[derive(Default)]
+    struct Script {
+        transfers: VecDeque<Result<(), ErrorKind>>,
+        revoke: Option<Arc<AtomicBool>>,
+        limits: Vec<Duration>,
+        sent: Vec<u8>,
+        next: u8,
+    }
+
+    impl Script {
+        fn attempt(&mut self) -> io::Result<()> {
+            if let Some(flag) = self.revoke.take() {
+                flag.store(true, Ordering::Release);
+            }
+            self.transfers
+                .pop_front()
+                .expect("unexpected retry")
+                .map_err(Into::into)
+        }
+    }
+
+    impl LocalStream for Script {
+        fn peer(&self) -> io::Result<SocketAddr> {
+            Ok(LOCAL)
+        }
+        fn prepare_login(&mut self) -> io::Result<bool> {
+            Ok(true)
+        }
+        fn set_limit(&mut self, left: Duration) -> io::Result<()> {
+            self.limits.push(left);
+            Ok(())
+        }
+        fn start_play(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Read for Script {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            self.attempt()?;
+            self.next += 1;
+            bytes[0] = self.next;
+            Ok(1)
+        }
+    }
+
+    impl Write for Script {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.attempt()?;
+            self.sent.push(bytes[0]);
+            Ok(1)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.attempt()
+        }
+    }
+
+    fn scripted<const N: usize>(transfers: [Result<(), ErrorKind>; N]) -> Channel<Script> {
+        Channel::login(
+            Script {
+                transfers: transfers.into(),
+                ..Script::default()
+            },
+            Instant::now() + Duration::from_secs(5),
+            Default::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn login_retries_only_unaccepted_bytes_within_the_original_budget() {
+        let blocked = Err(ErrorKind::WouldBlock);
+        let mut channel = scripted([
+            Ok(()),
+            blocked,
+            Ok(()),
+            Ok(()),
+            blocked,
+            Ok(()),
+            blocked,
+            Err(ErrorKind::Interrupted),
+            Ok(()),
+        ]);
+        let mut bytes = [0; 2];
+        channel.read_exact(&mut bytes).unwrap();
+        assert_eq!(bytes, [1, 2]);
+        channel.write_all(&[3, 4]).unwrap();
+        channel.flush().unwrap();
+        assert_eq!(channel.inner.sent, [3, 4]);
+        assert!(channel.inner.transfers.is_empty());
+        let limits = &channel.inner.limits;
+        assert_eq!(limits.len(), 9);
+        assert!(limits.windows(2).all(|pair| pair[0] >= pair[1]));
+        assert!(limits[8] < limits[0]);
+    }
+
+    #[test]
+    fn repeated_login_stalls_expire_without_sending_bytes() {
+        let mut channel = scripted([Err(ErrorKind::WouldBlock); 64]);
+        channel.deadline = Some(Instant::now() + Duration::from_millis(20));
+        assert_eq!(channel.write(&[1]).unwrap_err().kind(), ErrorKind::TimedOut);
+        assert!(channel.inner.sent.is_empty());
+    }
+
+    #[test]
+    fn either_revocation_stops_blocked_login_io_before_any_retry() {
+        for index in 0..2 {
+            let stalled = || {
+                let mut channel = scripted([Err(ErrorKind::WouldBlock)]);
+                let flag = Arc::new(AtomicBool::new(false));
+                channel.cancel.as_mut().unwrap().tokens[index] =
+                    Cancellation::from_flag(flag.clone());
+                channel.inner.revoke = Some(flag);
+                channel
+            };
+            let aborted = ErrorKind::ConnectionAborted;
+            assert_eq!(stalled().read(&mut [0]).unwrap_err().kind(), aborted);
+            assert_eq!(stalled().write(&[1]).unwrap_err().kind(), aborted);
+            assert_eq!(stalled().flush().unwrap_err().kind(), aborted);
+        }
+    }
+
+    #[test]
+    fn terminal_errors_status_and_play_are_not_retried() {
+        for error in [ErrorKind::TimedOut, ErrorKind::ConnectionReset] {
+            let mut login = scripted([Err(error)]);
+            assert_eq!(login.read(&mut [0]).unwrap_err().kind(), error);
+        }
+        let mut blocking = scripted([Err(ErrorKind::WouldBlock)]);
+        blocking.cancel.as_mut().unwrap().nonblocking = false;
+        assert_eq!(
+            blocking.read(&mut [0]).unwrap_err().kind(),
+            ErrorKind::WouldBlock
+        );
+        let mut status = scripted([Err(ErrorKind::WouldBlock)]);
+        status.cancel = None;
+        assert_eq!(status.flush().unwrap_err().kind(), ErrorKind::WouldBlock);
+        assert_eq!(status.inner.limits.len(), 1);
+
+        let mut play = scripted([Err(ErrorKind::WouldBlock), Err(ErrorKind::Interrupted)]);
+        play.enter_play().unwrap();
+        assert_eq!(
+            play.read(&mut [0]).unwrap_err().kind(),
+            ErrorKind::WouldBlock
+        );
+        assert_eq!(play.write(&[1]).unwrap_err().kind(), ErrorKind::Interrupted);
+        assert!(play.inner.limits.is_empty());
+    }
+
+    struct Interrupted {
+        cancel: Option<Arc<AtomicBool>>,
+        prepared: bool,
+    }
 
     impl LocalStream for Interrupted {
         fn peer(&self) -> io::Result<SocketAddr> {
             Ok(LOCAL)
         }
 
+        fn prepare_login(&mut self) -> io::Result<bool> {
+            assert!(!self.prepared);
+            self.prepared = true;
+            Ok(false)
+        }
+
         fn set_limit(&mut self, remaining: Duration) -> io::Result<()> {
-            if let Some(cancel) = &self.0 {
+            assert!(self.prepared);
+            if let Some(cancel) = &self.cancel {
                 cancel.store(true, Ordering::Release);
             } else {
                 std::thread::sleep(remaining);
@@ -294,7 +495,7 @@ mod tests {
         }
 
         fn start_play(&mut self) -> io::Result<()> {
-            self.0.as_ref().unwrap().store(true, Ordering::Release);
+            self.cancel.as_ref().unwrap().store(true, Ordering::Release);
             Ok(())
         }
     }
@@ -320,11 +521,15 @@ mod tests {
             Arc::new(AtomicBool::new(false)),
             Arc::new(AtomicBool::new(false)),
         ];
-        Channel {
-            inner: Interrupted(Some(flags[revoke].clone())),
-            deadline: Some(Instant::now() + Duration::from_secs(5)),
-            cancel: Some(flags.map(Cancellation::from_flag)),
-        }
+        Channel::login(
+            Interrupted {
+                cancel: Some(flags[revoke].clone()),
+                prepared: false,
+            },
+            Instant::now() + Duration::from_secs(5),
+            flags.map(Cancellation::from_flag),
+        )
+        .unwrap()
     }
 
     #[test]
@@ -345,7 +550,7 @@ mod tests {
         for revoke in 0..2 {
             let mut channel = interrupted(revoke);
             assert_eq!(channel.enter_play(), Err(Error::Closed));
-            let flags = channel.cancel.as_ref().unwrap();
+            let flags = &channel.cancel.as_ref().unwrap().tokens;
             assert!(flags[revoke].cancelled());
             assert!(!flags[1 - revoke].cancelled());
             assert_eq!(
@@ -358,7 +563,10 @@ mod tests {
     #[test]
     fn expiry_during_set_limit_prevents_transfer() {
         let mut channel = Channel {
-            inner: Interrupted(None),
+            inner: Interrupted {
+                cancel: None,
+                prepared: true,
+            },
             deadline: Some(Instant::now() + Duration::from_millis(25)),
             cancel: None,
         };
@@ -413,7 +621,10 @@ mod tests {
 
         fn open(&mut self, _: SocketAddr, _: Instant) -> Result<Self::Channel, Error> {
             assert!(self.revoke == Revoke::SetLimit);
-            Ok(Interrupted(Some(self.selected.clone())))
+            Ok(Interrupted {
+                cancel: Some(self.selected.clone()),
+                prepared: false,
+            })
         }
 
         fn join(&mut self, _: &Player, _: &str, _: Instant) -> Result<(), Error> {

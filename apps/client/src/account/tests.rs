@@ -58,7 +58,13 @@ impl Provider for Fixture {
         self.approval.take().ok_or(Failure::Denied)
     }
 
-    fn browser(&mut self, url: &str, port: u16, _: &Limit) -> Result<Zeroizing<Vec<u8>>, Failure> {
+    fn browser(
+        &mut self,
+        request: crate::account::BrowserRequest<'_>,
+    ) -> Result<Zeroizing<Vec<u8>>, Failure> {
+        let url = request.url();
+        let port = request.port();
+
         self.calls.push("browser");
         assert_eq!(port, PORT);
         let state = if self.valid_state {
