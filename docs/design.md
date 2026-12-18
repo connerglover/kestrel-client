@@ -78,6 +78,14 @@ For protocol 47, read both signed entity IDs and the leash flag in [Attach Entit
 
 Suspend walking, selection and capture during either restriction. A bed block and a vehicle transform cannot establish player footing. Keep servicing protocol replies and acknowledging absolute corrections. Never extrapolate vehicle or sleep motion. Normal idle and write timeouts still apply. While a restriction is active, an impulse cannot start a correction deadline. On the last actual release, wait at most 30 seconds for fresh absolute XYZ. Reject stale relative coordinates and early attempts to recapture. Acknowledging a correction while restricted does not satisfy this wait. Death still permits explicit respawn. Clear both restrictions on every new life and disconnect.
 
+### Hold to sneak
+
+The native play window maps Left Shift to sneak while focused and captured. Reserve Right Shift for Quick settings. Ignore repeats and synthetic key events. Only start with a current local camera and known flat support. Use the local entity ID from Join, start or stop action and zero auxiliary value in the [Protocol 47 Entity Action fields](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L917-L927). The [serverbound table](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L988-L1000) assigns packet ID 0x0B.
+
+Keep held input separate from the last flushed stance. A release can cancel an unwritten start. Once any byte has been accepted, finish the frame, flush it and follow with a stop even after focus or support is lost. Preserve that stop through recapture. Retire the old stance on death, respawn or teardown. A new life needs a fresh physical press. Exclude either transition from the ordinary walk and reconnect baseline.
+
+After the start flush, scale normalized horizontal movement to 30% and lower the displayed eye by up to 0.08 blocks. Keep the feet, collision checks and look sensitivity unchanged. These are provisional choices for a flat-ground fixture. Measure camera offset, movement, edge behavior and timing in paired stock runs before claiming parity. The offline viewer has no play input.
+
 ### Hotbar selection
 
 The trusted play session owns the latest player-window contents and selected slot. Window zero uses the provisional 45-slot layout. Each slot starts unknown. A validated empty update is distinct from missing information. Apply full windows atomically and keep individual slot deltas in wire order. Discard unneeded tag data after structural validation. Other containers and cursor stacks never populate this view. Reset on every respawn and disconnect. Do not infer item actions or equip effects from a selection.
@@ -87,6 +95,8 @@ Map physical 1 through 9 to indices 0 through 8 only on a focused, captured, rea
 Use only the play window's vertical wheel events. Up selects the previous slot, down the next. Wrap over nine slots from the newest deferred choice, then the frame in flight, then the known selection. Ignore relative input without a starting point. Accumulate fractional lines or 40 physical pixels per step, provisionally. Drop fractions on gesture and capture boundaries, a unit change, direct number input, position correction or server selection.
 
 If an input write stalls before accepting any byte, check for incoming changes before retrying. Keep the original deadline while replacing a pending slot. A stalled movement can retry its exact sample if no inbound data arrived. Otherwise withdraw it before decoding and preserve the sampled turn unless a correction or loss of control clears it. Finish any accepted prefix and flush the frame before processing later input.
+
+If a selection or sneak press has waited through 16 events with unread data, remember the pending action while draining the current buffer. For a fragmented last packet, finish the length prefix one byte at a time and limit further reads to its remaining payload. This lets buffered overrides take precedence without indefinitely postponing the action behind another batch. A required stop can follow a mandatory reply immediately, even if corrections keep resetting the movement timer.
 
 ### Displaying mouse turns
 

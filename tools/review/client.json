@@ -1,5 +1,5 @@
 {
-  "checkpoint": "e997ab4", "verified": "2026-12-18", "tests": 693, "gpuTests": 180,
+  "checkpoint": "1243698", "verified": "2026-12-18", "tests": 702, "gpuTests": 199,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -194,7 +194,7 @@
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
         ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
         ["done",2,"Movement trial recorder","Camera, flight, game mode, riding and sleep changes invalidate the grounded trial. The comparator rejects off-course runs and generated saves showing riding, sleep or a wake transition. No paired stock saves."],
-        ["active",97,"Movement, combat and interaction","Mounting or entering a bed stopped held movement and selection in encrypted tests. After release, walking required a fresh position, capture and input. Vehicle controls, sleep interaction, physical input, visible inventory, item use, combat and stock movement remain open."],
+        ["active",97,"Movement, combat and interaction","In encrypted tests, Left Shift lowered the eye and reduced the forward step from 0.10 to 0.03. Release restored the same image at fixed feet. Tested focus loss, partial writes and buffered corrections. Physical input, item use, combat, vehicles, sleep interaction and stock movement remain open."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
@@ -302,7 +302,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows build includes the native offline viewer, Studio, shader previews and local management tools. Gameplay and cross-platform checks remain open.",
       "items": [
-        ["done",2,"Windows Studio package","011910-168 · All four executables matched the build. Fresh extraction passed offline player switching, Guest recovery, two fields of view, Studio and shader checks."],
+        ["done",2,"Windows Studio package","012846-965 · All four executables, 20 file digests and 156 dependency notices matched. Fresh extraction passed offline player switching, Guest recovery, Studio and shader checks."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],
