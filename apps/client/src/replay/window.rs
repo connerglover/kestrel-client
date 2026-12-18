@@ -1,5 +1,5 @@
 //! Passive presentation of a local recording. No input is forwarded to the viewport.
-use super::{Player, Tape, options};
+use super::{Options, Player, Tape};
 use crate::{
     Error,
     display::Display,
@@ -78,10 +78,10 @@ impl Clock {
     }
 }
 
-pub(super) fn run(tape: Tape) -> Result<(), Error> {
+pub(super) fn run(tape: Tape, options: Options, name: &str) -> Result<(), Error> {
     let events = EventLoop::new().map_err(|_| Error::Device)?;
     let mut app = App {
-        tape,
+        pending: Some((tape, options, format!("Kestrel — Offline · {name}"))),
         viewer: None,
         result: Ok(()),
     };
@@ -90,12 +90,13 @@ pub(super) fn run(tape: Tape) -> Result<(), Error> {
 }
 
 struct App {
-    tape: Tape,
+    pending: Option<(Tape, Options, String)>,
     viewer: Option<Viewer>,
     result: Result<(), Error>,
 }
 
 struct Viewer {
+    options: Options,
     player: Player,
     display: Option<Display>,
     window: Arc<Window>,
@@ -108,10 +109,15 @@ struct Viewer {
 }
 
 impl Viewer {
-    fn open(events: &ActiveEventLoop, tape: Tape) -> Result<Self, Error> {
+    fn open(
+        events: &ActiveEventLoop,
+        tape: Tape,
+        options: Options,
+        title: String,
+    ) -> Result<Self, Error> {
         let times = tape.iter().map(|(ms, _)| *ms).collect();
         let attrs = Window::default_attributes()
-            .with_title("Kestrel — Recording")
+            .with_title(title)
             .with_inner_size(LogicalSize::new(1280., 720.))
             .with_active(false);
         let window = Arc::new(events.create_window(attrs).map_err(|_| Error::Device)?);
@@ -122,6 +128,7 @@ impl Viewer {
             player.viewport.has_position()
         })?;
         Ok(Self {
+            options,
             player,
             display: Some(display),
             window,
@@ -185,11 +192,11 @@ impl Viewer {
         let Ok(target) = display.target(size) else {
             return self.recover(events);
         };
-        let options = options();
+        let options = &self.options;
         match self
             .player
             .viewport
-            .present(&target, self.player.now, &options, || {
+            .present(&target, self.player.now, options, || {
                 self.window.pre_present_notify()
             }) {
             Ok(Ok(frame)) => {
@@ -252,7 +259,11 @@ impl ApplicationHandler for App {
                 viewer.rebuild(events)
             }
             Some(_) => return,
-            None => Viewer::open(events, std::mem::take(&mut self.tape))
+            None => self
+                .pending
+                .take()
+                .ok_or(Error::Order)
+                .and_then(|(tape, options, title)| Viewer::open(events, tape, options, title))
                 .map(|viewer| self.viewer = Some(viewer)),
         };
         if self.result.is_err() {

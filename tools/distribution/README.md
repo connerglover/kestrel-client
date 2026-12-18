@@ -1,6 +1,6 @@
 # Kestrel Studio for Windows
 
-This unsigned development package includes four offline Windows tools. Kestrel is independent of Mojang and Microsoft. The package includes no Minecraft software or assets and has no account, multiplayer or update service.
+This unsigned development package includes four offline Windows tools. Kestrel is independent of Mojang and Microsoft. The package includes no Minecraft software or assets and has no online account, multiplayer or update service.
 
 Extract the entire ZIP to a new writable local folder. Keep the two bundled WebAssembly files in `plugins`. Open PowerShell in the extracted folder. Use an x64 Windows machine with a supported Vulkan or DX12 driver.
 
@@ -10,6 +10,22 @@ Extract the entire ZIP to a new writable local folder. Keep the two bundled WebA
 | `kestrel-studio.exe` | Edit and preview the HUD. |
 | `kestrel-shaders.exe` | Preview shaders and measure GPU time. |
 | `kestrel.exe` | Manage profiles, themes and plugins from the command line. |
+
+## Choose an offline player
+
+The viewer starts as Guest without creating an account file. To keep your own vertical field of view between launches, add a local name. Adding a player selects it immediately for the next launch. No email, password or sign-in is involved.
+
+```powershell
+.\kestrel-client.exe accounts add Birch
+.\kestrel-client.exe accounts fov 70
+.\kestrel-client.exe accounts list
+.\kestrel-client.exe --sample
+.\kestrel-client.exe accounts use Guest
+```
+
+Use `accounts use Birch` to switch back, `accounts fov default` to restore the original view or `accounts remove Birch` to forget that player. Removing the selected player returns to Guest. Guest always uses the default view. Use 30–100 degrees for saved players. Up to 32 names can be saved. Names use 1–16 ASCII letters, digits or underscores. Case alone cannot distinguish two names.
+
+The selected name appears in the window title. Changes take effect when you next open the viewer or capture a frame. The local list, selection and view settings live in `offline-accounts.json` beside the executable. Treat that file as private. Studio profiles and exported themes stay separate. Offline names grant no access to game services or servers.
 
 ## Review a recording offline
 

@@ -901,6 +901,25 @@ function Test-OfflineClient([string] $Install, [string] $Report) {
             throw 'Expected a 1280 by 720 PNG from the native client sample'
         }
     } finally { $image.Dispose() }
+    # Exercise local persistence on a private copy. The original extraction
+    # must still start as Guest without any account or profile data.
+    $private = (New-Item -ItemType Directory -Path "$Report/offline players").FullName
+    Copy-Item -LiteralPath "$Install/kestrel-client.exe" -Destination $private
+    $guest = Invoke-OfflineClientCheck $private $work @('accounts', 'list') 10000
+    if ($guest -cnotmatch '\* Guest\s' -or (Test-Path -LiteralPath "$private/offline-accounts.json")) {
+        throw 'Guest selection must be read-only on a fresh installation'
+    }
+    Invoke-OfflineClientCheck $private $work @('accounts', 'add', 'Birch') 10000 | Out-Null
+    Invoke-OfflineClientCheck $private $work @('accounts', 'fov', '80') 10000 | Out-Null
+    $players = Invoke-OfflineClientCheck $private $work @('accounts', 'list') 10000
+    if ($players -cnotmatch '\* Birch\s+FOV 80') { throw 'Offline player preferences did not persist' }
+    $wide = Join-Path $Report 'client-wide.png'
+    Invoke-OfflineClientCheck $private $work @('--sample', '--capture', $wide) 60000 | Out-Null
+    if ((Get-FileHash $wide).Hash -eq (Get-FileHash $shot).Hash) { throw 'Offline FOV did not change the sample' }
+    Invoke-OfflineClientCheck $private $work @('accounts', 'remove', 'Birch') 10000 | Out-Null
+    if ((Invoke-OfflineClientCheck $private $work @('accounts', 'list') 10000) -cne $guest) {
+        throw 'Offline player removal did not restore Guest'
+    }
 }
 
 function Test-PortableInstall([string] $Install, [string] $Report, [string] $Version) {

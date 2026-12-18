@@ -48,6 +48,7 @@ const COLUMNS: usize = 512;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
+    LocalPlayers,
     Device,
     Recording,
     Export,

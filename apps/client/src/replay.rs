@@ -13,6 +13,7 @@ use crate::{
     terrain::Terrain,
     viewport::{Options, Viewport},
 };
+use kestrel_store::OfflinePlayer;
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -54,10 +55,12 @@ impl Player {
     }
 }
 
-fn options() -> Options {
+fn options(offline: Option<&OfflinePlayer>) -> Options {
     Options {
         eye_height: 1.62,
-        fov_y: 0.86,
+        fov_y: offline
+            .and_then(OfflinePlayer::fov)
+            .map_or(0.86, |fov| f32::from(fov).to_radians()),
         far: 128.,
         sections: 16,
         upload: kestrel_scene::session::Budget {
@@ -71,13 +74,24 @@ fn options() -> Options {
 /// Open an owner-selected recording or the built-in sample. When a capture
 /// is requested no window or input handlers are created.
 pub fn run(source: Option<PathBuf>, capture: Option<(PathBuf, u32)>) -> Result<(), Error> {
+    run_offline(source, capture, None)
+}
+
+/// Snapshot one local viewer's preferences. This identity is never part of
+/// the playback stream, the exported pixels or a network handshake.
+pub fn run_offline(
+    source: Option<PathBuf>,
+    capture: Option<(PathBuf, u32)>,
+    offline: Option<&OfflinePlayer>,
+) -> Result<(), Error> {
     let bytes = match source {
         Some(path) => files::load(&path)?,
         None => sample::recording(),
     };
     let tape = tape::decode(bytes)?;
+    let options = options(offline);
     let Some((output, ms)) = capture else {
-        return window::run(tape);
+        return window::run(tape, options, offline.map_or("Guest", OfflinePlayer::name));
     };
     if ms > 600_000 {
         return Err(Error::Recording);
@@ -86,7 +100,6 @@ pub fn run(source: Option<PathBuf>, capture: Option<(PathBuf, u32)>) -> Result<(
     let mut player = Player::new(&device, wgpu::TextureFormat::Rgba8UnormSrgb, tape)?;
     player.advance(Duration::from_millis(ms.into()))?;
     let start = Instant::now();
-    let options = options();
     let size = [1280, 720];
     while start.elapsed() < Duration::from_secs(30) {
         let frame = player

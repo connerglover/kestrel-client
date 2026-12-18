@@ -1,6 +1,7 @@
 //! Offline native viewer for an authored sample or a selected replay.
 
 use kestrel_client::Error;
+use kestrel_store::OfflineAccounts;
 use std::{
     env,
     ffi::{OsStr, OsString},
@@ -10,22 +11,99 @@ use std::{
 
 const USAGE: &str = "\
 Kestrel offline viewer
+  kestrel-client accounts list
+  kestrel-client accounts add <name>
+  kestrel-client accounts use <name>
+  kestrel-client accounts remove <name>
+  kestrel-client accounts fov <30-100|default>
   kestrel-client --sample
   kestrel-client --replay <file.kstrpl>
 
+Guest is the default. Adding a local player selects it for future launches.
+Use 1-16 letters A-Z, digits or underscores. Field of view is per player.
 Add --capture <frame.png> to save a new PNG without opening a window.
 With --capture, use --at-ms <time> for 0 to 600000 milliseconds (default 0).
 Use local files only. The viewer does not sign in or connect to a server.";
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let (code, message) = run(&args, kestrel_client::replay::run);
+    if args.first().is_some_and(|arg| arg == "accounts") {
+        return accounts(&args[1..]);
+    }
+    let (code, message) = run(&args, |source, capture| {
+        let players = local_players().map_err(|_| Error::LocalPlayers)?;
+        kestrel_client::replay::run_offline(source, capture, Some(players.selected()))
+    });
     if code == ExitCode::SUCCESS {
         println!("{message}");
     } else {
         eprintln!("{message}");
     }
     code
+}
+
+fn local_players() -> kestrel_store::Result<OfflineAccounts> {
+    let exe = env::current_exe()?;
+    let root = exe
+        .parent()
+        .ok_or(kestrel_store::Error::Invalid("No local install directory."))?;
+    OfflineAccounts::open(root)
+}
+
+fn accounts(args: &[OsString]) -> ExitCode {
+    let invalid = || {
+        eprintln!("{USAGE}");
+        ExitCode::from(2)
+    };
+    let Some(args) = args
+        .iter()
+        .map(|arg| arg.to_str())
+        .collect::<Option<Vec<_>>>()
+    else {
+        return invalid();
+    };
+    let mut players = match local_players() {
+        Ok(state) => state,
+        Err(_) => {
+            eprintln!("{}", failure(Error::LocalPlayers, false));
+            return ExitCode::FAILURE;
+        }
+    };
+    let result = match args.as_slice() {
+        ["list"] => Ok(()),
+        ["add", name] => players.add(name),
+        ["use", name] => players.select(name),
+        ["remove", name] => players.remove(name),
+        ["fov", "default"] => players.set_fov(None),
+        ["fov", value] if value.bytes().all(|b| b.is_ascii_digit()) => {
+            let Ok(degrees @ 30..=100) = value.parse::<u8>() else {
+                return invalid();
+            };
+            players.set_fov(Some(degrees))
+        }
+        _ => return invalid(),
+    };
+    if let Err(error) = result {
+        eprintln!("Offline account change failed. {error}");
+        return ExitCode::FAILURE;
+    }
+    if args == ["list"] {
+        println!("Offline players (* selected)");
+        for player in players.players() {
+            let marker = if player.name() == players.selected().name() {
+                '*'
+            } else {
+                ' '
+            };
+            let fov = player
+                .fov()
+                .map_or_else(|| "default".to_owned(), |value| format!("{value}°"));
+            println!("{marker} {}   FOV {fov}", player.name());
+        }
+    } else {
+        println!("Saved offline player settings for the next launch.");
+    }
+    ExitCode::SUCCESS
 }
 
 fn file(value: &OsStr, extension: &str) -> Option<PathBuf> {
@@ -96,6 +174,9 @@ fn run(
 
 fn failure(error: Error, saving: bool) -> &'static str {
     match error {
+        Error::LocalPlayers => {
+            "Cannot read offline accounts. Check offline-accounts.json beside the executable."
+        }
         Error::Device => {
             "Could not start the graphics device. Check the graphics driver and device support."
         }
