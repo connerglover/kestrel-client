@@ -22,6 +22,7 @@ checks retained bytes only when requested. Verify origin and visuals separately.
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import zlib
@@ -246,6 +247,8 @@ def compare(manifest, captures):
 
 
 def check_lane(manifest, spawn, end, stage, endpoint):
+    if spawn["mode"] == 3:
+        raise Divergence(f"{stage}.mode: spectator movement cannot establish a grounded walk")
     axis = {"x": 0, "z": 2}[manifest["forward_axis"]]
     yaw = {("x", 1): -90, ("x", -1): 90, ("z", 1): 0, ("z", -1): 180}
     near(spawn["facing"][:1], [yaw[manifest["forward_axis"], manifest["forward_sign"]]],
@@ -256,6 +259,12 @@ def check_lane(manifest, spawn, end, stage, endpoint):
     # An apparent advance within the spawn observation error could be stationary.
     if travel <= POSITION_TOLERANCE:
         raise Divergence(f"{endpoint}[{axis}]: expected forward travel beyond spawn tolerance, got {travel}")
+    # The admitted yaw error permits some lateral drift as the walk gets
+    # longer. Apply the same position tolerance as for vertical drift.
+    sideways = 2 - axis
+    limit = travel * math.tan(math.radians(ANGLE_TOLERANCE)) + POSITION_TOLERANCE
+    if abs(end[sideways] - spawn["feet"][sideways]) > limit:
+        raise Divergence(f"{endpoint}[{sideways}]: excessive lateral travel for a straight walk")
 
 
 def compare_capture(manifest, reference, subject):

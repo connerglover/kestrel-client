@@ -294,6 +294,46 @@ class LocalSessionTest(unittest.TestCase):
                 self.assertEqual(code, 1, report)
                 self.assertIn(reason, report)
 
+    def test_matching_spectators_cannot_prove_a_walk(self):
+        for mode in range(4):
+            with self.subTest(mode=mode):
+                manifest, captures = fixture()
+                for capture in captures:
+                    capture["spawn"]["mode"] = mode
+                traces = client_traces(manifest, captures)
+                code, report = self.run_case(manifest, captures, traces=traces)
+                self.assertEqual(code, int(mode == 3), report)
+                if mode == 3:
+                    self.assertIn("capture 1 (vanilla) spawn.mode", report)
+
+    def test_forward_lane_limits_cross_track_travel_in_records_and_traces(self):
+        # Three blocks forward at one degree gives up to 0.0524 blocks
+        # sideways, plus the ordinary 1/32-block position tolerance.
+        for axis, yaw, cross in (("x", -90, 2), ("z", 0, 0)):
+            for sign in (-1, 1):
+                with self.subTest(axis=axis, sign=sign):
+                    manifest, captures = fixture()
+                    manifest.update(forward_axis=axis, forward_sign=1)
+                    for capture in captures:
+                        capture["spawn"]["facing"] = [yaw + (sign if axis == "x" else -sign), 0]
+                        end = [3, 65, 3]
+                        end[cross] = sign * .08
+                        capture["movement"]["saved_feet"] = capture["reconnect"]["feet"] = end
+                    traces = client_traces(manifest, captures)
+                    code, report = self.run_case(manifest, captures, traces=traces)
+                    self.assertEqual(code, 0, report)
+                    # The trace stays within 1/32 of the record but crosses
+                    # the lane bound on its own.
+                    traces[0]["initial"]["feet"][cross] -= sign * .01
+                    code, report = self.run_case(manifest, captures, traces=traces)
+                    self.assertEqual(code, 1, report)
+                    self.assertIn(f"client trace 2: initial.final_feet[{cross}]", report)
+                    for capture in captures:
+                        capture["movement"]["saved_feet"][cross] = sign * 99
+                    code, report = self.run_case(manifest, captures)
+                    self.assertEqual(code, 1, report)
+                    self.assertIn(f"capture 1 (vanilla) movement.saved_feet[{cross}]", report)
+
     def test_all_cardinal_lanes(self):
         for axis, sign, yaw in (("x", 1, -90), ("x", -1, 90), ("z", 1, 0), ("z", -1, 180)):
             manifest, captures = fixture()
