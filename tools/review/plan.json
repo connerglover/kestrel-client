@@ -1,5 +1,33 @@
 {
  "reviewChanges": {
+  "html/plugins/9": {
+   "from": 8,
+   "changes": {
+    "monitor": {
+     "fields":["imagery"],
+     "basic":"Repeat the Frame counter mistake and restoration at both sizes. The activity pulse now shows a monitor with a frame graph. Compare its meaning with the other three icons.",
+     "advanced":"Repeat Minimal with Frame counter off and on and the resize. Compare the new monitor with a graph to the previous pulse, including next to the keyboard icon.",
+     "expert":"Repeat Minimal with disabled FPS selected, Appearance open, resize and keyboard recovery. Check the monitor and graph replacing the pulse, looking at clarity at both sizes."
+    },
+    "position": {
+     "fields":["precision","states"],
+     "basic":"The HUD Preview status now reserves space above 520px wide. Check Done in Preview with Frame counter off and again when restored. Verify the same focus recovery and both bottom links.",
+     "advanced":"HUD Preview now reserves status space above 520px wide. Repeat the compact Done click from the disabled visit after restoring FPS. Check Save and Done positions, Updates and the message at both sizes.",
+     "expert":"HUD Preview now reserves space for status above 520px wide. Repeat compact to wide to compact and check the Done target, keyboard focus, bottom links and notice through off and on states."
+    }
+   }
+  },
+  "html/hud/4": {
+   "from": 3,
+   "changes": {
+    "position": {
+     "fields":["composition","type","states","precision"],
+     "basic":"Repeat your prior centered FPS move and show or hide tasks at both sizes, including Right Shift with Appearance open and Enter to return. Preview now reserves space for status above 520px so Save and Done stay aligned. Check the strip on each visit.",
+     "advanced":"Repeat the profile comparison and undo, Right Shift from a selected counter with Appearance open, Enter and Done. The Preview status reserves space above 520px wide. Compare the action positions on both setups at each size.",
+     "expert":"Repeat 310,104 with Appearance open, Right Shift and Enter without Tab and KSS recovery at both sizes. Preview now reserves space for status above 520px. Check focus, status wrapping and action positions when switching setups."
+    }
+   }
+  },
   "html/plugins/8": {
    "from": 7,
    "changes": {
@@ -1044,11 +1072,10 @@
   "files",
   "themes",
   "firewall",
-  "hud",
   "flow",
   "access"
  ],
- "active": ["plugins"],
+ "active": ["plugins","hud"],
  "next": "Review the updated Installed list and switches, then verify the connected export.",
  "activeAgents": [],
  "ready": [

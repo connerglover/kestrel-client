@@ -210,6 +210,10 @@ button:active:not(:disabled){scale:.954}
 }
 @media(max-width:555px){#mode{flex-wrap:wrap;justify-content:center}header{width:99vw}}
 #hint #resume .preview-status{display:inline}
+/* Keep Save and Done anchored when the counter status changes between visits. */
+@media(min-width:521px){
+ #hint #resume .preview-status{width:172px;white-space:normal}
+}
 .named-profile{position:relative;background:#ffffff0c;border-radius:8px}
 .named-profile:hover{background:#ffffff15}
 .named-profile:has(:focus-visible){outline:2px solid #ffd6ac;outline-offset:2px}
