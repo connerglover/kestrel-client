@@ -2,7 +2,7 @@
 //! Layouts: <https://prismarinejs.github.io/minecraft-data/protocol/pc/1.8/>
 
 use crate::entity::{Object, position};
-use crate::{Error, Result, integer, metadata};
+use crate::{Error, Result, integer, metadata, pose};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spawn {
@@ -15,6 +15,25 @@ fn take<const N: usize>(payload: &mut &[u8]) -> Result<[u8; N]> {
     let (head, tail) = payload.split_first_chunk().ok_or(Error::FrameSize)?;
     *payload = tail;
     Ok(*head)
+}
+
+fn id_and_byte(mut payload: &[u8]) -> Result<(i32, u8)> {
+    let id = integer(&mut payload, 5)?;
+    let [value] = payload else {
+        return Err(Error::FrameSize);
+    };
+    Ok((id, *value))
+}
+
+/// Use Bed (0x0a). The position identifies the bed block.
+pub fn bed(mut payload: &[u8]) -> Result<(i32, [i32; 3])> {
+    let id = integer(&mut payload, 5)?;
+    Ok((id, pose::spawn(payload)?))
+}
+
+/// Animation (0x0b). Preserve unknown codes for the caller.
+pub fn animation(payload: &[u8]) -> Result<(i32, u8)> {
+    id_and_byte(payload)
 }
 
 /// Spawn Player (0x0c) or Spawn Mob (0x0f).
@@ -68,10 +87,31 @@ pub fn update(mut payload: &[u8]) -> Result<(i32, Option<u8>)> {
 }
 
 /// Entity Head Look (0x19). The raw angle represents 1/256 of a turn.
-pub fn head(mut payload: &[u8]) -> Result<(i32, u8)> {
-    let id = integer(&mut payload, 5)?;
-    let [yaw] = payload else {
-        return Err(Error::FrameSize);
-    };
-    Ok((id, *yaw))
+pub fn head(payload: &[u8]) -> Result<(i32, u8)> {
+    id_and_byte(payload)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bed_requires_one_packed_position_after_the_id() {
+        let payload = [0xac, 2, 0xff, 0xff, 0xff, 0xc1, 0x03, 0xff, 0xff, 0xfd, 0];
+        for len in 0..10 {
+            assert!(bed(&payload[..len]).is_err());
+        }
+        assert_eq!(bed(&payload[..10]), Ok((300, [-1, 64, -3])));
+        assert_eq!(bed(&payload), Err(Error::FrameSize));
+    }
+
+    #[test]
+    fn animation_requires_one_byte_and_preserves_every_code() {
+        for code in 0..=u8::MAX {
+            assert_eq!(animation(&[0xac, 2, code]), Ok((300, code)));
+        }
+        assert!(animation(&[0xac]).is_err());
+        assert_eq!(animation(&[0xac, 2]), Err(Error::FrameSize));
+        assert_eq!(animation(&[0xac, 2, 2, 0]), Err(Error::FrameSize));
+    }
 }

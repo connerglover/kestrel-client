@@ -70,11 +70,19 @@ struct Sending {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Life {
     Active,
+    // A ride or bed stay can last longer than a correction timeout.
+    Suspended,
     Displaced(Instant),
     Dead,
     Requested,
     Writing,
     Awaiting(Instant),
+}
+
+impl Life {
+    fn alive(self) -> bool {
+        matches!(self, Self::Active | Self::Suspended | Self::Displaced(_))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -227,6 +235,7 @@ impl<T: Read + Write> Pump<T> {
             trial.input(&input);
         }
         match input {
+            Input::Focus(true) if matches!(live.life, Life::Suspended | Life::Displaced(_)) => {}
             Input::Focus(focused) => {
                 live.controls.focus(focused);
                 if !focused {
@@ -588,9 +597,21 @@ impl<T: Read + Write> Live<T> {
         // correction arrives before the server accepts the request.
         if event == Event::Vitals && self.session.vitals().is_some_and(|v| v.health <= 0.) {
             self.trial = None;
-            if matches!(self.life, Life::Active | Life::Displaced(_)) {
+            if self.life.alive() {
                 self.life = Life::Dead;
                 self.controls.reset_held();
+            }
+        } else if matches!(event, Event::Riding | Event::Sleeping) {
+            // Keep the death/respawn exchange independent. Only a real
+            // exit from the last restriction starts the correction wait.
+            if self.life.alive() {
+                self.controls.focus(false);
+                self.withdrawn = None;
+                self.life = if self.session.suspended() {
+                    Life::Suspended
+                } else {
+                    Life::Displaced(now)
+                };
             }
         } else if event == Event::Impulse {
             // The trial can no longer attribute displacement to the player.

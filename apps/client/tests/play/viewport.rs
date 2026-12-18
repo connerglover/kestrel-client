@@ -1340,6 +1340,8 @@ mod abilities;
 
 #[path = "camera_target.rs"]
 mod camera_target;
+#[path = "suspension_viewport.rs"]
+mod suspension_viewport;
 
 #[path = "mode.rs"]
 mod mode;

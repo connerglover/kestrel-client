@@ -393,6 +393,30 @@ fn gpu_death_overrides_impulses_until_same_or_new_world_respawn() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_dismount_and_correction_cannot_clear_death_before_respawn() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let mut session = joined(&mut scene);
+    correct(&mut session, &mut scene, [1., 64., 1.]);
+    let mut attach = [10, 0x1b, 0, 0, 0, 0x42, 0, 0, 0, 7, 0];
+    assert_eq!(receive(&mut session, &mut scene, &attach), Event::Riding);
+    assert_eq!(receive(&mut session, &mut scene, DEATH), Event::Vitals);
+    assert_eq!(session.readiness(), Readiness::Dead);
+
+    attach[6..10].copy_from_slice(&(-1_i32).to_be_bytes());
+    assert_eq!(receive(&mut session, &mut scene, &attach), Event::Riding);
+    assert_eq!(session.readiness(), Readiness::Dead);
+    correct(&mut session, &mut scene, [2., 64., 1.]);
+    assert_eq!(session.readiness(), Readiness::Dead);
+
+    respawn(&mut session, &mut scene, 0);
+    assert_eq!(session.readiness(), Readiness::WaitingPosition);
+    correct(&mut session, &mut scene, [3., 64., 1.]);
+    assert_eq!(session.readiness(), Readiness::WaitingTerrain);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_only_respawn_clears_death_despite_recovery_and_correction() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);

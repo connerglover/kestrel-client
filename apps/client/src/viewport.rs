@@ -223,8 +223,8 @@ impl<T: Read + Write> Viewport<T> {
         Ok(self.pump.session(&self.scene)?.pose().is_some())
     }
 
-    /// Independent of render completion. Only the current authoritative
-    /// footprint determines whether the flat-ground trial can accept input.
+    /// Independent of render completion. Checks local control, position
+    /// and support for the flat-ground trial.
     pub fn readiness(&self) -> Result<crate::play::Readiness, Error> {
         Ok(self.pump.session(&self.scene)?.readiness())
     }
@@ -239,6 +239,14 @@ impl<T: Read + Write> Viewport<T> {
 
     pub fn camera_target(&self) -> Result<Option<i32>, Error> {
         Ok(self.pump.session(&self.scene)?.camera_target())
+    }
+
+    pub fn vehicle(&self) -> Result<Option<i32>, Error> {
+        Ok(self.pump.session(&self.scene)?.vehicle())
+    }
+
+    pub fn sleeping(&self) -> Result<bool, Error> {
+        Ok(self.pump.session(&self.scene)?.sleeping())
     }
 
     /// Zero-based slot from the server or a fully flushed local change.

@@ -662,6 +662,52 @@ fn gpu_pump_impulses_and_keepalives_cannot_extend_the_correction_deadline() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_pump_only_a_real_dismount_starts_the_post_ride_correction_deadline() {
+    const MOUNT: &[u8] = &[10, 0x1b, 0, 0, 0, 66, 0, 0, 0, 7, 0];
+    const DETACH: &[u8] = &[10, 0x1b, 0, 0, 0, 66, 255, 255, 255, 255, 0];
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let start = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, start);
+    let epoch = scene.epoch();
+    let at = |seconds| start + Duration::from_secs(seconds);
+
+    // Mounting supersedes an existing impulse deadline. A new impulse
+    // during the ride must not start another one.
+    for (seconds, frame, event) in [
+        (0, IMPULSE, Event::Impulse),
+        (1, MOUNT, Event::Riding),
+        (2, IMPULSE, Event::Impulse),
+    ] {
+        stream.0.borrow_mut().reads.push_back(Ok(frame));
+        assert_eq!(next(&mut pump, &mut scene, at(seconds)), event);
+    }
+    for now in [at(20), at(40)] {
+        stream.0.borrow_mut().reads.push_back(Ok(ECHO));
+        assert_eq!(next(&mut pump, &mut scene, now), Event::KeepAlive(300));
+        expect_flush(&mut pump, &mut scene, &stream, now, ECHO);
+    }
+
+    let dismount = at(42);
+    stream.0.borrow_mut().reads.push_back(Ok(DETACH));
+    assert_eq!(next(&mut pump, &mut scene, dismount), Event::Riding);
+    assert_eq!(
+        pump.session(&scene).unwrap().readiness(),
+        Readiness::WaitingCorrection
+    );
+    // The duplicate refreshes inbound activity just before expiry, so
+    // only the correction deadline can close this otherwise live stream.
+    let deadline = dismount + Duration::from_secs(30);
+    let last = deadline - Duration::from_millis(1);
+    stream.0.borrow_mut().reads.push_back(Ok(DETACH));
+    assert_eq!(next(&mut pump, &mut scene, last), Event::Unsupported(0x1b));
+    stream.0.borrow_mut().reads.push_back(Ok(&CORRECTION));
+    assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Timeout));
+    assert!(!scene.is_current(&epoch));
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_pump_resumes_a_partial_pack_decline_before_a_buffered_keepalive() {
     // Offer and keepalive arrive in the same read.
     const OFFER_AND_ECHO: &[u8] = b"\x42\x48\x17https://a.invalid/p.zip\

@@ -15,9 +15,9 @@ pub struct Turn {
     pub exhausted: bool,
     pub disconnected: bool,
     pub respawned: bool,
-    /// A position became ineligible, even if terrain arrived later this turn.
+    /// Capture became ineligible, even if restored later this turn.
     pub capture_invalidated: bool,
-    /// A correction survived any later impulse, respawn or disconnect.
+    /// No impulse, riding or sleep change, respawn or disconnect followed this turn's correction.
     pub ready: bool,
     pub steps: usize,
 }
@@ -34,6 +34,8 @@ pub fn poll_turn<T: Read + Write>(viewport: &mut Viewport<T>) -> Result<Turn, Er
                 Event::Terrain
                     | Event::Correction
                     | Event::Impulse
+                    | Event::Riding
+                    | Event::Sleeping
                     | Event::Camera
                     | Event::GameMode
                     | Event::Abilities
@@ -71,7 +73,7 @@ fn poll_with(
                 turn.ready = false;
             }
             Step::Event(Event::Correction) => turn.ready = true,
-            Step::Event(Event::Impulse) => turn.ready = false,
+            Step::Event(Event::Impulse | Event::Riding | Event::Sleeping) => turn.ready = false,
             Step::Progress | Step::Event(_) => {}
         }
         turn.steps += 1;
@@ -163,18 +165,20 @@ mod tests {
     }
 
     #[test]
-    fn only_a_correction_after_the_last_impulse_restores_position() {
+    fn impulse_riding_and_sleep_require_a_later_correction_in_the_burst() {
         let now = Instant::now();
         let correction = Step::Event(Event::Correction);
-        let impulse = Step::Event(Event::Impulse);
-        for (steps, ready) in [
-            ([correction, impulse, Step::Pending], false),
-            ([impulse, correction, Step::Pending], true),
-        ] {
-            let mut steps = steps.into_iter();
-            let turn = poll_with(|| now, |_| Ok(steps.next().unwrap())).unwrap();
-            assert_eq!(turn.ready, ready);
-            assert!(!turn.respawned);
+        for event in [Event::Impulse, Event::Riding, Event::Sleeping] {
+            let change = Step::Event(event);
+            for (steps, ready) in [
+                ([correction, change, Step::Pending], false),
+                ([change, correction, Step::Pending], true),
+            ] {
+                let mut steps = steps.into_iter();
+                let turn = poll_with(|| now, |_| Ok(steps.next().unwrap())).unwrap();
+                assert_eq!(turn.ready, ready, "{event:?}");
+                assert!(!turn.respawned);
+            }
         }
     }
 

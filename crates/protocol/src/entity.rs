@@ -29,6 +29,15 @@ fn take<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N]> {
     Ok(*head)
 }
 
+fn trailing_bool(bytes: &[u8]) -> Result<bool> {
+    match bytes {
+        [0] => Ok(false),
+        [1] => Ok(true),
+        [_] => Err(Error::Packet),
+        _ => Err(Error::FrameSize),
+    }
+}
+
 fn checked(xyz: [i32; 3]) -> Result<[i32; 3]> {
     if xyz.iter().any(|v| v.unsigned_abs() > LIMIT) {
         return Err(Error::Packet);
@@ -118,17 +127,11 @@ pub fn motion(packet_id: u8, mut payload: &[u8]) -> Result<Motion> {
     } else {
         Some(take(&mut payload)?)
     };
-    let on_ground = match payload {
-        [0] => false,
-        [1] => true,
-        [_] => return Err(Error::Packet),
-        _ => return Err(Error::FrameSize),
-    };
     Ok(Motion {
         id,
         translation,
         angles,
-        on_ground,
+        on_ground: trailing_bool(payload)?,
     })
 }
 
@@ -174,6 +177,17 @@ pub fn remove(mut payload: &[u8]) -> Result<Vec<i32>> {
     Ok(ids)
 }
 
+/// Attach Entity (0x1b). Returns the entity, optional vehicle or holder, and leash flag.
+pub fn attach(mut payload: &[u8]) -> Result<(i32, Option<i32>, bool)> {
+    let entity = i32::from_be_bytes(take(&mut payload)?);
+    let vehicle = i32::from_be_bytes(take(&mut payload)?);
+    Ok((
+        entity,
+        (vehicle != -1).then_some(vehicle),
+        trailing_bool(payload)?,
+    ))
+}
+
 /// Camera (0x43). The session resolves the target entity in its own epoch.
 pub fn camera(mut payload: &[u8]) -> Result<i32> {
     let id = integer(&mut payload, 5)?;
@@ -186,6 +200,33 @@ pub fn camera(mut payload: &[u8]) -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attach_preserves_fixed_width_ids_except_the_detach_sentinel() {
+        let mut bytes = [0, 0, 1, 44, 0xff, 0xff, 0xff, 0xfe, 0];
+        assert_eq!(attach(&bytes), Ok((300, Some(-2), false)));
+        bytes[7] = 0xff;
+        assert_eq!(attach(&bytes), Ok((300, None, false)));
+        bytes[8] = 1;
+        assert_eq!(attach(&bytes), Ok((300, None, true)));
+        bytes[0..4].copy_from_slice(&(-1_i32).to_be_bytes());
+        bytes[4..8].copy_from_slice(&i32::MIN.to_be_bytes());
+        assert_eq!(attach(&bytes), Ok((-1, Some(i32::MIN), true)));
+        assert_eq!(attach(&[0; 9]), Ok((0, Some(0), false)));
+    }
+
+    #[test]
+    fn attach_requires_exact_length_and_a_boolean_leash_flag() {
+        let mut bytes = [0; 9];
+        for end in 0..bytes.len() {
+            assert_eq!(attach(&bytes[..end]), Err(Error::FrameSize));
+        }
+        assert_eq!(attach(&[0; 10]), Err(Error::FrameSize));
+        for flag in 2..=u8::MAX {
+            bytes[8] = flag;
+            assert_eq!(attach(&bytes), Err(Error::Packet));
+        }
+    }
 
     #[test]
     fn camera_requires_exactly_one_signed_entity_id() {

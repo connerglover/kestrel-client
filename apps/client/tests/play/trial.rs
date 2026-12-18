@@ -247,6 +247,66 @@ fn gpu_trial_remembers_transient_server_changes_after_recovery() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_trial_rejects_brief_riding_or_sleep_before_an_absolute_correction() {
+    fn corrected(mut changes: Vec<u8>) -> Vec<Vec<u8>> {
+        changes.extend(zipped(&correction(RECONNECT, 0., 0)));
+        vec![transcript(true).remove(0), changes, zipped(BYE)]
+    }
+
+    fn ride() -> Vec<Vec<u8>> {
+        let attach = |vehicle: i32| {
+            let mut body = vec![0x1b];
+            body.extend(0x42_i32.to_be_bytes());
+            body.extend(vehicle.to_be_bytes());
+            body.push(0); // Mount, not leash.
+            zipped(&body)
+        };
+        corrected([attach(9), attach(-1)].concat())
+    }
+
+    fn sleep() -> Vec<Vec<u8>> {
+        let bed = [&[0x0a, 0x42][..], &packed([8, 3, 16])].concat();
+        corrected([zipped(&bed), zipped(&[0x0b, 0x42, 2])].concat())
+    }
+
+    let gpu = Offscreen::new().unwrap();
+    type Script = fn() -> Vec<Vec<u8>>;
+    let cases: [(Script, Option<Event>); 3] = [
+        (|| corrected(Vec::new()), None),
+        (ride, Some(Event::Riding)),
+        (sleep, Some(Event::Sleeping)),
+    ];
+    for (script, interruption) in cases {
+        let (mut account, phase, writes) = super::super::staged_fixture(script);
+        let (mut session, now) = stationary_trial(&gpu, &mut account, true);
+        phase.store(1, Ordering::Release);
+        // Both transitions and the correction arrive before the next input sample.
+        if let Some(event) = interruption {
+            assert_eq!(next(&mut session, now), event);
+            assert_eq!(next(&mut session, now), event);
+        }
+        assert_eq!(next(&mut session, now), Event::Correction);
+        assert_eq!(session.readiness(), Ok(Readiness::Ready));
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        session.set_captured(true).unwrap();
+        assert!(session.is_captured());
+        let offset = writes.lock().unwrap().len();
+        let due = now + Duration::from_millis(50);
+        assert_eq!(sample(&mut session, due), Step::Pending);
+        assert_eq!(&writes.lock().unwrap()[offset..], zipped(&[3, 1]));
+        phase.store(2, Ordering::Release);
+        assert_eq!(next(&mut session, due), Event::Disconnect);
+        // The correction alone permits a fresh settlement.
+        assert_eq!(
+            session.take_trial().map(|report| report.corrections),
+            interruption.is_none().then_some(1),
+            "{interruption:?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_trial_lost_support_requires_another_stationary_flush() {
     // Both the idle and one-step positions stand on (8, 2, 16).
     fn support_change(walked: bool) -> Vec<Vec<u8>> {

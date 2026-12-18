@@ -129,6 +129,25 @@ class SavedMovement(unittest.TestCase):
                         self.verify(**{endpoint: invalid})
                     self.assertIsNone(self.run_cli())
 
+    def test_riding_or_sleep_invalidates_either_endpoint(self):
+        riding = tag(10, b"Riding", tag(8, b"id", b"\0\4Boat") + b"\0")
+        sleeping = tag(1, b"Sleeping", b"\1")
+        awake = tag(1, b"Sleeping", b"\0")
+        idle = tag(2, b"SleepTimer", pack(">h", 0))
+        nested = tag(10, b"Other", riding + sleeping + b"\0")
+        self.verify(start_extra=awake + idle, end_extra=awake + idle + nested)
+        for invalid in (riding, tag(1, b"Riding", b"\0"), sleeping, sleeping + idle,
+                        tag(2, b"SleepTimer", pack(">h", 1)),
+                        awake + tag(2, b"SleepTimer", pack(">h", 100)),
+                        tag(2, b"SleepTimer", pack(">h", -1)),
+                        tag(1, b"SleepTimer", b"\0"), tag(2, b"Sleeping", b"\0\0"),
+                        awake * 2, idle * 2):
+            for endpoint in ("start_extra", "end_extra"):
+                with self.subTest(endpoint=endpoint, invalid=invalid):
+                    with self.assertRaises(ValueError):
+                        self.verify(**{endpoint: invalid})
+                    self.assertIsNone(self.run_cli())
+
     def test_direct_record_mismatches(self):
         for changes in (dict(dimension=1), dict(facing=(179., -5.)),
                         dict(end_angle=(178., -5.)), dict(end_angle=(180., -3.)),

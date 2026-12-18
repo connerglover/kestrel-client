@@ -7,8 +7,9 @@ server record in a trusted, stable test directory. Use the stopped fixture
 before login and a cleanly flushed save after disconnect and before reconnect.
 Keep raw copies private. Compare the legacy UUID halves internally only.
 Inspect rotation, dimension and ground state for a valid level-lane sample.
-Reject explicit death or nonpositive health at either endpoint. An intervening
-death, respawn or correction still requires independent observation.
+Reject death, nonpositive health, riding or sleep evidence at either endpoint.
+A nonzero sleep timer excludes the wake transition too. Events between saves
+still require independent observation.
 Only export coordinates. Merge movement.saved_feet into local_session.py's
 corresponding capture. Check baseline_feet against the independently observed
 spawn. Displacement is signed XYZ in blocks. Zero travel is valid evidence.
@@ -23,6 +24,8 @@ contains playerGameType, require agreement with the reported spawn mode.
 Format references (legacy subset, no general NBT validation)
 https://minecraft.wiki/w/NBT_format
 https://minecraft.wiki/w/Player.dat_format
+https://minecraft.wiki/w/Java_Edition_1.9#NBT_format
+https://app.readthedocs.org/projects/nbtparse/downloads/pdf/version-0.7.0/#page=24
 https://pkg.go.dev/github.com/VacPlusPlus/go-mc/save#PlayerData
 https://wikivg.booky.dev/NBT
 https://docs.oracle.com/javase/8/docs/api/java/io/DataInput.html
@@ -47,7 +50,7 @@ MAX_DEPTH = 32
 REQUIRED = {b"UUIDMost": (4,), b"UUIDLeast": (4,), b"Dimension": (3,), b"OnGround": (1,),
             b"Pos": (9,), b"Rotation": (9,)}
 TYPES = {**REQUIRED, b"playerGameType": (3,), b"DeathTime": (2,),
-         b"Health": (2, 5), b"HealF": (5,)}
+         b"Health": (2, 5), b"HealF": (5,), b"Sleeping": (1,), b"SleepTimer": (2,)}
 # One canonical encoding per Java UTF-16 code unit. Without this check an
 # overlong alias of a field like Pos would evade the duplicate-name check.
 MODIFIED_UTF8 = re.compile(
@@ -115,6 +118,8 @@ class Reader:
         while (kind := self.take(1)[0]):
             self.charge(1)
             name = bytes(self.string())
+            # A 1.8 mount is a compound on the player. Never inspect its contents.
+            check(name != b"Riding")
             if name not in TYPES:
                 self.skip(kind, 1)
                 continue
@@ -130,8 +135,8 @@ class Reader:
         check(self.offset == len(self.data) and REQUIRED.keys() <= fields.keys())
         if b"playerGameType" in fields:
             check(fields[b"playerGameType"] in range(4))
-        if b"DeathTime" in fields:
-            check(fields[b"DeathTime"] == 0)
+        for name in (b"DeathTime", b"Sleeping", b"SleepTimer"):
+            check(fields.get(name, 0) == 0)
         for name in (b"Health", b"HealF"):
             if name in fields:
                 check(0 < fields[name] < float("inf"))

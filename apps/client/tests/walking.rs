@@ -413,6 +413,79 @@ fn gpu_unsent_step_rechecks_the_server_before_retrying() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_mount_or_sleep_cancels_a_stalled_step_before_the_first_byte() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let attach = |vehicle: i32| {
+        let mut body = vec![0x1b];
+        body.extend(0x42_i32.to_be_bytes());
+        body.extend(vehicle.to_be_bytes());
+        body.push(0);
+        body
+    };
+    let mut bed = vec![0x0a, 0x42];
+    bed.extend(((4u64 << 38) | (4 << 26) | 1).to_be_bytes());
+    for (event, interrupt, release) in [
+        (Event::Riding, attach(99), attach(-1)),
+        (Event::Sleeping, bed, vec![0x0b, 0x42, 2]),
+    ] {
+        let now = Instant::now();
+        let at = |ms| now + Duration::from_millis(ms);
+        let (mut pump, stream) = admit(&mut scene, now);
+        let initial = pose(&pump, &scene);
+        forward(&mut pump, &scene);
+        pump.input(&scene, Input::Look(20., -5.)).unwrap();
+        stream
+            .0
+            .borrow_mut()
+            .writes
+            .push_back(Err(ErrorKind::WouldBlock.into()));
+        assert!(settle(&mut pump, &mut scene, at(50)).is_empty());
+        assert!(stream.0.borrow().writes.is_empty());
+        assert!(stream.0.borrow().sent.is_empty());
+        assert_eq!(pump.display_pose(&scene).unwrap().unwrap().yaw, 20.);
+
+        // The stream can write again, but the server update takes priority over the retry.
+        framed(stream.0.borrow_mut().incoming.get_mut(), &interrupt);
+        assert_eq!(settle(&mut pump, &mut scene, at(50)), [event]);
+        assert_eq!(pump.display_pose(&scene), Ok(Some(initial)));
+        // An early focus request cannot authorize the first post-recovery sample.
+        pump.input(&scene, Input::Focus(true)).unwrap();
+        pump.input(&scene, Input::Key(Key::Right, true)).unwrap();
+        pump.input(&scene, Input::Look(-10., 3.)).unwrap();
+        pump.input(&scene, Input::SelectSlot(2)).unwrap();
+        assert!(settle(&mut pump, &mut scene, at(100)).is_empty());
+        assert_eq!(pump.display_pose(&scene), Ok(Some(initial)));
+        assert!(stream.0.borrow().sent.is_empty());
+
+        framed(stream.0.borrow_mut().incoming.get_mut(), &release);
+        assert_eq!(settle(&mut pump, &mut scene, at(150)), [event]);
+        assert_eq!(pose(&pump, &scene), initial);
+        assert!(stream.0.borrow().sent.is_empty());
+        pump.input(&scene, Input::Focus(true)).unwrap();
+        append_correction(stream.0.borrow_mut().incoming.get_mut());
+        assert_eq!(settle(&mut pump, &mut scene, at(200)), [Event::Correction]);
+        assert!(settle(&mut pump, &mut scene, at(250)).is_empty());
+        let mut ack = vec![34, 6];
+        for coordinate in SPAWN {
+            ack.extend(coordinate.to_be_bytes());
+        }
+        ack.extend([0; 9]);
+        assert_eq!(std::mem::take(&mut stream.0.borrow_mut().sent), ack);
+
+        // Regaining focus alone must not revive either key.
+        pump.input(&scene, Input::Focus(true)).unwrap();
+        settle(&mut pump, &mut scene, at(300));
+        assert_eq!(std::mem::take(&mut stream.0.borrow_mut().sent), [2, 3, 1]);
+        assert_eq!(pose(&pump, &scene), initial);
+        pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
+        settle(&mut pump, &mut scene, at(350));
+        check_position(&stream, [4.5, 4., 1.55]);
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_releasing_forward_withdraws_a_blocked_step_without_losing_the_turn() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);

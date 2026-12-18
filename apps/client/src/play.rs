@@ -71,7 +71,7 @@ pub struct Observation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Readiness {
     WaitingPosition,
-    /// A server impulse made the last rendered position unsuitable for movement.
+    /// The last camera position is no longer a reliable walking origin.
     WaitingCorrection,
     WaitingTerrain,
     Unsupported,
@@ -101,6 +101,10 @@ pub enum Event {
     Abilities,
     GameMode,
     Camera,
+    /// Local mount changed or was removed. No vehicle physics are inferred.
+    Riding,
+    /// Local bed entry or wake. The bed block is not a walking position.
+    Sleeping,
     Correction,
     /// Server-applied motion to this player. May include terrain removals.
     Impulse,
@@ -156,6 +160,8 @@ pub struct Session {
     inventory: Inventory,
     dead: bool,
     displaced: bool,
+    vehicle: Option<i32>,
+    sleeping: bool,
     pose: Option<Pose>,
     framing: Framing,
     assembler: Assembler,
@@ -182,6 +188,8 @@ impl Session {
             inventory: Inventory::default(),
             dead: false,
             displaced: false,
+            vehicle: None,
+            sleeping: false,
             pose: None,
             framing,
             assembler: Assembler::default(),
@@ -217,11 +225,22 @@ impl Session {
     pub fn camera_target(&self) -> Option<i32> {
         self.camera_target
     }
+    /// The server can identify a mount before we have a model for it.
+    pub fn vehicle(&self) -> Option<i32> {
+        self.vehicle
+    }
+    pub fn sleeping(&self) -> bool {
+        self.sleeping
+    }
+    pub(crate) fn suspended(&self) -> bool {
+        self.vehicle.is_some() || self.sleeping
+    }
     /// Additional restrictions for our flat-ground trial. The last abilities
     /// float is also described as an FOV modifier. A nonpositive value takes
     /// us outside the tested range. Never use it to derive a step distance.
     pub(crate) fn walking_permitted(&self) -> bool {
-        self.local_id == self.camera_target
+        !self.suspended()
+            && self.local_id == self.camera_target
             && self.game_mode != Some(3)
             && self
                 .abilities
@@ -234,6 +253,9 @@ impl Session {
         };
         if self.dead {
             return Readiness::Dead;
+        }
+        if self.suspended() {
+            return Readiness::Unsupported;
         }
         if self.displaced {
             return Readiness::WaitingCorrection;
@@ -375,6 +397,8 @@ impl Session {
         self.inventory = Inventory::default();
         self.dead = false;
         self.displaced = false;
+        self.vehicle = None;
+        self.sleeping = false;
         self.objects.clear();
         self.objects_dirty = false;
         self.entity_revision = None;
@@ -504,6 +528,8 @@ impl Session {
                 self.inventory = Inventory::default();
                 self.dead = false;
                 self.displaced = false;
+                self.vehicle = None;
+                self.sleeping = false;
                 self.dimension = Some(next);
                 Event::Respawn
             }
@@ -515,12 +541,29 @@ impl Session {
                     return Err(Error::Phase);
                 }
                 self.pose = Some(pose::correct(payload, self.pose)?);
-                self.displaced = false;
+                self.displaced = self.suspended();
                 Event::Correction
             }
             0x09 => {
                 self.selected(inventory::held(payload)?);
                 Event::HeldItem
+            }
+            0x0a => {
+                let (player, _) = actor::bed(payload)?;
+                if Some(player) != self.local_id || self.sleeping {
+                    return Ok(Event::Unsupported(id));
+                }
+                self.sleeping = true;
+                Event::Sleeping
+            }
+            0x0b => {
+                let (player, animation) = actor::animation(payload)?;
+                // Protocol 47 animation 2 is Leave Bed.
+                if Some(player) != self.local_id || animation != 2 || !self.sleeping {
+                    return Ok(Event::Unsupported(id));
+                }
+                self.sleeping = false;
+                Event::Sleeping
             }
             0x0c | 0x0e | 0x0f => {
                 let tracked = if id == 0x0e {
@@ -574,10 +617,15 @@ impl Session {
                 }
             }
             0x13 => {
+                let mut event = Event::Object;
                 for key in entity::remove(payload)? {
                     self.objects_dirty |= self.objects.remove(&key).is_some();
+                    if self.vehicle == Some(key) {
+                        self.vehicle = None;
+                        event = Event::Riding;
+                    }
                 }
-                Event::Object
+                event
             }
             0x15..=0x18 => {
                 let motion = entity::motion(id, payload)?;
@@ -600,6 +648,17 @@ impl Session {
                 self.objects_dirty |= tracked.head_yaw != head;
                 tracked.head_yaw = head;
                 Event::Object
+            }
+            0x1b => {
+                let (passenger, vehicle, leash) = entity::attach(payload)?;
+                if leash || Some(passenger) != self.local_id || self.vehicle == vehicle {
+                    return Ok(Event::Unsupported(id));
+                }
+                if vehicle == self.local_id {
+                    return Err(Error::Phase);
+                }
+                self.vehicle = vehicle;
+                Event::Riding
             }
             0x1c => {
                 let (key, flags) = actor::update(payload)?;
@@ -685,6 +744,11 @@ impl Session {
             _ if id <= 0x49 => Event::Unsupported(id),
             _ => return Err(Error::Phase),
         };
+        // Neither vehicle motion nor bed placement gives a reliable player
+        // origin. Require a correction after the last restriction clears.
+        if matches!(event, Event::Riding | Event::Sleeping) {
+            self.displaced = true;
+        }
         Ok(event)
     }
 

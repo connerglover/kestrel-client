@@ -50,6 +50,12 @@ Track the local camera target, normalized game mode and the latest player abilit
 
 Clear held actions immediately and require a fresh eligible frame, capture and key press even if the same read restores control. Keep death and the explicit respawn action separate. Preserve the last local view while the camera points elsewhere. Remote viewpoint rendering, actual movement attributes and flight controls remain open. The single-mode comparison must reject a temporary change even between samples.
 
+#### Riding and sleep
+
+For protocol 47, read both signed entity IDs and the leash flag in [Attach Entity](https://breezil.github.io/Breezil-Packets/api/#attachentityclientbound). Only a non-leash update naming the local passenger changes its vehicle. Track the ID independently of rendered models. A detach (vehicle −1) or destruction of the current vehicle ends that ride. Process every other ID in the destruction batch too. Track [Use Bed](https://breezil.github.io/Breezil-Packets/api/#bedclientbound) separately until the local [leave-bed animation](https://breezil.github.io/Breezil-Packets/api/#animationclientbound). Ignore unrelated actors, leash updates and redundant releases for movement purposes.
+
+Suspend walking, selection and capture during either restriction. A bed block and a vehicle transform cannot establish player footing. Keep servicing protocol replies and acknowledging absolute corrections. Never extrapolate vehicle or sleep motion. Normal idle and write timeouts still apply. While a restriction is active, an impulse cannot start a correction deadline. On the last actual release, wait at most 30 seconds for fresh absolute XYZ. Reject stale relative coordinates and early attempts to recapture. Acknowledging a correction while restricted does not satisfy this wait. Death still permits explicit respawn. Clear both restrictions on every new life and disconnect.
+
 ### Hotbar selection
 
 The trusted play session owns the latest player-window contents and selected slot. Window zero uses the provisional 45-slot layout. Each slot starts unknown. A validated empty update is distinct from missing information. Apply full windows atomically and keep individual slot deltas in wire order. Discard unneeded tag data after structural validation. Other containers and cursor stacks never populate this view. Reset on every respawn and disconnect. Do not infer item actions or equip effects from a selection.

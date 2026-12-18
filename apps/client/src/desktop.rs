@@ -517,6 +517,9 @@ mod tests {
         peer.incoming.extend([34, 8]);
         peer.incoming.extend([0; 33]);
         peer.incoming.extend([10, 6, 0, 0, 0, 0, 17, 0, 0, 0, 0]);
+        // Attach the local player to vehicle 7 after death and leave it attached.
+        peer.incoming
+            .extend([10, 0x1b, 0, 0, 0, 0x42, 0, 0, 0, 7, 0]);
         let gpu = Offscreen::rgba8(true).unwrap();
         let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
         let now = Instant::now();
@@ -548,6 +551,14 @@ mod tests {
             input.poll(&mut pump, &mut scene, now),
             Ok(Step::Event(Event::Vitals))
         );
+        assert!(input.is_captured(&scene));
+        assert_eq!(
+            input.poll(&mut pump, &mut scene, now),
+            Ok(Step::Event(Event::Riding))
+        );
+        let session = pump.session(&scene).unwrap();
+        assert!(!session.walking_permitted());
+        assert_eq!(session.readiness(), Readiness::Dead);
         assert!(input.is_captured(&scene));
 
         input

@@ -106,7 +106,7 @@ impl Trial {
                     });
                 }
             }
-            Event::Respawn => self.phase = Phase::Invalid,
+            Event::Respawn | Event::Riding | Event::Sleeping => self.phase = Phase::Invalid,
             // Inventory and held-item updates from the server are not input.
             _ => {}
         }
