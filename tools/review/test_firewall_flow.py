@@ -120,6 +120,13 @@ def exercise_permissions(page):
 
     def remembered(decision):
         expect(main.get_by_text(f"{decision} · stats.invalid", exact=True)).to_be_visible()
+        row = main.locator(".kl-row").filter(has=page.get_by_text("Tide · Send frame averages", exact=True))
+        expect(row).to_contain_text("POST to stats.invalid/frames")
+        if decision == SAVED:
+            expect(row).to_contain_text("without asking")
+            expect(main).not_to_contain_text("Each request still needs approval")
+        if decision == SESSION:
+            expect(row).to_contain_text("until reload")
         expect(review).to_have_count(0)
         expect(forget if decision == NEVER else revoke).to_be_enabled()
 

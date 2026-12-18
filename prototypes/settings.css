@@ -91,6 +91,8 @@
 .ks .ks-color input{width:100%}
 .ks .ks-color input[type=text]{font:14px/1.3 Consolas,monospace;padding:7px 10px}
 .ks .ks-color small{grid-column:1/-1;color:#ffafa0}
+.ks .ks-quick-colors{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;scroll-margin-block:90px 16px}
+.ks .ks-quick-colors button{min-height:28px;padding:0;border:1px solid var(--line);border-radius:6px}
 .ks #ks-panel{scroll-margin-top:80px}
 .ks #ks-code{min-height:234px;width:100%;font:14px/1.55 Consolas,monospace;color:var(--ink);resize:vertical;scroll-margin-block:82px 40px}
 .ks .ks-editor [aria-invalid=true]{border-color:#ffafa0}

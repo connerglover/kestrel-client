@@ -133,6 +133,13 @@
   const importItems = ['Settings and FOV','Keybindings','Worlds','Screenshots','Resource packs'];
   const sources = ['Choose source','Vanilla','Lunar','Badlion','Feather','Prism','Modrinth','MultiMC'];
   const importProfile = () => window.K.inSetup() ? window.K.previewLook().profile : s.profile;
+  // A completed preview is separate from the current folder's pending checks.
+  // Earlier previews kept the source and categories together in their label.
+  const previousImport = () => {
+    if(s.lastImport)return s.lastImport.source===s.importSource ? s.lastImport.items : [];
+    const [source, names] = (s.importSummary || '').split(' · ');
+    return source === s.importSource ? importItems.filter(item=>names?.split(', ').includes(item)) : [];
+  };
   const destination = profile => 'Kestrel / Data · '+esc(profile)+' profile';
   const notice = '<span class="kl-confirm" role="status"></span>';
   function finish(message, action) {
@@ -150,7 +157,7 @@
         button('copy','Copy selected','primary',s.importItems?.length?'':'disabled')) : '')+
     (s.importSummary ? bar('<div class="kl-copy"><strong>Last preview · '+esc(s.importSummary)+'</strong>'+
       (s.importProfile?note('Destination · '+destination(s.importProfile)):'')+'</div>'+
-      (!s.sampleFolder&&s.importItems?.length ? button('editImport','Edit selection') : '')) : '')+
+      (!s.sampleFolder&&previousImport().length ? button('editImport','Edit selection') : '')) : '')+
     (s.sampleFolder?'':notice),'',filePages);
   // Give older previews stable numbers once, even for identical timestamps.
   if (s.backupSequence == null) {
@@ -248,9 +255,12 @@
   function tideRow(){
     const grant=currentGrant();
     const detail=grant?esc(grant.decision)+' · stats.invalid':'Blocked until approved';
+    const policy=!grant?'':refusal(grant)?'Denied without asking. Forget denial to review future requests.':
+      grant.decision===decisions[1]?'Allowed without asking until reload.':'Allowed without asking until revoked.';
     const label=grant ? (refusal(grant)?'Forget denial':'Revoke') : 'Review request';
     const context=sampleLabel()?note(sampleLabel()):'';
-    return row('world','Tide · Send frame averages',`<span>${detail}</span>${context}`,
+    const scope=grant?note('POST to stats.invalid/frames · One average FPS value. '+policy):'';
+    return row('world','Tide · Send frame averages',`<span>${detail}</span>${scope}${context}`,
       button(grantAction(),label,'',s.lockdown?'disabled':''));
   }
   function auditEntry(item){
@@ -259,7 +269,7 @@
   }
   views.firewall = () => page('Firewall','Review plugin access for '+esc(s.profile)+'.',
     'This is a permission walkthrough. No traffic is sent and decisions affect only this preview.',
-    locked()+list(row('shield','Expert Mode',s.expert?'On · Each request still needs approval.':'Off · Plugin network access is blocked.',button('go:expert','Manage'))+
+    locked()+list(row('shield','Expert Mode',s.expert?'On · Requests without a decision prompt you.':'Off · Plugin network access is blocked.',button('go:expert','Manage'))+
       tideRow()+
       (s.lockdown?'':row('lock','Emergency stop',lockdownNote,button('lock','Emergency lockdown','danger')))+
       row('shield','Revoke access','Remove permissions across all profiles. Keep saved denials and history.',
@@ -358,6 +368,9 @@
       case 'go':
         close();
         go(id);
+        if(id==='migration')field('source').focus();
+        if(id==='backups')field('schedule').focus();
+        if(id==='files')document.querySelector('.kl-tabs [aria-pressed=true]')?.focus();
         if(id==='expert')focusSafety(s.expert?'off':'briefing');
         if(id==='firewall')focusSafety('go:expert');
         if(id==='recovery')focusSafety(s.lockdown?'unlock':'lock');
@@ -436,6 +449,7 @@
       case 'directory': return confirm('Choose sample folder','Preview '+esc(s.importSource)+' / Personal. No device files are accessed.','preview','Use folder');
       case 'editImport':
       case 'preview':
+        if(action==='editImport')s.importItems=previousImport();
         s.sampleFolder=true;
         done(action==='preview'?'Five sample categories found':'Edit your preview');
         return field('item0').focus();
@@ -443,6 +457,7 @@
         const items = checkedItems();
         if (!items.length) return;
         s.importSummary=s.importSource+' · '+items.join(', ');
+        s.lastImport={source:s.importSource,items};
         s.importProfile=importProfile();
         s.sampleFolder=false;
         return finish('Preview complete · Originals preserved','editImport');

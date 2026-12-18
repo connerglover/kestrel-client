@@ -17,7 +17,7 @@
       ['video', 'Video', 'monitor', 'graphics resolution fov performance'],
       ['controls', 'Controls', 'keyboard', 'keyboard mouse key bindings'],
       ['audio', 'Audio', 'volume', 'sound music volume'],
-      ['themes', 'Theme studio', 'palette', 'appearance layers kss'],
+      ['themes', 'Theme studio', 'palette', 'appearance layers'],
       ['hud', 'HUD editor', 'edit', 'layout fps keystrokes'],
       ['packs', 'Resource packs', 'images', 'textures'],
       ['profiler', 'Profiler', 'clock', 'performance benchmark'],

@@ -1,5 +1,44 @@
 {
  "reviewChanges": {
+  "html/themes/3": {
+   "from": 2,
+   "changes": {
+    "painting": {
+     "fields":["composition","states","ease","feedback","recovery","precision","readability"],
+     "basic":"Repeat Dusk, blue, corners and stroke. Compact swatches now offer six colors alongside hex entry. Try Ctrl Z and Ctrl Y on a slider after typing the accent. Check whether the field stays intact and Undo reset works.",
+     "advanced":"Repeat Valley and outline. Compact swatches now open a palette within the editor. Check the outline after typing a color and using Ctrl Z on a slider. Repeat reset and undo, including the invalid draft.",
+     "expert":"Repeat exact edits, invalid opacity, reset, undo and discard. In compact layout check the quick swatches and hex focus. Ctrl Z and Ctrl Y on a range no longer change a previous field."
+    },
+    "editing": {
+     "fields":["navigation","efficiency","feedback","precision","recovery","readability"],
+     "basic":"KSS from Home search now opens the panel text editor. Check that you can return to Visual and verify the earlier settings.",
+     "advanced":"Search for KSS from Home and Settings. Invalid numeric entries now name the retained value and handle consecutive deletions. Try recovery with an invalid stroke width and check the sample.",
+     "expert":"Repeat 86 to 101 using both two Backspaces and selecting both digits. The warning names the retained value and adjacent deletes share the starting value. Check after reopening and discarding. Search for KSS from Home and Settings and verify focus."
+    }
+   }
+  },
+  "html/files/3": {
+   "from": 2,
+   "changes": {
+    "revisit": {
+     "fields":["states","navigation","recovery","efficiency","precision"],
+     "basic":"Repeat the mistaken copy and Edit selection. After copying, switch Source away and back. A completed preview now remembers its choices for that source. Check the restored categories. Import and Backups focus the first setting on open.",
+     "advanced":"Repeat both task orders including pending checks and a confirmed preview. Change source after copying, return and use Edit selection. Only the completed preview can be reopened on that source. Check tab focus on Import and Backups.",
+     "expert":"Repeat Shift Tab twice, Down, Up after copying Vanilla. Edit selection now uses the completed preview for the same source. Verify both checks, focus on opening Import and Backups and the next Tab. Retest backup and update choices."
+    }
+   }
+  },
+  "html/firewall/3": {
+   "from": 2,
+   "changes": {
+    "permission": {
+     "fields":["composition","type","feedback","precision","readability","ease"],
+     "basic":"Repeat accidental session grant, correction and emergency recovery. The decision row now shows where the data would go and when you would be asked. Check compact wording and the warning before lockdown.",
+     "advanced":"Repeat both profile decisions, correction and recovery. Saved choices now show destination, data and whether a prompt recurs. Inspect both rows and the effect of Expert Mode, revocation and reload.",
+     "expert":"Repeat the Always to session correction, scope and refusal checks. The Expert Mode summary distinguishes requests lacking a decision. The row names the POST path, data and when the decision expires. Verify which requests would prompt at both sizes."
+    }
+   }
+  },
   "html/themes/2": {
    "from": 1,
    "changes": {

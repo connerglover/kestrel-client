@@ -312,7 +312,10 @@
     }).join('')
   }
   function panelMessage(issue){
-    return issue?issue+' Showing the last valid panel.':s.textEdit?'Valid KSS · Sample only':'Panel styles affect this sample only.'
+    if(!issue)return s.textEdit?'Valid KSS · Sample only':'Panel styles affect this sample only.'
+    const key=Object.keys(paintLabels).find(name=>issue.includes(name))
+    const retained=key?' · '+paintLabels[key]+' '+s.paint[key]+units(key):''
+    return issue+' Showing the last valid panel'+retained+'.'
   }
   function themes(){
     const issue=validationText()
@@ -378,7 +381,7 @@
   }
   function revealSetting(page,key){
     if(page==='themes'&&key==='code')s.textEdit=true
-    go(page,true)
+    go(page,!!find('search'))
     const target=find(key)||document.querySelector(`[data-settings="bind-${key}"]`)
     if(target?.disabled)target.closest('.ks-row').tabIndex=-1
     const focus=target?.disabled?target.closest('.ks-row'):target
@@ -394,6 +397,8 @@
     }
   }
   window.K.settingCommands=query=>{
+    if(/^\s*(panel\s+)?kss\s*$/i.test(query))
+      return [['setting-code','Panel KSS','sliders','',()=>revealSetting('themes','code')]]
     if(!find('search')||!query.trim())return []
     return settingMatches(query).map(([page,key,label])=>
       ['setting-'+key,label,'sliders',key==='fov'?'fov':'',()=>revealSetting(page,key)])
@@ -447,8 +452,9 @@
   document.addEventListener('beforeinput',e=>{
     const code=e.target
     if(code!==find('code'))return
+    const typing=['insertText','deleteContentBackward','deleteContentForward'].includes(e.inputType)
     if(textEdit?.code!==code||code.selectionStart!==textEdit.end||
-       code.selectionStart!==code.selectionEnd||e.inputType!=='insertText'){
+       code.selectionStart!==code.selectionEnd||!typing){
       textEdit={code,paint:s.paint}
     }
   })
@@ -476,6 +482,37 @@
       panelChanged()
     }
   }
+  // The OS picker extends past the right edge of a compact launcher.
+  // Keep arbitrary hex entry and offer a short in-pane palette there.
+  const quickColors={Mint:'#83dbaa',Sky:'#84bedb',Rose:'#ed9aaf',Sand:'#e6c690',Snow:'#f5f5f5',Ink:'#202020'}
+  document.addEventListener('click',e=>{
+    const field=e.target.closest('.ks-color')
+    const swatch=e.target.closest('.ks-color input[type=color]')
+    const choice=e.target.closest('[data-quick-color]')
+    const open=document.querySelector('.ks-quick-colors')
+    const toggling=open?.parentElement===field
+    open?.remove()
+    if(choice){
+      const hex=field.querySelector('[data-hex]')
+      hex.value=choice.dataset.quickColor
+      themeColor(hex,hex.dataset.hex)
+      find('swatch').style.cssText=paintStyle()
+      save()
+      hex.focus()
+    }else if(swatch&&matchMedia('(max-width:860px)').matches){
+      e.preventDefault()
+      if(toggling)return
+      const group=document.createElement('div')
+      group.className='ks-quick-colors'
+      group.setAttribute('role','group')
+      group.setAttribute('aria-label','Quick colors')
+      group.innerHTML=Object.entries(quickColors).map(([name,hex])=>
+        `<button aria-label="${name}" title="${name}" data-quick-color="${hex}" style="background:${hex}"></button>`).join('')
+      field.append(group)
+      group.firstElementChild.focus({preventScroll:true})
+      group.scrollIntoView({block:'nearest'})
+    }
+  })
   function refresh(restore){
     const focus = document.activeElement
     const selector = focus.id ? '#'+focus.id : focus.dataset.color?`[data-color="${focus.dataset.color}"]`:focus.dataset.pref?`[data-pref="${focus.dataset.pref}"]`:`[data-settings="${focus.dataset.settings}"]`
@@ -553,6 +590,18 @@
   // Capturing Alt as a binding can close its dialog before the digit arrives.
   let altFromDialog=false
   document.addEventListener('keydown',e=>{
+    if(e.target.matches('.ks-paint input[type=range]')&&(e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)){
+      e.preventDefault()
+      return
+    }
+    if(e.key==='Escape'&&document.querySelector('.ks-quick-colors')){
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      const group=document.querySelector('.ks-quick-colors')
+      group.parentElement.querySelector('input').focus()
+      group.remove()
+      return
+    }
     if(e.key==='Alt'&&!e.repeat)altFromDialog=!!document.querySelector('dialog[open]')
     const bar=document.querySelector('#ks-body:not([hidden]) .ks-nav')
     if(bar&&!e.isComposing&&!e.defaultPrevented&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&
