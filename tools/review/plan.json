@@ -1,5 +1,39 @@
 {
  "reviewChanges": {
+  "html/settings/5": {
+   "from": 4,
+   "changes": {
+    "position": {
+     "fields":["composition","states","readability","recovery"],
+     "basic":"Repeat your prior tasks. When disabling North slope the category bar now docks if the heading would be cut off. Check Enable then Disable with Enter and click. Verify you can still read the confirmation and select the pack again.",
+     "advanced":"Repeat your North slope disable issue by click and Enter from a fresh Resource packs page. The toolbar now docks when a partial search field would remain. Check the field, reverse focus and Field notes priority on return.",
+     "expert":"Repeat your pack reversal and keys. Check Enable North slope then Enter at both sizes. When the search field would clip during a disable the toolbar docks. Inspect its edges and the reverse action ring."
+    },
+    "commands": {
+     "fields":["navigation","efficiency"],
+     "basic":"Search Kestrel now includes individual settings while in Settings. Repeat your original search, then try Master volume in the top bar after scrolling.",
+     "advanced":"Check Master volume from the top search while in Settings. Ctrl K now also works from a slider or switch. Return to your audio and key tasks.",
+     "expert":"From a Settings slider, Ctrl K now opens launcher search and lists individual settings alongside pages. Try Jump, then repeat your original correction and cancellation."
+    }
+   }
+  },
+  "html/video/3": {
+   "from": 2,
+   "changes": {
+    "confirmation": {
+     "fields":["composition","states","feedback","readability","recovery"],
+     "basic":"Repeat Lightweight and Reset display at 359, 360 and Potato 60. The confirmation now sits beside Display. Inspect the cap handle, wording and keyboard focus immediately after reset. Repeat your earlier mistake and recovery.",
+     "advanced":"Repeat both orders and the 240 cap with 360 then 144 target. The reset confirmation now sits beside Display. Inspect the retained values, focus, nearby rows and reload.",
+     "expert":"Repeat the cap reversal and 240, 83, 121 workflow. The reset confirmation moved into Display. Verify the immediate keyboard recovery, subsequent Tab, focus visibility and preserved values."
+    },
+    "lookup": {
+     "fields":["navigation","efficiency","ease","precision"],
+     "basic":"While on a Settings page, the top search also finds individual settings. Try Frame limit there after scrolling and repeat your regular navigation.",
+     "advanced":"Repeat the exact Target frame rate search from the bottom. Search Kestrel now includes individual settings while on Settings pages. Check Ctrl K from both the adaptive switch and target slider, then repeat the local search.",
+     "expert":"Repeat your exact searches and try Ctrl K on the target slider or switch. The launcher search on Settings pages now offers the same specific controls as Find a setting. Check focus after Enter and after cancel."
+    }
+   }
+  },
   "html/settings/4": {
    "from": 3,
    "changes": {

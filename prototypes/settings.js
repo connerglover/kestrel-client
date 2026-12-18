@@ -124,7 +124,7 @@
       (full ? `<div id="ks-preset-summary">${presetSummary()}</div>
         <div class="ks-scene">${Object.entries(presets).map(([name,[range,cap]],i) =>
         button('preset-'+i,`<b>${name}</b><small>${descriptions[i]}</small><small>${range} chunks · ${cap} fps</small>`,'',`aria-pressed="${name===s.preset}"`)).join('')}</div>`+
-        group('Display',fields(['resolution','fullscreen','gpu','cap','fov']))+
+        group('Display',fields(['resolution','fullscreen','gpu','cap','fov']),'<p role="status" id="ks-display-result"></p>')+
         group('World',fields(['distance','brightness','aa','particles','shadows'])+(s.shadows?field('softness'):''))+
         group('Performance',field('adaptive')+(s.adaptive?field('target')+`<p id="ks-target-hint">${performanceHint()}</p>`:''),route('profiler','Open profiler '+icon('right'),'quiet')) : '')+
       group('Display recovery',row('Restore safe display',button('display','Reset display'),'Return to Kestrel, windowed at 1280 × 720 with automatic GPU selection. Keep your preset, frame limit, view and adaptive settings.'))
@@ -164,6 +164,13 @@
     }
     control.closest('section').scrollIntoView({block:'nearest'})
     control.closest('.ks-row').scrollIntoView({block:'nearest'})
+    // Leave a complete search field or dock the toolbar flush with the pane.
+    const pane=document.getElementById('main')
+    const title=pane.querySelector('.ks-title').getBoundingClientRect()
+    const top=pane.getBoundingClientRect().top
+    if(title.top<top && title.bottom>top){
+      pane.scrollTop+=pane.querySelector('.ks-nav').getBoundingClientRect().top-top
+    }
   }
   function resources(){
     const covers=[
@@ -319,18 +326,34 @@
     audio:['output',...mixer,'mute'], packs:['packStyle','serverPacks'],
     controls:['sensitivity','invert','sprint']
   }
-  function matches(query){
-    const index = {...tabs,author:'Shader workshop',...Object.fromEntries(Object.entries(extras).map(([id,[name]])=>[id,name]))}
+  function settingMatches(query){
     const videoFields=s.shader==='Kestrel'?
       ['resolution','fullscreen','gpu','cap','fov','distance','brightness','aa','particles','shadows',...(s.shadows?['softness']:[]),'adaptive',...(s.adaptive?['target']:[])]:
       s.shader==='Workshop'?s.workshop:['resolution']
     const term=query.trim().toLowerCase()
-    const direct = Object.entries(targets).flatMap(([id,keys])=>keys.map(key=>[id,key,inputs[key][0]]))
+    return Object.entries(targets).flatMap(([id,keys])=>keys.map(key=>[id,key,inputs[key][0]]))
       .concat(['shader',...videoFields].map(key=>['video',key,inputs[key][0]]))
       .concat(!s.adaptive&&s.shader==='Kestrel'&&'target frame rate'.includes(term)?[['video','adaptive','Target frame rate · Turn on adaptive quality']]:[])
       .concat(Object.keys(bindings).map(name=>['controls',name,name]))
       .filter(([,key,label])=>label.toLowerCase().includes(term)||(key==='fov'&&term==='fov'))
       .sort((a,b)=>a[2].length-b[2].length)
+  }
+  function revealSetting(page,key){
+    go(page,true)
+    const target=find(key)||document.querySelector(`[data-settings="bind-${key}"]`)
+    if(target?.disabled)target.closest('.ks-row').tabIndex=-1
+    const focus=target?.disabled?target.closest('.ks-row'):target
+    focus?.focus({preventScroll:true})
+    focus?.scrollIntoView({block:'center'})
+  }
+  window.K.settingCommands=query=>{
+    if(!find('search')||!query.trim())return []
+    return settingMatches(query).map(([page,key,label])=>
+      ['setting-'+key,label,'sliders',key==='fov'?'fov':'',()=>revealSetting(page,key)])
+  }
+  function matches(query){
+    const index = {...tabs,author:'Shader workshop',...Object.fromEntries(Object.entries(extras).map(([id,[name]])=>[id,name]))}
+    const direct = settingMatches(query)
       .map(([id,key,label])=>button('find-'+id+'-'+key,`<span>${label}<p>${tabs[id]}</p></span>${icon('right')}`)).join('')
     const categories = Object.entries(index).filter(([id,name])=>{
       const words=(name+' '+(terms[id]||extras[id]?.[2]||'')).toLowerCase()
@@ -519,15 +542,7 @@
     const [op,key,other]=el.dataset.settings.split('-')
     const pack=Object.keys(packs)[key]
     switch(op){
-      case 'find':{
-        go(key,true)
-        const target=find(other)||document.querySelector(`[data-settings="bind-${other}"]`)
-        if(target?.disabled)target.closest('.ks-row').tabIndex=-1
-        const focus=target?.disabled?target.closest('.ks-row'):target
-        focus?.focus({preventScroll:true})
-        focus?.scrollIntoView({block:'center'})
-        return
-      }
+      case 'find':return revealSetting(key,other)
       case 'go': return Object.hasOwn(pages,key)?openCategory(key):go(key)
       case 'back': return back()
       case 'preset':
@@ -541,8 +556,8 @@
       case 'display':
         Object.assign(s,{shader:'Kestrel',fullscreen:false,resolution:'1280 × 720',gpu:'Automatic'})
         refresh('#ks-resolution')
+        find('display-result').textContent='Windowed · 1280 × 720 · Automatic GPU'
         find('resolution').scrollIntoView({block:'center'})
-        toast('Windowed · 1280 × 720 · Automatic GPU')
         return
       case 'bind':
         modal('Rebind '+key,`<div class="ks"><div tabindex="0" autofocus id="ks-capture" data-binding="${key}">Press a key · Esc cancels</div>

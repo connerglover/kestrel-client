@@ -114,6 +114,29 @@ def exercise(page):
     page.reload()
     check_recovery(custom=False)
 
+    # The remaining search at the bottom of Performance must reach the same
+    # control as Find a setting, even from non-text inputs.
+    search = page.get_by_role("combobox", name="Search pages and actions")
+    for start, label, destination in [(adaptive, "Target frame rate", target),
+                                      (target, "Adaptive quality", adaptive)]:
+        start.focus()
+        page.keyboard.press("Control+k")
+        expect(search).to_be_focused()
+        search.fill(label)
+        search.press("Enter")
+        expect(destination).to_be_focused()
+        expect(destination).to_be_in_viewport(ratio=1)
+
+    main.get_by_role("button", name=re.compile(r"^Potato\b")).click()
+    shader.select_option(label="Lightweight")
+    button(main, "Reset display").click()
+    expect(resolution).to_be_focused()
+    expect(cap).to_have_value("60")
+    notice = main.get_by_role("status").filter(has_text="Windowed")
+    expect(notice).to_be_in_viewport(ratio=1)
+    assert notice.bounding_box()["y"] + notice.bounding_box()["height"] < resolution.bounding_box()["y"]
+    expect(page.locator("#status")).to_be_hidden()
+
 
 def run(browser, path, width, height):
     page = browser.new_page(offline=True, reduced_motion="reduce", viewport=dict(width=width, height=height))

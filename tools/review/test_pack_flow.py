@@ -44,6 +44,14 @@ def check_order(main, names, focus):
             raise AssertionError(f"Notice {b} obscures the active pack section {a}")
 
 
+def check_pack_header(main):
+    # A partial header above the pinned categories looks like a broken search field.
+    box = main.locator(".ks-title").bounding_box()
+    top = main.bounding_box()["y"]
+    assert box["y"] >= top or box["y"] + box["height"] <= top, box
+    expect(main.get_by_role("toolbar", name="Settings categories")).to_be_in_viewport(ratio=1)
+
+
 def reorder(page, main):
     # Reverse-tab from the bottom picker. In a compact viewport, merely
     # revealing the focused arrow used to leave the top pack name clipped.
@@ -81,6 +89,8 @@ def reorder(page, main):
     enable = button(main, "Enable North slope")
     expect(enable).to_be_focused()
     expect(enable).to_be_in_viewport(ratio=1)
+    check_pack_header(main)
+    assert enable.bounding_box()["y"] + enable.bounding_box()["height"] < notice.bounding_box()["y"]
     page.keyboard.press("Enter")
     expect(notice).to_have_text("North slope enabled at priority 3 of 3", timeout=500)
     expect(notice).to_be_visible()
@@ -143,10 +153,17 @@ def exercise(browser, path, width, height):
     page.on("pageerror", lambda error: errors.append(str(error)[:220]))
     page.on("console", lambda msg: errors.append(msg.text[:220]) if msg.type == "error" else None)
     try:
+        page.goto(url + "#packs")
+        main = route(page, "packs")
+        button(main, "Enable North slope").click()
+        page.keyboard.press("Enter")
+        expect(button(main, "Enable North slope")).to_be_focused()
+        check_pack_header(main)
         page.goto(url + "#quick")
+        page.reload()
         button(route(page, "quick"), "All settings").click()
         button(route(page, "settings"), "Resource packs").click()
-        main = route(page, "packs")
+        route(page, "packs")
         reorder(page, main)
         change_audio_and_restore_keys(page, main)
         verify_preferences(page)

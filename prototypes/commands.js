@@ -83,7 +83,7 @@
       actions.push(['sidebar', compact ? 'Expand sidebar' : 'Collapse sidebar', 'menu', 'toggle rail',
         () => window.Workspace.collapse()])
     }
-    return {'Quick actions': actions, ...destinations}
+    return {'Quick actions': actions, ...destinations, 'Find a setting': window.K.settingCommands?.(search.value) || []}
   }
 
   function select(index, scroll = false) {
@@ -195,7 +195,7 @@
   window.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.shiftKey ||
         !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
-    if (event.target.closest('input, textarea, iframe, [contenteditable], [role=textbox], [role=combobox]')) return
+    if (event.target.closest('input:not([type=range],[type=checkbox]), textarea, iframe, [contenteditable], [role=textbox], [role=combobox]')) return
     if (open(event.target)) event.preventDefault()
   })
   window.Commands = {open}
