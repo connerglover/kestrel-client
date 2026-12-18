@@ -263,9 +263,22 @@ def profile_and_plugin_scope(page):
         button(profiles, "Duplicate " + long_name).click()
         expect(alias).to_have_attribute("aria-invalid", "false")
         suggested = alias.input_value()
-        assert len(suggested) <= 28 and suggested.endswith(suffix)
+        assert suggested == "Practice with keys" + suffix
         button(form, "Create profile").click()
         expect(profiles.get_by_role("heading", name=suggested, exact=True)).to_be_visible()
+    copy = profiles.locator(".sp-entry").filter(has_text=suggested)
+    button(copy, "Select").click()
+    button(profiles, "Edit HUD").click()
+    expect(editor.locator("#profile")).to_have_value(suggested)
+    if not editor.locator("#profile").is_visible():
+        editor.locator("#toggle-layers").click()
+    label = editor.locator(".named-profile span")
+    for name in (suggested, "Minimal", suggested):
+        editor.locator("#profile").select_option(name)
+        expect(label).to_have_text(name)
+        expect(label).to_be_in_viewport(ratio=1)
+        assert label.evaluate("el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight")
+    editor.locator("#done").click()
     button(minimal, "Select").click()
     button(nav, "Plugins").click()
     switch = page.get_by_role("switch", name="Frame counter", exact=True)

@@ -195,7 +195,13 @@
     const letters = Array.from(source)
     for (let n=1; ; n++) {
       const suffix = n===1 ? ' copy' : ' copy '+n
-      const suggestion = letters.slice(0,nameLimit-suffix.length).join('').trimEnd()+suffix
+      const limit = nameLimit-suffix.length
+      let stem = letters.slice(0,limit).join('').trimEnd()
+      if (letters.length > limit) {
+        const words = stem.replace(/\s+\S*$/, '').replace(/[\s+–—-]+$/, '')
+        if (words.length >= stem.length/2) stem = words
+      }
+      const suggestion = stem+suffix
       if (!used.has(suggestion.toLowerCase())) return suggestion
     }
   }

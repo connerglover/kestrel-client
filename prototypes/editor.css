@@ -207,6 +207,12 @@ button:active:not(:disabled){scale:.954}
 }
 @media(max-width:555px){#mode{flex-wrap:wrap;justify-content:center}header{width:99vw}}
 #hint #resume .preview-status{display:inline}
+.named-profile{position:relative;background:#ffffff0c;border-radius:8px}
+.named-profile:hover{background:#ffffff15}
+.named-profile:has(:focus-visible){outline:2px solid #ffd6ac;outline-offset:2px}
+.named-profile #profile{position:absolute;inset:0;height:100%;opacity:0}
+.named-profile span{display:block;padding:7px 28px 7px 10px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.named-profile:after{content:'';position:absolute;right:12px;top:calc(50% - 5px);width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
 .edit:has(#fps[data-inactive]:not([hidden])) #hint>span:first-child{display:inline}
 @media(max-width:520px){
  #hint #resume .preview-status{display:block;white-space:normal;border:0;padding:0 0 4px}

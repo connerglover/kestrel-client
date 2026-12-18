@@ -321,10 +321,22 @@ if(walkthrough){
   window.removeEventListener('message',receiveHud);
   document.documentElement.style.setProperty('--hot',event.data.accent);
   if(Array.isArray(event.data.labels)) {
-   for(const option of $('profile').options){
+   const picker=$('profile');
+   for(const option of picker.options){
     const name=event.data.labels[option.index];
     option.disabled=option.hidden=!name;
     if(name)option.textContent=name;
+   }
+   // Native single-line selects clip the suffix that distinguishes copies.
+   // Keep native keyboard and picker behavior under the wrapping label.
+   if(event.data.labels.some(name=>name&&!['Competitive','Minimal'].includes(name))){
+    const field=document.createElement('div'),label=document.createElement('span');
+    field.className='named-profile';
+    label.setAttribute('aria-hidden','true');
+    picker.before(field);
+    field.append(picker,label);
+    label.textContent=event.data.labels[event.data.hud.index];
+    picker.addEventListener('change',()=>{label.textContent=picker.value});
    }
   }
   for(const id of ids) $(id).toggleAttribute('data-inactive',event.data.inactive?.includes(id));
