@@ -217,6 +217,11 @@ button:active:not(:disabled){scale:.954}
 .named-profile span{display:block;padding:7px 28px 7px 10px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
 .named-profile:after{content:'';position:absolute;right:12px;top:calc(50% - 5px);width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
 #hint .inspect-key{display:none}
+#hint .shortcuts{display:contents}
+@media(max-width:800px),(max-height:510px){
+ .edit #hint .sample-state.inactive{padding:0;border:none}
+ .edit #hint .sample-state.inactive+.shortcuts{display:none}
+}
 .edit:has(.unit:focus) #hint .inspect-key{display:inline}
 .edit #hint .sample-state.inactive{display:inline;color:#ffc99f}
 @media(max-width:520px){

@@ -1,5 +1,71 @@
 {
  "reviewChanges": {
+  "html/hud/3": {
+   "from": 2,
+   "changes": {
+    "preview": {
+     "fields":["feedback","navigation","states","readability","precision"],
+     "basic":"Repeat the centered FPS move and show/hide tasks. Try Right Shift with Appearance open and Enter to return. Check the focused control in Preview.",
+     "advanced":"Repeat both profile comparisons and undo. Test Right Shift from a selected counter with Appearance open. Check Enter to return and Done to exit.",
+     "expert":"Repeat 310,104 with Appearance open at compact size. Preview now lays out Edit HUD before focusing it. Check Right Shift then Enter without Tab and repeat your KSS recovery."
+    }
+   }
+  },
+  "html/flow/3": {
+   "from": 2,
+   "changes": {
+    "sample": {
+     "fields":["feedback","readability","states","composition"],
+     "basic":"Repeat both profile and world tasks. The compact disabled sample notice now takes priority over shortcuts. Turn FPS off, select Keystrokes, open Appearance, finish and reopen. Check the Off notice before selecting FPS.",
+     "advanced":"Repeat both edit orders with Quick and the shared audio preference. The disabled sample notice now stays visible when another layer has Appearance open. Verify both profiles and the save receipt.",
+     "expert":"Repeat Minimal and Competitive with the same audio and layer corrections. The disabled notice has priority over shortcut hints. Verify the notice after reopening on another layer and compare after reload."
+    }
+   }
+  },
+  "html/plugins/5": {
+   "from": 4,
+   "changes": {
+    "scope": {
+     "fields":["composition","identity","states","feedback","navigation","readability","precision"],
+     "basic":"The library is now in the connected launcher. Repeat your earlier Frame counter disable, Preview and restore tasks. Check the Off notice with Keystrokes Appearance open.",
+     "advanced":"Repeat your prior tasks in the connected launcher shell. Check Preview on Minimal with FPS off and on. Keep Appearance open on another layer. Verify the notice after resizing.",
+     "expert":"Repeat prior keyboard, profile and recovery tasks through the connected launcher. The Off notice now has priority in compact editing. Check Minimal and re-enabling, including a resize without navigation."
+    }
+   }
+  },
+  "html/quick/4": {
+   "from": 3,
+   "changes": {
+    "layer": {
+     "fields":["composition","states","feedback","readability","navigation","precision"],
+     "basic":"Repeat search, stars, Recent and Right Shift. Quick now separates plugin switches from profile visibility and places help beside the panel. Check both layers and the HUD save receipt.",
+     "advanced":"Repeat both previous orders and corrections. The switches now show profile layout visibility. Check both layers and Edit HUD through Preview Done at both sizes.",
+     "expert":"Repeat both keyboard paths and stable Recent correction. Check profile visibility next to switch scope, focus on return from HUD and the compact save receipt."
+    }
+   }
+  },
+  "html/worlds/5": {
+   "from": 4,
+   "changes": {
+    "search": {
+     "fields":["feedback","navigation","ease","efficiency","readability"],
+     "basic":"Repeat the filter and Play task. Search now gets focus directly from the launcher. Try typing on return with a retained query and inspect the help tip.",
+     "advanced":"Repeat the two named worlds, sort and filter recovery. Check typing on entry from Home and Ctrl+A after returning. Verify the compact tip leaves controls clear.",
+     "expert":"Repeat your two-world keyboard workflow. Search now gets focus on entry from Home as well as title. Check Ctrl+A on return, tip, held Enter, filters and focus."
+    }
+   }
+  },
+  "html/settings/7": {
+   "from": 6,
+   "changes": {
+    "sidebar": {
+     "fields":["states","navigation","feedback","readability","precision"],
+     "basic":"Repeat your original audio and binding correction. Compact sidebar is now shared by General and the top button. Toggle in General and change it back. Check both sizes.",
+     "advanced":"Repeat your pack and Audio tasks in both orders and the earlier search check. The sidebar toggle is now shared with General. Check saved wide preference and the temporary compact drawer.",
+     "expert":"Repeat original precise audio, binding, pack and late search tasks. General now shares the sidebar preference with the header toggle. Test both directions, resize, reload and compact drawer keyboard focus."
+    }
+   }
+  },
   "html/hud/2": {
    "from": 1,
    "changes": {

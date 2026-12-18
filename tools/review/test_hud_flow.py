@@ -127,6 +127,24 @@ def exercise_editor(page):
     assert position(fps) == (start_x + 10, start_y)
     page.keyboard.press("Control+y")
     assert position(fps) == moved
+
+    # At compact size Appearance can displace the editing shortcut strip.
+    # Its Preview replacement must be focusable as soon as Shift is released.
+    moved = (310, 104)
+    editor.locator("#x").fill(str(moved[0]))
+    editor.locator("#y").fill(str(moved[1]))
+    fps.click()
+    expect(fps).to_be_focused()
+    expect(editor.locator("#x")).to_be_in_viewport()
+    assert position(fps) == moved
+    page.keyboard.press("ShiftRight")
+    assert resume.evaluate("el => el === document.activeElement"), "Preview lost keyboard focus"
+    expect(resume).to_be_in_viewport(ratio=1)
+    page.keyboard.press("Enter")
+    expect(resume).to_be_hidden()
+    expect(fps).to_be_focused()
+    expect(editor.locator("#x")).to_be_in_viewport()
+    assert position(fps) == moved
     discard_invalid_opacity(page, editor)
 
     themes = editor.locator("#themes")

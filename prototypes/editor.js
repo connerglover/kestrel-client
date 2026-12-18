@@ -183,7 +183,8 @@ function avoidHint(){
   if(id==='notice')el.style.maxWidth='';
   let r=rect(id);if(!r.width)continue;
   const xs=[r.x,10,innerWidth-r.width-10];
-  const ys=id==='hint'&&compact&&!playing()?[r.y]:[r.y,12,innerHeight-r.height-12,...hud.flatMap(b=>[b.bottom+12,b.top-r.height-12]),innerHeight/2-r.height/2];
+  const optional=id==='hint'&&compact&&!playing()&&!el.querySelector('.sample-state.inactive');
+  const ys=optional?[r.y]:[r.y,12,innerHeight-r.height-12,...hud.flatMap(b=>[b.bottom+12,b.top-r.height-12]),innerHeight/2-r.height/2];
   let chosen;
   outer:for(const y of ys)for(const x of xs){
    if(x<0||x+r.width>innerWidth||y<0||y+r.height>innerHeight)continue;
@@ -581,6 +582,9 @@ function preview(on){
   }
   $('resume').onclick=()=>preview(false);
   $('savePreview').onclick=()=>saveProfiles();
+  // The previous shortcut strip may have been hidden behind Appearance.
+  // Lay out its replacement before focusing the first preview action.
+  avoidHint();
   $('resume').focus({preventScroll:true});
  }else{
   panels.forEach(fitPanel);

@@ -47,6 +47,63 @@ def stable_recent(page, main):
         raise AssertionError("Reopening Recent should refresh its order")
 
 
+def disabled_fps_editor(page):
+    main = route(page, "quick")
+    button(main, "All").click()
+    fps = main.get_by_role("button", name=re.compile(r"^FPS counter\b"))
+    edit = button(main, "Edit HUD")
+    editor = page.frame_locator("#kh-frame")
+    keys = editor.locator("#keystrokes")
+    notice = editor.locator("#hint .sample-state")
+
+    def check_notice():
+        expect(notice).to_have_text("Sample FPS · Off in Plugins")
+        expect(notice).to_be_in_viewport(ratio=1)
+        # A panel can cover the notice while it remains in the viewport.
+        assert notice.evaluate("""el => {
+            const r = el.getBoundingClientRect()
+            return [0.05, 0.5, 0.95].every(x => el.contains(
+                el.ownerDocument.elementFromPoint(r.left + r.width * x, r.top + r.height / 2)))
+        }"""), "Appearance covers the disabled FPS notice"
+
+    expect(fps).to_have_attribute("aria-pressed", "true")
+    fps.click()
+    for preview in (False, True):
+        expect(fps).to_have_attribute("aria-pressed", "false")
+        edit.click()
+        route(page, "hud")
+        focused(keys)
+        check_notice()
+        # Enter opens Appearance even on compact screens where it starts folded.
+        page.keyboard.press("Enter")
+        focused(editor.locator("#x"))
+        keys.click()
+        focused(keys)
+        expect(editor.locator("#title")).to_contain_text("Keystrokes")
+        expect(editor.locator("#visual")).to_be_in_viewport(ratio=1)
+        check_notice()
+        if preview:
+            editor.locator("#preview").click()
+            expect(editor.locator("#resume .preview-status")).to_contain_text("FPS counter off in Plugins")
+            editor.locator("#finishPreview").click()
+        else:
+            editor.locator("#done").click()
+        route(page, "quick")
+        focused(edit)
+
+    expect(fps).to_have_attribute("aria-pressed", "false")
+    fps.click()
+    expect(fps).to_have_attribute("aria-pressed", "true")
+    edit.click()
+    route(page, "hud")
+    focused(keys)
+    expect(notice).to_have_text("Sample FPS")
+    editor.locator("#done").click()
+    route(page, "quick")
+    focused(edit)
+    expect(fps).to_have_attribute("aria-pressed", "true")
+
+
 def round_trip(page):
     main = route(page, "quick")
     search = main.get_by_role("searchbox", name="Search quick settings")
@@ -163,6 +220,7 @@ def round_trip(page):
     expect(sliders).to_have_count(2)
     expect(sliders.first).to_have_accessible_name("Master volume")
     stable_recent(page, main)
+    disabled_fps_editor(page)
 
     # Both origins must reset the query and tab. A chord types a capital
     # letter in the search field, while a lone tap closes Quick.
@@ -213,7 +271,7 @@ def exercise(browser, path, width, height):
         round_trip(page)
         if errors:
             raise AssertionError(errors)
-        print(f"{width}x{height} passed Quick settings, search, favorites, recent, Right Shift and reload")
+        print(f"{width}x{height} passed Quick settings, search, favorites, recent, disabled FPS, HUD and reload")
     finally:
         page.close()
 
