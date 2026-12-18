@@ -342,8 +342,8 @@ class Watcher(unittest.TestCase):
                 "demo": 'a[href$="#welcome"]',
             }
             self.assertEqual(page.locator("#areas button").count(), len(selectors) + 2)
-            launcher_drafts = ("profiles", "accounts", "welcome", "servers", "quick", "settings", "video")
-            connected = launcher_drafts + ("title", "worlds")
+            launcher_drafts = ("profiles", "accounts", "welcome", "servers", "quick", "settings", "video", "themes", "files")
+            connected = launcher_drafts + ("title", "worlds", "firewall", "plugins")
             for area, selector in selectors.items():
                 page.click(f"#areas [data-area={area}]")
                 self.assertTrue(page.is_hidden("#parity"))

@@ -1,5 +1,56 @@
 {
  "reviewChanges": {
+  "html/themes/2": {
+   "from": 1,
+   "changes": {
+    "sample": {
+     "fields":["composition","type","imagery","states","feedback","readability","ease","precision"],
+     "basic":"The side sample now shows the selected background and accent beside the controls. Repeat Dusk, blue, Corners and your mistaken stroke. Check the full sample while editing in the compact view and look for an alternative to the color picker.",
+     "advanced":"Repeat Valley and a 3px outline in both orders. The side sample now follows Home and the editor describes the scope of Interface. Check how much you can verify beside compact sliders and after returning.",
+     "expert":"The sample sits alongside controls and reflects the chosen background. Check exact color and panel changes, keyboard use and compact preview while editing, then repeat your saved choices."
+    },
+    "draft": {
+     "fields":["states","navigation","feedback","efficiency","recovery","precision","readability"],
+     "basic":"Panel reset now offers undo. Repeat your correction and check what happens to the panel style, background and accent when you reset then undo.",
+     "advanced":"Reset now has undo and the KSS editor retains invalid drafts separately. Retest reset and undo after your two edits. Check whether the retained values on return make sense.",
+     "expert":"Search for KSS and repeat 86 to invalid 101. Validation now shows the retained preview, blocks visual replacement of an invalid draft and offers discard. Verify correction, switching modes, reload and Undo reset."
+    }
+   }
+  },
+  "html/files/2": {
+   "from": 1,
+   "changes": {
+    "selection": {
+     "fields":["states","navigation","ease","feedback","efficiency","precision","recovery"],
+     "basic":"Repeat your import, mistake and return through Backups and Updates. Same-folder checks now persist, Last preview names its destination and Edit selection reopens the choices. Check the correction path and feedback.",
+     "advanced":"Repeat both task orders and leave two checks pending while visiting Backups. Import now keeps the selection, identifies its destination before and after copying, and clears choices for a different source. Check the result on reload.",
+     "expert":"Repeat selective import, source change, and return through Backups. The receiver and retained choices are explicit and focus now follows the source or action. Inspect the next Tab and saved preview."
+    },
+    "versions": {
+     "fields":["composition","type","states","feedback","navigation","ease","recovery","readability","precision"],
+     "basic":"Repeat Pin and the single update, cancellation and rollback. Pin, Skip, offered versions and grant effects are explained. Confirmations are inline. Check the visible backup scope and whether names stay clear at compact size.",
+     "advanced":"The backup scope precedes creation and each point is numbered. Release notes identify the offered version. Channel or source changes clear pending update checks. Repeat your backup rules, Pin and update checks including reload.",
+     "expert":"Check two quick backups, cancel deletion and restore the older point. Scope and stable numbers now accompany inline feedback. Retest Pin, offered version notes, focus and next Tab, single update and rollback."
+    }
+   }
+  },
+  "html/firewall/2": {
+   "from": 1,
+   "changes": {
+    "focus": {
+     "fields":["composition","type","states","ease","navigation","precision","efficiency","readability"],
+     "basic":"Repeat a refusal and correcting session access. The request explains disabled allows beside the choices, the EXPERT input is wider and decisions return focus. Check typed text, task order and compact visibility.",
+     "advanced":"Repeat both orders using pointer and keyboard. The request puts the Expert Mode requirement near its choices. Check the compact dialog, EXPERT input and keyboard focus on Manage and after a decision.",
+     "expert":"Repeat Manage, EXPRRT then EXPERT and the Always to session correction. The field was resized and focus now follows actions. Inspect the next Tab after each and the reason for disabled choices at both sizes."
+    },
+    "scope": {
+     "fields":["states","feedback","ease","recovery","precision","readability"],
+     "basic":"Emergency lockdown now states its consequences alongside the action. Recent decisions name Tide and the profile. Repeat your reversal and recovery. Check the distinction between an independent sample request and installed access.",
+     "advanced":"Repeat your two-profile decisions, correction, Disable all and reload. Scope is visible in history and Recovery. Forget denial is distinct from revoking access. Check that existing refusals survive lockdown.",
+     "expert":"Repeat the saved refusal through lockdown and End lockdown. Allows are removed, denials kept until explicitly forgotten. Check the warning before activation, sample scope, history and the stored result after reload."
+    }
+   }
+  },
   "html/settings/6": {
    "from": 5,
    "changes": {
@@ -757,6 +808,8 @@
  ],
  "active": [
   "themes",
+  "files",
+  "firewall",
   "flow",
   "access"
  ],
@@ -818,6 +871,10 @@
   [
    "themes",
    "Theme studio"
+  ],
+  [
+   "files",
+   "Files and updates"
   ],
   [
    "firewall",

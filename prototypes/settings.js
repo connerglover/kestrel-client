@@ -31,7 +31,10 @@
     motion:['Interface motion',true,'Allow transitions and animated menus.'],
     launchBehavior:['After launch',['Minimize','Stay open','Close'],'What the launcher does when a game starts.'],
     wallpaper:['Background',[...(document.documentElement.hasAttribute('data-workspace')?['Alpenglow']:[]),'Valley','Dusk','Graphite']],
-    experience:['Interface',['Modern','Familiar','Custom']],
+    get experience(){
+      const position=s.experience==='Familiar'?'Center':s.experience==='Modern'?'Left':s.customMenu
+      return ['Interface',['Modern','Familiar','Custom'],'Game menu · '+esc(position)]
+    },
     crosshair:['Crosshair',true], coords:['Coordinates',false],
     fps:['FPS counter',true], keystrokes:['Keystrokes',true],
     shader:['Shader pack',['Kestrel','Lightweight','Workshop'],'Each pack defines its own video options.'],
@@ -289,20 +292,54 @@
      <footer class="spread keditor-footer"><div class="kfinish"><button data-action="finish" class="primary">Continue to Home ${icon('arrow')}</button></div></footer>
     </section></div>`
   }
-  function themes(){
-    const visual = Object.entries(s.paint).map(([key,value])=>{
-      const name = {blur:'Glass blur',width:'Stroke width',radius:'Corners',opacity:'Fill opacity',gradient:'Gradient end',fill:'Gradient start',stroke:'Stroke color'}[key]
-      const picker = typeof value==='string'
-      return row(name,`<div class="ks-range"><input aria-label="${name}" data-paint="${key}" type="${picker?'color':'range'}" max="${limits[key]||100}" value="${value}"><output>${value}${units(key)}</output></div>`)
+  const paintLabels = {fill:'Gradient start',gradient:'Gradient end',stroke:'Stroke color',
+    width:'Stroke width',radius:'Corners',opacity:'Fill opacity',blur:'Glass blur'}
+  function colorFields(key,name,value,lock=''){
+    const accent=key==='accent'
+    return `<div class="ks-color">
+      <input type="color" aria-label="${name}" ${accent?'data-pref="accent"':'data-paint="'+key+'"'} value="${esc(value)}" ${lock}>
+      <input id="ks-${key}-hex" aria-label="${accent?'Accent':name} hex" data-hex="${key}"
+        type="text" autocomplete="off" spellcheck="false" aria-describedby="ks-${key}-hint" value="${esc(value.toUpperCase())}" ${lock}>
+      <small id="ks-${key}-hint" hidden>Use six digits, like #83DBAA.</small>
+    </div>`
+  }
+  function visualFields(invalid){
+    const lock=invalid?'disabled':''
+    return Object.entries(paintLabels).map(([key,name])=>{
+      const value=s.paint[key]
+      return row(name,typeof value==='string'?colorFields(key,name,value,lock):
+        `<div class="ks-range"><input aria-label="${name}" data-paint="${key}" type="range" max="${limits[key]}" value="${value}" ${lock}><output>${value}${units(key)}</output></div>`)
     }).join('')
-    return group('Interface '+simulated('Accent and background change the launcher. The panel editor updates the sample below.'),
-      row('Accent color',`<input aria-label="Accent color" type="color" data-pref="accent" value="${esc(s.accent)}">`)+fields(['experience','wallpaper']),route('hud','Edit HUD '+icon('right'))) +
-      `<div class="ks-paint"><div class="ks-sample"><div id="ks-swatch" style="${paintStyle()}"><b>${icon('layers')} Layers</b><div>${icon('eye')} FPS counter</div><div>${icon('eye')} Keystrokes</div></div></div>
-      <section><div class="ks-head"><h2>Panel style ${tip('Preview only. Edit the seven sample KSS properties or use the visual controls.')}</h2>
-      ${segmented('edit',['Visual','KSS'],s.textEdit?'KSS':'Visual')}</div>
-      ${s.textEdit?`<textarea aria-invalid="${Boolean(validationText())}" id="ks-code" aria-label="Panel KSS" maxlength="1500" spellcheck="false">${esc(s.panelDraft??kss())}</textarea>
-      <p role="status" id="ks-error">${esc(validationText()||'Valid panel · Preview updated')}</p>`:`<div class="ks-list">${visual}</div>`}
-      <div class="actions">${button('reset','Reset panel')}</div></section></div>`
+  }
+  function panelMessage(issue){
+    return issue?issue+' Showing the last valid panel.':s.textEdit?'Valid KSS · Sample only':'Panel styles affect this sample only.'
+  }
+  function themes(){
+    const issue=validationText()
+    return `<div class="ks-paint">
+      <aside id="ks-preview">
+        <h2>Theme studio</h2>
+        <div class="ks-sample${window.Workspace?' ws-hero':''}" data-wallpaper="${esc(s.wallpaper)}">
+          <div id="ks-swatch" style="${paintStyle()}"><b>${icon('layers')} Layers</b><div>${icon('eye')} FPS counter</div><div>${icon('eye')} Keystrokes</div></div>
+        </div>
+        <p id="ks-error" role="status" ${issue?'class="danger"':''}>${esc(panelMessage(issue))}</p>
+        <div class="ks-draft" ${issue?'':'hidden'}>${button('discard','Discard draft','quiet')}</div>
+      </aside>
+      <div class="ks-editor">
+        <div class="ks-head"><h2>Interface</h2>${route('hud','Edit HUD '+icon('right'),'quiet')}</div>
+        <p>All profiles share the accent and background on Home and the game menu.</p>
+        <div class="ks-list">
+          ${row('Accent color',colorFields('accent','Accent color',s.accent))}
+          ${fields(['wallpaper','experience'])}
+        </div>
+        <section id="ks-panel">
+          <div class="ks-head"><h2>Panel style</h2>${segmented('edit',['Visual','KSS'],s.textEdit?'KSS':'Visual')}</div>
+          ${s.textEdit?`<textarea id="ks-code" aria-label="Panel KSS" aria-describedby="ks-error" aria-invalid="${!!issue}" maxlength="1500" spellcheck="false">${esc(s.panelDraft??kss())}</textarea>`:
+            `${issue?'<p>Fix the KSS or discard the draft to use these controls.</p>':''}<div class="ks-list">${visualFields(issue)}</div>`}
+          <div class="actions">${button('undo','Undo reset','quiet',s.panelUndo?'':'hidden')}${button('reset','Reset panel')}</div>
+        </section>
+      </div>
+    </div>`
   }
   const samples = [[6,6,5,6,7,6,6,6,7,10,7,6,6,8,6,5,6,7,6,6,7,6,5,6,6,6,6,7,6,6,7,6],
     [7,8,7,8,9,8,8,11,9,8,9,8,8,7,10,9,8,14,9,8,9,8,9,10,9,8,8,9,8,7,9,8]]
@@ -333,12 +370,14 @@
     const term=query.trim().toLowerCase()
     return Object.entries(targets).flatMap(([id,keys])=>keys.map(key=>[id,key,inputs[key][0]]))
       .concat(['shader',...videoFields].map(key=>['video',key,inputs[key][0]]))
+      .concat([['themes','code','Panel KSS']])
       .concat(!s.adaptive&&s.shader==='Kestrel'&&'target frame rate'.includes(term)?[['video','adaptive','Target frame rate · Turn on adaptive quality']]:[])
       .concat(Object.keys(bindings).map(name=>['controls',name,name]))
       .filter(([,key,label])=>label.toLowerCase().includes(term)||(key==='fov'&&term==='fov'))
       .sort((a,b)=>a[2].length-b[2].length)
   }
   function revealSetting(page,key){
+    if(page==='themes'&&key==='code')s.textEdit=true
     go(page,true)
     const target=find(key)||document.querySelector(`[data-settings="bind-${key}"]`)
     if(target?.disabled)target.closest('.ks-row').tabIndex=-1
@@ -397,8 +436,45 @@
   }
   const find=id=>document.getElementById('ks-'+id)
   function error(text){
-    find('error').textContent=text||'Valid panel · Preview updated'
+    find('error').textContent=panelMessage(text)
+    find('error').classList.toggle('danger',!!text)
+    find('preview').querySelector('.ks-draft').hidden=!text
     find('code').setAttribute('aria-invalid',String(Boolean(text)))
+  }
+  // Replacing 86 with 101 temporarily produces valid prefixes 1 and 10.
+  // Keep the panel from before this contiguous edit if parsing later fails.
+  let textEdit
+  document.addEventListener('beforeinput',e=>{
+    const code=e.target
+    if(code!==find('code'))return
+    if(textEdit?.code!==code||code.selectionStart!==textEdit.end||
+       code.selectionStart!==code.selectionEnd||e.inputType!=='insertText'){
+      textEdit={code,paint:s.paint}
+    }
+  })
+  function panelChanged(){
+    delete s.panelUndo
+    document.querySelector('#ks-panel [data-settings=undo]').hidden=true
+  }
+  function themeColor(field,key){
+    const value=field.value.trim()
+    const valid=/^#?[a-f\d]{6}$/i.test(value)
+    const text=find(key+'-hex')
+    text.setAttribute('aria-invalid',String(!valid))
+    find(key+'-hint').hidden=valid
+    if(!valid)return
+    const hex='#'+value.replace('#','').toLowerCase()
+    if(field===text)field.previousElementSibling.value=hex
+    else text.value=hex.toUpperCase()
+    if(key==='accent'){
+      s.accent=hex
+      s.manualAccent=hex
+      window.K.applyAccent(hex)
+    }else{
+      s.paint[key]=hex
+      s.panelDraft=null
+      panelChanged()
+    }
   }
   function refresh(restore){
     const focus = document.activeElement
@@ -420,10 +496,18 @@
       return
     }
     if(el===find('code')){
+      panelChanged()
       s.panelDraft=el.value
-      try{s.paint=parse(el.value);error()}catch(e){error(e.message)}
+      try{s.paint=parse(el.value);error()}catch(e){
+        if(textEdit?.code===el)s.paint=textEdit.paint
+        error(e.message)
+      }
+      if(textEdit?.code===el)textEdit.end=el.selectionEnd
+    }else if(el.dataset.hex||((paint||pref==='accent')&&el.type==='color')){
+      themeColor(el,el.dataset.hex||paint||pref)
     }else if(paint){
-      s.paint[paint]=el.type==='range'?Number(el.value):el.value
+      panelChanged()
+      s.paint[paint]=Number(el.value)
       s.panelDraft=null
       el.nextElementSibling.textContent=el.value+units(paint)
     }else if(pref && el.type==='range'){
@@ -463,6 +547,7 @@
     refresh()
   })
   document.addEventListener('focusout',e=>{
+    if(e.target===textEdit?.code)textEdit=null
     if(e.target.id==='setupHex'&&e.target.isConnected)setSetupHex(e.target,true)
   })
   // Capturing Alt as a binding can close its dialog before the digit arrives.
@@ -617,8 +702,24 @@
         setTimeout(()=>URL.revokeObjectURL(a.href),1000)
         return
       }
-      case 'edit':s.textEdit=key==='1';break
-      case 'reset':s.paint={...basePaint};s.panelDraft=null;break
+      case 'edit':
+        s.textEdit=key==='1'
+        refresh('[data-settings="edit-'+key+'"]')
+        find('panel').scrollIntoView({block:'start'})
+        return
+      case 'discard':
+        s.panelDraft=null
+        return refresh(s.textEdit?'#ks-code':'[data-paint=fill]')
+      case 'reset':
+        s.panelUndo??={paint:s.paint,draft:s.panelDraft}
+        s.paint={...basePaint}
+        s.panelDraft=null
+        return refresh('[data-settings=undo]')
+      case 'undo':
+        s.paint=s.panelUndo.paint
+        s.panelDraft=s.panelUndo.draft
+        delete s.panelUndo
+        return refresh('[data-settings=reset]')
       default:return
     }
     refresh()

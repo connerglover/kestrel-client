@@ -59,6 +59,22 @@
   .klib .kl-tabs { gap: 4px 14px; }
 }
 .klib .kl-padded { padding: 18px 20px; }
+.klib .kl-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  padding: 8px 16px;
+  column-gap: 12px;
+}
+#main:is([data-route=migration],[data-route=backups],[data-route=updates]) .kl-bar h2 { margin: 0; font-size: 1.12em; }
+#main:is([data-route=migration],[data-route=backups],[data-route=updates]) .kl-confirm { display: block; color: var(--kl-accent); }
+@media(max-height: 620px) {
+  #main:is([data-route=migration],[data-route=backups],[data-route=updates]) {
+    .klib { padding-block: 10px; }
+    .kl-bar, .kl-tabs { margin-block: 7px; }
+    .kl-row { padding: 9px 12px; gap: 8px; }
+    .kl-check { padding-block: 5px; }
+  }
+}
 .klib .kl-padded p { margin: 8px 0 18px; max-width: 76ch; line-height: 1.68; }
 /* Installed plugins share their switches with the package details dialog. */
 #main[data-route=plugins] .page { max-width: 870px; }
@@ -103,4 +119,42 @@
 .klib .kl-select { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--kl-muted); }
 .klib .actions, .klib .kl-check { flex-wrap: wrap; }
 .klib input, .klib select, .klib button { max-width: 100%; }
-.klib .kl-check input[type=text], .klib [data-kl=phrase] { width: 10em; }
+/* The confirmation is a text field, not a checkbox. Keep its guidance
+   and action in view when the last acknowledgment receives focus. */
+#main[data-route=expert] .kl-check input[data-kl=phrase] {
+  width: 11em;
+  height: auto;
+  color: var(--ink);
+  background: var(--bg);
+  letter-spacing: .07em;
+  font-weight: 750;
+  scroll-margin-bottom: 142px;
+}
+#main[data-route=expert] .kl-check input[type=checkbox] { scroll-margin-bottom: 210px }
+#main[data-route=expert] #kl-expert-reason { margin: 0 0 12px; color: var(--dim); font-size: 13px }
+#main:is([data-route=firewall],[data-route=expert],[data-route=recovery]) :is(button,#kl-briefing) {
+  scroll-margin-block: 16px 82px;
+}
+#main:is([data-route=firewall],[data-route=expert],[data-route=recovery]) :is(button,#kl-briefing):focus {
+  outline: 2px solid var(--hot);
+  outline-offset: 3px;
+}
+#main:is([data-route=firewall],[data-route=expert],[data-route=recovery]) .kl-list,
+#sheet .kl-request .kl-list { background: var(--panel) }
+#main[data-route=firewall] .kl-history-note { margin: -9px 0 12px; color: var(--dim); font-size: 13px }
+#main[data-route=firewall] .kl-note .kl-note { font-size: inherit }
+#sheet .kl-request > .kl-note { margin-top: 10px; color: var(--ink) }
+#sheet .kl-request .kl-bar { margin: 12px 0 0 }
+#sheet .kl-request button { padding-inline: 12px }
+@media(max-height:600px) {
+  #main:is([data-route=firewall],[data-route=expert],[data-route=recovery]) .page { padding-block: 12px }
+  #main:is([data-route=firewall],[data-route=expert],[data-route=recovery]) .kl-bar { margin: 5px 0 10px }
+  #main:is([data-route=firewall],[data-route=expert],[data-route=recovery]) .kl-tabs { margin: 3px 0 10px }
+  #main:is([data-route=firewall],[data-route=recovery]) .kl-row { padding: 10px 12px; gap: 10px }
+  #main[data-route=firewall] .kl-history-note { margin: 0 0 8px }
+  #sheet:has(.kl-request) { padding: 12px 18px }
+  #sheet:has(.kl-request) > .spread:first-child { margin-bottom: 4px }
+  #sheet .kl-request .kl-alert { margin: 5px 0 9px; padding: 8px 12px; font-size: 13px }
+  #sheet .kl-request .kl-row { padding: 8px 12px }
+  #sheet .kl-request .kl-bar { margin-top: 8px; gap: 6px }
+}

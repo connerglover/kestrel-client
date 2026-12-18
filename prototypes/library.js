@@ -132,22 +132,38 @@
     button('folder:root',icon('folder')+' Data directory'),filePages);
   const importItems = ['Settings and FOV','Keybindings','Worlds','Screenshots','Resource packs'];
   const sources = ['Choose source','Vanilla','Lunar','Badlion','Feather','Prism','Modrinth','MultiMC'];
-  views.migration = () => page('Import data','Copy selected items and keep the originals.',
+  const importProfile = () => window.K.inSetup() ? window.K.previewLook().profile : s.profile;
+  const destination = profile => 'Kestrel / Data · '+esc(profile)+' profile';
+  const notice = '<span class="kl-confirm" role="status"></span>';
+  function finish(message, action) {
+    done(message);
+    control(action)?.focus();
+  }
+  views.migration = () => page('Import data','Preview a copy from a sample folder. Your files stay untouched.',
     'This walkthrough uses example folders only. It never scans your device.',
-    list(row('folder','Choose a location','Only the selected folder will be checked.',
+    list(row('folder','Choose a location','Destination · '+destination(importProfile()),
       select('source','Source',sources,s.importSource)+
       button('directory','Select folder','',!s.importSource || s.importSource===sources[0]?'disabled':'')))+
-    (s.sampleFolder ? `<h2 class="kl-section">${esc(s.importSource)} / Personal</h2>`+
-      list(`<div class="kl-padded">${importItems.map((item,i)=>check('item'+i,item)).join('')}</div>`)+
-      bar('<div class="kl-copy">'+note('Accounts, tokens, plugins and unrelated files are excluded.')+'</div>'+button('copy','Copy selected','primary','disabled')) : '')+
-    (s.importSummary ? note('Last preview · '+esc(s.importSummary)) : ''),'',filePages);
-  views.backups = () => page('Backups','Decide when to create restore points.',
+    (s.sampleFolder ? bar('<h2>'+esc(s.importSource)+' / Personal</h2>'+notice)+
+      list(`<div class="kl-items">${importItems.map((item,i)=>check('item'+i,item,s.importItems?.includes(item))).join('')}</div>`)+
+      bar('<div class="kl-copy">'+note('Accounts, tokens, plugins and unrelated files are excluded.')+'</div>'+
+        button('copy','Copy selected','primary',s.importItems?.length?'':'disabled')) : '')+
+    (s.importSummary ? bar('<div class="kl-copy"><strong>Last preview · '+esc(s.importSummary)+'</strong>'+
+      (s.importProfile?note('Destination · '+destination(s.importProfile)):'')+'</div>'+
+      (!s.sampleFolder&&s.importItems?.length ? button('editImport','Edit selection') : '')) : '')+
+    (s.sampleFolder?'':notice),'',filePages);
+  // Give older previews stable numbers once, even for identical timestamps.
+  if (s.backupSequence == null) {
+    s.backupSequence = s.points?.length || 0;
+    if (s.points) s.points = s.points.map((point,i)=>'Backup #'+(s.backupSequence-i)+' · '+point);
+  }
+  views.backups = () => page('Backups','<strong>'+esc(s.profile)+'</strong> profile · Preview settings, layouts and bindings only. Worlds and screenshots are excluded.',
     'Sample restore points only. Restoring here does not change your actual files or preferences.',
     list(row('refresh','Automatic backup','Choose Never to keep backups manual.',
       select('schedule','When',['Never','Before updates','Daily'],s.schedule))+
       row('folder','Retention','Applies to automatic backups only.',select('retention','Keep',['All','7 days','30 days','90 days'],s.retention)))+
-    '<h2 class="kl-section">Manual restore points</h2>'+list(s.points?.length ?
-      s.points.map((point,i)=>row('folder',esc(point),'Profile settings · Layouts · Bindings',button('restore:'+i,'Restore')+button('delete:'+i,'Delete','danger'))).join('') :
+    bar('<h2>Manual restore points</h2>'+notice)+list(s.points?.length ?
+      s.points.map((point,i)=>row('folder',esc(point),'Settings · Layouts · Bindings',button('restore:'+i,'Restore')+button('delete:'+i,'Delete','danger'))).join('') :
       row('folder','No backups yet','Create a restore point before changing your setup.')),
     button('backup',icon('plus')+' Back up now','primary'),filePages);
 
@@ -157,14 +173,17 @@
     tide:['Tide','New permission request · Send frame averages to Northlight.','world']
   };
   const selection = new Set();
+  const tideReset = 'This revokes Tide’s session and saved access across all profiles. Saved denials stay in place.';
   const available = () => Object.keys(releases).filter(id => id==='client' || (installed(id) && (id==='tide' ? s.community && !s.lockdown : !s.noOfficial)));
   function updateRow(id) {
     const [name, description, glyph] = releases[id];
     const updated = s.updated?.includes(id);
     const held = s.held?.[id];
     const selectable = !updated && !held && id!=='tide';
+    const release = updated ? 'Installed' : held || '1.1.0 available';
+    const notes = held?.startsWith('Pinned') ? '1.1.0 notes · '+description : description;
     return row(glyph,name+' · '+(updated?'1.1.0':'1.0.0'),
-      (updated?'Installed':held||'1.1.0 available')+' · '+description,
+      release+' · '+notes,
       updated ? button('rollback:'+id,'Roll back') : held ? button('resume:'+id,'Resume') :
       (id==='tide' ? button('review','Review') : '')+button('pin:'+id,'Pin')+button('skip:'+id,'Skip','quiet'),
       selectable ? `<input type="checkbox" aria-label="Update ${name}" data-kl="update-${id}" ${selection.has(id)?'checked':''}>`:'');
@@ -176,45 +195,84 @@
       select('channel','Channel',['Stable','Beta','Nightly','Local'],s.channel)+select('checks','Check',['Manually','Weekly','Monthly'],s.checks)))+
     bar('<div class="kl-copy"><h2>Sample releases</h2>'+note('Only unchanged permissions qualify for bulk updates.')+'</div>'+
       button('apply','Install selected ('+selected().length+')','primary',selected().length?'':'disabled'))+
+    bar('<div class="kl-copy">'+note('<strong>Pin</strong> holds 1.0.0 until you resume. <strong>Skip</strong> declines only 1.1.0.')+'</div>'+notice)+
     list(available().map(updateRow).join(''))+bar(button('go:sources','Manage sources','quiet')),
     button('refresh',icon('refresh')+' Check now'));
   const decisions = ['Allow once','Allow for session','Always allow this scope','Deny','Deny without asking again'];
-  const sessions = new Set();
+  const sessions = new Map();
+  const independent = () => !active('tide');
+  const refusal = item => item.decision === decisions[4];
+  // Older preview entries predate separate sample and installed scopes.
+  // Bind them once, before a plugin can be installed or turned off.
+  for(const item of s.tideGrants||[])item.sample??=independent();
+  const inScope = item => item.profile === s.profile && !!item.sample === independent();
   window.K.clearProfileGrants=name=>{
     sessions.delete(name);
     s.tideGrants=(s.tideGrants||[]).filter(x=>x.profile!==name);
   };
-  const currentGrant = () => sessions.has(s.profile) ? {decision:decisions[1]} : (s.tideGrants||[]).find(item=>item.profile===s.profile);
+  const currentGrant = () => sessions.get(s.profile) === independent()
+    ? {decision:decisions[1]} : (s.tideGrants||[]).find(inScope);
+  const grantAction = () => !currentGrant() ? 'request' : refusal(currentGrant()) ? 'forget' : 'revoke';
   function revoke(all) {
     if (all) sessions.clear();
-    else sessions.delete(s.profile);
-    s.tideGrants = all ? [] : (s.tideGrants||[]).filter(item=>item.profile!==s.profile);
+    else if (sessions.get(s.profile) === independent()) sessions.delete(s.profile);
+    s.tideGrants = (s.tideGrants||[]).filter(item=>refusal(item)||(!all&&!inScope(item)));
   }
-  function log(message) {
-    s.auditLog = [message,...(s.auditLog||[])].slice(0,10);
+  function log(message,all=false) {
+    const scope=all?'All profiles':'Tide · Profile · '+s.profile+(independent()?' · Independent sample':'');
+    s.auditLog = [{message,scope},...(s.auditLog||[])].slice(0,10);
+  }
+  const sampleLabel = () => independent()
+    ? 'Independent sample · Tide is '+(installed('tide')?'disabled':'not installed')+'.' : '';
+  const lockdownNote = 'Stops plugins and revokes access for all profiles. Suspends community sources. Plugins and Expert Mode stay off afterward. Saved denials stay.';
+  function focusSafety(action){
+    const next=action==='briefing'?document.getElementById('kl-briefing')
+      : document.querySelector(`#main [data-lib="${action}"]:enabled`) || document.querySelector('#main .kl-tabs [aria-pressed=true]');
+    next?.focus({preventScroll:true});
+    next?.scrollIntoView({block:'nearest'});
+  }
+  function safetyDone(message,action){
+    done(message);
+    focusSafety(action);
   }
   function request() {
     show('Tide · Network request',
-      warn('Example only. No connection or DNS lookup will occur.')+
+      '<div class="kl-request">'+
+      warn((sampleLabel()||'Preview only.')+' No connection or DNS lookup will occur.')+
       list(row('box','Tide '+version('tide')+' · Northlight','Profile · '+esc(s.profile))+
-        row('world','POST to stats.invalid/frames','Send one average FPS value to compare performance. The recipient could store your IP address and link future requests.'))+
+        row('world','POST to stats.invalid/frames','Send one average FPS value for comparison. The recipient could store your IP address and link future requests.'))+
+      note(s.expert?'Session access ends on reload. Saved choices apply to this profile.':'Allowing network access requires Expert Mode. You can still deny.')+
       bar(decisions.map((choice,i)=>button('decide:'+i,choice,i===3?'primary':'',!s.expert && i<3?'disabled':'')).join(''))+
-      (s.expert?'':note('Allowing network access requires Expert Mode.')));
+      '</div>');
+  }
+  function tideRow(){
+    const grant=currentGrant();
+    const detail=grant?esc(grant.decision)+' · stats.invalid':'Blocked until approved';
+    const label=grant ? (refusal(grant)?'Forget denial':'Revoke') : 'Review request';
+    const context=sampleLabel()?note(sampleLabel()):'';
+    return row('world','Tide · Send frame averages',`<span>${detail}</span>${context}`,
+      button(grantAction(),label,'',s.lockdown?'disabled':''));
+  }
+  function auditEntry(item){
+    if(typeof item==='string')return row('',esc(item),'Earlier preview · Profile not recorded');
+    return row('',esc(item.message),esc(item.scope));
   }
   views.firewall = () => page('Firewall','Review plugin access for '+esc(s.profile)+'.',
     'This is a permission walkthrough. No traffic is sent and decisions affect only this preview.',
     locked()+list(row('shield','Expert Mode',s.expert?'On · Each request still needs approval.':'Off · Plugin network access is blocked.',button('go:expert','Manage'))+
-      row('world','Tide · Send frame averages',currentGrant() ? esc(currentGrant().decision)+' · stats.invalid' : 'Sample request · Blocked until approved',
-        currentGrant()?button('revoke','Revoke'):button('request','Review request','',s.lockdown?'disabled':'')))+
-    bar(button('revokeAll','Revoke all profiles','danger',sessions.size || s.tideGrants?.length?'':'disabled')+button('lock','Emergency lockdown','danger'))+
+      tideRow()+
+      (s.lockdown?'':row('lock','Emergency stop',lockdownNote,button('lock','Emergency lockdown','danger')))+
+      row('shield','Revoke access','Remove permissions across all profiles. Keep saved denials and history.',
+        button('revokeAll','Revoke all profiles','danger',sessions.size || s.tideGrants?.some(item=>!refusal(item))?'':'disabled')))+
     bar('<h2 class="kl-copy">Recent decisions</h2>'+button('clear','Clear log','quiet',s.auditLog?.length?'':'disabled'))+
-    list(s.auditLog?.length?s.auditLog.map(item=>row('',esc(item),'Local preview')).join(''):row('shield','No activity','The last ten decisions appear here.')),
+    '<p class="kl-history-note">Clear log removes this history only. Access and denials stay.</p>'+
+    list(s.auditLog?.length?s.auditLog.map(auditEntry).join(''):row('shield','No activity','The last ten decisions appear here.')),
     '',safetyPages);
   views.expert = () => page('Expert Mode','Unlock individual requests for sensitive access.',
     'This practice flow has no effect on your device or any real permissions.',
-    locked() + (s.expert ? list(row('shield','Expert Mode is on','Turning it off also revokes all preview grants.',button('off','Turn off','danger'))) :
+    locked() + (s.expert ? list(row('shield','Expert Mode is on','Turning it off revokes access across all profiles. Saved denials stay.',button('off','Turn off','danger'))) :
     `<div class="kl-list kl-padded">
-      <h2>Before you continue</h2>
+      <h2 id="kl-briefing" tabindex="-1">Before you continue</h2>
       <p>You can use ordinary plugins without Expert Mode. Enable it only if you need a specific integration and understand the exact operation it requests. Turning it on gives no plugin permission by itself.</p>
       <h3>Device and data</h3>
       <p>Malicious packages can exploit vulnerabilities or misuse access you grant. They can damage files, corrupt settings or consume enough memory, processing time or bandwidth to interrupt play. Keep an independent backup before trying unfamiliar software.</p>
@@ -227,16 +285,16 @@
       ${check('ack1','I understand the risks to my device and data.')}
       ${check('ack2','I understand the privacy, account and server risks.')}
       ${check('ack3','I know how to activate Emergency lockdown.')}
-      <label class="kl-check">Type EXPERT<input data-kl="phrase" autocomplete="off" spellcheck="false"></label>
+      <label class="kl-check">Type EXPERT<input type="text" data-kl="phrase" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="kl-expert-reason"></label>
+      <p id="kl-expert-reason" role="status">${s.lockdown?'End lockdown in Recovery first.':'Check all three statements and type EXPERT in capitals.'}</p>
       ${button('enable','Enable Expert Mode','primary','disabled')}
     </div>`),'',safetyPages);
   views.recovery = () => page('Recovery','Repair your setup without loading plugins.',
     'These tools change only sample preferences. No game launch or file restoration occurs.',
     list(row('shield',s.lockdown?'Lockdown is active':'Emergency lockdown',
-      s.lockdown ? 'All plugins disabled. Ending lockdown leaves them off and restores access to community sources.' :
-      'Stop plugins, cancel requests, close connections, revoke grants and suspend community sources. Keep all files.',
+      s.lockdown ? 'All profiles. Ending lockdown restores community sources. Plugins and Expert Mode stay off. Saved denials stay.' : lockdownNote,
       s.lockdown ? button('unlock','End lockdown') : button('lock','Activate lockdown','danger'))+
-      row('box','Plugins','Turn off every plugin or remove individual packages.',button('disable','Disable all')+button('go:plugins','Manage'))+
+      row('box','Plugins','Disable all turns off plugins for every profile and revokes access. Saved denials stay. Re-enable plugins individually in Manage.',button('disable','Disable all')+button('go:plugins','Manage'))+
       row('monitor','Display','Return to windowed mode and the Kestrel shader.',button('display','Reset display'))+
       row('folder','Data and profiles','Inspect your folders or recover an earlier setup.',button('go:files','Files')+button('go:backups','Backups')+button('go:profiles','Profiles'))+
       row('user','Account and access','Manage identities and plugin permissions.',button('go:accounts','Accounts')+button('go:firewall','Firewall'))),
@@ -249,8 +307,21 @@
   document.addEventListener('input',event=>{
     const key = event.target.dataset.kl;
     if (!key) return;
-    if (key.startsWith('ack')||key==='phrase') control('enable').disabled = !canEnable();
-    if (key.startsWith('item')) control('copy').disabled = !checkedItems().length;
+    if (key.startsWith('ack')||key==='phrase') {
+      const valid=canEnable()
+      control('enable').disabled=!valid
+      const value=field('phrase').value
+      document.getElementById('kl-expert-reason').textContent=s.lockdown?'End lockdown in Recovery first.'
+        : valid?'Ready to enable. Each request still needs a decision.'
+        : value && value!=='EXPERT'?'Type EXPERT exactly, in capitals.'
+        : value==='EXPERT'?'Check all three statements to continue.'
+        : 'Check all three statements and type EXPERT in capitals.'
+    }
+    if (key.startsWith('item')) {
+      s.importItems = checkedItems();
+      control('copy').disabled = !s.importItems.length;
+      save();
+    }
     if (key.startsWith('update-')) {
       const id = key.slice(7);
       if (event.target.checked) selection.add(id);
@@ -262,13 +333,21 @@
   document.addEventListener('change',event=>{
     const key = event.target.dataset.kl;
     if (key==='source') {
+      if (s.importSource===event.target.value) return;
       s.importSource = event.target.value;
       s.sampleFolder = false;
+      s.importItems = [];
       render();
+      field('source').focus();
     } else if (['checks','channel','schedule','retention'].includes(key)) {
       s[key] = event.target.value;
+      if (key==='channel' && selection.size) {
+        selection.clear();
+        done('Channel changed · Selection cleared');
+        return field(key).focus();
+      }
       save();
-      toast('Preview preference saved');
+      document.querySelector('.kl-confirm').textContent='Preview preference saved';
     }
   });
   document.addEventListener('click',event=>{
@@ -276,7 +355,13 @@
     if (!target) return;
     const [action,id] = target.dataset.lib.split(':');
     switch(action) {
-      case 'go': close(); return go(id);
+      case 'go':
+        close();
+        go(id);
+        if(id==='expert')focusSafety(s.expert?'off':'briefing');
+        if(id==='firewall')focusSafety('go:expert');
+        if(id==='recovery')focusSafety(s.lockdown?'unlock':'lock');
+        return;
       case 'cancel': return close();
       case 'back': return back();
       case 'catalog': return catalog();
@@ -293,6 +378,7 @@
         id==='tide'?'This also revokes all Tide grants. ':'Its display will disappear. ')+
         'You can reinstall from Add plugin.', 'uninstall:'+id,'Remove','danger');
       case 'uninstall':
+        selection.delete(id);
         (s.removedPlugins??=['tide']).push(id);
         setActive(id,false);
         return done('Removed '+packageName(id));
@@ -314,6 +400,7 @@
       }
       case 'official':
         s.noOfficial=!s.noOfficial;
+        if (s.noOfficial) selection.delete('fps');
         return done(s.noOfficial?'Official source removed':'Restored from sample distribution');
       case 'newsource': return confirm('Add Northlight?',
         'Sample community catalog · northlight.invalid/catalog.json. Anyone can publish a source. Review the publisher before installing any packages. No connection will be made.',
@@ -326,6 +413,13 @@
         target.textContent='Checking…';
         return setTimeout(()=>{
           if(target.isConnected) {
+            if (s.route==='updates') {
+              target.disabled=false;
+              target.innerHTML=icon('refresh')+' Check now';
+              document.querySelector('.kl-confirm').textContent='Offline · Showing cached samples';
+              if (document.activeElement===document.body) target.focus();
+              return;
+            }
             render();
             toast('Offline · Showing cached samples');
           }
@@ -340,65 +434,79 @@
           destination?button('go:'+destination,'Manage '+name):button('cancel','Done'));
       }
       case 'directory': return confirm('Choose sample folder','Preview '+esc(s.importSource)+' / Personal. No device files are accessed.','preview','Use folder');
-      case 'preview': s.sampleFolder=true; return done('Five sample categories found');
+      case 'editImport':
+      case 'preview':
+        s.sampleFolder=true;
+        done(action==='preview'?'Five sample categories found':'Edit your preview');
+        return field('item0').focus();
       case 'copy': {
         const items = checkedItems();
         if (!items.length) return;
         s.importSummary=s.importSource+' · '+items.join(', ');
+        s.importProfile=importProfile();
         s.sampleFolder=false;
-        return done('Preview complete · Originals preserved');
+        return finish('Preview complete · Originals preserved','editImport');
       }
       case 'backup':
-        (s.points??=[]).unshift(s.profile+' · '+new Date().toLocaleString());
-        return done('Sample backup created');
-      case 'restore': return confirm('Restore this backup?',esc(s.points[id])+' · Simulate restoring settings, layouts and bindings.','restored','Restore');
-      case 'restored': return done('Restore preview complete');
+        (s.points??=[]).unshift('Backup #'+(++s.backupSequence)+' · '+s.profile+' · '+new Date().toLocaleString());
+        return finish('Sample backup created','backup');
+      case 'restore': return confirm('Restore this backup?',esc(s.points[id])+' · Simulate restoring settings, layouts and bindings.','restored:'+id,'Restore');
+      case 'restored': return finish('Restore preview complete','restore:'+id);
       case 'delete': return confirm('Delete restore point?',esc(s.points[id]),'discard:'+id,'Delete','danger');
-      case 'discard': s.points.splice(Number(id),1); return done('Restore point removed');
+      case 'discard':
+        s.points.splice(Number(id),1);
+        return finish('Restore point removed',s.points.length?'restore:'+Math.min(Number(id),s.points.length-1):'backup');
       case 'pin': case 'skip': case 'resume':
         selection.delete(id);
         (s.held??={})[id] = ({pin:'Pinned to 1.0.0',skip:'Skipped 1.1.0',resume:''})[action];
-        return done(s.held[id]||'Update available');
-      case 'apply':
-        (s.updated??=[]).push(...selected());
+        return finish(s.held[id]||'Update available',(s.held[id]?'resume:':'pin:')+id);
+      case 'apply': {
+        const chosen = selected();
+        (s.updated??=[]).push(...chosen);
         selection.clear();
-        return done('Sample updates installed');
+        return finish('Sample updates installed','rollback:'+chosen[0]);
+      }
       case 'review': return confirm('Review Tide 1.1.0',
-        'Community build by Northlight. Source unknown. This version can request sending average FPS to stats.invalid. Updating revokes earlier grants. You still decide on network access separately.',
+        'Community build by Northlight. Source unknown. This version can request sending average FPS to stats.invalid. '+tideReset+' You still decide on network access separately.',
         'upgrade','Install without grants');
-      case 'upgrade': revoke(true); (s.updated??=[]).push('tide'); return done('Tide updated · Access reset');
-      case 'rollback': return confirm('Roll back '+releases[id][0]+'?', 'Return to sample version 1.0.0 and reset its grants.','revert:'+id,'Roll back');
+      case 'upgrade': revoke(true); (s.updated??=[]).push('tide'); return finish('Tide updated · Access reset','rollback:tide');
+      case 'rollback': return confirm('Roll back '+releases[id][0]+'?', 'Return to sample version 1.0.0. '+
+        (id==='tide'?tideReset:'Plugin permissions stay unchanged.'),'revert:'+id,'Roll back');
       case 'revert':
         s.updated=s.updated.filter(x=>x!==id);
         if(id==='tide') revoke(true);
-        return done('Restored 1.0.0');
+        return finish('Restored 1.0.0',id==='tide'?'review':'pin:'+id);
       case 'request': return request();
       case 'decide':
         if (s.lockdown || (!s.expert && Number(id)<3)) return;
-        if (id==='1') sessions.add(s.profile);
-        if (['2','4'].includes(id)) (s.tideGrants??=[]).push({profile:s.profile,decision:decisions[id]});
+        if (id==='1') sessions.set(s.profile,independent());
+        if (['2','4'].includes(id)) (s.tideGrants??=[]).push({profile:s.profile,sample:independent(),decision:decisions[id]});
         log('Tide · '+decisions[id]);
-        return done('Sample decision · '+decisions[id]);
+        return safetyDone('Sample decision · '+decisions[id],grantAction());
+      case 'forget':
+        s.tideGrants=(s.tideGrants||[]).filter(item=>!inScope(item)||!refusal(item));
+        log('Tide · Denial forgotten');
+        return safetyDone('Denial forgotten · Access remains blocked','request');
       case 'revoke': case 'revokeAll':
         revoke(action==='revokeAll');
-        log(action==='revokeAll'?'All decisions revoked':'Profile decision revoked');
-        return done('Access revoked');
-      case 'clear': s.auditLog=[]; return done('Local log cleared');
+        log(action==='revokeAll'?'Tide · Access revoked for all profiles':'Profile decision revoked',action==='revokeAll');
+        return safetyDone('Access revoked',grantAction());
+      case 'clear': s.auditLog=[]; return safetyDone('History cleared · Permissions unchanged',grantAction());
       case 'enable':
         if (!canEnable()) return;
         s.expert=true;
-        return done('Expert Mode enabled · No access granted');
-      case 'off': s.expert=false; revoke(true); return done('Expert Mode off · Access revoked');
+        return safetyDone('Expert Mode enabled · No access granted','off');
+      case 'off': s.expert=false; revoke(true); return safetyDone('Expert Mode off · Access revoked','briefing');
       case 'lock': case 'disable':
         Object.keys(packages).forEach(key=>setActive(key,false));
-        if (action==='disable') return done('All plugins disabled');
+        if (action==='disable') return safetyDone('All plugins disabled · Access revoked','disable');
         s.lockdown=true;
         s.expert=false;
-        log('Lockdown activated');
+        log('Lockdown activated',true);
         if (s.route!=='recovery') go('recovery');
-        return done('Lockdown active · All grants revoked');
-      case 'unlock': s.lockdown=false; return done('Lockdown ended · Plugins remain disabled');
-      case 'display': s.shader='Kestrel'; s.fullscreen=false; return done('Display reset');
+        return safetyDone('Lockdown active · All grants revoked','unlock');
+      case 'unlock': s.lockdown=false; return safetyDone('Lockdown ended · Plugins remain disabled','lock');
+      case 'display': s.shader='Kestrel'; s.fullscreen=false; return safetyDone('Display reset','display');
     }
   });
 })();
