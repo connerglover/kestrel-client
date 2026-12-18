@@ -330,6 +330,32 @@ The connected draft at `55a033e` with the Disconnect fix at `98dbf8e` keeps a di
 
 The lead verified 22 traces across these seven review rounds, including the compact retry. All three roles used both sizes on the final revisions. The optional suggestions were profile descriptions in the picker and more varied thumbnails. Returning to a retained search currently appends typed text. Neither screen has native design approval. The full Multiplayer list still needs independent review.
 
+### Supervised launch and selection lifetime
+
+`d32e1dc` connects [player discovery](../apps/client/src/account/discovery.rs) to [trusted launch and reconnect](../apps/client/src/supervisor.rs). Eight [scripted tests](../apps/client/src/supervisor/tests.rs) covered cancel and dismissal during provider review, expiry before and after presentation, an unseen or mismatched identity, worker failure, invalid options, tighter deadlines, fresh reconnect ownership and event-loop shutdown. A [driver test](../apps/client/src/host.rs) checked deferred launch expiry and resource release. The [Vulkan integration test](../apps/client/tests/play/account.rs) rejected cancellation before dispatch and after an in-memory encryption reply. A valid selection reached viewport delivery and consumed the transcript through disconnect. The focused test passed three additional repeats.
+
+The locked offline workspace passed formatting, strict all-target Clippy, tests, builds and examples. Credit 556 ordinary checks of 557 reported because Windows denied creation of a symlink fixture. All 85 selected GPU tests passed. The cached audit checked 322 dependencies against 1,659 advisories and flagged unmaintained ttf-parser 0.25.1. All 64 comparison harness tests passed. Offline file checks passed for the two pins and eight isolation settings. No stock process, real login, connection, physical window or paired game observation was tested. Approval, registration, an authorized provider, owner startup and reference comparisons remain open.
+
+### Slate controls and launcher handoff
+
+`ea58b34` adds [light and dark color checks](../tools/review/test_workspace.py) shared with the [isolated GPUI 0.2.2 experiment](../tools/review/gpui_probe.rs). Four Rust tests and strict Clippy passed. The checks cover resolved colors, history opacity, a host-selected focus stroke, action names, undo and a synthetic pressed-state example. GPUI keyboard dispatch remains unverified. Enabling test support needed git2, absent from the offline cache. The proc-macro-error2 warning remains. GPUI 0.2.2 keeps scene batches private. The locally inspected 0.3.0 exposes a possible custom platform route, but Windows presents through D3D11 and its optional wgpu renderer requires 31.0.1 or compatible, while Kestrel pins 30.0.2. Keep a separate GPUI launcher planned and use the existing in-game wgpu pass until a shared-device path is demonstrated.
+
+Explicit mint now survives a change to Light. Reset removes a stale custom swatch before reopening Edit look. Ambiguous saved Twilight choices remain intact. [Quick settings](../tools/review/test_quick.py) keeps Recent rows stable during edits, shows profile scope and scroll direction, restores exact settings positions and distinguishes a Right Shift tap from typing. [Multiplayer](../tools/review/test_servers.py) rejects malformed preview labels, invisible aliases and duplicate default ports, explains the one-time sort, clears filters from All servers and restores the invoking control. Joining stays offline.
+
+|Screen and revision|Basic|Advanced|Expert|Result|
+|---|---:|---:|---:|---|
+|Quick settings 2|8.911|9.056|9.057|Revise. A second click could toggle the wrong setting. Scope, compact overflow and focus rings were unclear.|
+|Quick settings 3|9.350|9.290|9.372|Clear, 28.012 total and 0.082 spread. Same-position reversal, exact slider values, both shortcut origins and compact cues passed.|
+|Multiplayer 2|9.305|9.117|8.653|Revise. Sort appeared persistent, invalid ports showed host advice and All servers retained a hidden filter.|
+|Multiplayer 3|9.328|9.261|9.102|Clear, 27.691 total and 0.226 spread. Rapid removal and re-addition exposed a separate stale confirmation.|
+|Multiplayer 4|9.328|9.261|9.102|Clear, ratings unchanged. The next add replaced the removal receipt immediately at both sizes.|
+|Home 7|9.423|9.512|9.459|Clear, 28.394 total and 0.089 spread. Explicit mint, reset, pinned return and All servers focus passed.|
+|First launch 23|9.238|9.245|8.997|Clear, 27.480 total and 0.248 spread. Reset removed the custom color and preserved independent layout choices.|
+
+The [single-file export](../tools/review/bundle_workspace.py) at `bf98f92` matched the local preview at 4,564,953 bytes, SHA-256 `888d6e1e0c1e4a30ae33ac0083f120f0d60f7a10b65ad0da36adadefd9073863`. Source and export passed the launcher, game menus, worlds, server list and Quick settings suites at 1280×800 and 720×480. All 28 exported routes opened at 390×844, 480×640 and 1024×600. The separate connected suite passed both sizes and the file and HTTP HUD round trips. The long pin test verified full browser title text and accessible descriptions for two similar names. Native tooltip drawing could not be checked headlessly. Benchmark comparisons used Lunar estimates. The HTML remains an offline working draft awaiting further review.
+
+All 26 hands-on traces for the seven rounds above passed the trace checker. The final reviews kept unrelated ratings fixed. All 16 watcher tests passed with browser coverage enabled.
+
 ## Kestrel review desk
 
 From the repository root run `python -B tools/review/server.py`. Visit http://127.0.0.1:47891/ on this computer. Stop with Ctrl+C. This development tool is separate from the application. The page polls local progress and per-element verdicts. It serves allowlisted demo assets and optional synthetic viewport snapshots shared by reviewers. No automatic desktop capture, model transcripts, LAN access or real accounts. The Windows button is available only for the specific local Studio proof above. A same-origin request with the page token and no arguments can open that one hash-checked build. Run `python -B tools/review/test_watcher.py` for a mock-process smoke test. The panel reports its own reactions. The team assignments, lead updates and verified milestones are maintained manually. File times and review activity update automatically. Local users of this computer can read the dashboard. Never put sensitive details in a report.

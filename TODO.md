@@ -57,6 +57,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 
 ## Checkpoints
 
+### Slate, Quick settings and launch handoff · 2026-12-17
+
+Try [the connected demo](http://127.0.0.1:47893/) or open `out/Kestrel-preview.html`. A fresh visit starts in Slate. Customize → Reset → Apply selects Slate over an earlier theme. Customize → Light changes the frame. The [shared palette checks](docs/matrix.md#slate-controls-and-launcher-handoff) compare HTML controls with the separate GPUI experiment. Home 7, first launch 23, Quick settings 3 and Multiplayer 4 passed design review. `bf98f92` fixes the stale removal message. Run the [server](tools/review/test_servers.py), [Quick settings](tools/review/test_quick.py) and [workspace](tools/review/test_workspace.py) tests against source or pass the exported HTML path. Check Settings next. Keep the remaining walkthrough and owner approval open before native launcher screens.
+
+The [trusted launch handoff](docs/matrix.md#supervised-launch-and-selection-lifetime) at `d32e1dc` retains the confirmed selection through delivery. A new selection is required on reconnect. Offline and synthetic evidence only. Next verify readiness after the first position when support is missing or the height is fractional, and recovery after correction. Service approval, live account integration, owner startup and paired trials remain outstanding.
+
 ### Callback transport and isolated reference · 2026-12-17
 
 Run `cargo run --offline --locked -p kestrel-client --bin kestrel-reference-check` from the checkout. Both pinned files and all eight settings passed the [offline inventory](docs/matrix.md#browser-callback-and-reference-check) at `1050174`. Owner terms, server startup, effective logging settings and service approval remain separate. The callback handoff and interrupted TCP login passed scripted tests. The system browser opener, authorized token and service provider, account consent, real server verification, physical gameplay and paired comparisons remain open.

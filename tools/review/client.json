@@ -1,5 +1,5 @@
 {
-  "checkpoint": "1050174", "verified": "2026-12-17", "tests": 547, "gpuTests": 84,
+  "checkpoint": "d32e1dc", "verified": "2026-12-17", "tests": 556, "gpuTests": 85,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -173,7 +173,7 @@
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
         ["done",3,"Encrypted stream to GPU","Two in-memory sessions used fresh keys, compressed terrain, encrypted replies and a cleared scene on disconnect. Tests also rejected denied access and a wrong player identity."],
-        ["active",3,"Session negotiation","Discovery passed through the callback reader and responder with a scripted peer. Stalled login transfers now honor cancellation. App registration, service approval, a live provider and separate account consent are still needed."],
+        ["active",3,"Session negotiation","The supervisor kept the confirmed player through scripted encrypted viewport delivery. Cancellation before dispatch and before delivery prevented entry. Reconnect requires a fresh selection. Registration, service approval, a live provider and separate account consent remain open."],
         ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
         ["blocked",49,"Native game connection","The offline reference check passed both pinned files and eight settings. Owner startup, effective runtime settings and authorized service access are unverified. No connection attempted."],
         ["done",3,"Offline account checks","18 synthetic tests covered browser handoff, ownership and multiplayer denials, profile changes, expiry and reuse. An in-memory provider reached the encrypted GPU session. No Microsoft or stock server connection."],

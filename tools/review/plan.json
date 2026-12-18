@@ -627,7 +627,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Verified 28 connected HTML views. Home, first launch, accounts, profiles, plugins, game menus and Singleplayer passed design review. No live game session yet."
+   "Checked 28 connected HTML views. Home, first launch, accounts, profiles, plugins, game menus, Singleplayer, Multiplayer and Quick settings passed design review. No live game session yet."
   ]
  ],
  "finished": [
@@ -642,15 +642,15 @@
   "accounts",
   "welcome",
   "title",
-  "worlds"
+  "worlds",
+  "servers",
+  "quick"
  ],
  "active": [
-  "servers",
-  "quick",
   "flow",
   "access"
  ],
- "next": "Review the full Multiplayer list, including saved addresses, favorites, editing and removal. Keep native launcher approval separate. Live service approval, owner startup and paired vanilla checks remain open.",
+ "next": "Check the Settings workflow from Quick settings, then Graphics and Theme studio. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [
