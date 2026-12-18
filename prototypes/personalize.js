@@ -107,6 +107,9 @@
         if (!hex.reportValidity()) return
         s.workspaceTheme = theme(draft)
         s.accent = draft.accent
+        // Setup keeps a color value here, separate from the theme's boolean.
+        if (draft.manualAccent) s.manualAccent = draft.accent
+        else delete s.manualAccent
         s.wallpaper = draft.wallpaper[0].toUpperCase()+draft.wallpaper.slice(1)
         delete s.sidebarCompact
         save()

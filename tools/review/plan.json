@@ -1,5 +1,49 @@
 {
  "reviewChanges": {
+  "html/home/7": {
+   "from": 6,
+   "changes": {
+    "saved": {
+     "fields":["states","navigation","feedback","precision","recovery"],
+     "basic":"Repeat your prior Home tasks. Set a custom color in Edit look, finish, then Reset and Apply. Check the selected swatch when you reopen Edit look. All servers now resets old filters and Escape returns to that button. Verify the handoff after a pinned Join.",
+     "advanced":"Repeat your original Home tasks and saved settings checks. Edit look now remembers explicitly chosen mint through Light after reload, and Reset clears a custom swatch. Inspect pin titles and check All servers and Escape from a filtered list.",
+     "expert":"Retest your exact Home workflow. Edit look → #FEDCBA → #83DBAA → finish → reload → Light now keeps explicit mint. Reset clears the old swatch. Check focus after All servers, Enter and Escape, and the pinned preview return. Hover exposes the full destination."
+    }
+   }
+  },
+  "html/welcome/23": {
+   "from": 22,
+   "changes": {
+    "accent": {
+     "fields":["states","feedback","precision","recovery"],
+     "basic":"Repeat your setup, wrong choice and saved return at both sizes. A color chosen by hand now survives a frame change. Try a custom color then Customize → Reset → Apply. Reopen Edit look to check the selected swatch.",
+     "advanced":"Repeat your setup and return tasks. Edit look now remembers explicit mint after Light and reload. Check the saved color through a frame change, then use another custom color, Reset, Apply and verify the editor shows the active choice.",
+     "expert":"Repeat the keyboard workflow. Check exact colors after #FEDCBA then #83DBAA, finish, reload and switch to Light. Manually set mint now stays. Set a different color then Reset and Apply in Customize. Inspect selected swatch and the next Light switch."
+    }
+   }
+  },
+  "html/servers/3": {
+   "from": 2,
+   "changes": {
+    "destinations": {
+     "fields":["states","ease","navigation","feedback","efficiency","precision","recovery","readability"],
+     "basic":"Repeat Pine Club, the wrong address, search miss, preview, cancel removal and Home visit. Port guidance and one-time sort copy changed. All servers clears old filters and focuses Search. Check Escape and a pinned Join after filtering.",
+     "advanced":"Repeat your duplicate, rename, preview, reload and pin tasks. Port 25565 now counts as the same host, invalid labels and invisible aliases are rejected, Sort explains its one-time effect, All servers resets filters and returns focus. Retest star changes after sorting.",
+     "expert":"Repeat Pine 11 and Pine 12. Retest 65536 and the default port alias, sorting and later stars, pinned Join and Disconnect. Search now takes focus, All servers clears prior filters, Escape restores its source and pin titles show full destinations."
+    }
+   }
+  },
+  "html/quick/3": {
+   "from": 2,
+   "changes": {
+    "stable": {
+     "fields":["composition","type","imagery","identity","states","ease","navigation","feedback","efficiency","precision","recovery","readability"],
+     "basic":"Repeat your search mistake, stars and Right Shift steps. Recent keeps the same row under the pointer until you leave the tab. Repeat the second-row FPS double change. Check the muted Slate scene, shared scope, scrolling cues and search focus.",
+     "advanced":"Repeat your combined Favorites, display and audio corrections. Quick now shows shared scope, muted Slate surroundings and scroll hints. Audio and Video restore the list offset and button. Recent order updates on re-entry. Check both Right Shift entry points.",
+     "expert":"Repeat exact keyboard values, reversal, unpin and search recovery. Retest compact scrolling and inset focus, immediate typing, stability in Recent and return from Audio. Quick shows shared scope and muted Slate. Try Right Shift from Pause and as a modifier in Search."
+    }
+   }
+  },
   "html/title/5": {
    "from": 4,
    "changes": {
@@ -591,6 +635,7 @@
  ],
  "active": [
   "servers",
+  "quick",
   "flow",
   "access"
  ],
@@ -628,6 +673,14 @@
   [
    "worlds",
    "Singleplayer"
+  ],
+  [
+   "servers",
+   "Multiplayer"
+  ],
+  [
+   "quick",
+   "Quick settings"
   ],
   [
    "settings",

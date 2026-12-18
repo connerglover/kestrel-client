@@ -1,5 +1,6 @@
 """Smoke-test the local launcher draft or a single-file export in offline Chromium."""
 import argparse
+import re
 from base64 import b64encode
 from hashlib import sha256
 from pathlib import Path
@@ -75,6 +76,22 @@ def expect_palette(page, palette, frame, accent):
 
 
 def check_slate_contrast(page, frame):
+    # One palette fixture exercises both the Rust style adapter and the HTML
+    # controls. Read the controls' resolved colors, including Play foreground.
+    fixture = Path(__file__).with_name(f"slate-{frame}.kss").read_text(encoding="utf-8")
+    colors = dict(re.findall(r"--([a-z-]+):\s*#([0-9a-f]{6});", fixture))
+    for token, selector, prop in [
+        ("canvas", "#app", "background-color"),
+        ("paper", ".ws-home", "background-color"),
+        ("chrome", ".ws-home", "color"),
+        ("quiet", "#ws-bar button[data-history='1']", "color"),
+        ("accent", "#ws-play", "background-color"),
+        ("on-accent", "#ws-play", "color"),
+    ]:
+        r, g, b = bytes.fromhex(colors[token])
+        expect(page.locator(selector)).to_have_css(prop, f"rgb({r}, {g}, {b})")
+    expect(page.locator("#ws-bar button[data-history='1']")).to_have_css("opacity", "0.34")
+
     # Sample the actual paint in the left padding. Search and Customize
     # have translucent backgrounds over the launcher frame.
     page.mouse.move(1, 1)
@@ -207,6 +224,46 @@ def customize(page):
         expect(dialog.get_by_role("radio", name=name, exact=True)).to_be_checked()
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
+
+
+def setup_accent(page):
+    trigger = page.locator("#ws-customize")
+    dialog = page.get_by_role("dialog", name="Customize")
+
+    def edit():
+        trigger.click()
+        button(dialog, "Edit look").click()
+        return page.locator("#setupHex")
+
+    # A deliberately entered color can match the current palette default.
+    field = edit()
+    field.fill("#FEDCBA")
+    field.fill("#83DBAA")
+    page.locator('[data-action="finish"]').click()
+    page.reload()
+    trigger.click()
+    dialog.get_by_role("radio", name="Light", exact=True).check()
+    button(dialog, "Apply").click()
+    page.reload()
+    expect_palette(page, "slate", "light", "#83dbaa")
+
+    # A reset must clear the setup editor's previous custom swatch as well.
+    edit().fill("#FEDCBA")
+    page.locator('[data-action="finish"]').click()
+    trigger.click()
+    button(dialog, "Reset").click()
+    button(dialog, "Apply").click()
+    page.reload()
+    expect_palette(page, "slate", "dark", "#83dbaa")
+    expect(edit()).to_have_value("#83DBAA")
+    swatches = page.locator(".ksetup-palette")
+    expect(swatches.locator('[aria-checked="true"]')).to_have_attribute("data-color", "#83dbaa")
+    expect(swatches.locator('[data-color="#fedcba"]')).to_have_count(0)
+    page.locator('[data-action="finish"]').click()
+    trigger.click()
+    dialog.get_by_role("radio", name="Light", exact=True).check()
+    expect_palette(page, "slate", "light", "#08603c")
+    button(dialog, "Cancel").click()
 
 
 def keyboard_launch(page):
@@ -609,6 +666,10 @@ def exercise(browser, path, width, height):
         play_and_return(page)
         account_assignments(page)
         count = scan_routes(page, url)
+        page.evaluate("localStorage.clear()")
+        page.goto("about:blank")
+        page.goto(url)
+        setup_accent(page)
         page.evaluate("localStorage.clear()")
         page.goto("about:blank")
         reopen_look(page, url)

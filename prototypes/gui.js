@@ -191,6 +191,8 @@ function finishSetup(){
  }
  Object.assign(s,{accent,wallpaper})
  if(s.setupManualAccent)s.manualAccent=s.setupManualAccent
+ // A chosen swatch or typed value stays fixed even if it matches Slate today.
+ if(workspace&&s.setupAccent)s.workspaceTheme={...s.workspaceTheme,accent,manualAccent:true}
  if(!s.profiles.includes(profile))s.profiles.push(profile)
  choose(profile,false)
  go('home')
@@ -258,6 +260,7 @@ function render(){
  }else $('main').scrollTop=scroll
  save()
 }
+let quickOrigin='world',quickTool='',serverOrigin='',pinnedServer=null
 function go(r,replace=false){
  const previous=s.route
  const fromHome=s.setupFromHome
@@ -266,12 +269,24 @@ function go(r,replace=false){
   for(const key of ['setupLook','setupSource','setupDrafts','setupAccent','setupManualAccent','setupWallpaper'])delete s[key]
  }
  if(!Object.hasOwn(views,r)){toast('This screen is still being designed.');return}
+ if(r==='servers'&&previous!=='pause'){
+  pinnedServer=null
+  serverOrigin=previous==='home'?(document.activeElement.closest('.ws-favorites')?'.ws-all':'#ws-nav [data-action="go:servers"]'):''
+  if(serverOrigin==='.ws-all')window.K.clearServerFilters()
+ }
+ if(previous==='pause'&&r==='servers'&&serverOrigin)stack.push('home')
+ if(r==='quick'&&['pause','world'].includes(previous)){
+  window.K.resetQuick()
+  quickOrigin=previous
+  quickTool=''
+ }
+ if(previous==='quick')quickTool=r
  close();$('status').hidden=true
  if(['title','home','world','welcome'].includes(r)){stack.length=0;if(r!=='world')s.activeWorld='';s.game=r!=='home'&&r!=='welcome'}
  else if(!replace&&s.route!==r)stack.push(s.route)
  if(r==='accounts'&&s.game&&!s.activeWorld&&s.disabled.includes('accounts')){toast('Account controls are available in the launcher.');return}
  s.route=r;s.inSetup=inSetup();render()
- if(workspace&&(previous==='title'||(previous==='pause'&&r==='servers'))){
+ if(workspace&&(previous==='title'||r==='servers')){
   if(['worlds','servers'].includes(r)){
    const search=document.querySelector('[data-p-find]')
    search?.focus()
@@ -279,9 +294,19 @@ function go(r,replace=false){
   }
   if(r==='settings')$('ks-search')?.focus()
  }
- if(workspace&&r==='pause')document.querySelector('.p-pause [data-play="world"]')?.focus()
+ if(r==='quick'){
+  const tool=quickTool&&document.querySelector('.p-quick [data-play="'+quickTool+'"]')
+  const target=tool||document.querySelector('.p-quick [data-p-find]')
+  target?.focus({preventScroll:true})
+ }
+ if(workspace&&r==='pause')document.querySelector('.p-pause [data-play="'+(previous==='quick'?'quick':'world')+'"]')?.focus()
  if(workspace&&r==='world')$('main')?.focus({preventScroll:true})
- if(workspace&&r==='home'&&['servers','worlds'].includes(previous))document.querySelector('#ws-nav [data-action="go:'+previous+'"]')?.focus()
+ if(workspace&&r==='home'&&['servers','worlds'].includes(previous)){
+  const pin=previous==='servers'&&pinnedServer&&document.querySelector('[data-action="join:'+s.servers.indexOf(pinnedServer)+'"]')
+  const source=pin||(previous==='servers'&&serverOrigin&&document.querySelector(serverOrigin))
+  const target=source||document.querySelector('#ws-nav [data-action="go:'+previous+'"]')
+  target?.focus()
+ }
  if(workspace&&r==='home'&&previous==='title')$('ws-play')?.focus({preventScroll:true})
  if(r==='home'&&['themes','welcome'].includes(previous))document.querySelector('.kh-launch button, #ws-play')?.focus({preventScroll:true})
  if(r==='welcome'&&['themes','migration'].includes(previous)){
@@ -291,7 +316,8 @@ function go(r,replace=false){
 }
 function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
- const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
+ if(s.route==='quick'&&stack.at(-1)===quickOrigin)stack.pop()
+ const fixed={world:'pause',pause:'world',quick:quickOrigin,title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
 window.K={views,editHomeLook,defaultHud,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,homeLook,previewLook,hudIndex,accentColors,accentName,displayLayers,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
@@ -512,7 +538,11 @@ document.addEventListener('click',e=>{
  case 'custom':return editSetupLook()
  case 'edit-look':return editHomeLook()
  case 'browse':s.game=true;go('servers');break
- case 'join':s.multiplayer=true;s.activeWorld=s.servers[i].name;go('world');break
+ case 'join':
+  pinnedServer=s.servers[i]
+  serverOrigin='.ws-all'
+  window.K.clearServerFilters()
+  s.multiplayer=true;s.activeWorld=s.servers[i].name;go('world');break
  case 'choose':return choose(s.profiles[i])
  case 'use':return switchTo(s.accounts[i])
  case 'forget':return forgetPlayer(i)
@@ -577,7 +607,16 @@ window.addEventListener('keydown',e=>{
   $('tooltip').hidden=true;e.preventDefault();e.stopImmediatePropagation()
  }
 },true)
+// A tap dismisses Quick. Using right Shift to capitalize search text does not.
+let shiftTap=false
+window.addEventListener('blur',()=>shiftTap=false)
+window.addEventListener('keyup',e=>{
+ if(e.code!=='ShiftRight')return
+ if(shiftTap&&s.route==='quick'&&!$('sheet').open)back()
+ shiftTap=false
+})
 window.addEventListener('keydown',e=>{
+ if(e.code!=='ShiftRight')shiftTap=false
  if($('sheet').open||e.defaultPrevented)return
  if(e.target.matches('.kstart [role=radio]')){
   const buttons=[...e.target.closest('[role=radiogroup]').querySelectorAll('[role=radio]')]
@@ -593,7 +632,10 @@ window.addEventListener('keydown',e=>{
  }
  if(e.key==='Enter'&&s.route==='home'&&e.target===document.body){e.preventDefault();if(!e.repeat)go('title');return}
  if(e.key==='Escape'){e.preventDefault();back()}
- else if(e.code==='ShiftRight'&&!e.repeat&&['world','quick'].includes(s.route))go(s.route==='world'?'quick':'world')
+ else if(e.code==='ShiftRight'&&!e.repeat&&['world','pause','quick'].includes(s.route)){
+  if(s.route==='quick')shiftTap=true
+  else go('quick')
+ }
 })
 function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
  if(!el){t.hidden=true;return}
@@ -619,6 +661,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  else if(Object.hasOwn(views,route)){s.route=route;s.game=['title','worlds','servers','world','pause','quick'].includes(route)}
  s.inSetup=inSetup()
  render()
+ if(['quick','servers'].includes(s.route))document.querySelector('[data-p-find]')?.focus()
  if(s.route==='welcome')document.querySelector('.klooks [aria-checked=true]').focus({preventScroll:true})
  if(s.route==='themes'&&s.inSetup)focusLookEditor()
 })

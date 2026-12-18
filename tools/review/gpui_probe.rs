@@ -45,32 +45,71 @@ fn decorate(style: Style, width: f32, height: f32) -> Div {
     pane
 }
 
+// The offline browser test checks these same fixtures against resolved CSS.
+const DARK: &str = include_str!("slate-dark.kss");
+const LIGHT: &str = include_str!("slate-light.kss");
+const CONTROLS: &str = "
+    #frame { background: var(--canvas); color: var(--chrome); }
+    #paper { background: var(--paper); color: var(--chrome); border-radius: 12px; }
+    #play { background: var(--accent); color: var(--on-accent);
+            font-size: 18px; border-radius: 9px; box-shadow: 0px 2px 5px #0002; }
+    #history, #history-off, #history-ring {
+        background: #0000; color: var(--quiet); padding: 0px; border-radius: 9px;
+    }
+    #history-off { opacity: 0.34; }
+    #history-ring { border: 2px solid var(--chrome); }
+";
+
+fn assert_paint(editor: &Editor, id: &str, fill: u32, ink: u32) {
+    let mut pane = decorate(editor.style(id, false), 166., 54.);
+    let actual = pane.style();
+    assert_eq!(actual.background, Some(rgba(fill).into()), "{id}");
+    assert_eq!(
+        actual.text.as_ref().unwrap().color,
+        Some(rgba(ink).into()),
+        "{id}"
+    );
+}
+
 #[test]
 fn shared_slate_styles_and_undo() {
-    let mut editor = Editor::new(
-        "#play { background: #83dbaa; color: #09291c; font-size: 18px; border-radius: 9px; }
-         #paper { background: #232323e8; color: #f5f5f5; border-radius: 12px; }",
-    )
-    .unwrap();
-    let paper = editor.style("paper", false);
-    let _pane = decorate(paper, 800., 480.);
-    assert_eq!(color(paper.background), rgba(0x232323e8));
-    let dark = editor.style("play", false);
-    let _dark_button = decorate(dark, 166., 54.);
-    assert_eq!(color(dark.background), rgba(0x83dbaaff));
-    editor
-        .set_many(
-            "play",
-            false,
-            &[("background", "#08603c"), ("color", "#fff")],
-        )
-        .unwrap();
-    let light = editor.style("play", false);
-    let _light_button = decorate(light, 166., 54.);
-    assert_eq!(color(light.background), rgba(0x08603cff));
-    assert_eq!(color(light.color), rgba(0xffffffff));
+    let mut editor = Editor::new(&format!("{DARK}{CONTROLS}")).unwrap();
+    let assert_dark = |editor: &Editor| {
+        assert_paint(editor, "frame", 0x191919ff, 0xf5f5f5ff);
+        assert_paint(editor, "paper", 0x232323ff, 0xf5f5f5ff);
+        assert_paint(editor, "play", 0x83dbaaff, 0x101419ff);
+    };
+    assert_dark(&editor);
+    editor.edit(&format!("{LIGHT}{CONTROLS}")).unwrap();
+    assert_paint(&editor, "frame", 0xeaeaeaff, 0x202020ff);
+    assert_paint(&editor, "paper", 0xffffffff, 0x202020ff);
+    assert_paint(&editor, "play", 0x08603cff, 0xffffffff);
     assert!(editor.undo());
-    assert_eq!(editor.style("play", false), dark);
+    assert_dark(&editor);
+}
+
+#[test]
+fn slate_history_button_disabled_and_focus_paints() {
+    // These are host-selected IDs. KSS 1 has no focus or disabled selector.
+    // Keep the 2px inset outline separate from the control's own border.
+    for (palette, quiet, chrome) in [
+        (DARK, 0xdededeff, 0xf5f5f5ff),
+        (LIGHT, 0x333333ff, 0x202020ff),
+    ] {
+        let editor = Editor::new(&format!("{palette}{CONTROLS}")).unwrap();
+        for (id, opacity) in [("history", 1.), ("history-off", 0.34)] {
+            assert_paint(&editor, id, 0, quiet);
+            let mut button = decorate(editor.style(id, false), 31., 32.);
+            assert_eq!(button.style().opacity, Some(opacity));
+            assert!(button.style().border_color.is_none());
+        }
+        let mut ring = decorate(editor.style("history-ring", false), 31., 32.);
+        let style = ring.style();
+        assert_eq!(style.background, Some(rgba(0).into()));
+        assert_eq!(style.border_color, Some(rgba(chrome).into()));
+        assert_eq!(style.border_widths.left, Some(px(2.).into()));
+        assert_eq!(style.corner_radii.top_left, Some(px(9.).into()));
+    }
 }
 
 #[test]
@@ -81,11 +120,11 @@ fn launcher_actions_keep_distinct_ids() {
 }
 
 #[test]
-fn pressed_state_preserves_alpha_geometry_and_effects() {
+fn synthetic_pressed_decoration_preserves_alpha_geometry_and_effects() {
     let editor = Editor::new(
         "
-        #play { background: #83dbaa; border: 1px solid #ffffff1c; }
-        #play:pressed {
+        #sample { background: #83dbaa; border: 1px solid #ffffff1c; }
+        #sample:pressed {
             background: linear-gradient(37deg,#191919,#232323e8);
             border-radius: 16px 8px 6px 4px;
             box-shadow: -2px 4px 6px #0008;
@@ -95,10 +134,10 @@ fn pressed_state_preserves_alpha_geometry_and_effects() {
     ",
     )
     .unwrap();
-    let mut base = decorate(editor.style("play", false), 120., 40.);
+    let mut base = decorate(editor.style("sample", false), 120., 40.);
     assert_eq!(base.style().background, Some(rgba(0x83dbaaff).into()));
     assert!(base.style().box_shadow.is_none());
-    let mut pressed = decorate(editor.style("play", true), 120., 40.);
+    let mut pressed = decorate(editor.style("sample", true), 120., 40.);
     let actual = pressed.style();
     let fill = linear_gradient(
         37.,
@@ -118,6 +157,6 @@ fn pressed_state_preserves_alpha_geometry_and_effects() {
     assert_eq!(shadow.offset, point(px(-2.), px(4.)));
     assert_eq!(shadow.blur_radius, px(6.));
     assert_eq!(shadow.color, rgba(0x00000088).into());
-    let mut compact = decorate(editor.style("play", true), 120., 10.);
+    let mut compact = decorate(editor.style("sample", true), 120., 10.);
     assert_eq!(compact.style().corner_radii.top_left, Some(px(8.).into()));
 }

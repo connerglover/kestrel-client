@@ -1,0 +1,8 @@
+* {
+    --canvas: #eaeaea;
+    --paper: #ffffff;
+    --chrome: #202020;
+    --quiet: #333333;
+    --accent: #08603c;
+    --on-accent: #ffffff;
+}

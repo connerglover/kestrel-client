@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import sys
 import retest
 from pathlib import Path
 from rubric import CRITERIA, VISUAL, compose, score
@@ -98,6 +99,9 @@ if __name__ == "__main__":
     args = p.parse_args()
     try:
         if args.state == "brief":
+            # Redirected Windows output can default to a legacy code page.
+            # Preserve non-ASCII keys, player labels and comparison notes.
+            sys.stdout.reconfigure(encoding="utf-8")
             context = retest.context(ROOT, PLAN, args.role, args.surface, args.element, args.revision, args.against)
             print("\n".join(retest.brief(context)))
         else:

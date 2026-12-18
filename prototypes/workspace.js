@@ -74,7 +74,7 @@
       '<path fill="#6477b6" d="M0 44 12 27 19 32 33 16 60 48V60H0Z"/><path fill="#fff6f4" d="M21 30 33 16 43 28 33 24 28 30 27 26Z"/><path fill="#384679" d="M0 27 20 42 60 32V60H0Z"/><path fill="#202b51" d="M0 45 23 47 60 36V60H0Z"/>'}</svg>`
   }
   function favorites() {
-    const saved = s.servers.map((v,i)=>v.favorite?`<button class="ws-server" data-action="join:${i}" aria-label="Join ${esc(v.name)} in preview">
+    const saved = s.servers.map((v,i)=>v.favorite?`<button class="ws-server" data-action="join:${i}" aria-label="Join ${esc(v.name)} in preview" aria-description="${esc(v.address)}" title="${esc(v.name)} · ${esc(v.address)}">
       ${thumb(i)}<span><strong>${esc(v.name)}</strong><small>${esc(v.address)}</small></span>${glyph('launch')}</button>`:'').join('')
     return `<section class="ws-favorites"><div class="spread"><h2>Favorite servers</h2>
       <button class="ws-all" data-action="go:servers">All servers ${glyph('right')}</button></div>

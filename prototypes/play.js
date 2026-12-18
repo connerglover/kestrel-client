@@ -41,8 +41,22 @@
   </div>`;}
 
   const filters={worlds:'',servers:''},starOnly={worlds:false,servers:false}
+  window.K.clearServerFilters=()=>{
+    filters.servers=''
+    starOnly.servers=false
+  }
   const cleanName=value=>value.normalize('NFC').trim().replace(/\s+/gu,' ')
-  const matchKey=value=>cleanName(value.replace(/[\u00ad\u200b\u2060\ufeff]/gu,'')).toLowerCase()
+  const matchKey=value=>cleanName(value.replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]/gu,'')).toLowerCase()
+  // Preview identity only. Compare names locally without resolving a host.
+  function serverDestination(address){
+    const [host,port='25565',extra]=address.split(':')
+    const labels=host.replace(/\.$/,'').split('.')
+    if(address.includes('/')||labels.some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)))
+      return {error:'Enter a host like play.example. Use letters, numbers and internal hyphens, without spaces or a URL.'}
+    if(extra!==undefined||!/^[1-9]\d{0,4}$/.test(port)||Number(port)>65535)
+      return {error:'Use a port from 1 to 65535 without leading zeros, or omit it for 25565.'}
+    return {key:labels.join('.').toLowerCase()+':'+port}
+  }
   function filterRows(){
     const panel=document.querySelector('.p-library')
     if(!panel)return
@@ -111,7 +125,7 @@
       <label>${multi ? 'Server' : 'World'} name<input name="title" maxlength="54" required placeholder="${multi ? 'Pine Club' : 'New valley'}" value="${esc(item?.name || '')}"></label>
       ${multi ? `<label>Server address<input name="address" required maxlength="160" placeholder="play.example:25565" value="${esc(item?.address || '')}"></label>
         <label class="p-check"><input type="checkbox" name="favorite" ${item?.favorite ? 'checked' : ''}> Favorite on launcher</label>
-        <p>Use a fictional address. Joining never contacts a server. ${tip('Only the list in this walkthrough changes.')}</p>` :
+        <p>Try play.example or play.example:25566. The default port is 25565. This preview stays offline.</p>` :
         `<div class="p-fields">${select('Game mode','mode',['Survival','Creative','Adventure','Spectator'])}
         ${select('Difficulty','difficulty',['Normal','Peaceful','Easy','Hard'])}
         ${select('World type','terrain',['Default','Flat','Large biomes','Amplified'])}
@@ -148,9 +162,12 @@
         return error(form.elements.title,'Enter a visible name.');
       if (items.some(other => other !== item && matchKey(other.name) === matchKey(name)))
         return error(form.elements.title,'That name is in use. Choose another.');
-      if (multi && (!address || /[\s/@?#]/.test(address) || (address.includes(":") && !/^[^:]+:(?:[1-9]\d{0,4})$/.test(address)) || Number(address.split(":")[1])>65535))
-        return error(form.elements.address,'Enter a sample host without spaces or a URL, like play.example.');
-      if(multi && items.some(other=>other!==item&&other.address.toLowerCase()===address.toLowerCase()))return error(form.elements.address,'This address is already in your list.')
+      if(multi){
+        const destination=serverDestination(address)
+        if(destination.error)return error(form.elements.address,destination.error)
+        const duplicate=items.find(other=>other!==item&&serverDestination(other.address).key===destination.key)
+        if(duplicate)return error(form.elements.address,'This address is already in your list as '+duplicate.name+'.')
+      }
       const changes = multi ? {name,address,favorite:data.has('favorite')} :
         {name,mode:data.get('mode'),difficulty:data.get('difficulty'),terrain:data.get('terrain'),seed:data.get('seed').trim(),commands:data.has('commands')};
       if (!item&&!multi)changes.thumbnail=items.length%3
@@ -240,9 +257,12 @@
       ${s.coords ? '<div class="p-location">X 28 &nbsp; Y 74 &nbsp; Z −14</div>' : ''}
     </div>`;
   }
-  views.world = () => {
+  window.K.resetQuick = () => {
     tab='All';
     term='';
+    quickScroll=0;
+  }
+  views.world = () => {
     return `<div class="play p-view">${scene()}
     <div class="p-dock">
       <div class="p-note"><strong>${esc(s.activeWorld || 'Valley')}</strong> Preview ${tip('Still scene with sample readings. Use Edit HUD to customize the layout.')}</div>
@@ -261,11 +281,13 @@
     ${button(s.multiplayer?'disconnect':'title',s.multiplayer ? 'Disconnect' : 'Save and quit to title','back','quiet')}`, 'p-pause');
 
   const choices = {fps:'FPS counter',keystrokes:'Keystrokes',crosshair:'Crosshair',coords:'Coordinates',fov:'Field of view',volume:'Master volume',fullscreen:'Fullscreen'};
-  let tab = 'All', term = '';
+  let tab = 'All', term = '', recentOrder = [], quickScroll = 0;
+  const searchKey = text => text.toLowerCase().replace(/\s+/g,'')
   function options() {
-    const keys = tab === 'Recent' ? s.quickRecent : Object.keys(choices);
+    const keys = tab === 'Recent' ? recentOrder : Object.keys(choices);
+    const query = searchKey(term)
     const rows = keys.filter(k => choices[k] && (tab !== 'Favorites' || s.quickStars.includes(k)) &&
-      (choices[k]+' '+k).toLowerCase().includes(term.toLowerCase().trim())).map(key => {
+      (searchKey(choices[k]).includes(query) || k.includes(query))).map(key => {
         const name = choices[key], star = s.quickStars.includes(key);
         const plugin = ['fps','keystrokes'].includes(key);
         const reason = plugin ? blocked(key) : '';
@@ -277,12 +299,36 @@
             button('toggle-'+key,`${name}<span>${reason || (on?'On':'Off')}</span>`,'','quiet',`aria-pressed="${on}" ${reason ? "disabled" : ""}`)}
         </div>`;
       }).join('');
-    return rows || `<p class="p-empty">${term ? 'No matches in '+tab+'.' : tab === 'Favorites' ? 'Star a setting in All to pin it here.' : 'Settings you change will appear here.'}</p>`;
+    return rows || `<p class="p-empty" role="status">${query ? 'No matches in '+tab+'.' : tab === 'Favorites' ? 'Star a setting in All to pin it here.' : 'Settings you change will appear here.'}</p>`;
   }
+  function scrollCue(list){
+    if(!list?.isConnected)return
+    quickScroll=list.scrollTop
+    const above=quickScroll>1, below=list.scrollHeight-list.clientHeight-quickScroll>1
+    const cue=list.parentElement.querySelector('.p-more')
+    const text=above ? (below?'↑ More ↓':'↑ More above') : (below?'More below ↓':'')
+    if(cue.textContent!==text)cue.textContent=text
+  }
+  function refreshQuick(offset=0){
+    const list=document.querySelector('.p-quick .p-options')
+    list.innerHTML=options()
+    list.scrollTop=offset
+    scrollCue(list)
+    return list
+  }
+  window.addEventListener('resize',()=>scrollCue(document.querySelector('.p-quick .p-options')))
   views.quick = () => {
     s.quickStars ??= ['fps','crosshair'];
     s.quickRecent ??= [];
     s.crosshair ??= true;
+    queueMicrotask(()=>{
+      const list=document.querySelector('.p-quick .p-options')
+      if(!list)return
+      list.scrollTop=quickScroll
+      list.addEventListener('scroll',()=>scrollCue(list))
+      scrollCue(list)
+      document.fonts.ready.then(()=>scrollCue(list))
+    })
     return `<div class="play p-quick">${scene()}
       <section class="p-panel">
         <div class="spread"><div class="row"><h2>Quick settings</h2>${tip('HUD switches update the sample scene. Sound, view and fullscreen only change saved preferences.')}</div>
@@ -291,6 +337,7 @@
         <input type="search" data-p-find placeholder="Search quick settings" aria-label="Search quick settings" value="${esc(term)}">
         <div class="p-tabs">${['All','Favorites','Recent'].map(t=>button('filter-'+t,t,'','quiet',`aria-pressed="${tab===t}"`)).join('')}</div>
         <div class="p-options">${options()}</div>
+        <div class="p-quick-status"><span>Shared across profiles</span><span class="p-more" aria-hidden="true"></span></div>
         <div class="p-note">Preview · HUD layers also need to be visible in Edit HUD.</div>
         <div class="p-tabs">${button('video','Video','monitor')}${button('audio','Audio','volume')}${button('controls','Controls','keyboard')}</div>
       </section></div>`;
@@ -313,9 +360,18 @@
     }
     if(!['servers','worlds','quick'].includes(s.route))return
     const input=document.querySelector('[data-p-find]')
-    if(e.key==='Escape'&&input?.value){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));e.preventDefault();return}
+    if(e.key==='Escape'&&input?.value){
+      input.value=''
+      if(s.route==='quick'){
+        term=''
+        refreshQuick()
+        input.focus()
+      }else input.dispatchEvent(new Event('input',{bubbles:true}))
+      e.preventDefault()
+      return
+    }
     if(e.target===input&&['Enter','ArrowDown'].includes(e.key)){
-      const first=document.querySelector('.p-item:not([hidden]) .p-enter,.p-options button[data-play^="toggle"],.p-options input')
+      const first=document.querySelector('.p-item:not([hidden]) .p-enter,.p-options button[data-play^="toggle"]:enabled,.p-options input')
       // Explicitly focus the result before a second press starts a preview.
       first?.focus()
       e.preventDefault()
@@ -331,7 +387,7 @@
     if (!field.hasAttribute('data-p-find')) return;
     if (s.route === 'quick') {
       term = field.value;
-      document.querySelector('.p-options').innerHTML = options();
+      refreshQuick()
     } else {
       filters[s.route]=field.value;filterRows()
     }
@@ -365,7 +421,7 @@
       case 'new': case 'edit': return edit(multi,items,index);
       case 'remove': return remove(multi,items,index);
       case 'order':
-        modal('Sort '+s.route,`<div class="stack">${button('name-order','Name A–Z')}${button('star-order','Favorites first')}${button('reverse','Reverse order')}</div>`)
+        modal('Sort '+s.route,`<div class="stack">${multi?'<p>Sort once. Changing a star later keeps the current order.</p>':''}${button('name-order','Name A–Z')}${button('star-order','Favorites first')}${button('reverse','Reverse order')}</div>`)
         return
       case 'name-order':case 'star-order':case 'reverse':
         if(action==='reverse')items.reverse()
@@ -395,20 +451,37 @@
     }
     const [op,key] = action.split('-');
     if (op==='filter') {
+      if(tab===key)return
       tab = key;
+      // Keep controls under the pointer while editing. Pick up the new
+      // most-recent-first order on the next visit to Recent.
+      if(tab==='Recent')recentOrder=[...s.quickRecent]
       document.querySelectorAll('.p-tabs [aria-pressed]').forEach(el=>el.setAttribute('aria-pressed',el===target));
+      refreshQuick()
     } else if (op==='star' || op==='toggle') {
       const list = op==='star' ? s.quickStars : ['fps','keystrokes'].includes(key) ? s.disabled : null;
       if (list) list.includes(key) ? list.splice(list.indexOf(key),1) : list.push(key);
       else s[key] = !s[key];
       if (op==='toggle') {
         recent(key);
+        const on=list ? !list.includes(key) : !!s[key]
+        target.setAttribute('aria-pressed',on)
+        target.querySelector('span').textContent=on?'On':'Off'
         document.querySelector('.p-scene').outerHTML = scene();
-      } else save();
+      } else {
+        save()
+        target.setAttribute('aria-pressed',list.includes(key))
+        if(tab==='Favorites'){
+          const panel=target.closest('.p-options')
+          const index=[...panel.querySelectorAll('.p-star')].indexOf(target)
+          const stars=refreshQuick(panel.scrollTop).querySelectorAll('.p-star')
+          const next=stars[Math.min(index,stars.length-1)] || document.querySelector('[data-p-find]')
+          next.focus()
+        }
+      }
     } else {
+      if(s.route==='quick')quickScroll=document.querySelector('.p-quick .p-options').scrollTop
       return go(action);
     }
-    document.querySelector('.p-options').innerHTML = options();
-    if (!target.isConnected) (document.querySelector(`[data-play="${action}"]`) || document.querySelector('[data-p-find]')).focus();
   });
 })();
