@@ -1,5 +1,16 @@
 {
  "reviewChanges": {
+  "html/title/5": {
+   "from": 4,
+   "changes": {
+    "disconnect": {
+     "fields":["navigation","efficiency","recovery"],
+     "basic":"Disconnect now restores the Multiplayer search field with its saved text. Repeat prior tasks. Type su, confirm Summit, pause and disconnect. Can you type again, clear the query and get back? Keep technical issues separate.",
+     "advanced":"Repeat the prior workflow, including your Disconnect finding. Search now regains focus at the end of the saved text after Disconnect. Check immediate typing and both Escape destinations. Technical fixes alone do not change the design score.",
+     "expert":"Retest the keyboard loop. Disconnect now places the caret at the end of retained Multiplayer search. Verify immediate typing, Escape to clear then Escape to title, and previous selection after both lists. Keep technical results separate."
+    }
+   }
+  },
   "html/title/4": {
    "from": 3,
    "changes": {

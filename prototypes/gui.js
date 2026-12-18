@@ -271,8 +271,12 @@ function go(r,replace=false){
  else if(!replace&&s.route!==r)stack.push(s.route)
  if(r==='accounts'&&s.game&&!s.activeWorld&&s.disabled.includes('accounts')){toast('Account controls are available in the launcher.');return}
  s.route=r;s.inSetup=inSetup();render()
- if(workspace&&previous==='title'){
-  if(['worlds','servers'].includes(r))document.querySelector('[data-p-find]')?.focus()
+ if(workspace&&(previous==='title'||(previous==='pause'&&r==='servers'))){
+  if(['worlds','servers'].includes(r)){
+   const search=document.querySelector('[data-p-find]')
+   search?.focus()
+   if(search)search.setSelectionRange(search.value.length,search.value.length)
+  }
   if(r==='settings')$('ks-search')?.focus()
  }
  if(workspace&&r==='pause')document.querySelector('.p-pause [data-play="world"]')?.focus()
