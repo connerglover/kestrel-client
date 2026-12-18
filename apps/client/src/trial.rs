@@ -133,11 +133,13 @@ impl Trial {
             {
                 self.phase = Phase::Released;
             }
-            // The movement-only manifest cannot represent a hotbar selection,
-            // even if the slot is unchanged or the write never reaches the peer.
-            Input::SelectSlot(_) | Input::ScrollSlot(_) | Input::Key(..) | Input::Look(..) => {
-                self.phase = Phase::Invalid;
-            }
+            // The baseline cannot represent a sneak transition or hotbar
+            // selection, even if the write never reaches the peer.
+            Input::Sneak(_)
+            | Input::SelectSlot(_)
+            | Input::ScrollSlot(_)
+            | Input::Key(..)
+            | Input::Look(..) => self.phase = Phase::Invalid,
         }
     }
 

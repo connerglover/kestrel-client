@@ -38,6 +38,7 @@ fn keyboard(key: PhysicalKey, state: ElementState, repeat: bool, synthetic: bool
         PhysicalKey::Code(KeyCode::Enter) if state.is_pressed() => {
             return Some(Input::RequestRespawn);
         }
+        PhysicalKey::Code(KeyCode::ShiftLeft) => return Some(Input::Sneak(state.is_pressed())),
         PhysicalKey::Code(KeyCode::KeyW) => Key::Forward,
         PhysicalKey::Code(KeyCode::KeyS) => Key::Backward,
         PhysicalKey::Code(KeyCode::KeyA) => Key::Left,
@@ -442,6 +443,22 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn only_physical_left_shift_presses_and_releases_change_sneak() {
+        use ElementState::{Pressed, Released};
+        let left = PhysicalKey::Code(KeyCode::ShiftLeft);
+        let right = PhysicalKey::Code(KeyCode::ShiftRight);
+        for (state, expected) in [(Pressed, true), (Released, false)] {
+            assert!(matches!(
+                keyboard(left, state, false, false),
+                Some(Input::Sneak(held)) if held == expected
+            ));
+            assert!(keyboard(right, state, false, false).is_none());
+            assert!(keyboard(left, state, true, false).is_none());
+            assert!(keyboard(left, state, false, true).is_none());
+        }
     }
 
     #[test]

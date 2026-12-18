@@ -1363,6 +1363,8 @@ mod mode;
 
 #[path = "look.rs"]
 mod look;
+#[path = "sneak.rs"]
+mod sneak;
 
 #[path = "trial.rs"]
 mod trial;

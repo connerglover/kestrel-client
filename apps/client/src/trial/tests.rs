@@ -252,3 +252,26 @@ fn later_corrections_update_final_feet_without_counting_as_steps() {
     assert_eq!(report.final_feet, MOVED.feet);
     assert_eq!((report.corrections, report.steps), (2, 0));
 }
+
+#[test]
+fn either_sneak_transition_disqualifies_a_walk_or_idle_reconnect() {
+    for walking in [false, true] {
+        for sneak in [None, Some(true), Some(false)] {
+            let (mut trial, pose) = if walking {
+                (held_sample(), MOVED)
+            } else {
+                (spawned(), SPAWN)
+            };
+            if let Some(held) = sneak {
+                trial.input(&Input::Sneak(held));
+            }
+            if walking {
+                trial.flushed(pose);
+                trial.input(&Input::Key(Key::Forward, false));
+            }
+            trial.sample(0.);
+            trial.flushed(pose);
+            assert_eq!(trial.finish().is_some(), sneak.is_none());
+        }
+    }
+}

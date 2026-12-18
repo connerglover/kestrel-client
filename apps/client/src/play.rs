@@ -307,6 +307,10 @@ impl Session {
     pub(crate) fn selected(&mut self, slot: u8) {
         self.inventory.selected = Some(slot);
     }
+    pub(crate) fn sneak_request(&self, held: bool) -> Result<Vec<u8>, Error> {
+        let entity_id = self.local_id.ok_or(Error::Phase)?;
+        Ok(self.framing.encode(&Outbound::Sneak { entity_id, held })?)
+    }
     pub(crate) fn client_settings(&self) -> Result<Vec<u8>, Error> {
         Ok(self.framing.encode(&Outbound::ClientSettings)?)
     }
@@ -510,6 +514,10 @@ impl Session {
 
     pub(crate) fn partial_frame(&self) -> bool {
         !self.assembler.is_empty()
+    }
+
+    pub(crate) fn remaining_in_frame(&self) -> Option<usize> {
+        self.assembler.remaining_in_frame()
     }
 
     fn apply(&mut self, scene: &mut Scene, packet: &Packet, now: Instant) -> Result<Event, Error> {

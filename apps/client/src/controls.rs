@@ -21,6 +21,15 @@ pub struct Intent {
     pub pitch: f32,
 }
 
+impl Intent {
+    /// Scale one normalized movement sample while preserving the full turn.
+    pub(crate) fn sneaking(mut self) -> Self {
+        self.forward *= 0.30;
+        self.right *= 0.30;
+        self
+    }
+}
+
 /// A fresh instance ignores input until the host grants focus.
 #[derive(Default)]
 pub struct Controls {
@@ -102,5 +111,58 @@ impl Controls {
             yaw: self.yaw,
             pitch: self.pitch,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::step;
+    use kestrel_protocol::pose::Pose;
+
+    #[test]
+    fn sneak_scales_the_whole_diagonal_without_damping_the_turn() {
+        let mut controls = Controls::default();
+        controls.focus(true);
+        controls.key(Key::Forward, true);
+        controls.key(Key::Right, true);
+        controls.look(37., -12.);
+        let base = Pose {
+            feet: [0., 4., 0.],
+            yaw: -37.,
+            pitch: 5.,
+        };
+        let intent = controls.sample().unwrap();
+        let next = step::candidate(base, intent.sneaking()).unwrap();
+        assert_eq!((next.yaw, next.pitch), (0., -7.));
+        let [x, y, z] = next.feet;
+        assert_eq!(y, base.feet[1]);
+        assert!((x + 0.03 * FRAC_1_SQRT_2).abs() < 1e-12);
+        assert!((z - 0.03 * FRAC_1_SQRT_2).abs() < 1e-12);
+        assert!((x.hypot(z) - 0.03).abs() < 1e-12);
+
+        // Releasing sneak must restore full speed with the same held keys.
+        let walk = step::candidate(next, controls.sample().unwrap()).unwrap();
+        assert!(((walk.feet[0] - x).hypot(walk.feet[2] - z) - 0.10).abs() < 1e-12);
+    }
+
+    #[test]
+    fn sneak_preserves_small_steps_in_large_signed_coordinates_on_the_wire() {
+        for (key, sign) in [(Key::Forward, 1.), (Key::Backward, -1.)] {
+            let mut controls = Controls::default();
+            controls.focus(true);
+            controls.key(key, true);
+            let base = Pose {
+                feet: [0.5, 4., sign * 29_999_999.64],
+                yaw: 0.,
+                pitch: 0.,
+            };
+            let next = step::candidate(base, controls.sample().unwrap().sneaking()).unwrap();
+            let expected = base.feet[2] + sign * 0.03;
+            assert_eq!(next.feet, [0.5, 4., expected]);
+            let body = step::packet(base, next, false).body().unwrap();
+            assert_eq!(body[0], 0x04);
+            assert_eq!(body[17..25], expected.to_be_bytes());
+        }
     }
 }

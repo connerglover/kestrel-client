@@ -32,6 +32,8 @@ pub enum Input {
     Focus(bool),
     Key(Key, bool),
     Look(f32, f32),
+    /// Physical Left Shift. Independent of the Right Shift menu shortcut.
+    Sneak(bool),
     /// Physical number row. Slot zero corresponds to Digit1.
     SelectSlot(u8),
     /// Trusted wheel movement. Positive offsets advance in number-key order.
@@ -58,6 +60,7 @@ enum SendKind {
     /// A zero-byte stall. Check for incoming changes before retrying.
     RecheckMovement(Pose),
     Selection(u8),
+    Sneak(bool),
 }
 
 struct Sending {
@@ -92,6 +95,15 @@ struct PendingSlot {
     started: Option<Instant>,
 }
 
+#[derive(Default)]
+struct Sneak {
+    held: bool,
+    flushed: bool,
+    // Once a start is on the wire, even a quick refocus must first stop it.
+    must_stop: bool,
+    stalled: Option<Instant>,
+}
+
 struct Live<T> {
     stream: T,
     session: Session,
@@ -107,6 +119,10 @@ struct Live<T> {
     last_sample: Instant,
     last_position: Instant,
     controls: Controls,
+    sneak: Sneak,
+    // Remember a discrete input turn across a partially buffered packet,
+    // including when a due movement resets the incoming event count.
+    drain_actions: bool,
     pending_slot: Option<PendingSlot>,
     // A host that polls only once per movement interval still needs to
     // service both input kinds. Alternate when both are due on every turn.
@@ -161,6 +177,8 @@ impl<T: Read + Write> Pump<T> {
                 last_sample: now,
                 last_position: now,
                 controls: Controls::default(),
+                sneak: Sneak::default(),
+                drain_actions: false,
                 pending_slot: None,
                 last_was_movement: false,
                 life: Life::Active,
@@ -204,6 +222,13 @@ impl<T: Read + Write> Pump<T> {
         Ok(&live.session)
     }
 
+    /// Last fully flushed action for this life. Server acceptance is separate.
+    pub fn sneaking(&self, scene: &Scene) -> Result<bool, Error> {
+        let live = self.live.as_ref().ok_or(Error::Closed)?;
+        live.session.check(scene)?;
+        Ok(live.sneak.flushed)
+    }
+
     /// Render the latest turn without sampling input or publishing a new
     /// position. A partially written step already owns its sampled angles.
     pub fn display_pose(&self, scene: &Scene) -> Result<Option<Pose>, Error> {
@@ -242,6 +267,7 @@ impl<T: Read + Write> Pump<T> {
             Input::Focus(focused) => {
                 live.controls.focus(focused);
                 if !focused {
+                    live.release_sneak();
                     live.pending_slot = None;
                     live.withdrawn = None;
                     match live.life {
@@ -271,6 +297,13 @@ impl<T: Read + Write> Pump<T> {
             Input::RequestRespawn => {
                 if live.life == Life::Dead && live.controls.intent().is_some() {
                     live.life = Life::Requested;
+                }
+            }
+            Input::Sneak(false) => live.release_sneak(),
+            Input::Sneak(true) => {
+                if !live.sneak.held && live.can_act() {
+                    live.withdraw_movement();
+                    live.sneak.held = true;
                 }
             }
             _ if live.life != Life::Active || !live.session.walking_permitted() => {}
@@ -376,6 +409,36 @@ fn attempt_send<T>(op: std::io::Result<T>) -> Result<Option<T>, Error> {
 }
 
 impl<T: Read + Write> Live<T> {
+    fn release_sneak(&mut self) {
+        if !self.sneak.held {
+            return;
+        }
+        self.sneak.held = false;
+        self.withdraw_movement();
+        if let Some(out) = &self.sending
+            && matches!(out.kind, SendKind::Sneak(true))
+        {
+            if out.offset == 0 {
+                self.sending = None;
+            } else {
+                self.sneak.must_stop = true;
+            }
+        }
+        self.sneak.must_stop |= self.sneak.flushed;
+        if !self.sneak.must_stop {
+            self.sneak.stalled = None;
+        }
+    }
+
+    fn action_waiting(&self) -> bool {
+        self.pending_slot.is_some() || self.sneak.must_stop || self.sneak.held != self.sneak.flushed
+    }
+
+    fn sample_due(&self) -> bool {
+        self.incoming >= EVENT_BUDGET
+            || (self.drain_actions && self.unread.is_empty() && self.action_waiting())
+    }
+
     fn withdraw_movement(&mut self) {
         if let Some(out) = &self.sending
             && out.offset == 0
@@ -392,7 +455,7 @@ impl<T: Read + Write> Live<T> {
     }
 
     fn select_slot(&mut self, slot: u8) -> Result<(), Error> {
-        if slot >= 9 || !self.can_select() {
+        if slot >= 9 || !self.can_act() {
             return Ok(());
         }
         if let Some(out) = &mut self.sending
@@ -418,7 +481,7 @@ impl<T: Read + Write> Live<T> {
         Ok(())
     }
 
-    fn can_select(&self) -> bool {
+    fn can_act(&self) -> bool {
         self.life == Life::Active
             && self.controls.intent().is_some()
             && self.session.readiness() == Readiness::Ready
@@ -428,6 +491,25 @@ impl<T: Read + Write> Live<T> {
     // allow one sample at a frame boundary after 16 complete events.
     fn sample(&mut self, now: Instant) -> Result<(), Error> {
         if self.session.partial_frame() {
+            return Ok(());
+        }
+        self.drain_actions = !self.unread.is_empty() && self.action_waiting();
+        // A required release can run even after capture or support is lost.
+        // Drain buffered server overrides before starting a new stance.
+        if self.sneak.must_stop || (self.sneak.held && !self.sneak.flushed) {
+            let held = !self.sneak.must_stop;
+            if held && !self.unread.is_empty() {
+                // A full-speed step must never overtake this press.
+                return Ok(());
+            }
+            self.sending = Some(Sending {
+                kind: SendKind::Sneak(held),
+                bytes: self.session.sneak_request(held)?,
+                offset: 0,
+                started: self.sneak.stalled.take().unwrap_or(now),
+            });
+            self.incoming = 0;
+            self.drain_actions = false;
             return Ok(());
         }
         // Encode only at a frame boundary with current negotiated compression.
@@ -448,7 +530,7 @@ impl<T: Read + Write> Live<T> {
         if self.unread.is_empty()
             && (self.last_was_movement || now.duration_since(self.last_sample) < SAMPLE)
             && let Some(PendingSlot { slot, started }) = self.pending_slot.take()
-            && self.can_select()
+            && self.can_act()
         {
             self.sending = Some(Sending {
                 kind: SendKind::Selection(slot),
@@ -474,6 +556,11 @@ impl<T: Read + Write> Live<T> {
         if let Some(trial) = &mut self.trial {
             trial.sample(intent.forward);
         }
+        let intent = if self.sneak.flushed {
+            intent.sneaking()
+        } else {
+            intent
+        };
         if let Some((bytes, next)) = self.session.walk(intent, refresh)? {
             self.controls.clear_look();
             self.sending = Some(Sending {
@@ -496,6 +583,10 @@ impl<T: Read + Write> Live<T> {
             .pending_slot
             .and_then(|p| p.started)
             .is_some_and(|t| now.duration_since(t) >= WRITE_LIMIT)
+            || self
+                .sneak
+                .stalled
+                .is_some_and(|t| now.duration_since(t) >= WRITE_LIMIT)
             || self
                 .sending
                 .as_ref()
@@ -526,6 +617,9 @@ impl<T: Read + Write> Live<T> {
                                 started: Some(out.started),
                             });
                             self.sending = None;
+                        } else if out.offset == 0 && matches!(out.kind, SendKind::Sneak(_)) {
+                            self.sneak.stalled = Some(out.started);
+                            self.sending = None;
                         } else if out.offset == 0
                             && let SendKind::Movement(next) = out.kind
                         {
@@ -551,6 +645,12 @@ impl<T: Read + Write> Live<T> {
                     self.session.selected(slot);
                     self.last_was_movement = false;
                 }
+                if let SendKind::Sneak(held) = out.kind {
+                    self.sneak.flushed = held;
+                    if !held {
+                        self.sneak.must_stop = false;
+                    }
+                }
                 if let SendKind::Movement(next) = out.kind {
                     self.last_was_movement = true;
                     // A replacement inherits the write deadline, but position
@@ -569,17 +669,28 @@ impl<T: Read + Write> Live<T> {
                         trial.flushed(next);
                     }
                 }
+                // Every correction resets the incoming event count. A held
+                // release still needs a turn after the mandatory reply.
+                let release = matches!(out.kind, SendKind::Reply) && self.sneak.must_stop;
                 self.sending = None;
-                // A burst of keepalives can occupy every event boundary.
-                // Give controls a turn only once the reply fully flushed.
-                if self.incoming >= EVENT_BUDGET {
+                if release || self.sample_due() {
                     self.sample(now)?;
                 }
             }
             return Ok(Step::Progress);
         }
         if self.unread.is_empty() {
-            match self.stream.read(&mut self.buffer[..]) {
+            // Avoid continually reading past a boundary when an action has
+            // already waited through a full event budget.
+            let limit = if self.drain_actions && self.action_waiting() {
+                self.session
+                    .remaining_in_frame()
+                    .unwrap_or(READ_SIZE)
+                    .min(READ_SIZE)
+            } else {
+                READ_SIZE
+            };
+            match self.stream.read(&mut self.buffer[..limit]) {
                 // An interrupted read says nothing about readiness. Retry on
                 // the next poll before sampling ahead of corrections or EOF.
                 Err(e) if e.kind() == ErrorKind::Interrupted => return Ok(Step::Pending),
@@ -604,7 +715,7 @@ impl<T: Read + Write> Live<T> {
                     return Err(kestrel_protocol::Error::Io(ErrorKind::UnexpectedEof).into());
                 }
                 Ok(0) => return Ok(Step::Eof),
-                Ok(n) if n <= READ_SIZE => self.unread = 0..n,
+                Ok(n) if n <= limit => self.unread = 0..n,
                 _ => return Err(Error::Order),
             }
         }
@@ -628,7 +739,7 @@ impl<T: Read + Write> Live<T> {
         }
         if self.pending_slot.is_some()
             && (matches!(event, Event::HeldItem | Event::Correction | Event::Respawn)
-                || !self.can_select())
+                || !self.can_act())
         {
             self.pending_slot = None;
         }
@@ -688,6 +799,12 @@ impl<T: Read + Write> Live<T> {
             self.controls.focus(false);
             self.withdrawn = None;
         }
+        if event == Event::Respawn || self.life == Life::Dead {
+            self.sneak = Sneak::default();
+        } else if self.sneak.held && !self.can_act() {
+            self.release_sneak();
+        }
+        self.drain_actions &= self.action_waiting();
         if matches!(event, Event::Correction | Event::Respawn) {
             self.last_was_movement = false;
             self.last_position = now;
@@ -714,7 +831,7 @@ impl<T: Read + Write> Live<T> {
             if self.sending.is_some() {
                 self.withdrawn = None;
             }
-            if self.sending.is_none() && self.incoming >= EVENT_BUDGET {
+            if self.sending.is_none() && self.sample_due() {
                 self.sample(now)?;
             }
         }

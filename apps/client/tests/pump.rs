@@ -3,6 +3,12 @@
 mod settings;
 #[path = "pump/settings_failure.rs"]
 mod settings_failure;
+#[path = "pump/sneak.rs"]
+mod sneak;
+#[path = "pump/sneak_io.rs"]
+mod sneak_io;
+#[path = "pump/sneak_order.rs"]
+mod sneak_order;
 #[path = "pump/spawn.rs"]
 mod spawn;
 

@@ -45,6 +45,20 @@ pub struct Options {
 }
 
 impl Options {
+    fn camera_for(
+        &self,
+        pose: kestrel_protocol::pose::Pose,
+        sneaking: bool,
+    ) -> Result<kestrel_scene::gpu::Camera, Error> {
+        // Lower only the rendered eye. Short offsets stop at the feet.
+        let mut height = self.eye_height;
+        if sneaking {
+            height -= height.clamp(0., 0.08);
+        }
+        crate::play::Session::camera_for(pose, height, self.fov_y, self.far)
+            .ok_or(Error::Coordinates)
+    }
+
     /// Check the lens and eye offset before login. The first draw still
     /// validates the actual position supplied by the server.
     pub(crate) fn validate_camera(&self) -> Result<(), Error> {
@@ -53,9 +67,7 @@ impl Options {
             yaw: 0.,
             pitch: 0.,
         };
-        crate::play::Session::camera_for(origin, self.eye_height, self.fov_y, self.far)
-            .map(|_| ())
-            .ok_or(Error::Coordinates)
+        self.camera_for(origin, false).map(|_| ())
     }
 }
 
@@ -348,9 +360,7 @@ impl<T: Read + Write> Viewport<T> {
         let Some(pose) = self.pump.display_pose(&self.scene)? else {
             return Ok(None);
         };
-        let camera =
-            crate::play::Session::camera_for(pose, options.eye_height, options.fov_y, options.far)
-                .ok_or(Error::Coordinates)?;
+        let camera = options.camera_for(pose, self.pump.sneaking(&self.scene)?)?;
         let number = self.frame.checked_add(1).ok_or(Error::Order)?;
         // No I/O or decoding on this path. Do not consume a selection while
         // waiting for a position or rejecting an invalid draw.
@@ -778,16 +788,47 @@ mod handoff_tests {
 mod camera_tests {
     use super::*;
 
-    #[test]
-    fn launch_camera_uses_the_renderer_limits_before_a_pose_exists() {
-        let options = Options {
+    fn camera_options() -> Options {
+        Options {
             eye_height: 1.62,
             fov_y: 1.,
             far: 128.,
             sections: 8,
             upload: Budget::default(),
             observe: None,
+        }
+    }
+
+    #[test]
+    fn sneak_lowers_the_eye_without_moving_the_feet_or_accumulating_offset() {
+        let pose = kestrel_protocol::pose::Pose {
+            feet: [-8.5, 4., 1.25],
+            yaw: 35.,
+            pitch: -9.,
         };
+        let mut options = camera_options();
+        let standing = options.camera_for(pose, false).unwrap();
+        assert_eq!(standing.eye, [-8.5, 5.62, 1.25]);
+        for _ in 0..2 {
+            let lowered = options.camera_for(pose, true).unwrap();
+            assert_eq!(lowered.eye, [-8.5, 5.54, 1.25]);
+            assert_eq!((lowered.yaw, lowered.pitch), (standing.yaw, standing.pitch));
+        }
+        assert_eq!(options.camera_for(pose, false).unwrap().eye, standing.eye);
+        for height in [0., 0.03, 0.08] {
+            options.eye_height = height;
+            assert_eq!(options.camera_for(pose, true).unwrap().eye, pose.feet);
+        }
+        options.eye_height = f64::NAN;
+        assert!(matches!(
+            options.camera_for(pose, true),
+            Err(Error::Coordinates)
+        ));
+    }
+
+    #[test]
+    fn launch_camera_uses_the_renderer_limits_before_a_pose_exists() {
+        let options = camera_options();
         assert_eq!(options.validate_camera(), Ok(()));
         for (eye_height, fov_y, far) in [
             (f64::NAN, 1., 128.),

@@ -33,6 +33,17 @@ impl Assembler {
         matches!(self.state, State::Prefix) && self.bytes.is_empty()
     }
 
+    /// Limit the next read to the current frame. While its length prefix is
+    /// incomplete, read one byte at a time. Between frames or after a fatal
+    /// error there is no partial frame to complete.
+    pub fn remaining_in_frame(&self) -> Option<usize> {
+        match self.state {
+            State::Prefix => (!self.bytes.is_empty()).then_some(1),
+            State::Payload { remaining, .. } => Some(remaining),
+            State::OversizedPrefix | State::EmptyPayload | State::InvalidPacket => None,
+        }
+    }
+
     /// Decode one packet without copying the completed wire frame. Use the
     /// same framing until completion. Retire this assembler on any error.
     pub fn packet(&mut self, input: &mut &[u8], framing: Framing) -> Result<Option<Packet>> {
@@ -111,6 +122,36 @@ mod tests {
     const COMPRESSED: &[u8] = &[11, 2, 120, 156, 99, 208, 7, 0, 0, 49, 0, 48];
 
     #[test]
+    fn read_limit_tracks_a_split_prefix_and_stops_before_the_next_frame() {
+        let mut stream = Assembler::default();
+        assert_eq!(stream.remaining_in_frame(), None);
+        for (byte, limit) in [(0x80, 1), (0x80, 1), (1, 16_384)] {
+            assert!(stream.push(&mut &[byte][..]).unwrap().is_none());
+            assert_eq!(stream.remaining_in_frame(), Some(limit));
+        }
+        let mut wire = vec![42; 16_384];
+        wire.extend([2, 0, 19]);
+        assert!(stream.push(&mut &wire[..16_380]).unwrap().is_none());
+        let remaining = stream.remaining_in_frame().unwrap();
+        assert_eq!(remaining, 4);
+        let (mut end, next) = wire[16_380..].split_at(remaining);
+        assert!(stream.push(&mut end).unwrap().is_some());
+        assert!(end.is_empty());
+        assert_eq!(stream.remaining_in_frame(), None);
+        assert_eq!(next, [2, 0, 19]);
+    }
+
+    #[test]
+    fn malformed_lengths_leave_no_valid_read_limit() {
+        for mut input in [&[0][..], &[0x80, 0x80, 0x80][..]] {
+            let mut stream = Assembler::default();
+            assert!(stream.push(&mut input).is_err());
+            assert_eq!(stream.remaining_in_frame(), None);
+            assert!(!stream.is_empty());
+        }
+    }
+
+    #[test]
     fn every_compressed_split_can_resume_or_retire_before_reconnect() {
         let mode = Framing::negotiated(&[2]).unwrap();
         let raw = [2, 0, 19];
@@ -122,6 +163,7 @@ mod tests {
                 assert!(first.is_empty());
                 assert!(stream.packet(&mut &[][..], mode).unwrap().is_none());
                 assert!(!stream.is_empty());
+                assert_eq!(stream.remaining_in_frame(), Some(rest.len()));
                 if resume {
                     let bytes = [rest, COMPRESSED].concat();
                     let mut input = bytes.as_slice();
@@ -129,6 +171,7 @@ mod tests {
                     assert_eq!((packet.id(), packet.number()), (0, Ok(47)));
                     assert_eq!(input, COMPRESSED);
                     assert!(stream.is_empty());
+                    assert_eq!(stream.remaining_in_frame(), None);
                 }
                 // A new transport starts with no partial frame or threshold.
                 stream = Assembler::default();
@@ -157,6 +200,7 @@ mod tests {
             Some(Error::Compression)
         );
         assert!(!stream.is_empty());
+        assert_eq!(stream.remaining_in_frame(), None);
         assert!(stream.packet(&mut input, mode).is_err());
         assert!(stream.push(&mut input).is_err());
         assert_eq!(input, COMPRESSED);

@@ -23,6 +23,12 @@ pub enum Outbound {
     },
     /// Zero-based hotbar slot (0–8), sent as a signed short.
     HeldItem(u8),
+    /// Start or stop sneaking for the local player ID from Join Game.
+    /// [1.8 Entity Action](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L917-L927).
+    Sneak {
+        entity_id: i32,
+        held: bool,
+    },
     /// Stage 2a uses a fixed locale and view distance for repeatable local trials.
     /// Chat, chat colors and outer skin layers are disabled to match the current client.
     /// [Protocol 47 settings layout and ID](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L964-L1006).
@@ -71,6 +77,12 @@ impl Outbound {
                 }
                 put(&mut body, 0x09);
                 body.extend_from_slice(&i16::from(slot).to_be_bytes());
+            }
+            Self::Sneak { entity_id, held } => {
+                put(&mut body, 0x0b);
+                put(&mut body, entity_id);
+                put(&mut body, i32::from(!held)); // Start = 0, stop = 1.
+                put(&mut body, 0); // No horse jump boost.
             }
             Self::ClientSettings => {
                 let locale = b"en_US";
@@ -138,6 +150,35 @@ fn held_item_accepts_only_the_nine_hotbar_slots() {
         assert_eq!(packet.payload(), [0, slot]);
         assert!(input.is_empty());
     }
+}
+
+#[test]
+fn sneak_press_and_release_use_the_local_entity_id_and_zero_boost() {
+    use crate::framing::Framing;
+
+    for (held, action) in [(true, 0), (false, 1)] {
+        let request = Outbound::Sneak {
+            entity_id: 300,
+            held,
+        };
+        assert_eq!(request.body().unwrap(), [0x0b, 0xac, 0x02, action, 0]);
+        assert_eq!(
+            Framing::default().encode(&request).unwrap(),
+            [5, 0x0b, 0xac, 0x02, action, 0]
+        );
+    }
+}
+
+#[test]
+fn sneak_preserves_signed_varint_entity_ids() {
+    let request = Outbound::Sneak {
+        entity_id: -1,
+        held: true,
+    };
+    assert_eq!(
+        request.body().unwrap(),
+        [0x0b, 0xff, 0xff, 0xff, 0xff, 0x0f, 0, 0]
+    );
 }
 
 #[test]
