@@ -65,6 +65,14 @@ def round_trip(page):
         expect(all_settings).to_have_attribute("aria-pressed", "true")
 
     reopened()
+    help_tip = main.locator(".p-panel .sim-tip").first
+    help_tip.hover()
+    tooltip = page.locator("#tooltip")
+    expect(tooltip).to_be_visible()
+    hint = tooltip.bounding_box()
+    panel = main.locator(".p-panel").bounding_box()
+    assert 0 <= hint["x"] and hint["x"] + hint["width"] <= panel["x"]
+    page.mouse.move(1, 1)
     search.fill("missing option")
     expect(main.get_by_text("No matches", exact=False)).to_be_visible()
     expect(volume).to_be_hidden()

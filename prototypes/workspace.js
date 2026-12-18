@@ -41,7 +41,8 @@
   function sidebar(mark) {
     const name = s.account || 'Add account'
     return `<nav id="ws-nav" aria-label="Launcher">
-      <div class="ws-brand">${mark}<span>Kestrel</span></div>
+      <div class="ws-brand">${mark}<span>Kestrel</span>
+        <button id="ws-dismiss" aria-label="Close sidebar">${icon('x')}</button></div>
       <div class="ws-scroll">
         <div class="ws-pins" aria-label="Shortcuts">${theme.pins.map(id=>route(id,true)).join('')}</div>
         <div class="ws-group">${['home','worlds','servers'].map(id=>route(id)).join('')}</div>
@@ -108,25 +109,72 @@
     if(root.classList.contains('ws-active')) K.applyAccent(theme.accent)
     document.getElementById('ws-collapse')?.setAttribute('aria-expanded',String(!compact))
   }
-  function collapse() {
-    if(media.matches) {
-      const shown = root.classList.toggle('ws-overlay')
-      document.getElementById('ws-collapse').setAttribute('aria-expanded',String(shown))
-      return
+  // Use the same navigation in the top layer. The browser makes the toolbar
+  // and content inert, even when a settings tab uses sticky positioning.
+  const drawer = document.createElement('dialog')
+  drawer.id = 'ws-drawer'
+  drawer.setAttribute('aria-label','Launcher sidebar')
+  function openDrawer() {
+    const nav = document.getElementById('ws-nav')
+    const selected = nav.querySelector('[aria-current]') || nav.querySelector('.ws-player')
+    nav.before(drawer)
+    drawer.append(nav)
+    root.classList.add('ws-overlay')
+    document.getElementById('ws-collapse').setAttribute('aria-expanded','true')
+    selected.autofocus = true
+    drawer.showModal()
+    selected.autofocus = false
+  }
+  function closeDrawer() {
+    if(!drawer.open) return
+    drawer.close()
+    drawer.replaceWith(document.getElementById('ws-nav'))
+    root.classList.remove('ws-overlay')
+    const control = document.getElementById('ws-collapse')
+    control.setAttribute('aria-expanded','false')
+    control.focus({preventScroll:true})
+  }
+  drawer.oncancel = e=>{ e.preventDefault(); closeDrawer() }
+  drawer.onclick = e=>{
+    if(e.target===drawer || e.target.closest('#ws-dismiss')) closeDrawer()
+  }
+  drawer.onkeydown = e=>{
+    e.stopPropagation()
+    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') e.preventDefault()
+    if(e.key!=='Tab' || e.altKey || e.ctrlKey || e.metaKey) return
+    const first = drawer.querySelector('#ws-dismiss')
+    const last = drawer.querySelector('.ws-player')
+    if(e.target===(e.shiftKey ? first : last)) {
+      e.preventDefault()
+      const next = e.shiftKey ? last : first
+      next.focus()
     }
+  }
+  // The wide-screen preference is independent of the temporary narrow rail.
+  function compactSidebar() {
+    return theme.compactSidebar
+  }
+  function setCompactSidebar(value) {
     delete s.sidebarCompact
-    s.workspaceTheme = {...theme, compactSidebar:!compact}
+    s.workspaceTheme = {...theme, compactSidebar:value}
     paint(s.workspaceTheme)
+  }
+  function collapse() {
+    if(media.matches) return drawer.open ? closeDrawer() : openDrawer()
+    setCompactSidebar(!compactSidebar())
     K.save()
     K.render()
     document.getElementById('ws-collapse')?.focus()
   }
   window.addEventListener('kestrel-theme',e=>{
     paint(e.detail)
+    // Customize previews, applies and cancels without rebuilding Settings.
+    const preference = document.getElementById('ks-compact')
+    if(preference) preference.checked = compactSidebar()
   })
-  media.addEventListener('change',()=>{root.classList.remove('ws-overlay');paint(theme)})
+  media.addEventListener('change',()=>{closeDrawer();paint(theme)})
   function frame(content, shell, mark) {
-    root.classList.remove('ws-overlay')
+    closeDrawer()
     root.classList.toggle('ws-active',shell)
     paint(window.Personalize?.current() ?? fallback)
     if(!shell) return content
@@ -136,7 +184,7 @@
     }
     return sidebar(mark) + toolbar() + content
   }
-  window.Workspace = {frame,collapse}
+  window.Workspace = {frame,collapse,compactSidebar,setCompactSidebar}
   document.addEventListener('click', e=>{
     const b=e.target.closest('button')
     if(!b)return
@@ -156,19 +204,4 @@
       <button data-action="edit-look">Edit game menus</button>
       <button data-action="go:hud">Open HUD editor</button></div>`)
   })
-  document.addEventListener('pointerdown',e=>{
-    if(root.classList.contains('ws-overlay')&&!e.target.closest('#ws-nav,#ws-collapse')) {
-      root.classList.remove('ws-overlay')
-      document.getElementById('ws-collapse')?.setAttribute('aria-expanded','false')
-    }
-  })
-  window.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&root.classList.contains('ws-overlay')&&!document.querySelector('dialog[open]')){
-      e.preventDefault()
-      root.classList.remove('ws-overlay')
-      const control=document.getElementById('ws-collapse')
-      control?.setAttribute('aria-expanded','false')
-      control?.focus()
-    }
-  },true)
 })()

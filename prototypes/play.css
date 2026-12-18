@@ -77,7 +77,9 @@
 .p-quick .p-tabs:last-child {margin-bottom:0}
 .p-tabs [aria-pressed=true] {color:var(--hot);background:#ffffff0c}
 .p-setting {display:flex;align-items:center;border-top:1px solid var(--line);padding:3px 0}
-.p-setting button:last-child,.p-setting label {display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;color:var(--ink);padding:7px}
+.p-setting button:not(.p-star),.p-setting label {display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;color:var(--ink);padding:7px}
+.p-setting.p-plugin {display:grid;grid-template-columns:38px minmax(0,1fr)}
+.p-plugin small {grid-column:2;padding:0 7px 7px;font-size:12px;color:var(--dim);line-height:1.35}
 .p-setting output,.p-setting span {min-width:34px;text-align:right;color:var(--dim)}
 .p-setting button[aria-pressed=true] span {color:var(--hot)}
 .p-setting input {flex:1;width:0}
@@ -113,11 +115,13 @@
 .p-library{align-self:flex-start;margin-block:clamp(0px,9dvh,100px) 0}
 .p-library .p-tools input{flex:1 1 100px}
 .p-form .p-error{color:#ffb1ab}.p-form .p-error:empty{display:none}
-.p-quick .p-panel{display:flex;flex-direction:column;height:min(710px,100%);margin-block:auto;min-height:0}
+.p-quick .p-panel{display:flex;flex-direction:column;height:min(730px,100%);margin-block:auto;min-height:0}
 .p-quick .p-panel>:not(.p-options){flex-shrink:0}
 .p-quick .p-options{min-height:40px;overflow:auto;flex:1;overscroll-behavior:contain;scrollbar-gutter:stable}
 .p-quick-status{display:flex;align-items:center;justify-content:space-between;gap:4px;color:var(--dim);font-size:12px;line-height:18px}
 .p-quick-status .p-more{font-weight:650;color:var(--ink)}
+.p-quick-status .hud-confirm:empty,.p-quick-status .hud-confirm:not(:empty)+span{display:none}
+.p-quick-status .hud-confirm{color:var(--hot)}
 .p-quick .p-options button:focus-visible{outline-offset:-3px}
 .p-setting button[data-play^=toggle] span{font-size:12px;background:#ffffff14;border-radius:7px;text-align:center;padding:4px 8px;min-width:48px}
 .p-setting button[aria-pressed=true] span{background:color-mix(in srgb,var(--hot) 15%,transparent)}

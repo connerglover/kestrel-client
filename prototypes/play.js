@@ -288,6 +288,13 @@
   const choices = {fps:'FPS counter',keystrokes:'Keystrokes',crosshair:'Crosshair',coords:'Coordinates',fov:'Field of view',volume:'Master volume',fullscreen:'Fullscreen'};
   let tab = 'All', term = '', recentOrder = [], quickScroll = 0;
   const searchKey = text => text.toLowerCase().replace(/\s+/g,'')
+  function hudStatus(key,on) {
+    const layer=window.K.displayLayers()[key]
+    const visibility=layer.visible===false ? 'Hidden by layout. Use Edit HUD.'
+      : !on ? 'Visible when enabled' : layer.mouseOnly ? 'Mouse only on HUD' : 'Shown on HUD'
+    return s.profile+' · '+visibility
+  }
+  const switchLabel = (on,plugin) => (on?'On':'Off')+(plugin?' · All profiles':'')
   function options() {
     const keys = tab === 'Recent' ? recentOrder : Object.keys(choices);
     const query = searchKey(term)
@@ -298,10 +305,11 @@
         const reason = plugin ? blocked(key) : '';
         const on = plugin ? !reason && !s.disabled.includes(key) : !!s[key];
         const slider = ['volume','fov'].includes(key);
-        return `<div class="p-setting">
+        return `<div class="p-setting${plugin?' p-plugin':''}">
           ${button('star-'+key,'','star','quiet square p-star',`aria-pressed="${star}" title="Favorite ${name}" aria-label="Favorite ${name}"`)}
           ${slider ? `<label>${name}<input type="range" data-p-slide="${key}" min="${key==='fov'?30:0}" max="${key==='fov'?110:100}" value="${+s[key]}"><output>${+s[key]}</output></label>` :
-            button('toggle-'+key,`${name}<span>${reason || (on?'On':'Off')}</span>`,'','quiet',`aria-pressed="${on}" ${reason ? "disabled" : ""}`)}
+            button('toggle-'+key,`${name}<span>${reason || switchLabel(on,plugin)}</span>`,'','quiet',`aria-pressed="${on}" ${plugin?'aria-describedby="hud-'+key+'"':''} ${reason ? "disabled" : ""}`)}
+          ${plugin?`<small id="hud-${key}">${esc(hudStatus(key,on))}</small>`:''}
         </div>`;
       }).join('');
     return rows || `<p class="p-empty" role="status">${query ? 'No matches in '+tab+'.' : tab === 'Favorites' ? 'Star a setting in All to pin it here.' : 'Settings you change will appear here.'}</p>`;
@@ -336,14 +344,14 @@
     })
     return `<div class="play p-quick">${scene()}
       <section class="p-panel">
-        <div class="spread"><div class="row"><h2>Quick settings</h2>${tip('HUD switches update the sample scene. Sound, view and fullscreen only change saved preferences.')}</div>
+        <div class="spread"><div class="row"><h2>Quick settings</h2>${tip('Plugins are shared. Edit HUD controls visibility for this profile. Other settings are saved for all profiles.')}</div>
           ${button('world','','x','quiet square','aria-label="Resume"')}</div>
         <div class="p-tools">${button('hud','Edit HUD','layers','primary')}${button('settings','All settings','settings')}</div>
         <input type="search" data-p-find placeholder="Search quick settings" aria-label="Search quick settings" value="${esc(term)}">
         <div class="p-tabs">${['All','Favorites','Recent'].map(t=>button('filter-'+t,t,'','quiet',`aria-pressed="${tab===t}"`)).join('')}</div>
         <div class="p-options">${options()}</div>
-        <div class="p-quick-status"><span>Shared across profiles</span><span class="p-more" aria-hidden="true"></span></div>
-        <div class="p-note">Preview · HUD layers also need to be visible in Edit HUD.</div>
+        <div class="p-quick-status"><span class="hud-confirm" role="status"></span><span>Shared across profiles</span><span class="p-more" aria-hidden="true"></span></div>
+        <div class="p-note">Preview · Audio and video only save preferences.</div>
         <div class="p-tabs">${button('video','Video','monitor')}${button('audio','Audio','volume')}${button('controls','Controls','keyboard')}</div>
       </section></div>`;
   };
@@ -471,7 +479,8 @@
         recent(key);
         const on=list ? !list.includes(key) : !!s[key]
         target.setAttribute('aria-pressed',on)
-        target.querySelector('span').textContent=on?'On':'Off'
+        target.querySelector('span').textContent=switchLabel(on,!!list)
+        if(list)target.nextElementSibling.textContent=hudStatus(key,on)
         document.querySelector('.p-scene').outerHTML = scene();
       } else {
         save()

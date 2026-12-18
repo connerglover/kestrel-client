@@ -1,5 +1,38 @@
 {
  "reviewChanges": {
+  "html/hud/2": {
+   "from": 1,
+   "changes": {
+    "layers": {
+     "fields":["composition","states","ease","navigation","feedback","efficiency","precision","recovery","readability"],
+     "basic":"Repeat the FPS move, hide and restore at both sizes. Layers now chooses a free column. Try the same centered spot before moving the panel yourself. Check the keyboard cue and return from Preview.",
+     "advanced":"Repeat both orders of position and style changes, undo and compare profiles. Layers now chooses a free column. Try 325,146 again at compact size. Preview offers both Save and Done. Check your return focus.",
+     "expert":"Repeat both precise position and appearance edits including the same opacity mistake. Entry and Preview now set keyboard focus. Tab and selection are separate, Enter inspects, and Escape on invalid opacity now shows the retained value. Check moving to 310,104, 115%, 0.92 to 1.2 and back."
+    }
+   }
+  },
+  "html/flow/2": {
+   "from": 1,
+   "changes": {
+    "visibility": {
+     "fields":["composition","states","feedback","ease","navigation","readability","precision","efficiency","recovery"],
+     "basic":"Repeat your wrong profile, world and FPS choices at both sizes. The editor now marks a globally disabled layer. Quick distinguishes shared switches from profile visibility. Check where the saved confirmation appears on return.",
+     "advanced":"Repeat both profile, audio and HUD orders and wrong edit recovery. Quick now labels shared switches and layout visibility. Preview offers Save in place or Done to exit. Check the return confirmation and visibility at compact size.",
+     "expert":"Repeat both profiles, audio, Quick and HUD edits. Quick now puts profile visibility beside the shared switch. The editor flags disabled plugins and Preview has Done. Verify Minimal, Competitive, the compact footer and retained values on reload."
+    }
+   }
+  },
+  "html/access/2": {
+   "from": 1,
+   "changes": {
+    "navigation": {
+     "fields":["composition","states","navigation","ease","efficiency","feedback","recovery","precision","readability"],
+     "basic":"Repeat Wrolds and Pnie, tip and return. Search now suggests a nearby page after a typo. Worlds focuses its search box on entry and the compact tip moves beside the heading. Check Back and Escape again.",
+     "advanced":"Repeat the two list searches in both orders with retained queries. Worlds now focuses its search on entry like Servers. Compare Ctrl+A, empty recovery, tips, Escape and Back. The compact sidebar now keeps keyboard focus inside.",
+     "expert":"Repeat keyboard navigation, miss, tip and dialog recovery. The sidebar is modal at narrow sizes and the wide sidebar preference is shared. Verify Tab and Shift Tab, Escape, Settings overlap, outside clicks over Customize and the wide General switch."
+    }
+   }
+  },
   "html/themes/4": {
    "from": 3,
    "changes": {

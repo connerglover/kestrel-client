@@ -27,7 +27,9 @@
   const bindings = {Forward:'W',Left:'A',Backward:'S',Right:'D',Jump:'Space',Sprint:'Ctrl',Sneak:'Shift',Inventory:'E',Chat:'T',Zoom:'C',Screenshot:'F2'}
   const packs = {'Cloudline':'Sky textures · 32×','Field notes':'Interface icons · 16×','North slope':'Terrain · 64×'}
   const inputs = {
-    compact:['Compact launcher',false,'Fit more controls in the sidebar.'],
+    compact:document.documentElement.hasAttribute('data-workspace')
+      ?['Compact sidebar',false,'Use the narrow sidebar even in wide windows. Small windows always start compact.']
+      :['Compact launcher',false,'Fit more controls in the sidebar.'],
     motion:['Interface motion',true,'Allow transitions and animated menus.'],
     launchBehavior:['After launch',['Minimize','Stay open','Close'],'What the launcher does when a game starts.'],
     wallpaper:['Background',[...(document.documentElement.hasAttribute('data-workspace')?['Alpenglow']:[]),'Valley','Dusk','Graphite']],
@@ -97,7 +99,8 @@
     const attrs = `id="ks-${id}" data-pref="${id}" aria-label="${name}"`
     const plugin = ['fps','keystrokes'].includes(id)
     const locked = plugin && (s.lockdown || s.removedPlugins?.includes(id))
-    const current = plugin ? !locked && !s.disabled.includes(id) : s[id]
+    const current = plugin ? !locked && !s.disabled.includes(id) :
+      id==='compact'&&window.Workspace ? window.Workspace.compactSidebar() : s[id]
     let control
     if(Array.isArray(value)) control = `<select ${attrs}>${value.map(v => `<option ${current===v?'selected':''}>${v}</option>`).join('')}</select>`
     else if(typeof value === 'boolean') control = `<input ${attrs} type="checkbox" role="switch" ${locked?'disabled':''} ${current?'checked':''}>`
@@ -581,6 +584,7 @@
     }
     if(!key)return
     if(['fps','keystrokes'].includes(key)) s.disabled=el.checked?s.disabled.filter(x=>x!==key):[...s.disabled,key]
+    else if(key==='compact'&&window.Workspace)window.Workspace.setCompactSidebar(el.checked)
     else if(key==='setupSource'||window.K.draftKeys.includes(key))window.K.updateDraft(key,el.value)
     else if(el.type!=='range')s[key]=el.type==='checkbox'?el.checked:el.value
     if(key==='setupAccent')s.setupManualAccent=el.value

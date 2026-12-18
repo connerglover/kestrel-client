@@ -260,7 +260,7 @@ function render(){
  }else $('main').scrollTop=scroll
  save()
 }
-let quickOrigin='world',quickTool='',serverOrigin='',pinnedServer=null
+let quickOrigin='world',quickTool='',serverOrigin='',pinnedServer=null,hudOrigin=''
 function go(r,replace=false){
  const previous=s.route
  const leavingSettings=!!$('ks-search')
@@ -270,6 +270,10 @@ function go(r,replace=false){
   for(const key of ['setupLook','setupSource','setupDrafts','setupAccent','setupManualAccent','setupWallpaper'])delete s[key]
  }
  if(!Object.hasOwn(views,r)){toast('This screen is still being designed.');return}
+ if(r==='hud'){
+  hudOrigin=document.activeElement.closest('[data-action="go:hud"]')?'[data-action="go:hud"]':
+   document.activeElement.closest('[data-settings="go-hud"]')?'[data-settings="go-hud"]':'#ws-search'
+ }
  if(r==='servers'&&previous!=='pause'){
   pinnedServer=null
   serverOrigin=previous==='home'?(document.activeElement.closest('.ws-favorites')?'.ws-all':'#ws-nav [data-action="go:servers"]'):''
@@ -287,12 +291,10 @@ function go(r,replace=false){
  else if(!replace&&s.route!==r)stack.push(s.route)
  if(r==='accounts'&&s.game&&!s.activeWorld&&s.disabled.includes('accounts')){toast('Account controls are available in the launcher.');return}
  s.route=r;s.inSetup=inSetup();render()
- if(workspace&&(previous==='title'||r==='servers')){
-  if(['worlds','servers'].includes(r)){
-   const search=document.querySelector('[data-p-find]')
-   search?.focus()
-   if(search)search.setSelectionRange(search.value.length,search.value.length)
-  }
+ if(workspace&&['worlds','servers'].includes(r)){
+  const search=document.querySelector('[data-p-find]')
+  search?.focus()
+  if(search)search.setSelectionRange(search.value.length,search.value.length)
  }
  if(workspace&&r==='settings')$('ks-search')?.focus()
  if(r==='quick'){
@@ -603,7 +605,19 @@ window.addEventListener('message',e=>{
    useLayout(s.profile)
   }
   save()
-  if(e.data.done){back();toast('HUD saved in this preview')}
+  if(e.data.done){
+   back()
+   if(document.activeElement===document.body){
+    const trigger=hudOrigin&&document.querySelector(hudOrigin)
+    const target=trigger?.getClientRects().length?trigger:$('ws-search')||$('main')
+    target.focus()
+   }
+   const confirmation=document.querySelector('.hud-confirm')
+   if(confirmation){
+    confirmation.textContent='HUD saved in this preview'
+    setTimeout(()=>{confirmation.textContent=''},3300)
+   }else toast('HUD saved in this preview')
+  }
  }
 })
 document.addEventListener('click',e=>{if(e.target.closest('[data-dismiss]'))close()})
@@ -647,7 +661,17 @@ function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
  const b=el.getBoundingClientRect();($('sheet').open?$('sheet'):document.body).append(t)
  t.textContent=el.dataset.tip;t.hidden=false
  t.style.width=''
- if(el.closest('#ws-nav')&&b.right+t.offsetWidth+14<innerWidth){
+ const panel=el.closest('.p-quick .p-panel')
+ if(panel){
+  const left=panel.getBoundingClientRect().left
+  if(left>=220){
+   t.style.width=Math.min(300,left-16)+'px'
+   t.style.left=(left-t.offsetWidth-8)+'px'
+   t.style.top=Math.max(4,Math.min(innerHeight-t.offsetHeight-4,b.top))+'px'
+   return
+  }
+ }
+ if(el.closest('#ws-nav,.p-library')&&b.right+t.offsetWidth+14<innerWidth){
   t.style.left=(b.right+9)+'px'
   t.style.top=Math.max(4,Math.min(innerHeight-t.offsetHeight-4,b.top+(b.height-t.offsetHeight)/2))+'px'
   return
@@ -666,7 +690,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  else if(Object.hasOwn(views,route)){s.route=route;s.game=['title','worlds','servers','world','pause','quick'].includes(route)}
  s.inSetup=inSetup()
  render()
- if(['quick','servers'].includes(s.route))document.querySelector('[data-p-find]')?.focus()
+ if(['quick','servers','worlds'].includes(s.route))document.querySelector('[data-p-find]')?.focus()
  if(workspace&&s.route==='settings')$('ks-search')?.focus()
  if(s.route==='welcome')document.querySelector('.klooks [aria-checked=true]').focus({preventScroll:true})
  if(s.route==='themes'&&s.inSetup)focusLookEditor()

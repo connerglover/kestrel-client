@@ -159,7 +159,11 @@ html[data-workspace]{--bg:#141521;--panel:#202130;--line:#ffffff18;--dim:#b7b8cc
 [data-rail=compact]:not(.ws-overlay) #ws-nav .ws-link svg{width:17px;height:17px}
 [data-rail=compact]:not(.ws-overlay) #ws-nav .ws-link small{display:block}
 .ws-active.ws-overlay #app{grid-template-columns:74px minmax(0,1fr)}
-.ws-overlay #ws-nav{position:fixed;inset:0 auto 0 0;width:215px;background:linear-gradient(150deg,var(--ws-from),var(--ws-to));box-shadow:0 0 0 120vmax #0005,6px 0 25px #1113}
+#ws-dismiss{display:none}
+#ws-drawer{position:fixed;inset:0 auto 0 0;width:min(215px,100%);height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;box-shadow:6px 0 25px #1113}
+#ws-drawer::backdrop{background:#0005}
+.ws-overlay #ws-nav{height:100%;background:linear-gradient(150deg,var(--ws-from),var(--ws-to))}
+#ws-drawer #ws-dismiss{display:flex;margin-left:auto;min-height:32px;width:32px;padding:0;color:var(--quiet)}
 @media(max-height:750px){
  .ws-scroll{gap:10px}
  .ws-group{gap:2px;padding-top:8px}

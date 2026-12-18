@@ -63,7 +63,7 @@ function parseStyle(source){
   else if(['radius','x','y'].includes(f))v=/^\d+px$/.test(raw)?parseInt(raw):null;
   if(!validate(f,v)){
    const hint={opacity:'0.1–1',scale:'0.6–1.8',x:'0–16384px',y:'0–16384px',radius:'0–32px',color:'#RRGGBB',background:'#RRGGBB',position:'before or after',label:'quoted text, up to 20 characters'};
-   throw Error(key+' · Use '+(hint[f]||'true or false'));
+   throw Object.assign(Error(key+' · Use '+(hint[f]||'true or false')),{field:f});
   }
   if(unit().locked&&['x','y','scale'].includes(f)&&v!==unit()[f])throw Error('Unlock position in Layers');
   if((f==='x'||f==='y')&&v!==unit()[f])releasePin(result,f);
@@ -175,6 +175,18 @@ function suggest(force=false){
  popup.style.top=(best?.top??Math.max(4,y-h-line-5))+'px';
  mark();refreshChrome();
 }
+// Replacing 0.92 with 1.2 briefly forms a valid 1. Keep the pre-edit
+// value and both undo stacks until the user leaves this numeric token.
+let opacityEdit=null,invalidField;
+draft.onbeforeinput=()=>{
+ const start=draft.selectionStart,end=draft.selectionEnd;
+ if(opacityEdit&&start===end&&start===opacityEdit.caret&&unit()===opacityEdit.current)return;
+ opacityEdit=null;
+ if(invalid||!/[;{]\s*opacity\s*:\s*[\d.]*$/.test(draft.value.slice(0,start))||
+    !/^[\d.]*$/.test(draft.value.slice(start,end)))return;
+ const h=histories[index];
+ opacityEdit={original:unit(),back:h.back.slice(),next:h.next};
+};
 function applyDraft(){
  try{
   const result=parseStyle(draft.value),old=snapshot(),original=css();
@@ -186,13 +198,32 @@ function applyDraft(){
   }
   invalid=false;draw(true);commit(old);
   $('message').textContent=fitMessage()||'Preview updated';
- }catch(e){invalid=true;buttons();$('message').textContent=e.message+' · Esc to discard'}
+ }catch(e){
+  invalid=true;invalidField=e.field;
+  if(opacityEdit&&invalidField==='opacity'){
+   profile()[sel]=opacityEdit.original;
+   histories[index]={back:opacityEdit.back.slice(),next:opacityEdit.next};
+   draw(true);
+  }
+  buttons();
+  const action=invalidField==='opacity'?'Esc keeps '+format('opacity',unit().opacity):'Esc to discard';
+  $('message').textContent=e.message+' · '+action;
+ }
 }
-draft.oninput=()=>{clearCompletionHistory();applyDraft();suggest()};
-draft.onblur=draft.onclick=dismiss;
+draft.oninput=()=>{
+ clearCompletionHistory();applyDraft();
+ if(opacityEdit){opacityEdit.current=unit();opacityEdit.caret=draft.selectionStart}
+ suggest();
+};
+draft.onblur=draft.onclick=()=>{opacityEdit=null;dismiss()};
 draft.addEventListener('wheel',dismiss);
 $('inspector').addEventListener('scroll',dismiss);
 draft.onkeydown=e=>{
+ if(e.key==='Escape'&&invalid&&popup.hidden&&invalidField==='opacity'){
+  e.preventDefault();opacityEdit=null;draw();
+  $('message').textContent='Kept opacity '+format('opacity',unit().opacity);
+  return;
+ }
  if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){
   const redo=e.shiftKey||e.key.toLowerCase()==='y';
   if((redo?partialRedo:partial).length){e.preventDefault();undoPartial(redo);return}
@@ -312,6 +343,7 @@ syncTools();draw();
 for(const id of panels)foldPanel(id,!!layout[id].fold);
 // Do not accept clicks before handlers and the selected profile are ready.
 document.body.inert=false;
+if(walkthrough)focusSelection();
 document.fonts.ready.then(()=>draw(invalid||document.activeElement===draft));
 
 }

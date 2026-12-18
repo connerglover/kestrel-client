@@ -110,12 +110,13 @@ function placeUnits(){
   $(id).classList.toggle(axis==='x'?'east':'south',pos[id]<12||pos[id]>=edge-12);
  }
 }
-// Only float an untouched inspector out of the way. Never move a hand-placed panel.
+// Float untouched panels out of the way. Never move a hand-placed panel.
 function revealOverlap(){
  if(!$('fps').style.left||playing()||document.body.classList.contains('placing'))return;
  const intersects=(a,b)=>b.width&&b.right>a.left-10&&b.left<a.right+10&&b.bottom>a.top-10&&b.top<a.bottom+10;
  const occupied=ids.filter(k=>profile()[k].visible).map(rect);
  const inspector=$('inspector');
+ if(compact&&!Number.isFinite(layout.layers.x)&&occupied.some(r=>intersects(rect('layers'),r)))fitPanel('layers');
  if(compact&&!Number.isFinite(layout.inspector.x)&&!inspector.matches(':has(input[type=range]:active)')){
   if(occupied.some(r=>intersects(rect('inspector'),r)))fitPanel('inspector');
  }
@@ -223,6 +224,13 @@ function fitMessage(){
  return unit().visible&&(r.x!==unit().x||r.y!==unit().y)
   ?'Fit to window · X '+Math.round(r.x)+'  Y '+Math.round(r.y)+' on screen. Layout X / Y in KSS.':'';
 }
+function showSampleState(){
+ const label=document.querySelector('#hint .sample-state');
+ if(!label)return;
+ const off=ids.filter(id=>$(id).hasAttribute('data-inactive'));
+ label.classList.toggle('inactive',off.length>0);
+ label.textContent=off.length?'Sample '+off.map(id=>id==='fps'?'FPS':'Keystrokes').join(' + ')+' · Off in Plugins':'Sample FPS';
+}
 function draw(keep=false){
  const {fps,keystrokes}=profile();
  if(!fps.visible||!keystrokes.visible)multi=false;
@@ -233,13 +241,16 @@ function draw(keep=false){
  for(const [id,t] of Object.entries(profile())){
   const el=$(id);el.hidden=!t.visible;
   el.classList.toggle('selected',selected().includes(id));el.classList.toggle('locked',t.locked);
+  el.setAttribute('aria-pressed',String(selected().includes(id)));
   for(const [k,v] of Object.entries({size:(id==='fps'?19:20)*t.scale/100+'px',color:t.color,bg:t.background+'e8',r:t.radius+'px',alpha:t.opacity/100}))el.style.setProperty('--'+k,v);
   const entry=document.querySelector('[data-id="'+id+'"]').parentElement,lock=entry.querySelector('.lock');
+  entry.classList.toggle('inactive',el.hasAttribute('data-inactive'));
   entry.classList.toggle('sel',selected().includes(id));entry.classList.toggle('off',!t.visible);
   entry.lastElementChild.innerHTML=icon(t.visible?'eye':'off');entry.lastElementChild.setAttribute('aria-pressed',String(t.visible));
   lock.classList.toggle('active',t.locked);lock.title=(t.locked?'Unlock ':'Lock ')+names[id]+' position';
   lock.innerHTML=icon(t.locked?'lock':'unlock');
  }
+ showSampleState();
  placeUnits();
  for(const [i,btn] of [...$('alignment').lastElementChild.children].entries()){
   const pin=i<3?'xPin':'yPin';
@@ -248,7 +259,7 @@ function draw(keep=false){
  $('alignment').firstElementChild.textContent=multi?'Align selection':'Align to canvas';
  $('reveal').hidden=unit().visible;$('reveal').textContent=names[sel]+' hidden · Show';
  const actual=rect(sel),fit=unit().visible&&(actual.x!==unit().x||actual.y!==unit().y);
- $('title').textContent=names[sel]+(unit().locked?' · Position locked':fit?' · Fit to window':'');
+ $('title').textContent=names[sel]+($(sel).hasAttribute('data-inactive')?' · Off in Plugins':'')+(unit().locked?' · Position locked':fit?' · Fit to window':'');
  $('fit').hidden=!fit;
  $('fit').textContent='Screen X '+Math.round(actual.x)+'  Y '+Math.round(actual.y)+' · Layout below';
  $('zoom').value=unit().scale;$('zoom').disabled=unit().locked;$('percent').textContent=unit().opacity+'%';
@@ -268,6 +279,10 @@ function select(id,extend=false){
  if(invalid)return;
  if(id!==sel)$('fields').scrollTop=0;
  multi=extend&&id!==sel&&!multi;sel=id;draw();
+}
+function focusSelection(){
+ const target=unit().visible?$(sel):compact?$('toggle-layers'):$('arrange');
+ target.focus({preventScroll:true});
 }
 $('reveal').onclick=()=>change(()=>unit().visible=true);
 all('.entry').forEach(entry=>{
@@ -341,7 +356,11 @@ for(const [i,name] of ['left','center','right','top','middle','bottom'].entries(
 let workspace={}, compact=innerWidth<=800;
 try{workspace=JSON.parse(localStorage.getItem(editorKey('hud-workspace-v4')))||{}}catch{}
 const desktop=workspace;
-workspace.compact??=walkthrough?{layers:{x:210,y:74,fold:true}}:{};
+workspace.compact??={};
+// Older connected previews persisted this fixed default as a dragged panel.
+if(walkthrough&&workspace.compact.layers?.x===210&&workspace.compact.layers.y===74){
+ workspace.compact.layers={fold:workspace.compact.layers.fold};
+}
 workspace.medium??={};
 const currentLayout=()=>compact?workspace.compact:innerWidth<=1024?workspace.medium:desktop;
 let layout=currentLayout();
@@ -362,19 +381,19 @@ function fitPanel(id){
   if(!compact&&id==='inspector'&&panel.style.left&&parseFloat(panel.style.left)+w<innerWidth)return;
   panel.style.left=panel.style.right=panel.style.top='';
   panel.style.maxHeight='';
-  if(compact&&id==='inspector'){
+  if(compact&&!fold){
    // Reserve the upper strip for the toolbar. Choose a free column
    // before reducing height, and keep the active element in view first.
    const live=ids.filter(k=>profile()[k].visible).map(rect);
-   const layers=rect('layers');
-   const xs=[12,innerWidth-w-12,layers.right+10,...live.flatMap(b=>[b.right+12,b.left-w-12])];
-   const ys=[65,Math.ceil(layers.bottom)+8,...live.map(b=>b.bottom+12)];
+   const other=rect(id==='layers'?'inspector':'layers');
+   const xs=[12,innerWidth-w-12,other.right+10,...live.flatMap(b=>[b.right+12,b.left-w-12])];
+   const ys=[65,Math.ceil(other.bottom)+8,...live.map(b=>b.bottom+12)];
    let best=Infinity;
    for(const y of ys)for(const x of xs){
-    if(x<4||x+w>innerWidth-4||y<65||y>innerHeight-(fold?60:222))continue;
+    if(x<4||x+w>innerWidth-4||y<65||y>innerHeight-222)continue;
     const height=Math.min(h,innerHeight-y-14);
     const box=new DOMRect(x,y,w,height);
-    if(collides(box,layers,5))continue;
+    if(collides(box,other,5))continue;
     const score=(collides(box,rect(sel),8)?10000:0)+live.filter(b=>collides(box,b,8)).length*1000+y;
     if(score>=best)continue;
     best=score;
@@ -485,7 +504,7 @@ let dragging=false;
 for(const id of ids){
  const el=$(id),handle=document.createElement('span');
  handle.className='handle';handle.title='Drag to resize';el.append(handle);
- el.onfocus=()=>{if(!selected().includes(id))select(id)};
+ el.onfocus=refreshChrome;
  el.onpointerdown=e=>{
   if(e.button!==0||invalid||playing()||dragging)return;
   e.preventDefault();document.activeElement.blur();
@@ -538,15 +557,22 @@ for(const id of ids){
 }
 new ResizeObserver(refreshChrome).observe($('fields'));
 const editHint=$('hint').innerHTML;
+let previewOrigin;
 function preview(on){
  if(invalid)return draft.focus();
  if(!$('notice').textContent.startsWith('Saved')&&!$('notice').textContent.startsWith('Changes kept'))$('notice').hidden=true;
+ if(on)previewOrigin=document.activeElement;
  menu(false);document.activeElement.blur();
  document.body.className=on?'play':'edit';
+ for(const id of ids)$(id).tabIndex=on?-1:0;
  $('hint').innerHTML=on?'<button id="resume"><span>Try WASD and mouse clicks</span> <kbd>Right Shift</kbd> Edit HUD</button><button id="savePreview" class="primary">Save</button>':editHint;
  if(on){
   const disabled=ids.filter(id=>$(id).hasAttribute('data-inactive')&&profile()[id].visible);
   if(walkthrough){
+   $('savePreview').classList.remove('primary');
+   $('savePreview').title='Save and keep previewing';
+   $('hint').insertAdjacentHTML('beforeend','<button id="finishPreview" class="primary" title="Save and exit the editor">Done</button>');
+   $('finishPreview').onclick=()=>saveProfiles(true);
    const hint=$('resume').querySelector('span'), {fps,keystrokes}=profile();
    hint.className='preview-status';
    if(disabled.length)hint.textContent=disabled.map(id=>names[id]).join(' and ')+' off in Plugins';
@@ -554,8 +580,14 @@ function preview(on){
    else if(!keystrokes.mouse)hint.textContent='Try WASD';
   }
   $('resume').onclick=()=>preview(false);
-  $('savePreview').onclick=saveProfiles;
- }else panels.forEach(fitPanel);
+  $('savePreview').onclick=()=>saveProfiles();
+  $('resume').focus({preventScroll:true});
+ }else{
+  panels.forEach(fitPanel);
+  showSampleState();
+  if(previewOrigin?.isConnected)previewOrigin.focus({preventScroll:true});
+  if(document.activeElement===document.body)focusSelection();
+ }
  refreshChrome();
 }
 $('preview').onclick=()=>preview(true);
@@ -617,6 +649,22 @@ window.onkeydown=e=>{
   e.preventDefault();$(e.key==='y'||e.shiftKey?'redo':'undo').click();return;
  }
  if(e.ctrlKey||e.metaKey||e.altKey||invalid||dragging)return;
+ if(!playing()&&e.target.matches('.unit')){
+  const id=e.target.id;
+  if(e.key==='Enter'||e.code==='Space'){
+   e.preventDefault();
+   if(e.repeat)return;
+   select(id);
+   if(e.key==='Enter'){
+    document.body.classList.remove('quiet');
+    foldPanel('inspector',false);
+    const field=$('source').hidden?(unit().locked?$('visual'):$('x')):draft;
+    field.focus();
+   }
+   return;
+  }
+  if(e.key.startsWith('Arrow')&&!selected().includes(id))select(id);
+ }
  if(!playing()&&['KeyG','KeyS'].includes(e.code)){
   if(!e.repeat)$(e.code==='KeyG'?'grid':'snap').click()
   return;

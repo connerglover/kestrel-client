@@ -98,13 +98,34 @@
     if (scroll) row.scrollIntoView({block:'nearest'})
   }
 
+  // Offer a destination for one typo only after ordinary search has failed.
+  // Restrict this to navigation. A near miss must never trigger a command.
+  function nearTitle(query, title) {
+    const target=title.toLowerCase()
+    if(query.length<4 || Math.abs(query.length-target.length)>1)return false
+    let i=0
+    while(i<query.length && query[i]===target[i])i++
+    if(query.length!==target.length){
+      const [longer,shorter]=query.length>target.length?[query,target]:[target,query]
+      return longer.slice(i+1)===shorter.slice(i)
+    }
+    return query.slice(i+1)===target.slice(i+1) ||
+      (query[i]===target[i+1] && query[i+1]===target[i] && query.slice(i+2)===target.slice(i+2))
+  }
+
   function filter() {
     const words = search.value.toLowerCase().trim().split(/\s+/)
     matches = []
     selected = -1
     search.removeAttribute('aria-activedescendant')
     results.replaceChildren()
-    for (const [name, items] of Object.entries(groups())) {
+    const sections=groups()
+    const query=words.join(' ')
+    for (const [name, items] of Object.entries(sections)) {
+      appendGroup(name,items,false)
+    }
+    if(!matches.length)appendGroup('Did you mean?',Object.values(destinations).flat(),true)
+    function appendGroup(name,items,suggest) {
       const group = document.createElement('div')
       group.setAttribute('role', 'group')
       group.setAttribute('aria-label', name)
@@ -112,7 +133,7 @@
       for (const [id, title, glyph, aliases, action] of items) {
         if (!action && (id === s.route || typeof views[id] !== 'function')) continue
         const text = [title, name, id, aliases].join(' ').toLowerCase()
-        if (!words.every(word => text.includes(word))) continue
+        if (suggest ? !nearTitle(query,title) : !words.every(word => text.includes(word))) continue
         const row = document.createElement('div')
         row.id = 'cmd-' + id
         row.setAttribute('role', 'option')
