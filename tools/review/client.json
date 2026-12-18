@@ -1,5 +1,5 @@
 {
-  "checkpoint": "2c04615", "verified": "2026-12-18", "tests": 649, "gpuTests": 176,
+  "checkpoint": "e997ab4", "verified": "2026-12-18", "tests": 693, "gpuTests": 180,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -33,7 +33,7 @@
   "demoPoints": 10,
   "dependencies": {
     "Native game connection":"Verify owner startup, the isolated stock listener, normal session authorization and an actual connection.",
-    "Account sign-in and session renewal":"Obtain Minecraft service approval before testing sign-in and ownership.",
+    "Account sign-in and session renewal":"Deferred until Hypixel preparation. Obtain service approval before testing sign-in and ownership.",
     "World and entity updates":"Verify received chunks and entities against a real local session.",
     "Movement, combat and interaction":"Requires real world updates and an authorized input interface.",
     "Singleplayer and saves":"Requires a compatible simulation provider for offline play.",
@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "This estimate covers client engineering, including offline tests. No live join or vanilla comparison yet. A separate stock server will supply the world.",
+      "note": "Use Guest or a saved player in the native offline viewer. Its sample earns no gameplay credit. A live join and paired vanilla comparison are still open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -176,8 +176,8 @@
         ["active",3,"Session negotiation","The reference adapter rechecks permissions, player and server identity. The client sent settings once after each scripted Join, with no repeat on respawn. Keepalives could not extend the wait for a first position. Live registration, service approval, account consent and a provider remain open."],
         ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
         ["blocked",49,"Native game connection","The offline reference check passed both pinned files and eight settings. Owner startup, effective runtime settings and authorized service access are unverified. No connection attempted."],
-        ["done",3,"Offline account checks","Scripted browser callbacks preserved a complete request after losing the receipt. Cancellation, expiry and state mismatch still prevented acceptance. No live account or stock server connection."],
-        ["blocked",32,"Account sign-in and session renewal","Verify Microsoft sign-in, ownership, expiry and sign-out with approved access."],
+        ["done",3,"Offline account checks","Guest needs no file. Saved players retain individual fields of view. Switching back restored every pixel. A failed replacement and competing writers left the saved list intact. The separate service checks used scripted responses."],
+        ["blocked",32,"Account sign-in and session renewal","Deferred until Hypixel preparation. Offline players have no server credentials or multiplayer permissions."],
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
         ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
         ["done",3,"Living entity rendering fixtures","GPU readback verified original player and animal models, movement, head turns, crouching, invisibility, depth and removal. Scripted packets only."],
@@ -300,9 +300,9 @@
     },
     {
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
-      "note": "The Windows artifact is a HUD development tool. A complete client still needs platform tests and independent review.",
+      "note": "The Windows build includes the native offline viewer, Studio, shader previews and local management tools. Gameplay and cross-platform checks remain open.",
       "items": [
-        ["done",2,"Windows Studio package","131052-809 · Fresh extraction, local profile checks, guest runs and GPU captures passed."],
+        ["done",2,"Windows Studio package","011910-168 · All four executables matched the build. Fresh extraction passed offline player switching, Guest recovery, two fields of view, Studio and shader checks."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],
