@@ -1,5 +1,49 @@
 {
  "reviewChanges": {
+  "html/title/4": {
+   "from": 3,
+   "changes": {
+    "search": {
+     "fields":["navigation","feedback","precision","recovery","efficiency"],
+     "basic":"Repeat your same profile and solo workflow. In Multiplayer press Enter with empty search and see what is chosen. Enter now focuses a result before starting a preview. Try a missing name and return.",
+     "advanced":"Repeat your last profile and return tasks. Verify Enter on empty and filtered Multiplayer search and on solo search. It now focuses the first match. A separate press activates it. Repeated keydown is ignored.",
+     "expert":"Retest your exact Enter case, the ordinary profile workflow and both lists. Enter in search now focuses the first visible action. A separate press activates it. Test empty, filtered and missing searches and held Enter."
+    }
+   }
+  },
+  "html/worlds/4": {
+   "from": 3,
+   "changes": {
+    "search": {
+     "fields":["navigation","feedback","precision","recovery","efficiency"],
+     "basic":"Repeat the earlier solo and filter workflow. Enter in search now goes to the first Play button. Check empty search and a missing name, then choose your world and return.",
+     "advanced":"Repeat both named worlds and filter recovery. Enter in search now focuses the first matching Play button before opening a world. Check empty, filtered and missing results and repeat after sorting.",
+     "expert":"Repeat the two-world keyboard workflow. Search Enter now focuses a result for separate confirmation. Check an empty query, two matches, a miss and held Enter. Retest the focused target after sorting and filtering."
+    }
+   }
+  },
+  "html/title/3": {
+   "from": 2,
+   "changes": {
+    "profile": {
+     "fields":["composition","type","states","ease","navigation","feedback","efficiency","precision","recovery","readability"],
+     "basic":"The title now labels Play profile and Player separately. Pause shows the active profile. Lower links have a stronger backdrop. Repeat your wrong turn and solo preview at both sizes. Check the selected name through pause and return.",
+     "advanced":"Play profile is a direct choice, Pause names the profile and Customize explains shared scope. The lower links have dark backdrops. Repeat your Valley and shortcut correction, both lists, pause, quit and return. Check focus and compact contrast.",
+     "expert":"The title now uses a native Play profile picker and names the profile on Pause. Entry and return focus, fresh Enter and canceled customization changed. Repeat your key sequence, including ArrowUp from the first shortcut, selection and backtracking. Check compact link contrast."
+    }
+   }
+  },
+  "html/worlds/3": {
+   "from": 2,
+   "changes": {
+    "library": {
+     "fields":["composition","type","imagery","states","ease","navigation","feedback","efficiency","precision","recovery","readability"],
+     "basic":"Favorites now has an empty message and Clear filters. World thumbnails use Slate. Create shows shorter help and actions together. Repeat the search mistake, favorite, solo, cancel and return. Check whether you can find Pine Ridge after filtering favorites.",
+     "advanced":"Compact Create/Edit now keep errors and actions together. Slate tints thumbnails. Favorites, Clear filters, filtered rename recovery, focus, duplicate validation and Delete placement changed. Repeat your two-world case including rename, filters, cancellation and exact seeds.",
+     "expert":"Repeat the keyboard workflow with two similar names. Compact errors and actions, Slate thumbnails, focus, name normalization, favorite empty state, Clear filters and deletion placement changed. Verify duplicate recovery, sort, exact selection and return."
+    }
+   }
+  },
   "html/welcome/22": {
    "from": 21,
    "changes": {
@@ -534,6 +578,7 @@
  ],
  "active": [
   "title",
+  "worlds",
   "flow",
   "access"
  ],
@@ -567,6 +612,10 @@
   [
    "title",
    "Game menus"
+  ],
+  [
+   "worlds",
+   "Singleplayer"
   ],
   [
    "settings",

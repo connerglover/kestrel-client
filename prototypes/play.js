@@ -4,7 +4,7 @@
     `<button type="button" class="${style}" data-play="${action}" ${attrs}>${glyph ? icon(glyph) : ''}${label}</button>`;
   const blocked = key => s.lockdown ? 'Suspended' : (s.removedPlugins || []).includes(key) ? 'Removed' : '';
   const account = () => blocked('accounts') || s.disabled.includes('accounts') ? '' :
-    button('accounts',esc(s.account ? 'Switch · '+s.account : 'Add account'),'user','p-account','title="Switch account"');
+    button('accounts',esc(s.account ? 'Player · '+s.account : 'Add account'),'user','p-account','title="Switch player"');
   const panel = (body,style='') => `<div class="play"><section class="p-panel ${style}">${body}</section></div>`;
   const heading = (name,hint) => `<div class="row">${button('back','','back','square quiet','aria-label="Back"')}<h1>${name}</h1>${tip(hint)}</div>`;
   const shortcuts=()=>[
@@ -22,27 +22,49 @@
     const resume=returnFocus
     returnFocus=''
     if(window.Workspace && (!resume || resume==='home')){
-      queueMicrotask(()=>document.querySelector('.p-intro .p-menu')?.focus({preventScroll:true}))
+      queueMicrotask(()=>{
+        if(document.activeElement.id!=='pickProfile')document.querySelector('.p-intro .p-menu')?.focus({preventScroll:true})
+      })
     }else if(resume)queueMicrotask(()=>document.querySelector('.p-intro [data-play="'+resume+'"]')?.focus())
     return `<div class="play p-title ${titleStyle(s.experience,s.wallpaper)}">
     <div class="p-intro">
-      <div class="p-caption">1.8.9 &nbsp; / &nbsp; <button class="p-pick" data-play="profiles">${esc(s.profile)} ${icon("down")}</button></div>
+      ${window.Workspace?`<div class="p-profile">1.8.9 <label>Play profile
+        <select id="pickProfile" aria-label="Play profile">${s.profiles.map(name=>`<option ${name===s.profile?'selected':''}>${esc(name)}</option>`).join('')}</select>
+      </label></div>`:`<div class="p-caption">1.8.9 &nbsp; / &nbsp; <button class="p-pick" data-play="profiles">${esc(s.profile)} ${icon("down")}</button></div>`}
       <h1>Kestrel</h1>
       ${shortcuts().map(args=>menuItem(...args)).join('')}
       <div class="p-line"></div>
       ${account()}
       ${button('home','Back to launcher','back','quiet')}
-      <div class="p-note">Offline preview · ${button('design','Customize menu','sliders','quiet')}</div>
+      <div class="p-note">Offline preview ${button('design','Customize menu','sliders','quiet')}</div>
     </div>
   </div>`;}
 
   const filters={worlds:'',servers:''},starOnly={worlds:false,servers:false}
+  const cleanName=value=>value.normalize('NFC').trim().replace(/\s+/gu,' ')
+  const matchKey=value=>cleanName(value.replace(/[\u00ad\u200b\u2060\ufeff]/gu,'')).toLowerCase()
   function filterRows(){
-    const items=document.querySelectorAll('[data-p-match]')
-    const list=s.route==='servers'?s.servers:s.worlds
-    items.forEach(row=>row.hidden=!row.dataset.pMatch.toLowerCase().includes(filters[s.route].trim().toLowerCase()) || (starOnly[s.route]&&!list[row.dataset.pIndex].favorite))
-    const empty=document.querySelector('.p-empty')
-    if(empty)empty.hidden=[...items].some(row=>!row.hidden)
+    const panel=document.querySelector('.p-library')
+    if(!panel)return
+    const items=panel.querySelectorAll('[data-p-match]')
+    const list=s.route==='servers'?s.servers:s.worlds, favorites=starOnly[s.route]
+    const query=matchKey(filters[s.route])
+    items.forEach(row=>row.hidden=!matchKey(row.dataset.pMatch).includes(query)||(favorites&&!list[row.dataset.pIndex].favorite))
+    const empty=panel.querySelector('.p-empty')
+    empty.hidden=[...items].some(row=>!row.hidden)
+    if(!empty.hidden){
+      empty.textContent=!list.length ? 'No '+s.route+' yet.'
+        : favorites ? (query ? 'No favorites match your search.' : 'No favorites yet. Use the star to add one.')
+        : 'No matches. Try a shorter search.'
+    }
+    panel.querySelector('.p-clear').hidden=!favorites&&!filters[s.route]
+  }
+  function focusRow(index,control='.p-enter'){
+    const rows=[...document.querySelectorAll('.p-library .p-item:not([hidden])')]
+    const row=rows.find(r=>Number(r.dataset.pIndex)>=index) || rows.at(-1)
+    const fallback=document.querySelector('.p-library .p-clear:not([hidden])') || document.querySelector('.p-library [data-play=new]')
+    const next=row?.querySelector(control) || fallback
+    next?.focus()
   }
   function library(multi) {
     queueMicrotask(filterRows)
@@ -70,7 +92,8 @@
             ${button('enter',multi ? 'Join' : 'Play','play','p-enter',`aria-label="${multi ? 'Join' : 'Play'} ${title}"`)}
           </div>`;
         }).join('')}
-        <p class="p-empty" role="status" ${items.length ? 'hidden' : ''}>${items.length ? 'No matches. Try a shorter search.' : 'No ' + name + 's yet.'}</p>
+        <p class="p-empty" role="status" hidden></p>
+        ${button('clear-filters','Clear filters','x','quiet p-clear','hidden')}
       </div>
       <div class="p-note">${multi ? 'Stars pin servers to your launcher. Joining stays offline.' : 'Sample worlds only. Play opens a scene preview.'}</div>
     `,'p-library');
@@ -84,7 +107,7 @@
     const label = multi ? (item ? 'Edit server' : 'Add server') : (item ? 'Edit world' : 'Create world');
     const select = (label,key,values) => `<label>${label}<select name="${key}">${values.map(v =>
       `<option ${item?.[key] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
-    modal(label,`<form id="p-edit" class="p-form" autocomplete="off">
+    modal(label,`<form id="p-edit" class="p-form" autocomplete="off" novalidate>
       <label>${multi ? 'Server' : 'World'} name<input name="title" maxlength="54" required placeholder="${multi ? 'Pine Club' : 'New valley'}" value="${esc(item?.name || '')}"></label>
       ${multi ? `<label>Server address<input name="address" required maxlength="160" placeholder="play.example:25565" value="${esc(item?.address || '')}"></label>
         <label class="p-check"><input type="checkbox" name="favorite" ${item?.favorite ? 'checked' : ''}> Favorite on launcher</label>
@@ -94,26 +117,36 @@
         ${select('World type','terrain',['Default','Flat','Large biomes','Amplified'])}
         <label>Seed (optional)<input name="seed" maxlength="48" placeholder="Random" value="${esc(item?.seed || '')}"></label></div>
         <label class="p-check"><input type="checkbox" name="commands" ${item?.commands ? 'checked' : ''}> Allow commands</label>
-        <p>Survival starts with gathering resources. Creative offers unlimited building. Leave seed blank for a random world. Commands enable text actions. This preview creates no files.</p>`}
-      <p role="alert" class="p-error"></p><div class="actions">${cancel()}<button class="primary" type="submit">${item ? 'Save changes' : label}</button></div>
+        <p>Leave the seed blank for a random world. No files are created.</p>`}
+      <p role="alert" id="p-edit-error" class="p-error"></p><div class="actions">${cancel()}<button class="primary" type="submit">${item ? 'Save changes' : label}</button></div>
     </form>`);
     const form = document.getElementById('p-edit');
     form.elements.title.select();
-    form.oninput = () => {
-      form.querySelector("[role=alert]").textContent="";
-      form.elements.title.setCustomValidity('');
-      if (multi) form.elements.address.setCustomValidity('');
-    };
+    const alert=form.querySelector('[role=alert]')
+    function clearError(field){
+      alert.textContent=''
+      field.removeAttribute('aria-invalid')
+      field.removeAttribute('aria-describedby')
+    }
+    form.oninput = ({target}) => {
+      if(target.hasAttribute('aria-invalid'))clearError(target)
+    }
     form.onsubmit = e => {
       e.preventDefault();
       const data = new FormData(form);
-      const name = data.get('title').trim();
+      const name = cleanName(data.get('title'));
       const address = data.get('address')?.trim();
       function error(field,text) {
-        field.focus();form.querySelector("[role=alert]").textContent=text;
+        const previous=form.querySelector('[aria-invalid]')
+        if(previous)clearError(previous)
+        alert.textContent=text
+        field.setAttribute('aria-invalid','true')
+        field.setAttribute('aria-describedby',alert.id)
+        field.focus()
       }
-      if (!name) return error(form.elements.title,'Enter a name.');
-      if (items.some(other => other !== item && other.name.toLowerCase() === name.toLowerCase()))
+      if (!/[^\s\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{M}\u2800]/u.test(name))
+        return error(form.elements.title,'Enter a visible name.');
+      if (items.some(other => other !== item && matchKey(other.name) === matchKey(name)))
         return error(form.elements.title,'That name is in use. Choose another.');
       if (multi && (!address || /[\s/@?#]/.test(address) || (address.includes(":") && !/^[^:]+:(?:[1-9]\d{0,4})$/.test(address)) || Number(address.split(":")[1])>65535))
         return error(form.elements.address,'Enter a sample host without spaces or a URL, like play.example.');
@@ -125,18 +158,30 @@
       else items.unshift(changes);
       close();
       if(!item){filters[s.route]='';starOnly[s.route]=false}
-      returnToList(item ? index : 0);
+      returnToList(item ? index : 0, true);
       document.querySelector('.p-library .p-note').textContent=(item?'Saved':'Added')+' · '+name+' · Offline preview';
     };
   }
-  function returnToList(index) {
-    window.K.render();filterRows();
-    document.querySelector(`[data-p-index="${index}"]:not([hidden]) .p-enter`)?.focus();
+  function returnToList(index,reveal=false) {
+    window.K.render()
+    if(reveal){
+      const row=document.querySelector(`[data-p-index="${index}"]`)
+      if(!matchKey(row.dataset.pMatch).includes(matchKey(filters[s.route]))){
+        filters[s.route]=''
+        document.querySelector('[data-p-find]').value=''
+      }
+      if(starOnly[s.route]&&row.querySelector('[data-play=favorite]').getAttribute('aria-pressed')==='false'){
+        starOnly[s.route]=false
+        document.querySelector('[data-play=starOnly]').setAttribute('aria-pressed','false')
+      }
+    }
+    filterRows()
+    focusRow(index)
   }
   function remove(multi,items,index) {
     const verb = multi ? 'Remove server' : 'Delete world';
     modal(verb + '?',`<p class="p-confirm">This removes <strong>${esc(items[index].name)}</strong> from your sample list. You can’t undo this.</p>
-      <div class="actions">${cancel()}${button('confirm',verb,'trash','danger')}</div>`);
+      <div class="actions spread">${button('confirm',verb,'trash','danger')}${button('cancel','Cancel',null,'quiet','autofocus')}</div>`);
     document.querySelector('[data-play="confirm"]').onclick = () => {
       items.splice(index,1);
       close();
@@ -206,6 +251,7 @@
     </div></div>`;
   };
   views.pause = () => panel(`<div class="p-caption">${esc(s.activeWorld || 'Valley')} · Preview</div>
+    <p>Play profile · <strong>${esc(s.profile)}</strong></p>
     <h1>Paused</h1>
     ${button('world','Resume','play','primary')}
     ${button('quick','Quick settings <kbd>Right Shift</kbd>','sliders')}
@@ -254,9 +300,14 @@
     save();
   }
   document.addEventListener('keydown',e=>{
-    if(document.getElementById('sheet').open)return
+    if(document.getElementById('sheet').open||e.isComposing)return
+    if(e.key==='Enter'&&e.repeat&&['title','servers','worlds','world','pause'].includes(s.route)){
+      e.preventDefault()
+      return
+    }
     if(s.route==='title' && ['ArrowDown','ArrowUp'].includes(e.key)){
-      const rows=[...document.querySelectorAll('.p-intro button')]
+      if(e.target.matches('select'))return
+      const rows=[...document.querySelectorAll('.p-intro button,.p-intro select')]
       const i=rows.indexOf(document.activeElement)
       rows[(i+(e.key==='ArrowUp'?-1:1)+rows.length)%rows.length]?.focus();e.preventDefault()
     }
@@ -265,7 +316,8 @@
     if(e.key==='Escape'&&input?.value){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));e.preventDefault();return}
     if(e.target===input&&['Enter','ArrowDown'].includes(e.key)){
       const first=document.querySelector('.p-item:not([hidden]) .p-enter,.p-options button[data-play^="toggle"],.p-options input')
-      if(e.key==='Enter'&&s.route!=='quick')first?.click();else first?.focus()
+      // Explicitly focus the result before a second press starts a preview.
+      first?.focus()
       e.preventDefault()
     }
   })
@@ -288,7 +340,7 @@
     const target = e.target.closest('[data-play]');
     if (!target) return;
     const action = target.dataset.play;
-    if(target.closest('.p-intro'))returnFocus=action;
+    if(target.closest('.p-intro')&&action!=='design')returnFocus=action;
     const multi = s.route === 'servers', items = multi ? s.servers : s.worlds;
     const index = Number(target.closest('[data-p-index]')?.dataset.pIndex);
     const item = items[index];
@@ -296,11 +348,13 @@
       case 'design':
         modal('Customize menu',`<div class="p-form"><label>First shortcut<select id="p-first"><option value="worlds">Singleplayer</option><option value="servers">Multiplayer</option></select></label>
         <label>Launcher and title background<select id="p-bg">${window.Workspace?'<option>Alpenglow</option>':''}<option>Valley</option><option>Dusk</option><option>Graphite</option></select></label>
+        <p>Both choices apply to every play profile.</p>
         <div class="actions">${cancel()}${button('design-save','Apply','check','primary')}</div></div>`);
         document.querySelector('#p-bg').value=s.wallpaper
         document.querySelector('#p-first').value=s.firstMenu||'worlds'
         return
       case 'design-save':
+        returnFocus='design'
         s.firstMenu=document.querySelector('#p-first').value
         s.wallpaper=document.querySelector('#p-bg').value
         close();window.K.render();return
@@ -316,14 +370,24 @@
       case 'name-order':case 'star-order':case 'reverse':
         if(action==='reverse')items.reverse()
         else items.sort((a,b)=>action==='star-order'?Number(!!b.favorite)-Number(!!a.favorite):a.name.localeCompare(b.name))
-        close();window.K.render();return
+        close();window.K.render()
+        document.querySelector('[data-play=order]').focus()
+        return
+      case 'clear-filters':
+        filters[s.route]=''
+        starOnly[s.route]=false
+        window.K.render()
+        document.querySelector('[data-p-find]').focus()
+        return
       case 'starOnly':
         starOnly[s.route]=!starOnly[s.route];target.setAttribute('aria-pressed',starOnly[s.route]);filterRows();return
       case 'favorite':
         item.favorite = !item.favorite;
         target.setAttribute('aria-pressed',item.favorite);
         save();
-        filterRows();return;
+        filterRows()
+        if(target.closest('.p-item').hidden)focusRow(index,'[data-play=favorite]')
+        return
       case 'enter':
         s.activeWorld = item.name;
         s.multiplayer = multi;

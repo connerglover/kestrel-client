@@ -283,7 +283,7 @@ def commands_and_hud(page):
 def play_and_return(page):
     page.locator("#ws-play").click()
     title = route(page, "title")
-    expect(button(title, "Minimal")).to_be_visible()
+    expect(title.get_by_role("combobox", name="Play profile")).to_have_value("Minimal")
     button(title, "Singleplayer").click()
     button(route(page, "worlds"), "Play Pine Ridge").click()
     scene = route(page, "world")

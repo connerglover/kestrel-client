@@ -271,6 +271,13 @@ function go(r,replace=false){
  else if(!replace&&s.route!==r)stack.push(s.route)
  if(r==='accounts'&&s.game&&!s.activeWorld&&s.disabled.includes('accounts')){toast('Account controls are available in the launcher.');return}
  s.route=r;s.inSetup=inSetup();render()
+ if(workspace&&previous==='title'){
+  if(['worlds','servers'].includes(r))document.querySelector('[data-p-find]')?.focus()
+  if(r==='settings')$('ks-search')?.focus()
+ }
+ if(workspace&&r==='pause')document.querySelector('.p-pause [data-play="world"]')?.focus()
+ if(workspace&&r==='world')$('main')?.focus({preventScroll:true})
+ if(workspace&&r==='home'&&['servers','worlds'].includes(previous))document.querySelector('#ws-nav [data-action="go:'+previous+'"]')?.focus()
  if(workspace&&r==='home'&&previous==='title')$('ws-play')?.focus({preventScroll:true})
  if(r==='home'&&['themes','welcome'].includes(previous))document.querySelector('.kh-launch button, #ws-play')?.focus({preventScroll:true})
  if(r==='welcome'&&['themes','migration'].includes(previous)){
@@ -580,7 +587,7 @@ window.addEventListener('keydown',e=>{
    return
   }
  }
- if(e.key==='Enter'&&s.route==='home'&&e.target===document.body){go('title');return}
+ if(e.key==='Enter'&&s.route==='home'&&e.target===document.body){e.preventDefault();if(!e.repeat)go('title');return}
  if(e.key==='Escape'){e.preventDefault();back()}
  else if(e.code==='ShiftRight'&&!e.repeat&&['world','quick'].includes(s.route))go(s.route==='world'?'quick':'world')
 })

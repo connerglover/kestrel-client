@@ -354,9 +354,10 @@ class Watcher(unittest.TestCase):
                         self.assertEqual(page.locator("#open " + link).count(), 1, fragment)
                     self.assertEqual(page.locator('#feature a[href="/demo/stage.html#home"]').count(), 1)
                 if area == "demo":
-                    for screen in ("accounts", "welcome", "home"):
+                    for screen in ("accounts", "welcome", "title", "worlds", "home"):
                         draft_file = "stage" if screen == "home" else "workspace"
                         path = f'demo/{draft_file}.html#{screen}'
+                        self.assertEqual(page.locator(f'#open a[href="/{path}"]').count(), 1, screen)
                         with page.context.expect_page() as opened:
                             page.click(f'#feature a[href="/{path}"]')
                         draft = opened.value
@@ -364,6 +365,11 @@ class Watcher(unittest.TestCase):
                             draft.locator(f'#main[data-route="{screen}"] h1').first.wait_for(timeout=6000)
                             self.assertEqual(draft.locator("html[data-workspace]").count(), int(screen != "home"))
                             self.assertEqual(draft.url, base + path)
+                            if screen == "title":
+                                draft.get_by_role("button", name="Singleplayer", exact=True).click(timeout=6000)
+                            if screen in {"title", "worlds"}:
+                                draft.locator('#main[data-route="worlds"]').get_by_role(
+                                    "button", name="Play Pine Ridge", exact=True).wait_for(timeout=6000)
                         finally:
                             draft.close()
                     # An older watcher has no workspace flag. Verify the link
@@ -371,7 +377,7 @@ class Watcher(unittest.TestCase):
                     legacy = server.snapshot()
                     legacy.pop("workspace")
                     page.route("**/plan", lambda r: r.fulfill(json=legacy))
-                    for screen in ("profiles", "accounts", "welcome"):
+                    for screen in ("profiles", "accounts", "welcome", "title", "worlds"):
                         link = f'a[href="http://127.0.0.1:47893/#{screen}"]'
                         page.locator("#feature " + link).wait_for()
                         page.locator("#open " + link).wait_for()
