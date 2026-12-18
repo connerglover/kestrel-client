@@ -587,8 +587,10 @@ function preview(on){
   avoidHint();
   $('resume').focus({preventScroll:true});
  }else{
+  // Resize in Preview measures disabled samples at zero. Restore layout
+  // and coordinates with editor visibility before returning keyboard focus.
+  draw(true);
   panels.forEach(fitPanel);
-  showSampleState();
   if(previewOrigin?.isConnected)previewOrigin.focus({preventScroll:true});
   if(document.activeElement===document.body)focusSelection();
  }

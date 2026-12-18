@@ -106,10 +106,10 @@
 .klib .kl-switch[aria-checked=true]::after { background: radial-gradient(circle at 22px 50%, var(--bg) 6px, transparent 7px) var(--kl-accent); }
 .klib .kl-switch:hover:not(:disabled) { border-color: currentColor; background-color: #ffffff20; }
 @media(max-height: 600px) {
-  #main[data-route=plugins] .page { padding-block: 12px; }
+  #main[data-route=plugins] .page { padding-block: 6px; }
   #main[data-route=plugins] .kl-bar { margin-block: 5px; }
   #main[data-route=plugins] .kl-tabs { margin: 3px 0 8px; }
-  #main[data-route=plugins] .kl-row { padding: 10px 13px; }
+  #main[data-route=plugins] .kl-row { padding: 7px 13px; }
   #sheet:has(.kl-switch) { padding: 14px 18px; }
   #sheet:has(.kl-switch) > .spread:first-child { margin-bottom: 6px; }
   #sheet:has(.kl-switch) .kl-bar, #sheet:has(.kl-switch) .kl-alert { margin-block: 9px; }

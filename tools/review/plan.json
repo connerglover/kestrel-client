@@ -1,5 +1,38 @@
 {
  "reviewChanges": {
+  "html/plugins/6": {
+   "from": 5,
+   "changes": {
+    "compact": {
+     "fields":["composition","readability","precision","feedback"],
+     "basic":"Repeat the same Frame counter switch and recovery. The four installed rows now use less vertical space. Check Permissions and Updates while at the top at 720×480, immediately after toggling.",
+     "advanced":"Repeat Minimal, disable and restore through resizing. Row spacing is tighter at short heights. Inspect the bottom links before scrolling and verify the Off notice after leaving Preview.",
+     "expert":"Repeat Minimal, disable and restore. Four rows are tighter. Recheck 720 to wide to 720 in Preview with FPS selected and Appearance open. Returning now measures visible coordinates. Check placement without a nudge."
+    }
+   }
+  },
+  "html/quick/5": {
+   "from": 4,
+   "changes": {
+    "visibility": {
+     "fields":["composition","ease","navigation","readability","efficiency","feedback"],
+     "basic":"Repeat the same Quick tasks and help hover. Help now looks for room beside the panel that leaves the FPS and key samples visible. Check the whole unit and Edit HUD at both sizes.",
+     "advanced":"Repeat the same favorites and edits. Returning to a list left at its end now anchors to the bottom. Check the final volume row after hiding both HUD layers in Edit HUD, and read the help bubble.",
+     "expert":"Repeat both keyboard paths and Recent correction. Help now avoids HUD samples where space permits and scrolled lists remember their bottom after HUD changes. Recheck focus, level and visibility on return."
+    }
+   }
+  },
+  "html/worlds/6": {
+   "from": 5,
+   "changes": {
+    "replace": {
+     "fields":["efficiency","navigation","states","feedback","ease","recovery"],
+     "basic":"Repeat the same Birch Lake and Hill task. Reentering Worlds from Home now selects the retained search. Type Hill directly and also check Enter with the old text intact.",
+     "advanced":"Repeat both named worlds, sorting and filter recovery. On entry from Home a saved search is selected. Try typing a replacement, End to append and Enter without changing it.",
+     "expert":"Repeat the original two-world keyboard tasks. Entry from Home selects the saved filter. Check replacement, End and append, Enter on unchanged selection, held Enter and keyboard focus after sorting."
+    }
+   }
+  },
   "html/hud/3": {
    "from": 2,
    "changes": {

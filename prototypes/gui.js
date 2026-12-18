@@ -294,7 +294,10 @@ function go(r,replace=false){
  if(workspace&&['worlds','servers'].includes(r)){
   const search=document.querySelector('[data-p-find]')
   search?.focus()
-  if(search)search.setSelectionRange(search.value.length,search.value.length)
+  if(search){
+   const end=search.value.length
+   search.setSelectionRange(r==='worlds'&&previous==='home'?0:end,end)
+  }
  }
  if(workspace&&r==='settings')$('ks-search')?.focus()
  if(r==='quick'){
@@ -666,8 +669,14 @@ function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
   const left=panel.getBoundingClientRect().left
   if(left>=220){
    t.style.width=Math.min(300,left-16)+'px'
-   t.style.left=(left-t.offsetWidth-8)+'px'
-   t.style.top=Math.max(4,Math.min(innerHeight-t.offsetHeight-4,b.top))+'px'
+   const x=left-t.offsetWidth-8,h=t.offsetHeight
+   const layers=[...document.querySelectorAll('.p-quick .p-scene > *')]
+    .map(layer=>layer.getBoundingClientRect()).filter(r=>r.width&&r.right>x-5&&r.left<left)
+   const preferred=Math.max(4,Math.min(innerHeight-h-4,b.top))
+   const positions=[preferred,4,...layers.map(r=>r.bottom+5)]
+   const y=positions.find(y=>y+h<=innerHeight-4&&layers.every(r=>y+h<=r.top-5||y>=r.bottom+5))
+   t.style.left=x+'px'
+   t.style.top=(y??preferred)+'px'
    return
   }
  }

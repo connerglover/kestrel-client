@@ -337,7 +337,7 @@
     queueMicrotask(()=>{
       const list=document.querySelector('.p-quick .p-options')
       if(!list)return
-      list.scrollTop=quickScroll
+      list.scrollTop=quickScroll==='bottom'?list.scrollHeight:quickScroll
       list.addEventListener('scroll',()=>scrollCue(list))
       scrollCue(list)
       document.fonts.ready.then(()=>scrollCue(list))
@@ -494,7 +494,13 @@
         }
       }
     } else {
-      if(s.route==='quick')quickScroll=document.querySelector('.p-quick .p-options').scrollTop
+      if(s.route==='quick'){
+        const list=document.querySelector('.p-quick .p-options')
+        // Hiding layers can wrap their labels. Keep the final visible
+        // setting in reach when the player left at the end of the list.
+        quickScroll=list.scrollTop>0&&list.scrollHeight-list.clientHeight-list.scrollTop<=1
+          ?'bottom':list.scrollTop
+      }
       return go(action);
     }
   });
