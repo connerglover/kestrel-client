@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/runtime", "crates/render", "crates/sdk", "crates/cli", "crates/game", "crates/worker-limits", "plugins/fps", "plugins/keys"]
+default-members = ["crates/cli"]
+
+[workspace.package]
+version = "0.1.0-dev.1"
+edition = "2024"
+rust-version = "1.98"
+license = "GPL-3.0-only"
+
+[profile.release]
+strip = "symbols"

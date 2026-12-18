@@ -1,0 +1,12 @@
+# ticks  keys  dx  dy  action
+1 - 0 -200 oak
+1 - 0 90 stone
+1 - 120 -90 stone
+1 - -240 0 dirt
+1 - 120 0 break
+1 - 0 0 oak
+15 W 0 60 -
+1 SJ 0 0 -
+11 S 0 0 -
+6 D 0 0 -
+10 - -130 0 -

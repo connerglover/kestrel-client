@@ -1,0 +1,35 @@
+{
+  "role": "Expert",
+  "scope": "HUD KSS editing and keyboard access in offline headless Chromium 153. Corner at 1280×800 and Ribbon at 390×720, both at 2× pixel density.",
+  "date": "2026-12-17",
+  "checks": [
+    {
+      "title": "Keyboard and button history diverge",
+      "surface": "hud",
+      "result": "issue",
+      "observation": "On a fresh sheet, append x and press Ctrl+Z. The text is valid again, but Redo stays disabled. Clicking Undo brings back the invalid x.",
+      "action": "Route shortcuts and buttons through the same per-profile history. After a single Ctrl+Z, only Redo should be available."
+    },
+    {
+      "title": "Undo loses keyboard focus",
+      "surface": "hud",
+      "result": "issue",
+      "observation": "Append x to a fresh sheet, Tab to Undo and press Enter. Undo disables itself and focus moves to the document body. Tab then reaches Redo.",
+      "action": "When the active history button becomes disabled, return focus to the KSS field and restore the caret."
+    },
+    {
+      "title": "KSS and size controls stay in sync",
+      "surface": "hud",
+      "result": "pass",
+      "observation": "Set FPS to 27px and #ab1234 in KSS. The preview and size selector updated. Choosing 18px for keys changed only that value. Undo and Redo preserved the extra indentation.",
+      "action": "Keep this round trip as a regression test for visual edits."
+    },
+    {
+      "title": "Invalid draft survives a profile switch",
+      "surface": "hud",
+      "result": "pass",
+      "observation": "Change keys from 18px to 19px. The field exposes an invalid state, reports the 12–18px range and retains the last valid preview. Switching to Competitive and back restores the invalid draft.",
+      "action": "Retain the range message and separate draft and preview state for each profile."
+    }
+  ]
+}
