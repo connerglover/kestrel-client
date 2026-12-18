@@ -14,14 +14,16 @@
   const titleStyle=(look,background,customMenu=s.customMenu,customStyle=s.customStyle)=>{
     const position=look==='Familiar'?'Center':look==='Modern'?'Left':customMenu
     const style=look==='Custom'?customStyle:look
-    return [style==='Familiar'?'p-classic':'',position==='Center'?'p-center':position==='Right'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':''].join(' ')
+    return [style==='Familiar'?'p-classic':'',position==='Center'?'p-center':position==='Right'?'p-right':'',background==='Dusk'?'p-dusk':background==='Graphite'?'p-dark':background==='Alpenglow'?'p-alpenglow':''].join(' ')
   }
   const menuItem = (action,label,glyph) => button(action,`<span>${label}</span>${icon('right')}`,glyph,'p-menu');
   let returnFocus=''
   views.title = () => {
     const resume=returnFocus
     returnFocus=''
-    if(resume)queueMicrotask(()=>document.querySelector('.p-intro [data-play="'+resume+'"]')?.focus())
+    if(window.Workspace && (!resume || resume==='home')){
+      queueMicrotask(()=>document.querySelector('.p-intro .p-menu')?.focus({preventScroll:true}))
+    }else if(resume)queueMicrotask(()=>document.querySelector('.p-intro [data-play="'+resume+'"]')?.focus())
     return `<div class="play p-title ${titleStyle(s.experience,s.wallpaper)}">
     <div class="p-intro">
       <div class="p-caption">1.8.9 &nbsp; / &nbsp; <button class="p-pick" data-play="profiles">${esc(s.profile)} ${icon("down")}</button></div>
@@ -293,7 +295,7 @@
     switch(action) {
       case 'design':
         modal('Customize menu',`<div class="p-form"><label>First shortcut<select id="p-first"><option value="worlds">Singleplayer</option><option value="servers">Multiplayer</option></select></label>
-        <label>Launcher and title background<select id="p-bg"><option>Valley</option><option>Dusk</option><option>Graphite</option></select></label>
+        <label>Launcher and title background<select id="p-bg">${window.Workspace?'<option>Alpenglow</option>':''}<option>Valley</option><option>Dusk</option><option>Graphite</option></select></label>
         <div class="actions">${cancel()}${button('design-save','Apply','check','primary')}</div></div>`);
         document.querySelector('#p-bg').value=s.wallpaper
         document.querySelector('#p-first').value=s.firstMenu||'worlds'

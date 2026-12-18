@@ -60,8 +60,46 @@
 }
 .klib .kl-padded { padding: 18px 20px; }
 .klib .kl-padded p { margin: 8px 0 18px; max-width: 76ch; line-height: 1.68; }
-.klib .kl-switch { min-width: 64px; }
-.klib .kl-switch[aria-checked=true] { color: var(--kl-accent); background: #ffab6820; }
+/* Installed plugins share their switches with the package details dialog. */
+#main[data-route=plugins] .page { max-width: 870px; }
+#main[data-route=plugins]:focus { outline: none; }
+#main[data-route=plugins] .kl-bar p strong { color: var(--ink); }
+.kl-count { font-size: .9em; font-variant-numeric: tabular-nums; padding: 0 6px; background: #ffffff10; border-radius: 6px; }
+.kl-confirm { margin-left: auto; font-size: .93em; color: var(--kl-muted); }
+.kl-effective { color: var(--kl-accent); font-size: .9rem; font-weight: 680; }
+.kl-row .kl-effective { display: inline-block; margin-inline-start: 12px; }
+.kl-row:has(.kl-switch:hover:not(:disabled)), .kl-row:has(.kl-switch:focus-visible) { background: #ffffff05; }
+.kl-row:has(.kl-switch[aria-checked=false]) :is(.kl-icon,.kl-effective) { color: var(--kl-muted); }
+.kl-row:has(.kl-switch[aria-checked=false]) .kl-icon { background: #ffffff0b; }
+.klib .kl-switch {
+  min-width: 87px;
+  border: 1px solid #ffffff21;
+  border-radius: 20px;
+  background: #ffffff08;
+  color: #d6dbe1;
+  padding-inline: 10px;
+}
+.klib .kl-switch::after {
+  content: '';
+  width: 31px;
+  height: 18px;
+  background: radial-gradient(circle at 9px 50%, var(--ink) 6px, transparent 7px) #656e7a;
+  border-radius: 20px;
+}
+.klib .kl-switch[aria-checked=true] { color: var(--kl-accent); background: color-mix(in srgb,var(--kl-accent) 9%,transparent); }
+.klib .kl-switch[aria-checked=true]::after { background: radial-gradient(circle at 22px 50%, var(--bg) 6px, transparent 7px) var(--kl-accent); }
+.klib .kl-switch:hover:not(:disabled) { border-color: currentColor; background-color: #ffffff20; }
+@media(max-height: 600px) {
+  #main[data-route=plugins] .page { padding-block: 12px; }
+  #main[data-route=plugins] .kl-bar { margin-block: 5px; }
+  #main[data-route=plugins] .kl-tabs { margin: 3px 0 8px; }
+  #main[data-route=plugins] .kl-row { padding: 10px 13px; }
+  #sheet:has(.kl-switch) { padding: 14px 18px; }
+  #sheet:has(.kl-switch) > .spread:first-child { margin-bottom: 6px; }
+  #sheet:has(.kl-switch) .kl-bar, #sheet:has(.kl-switch) .kl-alert { margin-block: 9px; }
+  #sheet:has(.kl-switch) .kl-row, #sheet:has(.kl-switch) .kl-alert { padding: 8px 12px; }
+  #sheet:has(.kl-switch) .actions { margin-top: 9px; }
+}
 .klib .kl-select { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--kl-muted); }
 .klib .actions, .klib .kl-check { flex-wrap: wrap; }
 .klib input, .klib select, .klib button { max-width: 100%; }

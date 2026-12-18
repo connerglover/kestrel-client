@@ -307,7 +307,7 @@ header a:first-of-type{margin-left:auto}header #live{margin-left:12px}
 <ol id="phases" start="0"></ol>
 <div id="timelineFooter"><small id="phaseTotals" role="status"></small><small>Public release and shader compatibility follow separately.</small><a class="jump" href="#build">Back to progress &uarr;</a></div>
 </section>
-<div class="desk" id="activity"><section><h2>Team activity</h2><div id="work"></div><p id="next"></p><small>Assignments and recent review reports count toward active agents. Reviewers expire after 10 minutes of inactivity.</small></section>
+<div class="desk" id="activity"><section><h2>Team activity</h2><div id="work"></div><p id="next"></p><small id="agentsAsOf">Waiting for a current subagent count.</small></section>
 <section id="inventory"><h2>Native source</h2><p id="sourceText"></p><small>Most recent file saves · Local time</small><div id="recent"></div>
 <details><summary>What the counter includes</summary><p>Nonblank Rust and WGSL lines, including comments, tests, examples, build scripts and bundled plugins. HTML prototypes, downloads and compiled output are excluded. The local scan refreshes every 10 seconds.</p></details>
 <p id="verifiedTests"></p><small id="asOf"></small></section></div>
@@ -397,11 +397,16 @@ function proofRows(root,rows){
   add(row,'b',name);add(row,'strong',status);add(row,'small',note)
  }
 }
+function draftLink(id){
+ if(id==='hud')return '/demo/hud.html'
+ if(id==='workspace')return plan.workspace?'/demo/workspace.html':'http://127.0.0.1:47893/'
+ return '/demo/stage.html#'+id
+}
 function previews(root,links){
  const group=add(root,'div','');group.className='actions'
  for(const [id,name] of links){
   const a=add(group,'a',name+' ↗')
-  a.href=id==='hud'?'/demo/hud.html':'/demo/stage.html#'+id
+  a.href=draftLink(id)
   a.target='_blank';a.rel='noopener'
  }
 }
@@ -489,7 +494,7 @@ function areaEvidence(){
   })
   previews(root,[['video','Video settings draft']])
  }else if(id==='privacy')previews(root,[['firewall','Firewall draft']])
- else if(id==='home')previews(root,[['home','Launcher draft'],['welcome','First launch'],['profiles','Profiles']])
+ else if(id==='home')previews(root,[['workspace','Connected HTML draft'],['home','Earlier launcher'],['welcome','First launch'],['profiles','Profiles']])
  else if(id==='release'){
   const details=add(root,'details','');details.className='why'
   add(details,'summary','Windows ZIP · SHA-256');add(details,'code',data.checksum)
@@ -763,9 +768,9 @@ function overview(){
  $('steps').scrollTop=scroll; $('meter').textContent=finished+' / '+plan.tasks.length+' verified · '+Math.round(100*finished/plan.tasks.length)+'%'
  $('percent').style.width=100*finished/plan.tasks.length+'%'
  const active=e=>e&&Date.now()-Date.parse(e.time)<600000&&!['final','blocked'].includes(e.state)
- const live=roles.map(role=>entries.findLast(e=>e.role===role&&e.element)).filter(active)
  const checks=plan.tasks.map(t=>assessment(t[0])),drafts=plan.ready.length
- const n=plan.activeAgents.length+live.length
+ const n=plan.agentsObserved==null?'—':plan.activeAgents.length
+ $('agentsAsOf').textContent=plan.agentsObserved==null?'No current subagent count.':'Running subagents confirmed at '+new Date(plan.agentsObserved*1000).toLocaleTimeString()+'. Counts expire after 90 seconds.'
  project(n)
  $('goal').setAttribute('aria-valuenow',Math.round(100*finished/plan.tasks.length))
  $('stats').replaceChildren()
@@ -776,7 +781,7 @@ function overview(){
  $('summary').textContent=finals.length+' individual verdicts · '+new Set(finals.map(e=>e.element)).size+' screens rated · '+checks.filter(v=>v.startsWith('Panel')).length+' in review'+(latestReview?' · Last report '+new Date(latestReview.time).toLocaleTimeString():'')
  $('open').replaceChildren()
  for(const [id,label] of plan.ready){
- const link=add($('open'),'a',label+' ↗');link.target='_blank';link.rel='noopener';link.href=id==='hud'?'/demo/hud.html':'/demo/stage.html#'+id}
+ const link=add($('open'),'a',label+' ↗');link.target='_blank';link.rel='noopener';link.href=draftLink(id)}
  areaEvidence()
  $('launchNative').disabled=plan.native==='open'
  $('nativeStatus').textContent=plan.native==='open'?'Studio process running':'Windows development build · Offline HUD only · Opens a separate window.'
@@ -787,7 +792,6 @@ function overview(){
  add(row,'b',name+(plan.activeAgents.includes(name)?' · active':''));add(row,'small',plan.changed[file]?'File saved '+new Date(plan.changed[file]*1000).toLocaleTimeString():'Assigned')
  add(row,'p',note)
  }
- for(const e of live){const row=add($('work'),'div','');add(row,'b',cap(e.role)+' reviewer · '+e.element);add(row,'small',new Date(e.time).toLocaleTimeString());const m=testimony(entries.filter(v=>v.role===e.role&&v.surface===e.surface&&v.element===e.element&&v.revision===e.revision).reverse())||e;add(row,'p',(moods[m.reaction]||'')+' '+m.note)}
  $('feeds').replaceChildren()
  const recent=roles.map(role=>entries.findLast(e=>e.element&&e.role===role))
  for(const e of recent){
@@ -801,7 +805,7 @@ function overview(){
  }
  }
  $('run').hidden=!$('feeds').childElementCount
- $('session').textContent=$('run').hidden?'No active assessment · Browse results below':'Assessment in progress · Reported reactions'
+ $('session').textContent=$('run').hidden?'No recent assessment · Browse results below':'Recent reviewer reports · Last 10 minutes'
 }
 $('all').onchange=()=>{manual=true;revision='latest';render()}
 
@@ -1038,7 +1042,13 @@ async function tick(){
 try{if(rubric?.version!==4){rubric=await (await fetch('/rubric',{cache:'no-store'})).json();reference()}const res=await fetch('/events',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!res.ok)throw Error();let raw=await res.text();const pr=await fetch('/plan',{cache:'no-store',signal:AbortSignal.timeout(3000)});if(!pr.ok)throw Error();const data=await pr.text()
 const minute=Math.floor(Date.now()/60000);if(raw!==previous||data!==planRaw||minute!==lastMinute){lastMinute=minute;entries=JSON.parse(raw);plan=JSON.parse(data);overview();render();previous=raw;planRaw=data}
 $('live').className='';$('live').textContent='Live · Local'
-}catch{$('live').className='bad';$('live').textContent='Disconnected · Retrying'}
+}catch{
+ $('live').className='bad';$('live').textContent='Disconnected · Retrying'
+ if(plan?.agentsObserved!=null){
+  plan.team=plan.team.filter(([name])=>!plan.activeAgents.includes(name))
+  plan.activeAgents=[];plan.agentsObserved=null;planRaw='';overview()
+ }
+}
 setTimeout(tick,1000)}
 tick()
 </script></body></html>

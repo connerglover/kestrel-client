@@ -1,0 +1,64 @@
+.sp-page { max-width: 970px; container: space / inline-size }
+.sp-page header, .sp-page footer, .sp-folder, .sp-tools, .sp-path, .sp-entry b, .sp-share label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sp-page header, .sp-page footer { justify-content: space-between; flex-wrap: wrap }
+.sp-page > p { margin-top: 10px; color: var(--dim) }
+.sp-page h1 { font-size: 26px }
+.sp-page .sp-tools { flex: none; gap: 5px }
+.sp-path { flex-wrap: wrap; margin: 24px 0 10px; color: var(--dim); gap: 5px }
+.sp-path button, .sp-path strong {
+  font-size: 13px;
+  min-height: 32px;
+  padding: 5px 6px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.sp-path strong { color: var(--ink) }
+.sp-path .gicon { width: 14px }
+.sp-list { background: var(--panel); border: 1px solid var(--line); border-radius: 13px }
+.sp-list > * { padding: 13px 16px; border-bottom: 1px solid var(--line) }
+.sp-list > :last-child { border-bottom: none }
+.sp-list .sp-current { background: color-mix(in srgb, var(--accent) 5%, transparent) }
+.sp-current:first-child { border-radius: 13px 13px 0 0 }
+.sp-current:last-child { border-end-start-radius: 13px; border-end-end-radius: 13px }
+.sp-entry i { color: var(--dim); background: var(--line) }
+.sp-current i { color: var(--on-accent); background: var(--accent) }
+.sp-entry p, .sp-page footer > span { color: var(--dim); font-size: 13px; line-height: 1.45; margin-top: 4px }
+.sp-entry b { color: var(--hot); font-weight: 750; margin-right: 6px }
+.sp-entry .sp-tools > button:not(.square) { padding-inline: 11px }
+.sp-folder { padding-block: 8px }
+.sp-folder button:first-child {
+  flex: 1;
+  gap: 18px;
+  padding-inline: 8px;
+  justify-content: start;
+  text-align: left;
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sp-folder .gicon, .sp-folder small { color: var(--dim) }
+.sp-page footer { margin-top: 18px; padding-inline: 6px }
+.sp-page footer > span, #sheet:has(.sp-share) h2 { overflow-wrap: anywhere; min-width: 0 }
+.sp-page footer strong { color: var(--ink) }
+#sp-form label { display: grid; gap: 5px; min-width: 0 }
+#sp-form .actions { margin-top: 4px }
+#sp-form .danger { margin-right: auto }
+#sp-form p, .sp-share p { font-size: 13px; overflow-wrap: anywhere }
+.sp-share label, .sp-share section { padding-block: 9px; border-bottom: 1px solid var(--line) }
+.sp-share label { cursor: pointer }
+.sp-share > p { margin-top: 16px }
+@container space (max-width: 520px) {
+  .sp-page .sp-tools { flex-wrap: wrap }
+  .sp-entry .sp-tools { flex-basis: 100%; justify-content: end }
+  .sp-entry .sp-tools > :first-child { margin-right: auto }
+  .sp-page .sp-entry { gap: 8px; padding: 12px }
+  .sp-page .sp-entry > div { flex-basis: 60% }
+  .sp-page .sp-tools button { font-size: 13px; padding-inline: 8px; min-height: 36px }
+  .sp-page .sp-tools button.square { width: 32px }
+  .sp-page .sp-tools .quiet:not(.square) .gicon { display: none }
+  .sp-page footer { padding-inline: 0 }
+}

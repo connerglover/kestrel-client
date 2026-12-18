@@ -6,6 +6,7 @@ from playwright.sync_api import sync_playwright
 from report import ROOT, ROLES, ELEMENTS
 
 STAGE = (ROOT.parents[1] / "prototypes" / "stage.html").as_uri()
+WORKSPACE = (ROOT.parents[1] / "prototypes" / "workspace.html").as_uri()
 
 
 def trace_path(role, element, revision, attempt=1):
@@ -17,7 +18,7 @@ def trace_path(role, element, revision, attempt=1):
 
 
 @contextmanager
-def review(role, element, revision, *, attempt=1):
+def review(role, element, revision, *, attempt=1, workspace=False):
     trace = trace_path(role, element, revision, attempt)
     if trace.exists():
         raise FileExistsError(f"Preserve {trace.name}. Use another attempt on this same frozen draft.")
@@ -28,7 +29,7 @@ def review(role, element, revision, *, attempt=1):
         page = context.new_page()
         page.set_default_timeout(3500)
         try:
-            page.goto(STAGE + "#" + element)
+            page.goto((WORKSPACE if workspace else STAGE) + "#" + element)
             page.locator("#app > *").first.wait_for(state="attached")
             yield page
         finally:
@@ -37,7 +38,7 @@ def review(role, element, revision, *, attempt=1):
 
 
 def frame(page, role):
-    if role not in ROLES or page.url.split("#")[0] != STAGE:
+    if role not in ROLES or page.url.split("#")[0] not in (STAGE, WORKSPACE):
         raise ValueError("Use an isolated Kestrel review surface")
     ROOT.mkdir(exist_ok=True, parents=True)
     tmp = ROOT / (role + ".tmp")

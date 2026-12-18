@@ -52,6 +52,7 @@ GALLERY_MANIFEST_BYTES = 4_096
 PNG_BYTES = 8 * 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 GALLERY_CHECK_TTL = 10
+AGENT_TTL = 90
 TOKEN = secrets.token_urlsafe(32)
 LOCK = threading.Lock()
 studio_process = None
@@ -255,8 +256,35 @@ def read_png(path, digest):
 def unique_object(pairs):
     result = dict(pairs)
     if len(result) != len(pairs):
-        raise ValueError("Duplicate gallery key")
+        raise ValueError("Duplicate JSON key")
     return result
+
+
+def agent_snapshot():
+    """Lead publishes only confirmed running names and public tasks, never a transcript.
+
+    Atomically replace out/agents.json after checking the roster. Use Unix seconds
+    for observed and a running object such as {"transport": "Check interrupted writes"}.
+    An unavailable observation is different from a confirmed empty roster.
+    """
+    try:
+        raw = read_artifact(OUTPUT / "agents.json", 16_384)
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+        if type(data) is not dict or data.keys() != {"observed", "running"}:
+            return None
+        observed, running = data["observed"], data["running"]
+        now = time.time()
+        if (type(observed) not in (int, float) or not now - AGENT_TTL < observed <= now
+                or type(running) is not dict or len(running) > 20):
+            return None
+        for name, task in running.items():
+            if (not re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", name) or name in ("lead", "root")
+                    or type(task) is not str or not 1 <= len(task) <= 180
+                    or not task.isprintable() or task != task.strip()):
+                return None
+        return data
+    except (OSError, ValueError, RecursionError):
+        return None
 
 
 def gallery_manifest():
@@ -460,6 +488,12 @@ def latest_repeats(client):
 
 def snapshot():
     plan = json.loads(PLAN.read_text("utf-8"))
+    plan["workspace"] = True
+    agents = agent_snapshot()
+    plan["agentsObserved"] = agents["observed"] if agents else None
+    plan["activeAgents"] = list(agents["running"]) if agents else []
+    if agents:
+        plan["team"].extend([name, "", task] for name, task in agents["running"].items())
     plan["client"] = json.loads((HERE / "client.json").read_text("utf-8"))
     latest_repeats(plan["client"])
     plan["client"]["updated"] = (HERE / "client.json").stat().st_mtime
@@ -467,7 +501,7 @@ def snapshot():
         plan.setdefault("changed", {})[name] = (HERE / name).stat().st_mtime
     base = HERE.parents[1] / "prototypes"
     stamps = plan["changed"]
-    for name in ("gui", "library", "settings", "play"):
+    for name in ("gui", "library", "settings", "play", "workspace", "spaces", "personalize", "commands"):
         changed = [p.stat().st_mtime for p in (base / (name + ".js"), base / (name + ".css"))
                    if p.is_file() and not p.is_symlink()]
         if changed:
@@ -484,9 +518,12 @@ def snapshot():
 
 
 PREVIEWS = {name: kind for kind, files in {
-    'text/html': ('stage.html', 'hud.html'),
-    'text/css': ('gui.css', 'library.css', 'settings.css', 'play.css', 'editor.css'),
-    'text/javascript': ('gui.js', 'library.js', 'settings.js', 'play.js', 'editor.js', 'styles.js'),
+    'text/html': ('stage.html', 'hud.html', 'workspace.html'),
+    'text/css': ('gui.css', 'library.css', 'settings.css', 'play.css', 'editor.css',
+                 'workspace.css', 'commands.css', 'personalize.css', 'spaces.css'),
+    'text/javascript': ('gui.js', 'library.js', 'settings.js', 'play.js', 'editor.js', 'styles.js',
+                        'workspace.js', 'commands.js', 'personalize.js', 'spaces.js'),
+    'image/svg+xml': ('alpenglow.svg',),
     'image/png': ('valley.png',), 'font/ttf': ('Manrope.ttf',)
 }.items() for name in files}
 

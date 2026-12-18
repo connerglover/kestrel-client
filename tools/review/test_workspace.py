@@ -1,0 +1,253 @@
+"""Smoke-test the local launcher draft or a single-file export in offline Chromium."""
+import argparse
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import urldefrag
+
+from playwright.sync_api import expect, sync_playwright
+
+SOURCE = Path(__file__).resolve().parents[2] / "prototypes" / "workspace.html"
+# Distinguish each destination from an empty shell with the same toolbar.
+ROUTES = {
+    "home": "Play", "welcome": "Choose your look", "accounts": "Add account",
+    "profiles": "New profile", "hud": "Done", "title": "Back to launcher",
+    "worlds": "Create world", "servers": "Add server", "world": "Pause",
+    "pause": "Resume", "quick": "Edit HUD", "settings": "After launch",
+    "video": "Shader pack", "themes": "Accent color", "packs": "Active packs",
+    "controls": "Mouse sensitivity", "audio": "Output device", "profiler": "Sample trace",
+    "author": "Video Settings layout", "plugins": "Add plugin", "sources": "Add source",
+    "files": "Data directory", "migration": "Choose a location", "backups": "Back up now",
+    "updates": "Check now", "firewall": "Review plugin access",
+    "expert": "Before you continue", "recovery": "Emergency lockdown",
+}
+
+
+def button(scope, name):
+    return scope.get_by_role("button", name=name, exact=True)
+
+
+def route(page, name):
+    main = page.locator("#main")
+    expect(main).to_have_attribute("data-route", name)
+    expect(main).to_be_in_viewport()
+    return main
+
+
+def scan_routes(page, url):
+    names = set(page.evaluate("Object.keys(window.K.views)"))
+    if missing := ROUTES.keys() - names:
+        raise AssertionError(f"Missing routes {sorted(missing)}")
+    problems = []
+    for name in sorted(names):
+        # The draft reads the fragment at startup. Changing just the hash
+        # on an open page would keep the previous screen mounted.
+        page.goto("about:blank")
+        page.goto(f"{url}#{name}")
+        main = route(page, name)
+        overflow = page.evaluate("""async () => {
+          await document.fonts.ready
+          return [...document.querySelectorAll('html,body,#app,#main,#ws-bar,#ws-nav')]
+            .filter(el => el.scrollWidth > el.clientWidth + 1)
+            .map(el => [el.id || el.tagName, el.scrollWidth, el.clientWidth])
+        }""")
+        if overflow:
+            problems.append(f"{name} horizontal overflow {overflow}")
+        if name == "hud":
+            expect(page.frame_locator("#kh-frame").locator("#done")).to_be_in_viewport()
+        else:
+            text = " ".join(main.inner_text().lower().split())
+            if (text in ("", "in progress") or ROUTES.get(name, "").lower() not in text
+                    or not main.locator("button:visible, input:visible, select:visible").count()):
+                problems.append(f"{name} missing content or controls")
+    if problems:
+        raise AssertionError("\n".join(problems))
+    return len(names)
+
+
+def customize(page):
+    root = page.locator("html")
+    trigger = page.locator("#ws-customize")
+    dialog = page.get_by_role("dialog", name="Customize")
+
+    def select(name):
+        dialog.get_by_role("radio", name=name, exact=True).check()
+
+    trigger.click()
+    select("Light")
+    select("Forest")
+    dialog.get_by_label("Accent hex").fill("#ec7609")
+    expect(page.locator("#ws-play")).to_have_css("background-color","rgb(236, 118, 9)")
+    expect(root).to_have_attribute("data-frame", "light")
+    button(dialog, "Cancel").click()
+    expect(root).to_have_attribute("data-frame", "dark")
+    expect(trigger).to_be_focused()
+    trigger.click()
+    expect(dialog.get_by_role("radio", name="Twilight")).to_be_checked()
+    select("Light")
+    select("Glacier")
+    select("Valley")
+    hex_value = dialog.get_by_label("Accent hex")
+    hex_value.fill("zzz")
+    button(dialog, "Apply").click()
+    expect(hex_value).to_be_focused()
+    hex_value.fill("A4D5F0")
+    button(dialog, "Apply").click()
+    expect(dialog).to_be_hidden()
+    page.reload()
+    route(page, "home")
+    expect(root).to_have_attribute("data-frame", "light")
+    expect(root).to_have_attribute("data-scenery", "valley")
+    trigger.click()
+    expect(hex_value).to_have_value("#A4D5F0")
+    for name in ("Light", "Glacier", "Valley"):
+        expect(dialog.get_by_role("radio", name=name, exact=True)).to_be_checked()
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+
+
+def keyboard_launch(page):
+    profile = page.locator("#pickProfile")
+    expect(profile).to_be_focused()
+    page.keyboard.press("Control+k")
+    query = page.get_by_role("combobox", name="Search pages and actions")
+    expect(query).to_be_focused()
+    query.fill("palette")
+    expect(page.locator("#cmd-appearance")).to_be_visible()
+    query.fill("play")
+    page.keyboard.press("Enter")
+    title = route(page, "title")
+    expect(button(title, "Singleplayer")).to_be_focused()
+    expect(page.locator("html")).to_have_css("--accent", "#a4d5f0")
+    page.keyboard.press("Escape")
+    route(page, "home")
+    expect(page.locator("#ws-play")).to_be_focused()
+
+
+def resize_launcher(page):
+    for width, height in ((1280, 800), (720, 480), (1280, 800)):
+        page.set_viewport_size({"width": width, "height": height})
+        nav = page.locator("#ws-nav")
+        expect(page.locator("html")).to_have_attribute("data-rail", "compact" if width == 720 else "open")
+        links = nav.locator(".ws-group .ws-link") if width == 720 else nav.locator(".ws-pins .ws-link")
+        expect(links).to_have_count(10 if width == 720 else 3)
+        for link in links.all():
+            label = link.locator("small")
+            expect(label).to_be_in_viewport(ratio=1)
+            link.hover()
+            expect(page.locator("#tooltip")).to_be_hidden()
+        page.locator("#ws-customize").click()
+        dialog = page.locator("#kt-customize")
+        expect(dialog.get_by_role("switch")).to_be_in_viewport(ratio=1)
+        page.keyboard.press("Escape")
+
+
+def commands_and_hud(page):
+    search = page.locator("#ws-search")
+    query = page.get_by_role("combobox", name="Search pages and actions")
+    search.click()
+    expect(query).to_be_focused()
+    query.fill("no-such-destination")
+    expect(page.get_by_text("No matches.", exact=False)).to_be_visible()
+    query.fill("Audio")
+    page.keyboard.press("Enter")
+    route(page, "audio")
+    bar = page.locator("#ws-bar")
+    for action, target in [("Back", "home"), ("Forward", "audio"), ("Back", "home")]:
+        button(bar, action).click()
+        route(page, target)
+
+    def open_hud():
+        page.keyboard.press("Control+k")
+        expect(query).to_be_focused()
+        query.fill("HUD editor")
+        page.keyboard.press("Enter")
+        route(page, "hud")
+        return page.frame_locator("#kh-frame")
+
+    editor = open_hud()
+    expect(editor.locator("#profile")).to_have_value("Minimal")
+    editor.locator("#themes").click()
+    button(editor, "Apply Glacier").click()
+    editor.locator("#done").click()
+    route(page, "home")
+    editor = open_hud()
+    expect(editor.locator("#fps")).to_have_css("color", "rgb(183, 255, 255)")
+    editor.locator("#done").click()
+    route(page, "home")
+
+
+def play_and_return(page):
+    page.locator("#ws-play").click()
+    title = route(page, "title")
+    expect(button(title, "Minimal")).to_be_visible()
+    button(title, "Singleplayer").click()
+    button(route(page, "worlds"), "Play Pine Ridge").click()
+    scene = route(page, "world")
+    expect(scene.get_by_text("Pine Ridge", exact=True)).to_be_in_viewport()
+    page.keyboard.press("ShiftRight")
+    route(page, "quick")
+    page.keyboard.press("Escape")
+    route(page, "world")
+    page.keyboard.press("Escape")
+    button(route(page, "pause"), "Save and quit to title").click()
+    button(route(page, "title"), "Back to launcher").click()
+    route(page, "home")
+    expect(page.locator("#pickProfile")).to_have_value("Minimal")
+
+
+def exercise(browser, path, width, height):
+    page = browser.new_page(offline=True, reduced_motion="reduce", viewport=dict(width=width, height=height))
+    page.set_default_timeout(4000)
+    errors = set()
+    url = path.as_uri()
+
+    def request(req):
+        if req.url.startswith(("http:", "https:", "ws:", "wss:")):
+            errors.add("Unexpected network request")
+        if path != SOURCE and req.url.startswith("file:") and urldefrag(req.url).url != url:
+            errors.add(f"Single-file preview requested {req.url[:180]}")
+
+    page.on("request", request)
+    page.on("pageerror", lambda error: errors.add(str(error)[:220]))
+    page.on("console", lambda msg: errors.add(msg.text[:220]) if msg.type == "error" else None)
+    try:
+        page.goto(url)
+        route(page, "home")
+        expect(page.locator("#ws-play")).to_be_in_viewport(ratio=1)
+        if width == 1280:
+            resize_launcher(page)
+        page.locator("#pickProfile").select_option("Minimal")
+        customize(page)
+        page.locator("#pickProfile").focus()
+        keyboard_launch(page)
+        expect(page.locator("#pickProfile")).to_have_value("Minimal")
+        commands_and_hud(page)
+        play_and_return(page)
+        count = scan_routes(page, url)
+        if errors:
+            raise AssertionError(sorted(errors))
+        print(f"{width}x{height} passed {count} routes, profile, Customize, search, history, HUD and offline scene")
+    finally:
+        page.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path, nargs="?", default=SOURCE)
+    path = parser.parse_args().path.resolve(strict=True)
+    digest = sha256(path.read_bytes()).hexdigest() if path != SOURCE else None
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chromium", headless=True)
+        try:
+            for size in ((1280, 800), (720, 480)):
+                exercise(browser, path, *size)
+        finally:
+            browser.close()
+    if digest:
+        if sha256(path.read_bytes()).hexdigest() != digest:
+            raise AssertionError("Export changed during the test. Rerun on a stable file.")
+        print(f"Standalone SHA-256 {digest}")
+
+
+if __name__ == "__main__":
+    main()

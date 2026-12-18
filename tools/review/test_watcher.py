@@ -6,6 +6,7 @@ import os
 import stat
 import subprocess
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from urllib.request import Request, urlopen
@@ -30,6 +31,33 @@ def manifest(digest=DIGEST):
 
 
 class Watcher(unittest.TestCase):
+    def test_agent_snapshot(self):
+        with TemporaryDirectory() as tmp, patch.object(server, "OUTPUT", Path(tmp).resolve()), \
+                patch.object(server.time, "time", return_value=1000):
+            path = server.OUTPUT / "agents.json"
+            self.assertIsNone(server.agent_snapshot())
+            tasks = {f"worker_{i}": "Checking terrain" for i in range(20)}
+            data = dict(observed=910.5, running=tasks)
+            path.write_text(json.dumps(data))
+            plan = server.snapshot()
+            self.assertEqual(plan["agentsObserved"], 910.5)
+            self.assertEqual(plan["activeAgents"], list(tasks))
+            self.assertIn(["worker_0", "", "Checking terrain"], plan["team"])
+            self.assertEqual(plan["team"][0][0], "Lead")
+            for bad in (
+                "{", "x"*16385, '{"observed":1000,"running":{"a":"one","a":"two"}}',
+                json.dumps(dict(data, unexpected="private")),
+                *(json.dumps(dict(data, observed=t)) for t in (910, 1001, True, None, "1000", float("nan"))),
+                *(json.dumps(dict(data, running=r)) for r in (
+                    [], dict(tasks, extra="21st task"), {"root": "Task"}, {"lead": "Task"},
+                    {"../bad": "Task"}, {"a": ""}, {"a": "task\nnext"}, {"a": "x"*181}, {"a": {}})),
+            ):
+                with self.subTest(raw=bad[:80]):
+                    path.write_text(bad)
+                    self.assertIsNone(server.agent_snapshot())
+            path.write_text(json.dumps(dict(observed=1000, running={})))
+            self.assertEqual(server.agent_snapshot(), {"observed": 1000, "running": {}})
+
     def test_repeat_receipt_matches_exact_group_only(self):
         group = json.loads((server.HERE.parent / "parity/render.json").read_text("utf-8"))[0]
         digest = sha256(json.dumps(group, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -319,6 +347,8 @@ class Watcher(unittest.TestCase):
                 self.assertTrue(page.is_hidden("#parity"))
                 self.assertEqual(page.locator("#areaInfo").get_attribute("data-area"), area)
                 self.assertEqual(page.locator("#feature " + selector).count(), 1, area)
+                if area in {"home", "demo"}:
+                    self.assertEqual(page.locator('#feature a[href="/demo/workspace.html"]').count(), 1)
                 if area == "shaders":
                     for preset in ("potato", "competitive", "balanced", "cinematic"):
                         key = "daylight-" + preset
@@ -346,6 +376,29 @@ class Watcher(unittest.TestCase):
             for segment in page.locator("#totalTrack button").all():
                 segment.press("Space")
                 self.assertEqual(page.get_attribute("#areaInfo", "data-area"), segment.get_attribute("data-area"))
+            # Reviewer reports stay visible but never supply or inflate the running count.
+            report.record("basic", "html", 1, "testing", "Checked plugin search.", element="plugins")
+            page.click("#run summary")
+            roster = server.OUTPUT / "agents.json"
+            running = {"basic": "Review plugins", "transport": "Check partial reads"}
+            def check_count(expected, observed, tasks):
+                roster.write_text(json.dumps(dict(observed=observed, running=tasks)))
+                for stats in ("projectStats", "stats"):
+                    page.locator(f"#{stats} > div").filter(has_text="Active subagents").get_by_text(
+                        expected, exact=True).wait_for()
+                page.locator("#feeds").get_by_text("Checked plugin search.", exact=False).wait_for()
+            check_count("2", time.time(), running)
+            self.assertEqual(page.locator("#work b").filter(has_text="· active").count(), 2)
+            self.assertIn("Check partial reads", page.inner_text("#work"))
+            page.route("**/plan", lambda route: route.abort())
+            page.locator("#live.bad").wait_for()
+            self.assertNotIn("· active", page.inner_text("#work"))
+            self.assertEqual(page.locator("#stats b").first.inner_text(), "—")
+            page.unroute("**/plan")
+            page.locator("#work b").filter(has_text="transport").wait_for()
+            check_count("0", time.time(), {})
+            check_count("—", time.time() - server.AGENT_TTL, running)
+            self.assertNotIn("· active", page.inner_text("#work"))
             self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
             self.assertFalse(errors)
             chrome.close()
@@ -678,6 +731,8 @@ class Watcher(unittest.TestCase):
                 self.assertTrue(set(data["cases"]) <= available[key])
             request("/parity/compare.py", 404)
             request("/parity?file=world.json", 404)
+            request("/agents.json", 404)
+            request("/out/agents.json", 404)
             self.assertTrue(set(plan["finished"]) <= set(x[0] for x in plan["tasks"]))
             source = plan["source"]
             self.assertTrue(source["complete"])

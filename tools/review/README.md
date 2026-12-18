@@ -1,5 +1,10 @@
 # Independent interaction reviews
 
+Use `demo.review(role, element, revision, workspace=True)` when assigned the connected
+launcher at `prototypes/workspace.html`. Use the default for earlier stage screens.
+The matching trace command takes `--workspace --element ELEMENT`. The two entry
+pages keep their own saved selections. Keep each review on its assigned version.
+
 This is a design prototype. Judge the experience on the assigned screen. Be critical and specific. Leave missing functionality, unimplemented backend behavior and broken technical controls out of UX ratings. Report them separately. A confusing control is a design finding, while an unimplemented click is a technical issue. If the screen cannot be assessed, mark it blocked.
 
 ## Settings task card

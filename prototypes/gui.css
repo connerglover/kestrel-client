@@ -183,6 +183,17 @@ input:not([type=checkbox],[type=color],[type=radio],[type=range]),textarea,selec
 .compact #rail{width:68px;padding-inline:10px}.compact #rail :is(button,.kbrand){justify-content:center;padding-inline:0}.compact #rail span,.compact .kperson svg{display:none}
 .still *{animation:none!important;transition:none!important}
 @media(max-width:1050px){#rail{padding-inline:10px}#rail :is(button,.kbrand){justify-content:center;padding-inline:0}#rail span,.kperson svg{display:none}}
+#rail button[data-action="go:plugins"]:is(:hover,:focus-visible) span{
+ display:block;pointer-events:none
+}
+@media(max-width:1050px){
+ #rail button[data-action="go:plugins"]:is(:hover,:focus-visible) span{
+  position:fixed;left:65px;z-index:2;padding:6px 10px;background:#303741;color:var(--ink);border-radius:8px
+ }
+}
+.compact #rail button[data-action="go:plugins"]:is(:hover,:focus-visible) span{
+ position:fixed;left:65px;z-index:2;padding:6px 10px;background:#303741;color:var(--ink);border-radius:8px
+}
 @media(max-width:710px){.kh-list .spread{flex-wrap:wrap}.kh-launch button{min-width:110px}.kh-hero{padding:20px;height:auto;min-height:420px}.kh-list{padding:18px}.kh-copy p{font-size:12px}.kh-server{gap:8px}}
 .kh-meta{display:flex;align-items:center;gap:11px;margin:8px 0 -28px;color:#d2d9e2}.kh-meta button{padding:4px 2px;font-size:13px;min-height:28px;color:inherit}.kh-meta svg.gicon{width:14px}
 .return-setup{padding:14px 22px 0}

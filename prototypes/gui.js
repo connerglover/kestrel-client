@@ -3,12 +3,15 @@
 const $=id=>document.getElementById(id), views=Object.create(null), stack=[]
 const paths={play:"M5 3l15 9-15 9Z",plus:"M12 4v16M4 12h16",edit:"M4 16L17 3l4 4L8 20l-5 1Z M14 6l4 4",trash:"M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",back:"M20 12H4m7-7-7 7 7 7",right:"M9 5l7 7-7 7",down:"M5 9l7 7 7-7",settings:"M8 4l2-2h4l1 3 3 1 3 3-1 3 1 3-3 4-3 0-1 3h-4l-2-3H5l-3-5 2-2-1-4 3-3Z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",user:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 6 0 0 1 16 0",folder:"M3 5h7l2 2h9v13H3Z",check:"M4 12l5 5L20 6",search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",world:"M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20",heart:"M12 21 3 12C-2 4 8 0 12 7 16 0 26 4 21 12Z",layers:"M2 8l10-5 10 5-10 5ZM2 13l10 5 10-5M2 18l10 5 10-5",shield:"M12 2l9 4v5q0 7-9 11-9-4-9-11V6Z M8 12l3 3 5-6",refresh:"M4 11a8 8 0 0 1 15-4l2 3m0-6v6h-6M3 14l2 3a8 8 0 0 0 15-4M3 20v-6h6",grid:"M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",keyboard:"M2 5h20v14H2ZM6 9h1m4 0h1m4 0h1M8 15h8",star:"M12 2l3 7h7l-5 5 1 7-6-3-6 3 1-7-5-5h7Z",x:"M5 5l14 14M5 19 19 5",sliders:"M2 8h8m4 0h8M2 16h12m4 0h4M10 5v6M16 13v6",download:"M12 2v13m-5-5 5 5 5-5M3 16v5h18v-5",eye:"M2 12Q12-3 22 12 12 27 2 12M15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0",box:"M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10",menu:"M3 6h18M3 12h18M3 18h18",monitor:"M2 4h20v13H2ZM12 17v4m-5 0h10",home:"M3 11l9-8 9 8v10h-6v-7H9v7H3Z",images:"M3 3h18v18H3ZM3 17l5-5 4 4 4-5 5 6M8 7h1",volume:"M3 9h4l6-5v16l-6-5H3ZM17 8q4 4 0 8M20 5q6 7 0 14",spark:"M12 2q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10Z",lock:"M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3",trophy:"M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 6 4 6M18 5h4q0 6-4 6M12 15v6m-5 0h10",palette:"M12 3a9 9 0 1 0 0 18c4 0-2-6 4-6q6 0 5-5a9 9 0 0 0-9-7M7 11h1M10 7h1M15 8h1M7 15h1",copy:"M9 9h12v12H9ZM5 15H3V3h12v2",file:"M5 3h9l5 5v13H5ZM14 3v6h5",arrow:"M4 12h16m-7-7 7 7-7 7",pin:"M9 3h6v5l4 6H5l4-6ZM12 14v8",clock:"M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 6v6l4 2",cloud:"M6 18a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8Z",power:"M12 2v10M7 5a9 9 0 1 0 10 0"}
 paths.tools=paths.sliders
+paths.compass="M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M17 7l-3 7-7 3 3-7Z M10 10l4 4"
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const icon=x=>'<svg class="gicon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+(paths[x]||paths.grid)+'"/></svg>'
 const tip=t=>'<span tabindex="0" role="note" class="sim-tip" aria-label="'+esc(t)+'" data-tip="'+esc(t)+'">i</span>'
 const assigned=name=>s.profiles.filter(key=>s.bindingsByProfile?.[key]===name||(key===s.profile&&name===s.account))
-const store='kestrel-walkthrough-v1'
+const workspace=document.documentElement.hasAttribute('data-workspace')
+const store=workspace?'kestrel-workspace-v1':'kestrel-walkthrough-v1'
 const s={route:'welcome',game:false,activeWorld:'',account:'Robin',accounts:['Robin','Finch'],profile:'Competitive',profiles:['Competitive','Minimal'],servers:[{name:'Summit',address:'summit.example',favorite:true},{name:'Meadow',address:'meadow.example',favorite:true}],worlds:[{name:'Pine Ridge',mode:'Survival'}],fov:90,volume:65,shader:'Kestrel',fullscreen:false,experience:'Modern',compact:false,accent:'#ffa567',expert:false,disabled:[],motion:true,wallpaper:'Valley',launchBehavior:'Minimize'}
+if(workspace)Object.assign(s,{accent:'#c1b8ff',wallpaper:'Alpenglow'})
 try{Object.assign(s,JSON.parse(localStorage.getItem(store)))}catch{}
 s.bindingsByProfile??={};s.bindingsByProfile[s.profile]=s.account
 const looks=['Familiar','Modern','Custom']
@@ -16,7 +19,7 @@ const accentColors={'#ffa567':'Orange','#93c5fd':'Blue','#8ee2c4':'Mint','#d6adf
 const accentName=hex=>accentColors[hex]??'Custom'
 if(!looks.includes(s.experience))s.experience='Modern'
 const hudNames=['Competitive','Minimal']
-const hudIndex=profile=>Number(profile==='Minimal')
+const hudIndex=profile=>Number((s.spaces?.items?.[profile]?.preset??profile)==='Minimal')
 function defaultHud(minimal){
  const base={x:24,y:76,color:'#ffffff',background:'#151920',radius:minimal?2:7,opacity:minimal?73:92,visible:true,locked:false}
  return {
@@ -190,18 +193,34 @@ let timer
 function toast(t){const el=$('status');el.textContent=t;el.hidden=false;clearTimeout(timer);timer=setTimeout(()=>el.hidden=true,3300)}
 function save(){try{localStorage.setItem(store,JSON.stringify(s.sessionAccount?{...s,accounts:s.accounts.filter(x=>x!==s.sessionAccount),account:s.account===s.sessionAccount?'':s.account,sessionAccount:null,bindingsByProfile:Object.fromEntries(Object.entries(s.bindingsByProfile||{}).filter(([,v])=>v!==s.sessionAccount))}:s))}catch{toast('Storage unavailable. Changes last for this visit.')}}
 function close(){document.body.append($('tooltip'));$('sheet').close();$('tooltip').hidden=true}
+let pluginScroll=0,pluginControl
+document.addEventListener('focusin',e=>{
+ if(e.target.matches('#main[data-route="plugins"] .kl-row button[data-lib]'))pluginControl=e.target.dataset.lib
+})
 function modal(title,html){document.body.append($('tooltip'));$('tooltip').hidden=true;const el=$('sheet');el.innerHTML='<div class="spread"><h2 id="sheetTitle">'+esc(title)+'</h2><button class="square quiet" aria-label="Close" data-dismiss>'+icon('x')+'</button></div>'+html;if(!el.open)el.showModal()}
 function render(){
  const main=$('main'),same=main?.dataset.route===s.route,scroll=same?main.scrollTop:0
+ if(main?.dataset.route==='plugins')pluginScroll=main.scrollTop
  const setup=inSetup()&&s.route==='migration'
  const full=inSetup()||['title','worlds','servers','world','pause','quick','hud','welcome'].includes(s.route)
  const accent=inSetup()||s.route==='welcome'?previewLook().accent:s.accent
  applyAccent(accent)
  document.body.classList.toggle('compact',s.compact);document.body.classList.toggle('still',!s.motion)
  $('tooltip').hidden=true
- $('app').innerHTML=(!s.game&&!full?rail():'')+'<main id="main" tabindex="-1" data-route="'+esc(s.route)+'">'+(setup?'<div class="return-setup"><button data-action="go:welcome">'+icon('back')+' Back to setup</button></div>':'')+(views[s.route]?.()??'<div class="page">In progress</div>')+'</main>'
+ const content='<main id="main" tabindex="-1" data-route="'+esc(s.route)+'">'+(setup?'<div class="return-setup"><button data-action="go:welcome">'+icon('back')+' Back to setup</button></div>':'')+(views[s.route]?.()??'<div class="page">In progress</div>')+'</main>'
+ const shell=!s.game&&!full
+ $('app').innerHTML=window.Workspace ? window.Workspace.frame(content,shell,mark) : (shell?rail():'')+content
  if(!same)$('main').classList.add('arrive')
- $('main').scrollTop=scroll;save()
+ if(s.route==='plugins'){
+  const list=$('main')
+  list.scrollTop=pluginScroll
+  if(!same){
+   const control=pluginControl&&list.querySelector(`button[data-lib="${pluginControl}"]:enabled`)
+   const target=control||list
+   target.focus({preventScroll:true})
+  }
+ }else $('main').scrollTop=scroll
+ save()
 }
 function go(r,replace=false){
  const previous=s.route
@@ -216,7 +235,8 @@ function go(r,replace=false){
  else if(!replace&&s.route!==r)stack.push(s.route)
  if(r==='accounts'&&s.game&&!s.activeWorld&&s.disabled.includes('accounts')){toast('Account controls are available in the launcher.');return}
  s.route=r;s.inSetup=inSetup();render()
- if(r==='home'&&['themes','welcome'].includes(previous))document.querySelector('.kh-launch button').focus({preventScroll:true})
+ if(workspace&&r==='home'&&previous==='title')$('ws-play')?.focus({preventScroll:true})
+ if(r==='home'&&['themes','welcome'].includes(previous))document.querySelector('.kh-launch button, #ws-play')?.focus({preventScroll:true})
  if(r==='welcome'&&['themes','migration'].includes(previous)){
   const trigger=previous==='migration'?'[data-action="go:migration"]':fromHome?'.klooks [aria-checked=true]':'[data-action=custom]'
   document.querySelector(trigger)?.focus()
@@ -226,7 +246,7 @@ function back(){if($('sheet').open)return close()
  if(s.route==='welcome')return skipSetup()
  const fixed={world:'pause',pause:'world',quick:'world',title:'home',home:'home'}
  go(fixed[s.route]||stack.pop()||(s.game?(s.activeWorld?'pause':'title'):'home'),true)}
-window.K={views,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,homeLook,previewLook,hudIndex,accentColors,accentName,displayLayers,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
+window.K={views,defaultHud,s,go,back,render,save,esc,tip,icon,toast,modal,close,inSetup,homeLook,previewLook,hudIndex,accentColors,accentName,displayLayers,hudSummary,draftKeys,draftSource,draftSources,draftLabel,updateDraft,hudLayerShown,applyAccent}
 const mark='<svg class="falcon" aria-hidden="true" viewBox="0 0 44 40"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg>'
 const act=(a,label,ic,cl='')=>`<button data-action="${a}" class="${cl}" aria-label="${esc(label)}" title="${esc(label)}">${ic?icon(ic):''}<span>${esc(label)}</span></button>`
 const nav=(r,label,ic)=>act('go:'+r,label,ic,'quiet '+(s.route===r?'on':''))
@@ -325,6 +345,7 @@ function choose(name,refresh=true){
  if(s.activeWorld&&s.bindingsByProfile[name]&&s.bindingsByProfile[name]!==s.account){toast('Disconnect before selecting a different player.');return}
  s.bindingsByProfile??={}
  s.bindingsByProfile[s.profile]=s.account
+ window.K.switchSpace?.(s.profile,name)
  s.profile=name
  if(s.accounts.includes(s.bindingsByProfile[name]))s.account=s.bindingsByProfile[name]
  useLayout(name)
@@ -455,12 +476,20 @@ function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
  const b=el.getBoundingClientRect();($('sheet').open?$('sheet'):document.body).append(t)
  t.textContent=el.dataset.tip;t.hidden=false
  t.style.width=''
+ if(el.closest('#ws-nav')&&b.right+t.offsetWidth+14<innerWidth){
+  t.style.left=(b.right+9)+'px'
+  t.style.top=Math.max(4,Math.min(innerHeight-t.offsetHeight-4,b.top+(b.height-t.offsetHeight)/2))+'px'
+  return
+ }
  t.style.left=Math.max(6,Math.min(innerWidth-t.offsetWidth-6,b.left-12))+'px'
  t.style.top=(b.bottom+t.offsetHeight+10>innerHeight?b.top-t.offsetHeight-8:b.bottom+7)+'px'}
 for(const evt of ['mouseover','focusin']) document.addEventListener(evt,hint)
 document.addEventListener('focusout',()=>$('tooltip').hidden=true)
 document.addEventListener('DOMContentLoaded',()=>{
  const route=location.hash.slice(1)
+ if(workspace&&!Object.hasOwn(views,route)){
+  s.route='home';s.game=false;s.inSetup=false;s.activeWorld=''
+ }
  const restoreSetup=(!route||route==='welcome')&&s.inSetup&&['themes','migration'].includes(s.route)
  if(restoreSetup)stack.push('welcome')
  else if(Object.hasOwn(views,route)){s.route=route;s.game=['title','worlds','servers','world','pause','quick'].includes(route)}

@@ -62,10 +62,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native",action="store_true",help="Check the isolated Studio display")
     parser.add_argument("--element", help="Check a walkthrough screen")
+    parser.add_argument("--workspace", action="store_true", help="Check the tinted launcher draft")
     parser.add_argument("files", nargs="+", type=Path)
     args = parser.parse_args()
     target = DISPLAY if args.native else EDITOR
     if args.element:
-        target = EDITOR.removesuffix("hud.html") + "stage.html#" + args.element
+        source = "workspace.html" if args.workspace else "stage.html"
+        target = EDITOR.removesuffix("hud.html") + source + "#" + args.element
     results = [summarize(path, target) for path in args.files]
     raise SystemExit(0 if all(results) else 1)

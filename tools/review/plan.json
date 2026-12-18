@@ -1,5 +1,72 @@
 {
  "reviewChanges": {
+  "html/home/4": {
+   "from": 3,
+   "changes": {
+    "labels": {
+     "fields":["composition","states","readability","navigation","efficiency"],
+     "basic":"Shortcut names are printed under the icons instead of appearing over other items. Check them on the same launcher at both widths, including resizing without reload. Can you see the compact sidebar switch in Customize?",
+     "advanced":"Compact links and pinned shortcuts now have permanent captions. Cross the 840 px breakpoint both ways without reloading. Repeat favorite navigation and inspect the compact Customize controls.",
+     "expert":"Check the HUD, Theme and Video shortcuts, Profiles and edition text with keyboard focus and hover before and after resizing. Captions replace popovers. Verify the compact Customize switch can be reached without scrolling."
+    }
+   }
+  },
+  "html/profiles/2": {
+   "from":1,
+   "changes":{
+    "layouts":{
+     "fields":["composition","type","imagery","identity","states","ease","navigation","feedback","customization","efficiency","precision","recovery","readability"],
+     "basic":"Profiles now has two starter layouts, player choice and folders. Copy a profile, correct a wrong selection and identify which layout is active.",
+     "advanced":"Duplicate an existing profile into a folder and compare it with the original. Try sharing a selection and back out without losing your changes.",
+     "expert":"Check keyboard access to nested folders, duplicate and rename, verify independent HUD and player choices and inspect sharing boundaries."
+    }
+   }
+  },
+  "html/home/3": {
+   "from": 2,
+   "changes": {
+    "scope": {
+     "fields":["feedback","precision","customization","ease","readability","states"],
+     "basic":"Customize now explains the frame and game menu. Try the same mistaken palette, Cancel and Apply tasks. Check color and background after Play, and check what Minimal will display before starting.",
+     "advanced":"The launcher now shares accent and background with the menus and summarizes the current layout. Retry your change order and recovery in both sizes, then check the saved settings after Play.",
+     "expert":"You can now type an accent hex value directly. Verify the exact applied palette and background across launch and return. Check the profile summary and whether a cancelled choice changes the previous result."
+    },
+    "shortcuts": {
+     "fields":["navigation","efficiency","recovery","composition","imagery","ease","precision"],
+     "basic":"Search now recognizes palette and Play. Check returning to Play, and whether you can find the compact launcher actions with the side labels.",
+     "advanced":"We removed the duplicate plugin shortcut and moved labels to the side. Short windows fit the main links first. Repeat the profile, search and favorite tasks, including Ctrl+K immediately after switching.",
+     "expert":"Play now focuses the first game option and returning restores Play. Repeat keyboard handoff, search for play immediately from the profile selector and check compact tooltips for overlap."
+    }
+   }
+  },
+  "html/home/2": {
+   "from": 1,
+   "changes": {
+    "workspace": {
+     "fields": ["composition","type","imagery","identity","states","ease","navigation","feedback","customization","efficiency","precision","recovery","readability"],
+     "basic": "Home now has a tinted sidebar, landscape, profile picker, server shortcuts and Customize. Try a palette, cancel a mistake and choose a play profile. Find Play and get back.",
+     "advanced": "Try the new sidebar, saved colors and command search. Change profile, correct a mistaken theme, find a favorite and return to verify your choices at both sizes.",
+     "expert": "Use the new sidebar and command search with the keyboard. Verify exact saved appearance, focus after cancellation, switching profile, opening Play and returning at both sizes."
+    }
+   }
+  },
+  "html/plugins/2": {
+   "from": 1,
+   "changes": {
+    "scope": {
+     "fields": ["feedback","precision","customization","ease","states"],
+     "basic": "Details now includes a switch and names the current layout. Repeat your Compass and Frame counter mistake, correct it and check the result on returning.",
+     "advanced": "Installed and Details distinguish shared switches and current profile layout. Repeat your two changes across Profiles and verify both displays.",
+     "expert": "Check the new global switch labels and layout-specific effects. Verify effective state on both profiles and compare Details to Installed."
+    },
+    "return": {
+     "fields": ["navigation","efficiency","recovery","readability","composition","states","imagery"],
+     "basic": "The compact list, labels, hover and inline confirmations changed. Find Compass, check Updates and use Home to return.",
+     "advanced": "The list now restores its scroll position and focus and shows inline messages. Check the same navigation in compact mode and watch the Updates control.",
+     "expert": "Repeat keyboard return to Installed after visiting Home. Check Tab order, the remembered control, inline confirmations and compact scrolling."
+    }
+   }
+  },
   "html/welcome/17": {
    "from": 16,
    "changes": {
@@ -174,8 +241,8 @@
   [
    "home",
    "Launcher",
-   "Profile switcher, favorites, local play and navigation",
-   "gui.js"
+   "Launcher draft passed its review. Profile picker, favorites, palette and keyboard navigation use local data.",
+   "workspace.js"
   ],
   [
    "accounts",
@@ -284,7 +351,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Verified local pack changes and fixed walking at a section boundary. Three workers finished."
+   "Verified interrupted encrypted fixture sessions and two repeated resource trials. Reviewing the new launcher and 28 connected preview screens."
   ]
  ],
  "finished": [
@@ -292,18 +359,25 @@
   "fixtures",
   "navigation",
   "buttons",
-  "round1"
+  "round1",
+  "home"
  ],
  "active": [
+  "profiles",
+  "plugins",
   "flow",
   "access"
  ],
- "next": "Exercise a trusted session from launch through reconnect, including valid input and a stalled or interrupted stream. Live sign-in, owner startup and reference comparisons remain open.",
+ "next": "Review the connected launcher draft and retest the plugin library. Live service approval, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [
+   "workspace",
+   "Connected HTML draft"
+  ],
+  [
    "home",
-   "Launcher"
+   "Earlier launcher"
   ],
   [
    "welcome",

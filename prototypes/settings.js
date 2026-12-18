@@ -24,7 +24,7 @@
     compact:['Compact launcher',false,'Fit more controls in the sidebar.'],
     motion:['Interface motion',true,'Allow transitions and animated menus.'],
     launchBehavior:['After launch',['Minimize','Stay open','Close'],'What the launcher does when a game starts.'],
-    wallpaper:['Background',['Valley','Dusk','Graphite']],
+    wallpaper:['Background',[...(document.documentElement.hasAttribute('data-workspace')?['Alpenglow']:[]),'Valley','Dusk','Graphite']],
     experience:['Interface',['Modern','Familiar','Custom']],
     crosshair:['Crosshair',true], coords:['Coordinates',false],
     fps:['FPS counter',true], keystrokes:['Keystrokes',true],

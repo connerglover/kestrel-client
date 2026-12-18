@@ -15,9 +15,18 @@ offscreen results do not establish gameplay compatibility for the main client.
 | From the repository root | Command |
 | --- | --- |
 | Build the native workspace | `cargo build --workspace --locked` |
+| Build the self-contained HTML walkthrough | `python -B tools/review/bundle_workspace.py` |
+| Run the [local HTML draft](http://127.0.0.1:47893/) | `python -B tools/review/bundle_workspace.py --serve` |
 | Check the offline CLI | `cargo run --locked --manifest-path offline/Cargo.toml -p kestrel-cli -- status` |
 | Start the [native review watcher](http://127.0.0.1:47891/) | `python -B tools/review/server.py` |
 | Start the [offline dashboard](http://127.0.0.1:49819/) | `python -B offline/tools/dashboard/serve.py --background` |
+
+Open `out/Kestrel-preview.html` directly for the offline walkthrough. The
+[source draft](prototypes/workspace.html) also works with the adjacent files.
+Choose **Customize** to try a launcher palette and **Ctrl+K** to find a screen.
+**Play** opens the sample menus. The preview uses local browser storage and
+sample data. It does not sign in, connect to a game server or run plugins.
+**Offline preview** on Home opens the first-run and HUD shortcuts.
 
 Each workspace keeps its own local build products and evidence in ignored
 `target/` and `out/` directories. Keep the local 1.8.9 reference under

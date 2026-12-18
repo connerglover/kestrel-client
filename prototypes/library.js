@@ -1,5 +1,5 @@
 (() => {
-  const {views, s, go, back, render, save, esc, tip, icon, toast, modal, close} = window.K;
+  const {views, s, go, back, render, save, esc, tip, icon, toast, modal, close, displayLayers, hudLayerShown} = window.K;
   const button = (action, label, style = '', attrs = '') =>
     `<button data-lib="${action}" class="${style}" ${attrs}>${label}</button>`;
   const note = text => `<span class="kl-note">${text}</span>`;
@@ -19,7 +19,8 @@
   }
   function tabs(pages) {
     return `<div class="kl-tabs">${Object.entries(pages).map(([id,title]) =>
-      button('go:'+id,title,'',`aria-pressed="${s.route === id}"`)).join('')}</div>`;
+      button('go:'+id,title,'',`aria-pressed="${s.route === id}"`)).join('')}
+      ${s.route==='plugins'?'<span class="kl-confirm" role="status"></span>':''}</div>`;
   }
   const pluginPages = {plugins:'Installed', sources:'Sources'};
   const filePages = {files:'Data folders', migration:'Import', backups:'Backups'};
@@ -37,13 +38,15 @@
   function done(message) {
     close();
     render();
-    toast(message);
+    const notice = document.querySelector('.kl-confirm');
+    if (notice) notice.textContent = message;
+    else toast(message);
   }
   const packages = {
     fps:['monitor','Frame counter','Shows frames per second and frame time.','Frame timing'],
     keystrokes:['keyboard','Keystrokes','Highlights movement keys on your HUD.','Logical movement actions'],
     accounts:['user','Account switcher','Adds an account shortcut to the pause menu.','Trusted account selector'],
-    compass:['world','Compass','Adds a direction strip to your HUD.','Facing direction'],
+    compass:['compass','Compass','Adds a direction strip to your HUD.','Facing direction'],
     tide:['layers','Tide','Saves a chart of your recent frame times.','Frame timing']
   };
   const installed = id => !(s.removedPlugins ??= ['tide']).includes(id);
@@ -56,20 +59,40 @@
     if (!value) s.disabled.push(id);
     if (id === 'tide' && !value) revoke(true);
   }
+  function effective(id) {
+    if (s.lockdown) return 'Suspended by lockdown';
+    if (!active(id)) return 'Off for all profiles';
+    if (id==='fps' || id==='keystrokes') {
+      const layout = displayLayers();
+      if (!hudLayerShown(layout,id)) return 'Hidden by layout';
+      return layout[id].mouseOnly ? 'Mouse only on HUD' : 'Shown on HUD';
+    }
+    return id==='accounts' ? 'In pause menu' : 'Enabled · No preview';
+  }
+  const scope = () => `Switches apply to all profiles. Previewing <strong>${esc(s.profile)}</strong>.`;
+  function packageSwitch(id, inDetails=false) {
+    const action = inDetails ? 'detail-toggle:' : 'toggle:';
+    return button(action+id,active(id)?'On':'Off','kl-switch',
+      `role="switch" aria-label="${packageName(id)}" aria-checked="${active(id)}"
+       aria-describedby="${action+id}" ${s.lockdown?'disabled':''}`);
+  }
   function packageRow(id) {
     const [glyph,title,detail] = packages[id];
-    return row(glyph, title, detail + note(publisher(id)+' · '+version(id)),
-      button('info:'+id,'Details','quiet',`aria-label="Details for ${title}"`)+
-      button('toggle:'+id,active(id)?'On':'Off','kl-switch',
-        `role="switch" aria-label="${title}" aria-checked="${active(id)}" ${s.lockdown?'disabled':''}`));
+    const status = ` <span class="kl-effective" id="toggle:${id}">${effective(id)}</span>`;
+    return row(glyph, title + status, detail,
+      button('info:'+id,'Details','quiet',`aria-label="Details for ${title}"`)+packageSwitch(id));
   }
   const locked = () => s.lockdown ? warn('Lockdown is active. Plugins and community sources are suspended. '+button('go:recovery','Recovery')) : '';
-  views.plugins = () => page('Plugins','Choose what runs when you play.',
-    'This preview changes example preferences. No plugin code runs.',
-    locked() + list(Object.keys(packages).filter(installed).map(packageRow).join('') ||
-      row('box','No plugins installed','Restore bundled plugins from Sources.',button('go:sources','Sources'))) +
-    bar(button('go:firewall',icon('shield')+' Permissions','quiet')+button('go:updates','Updates','quiet')),
-    button('catalog',icon('plus')+' Add plugin','primary'),pluginPages);
+  views.plugins = () => {
+    const ids = Object.keys(packages).filter(installed);
+    return page('Plugins',scope(),
+      'A profile’s HUD layout can hide an enabled display. This preview runs no plugin code.',
+      locked() + list(ids.map(packageRow).join('') ||
+        row('box','No plugins installed','Restore bundled plugins from Sources.',button('go:sources','Sources'))) +
+      bar(button('go:firewall',icon('shield')+' Permissions','quiet')+button('go:updates','Updates','quiet')),
+      button('catalog',icon('plus')+' Add plugin','primary'),
+      {...pluginPages,plugins:`Installed <span aria-hidden="true" class="kl-count">${ids.length}</span>`});
+  };
   function catalog() {
     const available = Object.keys(packages).filter(id => !installed(id) && (id === 'tide' ? s.community && !s.lockdown : !s.noOfficial));
     show('Add plugin',`<p>Install first, then turn it on in Plugins. ${tip('Example packages only. No downloads, file picker or code execution.')}</p>` +
@@ -81,7 +104,8 @@
     const third = id === 'tide';
     show(packageName(id)+' · '+version(id),
       `<p>${packages[id][2]} ${tip('Sample package details. Installation and removal only change this preview.')}</p>`+
-      bar('')+list(row('box','Built by '+publisher(id), third ? 'Source unknown · Correspondence unverified' : 'Open source · Bundled build · Correspondence unverified')+
+      (installed(id) ? bar(`<div class="kl-copy"><strong class="kl-effective" id="detail-toggle:${id}">${effective(id)}</strong>${note(scope())}</div>`+packageSwitch(id,true)) : bar(''))+
+      list(row('box','Built by '+publisher(id), third ? 'Source unknown · Correspondence unverified' : 'Open source · Bundled build · Correspondence unverified')+
       row('eye','Read access',packages[id][3]+' · No network access'))+
       warn('Prebuilt code can be harmful. Check the publisher and your server’s rules before enabling.')+
       (installed(id) ? '' : note('Source builds unavailable without an isolated builder.')),
@@ -156,6 +180,10 @@
     button('refresh',icon('refresh')+' Check now'));
   const decisions = ['Allow once','Allow for session','Always allow this scope','Deny','Deny without asking again'];
   const sessions = new Set();
+  window.K.clearProfileGrants=name=>{
+    sessions.delete(name);
+    s.tideGrants=(s.tideGrants||[]).filter(x=>x.profile!==name);
+  };
   const currentGrant = () => sessions.has(s.profile) ? {decision:decisions[1]} : (s.tideGrants||[]).find(item=>item.profile===s.profile);
   function revoke(all) {
     if (all) sessions.clear();
@@ -268,10 +296,22 @@
         (s.removedPlugins??=['tide']).push(id);
         setActive(id,false);
         return done('Removed '+packageName(id));
-      case 'toggle':
+      case 'detail-toggle':
+      case 'toggle': {
+        if (s.lockdown || !installed(id)) return;
         setActive(id,!active(id));
-        done(packageName(id)+(active(id)?' enabled':' disabled'));
-        return control('toggle:'+id)?.focus();
+        for (const key of ['toggle:'+id,'detail-toggle:'+id]) {
+          const toggle = control(key);
+          if (!toggle) continue;
+          toggle.setAttribute('aria-checked',active(id));
+          toggle.textContent = active(id)?'On':'Off';
+          document.getElementById(key).textContent = effective(id);
+        }
+        const notice = document.querySelector('.kl-confirm');
+        if (notice) notice.textContent = packageName(id)+(active(id)?' enabled':' disabled');
+        save();
+        return;
+      }
       case 'official':
         s.noOfficial=!s.noOfficial;
         return done(s.noOfficial?'Official source removed':'Restored from sample distribution');
