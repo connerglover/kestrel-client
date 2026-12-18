@@ -1050,7 +1050,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "The native viewport now responds to time and weather. Two encrypted test sessions reproduced all five lighting frames. The reference adapter still requires a live provider and approved session before gameplay can be verified."
+   "Encrypted tests verified one settings packet per Join and a fresh exchange on reconnect. The six-chunk view and a border fit the terrain budget. A live provider and authorized session are still needed to verify stock gameplay."
   ]
  ],
  "finished": [

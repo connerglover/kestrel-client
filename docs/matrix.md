@@ -512,6 +512,18 @@ All 16 watcher tests passed. The running [gallery](http://127.0.0.1:47891/#area-
 
 The palette and fades are provisional. Rain labels conflict across public references. Precipitation, local light on moving objects, live time behavior and a paired vanilla run remain open. No account or game connection was used.
 
+### Client settings and first position
+
+At `2c04615` the [pump](../apps/client/src/transport.rs) sends the [development profile](design.md#threat-model-and-network-inventory) once after a validated Join. The [encrypted peer](../apps/client/tests/play/join_settings.rs) checked the 11-byte body across compression thresholds 11 and 12, two fresh connections and same-world and cross-dimension respawns. Malformed and duplicate joins produced no new settings.
+
+- All twelve partial prefixes, including zero accepted bytes, survived interrupted and blocked writes and flushes without duplicating a byte. A buffered keepalive waited. Zero writes, terminal failures and expiry at five seconds closed the connection. This ordering can delay a buffered disconnect until the write finishes or times out.
+- The [first-position test](../apps/client/tests/pump/spawn.rs) accepted a complete correction one millisecond before the 30-second limit and rejected it at expiry. Keepalives and repeated respawns could not extend the wait. An initial failure exposed overlapping timers for death before positioning. Flushing a deliberate respawn request now transfers the pump wait to the existing respawn timer. The original regression passed. The desktop host retains its separate limit.
+- [Full-height synthetic columns](../apps/client/tests/dense_view.rs) fit at six chunks plus one surrounding ring. The 4,097th section failed atomically. Unloading a column made room for its replacement. This exercise checked storage only. The existing encrypted 169-column viewport test also checked settings before the first correction acknowledgement. The actual server stream remains unmeasured.
+- Formatting, strict all-target Clippy, locked offline workspace tests and builds including examples passed. Credit 649 of 650 ordinary passes because Windows denied the symlink fixture. All 176 Vulkan checks passed on RTX 5070 Ti, along with 71 parity-tool tests, 16 watcher tests and the offline reference file check. The cached dependency audit retained the ttf-parser warning. No release rebuild.
+- After commit, `python -B tools/parity/run_viewport.py` verified four frames in `out/viewport-Q7vVrB`. `python -B tools/parity/run_trial.py` verified 16 frames across two walk and reconnect pairs in `out/trial-qUfuBa`. `python -B tools/parity/run_sky.py` verified ten frames across `out/sky-zxHUcE` and `out/sky-hiYtgj`. The running dashboard served all three existing gallery hashes and the reviewed launcher matched the local export.
+
+The [1.8.9 meter](http://127.0.0.1:47891/#area-game) credits only completed milestones. It shows 50 of 500 weighted points. The service has only a test implementation. Registration, service approval, consent, owner startup, a live join, physical movement and paired vanilla evidence remain open. No account or server connection was used.
+
 ### Connected launcher review
 
 #### Installed icons and Preview actions

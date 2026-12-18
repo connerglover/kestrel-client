@@ -1,5 +1,5 @@
 {
-  "checkpoint": "3a32a99", "verified": "2026-12-18", "tests": 646, "gpuTests": 169,
+  "checkpoint": "2c04615", "verified": "2026-12-18", "tests": 649, "gpuTests": 176,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -173,7 +173,7 @@
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
         ["done",3,"Encrypted stream to GPU","Two in-memory sessions used fresh keys, compressed terrain, encrypted replies and a cleared scene on disconnect. Tests also rejected denied access and a wrong player identity."],
-        ["active",3,"Session negotiation","The reference adapter rechecks the selected player, server instance, permissions and files before connect and session join. In scripted tests a changed grant stopped the next operation. Earlier expiry stopped login writes and preserved the current scene. Live registration, service approval, account consent and a provider remain open."],
+        ["active",3,"Session negotiation","The reference adapter rechecks permissions, player and server identity. The client sent settings once after each scripted Join, with no repeat on respawn. Keepalives could not extend the wait for a first position. Live registration, service approval, account consent and a provider remain open."],
         ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
         ["blocked",49,"Native game connection","The offline reference check passed both pinned files and eight settings. Owner startup, effective runtime settings and authorized service access are unverified. No connection attempted."],
         ["done",3,"Offline account checks","Scripted browser callbacks preserved a complete request after losing the receipt. Cancellation, expiry and state mismatch still prevented acceptance. No live account or stock server connection."],
@@ -184,7 +184,7 @@
         ["done",3,"Block-state materials","140 states use 142 texture keys. New glass, ice and leaves retain stable slots on reload. The encrypted viewport reproduced the same pixels after replacing the graphics device. Stock comparison is pending."],
         ["done",3,"Encrypted viewport fixtures","Two in-memory sessions loaded 49 columns each. Four frames matched eight sampled regions. Two additional synthetic sessions reproduced five daylight and weather frames each. No live connection."],
         ["done",2,"Viewport device recovery","A second Vulkan device reproduced the same frame and revisions from the 49-column session. No physical surface or real driver failure was tested."],
-        ["done",3,"Spawn area streaming","A 169-column encrypted fixture displayed the nearby marker within eight section submissions. Swapped 13 columns, checked exact replies under stalled uploads and suppressed stale pixels during replacement. No stock traffic."],
+        ["done",3,"Spawn area streaming","The client requests six chunks. A 169-column encrypted fixture displayed the nearby marker within eight section submissions. A separate capacity test loaded all 2,704 sections plus a border and rejected section 4,097 without losing earlier data. Stock stream size remains unverified."],
         ["done",2,"Integrated world capture","The Rust client captured eight frames in each of two encrypted trials. Checked the block edit, actor visibility, walking and reconnect against the received fixture data. Stock server and vanilla comparisons remain open."],
         ["done",2,"Resource changes during play","The selected pack changed only the requested marker. A broken pack left it intact. Removing the override restored the original PNG exactly. Both encrypted trials used local test packs."],
         ["active",71,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
