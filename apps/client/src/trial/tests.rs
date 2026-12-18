@@ -182,6 +182,63 @@ fn idle_reconnect_requires_a_flushed_idle_sample() {
 }
 
 #[test]
+fn losing_support_or_receiving_a_correction_requires_a_new_stationary_flush() {
+    for walking in [false, true] {
+        for correction in [false, true] {
+            let pose = if walking { MOVED } else { SPAWN };
+            let interrupted = || {
+                let mut trial = if walking {
+                    let mut t = held_sample();
+                    t.flushed(MOVED);
+                    t.input(&Input::Key(Key::Forward, false));
+                    t
+                } else {
+                    spawned()
+                };
+                trial.sample(0.);
+                trial.flushed(pose);
+                if correction {
+                    // Even an unchanged correction is a new server decision.
+                    trial.event(Event::Correction, Some(pose));
+                } else {
+                    trial.lost_support();
+                    trial.event(Event::Terrain, Some(pose)); // Floor restored.
+                }
+                trial
+            };
+            assert!(interrupted().finish().is_none());
+            let mut waiting = interrupted();
+            waiting.sample(0.);
+            assert!(waiting.finish().is_none());
+
+            let mut resumed = interrupted();
+            resumed.sample(0.);
+            resumed.flushed(pose);
+            let report = resumed.finish().unwrap();
+            assert_eq!(report.final_feet, pose.feet);
+            assert_eq!(report.corrections, u32::from(correction));
+            assert_eq!(report.held_ticks, u32::from(walking));
+            assert_eq!(report.steps, u32::from(walking));
+            assert_eq!(report.released, walking);
+        }
+    }
+}
+
+#[test]
+fn support_loss_during_a_hold_preserves_samples_without_inventing_steps() {
+    let mut trial = held_sample();
+    trial.lost_support();
+    trial.sample(1.);
+    trial.flushed(MOVED);
+    trial.input(&Input::Key(Key::Forward, false));
+    trial.sample(0.);
+    trial.flushed(MOVED);
+    let report = trial.finish().unwrap();
+    assert_eq!((report.held_ticks, report.steps), (2, 1));
+    assert!(report.released);
+}
+
+#[test]
 fn later_corrections_update_final_feet_without_counting_as_steps() {
     let mut trial = spawned();
     // Include a correction that repeats the current pose: count the server

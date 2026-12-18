@@ -5,6 +5,7 @@ use crate::{
     display::Display,
     grab::{self, Grab, Request},
     online::{Account, Cancellation},
+    play::Readiness,
     resource_update, schedule,
     surface::{self, Skip},
     terrain::Terrain,
@@ -312,10 +313,11 @@ struct Recovery {
 }
 
 impl Recovery {
-    fn submitted(&mut self) {
+    fn submitted(&mut self, readiness: Readiness) {
         self.consecutive = 0;
         self.retry = None;
-        self.presented = true;
+        // Terrain can still stream and draw while user input is ineligible.
+        self.presented = readiness.allows_capture();
     }
 
     fn failed(&mut self, now: Instant) -> Result<()> {
@@ -517,7 +519,7 @@ where
                 if frame.encoded.gpu.deferred_bytes > self.options.upload.bytes {
                     return Err(Error::UploadBudget);
                 }
-                self.recovery.submitted();
+                self.recovery.submitted(play.readiness()?);
                 self.resize = frame.suboptimal;
             }
             Ok(Err(Skip::WaitingForPosition)) => self.release()?,
@@ -613,17 +615,21 @@ where
                 return Ok(());
             }
             exhausted = turn.exhausted;
-            let ready = play.has_position()?;
+            let readiness = play.readiness()?;
+            let positioned = readiness != Readiness::WaitingPosition;
+            if turn.capture_invalidated || !readiness.allows_capture() {
+                self.recovery.presented = false;
+            }
             let release = turn.respawned || (self.grab.is_some() && !play.is_captured());
-            self.check_position(ready, Instant::now())?;
+            self.check_position(positioned, Instant::now())?;
             if release {
                 self.release()?;
             }
-            if !ready && self.shown {
+            if !positioned && self.shown {
                 window.set_visible(false);
                 self.shown = false;
             }
-            if !self.suspended && ready {
+            if !self.suspended && positioned {
                 if !self.shown {
                     window.set_visible(true);
                     self.shown = true;
@@ -685,7 +691,7 @@ where
                     && self.recovery.presented
                     && self.display.as_ref().is_some_and(|display| !display.lost())
                     && window.is_minimized() != Some(true)
-                    && play.has_position()? =>
+                    && play.readiness()?.allows_capture() =>
             {
                 let mut guard = match Grab::acquire(window) {
                     Ok(guard) => guard,
@@ -1045,7 +1051,7 @@ mod tests {
         let old = host.active.as_mut().unwrap();
         old.focused = true;
         old.shown = true;
-        old.recovery.submitted();
+        old.recovery.submitted(Readiness::Ready);
         old.ended = Some(Ended::Disconnected);
         host.finish_turn(Ok(()), false);
         assert!(host.active.is_none());
@@ -1160,11 +1166,29 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_frames_can_draw_but_cannot_arm_capture() {
+        let mut state = Recovery::default();
+        for status in [
+            Readiness::Unsupported,
+            Readiness::WaitingTerrain,
+            Readiness::WaitingPosition,
+        ] {
+            state.submitted(Readiness::Ready);
+            assert!(state.presented);
+            state.submitted(status);
+            assert!(!state.presented);
+            assert!(state.due(Instant::now()));
+        }
+        state.submitted(Readiness::Dead);
+        assert!(state.presented, "focused Enter must still be reachable");
+    }
+
+    #[test]
     fn recovery_requires_a_fresh_frame_and_has_a_retry_limit() {
         let mut state = Recovery::default();
         let now = Instant::now();
         assert!(!state.presented);
-        state.submitted();
+        state.submitted(Readiness::Ready);
         assert!(state.presented);
         for delay in [25, 50, 100] {
             state.failed(now).unwrap();
@@ -1173,7 +1197,7 @@ mod tests {
             assert!(state.due(now + Duration::from_millis(delay)));
         }
         assert_eq!(state.failed(now), Err(Error::RecoveryLimit));
-        state.submitted();
+        state.submitted(Readiness::Ready);
         assert!(state.presented && state.due(now));
         assert_eq!(state.consecutive, 0);
     }

@@ -1,7 +1,7 @@
 //! Conservative clearance for the isolated flat-ground trial. The server
 //! remains authoritative. This check never adjusts or generates a step.
 
-use crate::{Data, Region, View, index};
+use crate::{Data, Region, View, index, play::Readiness};
 use std::collections::BTreeMap;
 
 // Trial assumptions, pending paired observations. Require exact legacy
@@ -11,6 +11,14 @@ const HALF_WIDTH: f64 = 0.30;
 const LIMIT: f64 = 30_000_000.0;
 
 pub(crate) fn allows(view: &View, from: [f64; 3], to: [f64; 3]) -> bool {
+    classify(view, from, to) == Readiness::Ready
+}
+
+pub(crate) fn readiness(view: &View, feet: [f64; 3]) -> Readiness {
+    classify(view, feet, feet)
+}
+
+fn classify(view: &View, from: [f64; 3], to: [f64; 3]) -> Readiness {
     swept_clearance(
         &view.data,
         |column| view.biomes.contains_key(&column),
@@ -24,7 +32,7 @@ fn swept_clearance(
     full_column: impl Fn([i32; 2]) -> bool,
     [x, y, z]: [f64; 3],
     [tx, ty, tz]: [f64; 3],
-) -> bool {
+) -> Readiness {
     if y != ty
         || !(1.0..=254.0).contains(&y)
         || y.fract() != 0.0
@@ -33,7 +41,7 @@ fn swept_clearance(
             .any(|v| !v.is_finite() || v.abs() >= LIMIT - HALF_WIDTH)
         || (tx - x).hypot(tz - z) > 0.25
     {
-        return false;
+        return Readiness::Unsupported;
     }
 
     // Include touches at either edge and the entire swept rectangle, even
@@ -48,25 +56,35 @@ fn swept_clearance(
         })
     };
     let feet = y as i32;
-    span(x, tx).all(|i| {
-        span(z, tz).all(|k| {
+    let mut result = Readiness::Ready;
+    for i in span(x, tx) {
+        for k in span(z, tz) {
             // Column membership authorizes all three reads together. A full
             // column establishes air in omitted sections until edited or
             // unloaded. A section snapshot alone cannot establish membership.
-            full_column([i.div_euclid(16), k.div_euclid(16)])
-                && SUPPORT.contains(&state([i, feet - 1, k]))
-                && state([i, feet, k]) == 0
-                && state([i, feet + 1, k]) == 0
-        })
-    })
+            if !full_column([i.div_euclid(16), k.div_euclid(16)]) {
+                return Readiness::WaitingTerrain;
+            }
+            // Wait for the entire footprint before classifying a seam as
+            // unsupported, independent of the arrival order of its columns.
+            if !SUPPORT.contains(&state([i, feet - 1, k]))
+                || state([i, feet, k]) != 0
+                || state([i, feet + 1, k]) != 0
+            {
+                result = Readiness::Unsupported;
+            }
+        }
+    }
+    result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use Readiness::{Ready, Unsupported, WaitingTerrain};
 
     fn clear(sections: &BTreeMap<Region, Data>, from: [f64; 3], to: [f64; 3]) -> bool {
-        swept_clearance(sections, |_| true, from, to)
+        swept_clearance(sections, |_| true, from, to) == Ready
     }
 
     fn floor(word: u16) -> Data {
@@ -78,6 +96,76 @@ mod tests {
             }
         }
         data
+    }
+
+    #[test]
+    fn stationary_negative_corner_waits_for_every_column_and_rechecks_unload() {
+        let feet = [-16., 4., 0.];
+        let columns = [[-2, -1], [-2, 0], [-1, -1], [-1, 0]];
+        let sections = BTreeMap::from(columns.map(|[x, z]| ([x, 0, z], floor(16))));
+        let mut loaded = std::collections::BTreeSet::new();
+        let status = |loaded: &std::collections::BTreeSet<_>| {
+            swept_clearance(&sections, |c| loaded.contains(&c), feet, feet)
+        };
+        for column in columns {
+            assert_eq!(status(&loaded), WaitingTerrain);
+            loaded.insert(column);
+        }
+        assert_eq!(status(&loaded), Ready);
+        loaded.remove(&[-2, 0]);
+        assert_eq!(status(&loaded), WaitingTerrain);
+    }
+
+    #[test]
+    fn mixed_unsupported_and_missing_columns_wait_in_either_arrival_order() {
+        let feet = [0., 4., -0.5];
+        let sections = BTreeMap::from([([-1, 0, -1], floor(17)), ([0, 0, -1], floor(17))]);
+        for first in [[-1, -1], [0, -1]] {
+            assert_eq!(
+                swept_clearance(&sections, |column| column == first, feet, feet),
+                WaitingTerrain
+            );
+        }
+        assert_eq!(
+            swept_clearance(&sections, |_| true, feet, feet),
+            Unsupported
+        );
+    }
+
+    #[test]
+    fn stationary_omitted_air_is_clear_but_omitted_floor_is_unsupported() {
+        let feet = [-0.5, 16., 3.5];
+        let status = |sections: &BTreeMap<Region, Data>| {
+            swept_clearance(sections, |column| column == [-1, 0], feet, feet)
+        };
+        let mut sections = BTreeMap::new();
+        assert_eq!(status(&sections), Unsupported);
+        let mut ground = Data::empty();
+        ground.states[index([15, 15, 3])] = 16;
+        sections.insert([-1, 0, 0], ground);
+        assert_eq!(status(&sections), Ready);
+        for height in [0, 1] {
+            let mut obstruction = Data::empty();
+            obstruction.states[index([15, height, 3])] = 16;
+            sections.insert([-1, 1, 0], obstruction);
+            assert_eq!(status(&sections), Unsupported);
+        }
+    }
+
+    #[test]
+    fn invalid_stationary_geometry_never_waits_for_a_column() {
+        for feet in [
+            [0.5, 4.5, 0.5],
+            [0.5, 0., 0.5],
+            [0.5, 255., 0.5],
+            [f64::NAN, 4., 0.5],
+            [0.5, 4., LIMIT - HALF_WIDTH],
+        ] {
+            assert_eq!(
+                swept_clearance(&BTreeMap::new(), |_| false, feet, feet),
+                Unsupported
+            );
+        }
     }
 
     #[test]
@@ -112,7 +200,10 @@ mod tests {
         let mut data = floor(16);
         data.received = false;
         sections.insert(corner, data);
-        assert!(!swept_clearance(&sections, |c| c != [-1, 0], from, to));
+        assert_eq!(
+            swept_clearance(&sections, |c| c != [-1, 0], from, to),
+            WaitingTerrain
+        );
         sections.insert(corner, floor(16));
         assert!(clear(&sections, from, to));
         for (height, word) in [(3, 0), (4, 1), (5, 16)] {
@@ -130,7 +221,10 @@ mod tests {
         let mut sections = BTreeMap::from([([0; 3], data)]);
         let from = [2.5, 15., 3.5];
         let to = [2.6, 15., 3.5];
-        assert!(!swept_clearance(&sections, |_| false, from, to));
+        assert_eq!(
+            swept_clearance(&sections, |_| false, from, to),
+            WaitingTerrain
+        );
         assert!(clear(&sections, from, to));
         let mut head = Data::empty();
         head.states[index([2, 0, 3])] = 16;
@@ -150,14 +244,14 @@ mod tests {
         let from = [-0.35, 16., 3.5];
         let to = [-0.25, 16., 3.5];
         let left = |column| column == [-1, 0];
-        assert!(swept_clearance(&sections, left, from, from));
-        assert!(!swept_clearance(&sections, left, from, to));
+        assert_eq!(swept_clearance(&sections, left, from, from), Ready);
+        assert_eq!(swept_clearance(&sections, left, from, to), WaitingTerrain);
         let mut right = Data::empty();
         right.received = true;
         right.states[index([0, 15, 3])] = 16;
         sections.insert([0, 0, 0], right);
-        assert!(!swept_clearance(&sections, left, from, to));
-        assert!(swept_clearance(&sections, |_| true, from, to));
+        assert_eq!(swept_clearance(&sections, left, from, to), WaitingTerrain);
+        assert_eq!(swept_clearance(&sections, |_| true, from, to), Ready);
     }
 
     #[test]
@@ -169,16 +263,16 @@ mod tests {
         let check = |loaded: &std::collections::BTreeSet<_>, destination| {
             swept_clearance(&sections, |c| loaded.contains(&c), from, destination)
         };
-        assert!(check(&loaded, to));
+        assert_eq!(check(&loaded, to), Ready);
         // Even a complete section may not authorize stepping into a column
         // that has lost its baseline. The current footprint remains valid.
         loaded.remove(&[0, 0]);
-        assert!(check(&loaded, from));
-        assert!(!check(&loaded, to));
+        assert_eq!(check(&loaded, from), Ready);
+        assert_eq!(check(&loaded, to), WaitingTerrain);
         loaded.clear();
-        assert!(!check(&loaded, from));
+        assert_eq!(check(&loaded, from), WaitingTerrain);
         loaded.extend([[-1, 0], [0, 0]]);
-        assert!(check(&loaded, to));
+        assert_eq!(check(&loaded, to), Ready);
     }
 
     #[test]

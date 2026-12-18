@@ -68,6 +68,8 @@ struct Live<T> {
     buffer: Box<[u8; READ_SIZE]>,
     unread: Range<usize>,
     sending: Option<Sending>,
+    // Replacing an unstarted movement cannot restart the write deadline.
+    withdrawn: Option<Instant>,
     last_frame: Instant,
     last_poll: Instant,
     last_sample: Instant,
@@ -116,6 +118,7 @@ impl<T: Read + Write> Pump<T> {
                 buffer: Box::new([0; READ_SIZE]),
                 unread: 0..0,
                 sending: None,
+                withdrawn: None,
                 last_frame: now,
                 last_poll: now,
                 last_sample: now,
@@ -196,6 +199,7 @@ impl<T: Read + Write> Pump<T> {
             Input::Focus(focused) => {
                 live.controls.focus(focused);
                 if !focused {
+                    live.withdrawn = None;
                     match live.life {
                         Life::Requested => live.life = Life::Dead,
                         Life::Writing if live.sending.as_ref().is_some_and(|s| s.offset == 0) => {
@@ -222,7 +226,23 @@ impl<T: Read + Write> Pump<T> {
                 }
             }
             _ if live.life != Life::Active => {}
-            Input::Key(key, held) => live.controls.key(key, held),
+            Input::Key(key, held) => {
+                let before = live.controls.intent();
+                live.controls.key(key, held);
+                if before != live.controls.intent()
+                    && let Some(out) = &live.sending
+                    && out.offset == 0
+                    && let Some(next) = out.prediction
+                    && let Some(base) = live.session.pose()
+                {
+                    // No byte was accepted. Keep the already-clamped turn,
+                    // including any look since sampling, but discard the step.
+                    live.controls
+                        .look(next.yaw - base.yaw, next.pitch - base.pitch);
+                    live.withdrawn = Some(out.started);
+                    live.sending = None;
+                }
+            }
             Input::Look(yaw, pitch) => live.controls.look(yaw, pitch),
         }
         Ok(())
@@ -299,6 +319,7 @@ impl<T: Read + Write> Live<T> {
         self.last_sample = now;
         self.incoming = 0;
         let refresh = now.duration_since(self.last_position) >= REFRESH;
+        let started = self.withdrawn.take().unwrap_or(now);
         // With no known support there is no safe movement packet yet.
         // Keep the pending turn visible across ticks until it can be sent.
         let Some(intent) = self.controls.intent() else {
@@ -312,7 +333,7 @@ impl<T: Read + Write> Live<T> {
             self.sending = Some(Sending {
                 bytes,
                 offset: 0,
-                started: now,
+                started,
                 prediction: Some(next),
             });
         }
@@ -350,14 +371,15 @@ impl<T: Read + Write> Live<T> {
                     self.life = Life::Awaiting(now);
                 }
                 if let Some(next) = out.prediction {
+                    // A replacement inherits the write deadline, but position
+                    // refresh was decided at its own sample time.
+                    let refresh = self.last_sample.duration_since(self.last_position) >= REFRESH;
                     // A stalled frame can span multiple ticks. Drop elapsed
                     // samples instead of sending another step on this poll.
                     if now.duration_since(self.last_sample) >= SAMPLE {
                         self.last_sample = now;
                     }
-                    if self.session.pose().is_some_and(|old| old.feet != next.feet)
-                        || out.started.duration_since(self.last_position) >= REFRESH
-                    {
+                    if self.session.pose().is_some_and(|old| old.feet != next.feet) || refresh {
                         self.last_position = now;
                     }
                     self.session.predicted(next);
@@ -405,6 +427,10 @@ impl<T: Read + Write> Live<T> {
         self.last_frame = now;
         if let Some(trial) = &mut self.trial {
             trial.event(event, self.session.pose());
+            if event == Event::Terrain && self.session.readiness() != crate::play::Readiness::Ready
+            {
+                trial.lost_support();
+            }
         }
         // Keep the last pose available for rendering and focus recovery.
         // Only server Respawn reopens movement, even if a health update or
@@ -438,6 +464,9 @@ impl<T: Read + Write> Live<T> {
                 offset: 0,
                 started: now,
             });
+            if self.sending.is_some() {
+                self.withdrawn = None;
+            }
             if self.sending.is_none() && self.incoming >= EVENT_BUDGET {
                 self.sample(now)?;
             }

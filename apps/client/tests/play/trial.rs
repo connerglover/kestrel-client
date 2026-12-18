@@ -39,6 +39,122 @@ fn transcript(reconnect: bool) -> Vec<Vec<u8>> {
     }
 }
 
+fn w(state: ElementState) -> KeyStroke {
+    KeyStroke {
+        physical_key: PhysicalKey::Code(KeyCode::KeyW),
+        state,
+        repeat: false,
+        synthetic: false,
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_trial_lost_support_requires_another_stationary_flush() {
+    use kestrel_client::play::Readiness;
+
+    // Both the idle and one-step positions stand on (8, 2, 16).
+    fn support_change(walked: bool) -> Vec<Vec<u8>> {
+        let start = transcript(true).remove(0);
+        let loss = if walked {
+            zipped(&[&[0x23][..], &packed([8, 2, 16]), &[0]].concat())
+        } else {
+            walk::column(1, None)
+        };
+        vec![start, loss, walk::column(1, Some(16)), zipped(BYE)]
+    }
+
+    let gpu = Offscreen::new().unwrap();
+    let tick = Duration::from_millis(50);
+    let idle = zipped(&[3, 1]);
+    enum End {
+        WhileMissing,
+        Restored,
+        Flushed,
+    }
+    for (walked, end) in [false, true].into_iter().flat_map(|walked| {
+        [End::WhileMissing, End::Restored, End::Flushed].map(|end| (walked, end))
+    }) {
+        let script: fn() -> Vec<Vec<u8>> = if walked {
+            || support_change(true)
+        } else {
+            || support_change(false)
+        };
+        let (mut account, phase, writes) = super::super::staged_fixture(script);
+        let window = WindowId::dummy();
+        let mut session = viewport::connect(
+            window,
+            gpu.device(),
+            capture::FORMAT,
+            Terrain::load(None, &[]).unwrap(),
+            &mut account,
+            Instant::now() + Duration::from_secs(15),
+        )
+        .unwrap();
+        session.begin_trial().unwrap();
+        let mut now = Instant::now();
+        assert!(matches!(next(&mut session, now), Event::Join(_)));
+        for event in [Event::Correction, Event::Terrain, Event::Terrain] {
+            assert_eq!(next(&mut session, now), event);
+        }
+        assert_eq!(session.readiness(), Ok(Readiness::Ready));
+        session
+            .window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        session.set_captured(true).unwrap();
+        if walked {
+            session
+                .keyboard_event(window, w(ElementState::Pressed))
+                .unwrap();
+            now += tick;
+            assert_eq!(sample(&mut session, now), Step::Pending);
+            session
+                .keyboard_event(window, w(ElementState::Released))
+                .unwrap();
+        }
+        now += tick;
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert!(writes.lock().unwrap().ends_with(&idle));
+        let offset = writes.lock().unwrap().len();
+
+        phase.store(1, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Terrain);
+        let missing = if walked {
+            Readiness::Unsupported
+        } else {
+            Readiness::WaitingTerrain
+        };
+        assert_eq!(session.readiness(), Ok(missing));
+        if matches!(end, End::WhileMissing) {
+            // The server update must retire the report before the next tick.
+            assert!(session.close_trial().unwrap().is_none());
+            continue;
+        }
+        now += tick;
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(writes.lock().unwrap().len(), offset);
+
+        // A restored column alone cannot revive the previous stationary flush.
+        phase.store(2, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Terrain);
+        assert_eq!(session.readiness(), Ok(Readiness::Ready));
+        if matches!(end, End::Flushed) {
+            now += tick;
+            assert_eq!(sample(&mut session, now), Step::Pending);
+            assert_eq!(&writes.lock().unwrap()[offset..], idle.as_slice());
+        }
+        phase.store(3, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Disconnect);
+        if matches!(end, End::Flushed) {
+            let report = session.take_trial().expect("fresh settlement");
+            assert_eq!(report.released, walked);
+            assert_eq!(report.held_ticks, u32::from(walked));
+            assert_eq!(report.steps, u32::from(walked));
+        }
+        assert!(session.take_trial().is_none());
+    }
+}
+
 struct Shot {
     stage: &'static str,
     pixels: Vec<u8>,
@@ -185,12 +301,6 @@ fn record_session(
         .unwrap();
     session.set_captured(true).unwrap();
     assert!(session.is_captured());
-    let w = |state| KeyStroke {
-        physical_key: PhysicalKey::Code(KeyCode::KeyW),
-        state,
-        repeat: false,
-        synthetic: false,
-    };
     if !reconnect {
         session
             .keyboard_event(window, w(ElementState::Pressed))

@@ -153,6 +153,13 @@ class LocalSessionTest(unittest.TestCase):
         self.assertEqual(code, 1, report)
         self.assertIn("client trace 3: reconnect.steps", report)
         traces[1]["reconnect"]["steps"] = 0
+        # Keep both successful walk traces and all image evidence. A valid
+        # after-save at the starting position contradicts the reported walk.
+        (folder / saves[3]).write_bytes((folder / saves[2]).read_bytes())
+        code, report = self.run_case(manifest, captures, **options)
+        self.assertEqual(code, 2, report)
+        self.assertIn("capture 2: invalid or inconsistent server saves", report)
+        self.assertNotIn("private-", report)
         (folder / saves[3]).unlink()
         code, report = self.run_case(manifest, captures, **options)
         self.assertEqual(code, 2, report)

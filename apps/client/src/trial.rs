@@ -49,13 +49,25 @@ pub(crate) struct Trial {
 }
 
 impl Trial {
+    /// Losing the floor or receiving a new pose invalidates the previous
+    /// stationary flush. The transport reads these updates only between
+    /// writes, so no in-flight movement can still complete here.
+    pub(crate) fn lost_support(&mut self) {
+        self.pending = None;
+        self.observed_idle = false;
+        if self.phase == Phase::Settled {
+            self.phase = Phase::Released;
+            if let Some(report) = &mut self.report {
+                report.released = false;
+            }
+        }
+    }
+
     pub(crate) fn event(&mut self, event: Event, pose: Option<Pose>) {
         match event {
             Event::Join(join) => self.join = Some((join.dimension, join.game_mode)),
             Event::Correction => {
-                // A correction supersedes any sample that lacked support.
-                // The transport finishes actual writes before reading it.
-                self.pending = None;
+                self.lost_support();
                 let (Some((dimension, mode)), Some(pose)) = (self.join, pose) else {
                     self.phase = Phase::Invalid;
                     return;

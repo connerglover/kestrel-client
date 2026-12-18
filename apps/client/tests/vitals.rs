@@ -2,7 +2,7 @@
 
 use kestrel_client::{
     Error,
-    play::{Event, Session},
+    play::{Event, Readiness, Session},
 };
 use kestrel_protocol::{Error as WireError, framing::Framing, vitals::Vitals};
 use kestrel_scene::session::Scene;
@@ -36,6 +36,57 @@ fn update(session: &mut Session, scene: &mut Scene) {
     assert_eq!(session.vitals(), Some(ALIVE));
 }
 
+fn correct(session: &mut Session, scene: &mut Scene, feet: [f64; 3]) {
+    let mut correction = vec![34, 8];
+    for coordinate in feet {
+        correction.extend(coordinate.to_be_bytes());
+    }
+    correction.extend([0; 9]);
+    assert_eq!(
+        session.receive(scene, &mut correction.as_slice()),
+        Ok(Event::Correction)
+    );
+    assert_eq!(session.pose().unwrap().feet, feet);
+    assert!(session.take_reply(scene).unwrap().is_some());
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_only_respawn_clears_death_despite_recovery_and_correction() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let mut session = joined(&mut scene);
+    assert_eq!(session.readiness(), Readiness::WaitingPosition);
+    correct(&mut session, &mut scene, [0.5, 64., -2.]);
+    for dimension in [0_i32, -1] {
+        assert_eq!(session.readiness(), Readiness::WaitingTerrain);
+        let mut death = HEALTH.to_vec();
+        death[2..6].copy_from_slice(&0_f32.to_be_bytes());
+        assert_eq!(
+            session.receive(&mut scene, &mut death.as_slice()),
+            Ok(Event::Vitals)
+        );
+        assert_eq!(session.readiness(), Readiness::Dead);
+        update(&mut session, &mut scene);
+        assert_eq!(session.readiness(), Readiness::Dead);
+        // Even a new unsupported position must leave respawn input available.
+        correct(&mut session, &mut scene, [1., 64.5, -2.]);
+        assert_eq!(session.readiness(), Readiness::Dead);
+
+        let mut respawn = *b"\x0c\x07\0\0\0\0\x01\0\x04flat";
+        respawn[2..6].copy_from_slice(&dimension.to_be_bytes());
+        assert_eq!(
+            session.receive(&mut scene, &mut respawn.as_slice()),
+            Ok(Event::Respawn)
+        );
+        assert_eq!(session.readiness(), Readiness::WaitingPosition);
+        update(&mut session, &mut scene);
+        assert_eq!(session.readiness(), Readiness::WaitingPosition);
+        correct(&mut session, &mut scene, [2., 64., -2.]);
+        assert_eq!(session.readiness(), Readiness::WaitingTerrain);
+    }
+}
+
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_vitals_replace_atomically_and_death_keeps_the_server_pose() {
@@ -43,19 +94,8 @@ fn gpu_vitals_replace_atomically_and_death_keeps_the_server_pose() {
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let mut session = joined(&mut scene);
     update(&mut session, &mut scene);
-
-    let mut correction = vec![34, 8];
-    for coordinate in [0.5_f64, 64., -2.] {
-        correction.extend(coordinate.to_be_bytes());
-    }
-    correction.extend([0; 9]);
-    assert_eq!(
-        session.receive(&mut scene, &mut correction.as_slice()),
-        Ok(Event::Correction)
-    );
+    correct(&mut session, &mut scene, [0.5, 64., -2.]);
     let pose = session.pose().unwrap();
-    assert_eq!(pose.feet, [0.5, 64., -2.]);
-    assert!(session.take_reply(&scene).unwrap().is_some());
 
     for health in [0_f32, -0.5] {
         let mut death = [10, 6, 0, 0, 0, 0, 3, 0x3e, 0x80, 0, 0];
@@ -73,6 +113,7 @@ fn gpu_vitals_replace_atomically_and_death_keeps_the_server_pose() {
             })
         );
         assert_eq!(session.pose(), Some(pose));
+        assert_eq!(session.readiness(), Readiness::Dead);
         assert_eq!(session.take_reply(&scene), Ok(None));
         update(&mut session, &mut scene);
     }

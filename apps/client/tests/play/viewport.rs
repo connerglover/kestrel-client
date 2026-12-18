@@ -1,6 +1,7 @@
 //! Capture only an authored loopback-free transcript. This never creates
 //! vanilla records. Observe the actor separately from the changing block.
 use super::*;
+use kestrel_client::play::Readiness;
 use kestrel_client::terrain::Terrain;
 use kestrel_client::viewport::{self, Encoded, Options, Viewport};
 use serde_json::{Value, json};
@@ -551,6 +552,100 @@ fn sample<T: Read + Write>(session: &mut Viewport<T>, now: Instant) -> Step {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
+    use kestrel_client::{desktop::KeyStroke, host};
+    use winit::{
+        event::ElementState,
+        keyboard::{KeyCode, PhysicalKey},
+    };
+
+    fn transcript() -> Vec<Vec<u8>> {
+        let initial = [
+            frame(&[3, 0]),
+            zipped(SUCCESS),
+            zipped(JOIN),
+            zipped(&correction([8.5, 3., 8.5], 0., 0)),
+            walk::column(0, Some(16)),
+        ]
+        .concat();
+        let edit = |state| zipped(&[&[0x23][..], &packed([8, 2, 8]), &[state]].concat());
+        let pair = [edit(0), edit(16)].concat();
+        vec![initial, pair.clone(), pair.clone(), pair]
+    }
+
+    let gpu = Offscreen::new().unwrap();
+    let window = WindowId::dummy();
+    let (mut account, phase, writes) = staged_fixture(transcript);
+    let mut session = viewport::connect(
+        window,
+        gpu.device(),
+        capture::FORMAT,
+        Terrain::load(None, &[]).unwrap(),
+        &mut account,
+        Instant::now() + Duration::from_secs(15),
+    )
+    .unwrap();
+    let now = Instant::now();
+    assert!(matches!(next(&mut session, now), Event::Join(_)));
+    assert_eq!(next(&mut session, now), Event::Correction);
+    assert_eq!(session.readiness(), Ok(Readiness::WaitingTerrain));
+    assert_eq!(next(&mut session, now), Event::Terrain);
+    assert_eq!(sample(&mut session, now), Step::Pending);
+    assert_eq!(session.readiness(), Ok(Readiness::Ready));
+    session
+        .window_event(window, &WindowEvent::Focused(true))
+        .unwrap();
+    let forward = KeyStroke {
+        physical_key: PhysicalKey::Code(KeyCode::KeyW),
+        state: ElementState::Pressed,
+        repeat: false,
+        synthetic: false,
+    };
+    let offset = writes.lock().unwrap().len();
+    // The host can yield after 2 ms. If preempted, check the split case too,
+    // but require at least one complete edit pair in a single scheduler turn.
+    for index in 1..=3 {
+        session.set_captured(true).unwrap();
+        assert!(session.is_captured());
+        session.keyboard_event(window, forward).unwrap();
+        phase.store(index, Ordering::Release);
+        let mut turn = host::poll_turn(&mut session).unwrap();
+        let split = turn.exhausted;
+        let mut invalidated = turn.capture_invalidated;
+        while turn.exhausted {
+            turn = host::poll_turn(&mut session).unwrap();
+            invalidated |= turn.capture_invalidated;
+        }
+        assert!(invalidated);
+        assert!(!turn.disconnected);
+        assert_eq!(session.readiness(), Ok(Readiness::Ready));
+        assert!(!session.is_captured());
+        if !split {
+            break;
+        }
+        assert!(index < 3, "every edit pair exceeded the host turn budget");
+    }
+
+    let tick = Duration::from_millis(50);
+    let due = Instant::now() + tick;
+    session.keyboard_event(window, forward).unwrap();
+    assert_eq!(sample(&mut session, due), Step::Pending);
+    assert_eq!(writes.lock().unwrap().len(), offset);
+    session.set_captured(true).unwrap();
+    assert_eq!(sample(&mut session, due + tick), Step::Pending);
+    assert_eq!(&writes.lock().unwrap()[offset..], zipped(&[3, 1]));
+    let offset = writes.lock().unwrap().len();
+    session.keyboard_event(window, forward).unwrap();
+    assert_eq!(sample(&mut session, due + tick * 2), Step::Pending);
+    let mut position = vec![4];
+    position.extend([8.5_f64, 3., 8.6].into_iter().flat_map(f64::to_be_bytes));
+    position.push(1);
+    assert_eq!(&writes.lock().unwrap()[offset..], zipped(&position));
+    session.close().unwrap();
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_host_reconnect_same_world_discards_queued_motion() {
     use std::sync::atomic::Ordering;
 
@@ -761,11 +856,13 @@ fn gpu_encrypted_viewport_captures() {
                 .is_none()
         );
         assert_eq!(next(&mut session, now), Event::Correction);
+        assert_eq!(session.readiness(), Ok(Readiness::WaitingTerrain));
         session.set_captured(true).unwrap();
         assert!(session.is_captured());
         for _ in 0..11 {
             assert_eq!(next(&mut session, now), Event::Terrain);
         }
+        assert_eq!(session.readiness(), Ok(Readiness::Unsupported));
         assert_eq!(next(&mut session, now), Event::Object);
         let deferred = draw(&mut gpu, &mut session, now, &opts).1.unwrap().unwrap();
         assert_eq!(deferred.sections.pending, 49);

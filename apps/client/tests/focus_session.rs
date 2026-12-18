@@ -3,7 +3,7 @@
 use kestrel_client::{
     Error,
     controls::Key,
-    play::Event,
+    play::{Event, Readiness},
     transport::{Input, Pump, Step},
 };
 use kestrel_protocol::{admission::ExpectedProfile, pose::Pose};
@@ -11,7 +11,8 @@ use kestrel_scene::session::{self, Scene};
 use kestrel_studio::capture::{FORMAT, Offscreen};
 use std::{
     cell::RefCell,
-    io::{self, Cursor, ErrorKind, Read, Write},
+    collections::VecDeque,
+    io::{self, ErrorKind, Read, Write},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -19,14 +20,31 @@ use std::{
 const LOGIN: &[u8] = b"\x30\x02\x2400112233-4455-4677-8899-aabbccddeeff\x09Pump_Test";
 const JOIN: &[u8] = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0";
 
+#[derive(Clone, Default)]
 struct Stream {
-    incoming: Cursor<Vec<u8>>,
+    incoming: Rc<RefCell<VecDeque<u8>>>,
     outgoing: Rc<RefCell<Vec<u8>>>,
+}
+
+impl Stream {
+    fn admit(scene: &mut Scene, now: Instant) -> (Self, Pump<Self>) {
+        let peer = Self::default();
+        peer.send(LOGIN);
+        peer.send(JOIN);
+        let uuid = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
+        let profile = ExpectedProfile::new(uuid, "Pump_Test").unwrap();
+        let pump = Pump::admit(scene, peer.clone(), profile, now).unwrap();
+        (peer, pump)
+    }
+
+    fn send(&self, frame: &[u8]) {
+        self.incoming.borrow_mut().extend(frame);
+    }
 }
 
 impl Read for Stream {
     fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
-        match self.incoming.read(into)? {
+        match self.incoming.borrow_mut().read(into)? {
             0 => Err(ErrorKind::WouldBlock.into()),
             count => Ok(count),
         }
@@ -55,6 +73,15 @@ fn pose_frame(id: u8, feet: [f64; 3], yaw: f32, pitch: f32) -> Vec<u8> {
     frame
 }
 
+fn grounded_step(feet: [f64; 3]) -> Vec<u8> {
+    let mut frame = vec![26, 4];
+    for coordinate in feet {
+        frame.extend(coordinate.to_be_bytes());
+    }
+    frame.push(1);
+    frame
+}
+
 fn next(pump: &mut Pump<Stream>, scene: &mut Scene, now: Instant) -> Event {
     for _ in 0..32 {
         match pump.poll(scene, now).unwrap() {
@@ -73,15 +100,10 @@ fn gpu_focused_input_cannot_move_over_unknown_terrain_or_cross_scene_epoch() {
 
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
-    let outgoing = Rc::new(RefCell::new(Vec::new()));
-    let stream = Stream {
-        incoming: Cursor::new([LOGIN, JOIN, &pose_frame(0x08, feet, 90.0, -10.0)].concat()),
-        outgoing: outgoing.clone(),
-    };
-    let uuid = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
-    let profile = ExpectedProfile::new(uuid, "Pump_Test").unwrap();
     let now = Instant::now();
-    let mut pump = Pump::admit(&mut scene, stream, profile, now).unwrap();
+    let (peer, mut pump) = Stream::admit(&mut scene, now);
+    peer.send(&pose_frame(0x08, feet, 90.0, -10.0));
+    let outgoing = peer.outgoing;
     assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
     assert_eq!(next(&mut pump, &mut scene, now), Event::Correction);
     for _ in 0..8 {
@@ -183,29 +205,82 @@ fn settle(pump: &mut Pump<Stream>, scene: &mut Scene, now: Instant) {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_first_five_seconds_wait_for_a_supported_server_position() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let tick = Duration::from_millis(50);
+    for (feet, blocked) in [
+        ([8.5, 4.5, 8.5], Readiness::Unsupported),
+        ([8.5, 5.0, 8.5], Readiness::Unsupported),
+        ([24.5, 4.0, 8.5], Readiness::WaitingTerrain),
+    ] {
+        let start = Instant::now();
+        let (peer, mut pump) = Stream::admit(&mut scene, start);
+        peer.send(&floor_column());
+        peer.send(&pose_frame(0x08, feet, 0., 0.));
+        assert!(matches!(next(&mut pump, &mut scene, start), Event::Join(_)));
+        assert_eq!(next(&mut pump, &mut scene, start), Event::Terrain);
+        assert_eq!(
+            pump.session(&scene).unwrap().readiness(),
+            Readiness::WaitingPosition
+        );
+        assert_eq!(next(&mut pump, &mut scene, start), Event::Correction);
+        settle(&mut pump, &mut scene, start);
+        let mut expected = pose_frame(0x06, feet, 0., 0.);
+        assert_eq!(*peer.outgoing.borrow(), expected);
+
+        pump.input(&scene, Input::Focus(true)).unwrap();
+        pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
+        pump.input(&scene, Input::Look(30., 15.)).unwrap();
+        for i in 1..=100 {
+            let now = start + tick * i;
+            if i % 20 == 0 {
+                let echo = [2, 0, i as u8];
+                peer.send(&echo);
+                assert_eq!(next(&mut pump, &mut scene, now), Event::KeepAlive(i as i32));
+                expected.extend(echo);
+            }
+            settle(&mut pump, &mut scene, now);
+            let session = pump.session(&scene).unwrap();
+            assert_eq!(session.readiness(), blocked);
+            assert_eq!(session.pose().unwrap().feet, feet);
+            assert_eq!(*peer.outgoing.borrow(), expected);
+        }
+
+        // The server supplies the supported feet position. Never snap to the
+        // floor locally or replay the old turn after the correction.
+        let corrected = start + Duration::from_secs(5);
+        let floor = [8.5, 4., 8.5];
+        pump.input(&scene, Input::Key(Key::Forward, false)).unwrap();
+        peer.send(&pose_frame(0x08, floor, 0., 0.));
+        assert_eq!(next(&mut pump, &mut scene, corrected), Event::Correction);
+        settle(&mut pump, &mut scene, corrected);
+        expected.extend(pose_frame(0x06, floor, 0., 0.));
+        assert_eq!(*peer.outgoing.borrow(), expected);
+        assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
+        pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
+        settle(&mut pump, &mut scene, corrected + tick);
+        let moved = [8.5_f64, 4., 8.6];
+        expected.extend(grounded_step(moved));
+        assert_eq!(*peer.outgoing.borrow(), expected);
+        assert_eq!(pump.session(&scene).unwrap().pose().unwrap().feet, moved);
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_same_dimension_respawn_clears_held_and_pending_input_but_preserves_focus() {
     const RESPAWN: &[u8] = b"\x0c\x07\0\0\0\0\x01\0\x04flat";
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
-    let outgoing = Rc::new(RefCell::new(Vec::new()));
-    let respawn_feet = [8.0, 4.0, 8.0];
-    let incoming = [
-        LOGIN,
-        JOIN,
-        &floor_column(),
-        &pose_frame(0x08, [4.5, 4.0, 4.5], 0.0, 0.0),
-        RESPAWN,
-        &pose_frame(0x08, respawn_feet, 0.0, 0.0),
-    ]
-    .concat();
-    let stream = Stream {
-        incoming: Cursor::new(incoming),
-        outgoing: outgoing.clone(),
-    };
-    let uuid = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
-    let profile = ExpectedProfile::new(uuid, "Pump_Test").unwrap();
     let now = Instant::now();
-    let mut pump = Pump::admit(&mut scene, stream, profile, now).unwrap();
+    let (peer, mut pump) = Stream::admit(&mut scene, now);
+    let respawn_feet = [8.0, 4.0, 8.0];
+    peer.send(&floor_column());
+    peer.send(&pose_frame(0x08, [4.5, 4.0, 4.5], 0.0, 0.0));
+    peer.send(RESPAWN);
+    peer.send(&pose_frame(0x08, respawn_feet, 0.0, 0.0));
+    let outgoing = peer.outgoing;
 
     assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
     assert_eq!(next(&mut pump, &mut scene, now), Event::Terrain);
@@ -250,10 +325,5 @@ fn gpu_same_dimension_respawn_clears_held_and_pending_input_but_preserves_focus(
 
     pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
     settle(&mut pump, &mut scene, now + Duration::from_millis(100));
-    let mut expected = vec![26, 4];
-    for coordinate in [8.0_f64, 4.0, 8.1] {
-        expected.extend(coordinate.to_be_bytes());
-    }
-    expected.push(1);
-    assert_eq!(*outgoing.borrow(), expected);
+    assert_eq!(*outgoing.borrow(), grounded_step([8.0, 4.0, 8.1]));
 }

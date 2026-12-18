@@ -15,13 +15,31 @@ pub struct Turn {
     pub exhausted: bool,
     pub disconnected: bool,
     pub respawned: bool,
+    /// A position became ineligible, even if terrain arrived later this turn.
+    pub capture_invalidated: bool,
     /// A correction received this turn survived any respawn or disconnect.
     pub ready: bool,
     pub steps: usize,
 }
 
 pub fn poll_turn<T: Read + Write>(viewport: &mut Viewport<T>) -> Result<Turn, Error> {
-    poll_with(Instant::now, |now| viewport.poll(now))
+    let mut invalidated = false;
+    let mut turn = poll_with(Instant::now, |now| {
+        let step = viewport.poll(now)?;
+        // Release before the next poll. An unload and a replacement column
+        // can arrive in one read, and neither may silently restore held keys.
+        if matches!(step, Step::Event(Event::Terrain | Event::Correction))
+            && !viewport.readiness()?.allows_capture()
+        {
+            invalidated = true;
+            if viewport.is_captured() {
+                viewport.set_captured(false)?;
+            }
+        }
+        Ok(step)
+    })?;
+    turn.capture_invalidated = invalidated || turn.respawned;
+    Ok(turn)
 }
 
 fn poll_with(

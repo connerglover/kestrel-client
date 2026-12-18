@@ -64,6 +64,25 @@ pub struct Observation {
     pub state: u16,
 }
 
+/// Eligibility at the current position for the isolated flat-ground walk.
+/// A frame can be rendered before its supporting terrain arrives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Readiness {
+    WaitingPosition,
+    WaitingTerrain,
+    Unsupported,
+    Ready,
+    /// Only respawn handling is allowed until the server starts a new life.
+    Dead,
+}
+
+impl Readiness {
+    pub(crate) fn allows_capture(self) -> bool {
+        // A positioned player must be able to reclaim focus to request respawn.
+        matches!(self, Self::Ready | Self::Dead)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     Join(Join),
@@ -92,6 +111,7 @@ pub struct Session {
     dimension: Option<i32>,
     spawn: Option<[i32; 3]>,
     vitals: Option<kestrel_protocol::vitals::Vitals>,
+    dead: bool,
     pose: Option<Pose>,
     framing: Framing,
     assembler: Assembler,
@@ -112,6 +132,7 @@ impl Session {
             dimension: None,
             spawn: None,
             vitals: None,
+            dead: false,
             pose: None,
             framing,
             assembler: Assembler::default(),
@@ -133,6 +154,16 @@ impl Session {
     }
     pub fn pose(&self) -> Option<Pose> {
         self.pose
+    }
+    /// Latest footing and life state. A health update cannot start a new life.
+    pub fn readiness(&self) -> Readiness {
+        let Some(pose) = self.pose else {
+            return Readiness::WaitingPosition;
+        };
+        if self.dead {
+            return Readiness::Dead;
+        }
+        crate::clearance::readiness(&self.view, pose.feet)
     }
     /// Latest server reading for this life. No health is assumed on join.
     pub fn vitals(&self) -> Option<kestrel_protocol::vitals::Vitals> {
@@ -243,6 +274,7 @@ impl Session {
         self.pose = None;
         self.spawn = None;
         self.vitals = None;
+        self.dead = false;
         self.objects.clear();
         self.objects_dirty = false;
         self.entity_revision = None;
@@ -347,7 +379,9 @@ impl Session {
                 Event::Spawn
             }
             6 => {
-                self.vitals = Some(kestrel_protocol::vitals::decode(payload)?);
+                let reading = kestrel_protocol::vitals::decode(payload)?;
+                self.dead |= reading.health <= 0.;
+                self.vitals = Some(reading);
                 Event::Vitals
             }
             7 => {
@@ -358,6 +392,7 @@ impl Session {
                 }
                 self.pose = None;
                 self.vitals = None;
+                self.dead = false;
                 self.dimension = Some(next);
                 Event::Respawn
             }

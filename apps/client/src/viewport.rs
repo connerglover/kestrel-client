@@ -223,6 +223,12 @@ impl<T: Read + Write> Viewport<T> {
         Ok(self.pump.session(&self.scene)?.pose().is_some())
     }
 
+    /// Independent of render completion. Only the current authoritative
+    /// footprint determines whether the flat-ground trial can accept input.
+    pub fn readiness(&self) -> Result<crate::play::Readiness, Error> {
+        Ok(self.pump.session(&self.scene)?.readiness())
+    }
+
     pub fn poll(&mut self, now: Instant) -> Result<Step, Error> {
         let step = self.input.poll(&mut self.pump, &mut self.scene, now);
         if matches!(

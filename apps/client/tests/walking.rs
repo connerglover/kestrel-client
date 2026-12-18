@@ -325,6 +325,96 @@ fn gpu_camera_previews_pending_look_once_and_waits_for_flushed_feet() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_releasing_forward_withdraws_a_blocked_step_without_losing_the_turn() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let at = |ms| now + Duration::from_millis(ms);
+    let (mut pump, stream) = admit(&mut scene, now);
+    let initial = pose(&pump, &scene);
+    forward(&mut pump, &scene);
+    pump.input(&scene, Input::Look(20., 120.)).unwrap();
+    stream
+        .0
+        .borrow_mut()
+        .writes
+        .push_back(Err(ErrorKind::WouldBlock.into()));
+    assert!(settle(&mut pump, &mut scene, at(50)).is_empty());
+    assert!(stream.0.borrow().writes.is_empty());
+    assert!(stream.0.borrow().sent.is_empty());
+
+    // The first turn has already saturated at 90 degrees. A second delta
+    // must be applied to that visible angle, even if the step is withdrawn.
+    pump.input(&scene, Input::Look(10., -5.)).unwrap();
+    let turned = Pose {
+        yaw: 30.,
+        pitch: 85.,
+        ..initial
+    };
+    assert_eq!(pump.display_pose(&scene), Ok(Some(turned)));
+    pump.input(&scene, Input::Key(Key::Forward, false)).unwrap();
+    assert_eq!(pump.display_pose(&scene), Ok(Some(turned)));
+
+    // Remove and restore the support block underneath the original feet.
+    let floor = |state| {
+        let mut body = vec![0x23];
+        body.extend(((4u64 << 38) | (3 << 26) | 1).to_be_bytes());
+        body.push(state);
+        framed(stream.0.borrow_mut().incoming.get_mut(), &body);
+    };
+    floor(0);
+    assert_eq!(settle(&mut pump, &mut scene, at(100)), [Event::Terrain]);
+    assert_eq!(stream.0.borrow().sent.as_slice(), b"");
+    assert_eq!(stream.0.borrow().flushed, 1); // Initial correction only.
+    assert_eq!(pose(&pump, &scene), initial);
+    assert_eq!(pump.display_pose(&scene), Ok(Some(turned)));
+
+    floor(16);
+    assert_eq!(settle(&mut pump, &mut scene, at(150)), [Event::Terrain]);
+    let mut look = vec![10, 5];
+    look.extend(turned.yaw.to_be_bytes());
+    look.extend(turned.pitch.to_be_bytes());
+    look.push(1);
+    assert_eq!(stream.0.borrow().sent, look);
+    assert_eq!(pose(&pump, &scene), turned);
+    assert_eq!(pump.display_pose(&scene), Ok(Some(turned)));
+    stream.0.borrow_mut().sent.clear();
+    assert!(settle(&mut pump, &mut scene, at(200)).is_empty());
+    assert_eq!(stream.0.borrow().sent, [2, 3, 1]);
+    assert_eq!(pose(&pump, &scene), turned);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_repeated_key_changes_cannot_extend_a_blocked_write() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    forward(&mut pump, &scene);
+    for tick in 1..=100 {
+        let at = now + Duration::from_millis(tick * 50);
+        stream
+            .0
+            .borrow_mut()
+            .writes
+            .push_back(Err(ErrorKind::WouldBlock.into()));
+        assert!(settle(&mut pump, &mut scene, at).is_empty());
+        assert!(stream.0.borrow().writes.is_empty());
+        pump.input(&scene, Input::Key(Key::Forward, tick % 2 == 0))
+            .unwrap();
+    }
+    let deadline = now + Duration::from_millis(5050);
+    assert_eq!(pump.poll(&mut scene, deadline), Ok(Step::Progress));
+    assert_eq!(
+        pump.poll(&mut scene, deadline),
+        Err(kestrel_client::Error::Timeout)
+    );
+    assert!(stream.0.borrow().sent.is_empty());
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_focus_loss_cancels_only_an_unsent_movement_frame() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
@@ -395,6 +485,29 @@ fn gpu_delayed_translation_flush_waits_a_full_sample_before_next_step() {
     check_position(&stream, [4.5, 4.0, 1.65]);
     assert_eq!(stream.0.borrow().flushed, 3);
     assert!((pose(&pump, &scene).feet[2] - 1.65).abs() < 1e-12);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_replacement_refresh_uses_its_own_sample_time() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = admit(&mut scene, now);
+    forward(&mut pump, &scene);
+    stream
+        .0
+        .borrow_mut()
+        .writes
+        .push_back(Err(ErrorKind::WouldBlock.into()));
+    settle(&mut pump, &mut scene, now + Duration::from_millis(950));
+    pump.input(&scene, Input::Key(Key::Forward, false)).unwrap();
+    // A stationary replacement is due for a position refresh, even though
+    // its withdrawn predecessor was sampled before that boundary.
+    settle(&mut pump, &mut scene, now + Duration::from_millis(1000));
+    check_position(&stream, SPAWN);
+    settle(&mut pump, &mut scene, now + Duration::from_millis(1050));
+    assert_eq!(stream.0.borrow().sent, [2, 3, 1]);
 }
 
 #[test]
