@@ -1,5 +1,39 @@
 {
  "reviewChanges": {
+  "html/settings/4": {
+   "from": 3,
+   "changes": {
+    "binding": {
+     "fields":["states","ease","feedback","precision","recovery"],
+     "basic":"Repeat your original key correction and volume check. If another action uses the key, capture now pauses with a choice to retry, cancel or swap. Try W on Jump, press Enter, then cancel and check the original keys.",
+     "advanced":"Repeat the audio, pack and Jump tasks. Try W on Jump and press Enter, then choose G and restore Space. Conflicts pause listening until you choose to retry. Verify cancellation and unrelated settings.",
+     "expert":"Repeat W on Jump then Enter and J, the canceled mistake and individual restore. A conflict now pauses capture and focuses Try another key. Verify the effective keys and the warning after cancellation and retry."
+    },
+    "strip": {
+     "fields":["composition","type","states","navigation","efficiency","readability"],
+     "basic":"Category numbers are larger. The row stays pinned through Audio and Resource packs as it did on Controls. Repeat the original tasks, look at the compact numbers and scroll those three screens.",
+     "advanced":"Repeat compact Field notes reorder from both directions. The top group returns to the start, navigation stays pinned, and compact numbers grew. Check title, search, pack priority, focus and access to other tabs.",
+     "expert":"Repeat your two reverse Tab moves from Server resource packs. The first group returns to the start, with compact spacing and a pinned toolbar. Inspect the title, search edges and destination ring. Recheck Alt+4 and Tab."
+    }
+   }
+  },
+  "html/video/2": {
+   "from": 1,
+   "changes": {
+    "preset": {
+     "fields":["composition","type","states","ease","feedback","precision","recovery","readability"],
+     "basic":"Repeat your faster preset, wrong shader, device, fullscreen and display recovery tasks. Cards now explain tradeoffs, show the active cap nearby and describe saved choices in Lightweight and Reset. Retest the 359 limit.",
+     "advanced":"Repeat both orders. The preset summary, shader fallback and Reset state what stays. Profile scope and a message by Target link adaptive quality to the cap. Check 360 against 240, then your 144 correction, reset and reload.",
+     "expert":"Repeat the exact cap, view, adaptive and reset workflow. Matching a preset after arrow reversal now restores its marker. Check 360 to 359 to 360, Custom with 240, display recovery, scope, target guidance and reload."
+    },
+    "focus": {
+     "fields":["navigation","efficiency","states","recovery","readability"],
+     "basic":"The toolbar stays pinned and Reset takes you to Resolution. Check that you can see your display choices after recovery and find your way back.",
+     "advanced":"The toolbar stays pinned, Reset focuses Resolution, and exact searches link to available Video controls. Retest Adaptive quality and Target frame rate, including search after scrolling.",
+     "expert":"Reset now sends focus to Resolution, the toolbar stays pinned and controls have more scroll clearance. Test keyboard recovery and the next Tab at both sizes. Check exact searches for the adaptive target and limit."
+    }
+   }
+  },
   "html/settings/3": {
    "from": 2,
    "changes": {

@@ -23,8 +23,8 @@
 .ks .ks-percent{display:flex;align-items:center;gap:5px;font-size:13px}
 .ks .ks-percent input{width:66px;padding:6px;text-align:center;font-variant-numeric:tabular-nums}
 @media(min-height:420px) and (min-width:640px){
-  [data-route=controls] .ks-nav{position:sticky;top:0;z-index:2;background:var(--bg);padding:7px 0}
-  [data-route=controls] .ks-list button{scroll-margin-top:108px}
+  .ks .ks-nav{position:sticky;top:0;z-index:2;background:var(--bg);padding:7px 0}
+  .ks :is(.ks-list,.ks-scene,.ks-head) :is(button,input,select){scroll-margin-block:80px 55px}
 }
 .ks .ks-nav [aria-current],.ks .ks-seg [aria-pressed=true]{color:var(--hot);background:color-mix(in srgb,var(--hot) 12%,transparent)}
 .ks .ks-head{margin:24px 0 12px}
@@ -98,6 +98,17 @@
 .ks .ks-nav kbd{background:#ffffff0b;border:1px solid var(--line);padding:0;min-width:16px;line-height:17px;text-align:center;color:inherit;font:500 11px/17px "Segoe UI",sans-serif;border-radius:4px}
 .ks .ks-hint{color:var(--dim);font-size:12px;margin-left:auto;padding-inline:4px}
 .ks .ks-nav button:focus-visible{outline-offset:-2px}
+#ks-capture{padding:18px 12px;border-radius:9px;text-align:center;background:var(--bg);outline:2px solid var(--hot)}
+#ks-swap p{line-height:1.6;color:var(--ink);font-size:15px}
+#ks-swap .actions{flex-wrap:wrap;margin-top:18px}
+#ks-preset-summary{margin-top:18px;font-size:14px;font-weight:650}
+#ks-preset-summary+.ks-scene{margin-top:9px}
+#ks-target-hint,#ks-saved-summary{padding:12px 18px;border-top:1px solid var(--line);color:var(--ink);line-height:1.45}
+.ks .ks-scene small{color:#eee;font-size:12px}
+.ks .ks-scene button{padding:10px 12px;text-shadow:0 1px 4px #000}
+.ks .ks-scene button::after{text-shadow:none}
+.ks .ks-scene button::before{background-image:linear-gradient(transparent,#111 98%),url(valley.png)}
+[data-route=video] .ks :is(input,select,button):focus-visible{outline-offset:1px}
 [data-palette=slate] .ks :is(input[type=search],input[type=number],select){background:#191919}
 [data-palette=slate] .ks .ks-list{border-radius:10px}
 [data-palette=slate] .ks .ks-row{font-weight:600}
@@ -108,7 +119,7 @@
 @media(max-width:1120px){
  .ks .ks-nav{gap:2px}
  .ks .ks-nav button{font-size:12px;gap:4px;min-height:32px;padding:5px 4px}
- .ks .ks-nav kbd{font-size:10px;min-width:12px;line-height:15px;border:none}
+ .ks .ks-nav kbd{font-size:12px;min-width:14px;line-height:17px;border:none}
  .ks .ks-hint{font-size:11px}
 }
 @media(max-height:580px){
@@ -116,5 +127,7 @@
  .ks .ks-head{margin:14px 0 8px}
  .ks .ks-scope{margin-top:8px}
  .ks .ks-row{padding:8px 14px;min-height:50px}
- .ks .ks-nav{padding-block:3px 6px}
+ .ks .ks-row:has(.ks-pack){min-height:46px;padding-block:5px}
+ .ks .ks-nav{padding-block:3px 5px}
+ #ks-preset-summary{margin-top:10px}
 }

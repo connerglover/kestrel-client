@@ -18,6 +18,12 @@
     Balanced:[16,144,true,true,'FXAA'], Cinematic:[24,120,true,true,'Temporal']
   }
   const tuned = ['distance','cap','particles','shadows','aa']
+  const presetForValues = () => Object.keys(presets).find(name =>
+    tuned.every((key,i)=>s[key]===presets[name][i])) || 'Custom'
+  const presetSummary = () => `${s.preset} · ${s.cap} fps limit · ${s.distance} chunks`
+  const performanceHint = () => s.target>s.cap ?
+    `The ${s.cap} fps limit takes priority. Lower the ${s.target} fps target or raise the limit.` :
+    `Target ${s.target} fps · Limit ${s.cap} fps. Adaptive quality adjusts detail to aim for the target.`
   const bindings = {Forward:'W',Left:'A',Backward:'S',Right:'D',Jump:'Space',Sprint:'Ctrl',Sneak:'Shift',Inventory:'E',Chat:'T',Zoom:'C',Screenshot:'F2'}
   const packs = {'Cloudline':'Sky textures · 32×','Field notes':'Interface icons · 16×','North slope':'Terrain · 64×'}
   const inputs = {
@@ -54,7 +60,7 @@
       if(!['fps','keystrokes'].includes(id)) s[id] ??= Array.isArray(value) ? value[0] : value
     }
     s.bindings ??= {...bindings}
-    s.preset ??= 'Balanced'
+    s.preset = presetForValues()
     s.packOrder ??= ['Cloudline','Field notes']
     s.workshop ??= ['resolution','brightness','shadows']
     s.paint ??= {...basePaint}
@@ -110,15 +116,18 @@
   }
   function video(){
     const full = s.shader==='Kestrel'
+    const descriptions = ['Least detail','Faster, shorter view','Detail and speed','Farthest view']
     return group('Video settings '+simulated('Preset images show sample styles. Frame limits are targets. The display and game stay unchanged.'),
-      field('shader')+(full?'':fields(s.shader==='Workshop'?s.workshop:['resolution'])),
+      field('shader')+(full?'':fields(s.shader==='Workshop'?s.workshop:['resolution'])+
+        `<p id="ks-saved-summary">Saved for Kestrel · ${presetSummary()}. Switch back to see all controls.</p>`),
       route('author',icon('tools')+' Shader workshop'))+
-      (full ? `<div class="ks-scene">${Object.entries(presets).map(([name,[range,cap]],i) =>
-        button('preset-'+i,`<b>${name}</b><small>${range} chunks · ${cap} fps</small>`,'',`aria-pressed="${name===s.preset}"`)).join('')}</div>`+
-        group('Display',fields(['resolution','fullscreen','gpu','cap','fov']),`<p id="ks-preset">${esc(s.preset)} preset</p>`)+
+      (full ? `<div id="ks-preset-summary">${presetSummary()}</div>
+        <div class="ks-scene">${Object.entries(presets).map(([name,[range,cap]],i) =>
+        button('preset-'+i,`<b>${name}</b><small>${descriptions[i]}</small><small>${range} chunks · ${cap} fps</small>`,'',`aria-pressed="${name===s.preset}"`)).join('')}</div>`+
+        group('Display',fields(['resolution','fullscreen','gpu','cap','fov']))+
         group('World',fields(['distance','brightness','aa','particles','shadows'])+(s.shadows?field('softness'):''))+
-        group('Performance',field('adaptive')+(s.adaptive?field('target'):''),route('profiler','Open profiler '+icon('right'),'quiet')) : '')+
-      group('Display recovery',row('Restore safe display',button('display','Reset display'),'Return to Kestrel, windowed at 1280 × 720 with automatic GPU selection.'))
+        group('Performance',field('adaptive')+(s.adaptive?field('target')+`<p id="ks-target-hint">${performanceHint()}</p>`:''),route('profiler','Open profiler '+icon('right'),'quiet')) : '')+
+      group('Display recovery',row('Restore safe display',button('display','Reset display'),'Return to Kestrel, windowed at 1280 × 720 with automatic GPU selection. Keep your preset, frame limit, view and adaptive settings.'))
   }
   const authorable=['resolution','fullscreen','fov','brightness','aa','particles','distance','shadows','cap']
   function author(){
@@ -150,6 +159,9 @@
     control.focus({preventScroll:true})
     // Keep the order and its heading together. On a shorter display give
     // the moved row precedence if the group is taller than the viewport.
+    if(control.closest('section')===document.querySelector('#ks-body section')){
+      document.getElementById('main').scrollTop=0
+    }
     control.closest('section').scrollIntoView({block:'nearest'})
     control.closest('.ks-row').scrollIntoView({block:'nearest'})
   }
@@ -309,10 +321,13 @@
   }
   function matches(query){
     const index = {...tabs,author:'Shader workshop',...Object.fromEntries(Object.entries(extras).map(([id,[name]])=>[id,name]))}
-    const hasFov = s.shader==='Kestrel'||(s.shader==='Workshop'&&s.workshop.includes('fov'))
-    const term=query.toLowerCase()
+    const videoFields=s.shader==='Kestrel'?
+      ['resolution','fullscreen','gpu','cap','fov','distance','brightness','aa','particles','shadows',...(s.shadows?['softness']:[]),'adaptive',...(s.adaptive?['target']:[])]:
+      s.shader==='Workshop'?s.workshop:['resolution']
+    const term=query.trim().toLowerCase()
     const direct = Object.entries(targets).flatMap(([id,keys])=>keys.map(key=>[id,key,inputs[key][0]]))
-      .concat(hasFov?[['video','fov',inputs.fov[0]]]:[])
+      .concat(['shader',...videoFields].map(key=>['video',key,inputs[key][0]]))
+      .concat(!s.adaptive&&s.shader==='Kestrel'&&'target frame rate'.includes(term)?[['video','adaptive','Target frame rate · Turn on adaptive quality']]:[])
       .concat(Object.keys(bindings).map(name=>['controls',name,name]))
       .filter(([,key,label])=>label.toLowerCase().includes(term)||(key==='fov'&&term==='fov'))
       .sort((a,b)=>a[2].length-b[2].length)
@@ -333,7 +348,7 @@
       return button('go-'+key,label,'quiet',state+' aria-keyshortcuts="Alt+'+number+'"')
     })
     return `<div class="ks-nav" role="toolbar" aria-label="Settings categories">
-      ${controls.join('')}<span class="ks-hint">Alt + number</span></div>`
+      ${controls.join('')}<span class="ks-hint">Alt + 1–7</span></div>`
   }
   function openCategory(key){
     go(key,true)
@@ -346,7 +361,7 @@
       <input id="ks-search" type="search" placeholder="Find a setting" aria-label="Find a setting"></div>
       <div id="ks-results" hidden></div>
       <div id="ks-body">${categories(id)}
-      ${Object.hasOwn(targets,id)?'<p class="ks-scope">Shared across all profiles in this preview</p>':''}
+      ${Object.hasOwn(targets,id)||id==='video'?'<p class="ks-scope">Shared across all profiles in this preview</p>':''}
       ${page()}</div></div>`
   }
   const find=id=>document.getElementById('ks-'+id)
@@ -385,10 +400,12 @@
       if(mixer.includes(pref))el.nextElementSibling.querySelector('input').value=el.value
       else el.nextElementSibling.textContent=el.value+inputs[pref][5]
       if(tuned.includes(pref)){
-        s.preset='Custom'
-        if(find('preset'))find('preset').textContent='Custom preset'
-        document.querySelector('.ks-scene button[aria-pressed=true]')?.setAttribute('aria-pressed','false')
+        s.preset=presetForValues()
+        if(find('preset-summary'))find('preset-summary').textContent=presetSummary()
+        document.querySelectorAll('.ks-scene button').forEach((button,i)=>
+          button.setAttribute('aria-pressed',Object.keys(presets)[i]===s.preset))
       }
+      if(find('target-hint'))find('target-hint').textContent=performanceHint()
     }else return
     if(find('swatch'))find('swatch').style.cssText=paintStyle()
     save()
@@ -412,7 +429,6 @@
     else if(key==='setupSource'||window.K.draftKeys.includes(key))window.K.updateDraft(key,el.value)
     else if(el.type!=='range')s[key]=el.type==='checkbox'?el.checked:el.value
     if(key==='setupAccent')s.setupManualAccent=el.value
-    if(tuned.includes(key))s.preset='Custom'
     refresh()
   })
   document.addEventListener('focusout',e=>{
@@ -478,8 +494,10 @@
     const target=capture.dataset.binding
     const conflict=Object.keys(bindings).find(name=>s.bindings[name]===key&&name!==target)
     if(conflict){
-      capture.textContent=key+' is assigned to '+conflict+'.'
-      find('swap').innerHTML=button('swap-'+target+'-'+conflict,'Swap bindings','primary')
+      capture.hidden=true
+      find('swap').innerHTML=`<p role="status">${esc(key)} is assigned to ${esc(conflict)}. Swapping gives ${esc(conflict)} the ${esc(s.bindings[target])} key. No changes yet.</p>
+        <div class="actions">${button('cancel','Cancel','quiet')}${button('retry','Try another key')}${button('swap-'+target+'-'+conflict,'Swap bindings','primary')}</div>`
+      find('swap').querySelector('[data-settings=retry]').focus()
     }else{
       s.bindings[target]=key
       close()
@@ -520,10 +538,20 @@
       case 'add': s.workshop.push(key);break
       case 'remove': s.workshop=s.workshop.filter(id=>id!==key);break
       case 'raise': case 'lower':reorder(s.workshop,s.workshop.indexOf(key),op==='raise'?-1:1);break
-      case 'display':Object.assign(s,{shader:'Kestrel',fullscreen:false,resolution:'1280 × 720',gpu:'Automatic'});toast('Safe display restored');break
+      case 'display':
+        Object.assign(s,{shader:'Kestrel',fullscreen:false,resolution:'1280 × 720',gpu:'Automatic'})
+        refresh('#ks-resolution')
+        find('resolution').scrollIntoView({block:'center'})
+        toast('Windowed · 1280 × 720 · Automatic GPU')
+        return
       case 'bind':
-        modal('Rebind '+key,`<div class="ks"><button autofocus id="ks-capture" data-binding="${key}">Press a key · Esc cancels</button>
-          <div id="ks-swap" class="actions"></div></div>`)
+        modal('Rebind '+key,`<div class="ks"><div tabindex="0" autofocus id="ks-capture" data-binding="${key}">Press a key · Esc cancels</div>
+          <div id="ks-swap"></div></div>`)
+        find('capture').focus()
+        return
+      case 'retry':
+        find('swap').replaceChildren()
+        find('capture').hidden=false
         find('capture').focus()
         return
       case 'swap':
