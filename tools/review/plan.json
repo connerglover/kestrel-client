@@ -1,5 +1,72 @@
 {
  "reviewChanges": {
+  "html/profiles/5": {
+   "from": 4,
+   "changes": {
+    "labels": {
+     "fields":["feedback","precision","readability"],
+     "basic":"Repeat the prior long-name duplication and switching task, including Preview Save and Done at both sizes. The closed Layers field wraps names and Duplicate now prefers whole words. Check that you can distinguish numbered copies before leaving the editor.",
+     "advanced":"Repeat your 27-character task at both sizes with the prior recovery. Suggestions prefer whole words when shortened. Verify the final number in the closed Layers field before and after the saved Minimal preview.",
+     "expert":"Repeat your stress and recovery tasks at both sizes. Shortened names now prefer words and the native Layers selector for custom profiles uses a wrapping label. Check the number, keyboard focus and selection after Preview and before Done."
+    }
+   }
+  },
+  "html/profiles/4": {
+   "from": 3,
+   "changes": {
+    "suggestion": {
+     "fields":["feedback","precision","recovery","efficiency"],
+     "basic":"Repeat the copy and correction workflow. Duplicate now suggests a name within 28 characters with a number if needed. Duplicate Practice with keys + clicks twice and check both suggestions. Also try saving Minimal in HUD Preview then returning to the copy in Layers before Done. It should remain selected.",
+     "advanced":"Repeat your prior workflow and check Duplicate with a 27-character name twice. Suggestions now fit the limit and avoid collisions. Save Minimal in the copied Competitive profile’s HUD Preview, resume editing and choose the copy before Done. Check the player and profile on return.",
+     "expert":"Repeat your prior workflow. Check 27-character and repeated duplicate suggestions. Preview Save now preserves a borrowed HUD slot until Done. From Solo 01 switch to Minimal, Save in Preview, resume, return to Solo 01 and use Done. Verify active name and player."
+    }
+   }
+  },
+  "html/plugins/4": {
+   "from": 3,
+   "changes": {
+    "status": {
+     "fields":["feedback","precision","readability"],
+     "basic":"Retry the same tasks, especially switching Frame counter off at 720×480. Check for Sample FPS in Edit when disabled, and a reason in Preview. Restore the switch and confirm that the counter returns.",
+     "advanced":"Repeat the earlier tasks. Compact Preview now keeps its disabled explanation and the disabled FPS edit sample is marked. Minimal with FPS enabled should no longer suggest testing hidden keys. Verify the same results across resizing.",
+     "expert":"Retry Minimal on both sizes and resize without navigating. Preview now retains the disabled reason, Edit marks the disabled sample, and Preview hints depend on layout visibility. Verify the re-enabled case and prior recovery tasks."
+    }
+   }
+  },
+  "html/profiles/3": {
+   "from": 2,
+   "changes": {
+    "copy": {
+     "fields":["states","ease","feedback","efficiency","precision","recovery","readability"],
+     "basic":"Duplicate is now labeled. Names show a count and inline error instead of silently truncating. Try an overlong name, correct it, and choose a new folder during the copy.",
+     "advanced":"Duplicate now allows creating a destination folder without leaving the copy form. Retry choosing a player and name, switching between new and existing folders and correcting an invalid name.",
+     "expert":"Repeat nested copying and keyboard rename, checking that name limits are explicit and creating a folder during Duplicate preserves input and creates no folder on cancellation."
+    },
+    "location": {
+     "fields":["composition","imagery","navigation","feedback","ease","precision","readability"],
+     "basic":"Look for the active profile above the list, return via its folder path and compare the new layout icons. Check the player after changing profiles and the active name in Edit HUD.",
+     "advanced":"Active now shows its full folder path and jumps to the selected row. Check the compact root view and whether duplicating and selecting leave other players alone. Check Edit HUD for the correct name.",
+     "expert":"Check the keyboard and monitor icons, full active path, jump focus and nested location. Repeat the Solo 01 HUD and Minimal player cases. Assignments are pinned and Edit HUD now uses the current profile name."
+    },
+    "share": {
+     "fields":["precision","customization","feedback","readability"],
+     "basic":"Check whether Share now clearly states the clicks choice and describes which HUD details would be included.",
+     "advanced":"Repeat selective Share and Cancel with placement and clicks now shown. Check the result at both sizes.",
+     "expert":"Check that FPS and keystroke scale and coordinates and click display details appear in the layout preview and disappear when excluded."
+    }
+   }
+  },
+  "html/plugins/3": {
+   "from": 2,
+   "changes": {
+    "preview": {
+     "fields":["feedback","precision"],
+     "basic":"Preview now hides disabled counters and explains why. Turn Frame counter off, open HUD and Preview, resume editing and check again once switched on. Repeat the same plugin tasks.",
+     "advanced":"Retest shared switches and corrections. Switch Frame counter off on Minimal, compare HUD Preview to editing, return to Plugins, enable and preview again. Only the preview behavior and explanation changed.",
+     "expert":"Repeat the Minimal counter inconsistency with Frame counter off. HUD Preview now respects disabled switches, shows a reason and retains editable layers on return. Check re-enabling and the original switch workflow."
+    }
+   }
+  },
   "html/home/4": {
    "from": 3,
    "changes": {
@@ -253,8 +320,8 @@
   [
    "profiles",
    "Profiles",
-   "Create, duplicate, select, share and inspect profile contents",
-   "gui.js"
+   "Duplicate layouts, organize folders, check the active player and preview selected sharing fields.",
+   "spaces.js"
   ],
   [
    "title",
@@ -351,7 +418,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Verified interrupted encrypted fixture sessions and two repeated resource trials. Reviewing the new launcher and 28 connected preview screens."
+   "Verified 28 connected HTML views. The launcher, profiles and plugin library passed independent reviews. No live game session yet."
   ]
  ],
  "finished": [
@@ -360,20 +427,24 @@
   "navigation",
   "buttons",
   "round1",
-  "home"
+  "home",
+  "profiles",
+  "plugins"
  ],
  "active": [
-  "profiles",
-  "plugins",
   "flow",
   "access"
  ],
- "next": "Review the connected launcher draft and retest the plugin library. Live service approval, owner startup and paired vanilla checks remain open.",
+ "next": "Review first launch and accounts in the connected draft, then check the game menus. Live service approval, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [
    "workspace",
    "Connected HTML draft"
+  ],
+  [
+   "profiles",
+   "Profiles draft"
   ],
   [
    "home",

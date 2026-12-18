@@ -164,6 +164,14 @@ Windows, RTX 5070 Ti Vulkan · 2026-12-17 · `a92bbee`. The [client viewport](..
 - The host test changed devices and switched RGBA to BGRA at 129 × 97. Identical normalized pixels verified channel order and row padding. Rejected zero width did not consume a frame number. `python -B tools/parity/run_viewport.py` separately checked four frames and eight RGB regions in `out/viewport-ShBnQL`. The watcher gallery was regenerated at the same revision.
 - Stock server persistence, physical display and input, and paired reference observations remain unverified.
 
+### Interrupted sessions and resource work
+
+Windows x64, RTX 5070 Ti Vulkan, 2026-12-17, `b23dbb4`. On a truncated encrypted disconnect the retained viewport used to accept the outstanding resource ticket. The failing test observed `Ok(())` after EOF. The same fixture now rejects completion, a fresh selection and rebinding after a short packet, clean disconnect or packet-boundary EOF. Test this with `cargo test --offline --locked -p kestrel-client --test play gpu_host_ -- --ignored --nocapture`. All four passed. The host also rejects an invalid lens before admission, preserves cleanup errors, releases input on capture races and retires a borrowed login approval after a partial challenge. No live credentials or network were used.
+
+The [background loader](../apps/client/src/resource_update/loader.rs) discarded 64 obsolete pending jobs behind a stalled worker. Two repeated encrypted walk and idle reconnect pairs exercised the worker on real temporary files. `python -B tools/parity/run_trial.py` verified all 16 Vulkan frames under `out/trial-A9dMIt`, including override, rejected reload and fallback. The 61 offline [comparator tests](../tools/parity/README.md) covered incomplete traces, ambiguous position records, saved mode consistency, server digests and identically rendered PNGs with different bytes. These are Kestrel fixtures. Paired observations remain zero.
+
+Workspace format, locked offline all-target Clippy with warnings denied, debug build and examples passed. `cargo test --workspace --locked --offline -- --nocapture` reported 502 passes. Count 501 because Windows denied the symlink fixture. All 71 opt-in `gpu_` tests passed. The separate CPU timing probe was excluded. The cached audit scanned 322 dependencies against 1,659 advisories and retained the existing ttf-parser maintenance warning. No fresh online audit, new release archive, verified provider, physical input or presentation, owner startup, Linux or macOS evidence.
+
 ### In-session resource changes and walking
 
 Windows, RTX 5070 Ti Vulkan · 2026-12-17 · client revisions `9d4f2e4` and `7981a18`. [Resource handoff](../apps/client/src/resource_update.rs), [trial](../apps/client/tests/play/trial.rs), [walking](../apps/client/tests/walking.rs) and [comparison tool](../tools/parity/README.md). All results here used synthetic inputs.
@@ -212,6 +220,36 @@ The first walkthrough panel assessed each screen separately. Basic, advanced and
 |accounts|8.6 / 8.2 / 8.5|Affected profiles and replacement named before removal. Assignment cleanup and compact sample-player explanation.|
 
 Local watcher verification used isolated Chromium on loopback. All nine HTML shortcuts opened. 16 routes fit at widths 480, 720 and 1280. Profile duplication, deletion, export revision, active account removal, sample creation and HUD Done → Quick settings ran on synthetic data. The Studio endpoint test substitutes a mock process. No launch of an interactive desktop window by the automated check. Per-element progress and latest test frames are distinct from product implementation or user approval.
+
+### Connected launcher draft
+
+The [workspace](../prototypes/workspace.html) and [single-file builder](../tools/review/bundle_workspace.py) connect 28 offline views. The Arc-inspired default uses a tinted frame, pinned tools, an inset landscape and Play next to the selected profile. Customize previews five palettes, light or dark framing, a custom accent, artwork and compact navigation. Apply saves locally. Cancel reverts the preview. The [layout editor plan](design.md#launcher-layout-and-actions) covers replacing the entire launcher hierarchy. No arbitrary layout editor, live account, game connection, package execution or disk export is implied by these screens.
+
+Basic, Advanced and Expert independently used Chromium with pointer and keyboard at 1280×800 and 720×480. Competitive comparisons were estimates. The [task cards](../tools/review/plan.json) scope changes relative to each role's prior review. Home and Profiles used the connected workspace. Plugins used the shared library in the earlier stage shell. Passing one screen does not qualify all its destinations.
+
+|Screen and revision|Basic|Advanced|Expert|Decision and evidence|
+|---|---:|---:|---:|---|
+|Home 2|8.924|9.180|8.721|Revise palette scope, profile detail, keyboard launch and shortcuts|
+|Home 3|9.367|9.379|9.322|Revise compact captions and availability of the sidebar switch|
+|Home 4|9.421|9.481|9.438|Clear, 28.340 total, 0.060 spread. Permanent labels remained readable across resizing in both directions. Search, favorites and the return to Play worked.|
+|Profiles 2|8.956|8.697|8.702|Revise duplication, folder context and share details. Reproduced a copied HUD labeled Competitive and an untouched Robin assignment changing to Finch.|
+|Profiles 3|9.187|9.294|9.169|Revise the initial suggestion for a long source name. Inline folder creation, jump to active row, name validation, stable player and HUD labels, coordinates and click details worked.|
+|Profiles 4|9.205|9.294|9.169|Suggested copies saved without correction. Preview preserved the selected copy. Revise the closed Layers field, which clipped copy numbers at both sizes.|
+|Profiles 5|9.269|9.318|9.181|Clear, 27.768 total, 0.137 spread. Full copy numbers remained readable in Layers before and after Preview. Done preserved the selected copy and Finch.|
+|Plugins 1|8.689|8.677|7.916|Revise shared switch scope, layout explanations and recovery|
+|Plugins 2|9.373|9.328|9.241|Library clear, 27.942 total, 0.132 spread. Disabled FPS still appeared in HUD Preview. Reopened for a technical retest.|
+|Plugins 3|9.253|9.232|9.241|Disabled counter hidden correctly. Revise missing compact explanation, missing sample label and Minimal suggesting hidden keys.|
+|Plugins 4|9.373|9.336|9.279|Clear, 27.988 total, 0.094 spread. Disabled reason persisted across resizing, re-enabling restored FPS and the Minimal hint matched the layout.|
+
+Verified the nine current archives with `python -B tools/review/check_trace.py` using `--workspace --element home` for round 4, `--workspace --element profiles` for round 5 and `--element plugins` for round 4. Each `out/guiROUND-ROLE-ELEMENT.zip` included keyboard and pointer actions, resizing and zero failed calls. The Expert reviewer initially hit another row after the list scrolled and recovered without losing data. Monitor this on longer lists.
+
+The lead reproduced a second copy issue. Open a Competitive copy, choose Minimal in Layers, save in Preview, return to the copy and choose Done. This selected Competitive and Robin instead of the copy and Finch. Saving now keeps the editor slots assigned until Done. A suggested duplicate name reserves space for a unique suffix. User input over the limit stays visible for correction. Preview now explains disabled layers at both heights and only suggests visible inputs.
+
+`python -B tools/review/test_workspace.py` passed on source and the exported file at both sizes. The regression includes the above copy sequence, two consecutive copies of a 27-character name, correction of a 29-character entry, folder path and focus, sharing, re-enabling the counter, theme persistence, profile return, history and a sample world round trip. The 28-route content and horizontal overflow scan also passed on the export at 390×844, 480×640 and 1024×600. File and HTTP editor checks, plugin tests, connected walkthrough, first-run tests and all 16 watcher tests passed. The local server returned the same bytes as `out/Kestrel-preview.html`. The watcher opened this draft and decoded a separate offscreen scene.
+
+Revision `e379f2a` produced the 4,539,202-byte draft with SHA-256 `d0ae070b9d00d003d0b4bf68d152e763933b3597411a95d84335de5c9f5dd6c6`. A fresh reload at the root opens Home, while a direct `#profiles` link reopens Profiles. The first expanded test assumed both opened Profiles. The corrected run checked the selected copy on Home, reopened its folder and verified cyan FPS on the copy and white on the original. The closed Layers picker now wraps the active name. A 720×480 Chromium check at simulated 2× pixel density also preserved copy 4 and Finch through a second layout save.
+
+The earlier first-run and game menu findings, remaining per-element reviews, integrated accessibility checks, final GUI.html assembly and owner decisions remain open. Compass and Tide have no simulated HUD output. Nonzero scroll restoration in the four-row library still needs an overflowing example. HTML results earn no 1.8.9 gameplay credit.
 
 ## Kestrel review desk
 

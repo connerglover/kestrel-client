@@ -349,6 +349,7 @@ class Watcher(unittest.TestCase):
                 self.assertEqual(page.locator("#feature " + selector).count(), 1, area)
                 if area in {"home", "demo"}:
                     self.assertEqual(page.locator('#feature a[href="/demo/workspace.html"]').count(), 1)
+                    self.assertEqual(page.locator('#feature a[href="/demo/workspace.html#profiles"]').count(), 1)
                 if area == "shaders":
                     for preset in ("potato", "competitive", "balanced", "cinematic"):
                         key = "daylight-" + preset

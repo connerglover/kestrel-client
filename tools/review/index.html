@@ -400,6 +400,7 @@ function proofRows(root,rows){
 function draftLink(id){
  if(id==='hud')return '/demo/hud.html'
  if(id==='workspace')return plan.workspace?'/demo/workspace.html':'http://127.0.0.1:47893/'
+ if(id==='profiles')return draftLink('workspace')+'#profiles'
  return '/demo/stage.html#'+id
 }
 function previews(root,links){

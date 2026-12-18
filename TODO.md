@@ -48,7 +48,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] [Integrated world capture](docs/matrix.md#integrated-world-capture). Observe edits, actor visibility, walking and reconnect in the same encrypted fixture. Verify settled client pixels.
 - [x] [In-session resource changes and walking](docs/matrix.md#in-session-resource-changes-and-walking). Verify local override and fallback, interrupted selection, device recovery and walking above a section boundary.
 - [ ] **Current · 2a** — [Standalone Rust client](docs/design.md#first-local-session). Connect the supervisor to an approved live provider. Check physical presentation, real input and stock behavior. Verify owner startup and service access before live use. Compare join, spawn, movement, chunk updates, resources and reconnect with paired vanilla observations.
-- [ ] **Parallel GUI** — [Watch the demo](http://127.0.0.1:47891/). Interactive drafts live in prototypes/stage.html. Use the [checklist](tools/review/plan.json) to finish separate three-person UX reviews, then integrate qualified views in GUI.html and request owner review. Keep technical requests separate.
+- [ ] **Parallel GUI** — [Open the connected HTML draft](http://127.0.0.1:47893/) or [watch the reviews](http://127.0.0.1:47891/#area-demo). The [workspace](prototypes/workspace.html) is the launcher entry. Keep stage.html for earlier comparison tasks. Finish the [individual design reviews](tools/review/plan.json) and the connected checks before promoting qualified screens to GUI.html and requesting owner review.
 - [ ] 2b. Launcher, profiles, migration, recovery, LAN and authorized multiplayer. Review Hypixel after local verification. Offline singleplayer requires a separate simulation provider.
 - [ ] 3. Visual and text editor, game presentations, resource stacks and theme packs.
 - [ ] 4. Package ecosystem, official inventory, SDK, permission broker, source builder and recovery tests.
@@ -56,6 +56,12 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [ ] 6. Clean platform installs, full development audit, fix and repeat.
 
 ## Checkpoints
+
+### Connected HTML draft · 2026-12-17
+
+Use `python -B tools/review/bundle_workspace.py --check` to rebuild `out/Kestrel-preview.html` for direct offline use. Use `--serve` for the loopback link above if needed. The [launcher review record](docs/matrix.md#connected-launcher-draft) covers 28 routes, profile copies, HUD sample behavior and the outstanding panel work. The owner wants a small Customize panel for this demo and [full launcher layout control](docs/design.md#launcher-layout-and-actions) in the product. Owner approval remains open outside the prior HUD direction.
+
+Client revision `b23dbb4` passed [interrupted sessions and resource work](docs/matrix.md#interrupted-sessions-and-resource-work), with 501 credited workspace tests, 71 Vulkan tests and 61 comparator tests. The offline trial is `out/trial-A9dMIt/trial.json`. No real session or paired vanilla observation. Keep the provider, owner startup and physical presentation checks open. The client estimate remains 10%.
 
 ### Reload handoff · 2026-12-17
 
