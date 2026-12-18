@@ -1,5 +1,5 @@
 {
-  "checkpoint": "d01a431", "verified": "2026-12-18", "tests": 612, "gpuTests": 146,
+  "checkpoint": "2b3ce33", "verified": "2026-12-18", "tests": 616, "gpuTests": 159,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -193,8 +193,8 @@
         ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
         ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
-        ["done",2,"Movement trial recorder","A temporary change of camera, active flight or game mode invalidated the movement record. The comparison tool rejected spectator and off-course runs even when all four records agreed. No paired saves."],
-        ["active",97,"Movement, combat and interaction","Wheel and number-key fixtures checked capture, server overrides and reconnect. Unsent steps and hotbar changes now check for server updates after a stalled write. Physical input, visible inventory, item use, combat and stock movement remain open."],
+        ["done",2,"Movement trial recorder","Camera, flight, game mode, riding and sleep changes invalidate the grounded trial. The comparator rejects off-course runs and generated saves showing riding, sleep or a wake transition. No paired stock saves."],
+        ["active",97,"Movement, combat and interaction","Mounting or entering a bed stopped held movement and selection in encrypted tests. After release, walking required a fresh position, capture and input. Vehicle controls, sleep interaction, physical input, visible inventory, item use, combat and stock movement remain open."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],

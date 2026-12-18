@@ -477,6 +477,17 @@ At `d01a431` the [play session](../apps/client/src/play.rs) queues a decline for
 
 No live join, stock server observation, account use, gameplay, release artifact, additional renderer capture or new paired comparison. The 1.8.9 estimate remains 10%.
 
+### Riding and sleep interruptions
+
+At `2b3ce33`, the [local session](../apps/client/src/play.rs) recognizes mount, detach, vehicle removal, bed entry and wake. The [control policy](design.md#riding-and-sleep) keeps server replies moving while these states block ground input. Actual vehicle control, rider rendering, sleep presentation and requesting wake remain open.
+
+- [Session regressions](../apps/client/tests/play/suspension.rs) exercised mixed entity removals, replacement mounts, unrelated players, leash updates, overlapping restrictions in either order, malformed frames, relative-coordinate rejection, same-dimension respawn and reconnect. The [encrypted viewport](../apps/client/tests/play/suspension_viewport.rs) dropped capture, look, held keys and pending slot changes. It acknowledged corrections without restoring input during suspension. Early capture failed. After release and a new correction, capture alone sent an idle sample. A fresh W press moved from the corrected pose.
+- The [pump clock test](../apps/client/tests/pump.rs) kept a ride connected through 40 seconds of scripted heartbeats despite impulses. A dismount at 42 seconds opened a fresh 30-second wait. A duplicate detach one millisecond before expiry could not extend it. [Stalled movement](../apps/client/tests/walking.rs) remained unsent through both transitions. [Death handling](../apps/client/tests/vitals.rs) preserved the need for explicit respawn.
+- A [trial](../apps/client/tests/play/trial.rs) interrupted and restored within one sample failed even after a new stationary flush. The [save reader](../tools/parity/server_motion.py) had accepted 22 unsuitable generated endpoint cases. Its [regression](../tools/parity/test_server_motion.py) now rejects riding, sleep, wake timers and malformed or duplicate fields at either endpoint. Nested unrelated fields and zero values passed. Independent observations remain necessary between saves.
+- Formatting, strict all-target Clippy, locked offline workspace tests and builds including examples passed. Credit 616 of 617 ordinary passes because Windows denied the symlink fixture. All 159 GPU checks passed on RTX 5070 Ti Vulkan. The 67 comparison-tool checks and offline reference file checks passed. The cached audit retained the ttf-parser warning. After commit, `out/viewport-p8eNqa` verified four frames and eight regions. `out/trial-bfeTkU` verified 16 frames across two encrypted walk and reconnect pairs.
+
+All 16 watcher tests passed. The running [dashboard](http://127.0.0.1:47891/#area-game) reported 10% for 1.8.9. All three existing renderer PNGs matched their manifest and the live launcher matched the reviewed HTML. No account or game connection, desktop interaction, platform expansion or release rebuild. The live provider, owner startup, real stock movement and paired vanilla evidence remain outstanding.
+
 ### Connected launcher review
 
 #### Installed icons and Preview actions
