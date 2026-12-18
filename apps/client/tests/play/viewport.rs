@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use winit::{
     event::{DeviceEvent, WindowEvent},
+    keyboard::{KeyCode, PhysicalKey},
     window::WindowId,
 };
 
@@ -550,16 +551,144 @@ fn sample<T: Read + Write>(session: &mut Viewport<T>, now: Instant) -> Step {
     panic!("sample did not finish");
 }
 
-fn forward_press() -> kestrel_client::desktop::KeyStroke {
-    use winit::{
-        event::ElementState,
-        keyboard::{KeyCode, PhysicalKey},
-    };
+fn physical_press(key: KeyCode) -> kestrel_client::desktop::KeyStroke {
     kestrel_client::desktop::KeyStroke {
-        physical_key: PhysicalKey::Code(KeyCode::KeyW),
-        state: ElementState::Pressed,
+        physical_key: PhysicalKey::Code(key),
+        state: winit::event::ElementState::Pressed,
         repeat: false,
         synthetic: false,
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconnect() {
+    use kestrel_protocol::inventory::Stack;
+
+    fn transcript() -> Vec<Vec<u8>> {
+        // Player window: ordinary slot 35 sits just outside the hotbar.
+        // Each nonempty stack ends with an absent NBT tag.
+        let mut items = vec![0x30, 0, 0, 45];
+        for slot in 0..45 {
+            match slot {
+                35 => items.extend([0, 3, 12, 0, 0, 0]),
+                36 => items.extend([0, 1, 32, 0, 0, 0]),
+                44 => items.extend([1, 11, 1, 0, 7, 0]),
+                _ => items.extend([0xff, 0xff]),
+            }
+        }
+        vec![
+            [
+                frame(&[3, 0]),
+                zipped(SUCCESS),
+                zipped(JOIN),
+                zipped(&correction([8.5, 3., 8.5], 0., 0)),
+                walk::column(0, Some(16)),
+            ]
+            .concat(),
+            [zipped(&items), zipped(&[0x09, 0])].concat(),
+            [zipped(&[0x2f, 0, 0, 44, 0xff, 0xff]), zipped(&[0x09, 3])].concat(),
+            zipped(BYE),
+        ]
+    }
+
+    let gpu = Offscreen::new().unwrap();
+    let window = WindowId::dummy();
+    let other = WindowId::from(u64::from(window) ^ 1);
+    let ninth = physical_press(KeyCode::Digit9);
+    let held = zipped(&[0x09, 0, 8]);
+    for _ in 0..2 {
+        let (mut account, phase, writes) = staged_fixture(transcript);
+        let mut session = viewport::connect(
+            window,
+            gpu.device(),
+            capture::FORMAT,
+            Terrain::load(None, &[]).unwrap(),
+            &mut account,
+            Instant::now() + Duration::from_secs(15),
+        )
+        .unwrap();
+        let now = Instant::now();
+        assert!(matches!(next(&mut session, now), Event::Join(_)));
+        assert_eq!(next(&mut session, now), Event::Correction);
+        assert_eq!(next(&mut session, now), Event::Terrain);
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        let offset = writes.lock().unwrap().len();
+        assert!(!session.is_captured());
+        assert_eq!(session.hotbar().unwrap(), [None; 9]);
+        assert_eq!(session.selected_slot().unwrap(), None);
+
+        phase.store(1, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Inventory);
+        let mut items = [None; 9];
+        items[0] = Some(Stack {
+            id: 1,
+            count: 32,
+            damage: 0,
+        });
+        items[8] = Some(Stack {
+            id: 267,
+            count: 1,
+            damage: 7,
+        });
+        assert_eq!(session.hotbar().unwrap(), items);
+        assert_eq!(next(&mut session, now), Event::HeldItem);
+        assert_eq!(session.selected_slot().unwrap(), Some(0));
+
+        // Neither a focused window alone nor a different window can select.
+        session
+            .window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        session.keyboard_event(window, ninth).unwrap();
+        session.set_captured(true).unwrap();
+        assert!(session.is_captured());
+        session.keyboard_event(other, ninth).unwrap();
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(writes.lock().unwrap().len(), offset);
+
+        // Lose focus after a genuine press, before any outbound bytes.
+        session.keyboard_event(window, ninth).unwrap();
+        session
+            .window_event(window, &WindowEvent::Focused(false))
+            .unwrap();
+        session.keyboard_event(window, ninth).unwrap();
+        session
+            .window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        assert!(!session.is_captured());
+        session.set_captured(true).unwrap();
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(writes.lock().unwrap().len(), offset);
+        assert_eq!(session.selected_slot().unwrap(), Some(0));
+
+        // The peer accepts at most seven bytes per write. A prefix cannot
+        // publish the slot, and the completed frame carries a big-endian short.
+        session.keyboard_event(window, ninth).unwrap();
+        assert_eq!(session.poll(now).unwrap(), Step::Progress);
+        assert_eq!(session.poll(now).unwrap(), Step::Progress);
+        assert_eq!(&writes.lock().unwrap()[offset..], &held[..7]);
+        assert_eq!(session.selected_slot().unwrap(), Some(0));
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(&writes.lock().unwrap()[offset..], held);
+        assert_eq!(session.selected_slot().unwrap(), Some(8));
+        assert_eq!(session.hotbar().unwrap(), items);
+
+        phase.store(2, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Inventory);
+        items[8] = None;
+        assert_eq!(session.hotbar().unwrap(), items);
+        assert_eq!(next(&mut session, now), Event::HeldItem);
+        assert_eq!(session.selected_slot().unwrap(), Some(3));
+        // Disconnect already queued at the peer outranks a new unsent key.
+        phase.store(3, Ordering::Release);
+        session
+            .keyboard_event(window, physical_press(KeyCode::Digit2))
+            .unwrap();
+        assert_eq!(next(&mut session, now), Event::Disconnect);
+        assert!(!session.is_captured());
+        assert_eq!(session.selected_slot(), Err(Error::Closed));
+        assert_eq!(session.hotbar(), Err(Error::Closed));
+        assert_eq!(&writes.lock().unwrap()[offset..], held);
     }
 }
 
@@ -617,7 +746,7 @@ fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
     session
         .window_event(window, &WindowEvent::Focused(true))
         .unwrap();
-    let forward = forward_press();
+    let forward = physical_press(KeyCode::KeyW);
     let offset = writes.lock().unwrap().len();
     // The host can yield after 2 ms. If preempted, check the split case too,
     // but require at least one complete edit pair in a single scheduler turn.
@@ -749,7 +878,7 @@ fn gpu_explosion_removes_floor_pixels_and_releases_held_input_until_recapture() 
         .unwrap();
     session.set_captured(true).unwrap();
     assert!(session.is_captured());
-    let forward = forward_press();
+    let forward = physical_press(KeyCode::KeyW);
     session.keyboard_event(window, forward).unwrap();
     for (index, readiness) in [(3, Readiness::Unsupported), (4, Readiness::Ready)] {
         phase.store(index, Ordering::Release);

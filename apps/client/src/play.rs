@@ -7,6 +7,7 @@ use kestrel_protocol::{
     actor, changes, column,
     entity::{self, Object},
     framing::{Framing, Packet},
+    inventory::{self, Stack},
     login,
     outbound::Outbound,
     pose::{self, Join, Pose},
@@ -92,6 +93,8 @@ pub enum Event {
     Compression,
     Spawn,
     Vitals,
+    Inventory,
+    HeldItem,
     Correction,
     /// Server-applied motion to this player. May include terrain removals.
     Impulse,
@@ -109,12 +112,42 @@ enum Mapping {
     Catalog,
 }
 
+/// A missing update must not be presented as an empty slot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Slot {
+    #[default]
+    Unknown,
+    Empty,
+    Occupied(Stack),
+}
+
+impl From<Option<Stack>> for Slot {
+    fn from(value: Option<Stack>) -> Self {
+        value.map_or(Self::Empty, Self::Occupied)
+    }
+}
+
+struct Inventory {
+    slots: [Slot; inventory::PLAYER_SLOTS],
+    selected: Option<u8>,
+}
+
+impl Default for Inventory {
+    fn default() -> Self {
+        Self {
+            slots: [Slot::Unknown; inventory::PLAYER_SLOTS],
+            selected: None,
+        }
+    }
+}
+
 pub struct Session {
     mapping: Option<Mapping>,
     view: View,
     dimension: Option<i32>,
     spawn: Option<[i32; 3]>,
     vitals: Option<kestrel_protocol::vitals::Vitals>,
+    inventory: Inventory,
     dead: bool,
     displaced: bool,
     pose: Option<Pose>,
@@ -137,6 +170,7 @@ impl Session {
             dimension: None,
             spawn: None,
             vitals: None,
+            inventory: Inventory::default(),
             dead: false,
             displaced: false,
             pose: None,
@@ -177,6 +211,27 @@ impl Session {
     /// Latest server reading for this life. No health is assumed on join.
     pub fn vitals(&self) -> Option<kestrel_protocol::vitals::Vitals> {
         self.vitals
+    }
+    /// Last server selection or fully flushed local change. A flush does
+    /// not establish that the server has accepted the player's selection.
+    pub fn selected_slot(&self) -> Option<u8> {
+        self.inventory.selected
+    }
+    pub fn inventory(&self) -> &[Slot; inventory::PLAYER_SLOTS] {
+        &self.inventory.slots
+    }
+    /// Stack summaries only. Use inventory() to distinguish unknown from empty.
+    pub fn hotbar(&self) -> [Option<Stack>; 9] {
+        std::array::from_fn(|i| match self.inventory.slots[36 + i] {
+            Slot::Occupied(stack) => Some(stack),
+            Slot::Unknown | Slot::Empty => None,
+        })
+    }
+    pub(crate) fn selection_request(&self, slot: u8) -> Result<Vec<u8>, Error> {
+        Ok(self.framing.encode(&Outbound::HeldItem(slot))?)
+    }
+    pub(crate) fn selected(&mut self, slot: u8) {
+        self.inventory.selected = Some(slot);
     }
     pub(crate) fn respawn_request(&self) -> Result<Vec<u8>, Error> {
         Ok(self.framing.encode(&Outbound::RequestRespawn)?)
@@ -286,6 +341,7 @@ impl Session {
         self.pose = None;
         self.spawn = None;
         self.vitals = None;
+        self.inventory = Inventory::default();
         self.dead = false;
         self.displaced = false;
         self.objects.clear();
@@ -405,6 +461,7 @@ impl Session {
                 }
                 self.pose = None;
                 self.vitals = None;
+                self.inventory = Inventory::default();
                 self.dead = false;
                 self.displaced = false;
                 self.dimension = Some(next);
@@ -420,6 +477,10 @@ impl Session {
                 self.pose = Some(pose::correct(payload, self.pose)?);
                 self.displaced = false;
                 Event::Correction
+            }
+            0x09 => {
+                self.selected(inventory::held(payload)?);
+                Event::HeldItem
             }
             0x0c | 0x0e | 0x0f => {
                 let tracked = if id == 0x0e {
@@ -546,6 +607,20 @@ impl Session {
                     self.displaced = true;
                     Event::Impulse
                 }
+            }
+            0x2f => {
+                let Some((index, stack)) = inventory::set(payload)? else {
+                    return Ok(Event::Unsupported(id));
+                };
+                self.inventory.slots[index] = stack.into();
+                Event::Inventory
+            }
+            0x30 => {
+                let Some(slots) = inventory::window(payload)? else {
+                    return Ok(Event::Unsupported(id));
+                };
+                self.inventory.slots = slots.map(Slot::from);
+                Event::Inventory
             }
             0x46 => {
                 self.framing = Framing::negotiated(payload)?;

@@ -21,6 +21,8 @@ pub enum Outbound {
         pose: Pose,
         on_ground: bool,
     },
+    /// Zero-based hotbar slot (0–8), sent as a signed short.
+    HeldItem(u8),
     /// Only on an explicit player request. The server decides whether to respawn.
     /// [1.8 client_command, perform_respawn](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L970-L1007).
     RequestRespawn,
@@ -59,6 +61,13 @@ impl Outbound {
                 put_look(&mut body, pose.yaw, pose.pitch)?;
                 body.push(u8::from(on_ground));
             }
+            Self::HeldItem(slot) => {
+                if slot > 8 {
+                    return Err(Error::Packet);
+                }
+                put(&mut body, 0x09);
+                body.extend_from_slice(&i16::from(slot).to_be_bytes());
+            }
             Self::RequestRespawn => {
                 put(&mut body, 0x16);
                 put(&mut body, 0);
@@ -86,6 +95,37 @@ fn put_look(body: &mut Vec<u8>, yaw: f32, pitch: f32) -> Result<()> {
     body.extend_from_slice(&yaw.to_be_bytes());
     body.extend_from_slice(&pitch.to_be_bytes());
     Ok(())
+}
+
+#[test]
+fn held_item_accepts_only_the_nine_hotbar_slots() {
+    use crate::framing::Framing;
+
+    let plain = Framing::default();
+    let below = Framing::negotiated(&[4]).unwrap();
+    let at_threshold = Framing::negotiated(&[3]).unwrap();
+    for slot in 0..=u8::MAX {
+        let request = Outbound::HeldItem(slot);
+        if slot > 8 {
+            assert!(matches!(request.body(), Err(Error::Packet)));
+            for framing in [&plain, &below, &at_threshold] {
+                assert!(matches!(framing.encode(&request), Err(Error::Packet)));
+            }
+            continue;
+        }
+
+        assert_eq!(request.body().unwrap(), [0x09, 0, slot]);
+        assert_eq!(plain.encode(&request).unwrap(), [3, 0x09, 0, slot]);
+        assert_eq!(below.encode(&request).unwrap(), [4, 0, 0x09, 0, slot]);
+
+        let wire = at_threshold.encode(&request).unwrap();
+        assert_eq!(wire[1], 3);
+        let mut input = wire.as_slice();
+        let packet = at_threshold.read(&mut input).unwrap();
+        assert_eq!(packet.id(), 0x09);
+        assert_eq!(packet.payload(), [0, slot]);
+        assert!(input.is_empty());
+    }
 }
 
 #[test]

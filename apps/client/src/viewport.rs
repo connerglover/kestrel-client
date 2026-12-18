@@ -229,6 +229,18 @@ impl<T: Read + Write> Viewport<T> {
         Ok(self.pump.session(&self.scene)?.readiness())
     }
 
+    /// Zero-based slot from the server or a fully flushed local change.
+    /// A local flush alone cannot confirm server acceptance.
+    pub fn selected_slot(&self) -> Result<Option<u8>, Error> {
+        Ok(self.pump.session(&self.scene)?.selected_slot())
+    }
+
+    /// Read-only stacks in number-key order. Both unknown and empty slots
+    /// appear as None. Never grants inventory actions.
+    pub fn hotbar(&self) -> Result<[Option<kestrel_protocol::inventory::Stack>; 9], Error> {
+        Ok(self.pump.session(&self.scene)?.hotbar())
+    }
+
     pub fn poll(&mut self, now: Instant) -> Result<Step, Error> {
         let step = self.input.poll(&mut self.pump, &mut self.scene, now);
         if matches!(
@@ -410,6 +422,118 @@ mod handoff_tests {
         },
         time::Duration,
     };
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_hotbar_requires_fresh_capture_on_the_play_window() {
+        use std::io::{self, ErrorKind};
+        use winit::{
+            dpi::PhysicalSize,
+            event::ElementState,
+            keyboard::{KeyCode, PhysicalKey},
+        };
+
+        struct Peer<'a> {
+            source: Cursor<Vec<u8>>,
+            sent: &'a mut Vec<u8>,
+        }
+        impl Read for Peer<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                match self.source.read(buf)? {
+                    0 => Err(ErrorKind::WouldBlock.into()),
+                    n => Ok(n),
+                }
+            }
+        }
+        impl Write for Peer<'_> {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.sent.write(bytes)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        // Join, correction and a full column with stone under the current feet.
+        let mut bytes = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0".to_vec();
+        bytes.extend([34, 8]);
+        for coord in [8.5_f64, 4., 8.5] {
+            bytes.extend(coord.to_be_bytes());
+        }
+        bytes.extend([0; 9]);
+        let mut column = vec![0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        let mut section = [0; 12_288 + 256];
+        section[2 * (3 * 256 + 8 * 16 + 8)] = 16;
+        column.extend(section);
+        bytes.extend([column.len() as u8 | 128, (column.len() >> 7) as u8]);
+        bytes.extend(column);
+        bytes.extend([2, 0x09, 0]); // Server selects slot zero.
+        let mut sent = Vec::new();
+        let peer = Peer {
+            source: Cursor::new(bytes),
+            sent: &mut sent,
+        };
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let terrain = Terrain::load(None, &[]).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, *terrain.palette());
+        let now = Instant::now();
+        let pump = Pump::start(&mut scene, peer, Default::default(), now);
+        let window = WindowId::dummy();
+        let other = WindowId::from(u64::from(window) ^ 1);
+        let mut view = Viewport::new(window, gpu.device(), FORMAT, terrain, scene, pump);
+        let settle = |view: &mut Viewport<Peer<'_>>| {
+            for _ in 0..32 {
+                if view.poll(now).unwrap() == Step::Pending {
+                    return;
+                }
+            }
+            panic!("viewport did not settle");
+        };
+        settle(&mut view);
+        assert_eq!(view.readiness(), Ok(crate::play::Readiness::Ready));
+        assert_eq!(view.selected_slot(), Ok(Some(0)));
+        let press = |key| KeyStroke {
+            physical_key: PhysicalKey::Code(key),
+            state: ElementState::Pressed,
+            repeat: false,
+            synthetic: false,
+        };
+        let ignored = press(KeyCode::Digit2);
+        view.keyboard_event(window, ignored).unwrap();
+        view.window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        view.keyboard_event(window, ignored).unwrap();
+        for release in [
+            WindowEvent::Occluded(true),
+            WindowEvent::Resized(PhysicalSize::new(900, 600)),
+            WindowEvent::Focused(false),
+        ] {
+            view.set_captured(true).unwrap();
+            view.window_event(other, &release).unwrap();
+            assert!(view.is_captured());
+            view.keyboard_event(other, ignored).unwrap();
+            settle(&mut view);
+            // Withdraw a legitimate choice before the next poll. Neither
+            // visibility nor focus alone should make it eligible again.
+            view.keyboard_event(window, ignored).unwrap();
+            view.window_event(window, &release).unwrap();
+            assert!(!view.is_captured());
+            view.window_event(window, &WindowEvent::Occluded(false))
+                .unwrap();
+            view.window_event(window, &WindowEvent::Focused(true))
+                .unwrap();
+            view.keyboard_event(window, ignored).unwrap();
+            settle(&mut view);
+            assert_eq!(view.selected_slot(), Ok(Some(0)));
+        }
+        view.set_captured(true).unwrap();
+        view.keyboard_event(window, press(KeyCode::Digit9)).unwrap();
+        settle(&mut view);
+        view.close().unwrap();
+        // Only the correction acknowledgement and one captured key.
+        assert_eq!(&sent[..2], &[34, 6]);
+        assert_eq!(&sent[35..], &[3, 9, 0, 8]);
+    }
 
     #[test]
     #[ignore = "requires wgpu"]

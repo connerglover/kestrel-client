@@ -11,6 +11,7 @@ pub mod changes;
 pub mod column;
 pub mod entity;
 pub mod framing;
+pub mod inventory;
 pub mod login;
 pub mod metadata;
 pub mod outbound;

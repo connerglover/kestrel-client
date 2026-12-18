@@ -4,7 +4,7 @@
 use crate::{
     Error, Progress,
     controls::{Controls, Key},
-    play::{Event, Session},
+    play::{Event, Readiness, Session},
     trial::{Report, Trial},
 };
 use kestrel_protocol::{
@@ -32,6 +32,8 @@ pub enum Input {
     Focus(bool),
     Key(Key, bool),
     Look(f32, f32),
+    /// Physical number row. Slot zero corresponds to Digit1.
+    SelectSlot(u8),
     RequestRespawn,
 }
 
@@ -46,8 +48,16 @@ pub enum Step {
     Eof,
 }
 
+#[derive(Clone, Copy)]
+enum SendKind {
+    Reply,
+    Respawn,
+    Movement(Pose),
+    Selection(u8),
+}
+
 struct Sending {
-    prediction: Option<Pose>,
+    kind: SendKind,
     bytes: Vec<u8>,
     offset: usize,
     started: Instant,
@@ -76,6 +86,10 @@ struct Live<T> {
     last_sample: Instant,
     last_position: Instant,
     controls: Controls,
+    pending_slot: Option<u8>,
+    // A host that polls only once per movement interval still needs to
+    // service both input kinds. Alternate when both are due on every turn.
+    last_was_movement: bool,
     life: Life,
     trial: Option<Box<Trial>>,
     incoming: u8,
@@ -125,6 +139,8 @@ impl<T: Read + Write> Pump<T> {
                 last_sample: now,
                 last_position: now,
                 controls: Controls::default(),
+                pending_slot: None,
+                last_was_movement: false,
                 life: Life::Active,
                 trial: None,
                 incoming: 0,
@@ -177,7 +193,10 @@ impl<T: Read + Write> Pump<T> {
         let base = live
             .sending
             .as_ref()
-            .and_then(|s| s.prediction)
+            .and_then(|s| match s.kind {
+                SendKind::Movement(pose) => Some(pose),
+                _ => None,
+            })
             .unwrap_or(pose);
         let (yaw, pitch) = live.controls.pending_look();
         Ok(Some(crate::step::turn(
@@ -200,6 +219,7 @@ impl<T: Read + Write> Pump<T> {
             Input::Focus(focused) => {
                 live.controls.focus(focused);
                 if !focused {
+                    live.pending_slot = None;
                     live.withdrawn = None;
                     match live.life {
                         Life::Requested => live.life = Life::Dead,
@@ -211,12 +231,12 @@ impl<T: Read + Write> Pump<T> {
                     }
                 }
                 // Once a prefix is written we must finish the frame. Drop
-                // unsent movement only, never a protocol acknowledgement.
+                // unsent player input only, never a protocol acknowledgement.
                 if !focused
-                    && live
-                        .sending
-                        .as_ref()
-                        .is_some_and(|s| s.prediction.is_some() && s.offset == 0)
+                    && live.sending.as_ref().is_some_and(|s| {
+                        matches!(s.kind, SendKind::Movement(_) | SendKind::Selection(_))
+                            && s.offset == 0
+                    })
                 {
                     live.sending = None;
                 }
@@ -227,13 +247,36 @@ impl<T: Read + Write> Pump<T> {
                 }
             }
             _ if live.life != Life::Active => {}
+            Input::SelectSlot(slot) => {
+                if slot >= 9 || !live.can_select() {
+                    return Ok(());
+                }
+                if let Some(out) = &mut live.sending
+                    && let SendKind::Selection(previous) = out.kind
+                {
+                    if out.offset != 0 {
+                        // After any accepted prefix the next requested slot
+                        // is relative to this frame, even when reverting.
+                        live.pending_slot = (slot != previous).then_some(slot);
+                    } else if Some(slot) == live.session.selected_slot() {
+                        live.sending = None;
+                    } else if slot != previous {
+                        // Replacing an untouched frame retains its deadline.
+                        out.bytes = live.session.selection_request(slot)?;
+                        out.kind = SendKind::Selection(slot);
+                    }
+                } else {
+                    live.pending_slot =
+                        (Some(slot) != live.session.selected_slot()).then_some(slot);
+                }
+            }
             Input::Key(key, held) => {
                 let before = live.controls.intent();
                 live.controls.key(key, held);
                 if before != live.controls.intent()
                     && let Some(out) = &live.sending
                     && out.offset == 0
-                    && let Some(next) = out.prediction
+                    && let SendKind::Movement(next) = out.kind
                     && let Some(base) = live.session.pose()
                 {
                     // No byte was accepted. Keep the already-clamped turn,
@@ -295,6 +338,12 @@ fn attempt_send<T>(op: std::io::Result<T>) -> Result<Option<T>, Error> {
 }
 
 impl<T: Read + Write> Live<T> {
+    fn can_select(&self) -> bool {
+        self.life == Life::Active
+            && self.controls.intent().is_some()
+            && self.session.readiness() == Readiness::Ready
+    }
+
     // Give inbound corrections priority. Under continuous traffic also
     // allow one sample at a frame boundary after 16 complete events.
     fn sample(&mut self, now: Instant) -> Result<(), Error> {
@@ -305,12 +354,28 @@ impl<T: Read + Write> Live<T> {
         // A correction, keepalive or partial write always finishes first.
         if self.life == Life::Requested {
             self.sending = Some(Sending {
-                prediction: None,
+                kind: SendKind::Respawn,
                 bytes: self.session.respawn_request()?,
                 offset: 0,
                 started: now,
             });
             self.life = Life::Writing;
+            self.incoming = 0;
+            return Ok(());
+        }
+        // Drain buffered server changes before sending a selection, even
+        // across the event budget. Never delay the next movement deadline.
+        if self.unread.is_empty()
+            && (self.last_was_movement || now.duration_since(self.last_sample) < SAMPLE)
+            && let Some(slot) = self.pending_slot.take()
+            && self.can_select()
+        {
+            self.sending = Some(Sending {
+                kind: SendKind::Selection(slot),
+                bytes: self.session.selection_request(slot)?,
+                offset: 0,
+                started: now,
+            });
             self.incoming = 0;
             return Ok(());
         }
@@ -335,7 +400,7 @@ impl<T: Read + Write> Live<T> {
                 bytes,
                 offset: 0,
                 started,
-                prediction: Some(next),
+                kind: SendKind::Movement(next),
             });
         }
         Ok(())
@@ -368,10 +433,15 @@ impl<T: Read + Write> Live<T> {
                 if attempt_send(self.stream.flush())?.is_none() {
                     return Ok(Step::Pending);
                 }
-                if self.life == Life::Writing {
+                if let SendKind::Respawn = out.kind {
                     self.life = Life::Awaiting(now);
                 }
-                if let Some(next) = out.prediction {
+                if let SendKind::Selection(slot) = out.kind {
+                    self.session.selected(slot);
+                    self.last_was_movement = false;
+                }
+                if let SendKind::Movement(next) = out.kind {
+                    self.last_was_movement = true;
                     // A replacement inherits the write deadline, but position
                     // refresh was decided at its own sample time.
                     let refresh = self.last_sample.duration_since(self.last_position) >= REFRESH;
@@ -426,6 +496,12 @@ impl<T: Read + Write> Live<T> {
             return Ok(Step::Progress);
         };
         self.last_frame = now;
+        if self.pending_slot.is_some()
+            && (matches!(event, Event::HeldItem | Event::Correction | Event::Respawn)
+                || !self.can_select())
+        {
+            self.pending_slot = None;
+        }
         if let Some(trial) = &mut self.trial {
             trial.event(event, self.session.pose());
             if event == Event::Terrain && self.session.readiness() != crate::play::Readiness::Ready
@@ -462,6 +538,7 @@ impl<T: Read + Write> Live<T> {
             self.controls.clear_look();
         }
         if matches!(event, Event::Correction | Event::Respawn) {
+            self.last_was_movement = false;
             self.last_position = now;
             self.last_sample = now;
             // A delayed correction acknowledgement must not immediately
@@ -472,7 +549,7 @@ impl<T: Read + Write> Live<T> {
         }
         if event != Event::Disconnect {
             self.sending = self.session.take_reply(scene)?.map(|bytes| Sending {
-                prediction: None,
+                kind: SendKind::Reply,
                 bytes,
                 offset: 0,
                 started: now,

@@ -89,6 +89,7 @@ impl Trial {
                 }
             }
             Event::Respawn => self.phase = Phase::Invalid,
+            // Inventory and held-item updates from the server are not input.
             _ => {}
         }
     }
@@ -111,9 +112,9 @@ impl Trial {
             {
                 self.phase = Phase::Released;
             }
-            // A second press, other directions or look changes would no
-            // longer describe the single straight lane in the manifest.
-            _ => self.phase = Phase::Invalid,
+            // The movement-only manifest cannot represent a hotbar selection,
+            // even if the slot is unchanged or the write never reaches the peer.
+            Input::SelectSlot(_) | Input::Key(..) | Input::Look(..) => self.phase = Phase::Invalid,
         }
     }
 

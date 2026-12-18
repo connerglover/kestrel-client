@@ -92,6 +92,73 @@ fn stationary_trial<A: Account>(
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_trial_distinguishes_server_inventory_sync_from_player_selection() {
+    fn sync() -> Vec<Vec<u8>> {
+        vec![
+            transcript(true).remove(0),
+            [
+                zipped(&[0x2f, 0, 0, 36, 0xff, 0xff]), // Clear the first hotbar slot.
+                zipped(&[0x09, 1]),                    // Server selects the second.
+            ]
+            .concat(),
+            zipped(BYE),
+        ]
+    }
+
+    let gpu = Offscreen::new().unwrap();
+    for (walked, key) in [false, true].into_iter().flat_map(|walked| {
+        [None, Some(KeyCode::Digit2), Some(KeyCode::Digit3)].map(|key| (walked, key))
+    }) {
+        let (mut account, phase, writes) = super::super::staged_fixture(sync);
+        let (mut session, now) = stationary_trial(&gpu, &mut account, walked);
+        let offset = writes.lock().unwrap().len();
+        phase.store(1, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Inventory);
+        assert_eq!(next(&mut session, now), Event::HeldItem);
+        assert_eq!(session.selected_slot(), Ok(Some(1)));
+        if let Some(key) = key {
+            session
+                .keyboard_event(WindowId::dummy(), physical_press(key))
+                .unwrap();
+        }
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        // A later stationary sample cannot erase an extra player action.
+        let due = now + Duration::from_millis(50);
+        assert_eq!(sample(&mut session, due), Step::Pending);
+        let changed = key == Some(KeyCode::Digit3);
+        assert_eq!(
+            session.selected_slot(),
+            Ok(Some(if changed { 2 } else { 1 }))
+        );
+        phase.store(2, Ordering::Release);
+        assert_eq!(next(&mut session, due), Event::Disconnect);
+        let written = writes.lock().unwrap();
+        let mut bytes = &written[offset..];
+        let framing = Framing::negotiated(&[0]).unwrap();
+        if changed {
+            let slot = framing.read(&mut bytes).unwrap();
+            assert_eq!((slot.id(), slot.payload()), (9, [0, 2].as_slice()));
+        }
+        // Digit2 selects the current slot, so there is no outbound change.
+        // It still adds a player action outside the frozen input manifest.
+        if key.is_some() {
+            assert!(session.take_trial().is_none());
+        } else {
+            let report = session
+                .take_trial()
+                .expect("server sync preserves the trial");
+            assert_eq!(report.released, walked);
+            assert_eq!(report.held_ticks, u32::from(walked));
+            assert_eq!(report.steps, u32::from(walked));
+        }
+        let idle = framing.read(&mut bytes).unwrap();
+        assert_eq!((idle.id(), idle.payload()), (3, [1].as_slice()));
+        assert!(bytes.is_empty());
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_trial_lost_support_requires_another_stationary_flush() {
     // Both the idle and one-step positions stand on (8, 2, 16).
     fn support_change(walked: bool) -> Vec<Vec<u8>> {

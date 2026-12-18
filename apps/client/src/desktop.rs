@@ -42,6 +42,21 @@ fn keyboard(key: PhysicalKey, state: ElementState, repeat: bool, synthetic: bool
         PhysicalKey::Code(KeyCode::KeyS) => Key::Backward,
         PhysicalKey::Code(KeyCode::KeyA) => Key::Left,
         PhysicalKey::Code(KeyCode::KeyD) => Key::Right,
+        PhysicalKey::Code(code) if state.is_pressed() => {
+            let slot = match code {
+                KeyCode::Digit1 => 0,
+                KeyCode::Digit2 => 1,
+                KeyCode::Digit3 => 2,
+                KeyCode::Digit4 => 3,
+                KeyCode::Digit5 => 4,
+                KeyCode::Digit6 => 5,
+                KeyCode::Digit7 => 6,
+                KeyCode::Digit8 => 7,
+                KeyCode::Digit9 => 8,
+                _ => return None,
+            };
+            return Some(Input::SelectSlot(slot));
+        }
         _ => return None,
     };
     Some(Input::Key(direction, state.is_pressed()))
@@ -158,6 +173,11 @@ impl DesktopInput {
                 self.focused = false;
                 self.set_captured(pump, scene, false)?;
             }
+            WindowEvent::Occluded(true)
+            | WindowEvent::Resized(_)
+            | WindowEvent::ScaleFactorChanged { .. } => {
+                self.set_captured(pump, scene, false)?;
+            }
             WindowEvent::KeyboardInput {
                 event,
                 is_synthetic,
@@ -244,6 +264,28 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn only_fresh_physical_digit_presses_select_hotbar_slots() {
+        use ElementState::{Pressed, Released};
+        use KeyCode::*;
+        let digits = [
+            Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+        ];
+        for (slot, code) in digits.into_iter().enumerate() {
+            let key = PhysicalKey::Code(code);
+            assert!(matches!(
+                keyboard(key, Pressed, false, false),
+                Some(Input::SelectSlot(index)) if usize::from(index) == slot
+            ));
+            assert!(keyboard(key, Released, false, false).is_none());
+            assert!(keyboard(key, Pressed, true, false).is_none());
+            assert!(keyboard(key, Pressed, false, true).is_none());
+        }
+        for code in [Digit0, Numpad1, Numpad9, F1] {
+            assert!(keyboard(PhysicalKey::Code(code), Pressed, false, false).is_none());
+        }
     }
 
     #[test]

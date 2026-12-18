@@ -47,7 +47,9 @@ pub fn flags(mut input: &[u8]) -> Result<Option<u8>> {
                     return Err(Error::StringSize);
                 }
             }
-            5 => slot(&mut input)?,
+            5 => {
+                item(&mut input)?;
+            }
             6 | 7 => skip(&mut input, 12)?,
             _ => return Err(Error::Packet),
         }
@@ -69,20 +71,25 @@ fn skip(input: &mut &[u8], n: usize) -> Result<()> {
     Ok(())
 }
 
-fn slot(input: &mut &[u8]) -> Result<()> {
-    match i16::from_be_bytes(take(input)?) {
-        -1 => return Ok(()),
+/// Consume one slot, including its optional NBT, and retain the raw ID, count
+/// and damage. Only the ID -1 denotes an empty slot.
+pub(crate) fn item(input: &mut &[u8]) -> Result<Option<(i16, i8, i16)>> {
+    let id = match i16::from_be_bytes(take(input)?) {
+        -1 => return Ok(None),
         ..=-2 => return Err(Error::Packet),
-        _ => skip(input, 3)?, // count and damage
-    }
+        id => id,
+    };
+    let count = i8::from_be_bytes(take(input)?);
+    let damage = i16::from_be_bytes(take(input)?);
     match byte(input)? {
-        0 => Ok(()),
+        0 => {}
         10 => {
             nbt_string(input)?;
-            nbt(input, 10, 64) // Local nesting limit, including the root.
+            nbt(input, 10, 64)?; // Local nesting limit, including the root.
         }
-        _ => Err(Error::Packet),
+        _ => return Err(Error::Packet),
     }
+    Ok(Some((id, count, damage)))
 }
 
 fn nbt_string(input: &mut &[u8]) -> Result<()> {
@@ -148,5 +155,50 @@ fn nbt(input: &mut &[u8], tag: u8, remaining: u8) -> Result<()> {
             nbt(input, child, remaining - 1)?;
         },
         _ => Err(Error::Packet),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn item_consumes_exactly_one_slot_and_keeps_signed_fields() {
+        let mut slots: &[u8] = &[
+            255, 255, // empty
+            1, 2, 128, 255, 254, 0, // ID 258, count -128, damage -2
+            0, 0, 0, 0, 0, 0, // ID zero is distinct from an empty slot
+        ];
+        assert_eq!(item(&mut slots), Ok(None));
+        assert_eq!(item(&mut slots), Ok(Some((258, -128, -2))));
+        assert_eq!(item(&mut slots), Ok(Some((0, 0, 0))));
+        assert!(slots.is_empty());
+    }
+
+    #[test]
+    fn item_requires_complete_named_compound_before_next_slot() {
+        let bytes = [
+            0, 42, 3, 1, 0, 10, 0, 1, b'x', // named compound
+            9, 0, 1, b'y', 1, 0, 0, 0, 2, 0, 127, 0, // list of two bytes, end
+            255, 255, // next slot
+        ];
+        for end in 0..bytes.len() - 2 {
+            assert_eq!(item(&mut &bytes[..end]), Err(Error::FrameSize), "{end}");
+        }
+        let mut slots = bytes.as_slice();
+        assert_eq!(item(&mut slots), Ok(Some((42, 3, 256))));
+        assert_eq!(item(&mut slots), Ok(None));
+        assert!(slots.is_empty());
+    }
+
+    #[test]
+    fn item_rejects_invalid_id_and_malformed_nbt() {
+        for mut bytes in [
+            &[255, 254][..],                                   // negative ID other than -1
+            &[0, 1, 1, 0, 0, 1],                               // non-compound root
+            &[0, 1, 1, 0, 0, 10, 0, 0, 8, 0, 0, 0, 1, 192, 0], // bad modified UTF-8
+        ] {
+            assert_eq!(item(&mut bytes), Err(Error::Packet));
+        }
     }
 }

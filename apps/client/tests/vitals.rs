@@ -2,11 +2,21 @@
 
 use kestrel_client::{
     Error,
-    play::{Event, Readiness, Session},
+    play::{Event, Readiness, Session, Slot},
+    transport::{Input, Pump, Step},
 };
-use kestrel_protocol::{Error as WireError, framing::Framing, vitals::Vitals};
+use kestrel_protocol::{
+    Error as WireError, admission::ExpectedProfile, framing::Framing, inventory::Stack,
+    vitals::Vitals,
+};
 use kestrel_scene::session::Scene;
 use kestrel_studio::capture::{FORMAT, Offscreen};
+use std::{
+    cell::RefCell,
+    collections::VecDeque,
+    io::{self, Read, Write},
+    time::{Duration, Instant},
+};
 
 const JOIN: &[u8] = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0";
 const HEALTH: &[u8] = &[10, 6, 0x41, 0xac, 0, 0, 17, 0x40, 0x90, 0, 0];
@@ -66,6 +76,212 @@ fn respawn(session: &mut Session, scene: &mut Scene, dimension: i32) {
     frame[2..6].copy_from_slice(&dimension.to_be_bytes());
     assert_eq!(receive(session, scene, &frame), Event::Respawn);
     assert_eq!(session.dimension(), Some(dimension));
+}
+
+fn window_items() -> Vec<u8> {
+    // Last main-inventory slot, first hotbar slot, last hotbar slot.
+    let mut frame = vec![106, 0x30, 0, 0, 45];
+    for slot in 0..45 {
+        match slot {
+            35 => frame.extend([0, 2, 13, 0, 0, 0]),
+            36 => frame.extend([0, 1, 64, 0, 0, 0]),
+            44 => frame.extend([1, 11, 1, 0, 78, 0]),
+            _ => frame.extend([0xff, 0xff]),
+        }
+    }
+    frame
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_hotbar_and_held_slot_are_server_updates_scoped_to_one_life() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let mut session = joined(&mut scene);
+    let window = window_items();
+    let set = [10, 0x2f, 0, 0, 40, 0, 5, 12, 0, 3, 0];
+    let clear = [6, 0x2f, 0, 0, 36, 0xff, 0xff];
+    let mut full = [None; 9];
+    full[0] = Some(Stack {
+        id: 1,
+        count: 64,
+        damage: 0,
+    });
+    full[8] = Some(Stack {
+        id: 267,
+        count: 1,
+        damage: 78,
+    });
+    for dimension in [0, -1] {
+        assert_eq!(session.selected_slot(), None);
+        assert_eq!(session.hotbar(), [None; 9]);
+        assert_eq!(session.inventory(), &[Slot::Unknown; 45]);
+        assert_eq!(receive(&mut session, &mut scene, &clear), Event::Inventory);
+        assert_eq!(session.inventory()[36], Slot::Empty);
+        assert_eq!(session.inventory()[37], Slot::Unknown);
+        let (mut head, tail) = window.split_at(window.len() - 1);
+        assert_eq!(session.ingest(&mut scene, &mut head), Ok(None));
+        assert_eq!(session.hotbar(), [None; 9]);
+        assert_eq!(session.inventory()[37], Slot::Unknown);
+        assert_eq!(receive(&mut session, &mut scene, tail), Event::Inventory);
+        assert_eq!(session.inventory()[37], Slot::Empty);
+        assert_eq!(
+            session.inventory()[35],
+            Slot::Occupied(Stack {
+                id: 2,
+                count: 13,
+                damage: 0
+            })
+        );
+        assert_eq!(session.hotbar(), full);
+        assert_eq!(session.selected_slot(), None);
+        assert_eq!(
+            receive(&mut session, &mut scene, &[2, 9, 8]),
+            Event::HeldItem
+        );
+        assert_eq!(session.selected_slot(), Some(8));
+
+        correct(&mut session, &mut scene, [1., 64., 1.]);
+        assert_eq!(receive(&mut session, &mut scene, DEATH), Event::Vitals);
+        assert_eq!(session.selected_slot(), Some(8));
+        assert_eq!(session.hotbar(), full);
+        assert_eq!(receive(&mut session, &mut scene, &set), Event::Inventory);
+        assert_eq!(receive(&mut session, &mut scene, &clear), Event::Inventory);
+        let mut changed = full;
+        changed[0] = None;
+        changed[4] = Some(Stack {
+            id: 5,
+            count: 12,
+            damage: 3,
+        });
+        assert_eq!(session.hotbar(), changed);
+        // A different container can have a slot 40 without owning this hotbar.
+        let mut other = set;
+        other[2] = 1;
+        other[6] = 4;
+        assert_eq!(
+            receive(&mut session, &mut scene, &other),
+            Event::Unsupported(0x2f)
+        );
+        assert_eq!(session.hotbar(), changed);
+        assert_eq!(
+            receive(&mut session, &mut scene, &[2, 9, 0]),
+            Event::HeldItem
+        );
+        assert_eq!(session.selected_slot(), Some(0));
+        assert_eq!(receive(&mut session, &mut scene, &window), Event::Inventory);
+        assert_eq!(session.hotbar(), full);
+        assert_eq!(session.readiness(), Readiness::Dead);
+        assert_eq!(session.take_reply(&scene), Ok(None));
+        respawn(&mut session, &mut scene, dimension);
+        assert_eq!(session.selected_slot(), None);
+        assert_eq!(session.hotbar(), [None; 9]);
+        assert_eq!(session.inventory(), &[Slot::Unknown; 45]);
+    }
+}
+
+#[derive(Default)]
+struct Peer {
+    incoming: RefCell<VecDeque<u8>>,
+    sent: RefCell<Vec<u8>>,
+}
+
+impl Read for &Peer {
+    fn read(&mut self, dst: &mut [u8]) -> io::Result<usize> {
+        match self.incoming.borrow_mut().read(dst)? {
+            0 => Err(io::ErrorKind::WouldBlock.into()),
+            n => Ok(n),
+        }
+    }
+}
+
+impl Write for &Peer {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.sent.borrow_mut().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn drain(pump: &mut Pump<&Peer>, scene: &mut Scene, now: Instant) -> Vec<Event> {
+    let mut events = Vec::new();
+    for _ in 0..32 {
+        match pump.poll(scene, now).unwrap() {
+            Step::Event(event) => events.push(event),
+            Step::Progress => {}
+            Step::Pending => return events,
+            Step::Eof => panic!("unexpected end of scripted input"),
+        }
+    }
+    panic!("slot queue did not settle");
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_dead_or_displaced_players_cannot_send_or_defer_slot_selection() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let mut now = Instant::now();
+    let peer = Peer::default();
+    let send = |frame: &[u8]| peer.incoming.borrow_mut().extend(frame);
+    send(b"\x30\x02\x2400112233-4455-4677-8899-aabbccddeeff\x09Pump_Test");
+    let uuid = 0x00112233_4455_4677_8899_aabbccddeeff_u128.to_be_bytes();
+    let profile = ExpectedProfile::new(uuid, "Pump_Test").unwrap();
+    let mut pump = Pump::admit(&mut scene, &peer, profile, now).unwrap();
+    send(JOIN);
+    // Full skylit column with one solid block beneath the player.
+    send(&[0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 16]);
+    send(&[0; 12_288 + 256 - 1]);
+    let position = correction([0.5, 1., 0.5], 0., 0);
+    let mut ack = position.clone();
+    ack[1] = 6;
+    send(&position);
+    send(&window_items());
+    send(&[2, 9, 0]);
+    assert!(matches!(
+        drain(&mut pump, &mut scene, now).as_slice(),
+        [
+            Event::Join(_),
+            Event::Terrain,
+            Event::Correction,
+            Event::Inventory,
+            Event::HeldItem
+        ]
+    ));
+    assert_eq!(peer.sent.take(), ack);
+    assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    pump.input(&scene, Input::SelectSlot(8)).unwrap();
+    assert!(drain(&mut pump, &mut scene, now).is_empty());
+    assert_eq!(peer.sent.take(), [3, 9, 0, 8]);
+    assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(8));
+
+    for (frame, event, blocked) in [
+        (VELOCITY, Event::Impulse, Readiness::WaitingCorrection),
+        (DEATH, Event::Vitals, Readiness::Dead),
+    ] {
+        send(frame);
+        send(&[2, 9, 4]);
+        assert_eq!(drain(&mut pump, &mut scene, now), [event, Event::HeldItem]);
+        assert_eq!(pump.session(&scene).unwrap().readiness(), blocked);
+        pump.input(&scene, Input::SelectSlot(2)).unwrap();
+        now += Duration::from_millis(50);
+        assert!(drain(&mut pump, &mut scene, now).is_empty());
+        assert!(peer.sent.take().is_empty());
+        assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(4));
+        if blocked == Readiness::Dead {
+            send(b"\x0c\x07\0\0\0\0\x01\0\x04flat");
+            assert_eq!(drain(&mut pump, &mut scene, now), [Event::Respawn]);
+        }
+        send(&position);
+        assert_eq!(drain(&mut pump, &mut scene, now), [Event::Correction]);
+        assert_eq!(peer.sent.take(), ack);
+        assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
+        let selection = (blocked != Readiness::Dead).then_some(4);
+        assert_eq!(pump.session(&scene).unwrap().selected_slot(), selection);
+    }
 }
 
 fn explosion(z_motion: f32) -> Vec<u8> {
@@ -262,13 +478,24 @@ fn gpu_disconnect_and_invalid_frames_retire_vitals_and_reject_later_updates() {
         (bad_food.as_slice(), Err(Error::Wire(WireError::Packet))),
         (&[3, 0x12, 0x42, 1], Err(Error::Wire(WireError::FrameSize))),
         (bad_motion.as_slice(), Err(Error::Wire(WireError::Packet))),
+        (&[2, 9, 9], Err(Error::Wire(WireError::Packet))),
+        (
+            &[6, 0x2f, 0, 0, 45, 255, 255],
+            Err(Error::Wire(WireError::Packet)),
+        ),
+        (&[4, 0x30, 0, 0, 44], Err(Error::Wire(WireError::Packet))),
     ] {
         let mut session = joined(&mut scene);
         update(&mut session, &mut scene);
+        receive(&mut session, &mut scene, &window_items());
+        receive(&mut session, &mut scene, &[2, 9, 8]);
         let frames = [last, HEALTH].concat();
         let mut input = frames.as_slice();
         assert_eq!(session.receive(&mut scene, &mut input), result);
         assert_eq!(session.vitals(), None);
+        assert_eq!(session.selected_slot(), None);
+        assert_eq!(session.hotbar(), [None; 9]);
+        assert_eq!(session.inventory(), &[Slot::Unknown; 45]);
         assert_eq!(session.receive(&mut scene, &mut input), Err(Error::Closed));
         assert_eq!(input, HEALTH);
     }
