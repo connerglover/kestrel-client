@@ -1,8 +1,15 @@
 //! Synthetic browser and token exchange for the encrypted host transcript.
 use super::{Account, Channel, Gate, Player, Service, SocketAddr};
-use kestrel_client::account::{Approval, Failure, Identity, Limit, LocalAccount, Provider};
+use kestrel_client::account::{
+    Approval, Discovery, DiscoveryApproval, DiscoveryProvider, Failure, Identity, Limit,
+    LocalAccount, Provider,
+};
 use sha2::{Digest, Sha256};
+use std::sync::{Arc, Mutex};
 use zeroize::Zeroizing;
+
+const CLIENT_ID: [u8; 16] = 0x11223344_5566_4788_99aa_bbccddeeff00_u128.to_be_bytes();
+const REDIRECT_PORT: u16 = 49612;
 
 pub(super) fn wrap(service: Service) -> impl Account<Channel = Channel> {
     wrap_with_gate(service, None)
@@ -13,10 +20,8 @@ pub(super) fn wrap_with_gate(
     gate: Option<Gate>,
 ) -> impl Account<Channel = Channel> {
     LocalAccount::new(Fixture {
-        service,
         gate,
-        challenge: None,
-        challenge_prefix: 0,
+        ..Fixture::new(service)
     })
 }
 
@@ -25,6 +30,23 @@ struct Fixture {
     gate: Option<Gate>,
     challenge: Option<String>,
     challenge_prefix: usize,
+    calls: Arc<Mutex<Vec<&'static str>>>,
+}
+
+impl Fixture {
+    fn new(service: Service) -> Self {
+        Self {
+            service,
+            gate: None,
+            challenge: None,
+            challenge_prefix: 0,
+            calls: Default::default(),
+        }
+    }
+
+    fn record(&self, operation: &'static str) {
+        self.calls.lock().unwrap().push(operation);
+    }
 }
 
 fn check_parameter(value: &str) {
@@ -38,23 +60,18 @@ fn check_parameter(value: &str) {
 
 #[test]
 fn one_approval_cannot_change_server_profile_or_challenge_or_be_reused() {
-    use super::{Arc, Duration, Error, Instant, Mode, PrivateKey};
+    use super::{Duration, Error, Instant, Mode, PrivateKey};
     let key = Arc::new(PrivateKey::new(&mut getrandom::SysRng, 1024).unwrap());
     let fresh = |mode| {
-        LocalAccount::new(Fixture {
-            service: Service {
-                key: key.clone(),
-                mode,
-                writes: Default::default(),
-                joins: 0,
-                hash: String::new(),
-                opens: 0,
-                aborts: 0,
-            },
-            gate: None,
-            challenge: None,
-            challenge_prefix: 0,
-        })
+        LocalAccount::new(Fixture::new(Service {
+            key: key.clone(),
+            mode,
+            writes: Default::default(),
+            joins: 0,
+            hash: String::new(),
+            opens: 0,
+            aborts: 0,
+        }))
     };
     let endpoint = "127.0.0.1:25565".parse().unwrap();
     let until = Instant::now() + Duration::from_secs(15);
@@ -114,11 +131,9 @@ fn gpu_interrupted_challenge_retires_borrowed_account() {
     let service = fixture_service(Mode::Host);
     let writes = service.writes.clone();
     let mut account = LocalAccount::new(Fixture {
-        service,
-        gate: None,
-        challenge: None,
         // Stop in the middle of the challenge's two-byte length.
         challenge_prefix: 1,
+        ..Fixture::new(service)
     });
     let until = Instant::now() + Duration::from_secs(15);
     assert!(matches!(
@@ -159,14 +174,89 @@ fn reconnect_authorizes_two_distinct_profiles() {
     assert_eq!(first.name, same.name);
 }
 
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_discovered_profile_requires_confirmation_before_encrypted_play() {
+    use super::{Duration, Event, Harness, Instant, Mode, Step, fixture_service, login_local};
+
+    let mut h = Harness::new(true);
+    let old_epoch = h.scene.epoch();
+    let provider = Fixture::new(fixture_service(Mode::Capture));
+    let calls = Arc::clone(&provider.calls);
+    let mut discovery = Discovery::default();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let pending = discovery.begin().discover(provider, deadline).unwrap();
+    let selected = Player {
+        uuid: pending.profile().uuid,
+        name: pending.profile().name.clone(),
+    };
+    assert_eq!(selected.uuid, super::UUID);
+    assert_eq!(selected.name, super::NAME);
+    let discovery_only = ["review_discovery", "browser", "redeem"];
+    assert_eq!(*calls.lock().unwrap(), discovery_only);
+    let mut account = pending.confirm(&selected).unwrap();
+    assert_eq!(*calls.lock().unwrap(), discovery_only);
+    assert!(h.scene.is_current(&old_epoch));
+
+    let mut pump = login_local(&mut h.scene, &mut account, deadline).unwrap();
+    assert_eq!(
+        *calls.lock().unwrap(),
+        [
+            "review_discovery",
+            "browser",
+            "redeem",
+            "review",
+            "open",
+            "join"
+        ]
+    );
+    assert!(!h.scene.is_current(&old_epoch));
+    let now = Instant::now();
+    let mut next = || {
+        for _ in 0..4096 {
+            match pump.poll(&mut h.scene, now).unwrap() {
+                Step::Event(event) => return event,
+                Step::Progress => continue,
+                other => panic!("expected another encrypted play event, got {other:?}"),
+            }
+        }
+        panic!("no complete event in the bounded transcript");
+    };
+    assert!(matches!(next(), Event::Join(_)));
+    assert_eq!(next(), Event::Correction);
+    for _ in 0..11 {
+        assert_eq!(next(), Event::Terrain);
+    }
+    assert_eq!(next(), Event::Object);
+    assert_eq!(next(), Event::Terrain);
+    assert_eq!(next(), Event::Object);
+    assert_eq!(next(), Event::Disconnect);
+    assert!(account.authorize(deadline).is_err());
+    assert_eq!(calls.lock().unwrap().len(), 6);
+}
+
+impl DiscoveryProvider for Fixture {
+    fn review_discovery(&mut self, limit: &Limit) -> Result<DiscoveryApproval, Failure> {
+        self.record("review_discovery");
+        Ok(DiscoveryApproval {
+            client_id: CLIENT_ID,
+            redirect_port: REDIRECT_PORT,
+            expires: limit.deadline(),
+            service_approved: true,
+            account_consent: true,
+        })
+    }
+}
+
 impl Provider for Fixture {
     type Channel = Channel;
     type Session = ();
 
     fn review(&mut self, limit: &Limit) -> Result<Approval, Failure> {
+        self.record("review");
         Ok(Approval {
-            client_id: 0x11223344_5566_4788_99aa_bbccddeeff00_u128.to_be_bytes(),
-            redirect_port: 49612,
+            client_id: CLIENT_ID,
+            redirect_port: REDIRECT_PORT,
             selected_profile: self.service.mode.profile().0,
             expires: limit.deadline(),
             service_approved: true,
@@ -181,7 +271,8 @@ impl Provider for Fixture {
         port: u16,
         limit: &Limit,
     ) -> Result<Zeroizing<Vec<u8>>, Failure> {
-        assert_eq!(port, 49612);
+        self.record("browser");
+        assert_eq!(port, REDIRECT_PORT);
         let prefix = concat!(
             "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize?",
             "client_id=11223344-5566-4788-99aa-bbccddeeff00&response_type=code&response_mode=query",
@@ -210,6 +301,7 @@ impl Provider for Fixture {
         form: &str,
         limit: &Limit,
     ) -> Result<Identity<()>, Failure> {
+        self.record("redeem");
         assert_eq!(
             endpoint,
             "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"
@@ -245,6 +337,7 @@ impl Provider for Fixture {
     }
 
     fn open(&mut self, endpoint: SocketAddr, limit: &Limit) -> Result<Channel, Failure> {
+        self.record("open");
         let mut channel = self
             .service
             .open(endpoint, limit.deadline())
@@ -256,6 +349,7 @@ impl Provider for Fixture {
     }
 
     fn join(&mut self, (): (), player: &Player, hash: &str, limit: &Limit) -> Result<(), Failure> {
+        self.record("join");
         assert_eq!(self.challenge_prefix, 0, "join after a partial challenge");
         self.service
             .join(player, hash, limit.deadline())

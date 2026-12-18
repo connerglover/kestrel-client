@@ -4,7 +4,7 @@
 use crate::{
     Error, Progress,
     desktop::{DesktopInput, KeyStroke},
-    online::{self, Account},
+    online::{self, Account, Cancellation},
     play::Observation,
     terrain::Terrain,
     transport::{Pump, Step},
@@ -12,7 +12,6 @@ use crate::{
 use kestrel_scene::session::{Budget, Frame, Metrics, Scene};
 use std::{
     io::{Read, Write},
-    sync::{Arc, atomic::AtomicBool},
     time::Instant,
 };
 use winit::{
@@ -99,7 +98,17 @@ pub fn connect<A: Account>(
     service: &mut A,
     deadline: Instant,
 ) -> Result<Viewport<impl Read + Write + use<A>>, Error> {
-    connect_until(window, device, format, terrain, service, deadline, None)
+    let selection = service.selection_cancellation();
+    connect_until(
+        window,
+        device,
+        format,
+        terrain,
+        service,
+        deadline,
+        (Cancellation::default(), selection),
+    )
+    .map(|(viewport, _)| viewport)
 }
 
 pub(crate) fn connect_until<A: Account>(
@@ -109,29 +118,66 @@ pub(crate) fn connect_until<A: Account>(
     terrain: Terrain,
     service: &mut A,
     deadline: Instant,
-    cancel: Option<Arc<AtomicBool>>,
-) -> Result<Viewport<impl Read + Write + use<A>>, Error> {
+    (worker, selection): (Cancellation, Cancellation),
+) -> Result<(Viewport<impl Read + Write + use<A>>, Instant), Error> {
+    // Pin the original selection across GPU setup, login and publication.
+    // A replacement account's token cannot authorize this attempt.
+    online::check_login(deadline, &worker, &selection).inspect_err(|_| service.abort_login())?;
     // A mesh worker finishing a job doesn't free its resident section.
     // Match the view limit so a legal initial burst cannot fill the cache
     // permanently. Scene allocates only for the actual received sections.
     let mut scene = Scene::new(device, format, crate::SECTIONS, *terrain.palette());
-    let pump = online::login_until(&mut scene, service, deadline, cancel)?;
-    Ok(Viewport {
-        device: device.clone(),
-        format,
-        scene,
-        pump,
-        terrain,
-        resource_revision: 1,
-        resources: None,
-        input: DesktopInput::new(window),
-        frame: 0,
-        animation_start: None,
-        last_draw: None,
-    })
+    let (pump, effective_deadline) = online::login_until_with_selection(
+        &mut scene,
+        service,
+        deadline,
+        worker.clone(),
+        selection.clone(),
+    )?;
+    Viewport::new(window, device, format, terrain, scene, pump)
+        .handoff(effective_deadline, &worker, &selection)
+        .inspect_err(|_| service.abort_login())
 }
 
 impl<T: Read + Write> Viewport<T> {
+    fn new(
+        window: WindowId,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        terrain: Terrain,
+        scene: Scene,
+        pump: Pump<T>,
+    ) -> Self {
+        Self {
+            device: device.clone(),
+            format,
+            scene,
+            pump,
+            terrain,
+            resource_revision: 1,
+            resources: None,
+            input: DesktopInput::new(window),
+            frame: 0,
+            animation_start: None,
+            last_draw: None,
+        }
+    }
+
+    // Preserve any shorter account grant while the finished viewport waits
+    // for the host to collect it from the worker.
+    fn handoff(
+        self,
+        deadline: Instant,
+        worker: &Cancellation,
+        selection: &Cancellation,
+    ) -> Result<(Self, Instant), Error> {
+        if let Err(error) = online::check_login(deadline, worker, selection) {
+            self.close()?;
+            return Err(error);
+        }
+        Ok((self, deadline))
+    }
+
     /// Bind the trusted supervisor's selection stream to this session.
     /// A retired session cannot accept more work, even while retained for diagnostics.
     pub fn with_resource_updates(mut self, receiver: crate::resource_update::Receiver) -> Self {
@@ -340,6 +386,130 @@ impl<T: Read + Write> Viewport<T> {
     /// Consuming the viewport retires all queued input and scene state.
     pub fn close(mut self) -> Result<(), Error> {
         self.pump.close(&mut self.scene)
+    }
+}
+
+#[cfg(test)]
+mod handoff_tests {
+    use super::*;
+    use crate::resource_update::{self, Rejected};
+    use kestrel_studio::capture::{FORMAT, Offscreen};
+    use std::{
+        cell::Cell,
+        io::Cursor,
+        net::{SocketAddr, TcpStream},
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+        time::Duration,
+    };
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_direct_connect_keeps_the_selection_seen_before_scene_setup() {
+        struct Switching {
+            selected: Arc<AtomicBool>,
+            snapshots: Cell<usize>,
+            aborts: usize,
+        }
+
+        impl Account for Switching {
+            type Channel = TcpStream;
+            fn selection_cancellation(&self) -> Cancellation {
+                self.snapshots.set(self.snapshots.get() + 1);
+                Cancellation::from_flag(self.selected.clone())
+            }
+            fn set_cancellation(&mut self, _: Cancellation) {
+                self.selected.store(true, Ordering::Release);
+                self.selected = Arc::new(AtomicBool::new(false));
+            }
+            fn abort_login(&mut self) {
+                self.aborts += 1;
+            }
+            fn authorize(&mut self, _: Instant) -> Result<online::Player, Error> {
+                panic!("replaced account reached authorization")
+            }
+            fn open(&mut self, _: SocketAddr, _: Instant) -> Result<TcpStream, Error> {
+                unreachable!()
+            }
+            fn join(&mut self, _: &online::Player, _: &str, _: Instant) -> Result<(), Error> {
+                unreachable!()
+            }
+        }
+
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let mut service = Switching {
+            selected: Arc::new(AtomicBool::new(false)),
+            snapshots: Cell::new(0),
+            aborts: 0,
+        };
+        let result = connect(
+            WindowId::dummy(),
+            gpu.device(),
+            FORMAT,
+            Terrain::load(None, &[]).unwrap(),
+            &mut service,
+            Instant::now() + Duration::from_secs(10),
+        );
+        assert_eq!(result.err(), Some(Error::Closed));
+        assert_eq!((service.snapshots.get(), service.aborts), (1, 1));
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_late_login_cancellation_retires_the_assembled_viewport() {
+        let gpu = Offscreen::rgba8(true).unwrap();
+        for (stop_worker, revoke_selection, expired, expected) in [
+            (true, false, false, Some(Error::Closed)),
+            (false, true, false, Some(Error::Closed)),
+            (false, false, true, Some(Error::Timeout)),
+            (false, false, false, None),
+        ] {
+            let worker = Arc::new(AtomicBool::new(false));
+            let selected = Arc::new(AtomicBool::new(false));
+            let worker_token = Cancellation::from_flag(worker.clone());
+            let selection = Cancellation::from_flag(selected.clone());
+            let terrain = Terrain::load(None, &[]).unwrap();
+            let mut scene = Scene::new(gpu.device(), FORMAT, 1, *terrain.palette());
+            let pump = Pump::start(
+                &mut scene,
+                Cursor::new(Vec::<u8>::new()),
+                Default::default(),
+                Instant::now(),
+            );
+            let (sender, updates) = resource_update::channel();
+            let view = Viewport::new(
+                WindowId::dummy(),
+                gpu.device(),
+                FORMAT,
+                terrain,
+                scene,
+                pump,
+            )
+            .with_resource_updates(updates);
+            let ticket = sender.begin().unwrap();
+            // Change the exact tokens captured before setup, only after the
+            // stream and graphics resources exist. No timing race is needed.
+            worker.store(stop_worker, Ordering::Release);
+            selected.store(revoke_selection, Ordering::Release);
+            let deadline = Instant::now()
+                + if expired {
+                    Duration::ZERO
+                } else {
+                    Duration::from_secs(10)
+                };
+            let result = view.handoff(deadline, &worker_token, &selection);
+            if let Some(error) = expected {
+                assert_eq!(result.err(), Some(error));
+            } else {
+                let (view, delivered_deadline) = result.unwrap();
+                assert_eq!(delivered_deadline, deadline);
+                assert_eq!(ticket.check_current(), Ok(()));
+                view.close().unwrap();
+            }
+            assert_eq!(ticket.check_current(), Err(Rejected::Closed));
+        }
     }
 }
 

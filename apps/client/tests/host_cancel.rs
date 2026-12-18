@@ -1,7 +1,10 @@
-//! Exercise a pending host login with an offscreen device and no sockets.
+//! Exercise account selection and pending host login without sockets.
 use kestrel_client::{
     Error,
-    account::{Approval, Failure, Identity, Limit, LocalAccount, Provider},
+    account::{
+        Approval, Discovery, DiscoveryApproval, DiscoveryProvider, Failure, Identity, Limit,
+        LocalAccount, PendingProfile, Provider,
+    },
     host::{self, Pending},
     online::{Account, LocalStream, Player},
     terrain::Terrain,
@@ -20,9 +23,11 @@ const WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Action {
+    Discover,
     Authorize(Instant),
     Reviewed(Result<(), Failure>),
     Browser,
+    Callback(Result<(), Failure>),
     Redeem,
     Open,
     Join,
@@ -46,6 +51,24 @@ impl Login {
     }
 }
 
+fn fixture(allow: bool) -> (Service, Login) {
+    let (report, actions) = mpsc::channel();
+    let (proceed, decision) = mpsc::channel();
+    let service = Service {
+        actions: report,
+        proceed: decision,
+        allow,
+    };
+    (service, Login { actions, proceed })
+}
+
+fn player() -> Player {
+    Player {
+        uuid: [0xab; 16],
+        name: String::from("Fixture_189"),
+    }
+}
+
 impl Account for Service {
     type Channel = NoStream;
 
@@ -57,10 +80,7 @@ impl Account for Service {
         if !self.allow {
             return Err(Error::Authorization);
         }
-        Ok(Player {
-            uuid: [0xab; 16],
-            name: String::from("Fixture_189"),
-        })
+        Ok(player())
     }
 
     fn open(&mut self, _: SocketAddr, _: Instant) -> Result<NoStream, Error> {
@@ -71,6 +91,19 @@ impl Account for Service {
     fn join(&mut self, _: &Player, _: &str, _: Instant) -> Result<(), Error> {
         self.actions.send(Action::Join).unwrap();
         Err(Error::Authorization)
+    }
+}
+
+impl DiscoveryProvider for Service {
+    fn review_discovery(&mut self, limit: &Limit) -> Result<DiscoveryApproval, Failure> {
+        self.actions.send(Action::Discover).unwrap();
+        Ok(DiscoveryApproval {
+            client_id: [1; 16],
+            redirect_port: 49612,
+            expires: limit.deadline(),
+            service_approved: self.allow,
+            account_consent: self.allow,
+        })
     }
 }
 
@@ -97,17 +130,37 @@ impl Provider for Service {
 
     fn browser(
         &mut self,
-        _: &str,
-        _: u16,
-        _: &Limit,
+        url: &str,
+        port: u16,
+        limit: &Limit,
     ) -> Result<zeroize::Zeroizing<Vec<u8>>, Failure> {
         self.actions.send(Action::Browser).unwrap();
-        Err(Failure::Denied)
+        // Return a valid callback even if the owner cancelled while it was pending.
+        self.proceed
+            .recv_timeout(WAIT)
+            .map_err(|_| Failure::Denied)?;
+        self.actions.send(Action::Callback(limit.check())).unwrap();
+        let state = url
+            .split('&')
+            .find_map(|field| field.strip_prefix("state="))
+            .expect("authorization request must include state");
+        Ok(zeroize::Zeroizing::new(
+            format!(
+                "GET /kestrel/callback?code=fixture&state={state} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+            )
+            .into_bytes(),
+        ))
     }
 
-    fn redeem(&mut self, _: &str, _: &str, _: &Limit) -> Result<Identity<()>, Failure> {
+    fn redeem(&mut self, _: &str, _: &str, limit: &Limit) -> Result<Identity<()>, Failure> {
         self.actions.send(Action::Redeem).unwrap();
-        Err(Failure::Denied)
+        Ok(Identity {
+            session: (),
+            profile: player(),
+            expires: limit.deadline(),
+            owns_java: true,
+            multiplayer: true,
+        })
     }
 
     fn open(&mut self, address: SocketAddr, limit: &Limit) -> Result<NoStream, Failure> {
@@ -164,13 +217,7 @@ fn start<A: Account<Channel = NoStream> + Send + 'static>(
     allow: bool,
     wrap: fn(Service) -> A,
 ) -> (Pending<impl Read + Write + Send + use<A>>, Login, Instant) {
-    let (report, actions) = mpsc::channel();
-    let (proceed, decision) = mpsc::channel();
-    let service = Service {
-        actions: report,
-        proceed: decision,
-        allow,
-    };
+    let (service, login) = fixture(allow);
     let terrain = Terrain::load(None, &[]).unwrap();
     let deadline = Instant::now() + budget;
     let pending = host::begin(
@@ -182,9 +229,97 @@ fn start<A: Account<Channel = NoStream> + Send + 'static>(
         deadline,
     )
     .unwrap();
-    let login = Login { actions, proceed };
     assert_eq!(login.next(), Action::Authorize(deadline));
     (pending, login, deadline)
+}
+
+#[test]
+fn discovery_cancelled_during_browser_discards_callback_before_redeem() {
+    let (service, login) = fixture(true);
+    let mut discovery = Discovery::default();
+    let attempt = discovery.begin();
+    let deadline = Instant::now() + WAIT;
+    let worker = thread::spawn(move || attempt.discover(service, deadline).err());
+    assert_eq!(login.next(), Action::Discover);
+    assert_eq!(login.next(), Action::Browser);
+    discovery.cancel();
+    login.proceed.send(()).unwrap();
+    assert_eq!(worker.join().unwrap(), Some(Failure::Cancelled));
+    assert_eq!(login.next(), Action::Callback(Err(Failure::Cancelled)));
+    assert_eq!(login.next(), Action::Retired);
+}
+
+fn discover(discovery: &mut Discovery, deadline: Instant) -> (PendingProfile<Service>, Login) {
+    let (service, login) = fixture(true);
+    login.proceed.send(()).unwrap();
+    let pending = discovery.begin().discover(service, deadline).unwrap();
+    assert_eq!(login.next(), Action::Discover);
+    assert_eq!(login.next(), Action::Browser);
+    assert_eq!(login.next(), Action::Callback(Ok(())));
+    assert_eq!(login.next(), Action::Redeem);
+    (pending, login)
+}
+
+#[test]
+fn switching_accounts_invalidates_pending_confirmation_even_for_matching_profile() {
+    let mut discovery = Discovery::default();
+    let (pending, login) = discover(&mut discovery, Instant::now() + WAIT);
+    let selected = player();
+    assert_eq!(pending.profile().uuid, selected.uuid);
+    assert_eq!(pending.profile().name, selected.name);
+    let _replacement = discovery.begin();
+    assert_eq!(pending.confirm(&selected).err(), Some(Failure::Cancelled));
+    assert_eq!(login.next(), Action::Retired);
+}
+
+#[test]
+fn dropping_discovery_after_launch_review_prevents_open() {
+    let mut discovery = Discovery::default();
+    let deadline = Instant::now() + WAIT;
+    let (pending, login) = discover(&mut discovery, deadline);
+    let mut account = pending.confirm(&player()).unwrap();
+    login.proceed.send(()).unwrap();
+    assert_eq!(account.authorize(deadline).unwrap().uuid, player().uuid);
+    assert_eq!(login.next(), Action::Authorize(deadline));
+    assert_eq!(login.next(), Action::Reviewed(Ok(())));
+
+    drop(discovery);
+    let endpoint = "127.0.0.1:25565".parse().unwrap();
+    assert!(matches!(
+        account.open(endpoint, deadline),
+        Err(Error::Closed)
+    ));
+    assert!(account.login_expiry().is_none());
+    drop(account);
+    assert_eq!(login.next(), Action::Retired);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_revoked_selection_stops_host_while_launch_review_is_pending() {
+    let gpu = Offscreen::new().unwrap();
+    let mut discovery = Discovery::default();
+    let deadline = Instant::now() + WAIT;
+    let (profile, login) = discover(&mut discovery, deadline);
+    let mut pending = host::begin(
+        WindowId::dummy(),
+        gpu.device(),
+        FORMAT,
+        Terrain::load(None, &[]).unwrap(),
+        profile.confirm(&player()).unwrap(),
+        deadline,
+    )
+    .unwrap();
+    assert_eq!(login.next(), Action::Authorize(deadline));
+    discovery.cancel();
+    // The host must stop waiting even before the provider returns.
+    assert!(matches!(
+        pending.take_ready(),
+        Err(host::Error::Client(Error::Closed))
+    ));
+    login.proceed.send(()).unwrap();
+    assert_eq!(login.next(), Action::Reviewed(Err(Failure::Cancelled)));
+    assert_eq!(login.next(), Action::Retired);
 }
 
 #[test]

@@ -4,7 +4,7 @@ pub use crate::schedule::{Turn, poll_turn};
 use crate::{
     display::Display,
     grab::{self, Grab, Request},
-    online::Account,
+    online::{Account, Cancellation},
     resource_update, schedule,
     surface::{self, Skip},
     terrain::Terrain,
@@ -50,33 +50,60 @@ type Result<T> = std::result::Result<T, Error>;
 
 /// A single background login. Dropping it cancels subsequent operations.
 /// An in-progress account or socket operation must honor the shared deadline.
-pub struct Pending<T> {
-    job: Option<JoinHandle<std::result::Result<Viewport<T>, crate::Error>>>,
+pub struct Pending<T>(LoginJob<Viewport<T>>);
+
+type LoginResult<V> = std::result::Result<(V, Instant), crate::Error>;
+
+struct LoginJob<V> {
+    job: Option<JoinHandle<LoginResult<V>>>,
     cancel: Arc<AtomicBool>,
+    selection: Cancellation,
     deadline: Instant,
 }
 
 impl<T> Pending<T> {
     pub fn take_ready(&mut self) -> Result<Option<Viewport<T>>> {
-        if Instant::now() >= self.deadline {
-            self.cancel.store(true, Ordering::Release);
-            return Err(Error::Client(crate::Error::Timeout));
-        }
+        self.0.take_ready()
+    }
+}
+
+impl<V> LoginJob<V> {
+    fn check_delivery(&mut self) -> Result<()> {
+        let error = if Instant::now() >= self.deadline {
+            crate::Error::Timeout
+        } else if self.selection.cancelled() {
+            crate::Error::Closed
+        } else {
+            return Ok(());
+        };
+        self.cancel.store(true, Ordering::Release);
+        // Retire any completed stream even if the caller retains Pending.
+        // An active worker still owns its own cancellation flag.
+        self.job = None;
+        Err(Error::Client(error))
+    }
+
+    fn take_ready(&mut self) -> Result<Option<V>> {
+        self.check_delivery()?;
         let job = self.job.as_ref().ok_or(Error::Worker)?;
         if !job.is_finished() {
             return Ok(None);
         }
-        let result = self
+        let (result, effective_deadline) = self
             .job
             .take()
             .ok_or(Error::Worker)?
             .join()
             .map_err(|_| Error::Worker)??;
+        // Authorization may shorten the deadline. Both the grant and the
+        // selection must still be valid when the host collects the result.
+        self.deadline = self.deadline.min(effective_deadline);
+        self.check_delivery()?;
         Ok(Some(result))
     }
 }
 
-impl<T> Drop for Pending<T> {
+impl<V> Drop for LoginJob<V> {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Release);
     }
@@ -99,9 +126,15 @@ where
     if Instant::now() >= deadline {
         return Err(Error::Client(crate::Error::Timeout));
     }
+    let selection = account.selection_cancellation();
+    if selection.cancelled() {
+        account.abort_login();
+        return Err(Error::Client(crate::Error::Closed));
+    }
     let device = device.clone();
     let cancel = Arc::new(AtomicBool::new(false));
     let worker_cancel = cancel.clone();
+    let worker_selection = selection.clone();
     let job = thread::Builder::new()
         .name("kestrel-login".into())
         .spawn(move || {
@@ -112,15 +145,16 @@ where
                 terrain,
                 &mut account,
                 deadline,
-                Some(worker_cancel),
+                (Cancellation::from_flag(worker_cancel), worker_selection),
             )
         })
         .map_err(|_| Error::Worker)?;
-    Ok(Pending {
+    Ok(Pending(LoginJob {
         job: Some(job),
         cancel,
+        selection,
         deadline,
-    })
+    }))
 }
 
 /// Owned by the supervisor. Each connection needs a new account approval,
@@ -798,6 +832,87 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_is_checked_after_login_before_delivery() {
+        for revoke in [true, false] {
+            let revoked = Arc::new(AtomicBool::new(false));
+            let stream = Arc::new(());
+            let retained = Arc::downgrade(&stream);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let mut login = LoginJob {
+                job: Some(thread::spawn(move || Ok((stream, deadline)))),
+                cancel: Arc::new(AtomicBool::new(false)),
+                selection: Cancellation::from_flag(revoked.clone()),
+                deadline,
+            };
+            while !login.job.as_ref().unwrap().is_finished() {
+                assert!(Instant::now() < login.deadline);
+                thread::yield_now();
+            }
+            // The worker has already returned a successful connection.
+            if revoke {
+                revoked.store(true, Ordering::Release);
+                assert_eq!(login.take_ready(), Err(Error::Client(crate::Error::Closed)));
+                assert!(login.cancel.load(Ordering::Acquire));
+            } else {
+                let delivered = login.take_ready().unwrap().unwrap();
+                assert!(Arc::ptr_eq(&retained.upgrade().unwrap(), &delivered));
+                assert_eq!(login.take_ready(), Err(Error::Worker));
+            }
+            assert!(retained.upgrade().is_none());
+        }
+    }
+
+    #[test]
+    fn completed_login_cannot_outlive_the_shorter_authorization() {
+        let stream = Arc::new(());
+        let retained = Arc::downgrade(&stream);
+        let launch = Instant::now() + Duration::from_secs(30);
+        let mut login = LoginJob {
+            // The credential expires at the instant the worker returns.
+            job: Some(thread::spawn(move || Ok((stream, Instant::now())))),
+            cancel: Arc::new(AtomicBool::new(false)),
+            selection: Cancellation::default(),
+            deadline: launch,
+        };
+        loop {
+            match login.take_ready() {
+                Ok(None) => thread::yield_now(),
+                outcome => {
+                    assert_eq!(outcome, Err(Error::Client(crate::Error::Timeout)));
+                    break;
+                }
+            }
+        }
+        assert!(Instant::now() < launch);
+        assert!(login.cancel.load(Ordering::Acquire));
+        assert!(retained.upgrade().is_none());
+        assert_eq!(
+            login.take_ready(),
+            Err(Error::Client(crate::Error::Timeout))
+        );
+    }
+
+    #[test]
+    fn revoked_selection_cancels_a_worker_without_waiting_for_it() {
+        let (resume, wait) = std::sync::mpsc::channel();
+        let revoked = Arc::new(AtomicBool::new(false));
+        let mut login = LoginJob {
+            job: Some(thread::spawn(move || {
+                wait.recv_timeout(Duration::from_secs(30)).unwrap();
+                Ok(((), Instant::now() + Duration::from_secs(30)))
+            })),
+            cancel: Arc::new(AtomicBool::new(false)),
+            selection: Cancellation::from_flag(revoked.clone()),
+            deadline: Instant::now() + Duration::from_secs(30),
+        };
+        assert_eq!(login.take_ready(), Ok(None));
+        revoked.store(true, Ordering::Release);
+        assert_eq!(login.take_ready(), Err(Error::Client(crate::Error::Closed)));
+        assert!(login.cancel.load(Ordering::Acquire));
+        resume.send(()).unwrap();
+    }
 
     fn launch(sections: usize) -> Launch<()> {
         Launch {

@@ -1,7 +1,13 @@
 //! One-use account approval for the trusted local host.
 mod callback;
 pub use callback::read_callback;
+mod discovery;
 mod pkce;
+pub use discovery::{
+    Discovery, DiscoveryApproval, DiscoveryAttempt, DiscoveryProvider, PendingProfile,
+};
+#[cfg(test)]
+mod selection_tests;
 #[cfg(test)]
 mod tests;
 
@@ -36,19 +42,21 @@ impl From<Failure> for Error {
 pub struct Limit {
     deadline: Instant,
     cancel: Cancellation,
+    selection: Cancellation,
 }
 impl Limit {
     pub fn new(deadline: Instant) -> Self {
         Self {
             deadline,
             cancel: Cancellation::default(),
+            selection: Cancellation::default(),
         }
     }
     pub fn deadline(&self) -> Instant {
         self.deadline
     }
     pub fn check(&self) -> Result<(), Failure> {
-        if self.cancel.cancelled() {
+        if self.cancel.cancelled() || self.selection.cancelled() {
             Err(Failure::Cancelled)
         } else if Instant::now() >= self.deadline {
             Err(Failure::Timeout)
@@ -136,8 +144,74 @@ struct Ticket<S> {
     session: S,
 }
 
+fn valid_application(client_id: [u8; 16], port: u16, approved: bool, consent: bool) -> bool {
+    approved && consent && client_id != [0; 16] && port >= 1024 && port != LOCAL.port()
+}
+
+fn review_launch<P: Provider>(provider: &mut P, limit: &mut Limit) -> Result<Approval, Failure> {
+    let grant = limit.run(|l| provider.review(l))?;
+    limit.narrow(grant.expires)?;
+    if !grant.isolated_server
+        || grant.selected_profile == [0; 16]
+        || !valid_application(
+            grant.client_id,
+            grant.redirect_port,
+            grant.service_approved,
+            grant.account_consent,
+        )
+    {
+        return Err(Failure::Denied);
+    }
+    Ok(grant)
+}
+
+fn authenticate<P: Provider>(
+    provider: &mut P,
+    mut limit: Limit,
+    client_id: [u8; 16],
+    port: u16,
+) -> Result<Ticket<P::Session>, Failure> {
+    let hex = format!("{:032x}", u128::from_be_bytes(client_id));
+    let id = format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    );
+    let identity = {
+        let attempt = pkce::Attempt::new()?;
+        let url = attempt.authorize_url(&id, port);
+        let request = limit.run(|limit| provider.browser(&url, port, limit))?;
+        let code = callback::parse(&request, port, attempt.state())?;
+        let form = attempt.token_form(&id, port, &code);
+        drop((request, code, url));
+        limit.run(|limit| provider.redeem(TOKEN, &form, limit))?
+    };
+    limit.narrow(identity.expires)?;
+    let profile = identity.profile;
+    if !identity.owns_java
+        || !identity.multiplayer
+        || profile.uuid == [0; 16]
+        || ExpectedProfile::new(profile.uuid, &profile.name).is_err()
+    {
+        return Err(Failure::Denied);
+    }
+    Ok(Ticket {
+        limit,
+        profile,
+        session: identity.session,
+    })
+}
+
 enum State<S> {
     Fresh(Cancellation),
+    Confirmed {
+        ticket: Ticket<S>,
+        client_id: [u8; 16],
+        port: u16,
+    },
     Authorized(Ticket<S>),
     Opened(Ticket<S>),
     Spent,
@@ -167,8 +241,19 @@ impl<P: Provider> Account for LocalAccount<P> {
     type Channel = P::Channel;
 
     fn set_cancellation(&mut self, cancel: Cancellation) {
-        if let State::Fresh(token) = &mut self.state {
-            *token = cancel;
+        match &mut self.state {
+            State::Fresh(token) => *token = cancel,
+            State::Confirmed { ticket, .. } => ticket.limit.cancel = cancel,
+            _ => {}
+        }
+    }
+
+    fn selection_cancellation(&self) -> Cancellation {
+        match &self.state {
+            State::Confirmed { ticket, .. } | State::Authorized(ticket) | State::Opened(ticket) => {
+                ticket.limit.selection.clone()
+            }
+            _ => Cancellation::default(),
         }
     }
 
@@ -179,60 +264,47 @@ impl<P: Provider> Account for LocalAccount<P> {
     }
 
     fn authorize(&mut self, deadline: Instant) -> Result<Player, Error> {
-        let State::Fresh(cancel) = self.take() else {
-            return Err(Error::Authorization);
+        let ticket = match self.take() {
+            State::Fresh(cancel) => {
+                let mut limit = Limit {
+                    cancel,
+                    ..Limit::new(deadline)
+                };
+                let grant = review_launch(&mut self.provider, &mut limit)?;
+                let ticket = authenticate(
+                    &mut self.provider,
+                    limit,
+                    grant.client_id,
+                    grant.redirect_port,
+                )?;
+                if ticket.profile.uuid != grant.selected_profile {
+                    return Err(Error::Authorization);
+                }
+                ticket
+            }
+            State::Confirmed {
+                mut ticket,
+                client_id,
+                port,
+            } => {
+                ticket.limit.narrow(deadline)?;
+                let grant = review_launch(&mut self.provider, &mut ticket.limit)?;
+                if grant.client_id != client_id
+                    || grant.redirect_port != port
+                    || grant.selected_profile != ticket.profile.uuid
+                {
+                    return Err(Error::Authorization);
+                }
+                ticket
+            }
+            _ => return Err(Error::Authorization),
         };
-        let mut limit = Limit { deadline, cancel };
-        let grant = limit.run(|limit| self.provider.review(limit))?;
-        limit.narrow(grant.expires)?;
-        let port = grant.redirect_port;
-        if !grant.service_approved
-            || !grant.account_consent
-            || !grant.isolated_server
-            || grant.client_id == [0; 16]
-            || grant.selected_profile == [0; 16]
-            || port < 1024
-            || port == LOCAL.port()
-        {
-            return Err(Error::Authorization);
-        }
-
-        let hex = format!("{:032x}", u128::from_be_bytes(grant.client_id));
-        let id = format!(
-            "{}-{}-{}-{}-{}",
-            &hex[..8],
-            &hex[8..12],
-            &hex[12..16],
-            &hex[16..20],
-            &hex[20..]
-        );
-        let identity = {
-            let attempt = pkce::Attempt::new()?;
-            let url = attempt.authorize_url(&id, port);
-            let request = limit.run(|limit| self.provider.browser(&url, port, limit))?;
-            let code = callback::parse(&request, port, attempt.state())?;
-            let form = attempt.token_form(&id, port, &code);
-            drop((request, code, url));
-            limit.run(|limit| self.provider.redeem(TOKEN, &form, limit))?
-        };
-        limit.narrow(identity.expires)?;
-        let profile = identity.profile;
-        if !identity.owns_java
-            || !identity.multiplayer
-            || profile.uuid != grant.selected_profile
-            || ExpectedProfile::new(profile.uuid, &profile.name).is_err()
-        {
-            return Err(Error::Authorization);
-        }
+        ticket.limit.check()?;
         let selected = Player {
-            uuid: profile.uuid,
-            name: profile.name.clone(),
+            uuid: ticket.profile.uuid,
+            name: ticket.profile.name.clone(),
         };
-        self.state = State::Authorized(Ticket {
-            limit,
-            profile,
-            session: identity.session,
-        });
+        self.state = State::Authorized(ticket);
         Ok(selected)
     }
 
