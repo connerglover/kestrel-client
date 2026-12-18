@@ -518,14 +518,14 @@ where
     // Keepalives may arrive forever without a spawn or respawn position.
     // Only an actual position makes the hidden play window usable.
     fn check_position(&mut self, ready: bool, now: Instant) -> Result<()> {
+        if self.position_deadline.is_some_and(|end| now >= end) {
+            return Err(Error::Client(crate::Error::Timeout));
+        }
         if ready {
             self.position_deadline = None;
-        } else if now
-            >= *self
-                .position_deadline
-                .get_or_insert_with(|| now + Duration::from_secs(30))
-        {
-            return Err(Error::Client(crate::Error::Timeout));
+        } else {
+            self.position_deadline
+                .get_or_insert_with(|| now + Duration::from_secs(30));
         }
         Ok(())
     }
@@ -962,6 +962,30 @@ mod tests {
             app.check_position(false, end + Duration::from_secs(30)),
             Err(Error::Client(crate::Error::Timeout))
         );
+    }
+
+    #[test]
+    fn a_late_correction_cannot_clear_the_position_deadline() {
+        let start = Instant::now();
+        let wait = Duration::from_secs(30);
+        let tick = Duration::from_millis(1);
+        let mut app = build(launch(1));
+        app.check_position(false, start).unwrap();
+        app.check_position(true, start + wait - tick).unwrap();
+        assert_eq!(app.position_deadline, None);
+
+        // A respawn starts its own wait. A late turn may already contain
+        // a correction when the host checks for a usable position.
+        let respawn = start + wait;
+        app.check_position(false, respawn).unwrap();
+        let end = respawn + wait;
+        for now in [end, end + tick] {
+            assert_eq!(
+                app.check_position(true, now),
+                Err(Error::Client(crate::Error::Timeout))
+            );
+            assert_eq!(app.position_deadline, Some(end));
+        }
     }
 
     #[test]

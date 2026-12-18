@@ -86,7 +86,8 @@ impl Trial {
             Input::Focus(false) if matches!(self.phase, Phase::Held | Phase::Released) => {
                 self.phase = Phase::Invalid;
             }
-            Input::Focus(_) | Input::Look(0., 0.) => {}
+            // The pump retires the trial on death. Enter while alive is inert.
+            Input::Focus(_) | Input::Look(0., 0.) | Input::RequestRespawn => {}
             Input::Key(Key::Forward, true)
                 if self.phase == Phase::Idle && self.report.is_some() =>
             {

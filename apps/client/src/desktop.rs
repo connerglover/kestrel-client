@@ -35,6 +35,9 @@ fn keyboard(key: PhysicalKey, state: ElementState, repeat: bool, synthetic: bool
         return None;
     }
     let direction = match key {
+        PhysicalKey::Code(KeyCode::Enter) if state.is_pressed() => {
+            return Some(Input::RequestRespawn);
+        }
         PhysicalKey::Code(KeyCode::KeyW) => Key::Forward,
         PhysicalKey::Code(KeyCode::KeyS) => Key::Backward,
         PhysicalKey::Code(KeyCode::KeyA) => Key::Left,
@@ -234,6 +237,133 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn only_a_fresh_physical_enter_press_requests_respawn() {
+        use ElementState::{Pressed, Released};
+        let enter = PhysicalKey::Code(KeyCode::Enter);
+        assert!(matches!(
+            keyboard(enter, Pressed, false, false),
+            Some(Input::RequestRespawn)
+        ));
+        assert!(keyboard(enter, Released, false, false).is_none());
+        assert!(keyboard(enter, Pressed, true, false).is_none());
+        assert!(keyboard(enter, Pressed, false, true).is_none());
+        for key in [KeyCode::NumpadEnter, KeyCode::Space] {
+            assert!(keyboard(PhysicalKey::Code(key), Pressed, false, false).is_none());
+        }
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_enter_after_death_requires_current_window_focus_and_capture() {
+        use kestrel_studio::capture::{FORMAT, Offscreen};
+        use std::{collections::VecDeque, io, time::Duration};
+
+        struct Peer {
+            incoming: VecDeque<u8>,
+            sent: Vec<u8>,
+        }
+        impl Read for Peer {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                if self.incoming.is_empty() {
+                    return Err(io::ErrorKind::WouldBlock.into());
+                }
+                self.incoming.read(buf)
+            }
+        }
+        impl Write for Peer {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.sent.write(buf)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        // Join, absolute position at the origin, then zero health.
+        let mut peer = Peer {
+            incoming: VecDeque::from(b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0".to_vec()),
+            sent: Vec::new(),
+        };
+        peer.incoming.extend([34, 8]);
+        peer.incoming.extend([0; 33]);
+        peer.incoming.extend([10, 6, 0, 0, 0, 0, 17, 0, 0, 0, 0]);
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+        let now = Instant::now();
+        let mut pump = Pump::start(&mut scene, &mut peer, Default::default(), now);
+        let window = WindowId::dummy();
+        let mut input = DesktopInput::new(window);
+        let press = KeyStroke {
+            physical_key: PhysicalKey::Code(KeyCode::Enter),
+            state: ElementState::Pressed,
+            repeat: false,
+            synthetic: false,
+        };
+        assert!(matches!(
+            input.poll(&mut pump, &mut scene, now),
+            Ok(Step::Event(Event::Join(_)))
+        ));
+        assert_eq!(
+            input.poll(&mut pump, &mut scene, now),
+            Ok(Step::Event(Event::Correction))
+        );
+        input
+            .window_event(&mut pump, &scene, window, &WindowEvent::Focused(true))
+            .unwrap();
+        input.set_captured(&mut pump, &scene, true).unwrap();
+        for _ in 0..2 {
+            assert_eq!(input.poll(&mut pump, &mut scene, now), Ok(Step::Progress));
+        }
+        assert_eq!(
+            input.poll(&mut pump, &mut scene, now),
+            Ok(Step::Event(Event::Vitals))
+        );
+        assert!(input.is_captured(&scene));
+
+        input
+            .window_event(&mut pump, &scene, window, &WindowEvent::Focused(false))
+            .unwrap();
+        input
+            .keyboard_event(&mut pump, &scene, window, press)
+            .unwrap();
+        input
+            .window_event(&mut pump, &scene, window, &WindowEvent::Focused(true))
+            .unwrap();
+        assert!(!input.is_captured(&scene));
+        input
+            .keyboard_event(&mut pump, &scene, window, press)
+            .unwrap();
+        input.set_captured(&mut pump, &scene, true).unwrap();
+        assert!(input.is_captured(&scene));
+        let other = WindowId::from(u64::from(window) ^ 1);
+        input
+            .keyboard_event(&mut pump, &scene, other, press)
+            .unwrap();
+        let later = now + Duration::from_millis(50);
+        assert_eq!(input.poll(&mut pump, &mut scene, later), Ok(Step::Pending));
+
+        input
+            .keyboard_event(&mut pump, &scene, window, press)
+            .unwrap();
+        for _ in 0..4 {
+            assert!(matches!(
+                input.poll(&mut pump, &mut scene, later + Duration::from_millis(50)),
+                Ok(Step::Progress | Step::Pending)
+            ));
+        }
+        scene.reset();
+        assert!(!input.is_captured(&scene));
+        input
+            .keyboard_event(&mut pump, &scene, window, press)
+            .unwrap();
+        drop(pump);
+        let mut expected = vec![34, 6];
+        expected.extend([0; 33]);
+        expected.extend([2, 0x16, 0]);
+        assert_eq!(peer.sent, expected);
     }
 
     #[test]

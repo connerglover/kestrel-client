@@ -63,13 +63,14 @@ class SavedMovement(unittest.TestCase):
 
     def verify(self, pos=(1., 65., -6.), feet=(1., 65., -3.), dimension=0,
                facing=(-180., -5.), end_angle=(179., -4.), saved=None, sign=-1,
-               end_extra=b"", mode=0):
-        self.before.write_bytes(gzip.compress(player(angle=(181., -6.))))
+               end_extra=b"", mode=0, start_extra=b"", reconnect=None):
+        self.before.write_bytes(gzip.compress(player(angle=(181., -6.), extra=start_extra)))
         self.after.write_bytes(gzip.compress(player(pos, angle=end_angle, extra=end_extra)))
         manifest = {"forward_axis": "z", "forward_sign": sign}
         capture = {"spawn": {"dimension": dimension, "facing": list(facing),
                              "feet": list(feet), "mode": mode},
-                   "movement": {"saved_feet": list(pos if saved is None else saved)}}
+                   "movement": {"saved_feet": list(pos if saved is None else saved)},
+                   "reconnect": {"feet": list(pos if reconnect is None else reconnect)}}
         motion.verify_capture(self.before.name, self.after.name, manifest, capture)
 
     def test_ambiguous_second_position_cannot_mask_stationary_player(self):
@@ -102,6 +103,31 @@ class SavedMovement(unittest.TestCase):
 
     def test_direct_record_inclusive_tolerances_and_yaw_wrap(self):
         self.verify(pos=(1.04, 65.03125, -6.), feet=(1., 65., -3.03125))
+
+    def test_reconnect_cannot_erase_saved_advance_within_tolerance(self):
+        # Spawn and reconnect can both differ from their saves by 1/32.
+        # A reported 3/64 advance may therefore leave us back at baseline.
+        lane = dict(feet=(1., 65., -3 + 1 / 32), pos=(1., 65., -3 - 1 / 64))
+        for z in (-3, -3 + 1 / 64):
+            with self.subTest(z=z), self.assertRaises(ValueError):
+                self.verify(**lane, reconnect=(1., 65., z))
+        self.verify(**lane, reconnect=(1., 65., -3 - 3 / 64))
+
+    def test_death_evidence_invalidates_either_endpoint(self):
+        alive = tag(2, b"DeathTime", pack(">h", 0)) + tag(2, b"Health", pack(">h", 20))
+        self.verify(start_extra=alive, end_extra=alive + tag(5, b"HealF", pack(">f", 19.5)))
+        for invalid in (tag(2, b"DeathTime", pack(">h", 1)),
+                        tag(2, b"Health", pack(">h", 0)),
+                        tag(5, b"Health", pack(">f", -1)),
+                        tag(5, b"HealF", pack(">f", 0)),
+                        tag(5, b"HealF", pack(">f", float("nan"))),
+                        tag(5, b"HealF", pack(">f", float("inf"))),
+                        tag(1, b"DeathTime", b"\0"), alive * 2):
+            for endpoint in ("start_extra", "end_extra"):
+                with self.subTest(endpoint=endpoint, invalid=invalid):
+                    with self.assertRaises(ValueError):
+                        self.verify(**{endpoint: invalid})
+                    self.assertIsNone(self.run_cli())
 
     def test_direct_record_mismatches(self):
         for changes in (dict(dimension=1), dict(facing=(179., -5.)),

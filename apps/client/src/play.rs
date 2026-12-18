@@ -70,6 +70,7 @@ pub enum Event {
     KeepAlive(i32),
     Compression,
     Spawn,
+    Vitals,
     Correction,
     Respawn,
     Terrain,
@@ -90,6 +91,7 @@ pub struct Session {
     view: View,
     dimension: Option<i32>,
     spawn: Option<[i32; 3]>,
+    vitals: Option<kestrel_protocol::vitals::Vitals>,
     pose: Option<Pose>,
     framing: Framing,
     assembler: Assembler,
@@ -109,6 +111,7 @@ impl Session {
             view: View::new(scene.reset()),
             dimension: None,
             spawn: None,
+            vitals: None,
             pose: None,
             framing,
             assembler: Assembler::default(),
@@ -130,6 +133,13 @@ impl Session {
     }
     pub fn pose(&self) -> Option<Pose> {
         self.pose
+    }
+    /// Latest server reading for this life. No health is assumed on join.
+    pub fn vitals(&self) -> Option<kestrel_protocol::vitals::Vitals> {
+        self.vitals
+    }
+    pub(crate) fn respawn_request(&self) -> Result<Vec<u8>, Error> {
+        Ok(self.framing.encode(&Outbound::RequestRespawn)?)
     }
     pub(crate) fn predicted(&mut self, sent: Pose) {
         self.pose = Some(sent);
@@ -232,6 +242,7 @@ impl Session {
         self.view = View::new(scene.reset());
         self.pose = None;
         self.spawn = None;
+        self.vitals = None;
         self.objects.clear();
         self.objects_dirty = false;
         self.entity_revision = None;
@@ -335,6 +346,10 @@ impl Session {
                 self.spawn = Some(pose::spawn(payload)?);
                 Event::Spawn
             }
+            6 => {
+                self.vitals = Some(kestrel_protocol::vitals::decode(payload)?);
+                Event::Vitals
+            }
             7 => {
                 let next = pose::respawn(payload)?;
                 // The server may retain loaded terrain for same-world respawns.
@@ -342,6 +357,7 @@ impl Session {
                     self.clear_world(scene);
                 }
                 self.pose = None;
+                self.vitals = None;
                 self.dimension = Some(next);
                 Event::Respawn
             }

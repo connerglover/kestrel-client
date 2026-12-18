@@ -76,7 +76,7 @@ def client_traces(manifest, captures):
 
 class LocalSessionTest(unittest.TestCase):
     def run_case(self, manifest, captures, *, trailer=b"", saves=(), frames=(), markers=None,
-                 traces=(), resources=()):
+                 traces=(), resources=(), extra_args=()):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             manifest_path = root / "manifest.json"
@@ -90,6 +90,7 @@ class LocalSessionTest(unittest.TestCase):
                 paths.append(str(path))
             output = StringIO()
             with redirect_stdout(output):
+                paths.extend(extra_args)
                 if saves:
                     paths.extend(["--saves", *saves])
                 if frames:
@@ -119,7 +120,44 @@ class LocalSessionTest(unittest.TestCase):
         self.assertIn("Matched fixture records", report)
         self.assertIn("client traces checked", report)
         self.assertIn("no server saves checked", report)
-        self.assertNotIn("client traces checked", self.run_case(manifest, captures)[1])
+        self.assertIn("Paired gameplay remains unverified", report)
+        summary = self.run_case(manifest, captures)[1]
+        self.assertNotIn("client traces checked", summary)
+        self.assertIn("client traces absent", summary)
+
+    def test_full_fixture_cannot_hide_missing_or_inconsistent_evidence(self):
+        manifest, captures, folder, options = self.resource_fixture()
+        saves = [f"private-{i}.dat" for i in range(8)]
+        for index, name in enumerate(saves):
+            raw = player((0, 65, -3 if index % 2 else 0), angle=(180, 0))
+            (folder / name).write_bytes(gzip.compress(raw))
+        traces = client_traces(manifest, captures)
+        options.update(saves=saves, traces=traces)
+        code, report = self.run_case(manifest, captures, **options)
+        self.assertEqual(code, 0, report)
+        self.assertIn("direct save positions checked", report)
+        self.assertIn("client traces checked", report)
+        self.assertIn("Paired gameplay remains unverified", report)
+
+        for option, size in (("--client-traces", 2), ("--saves", 8), ("--frames", 8),
+                             ("--resources", 8), ("--markers", 1)):
+            with self.subTest(option=option):
+                missing = [option] + ["private-missing"] * size
+                code, report = self.run_case(manifest, captures, extra_args=missing, **options)
+                self.assertEqual(code, 2, report)
+                self.assertIn("duplicate " + option, report)
+                self.assertNotIn("private-missing", report)
+
+        traces[1]["reconnect"]["steps"] = 1
+        code, report = self.run_case(manifest, captures, **options)
+        self.assertEqual(code, 1, report)
+        self.assertIn("client trace 3: reconnect.steps", report)
+        traces[1]["reconnect"]["steps"] = 0
+        (folder / saves[3]).unlink()
+        code, report = self.run_case(manifest, captures, **options)
+        self.assertEqual(code, 2, report)
+        self.assertIn("capture 2: invalid or inconsistent server saves", report)
+        self.assertNotIn("private-", report)
 
     def test_client_trace_tolerances_cannot_hide_bad_travel(self):
         # Each value is individually near its capture, but the trace itself
@@ -572,6 +610,8 @@ class LocalSessionTest(unittest.TestCase):
             ("after", "entity_present", False),
             ("after", "section_revision", 1),
             ("movement", "held_ticks", 11),
+            ("movement", "settled", False),
+            ("movement", "corrected_to_start", True),
             ("movement", "saved_feet", [0, 65, 0]),
             ("movement", "flushed", False),
             ("resource", "fallback", "d" * 64),
@@ -591,9 +631,9 @@ class LocalSessionTest(unittest.TestCase):
                 self.assertEqual(code, 1, report)
                 self.assertIn(f"capture 3 (kestrel) {field}.{key}", report)
 
-    def test_join_and_reconnect_require_complete_typed_evidence(self):
+    def test_join_movement_and_reconnect_require_complete_typed_evidence(self):
         manifest, captures = fixture()
-        for section in ("spawn", "reconnect"):
+        for section in ("spawn", "movement", "reconnect"):
             for field in captures[-1][section]:
                 with self.subTest(section=section, field=field):
                     bad = deepcopy(captures)
@@ -602,6 +642,7 @@ class LocalSessionTest(unittest.TestCase):
                     self.assertEqual(code, 2, report)
                     self.assertIn(f"capture 4: {section} fields", report)
         for section, field, value in (("spawn", "accepted", 1), ("spawn", "mode", False),
+                                      ("movement", "flushed", 1), ("movement", "held_ticks", 12.0),
                                       ("reconnect", "fresh_login", "true"),
                                       ("reconnect", "stale_frames", 0),
                                       ("reconnect", "feet", [0, 65, True])):

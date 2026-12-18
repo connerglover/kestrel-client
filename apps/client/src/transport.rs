@@ -32,6 +32,7 @@ pub enum Input {
     Focus(bool),
     Key(Key, bool),
     Look(f32, f32),
+    RequestRespawn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,6 +53,15 @@ struct Sending {
     started: Instant,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Life {
+    Active,
+    Dead,
+    Requested,
+    Writing,
+    Awaiting(Instant),
+}
+
 struct Live<T> {
     stream: T,
     session: Session,
@@ -63,6 +73,7 @@ struct Live<T> {
     last_sample: Instant,
     last_position: Instant,
     controls: Controls,
+    life: Life,
     trial: Option<Box<Trial>>,
     incoming: u8,
 }
@@ -110,6 +121,7 @@ impl<T: Read + Write> Pump<T> {
                 last_sample: now,
                 last_position: now,
                 controls: Controls::default(),
+                life: Life::Active,
                 trial: None,
                 incoming: 0,
             }),
@@ -183,6 +195,16 @@ impl<T: Read + Write> Pump<T> {
         match input {
             Input::Focus(focused) => {
                 live.controls.focus(focused);
+                if !focused {
+                    match live.life {
+                        Life::Requested => live.life = Life::Dead,
+                        Life::Writing if live.sending.as_ref().is_some_and(|s| s.offset == 0) => {
+                            live.sending = None;
+                            live.life = Life::Dead;
+                        }
+                        _ => {}
+                    }
+                }
                 // Once a prefix is written we must finish the frame. Drop
                 // unsent movement only, never a protocol acknowledgement.
                 if !focused
@@ -194,6 +216,12 @@ impl<T: Read + Write> Pump<T> {
                     live.sending = None;
                 }
             }
+            Input::RequestRespawn => {
+                if live.life == Life::Dead && live.controls.intent().is_some() {
+                    live.life = Life::Requested;
+                }
+            }
+            _ if live.life != Life::Active => {}
             Input::Key(key, held) => live.controls.key(key, held),
             Input::Look(yaw, pitch) => live.controls.look(yaw, pitch),
         }
@@ -249,7 +277,23 @@ impl<T: Read + Write> Live<T> {
     // Give inbound corrections priority. Under continuous traffic also
     // allow one sample at a frame boundary after 16 complete events.
     fn sample(&mut self, now: Instant) -> Result<(), Error> {
-        if self.session.partial_frame() || now.duration_since(self.last_sample) < SAMPLE {
+        if self.session.partial_frame() {
+            return Ok(());
+        }
+        // Encode only at a frame boundary with current negotiated compression.
+        // A correction, keepalive or partial write always finishes first.
+        if self.life == Life::Requested {
+            self.sending = Some(Sending {
+                prediction: None,
+                bytes: self.session.respawn_request()?,
+                offset: 0,
+                started: now,
+            });
+            self.life = Life::Writing;
+            self.incoming = 0;
+            return Ok(());
+        }
+        if self.life != Life::Active || now.duration_since(self.last_sample) < SAMPLE {
             return Ok(());
         }
         self.last_sample = now;
@@ -281,7 +325,9 @@ impl<T: Read + Write> Live<T> {
             return Err(Error::Order);
         }
         self.last_poll = now;
-        if now.duration_since(self.last_frame) >= IDLE {
+        if now.duration_since(self.last_frame) >= IDLE
+            || matches!(self.life, Life::Awaiting(sent) if now.duration_since(sent)>=IDLE)
+        {
             return Err(Error::Timeout);
         }
         if let Some(out) = &mut self.sending {
@@ -299,6 +345,9 @@ impl<T: Read + Write> Live<T> {
             } else {
                 if attempt_send(self.stream.flush())?.is_none() {
                     return Ok(Step::Pending);
+                }
+                if self.life == Life::Writing {
+                    self.life = Life::Awaiting(now);
                 }
                 if let Some(next) = out.prediction {
                     // A stalled frame can span multiple ticks. Drop elapsed
@@ -357,7 +406,17 @@ impl<T: Read + Write> Live<T> {
         if let Some(trial) = &mut self.trial {
             trial.event(event, self.session.pose());
         }
-        if event == Event::Respawn {
+        // Keep the last pose available for rendering and focus recovery.
+        // Only server Respawn reopens movement, even if a health update or
+        // correction arrives before the server accepts the request.
+        if event == Event::Vitals && self.session.vitals().is_some_and(|v| v.health <= 0.) {
+            self.trial = None;
+            if self.life == Life::Active {
+                self.life = Life::Dead;
+                self.controls.reset_held();
+            }
+        } else if event == Event::Respawn {
+            self.life = Life::Active;
             self.controls.reset_held();
         } else if event == Event::Correction {
             // The peer's orientation supersedes unsampled local turns.

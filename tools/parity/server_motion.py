@@ -7,13 +7,16 @@ server record in a trusted, stable test directory. Use the stopped fixture
 before login and a cleanly flushed save after disconnect and before reconnect.
 Keep raw copies private. Compare the legacy UUID halves internally only.
 Inspect rotation, dimension and ground state for a valid level-lane sample.
+Reject explicit death or nonpositive health at either endpoint. An intervening
+death, respawn or correction still requires independent observation.
 Only export coordinates. Merge movement.saved_feet into local_session.py's
 corresponding capture. Check baseline_feet against the independently observed
 spawn. Displacement is signed XYZ in blocks. Zero travel is valid evidence.
 Neither file proves provenance, version, order, flush, inputs or corrections.
 Verify these separately. Pass --saves to local_session.py for all four pairs
 to check claimed coordinates exactly, baseline and vertical drift within
-1/32 block per axis, positive forward travel, matching dimension and both
+1/32 block per axis, positive forward travel at save and reconnect relative
+to the saved baseline, matching dimension and both
 rotations within one degree of the observed spawn facing. When the final save
 contains playerGameType, require agreement with the reported spawn mode.
 
@@ -23,6 +26,7 @@ https://minecraft.wiki/w/Player.dat_format
 https://pkg.go.dev/github.com/VacPlusPlus/go-mc/save#PlayerData
 https://wikivg.booky.dev/NBT
 https://docs.oracle.com/javase/8/docs/api/java/io/DataInput.html
+https://www.minecraftforum.net/forums/minecraft-java-edition/recent-updates-and-snapshots/381926-wip-the-guide-to-summon-commands-1-7-snapshots
 """
 from hashlib import sha256
 import json
@@ -40,9 +44,10 @@ MAX_FILE = 1024 * 1024
 MAX_RAW = 4 * MAX_FILE
 MAX_TAGS = 65536
 MAX_DEPTH = 32
-REQUIRED = {b"UUIDMost": 4, b"UUIDLeast": 4, b"Dimension": 3, b"OnGround": 1,
-            b"Pos": 9, b"Rotation": 9}
-TYPES = {**REQUIRED, b"playerGameType": 3}
+REQUIRED = {b"UUIDMost": (4,), b"UUIDLeast": (4,), b"Dimension": (3,), b"OnGround": (1,),
+            b"Pos": (9,), b"Rotation": (9,)}
+TYPES = {**REQUIRED, b"playerGameType": (3,), b"DeathTime": (2,),
+         b"Health": (2, 5), b"HealF": (5,)}
 # One canonical encoding per Java UTF-16 code unit. Without this check an
 # overlong alias of a field like Pos would evade the duplicate-name check.
 MODIFIED_UTF8 = re.compile(
@@ -113,7 +118,7 @@ class Reader:
             if name not in TYPES:
                 self.skip(kind, 1)
                 continue
-            check(name not in fields and kind == TYPES[name])
+            check(name not in fields and kind in TYPES[name])
             if name == b"Pos":
                 check(self.unpack(">Bi") == (6, 3))
                 fields[name] = self.unpack(">ddd")
@@ -121,10 +126,15 @@ class Reader:
                 check(self.unpack(">Bi") == (5, 2))
                 fields[name] = self.unpack(">ff")
             else:
-                fields[name] = self.unpack({1: ">b", 3: ">i", 4: ">q"}[kind])[0]
+                fields[name] = self.unpack({1: ">b", 2: ">h", 3: ">i", 4: ">q", 5: ">f"}[kind])[0]
         check(self.offset == len(self.data) and REQUIRED.keys() <= fields.keys())
         if b"playerGameType" in fields:
             check(fields[b"playerGameType"] in range(4))
+        if b"DeathTime" in fields:
+            check(fields[b"DeathTime"] == 0)
+        for name in (b"Health", b"HealF"):
+            if name in fields:
+                check(0 < fields[name] < float("inf"))
         check(fields[b"UUIDMost"] or fields[b"UUIDLeast"])
         check(fields[b"Dimension"] in (-1, 0, 1) and fields[b"OnGround"] == 1)
         check(all(abs(value) <= 30_000_000 for value in fields[b"Pos"]))
@@ -208,6 +218,10 @@ def verify_capture(before, after, manifest, capture):
     forward = {"x": 0, "z": 2}[manifest["forward_axis"]]
     delta = result["displacement"]
     check(delta[forward] * manifest["forward_sign"] > 0)
+    # A reconnect within tolerance of the save can still be back at the
+    # actual starting position when the observed spawn differed slightly.
+    restored = capture["reconnect"]["feet"][forward]
+    check((restored - result["baseline_feet"][forward]) * manifest["forward_sign"] > 0)
     check(abs(delta[1]) <= 1 / 32)
     # Private equality witness only. Never serialize this player-linked value.
     return fingerprint

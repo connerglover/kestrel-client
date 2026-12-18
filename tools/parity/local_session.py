@@ -11,6 +11,7 @@ Freeze the local marker plan and put its SHA-256 in manifest.marker_plan_sha256.
 With --markers, add --resources OVERRIDE1 FALLBACK1 ... OVERRIDE4 FALLBACK4
 to check the unchanged landmark and the pack tile in the update rectangle.
 Append --client-traces TRACE2 TRACE3 to check the two Kestrel client traces.
+Supply each evidence option once. Partial checks leave paired play unverified.
 Client traces and record-only comparisons cannot establish server movement.
 See the test fixture for the v1 JSON shape. Freeze the manifest before capture.
 Local observations must name the stock server SHA-256 pinned in docs/matrix.md.
@@ -352,22 +353,31 @@ def verify_client_trace(trace, capture, manifest):
     match(reconnect["final_feet"], reconnect["feet"], "reconnect.final_feet")
 
 
+class EvidenceOnce(argparse.Action):
+    """Reject superseded files before opening any evidence."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            raise ValueError(f"duplicate {self.option_strings[0]} evidence option")
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("captures", nargs=4, type=Path)
-    parser.add_argument("--saves", nargs=8, metavar="FILE",
+    parser.add_argument("--saves", action=EvidenceOnce, nargs=8, metavar="FILE",
                         help="four before/after server save pairs in capture order")
-    parser.add_argument("--frames", nargs=8, metavar="FILE",
+    parser.add_argument("--frames", action=EvidenceOnce, nargs=8, metavar="FILE",
                         help="four before/after retained PNG pairs in capture order")
-    parser.add_argument("--markers", type=Path, metavar="PATH",
+    parser.add_argument("--markers", action=EvidenceOnce, type=Path, metavar="PATH",
                         help="frozen marker rectangle plan (requires --frames)")
-    parser.add_argument("--resources", nargs=8, metavar="FILE",
+    parser.add_argument("--resources", action=EvidenceOnce, nargs=8, metavar="FILE",
                         help="four override/fallback PNG pairs in capture order (requires --markers)")
-    parser.add_argument("--client-traces", nargs=2, type=Path, metavar="PATH",
+    parser.add_argument("--client-traces", action=EvidenceOnce, nargs=2, type=Path, metavar="PATH",
                         help="client traces for the Kestrel captures at sequences 2 and 3")
-    args = parser.parse_args(argv)
     try:
+        args = parser.parse_args(argv)
         require(args.markers is None or args.frames, "--markers requires --frames")
         if args.resources:
             require(args.markers is not None, "--resources requires --markers and --frames")
@@ -449,9 +459,9 @@ def main(argv=None):
         if not args.saves:
             scope = "record-only, " + scope
     scope += ", resource override and fallback RGB checked" if args.resources else ", no resource frames checked"
-    if args.client_traces:
-        scope += ", client traces checked"
-    print(f"Matched {manifest['evidence']} records ({scope}). Independent capture verification required.")
+    scope += ", client traces checked" if args.client_traces else ", client traces absent"
+    print(f"Matched {manifest['evidence']} records ({scope}). "
+          "Paired gameplay remains unverified. Independent capture verification required.")
     return 0
 
 

@@ -21,6 +21,9 @@ pub enum Outbound {
         pose: Pose,
         on_ground: bool,
     },
+    /// Only on an explicit player request. The server decides whether to respawn.
+    /// [1.8 client_command, perform_respawn](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L970-L1007).
+    RequestRespawn,
 }
 
 impl Outbound {
@@ -56,6 +59,10 @@ impl Outbound {
                 put_look(&mut body, pose.yaw, pose.pitch)?;
                 body.push(u8::from(on_ground));
             }
+            Self::RequestRespawn => {
+                put(&mut body, 0x16);
+                put(&mut body, 0);
+            }
         }
         Ok(body)
     }
@@ -79,4 +86,24 @@ fn put_look(body: &mut Vec<u8>, yaw: f32, pitch: f32) -> Result<()> {
     body.extend_from_slice(&yaw.to_be_bytes());
     body.extend_from_slice(&pitch.to_be_bytes());
     Ok(())
+}
+
+#[test]
+fn respawn_request_uses_client_status_and_action_zero() {
+    use crate::framing::Framing;
+
+    let request = Outbound::RequestRespawn;
+    assert_eq!(request.body().unwrap(), [0x16, 0]);
+    assert_eq!(Framing::default().encode(&request).unwrap(), [2, 0x16, 0]);
+    let below = Framing::negotiated(&[3]).unwrap();
+    assert_eq!(below.encode(&request).unwrap(), [3, 0, 0x16, 0]);
+
+    let at_threshold = Framing::negotiated(&[2]).unwrap();
+    let wire = at_threshold.encode(&request).unwrap();
+    assert_eq!(wire[1], 2);
+    let mut input = wire.as_slice();
+    let packet = at_threshold.read(&mut input).unwrap();
+    assert_eq!(packet.id(), 0x16);
+    assert_eq!(packet.payload(), [0]);
+    assert!(input.is_empty());
 }

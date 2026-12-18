@@ -16,6 +16,7 @@ pub mod metadata;
 pub mod outbound;
 pub mod pose;
 pub mod stream;
+pub mod vitals;
 
 pub const PROTOCOL: i32 = 47;
 const SERVER: &[u8] = b"127.0.0.1";
