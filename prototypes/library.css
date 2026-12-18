@@ -152,6 +152,11 @@
   #main:is([data-route=firewall],[data-route=expert],[data-route=recovery]) .kl-tabs { margin: 3px 0 10px }
   #main:is([data-route=firewall],[data-route=recovery]) .kl-row { padding: 10px 12px; gap: 10px }
   #main[data-route=firewall] .kl-history-note { margin: 0 0 8px }
+  #main[data-route=firewall] .page { padding-top: 6px }
+  #main[data-route=firewall] .kl-bar { margin-block: 2px 4px }
+  #main[data-route=firewall] .kl-tabs { margin-block: 0 6px }
+  #main[data-route=firewall] .kl-row { padding-block: 8px }
+  #main[data-route=firewall] .kl-confirm { max-width: 48%; line-height: 1.25 }
   #sheet:has(.kl-request) { padding: 12px 18px }
   #sheet:has(.kl-request) > .spread:first-child { margin-bottom: 4px }
   #sheet .kl-request .kl-alert { margin: 5px 0 9px; padding: 8px 12px; font-size: 13px }

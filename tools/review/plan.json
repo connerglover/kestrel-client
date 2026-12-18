@@ -1,5 +1,27 @@
 {
  "reviewChanges": {
+  "html/themes/4": {
+   "from": 3,
+   "changes": {
+    "fallback": {
+     "fields":["feedback","readability","precision","recovery"],
+     "basic":"Repeat your original tasks and check the KSS sample as you type. The valid preview now explains Tab. An invalid value names the panel from before the edit. Check whether you understand what returns when discarding.",
+     "advanced":"Repeat both original tasks and the same width edit. The valid sample now explains how Tab sets the fallback and invalid KSS names the pre-edit panel. Try 3 to 6 to 62 with and without Tab and Shift Tab after 6. Verify both sizes.",
+     "expert":"Repeat the original keyboard tasks and both 86 to 101 edits. Status now explains how Tab keeps the preview as a fallback and which panel returns after errors. Also try 3px to 6px then 62px with and without leaving the field."
+    }
+   }
+  },
+  "html/firewall/4": {
+   "from": 3,
+   "changes": {
+    "warning": {
+     "fields":["composition","feedback","readability","ease"],
+     "basic":"Repeat the accidental session grant and recovery at both sizes. Decision confirmations now appear beside the tabs. The compact page has less vertical spacing. Inspect the entire warning immediately after the session grant, before scrolling or pressing Tab.",
+     "advanced":"Repeat both profile decisions and the original correction and recovery tasks. Firewall feedback now sits in the tab row and spacing is tighter at compact height. Check the warning and feedback immediately after a choice, before moving.",
+     "expert":"Repeat both scopes and correction and refusal checks. The tab row now contains Firewall confirmations and compact spacing is reduced. Check the full warning, decision feedback and keyboard focus on return, before advancing."
+    }
+   }
+  },
   "html/themes/3": {
    "from": 2,
    "changes": {
@@ -843,11 +865,11 @@
   "servers",
   "quick",
   "settings",
-  "video"
+  "video",
+  "files"
  ],
  "active": [
   "themes",
-  "files",
   "firewall",
   "flow",
   "access"

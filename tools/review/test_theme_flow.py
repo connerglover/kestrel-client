@@ -155,7 +155,7 @@ def exercise(page):
     code.fill(invalid)
     check_draft()
     expect(code).to_have_attribute("aria-describedby", "ks-error")
-    expect(message).to_contain_text("last valid panel")
+    expect(message).to_contain_text("before this edit")
     expect(message).to_be_in_viewport(ratio=1)
     expect(sample).to_be_in_viewport(ratio=1)
     reopen()
@@ -191,6 +191,32 @@ def exercise(page):
     expect(code).to_have_value(original)
     expect(code).to_have_attribute("aria-invalid", "false")
     expect(sample).to_have_css("border-top-left-radius", "16px")
+
+    # An uninterrupted edit and an edit after Tab have different baselines.
+    for commit in (False, True):
+        code.fill(PANEL)
+        code.press("Control+Home")
+        for _ in range(4):
+            code.press("ArrowDown")
+        code.press("Home")
+        for _ in "  width: ":
+            code.press("ArrowRight")
+        code.press("Shift+ArrowRight")
+        page.keyboard.type("6")
+        expect(sample).to_have_css("border-top-width", "6px")
+        expect(message).to_contain_text("Tab")
+        if commit:
+            code.press("Tab")
+            expect(message).to_contain_text("Valid KSS")
+            expect(message).not_to_contain_text("Tab")
+            page.keyboard.press("Shift+Tab")
+            expect(code).to_be_focused()
+        page.keyboard.type("2")
+        expect(code).to_have_value(PANEL.replace("3px", "62px"))
+        fallback = "6px" if commit else "3px"
+        expect(message).to_contain_text("before this edit")
+        expect(message).to_contain_text(fallback)
+        expect(sample).to_have_css("border-top-width", fallback)
 
     # Replacing a selection and deleting both digits must keep the same
     # last valid 86%, even as typing passes through 8%, 1% or 10%.

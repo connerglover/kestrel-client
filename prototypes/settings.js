@@ -312,10 +312,13 @@
     }).join('')
   }
   function panelMessage(issue){
-    if(!issue)return s.textEdit?'Valid KSS · Sample only':'Panel styles affect this sample only.'
+    if(!issue){
+      if(!s.textEdit)return 'Panel styles affect this sample only.'
+      return textEdit?.code===find('code')?'Valid KSS · Tab to keep this as the fallback.':'Valid KSS · Sample only'
+    }
     const key=Object.keys(paintLabels).find(name=>issue.includes(name))
     const retained=key?' · '+paintLabels[key]+' '+s.paint[key]+units(key):''
-    return issue+' Showing the last valid panel'+retained+'.'
+    return issue+' Panel before this edit'+retained+'.'
   }
   function themes(){
     const issue=validationText()
@@ -584,7 +587,10 @@
     refresh()
   })
   document.addEventListener('focusout',e=>{
-    if(e.target===textEdit?.code)textEdit=null
+    if(e.target===textEdit?.code){
+      textEdit=null
+      if(e.target===find('code')&&e.target.getAttribute('aria-invalid')==='false')error()
+    }
     if(e.target.id==='setupHex'&&e.target.isConnected)setSetupHex(e.target,true)
   })
   // Capturing Alt as a binding can close its dialog before the digit arrives.

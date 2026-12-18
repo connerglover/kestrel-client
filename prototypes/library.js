@@ -20,7 +20,7 @@
   function tabs(pages) {
     return `<div class="kl-tabs">${Object.entries(pages).map(([id,title]) =>
       button('go:'+id,title,'',`aria-pressed="${s.route === id}"`)).join('')}
-      ${s.route==='plugins'?'<span class="kl-confirm" role="status"></span>':''}</div>`;
+      ${s.route==='plugins'||s.route==='firewall'?notice:''}</div>`;
   }
   const pluginPages = {plugins:'Installed', sources:'Sources'};
   const filePages = {files:'Data folders', migration:'Import', backups:'Backups'};
