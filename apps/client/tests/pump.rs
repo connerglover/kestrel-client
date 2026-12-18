@@ -230,6 +230,126 @@ fn gpu_pump_slot_sends_only_focused_valid_changes_as_big_endian_shorts() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_pump_slot_scroll_wraps_from_known_or_requested_slots_only() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, now);
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+    assert_eq!(pump.session(&scene).unwrap().selected_slot(), None);
+
+    // A number key gives the wheel a base before the first server selection.
+    pump.input(&scene, Input::SelectSlot(7)).unwrap();
+    for delta in [1, 1, 0] {
+        pump.input(&scene, Input::ScrollSlot(delta)).unwrap();
+    }
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Progress);
+    expect_flush(&mut pump, &mut scene, &stream, now, &[3, 9, 0, 0]);
+    for (delta, slot) in [(-1, 8), (i8::MAX, 0), (i8::MIN, 7), (11, 0)] {
+        pump.input(&scene, Input::ScrollSlot(delta)).unwrap();
+        expect_idle(&mut pump, &mut scene, &stream, now, Step::Progress);
+        expect_flush(&mut pump, &mut scene, &stream, now, &[3, 9, 0, slot]);
+        assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(slot));
+    }
+    for delta in [0, -9, 18] {
+        pump.input(&scene, Input::ScrollSlot(delta)).unwrap();
+        expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_slot_scroll_reverses_blocked_writes_and_queues_after_a_prefix() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, now);
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    stream.0.borrow_mut().reads.push_back(Ok(&[2, 9, 0]));
+    assert_eq!(next(&mut pump, &mut scene, now), Event::HeldItem);
+
+    pump.input(&scene, Input::ScrollSlot(-1)).unwrap();
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Progress);
+    stream
+        .0
+        .borrow_mut()
+        .writes
+        .push_back(Err(ErrorKind::WouldBlock.into()));
+    assert_eq!(pump.poll(&mut scene, now), Ok(Step::Pending));
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+    assert!(stream.0.borrow().sent.is_empty());
+
+    pump.input(&scene, Input::ScrollSlot(-1)).unwrap();
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Progress);
+    stream.0.borrow_mut().writes.extend([Ok(2), Ok(2)]);
+    stream
+        .0
+        .borrow_mut()
+        .flushes
+        .extend([Err(ErrorKind::WouldBlock.into()), Ok(())]);
+    assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
+    assert_eq!(stream.0.borrow().sent, [3, 9]);
+    // Return to zero from the in-flight eight, then advance from the queued
+    // target twice while the original frame is still awaiting its flush.
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
+    assert_eq!(pump.poll(&mut scene, now), Ok(Step::Pending));
+    assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(0));
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    pump.input(&scene, Input::ScrollSlot(2)).unwrap();
+    assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
+    check_flushed(&stream, &[3, 9, 0, 8]);
+    assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(8));
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Progress);
+    expect_flush(&mut pump, &mut scene, &stream, now, &[3, 9, 0, 3]);
+    assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(3));
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_slot_scroll_respects_focus_server_override_and_scene_replacement() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, now);
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    stream.0.borrow_mut().reads.push_back(Ok(&[2, 9, 3]));
+    assert_eq!(next(&mut pump, &mut scene, now), Event::HeldItem);
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    pump.input(&scene, Input::Focus(false)).unwrap();
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    stream.0.borrow_mut().reads.push_back(Ok(&[2, 9, 6]));
+    assert_eq!(next(&mut pump, &mut scene, now), Event::HeldItem);
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+    pump.input(&scene, Input::ScrollSlot(-1)).unwrap();
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Progress);
+    expect_flush(&mut pump, &mut scene, &stream, now, &[3, 9, 0, 5]);
+
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Progress);
+    let replacement = scene.reset();
+    assert_eq!(
+        pump.input(&scene, Input::ScrollSlot(1)),
+        Err(Error::Presentation(session::Error::WrongSession))
+    );
+    assert_eq!(
+        pump.poll(&mut scene, now),
+        Err(Error::Presentation(session::Error::WrongSession))
+    );
+    assert!(scene.is_current(&replacement));
+    assert!(stream.0.borrow().sent.is_empty());
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_pump_slot_focus_loss_discards_requests_until_the_first_byte() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
@@ -373,12 +493,47 @@ fn gpu_pump_slot_retarget_preserves_the_original_write_deadline() {
     let last = now + Duration::from_millis(4999);
     assert_eq!(pump.poll(&mut scene, last), Ok(Step::Pending));
     pump.input(&scene, Input::SelectSlot(6)).unwrap();
+    // A stalled selection must check inbound changes before retrying.
+    expect_idle(&mut pump, &mut scene, &stream, last, Step::Progress);
     assert_eq!(pump.poll(&mut scene, last), Ok(Step::Pending));
     let deadline = now + Duration::from_secs(5);
     assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Timeout));
     assert!(stream.0.borrow().sent.is_empty());
     assert!(!scene.is_current(&epoch));
     assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Closed));
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_slot_server_override_while_first_write_is_blocked() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let now = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, now);
+    pump.input(&scene, Input::Focus(true)).unwrap();
+    pump.input(&scene, Input::SelectSlot(4)).unwrap();
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Progress);
+    stream
+        .0
+        .borrow_mut()
+        .writes
+        .push_back(Err(ErrorKind::WouldBlock.into()));
+    assert_eq!(pump.poll(&mut scene, now), Ok(Step::Pending));
+
+    // Both directions are ready on retry. No prefix was accepted, so a
+    // fragmented server override must take precedence over the stale choice.
+    {
+        let mut script = stream.0.borrow_mut();
+        script.reads.push_back(Ok(&[2, 9]));
+        script.reads.push_back(Ok(&[2]));
+        script.writes.push_back(Ok(4));
+        script.flushes.push_back(Ok(()));
+    }
+    assert_eq!(next(&mut pump, &mut scene, now), Event::HeldItem);
+    assert!(stream.0.borrow().sent.is_empty());
+    assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(2));
+    expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+    assert!(stream.0.borrow().sent.is_empty());
 }
 
 #[test]

@@ -378,6 +378,41 @@ fn gpu_camera_previews_pending_look_once_and_waits_for_flushed_feet() {
 
 #[test]
 #[ignore = "requires wgpu"]
+fn gpu_unsent_step_rechecks_the_server_before_retrying() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    for interrupt in [true, false] {
+        let now = Instant::now();
+        let (mut pump, stream) = admit(&mut scene, now);
+        forward(&mut pump, &scene);
+        stream
+            .0
+            .borrow_mut()
+            .writes
+            .push_back(Err(ErrorKind::WouldBlock.into()));
+        let tick = now + Duration::from_millis(50);
+        assert!(settle(&mut pump, &mut scene, tick).is_empty());
+        assert!(stream.0.borrow().sent.is_empty());
+        if interrupt {
+            // Switching the camera and immediately reversing it still breaks
+            // the gesture. No frame prefix committed before the interruption.
+            for id in [99, 0x42] {
+                framed(stream.0.borrow_mut().incoming.get_mut(), &[0x43, id]);
+            }
+            assert_eq!(settle(&mut pump, &mut scene, tick), [Event::Camera; 2]);
+            settle(&mut pump, &mut scene, tick + Duration::from_millis(50));
+            assert_eq!(pose(&pump, &scene).feet, SPAWN);
+            assert!(stream.0.borrow().sent.is_empty());
+        } else {
+            // No server update. A retry can complete without another sample.
+            assert!(settle(&mut pump, &mut scene, tick).is_empty());
+            check_position(&stream, [4.5, 4., 1.55]);
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
 fn gpu_releasing_forward_withdraws_a_blocked_step_without_losing_the_turn() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);

@@ -30,7 +30,14 @@ pub fn poll_turn<T: Read + Write>(viewport: &mut Viewport<T>) -> Result<Turn, Er
         // can arrive in one read, and neither may silently restore held keys.
         if matches!(
             step,
-            Step::Event(Event::Terrain | Event::Correction | Event::Impulse)
+            Step::Event(
+                Event::Terrain
+                    | Event::Correction
+                    | Event::Impulse
+                    | Event::Camera
+                    | Event::GameMode
+                    | Event::Abilities
+            )
         ) && !viewport.readiness()?.allows_capture()
         {
             invalidated = true;

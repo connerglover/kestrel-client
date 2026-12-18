@@ -34,6 +34,8 @@ pub enum Input {
     Look(f32, f32),
     /// Physical number row. Slot zero corresponds to Digit1.
     SelectSlot(u8),
+    /// Trusted wheel movement. Positive offsets advance in number-key order.
+    ScrollSlot(i8),
     RequestRespawn,
 }
 
@@ -53,6 +55,8 @@ enum SendKind {
     Reply,
     Respawn,
     Movement(Pose),
+    /// A zero-byte stall. Check for incoming changes before retrying.
+    RecheckMovement(Pose),
     Selection(u8),
 }
 
@@ -73,6 +77,13 @@ enum Life {
     Awaiting(Instant),
 }
 
+#[derive(Clone, Copy)]
+struct PendingSlot {
+    slot: u8,
+    // Retained after a zero-byte stall, even when retargeted.
+    started: Option<Instant>,
+}
+
 struct Live<T> {
     stream: T,
     session: Session,
@@ -86,7 +97,7 @@ struct Live<T> {
     last_sample: Instant,
     last_position: Instant,
     controls: Controls,
-    pending_slot: Option<u8>,
+    pending_slot: Option<PendingSlot>,
     // A host that polls only once per movement interval still needs to
     // service both input kinds. Alternate when both are due on every turn.
     last_was_movement: bool,
@@ -194,7 +205,7 @@ impl<T: Read + Write> Pump<T> {
             .sending
             .as_ref()
             .and_then(|s| match s.kind {
-                SendKind::Movement(pose) => Some(pose),
+                SendKind::Movement(pose) | SendKind::RecheckMovement(pose) => Some(pose),
                 _ => None,
             })
             .unwrap_or(pose);
@@ -234,8 +245,12 @@ impl<T: Read + Write> Pump<T> {
                 // unsent player input only, never a protocol acknowledgement.
                 if !focused
                     && live.sending.as_ref().is_some_and(|s| {
-                        matches!(s.kind, SendKind::Movement(_) | SendKind::Selection(_))
-                            && s.offset == 0
+                        matches!(
+                            s.kind,
+                            SendKind::Movement(_)
+                                | SendKind::RecheckMovement(_)
+                                | SendKind::Selection(_)
+                        ) && s.offset == 0
                     })
                 {
                     live.sending = None;
@@ -246,45 +261,26 @@ impl<T: Read + Write> Pump<T> {
                     live.life = Life::Requested;
                 }
             }
-            _ if live.life != Life::Active => {}
-            Input::SelectSlot(slot) => {
-                if slot >= 9 || !live.can_select() {
-                    return Ok(());
-                }
-                if let Some(out) = &mut live.sending
-                    && let SendKind::Selection(previous) = out.kind
-                {
-                    if out.offset != 0 {
-                        // After any accepted prefix the next requested slot
-                        // is relative to this frame, even when reverting.
-                        live.pending_slot = (slot != previous).then_some(slot);
-                    } else if Some(slot) == live.session.selected_slot() {
-                        live.sending = None;
-                    } else if slot != previous {
-                        // Replacing an untouched frame retains its deadline.
-                        out.bytes = live.session.selection_request(slot)?;
-                        out.kind = SendKind::Selection(slot);
-                    }
-                } else {
-                    live.pending_slot =
-                        (Some(slot) != live.session.selected_slot()).then_some(slot);
+            _ if live.life != Life::Active || !live.session.walking_permitted() => {}
+            Input::SelectSlot(slot) => live.select_slot(slot)?,
+            Input::ScrollSlot(offset) => {
+                // Rotate from the latest intent, even if a previous selection
+                // hasn't flushed. An unknown starting slot is not slot zero.
+                let writing = live.sending.as_ref().and_then(|s| match s.kind {
+                    SendKind::Selection(slot) => Some(slot),
+                    _ => None,
+                });
+                let pending = live.pending_slot.map(|p| p.slot);
+                if let Some(base) = pending.or(writing).or(live.session.selected_slot()) {
+                    let slot = (i16::from(base) + i16::from(offset)).rem_euclid(9) as u8;
+                    live.select_slot(slot)?;
                 }
             }
             Input::Key(key, held) => {
                 let before = live.controls.intent();
                 live.controls.key(key, held);
-                if before != live.controls.intent()
-                    && let Some(out) = &live.sending
-                    && out.offset == 0
-                    && let SendKind::Movement(next) = out.kind
-                    && let Some(base) = live.session.pose()
-                {
-                    // No byte was accepted. Keep the already-clamped turn,
-                    // including any look since sampling, but discard the step.
-                    live.controls
-                        .look(next.yaw - base.yaw, next.pitch - base.pitch);
-                    live.withdrawn = Some(out.started);
-                    live.sending = None;
+                if before != live.controls.intent() {
+                    live.withdraw_movement();
                 }
             }
             Input::Look(yaw, pitch) => live.controls.look(yaw, pitch),
@@ -338,6 +334,48 @@ fn attempt_send<T>(op: std::io::Result<T>) -> Result<Option<T>, Error> {
 }
 
 impl<T: Read + Write> Live<T> {
+    fn withdraw_movement(&mut self) {
+        if let Some(out) = &self.sending
+            && out.offset == 0
+            && let SendKind::Movement(next) | SendKind::RecheckMovement(next) = out.kind
+            && let Some(base) = self.session.pose()
+        {
+            // Keep the clamped turn and any look since sampling. A server
+            // correction or capture release can still discard both.
+            self.controls
+                .look(next.yaw - base.yaw, next.pitch - base.pitch);
+            self.withdrawn = Some(out.started);
+            self.sending = None;
+        }
+    }
+
+    fn select_slot(&mut self, slot: u8) -> Result<(), Error> {
+        if slot >= 9 || !self.can_select() {
+            return Ok(());
+        }
+        if let Some(out) = &mut self.sending
+            && let SendKind::Selection(previous) = out.kind
+        {
+            if out.offset != 0 {
+                // Even a reversal must follow the partially written frame.
+                self.pending_slot = (slot != previous).then_some(PendingSlot {
+                    slot,
+                    started: None,
+                });
+            } else if Some(slot) == self.session.selected_slot() {
+                self.sending = None;
+            } else if slot != previous {
+                out.bytes = self.session.selection_request(slot)?;
+                out.kind = SendKind::Selection(slot);
+            }
+        } else {
+            let started = self.pending_slot.and_then(|p| p.started);
+            self.pending_slot = (Some(slot) != self.session.selected_slot())
+                .then_some(PendingSlot { slot, started });
+        }
+        Ok(())
+    }
+
     fn can_select(&self) -> bool {
         self.life == Life::Active
             && self.controls.intent().is_some()
@@ -367,14 +405,14 @@ impl<T: Read + Write> Live<T> {
         // across the event budget. Never delay the next movement deadline.
         if self.unread.is_empty()
             && (self.last_was_movement || now.duration_since(self.last_sample) < SAMPLE)
-            && let Some(slot) = self.pending_slot.take()
+            && let Some(PendingSlot { slot, started }) = self.pending_slot.take()
             && self.can_select()
         {
             self.sending = Some(Sending {
                 kind: SendKind::Selection(slot),
                 bytes: self.session.selection_request(slot)?,
                 offset: 0,
-                started: now,
+                started: started.unwrap_or(now),
             });
             self.incoming = 0;
             return Ok(());
@@ -412,19 +450,44 @@ impl<T: Read + Write> Live<T> {
             return Err(Error::Order);
         }
         self.last_poll = now;
-        if now.duration_since(self.last_frame) >= IDLE
+        if self
+            .pending_slot
+            .and_then(|p| p.started)
+            .is_some_and(|t| now.duration_since(t) >= WRITE_LIMIT)
+            || self
+                .sending
+                .as_ref()
+                .is_some_and(|out| now.duration_since(out.started) >= WRITE_LIMIT)
+            || now.duration_since(self.last_frame) >= IDLE
             || matches!(self.life, Life::Awaiting(sent) | Life::Displaced(sent) if now.duration_since(sent)>=IDLE)
         {
             return Err(Error::Timeout);
         }
-        if let Some(out) = &mut self.sending {
-            if now.duration_since(out.started) >= WRITE_LIMIT {
-                return Err(Error::Timeout);
-            }
+        if let Some(out) = &mut self.sending
+            && !matches!(out.kind, SendKind::RecheckMovement(_))
+        {
             if out.offset < out.bytes.len() {
                 let remaining = &out.bytes[out.offset..];
                 match attempt_send(self.stream.write(remaining))? {
-                    None => return Ok(Step::Pending),
+                    None => {
+                        // No bytes committed. Give a new server override a
+                        // chance to cancel this choice before we retry it.
+                        // Re-encode under the latest compression on resample.
+                        if out.offset == 0
+                            && let SendKind::Selection(slot) = out.kind
+                        {
+                            self.pending_slot = Some(PendingSlot {
+                                slot,
+                                started: Some(out.started),
+                            });
+                            self.sending = None;
+                        } else if out.offset == 0
+                            && let SendKind::Movement(next) = out.kind
+                        {
+                            out.kind = SendKind::RecheckMovement(next);
+                        }
+                        return Ok(Step::Pending);
+                    }
                     Some(0) => return Err(kestrel_protocol::Error::Io(ErrorKind::WriteZero).into()),
                     Some(n) if n <= remaining.len() => out.offset += n,
                     _ => return Err(Error::Order),
@@ -473,6 +536,14 @@ impl<T: Read + Write> Live<T> {
                 // the next poll before sampling ahead of corrections or EOF.
                 Err(e) if e.kind() == ErrorKind::Interrupted => return Ok(Step::Pending),
                 Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                    if let Some(out) = &mut self.sending
+                        && let SendKind::RecheckMovement(next) = out.kind
+                    {
+                        // No inbound bytes. Retry the exact sample without
+                        // counting another movement tick or changing its age.
+                        out.kind = SendKind::Movement(next);
+                        return Ok(Step::Progress);
+                    }
                     self.sample(now)?;
                     return Ok(if self.sending.is_some() {
                         Step::Progress
@@ -489,6 +560,9 @@ impl<T: Read + Write> Live<T> {
                 _ => return Err(Error::Order),
             }
         }
+        // A fragmented update might invalidate this step. Withdraw before
+        // decoding so no new pose can be mistaken for its starting point.
+        self.withdraw_movement();
         let mut bytes = &self.buffer[self.unread.clone()];
         let event = self.session.ingest(scene, &mut bytes)?;
         self.unread.start = self.unread.end - bytes.len();
@@ -503,7 +577,7 @@ impl<T: Read + Write> Live<T> {
             self.pending_slot = None;
         }
         if let Some(trial) = &mut self.trial {
-            trial.event(event, self.session.pose());
+            trial.observe(event, &self.session);
             if event == Event::Terrain && self.session.readiness() != crate::play::Readiness::Ready
             {
                 trial.lost_support();
@@ -536,6 +610,15 @@ impl<T: Read + Write> Live<T> {
             }
             // The peer's orientation supersedes unsampled local turns.
             self.controls.clear_look();
+        }
+        if matches!(
+            event,
+            Event::Join(_) | Event::Abilities | Event::GameMode | Event::Camera
+        ) && self.life == Life::Active
+            && !self.session.walking_permitted()
+        {
+            self.controls.focus(false);
+            self.withdrawn = None;
         }
         if matches!(event, Event::Correction | Event::Respawn) {
             self.last_was_movement = false;

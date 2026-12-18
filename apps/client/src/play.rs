@@ -4,6 +4,7 @@
 //! IDs: <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml>
 use crate::{Error, Progress, View};
 use kestrel_protocol::{
+    abilities::{self, Abilities},
     actor, changes, column,
     entity::{self, Object},
     framing::{Framing, Packet},
@@ -95,6 +96,9 @@ pub enum Event {
     Vitals,
     Inventory,
     HeldItem,
+    Abilities,
+    GameMode,
+    Camera,
     Correction,
     /// Server-applied motion to this player. May include terrain removals.
     Impulse,
@@ -156,6 +160,9 @@ pub struct Session {
     replies: VecDeque<Vec<u8>>,
     sequence: u64,
     local_id: Option<i32>,
+    camera_target: Option<i32>,
+    game_mode: Option<u8>,
+    abilities: Option<Abilities>,
     objects: BTreeMap<i32, Tracked>,
     objects_dirty: bool,
     entity_revision: Option<u64>,
@@ -179,6 +186,9 @@ impl Session {
             replies: VecDeque::new(),
             sequence: 0,
             local_id: None,
+            camera_target: None,
+            game_mode: None,
+            abilities: None,
             objects: BTreeMap::new(),
             objects_dirty: false,
             entity_revision: None,
@@ -195,6 +205,26 @@ impl Session {
     pub fn pose(&self) -> Option<Pose> {
         self.pose
     }
+    pub fn abilities(&self) -> Option<Abilities> {
+        self.abilities
+    }
+    pub fn game_mode(&self) -> Option<u8> {
+        self.game_mode
+    }
+    /// Server's requested target. Rendering another entity's POV is unsupported.
+    pub fn camera_target(&self) -> Option<i32> {
+        self.camera_target
+    }
+    /// Additional restrictions for our flat-ground trial. The last abilities
+    /// float is also described as an FOV modifier. A nonpositive value takes
+    /// us outside the tested range. Never use it to derive a step distance.
+    pub(crate) fn walking_permitted(&self) -> bool {
+        self.local_id == self.camera_target
+            && self.game_mode != Some(3)
+            && self
+                .abilities
+                .is_none_or(|a| !a.flying() && a.walking_speed > 0.)
+    }
     /// Latest footing and life state. A health update cannot start a new life.
     pub fn readiness(&self) -> Readiness {
         let Some(pose) = self.pose else {
@@ -205,6 +235,9 @@ impl Session {
         }
         if self.displaced {
             return Readiness::WaitingCorrection;
+        }
+        if !self.walking_permitted() {
+            return Readiness::Unsupported;
         }
         crate::clearance::readiness(&self.view, pose.feet)
     }
@@ -247,7 +280,7 @@ impl Session {
         intent: crate::controls::Intent,
         refresh: bool,
     ) -> Result<Option<(Vec<u8>, Pose)>, Error> {
-        if self.dead || self.displaced {
+        if self.dead || self.displaced || !self.walking_permitted() {
             return Ok(None);
         }
         let Some(base) = self.pose else {
@@ -354,6 +387,9 @@ impl Session {
         self.clear_world(scene);
         self.dimension = None;
         self.local_id = None;
+        self.camera_target = None;
+        self.abilities = None;
+        self.game_mode = None;
         self.framing = Framing::default();
         self.assembler = Assembler::default();
         self.replies.clear();
@@ -436,6 +472,8 @@ impl Session {
             }
             let join = pose::join(payload)?;
             self.local_id = Some(join.entity_id);
+            self.camera_target = self.local_id;
+            self.game_mode = Some(join.game_mode);
             self.dimension = Some(join.dimension);
             return Ok(Event::Join(join));
         };
@@ -454,12 +492,15 @@ impl Session {
                 Event::Vitals
             }
             7 => {
-                let next = pose::respawn(payload)?;
+                let (next, mode) = pose::respawn_info(payload)?;
                 // The server may retain loaded terrain for same-world respawns.
                 if next != dimension {
                     self.clear_world(scene);
                 }
                 self.pose = None;
+                self.camera_target = self.local_id;
+                self.game_mode = Some(mode);
+                self.abilities = None;
                 self.vitals = None;
                 self.inventory = Inventory::default();
                 self.dead = false;
@@ -608,6 +649,13 @@ impl Session {
                     Event::Impulse
                 }
             }
+            0x2b => match pose::mode_change(payload)? {
+                Some(mode) => {
+                    self.game_mode = Some(mode);
+                    Event::GameMode
+                }
+                None => Event::Unsupported(id),
+            },
             0x2f => {
                 let Some((index, stack)) = inventory::set(payload)? else {
                     return Ok(Event::Unsupported(id));
@@ -621,6 +669,14 @@ impl Session {
                 };
                 self.inventory.slots = slots.map(Slot::from);
                 Event::Inventory
+            }
+            0x39 => {
+                self.abilities = Some(abilities::decode(payload)?);
+                Event::Abilities
+            }
+            0x43 => {
+                self.camera_target = Some(entity::camera(payload)?);
+                Event::Camera
             }
             0x46 => {
                 self.framing = Framing::negotiated(payload)?;

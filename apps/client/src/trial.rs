@@ -1,6 +1,10 @@
 //! Opt-in observations of one uninterrupted forward trial or its idle reconnect.
 //! No account, entity ID, raw input history, timestamps, file or network output.
-use crate::{controls::Key, play::Event, transport::Input};
+use crate::{
+    controls::Key,
+    play::{Event, Session},
+    transport::Input,
+};
 use kestrel_protocol::pose::Pose;
 
 #[cfg(test)]
@@ -63,7 +67,21 @@ impl Trial {
         }
     }
 
-    pub(crate) fn event(&mut self, event: Event, pose: Option<Pose>) {
+    /// Check each decoded event, even if the next buffered frame restores
+    /// control before another movement sample. The manifest has one mode.
+    pub(crate) fn observe(&mut self, event: Event, session: &Session) {
+        self.event(event, session.pose());
+        if matches!(
+            event,
+            Event::Join(_) | Event::Abilities | Event::GameMode | Event::Camera
+        ) && (!session.walking_permitted()
+            || session.game_mode() != self.join.map(|(_, mode)| mode))
+        {
+            self.phase = Phase::Invalid;
+        }
+    }
+
+    fn event(&mut self, event: Event, pose: Option<Pose>) {
         match event {
             Event::Join(join) => self.join = Some((join.dimension, join.game_mode)),
             Event::Correction => {
@@ -100,7 +118,10 @@ impl Trial {
                 self.phase = Phase::Invalid;
             }
             // The pump retires the trial on death. Enter while alive is inert.
-            Input::Focus(_) | Input::Look(0., 0.) | Input::RequestRespawn => {}
+            Input::Focus(_)
+            | Input::Look(0., 0.)
+            | Input::ScrollSlot(0)
+            | Input::RequestRespawn => {}
             Input::Key(Key::Forward, true)
                 if self.phase == Phase::Idle && self.report.is_some() =>
             {
@@ -114,7 +135,9 @@ impl Trial {
             }
             // The movement-only manifest cannot represent a hotbar selection,
             // even if the slot is unchanged or the write never reaches the peer.
-            Input::SelectSlot(_) | Input::Key(..) | Input::Look(..) => self.phase = Phase::Invalid,
+            Input::SelectSlot(_) | Input::ScrollSlot(_) | Input::Key(..) | Input::Look(..) => {
+                self.phase = Phase::Invalid;
+            }
         }
     }
 

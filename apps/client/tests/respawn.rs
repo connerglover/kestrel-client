@@ -157,6 +157,11 @@ fn gpu_death_suppresses_normal_samples_until_a_new_spawn() {
     now += TICK;
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Vitals]);
     assert_eq!(pump.session(&scene).unwrap().vitals().unwrap().health, 0.);
+    // A camera change during death cannot take away the focused Enter
+    // action. Respawn restores the local camera and clears held movement.
+    peer.send(&[2, 0x43, 99]);
+    assert_eq!(drain(&mut pump, &mut scene, now), [Event::Camera]);
+    assert_eq!(pump.session(&scene).unwrap().camera_target(), Some(99));
     pump.input(&scene, Input::Look(12., 4.)).unwrap();
     now += Duration::from_secs(2);
     peer.send(KEEPALIVE);
@@ -170,6 +175,7 @@ fn gpu_death_suppresses_normal_samples_until_a_new_spawn() {
     peer.send(RESPAWN);
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Respawn]);
     assert!(pump.session(&scene).unwrap().vitals().is_none());
+    assert_eq!(pump.session(&scene).unwrap().camera_target(), Some(0x42));
     peer.send(&correction);
     peer.vitals(20.);
     assert_eq!(

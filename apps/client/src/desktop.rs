@@ -3,7 +3,7 @@
 use crate::{
     Error,
     controls::Key,
-    play::Event,
+    play::{Event, Readiness},
     transport::{Input, Pump, Step},
 };
 use kestrel_scene::session::{Epoch, Scene};
@@ -12,7 +12,7 @@ use std::{
     time::Instant,
 };
 use winit::{
-    event::{DeviceEvent, ElementState, WindowEvent},
+    event::{DeviceEvent, ElementState, MouseScrollDelta, TouchPhase, WindowEvent},
     keyboard::{KeyCode, PhysicalKey},
     window::WindowId,
 };
@@ -68,13 +68,75 @@ fn relative_look((x, y): (f64, f64)) -> Option<Input> {
     (yaw.is_finite() && pitch.is_finite()).then_some(Input::Look(yaw, pitch))
 }
 
+// Provisional touchpad sensitivity in physical pixels per hotbar step.
+const PIXELS_PER_SLOT: f64 = 40.0;
+
+#[derive(Default)]
+struct Wheel {
+    lines: f64,
+    pixels: f64,
+}
+
+impl Wheel {
+    fn scroll(&mut self, delta: MouseScrollDelta, phase: TouchPhase) -> Option<Input> {
+        match phase {
+            TouchPhase::Started => *self = Self::default(),
+            TouchPhase::Moved => {}
+            // A final delta can finish a step without retaining the fraction.
+            TouchPhase::Ended => return std::mem::take(self).accumulate(delta),
+            TouchPhase::Cancelled => {
+                *self = Self::default();
+                return None;
+            }
+        }
+        self.accumulate(delta)
+    }
+
+    fn accumulate(&mut self, delta: MouseScrollDelta) -> Option<Input> {
+        // Accumulate in the source units. A change of unit starts a new gesture.
+        let steps = match delta {
+            MouseScrollDelta::LineDelta(x, y) if x.is_finite() && y.is_finite() && y != 0.0 => {
+                self.pixels = 0.0;
+                let mut lines = self.lines + f64::from(y);
+                // Coalesced Windows deltas can arrive as 4.2 then 0.8,
+                // rounded separately to f32. Allow two rounding errors
+                // at 32768 / 120 lines, well below one 1/120-line tick.
+                let nearest = lines.round();
+                if (lines - nearest).abs() <= 1.0 / 32768.0 {
+                    lines = nearest;
+                }
+                self.lines = lines.fract();
+                lines.trunc()
+            }
+            MouseScrollDelta::PixelDelta(pos)
+                if pos.x.is_finite() && pos.y.is_finite() && pos.y != 0.0 =>
+            {
+                self.lines = 0.0;
+                let pixels = self.pixels + pos.y;
+                self.pixels = pixels % PIXELS_PER_SLOT;
+                (pixels / PIXELS_PER_SLOT).trunc()
+            }
+            _ => return None,
+        };
+        // Up goes to the preceding slot. Send one bounded relative request,
+        // even when the backend coalesces many detents into a single event.
+        let offset = (-steps % 9.0) as i8;
+        (offset != 0).then_some(Input::ScrollSlot(offset))
+    }
+}
+
+struct Capture {
+    epoch: Epoch,
+    wheel: Wheel,
+}
+
 /// Keep one adapter with the play window and route its events here in order.
 /// Capture is granted by the trusted host following explicit user action.
 /// The host owns pointer capture and releases it when capture ends.
 pub struct DesktopInput {
     window: WindowId,
     focused: bool,
-    capture: Option<Epoch>,
+    capture: Option<Capture>,
 }
 
 impl DesktopInput {
@@ -91,11 +153,11 @@ impl DesktopInput {
             && self
                 .capture
                 .as_ref()
-                .is_some_and(|epoch| scene.is_current(epoch))
+                .is_some_and(|capture| scene.is_current(&capture.epoch))
     }
 
     /// Pass false before opening menus, releasing the pointer, or detaching.
-    /// Require a pose that is not awaiting correction after external motion.
+    /// Require a settled pose and a supported player mode, except for respawn.
     /// The desktop host also requires a presented, eligible frame.
     pub fn set_captured<T: Read + Write>(
         &mut self,
@@ -109,13 +171,18 @@ impl DesktopInput {
             }
         } else if self.focused && !self.is_captured(scene) {
             self.capture = None;
-            use crate::play::Readiness;
+            let session = pump.session(scene)?;
+            let readiness = session.readiness();
             if !matches!(
-                pump.session(scene)?.readiness(),
+                readiness,
                 Readiness::WaitingPosition | Readiness::WaitingCorrection
-            ) {
+            ) && (session.walking_permitted() || readiness == Readiness::Dead)
+            {
                 pump.input(scene, Input::Focus(true))?;
-                self.capture = Some(scene.epoch());
+                self.capture = Some(Capture {
+                    epoch: scene.epoch(),
+                    wheel: Wheel::default(),
+                });
             }
         }
         Ok(())
@@ -153,6 +220,11 @@ impl DesktopInput {
             stroke.repeat,
             stroke.synthetic,
         );
+        if matches!(input, Some(Input::SelectSlot(_)))
+            && let Some(capture) = &mut self.capture
+        {
+            capture.wheel = Wheel::default();
+        }
         self.forward(pump, scene, input)
     }
 
@@ -177,6 +249,15 @@ impl DesktopInput {
             | WindowEvent::Resized(_)
             | WindowEvent::ScaleFactorChanged { .. } => {
                 self.set_captured(pump, scene, false)?;
+            }
+            // Only the window path owns scrolling. Raw wheel events may be
+            // duplicates and do not identify the window under the pointer.
+            WindowEvent::MouseWheel { delta, phase, .. } if self.is_captured(scene) => {
+                let input = self
+                    .capture
+                    .as_mut()
+                    .and_then(|c| c.wheel.scroll(*delta, *phase));
+                self.forward(pump, scene, input)?;
             }
             WindowEvent::KeyboardInput {
                 event,
@@ -226,6 +307,16 @@ impl DesktopInput {
                 self.set_captured(pump, scene, false)?
             }
             Ok(Step::Eof | Step::Event(Event::Disconnect)) | Err(_) => self.capture = None,
+            Ok(Step::Event(event)) if self.capture.is_some() => {
+                let session = pump.session(scene)?;
+                if !session.walking_permitted() && session.readiness() != Readiness::Dead {
+                    self.set_captured(pump, scene, false)?;
+                } else if matches!(event, Event::HeldItem | Event::Correction)
+                    && let Some(capture) = &mut self.capture
+                {
+                    capture.wheel = Wheel::default();
+                }
+            }
             _ => {}
         }
         result
@@ -235,6 +326,93 @@ impl DesktopInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use MouseScrollDelta::{LineDelta, PixelDelta};
+    use TouchPhase::{Cancelled, Ended, Moved, Started};
+    use winit::dpi::PhysicalPosition;
+
+    fn scroll_lines(wheel: &mut Wheel, y: f32) -> Option<i8> {
+        wheel.scroll(LineDelta(0.0, y), Moved).map(|input| {
+            let Input::ScrollSlot(offset) = input else {
+                panic!("unexpected wheel action")
+            };
+            offset
+        })
+    }
+
+    #[test]
+    fn wheel_preserves_fractional_detents_across_coalesced_events() {
+        for sign in [-1.0_f32, 1.0] {
+            for (first, second, total) in [(4.2, 0.8, 5), (0.8, 4.2, 5), (272.1, 0.9, 3)] {
+                let mut wheel = Wheel::default();
+                let a = scroll_lines(&mut wheel, sign * first).unwrap_or(0);
+                let b = scroll_lines(&mut wheel, sign * second).unwrap_or(0);
+                assert_eq!((a + b) % 9, -sign as i8 * total);
+            }
+            for parts in [12, 120] {
+                let mut wheel = Wheel::default();
+                let tick = sign / parts as f32;
+                for _ in 1..parts {
+                    assert!(scroll_lines(&mut wheel, tick).is_none());
+                }
+                assert_eq!(scroll_lines(&mut wheel, tick), Some(-sign as i8));
+            }
+        }
+    }
+
+    #[test]
+    fn wheel_combines_signed_lines_and_wraps_whole_hotbars() {
+        let mut wheel = Wheel::default();
+        for (y, expected) in [
+            (0.9, None),
+            (0.1, Some(-1)),
+            (-0.75, None),
+            (0.25, None),
+            (-2.5, Some(3)),
+            (18.5, None),
+            (10.5, Some(-2)),
+            (-17.0, Some(8)),
+        ] {
+            assert_eq!(scroll_lines(&mut wheel, y), expected, "delta {y}");
+        }
+    }
+
+    #[test]
+    fn wheel_fractions_stay_with_their_gesture_and_unit() {
+        let mut wheel = Wheel::default();
+        let pixels = |y| PixelDelta(PhysicalPosition::new(0.0, y));
+        assert!(wheel.scroll(LineDelta(0.0, 0.75), Moved).is_none());
+        assert!(wheel.scroll(pixels(30.0), Moved).is_none());
+        assert!(wheel.scroll(pixels(30.0), Started).is_none());
+        assert!(matches!(
+            wheel.scroll(pixels(20.0), Ended),
+            Some(Input::ScrollSlot(-1))
+        ));
+        assert!(wheel.scroll(pixels(35.0), Moved).is_none());
+        assert!(wheel.scroll(pixels(80.0), Cancelled).is_none());
+        assert!(wheel.scroll(pixels(35.0), Moved).is_none());
+        assert!(matches!(
+            wheel.scroll(pixels(-115.0), Moved),
+            Some(Input::ScrollSlot(2))
+        ));
+    }
+
+    #[test]
+    fn invalid_and_sideways_wheel_events_do_not_poison_partial_input() {
+        let mut wheel = Wheel::default();
+        for delta in [
+            LineDelta(0.0, -0.5),
+            LineDelta(f32::NAN, 2.0),
+            LineDelta(1.0, f32::INFINITY),
+            PixelDelta(PhysicalPosition::new(123.0, 0.0)),
+            PixelDelta(PhysicalPosition::new(0.0, f64::NEG_INFINITY)),
+        ] {
+            assert!(wheel.scroll(delta, Moved).is_none());
+        }
+        assert!(matches!(
+            wheel.scroll(LineDelta(0.0, -0.5), Moved),
+            Some(Input::ScrollSlot(1))
+        ));
+    }
 
     #[test]
     fn maps_only_unsynthesized_initial_physical_presses_and_releases() {

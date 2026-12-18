@@ -5,6 +5,7 @@
 use serde::Deserialize;
 use std::io::{Read, Write};
 
+pub mod abilities;
 pub mod actor;
 pub mod admission;
 pub mod changes;

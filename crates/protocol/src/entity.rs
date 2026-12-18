@@ -174,9 +174,36 @@ pub fn remove(mut payload: &[u8]) -> Result<Vec<i32>> {
     Ok(ids)
 }
 
+/// Camera (0x43). The session resolves the target entity in its own epoch.
+pub fn camera(mut payload: &[u8]) -> Result<i32> {
+    let id = integer(&mut payload, 5)?;
+    if !payload.is_empty() {
+        return Err(Error::FrameSize);
+    }
+    Ok(id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn camera_requires_exactly_one_signed_entity_id() {
+        assert_eq!(camera(&[0]), Ok(0));
+        assert_eq!(camera(&[0xac, 0x02]), Ok(300));
+        assert_eq!(camera(&[0xff, 0xff, 0xff, 0xff, 7]), Ok(i32::MAX));
+        let min = [0x80, 0x80, 0x80, 0x80, 8];
+        assert_eq!(camera(&min), Ok(i32::MIN));
+        for end in 0..min.len() {
+            assert!(camera(&min[..end]).is_err());
+        }
+        assert_eq!(camera(&[0xac, 0x02, 0]), Err(Error::FrameSize));
+        assert_eq!(camera(&[0x80, 0x80, 0x80, 0x80, 0x10]), Err(Error::VarInt));
+        assert_eq!(
+            camera(&[0x80, 0x80, 0x80, 0x80, 0x80, 0]),
+            Err(Error::VarInt)
+        );
+    }
 
     #[test]
     fn velocity_preserves_signed_components_and_requires_exact_length() {

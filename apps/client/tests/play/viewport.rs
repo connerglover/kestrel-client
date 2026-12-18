@@ -560,6 +560,17 @@ fn physical_press(key: KeyCode) -> kestrel_client::desktop::KeyStroke {
     }
 }
 
+fn flat_spawn() -> Vec<u8> {
+    [
+        frame(&[3, 0]),
+        zipped(SUCCESS),
+        zipped(JOIN),
+        zipped(&correction([8.5, 3., 8.5], 0., 0)),
+        walk::column(0, Some(16)),
+    ]
+    .concat()
+}
+
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconnect() {
@@ -578,14 +589,7 @@ fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconne
             }
         }
         vec![
-            [
-                frame(&[3, 0]),
-                zipped(SUCCESS),
-                zipped(JOIN),
-                zipped(&correction([8.5, 3., 8.5], 0., 0)),
-                walk::column(0, Some(16)),
-            ]
-            .concat(),
+            flat_spawn(),
             [zipped(&items), zipped(&[0x09, 0])].concat(),
             [zipped(&[0x2f, 0, 0, 44, 0xff, 0xff]), zipped(&[0x09, 3])].concat(),
             zipped(BYE),
@@ -692,6 +696,117 @@ fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconne
     }
 }
 
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_encrypted_wheel_tracks_server_slot_and_drops_uncaptured_or_stale_input() {
+    use winit::event::{DeviceId, MouseScrollDelta, TouchPhase};
+
+    const CORRECTED: [f64; 3] = [8.5, 3., 8.75];
+    fn transcript() -> Vec<Vec<u8>> {
+        vec![
+            flat_spawn(),
+            zipped(&[0x09, 0]),
+            zipped(&[0x09, 3]),
+            zipped(&correction(CORRECTED, 0., 0)),
+            zipped(BYE),
+        ]
+    }
+
+    let wheel = |y| WindowEvent::MouseWheel {
+        device_id: DeviceId::dummy(),
+        delta: MouseScrollDelta::LineDelta(0., y),
+        phase: TouchPhase::Moved,
+    };
+    let gpu = Offscreen::new().unwrap();
+    let window = WindowId::dummy();
+    for _ in 0..2 {
+        let (mut account, phase, writes) = staged_fixture(transcript);
+        let mut session = viewport::connect(
+            window,
+            gpu.device(),
+            capture::FORMAT,
+            Terrain::load(None, &[]).unwrap(),
+            &mut account,
+            Instant::now() + Duration::from_secs(15),
+        )
+        .unwrap();
+        let now = Instant::now();
+        assert!(matches!(next(&mut session, now), Event::Join(_)));
+        assert_eq!(next(&mut session, now), Event::Correction);
+        assert_eq!(next(&mut session, now), Event::Terrain);
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        let offset = writes.lock().unwrap().len();
+        session
+            .window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        session.set_captured(true).unwrap();
+        assert!(session.is_captured());
+
+        // A fresh connection has no base for relative input, even after
+        // the previous session finished with a known slot and queued tick.
+        session.window_event(window, &wheel(1.)).unwrap();
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(session.selected_slot().unwrap(), None);
+        assert_eq!(writes.lock().unwrap().len(), offset);
+        phase.store(1, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::HeldItem);
+        assert_eq!(session.selected_slot().unwrap(), Some(0));
+
+        // A partial notch cannot cross a release or combine with events
+        // received while capture is off.
+        session.window_event(window, &wheel(0.5)).unwrap();
+        session.set_captured(false).unwrap();
+        session.window_event(window, &wheel(0.5)).unwrap();
+        session.set_captured(true).unwrap();
+        session.window_event(window, &wheel(0.5)).unwrap();
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(writes.lock().unwrap().len(), offset);
+
+        // Complete the notch, wrap back in the other direction, then
+        // advance relative to the server's correction instead of slot zero.
+        let scroll = |session: &mut Viewport<_>, delta, target| {
+            let start = writes.lock().unwrap().len();
+            session.window_event(window, &wheel(delta)).unwrap();
+            assert_eq!(sample(session, now), Step::Pending);
+            assert_eq!(&writes.lock().unwrap()[start..], zipped(&[0x09, 0, target]));
+            assert_eq!(session.selected_slot().unwrap(), Some(target));
+        };
+        scroll(&mut session, 0.5, 8);
+        scroll(&mut session, -1., 0);
+
+        // The peer overrides both the unsent whole notch and the remainder.
+        // A stale half-notch would absorb part of the next downward tick.
+        let before_override = writes.lock().unwrap().len();
+        session.window_event(window, &wheel(1.5)).unwrap();
+        phase.store(2, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::HeldItem);
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(session.selected_slot().unwrap(), Some(3));
+        assert_eq!(writes.lock().unwrap().len(), before_override);
+        scroll(&mut session, -1., 4);
+
+        // A position correction clears pending input without changing slots.
+        // Its acknowledgement is mandatory even when the wheel is dropped.
+        let before_correction = writes.lock().unwrap().len();
+        session.window_event(window, &wheel(1.5)).unwrap();
+        phase.store(3, Ordering::Release);
+        assert_eq!(next(&mut session, now), Event::Correction);
+        assert_eq!(sample(&mut session, now), Step::Pending);
+        assert_eq!(session.selected_slot().unwrap(), Some(4));
+        let mut ack = correction(CORRECTED, 0., 0);
+        ack[0] = 6;
+        assert_eq!(&writes.lock().unwrap()[before_correction..], zipped(&ack));
+        scroll(&mut session, -1., 5);
+
+        let before_disconnect = writes.lock().unwrap().len();
+        phase.store(4, Ordering::Release);
+        session.window_event(window, &wheel(1.)).unwrap();
+        assert_eq!(next(&mut session, now), Event::Disconnect);
+        assert!(!session.is_captured());
+        assert_eq!(writes.lock().unwrap().len(), before_disconnect);
+    }
+}
+
 // All edits currently released by the fixture, including any budget yields.
 fn drain_edits<T: Read + Write>(session: &mut Viewport<T>, expect_invalidation: bool) -> usize {
     let mut invalidated = false;
@@ -711,17 +826,9 @@ fn drain_edits<T: Read + Write>(session: &mut Viewport<T>, expect_invalidation: 
 #[ignore = "requires wgpu"]
 fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
     fn transcript() -> Vec<Vec<u8>> {
-        let initial = [
-            frame(&[3, 0]),
-            zipped(SUCCESS),
-            zipped(JOIN),
-            zipped(&correction([8.5, 3., 8.5], 0., 0)),
-            walk::column(0, Some(16)),
-        ]
-        .concat();
         let edit = |state| zipped(&[&[0x23][..], &packed([8, 2, 8]), &[state]].concat());
         let pair = [edit(0), edit(16)].concat();
-        vec![initial, pair.clone(), pair.clone(), pair]
+        vec![flat_spawn(), pair.clone(), pair.clone(), pair]
     }
 
     let gpu = Offscreen::new().unwrap();
@@ -1222,6 +1329,15 @@ pub(super) fn burst_transcript() -> Vec<Vec<u8>> {
 
 #[path = "walk.rs"]
 mod walk;
+
+#[path = "abilities.rs"]
+mod abilities;
+
+#[path = "camera_target.rs"]
+mod camera_target;
+
+#[path = "mode.rs"]
+mod mode;
 
 #[path = "look.rs"]
 mod look;

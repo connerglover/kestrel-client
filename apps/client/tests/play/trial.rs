@@ -93,6 +93,15 @@ fn stationary_trial<A: Account>(
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_trial_distinguishes_server_inventory_sync_from_player_selection() {
+    use winit::event::{DeviceId, MouseScrollDelta, TouchPhase};
+
+    #[derive(Clone, Copy)]
+    enum Selection {
+        ServerOnly,
+        Digit(KeyCode),
+        Wheel,
+    }
+
     fn sync() -> Vec<Vec<u8>> {
         vec![
             transcript(true).remove(0),
@@ -106,8 +115,14 @@ fn gpu_trial_distinguishes_server_inventory_sync_from_player_selection() {
     }
 
     let gpu = Offscreen::new().unwrap();
-    for (walked, key) in [false, true].into_iter().flat_map(|walked| {
-        [None, Some(KeyCode::Digit2), Some(KeyCode::Digit3)].map(|key| (walked, key))
+    for (walked, action) in [false, true].into_iter().flat_map(|walked| {
+        [
+            Selection::ServerOnly,
+            Selection::Digit(KeyCode::Digit2),
+            Selection::Digit(KeyCode::Digit3),
+            Selection::Wheel,
+        ]
+        .map(|action| (walked, action))
     }) {
         let (mut account, phase, writes) = super::super::staged_fixture(sync);
         let (mut session, now) = stationary_trial(&gpu, &mut account, walked);
@@ -116,16 +131,27 @@ fn gpu_trial_distinguishes_server_inventory_sync_from_player_selection() {
         assert_eq!(next(&mut session, now), Event::Inventory);
         assert_eq!(next(&mut session, now), Event::HeldItem);
         assert_eq!(session.selected_slot(), Ok(Some(1)));
-        if let Some(key) = key {
-            session
+        match action {
+            Selection::ServerOnly => {}
+            Selection::Digit(key) => session
                 .keyboard_event(WindowId::dummy(), physical_press(key))
-                .unwrap();
+                .unwrap(),
+            Selection::Wheel => session
+                .window_event(
+                    WindowId::dummy(),
+                    &WindowEvent::MouseWheel {
+                        device_id: DeviceId::dummy(),
+                        delta: MouseScrollDelta::LineDelta(0., -1.),
+                        phase: TouchPhase::Moved,
+                    },
+                )
+                .unwrap(),
         }
         assert_eq!(sample(&mut session, now), Step::Pending);
         // A later stationary sample cannot erase an extra player action.
         let due = now + Duration::from_millis(50);
         assert_eq!(sample(&mut session, due), Step::Pending);
-        let changed = key == Some(KeyCode::Digit3);
+        let changed = matches!(action, Selection::Digit(KeyCode::Digit3) | Selection::Wheel);
         assert_eq!(
             session.selected_slot(),
             Ok(Some(if changed { 2 } else { 1 }))
@@ -141,7 +167,7 @@ fn gpu_trial_distinguishes_server_inventory_sync_from_player_selection() {
         }
         // Digit2 selects the current slot, so there is no outbound change.
         // It still adds a player action outside the frozen input manifest.
-        if key.is_some() {
+        if !matches!(action, Selection::ServerOnly) {
             assert!(session.take_trial().is_none());
         } else {
             let report = session
@@ -154,6 +180,68 @@ fn gpu_trial_distinguishes_server_inventory_sync_from_player_selection() {
         let idle = framing.read(&mut bytes).unwrap();
         assert_eq!((idle.id(), idle.payload()), (3, [1].as_slice()));
         assert!(bytes.is_empty());
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_trial_remembers_transient_server_changes_after_recovery() {
+    // Release each pair together, with no sample tick between the events.
+    // A mode change matters even if both modes allow walking.
+    fn changes(flags: u8, speed: f32, mode: f32, camera: u8) -> Vec<Vec<u8>> {
+        let abilities = |flags, speed: f32| {
+            let mut body = vec![0x39, flags];
+            body.extend(0.05_f32.to_be_bytes());
+            body.extend(speed.to_be_bytes());
+            zipped(&body)
+        };
+        let game_mode = |value: f32| {
+            let mut body = vec![0x2b, 3];
+            body.extend(value.to_be_bytes());
+            zipped(&body)
+        };
+        vec![
+            transcript(true).remove(0),
+            [
+                abilities(flags, speed),
+                abilities(0, 0.1),
+                game_mode(mode),
+                game_mode(0.),
+                zipped(&[0x43, camera]),
+                zipped(&[0x43, 0x42]),
+            ]
+            .concat(),
+            zipped(BYE),
+        ]
+    }
+
+    let gpu = Offscreen::new().unwrap();
+    type Script = fn() -> Vec<Vec<u8>>;
+    let cases: [(&str, Script, bool); 5] = [
+        ("sync", || changes(0, 0.1, 0., 0x42), true),
+        ("flight", || changes(6, 0.1, 0., 0x42), false),
+        ("stopped", || changes(0, 0., 0., 0x42), false),
+        ("mode", || changes(0, 0.1, 1., 0x42), false),
+        ("camera", || changes(0, 0.1, 0., 9), false),
+    ];
+    for (case, script, valid) in cases {
+        let (mut account, phase, writes) = super::super::staged_fixture(script);
+        let (mut session, now) = stationary_trial(&gpu, &mut account, true);
+        let offset = writes.lock().unwrap().len();
+        phase.store(1, Ordering::Release);
+        for event in [Event::Abilities, Event::GameMode, Event::Camera] {
+            assert_eq!(next(&mut session, now), event, "{case}");
+            assert_eq!(next(&mut session, now), event, "{case}");
+            assert_eq!(session.readiness(), Ok(Readiness::Ready), "{case}");
+        }
+        session.set_captured(true).unwrap();
+        assert!(session.is_captured());
+        let due = now + Duration::from_millis(50);
+        assert_eq!(sample(&mut session, due), Step::Pending);
+        assert_eq!(&writes.lock().unwrap()[offset..], zipped(&[3, 1]), "{case}");
+        phase.store(2, Ordering::Release);
+        assert_eq!(next(&mut session, due), Event::Disconnect);
+        assert_eq!(session.take_trial().is_some(), valid, "{case}");
     }
 }
 

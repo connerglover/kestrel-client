@@ -229,6 +229,18 @@ impl<T: Read + Write> Viewport<T> {
         Ok(self.pump.session(&self.scene)?.readiness())
     }
 
+    pub fn abilities(&self) -> Result<Option<kestrel_protocol::abilities::Abilities>, Error> {
+        Ok(self.pump.session(&self.scene)?.abilities())
+    }
+
+    pub fn game_mode(&self) -> Result<Option<u8>, Error> {
+        Ok(self.pump.session(&self.scene)?.game_mode())
+    }
+
+    pub fn camera_target(&self) -> Result<Option<i32>, Error> {
+        Ok(self.pump.session(&self.scene)?.camera_target())
+    }
+
     /// Zero-based slot from the server or a fully flushed local change.
     /// A local flush alone cannot confirm server acceptance.
     pub fn selected_slot(&self) -> Result<Option<u8>, Error> {
@@ -414,7 +426,7 @@ mod handoff_tests {
     use kestrel_studio::capture::{FORMAT, Offscreen};
     use std::{
         cell::Cell,
-        io::Cursor,
+        io::{self, Cursor, ErrorKind},
         net::{SocketAddr, TcpStream},
         sync::{
             Arc,
@@ -423,37 +435,39 @@ mod handoff_tests {
         time::Duration,
     };
 
-    #[test]
-    #[ignore = "requires wgpu"]
-    fn gpu_hotbar_requires_fresh_capture_on_the_play_window() {
-        use std::io::{self, ErrorKind};
-        use winit::{
-            dpi::PhysicalSize,
-            event::ElementState,
-            keyboard::{KeyCode, PhysicalKey},
-        };
+    struct HotbarPeer<'a> {
+        source: Cursor<Vec<u8>>,
+        sent: &'a mut Vec<u8>,
+    }
 
-        struct Peer<'a> {
-            source: Cursor<Vec<u8>>,
-            sent: &'a mut Vec<u8>,
-        }
-        impl Read for Peer<'_> {
-            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-                match self.source.read(buf)? {
-                    0 => Err(ErrorKind::WouldBlock.into()),
-                    n => Ok(n),
-                }
+    impl Read for HotbarPeer<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            match self.source.read(buf)? {
+                0 => Err(ErrorKind::WouldBlock.into()),
+                n => Ok(n),
             }
         }
-        impl Write for Peer<'_> {
-            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-                self.sent.write(bytes)
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                Ok(())
-            }
-        }
+    }
 
+    impl Write for HotbarPeer<'_> {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.sent.write(bytes)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn settle(view: &mut Viewport<HotbarPeer<'_>>, now: Instant) {
+        for _ in 0..32 {
+            if view.poll(now).unwrap() == Step::Pending {
+                return;
+            }
+        }
+        panic!("viewport did not settle");
+    }
+
+    fn hotbar_view(window: WindowId, now: Instant, sent: &mut Vec<u8>) -> Viewport<HotbarPeer<'_>> {
         // Join, correction and a full column with stone under the current feet.
         let mut bytes = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0".to_vec();
         bytes.extend([34, 8]);
@@ -468,30 +482,35 @@ mod handoff_tests {
         bytes.extend([column.len() as u8 | 128, (column.len() >> 7) as u8]);
         bytes.extend(column);
         bytes.extend([2, 0x09, 0]); // Server selects slot zero.
-        let mut sent = Vec::new();
-        let peer = Peer {
+        let peer = HotbarPeer {
             source: Cursor::new(bytes),
-            sent: &mut sent,
+            sent,
         };
         let gpu = Offscreen::rgba8(true).unwrap();
         let terrain = Terrain::load(None, &[]).unwrap();
         let mut scene = Scene::new(gpu.device(), FORMAT, 32, *terrain.palette());
-        let now = Instant::now();
         let pump = Pump::start(&mut scene, peer, Default::default(), now);
-        let window = WindowId::dummy();
-        let other = WindowId::from(u64::from(window) ^ 1);
         let mut view = Viewport::new(window, gpu.device(), FORMAT, terrain, scene, pump);
-        let settle = |view: &mut Viewport<Peer<'_>>| {
-            for _ in 0..32 {
-                if view.poll(now).unwrap() == Step::Pending {
-                    return;
-                }
-            }
-            panic!("viewport did not settle");
-        };
-        settle(&mut view);
+        settle(&mut view, now);
         assert_eq!(view.readiness(), Ok(crate::play::Readiness::Ready));
         assert_eq!(view.selected_slot(), Ok(Some(0)));
+        view
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_hotbar_requires_fresh_capture_on_the_play_window() {
+        use winit::{
+            dpi::PhysicalSize,
+            event::ElementState,
+            keyboard::{KeyCode, PhysicalKey},
+        };
+
+        let now = Instant::now();
+        let window = WindowId::dummy();
+        let other = WindowId::from(u64::from(window) ^ 1);
+        let mut sent = Vec::new();
+        let mut view = hotbar_view(window, now, &mut sent);
         let press = |key| KeyStroke {
             physical_key: PhysicalKey::Code(key),
             state: ElementState::Pressed,
@@ -512,7 +531,7 @@ mod handoff_tests {
             view.window_event(other, &release).unwrap();
             assert!(view.is_captured());
             view.keyboard_event(other, ignored).unwrap();
-            settle(&mut view);
+            settle(&mut view, now);
             // Withdraw a legitimate choice before the next poll. Neither
             // visibility nor focus alone should make it eligible again.
             view.keyboard_event(window, ignored).unwrap();
@@ -523,16 +542,82 @@ mod handoff_tests {
             view.window_event(window, &WindowEvent::Focused(true))
                 .unwrap();
             view.keyboard_event(window, ignored).unwrap();
-            settle(&mut view);
+            settle(&mut view, now);
             assert_eq!(view.selected_slot(), Ok(Some(0)));
         }
         view.set_captured(true).unwrap();
         view.keyboard_event(window, press(KeyCode::Digit9)).unwrap();
-        settle(&mut view);
+        settle(&mut view, now);
         view.close().unwrap();
         // Only the correction acknowledgement and one captured key.
         assert_eq!(&sent[..2], &[34, 6]);
         assert_eq!(&sent[35..], &[3, 9, 0, 8]);
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_hotbar_wheel_accumulates_only_in_the_current_capture() {
+        use winit::{
+            dpi::{PhysicalPosition, PhysicalSize},
+            event::{DeviceId, MouseScrollDelta, TouchPhase},
+        };
+        let wheel = |delta| WindowEvent::MouseWheel {
+            device_id: DeviceId::dummy(),
+            delta,
+            phase: TouchPhase::Moved,
+        };
+        let half_line = wheel(MouseScrollDelta::LineDelta(0., 0.5));
+        let pixels = |y| wheel(MouseScrollDelta::PixelDelta(PhysicalPosition::new(0., y)));
+        let now = Instant::now();
+        let window = WindowId::dummy();
+        let other = WindowId::from(u64::from(window) ^ 1);
+        let mut sent = Vec::new();
+        let mut view = hotbar_view(window, now, &mut sent);
+        let check = |view: &mut Viewport<HotbarPeer<'_>>, slot| {
+            settle(view, now);
+            assert_eq!(view.selected_slot(), Ok(Some(slot)));
+        };
+
+        // A half step cannot carry across focus loss. Regaining focus alone
+        // must not restore input, even for a complete wheel step.
+        view.window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        view.set_captured(true).unwrap();
+        view.window_event(window, &half_line).unwrap();
+        view.window_event(window, &WindowEvent::Focused(false))
+            .unwrap();
+        assert!(!view.is_captured());
+        view.window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        let full = MouseScrollDelta::LineDelta(0., 1.);
+        view.window_event(window, &wheel(full)).unwrap();
+        check(&mut view, 0);
+
+        view.set_captured(true).unwrap();
+        view.window_event(window, &half_line).unwrap();
+        // A second window and raw device reports must neither count as
+        // additional ticks nor clear the captured half step.
+        view.window_event(other, &half_line).unwrap();
+        view.device_event(&DeviceEvent::MouseWheel { delta: full })
+            .unwrap();
+        check(&mut view, 0);
+        view.window_event(window, &half_line).unwrap();
+        check(&mut view, 8);
+
+        // Resize interrupts a trackpad gesture. Only the 40 pixels after
+        // recapturing may wrap the selection back to zero.
+        view.window_event(window, &pixels(-30.)).unwrap();
+        view.window_event(window, &WindowEvent::Resized(PhysicalSize::new(800, 600)))
+            .unwrap();
+        assert!(!view.is_captured());
+        view.set_captured(true).unwrap();
+        view.window_event(window, &pixels(-10.)).unwrap();
+        check(&mut view, 8);
+        view.window_event(window, &pixels(-30.)).unwrap();
+        check(&mut view, 0);
+        view.close().unwrap();
+        assert_eq!(&sent[..2], &[34, 6]);
+        assert_eq!(&sent[35..], &[3, 9, 0, 8, 3, 9, 0, 0]);
     }
 
     #[test]
