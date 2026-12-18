@@ -565,7 +565,7 @@ fn gpu_pump_slot_server_reassertion_after_event_budget_supersedes_pending_input(
     pump.input(&scene, Input::SelectSlot(4)).unwrap();
     stream.0.borrow_mut().reads.push_back(Ok(BURST));
     for _ in 0..16 {
-        assert_eq!(next(&mut pump, &mut scene, now), Event::Unsupported(3));
+        assert_eq!(next(&mut pump, &mut scene, now), Event::Time);
     }
     assert_eq!(next(&mut pump, &mut scene, now), Event::HeldItem);
     expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
@@ -765,9 +765,9 @@ fn gpu_pump_retries_echo_before_next_event_and_resets_on_disconnect() {
                 Ok(&ECHO[..2]),
                 Err(ErrorKind::Interrupted.into()),
                 Err(ErrorKind::WouldBlock.into()),
-                // The rest of keepalive, then two complete packets. Correct
+                // The rest of keepalive, then difficulty and disconnect. Correct
                 // ordering must hold even if no further read is needed.
-                Ok(b"\xac\x02\x02\x03\x00\x04\x40\x02{}".as_slice()),
+                Ok(b"\xac\x02\x02\x41\x01\x04\x40\x02{}".as_slice()),
             ]
             .into(),
             writes: [
@@ -791,7 +791,7 @@ fn gpu_pump_retries_echo_before_next_event_and_resets_on_disconnect() {
     assert!(matches!(next(&mut pump, &mut scene, now), Event::Join(_)));
     let active = scene.epoch();
     assert_eq!(next(&mut pump, &mut scene, now), Event::KeepAlive(300));
-    assert_eq!(next(&mut pump, &mut scene, now), Event::Unsupported(3));
+    assert_eq!(next(&mut pump, &mut scene, now), Event::Unsupported(0x41));
     {
         let script = stream.0.borrow();
         assert_eq!(script.sent, ECHO);

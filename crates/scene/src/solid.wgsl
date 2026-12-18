@@ -3,7 +3,7 @@ struct View {
     x: vec4f, y: vec4f, z: vec4f, w: vec4f,
     sun: vec4f, // direction toward light, ambient
     fog: vec4f, // linear RGB, inverse span (zero disables fog)
-    params: vec4f, // directional strength, fog start
+    params: vec4f, // directional strength, fog start, daylight
 }
 @group(0) @binding(0) var<uniform> camera: View;
 
@@ -156,14 +156,15 @@ fn lit_surface(packed:vec4u,color:vec4f,origin:vec3i,pos:vec3f,normal:vec3f)->Su
     if normal.x!=0.0 { uv=vec2f(-pos.z*normal.x, -pos.y); }
     let light = camera.sun.w + camera.params.x * max(dot(normal, camera.sun.xyz), 0.0);
     let linear = select(pow((rgb + 0.055) / 1.055, vec3f(2.4)), rgb / 12.92, rgb <= vec3f(0.04045));
-    var illumination=vec3f(light);
+    // Movers without a sampled light byte use open sky.
+    var illumination=vec3f(light*(0.06+0.94*camera.params.z));
     if (packed.x & 128u)!=0u {
         // Color alpha stores one sky and one block nibble. Texture alpha
         // remains independent for both cutouts and blended surfaces.
         let code=u32(round(color.a*255.0));
         let sky=f32(code>>4u)/15.0;
         let block=f32(code&15u)/15.0;
-        illumination=max(vec3f(light*(0.06+0.94*sky*sky)),
+        illumination=max(vec3f(light*(0.06+0.94*sky*sky*camera.params.z)),
                          vec3f(1.0,0.68,0.35)*block*block);
     }
     return Surface(clip, linear * illumination, uv, materials.frames[id]);

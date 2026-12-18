@@ -2,6 +2,9 @@
 //! and submits the encoder before the next frame. No window or event loop.
 use crate::material::{Coverage, Materials, Track};
 use crate::shader::{Post, Prepared, World};
+#[cfg(test)]
+#[path = "gpu/daylight_tests.rs"]
+mod daylight_tests;
 use crate::{EDGE, Mesh, Region, Vertex, stream::Ready};
 use std::sync::Arc;
 use std::{collections::BTreeMap, mem::size_of_val};
@@ -64,7 +67,14 @@ struct Environment {
     params: [f32; 4],
 }
 
-// Resolve once per plan or display format change, never per vertex or frame.
+/// Linear sky radiance and daylight arriving at a fully exposed surface.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Daylight {
+    pub strength: f32,
+    pub color: [f32; 3],
+}
+
+#[derive(Clone, Copy)]
 struct Lighting {
     environment: Environment,
     clear: g::Color,
@@ -81,9 +91,32 @@ impl Lighting {
         let environment = Environment {
             sun: [x * unit, y * unit, z * unit, world.ambient],
             fog,
-            params: [world.strength, start, 0., 0.],
+            params: [world.strength, start, 1., 0.],
         };
         let color = world.fog.map_or([0.018, 0.032, 0.057], |f| f.color);
+        Self {
+            environment,
+            clear: Self::clear_color(color, linear),
+        }
+    }
+
+    fn with_daylight(mut self, sky: Daylight, linear: bool) -> Self {
+        self.environment.params[2] = sky.strength;
+        let [r, g, b, span] = self.environment.fog;
+        // Authored fog still defines the horizon. Keep its distant color
+        // and the attachment clear identical in linear light.
+        let color = if span > 0. {
+            let [r, g, b] = [r, g, b].map(|c| c * sky.strength);
+            self.environment.fog = [r, g, b, span];
+            [r, g, b]
+        } else {
+            sky.color
+        };
+        self.clear = Self::clear_color(color, linear);
+        self
+    }
+
+    fn clear_color(color: [f32; 3], linear: bool) -> g::Color {
         let [r, g, b] = color.map(|v| {
             let v = f64::from(v);
             if linear {
@@ -94,10 +127,7 @@ impl Lighting {
                 1.055 * v.powf(1. / 2.4) - 0.055
             }
         });
-        Self {
-            environment,
-            clear: g::Color { r, g, b, a: 1. },
-        }
+        g::Color { r, g, b, a: 1. }
     }
 }
 
@@ -176,6 +206,7 @@ impl Camera {
 pub(crate) struct Visibility<F> {
     pub current: F,
     pub moving: bool,
+    pub daylight: Option<Daylight>,
 }
 
 #[derive(Debug)]
@@ -926,6 +957,7 @@ impl Renderer {
             Visibility {
                 current: |_| true,
                 moving: true,
+                daylight: None,
             },
         ))
     }
@@ -966,6 +998,7 @@ impl Renderer {
             Visibility {
                 current: |_| true,
                 moving: true,
+                daylight: None,
             },
         ))
     }
@@ -1035,6 +1068,9 @@ impl Renderer {
         let shader = self.shader.as_ref().filter(|s| s.prepared.size() == size);
         stats.post_bypassed = self.shader.is_some() && shader.is_none();
         let light = shader.map_or(&self.default_light, |s| &s.lighting);
+        let light = visibility.daylight.map_or(*light, |sky| {
+            light.with_daylight(sky, self.display.is_some() || self.format.is_srgb())
+        });
         let frame = Frame {
             view,
             environment: light.environment,

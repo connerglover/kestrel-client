@@ -337,6 +337,9 @@ impl<T: Read + Write> Viewport<T> {
         }
         let session = self.pump.session(&self.scene)?;
         let epoch = self.scene.epoch();
+        self.scene
+            .set_daylight(&epoch, session.daylight(now))
+            .map_err(Error::Presentation)?;
         // Keep deferred snapshots in the reprioritizable view instead of
         // filling a second FIFO behind a blocked GPU. Removals still advance.
         const AHEAD: usize = 16;

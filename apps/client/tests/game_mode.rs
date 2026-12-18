@@ -74,7 +74,7 @@ fn gpu_spectator_restricts_supported_footing_only_after_a_complete_change() {
     // A different reason carrying an otherwise valid mode cannot restore walking.
     assert_eq!(
         receive(&mut session, &mut scene, &change(7, 1.)),
-        Event::Unsupported(0x2b)
+        Event::Weather
     );
     assert_eq!(session.game_mode(), Some(3));
     assert_eq!(session.readiness(), Readiness::Unsupported);

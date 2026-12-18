@@ -573,7 +573,7 @@ impl<T: Read + Write> Live<T> {
         // decoding so no new pose can be mistaken for its starting point.
         self.withdraw_movement();
         let mut bytes = &self.buffer[self.unread.clone()];
-        let event = self.session.ingest(scene, &mut bytes)?;
+        let event = self.session.ingest_at(scene, &mut bytes, now)?;
         self.unread.start = self.unread.end - bytes.len();
         let Some(event) = event else {
             return Ok(Step::Progress);

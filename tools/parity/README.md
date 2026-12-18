@@ -19,6 +19,12 @@ From the repository root on a GPU host run `python -B tools/parity/run_viewport.
 
 Each transcript supplies a camera correction, 49 columns in 11 bulk packets, a stationary actor, a changed block, an actor visibility change and disconnect. The test deliberately defers section submission and GPU uploads. It records observations only on settled frames. Rust checks that the changed block swaps from red to blue and that hiding the actor removes its pixels without changing that block. Python decodes the PNGs independently, checks their exact bytes and RGB regions, verifies revision order and requires both runs to agree. This fixture uses an original actor as its stationary marker. For a cross-client trial choose a shared controlled landmark and check the actor separately. Keep these fixture records separate from the four-run contract below.
 
+## Check server time and weather presentation
+
+Run `python -B tools/parity/run_sky.py` from the repository root. Each of two independent encrypted in-memory connections supplies a fixed camera, stone floor, blue marker, signed time and weather levels. Each run retains five 128×96 PNGs with file hashes in a new `out/sky-*` directory. The observer checks the sky at (4, 4) and the marker at (62, 46), both 4×4 patches. Every blue channel must decrease from noon to rain to storm to clear midnight. The marker stays pure blue. Restored noon must match every original pixel. Both runs must agree at all five stages.
+
+These checks cover the Kestrel palette and daylight response. They do not compare vanilla pixels or establish stock packet order, precipitation, server tick accuracy or live compatibility.
+
 ## Check forward input and reconnect
 
 Run `python -B tools/parity/run_trial.py` from the repository root. The test uses the encrypted in-memory peer, four fresh Rust viewports and no accounts or sockets. Each pair moves from Z 15.4 across the column boundary to Z 16.6, releases forward and reconnects at the scripted destination. The Rust test checks the peer's decoded bytes and retains a fixture-only `trial.json` and sixteen 128×96 PNGs under the printed `out/trial-*` directory. Python checks both runs against the fixed lane and each other. The synthetic reconnect starts from a supplied coordinate and updated terrain. It cannot establish a real save or server-side acceptance.

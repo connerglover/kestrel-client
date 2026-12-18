@@ -1327,6 +1327,10 @@ pub(super) fn burst_transcript() -> Vec<Vec<u8>> {
     burst::transcript()
 }
 
+#[path = "sky.rs"]
+mod sky;
+#[path = "sky_actors.rs"]
+mod sky_actors;
 #[path = "walk.rs"]
 mod walk;
 

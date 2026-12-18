@@ -9,9 +9,10 @@ fn transcript() -> Vec<Vec<u8>> {
     };
     vec![
         flat_spawn(),
-        change(7, 0.625), // Rain level shares the packet ID.
-        change(3, 3.0),   // Spectator.
-        change(3, 0.0),   // Survival.
+        // Rain level and an unsupported reason share the game mode packet ID.
+        [change(7, 0.625), change(5, 0.0)].concat(),
+        change(3, 3.0), // Spectator.
+        change(3, 0.0), // Survival.
         zipped(BYE),
     ]
 }
@@ -98,9 +99,12 @@ fn gpu_encrypted_spectator_interrupts_held_walk_until_fresh_capture_and_press() 
 
     // Unrelated changes leave the original press and capture intact.
     phase.store(1, Ordering::Release);
-    assert_eq!(next(&mut session, now), Event::Unsupported(0x2b));
-    assert_eq!(session.game_mode(), Ok(Some(0)));
-    assert!(session.is_captured());
+    for event in [Event::Weather, Event::Unsupported(0x2b)] {
+        assert_eq!(next(&mut session, now), event);
+        assert_eq!(session.game_mode(), Ok(Some(0)));
+        assert_eq!(session.readiness(), Ok(Readiness::Ready));
+        assert!(session.is_captured());
+    }
     now += tick;
     assert_eq!(sample(&mut session, now), Step::Pending);
     assert_eq!(&writes.lock().unwrap()[offset..], position(8.6));

@@ -727,19 +727,13 @@ fn gpu_incoming_burst_allows_movement_before_draining() {
 
     let sample = now + Duration::from_millis(100);
     for _ in 0..16 {
-        assert_eq!(
-            pump.poll(&mut scene, sample),
-            Ok(Step::Event(Event::Unsupported(3)))
-        );
+        assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Event(Event::Time)));
         assert!(stream.0.borrow().sent.is_empty());
     }
     assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Progress));
     check_position(&stream, [4.5, 4.0, 1.55]);
     assert_eq!(pump.poll(&mut scene, sample), Ok(Step::Progress));
-    assert_eq!(
-        settle(&mut pump, &mut scene, sample),
-        vec![Event::Unsupported(3); 16]
-    );
+    assert_eq!(settle(&mut pump, &mut scene, sample), vec![Event::Time; 16]);
     assert!(stream.0.borrow().sent.is_empty());
 }
 
@@ -849,7 +843,7 @@ fn gpu_delayed_correction_ack_preserves_next_correction_priority() {
     }
 
     let sample = now + Duration::from_millis(50);
-    let mut expected = vec![Event::Unsupported(3); 15];
+    let mut expected = vec![Event::Time; 15];
     expected.push(Event::Correction);
     assert_eq!(settle(&mut pump, &mut scene, sample), expected);
     let resumed = sample + Duration::from_millis(100);

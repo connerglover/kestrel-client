@@ -17,6 +17,7 @@ pub struct Epoch(Arc<()>);
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     WrongSession,
+    InvalidDaylight,
     OutOfOrder,
     Worker(SubmitError),
     Graphics(gpu::Error),
@@ -64,6 +65,7 @@ pub struct Scene {
     moving_sequence: Option<u64>,
     materials: Option<Arc<Materials>>,
     texture_tick: u64,
+    daylight: Option<gpu::Daylight>,
     cache: Cache,
     renderer: Renderer,
     epoch: Epoch,
@@ -80,6 +82,7 @@ impl Scene {
             moving_sequence: None,
             materials: None,
             texture_tick: 0,
+            daylight: None,
             cache: Cache::new(capacity, palette),
             renderer: Renderer::new(device, format),
             epoch: Epoch(Arc::new(())),
@@ -111,7 +114,29 @@ impl Scene {
         self.renderer.clear_materials();
         self.materials = None;
         self.texture_tick = 0;
+        self.daylight = None;
         self.epoch()
+    }
+
+    /// Retain across device recovery. A new epoch starts with the original
+    /// lighting plan until the host has a fresh reading.
+    pub fn set_daylight(
+        &mut self,
+        epoch: &Epoch,
+        value: Option<gpu::Daylight>,
+    ) -> Result<(), Error> {
+        if !self.is_current(epoch) {
+            return Err(Error::WrongSession);
+        }
+        if let Some(sky) = value
+            && [sky.strength, sky.color[0], sky.color[1], sky.color[2]]
+                .iter()
+                .any(|v| !(0.0..=1.0).contains(v))
+        {
+            return Err(Error::InvalidDaylight);
+        }
+        self.daylight = value;
+        Ok(())
     }
 
     /// A prepared pack belongs to the selected scene. Never apply a delayed
@@ -363,7 +388,11 @@ impl Scene {
             target,
             frustum,
             None,
-            gpu::Visibility { current, moving },
+            gpu::Visibility {
+                current,
+                moving,
+                daylight: self.daylight,
+            },
         );
         self.frame = Some(number);
         Ok(stats)

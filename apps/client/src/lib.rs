@@ -18,6 +18,7 @@ mod protected;
 pub mod reference;
 pub mod resource_update;
 mod schedule;
+pub mod sky;
 mod step;
 pub mod supervisor;
 pub mod surface;

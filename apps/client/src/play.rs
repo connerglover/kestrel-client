@@ -19,6 +19,7 @@ use kestrel_scene::{
     session::{self, Scene},
 };
 use std::collections::{BTreeMap, VecDeque};
+use std::time::Instant;
 
 // Each reply is a framed, optionally compressed message of at most 123 raw
 // bytes. Do not let a peer that refuses to read accumulate unlimited work.
@@ -94,6 +95,8 @@ pub enum Event {
     /// A decline was queued. No pack URL or identifier is exposed.
     PackDeclined,
     Compression,
+    Time,
+    Weather,
     Spawn,
     Vitals,
     Inventory,
@@ -155,6 +158,7 @@ pub struct Session {
     mapping: Option<Mapping>,
     view: View,
     dimension: Option<i32>,
+    sky: crate::sky::Sky,
     spawn: Option<[i32; 3]>,
     vitals: Option<kestrel_protocol::vitals::Vitals>,
     inventory: Inventory,
@@ -183,6 +187,7 @@ impl Session {
             mapping: None,
             view: View::new(scene.reset()),
             dimension: None,
+            sky: Default::default(),
             spawn: None,
             vitals: None,
             inventory: Inventory::default(),
@@ -208,6 +213,18 @@ impl Session {
 
     pub fn dimension(&self) -> Option<i32> {
         self.dimension
+    }
+
+    pub fn world_time(&self) -> Option<kestrel_protocol::time::Time> {
+        self.sky.time.map(|(time, _)| time)
+    }
+
+    pub fn weather(&self) -> crate::sky::Weather {
+        self.sky.weather
+    }
+
+    pub(crate) fn daylight(&self, now: Instant) -> Option<kestrel_scene::gpu::Daylight> {
+        self.sky.sample(self.dimension?, now)
     }
     pub fn spawn_marker(&self) -> Option<[i32; 3]> {
         self.spawn
@@ -390,6 +407,7 @@ impl Session {
 
     fn clear_world(&mut self, scene: &mut Scene) {
         self.mapping = None;
+        self.sky = Default::default();
         self.view = View::new(scene.reset());
         self.pose = None;
         self.spawn = None;
@@ -435,8 +453,17 @@ impl Session {
     /// Consume at most one event. A partial frame remains bound to this
     /// session. The caller owns any unconsumed suffix of the input.
     pub fn ingest(&mut self, scene: &mut Scene, input: &mut &[u8]) -> Result<Option<Event>, Error> {
+        self.ingest_at(scene, input, Instant::now())
+    }
+
+    pub(crate) fn ingest_at(
+        &mut self,
+        scene: &mut Scene,
+        input: &mut &[u8],
+        now: Instant,
+    ) -> Result<Option<Event>, Error> {
         self.check(scene)?;
-        let result = self.ingest_inner(scene, input);
+        let result = self.ingest_inner(scene, input, now);
         if result.is_err() || result == Ok(Some(Event::Disconnect)) {
             self.close(scene)?;
         }
@@ -447,11 +474,12 @@ impl Session {
         &mut self,
         scene: &mut Scene,
         input: &mut &[u8],
+        now: Instant,
     ) -> Result<Option<Event>, Error> {
         let Some(packet) = self.assembler.packet(input, self.framing)? else {
             return Ok(None);
         };
-        let event = self.apply(scene, &packet)?;
+        let event = self.apply(scene, &packet, now)?;
         // Encode now so a later threshold change cannot reframe an older reply.
         // Protocol 47 has no teleport ID. The ground value is provisional
         // pending observation of an authorized reference session.
@@ -481,7 +509,7 @@ impl Session {
         !self.assembler.is_empty()
     }
 
-    fn apply(&mut self, scene: &mut Scene, packet: &Packet) -> Result<Event, Error> {
+    fn apply(&mut self, scene: &mut Scene, packet: &Packet, now: Instant) -> Result<Event, Error> {
         let id = packet.id();
         let payload = packet.payload();
         self.sequence = self.sequence.checked_add(1).ok_or(Error::Order)?;
@@ -504,6 +532,10 @@ impl Session {
         let event = match id {
             0 => Event::KeepAlive(packet.number()?),
             1 => return Err(Error::Phase),
+            3 => {
+                self.sky.time = Some((kestrel_protocol::time::decode(payload)?, now));
+                Event::Time
+            }
             5 => {
                 self.spawn = Some(pose::spawn(payload)?);
                 Event::Spawn
@@ -531,6 +563,7 @@ impl Session {
                 self.vehicle = None;
                 self.sleeping = false;
                 self.dimension = Some(next);
+                self.sky = Default::default();
                 Event::Respawn
             }
             8 => {
@@ -712,7 +745,13 @@ impl Session {
                     self.game_mode = Some(mode);
                     Event::GameMode
                 }
-                None => Event::Unsupported(id),
+                None => match kestrel_protocol::weather::decode(payload)? {
+                    Some(update) => {
+                        self.sky.weather.apply(update);
+                        Event::Weather
+                    }
+                    None => Event::Unsupported(id),
+                },
             },
             0x2f => {
                 let Some((index, stack)) = inventory::set(payload)? else {

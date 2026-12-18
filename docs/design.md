@@ -46,6 +46,14 @@ Apply validated explosion removals only within full columns. A nonzero server im
 
 The [protocol FAQ](https://c4k3.github.io/wiki.vg/Protocol_FAQ.html) is a community reference. The ground flag, speed, cadence, footprint and correction response still need independent observation. Unknown terrain, synthesized air and unsupported shapes cannot authorize movement. Physical input delivery, physics and stock server acceptance remain unverified.
 
+### Server time and weather
+
+Keep the two signed [time readings](https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml) intact. Anchor presentation to the pump time when the packet finishes, even for repeated readings. Use the [24,000-tick cycle](https://c4k3.github.io/wiki.vg/Protocol.html#Time_Update) with 50 ms per tick and hold negative time-of-day readings at their unsigned magnitude modulo the cycle. An early draw uses zero elapsed time. The world age does not advance texture animation, movement or the server clock. Discard readings and weather on every respawn and disconnect. Apply daylight only to the overworld with a time reading.
+
+Follow the [1.8 schema](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L453-L466) for rain start and stop (1 and 2) and rain and thunder levels (7 and 8). The [archived table](https://c4k3.github.io/wiki.vg/Protocol.html#Change_Game_State) reverses the toggle labels. Keep both flags and intensities testable against the stock reference. Only finite levels from zero through one drive shading. The toggle cannot override an ongoing fade.
+
+The [sky palette](../apps/client/src/sky.rs) is a Kestrel presentation choice. Apply daylight to the sky contribution before taking the maximum with warm block light. Moving objects currently use open sky. Preserve authored fog distances and match the distant color to the clear pass. Use the existing scene uniform and retain geometry through weather changes. The [two-run check](../tools/parity/README.md#check-server-time-and-weather-presentation) uses isolated synthetic packets.
+
 ### When the server changes control
 
 Track the local camera target, normalized game mode and the latest player abilities separately from terrain support. A new life uses the respawn mode, resets the target to the local player and discards the old abilities. Camera requests for another entity, spectator mode and active flight suspend the grounded trial. A nonpositive final abilities float also suspends it conservatively. Flight permission alone is harmless. The [1.8 schema](https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml) calls this field walkingSpeed. A [later protocol table](https://c4k3.github.io/wiki.vg/Protocol.html#Player_Abilities_.28clientbound.29) describes a field of view modifier. Do not use this field to calculate displacement.

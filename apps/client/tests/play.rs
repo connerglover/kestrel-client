@@ -17,6 +17,12 @@ mod offer_order;
 mod offer_queue;
 #[path = "play/online.rs"]
 mod online;
+#[path = "play/sky_invalid.rs"]
+mod sky_invalid;
+#[path = "play/sky_time.rs"]
+mod sky_time;
+#[path = "play/sky_weather.rs"]
+mod sky_weather;
 #[path = "play/suspension.rs"]
 mod suspension;
 use flate2::{Compression, write::ZlibEncoder};
