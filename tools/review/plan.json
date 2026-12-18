@@ -1,5 +1,38 @@
 {
  "reviewChanges": {
+  "html/worlds/7": {
+   "from": 6,
+   "changes": {
+    "title": {
+     "fields":["navigation","states","efficiency","ease","recovery","precision"],
+     "basic":"Repeat Birch and Hill via Home and Save and quit to title. Singleplayer now selects the saved text on entry as well. Check replacing it by typing and keeping it with Enter.",
+     "advanced":"Repeat both named worlds and sorting. The Singleplayer action now selects the retained text too. Compare replacing the query after a game menu return and a launcher return, then End to append.",
+     "expert":"Repeat both routes with saved numeric filters and favorites. Singleplayer now selects the saved filter like the launcher. Check direct typing, End, Ctrl+A, clear and Enter with the unchanged query."
+    }
+   }
+  },
+  "html/quick/6": {
+   "from": 5,
+   "changes": {
+    "help": {
+     "fields":["composition","feedback","readability","precision"],
+     "basic":"Repeat both tasks including help with Coordinates on and off. The shorter help now checks space above and beside HUD samples. Inspect FPS, keys and coordinates at the same time at 720.",
+     "advanced":"Repeat the Favorites bottom and correction tasks. Help has shorter wording and considers all visible layers. Check scope, visibility and the saved levels after editing both layers.",
+     "expert":"Repeat your keyboard and recovery tasks. Help now checks for room beside enabled layers and uses shorter wording. Check with coordinates and the counter visible, including compact mode."
+    }
+   }
+  },
+  "html/plugins/7": {
+   "from": 6,
+   "changes": {
+    "notice": {
+     "fields":["composition","feedback","readability"],
+     "basic":"Repeat the Frame counter recovery at both sizes. The HUD saved notice is now beside the plugin tabs. Check both links before it fades.",
+     "advanced":"Repeat Minimal and the resize through Preview, then exit to Plugins. The HUD save notice now uses the tab row. Check Updates immediately on return and after changing the switch.",
+     "expert":"Repeat the same disable and resize sequence. The saved confirmation moved beside the tabs. Verify both links, the notice and switch feedback immediately on returning at 720."
+    }
+   }
+  },
   "html/plugins/6": {
    "from": 5,
    "changes": {
@@ -978,7 +1011,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Checked 28 connected HTML views. Theme studio, Files and Permissions passed follow-up review. The GPUI experiment matches Slate navigation colors. Encrypted fixtures cover explosions and movement interruption. No live game session yet."
+   "Assembled out/GUI.html after 51 independent verdicts across 17 checks. The Slate launcher is ready for owner review. GPUI styles passed headless checks. Encrypted fixtures cover inventory and hotbar selection. No live game session yet."
   ]
  ],
  "finished": [
@@ -1000,14 +1033,15 @@
   "video",
   "files",
   "themes",
-  "firewall"
- ],
- "active": [
+  "firewall",
   "hud",
   "flow",
-  "access"
+  "access",
+  "audit",
+  "handoff"
  ],
- "next": "Check the approved HUD editor in the connected launcher, then profile and world choices, keyboard navigation and compact layouts across screens. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "active": [],
+ "next": "Review the connected Slate launcher in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [

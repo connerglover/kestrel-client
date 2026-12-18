@@ -18,18 +18,25 @@ UNSUPPORTED = {"evaluateExpression", "evaluateExpressionHandle", "dispatchEvent"
                "addScriptTag", "addInitScript", "setContent", "evalOnSelector", "evalOnSelectorAll"}
 
 
-def summarize(path, target):
+def summarize(path, target, *, viewports=None):
     pending = {}
+    sizes = {}
     actions = Counter()
     issues = set()
     with ZipFile(path) as trace, trace.open("trace.trace") as stream:
         for line in stream:
             event = json.loads(line)
+            if viewports is not None and event["type"] == "context-options":
+                viewport = event.get("options", {}).get("viewport") or {}
+                viewports.add((viewport.get("width"), viewport.get("height")))
             if event["type"] in ("frame-snapshot", "screencast-frame"):
                 actions[event["type"]] += 1
             if event["type"] == "before":
                 method = event["method"]
                 params = event.get("params", {})
+                if method == "setViewportSize":
+                    viewport = params["viewportSize"]
+                    sizes[event["callId"]] = (viewport["width"], viewport["height"])
                 if method in UNSUPPORTED or params.get("force"):
                     issues.add("manual inspection required for " + method)
                 if method == "goto" and params.get("url") != target:
@@ -41,6 +48,8 @@ def summarize(path, target):
                     actions["failed"] += 1
                 elif method:
                     actions[method] += 1
+                    if viewports is not None and method == "setViewportSize":
+                        viewports.add(sizes.pop(event["callId"]))
     if pending:
         issues.add("unfinished calls")
     for method in ("goto", "frame-snapshot", "screencast-frame"):

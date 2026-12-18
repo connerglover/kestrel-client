@@ -104,6 +104,33 @@ def disabled_fps_editor(page):
     expect(fps).to_have_attribute("aria-pressed", "true")
 
 
+def keep_favorites_end(page):
+    main = route(page, "quick")
+    for key in ("fps", "keystrokes", "coords", "crosshair", "fov", "volume"):
+        star = main.locator(f'[data-play="star-{key}"]')
+        if star.get_attribute("aria-pressed") != "true":
+            star.click()
+    button(main, "Favorites").click()
+    volume = main.get_by_role("slider", name="Master volume", exact=True)
+    volume.press("End")
+    expect(volume).to_be_in_viewport(ratio=1)
+    button(main, "Edit HUD").click()
+    editor = page.frame_locator("#kh-frame")
+    expect(editor.locator("body")).to_have_js_property("inert", False)
+    if not editor.locator("#profile").is_visible():
+        editor.locator("#toggle-layers").click()
+    for title in ("Toggle FPS", "Toggle keystrokes"):
+        editor.get_by_title(title, exact=True).click()
+    page.keyboard.press("ShiftRight")
+    editor.locator("#finishPreview").click()
+    route(page, "quick")
+    focused(button(main, "Edit HUD"))
+    expect(main.locator("#hud-fps")).to_contain_text("Hidden by layout")
+    expect(main.locator("#hud-keystrokes")).to_contain_text("Hidden by layout")
+    expect(volume).to_be_in_viewport(ratio=1)
+    expect(volume).to_have_value("100")
+
+
 def round_trip(page):
     main = route(page, "quick")
     search = main.get_by_role("searchbox", name="Search quick settings")
@@ -129,6 +156,11 @@ def round_trip(page):
     hint = tooltip.bounding_box()
     panel = main.locator(".p-panel").bounding_box()
     assert 0 <= hint["x"] and hint["x"] + hint["width"] <= panel["x"]
+    for layer in main.locator(".p-fps,.p-keystrokes").all():
+        rect = layer.bounding_box()
+        assert (rect["x"] + rect["width"] <= hint["x"]
+                or rect["y"] + rect["height"] <= hint["y"]
+                or hint["y"] + hint["height"] <= rect["y"]), "Help covers a HUD layer"
     page.mouse.move(1, 1)
     search.fill("missing option")
     expect(main.get_by_text("No matches", exact=False)).to_be_visible()
@@ -221,6 +253,17 @@ def round_trip(page):
     expect(sliders.first).to_have_accessible_name("Master volume")
     stable_recent(page, main)
     disabled_fps_editor(page)
+    # Coordinates removes the wide gap below the sample keys on short screens.
+    expect(main.locator(".p-location")).to_be_visible()
+    help_tip.hover()
+    expect(tooltip).to_be_visible()
+    bounds = tooltip.bounding_box()
+    for layer in main.locator(".p-fps,.p-keystrokes,.p-location").all():
+        rect = layer.bounding_box()
+        assert (rect["x"] + rect["width"] <= bounds["x"]
+                or rect["y"] + rect["height"] <= bounds["y"]
+                or bounds["y"] + bounds["height"] <= rect["y"]), "Help overlaps a sample"
+    page.mouse.move(1, 1)
 
     # Both origins must reset the query and tab. A chord types a capital
     # letter in the search field, while a lone tap closes Quick.
@@ -269,6 +312,8 @@ def exercise(browser, path, width, height):
     try:
         page.goto(url + "#quick")
         round_trip(page)
+        page.keyboard.press("ShiftRight")
+        keep_favorites_end(page)
         if errors:
             raise AssertionError(errors)
         print(f"{width}x{height} passed Quick settings, search, favorites, recent, disabled FPS, HUD and reload")

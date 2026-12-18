@@ -296,7 +296,7 @@ function go(r,replace=false){
   search?.focus()
   if(search){
    const end=search.value.length
-   search.setSelectionRange(r==='worlds'&&previous==='home'?0:end,end)
+   search.setSelectionRange(r==='worlds'?0:end,end)
   }
  }
  if(workspace&&r==='settings')$('ks-search')?.focus()
@@ -615,10 +615,12 @@ window.addEventListener('message',e=>{
     const target=trigger?.getClientRects().length?trigger:$('ws-search')||$('main')
     target.focus()
    }
-   const confirmation=document.querySelector('.hud-confirm')
+   const confirmation=document.querySelector('.hud-confirm,#main[data-route=plugins] .kl-confirm')
    if(confirmation){
     confirmation.textContent='HUD saved in this preview'
-    setTimeout(()=>{confirmation.textContent=''},3300)
+    setTimeout(()=>{
+     if(confirmation.textContent==='HUD saved in this preview')confirmation.textContent=''
+    },3300)
    }else toast('HUD saved in this preview')
   }
  }
@@ -668,15 +670,25 @@ function hint(e){const el=e.target.closest('[data-tip]'),t=$('tooltip')
  if(panel){
   const left=panel.getBoundingClientRect().left
   if(left>=220){
-   t.style.width=Math.min(300,left-16)+'px'
-   const x=left-t.offsetWidth-8,h=t.offsetHeight
    const layers=[...document.querySelectorAll('.p-quick .p-scene > *')]
-    .map(layer=>layer.getBoundingClientRect()).filter(r=>r.width&&r.right>x-5&&r.left<left)
-   const preferred=Math.max(4,Math.min(innerHeight-h-4,b.top))
-   const positions=[preferred,4,...layers.map(r=>r.bottom+5)]
-   const y=positions.find(y=>y+h<=innerHeight-4&&layers.every(r=>y+h<=r.top-5||y>=r.bottom+5))
-   t.style.left=x+'px'
-   t.style.top=(y??preferred)+'px'
+    .map(layer=>layer.getBoundingClientRect()).filter(r=>r.width&&r.left<left)
+   // Fit beside the heading first. A narrower tip can sit to the right
+   // of a counter when the keys and coordinates occupy the lower rows.
+   const widths=[Math.min(300,left-16),...layers.map(r=>Math.floor(left-r.right-14))]
+   for(const width of widths){
+    if(width<160||width>300)continue
+    t.style.width=width+'px'
+    const x=left-t.offsetWidth-8,h=t.offsetHeight
+    const positions=[Math.max(4,Math.min(innerHeight-h-4,b.top)),4,...layers.map(r=>r.bottom+5)]
+    const y=positions.find(y=>y+h<=innerHeight-4&&layers.every(r=>r.right<=x-5||y+h<=r.top-5||y>=r.bottom+5))
+    if(y===undefined)continue
+    t.style.left=x+'px'
+    t.style.top=y+'px'
+    return
+   }
+   t.style.width=Math.min(300,left-16)+'px'
+   t.style.left=(left-t.offsetWidth-8)+'px'
+   t.style.top='4px'
    return
   }
  }
@@ -700,6 +712,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  s.inSetup=inSetup()
  render()
  if(['quick','servers','worlds'].includes(s.route))document.querySelector('[data-p-find]')?.focus()
+ if(workspace&&s.route==='worlds')document.querySelector('[data-p-find]')?.select()
  if(workspace&&s.route==='settings')$('ks-search')?.focus()
  if(s.route==='welcome')document.querySelector('.klooks [aria-checked=true]').focus({preventScroll:true})
  if(s.route==='themes'&&s.inSetup)focusLookEditor()

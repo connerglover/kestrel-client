@@ -344,7 +344,7 @@
     })
     return `<div class="play p-quick">${scene()}
       <section class="p-panel">
-        <div class="spread"><div class="row"><h2>Quick settings</h2>${tip('Plugins are shared. Edit HUD controls visibility for this profile. Other settings are saved for all profiles.')}</div>
+        <div class="spread"><div class="row"><h2>Quick settings</h2>${tip('Settings apply to all profiles. Edit HUD sets visibility for this profile.')}</div>
           ${button('world','','x','quiet square','aria-label="Resume"')}</div>
         <div class="p-tools">${button('hud','Edit HUD','layers','primary')}${button('settings','All settings','settings')}</div>
         <input type="search" data-p-find placeholder="Search quick settings" aria-label="Search quick settings" value="${esc(term)}">
