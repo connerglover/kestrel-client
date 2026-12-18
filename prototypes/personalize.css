@@ -78,7 +78,10 @@
   scroll-padding: 12px;
 }
 #kt-customize .kt-scope{font-size:12px;line-height:1.45;color:var(--kt-soft)}
-#kt-customize .kt-scenes [value=dusk] + span{background:linear-gradient(#7d568a,#24254b)}
+#kt-customize .kt-scenes [value=dusk] + span{
+  background:linear-gradient(#4b267b77,#120e24ea),url(valley.png) center/cover,#604480;
+  background-blend-mode:normal,luminosity;
+}
 #kt-customize .kt-scenes [value=graphite] + span{background:linear-gradient(#54606b,#13171f)}
 #kt-customize fieldset {
   display: grid;
@@ -159,7 +162,7 @@
   border-radius: 6px;
   box-shadow: inset 0 0 0 1px var(--kt-edge);
 }
-#kt-customize .kt-scenes { gap: 10px }
+#kt-customize .kt-scenes { gap: 6px; grid-template-columns:1.2fr 1fr .88fr 1.09fr }
 #kt-customize .kt-scenes span {
   display: flex;
   position: relative;
@@ -167,7 +170,8 @@
   height: 79px;
   border-radius: 11px;
   color: white;
-  padding: 9px 11px;
+  padding: 6px 2px;
+  justify-content: center;
   background: linear-gradient(transparent 27%, #0a0913df), url(alpenglow.svg) center / cover, #5c4976;
   box-shadow: inset 0 0 0 1px var(--kt-edge);
   font-size: 12px;

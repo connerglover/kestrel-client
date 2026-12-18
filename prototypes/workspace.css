@@ -107,7 +107,7 @@ html[data-workspace]{--bg:#141521;--panel:#202130;--line:#ffffff18;--dim:#b7b8cc
 [data-palette=slate] #ws-nav .ws-group .is-here{color:var(--chrome);font-weight:700}
 .ws-active[data-palette=slate] #main{border-radius:12px;box-shadow:0 0 0 1px var(--rim),0 2px 6px #0002}
 [data-palette=slate] .ws-home{background:var(--paper);color:var(--paper-ink);--dim:var(--paper-dim);--ink:var(--paper-ink)}
-[data-palette=slate] .ws-hero:after{content:"";position:absolute;inset:0;background:inherit;filter:grayscale(.82);z-index:-2}
+[data-palette=slate]:is([data-scenery=alpenglow],[data-scenery=valley]) .ws-hero:after{content:"";position:absolute;inset:0;background:inherit;filter:grayscale(.82);z-index:-2}
 [data-palette=slate] :is(.ws-brand,.ws-player strong,.ws-launch label){font-weight:650}
 [data-palette=slate] .ws-brand{letter-spacing:-.035em}
 [data-palette=slate] .ws-group h2,[data-palette=slate] .ws-link small{font-weight:600}

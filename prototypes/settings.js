@@ -223,7 +223,7 @@
       ${options('setupProfile','Play profile',Array.from(new Set(['Competitive','Minimal',...s.profiles])),profile)}
       ${options('setupMouse','Mouse buttons',['With CPS','Buttons only','Hidden'],customMouse,mouseLabel)}
      </div>
-     <p class="kprofile-note" id="profileNote">This HUD layout ${keys?'shows':'hides'} WASD. Switch back here.</p>
+     <p class="kprofile-note" id="profileNote">This layout ${keys?'shows':'hides'} WASD. Switch back here.</p>
      <fieldset class="kshared"><legend>Shared across all looks and profiles</legend>
      <div class="kcolor-group">
       <div class="kcolor-heading"><span>Accent color</span><label>Hex <input id="setupHex" aria-label="Accent hex color" aria-errormessage="setupHexError" value="${esc(accent.toUpperCase())}" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div>

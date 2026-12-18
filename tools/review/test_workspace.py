@@ -126,6 +126,17 @@ def customize(page):
     expect(dialog).to_be_hidden()
     check_slate_contrast(page, "light")
 
+    # The setup editor and Customize offer the same backgrounds. An explicit
+    # Dusk choice keeps its purple tint on the launcher and game menu.
+    trigger.click()
+    for scene in ("Graphite", "Dusk", "Alpenglow", "Valley"):
+        select(scene)
+        expect(page.locator("html")).to_have_attribute("data-scenery", scene.lower())
+        tint = page.locator(".ws-hero").evaluate("e=>getComputedStyle(e,'::after').filter")
+        assert tint == ("none" if scene in ("Dusk", "Graphite") else "grayscale(0.82)")
+    button(dialog, "Cancel").click()
+    expect(page.locator("html")).to_have_attribute("data-scenery", "alpenglow")
+
     # Keep the same muted artwork on both sides of the launcher handoff.
     # The sample world itself is deliberately outside the menu theme.
     for background in ("Alpenglow", "Valley"):

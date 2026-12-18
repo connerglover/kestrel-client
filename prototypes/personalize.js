@@ -70,7 +70,8 @@
           <legend>Background</legend>
           ${radio('wallpaper', 'alpenglow', 'Alpenglow', icon('check'))}
           ${radio('wallpaper', 'valley', 'Valley', icon('check'))}
-          ${['dusk','graphite'].includes(original.wallpaper) ? radio('wallpaper',original.wallpaper,s.wallpaper,icon('check')) : ''}
+          ${radio('wallpaper', 'dusk', 'Dusk', icon('check'))}
+          ${radio('wallpaper', 'graphite', 'Graphite', icon('check'))}
         </fieldset>
         <label class="kt-compact"><span>Compact sidebar<span class="kt-narrow"> on wide screens</span></span>
           <input type="checkbox" name="compactSidebar" role="switch">

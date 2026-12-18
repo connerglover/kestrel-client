@@ -34,7 +34,7 @@ def exercise(browser, folder, width, height, *, measure=False):
         tab_to_edit = button("custom").count() == 1 and button("custom").evaluate("b=>b===document.activeElement")
         button("custom").click()
         if not measure:
-            expect(field("Profile")).to_have_accessible_description("This HUD layout shows WASD. Switch back here.")
+            expect(field("Profile")).to_have_accessible_description("This layout shows WASD. Switch back here.")
             for name in ("Competitive", "Minimal"):
                 expect(field("Profile").locator(f'option[value="{name}"]')).to_have_text(name)
         field("Wallpaper").select_option("Dusk")
@@ -47,10 +47,10 @@ def exercise(browser, folder, width, height, *, measure=False):
         recovered = values() == intended
         if not measure:
             expect(field("Profile")).to_have_accessible_name("Play profile")
-            expect(field("Profile")).to_have_accessible_description("This HUD layout hides WASD. Switch back here.")
+            expect(field("Profile")).to_have_accessible_description("This layout hides WASD. Switch back here.")
             expect(field("Wallpaper")).to_have_accessible_name("Background · Home and game menu only")
             expect(page.get_by_text("Continue saves this copy as Custom.", exact=True)).to_be_in_viewport(ratio=1)
-            expect(page.get_by_text("HUD during play", exact=True)).to_be_in_viewport(ratio=1)
+            expect(page.get_by_text("In-game display", exact=True)).to_be_in_viewport(ratio=1)
             expect(page.locator(".kinset .kpreview-title")).to_contain_text("Dusk")
             expect(page.locator(".kreadout")).to_contain_text("Minimal")
         button("finish").click()

@@ -353,7 +353,7 @@ views.welcome=()=>{
  return `<div class="kstart"><section>
  <header class="spread"><div class="kbrand">${mark} Kestrel</div><div class="kskip"><p id="skipNote">${esc(skipNote)}</p><button class="quiet" aria-describedby="skipNote" data-action="skip">Skip setup</button></div></header>
  <div class="kbody">
- <div><h1>Choose your look</h1><p>Each look picks a profile (saved play settings).</p>
+ <div><h1>Choose your look</h1><p>Your profile saves what you see during play.</p>
  <div class="kmodes"><div class="klooks" role="radiogroup" aria-label="Starting look">${experiences.map(([symbol,description],i)=>`
  <button role="radio" aria-labelledby="look-${i}" aria-describedby="look-info-${i}" aria-checked="${look===looks[i]}" tabindex="${look===looks[i]?0:-1}" data-action="exp:${i}">${icon(symbol)}
  <span><strong id="look-${i}">${looks[i]}</strong>${i===2&&source!=='Custom'?'<small class="kdraft">'+esc(draftLabel(source))+'</small>':''}<small id="look-info-${i}">${description}</small></span>

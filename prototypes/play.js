@@ -154,7 +154,7 @@
     return `
     <div class="kpreviews" role="img" aria-label="${esc(profile)} profile showing ${stats.toLowerCase()}. ${esc(look)} game menu with ${esc(wallpaper)} background.">
       <div class="kland">
-        <div class="kpreview-title">HUD during play</div>
+        <div class="kpreview-title">In-game display</div>
         ${scene(layers,true)}
       </div>
       <div class="kinset p-title ${titleStyle(look,wallpaper,customMenu,customStyle)}">

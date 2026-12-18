@@ -1,5 +1,16 @@
 {
  "reviewChanges": {
+  "html/welcome/22": {
+   "from": 21,
+   "changes": {
+    "display": {
+     "fields":["composition","type","imagery","states","ease","feedback","customization","precision","readability"],
+     "basic":"Setup now explains a profile and says In-game display. Customize offers all four backgrounds. A chosen Dusk keeps its tint on Home. Repeat the same correction and return. Can you predict what each preview changes and recognize the saved choice?",
+     "advanced":"Repeat your setup and return cases. Check the shorter profile and display labels, all four backgrounds in Customize, and Dusk across Home and the editor. Inspect Cancel after a change and verify compact labels.",
+     "expert":"Retest the keyboard sequence and exact saved choices. Customize now lists all four backgrounds, with Dusk and Graphite preserving tint on Home. Compare the two background controls and check compact labels, previews and the reworded profile hint."
+    }
+   }
+  },
   "html/accounts/4": {
    "from": 3,
    "changes": {
@@ -517,10 +528,10 @@
   "round1",
   "home",
   "profiles",
-  "plugins"
+  "plugins",
+  "accounts"
  ],
  "active": [
-  "accounts",
   "welcome",
   "flow",
   "access"
