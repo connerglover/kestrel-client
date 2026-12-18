@@ -1,5 +1,5 @@
 {
-  "checkpoint": "2b42d2b", "verified": "2026-12-17", "tests": 592, "gpuTests": 130,
+  "checkpoint": "86ed728", "verified": "2026-12-18", "tests": 608, "gpuTests": 138,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -181,7 +181,7 @@
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
         ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
         ["done",3,"Living entity rendering fixtures","GPU readback verified original player and animal models, movement, head turns, crouching, invisibility, depth and removal. Scripted packets only."],
-        ["done",3,"Block-state materials","Mapped 98 opaque states to 118 texture names. Vulkan readback verified all six faces, animation and pack replacement without mesh uploads on generated input."],
+        ["done",3,"Block-state materials","140 states use 142 texture keys. New glass, ice and leaves retain stable slots on reload. The encrypted viewport reproduced the same pixels after replacing the graphics device. Stock comparison is pending."],
         ["done",3,"Encrypted viewport fixtures","Two fresh in-memory sessions each loaded 49 columns. Four Vulkan frames matched their section and entity records. Python independently checked eight pixel regions."],
         ["done",2,"Viewport device recovery","A second Vulkan device reproduced the same frame and revisions from the 49-column session. No physical surface or real driver failure was tested."],
         ["done",3,"Spawn area streaming","A 169-column encrypted fixture displayed the nearby marker within eight section submissions. Swapped 13 columns, checked exact replies under stalled uploads and suppressed stale pixels during replacement. No stock traffic."],
@@ -204,7 +204,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "Detail shows light spreading from the lantern and shade under its roof. The new lighting added 306,592 bytes of geometry with no additional draws.",
+      "note": "The three synthetic views match the previous gallery pixel for pixel. Separate GPU tests checked glass, ice, leaves and actor visibility while rebuilding walls.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -213,7 +213,7 @@
         ["done",5,"Recovery and frame budgets","Device replacement, stale sessions and deferred geometry tested."],
         ["done",2,"Local CPU timing reports","Studio --cpu-log tracks callbacks, drawing and queue submission. The extracted timings command reproduced all 21 percentiles from the offscreen test."],
         ["active",12,"Optimize frame delivery","Verify live surface timings, optimize the presentation path and measure physical input-to-display latency."],
-        ["done",5,"Blended cell surfaces","Vulkan readback verified camera order, occlusion and animated glass on both display formats."],
+        ["done",5,"Blended cell surfaces","Vulkan readback checked glass in front of and behind actors, ice animation, foliage cutouts and seam changes. Hidden RGB no longer tints an interpolated frame."],
         ["done",5,"Local block and sky lighting","Checked ten synthetic room cases twice. GPU pixels changed when a nearby light was added and returned to the same color after removal."],
         ["active",35,"World geometry and lighting","Connect the bounded lighting field to authorized world updates and measure larger scenes."],
         ["todo",20,"Long-distance rendering","Measure streaming, memory and visibility across distances on real worlds."]

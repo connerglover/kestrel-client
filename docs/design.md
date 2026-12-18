@@ -106,6 +106,14 @@ Cancelling a ticket prevents publication. An active open, texture lookup or batc
 
 The channel retains at most one decoded candidate. An invalid, abandoned or superseded request leaves the installed pack intact. A busy channel defers pickup. At the next valid draw the viewport takes a ready candidate, resets animation time and increments the session's resource revision, starting from 1. GPU device recovery preserves it. A reconnect starts again with its own selection. Completion of a load only means it was queued. Verify the revision and actual pixels on a settled frame before recording a change.
 
+### Terrain coverage during streaming
+
+Keep coverage under host control. Assign opaque side and end slots first, then append glass, ice and foliage without moving any earlier slot. Collapse only the documented leaf decay flags for texture selection. Retain the full state in the client view. Leaf coverage uses a 50% alpha threshold and a fixed species tint. Glass and ice blend over solid geometry and actors. Preserve the same coverage for missing images using shared 8×8 alpha masks and original fallback colors. Weight interpolated texture colors by alpha before blending to avoid contamination from transparent texels. None of these display rules grants movement support.
+
+During a pack change, check cancellation before opening each layer and release the archive stack before texture decoding. The 64 MiB layer cap includes the white layer, animation frames and distinct masks. Prefer an advertised sRGB surface to avoid the separate display copy for blending. Preserve the original format on recovery.
+
+Withhold moving draws while visible sections could be missing their occluding surfaces. Check both pending meshes and geometry changes the view has yet to submit. A light-only update still waiting in the view does not replace the block states. Keep the instances resident and draw them again once the visible work completes. This conservative check can temporarily hide an unobstructed actor while rebuilding another visible section.
+
 ### Paired local observations
 
 The trusted supervisor opts in per launch with a fresh local, capacity-one report channel. Direct viewport drivers may instead use the [trial API](../tools/parity/README.md#check-forward-input-and-reconnect). The recorder has constant space and keeps no raw keystrokes or player identifiers. It starts before the first play packet. Record the first corrected pose, then count later corrections. A held direction is sampled separately from completed movement writes. Require one uninterrupted forward hold, release and a subsequent stationary flush, or one idle flush on reconnect. Invalid input or failed transport yields no usable pair. The observer never changes the simulation, packet scheduling or the login decision.
