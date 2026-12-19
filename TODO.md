@@ -5,6 +5,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] Independent empty Git root 890b8d1. Prior research notes revalidated where documented. No application code, assets or history imported.
 - [x] 0. Reconcile [FO](docs/fabulously-optimized.md), [clients](docs/clients.md), [graphics](docs/rendering.md), [comparisons](docs/benchmarks.md) and [external gates](docs/research.md). Review dependency ordering and contradictions.
 - [x] 1a. Approved HUD direction, typed profiles, initial KSS, logical actions, isolated FPS and keystrokes, GPU proof and packaged Windows harness.
+- [x] [Offline edit and rendering checks](docs/matrix.md#offline-renderer-section-updates). Confirmed full-rebuild pixel agreement, unchanged spawn output and reduced edit uploads. Hardware input timing and paired gameplay comparisons remain open.
 - [ ] 1b. Native usability fixes, input latency evidence and cross-platform proof remain.
 - [x] Independent renderer proof. Verify worker → geometry → GPU → HUD and CPU visibility in [the ledger](docs/matrix.md#scene-pipeline). No game parity implied.
 - [x] Integrate [shared presentation and recovery](docs/matrix.md#shared-presenter-and-recovery) with explicit stale-work and frame-budget checks. A real provider and physical latency evidence are still required.

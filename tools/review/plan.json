@@ -1050,7 +1050,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Offline play now uses source-based movement, interaction, rendering and crosshair. All 130 private release checks passed. The independent client is an observer. Next verify remaining HUD, world updates and physical input. Microsoft sign-in remains deferred."
+   "Offline block edits now refresh only affected terrain and lighting. The spawn capture is unchanged. All 149 private release checks passed. Next verify controls and frame pacing on a real display. Microsoft sign-in remains deferred."
   ]
  ],
  "finished": [

@@ -1,5 +1,5 @@
 {
-  "checkpoint": "4383203", "verified": "2026-12-18", "tests": 684, "gpuTests": 154,
+  "checkpoint": "2838230", "verified": "2026-12-18", "tests": 684, "gpuTests": 158,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -168,12 +168,12 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "Private offline build · 130 release checks passed, including two GPU workflows. Six obsolete checks lost credit. The independent client is a read-only observer. Physical input, paired comparison and PvP remain open.",
+      "note": "Private offline build · 149 release checks passed, including eight GPU checks. Terrain edits now update affected sections. Physical input, paired comparison and PvP remain open. The independent client is a read-only observer.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
         ["done",3,"Encrypted stream to GPU","Two in-memory sessions used fresh keys, compressed terrain, encrypted replies and a cleared scene on disconnect. Tests also rejected denied access and a wrong player identity."],
-        ["active",3,"Session negotiation","The reference adapter rechecks permissions, player and server identity. The client sent settings once after each scripted Join, with no repeat on respawn. Keepalives could not extend the wait for a first position. Live registration, service approval, account consent and a provider remain open."],
+        ["active",3,"Session negotiation","The observer distinguishes initial position and displacement deadlines. Mounting before spawn cannot erase the first wait. Death clears displacement and respawn gets a fresh deadline. Live service, sign-in and ownership verification remain open."],
         ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
         ["blocked",49,"Native game connection","The offline reference check passed both pinned files and eight settings. Owner startup, effective runtime settings and authorized service access are unverified. No connection attempted."],
         ["done",3,"Offline account checks","Guest needs no file. Saved players retain individual fields of view. In the extracted Windows build, --guest reproduced the default image without changing the selected player or a damaged player file. No sign-in or server access."],
@@ -186,7 +186,7 @@
         ["done",2,"Viewport device recovery","A second Vulkan device reproduced the same frame and revisions from the 49-column session. No physical surface or real driver failure was tested."],
         ["done",3,"Spawn area streaming","The client requests six chunks. A 169-column encrypted fixture displayed the nearby marker within eight section submissions. A separate capacity test loaded all 2,704 sections plus a border and rejected section 4,097 without losing earlier data. Stock stream size remains unverified."],
         ["todo",2,"Integrated world capture","Recapture the source-based world across input, block changes, movement and reconnect. Previous synthetic walking sequences are retired."],
-        ["done",2,"Resource changes during play","The selected pack changed only the requested marker. A broken pack left it intact. Removing the override restored the original PNG exactly. Both encrypted trials used local test packs."],
+        ["done",2,"Resource changes during play","An encrypted observer fixture applied a local glass texture, rejected corrupt data and restored the original pixels after removal. Geometry stayed unchanged."],
         ["active",71,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
         ["todo",2,"Flat-ground movement fixtures","Replace the retired independent stepping trial with paired runs covering source movement and collision."],
         ["todo",2,"Native input routing tests","Verify physical controls in the private game. The observer now checks that input generates no gameplay packets."],
@@ -204,7 +204,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "Gallery and scores below cover the independent diagnostic renderer. Offline play uses the supplied camera, terrain, sky, light and sheep rendering logic with a separate wgpu backend. Paired visual verification is pending.",
+      "note": "The gallery and completed scores describe the independent renderer. The private offline renderer matched its own previous spawn image and full rebuilds on six new GPU tests. Original game comparisons are pending.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -212,7 +212,7 @@
         ["done",4,"Opaque texture arrays","22f384b · A local tile repeated across both axes on a single merged draw."],
         ["done",5,"Recovery and frame budgets","Device replacement, stale sessions and deferred geometry tested."],
         ["done",2,"Local CPU timing reports","Studio --cpu-log tracks callbacks, drawing and queue submission. The extracted timings command reproduced all 21 percentiles from the offscreen test."],
-        ["active",12,"Optimize frame delivery","Verify live surface timings, optimize the presentation path and measure physical input-to-display latency."],
+        ["active",12,"Optimize frame delivery","The private 720p edit test took 0.14 ms inside a section and 0.19 ms at its edge, down from 7.92 and 7.91 ms. These are offscreen medians through completion wait on one RTX 5070 Ti. Monitor latency and live frame pacing are unmeasured."],
         ["done",5,"Blended cell surfaces","Vulkan readback checked glass in front of and behind actors, ice animation, foliage cutouts and seam changes. Hidden RGB no longer tints an interpolated frame."],
         ["done",5,"Local block and sky lighting","Checked ten synthetic room cases twice. GPU pixels changed when a nearby light was added and returned to the same color after removal."],
         ["active",35,"World geometry and lighting","Scripted time and weather dimmed skylight while preserving block light. The same scene returned at noon without mesh uploads. Local light on actors, precipitation, large scenes and authorized comparisons remain open."],
@@ -302,7 +302,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows build includes the native offline viewer, Studio, shader previews and local management tools. Gameplay and cross-platform checks remain open.",
       "items": [
-        ["done",2,"Windows Studio package","210911-983 · The Studio package passed fresh extraction, native help, sample capture and profile checks. The source archive contains 278 entries. The private offline world is excluded. The watcher launch button still targets the separately verified Studio build."],
+        ["done",2,"Windows Studio package","211900-580 · The Studio package passed fresh extraction, native help, sample capture and profile checks. The source archive contains 278 entries. The private offline world is excluded. The watcher launch button still targets the separately verified Studio build."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],
