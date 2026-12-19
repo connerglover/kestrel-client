@@ -6,6 +6,7 @@ license = "GPL-3.0-only"
 publish = false
 
 [dependencies]
+kestrel-metrics = { path = "../metrics" }
 crossbeam-queue = "0.3.14"
 kestrel-store = { path = "../store" }
 kestrel-styles = { path = "../styles" }

@@ -957,6 +957,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kestrel-metrics"
+version = "0.1.0-dev.1"
+dependencies = [
+ "kestrel-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "kestrel-policy"
 version = "0.1.0-dev.1"
 
@@ -974,6 +984,7 @@ name = "kestrel-runtime"
 version = "0.1.0-dev.1"
 dependencies = [
  "crossbeam-queue",
+ "kestrel-metrics",
  "kestrel-store",
  "kestrel-styles",
  "png",

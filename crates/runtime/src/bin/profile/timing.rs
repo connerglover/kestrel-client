@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer};
 use std::{fmt::Write as _, path::Path};
 
-const INVALID: &str = "Malformed or unsupported Studio CPU timing log.";
+const INVALID: &str = "Malformed or unsupported CPU timing log.";
 const LIMIT: usize = 2_000;
 const LABELS: [&str; 7] = [
     "Acquire surface",
@@ -51,6 +51,10 @@ pub(super) fn run(path: &Path) -> Result<(), &'static str> {
 }
 
 fn report(bytes: &[u8]) -> Option<String> {
+    kestrel_metrics::report(bytes).or_else(|| studio_report(bytes))
+}
+
+fn studio_report(bytes: &[u8]) -> Option<String> {
     let log: Log = serde_json::from_slice(bytes).ok()?;
     let retained = log.frames.len();
     let missing = log.total_presents.checked_sub(retained as u64)?;
@@ -189,6 +193,39 @@ mod tests {
             "evicted_frames":0,"discarded_inputs":2,"invalid_frames":{},"frames":[{rows}]}}"#,
             5 - rows.matches("\"present\"").count()
         )
+    }
+
+    const HOST: &str = r#"{"schema":"kestrel.host.cpu.v1","source":"window","clean_exit":true,
+        "total_frames":1,"invalid_frames":0,"evicted_frames":0,"discarded_inputs":0,"pauses":0,
+        "frames":[{"sequence":1,"interval_ns":null,"acquire_ns":1000,"simulate_ns":0,
+        "draw_ns":1200,"submit_ns":800,"finish_ns":500,"ticks":0,"immediate":null,"tick":null}]}"#;
+
+    #[test]
+    fn retains_each_timing_formats_own_output() {
+        for host in [HOST.to_owned(), HOST.replace("window", "offscreen")] {
+            let bytes = host.as_bytes();
+            let expected = kestrel_metrics::report(bytes).unwrap();
+            assert_eq!(report(bytes).unwrap(), expected);
+        }
+        let studio = fixture(FRAME);
+        assert_eq!(
+            report(studio.as_bytes()).unwrap(),
+            studio_report(studio.as_bytes()).unwrap()
+        );
+    }
+
+    #[test]
+    fn neither_decoder_rescues_inconsistent_or_mislabeled_logs() {
+        for invalid in [
+            HOST.replace("host.cpu", "studio.cpu"),
+            fixture(FRAME).replace("studio.cpu", "host.cpu"),
+            HOST.replace("host.cpu.v1", "host.cpu.v2"),
+            HOST.replace(r#","tick":null"#, ""),
+            HOST.replace(r#""sequence":1"#, r#""sequence":2"#),
+            fixture(IDLE).replace(r#""total_presents":5"#, r#""total_presents":3"#),
+        ] {
+            assert!(report(invalid.as_bytes()).is_none(), "{invalid}");
+        }
     }
 
     #[test]

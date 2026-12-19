@@ -957,6 +957,22 @@ function Test-PortableInstall([string] $Install, [string] $Report, [string] $Ver
         'Last input to submit return | 1 samples | 0.095000 / 0.095000 / 0.095000' -cnotin $summary) {
         throw 'Could not reproduce the synthetic callback timings'
     }
+    $hostSample = Join-Path $Report 'host timing fixture.json'
+    Set-Content -LiteralPath $hostSample -Encoding utf8NoBOM -Value @'
+{"schema":"kestrel.host.cpu.v1","source":"offscreen","clean_exit":true,"total_frames":2,
+"invalid_frames":0,"evicted_frames":0,"discarded_inputs":0,"pauses":0,"frames":[
+{"sequence":1,"interval_ns":null,"acquire_ns":1000,"simulate_ns":1000,"draw_ns":1000,"submit_ns":1000,
+"finish_ns":1000,"ticks":0,"immediate":{"count":1,"handlers_ns":1000,"first_to_submit_ns":5000,"last_to_submit_ns":5000},"tick":null},
+{"sequence":2,"interval_ns":20000,"acquire_ns":1000,"simulate_ns":1000,"draw_ns":1000,"submit_ns":1000,
+"finish_ns":1000,"ticks":1,"immediate":null,"tick":{"count":1,"handlers_ns":1000,"first_to_submit_ns":26000,"last_to_submit_ns":26000}}]}
+'@
+    $summary = & $cli timings $hostSample
+    if ($LASTEXITCODE -or
+        'Source offscreen. Exit clean. Retained frames 2 of 2.' -cnotin $summary -or
+        'First immediate input to submit return | 1 samples | 0.005000 / 0.005000 / 0.005000' -cnotin $summary -or
+        'First tick input to submit return | 1 samples | 0.026000 / 0.026000 / 0.026000' -cnotin $summary) {
+        throw 'Host timing reader lost a deferred input'
+    }
     if (Test-Path -LiteralPath "$Install/data") { throw 'Reading timings created profile data' }
     cargo run --locked --offline -p kestrel-runtime --example check-official -- "$Install/plugins"
     if ($LASTEXITCODE) { throw 'Guest validation failed' }

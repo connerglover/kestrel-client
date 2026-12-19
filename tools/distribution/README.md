@@ -242,6 +242,8 @@ For more detail, choose a new file and run these two commands in sequence. Close
 .\kestrel.exe timings .\session.json
 ```
 
+The reader also accepts a local host export with schema `kestrel.host.cpu.v1`. Immediate input is grouped with the next submitted frame. Input that requires a simulation tick waits for the next frame with a tick. The report separates the two groups even when several callbacks arrive together. Window logs measure through the return from presentation. An offscreen log uses a completion wait and omits application FPS. Neither measures physical input latency or establishes that a specific pixel changed.
+
 This includes the frame intervals and adds the last 2,000 valid CPU samples. Use only one of `--cpu-log`, `--frame-log` and `--capture` per launch. Logging is off by default. The reader works locally. Delete the JSON to remove the data. Timing patterns can reveal activity, so keep these files private. No key names, text, pointer locations, profile names or absolute timestamps are recorded.
 
 Look at the median (p50) for typical work and p95 or p99 for occasional slow frames. Acquisition can include waiting for a surface. Drawing covers building the UI. Submission covers encoding and sending work to the graphics queue. Presentation includes notifying the window and returning from the present call. These spans measure elapsed time on the application thread, including waits.
