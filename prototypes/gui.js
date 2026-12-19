@@ -590,7 +590,7 @@ window.addEventListener('message',e=>{
   }
   const labels=hudNames.map((name,i)=>i===hud.index?s.profile:s.profiles.includes(name)?name:null)
   const inactive=['fps','keystrokes'].filter(id=>s.lockdown||s.removedPlugins?.includes(id)||s.disabled.includes(id))
-  e.source.postMessage({type:'hud-open',hud,labels,inactive,accent:document.documentElement.style.getPropertyValue('--hot')},location.protocol==='file:'?'*':location.origin)
+  e.source.postMessage({type:'hud-open',hud,starters:[defaultHud(false),defaultHud(true)],labels,inactive,accent:document.documentElement.style.getPropertyValue('--hot')},location.protocol==='file:'?'*':location.origin)
  }else if(e.data?.type==='hud-saved'){
   if(s.experience==='Custom'){
    const index=hudIndex(s.customProfile)

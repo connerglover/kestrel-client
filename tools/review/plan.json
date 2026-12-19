@@ -17,6 +17,28 @@
     }
    }
   },
+  "html/hud/6": {
+   "from": 5,
+   "changes": {
+    "position": {
+     "fields":["precision","recovery"],
+     "basic":"No interface changes since round 5. Repeat for fresh interaction evidence only. Repeat centered FPS, show or hide, Right Shift with Appearance open and Enter at both sizes. In the connected editor Reset positions now returns unlocked widgets to the profile starter coordinates. Move both, reset, undo, redo and reopen after Done.",
+     "advanced":"No interface changes since round 5. Repeat for fresh interaction evidence only. Repeat the profile comparison, undo, Right Shift with Appearance open, Enter and Done at both sizes. Connected Reset positions now restores unlocked widgets to profile starter coordinates. Check lock, undo, redo and retained positions after reopening.",
+     "expert":"No interface changes since round 5. Repeat for fresh interaction evidence only. Repeat 310,104, Right Shift with Appearance open, Enter without Tab and KSS recovery at both sizes. Connected Reset positions now restores unlocked widgets to profile starter coordinates. Check exact locations, lock, undo, redo and retained values on reopen."
+    }
+   }
+  },
+  "html/hud/5": {
+   "from": 4,
+   "changes": {
+    "position": {
+     "fields":["precision","recovery"],
+     "basic":"Repeat centered FPS, show or hide, Right Shift with Appearance open and Enter at both sizes. In the connected editor Reset positions now returns unlocked widgets to the profile starter coordinates. Move both, reset, undo, redo and reopen after Done.",
+     "advanced":"Repeat the profile comparison, undo, Right Shift with Appearance open, Enter and Done at both sizes. Connected Reset positions now restores unlocked widgets to profile starter coordinates. Check lock, undo, redo and retained positions after reopening.",
+     "expert":"Repeat 310,104, Right Shift with Appearance open, Enter without Tab and KSS recovery at both sizes. Connected Reset positions now restores unlocked widgets to profile starter coordinates. Check exact locations, lock, undo, redo and retained values on reopen."
+    }
+   }
+  },
   "html/hud/4": {
    "from": 3,
    "changes": {
@@ -1050,7 +1072,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Offline block edits now refresh only affected terrain and lighting. The spawn capture is unchanged. All 149 private release checks passed. Next verify controls and frame pacing on a real display. Microsoft sign-in remains deferred."
+   "The offline build now applies camera motion after ticks and renders walking, tinted grass, foliage and the clipped crosshair from the supplied source. All 177 release checks passed. Live controls and paired comparisons remain open. Microsoft sign-in is deferred."
   ]
  ],
  "finished": [
@@ -1080,7 +1102,7 @@
   "handoff"
  ],
  "active": [],
- "next": "Review the revised Plugins page in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "next": "The connected HUD now resets unlocked items to their profile positions. All three retests passed in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [

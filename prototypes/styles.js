@@ -372,6 +372,7 @@ if(walkthrough){
    }
   }
   for(const id of ids) $(id).toggleAttribute('data-inactive',event.data.inactive?.includes(id));
+  connectedStarters=event.data.starters;
   loadEditor(()=>event.data.hud);
  }
  window.addEventListener('message',receiveHud);

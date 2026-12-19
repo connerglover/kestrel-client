@@ -20,6 +20,7 @@ const ids=Object.keys(names), panels=['layers','inspector'];
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const rect=id=>$(id).getBoundingClientRect();
 const playing=()=>document.body.classList.contains('play');
+let connectedStarters;
 const walkthrough=window.parent!==window && location.hash==='#walkthrough';
 const editorKey=key=>walkthrough?'walkthrough-'+key:key;
 const storage=editorKey('kestrel-hud-1');
@@ -322,7 +323,7 @@ $('profile').onchange=()=>{
  selections[index]=sel;index=$('profile').selectedIndex;select(selections[index]);
 };
 $('reset').onclick=()=>change(()=>{
- const defaults=initial(index);
+ const defaults=connectedStarters?.[index]??initial(index);
  for(const id of ids){
   if(profile()[id].locked)continue;
   const {x,y}=defaults[id];releasePin(profile()[id],'x');releasePin(profile()[id],'y');
