@@ -1,5 +1,5 @@
 {
-  "checkpoint": "2838230", "verified": "2026-12-18", "tests": 684, "gpuTests": 158,
+  "checkpoint": "eb4187e", "verified": "2026-12-18", "tests": 733, "gpuTests": 158,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -101,7 +101,7 @@
       "rows": [
         ["Customize","Local preview","Try the five palettes, frame brightness, accent color, background and sidebar. Apply saves your choices in this browser."],
         ["Play and return","Sample data","Select a profile, open a world preview and return through the pause menu. No account or server connection."],
-        ["Edit the HUD","Round trip","The bundled editor retained a changed color after Done and reopening. The approved native editor stays separate."]
+        ["Edit the HUD","Round trip","Reset restores the profile’s starting positions and preserves locked widgets. Three reviewers retested both sizes. The owner approved the HUD direction. The native launcher awaits approval."]
       ]
     },
     "hud": {
@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "Private offline build · 149 release checks passed, including eight GPU checks. Terrain edits now update affected sections. Physical input, paired comparison and PvP remain open. The independent client is a read-only observer.",
+      "note": "Private offline build · 177 release checks passed, including 12 GPU checks. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -194,7 +194,7 @@
         ["todo",2,"Encrypted walking","The observer no longer walks. Verify the port on an authorized session when multiplayer is ready."],
         ["todo",2,"Camera between network samples","Independent camera prediction retired. Compare the source-based view and actual input timing."],
         ["todo",2,"Movement trial recorder","Only archived records remain readable. Capture paired traces from the source-based player."],
-        ["active",97,"Movement, combat and interaction","Offline checks cover ground motion, sprint, movement collisions, creative edits, sheep targeting, unarmed damage, immunity and knockback. Player combat remains open."],
+        ["active",97,"Movement, combat and interaction","Offline checks cover input order, hotbar selection, airborne sprint hits, creative edits, sheep targeting, immunity, knockback and the last death tick. Player combat remains open."],
         ["active",100,"Singleplayer and saves","A bounded flat map supports local controls and versioned player saves. GPU checks covered block editing, reopening, damage and sheep removal. Original saves and full simulation remain open."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
@@ -204,7 +204,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "The gallery and completed scores describe the independent renderer. The private offline renderer matched its own previous spawn image and full rebuilds on six new GPU tests. Original game comparisons are pending.",
+      "note": "The gallery and scores describe the independent renderer. Private debug and release captures match each other after updating grass, leaves and lighting. GPU checks cover camera bob, moving sheep and crosshair clipping. Original game comparisons are pending.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -212,7 +212,7 @@
         ["done",4,"Opaque texture arrays","22f384b · A local tile repeated across both axes on a single merged draw."],
         ["done",5,"Recovery and frame budgets","Device replacement, stale sessions and deferred geometry tested."],
         ["done",2,"Local CPU timing reports","Studio --cpu-log tracks callbacks, drawing and queue submission. The extracted timings command reproduced all 21 percentiles from the offscreen test."],
-        ["active",12,"Optimize frame delivery","The private 720p edit test took 0.14 ms inside a section and 0.19 ms at its edge, down from 7.92 and 7.91 ms. These are offscreen medians through completion wait on one RTX 5070 Ti. Monitor latency and live frame pacing are unmeasured."],
+        ["active",12,"Optimize frame delivery","A scripted run retained 120 frames, 40 simulation ticks, 240 camera callbacks and 12 movement inputs. The timing report separates next-frame and next-tick input. Monitor latency and live frame pacing remain unmeasured."],
         ["done",5,"Blended cell surfaces","Vulkan readback checked glass in front of and behind actors, ice animation, foliage cutouts and seam changes. Hidden RGB no longer tints an interpolated frame."],
         ["done",5,"Local block and sky lighting","Checked ten synthetic room cases twice. GPU pixels changed when a nearby light was added and returned to the same color after removal."],
         ["active",35,"World geometry and lighting","Scripted time and weather dimmed skylight while preserving block light. The same scene returned at noon without mesh uploads. Local light on actors, precipitation, large scenes and authorized comparisons remain open."],
@@ -283,7 +283,7 @@
     },
     {
       "id": "shaders", "name": "Shaders and performance", "color": "#e2cd71", "refs": "SHADER HW COMP FO TECH",
-      "note": "Studio shader previews and timings are separate from play. The private build translates the default fixed-function operations for the supported world. Optional game post shaders remain open.",
+      "note": "Studio shader previews remain separate from play. The private build translates the default fixed-function path, including cutout thresholds, face tint and fog. GPU checks matched the same scene and HUD on linear and sRGB texture storage. Optional game post shaders remain open.",
       "items": [
         ["done",2,"GPU timings by pass","The extracted Windows tool recorded 60 frames per preset. Every timed frame matched its reference pixels. No gameplay performance comparison."],
         ["active",18,"Optimization coverage","Map researched techniques to measured implementations and regressions."],
@@ -302,7 +302,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows build includes the native offline viewer, Studio, shader previews and local management tools. Gameplay and cross-platform checks remain open.",
       "items": [
-        ["done",2,"Windows Studio package","211900-580 · The Studio package passed fresh extraction, native help, sample capture and profile checks. The source archive contains 278 entries. The private offline world is excluded. The watcher launch button still targets the separately verified Studio build."],
+        ["done",2,"Windows Studio package","213758-956 · Studio passed fresh extraction, sample capture, profile checks and both timing formats. The source archive contains 295 entries. The private offline world is excluded. The watcher launch button still targets the separately verified Studio build."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],
