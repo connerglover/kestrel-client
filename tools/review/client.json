@@ -1,5 +1,5 @@
 {
-  "checkpoint": "1243698", "verified": "2026-12-18", "tests": 702, "gpuTests": 199,
+  "checkpoint": "17a2f6a", "verified": "2026-12-18", "tests": 733, "gpuTests": 219,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -176,7 +176,7 @@
         ["active",3,"Session negotiation","The reference adapter rechecks permissions, player and server identity. The client sent settings once after each scripted Join, with no repeat on respawn. Keepalives could not extend the wait for a first position. Live registration, service approval, account consent and a provider remain open."],
         ["done",1,"Manual status command","The opt-in kestrel-status command targets only 127.0.0.1:25565. Six offline tests covered arguments, deadlines, peer checks, exact bytes and teardown. No live request."],
         ["blocked",49,"Native game connection","The offline reference check passed both pinned files and eight settings. Owner startup, effective runtime settings and authorized service access are unverified. No connection attempted."],
-        ["done",3,"Offline account checks","Guest needs no file. Saved players retain individual fields of view. Switching back restored every pixel. A failed replacement and competing writers left the saved list intact. The separate service checks used scripted responses."],
+        ["done",3,"Offline account checks","Guest needs no file. Saved players retain individual fields of view. In the extracted Windows build, --guest reproduced the default image without changing the selected player or a damaged player file. No sign-in or server access."],
         ["blocked",32,"Account sign-in and session renewal","Deferred until Hypixel preparation. Offline players have no server credentials or multiplayer permissions."],
         ["done",3,"Single-column fixture to wgpu","Five decoder tests and Vulkan readback verified partial updates, cross-border light and removal on synthetic data."],
         ["done",3,"Bulk terrain and falling blocks","Vulkan readback confirmed block edits, moving and occluded objects, removal and session isolation on authored packets."],
@@ -194,7 +194,7 @@
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
         ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
         ["done",2,"Movement trial recorder","Camera, flight, game mode, riding and sleep changes invalidate the grounded trial. The comparator rejects off-course runs and generated saves showing riding, sleep or a wake transition. No paired stock saves."],
-        ["active",97,"Movement, combat and interaction","In encrypted tests, Left Shift lowered the eye and reduced the forward step from 0.10 to 0.03. Release restored the same image at fixed feet. Tested focus loss, partial writes and buffered corrections. Physical input, item use, combat, vehicles, sleep interaction and stock movement remain open."],
+        ["active",97,"Movement, combat and interaction","In encrypted fixtures, a fresh click sent one swing and targeted the visible actor. A wall or reused actor ID blocked the attack. Verified moving clicks across a 50 ms tick, partial writes, focus loss and held sneak. Item use, physical input, server acceptance and combat behavior remain open."],
         ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
@@ -302,7 +302,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows build includes the native offline viewer, Studio, shader previews and local management tools. Gameplay and cross-platform checks remain open.",
       "items": [
-        ["done",2,"Windows Studio package","012846-965 · All four executables, 20 file digests and 156 dependency notices matched. Fresh extraction passed offline player switching, Guest recovery, Studio and shader checks."],
+        ["done",2,"Windows Studio package","201917-174 · All four executables, 20 file digests, 301 source files and 156 dependency notices matched. Fresh extraction passed offline player switching, one-launch Guest recovery, Studio and shader checks."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

@@ -1050,7 +1050,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Left Shift now changes stance, movement and camera height in encrypted fixtures. Checking interactions on local data next. The offline viewer stays passive. Microsoft sign-in is deferred until Hypixel preparation."
+   "Encrypted tests now cover pressing the left mouse button while moving, turning or facing a wall. The offline viewer can open as Guest without reading saved players. Next up is item use. Microsoft sign-in is deferred until Hypixel preparation."
   ]
  ],
  "finished": [
