@@ -1,5 +1,5 @@
 {
-  "checkpoint": "488b80c", "verified": "2026-12-18", "tests": 747, "gpuTests": 242,
+  "checkpoint": "1b7115c", "verified": "2026-12-18", "tests": 764, "gpuTests": 255,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "Use Guest or a saved player in the native offline viewer. Its sample earns no gameplay credit. A live join and paired vanilla comparison are still open.",
+      "note": "The private offline build has a bounded world with direct controls and local saves. Its 55 checks are separate from the workspace totals. Physical input, a live join and paired vanilla comparison remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -194,8 +194,8 @@
         ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
         ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
         ["done",2,"Movement trial recorder","Camera, flight, game mode, riding and sleep changes invalidate the grounded trial. The comparator rejects off-course runs and generated saves showing riding, sleep or a wake transition. No paired stock saves."],
-        ["active",97,"Movement, combat and interaction","Encrypted tests cover actor clicks behind walls, moving attacks, held sneak and right-click use of a tagged sword. Switching slots or losing focus ends the hold. The client preserves a fresh press during a delayed release. Block interaction, physical input and server acceptance remain open."],
-        ["todo",100,"Singleplayer and saves","Create, play, save, reload and recover an actual world."],
+        ["active",97,"Movement, combat and interaction","Encrypted fixtures verified block faces, exact held stacks, camera turns and movement ordering. Private offline checks cover movement, jumps, sprint timing and block edits. Physical controls, entity combat and server acceptance remain open."],
+        ["active",100,"Singleplayer and saves","Private Windows build · A 96 × 96 flat world supports local controls and nine full blocks. Saved and reloaded a placed wall with identical pixels, then broke it and walked through. Original world formats, complete simulation and physical play remain open."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
         ["todo",58,"Multiplayer session","Verify join, play, disconnect and reconnect on a permitted test server."],
@@ -302,7 +302,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows build includes the native offline viewer, Studio, shader previews and local management tools. Gameplay and cross-platform checks remain open.",
       "items": [
-        ["done",2,"Windows Studio package","202835-583 · Four executables, 20 file digests, 312 source files and 156 dependency notices matched. Fresh extraction passed offline player switching, one-launch Guest recovery, Studio and shader checks. The watcher launch button still targets the separately verified Studio build."],
+        ["done",2,"Windows Studio package","203905-883 · Four executables, 20 file digests, 324 source files and 156 dependency notices matched. Fresh extraction passed. The private offline world is excluded. The watcher launch button still targets the separately verified Studio build."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

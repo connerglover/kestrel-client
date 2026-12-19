@@ -1,5 +1,7 @@
 # Integrated development plan
 
+**Active owner amendment · 2026-12-18.** The private offline build takes priority during stage 2a. It translates the supplied 1.8.9 Java source locally. See [private offline world](matrix.md#private-offline-world). The boundaries below for the independent client and its separate stock server apply to the multiplayer and distribution work.
+
 The [revised brief](../Kestrel-Goal.md#4-architecture-and-gameplay-integration) makes the standalone Rust client the integration target. Kestrel handles input, presentation and local state. A separate stock server owns simulation and saves. There is no dependency on rendering hooks, another native client or a JVM inside Kestrel. The [research](research.md), [benchmark protocol](benchmarks.md) and [acceptance ledger](matrix.md) distinguish plans, measurements and verified sessions.
 
 ## Dependency order
@@ -17,7 +19,11 @@ The [revised brief](../Kestrel-Goal.md#4-architecture-and-gameplay-integration) 
 
 ## Offline players
 
-For the current development pass use `kestrel-client --sample` with Guest or a [saved local player](../tools/distribution/README.md#choose-an-offline-player). The [local store](../crates/store/src/offline.rs) holds names, a selection and per-player vertical field of view. A new process snapshots the selected player. Switching affects subsequent launches. Keep offline names out of Studio profile sharing, plugin data, PNG metadata and online account discovery. No password, UUID or service token is required or created.
+The private executable under `out/private-189/target/release` starts a bounded world for the selected offline player. The private `players` directory holds local preferences and one world per case-insensitive name. Guest uses its own world. Removing a name leaves its world on disk. A later player of the same name reopens that world. Preserve this folder and the private source before clearing build output. Keep the supplied files outside the checkout. Never use a private save as evidence for stock world compatibility.
+
+### Independent replay viewer
+
+Use `kestrel-client --sample` for the [selected local player](../tools/distribution/README.md#choose-an-offline-player). Use `--sample --guest` for one launch without reading or changing the selection. The [local store](../crates/store/src/offline.rs) holds names, a selection and per-player vertical field of view. A new process snapshots the selected player. Switching affects subsequent launches. Keep offline names out of Studio profile sharing, plugin data, PNG metadata and online account discovery. No password, UUID or service token is required or created.
 
 The [native viewer](../apps/client/src/replay.rs) reads the original lighthouse sample or a bounded, explicitly selected Play transcript. It shares the client presentation path. In-memory transport discards every reply. Packet timestamps drive the view independently of network timeouts. The first positioned frame must settle before playback advances. An explicit headless capture holds time fixed through GPU publication. The sample contains original geometry and a scripted camera. Gameplay recording, world simulation and saves remain out of scope for this tool.
 
@@ -97,6 +103,8 @@ Use only the play window's vertical wheel events. Up selects the previous slot, 
 If an input write stalls before accepting any byte, check for incoming changes before retrying. Keep the original deadline while replacing a pending slot. A stalled movement can retry its exact sample if no inbound data arrived. Otherwise withdraw it before decoding and preserve the sampled turn unless a correction or loss of control clears it. Finish any accepted prefix and flush the frame before processing later input.
 
 ### Manual item use
+
+First test the center ray of the submitted camera against the visible scene. A unique opaque cube face within the provisional 4.5-block reach permits one request with its position, face, local cursor in sixteenths and verified hand. An explicitly empty hand is valid on a face. Unknown cells, ambiguous edges, foreground objects and a changed hand prevent a request. Only confirmed clear air permits untargeted use. If a local turn is visible before a due walking step, flush the turn, recheck the hit and then allow the step. Another tap cannot postpone that step again.
 
 One right-button press on a settled, focused and captured view can request use of a [supported item](../apps/client/src/transport/use_kind.rs). Pin the selected stack revision. A replacement with the same ID, count and damage can still have a different tag. Discard an unstarted request after 250 ms, a conflicting turn or loss of control. For held items, finish an accepted start and send one release when the button goes up or the player loses control. A turn after the first accepted byte must preserve the hold. Keep at most one new press behind a pending release. Death and respawn retire the old interaction. Instant items have no release or automatic repeat. The server owns acceptance, inventory changes and effects. Targeted block interaction requires separate face and position evidence.
 

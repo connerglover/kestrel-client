@@ -15,6 +15,9 @@ offscreen results do not establish gameplay compatibility for the main client.
 | From the repository root | Command |
 | --- | --- |
 | Build the native workspace | `cargo build --workspace --locked` |
+| Open the native viewer as Guest for one launch | `cargo run --locked --offline -p kestrel-client -- --sample --guest` |
+| List [local players](tools/distribution/README.md#choose-an-offline-player) | `cargo run --locked --offline -p kestrel-client -- accounts list` |
+| Open the viewer with the selected player | `cargo run --locked --offline -p kestrel-client -- --sample` |
 | Inspect the prepared 1.8.9 server files offline | `cargo run --locked --offline -p kestrel-client --bin kestrel-reference-check` |
 | Build the self-contained HTML walkthrough | `python -B tools/review/bundle_workspace.py` |
 | Run the [local HTML draft](http://127.0.0.1:47893/) | `python -B tools/review/bundle_workspace.py --serve` |
@@ -22,6 +25,11 @@ offscreen results do not establish gameplay compatibility for the main client.
 | Check the offline CLI | `cargo run --locked --manifest-path offline/Cargo.toml -p kestrel-cli -- status` |
 | Start the [native review watcher](http://127.0.0.1:47891/) | `python -B tools/review/server.py` |
 | Start the [offline dashboard](http://127.0.0.1:49819/) | `python -B offline/tools/dashboard/serve.py --background` |
+
+The native viewer uses local names and per-player field of view. To carry them
+to a fresh build, close the viewer and copy the private `offline-accounts.json`
+beside the new executable only if there is no existing player list there.
+Guest needs no file. Local players cannot sign in to servers.
 
 Open `out/Kestrel-preview.html` directly for the offline walkthrough. The
 [source draft](prototypes/workspace.html) also works with the adjacent files.

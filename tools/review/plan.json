@@ -1050,7 +1050,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Encrypted tests now cover right-click item use, releasing while walking and changes to the selected item. Next verify interaction with a displayed block face. The offline viewer remains passive. Microsoft sign-in is deferred until Hypixel preparation."
+   "The private offline world supports direct controls, block edits and per-player saves. Next compare movement and targeting tick by tick with the supplied 1.8.9 source. Physical input and PvP remain unverified. Microsoft sign-in is deferred until Hypixel preparation."
   ]
  ],
  "finished": [

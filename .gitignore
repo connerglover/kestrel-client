@@ -95,6 +95,8 @@ htmlcov/
 # ===== Project-specific rules =====
 /target/
 /out/
+offline-accounts.json
+offline-accounts.lock
 .impeccable/
 *.log
 *.tmp
