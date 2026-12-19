@@ -27,6 +27,8 @@ Use `accounts use Birch` to switch back, `accounts fov default` to restore the o
 
 The selected name appears in the window title. Changes take effect when you next open the viewer or capture a frame. The local list, selection and view settings live in `offline-accounts.json` beside the executable. Treat that file as private. Studio profiles and exported themes stay separate. Offline names grant no access to game services or servers.
 
+For one session as Guest, run `.\kestrel-client.exe --sample --guest` or add `--guest` to a replay or capture command. This skips the player file entirely, even if it is damaged. Your saved selection stays in place for the next normal launch.
+
 ## Review a recording offline
 
 Use `.\kestrel-client.exe --sample` to open the built-in sample. To review your own local recording, replace `--sample` with `--replay .\own.kstrpl`. The viewer only plays recordings. It cannot start a game, sign in or connect to a server.

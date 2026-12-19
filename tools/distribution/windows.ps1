@@ -916,9 +916,24 @@ function Test-OfflineClient([string] $Install, [string] $Report) {
     $wide = Join-Path $Report 'client-wide.png'
     Invoke-OfflineClientCheck $private $work @('--sample', '--capture', $wide) 60000 | Out-Null
     if ((Get-FileHash $wide).Hash -eq (Get-FileHash $shot).Hash) { throw 'Offline FOV did not change the sample' }
+    $temporary = Join-Path $Report 'client-temporary-guest.png'
+    Invoke-OfflineClientCheck $private $work @('--sample', '--guest', '--capture', $temporary) 60000 | Out-Null
+    if ((Get-FileHash $temporary).Hash -ne (Get-FileHash $shot).Hash -or
+        (Invoke-OfflineClientCheck $private $work @('accounts', 'list') 10000) -cne $players) {
+        throw 'Temporary Guest must use the original view and retain the saved selection'
+    }
     Invoke-OfflineClientCheck $private $work @('accounts', 'remove', 'Birch') 10000 | Out-Null
     if ((Invoke-OfflineClientCheck $private $work @('accounts', 'list') 10000) -cne $guest) {
         throw 'Offline player removal did not restore Guest'
+    }
+    # This roster is a disposable fixture in the private extraction.
+    $roster = Join-Path $private 'offline-accounts.json'
+    Set-Content -LiteralPath $roster -Value '{' -NoNewline -Encoding utf8NoBOM
+    $recovery = Join-Path $Report 'client-recovery.png'
+    Invoke-OfflineClientCheck $private $work @('--sample', '--guest', '--capture', $recovery) 60000 | Out-Null
+    if ((Get-FileHash $recovery).Hash -ne (Get-FileHash $shot).Hash -or
+        (Get-Content -LiteralPath $roster -Raw) -cne '{') {
+        throw 'Guest recovery changed the damaged player file or rendered the wrong view'
     }
 }
 

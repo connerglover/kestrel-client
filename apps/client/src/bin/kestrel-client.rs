@@ -1,7 +1,7 @@
 //! Offline native viewer for an authored sample or a selected replay.
 
 use kestrel_client::Error;
-use kestrel_store::OfflineAccounts;
+use kestrel_store::{OfflineAccounts, OfflinePlayer};
 use std::{
     env,
     ffi::{OsStr, OsString},
@@ -16,10 +16,11 @@ Kestrel offline viewer
   kestrel-client accounts use <name>
   kestrel-client accounts remove <name>
   kestrel-client accounts fov <30-100|default>
-  kestrel-client --sample
-  kestrel-client --replay <file.kstrpl>
+  kestrel-client --sample [--guest]
+  kestrel-client --replay <file.kstrpl> [--guest]
 
 Guest is the default. Adding a local player selects it for future launches.
+Use --guest for one launch without reading or changing saved players.
 Use 1-16 letters A-Z, digits or underscores. Field of view is per player.
 Add --capture <frame.png> to save a new PNG without opening a window.
 With --capture, use --at-ms <time> for 0 to 600000 milliseconds (default 0).
@@ -30,10 +31,7 @@ fn main() -> ExitCode {
     if args.first().is_some_and(|arg| arg == "accounts") {
         return accounts(&args[1..]);
     }
-    let (code, message) = run(&args, |source, capture| {
-        let players = local_players().map_err(|_| Error::LocalPlayers)?;
-        kestrel_client::replay::run_offline(source, capture, Some(players.selected()))
-    });
+    let (code, message) = run(&args, local_players, kestrel_client::replay::run_offline);
     if code == ExitCode::SUCCESS {
         println!("{message}");
     } else {
@@ -127,17 +125,20 @@ fn file(value: &OsStr, extension: &str) -> Option<PathBuf> {
 struct Request {
     source: Option<PathBuf>,
     capture: Option<(PathBuf, u32)>,
+    guest: bool,
 }
 
 fn parse(args: &[OsString]) -> Option<Request> {
     let mut source = None;
     let mut sample = false;
+    let mut guest = false;
     let mut capture = None;
     let mut time = None;
     let mut args = args.iter();
     while let Some(flag) = args.next() {
         match flag.to_str()? {
             "--sample" if !sample => sample = true,
+            "--guest" if !guest => guest = true,
             "--replay" if source.is_none() => source = Some(file(args.next()?, "kstrpl")?),
             "--capture" if capture.is_none() => capture = Some(file(args.next()?, "png")?),
             "--at-ms" if time.is_none() => {
@@ -156,12 +157,18 @@ fn parse(args: &[OsString]) -> Option<Request> {
     Some(Request {
         source,
         capture: capture.map(|path| (path, time.unwrap_or(0))),
+        guest,
     })
 }
 
 fn run(
     args: &[OsString],
-    view: impl FnOnce(Option<PathBuf>, Option<(PathBuf, u32)>) -> Result<(), Error>,
+    load: impl FnOnce() -> kestrel_store::Result<OfflineAccounts>,
+    view: impl FnOnce(
+        Option<PathBuf>,
+        Option<(PathBuf, u32)>,
+        Option<&OfflinePlayer>,
+    ) -> Result<(), Error>,
 ) -> (ExitCode, &'static str) {
     if args.is_empty() || matches!(args, [flag] if flag == "--help") {
         return (ExitCode::SUCCESS, USAGE);
@@ -170,7 +177,19 @@ fn run(
         return (ExitCode::from(2), USAGE);
     };
     let saving = request.capture.is_some();
-    match view(request.source, request.capture) {
+    let players = if request.guest {
+        None
+    } else {
+        let Ok(players) = load() else {
+            return (ExitCode::FAILURE, failure(Error::LocalPlayers, saving));
+        };
+        Some(players)
+    };
+    match view(
+        request.source,
+        request.capture,
+        players.as_ref().map(OfflineAccounts::selected),
+    ) {
         Ok(()) if saving => (ExitCode::SUCCESS, "Saved the replay frame as a PNG."),
         Ok(()) => (ExitCode::SUCCESS, "Offline viewer closed."),
         Err(error) => (ExitCode::FAILURE, failure(error, saving)),
@@ -180,7 +199,7 @@ fn run(
 fn failure(error: Error, saving: bool) -> &'static str {
     match error {
         Error::LocalPlayers => {
-            "Cannot read offline accounts. Check offline-accounts.json beside the executable."
+            "Cannot read offline accounts. Keep offline-accounts.json beside the executable intact. Add --guest to --sample or --replay to use Guest for one launch."
         }
         Error::Device => {
             "Could not start the graphics device. Check the graphics driver and device support."
@@ -208,7 +227,15 @@ fn failure(error: Error, saving: bool) -> &'static str {
 mod tests {
     use super::*;
 
-    fn never(_: Option<PathBuf>, _: Option<(PathBuf, u32)>) -> Result<(), Error> {
+    fn no_roster() -> kestrel_store::Result<OfflineAccounts> {
+        panic!("unexpected player lookup")
+    }
+
+    fn never(
+        _: Option<PathBuf>,
+        _: Option<(PathBuf, u32)>,
+        _: Option<&OfflinePlayer>,
+    ) -> Result<(), Error> {
         panic!("unexpected viewer launch")
     }
 
@@ -216,7 +243,7 @@ mod tests {
     fn help_and_no_arguments_are_inert() {
         assert!(USAGE.contains("kestrel-client"));
         for args in [vec![], vec!["--help".into()]] {
-            assert_eq!(run(&args, never), (ExitCode::SUCCESS, USAGE));
+            assert_eq!(run(&args, no_roster, never), (ExitCode::SUCCESS, USAGE));
         }
     }
 
@@ -225,6 +252,10 @@ mod tests {
         for args in [
             &["--help", "--sample"][..],
             &["--sample", "--sample"],
+            &["--guest"],
+            &["--guest", "--sample", "--guest"],
+            &["--guest", "accounts", "list"],
+            &["--guest", "--replay", "private.kstrpl", "--sample"],
             &["--replay"],
             &["--replay", "private.kstrpl", "--sample"],
             &["--replay", "a.kstrpl", "--replay", "b.kstrpl"],
@@ -251,16 +282,18 @@ mod tests {
             ],
         ] {
             let flags: Vec<_> = args.iter().map(OsString::from).collect();
-            assert_eq!(run(&flags, never), (ExitCode::from(2), USAGE));
+            assert_eq!(run(&flags, no_roster, never), (ExitCode::from(2), USAGE));
         }
         for time in ["", "-1", "+1", "1.5", "600001", "4294967296"] {
             let args = ["--sample", "--capture", "a.png", "--at-ms", time].map(OsString::from);
-            assert_eq!(run(&args, never), (ExitCode::from(2), USAGE));
+            assert_eq!(run(&args, no_roster, never), (ExitCode::from(2), USAGE));
         }
     }
 
     #[test]
     fn dispatches_sample_and_selected_file_with_optional_capture() {
+        let dir = tempfile::tempdir().unwrap();
+        let load = || OfflineAccounts::open(dir.path());
         let mut seen = Vec::new();
         for args in [
             &["--sample"][..],
@@ -276,7 +309,8 @@ mod tests {
             ],
         ] {
             let flags: Vec<_> = args.iter().map(OsString::from).collect();
-            let (code, _) = run(&flags, |source, capture| {
+            let (code, _) = run(&flags, load, |source, capture, player| {
+                assert_eq!(player.unwrap().name(), "Guest");
                 seen.push((source, capture));
                 Ok(())
             });
@@ -297,15 +331,81 @@ mod tests {
     }
 
     #[test]
+    fn guest_skips_a_damaged_roster_without_silently_resetting_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("offline-accounts.json");
+        std::fs::write(&file, b"{").unwrap();
+        let load = || OfflineAccounts::open(dir.path());
+        for args in [
+            &["--sample"][..],
+            &[
+                "--replay",
+                "local.kstrpl",
+                "--capture",
+                "frame.png",
+                "--at-ms",
+                "41",
+            ],
+        ] {
+            let mut flags: Vec<_> = args.iter().map(OsString::from).collect();
+            let (code, message) = run(&flags, load, never);
+            assert_eq!(code, ExitCode::FAILURE);
+            assert!(message.contains("--guest"));
+            flags.push("--guest".into());
+            let (code, _) = run(&flags, no_roster, |source, capture, player| {
+                assert!(player.is_none());
+                if args[0] == "--replay" {
+                    assert_eq!(source, Some("local.kstrpl".into()));
+                    assert_eq!(capture, Some(("frame.png".into(), 41)));
+                } else {
+                    assert!(source.is_none() && capture.is_none());
+                }
+                Ok(())
+            });
+            assert_eq!(code, ExitCode::SUCCESS);
+            assert_eq!(std::fs::read(&file).unwrap(), b"{");
+        }
+    }
+
+    #[test]
+    fn guest_applies_only_to_this_launch() {
+        let dir = tempfile::tempdir().unwrap();
+        let load = || OfflineAccounts::open(dir.path());
+        let mut players = load().unwrap();
+        players.add("Birch").unwrap();
+        players.set_fov(Some(82)).unwrap();
+        let flags = ["--guest", "--sample"].map(OsString::from);
+        let (code, _) = run(&flags, no_roster, |_, _, player| {
+            assert!(player.is_none());
+            Ok(())
+        });
+        assert_eq!(code, ExitCode::SUCCESS);
+        let (code, _) = run(&flags[1..], load, |_, _, player| {
+            let player = player.unwrap();
+            assert_eq!(player.name(), "Birch");
+            assert_eq!(player.fov(), Some(82));
+            Ok(())
+        });
+        assert_eq!(code, ExitCode::SUCCESS);
+    }
+
+    #[test]
     fn runtime_failure_is_redacted() {
-        let args = ["--replay", "private.kstrpl", "--capture", "private.png"].map(OsString::from);
+        let args = [
+            "--replay",
+            "private.kstrpl",
+            "--capture",
+            "private.png",
+            "--guest",
+        ]
+        .map(OsString::from);
         for (error, hint) in [
             (Error::Recording, "recording"),
             (Error::Device, "graphics"),
             (Error::Phase, "--at-ms"),
             (Error::Export, "new PNG"),
         ] {
-            let (code, message) = run(&args, |_, _| Err(error));
+            let (code, message) = run(&args, no_roster, |_, _, _| Err(error));
             assert_eq!(code, ExitCode::FAILURE);
             assert!(message.contains(hint));
             assert!(!message.contains("private"));
@@ -314,7 +414,11 @@ mod tests {
 
     #[test]
     fn missing_camera_without_capture_omits_the_time_option() {
-        let (code, message) = run(&["--sample".into()], |_, _| Err(Error::Phase));
+        let (code, message) = run(
+            &["--sample".into(), "--guest".into()],
+            no_roster,
+            |_, _, _| Err(Error::Phase),
+        );
         assert_eq!(code, ExitCode::FAILURE);
         assert!(message.contains("camera position"));
         assert!(!message.contains("--at-ms"));
