@@ -678,10 +678,9 @@ where
         let Some(play) = &mut self.play else {
             return Ok(());
         };
-        play.window_event(id, &event)?;
-        match grab::request(&event) {
+        match play.host_window_event(id, &event)? {
             Some(Request::Release) => self.release()?,
-            Some(Request::Capture)
+            Some(Request::Primary)
                 if self.grab.is_none()
                     && self.focused
                     && window.has_focus()

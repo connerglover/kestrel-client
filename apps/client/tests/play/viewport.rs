@@ -1363,6 +1363,16 @@ mod mode;
 
 #[path = "look.rs"]
 mod look;
+#[path = "primary.rs"]
+mod primary;
+#[path = "primary_focus.rs"]
+mod primary_focus;
+#[path = "primary_io.rs"]
+mod primary_io;
+#[path = "primary_stale.rs"]
+mod primary_stale;
+#[path = "primary_turn.rs"]
+mod primary_turn;
 #[path = "sneak.rs"]
 mod sneak;
 

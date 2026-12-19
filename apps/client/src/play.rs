@@ -49,12 +49,23 @@ impl Tracked {
     }
 
     // <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/entities.json>
-    fn actor_style(&self) -> Option<u8> {
-        match (self.form, self.object.kind) {
-            (Form::Player, _) => Some(if self.flags & 2 != 0 { 128 } else { 0 }),
-            (Form::Mob, 90..=92) => Some(self.object.kind - 89),
-            _ => None,
+    fn actor(&self) -> Option<Actor> {
+        if self.hidden() {
+            return None;
         }
+        let style = match (self.form, self.object.kind) {
+            (Form::Player, _) if self.flags & 2 != 0 => 128,
+            (Form::Player, _) => 0,
+            (Form::Mob, 90..=92) => self.object.kind - 89,
+            _ => return None,
+        };
+        Some(Actor {
+            position: self.object.position,
+            style,
+            yaw: self.object.yaw,
+            head_yaw: self.head_yaw,
+            pitch: self.object.pitch,
+        })
     }
 }
 
@@ -65,6 +76,22 @@ pub struct Observation {
     pub section_revision: u64,
     pub entity_revision: u64,
     pub state: u16,
+}
+
+// A click can outlive the actor it hit, even if the same ID is reused at
+// the same position. Only the trusted pump keeps these within one session.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PrimaryTarget {
+    id: i32,
+    view: PrimaryView,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PrimaryView {
+    correction: u64,
+    pose: Pose,
+    terrain: u64,
+    entities: u64,
 }
 
 /// Eligibility at the current position for the isolated flat-ground walk.
@@ -167,6 +194,7 @@ pub struct Session {
     vehicle: Option<i32>,
     sleeping: bool,
     pose: Option<Pose>,
+    last_correction: u64,
     framing: Framing,
     assembler: Assembler,
     replies: VecDeque<Vec<u8>>,
@@ -196,6 +224,7 @@ impl Session {
             vehicle: None,
             sleeping: false,
             pose: None,
+            last_correction: 0,
             framing,
             assembler: Assembler::default(),
             replies: VecDeque::new(),
@@ -311,6 +340,76 @@ impl Session {
         let entity_id = self.local_id.ok_or(Error::Phase)?;
         Ok(self.framing.encode(&Outbound::Sneak { entity_id, held })?)
     }
+    // The viewport separately verifies that this submission reached the
+    // screen. Never use a newer CPU snapshot to pick from an older batch.
+    fn primary_view(&self) -> Option<PrimaryView> {
+        if self.mapping != Some(Mapping::Catalog)
+            || self.objects_dirty
+            || self.view.dirty.len() != 0
+            || self.readiness() != Readiness::Ready
+        {
+            return None;
+        }
+        Some(PrimaryView {
+            correction: self.last_correction,
+            pose: self.pose?,
+            terrain: self.view.last?,
+            entities: self.entity_revision?,
+        })
+    }
+    #[cfg(test)]
+    fn primary_target(&self, camera: Camera) -> Option<PrimaryTarget> {
+        self.displayed_target(camera, self.pose?)
+    }
+    pub(crate) fn displayed_target(
+        &self,
+        camera: Camera,
+        displayed: Pose,
+    ) -> Option<PrimaryTarget> {
+        let mut view = self.primary_view()?;
+        // A local turn can be displayed before the 50 ms movement sample.
+        // Require this exact pose on the wire before sending the attack.
+        if view.pose.feet != displayed.feet {
+            return None;
+        }
+        view.pose = displayed;
+        let local = self.local_id?;
+        let actors = self
+            .objects
+            .values()
+            .filter(|tracked| tracked.object.id != local)
+            .filter_map(|tracked| Some((tracked.object.id, tracked.actor()?)));
+        // Conservatively block the ray even for object types without a model.
+        let obstacles = self
+            .objects
+            .values()
+            .filter(|tracked| tracked.form == Form::Object && !tracked.hidden())
+            .map(|tracked| tracked.object.position);
+        let id =
+            crate::picking::target(camera, actors, obstacles, |pos| self.view.known_state(pos))?;
+        Some(PrimaryTarget { id, view })
+    }
+    pub(crate) fn primary_valid(&self, target: PrimaryTarget) -> bool {
+        self.primary_view() == Some(target.view)
+            && self.local_id.is_some_and(|local| local != target.id)
+            && self
+                .objects
+                .get(&target.id)
+                .and_then(Tracked::actor)
+                .is_some()
+    }
+    pub(crate) fn swing_request(&self) -> Result<Vec<u8>, Error> {
+        if self.readiness() != Readiness::Ready {
+            return Err(Error::Phase);
+        }
+        Ok(self.framing.encode(&Outbound::Swing)?)
+    }
+    pub(crate) fn attack_request(&self, target: PrimaryTarget) -> Result<Vec<u8>, Error> {
+        if !self.primary_valid(target) {
+            return Err(Error::Phase);
+        }
+        Ok(self.framing.encode(&Outbound::Attack(target.id))?)
+    }
     pub(crate) fn client_settings(&self) -> Result<Vec<u8>, Error> {
         Ok(self.framing.encode(&Outbound::ClientSettings)?)
     }
@@ -365,10 +464,10 @@ impl Session {
         if self.mapping != Some(Mapping::Catalog) || self.objects_dirty {
             return Err(Error::Phase);
         }
-        let tracked = self.objects.get(&entity).ok_or(Error::Phase)?;
-        if tracked.hidden() || tracked.actor_style().is_none() {
-            return Err(Error::Phase);
-        }
+        self.objects
+            .get(&entity)
+            .and_then(Tracked::actor)
+            .ok_or(Error::Phase)?;
         let (state, section_revision) = self.view.submitted_state(position).ok_or(Error::Phase)?;
         // Pack selection changes textures, never the set of mapped states.
         if !crate::blocks::mapped(state) {
@@ -585,6 +684,7 @@ impl Session {
                     return Err(Error::Phase);
                 }
                 self.pose = Some(pose::correct(payload, self.pose)?);
+                self.last_correction = self.sequence;
                 self.displaced = self.suspended();
                 Event::Correction
             }
@@ -864,26 +964,17 @@ impl Session {
             let mut batch = Vec::new();
             let mut actors = Vec::new();
             for tracked in self.objects.values() {
+                if let Some(actor) = tracked.actor() {
+                    actors.push(actor);
+                    continue;
+                }
                 if tracked.hidden() {
                     continue;
                 }
                 let object = &tracked.object;
-                if tracked.form != Form::Object {
-                    let Some(style) = tracked.actor_style() else {
-                        progress.unsupported_objects += 1;
-                        continue;
-                    };
-                    actors.push(Actor {
-                        position: object.position,
-                        style,
-                        yaw: object.yaw,
-                        head_yaw: tracked.head_yaw,
-                        pitch: object.pitch,
-                    });
-                    continue;
-                }
                 // <https://c4k3.github.io/wiki.vg/Object_Data.html#Falling_Block_.28id_70.29>
-                if object.kind != 70
+                if tracked.form != Form::Object
+                    || object.kind != 70
                     || !(1..=65535).contains(&object.data)
                     || object.data & 4095 == 0
                 {
@@ -910,5 +1001,78 @@ impl Session {
             self.objects_dirty = false;
         }
         Ok(progress)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terrain::Terrain;
+    use kestrel_studio::capture::{FORMAT, Offscreen};
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_primary_target_expires_on_reuse_even_with_identical_geometry() {
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let terrain = Terrain::load(None, &[]).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, *terrain.palette());
+        let mut session = Session::new(&mut scene, Framing::default());
+        let present = |s: &mut Session, scene: &mut Scene| {
+            s.present(scene, gpu.queue(), 32, &terrain).unwrap();
+        };
+        // One supported block under the player. A sheep stands two blocks ahead.
+        let mut start = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0".to_vec();
+        start.extend([0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 16]);
+        start.resize(start.len() + 12_288 + 256 - 1, 0);
+        let mut correction = vec![34, 8];
+        for coordinate in [0.5_f64, 1., 0.5] {
+            correction.extend(coordinate.to_be_bytes());
+        }
+        correction.extend([0; 9]);
+        start.extend(&correction);
+        let mut sheep = vec![25, 0x0f, 9, 91];
+        for coordinate in [16_i32, 32, 80] {
+            sheep.extend(coordinate.to_be_bytes());
+        }
+        sheep.extend([0; 9]);
+        sheep.push(127);
+        start.extend(&sheep);
+        let mut wire = start.as_slice();
+        while !wire.is_empty() {
+            session.receive(&mut scene, &mut wire).unwrap();
+        }
+        let camera = session.camera(0.82, 1., 128.).unwrap();
+        assert!(session.primary_target(camera).is_none());
+        present(&mut session, &mut scene);
+        let first = session.primary_target(camera).unwrap();
+        assert_eq!(session.attack_request(first).unwrap(), [3, 2, 9, 1]);
+
+        let mut replace = vec![3, 0x13, 1, 9];
+        replace.extend(&sheep);
+        let mut wire = replace.as_slice();
+        for _ in 0..2 {
+            assert_eq!(session.receive(&mut scene, &mut wire), Ok(Event::Object));
+            assert!(!session.primary_valid(first));
+        }
+        present(&mut session, &mut scene);
+        assert_eq!(session.attack_request(first), Err(Error::Phase));
+        let second = session.primary_target(camera).unwrap();
+        assert!(session.primary_valid(second));
+        session
+            .receive(&mut scene, &mut correction.as_slice())
+            .unwrap();
+        assert!(!session.primary_valid(second));
+
+        let mut hidden = &[5, 0x1c, 9, 0, 0x20, 127][..];
+        session.receive(&mut scene, &mut hidden).unwrap();
+        present(&mut session, &mut scene);
+        assert!(session.primary_target(camera).is_none());
+
+        // A nearby mob with no displayed model cannot become the target.
+        sheep[2] = 10;
+        sheep[3] = 93;
+        session.receive(&mut scene, &mut sheep.as_slice()).unwrap();
+        present(&mut session, &mut scene);
+        assert!(session.primary_target(camera).is_none());
     }
 }

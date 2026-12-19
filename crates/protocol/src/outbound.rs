@@ -7,6 +7,9 @@ use crate::{Error, Result, pose::Pose, put};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Outbound {
     KeepAlive(i32),
+    /// One target chosen by the trusted host. The server resolves the hit.
+    /// [1.8 Use Entity](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L872-L883).
+    Attack(i32),
     Ground(bool),
     Position {
         feet: [f64; 3],
@@ -23,6 +26,8 @@ pub enum Outbound {
     },
     /// Zero-based hotbar slot (0–8), sent as a signed short.
     HeldItem(u8),
+    /// [1.8 Arm Animation](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L915-L916) has no hand field.
+    Swing,
     /// Start or stop sneaking for the local player ID from Join Game.
     /// [1.8 Entity Action](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L917-L927).
     Sneak {
@@ -46,6 +51,11 @@ impl Outbound {
             Self::KeepAlive(id) => {
                 put(&mut body, 0x00);
                 put(&mut body, id);
+            }
+            Self::Attack(target) => {
+                put(&mut body, 0x02);
+                put(&mut body, target);
+                put(&mut body, 1); // Attack has no interaction coordinates.
             }
             Self::Ground(on_ground) => {
                 put(&mut body, 0x03);
@@ -78,6 +88,7 @@ impl Outbound {
                 put(&mut body, 0x09);
                 body.extend_from_slice(&i16::from(slot).to_be_bytes());
             }
+            Self::Swing => put(&mut body, 0x0a),
             Self::Sneak { entity_id, held } => {
                 put(&mut body, 0x0b);
                 put(&mut body, entity_id);
@@ -119,6 +130,49 @@ fn put_look(body: &mut Vec<u8>, yaw: f32, pitch: f32) -> Result<()> {
     body.extend_from_slice(&yaw.to_be_bytes());
     body.extend_from_slice(&pitch.to_be_bytes());
     Ok(())
+}
+
+#[test]
+fn swing_has_no_payload_and_attack_uses_a_signed_varint_target() {
+    use crate::framing::Framing;
+
+    let plain = Framing::default();
+    assert_eq!(plain.encode(&Outbound::Swing).unwrap(), [1, 0x0a]);
+    assert_eq!(
+        plain.encode(&Outbound::Attack(127)).unwrap(),
+        [3, 0x02, 127, 1]
+    );
+    assert_eq!(
+        plain.encode(&Outbound::Attack(128)).unwrap(),
+        [4, 0x02, 0x80, 1, 1]
+    );
+    assert_eq!(
+        plain.encode(&Outbound::Attack(-1)).unwrap(),
+        [7, 0x02, 0xff, 0xff, 0xff, 0xff, 0x0f, 1]
+    );
+}
+
+#[test]
+fn swing_and_attack_keep_separate_frames_under_compression() {
+    use crate::framing::Framing;
+
+    for threshold in [1, 4] {
+        let framing = Framing::negotiated(&[threshold]).unwrap();
+        let mut wire = framing.encode(&Outbound::Swing).unwrap();
+        assert_eq!(wire[1], u8::from(threshold == 1));
+        let attack = framing.encode(&Outbound::Attack(300)).unwrap();
+        assert_eq!(attack[1], 4);
+        wire.extend(attack);
+
+        let mut input = wire.as_slice();
+        let swing = framing.read(&mut input).unwrap();
+        assert_eq!(swing.id(), 0x0a);
+        assert!(swing.payload().is_empty());
+        let hit = framing.read(&mut input).unwrap();
+        assert_eq!(hit.id(), 0x02);
+        assert_eq!(hit.payload(), [0xac, 0x02, 1]);
+        assert!(input.is_empty());
+    }
 }
 
 #[test]

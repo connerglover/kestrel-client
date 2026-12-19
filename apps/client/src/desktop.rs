@@ -3,6 +3,7 @@
 use crate::{
     Error,
     controls::Key,
+    grab::{self, Request},
     play::{Event, Readiness},
     transport::{Input, Pump, Step},
 };
@@ -138,6 +139,9 @@ pub struct DesktopInput {
     window: WindowId,
     focused: bool,
     capture: Option<Capture>,
+    // A held button outlives capture. In particular the press that acquires
+    // the pointer cannot become an action after the host grants capture.
+    primary_down: bool,
 }
 
 impl DesktopInput {
@@ -146,7 +150,18 @@ impl DesktopInput {
             window,
             focused: false,
             capture: None,
+            primary_down: false,
         }
+    }
+
+    /// Check every window event, even while unfocused or waiting for a frame.
+    /// Raw device buttons may duplicate the press and carry no window ID.
+    pub(crate) fn request(&mut self, window: WindowId, event: &WindowEvent) -> Option<Request> {
+        if self.window != window {
+            return None;
+        }
+        grab::request(event, &mut self.primary_down)
+            .filter(|request| *request != Request::Primary || self.focused)
     }
 
     pub fn is_captured(&self, scene: &Scene) -> bool {
@@ -330,6 +345,43 @@ mod tests {
     use MouseScrollDelta::{LineDelta, PixelDelta};
     use TouchPhase::{Cancelled, Ended, Moved, Started};
     use winit::dpi::PhysicalPosition;
+
+    #[test]
+    fn primary_requires_a_new_press_in_the_focused_window() {
+        use ElementState::{Pressed, Released};
+        use winit::event::MouseButton::{Left, Right};
+
+        let window = WindowId::dummy();
+        let other = WindowId::from(u64::from(window) ^ 1);
+        let mut input = DesktopInput::new(window);
+        let button = |button, state| WindowEvent::MouseInput {
+            device_id: winit::event::DeviceId::dummy(),
+            button,
+            state,
+        };
+        let press = button(Left, Pressed);
+        let release = button(Left, Released);
+        input.focused = true;
+        assert_eq!(input.request(window, &press), Some(Request::Primary));
+        assert_eq!(input.request(other, &release), None);
+        assert_eq!(input.request(window, &button(Right, Released)), None);
+        assert_eq!(input.request(window, &press), None);
+        assert_eq!(input.request(window, &release), None);
+        assert_eq!(input.request(other, &press), None);
+        assert_eq!(input.request(window, &button(Right, Pressed)), None);
+        assert_eq!(input.request(window, &press), Some(Request::Primary));
+        assert_eq!(input.request(window, &press), None);
+
+        input.focused = false;
+        assert_eq!(input.request(window, &release), None);
+        assert_eq!(input.request(window, &press), None);
+        input.focused = true;
+        assert_eq!(input.request(window, &press), None);
+        input.focused = false;
+        assert_eq!(input.request(window, &release), None);
+        input.focused = true;
+        assert_eq!(input.request(window, &press), Some(Request::Primary));
+    }
 
     fn scroll_lines(wheel: &mut Wheel, y: f32) -> Option<i8> {
         wheel.scroll(LineDelta(0.0, y), Moved).map(|input| {

@@ -1,4 +1,4 @@
-//! Conservative clearance for the isolated flat-ground trial. The server
+//! Conservative clearance for walking and manual clicks. The server
 //! remains authoritative. This check never adjusts or generates a step.
 
 use crate::{Data, Region, View, index, play::Readiness};
@@ -6,6 +6,37 @@ use std::collections::BTreeMap;
 
 const HALF_WIDTH: f64 = 0.30;
 const LIMIT: f64 = 30_000_000.0;
+
+impl View {
+    pub(crate) fn known_state(&self, position: [i32; 3]) -> Option<u16> {
+        ray_state(
+            &self.data,
+            |column| self.biomes.contains_key(&column),
+            position,
+        )
+    }
+}
+
+fn ray_state(
+    sections: &BTreeMap<Region, Data>,
+    full_column: impl Fn([i32; 2]) -> bool,
+    position @ [x, y, z]: [i32; 3],
+) -> Option<u16> {
+    let inside = |v| (-LIMIT..LIMIT).contains(&f64::from(v));
+    let region = position.map(|v| v.div_euclid(16));
+    if !(0..256).contains(&y) || !inside(x) || !inside(z) || !full_column([region[0], region[2]]) {
+        return None;
+    }
+    // A full column establishes omitted sections as air. If an edit has
+    // allocated a section, require its snapshot before trusting a clear ray.
+    match sections.get(&region) {
+        None => Some(0),
+        Some(data) if data.received => {
+            Some(data.states[index(position.map(|v| v.rem_euclid(16) as usize))])
+        }
+        Some(_) => None,
+    }
+}
 
 // ID and metadata reference: https://www.digminecraft.com/lists/item_name_list_pc_1_8.php
 // Provisional ordinary full cubes only. A renderer mapping never grants
@@ -119,6 +150,39 @@ mod tests {
             }
         }
         data
+    }
+
+    #[test]
+    fn ray_needs_the_right_column_and_a_snapshot_for_allocated_sections() {
+        let mut sections = BTreeMap::new();
+        let loaded = |column| column == [-2, 0];
+        let pos = [-17, 32, 7];
+        assert_eq!(ray_state(&sections, loaded, pos), Some(0));
+        assert_eq!(ray_state(&sections, loaded, [-16, 32, 7]), None);
+        let mut edited = Data::empty();
+        edited.states[index([15, 0, 7])] = 0x1234;
+        let key = [-2, 2, 0];
+        sections.insert(key, edited);
+        assert_eq!(ray_state(&sections, loaded, [-18, 32, 7]), None);
+        sections.get_mut(&key).unwrap().received = true;
+        assert_eq!(ray_state(&sections, loaded, pos), Some(0x1234));
+        assert_eq!(ray_state(&sections, loaded, [-18, 32, 7]), Some(0));
+        assert_eq!(ray_state(&sections, |_| false, pos), None);
+    }
+
+    #[test]
+    fn omitted_air_stops_at_the_world_edges() {
+        let sections = BTreeMap::new();
+        let state = |p| ray_state(&sections, |_| true, p);
+        assert_eq!(state([-30_000_000, 255, 29_999_999]), Some(0));
+        for pos in [
+            [-30_000_001, 0, 0],
+            [0, 0, 30_000_000],
+            [0, -1, 0],
+            [0, 256, 0],
+        ] {
+            assert_eq!(state(pos), None);
+        }
     }
 
     #[test]

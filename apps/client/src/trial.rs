@@ -112,6 +112,11 @@ impl Trial {
         }
     }
 
+    /// A manual interaction ends the baseline even if no action reaches the server.
+    pub(crate) fn primary(&mut self) {
+        self.phase = Phase::Invalid;
+    }
+
     pub(crate) fn input(&mut self, input: &Input) {
         match input {
             Input::Focus(false) if matches!(self.phase, Phase::Held | Phase::Released) => {

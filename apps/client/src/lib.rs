@@ -13,6 +13,7 @@ mod exchange;
 mod grab;
 pub mod host;
 pub mod online;
+mod picking;
 pub mod play;
 mod protected;
 pub mod reference;

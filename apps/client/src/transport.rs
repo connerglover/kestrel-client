@@ -1,6 +1,7 @@
 //! Post-authentication transport for the trusted host. T is a protected byte
 //! stream supplied by the session service. This module never opens sockets,
 //! authenticates an account, or exposes a raw write method to extensions.
+mod primary;
 use crate::{
     Error, Progress,
     controls::{Controls, Key},
@@ -12,6 +13,7 @@ use kestrel_protocol::{
     pose::Pose,
 };
 use kestrel_scene::session::Scene;
+use primary::Click;
 use std::{
     io::{ErrorKind, Read, Write},
     ops::Range,
@@ -53,14 +55,23 @@ pub enum Step {
 }
 
 #[derive(Clone, Copy)]
+struct Motion {
+    pose: Pose,
+    // A displayed turn may need to precede an attack at the same feet.
+    // This packet doesn't spend the ordinary walking sample.
+    look_only: bool,
+}
+
+#[derive(Clone, Copy)]
 enum SendKind {
     Reply,
     Respawn,
-    Movement(Pose),
+    Movement(Motion),
     /// A zero-byte stall. Check for incoming changes before retrying.
-    RecheckMovement(Pose),
+    RecheckMovement(Motion),
     Selection(u8),
     Sneak(bool),
+    Primary,
 }
 
 struct Sending {
@@ -124,6 +135,7 @@ struct Live<T> {
     // including when a due movement resets the incoming event count.
     drain_actions: bool,
     pending_slot: Option<PendingSlot>,
+    click: Option<Click>,
     // A host that polls only once per movement interval still needs to
     // service both input kinds. Alternate when both are due on every turn.
     last_was_movement: bool,
@@ -180,6 +192,7 @@ impl<T: Read + Write> Pump<T> {
                 sneak: Sneak::default(),
                 drain_actions: false,
                 pending_slot: None,
+                click: None,
                 last_was_movement: false,
                 life: Life::Active,
                 trial: None,
@@ -241,7 +254,7 @@ impl<T: Read + Write> Pump<T> {
             .sending
             .as_ref()
             .and_then(|s| match s.kind {
-                SendKind::Movement(pose) | SendKind::RecheckMovement(pose) => Some(pose),
+                SendKind::Movement(motion) | SendKind::RecheckMovement(motion) => Some(motion.pose),
                 _ => None,
             })
             .unwrap_or(pose);
@@ -267,6 +280,7 @@ impl<T: Read + Write> Pump<T> {
             Input::Focus(focused) => {
                 live.controls.focus(focused);
                 if !focused {
+                    live.cancel_click();
                     live.release_sneak();
                     live.pending_slot = None;
                     live.withdrawn = None;
@@ -302,6 +316,7 @@ impl<T: Read + Write> Pump<T> {
             Input::Sneak(false) => live.release_sneak(),
             Input::Sneak(true) => {
                 if !live.sneak.held && live.can_act() {
+                    live.cancel_click();
                     live.withdraw_movement();
                     live.sneak.held = true;
                 }
@@ -328,7 +343,13 @@ impl<T: Read + Write> Pump<T> {
                     live.withdraw_movement();
                 }
             }
-            Input::Look(yaw, pitch) => live.controls.look(yaw, pitch),
+            Input::Look(yaw, pitch) => {
+                let before = live.controls.pending_look();
+                live.controls.look(yaw, pitch);
+                if before != live.controls.pending_look() {
+                    live.cancel_click();
+                }
+            }
         }
         Ok(())
     }
@@ -414,6 +435,7 @@ impl<T: Read + Write> Live<T> {
             return;
         }
         self.sneak.held = false;
+        self.cancel_click();
         self.withdraw_movement();
         if let Some(out) = &self.sending
             && matches!(out.kind, SendKind::Sneak(true))
@@ -431,7 +453,10 @@ impl<T: Read + Write> Live<T> {
     }
 
     fn action_waiting(&self) -> bool {
-        self.pending_slot.is_some() || self.sneak.must_stop || self.sneak.held != self.sneak.flushed
+        self.click.is_some()
+            || self.pending_slot.is_some()
+            || self.sneak.must_stop
+            || self.sneak.held != self.sneak.flushed
     }
 
     fn sample_due(&self) -> bool {
@@ -442,11 +467,12 @@ impl<T: Read + Write> Live<T> {
     fn withdraw_movement(&mut self) {
         if let Some(out) = &self.sending
             && out.offset == 0
-            && let SendKind::Movement(next) | SendKind::RecheckMovement(next) = out.kind
+            && let SendKind::Movement(motion) | SendKind::RecheckMovement(motion) = out.kind
             && let Some(base) = self.session.pose()
         {
             // Keep the clamped turn and any look since sampling. A server
             // correction or capture release can still discard both.
+            let next = motion.pose;
             self.controls
                 .look(next.yaw - base.yaw, next.pitch - base.pitch);
             self.withdrawn = Some(out.started);
@@ -457,6 +483,9 @@ impl<T: Read + Write> Live<T> {
     fn select_slot(&mut self, slot: u8) -> Result<(), Error> {
         if slot >= 9 || !self.can_act() {
             return Ok(());
+        }
+        if self.session.selected_slot() != Some(slot) {
+            self.cancel_click();
         }
         if let Some(out) = &mut self.sending
             && let SendKind::Selection(previous) = out.kind
@@ -541,12 +570,33 @@ impl<T: Read + Write> Live<T> {
             self.incoming = 0;
             return Ok(());
         }
+        // Finish a swing's pinned follow-up before walking away from the
+        // displayed pose. New presses still alternate with due movement.
+        let follow_up = self.click.is_some_and(Click::attacking);
+        if follow_up && !self.unread.is_empty() {
+            return Ok(());
+        }
+        if self.unread.is_empty()
+            && (follow_up
+                || self.last_was_movement
+                || now.duration_since(self.last_sample) < SAMPLE)
+            && self.sample_click(now)?
+        {
+            return Ok(());
+        }
         if self.life != Life::Active || now.duration_since(self.last_sample) < SAMPLE {
             return Ok(());
         }
-        self.last_sample = now;
+        let look_only = self.click.is_some_and(Click::attacking)
+            && self
+                .controls
+                .intent()
+                .is_some_and(|i| i.forward != 0. || i.right != 0.);
+        if !look_only {
+            self.last_sample = now;
+        }
         self.incoming = 0;
-        let refresh = now.duration_since(self.last_position) >= REFRESH;
+        let refresh = !look_only && now.duration_since(self.last_position) >= REFRESH;
         let started = self.withdrawn.take().unwrap_or(now);
         // With no known support there is no safe movement packet yet.
         // Keep the pending turn visible across ticks until it can be sent.
@@ -556,7 +606,13 @@ impl<T: Read + Write> Live<T> {
         if let Some(trial) = &mut self.trial {
             trial.sample(intent.forward);
         }
-        let intent = if self.sneak.flushed {
+        let intent = if look_only {
+            crate::controls::Intent {
+                forward: 0.,
+                right: 0.,
+                ..intent
+            }
+        } else if self.sneak.flushed {
             intent.sneaking()
         } else {
             intent
@@ -567,7 +623,10 @@ impl<T: Read + Write> Live<T> {
                 bytes,
                 offset: 0,
                 started,
-                kind: SendKind::Movement(next),
+                kind: SendKind::Movement(Motion {
+                    pose: next,
+                    look_only,
+                }),
             });
         }
         Ok(())
@@ -579,6 +638,7 @@ impl<T: Read + Write> Live<T> {
             return Err(Error::Order);
         }
         self.last_poll = now;
+        self.expire_click(now);
         if self
             .pending_slot
             .and_then(|p| p.started)
@@ -609,7 +669,9 @@ impl<T: Read + Write> Live<T> {
                         // No bytes committed. Give a new server override a
                         // chance to cancel this choice before we retry it.
                         // Re-encode under the latest compression on resample.
-                        if out.offset == 0
+                        if out.offset == 0 && matches!(out.kind, SendKind::Primary) {
+                            self.sending = None;
+                        } else if out.offset == 0
                             && let SendKind::Selection(slot) = out.kind
                         {
                             self.pending_slot = Some(PendingSlot {
@@ -635,6 +697,13 @@ impl<T: Read + Write> Live<T> {
                 if attempt_send(self.stream.flush())?.is_none() {
                     return Ok(Step::Pending);
                 }
+                if matches!(out.kind, SendKind::Primary) {
+                    self.sending = None;
+                    self.click = self.click.and_then(Click::after_flush);
+                    self.last_was_movement = false;
+                    // Give the peer a read before considering a follow-up.
+                    return Ok(Step::Progress);
+                }
                 if let SendKind::Respawn = out.kind {
                     // A death can precede the first position. Once the player's
                     // deliberate request is flushed, its own reply timer applies.
@@ -651,14 +720,19 @@ impl<T: Read + Write> Live<T> {
                         self.sneak.must_stop = false;
                     }
                 }
-                if let SendKind::Movement(next) = out.kind {
+                if let SendKind::Movement(Motion {
+                    pose: next,
+                    look_only,
+                }) = out.kind
+                {
                     self.last_was_movement = true;
                     // A replacement inherits the write deadline, but position
                     // refresh was decided at its own sample time.
-                    let refresh = self.last_sample.duration_since(self.last_position) >= REFRESH;
+                    let refresh = !look_only
+                        && self.last_sample.duration_since(self.last_position) >= REFRESH;
                     // A stalled frame can span multiple ticks. Drop elapsed
                     // samples instead of sending another step on this poll.
-                    if now.duration_since(self.last_sample) >= SAMPLE {
+                    if !look_only && now.duration_since(self.last_sample) >= SAMPLE {
                         self.last_sample = now;
                     }
                     if self.session.pose().is_some_and(|old| old.feet != next.feet) || refresh {
@@ -804,6 +878,21 @@ impl<T: Read + Write> Live<T> {
         } else if self.sneak.held && !self.can_act() {
             self.release_sneak();
         }
+        if self.click.is_some()
+            && (!self.can_act()
+                || matches!(
+                    event,
+                    Event::Correction
+                        | Event::Respawn
+                        | Event::HeldItem
+                        | Event::Inventory
+                        | Event::Camera
+                        | Event::GameMode
+                        | Event::Abilities
+                ))
+        {
+            self.cancel_click();
+        }
         self.drain_actions &= self.action_waiting();
         if matches!(event, Event::Correction | Event::Respawn) {
             self.last_was_movement = false;
@@ -841,6 +930,9 @@ impl<T: Read + Write> Live<T> {
 
 #[cfg(test)]
 mod tests {
+    mod primary_tests {
+        include!("transport/primary_tests.rs");
+    }
     use super::*;
     use kestrel_studio::capture::{FORMAT, Offscreen};
     use std::io::{self, Cursor};

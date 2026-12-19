@@ -4,12 +4,17 @@
 use crate::{
     Error, Progress,
     desktop::{DesktopInput, KeyStroke},
+    grab::Request,
     online::{self, Account, Cancellation},
-    play::Observation,
+    play::{Event, Observation},
     terrain::Terrain,
     transport::{Pump, Step},
 };
-use kestrel_scene::session::{Budget, Frame, Metrics, Scene};
+use kestrel_protocol::pose::Pose;
+use kestrel_scene::{
+    gpu::Camera,
+    session::{Budget, Frame, Metrics, Scene},
+};
 use std::{
     io::{Read, Write},
     time::Instant,
@@ -31,6 +36,13 @@ pub struct Viewport<T> {
     frame: u64,
     animation_start: Option<Instant>,
     last_draw: Option<Instant>,
+    presented: Option<Presented>,
+}
+
+struct Presented {
+    camera: Camera,
+    pose: Pose,
+    sneaking: bool,
 }
 
 /// A presentation budget is independent of the network polling schedule.
@@ -45,11 +57,7 @@ pub struct Options {
 }
 
 impl Options {
-    fn camera_for(
-        &self,
-        pose: kestrel_protocol::pose::Pose,
-        sneaking: bool,
-    ) -> Result<kestrel_scene::gpu::Camera, Error> {
+    fn camera_for(&self, pose: Pose, sneaking: bool) -> Result<Camera, Error> {
         // Lower only the rendered eye. Short offsets stop at the feet.
         let mut height = self.eye_height;
         if sneaking {
@@ -62,7 +70,7 @@ impl Options {
     /// Check the lens and eye offset before login. The first draw still
     /// validates the actual position supplied by the server.
     pub(crate) fn validate_camera(&self) -> Result<(), Error> {
-        let origin = kestrel_protocol::pose::Pose {
+        let origin = Pose {
             feet: [0.; 3],
             yaw: 0.,
             pitch: 0.,
@@ -78,7 +86,9 @@ pub struct Encoded {
     /// Session-local selection, independent of section and entity changes.
     pub resource_revision: u64,
     /// Exact local camera basis for this draw, including an unsampled turn.
-    pub pose: kestrel_protocol::pose::Pose,
+    pub pose: Pose,
+    pub camera: Camera,
+    pub sneaking: bool,
     pub sections: Progress,
     pub gpu: Metrics,
     pub animation_bytes: usize,
@@ -171,6 +181,7 @@ impl Viewport<crate::replay::Playback> {
         origin: Instant,
         elapsed: std::time::Duration,
     ) -> Result<(), Error> {
+        self.invalidate_frame();
         self.pump.replay_until(&mut self.scene, origin, elapsed)
     }
 }
@@ -196,6 +207,7 @@ impl<T: Read + Write> Viewport<T> {
             frame: 0,
             animation_start: None,
             last_draw: None,
+            presented: None,
         }
     }
 
@@ -299,18 +311,59 @@ impl<T: Read + Write> Viewport<T> {
 
     pub fn poll(&mut self, now: Instant) -> Result<Step, Error> {
         let step = self.input.poll(&mut self.pump, &mut self.scene, now);
-        if matches!(
-            step,
-            Err(_) | Ok(Step::Eof | Step::Event(crate::play::Event::Disconnect))
-        ) {
-            self.resources = None;
+        match step {
+            Err(_) | Ok(Step::Eof | Step::Event(Event::Disconnect)) => {
+                self.resources = None;
+                self.invalidate_frame();
+            }
+            // Even an unchanged pose can now face different geometry.
+            Ok(Step::Event(
+                Event::Join(_)
+                | Event::Correction
+                | Event::Respawn
+                | Event::Impulse
+                | Event::Terrain
+                | Event::Object
+                | Event::Vitals
+                | Event::Camera
+                | Event::Abilities
+                | Event::GameMode
+                | Event::Sleeping
+                | Event::Riding,
+            )) => self.invalidate_frame(),
+            _ => {}
         }
         step
     }
 
     pub fn window_event(&mut self, window: WindowId, event: &WindowEvent) -> Result<(), Error> {
+        self.host_window_event(window, event).map(|_| ())
+    }
+
+    /// Return unconsumed pointer requests to the owner of the OS grab.
+    pub(crate) fn host_window_event(
+        &mut self,
+        window: WindowId,
+        event: &WindowEvent,
+    ) -> Result<Option<Request>, Error> {
+        // Consume the physical edge even when the scene is stale. Rendering
+        // a fresh frame while the button is down must never trigger a click.
+        let request = self.input.request(window, event);
         self.input
-            .window_event(&mut self.pump, &self.scene, window, event)
+            .window_event(&mut self.pump, &self.scene, window, event)?;
+        if !self.is_captured() {
+            self.invalidate_frame();
+        } else if request == Some(Request::Primary) {
+            if let Some(frame) = &self.presented
+                && self.pump.display_pose(&self.scene)? == Some(frame.pose)
+                && self.pump.sneaking(&self.scene)? == frame.sneaking
+            {
+                self.pump
+                    .primary(&self.scene, frame.camera, Instant::now())?;
+            }
+            return Ok(None);
+        }
+        Ok(request)
     }
 
     /// Trusted host only. Use this for a decomposed physical event instead
@@ -326,6 +379,9 @@ impl<T: Read + Write> Viewport<T> {
 
     /// Set only after the host has acquired or released play input.
     pub fn set_captured(&mut self, captured: bool) -> Result<(), Error> {
+        if !captured {
+            self.invalidate_frame();
+        }
         self.input
             .set_captured(&mut self.pump, &self.scene, captured)
     }
@@ -339,9 +395,24 @@ impl<T: Read + Write> Viewport<T> {
     pub fn replace_terrain(&mut self, terrain: Terrain) -> Result<(), Error> {
         self.pump.session(&self.scene)?;
         self.resource_revision = self.resource_revision.checked_add(1).ok_or(Error::Order)?;
+        self.invalidate_frame();
         self.terrain = terrain;
         self.animation_start = None;
         Ok(())
+    }
+
+    pub(crate) fn invalidate_frame(&mut self) {
+        self.presented = None;
+    }
+
+    /// Called only after submitting to the surface or reading back pixels.
+    /// An encoded command buffer alone does not establish visibility.
+    pub(crate) fn presented(&mut self, frame: &Encoded) {
+        self.presented = (self.is_captured() && frame.settled()).then_some(Presented {
+            camera: frame.camera,
+            pose: frame.pose,
+            sneaking: frame.sneaking,
+        });
     }
 
     /// Return None while waiting for a server position, including after
@@ -354,13 +425,15 @@ impl<T: Read + Write> Viewport<T> {
         now: Instant,
         options: &Options,
     ) -> Result<Option<Encoded>, Error> {
+        self.invalidate_frame();
         if self.last_draw.is_some_and(|last| now < last) {
             return Err(Error::Order);
         }
         let Some(pose) = self.pump.display_pose(&self.scene)? else {
             return Ok(None);
         };
-        let camera = options.camera_for(pose, self.pump.sneaking(&self.scene)?)?;
+        let sneaking = self.pump.sneaking(&self.scene)?;
+        let camera = options.camera_for(pose, sneaking)?;
         let number = self.frame.checked_add(1).ok_or(Error::Order)?;
         // No I/O or decoding on this path. Do not consume a selection while
         // waiting for a position or rejecting an invalid draw.
@@ -414,6 +487,8 @@ impl<T: Read + Write> Viewport<T> {
             number,
             resource_revision: self.resource_revision,
             pose,
+            camera,
+            sneaking,
             sections,
             gpu,
             animation_bytes,
@@ -442,6 +517,7 @@ impl<T: Read + Write> Viewport<T> {
         now: Instant,
         options: &Options,
     ) -> Result<Option<CapturedFrame>, Error> {
+        self.invalidate_frame();
         if !self.has_position()? {
             return Ok(None);
         }
@@ -452,6 +528,7 @@ impl<T: Read + Write> Viewport<T> {
             return Ok(None);
         };
         let rgba = target.read(queue, encoder).map_err(Error::Readback)?;
+        self.presented(&encoded);
         Ok(Some(CapturedFrame {
             size,
             rgba,
@@ -554,6 +631,51 @@ mod handoff_tests {
         expected.extend([0; 9]);
         expected.extend_from_slice(selections);
         assert_eq!(sent, expected);
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_primary_host_requires_a_fresh_press_after_releasing_capture() {
+        use winit::{
+            dpi::PhysicalSize,
+            event::{DeviceId, ElementState, MouseButton},
+        };
+        let window = WindowId::dummy();
+        let mut sent = Vec::new();
+        let now = Instant::now();
+        let mut view = hotbar_view(window, now, &mut sent);
+        let left = |state| WindowEvent::MouseInput {
+            device_id: DeviceId::dummy(),
+            button: MouseButton::Left,
+            state,
+        };
+        let press = left(ElementState::Pressed);
+        let release = left(ElementState::Released);
+        view.window_event(window, &WindowEvent::Focused(true))
+            .unwrap();
+        for interrupt in [
+            WindowEvent::Focused(false),
+            WindowEvent::Occluded(true),
+            WindowEvent::Resized(PhysicalSize::new(900, 600)),
+        ] {
+            assert_eq!(
+                view.host_window_event(window, &press),
+                Ok(Some(Request::Primary))
+            );
+            view.set_captured(true).unwrap();
+            assert!(view.is_captured());
+            view.window_event(window, &interrupt).unwrap();
+            assert!(!view.is_captured());
+            view.window_event(window, &WindowEvent::Occluded(false))
+                .unwrap();
+            view.window_event(window, &WindowEvent::Focused(true))
+                .unwrap();
+            assert_eq!(view.host_window_event(window, &press), Ok(None));
+            assert_eq!(view.host_window_event(window, &release), Ok(None));
+        }
+        settle(&mut view, now);
+        view.close().unwrap();
+        assert_hotbar_writes(&sent, &[]);
     }
 
     #[test]
@@ -801,7 +923,7 @@ mod camera_tests {
 
     #[test]
     fn sneak_lowers_the_eye_without_moving_the_feet_or_accumulating_offset() {
-        let pose = kestrel_protocol::pose::Pose {
+        let pose = Pose {
             feet: [-8.5, 4., 1.25],
             yaw: 35.,
             pitch: -9.,

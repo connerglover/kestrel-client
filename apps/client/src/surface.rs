@@ -74,6 +74,7 @@ impl<T: Read + Write> Viewport<T> {
         options: &Options,
         pre_present: impl FnOnce(),
     ) -> Result<Present, Error> {
+        self.invalidate_frame();
         if !self.has_position().map_err(Error::Viewport)? {
             return Ok(Err(Skip::WaitingForPosition));
         }
@@ -107,6 +108,7 @@ impl<T: Read + Write> Viewport<T> {
         target.queue.submit([encoder.finish()]);
         pre_present();
         target.queue.present(frame);
+        self.presented(&encoded);
         Ok(Ok(Submitted {
             encoded,
             suboptimal,

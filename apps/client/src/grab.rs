@@ -127,17 +127,22 @@ impl<C: Cursor> Drop for Guard<C> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Request {
-    Capture,
+    Primary,
     Release,
 }
 
-pub(crate) fn request(event: &WindowEvent) -> Option<Request> {
+// Use one physical edge for both acquiring the grab and acting while grabbed.
+// Losing capture while held must never make a repeat eligible for either.
+pub(crate) fn request(event: &WindowEvent, primary_down: &mut bool) -> Option<Request> {
     match event {
         WindowEvent::MouseInput {
-            state: ElementState::Pressed,
+            state,
             button: MouseButton::Left,
             ..
-        } => Some(Request::Capture),
+        } => {
+            let was_down = std::mem::replace(primary_down, state.is_pressed());
+            (state.is_pressed() && !was_down).then_some(Request::Primary)
+        }
         WindowEvent::KeyboardInput {
             event,
             is_synthetic: false,
@@ -329,6 +334,8 @@ mod tests {
 
     #[test]
     fn click_intent_and_window_lifecycle() {
+        let mut down = false;
+        let mut request = |event: &WindowEvent| super::request(event, &mut down);
         let mouse = |button, state| WindowEvent::MouseInput {
             device_id: DeviceId::dummy(),
             state,
@@ -336,7 +343,7 @@ mod tests {
         };
         assert_eq!(
             request(&mouse(MouseButton::Left, ElementState::Pressed)),
-            Some(Request::Capture)
+            Some(Request::Primary)
         );
         for event in [
             mouse(MouseButton::Left, ElementState::Released),
@@ -356,6 +363,29 @@ mod tests {
             WindowEvent::Resized(PhysicalSize::new(1, 0)),
         ] {
             assert_eq!(request(&event), Some(Request::Release));
+        }
+    }
+
+    #[test]
+    fn primary_requires_release_before_recapture() {
+        let mut down = false;
+        let click = |state| WindowEvent::MouseInput {
+            device_id: DeviceId::dummy(),
+            state,
+            button: MouseButton::Left,
+        };
+        let press = click(ElementState::Pressed);
+        let release = click(ElementState::Released);
+        for event in [
+            WindowEvent::Focused(false),
+            WindowEvent::Occluded(true),
+            WindowEvent::Resized(PhysicalSize::new(900, 600)),
+        ] {
+            assert_eq!(request(&press, &mut down), Some(Request::Primary));
+            let _ = request(&event, &mut down);
+            let _ = request(&WindowEvent::Focused(true), &mut down);
+            assert_eq!(request(&press, &mut down), None);
+            assert_eq!(request(&release, &mut down), None);
         }
     }
 }
