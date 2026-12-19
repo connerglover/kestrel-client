@@ -2,7 +2,7 @@
 use crate::{
     Error, Progress,
     controls::Key,
-    play::{Event, Session},
+    play::{Event, Readiness, Session},
     trial::Report,
 };
 use kestrel_protocol::{
@@ -61,6 +61,9 @@ struct Live<T> {
     last_frame: Instant,
     // An active stream of unrelated packets cannot stand in for a position.
     waiting_position: Option<Instant>,
+    // Displacement belongs to the current life. It cannot cancel or shorten
+    // the first position wait after a join or respawn.
+    waiting_correction: Option<Instant>,
     last_poll: Instant,
 }
 /// Owns one connection. The caller must poll on the trusted host and call
@@ -100,9 +103,9 @@ impl<T: Read + Write> Pump<T> {
                 buffer: Box::new([0; READ_SIZE]),
                 unread: 0..0,
                 sending: None,
-
                 last_frame: now,
                 waiting_position: None,
+                waiting_correction: None,
                 last_poll: now,
             }),
         }
@@ -222,6 +225,9 @@ impl<T: Read + Write> Live<T> {
             || self
                 .waiting_position
                 .is_some_and(|at| now.duration_since(at) >= IDLE)
+            || self
+                .waiting_correction
+                .is_some_and(|at| now.duration_since(at) >= IDLE)
         {
             return Err(Error::Timeout);
         }
@@ -263,14 +269,20 @@ impl<T: Read + Write> Live<T> {
         match event {
             Event::Join(_) | Event::Respawn => {
                 self.waiting_position.get_or_insert(now);
+                self.waiting_correction = None;
             }
-            Event::Correction => self.waiting_position = None,
-            Event::Sleeping | Event::Riding if self.session.suspended() => {
-                self.waiting_position = None
+            Event::Correction => {
+                self.waiting_position = None;
+                self.waiting_correction = None;
             }
-            Event::Impulse if self.session.suspended() => {}
-            Event::Impulse | Event::Sleeping | Event::Riding => {
-                self.waiting_position.get_or_insert(now);
+            Event::Impulse | Event::Sleeping | Event::Riding | Event::Vitals => {
+                // Death or entering a bed/vehicle ends a displacement wait.
+                // Only a positioned, living, unsuspended player needs it.
+                if self.session.readiness() == Readiness::WaitingCorrection {
+                    self.waiting_correction.get_or_insert(now);
+                } else {
+                    self.waiting_correction = None;
+                }
             }
             _ => {}
         }

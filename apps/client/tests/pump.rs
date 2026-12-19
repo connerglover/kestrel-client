@@ -30,6 +30,9 @@ const SETTINGS: &[u8] = b"\x0b\x15\x05en_US\x06\x02\x00\x00";
 const ECHO: &[u8] = b"\x03\0\xac\x02";
 // Join assigns entity 66. A single signed, nonzero velocity axis is enough.
 const IMPULSE: &[u8] = &[8, 0x12, 66, 0, 0, 0xff, 0xff, 0, 0];
+const DEAD: &[u8] = &[10, 6, 0, 0, 0, 0, 17, 0, 0, 0, 0];
+const RESPAWN: &[u8] = b"\x0c\x07\0\0\0\0\x01\0\x04flat";
+const MOUNT: &[u8] = &[10, 0x1b, 0, 0, 0, 66, 0, 0, 0, 7, 0];
 const CORRECTION: [u8; 35] = {
     // Absolute (0.5, 1, 0.5), zero yaw and pitch.
     let mut frame = [0; 35];
@@ -293,8 +296,6 @@ fn gpu_pump_buffered_server_updates_stay_ordered_across_input() {
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_pump_respawn_requires_the_server_event() {
-    const DEAD: &[u8] = &[10, 6, 0, 0, 0, 0, 17, 0, 0, 0, 0];
-    const RESPAWN: &[u8] = b"\x0c\x07\0\0\0\0\x01\0\x04flat";
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let now = Instant::now();
@@ -315,6 +316,126 @@ fn gpu_pump_respawn_requires_the_server_event() {
     );
     expect_idle(&mut pump, &mut scene, &stream, later, Step::Pending);
     assert!(stream.0.borrow().sent.is_empty());
+}
+
+fn heartbeat(pump: &mut Pump<Stream>, scene: &mut Scene, stream: &Stream, now: Instant) {
+    stream.0.borrow_mut().reads.push_back(Ok(ECHO));
+    assert_eq!(next(pump, scene, now), Event::KeepAlive(300));
+    expect_flush(pump, scene, stream, now, ECHO);
+}
+
+// The heartbeat excludes the idle timer as the reason for a close. A
+// correction at the deadline is too late even if it is already readable.
+fn check_pose_deadline(
+    pump: &mut Pump<Stream>,
+    scene: &mut Scene,
+    stream: &Stream,
+    start: Instant,
+    in_time: bool,
+) {
+    let end = start + Duration::from_secs(30);
+    let before = end - Duration::from_millis(1);
+    heartbeat(pump, scene, stream, before);
+    stream.0.borrow_mut().reads.push_back(Ok(&CORRECTION));
+    if in_time {
+        assert_eq!(next(pump, scene, before), Event::Correction);
+        let mut ack = CORRECTION;
+        ack[1] = 6;
+        expect_flush(pump, scene, stream, before, &ack);
+        heartbeat(pump, scene, stream, end);
+        pump.close(scene).unwrap();
+    } else {
+        assert_eq!(pump.poll(scene, end), Err(Error::Timeout));
+        assert_eq!(stream.0.borrow().reads.len(), 1);
+        assert_eq!(pump.poll(scene, end), Err(Error::Closed));
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_death_cancels_displacement_and_later_impulses_do_not_restart_it() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let start = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, start);
+    let at = |seconds| start + Duration::from_secs(seconds);
+    stream
+        .0
+        .borrow_mut()
+        .reads
+        .extend([Ok(IMPULSE), Ok(DEAD), Ok(IMPULSE)]);
+    assert_eq!(next(&mut pump, &mut scene, start), Event::Impulse);
+    assert_eq!(next(&mut pump, &mut scene, at(1)), Event::Vitals);
+    assert_eq!(next(&mut pump, &mut scene, at(2)), Event::Impulse);
+    for now in [at(20), at(30), at(32)] {
+        heartbeat(&mut pump, &mut scene, &stream, now);
+        assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Dead);
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_respawn_replaces_displacement_with_a_full_first_position_wait() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let start = Instant::now();
+    for in_time in [false, true] {
+        let (mut pump, stream) = on_floor(&mut scene, start);
+        stream
+            .0
+            .borrow_mut()
+            .reads
+            .extend([Ok(IMPULSE), Ok(RESPAWN)]);
+        assert_eq!(next(&mut pump, &mut scene, start), Event::Impulse);
+        let respawn = start + Duration::from_secs(29);
+        assert_eq!(next(&mut pump, &mut scene, respawn), Event::Respawn);
+        check_pose_deadline(&mut pump, &mut scene, &stream, respawn, in_time);
+    }
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_one_timely_correction_clears_the_displacement_deadline() {
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let start = Instant::now();
+    let (mut pump, stream) = on_floor(&mut scene, start);
+    stream.0.borrow_mut().reads.push_back(Ok(IMPULSE));
+    assert_eq!(next(&mut pump, &mut scene, start), Event::Impulse);
+    check_pose_deadline(&mut pump, &mut scene, &stream, start, true);
+}
+
+#[test]
+#[ignore = "requires wgpu"]
+fn gpu_pump_suspension_cannot_cancel_a_missing_spawn_or_respawn_position() {
+    const BED: &[u8] = &[10, 0x0a, 66, 0, 0, 0, 0, 0, 0, 0, 0];
+    let gpu = Offscreen::rgba8(true).unwrap();
+    let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+    let start = Instant::now();
+    for (packet, event) in [(MOUNT, Event::Riding), (BED, Event::Sleeping)] {
+        for in_time in [false, true] {
+            let (mut pump, stream) = if event == Event::Sleeping {
+                let (mut pump, stream) = on_floor(&mut scene, start);
+                stream.0.borrow_mut().reads.push_back(Ok(RESPAWN));
+                assert_eq!(next(&mut pump, &mut scene, start), Event::Respawn);
+                (pump, stream)
+            } else {
+                let script = Script {
+                    reads: [Ok(LOGIN), Ok(JOIN)].into(),
+                    ..Script::default()
+                };
+                let (mut pump, stream) = admit(&mut scene, script, start);
+                expect_join(&mut pump, &mut scene, &stream, start);
+                (pump, stream)
+            };
+            stream.0.borrow_mut().reads.push_back(Ok(packet));
+            assert_eq!(
+                next(&mut pump, &mut scene, start + Duration::from_secs(1)),
+                event
+            );
+            check_pose_deadline(&mut pump, &mut scene, &stream, start, in_time);
+        }
+    }
 }
 
 #[test]
@@ -387,7 +508,6 @@ fn gpu_pump_impulses_and_keepalives_cannot_extend_the_correction_deadline() {
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_pump_only_a_real_dismount_starts_the_post_ride_correction_deadline() {
-    const MOUNT: &[u8] = &[10, 0x1b, 0, 0, 0, 66, 0, 0, 0, 7, 0];
     const DETACH: &[u8] = &[10, 0x1b, 0, 0, 0, 66, 255, 255, 255, 255, 0];
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
