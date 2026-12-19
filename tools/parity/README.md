@@ -27,7 +27,9 @@ These checks cover the Kestrel palette and daylight response. They do not compar
 
 ## Check forward input and reconnect
 
-Run `python -B tools/parity/run_trial.py` from the repository root. The test uses the encrypted in-memory peer, four fresh Rust viewports and no accounts or sockets. Each pair moves from Z 15.4 across the column boundary to Z 16.6, releases forward and reconnects at the scripted destination. The Rust test checks the peer's decoded bytes and retains a fixture-only `trial.json` and sixteen 128×96 PNGs under the printed `out/trial-*` directory. Python checks both runs against the fixed lane and each other. The synthetic reconnect starts from a supplied coordinate and updated terrain. It cannot establish a real save or server-side acceptance.
+**Trial generation retired at `4383203`.** [run_trial.py](run_trial.py) exits with a retirement message. The independent observer rejects launches with `host::Launch::trial` set. On a live observer, `begin_trial()` returns `Error::Phase`, `take_trial()` returns `None` and a successful `close_trial()` returns no report. See [current offline play evidence](../../docs/matrix.md#source-based-offline-play).
+
+The following table describes archived `out/trial-*` directories. Each contained a fixture-only `trial.json` and sixteen 128×96 PNGs. The former Rust test ran two walk and reconnect pairs with an encrypted in-memory peer and four fresh viewports. Each pair moved from Z 15.4 across the column boundary to Z 16.6, released forward and reconnected at the scripted destination. The peer supplied the destination and updated terrain. These records cannot establish a real save or server acceptance.
 
 |Frame suffix|Required evidence in each pair|
 |---|---|
@@ -40,17 +42,15 @@ Run `python -B tools/parity/run_trial.py` from the repository root. The test use
 |empty|A fresh session at the destination reproduces the entire walked frame before actor spawn|
 |restored|The newly spawned actor occupies the expected larger region|
 
-The client captures the world directly and checks the rendered pose at each stage. It deliberately withholds the actor upload on reconnect for one extra draw. That incomplete draw can resemble an empty scene and is excluded from evidence. Python verifies PNG digests, decodes the RGB values and checks the ordered metadata within each session. Settlement can take different numbers of frames across runs. Compare corresponding pixels, never global frame numbers.
+The fixture withheld the actor upload on reconnect for one extra draw. It excluded that incomplete draw from evidence because it could resemble an empty scene. The retained Python function `run_trial.verify(directory)` checks archived pairs against the fixed lane and each other. It verifies PNG digests, RGB values and ordered metadata. Settlement could take different numbers of frames across runs, so compare corresponding pixels at each named stage.
 
-The observer is opt-in for each connection. The trusted supervisor can supply a fresh capacity-one channel in `host::Launch::trial`. A host driving the viewport directly calls `begin_trial()` before polling, then `take_trial()` after disconnect or boundary EOF, or `close_trial()` on local close. A release needs a subsequent stationary flush. The idle reconnect also needs one full idle sample. A failed session, interrupted hold, second press, other direction, turn or respawn invalidates the trial. Record initial facing using the fixture setup. Avoid mouse motion during the straight lane.
-
-A local ride or sleep invalidates the trial even if the client receives a fresh position before the next sample. The observer checks decoded transitions, including destruction of the current vehicle. Record any such interruption independently in the reference run.
+The former recorder required a stationary flush after release and a full idle sample on reconnect. A failed session, interrupted hold, second press, other direction, turn, respawn, ride or sleep invalidated the trial, even if a new position arrived before the next sample. Record any interruption independently in the reference run.
 
 ## Compare four offline local sessions
 
 Use identical starting player records from the frozen fixture. With `--saves`, the comparator checks the decompressed bytes across all four runs in memory. It never exports the private fingerprints. Check the world and build provenance separately.
 
-Append `--client-traces TRACE2 TRACE3` to check the two Kestrel pairs in capture order. Each trace is one JSON object with `schema` equal to 1, `sequence` equal to 2 or 3, the manifest's `evidence` category, the exact frozen `manifest_sha256`, and `initial` and `reconnect` reports. Each report contains exactly `dimension`, `mode`, `feet`, `facing` (initial yaw and pitch in degrees), `held_ticks`, `steps`, `released`, `corrections` and `final_feet`. See [the serialization example](../../apps/client/tests/play/trial.rs). Both coordinates and orientation are private local evidence.
+For existing records, append `--client-traces TRACE2 TRACE3` to check the two Kestrel pairs in capture order. Each trace is one JSON object with `schema` equal to 1, `sequence` equal to 2 or 3, the manifest's `evidence` category, the exact frozen `manifest_sha256`, and `initial` and `reconnect` reports. Each report contains exactly `dimension`, `mode`, `feet`, `facing` (initial yaw and pitch in degrees), `held_ticks`, `steps`, `released`, `corrections` and `final_feet`. See [the synthetic client_traces example](test_local_session.py). Both coordinates and orientation are private local evidence.
 
 The checker requires twelve forward samples and twelve completed translations, a release, a level advance in the declared direction, no corrections after spawn and a fresh stationary reconnect. The reconnect trace's starting feet must agree within 1/32 block per axis with each of three positions independently — the observed reconnect, the initial trace's final feet and the recorded `movement.saved_feet`. Local samples cannot establish server tick counts. Combine with `--saves` for independent position evidence and `--frames` for retained pixels. Never relabel the fixture as an observed session.
 
