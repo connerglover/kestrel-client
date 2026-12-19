@@ -56,6 +56,23 @@ impl Framing {
         self.encode_body(&packet.body()?)
     }
 
+    /// [Protocol 47 block placement](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L906-L912)
+    /// with the [use-in-air sentinel](https://github.com/bangbang93/minecraft-protocol/blob/master/protocol.md#玩家放置方块).
+    /// Keep the exact validated slot, including any tags, out of the Debug-printable Outbound enum.
+    pub fn use_item(self, slot: &crate::inventory::WireStack<'_>) -> Result<Vec<u8>> {
+        let item = slot.bytes();
+        const OVERHEAD: usize = 1 + 8 + 1 + 3; // ID, position, face, cursor.
+        if item.len() > MAX_DECODED - OVERHEAD {
+            return Err(Error::FrameSize);
+        }
+        let mut body = Vec::with_capacity(OVERHEAD + item.len());
+        body.push(0x08);
+        body.extend_from_slice(&[0xff; 9]); // Packed (-1, -1, -1), then face 255.
+        body.extend_from_slice(item);
+        body.extend_from_slice(&[0; 3]);
+        self.encode_body(&body)
+    }
+
     pub(crate) fn encode_body(self, body: &[u8]) -> Result<Vec<u8>> {
         let mut wire = Vec::new();
         if let Some(threshold) = self.threshold {
@@ -123,5 +140,52 @@ impl Framing {
             offset: bytes.len() - data.len(),
             bytes,
         })
+    }
+}
+
+#[test]
+fn use_item_preserves_the_exact_held_slot_and_air_sentinel() {
+    for slot in [
+        &[1, 11, 1, 0, 9, 0][..],
+        &[1, 11, 1, 0, 9, 10, 0, 0, 1, 0, 1, b'x', 42, 0],
+    ] {
+        let mut set = vec![0, 0, 36];
+        set.extend_from_slice(slot);
+        let (_, held) = crate::inventory::set_wire(&set).unwrap().unwrap();
+        let held = held.unwrap();
+        let mut body = vec![0x08];
+        body.extend_from_slice(&(-1_i64).to_be_bytes());
+        body.push(255);
+        body.extend_from_slice(slot);
+        body.extend_from_slice(&[0, 0, 0]);
+
+        let size = body.len() as u8;
+        let plain = Framing::default().use_item(&held).unwrap();
+        assert_eq!(plain[0], size);
+        assert_eq!(plain[1..], body);
+        for threshold in [size, size + 1] {
+            let framing = Framing::negotiated(&[threshold]).unwrap();
+            let wire = framing.use_item(&held).unwrap();
+            assert_eq!(wire[1], if threshold == size { size } else { 0 });
+            let mut input = wire.as_slice();
+            let packet = framing.read(&mut input).unwrap();
+            assert_eq!(packet.id(), 0x08);
+            assert_eq!(packet.payload(), &body[1..]);
+            assert!(input.is_empty());
+        }
+    }
+}
+
+#[test]
+fn use_item_checks_the_larger_wrapper_before_compressing() {
+    // A valid Set Slot containing a byte-array tag can fit while the use request cannot.
+    let mut set = vec![0, 0, 36, 1, 11, 1, 0, 9, 10, 0, 0, 7, 0, 1, b'x'];
+    let count = MAX_DECODED - set.len() - 4 - 1;
+    set.extend_from_slice(&(count as i32).to_be_bytes());
+    set.resize(MAX_DECODED, 0); // Array bytes and the final compound terminator.
+    let (_, held) = crate::inventory::set_wire(&set).unwrap().unwrap();
+    let held = held.unwrap();
+    for framing in [Framing::default(), Framing::negotiated(&[1]).unwrap()] {
+        assert_eq!(framing.use_item(&held), Err(Error::FrameSize));
     }
 }

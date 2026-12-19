@@ -254,7 +254,7 @@ fn later_corrections_update_final_feet_without_counting_as_steps() {
 }
 
 #[test]
-fn primary_disqualifies_pending_and_settled_walks_and_idle_reconnects() {
+fn interaction_disqualifies_pending_and_settled_walks_and_idle_reconnects() {
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Click {
         None,
@@ -278,7 +278,7 @@ fn primary_disqualifies_pending_and_settled_walks_and_idle_reconnects() {
                 (idle, SPAWN)
             };
             if click == Click::BeforeFlush {
-                trial.primary();
+                trial.interaction();
             }
             trial.flushed(pose);
             if walking {
@@ -286,11 +286,11 @@ fn primary_disqualifies_pending_and_settled_walks_and_idle_reconnects() {
             }
             trial.sample(0.);
             if click == Click::BeforeSettlement {
-                trial.primary();
+                trial.interaction();
             }
             trial.flushed(pose);
             if click == Click::Settled {
-                trial.primary();
+                trial.interaction();
             }
             // A later correction and stationary flush cannot restore the trial.
             trial.event(Event::Correction, Some(pose));
@@ -303,6 +303,21 @@ fn primary_disqualifies_pending_and_settled_walks_and_idle_reconnects() {
             );
         }
     }
+}
+
+#[test]
+fn consecutive_interactions_cannot_restart_a_trial() {
+    let mut trial = spawned();
+    // Both attack and use reach the same recorder before any wire output.
+    trial.interaction();
+    trial.interaction();
+    trial.input(&Input::Key(Key::Forward, true));
+    trial.sample(1.);
+    trial.flushed(MOVED);
+    trial.input(&Input::Key(Key::Forward, false));
+    trial.sample(0.);
+    trial.flushed(MOVED);
+    assert!(trial.finish().is_none());
 }
 
 #[test]

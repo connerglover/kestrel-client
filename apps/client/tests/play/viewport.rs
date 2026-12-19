@@ -1361,6 +1361,14 @@ mod suspension_viewport;
 #[path = "mode.rs"]
 mod mode;
 
+#[path = "item_focus.rs"]
+mod item_focus;
+#[path = "item_io.rs"]
+mod item_io;
+#[path = "item_stale.rs"]
+mod item_stale;
+#[path = "item_use.rs"]
+mod item_use;
 #[path = "look.rs"]
 mod look;
 #[path = "primary.rs"]

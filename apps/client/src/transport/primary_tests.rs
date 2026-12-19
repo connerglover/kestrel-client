@@ -2,42 +2,6 @@ use super::*;
 
 const SWING: &[u8] = &[1, 0x0a];
 
-#[derive(Default)]
-struct SwingPeer {
-    incoming: Cursor<Vec<u8>>,
-    sent: Vec<u8>,
-    next_write: Option<usize>,
-    next_flush_error: Option<ErrorKind>,
-    flushes: usize,
-}
-
-impl Read for SwingPeer {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match self.incoming.read(buf)? {
-            0 => Err(ErrorKind::WouldBlock.into()),
-            count => Ok(count),
-        }
-    }
-}
-
-impl Write for SwingPeer {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        match self.next_write.take() {
-            Some(0) => Err(ErrorKind::WouldBlock.into()),
-            Some(n) => self.sent.write(&bytes[..n]),
-            None => self.sent.write(bytes),
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        if let Some(error) = self.next_flush_error.take() {
-            return Err(error.into());
-        }
-        self.flushes += 1;
-        Ok(())
-    }
-}
-
 fn clicked<'a>(
     scene: &mut Scene,
     peer: &'a mut SwingPeer,

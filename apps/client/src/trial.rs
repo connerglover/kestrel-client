@@ -112,8 +112,9 @@ impl Trial {
         }
     }
 
-    /// A manual interaction ends the baseline even if no action reaches the server.
-    pub(crate) fn primary(&mut self) {
+    /// Either attack or use ends the baseline at press time, even if no
+    /// action reaches the server. The report never needs the button or target.
+    pub(crate) fn interaction(&mut self) {
         self.phase = Phase::Invalid;
     }
 

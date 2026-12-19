@@ -44,10 +44,11 @@ impl<T: Read + Write> Pump<T> {
         let displayed = self.display_pose(scene)?;
         let live = self.live.as_mut().ok_or(Error::Closed)?;
         if let Some(trial) = &mut live.trial {
-            trial.primary();
+            trial.interaction();
         }
         live.expire_click(now);
         if !live.can_act()
+            || !matches!(live.item, super::Use::Idle)
             || live.click.is_some()
             || live.pending_slot.is_some()
             || live.sneak.must_stop

@@ -24,6 +24,10 @@ pub enum Outbound {
         pose: Pose,
         on_ground: bool,
     },
+    /// Stop using the held item via [1.8 Player Digging](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L902-L905).
+    /// [Status 5](https://c4k3.github.io/wiki.vg/Protocol.html#Player_Digging)
+    /// uses the origin and bottom face. Verify these sentinels against the local reference.
+    ReleaseItem,
     /// Zero-based hotbar slot (0–8), sent as a signed short.
     HeldItem(u8),
     /// [1.8 Arm Animation](https://github.com/PrismarineJS/minecraft-data/blob/master/data/pc/1.8/proto.yml#L915-L916) has no hand field.
@@ -80,6 +84,12 @@ impl Outbound {
                 put_feet(&mut body, pose.feet)?;
                 put_look(&mut body, pose.yaw, pose.pitch)?;
                 body.push(u8::from(on_ground));
+            }
+            Self::ReleaseItem => {
+                put(&mut body, 0x07);
+                put(&mut body, 5);
+                body.extend_from_slice(&0_u64.to_be_bytes()); // Packed origin.
+                body.push(0); // Bottom face.
             }
             Self::HeldItem(slot) => {
                 if slot > 8 {
@@ -173,6 +183,30 @@ fn swing_and_attack_keep_separate_frames_under_compression() {
         assert_eq!(hit.payload(), [0xac, 0x02, 1]);
         assert!(input.is_empty());
     }
+}
+
+#[test]
+fn release_item_has_a_fixed_status_origin_and_face() {
+    use crate::framing::Framing;
+
+    let request = Outbound::ReleaseItem;
+    assert_eq!(
+        Framing::default().encode(&request).unwrap(),
+        [11, 0x07, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+    let below = Framing::negotiated(&[12]).unwrap();
+    assert_eq!(
+        below.encode(&request).unwrap(),
+        [12, 0, 0x07, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+    let at_threshold = Framing::negotiated(&[11]).unwrap();
+    let wire = at_threshold.encode(&request).unwrap();
+    assert_eq!(wire[1], 11);
+    let mut input = wire.as_slice();
+    let packet = at_threshold.read(&mut input).unwrap();
+    assert_eq!(packet.id(), 0x07);
+    assert_eq!(packet.payload(), [5, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(input.is_empty());
 }
 
 #[test]

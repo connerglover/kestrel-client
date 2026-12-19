@@ -2,7 +2,7 @@
 //! <https://raw.githubusercontent.com/PrismarineJS/minecraft-data/master/data/pc/1.8/proto.yml>
 use crate::{Error, MAX_STRING, Result, framing::Framing, integer, put};
 
-fn string<'a>(input: &mut &'a [u8], units: usize) -> Result<&'a [u8]> {
+pub(crate) fn string<'a>(input: &mut &'a [u8], units: usize) -> Result<&'a [u8]> {
     let len = usize::try_from(integer(input, 5)?).map_err(|_| Error::StringSize)?;
     // Four-byte UTF-8 characters consume two UTF-16 code units.
     if len > units * 3 {

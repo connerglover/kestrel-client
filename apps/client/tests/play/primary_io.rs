@@ -2,10 +2,10 @@
 use super::*;
 use std::{cell::Cell, rc::Rc};
 
-struct Limited<T> {
-    inner: T,
+pub(super) struct Limited<T> {
+    pub(super) inner: T,
     // None records that a write actually encountered WouldBlock.
-    remaining: Rc<Cell<Option<usize>>>,
+    pub(super) remaining: Rc<Cell<Option<usize>>>,
 }
 
 impl<A: Account> Account for Limited<A> {

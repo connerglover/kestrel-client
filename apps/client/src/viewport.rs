@@ -349,21 +349,34 @@ impl<T: Read + Write> Viewport<T> {
         // Consume the physical edge even when the scene is stale. Rendering
         // a fresh frame while the button is down must never trigger a click.
         let request = self.input.request(window, event);
+        let secondary = self.input.secondary(&self.scene, window, event);
         self.input
             .window_event(&mut self.pump, &self.scene, window, event)?;
         if !self.is_captured() {
             self.invalidate_frame();
+        } else if let Some(held) = secondary {
+            // A turn or scene update may prevent starting item use, but it
+            // must never swallow the release of an already held item.
+            if !held || self.current_camera()?.is_some() {
+                self.pump.secondary(&self.scene, held, Instant::now())?;
+            }
         } else if request == Some(Request::Primary) {
-            if let Some(frame) = &self.presented
-                && self.pump.display_pose(&self.scene)? == Some(frame.pose)
-                && self.pump.sneaking(&self.scene)? == frame.sneaking
-            {
-                self.pump
-                    .primary(&self.scene, frame.camera, Instant::now())?;
+            if let Some(camera) = self.current_camera()? {
+                self.pump.primary(&self.scene, camera, Instant::now())?;
             }
             return Ok(None);
         }
         Ok(request)
+    }
+
+    fn current_camera(&self) -> Result<Option<Camera>, Error> {
+        if let Some(frame) = &self.presented
+            && self.pump.display_pose(&self.scene)? == Some(frame.pose)
+            && self.pump.sneaking(&self.scene)? == frame.sneaking
+        {
+            return Ok(Some(frame.camera));
+        }
+        Ok(None)
     }
 
     /// Trusted host only. Use this for a decomposed physical event instead

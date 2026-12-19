@@ -13,7 +13,7 @@ use std::{
     time::Instant,
 };
 use winit::{
-    event::{DeviceEvent, ElementState, MouseScrollDelta, TouchPhase, WindowEvent},
+    event::{DeviceEvent, ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
     keyboard::{KeyCode, PhysicalKey},
     window::WindowId,
 };
@@ -142,6 +142,7 @@ pub struct DesktopInput {
     // A held button outlives capture. In particular the press that acquires
     // the pointer cannot become an action after the host grants capture.
     primary_down: bool,
+    secondary_down: bool,
 }
 
 impl DesktopInput {
@@ -151,6 +152,7 @@ impl DesktopInput {
             focused: false,
             capture: None,
             primary_down: false,
+            secondary_down: false,
         }
     }
 
@@ -162,6 +164,30 @@ impl DesktopInput {
         }
         grab::request(event, &mut self.primary_down)
             .filter(|request| *request != Request::Primary || self.focused)
+    }
+
+    /// Track right-button edges across capture changes without granting a
+    /// pointer grab. Only the current capture may act on a change.
+    pub(crate) fn secondary(
+        &mut self,
+        scene: &Scene,
+        window: WindowId,
+        event: &WindowEvent,
+    ) -> Option<bool> {
+        let WindowEvent::MouseInput {
+            button: MouseButton::Right,
+            state,
+            ..
+        } = event
+        else {
+            return None;
+        };
+        let down = state.is_pressed();
+        if self.window != window || self.secondary_down == down {
+            return None;
+        }
+        self.secondary_down = down;
+        self.is_captured(scene).then_some(down)
     }
 
     pub fn is_captured(&self, scene: &Scene) -> bool {
@@ -381,6 +407,64 @@ mod tests {
         assert_eq!(input.request(window, &release), None);
         input.focused = true;
         assert_eq!(input.request(window, &press), Some(Request::Primary));
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_secondary_tracks_edges_across_focus_and_capture_changes() {
+        use ElementState::{Pressed, Released};
+        use MouseButton::{Left, Right};
+        use kestrel_studio::capture::{FORMAT, Offscreen};
+
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+        let window = WindowId::dummy();
+        let other = WindowId::from(u64::from(window) ^ 1);
+        let mut input = DesktopInput::new(window);
+        let button = |button, state| WindowEvent::MouseInput {
+            device_id: winit::event::DeviceId::dummy(),
+            button,
+            state,
+        };
+        let press = button(Right, Pressed);
+        let release = button(Right, Released);
+        let capture = || Capture {
+            epoch: scene.epoch(),
+            wheel: Wheel::default(),
+        };
+        input.focused = true;
+        assert_eq!(input.secondary(&scene, window, &press), None);
+        input.capture = Some(capture());
+        assert_eq!(input.secondary(&scene, window, &press), None);
+        input.capture = None;
+        assert_eq!(input.secondary(&scene, window, &release), None);
+        input.capture = Some(capture());
+        assert_eq!(input.secondary(&scene, other, &press), None);
+        assert_eq!(
+            input.secondary(&scene, window, &button(Left, Pressed)),
+            None
+        );
+        assert_eq!(input.secondary(&scene, window, &press), Some(true));
+        assert_eq!(input.secondary(&scene, other, &release), None);
+        assert_eq!(
+            input.secondary(&scene, window, &button(Left, Released)),
+            None
+        );
+        assert_eq!(input.secondary(&scene, window, &press), None);
+        assert_eq!(input.secondary(&scene, window, &release), Some(false));
+        assert_eq!(input.secondary(&scene, window, &release), None);
+
+        input.focused = false;
+        assert_eq!(input.secondary(&scene, window, &press), None);
+        input.focused = true;
+        assert_eq!(input.secondary(&scene, window, &press), None);
+        input.focused = false;
+        assert_eq!(input.secondary(&scene, window, &release), None);
+        input.focused = true;
+        assert_eq!(input.secondary(&scene, window, &press), Some(true));
+        scene.reset();
+        assert_eq!(input.secondary(&scene, window, &release), None);
+        assert_eq!(input.secondary(&scene, window, &press), None);
     }
 
     fn scroll_lines(wheel: &mut Wheel, y: f32) -> Option<i8> {

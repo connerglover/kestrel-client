@@ -1,13 +1,17 @@
 //! Post-authentication transport for the trusted host. T is a protected byte
 //! stream supplied by the session service. This module never opens sockets,
 //! authenticates an account, or exposes a raw write method to extensions.
+mod item;
 mod primary;
+mod use_kind;
+mod use_motion;
 use crate::{
     Error, Progress,
     controls::{Controls, Key},
     play::{Event, Readiness, Session},
     trial::{Report, Trial},
 };
+use item::Use;
 use kestrel_protocol::{
     admission::{ExpectedProfile, Reply},
     pose::Pose,
@@ -72,6 +76,8 @@ enum SendKind {
     Selection(u8),
     Sneak(bool),
     Primary,
+    UseItem,
+    ReleaseItem,
 }
 
 struct Sending {
@@ -136,6 +142,7 @@ struct Live<T> {
     drain_actions: bool,
     pending_slot: Option<PendingSlot>,
     click: Option<Click>,
+    item: Use,
     // A host that polls only once per movement interval still needs to
     // service both input kinds. Alternate when both are due on every turn.
     last_was_movement: bool,
@@ -193,6 +200,7 @@ impl<T: Read + Write> Pump<T> {
                 drain_actions: false,
                 pending_slot: None,
                 click: None,
+                item: Use::Idle,
                 last_was_movement: false,
                 life: Life::Active,
                 trial: None,
@@ -281,6 +289,7 @@ impl<T: Read + Write> Pump<T> {
                 live.controls.focus(focused);
                 if !focused {
                     live.cancel_click();
+                    live.stop_use();
                     live.release_sneak();
                     live.pending_slot = None;
                     live.withdrawn = None;
@@ -348,6 +357,7 @@ impl<T: Read + Write> Pump<T> {
                 live.controls.look(yaw, pitch);
                 if before != live.controls.pending_look() {
                     live.cancel_click();
+                    live.cancel_unwritten_use();
                 }
             }
         }
@@ -454,6 +464,7 @@ impl<T: Read + Write> Live<T> {
 
     fn action_waiting(&self) -> bool {
         self.click.is_some()
+            || self.item.waiting()
             || self.pending_slot.is_some()
             || self.sneak.must_stop
             || self.sneak.held != self.sneak.flushed
@@ -486,6 +497,7 @@ impl<T: Read + Write> Live<T> {
         }
         if self.session.selected_slot() != Some(slot) {
             self.cancel_click();
+            self.stop_use();
         }
         if let Some(out) = &mut self.sending
             && let SendKind::Selection(previous) = out.kind
@@ -523,6 +535,10 @@ impl<T: Read + Write> Live<T> {
             return Ok(());
         }
         self.drain_actions = !self.unread.is_empty() && self.action_waiting();
+        if self.item.releasing() {
+            self.sample_use(now)?;
+            return Ok(());
+        }
         // A required release can run even after capture or support is lost.
         // Drain buffered server overrides before starting a new stance.
         if self.sneak.must_stop || (self.sneak.held && !self.sneak.flushed) {
@@ -568,6 +584,12 @@ impl<T: Read + Write> Live<T> {
                 started: started.unwrap_or(now),
             });
             self.incoming = 0;
+            return Ok(());
+        }
+        if self.item.waiting()
+            && (self.last_was_movement || now.duration_since(self.last_sample) < SAMPLE)
+            && self.sample_use(now)?
+        {
             return Ok(());
         }
         // Finish a swing's pinned follow-up before walking away from the
@@ -617,6 +639,11 @@ impl<T: Read + Write> Live<T> {
         } else {
             intent
         };
+        let intent = if matches!(self.item, Use::Held { .. }) {
+            use_motion::using_item(intent)
+        } else {
+            intent
+        };
         if let Some((bytes, next)) = self.session.walk(intent, refresh)? {
             self.controls.clear_look();
             self.sending = Some(Sending {
@@ -639,10 +666,12 @@ impl<T: Read + Write> Live<T> {
         }
         self.last_poll = now;
         self.expire_click(now);
-        if self
-            .pending_slot
-            .and_then(|p| p.started)
-            .is_some_and(|t| now.duration_since(t) >= WRITE_LIMIT)
+        self.expire_use(now);
+        if self.item.timed_out(now)
+            || self
+                .pending_slot
+                .and_then(|p| p.started)
+                .is_some_and(|t| now.duration_since(t) >= WRITE_LIMIT)
             || self
                 .sneak
                 .stalled
@@ -669,7 +698,12 @@ impl<T: Read + Write> Live<T> {
                         // No bytes committed. Give a new server override a
                         // chance to cancel this choice before we retry it.
                         // Re-encode under the latest compression on resample.
-                        if out.offset == 0 && matches!(out.kind, SendKind::Primary) {
+                        if out.offset == 0
+                            && matches!(
+                                out.kind,
+                                SendKind::Primary | SendKind::UseItem | SendKind::ReleaseItem
+                            )
+                        {
                             self.sending = None;
                         } else if out.offset == 0
                             && let SendKind::Selection(slot) = out.kind
@@ -696,6 +730,12 @@ impl<T: Read + Write> Live<T> {
             } else {
                 if attempt_send(self.stream.flush())?.is_none() {
                     return Ok(Step::Pending);
+                }
+                if matches!(out.kind, SendKind::UseItem | SendKind::ReleaseItem) {
+                    let kind = out.kind;
+                    self.sending = None;
+                    self.item_flushed(kind);
+                    return Ok(Step::Progress);
                 }
                 if matches!(out.kind, SendKind::Primary) {
                     self.sending = None;
@@ -745,7 +785,8 @@ impl<T: Read + Write> Live<T> {
                 }
                 // Every correction resets the incoming event count. A held
                 // release still needs a turn after the mandatory reply.
-                let release = matches!(out.kind, SendKind::Reply) && self.sneak.must_stop;
+                let release = matches!(out.kind, SendKind::Reply)
+                    && (self.sneak.must_stop || self.item.releasing());
                 self.sending = None;
                 if release || self.sample_due() {
                     self.sample(now)?;
@@ -893,6 +934,7 @@ impl<T: Read + Write> Live<T> {
         {
             self.cancel_click();
         }
+        self.observe_use(event);
         self.drain_actions &= self.action_waiting();
         if matches!(event, Event::Correction | Event::Respawn) {
             self.last_was_movement = false;
@@ -930,12 +972,60 @@ impl<T: Read + Write> Live<T> {
 
 #[cfg(test)]
 mod tests {
+    mod item_fairness {
+        include!("transport/item_fairness.rs");
+    }
+    mod item_tests {
+        include!("transport/item_tests.rs");
+    }
+    mod item_order {
+        include!("transport/item_order.rs");
+    }
+    mod item_motion {
+        include!("transport/item_motion.rs");
+    }
     mod primary_tests {
         include!("transport/primary_tests.rs");
     }
     use super::*;
     use kestrel_studio::capture::{FORMAT, Offscreen};
     use std::io::{self, Cursor};
+
+    #[derive(Default)]
+    struct SwingPeer {
+        incoming: Cursor<Vec<u8>>,
+        sent: Vec<u8>,
+        next_write: Option<usize>,
+        next_flush_error: Option<ErrorKind>,
+        flushes: usize,
+    }
+
+    impl Read for SwingPeer {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            match self.incoming.read(buf)? {
+                0 => Err(ErrorKind::WouldBlock.into()),
+                count => Ok(count),
+            }
+        }
+    }
+
+    impl Write for SwingPeer {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            match self.next_write.take() {
+                Some(0) => Err(ErrorKind::WouldBlock.into()),
+                Some(n) => self.sent.write(&bytes[..n]),
+                None => self.sent.write(bytes),
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            if let Some(error) = self.next_flush_error.take() {
+                return Err(error.into());
+            }
+            self.flushes += 1;
+            Ok(())
+        }
+    }
 
     struct Peer {
         incoming: Cursor<Vec<u8>>,

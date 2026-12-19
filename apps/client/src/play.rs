@@ -8,7 +8,7 @@ use kestrel_protocol::{
     actor, changes, column,
     entity::{self, Object},
     framing::{Framing, Packet},
-    inventory::{self, Stack},
+    inventory::{self, OwnedStack, Stack, WireStack},
     login,
     outbound::Outbound,
     pose::{self, Join, Pose},
@@ -167,17 +167,64 @@ impl From<Option<Stack>> for Slot {
     }
 }
 
+const HOTBAR_START: usize = 36;
+const MAX_HELD_BYTES: usize = 32 * 1024;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Container {
+    Player,
+    Open(u8),
+    Unknown,
+}
+
 struct Inventory {
     slots: [Slot; inventory::PLAYER_SLOTS],
+    // Only the selected hotbar slot can be used. Keep its exact bytes private
+    // to this connection, including the original validated compound tag.
+    hotbar_wire: [Option<OwnedStack>; 9],
     selected: Option<u8>,
+    held_revision: u64,
+    container: Container,
 }
 
 impl Default for Inventory {
     fn default() -> Self {
         Self {
             slots: [Slot::Unknown; inventory::PLAYER_SLOTS],
+            hotbar_wire: [const { None }; 9],
             selected: None,
+            held_revision: 0,
+            container: Container::Player,
         }
+    }
+}
+
+impl Inventory {
+    fn replace(&mut self, index: usize, item: Option<WireStack<'_>>) {
+        self.slots[index] = item.as_ref().map(WireStack::summary).into();
+        if self.container == Container::Player
+            && let Some(hotbar) = index.checked_sub(HOTBAR_START)
+        {
+            // A clear, oversized replacement or nonpositive stack must remove
+            // the previous bytes even if its display summary has not changed.
+            self.hotbar_wire[hotbar] = item.and_then(|wire| {
+                let stack = wire.summary();
+                (stack.id > 0 && stack.count > 0 && wire.bytes().len() <= MAX_HELD_BYTES)
+                    .then(|| wire.to_owned_stack())
+            });
+        }
+    }
+
+    fn forget_wire(&mut self, sequence: u64) {
+        // Other containers can alias the hotbar. Their slot mapping is not
+        // known, so require a fresh player-window update before using an item.
+        self.hotbar_wire = [const { None }; 9];
+        self.held_revision = sequence;
+    }
+
+    fn selected_wire(&self) -> Option<WireStack<'_>> {
+        let held = self.hotbar_wire.get(usize::from(self.selected?))?;
+        Some(held.as_ref()?.as_wire())
     }
 }
 
@@ -325,7 +372,7 @@ impl Session {
     }
     /// Stack summaries only. Use inventory() to distinguish unknown from empty.
     pub fn hotbar(&self) -> [Option<Stack>; 9] {
-        std::array::from_fn(|i| match self.inventory.slots[36 + i] {
+        std::array::from_fn(|i| match self.inventory.slots[HOTBAR_START + i] {
             Slot::Occupied(stack) => Some(stack),
             Slot::Unknown | Slot::Empty => None,
         })
@@ -335,6 +382,28 @@ impl Session {
     }
     pub(crate) fn selected(&mut self, slot: u8) {
         self.inventory.selected = Some(slot);
+    }
+    /// A tag can change without altering any of the public stack fields.
+    pub(crate) fn held_revision(&self) -> u64 {
+        self.inventory.held_revision
+    }
+    fn usable_wire(&self) -> Option<WireStack<'_>> {
+        if self.readiness() != Readiness::Ready {
+            return None;
+        }
+        self.inventory.selected_wire()
+    }
+    pub(crate) fn usable_item(&self) -> Option<Stack> {
+        Some(self.usable_wire()?.summary())
+    }
+    pub(crate) fn use_item_request(&self) -> Result<Vec<u8>, Error> {
+        let wire = self.usable_wire().ok_or(Error::Phase)?;
+        Ok(self.framing.use_item(&wire)?)
+    }
+    pub(crate) fn release_item_request(&self) -> Result<Vec<u8>, Error> {
+        // Loss of control or a replaced stack can itself require a release.
+        self.local_id.ok_or(Error::Phase)?;
+        Ok(self.framing.encode(&Outbound::ReleaseItem)?)
     }
     pub(crate) fn sneak_request(&self, held: bool) -> Result<Vec<u8>, Error> {
         let entity_id = self.local_id.ok_or(Error::Phase)?;
@@ -864,18 +933,48 @@ impl Session {
                     None => Event::Unsupported(id),
                 },
             },
+            0x2d => {
+                self.inventory.forget_wire(self.sequence);
+                // A malformed open cannot be matched reliably with a close.
+                // Keep use disabled for this life without interpreting its UI.
+                if self.inventory.container != Container::Unknown {
+                    self.inventory.container =
+                        inventory::open_window(payload).map_or(Container::Unknown, Container::Open);
+                }
+                Event::Unsupported(id)
+            }
+            0x2e => {
+                self.inventory.forget_wire(self.sequence);
+                if let [window] = payload
+                    && self.inventory.container == Container::Open(*window)
+                {
+                    self.inventory.container = Container::Player;
+                }
+                Event::Unsupported(id)
+            }
             0x2f => {
-                let Some((index, stack)) = inventory::set(payload)? else {
+                let Some((index, stack)) = inventory::set_wire(payload)? else {
+                    self.inventory.forget_wire(self.sequence);
                     return Ok(Event::Unsupported(id));
                 };
-                self.inventory.slots[index] = stack.into();
+                if self
+                    .selected_slot()
+                    .is_some_and(|slot| HOTBAR_START + usize::from(slot) == index)
+                {
+                    self.inventory.held_revision = self.sequence;
+                }
+                self.inventory.replace(index, stack);
                 Event::Inventory
             }
             0x30 => {
-                let Some(slots) = inventory::window(payload)? else {
+                let Some(slots) = inventory::window_wire(payload)? else {
+                    self.inventory.forget_wire(self.sequence);
                     return Ok(Event::Unsupported(id));
                 };
-                self.inventory.slots = slots.map(Slot::from);
+                self.inventory.held_revision = self.sequence;
+                for (index, stack) in slots.into_iter().enumerate() {
+                    self.inventory.replace(index, stack);
+                }
                 Event::Inventory
             }
             0x39 => {
@@ -1011,16 +1110,44 @@ mod tests {
     use kestrel_studio::capture::{FORMAT, Offscreen};
 
     #[test]
-    #[ignore = "requires wgpu"]
-    fn gpu_primary_target_expires_on_reuse_even_with_identical_geometry() {
-        let gpu = Offscreen::rgba8(true).unwrap();
-        let terrain = Terrain::load(None, &[]).unwrap();
-        let mut scene = Scene::new(gpu.device(), FORMAT, 32, *terrain.palette());
-        let mut session = Session::new(&mut scene, Framing::default());
-        let present = |s: &mut Session, scene: &mut Scene| {
-            s.present(scene, gpu.queue(), 32, &terrain).unwrap();
+    fn use_item_limits_each_encoded_slot_and_clears_stale_bytes() {
+        fn slot(size: usize) -> Vec<u8> {
+            // Set slot 44 with a named compound containing one byte array.
+            let mut bytes = vec![0, 0, 44, 1, 11, 1, 0, 5, 10, 0, 0, 7, 0, 1, b'x'];
+            let len = size - (bytes.len() - 3) - 4 - 1;
+            bytes.extend((len as i32).to_be_bytes());
+            bytes.resize(3 + size, 0);
+            bytes
+        }
+        let replace = |inventory: &mut Inventory, bytes: &[u8]| {
+            let (index, wire) = inventory::set_wire(bytes).unwrap().unwrap();
+            inventory.replace(index, wire);
         };
-        // One supported block under the player. A sheep stands two blocks ahead.
+        let mut inventory = Inventory::default();
+        let limit = slot(MAX_HELD_BYTES);
+        replace(&mut inventory, &limit);
+        assert!(inventory.selected_wire().is_none());
+        inventory.selected = Some(8);
+        let expected = inventory.slots[44];
+        assert_eq!(inventory.selected_wire().unwrap().bytes(), &limit[3..]);
+        replace(&mut inventory, &slot(MAX_HELD_BYTES + 1));
+        assert_eq!(inventory.slots[44], expected);
+        assert!(inventory.selected_wire().is_none());
+        for replacement in [
+            &[0, 0, 44, 255, 255][..],
+            &[0, 0, 44, 0, 0, 1, 0, 5, 0],
+            &[0, 0, 44, 1, 11, 0, 0, 5, 0],
+            &[0, 0, 44, 1, 11, 255, 0, 5, 0],
+        ] {
+            replace(&mut inventory, &limit);
+            replace(&mut inventory, replacement);
+            assert!(inventory.selected_wire().is_none());
+        }
+    }
+
+    fn positioned(scene: &mut Scene) -> (Session, Vec<u8>) {
+        let mut session = Session::new(scene, Framing::default());
+        // Join with one supported block under the player.
         let mut start = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0".to_vec();
         start.extend([0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 16]);
         start.resize(start.len() + 12_288 + 256 - 1, 0);
@@ -1030,17 +1157,116 @@ mod tests {
         }
         correction.extend([0; 9]);
         start.extend(&correction);
+        let mut wire = start.as_slice();
+        while !wire.is_empty() {
+            session.receive(scene, &mut wire).unwrap();
+        }
+        (session, correction)
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_use_item_requires_matching_close_then_fresh_player_slot() {
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+        let (mut session, _) = positioned(&mut scene);
+        let mut receive = |s: &mut Session, mut packet: &[u8]| {
+            s.receive(&mut scene, &mut packet).unwrap();
+            assert!(packet.is_empty());
+        };
+        let held = [10, 0x2f, 0, 0, 36, 1, 11, 1, 0, 5, 0];
+        let mut snapshot = vec![98, 0x30, 0, 0, 45];
+        snapshot.extend([255; 36 * 2]);
+        snapshot.extend(&held[5..]);
+        snapshot.extend([255; 8 * 2]);
+        receive(&mut session, &[2, 9, 0]);
+        receive(&mut session, &held);
+        let initial = session.held_revision();
+        receive(&mut session, &[6, 0x2f, 0, 0, 37, 255, 255]);
+        assert_eq!(session.held_revision(), initial);
+        receive(&mut session, &held);
+        assert!(session.held_revision() > initial);
+        let repeated = session.held_revision();
+        receive(&mut session, &snapshot);
+        assert!(session.held_revision() > repeated);
+        let first = session.usable_item().unwrap();
+
+        receive(
+            &mut session,
+            b"\x24\x2d\x01\x0fminecraft:chest\x10{\"text\":\"Chest\"}\x1b",
+        );
+        assert_eq!(session.usable_item(), None);
+        receive(&mut session, &held);
+        assert_eq!(session.usable_item(), None);
+        receive(&mut session, &[2, 0x2e, 2]);
+        receive(&mut session, &snapshot);
+        assert_eq!(session.usable_item(), None);
+        receive(&mut session, &[2, 0x2e, 1]);
+        assert_eq!(session.usable_item(), None);
+        receive(&mut session, &snapshot);
+        assert_eq!(session.usable_item(), Some(first));
+
+        receive(&mut session, &[2, 0x2d, 1]);
+        receive(&mut session, &[2, 0x2e, 1]);
+        receive(&mut session, &held);
+        assert_eq!(session.hotbar()[0], Some(first));
+        assert_eq!(session.usable_item(), None);
+        receive(&mut session, b"\x0c\x07\0\0\0\0\x01\0\x04flat");
+        assert!(session.inventory.container == Container::Player);
+        assert!(session.inventory.hotbar_wire.iter().all(Option::is_none));
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_use_item_forgets_unmapped_containers_and_releases_after_control_loss() {
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
+        let (mut session, _) = positioned(&mut scene);
+        let held = [13, 0x2f, 0, 0, 36, 1, 11, 1, 0, 5, 10, 0, 0, 0];
+        session.receive(&mut scene, &mut &[2, 9, 0][..]).unwrap();
+        assert_eq!(session.use_item_request(), Err(Error::Phase));
+        for mut invalidate in [
+            &[6, 0x2f, 1, 0, 36, 255, 255][..],
+            &[6, 0x30, 1, 0, 1, 255, 255],
+            &[6, 0x2f, 255, 255, 255, 255, 255],
+            &[2, 0x2e, 1],
+        ] {
+            session.receive(&mut scene, &mut held.as_slice()).unwrap();
+            let summary = session.usable_item().unwrap();
+            assert_eq!(&session.use_item_request().unwrap()[11..20], &held[5..]);
+            session.receive(&mut scene, &mut invalidate).unwrap();
+            assert_eq!(session.hotbar()[0], Some(summary));
+            assert_eq!(session.usable_item(), None);
+            assert_eq!(session.use_item_request(), Err(Error::Phase));
+        }
+        session.receive(&mut scene, &mut held.as_slice()).unwrap();
+        session.receive(&mut scene, &mut &[2, 0x43, 2][..]).unwrap();
+        assert_eq!(session.readiness(), Readiness::Unsupported);
+        assert_eq!(session.use_item_request(), Err(Error::Phase));
+        assert!(session.release_item_request().is_ok());
+        session.close(&mut scene).unwrap();
+        assert!(session.inventory.selected_wire().is_none());
+        assert_eq!(session.release_item_request(), Err(Error::Phase));
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_primary_target_expires_on_reuse_even_with_identical_geometry() {
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let terrain = Terrain::load(None, &[]).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, *terrain.palette());
+        let (mut session, correction) = positioned(&mut scene);
+        let present = |s: &mut Session, scene: &mut Scene| {
+            s.present(scene, gpu.queue(), 32, &terrain).unwrap();
+        };
+        // A sheep stands two blocks ahead.
         let mut sheep = vec![25, 0x0f, 9, 91];
         for coordinate in [16_i32, 32, 80] {
             sheep.extend(coordinate.to_be_bytes());
         }
         sheep.extend([0; 9]);
         sheep.push(127);
-        start.extend(&sheep);
-        let mut wire = start.as_slice();
-        while !wire.is_empty() {
-            session.receive(&mut scene, &mut wire).unwrap();
-        }
+        session.receive(&mut scene, &mut sheep.as_slice()).unwrap();
         let camera = session.camera(0.82, 1., 128.).unwrap();
         assert!(session.primary_target(camera).is_none());
         present(&mut session, &mut scene);

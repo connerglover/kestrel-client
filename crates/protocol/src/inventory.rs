@@ -3,13 +3,13 @@
 //! stock player window has 45 slots, including hotbar slots 36 through 44.
 //! Other containers are validated but never projected onto the player window.
 
-use crate::{Error, Result, framing::MAX_DECODED, metadata};
+use crate::{Error, MAX_STRING, Result, framing::MAX_DECODED, metadata, pack::string};
 
 /// Full player window, including crafting, armor, storage and hotbar slots.
 pub const PLAYER_SLOTS: usize = 45;
 
-/// Raw wire values for presentation. A validated tag is discarded. Stack
-/// limits and damage meanings depend on the item and are not inferred here.
+/// Presentation summary only. This omits the validated tag retained by
+/// [`WireStack`]. Stack limits and damage meanings depend on the item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stack {
     pub id: i16,
@@ -17,8 +17,55 @@ pub struct Stack {
     pub damage: i16,
 }
 
-fn stack(input: &mut &[u8]) -> Result<Option<Stack>> {
-    Ok(metadata::item(input)?.map(|(id, count, damage)| Stack { id, count, damage }))
+/// One validated, nonempty slot borrowed from a packet. Keep the encoded
+/// fields private so a presentation summary cannot be sent as a real item.
+#[derive(Clone, Copy)]
+pub struct WireStack<'a> {
+    summary: Stack,
+    bytes: &'a [u8],
+}
+
+impl WireStack<'_> {
+    pub fn summary(&self) -> Stack {
+        self.summary
+    }
+
+    /// ID, count, damage and the complete tag (or absent-tag marker).
+    pub fn bytes(&self) -> &[u8] {
+        self.bytes
+    }
+
+    /// Retain just this slot after the incoming packet is released.
+    pub fn to_owned_stack(&self) -> OwnedStack {
+        OwnedStack {
+            summary: self.summary,
+            bytes: self.bytes.into(),
+        }
+    }
+}
+
+/// Exact slot contents retained by the trusted client. Neither representation
+/// implements Debug because the server may include private text in the tag.
+pub struct OwnedStack {
+    summary: Stack,
+    bytes: Box<[u8]>,
+}
+
+impl OwnedStack {
+    pub fn as_wire(&self) -> WireStack<'_> {
+        WireStack {
+            summary: self.summary,
+            bytes: &self.bytes,
+        }
+    }
+}
+
+fn stack<'a>(input: &mut &'a [u8]) -> Result<Option<WireStack<'a>>> {
+    let start = *input;
+    Ok(metadata::item(input)?.map(|(id, count, damage)| WireStack {
+        summary: Stack { id, count, damage },
+        bytes: &start[..start.len() - input.len()],
+    }))
 }
 
 /// Held Item Change (0x09) uses a zero-based hotbar index, not a window slot.
@@ -28,6 +75,32 @@ pub fn held(payload: &[u8]) -> Result<u8> {
         [_] => Err(Error::Packet),
         _ => Err(Error::FrameSize),
     }
+}
+
+/// Open Window (0x2d). Only retain the container ID after validating the
+/// complete envelope. Do not render title text or infer a player slot map.
+pub fn open_window(payload: &[u8]) -> Result<u8> {
+    let (&id, mut rest) = payload.split_first().ok_or(Error::FrameSize)?;
+    if id == 0 {
+        return Err(Error::Packet);
+    }
+    let kind = string(&mut rest, 32)?;
+    if kind.is_empty() {
+        return Err(Error::Packet);
+    }
+    let title = string(&mut rest, MAX_STRING)?;
+    match serde_json::from_slice(title).map_err(|_| Error::Json)? {
+        serde_json::Value::String(_) | serde_json::Value::Object(_) => {}
+        serde_json::Value::Array(parts) if !parts.is_empty() => {}
+        _ => return Err(Error::Json),
+    }
+    // The slot count is one unsigned byte and can be zero. Only a horse
+    // window carries an additional signed 32-bit entity ID.
+    let expected = if kind == b"EntityHorse" { 5 } else { 1 };
+    if rest.len() != expected {
+        return Err(Error::FrameSize);
+    }
+    Ok(id)
 }
 
 // The signed short following the window ID is a count or a slot index.
@@ -44,6 +117,11 @@ fn header(payload: &[u8]) -> Result<(u8, i16, &[u8])> {
 /// Nonplayer counts are bounded by the signed short and the remaining bytes,
 /// without allocating storage proportional to the server's count.
 pub fn window(payload: &[u8]) -> Result<Option<[Option<Stack>; PLAYER_SLOTS]>> {
+    Ok(window_wire(payload)?.map(|slots| slots.map(|slot| slot.map(|item| item.summary()))))
+}
+
+/// Like [`window`], retaining a borrow of each occupied slot's wire bytes.
+pub fn window_wire(payload: &[u8]) -> Result<Option<[Option<WireStack<'_>>; PLAYER_SLOTS]>> {
     let (id, count, mut input) = header(payload)?;
     let count = usize::try_from(count).map_err(|_| Error::Packet)?;
     if id == 0 && count != PLAYER_SLOTS {
@@ -74,6 +152,11 @@ pub fn window(payload: &[u8]) -> Result<Option<[Option<Stack>; PLAYER_SLOTS]>> {
 /// negative window IDs are outside this stock 1.8.9 subset. For a positive
 /// window ID we can check the index sign but do not know the container size.
 pub fn set(payload: &[u8]) -> Result<Option<(usize, Option<Stack>)>> {
+    Ok(set_wire(payload)?.map(|(index, slot)| (index, slot.map(|item| item.summary()))))
+}
+
+/// Like [`set`], retaining a borrow of the occupied slot's wire bytes.
+pub fn set_wire(payload: &[u8]) -> Result<Option<(usize, Option<WireStack<'_>>)>> {
     let (id, index, mut input) = header(payload)?;
     let item = stack(&mut input)?;
     if !input.is_empty() {
@@ -96,6 +179,98 @@ mod tests {
         count: 7,
         damage: 11,
     };
+
+    fn open(kind: &[u8], title: &[u8], slots: u8) -> Vec<u8> {
+        let mut payload = vec![7];
+        for field in [kind, title] {
+            crate::put(&mut payload, field.len() as i32);
+            payload.extend_from_slice(field);
+        }
+        payload.push(slots);
+        payload
+    }
+
+    #[test]
+    fn open_window_requires_exact_fields_and_conditional_horse_id() {
+        let title = br#"{"translate":"container.chest"}"#;
+        let chest = open(b"minecraft:chest", title, 27);
+        let mut horse = open(b"EntityHorse", br#""Horse""#, 2);
+        horse.extend(42_i32.to_be_bytes());
+        for mut bytes in [chest, horse] {
+            assert_eq!(open_window(&bytes), Ok(7));
+            for end in 0..bytes.len() {
+                assert!(open_window(&bytes[..end]).is_err(), "{end}");
+            }
+            bytes.extend(1_i32.to_be_bytes());
+            assert!(open_window(&bytes).is_err());
+        }
+        let mut crafting = open(b"minecraft:crafting_table", br#""Crafting""#, 0);
+        assert_eq!(open_window(&crafting), Ok(7));
+        crafting[0] = 0;
+        assert!(open_window(&crafting).is_err());
+    }
+
+    #[test]
+    fn open_window_rejects_malformed_type_and_title() {
+        for kind in [&b""[..], &[255], &[b'a'; 33]] {
+            assert!(open_window(&open(kind, br#""Title""#, 9)).is_err());
+        }
+        for title in [
+            &b""[..],
+            &[255],
+            b"{",
+            b"null",
+            br#""a" "b""#,
+            &[b'a'; crate::MAX_STRING + 1],
+        ] {
+            assert!(open_window(&open(b"minecraft:chest", title, 27)).is_err());
+        }
+    }
+
+    #[test]
+    fn wire_snapshot_borrows_each_slot_without_neighbors() {
+        let plain = [1, 2, 7, 0, 11, 0];
+        let mut bytes = vec![0, 0, 45];
+        bytes.extend(ITEM);
+        bytes.extend(plain);
+        bytes.resize(bytes.len() + 2 * (PLAYER_SLOTS - 2), 255);
+        let slots = window_wire(&bytes).unwrap().unwrap();
+        let (tagged, untagged) = (slots[0].unwrap(), slots[1].unwrap());
+        assert_eq!(tagged.summary(), STACK);
+        assert_eq!(untagged.summary(), STACK);
+        let end = 3 + ITEM.len();
+        assert!(std::ptr::eq(tagged.bytes(), &bytes[3..end]));
+        assert!(std::ptr::eq(
+            untagged.bytes(),
+            &bytes[end..end + plain.len()]
+        ));
+        assert!(slots[2..].iter().all(Option::is_none));
+        bytes.pop();
+        assert!(window_wire(&bytes).is_err());
+    }
+
+    #[test]
+    fn wire_update_retains_named_tag_after_packet_reuse() {
+        let item = [
+            1, 2, 7, 0, 11, 10, 0, 1, b'x', // named compound
+            8, 0, 1, b'y', 0, 2, 192, 128, 0, // modified UTF-8 NUL and end
+        ];
+        let mut bytes = vec![0, 0, 36];
+        bytes.extend(item);
+        let (index, slot) = set_wire(&bytes).unwrap().unwrap();
+        assert_eq!(index, 36);
+        let wire = slot.unwrap();
+        assert!(std::ptr::eq(wire.bytes(), &bytes[3..]));
+        let retained = wire.to_owned_stack();
+        bytes.fill(0);
+        assert_eq!(retained.as_wire().summary(), STACK);
+        assert_eq!(retained.as_wire().bytes(), item);
+        assert!(matches!(
+            set_wire(&[0, 0, 36, 255, 255]),
+            Ok(Some((36, None)))
+        ));
+        assert!(matches!(set_wire(&[255; 5]), Ok(None)));
+    }
 
     #[test]
     fn held_is_one_hotbar_byte() {
