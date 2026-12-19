@@ -1,5 +1,5 @@
 {
-  "checkpoint": "1b7115c", "verified": "2026-12-18", "tests": 764, "gpuTests": 255,
+  "checkpoint": "4383203", "verified": "2026-12-18", "tests": 684, "gpuTests": 154,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -35,8 +35,8 @@
     "Native game connection":"Verify owner startup, the isolated stock listener, normal session authorization and an actual connection.",
     "Account sign-in and session renewal":"Deferred until Hypixel preparation. Obtain service approval before testing sign-in and ownership.",
     "World and entity updates":"Verify received chunks and entities against a real local session.",
-    "Movement, combat and interaction":"Requires real world updates and an authorized input interface.",
-    "Singleplayer and saves":"Requires a compatible simulation provider for offline play.",
+    "Movement, combat and interaction":"Compare behavior tick by tick, then check physical controls and authorized multiplayer separately.",
+    "Singleplayer and saves":"Expand the private simulation and verify save compatibility and physical play.",
     "LAN and offline play":"Requires local play and verified ownership.",
     "Multiplayer session":"Requires sign-in, playable controls and a permitted test server.",
     "Hypixel compatibility":"Check current server rules and complete a permitted multiplayer session first.",
@@ -50,7 +50,7 @@
     {
       "name": "Research and architecture",
       "goal": "Choose how to draw the world and how to keep game controls and personal data safe.",
-      "gate": "Stage 2a uses a standalone Rust client with a separate stock server for simulation and saves.",
+      "gate": "Stage 2a prioritizes the private offline port. The separate stock server applies to later multiplayer verification.",
       "checks": [
         ["Inventory and benchmarks","Reviewed 143 current modpack entries, recorded history gaps and defined the performance comparison before testing."],
         ["Architecture and permissions","Selected direct wgpu and separated trusted actions, rendering, plugin permissions and recovery."]
@@ -65,8 +65,8 @@
     },
     {
       "name": "Local 1.8.9 first, then launcher and multiplayer",
-      "goal": "Join a verified local stock server, render its world, confirm movement on the server, disconnect and reconnect.",
-      "gate": "2a needs owner startup, approved sign-in and paired vanilla observations. 2b expands the launcher and multiplayer. Hypixel follows local verification and a fresh rules check.",
+      "goal": "Play a local offline world through the source-based Rust port. Verify individual mechanics and rendered frames against the supplied game.",
+      "gate": "Verify controls and local saves before multiplayer. Microsoft sign-in waits until Hypixel preparation. Stock connections require owner startup, approved access and paired observations.",
       "areas": ["home","game"]
     },
     {
@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "The private offline build has a bounded world with direct controls and local saves. Its 55 checks are separate from the workspace totals. Physical input, a live join and paired vanilla comparison remain open.",
+      "note": "Private offline build · 130 release checks passed, including two GPU workflows. Six obsolete checks lost credit. The independent client is a read-only observer. Physical input, paired comparison and PvP remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -185,17 +185,17 @@
         ["done",3,"Encrypted viewport fixtures","Two in-memory sessions loaded 49 columns each. Four frames matched eight sampled regions. Two additional synthetic sessions reproduced five daylight and weather frames each. No live connection."],
         ["done",2,"Viewport device recovery","A second Vulkan device reproduced the same frame and revisions from the 49-column session. No physical surface or real driver failure was tested."],
         ["done",3,"Spawn area streaming","The client requests six chunks. A 169-column encrypted fixture displayed the nearby marker within eight section submissions. A separate capacity test loaded all 2,704 sections plus a border and rejected section 4,097 without losing earlier data. Stock stream size remains unverified."],
-        ["done",2,"Integrated world capture","The Rust client captured eight frames in each of two encrypted trials. Checked the block edit, actor visibility, walking and reconnect against the received fixture data. Stock server and vanilla comparisons remain open."],
+        ["todo",2,"Integrated world capture","Recapture the source-based world across input, block changes, movement and reconnect. Previous synthetic walking sequences are retired."],
         ["done",2,"Resource changes during play","The selected pack changed only the requested marker. A broken pack left it intact. Removing the override restored the original PNG exactly. Both encrypted trials used local test packs."],
         ["active",71,"World and entity updates","Test the native window and stock connection. Expand entity and material coverage."],
-        ["done",2,"Flat-ground movement fixtures","The trial accepts 90 exact floor states across 46 block IDs. Twelve scripted steps crossed podzol and dark oak planks. Unknown plank metadata stopped translation. No stock session."],
-        ["done",2,"Native input routing tests","Removing and restoring the floor in one encrypted polling turn released logical capture. Releasing Forward canceled an unsent step and kept its turn. A partially written step still finished. No physical input tested."],
+        ["todo",2,"Flat-ground movement fixtures","Replace the retired independent stepping trial with paired runs covering source movement and collision."],
+        ["todo",2,"Native input routing tests","Verify physical controls in the private game. The observer now checks that input generates no gameplay packets."],
         ["done",3,"Desktop scheduling fixtures","Checked worker handoff, cancelled authorization, bounded polling and cursor release on a fake window. The native event loop compiles. Physical testing is pending."],
-        ["done",2,"Encrypted walking","Held W across a column boundary for 12 samples. Verified the position packets, changing Vulkan pixels, correction, focus loss and a stop at missing ground with an in-memory peer. Stock behavior remains unverified."],
-        ["done",2,"Camera between network samples","The first offscreen draw reflected the turn before any look packet. Verified pixels through a partial write, corrections, focus loss and reconnect. Physical latency is unmeasured."],
-        ["done",2,"Movement trial recorder","Camera, flight, game mode, riding and sleep changes invalidate the grounded trial. The comparator rejects off-course runs and generated saves showing riding, sleep or a wake transition. No paired stock saves."],
-        ["active",97,"Movement, combat and interaction","Encrypted fixtures verified block faces, exact held stacks, camera turns and movement ordering. Private offline checks cover movement, jumps, sprint timing and block edits. Physical controls, entity combat and server acceptance remain open."],
-        ["active",100,"Singleplayer and saves","Private Windows build · A 96 × 96 flat world supports local controls and nine full blocks. Saved and reloaded a placed wall with identical pixels, then broke it and walked through. Original world formats, complete simulation and physical play remain open."],
+        ["todo",2,"Encrypted walking","The observer no longer walks. Verify the port on an authorized session when multiplayer is ready."],
+        ["todo",2,"Camera between network samples","Independent camera prediction retired. Compare the source-based view and actual input timing."],
+        ["todo",2,"Movement trial recorder","Only archived records remain readable. Capture paired traces from the source-based player."],
+        ["active",97,"Movement, combat and interaction","Offline checks cover ground motion, sprint, movement collisions, creative edits, sheep targeting, unarmed damage, immunity and knockback. Player combat remains open."],
+        ["active",100,"Singleplayer and saves","A bounded flat map supports local controls and versioned player saves. GPU checks covered block editing, reopening, damage and sheep removal. Original saves and full simulation remain open."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
         ["todo",58,"Multiplayer session","Verify join, play, disconnect and reconnect on a permitted test server."],
@@ -204,7 +204,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "All three synthetic views match the previous gallery pixel for pixel. Separate tests verified changing daylight on terrain and actors. The standard gallery uses fixed lighting.",
+      "note": "Gallery and scores below cover the independent diagnostic renderer. Offline play uses the supplied camera, terrain, sky, light and sheep rendering logic with a separate wgpu backend. Paired visual verification is pending.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -221,7 +221,7 @@
     },
     {
       "id": "hud", "name": "HUD and KSS", "color": "#8ec6ff", "refs": "STYLE EDIT MAP PACK HUD UX",
-      "note": "The offline HUD Studio runs on Windows. The connected walkthrough has a separate design checklist below.",
+      "note": "The offline game uses the supplied scaled crosshair. Studio and the connected HTML walkthrough are Kestrel design tools. The remaining Minecraft HUD and menus are pending.",
       "items": [
         ["done",3,"FPS and keystrokes display","Standalone guests passed 65,536 samples each. Keystrokes use focused movement inputs."],
         ["done",5,"Shared visual and KSS edits","Tested visual changes, invalid drafts, undo, drag, scale and profile saves."],
@@ -283,7 +283,7 @@
     },
     {
       "id": "shaders", "name": "Shaders and performance", "color": "#e2cd71", "refs": "SHADER HW COMP FO TECH",
-      "note": "Research and synthetic timings guide the work. No comparative gameplay speedup is claimed.",
+      "note": "Studio shader previews and timings are separate from play. The private build translates the default fixed-function operations for the supported world. Optional game post shaders remain open.",
       "items": [
         ["done",2,"GPU timings by pass","The extracted Windows tool recorded 60 frames per preset. Every timed frame matched its reference pixels. No gameplay performance comparison."],
         ["active",18,"Optimization coverage","Map researched techniques to measured implementations and regressions."],
@@ -302,7 +302,7 @@
       "id": "release", "name": "Build and verification", "color": "#90a6df", "refs": "BASE OPS FREE OS UPDATE QA SHIP",
       "note": "The Windows build includes the native offline viewer, Studio, shader previews and local management tools. Gameplay and cross-platform checks remain open.",
       "items": [
-        ["done",2,"Windows Studio package","203905-883 · Four executables, 20 file digests, 324 source files and 156 dependency notices matched. Fresh extraction passed. The private offline world is excluded. The watcher launch button still targets the separately verified Studio build."],
+        ["done",2,"Windows Studio package","210911-983 · The Studio package passed fresh extraction, native help, sample capture and profile checks. The source archive contains 278 entries. The private offline world is excluded. The watcher launch button still targets the separately verified Studio build."],
         ["active",8,"Workspace test coverage","Keep format, lint, build, integration tests and dependency audits current."],
         ["todo",6,"Manual update flow","Validate metadata, explicit selection, version pinning and rollback."],
         ["todo",4,"Windows client installation","Verify complete install, run, recovery and removal."],

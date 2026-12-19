@@ -1,6 +1,6 @@
 # Integrated development plan
 
-**Active owner amendment · 2026-12-18.** The private offline build takes priority during stage 2a. It translates the supplied 1.8.9 Java source locally. See [private offline world](matrix.md#private-offline-world). The boundaries below for the independent client and its separate stock server apply to the multiplayer and distribution work.
+**Active owner amendment · 2026-12-18.** The private offline build takes priority during stage 2a. The owner requires source-based gameplay, 3D scene, shader behavior and Minecraft GUI. The independent renderer, Studio shader packs and HTML designs remain diagnostic or design tools. The independent transport only observes and sends protocol replies. Its former movement and interaction sections below describe history. See [current evidence](matrix.md#source-based-offline-play) and the [earlier checkpoint](matrix.md#private-offline-world). The boundaries below for the independent client and its separate stock server apply to the multiplayer and distribution work.
 
 The [revised brief](../Kestrel-Goal.md#4-architecture-and-gameplay-integration) makes the standalone Rust client the integration target. Kestrel handles input, presentation and local state. A separate stock server owns simulation and saves. There is no dependency on rendering hooks, another native client or a JVM inside Kestrel. The [research](research.md), [benchmark protocol](benchmarks.md) and [acceptance ledger](matrix.md) distinguish plans, measurements and verified sessions.
 

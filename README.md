@@ -1,5 +1,7 @@
 # Kestrel
 
+**Local play.** The private offline game lives under ignored `out/private-189` on the owner's machine. Its [scope and verification](docs/matrix.md#source-based-offline-play) are separate from the public workspace. The independent client is a read-only diagnostic observer. Studio scenes, shader studies and the HTML walkthrough are previews.
+
 The [native client](Cargo.toml) is the main workspace. Start with the
 [current roadmap](TODO.md), [acceptance ledger](docs/matrix.md) and
 [design](docs/design.md). Its applications live in `apps/` and its shared

@@ -1050,7 +1050,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "The private offline world supports direct controls, block edits and per-player saves. Next compare movement and targeting tick by tick with the supplied 1.8.9 source. Physical input and PvP remain unverified. Microsoft sign-in is deferred until Hypixel preparation."
+   "Offline play now uses source-based movement, interaction, rendering and crosshair. All 130 private release checks passed. The independent client is an observer. Next verify remaining HUD, world updates and physical input. Microsoft sign-in remains deferred."
   ]
  ],
  "finished": [
