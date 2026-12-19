@@ -43,6 +43,7 @@ struct Presented {
     camera: Camera,
     pose: Pose,
     sneaking: bool,
+    hand: (Option<u8>, u64),
 }
 
 /// A presentation budget is independent of the network polling schedule.
@@ -89,6 +90,8 @@ pub struct Encoded {
     pub pose: Pose,
     pub camera: Camera,
     pub sneaking: bool,
+    // Never select a replacement stack using an older presentation.
+    hand: (Option<u8>, u64),
     pub sections: Progress,
     pub gpu: Metrics,
     pub animation_bytes: usize,
@@ -357,8 +360,12 @@ impl<T: Read + Write> Viewport<T> {
         } else if let Some(held) = secondary {
             // A turn or scene update may prevent starting item use, but it
             // must never swallow the release of an already held item.
-            if !held || self.current_camera()?.is_some() {
-                self.pump.secondary(&self.scene, held, Instant::now())?;
+            if !held {
+                self.pump.end_use(&self.scene)?;
+            } else if let Some(camera) = self.current_camera()?
+                && self.presented.as_ref().map(|f| f.hand) == Some(self.current_hand()?)
+            {
+                self.pump.use_at(&self.scene, camera, Instant::now())?;
             }
         } else if request == Some(Request::Primary) {
             if let Some(camera) = self.current_camera()? {
@@ -367,6 +374,11 @@ impl<T: Read + Write> Viewport<T> {
             return Ok(None);
         }
         Ok(request)
+    }
+
+    fn current_hand(&self) -> Result<(Option<u8>, u64), Error> {
+        let session = self.pump.session(&self.scene)?;
+        Ok((session.selected_slot(), session.held_revision()))
     }
 
     fn current_camera(&self) -> Result<Option<Camera>, Error> {
@@ -425,6 +437,7 @@ impl<T: Read + Write> Viewport<T> {
             camera: frame.camera,
             pose: frame.pose,
             sneaking: frame.sneaking,
+            hand: frame.hand,
         });
     }
 
@@ -499,6 +512,7 @@ impl<T: Read + Write> Viewport<T> {
         let mut frame = Encoded {
             number,
             resource_revision: self.resource_revision,
+            hand: self.current_hand()?,
             pose,
             camera,
             sneaking,

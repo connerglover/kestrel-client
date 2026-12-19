@@ -56,11 +56,15 @@ pub(crate) fn alpha_states() -> impl Iterator<Item = (u16, &'static str, [u8; 3]
     })
 }
 
-pub(crate) fn mapped(state: u16) -> bool {
+/// Only exact wire states with an opaque, full-cube material.
+pub(crate) fn opaque_cube(state: u16) -> bool {
     BLOCKS
-        .iter()
-        .any(|block| (block.id << 4) | u16::from(block.meta) == state)
-        || alpha_states().any(|(word, ..)| word == state)
+        .binary_search_by_key(&state, |block| (block.id << 4) | u16::from(block.meta))
+        .is_ok()
+}
+
+pub(crate) fn mapped(state: u16) -> bool {
+    opaque_cube(state) || alpha_states().any(|(word, ..)| word == state)
 }
 
 pub(crate) struct Block {
@@ -303,6 +307,21 @@ mod tests {
             }
         }
         assert!(textures.len() <= 200);
+    }
+
+    #[test]
+    fn only_catalogued_opaque_variants_are_opaque_cubes() {
+        for block in BLOCKS {
+            let word = (block.id << 4) | u16::from(block.meta);
+            assert!(opaque_cube(word) && mapped(word), "opaque {word}");
+        }
+        for (word, ..) in alpha_states() {
+            assert!(!opaque_cube(word) && mapped(word), "alpha {word}");
+        }
+        // Air, unsupported stone and glass variants, slab, unknown ID.
+        for word in [0, (1 << 4) | 7, (20 << 4) | 1, 44 << 4, u16::MAX] {
+            assert!(!opaque_cube(word) && !mapped(word), "unmapped {word}");
+        }
     }
 
     #[test]

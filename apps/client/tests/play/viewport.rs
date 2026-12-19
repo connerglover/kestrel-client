@@ -1361,6 +1361,24 @@ mod suspension_viewport;
 #[path = "mode.rs"]
 mod mode;
 
+#[path = "block_faces.rs"]
+mod block_faces;
+#[path = "block_hand.rs"]
+mod block_hand;
+#[path = "block_io.rs"]
+mod block_io;
+#[path = "block_occlusion.rs"]
+mod block_occlusion;
+#[path = "block_order.rs"]
+mod block_order;
+#[path = "block_stale.rs"]
+mod block_stale;
+#[path = "block_trial.rs"]
+mod block_trial;
+#[path = "block_turn.rs"]
+mod block_turn;
+#[path = "block_use.rs"]
+mod block_use;
 #[path = "item_focus.rs"]
 mod item_focus;
 #[path = "item_io.rs"]

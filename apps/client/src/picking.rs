@@ -1,6 +1,9 @@
 //! Resolve a single manual press against the center of the displayed view.
 mod actor;
+mod block;
 mod direction;
+mod face;
+mod obstacle;
 mod slab;
 mod terrain;
 
@@ -12,6 +15,40 @@ const REACH: f64 = 3.;
 // Allow for single-precision projection and depth rounding. Never break a
 // near tie by iteration order or entity ID.
 const DEPTH_MARGIN: f64 = 0.000_05;
+
+/// None blocks use. A confirmed miss through known air is the only case
+/// where using the held item without a target is allowed.
+pub(super) fn secondary(
+    camera: Camera,
+    actors: impl Iterator<Item = Actor>,
+    obstacles: impl Iterator<Item = [i32; 3]>,
+    mut unknown_mobs: impl Iterator<Item = [i32; 3]>,
+    state: impl Fn([i32; 3]) -> Option<u16>,
+) -> Option<Option<kestrel_protocol::framing::BlockHit>> {
+    let ray = direction::direction(camera)?;
+    let surface = block::trace(
+        camera.eye,
+        ray,
+        camera.near.into(),
+        camera.far.into(),
+        state,
+    )?;
+    let limit = surface.map_or(block::REACH, |(_, distance)| distance);
+    if obstacle::obstructed(camera.eye, ray, limit, actors, obstacles)
+        || unknown_mobs.any(|pos| uncertain_actor(camera.eye, ray, limit, pos))
+    {
+        return None;
+    }
+    Some(surface.map(|(hit, _)| hit))
+}
+
+// With no supported silhouette, conservatively withhold use in a two-block
+// envelope. This estimate can only veto a request, never select an entity.
+fn uncertain_actor(eye: [f64; 3], ray: [f64; 3], limit: f64, position: [i32; 3]) -> bool {
+    let center = position.map(|v| f64::from(v) / 32.);
+    box_entry(eye, ray, center.map(|v| v - 2.), center.map(|v| v + 2.))
+        .is_some_and(|distance| distance <= limit + DEPTH_MARGIN)
+}
 
 pub(super) fn target(
     camera: Camera,

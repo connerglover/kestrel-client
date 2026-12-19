@@ -146,6 +146,9 @@ struct Live<T> {
     // A host that polls only once per movement interval still needs to
     // service both input kinds. Alternate when both are due on every turn.
     last_was_movement: bool,
+    // A pinned press may run before a due step, but the next press must
+    // wait until that step reaches the wire, even across zero-byte stalls.
+    movement_owed: bool,
     life: Life,
     trial: Option<Box<Trial>>,
     incoming: u8,
@@ -202,6 +205,7 @@ impl<T: Read + Write> Pump<T> {
                 click: None,
                 item: Use::Idle,
                 last_was_movement: false,
+                movement_owed: false,
                 life: Life::Active,
                 trial: None,
                 incoming: 0,
@@ -326,6 +330,7 @@ impl<T: Read + Write> Pump<T> {
             Input::Sneak(true) => {
                 if !live.sneak.held && live.can_act() {
                     live.cancel_click();
+                    live.cancel_unwritten_use();
                     live.withdraw_movement();
                     live.sneak.held = true;
                 }
@@ -446,6 +451,7 @@ impl<T: Read + Write> Live<T> {
         }
         self.sneak.held = false;
         self.cancel_click();
+        self.cancel_unwritten_use();
         self.withdraw_movement();
         if let Some(out) = &self.sending
             && matches!(out.kind, SendKind::Sneak(true))
@@ -586,8 +592,13 @@ impl<T: Read + Write> Live<T> {
             self.incoming = 0;
             return Ok(());
         }
+        let pinned = self.item.aimed() && !self.movement_owed;
+        if pinned && !self.unread.is_empty() {
+            return Ok(());
+        }
         if self.item.waiting()
-            && (self.last_was_movement || now.duration_since(self.last_sample) < SAMPLE)
+            && !self.movement_owed
+            && (pinned || self.last_was_movement || now.duration_since(self.last_sample) < SAMPLE)
             && self.sample_use(now)?
         {
             return Ok(());
@@ -609,7 +620,7 @@ impl<T: Read + Write> Live<T> {
         if self.life != Life::Active || now.duration_since(self.last_sample) < SAMPLE {
             return Ok(());
         }
-        let look_only = self.click.is_some_and(Click::attacking)
+        let look_only = (self.click.is_some_and(Click::attacking) || pinned)
             && self
                 .controls
                 .intent()
@@ -733,6 +744,12 @@ impl<T: Read + Write> Live<T> {
                 }
                 if matches!(out.kind, SendKind::UseItem | SendKind::ReleaseItem) {
                     let kind = out.kind;
+                    if matches!(kind, SendKind::UseItem)
+                        && (self.withdrawn.is_some()
+                            || now.duration_since(self.last_sample) >= SAMPLE)
+                    {
+                        self.movement_owed = true;
+                    }
                     self.sending = None;
                     self.item_flushed(kind);
                     return Ok(Step::Progress);
@@ -766,6 +783,9 @@ impl<T: Read + Write> Live<T> {
                 }) = out.kind
                 {
                     self.last_was_movement = true;
+                    if !look_only {
+                        self.movement_owed = false;
+                    }
                     // A replacement inherits the write deadline, but position
                     // refresh was decided at its own sample time.
                     let refresh = !look_only
@@ -938,6 +958,7 @@ impl<T: Read + Write> Live<T> {
         self.drain_actions &= self.action_waiting();
         if matches!(event, Event::Correction | Event::Respawn) {
             self.last_was_movement = false;
+            self.movement_owed = false;
             self.last_position = now;
             self.last_sample = now;
             // A delayed correction acknowledgement must not immediately

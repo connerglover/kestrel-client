@@ -13,6 +13,16 @@ pub struct Framing {
     threshold: Option<usize>,
 }
 
+/// A point on the selected block in protocol 47 coordinates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlockHit {
+    pub position: [i32; 3],
+    /// Down, up, north, south, west or east, numbered from zero.
+    pub face: u8,
+    /// Block-local X, Y and Z in sixteenths, including both endpoints.
+    pub cursor: [u8; 3],
+}
+
 /// Does not implement Debug. A payload may contain names, chat or other private data.
 pub struct Packet {
     bytes: Vec<u8>,
@@ -60,16 +70,43 @@ impl Framing {
     /// with the [use-in-air sentinel](https://github.com/bangbang93/minecraft-protocol/blob/master/protocol.md#玩家放置方块).
     /// Keep the exact validated slot, including any tags, out of the Debug-printable Outbound enum.
     pub fn use_item(self, slot: &crate::inventory::WireStack<'_>) -> Result<Vec<u8>> {
-        let item = slot.bytes();
+        self.placement(-1, 255, slot.bytes(), [0; 3])
+    }
+
+    /// Request use on a block face. Pass None only for a known empty hand.
+    /// The server decides whether this activates the block or places an item.
+    pub fn use_block(
+        self,
+        hit: BlockHit,
+        slot: Option<&crate::inventory::WireStack<'_>>,
+    ) -> Result<Vec<u8>> {
+        let [x, y, z] = hit.position;
+        let horizontal = -30_000_000..30_000_000;
+        if !horizontal.contains(&x)
+            || !horizontal.contains(&z)
+            || !(0..=255).contains(&y)
+            || hit.face > 5
+            || hit.cursor.iter().any(|&v| v > 16)
+        {
+            return Err(Error::Packet);
+        }
+        // Inverse of pose::spawn. Mask Z so a negative value cannot overwrite Y or X.
+        let packed = (i64::from(x) << 38) | (i64::from(y) << 26) | (i64::from(z) & 0x03ff_ffff);
+        let item = slot.map_or(&[0xff; 2][..], |stack| stack.bytes());
+        self.placement(packed, hit.face, item, hit.cursor)
+    }
+
+    fn placement(self, position: i64, face: u8, item: &[u8], cursor: [u8; 3]) -> Result<Vec<u8>> {
         const OVERHEAD: usize = 1 + 8 + 1 + 3; // ID, position, face, cursor.
         if item.len() > MAX_DECODED - OVERHEAD {
             return Err(Error::FrameSize);
         }
         let mut body = Vec::with_capacity(OVERHEAD + item.len());
         body.push(0x08);
-        body.extend_from_slice(&[0xff; 9]); // Packed (-1, -1, -1), then face 255.
+        body.extend_from_slice(&position.to_be_bytes());
+        body.push(face);
         body.extend_from_slice(item);
-        body.extend_from_slice(&[0; 3]);
+        body.extend_from_slice(&cursor);
         self.encode_body(&body)
     }
 
@@ -176,8 +213,90 @@ fn use_item_preserves_the_exact_held_slot_and_air_sentinel() {
     }
 }
 
+#[cfg(test)]
+const HIT: BlockHit = BlockHit {
+    position: [-3, 65, -11],
+    face: 5,
+    cursor: [16, 3, 1],
+};
+
 #[test]
-fn use_item_checks_the_larger_wrapper_before_compressing() {
+fn use_block_packs_negative_coordinates_and_an_empty_hand() {
+    let wire = Framing::default().use_block(HIT, None).unwrap();
+    assert_eq!(
+        wire,
+        [
+            15, 8, 0xff, 0xff, 0xff, 0x41, 7, 0xff, 0xff, 0xf5, 5, 0xff, 0xff, 16, 3, 1
+        ]
+    );
+}
+
+#[test]
+fn use_block_retains_the_tagged_slot_and_all_six_faces_under_compression() {
+    let set = [0, 0, 36, 0, 1, 8, 0, 2, 10, 0, 0, 1, 0, 1, b'x', 42, 0];
+    let (_, held) = crate::inventory::set_wire(&set).unwrap().unwrap();
+    let held = held.unwrap();
+    let framing = Framing::negotiated(&[1]).unwrap();
+    for position in [[-30_000_000, 255, 29_999_999], [29_999_999, 0, -30_000_000]] {
+        for (face, cursor) in [
+            (0, [1, 0, 15]),
+            (1, [1, 16, 15]),
+            (2, [1, 8, 0]),
+            (3, [1, 8, 16]),
+            (4, [0, 8, 15]),
+            (5, [16, 8, 15]),
+        ] {
+            let hit = BlockHit {
+                position,
+                face,
+                cursor,
+            };
+            let wire = framing.use_block(hit, Some(&held)).unwrap();
+            let mut input = wire.as_slice();
+            let packet = framing.read(&mut input).unwrap();
+            assert!(input.is_empty());
+            assert_eq!(packet.id(), 0x08);
+            let payload = packet.payload();
+            assert_eq!(crate::pose::spawn(&payload[..8]), Ok(position));
+            assert_eq!(payload[8], face);
+            assert_eq!(&payload[9..payload.len() - 3], &set[3..]);
+            assert!(payload.ends_with(&cursor));
+        }
+    }
+}
+
+#[test]
+fn use_block_rejects_invalid_positions_faces_and_cursor_offsets() {
+    let framing = Framing::default();
+    for position in [
+        [-30_000_001, 1, 0],
+        [30_000_000, 1, 0],
+        [0, -1, 0],
+        [0, 256, 0],
+        [0, 1, -30_000_001],
+        [0, 1, 30_000_000],
+    ] {
+        assert_eq!(
+            framing.use_block(BlockHit { position, ..HIT }, None),
+            Err(Error::Packet)
+        );
+    }
+    for face in [6, 255] {
+        assert_eq!(
+            framing.use_block(BlockHit { face, ..HIT }, None),
+            Err(Error::Packet)
+        );
+    }
+    for cursor in [[17, 0, 0], [16, 17, 0], [16, 0, 255]] {
+        assert_eq!(
+            framing.use_block(BlockHit { cursor, ..HIT }, None),
+            Err(Error::Packet)
+        );
+    }
+}
+
+#[test]
+fn placement_checks_the_larger_wrapper_before_compressing() {
     // A valid Set Slot containing a byte-array tag can fit while the use request cannot.
     let mut set = vec![0, 0, 36, 1, 11, 1, 0, 9, 10, 0, 0, 7, 0, 1, b'x'];
     let count = MAX_DECODED - set.len() - 4 - 1;
@@ -187,5 +306,6 @@ fn use_item_checks_the_larger_wrapper_before_compressing() {
     let held = held.unwrap();
     for framing in [Framing::default(), Framing::negotiated(&[1]).unwrap()] {
         assert_eq!(framing.use_item(&held), Err(Error::FrameSize));
+        assert_eq!(framing.use_block(HIT, Some(&held)), Err(Error::FrameSize));
     }
 }

@@ -9,7 +9,7 @@ struct Walk<T> {
     start: usize,
 }
 
-fn turn(degrees: f64) -> DeviceEvent {
+pub(super) fn turn(degrees: f64) -> DeviceEvent {
     DeviceEvent::MouseMotion {
         delta: (degrees / 0.15, 0.),
     }
@@ -104,11 +104,11 @@ fn attack() -> Vec<u8> {
     zipped(&[0x02, 0xac, 0x02, 1])
 }
 
-fn look() -> Vec<u8> {
+pub(super) fn look() -> Vec<u8> {
     zipped(&[&[5][..], &1f32.to_be_bytes(), &0f32.to_be_bytes(), &[1]].concat())
 }
 
-fn step(yaw: f64, include_look: bool) -> Vec<u8> {
+pub(super) fn step(yaw: f64, include_look: bool) -> Vec<u8> {
     let mut body = vec![if include_look { 6 } else { 4 }];
     let (sin, cos) = yaw.to_radians().sin_cos();
     for coordinate in [8.5 - 0.10 * sin, 3., 8.5 + 0.10 * cos] {

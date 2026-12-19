@@ -7,7 +7,7 @@ use kestrel_protocol::{
     abilities::{self, Abilities},
     actor, changes, column,
     entity::{self, Object},
-    framing::{Framing, Packet},
+    framing::{BlockHit, Framing, Packet},
     inventory::{self, OwnedStack, Stack, WireStack},
     login,
     outbound::Outbound,
@@ -83,15 +83,30 @@ pub struct Observation {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PrimaryTarget {
     id: i32,
-    view: PrimaryView,
+    view: AimView,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct PrimaryView {
+pub(crate) struct UseTarget {
+    view: AimView,
+    slot: u8,
+    revision: u64,
+    hit: Option<BlockHit>,
+}
+
+impl UseTarget {
+    pub(crate) fn is_block(self) -> bool {
+        self.hit.is_some()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct AimView {
     correction: u64,
     pose: Pose,
     terrain: u64,
-    entities: u64,
+    // A view may have no moving instances yet.
+    entities: Option<u64>,
 }
 
 /// Eligibility at the current position for the isolated flat-ground walk.
@@ -177,11 +192,19 @@ enum Container {
     Unknown,
 }
 
+// A display summary can survive an unknown container update. It cannot
+// certify that the current hand is empty, or reconstruct a tagged stack.
+enum HandSlot {
+    Unavailable,
+    Empty,
+    Item(OwnedStack),
+}
+
 struct Inventory {
     slots: [Slot; inventory::PLAYER_SLOTS],
     // Only the selected hotbar slot can be used. Keep its exact bytes private
     // to this connection, including the original validated compound tag.
-    hotbar_wire: [Option<OwnedStack>; 9],
+    hotbar_wire: [HandSlot; 9],
     selected: Option<u8>,
     held_revision: u64,
     container: Container,
@@ -191,7 +214,7 @@ impl Default for Inventory {
     fn default() -> Self {
         Self {
             slots: [Slot::Unknown; inventory::PLAYER_SLOTS],
-            hotbar_wire: [const { None }; 9],
+            hotbar_wire: [const { HandSlot::Unavailable }; 9],
             selected: None,
             held_revision: 0,
             container: Container::Player,
@@ -207,24 +230,40 @@ impl Inventory {
         {
             // A clear, oversized replacement or nonpositive stack must remove
             // the previous bytes even if its display summary has not changed.
-            self.hotbar_wire[hotbar] = item.and_then(|wire| {
-                let stack = wire.summary();
-                (stack.id > 0 && stack.count > 0 && wire.bytes().len() <= MAX_HELD_BYTES)
-                    .then(|| wire.to_owned_stack())
-            });
+            self.hotbar_wire[hotbar] = match item {
+                None => HandSlot::Empty,
+                Some(wire)
+                    if wire.summary().id > 0
+                        && wire.summary().count > 0
+                        && wire.bytes().len() <= MAX_HELD_BYTES =>
+                {
+                    HandSlot::Item(wire.to_owned_stack())
+                }
+                Some(_) => HandSlot::Unavailable,
+            };
         }
     }
 
     fn forget_wire(&mut self, sequence: u64) {
         // Other containers can alias the hotbar. Their slot mapping is not
         // known, so require a fresh player-window update before using an item.
-        self.hotbar_wire = [const { None }; 9];
+        self.hotbar_wire = [const { HandSlot::Unavailable }; 9];
         self.held_revision = sequence;
     }
 
+    fn hand(&self) -> Option<Option<WireStack<'_>>> {
+        if self.container != Container::Player {
+            return None;
+        }
+        match self.hotbar_wire.get(usize::from(self.selected?))? {
+            HandSlot::Unavailable => None,
+            HandSlot::Empty => Some(None),
+            HandSlot::Item(stack) => Some(Some(stack.as_wire())),
+        }
+    }
+
     fn selected_wire(&self) -> Option<WireStack<'_>> {
-        let held = self.hotbar_wire.get(usize::from(self.selected?))?;
-        Some(held.as_ref()?.as_wire())
+        self.hand().flatten()
     }
 }
 
@@ -411,7 +450,7 @@ impl Session {
     }
     // The viewport separately verifies that this submission reached the
     // screen. Never use a newer CPU snapshot to pick from an older batch.
-    fn primary_view(&self) -> Option<PrimaryView> {
+    fn aim_view(&self) -> Option<AimView> {
         if self.mapping != Some(Mapping::Catalog)
             || self.objects_dirty
             || self.view.dirty.len() != 0
@@ -419,12 +458,74 @@ impl Session {
         {
             return None;
         }
-        Some(PrimaryView {
+        Some(AimView {
             correction: self.last_correction,
             pose: self.pose?,
             terrain: self.view.last?,
-            entities: self.entity_revision?,
+            entities: self.entity_revision,
         })
+    }
+    fn displayed_view(&self, displayed: Pose) -> Option<AimView> {
+        let mut view = self.aim_view()?;
+        // A local turn can be displayed before the 50 ms movement sample.
+        // Require this exact pose on the wire before sending the action.
+        if view.pose.feet != displayed.feet {
+            return None;
+        }
+        view.pose = displayed;
+        Some(view)
+    }
+    pub(crate) fn secondary_aim(&self, camera: Camera, displayed: Pose) -> Option<UseTarget> {
+        let view = self.displayed_view(displayed)?;
+        let slot = self.selected_slot()?;
+        let item = self.inventory.hand()?;
+        // A mob with no displayed silhouette cannot be treated as clear air.
+        let unknown_mobs = self
+            .objects
+            .values()
+            .filter(|tracked| {
+                tracked.form == Form::Mob && !tracked.hidden() && tracked.actor().is_none()
+            })
+            .map(|tracked| tracked.object.position);
+        let actors = self.objects.values().filter_map(Tracked::actor);
+        let obstacles = self
+            .objects
+            .values()
+            .filter(|tracked| tracked.form == Form::Object && !tracked.hidden())
+            .map(|tracked| tracked.object.position);
+        let hit = crate::picking::secondary(camera, actors, obstacles, unknown_mobs, |pos| {
+            self.view.known_state(pos)
+        })?;
+        if let Some(block) = hit {
+            // Known cells can exist before the section reaches the scene.
+            // Pin only a hit on a section the trusted presenter submitted.
+            self.view.submitted_state(block.position)?;
+        } else if item.is_none() {
+            return None;
+        }
+        Some(UseTarget {
+            view,
+            slot,
+            revision: self.held_revision(),
+            hit,
+        })
+    }
+    pub(crate) fn secondary_valid(&self, target: UseTarget) -> bool {
+        self.aim_view() == Some(target.view)
+            && self.selected_slot() == Some(target.slot)
+            && self.held_revision() == target.revision
+            && self
+                .inventory
+                .hand()
+                .is_some_and(|item| target.is_block() || item.is_some())
+    }
+    pub(crate) fn use_block_request(&self, target: UseTarget) -> Result<Vec<u8>, Error> {
+        let hit = target.hit.ok_or(Error::Phase)?;
+        if !self.secondary_valid(target) {
+            return Err(Error::Phase);
+        }
+        let item = self.inventory.hand().ok_or(Error::Phase)?;
+        Ok(self.framing.use_block(hit, item.as_ref())?)
     }
     #[cfg(test)]
     fn primary_target(&self, camera: Camera) -> Option<PrimaryTarget> {
@@ -435,13 +536,7 @@ impl Session {
         camera: Camera,
         displayed: Pose,
     ) -> Option<PrimaryTarget> {
-        let mut view = self.primary_view()?;
-        // A local turn can be displayed before the 50 ms movement sample.
-        // Require this exact pose on the wire before sending the attack.
-        if view.pose.feet != displayed.feet {
-            return None;
-        }
-        view.pose = displayed;
+        let view = self.displayed_view(displayed)?;
         let local = self.local_id?;
         let actors = self
             .objects
@@ -459,7 +554,7 @@ impl Session {
         Some(PrimaryTarget { id, view })
     }
     pub(crate) fn primary_valid(&self, target: PrimaryTarget) -> bool {
-        self.primary_view() == Some(target.view)
+        self.aim_view() == Some(target.view)
             && self.local_id.is_some_and(|local| local != target.id)
             && self
                 .objects
@@ -1132,7 +1227,7 @@ mod tests {
         assert_eq!(inventory.selected_wire().unwrap().bytes(), &limit[3..]);
         replace(&mut inventory, &slot(MAX_HELD_BYTES + 1));
         assert_eq!(inventory.slots[44], expected);
-        assert!(inventory.selected_wire().is_none());
+        assert!(inventory.hand().is_none());
         for replacement in [
             &[0, 0, 44, 255, 255][..],
             &[0, 0, 44, 0, 0, 1, 0, 5, 0],
@@ -1142,6 +1237,10 @@ mod tests {
             replace(&mut inventory, &limit);
             replace(&mut inventory, replacement);
             assert!(inventory.selected_wire().is_none());
+            assert_eq!(
+                inventory.hand().is_some(),
+                inventory.slots[44] == Slot::Empty
+            );
         }
     }
 
@@ -1162,6 +1261,76 @@ mod tests {
             session.receive(scene, &mut wire).unwrap();
         }
         (session, correction)
+    }
+
+    #[test]
+    #[ignore = "requires wgpu"]
+    fn gpu_use_block_pins_submitted_wall_and_requires_proven_hand_after_close() {
+        let gpu = Offscreen::rgba8(true).unwrap();
+        let terrain = Terrain::load(None, &[]).unwrap();
+        let mut scene = Scene::new(gpu.device(), FORMAT, 32, *terrain.palette());
+        let (mut session, _) = positioned(&mut scene);
+        let camera = session.camera(1.5, 1., 128.).unwrap();
+        let aim = |s: &Session| s.secondary_aim(camera, s.pose().unwrap());
+        let receive = |s: &mut Session, scene: &mut Scene, mut frame: &[u8]| {
+            s.receive(scene, &mut frame).unwrap();
+            assert!(frame.is_empty());
+        };
+        let empty = [6, 0x2f, 0, 0, 36, 255, 255];
+        let wall = [10, 0x23, 0, 0, 0, 0, 8, 0, 0, 3, 16];
+        receive(&mut session, &mut scene, &[2, 9, 0]);
+        session
+            .present(&mut scene, gpu.queue(), 32, &terrain)
+            .unwrap();
+        assert!(aim(&session).is_none());
+        receive(&mut session, &mut scene, &empty);
+        assert!(aim(&session).is_none()); // Empty hand in air.
+        receive(&mut session, &mut scene, &wall);
+        assert!(aim(&session).is_none()); // Pending presentation.
+        session
+            .present(&mut scene, gpu.queue(), 32, &terrain)
+            .unwrap();
+        let target = aim(&session).unwrap();
+        assert_eq!(target.hit.unwrap().position, [0, 2, 3]);
+        assert_eq!(
+            &session.use_block_request(target).unwrap()[11..13],
+            &[255, 255]
+        );
+        receive(&mut session, &mut scene, &empty);
+        assert_eq!(session.use_block_request(target), Err(Error::Phase));
+        receive(
+            &mut session,
+            &mut scene,
+            b"\x24\x2d\x01\x0fminecraft:chest\x10{\"text\":\"Chest\"}\x1b",
+        );
+        receive(&mut session, &mut scene, &empty);
+        receive(&mut session, &mut scene, &[2, 0x2e, 1]);
+        assert_eq!(session.inventory()[36], Slot::Empty);
+        assert!(aim(&session).is_none());
+        let tagged = [13, 0x2f, 0, 0, 36, 1, 11, 1, 0, 5, 10, 0, 0, 0];
+        receive(&mut session, &mut scene, &tagged);
+        let target = aim(&session).unwrap();
+        assert_eq!(
+            &session.use_block_request(target).unwrap()[11..20],
+            &tagged[5..]
+        );
+        receive(&mut session, &mut scene, &wall);
+        assert!(!session.secondary_valid(target));
+        // Even the conservative two-block envelope of the first mob is
+        // entirely behind the wall. Only the second one obstructs it.
+        for (id, z, visible) in [(9, 192, true), (10, 48, false)] {
+            let mut mob = vec![25, 0x0f, id, 93];
+            for coordinate in [16_i32, 32, z] {
+                mob.extend(coordinate.to_be_bytes());
+            }
+            mob.extend([0; 9]);
+            mob.push(127);
+            receive(&mut session, &mut scene, &mob);
+            session
+                .present(&mut scene, gpu.queue(), 32, &terrain)
+                .unwrap();
+            assert_eq!(aim(&session).is_some(), visible);
+        }
     }
 
     #[test]
@@ -1213,7 +1382,13 @@ mod tests {
         assert_eq!(session.usable_item(), None);
         receive(&mut session, b"\x0c\x07\0\0\0\0\x01\0\x04flat");
         assert!(session.inventory.container == Container::Player);
-        assert!(session.inventory.hotbar_wire.iter().all(Option::is_none));
+        assert!(
+            session
+                .inventory
+                .hotbar_wire
+                .iter()
+                .all(|slot| matches!(slot, HandSlot::Unavailable))
+        );
     }
 
     #[test]
