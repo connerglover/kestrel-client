@@ -1050,7 +1050,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "Encrypted tests now cover pressing the left mouse button while moving, turning or facing a wall. The offline viewer can open as Guest without reading saved players. Next up is item use. Microsoft sign-in is deferred until Hypixel preparation."
+   "Encrypted tests now cover right-click item use, releasing while walking and changes to the selected item. Next verify interaction with a displayed block face. The offline viewer remains passive. Microsoft sign-in is deferred until Hypixel preparation."
   ]
  ],
  "finished": [
