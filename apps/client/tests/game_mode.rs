@@ -45,12 +45,12 @@ fn change(reason: u8, value: f32) -> Vec<u8> {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_spectator_restricts_supported_footing_only_after_a_complete_change() {
+fn gpu_spectator_restricts_observer_readiness_only_after_a_complete_change() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let mut session = joined(&mut scene, 0);
-    // Full skylit column with one solid block at the origin.
-    let mut column = vec![0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 16];
+    // A full skylit air column suffices for observer readiness.
+    let mut column = vec![0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
     column.resize(2 + 13 + 12_288 + 256, 0);
     assert_eq!(receive(&mut session, &mut scene, &column), Event::Terrain);
     position(&mut session, &mut scene);
@@ -71,7 +71,7 @@ fn gpu_spectator_restricts_supported_footing_only_after_a_complete_change() {
     assert_eq!(session.game_mode(), Some(3));
     assert_eq!(session.readiness(), Readiness::Unsupported);
 
-    // A different reason carrying an otherwise valid mode cannot restore walking.
+    // A different reason carrying an otherwise valid mode cannot change the observed mode.
     assert_eq!(
         receive(&mut session, &mut scene, &change(7, 1.)),
         Event::Weather

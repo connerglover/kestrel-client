@@ -3,9 +3,10 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import zlib
 
-from run_trial import HEIGHT, WIDTH, verify_frames
+from run_trial import HEIGHT, WIDTH, main, verify_frames
 from test_frame_evidence import png
 
 SKY = bytes((36, 50, 67))
@@ -19,6 +20,14 @@ def rectangle(pixels, color, left, top, right, bottom):
     for y in range(top, bottom):
         start = 3 * (y * WIDTH + left)
         pixels[start:start + 3 * (right - left)] = color * (right - left)
+
+
+class TrialCommandTest(unittest.TestCase):
+    def test_retired_generation_exits_with_a_reason_without_starting_cargo(self):
+        with patch("subprocess.run") as run:
+            with self.assertRaisesRegex(SystemExit, "generation is retired"):
+                main()
+            run.assert_not_called()
 
 
 class ResourceFramesTest(unittest.TestCase):

@@ -12,7 +12,7 @@ fn update(time: Time) -> Vec<u8> {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_fragmented_time_replaces_both_readings_without_affecting_walking() {
+fn gpu_fragmented_time_replaces_both_readings_without_affecting_observer_pose() {
     let mut h = Harness::new(true);
     let mut play = Session::new(&mut h.scene, Framing::negotiated(&[0]).unwrap());
     assert!(matches!(one(&mut play, &mut h, JOIN), Event::Join(_)));

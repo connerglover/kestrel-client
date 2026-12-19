@@ -1,4 +1,4 @@
-//! Local player control must follow actual ride and sleep transitions only.
+//! Observer readiness follows the local player's ride and sleep transitions.
 use super::*;
 use kestrel_client::play::Readiness;
 use kestrel_protocol::Error::{FrameSize, Packet};
@@ -13,13 +13,13 @@ fn attach(passenger: i32, vehicle: i32, leash: bool) -> Vec<u8> {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_unrelated_attachments_and_animations_leave_walking_ready() {
+fn gpu_unrelated_attachments_and_animations_leave_the_observer_ready() {
     const LOCAL: u8 = 0x42; // JOIN's entity ID
     let mut h = Harness::new(true);
     let mut play = Session::new(&mut h.scene, Framing::negotiated(&[0]).unwrap());
     assert!(matches!(one(&mut play, &mut h, JOIN), Event::Join(_)));
     assert_eq!(one(&mut play, &mut h, &bulk()), Event::Terrain);
-    // Stand on the stone block at POS and drain the correction acknowledgement.
+    // Observe the position above POS and drain the correction acknowledgement.
     let position = correction([-8.5, 5., 15.5], 35., 0);
     assert_eq!(one(&mut play, &mut h, &position), Event::Correction);
     assert!(play.take_reply(&h.scene).unwrap().is_some());
@@ -115,7 +115,7 @@ fn gpu_only_destroying_the_current_vehicle_requires_a_fresh_correction() {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_walking_needs_a_correction_after_both_wake_and_dismount() {
+fn gpu_observer_needs_a_correction_after_both_wake_and_dismount() {
     let mut h = Harness::new(true);
     let mount = b"\x1b\0\0\0\x42\0\0\x01\x2c\0";
     let bed = [&[0x0a, 0x42][..], &packed(POS)].concat();
@@ -143,7 +143,7 @@ fn gpu_walking_needs_a_correction_after_both_wake_and_dismount() {
         assert_eq!(one(&mut play, &mut h, first), first_event);
         assert_eq!(state(&play), remaining);
         assert_eq!(play.readiness(), Readiness::Unsupported);
-        // Even a known walkable position cannot clear the remaining restriction.
+        // A known position cannot clear the remaining restriction.
         assert_eq!(one(&mut play, &mut h, &position), Event::Correction);
         assert_eq!(state(&play), remaining);
         assert_eq!(play.readiness(), Readiness::Unsupported);

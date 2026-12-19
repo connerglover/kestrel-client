@@ -165,14 +165,7 @@ fn gpu_burst_spawn_traversal_and_replacement() {
     let due = now + Duration::from_millis(50);
     let before = written();
     assert_eq!(sample(&mut session, due), Step::Pending);
-    let look = [
-        [5].as_slice(),
-        &183f32.to_be_bytes(),
-        &0f32.to_be_bytes(),
-        &[1],
-    ]
-    .concat();
-    assert_reply(before, &look);
+    assert_eq!(written(), before, "observer mouse motion must stay local");
 
     gate.store(2, Ordering::Release);
     let before = written();

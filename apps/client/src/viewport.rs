@@ -1,6 +1,5 @@
-//! Trusted native host for one authorized session. The caller supplies one
-//! window, a graphics device and an event loop. This module never opens a
-//! window, acquires the cursor, or sends input on behalf of a plugin.
+//! Read-only diagnostic viewport for one authorized session or recording.
+//! The host owns the window and cursor. Input cannot alter the observed pose.
 use crate::{
     Error, Progress,
     desktop::{DesktopInput, KeyStroke},
@@ -36,14 +35,7 @@ pub struct Viewport<T> {
     frame: u64,
     animation_start: Option<Instant>,
     last_draw: Option<Instant>,
-    presented: Option<Presented>,
-}
-
-struct Presented {
-    camera: Camera,
-    pose: Pose,
-    sneaking: bool,
-    hand: (Option<u8>, u64),
+    presented: Option<u64>,
 }
 
 /// A presentation budget is independent of the network polling schedule.
@@ -58,13 +50,8 @@ pub struct Options {
 }
 
 impl Options {
-    fn camera_for(&self, pose: Pose, sneaking: bool) -> Result<Camera, Error> {
-        // Lower only the rendered eye. Short offsets stop at the feet.
-        let mut height = self.eye_height;
-        if sneaking {
-            height -= height.clamp(0., 0.08);
-        }
-        crate::play::Session::camera_for(pose, height, self.fov_y, self.far)
+    fn camera_for(&self, pose: Pose) -> Result<Camera, Error> {
+        crate::play::Session::camera_for(pose, self.eye_height, self.fov_y, self.far)
             .ok_or(Error::Coordinates)
     }
 
@@ -76,7 +63,7 @@ impl Options {
             yaw: 0.,
             pitch: 0.,
         };
-        self.camera_for(origin, false).map(|_| ())
+        self.camera_for(origin).map(|_| ())
     }
 }
 
@@ -86,12 +73,11 @@ pub struct Encoded {
     pub number: u64,
     /// Session-local selection, independent of section and entity changes.
     pub resource_revision: u64,
-    /// Exact local camera basis for this draw, including an unsampled turn.
+    /// Pose from the observed session with the configured lens and eye height.
     pub pose: Pose,
     pub camera: Camera,
+    /// Compatibility field. The observer never predicts a stance.
     pub sneaking: bool,
-    // Never select a replacement stack using an older presentation.
-    hand: (Option<u8>, u64),
     pub sections: Progress,
     pub gpu: Metrics,
     pub animation_bytes: usize,
@@ -236,20 +222,17 @@ impl<T: Read + Write> Viewport<T> {
         self
     }
 
-    /// Opt in before polling. No observation is recorded by default.
+    /// Movement trials are unavailable on the observer.
     pub fn begin_trial(&mut self) -> Result<(), Error> {
         self.pump.begin_trial(&self.scene)
     }
 
-    /// Retrieve a completed forward trial or idle session once after a
-    /// disconnect or packet-boundary EOF. Errors and interrupted walks
-    /// produce no usable observation.
+    /// The observer never produces a local movement report.
     pub fn take_trial(&mut self) -> Option<crate::trial::Report> {
         self.pump.take_trial()
     }
 
-    /// End a local trial by closing the viewport. Incomplete transfers
-    /// invalidate the observation. Server-side leave still needs proof.
+    /// Close the observer without producing a movement report.
     pub fn close_trial(mut self) -> Result<Option<crate::trial::Report>, Error> {
         self.pump.close_trial(&mut self.scene)
     }
@@ -274,8 +257,7 @@ impl<T: Read + Write> Viewport<T> {
         Ok(self.pump.session(&self.scene)?.pose().is_some())
     }
 
-    /// Independent of render completion. Checks local control, position
-    /// and support for the flat-ground trial.
+    /// Session availability independent of render completion.
     pub fn readiness(&self) -> Result<crate::play::Readiness, Error> {
         Ok(self.pump.session(&self.scene)?.readiness())
     }
@@ -300,8 +282,7 @@ impl<T: Read + Write> Viewport<T> {
         Ok(self.pump.session(&self.scene)?.sleeping())
     }
 
-    /// Zero-based slot from the server or a fully flushed local change.
-    /// A local flush alone cannot confirm server acceptance.
+    /// Zero-based selection last received from the server.
     pub fn selected_slot(&self) -> Result<Option<u8>, Error> {
         Ok(self.pump.session(&self.scene)?.selected_slot())
     }
@@ -349,46 +330,15 @@ impl<T: Read + Write> Viewport<T> {
         window: WindowId,
         event: &WindowEvent,
     ) -> Result<Option<Request>, Error> {
-        // Consume the physical edge even when the scene is stale. Rendering
-        // a fresh frame while the button is down must never trigger a click.
+        // Left presses can request an OS grab, but do nothing while captured.
         let request = self.input.request(window, event);
-        let secondary = self.input.secondary(&self.scene, window, event);
+        let captured = self.is_captured();
         self.input
             .window_event(&mut self.pump, &self.scene, window, event)?;
-        if !self.is_captured() {
+        if captured && !self.is_captured() {
             self.invalidate_frame();
-        } else if let Some(held) = secondary {
-            // A turn or scene update may prevent starting item use, but it
-            // must never swallow the release of an already held item.
-            if !held {
-                self.pump.end_use(&self.scene)?;
-            } else if let Some(camera) = self.current_camera()?
-                && self.presented.as_ref().map(|f| f.hand) == Some(self.current_hand()?)
-            {
-                self.pump.use_at(&self.scene, camera, Instant::now())?;
-            }
-        } else if request == Some(Request::Primary) {
-            if let Some(camera) = self.current_camera()? {
-                self.pump.primary(&self.scene, camera, Instant::now())?;
-            }
-            return Ok(None);
         }
-        Ok(request)
-    }
-
-    fn current_hand(&self) -> Result<(Option<u8>, u64), Error> {
-        let session = self.pump.session(&self.scene)?;
-        Ok((session.selected_slot(), session.held_revision()))
-    }
-
-    fn current_camera(&self) -> Result<Option<Camera>, Error> {
-        if let Some(frame) = &self.presented
-            && self.pump.display_pose(&self.scene)? == Some(frame.pose)
-            && self.pump.sneaking(&self.scene)? == frame.sneaking
-        {
-            return Ok(Some(frame.camera));
-        }
-        Ok(None)
+        Ok(request.filter(|r| *r != Request::Primary || !captured))
     }
 
     /// Trusted host only. Use this for a decomposed physical event instead
@@ -402,7 +352,7 @@ impl<T: Read + Write> Viewport<T> {
         self.input.device_event(&mut self.pump, &self.scene, event)
     }
 
-    /// Set only after the host has acquired or released play input.
+    /// Set only after the host has acquired or released pointer capture.
     pub fn set_captured(&mut self, captured: bool) -> Result<(), Error> {
         if !captured {
             self.invalidate_frame();
@@ -430,15 +380,14 @@ impl<T: Read + Write> Viewport<T> {
         self.presented = None;
     }
 
-    /// Called only after submitting to the surface or reading back pixels.
-    /// An encoded command buffer alone does not establish visibility.
+    /// Number of the latest settled surface presentation or readback.
+    /// A new draw or change of observed geometry invalidates the number.
+    pub fn presented_frame(&self) -> Option<u64> {
+        self.presented
+    }
+
     pub(crate) fn presented(&mut self, frame: &Encoded) {
-        self.presented = (self.is_captured() && frame.settled()).then_some(Presented {
-            camera: frame.camera,
-            pose: frame.pose,
-            sneaking: frame.sneaking,
-            hand: frame.hand,
-        });
+        self.presented = frame.settled().then_some(frame.number);
     }
 
     /// Return None while waiting for a server position, including after
@@ -458,8 +407,7 @@ impl<T: Read + Write> Viewport<T> {
         let Some(pose) = self.pump.display_pose(&self.scene)? else {
             return Ok(None);
         };
-        let sneaking = self.pump.sneaking(&self.scene)?;
-        let camera = options.camera_for(pose, sneaking)?;
+        let camera = options.camera_for(pose)?;
         let number = self.frame.checked_add(1).ok_or(Error::Order)?;
         // No I/O or decoding on this path. Do not consume a selection while
         // waiting for a position or rejecting an invalid draw.
@@ -512,10 +460,9 @@ impl<T: Read + Write> Viewport<T> {
         let mut frame = Encoded {
             number,
             resource_revision: self.resource_revision,
-            hand: self.current_hand()?,
             pose,
             camera,
-            sneaking,
+            sneaking: false,
             sections,
             gpu,
             animation_bytes,
@@ -563,7 +510,7 @@ impl<T: Read + Write> Viewport<T> {
         }))
     }
 
-    /// Consuming the viewport retires all queued input and scene state.
+    /// Consuming the viewport retires the session and scene state.
     pub fn close(mut self) -> Result<(), Error> {
         self.pump.close(&mut self.scene)
     }
@@ -617,7 +564,11 @@ mod handoff_tests {
         panic!("viewport did not settle");
     }
 
-    fn hotbar_view(window: WindowId, now: Instant, sent: &mut Vec<u8>) -> Viewport<HotbarPeer<'_>> {
+    fn hotbar_view(
+        window: WindowId,
+        now: Instant,
+        sent: &mut Vec<u8>,
+    ) -> (Offscreen, Viewport<HotbarPeer<'_>>) {
         // Join, correction and a full column with stone under the current feet.
         let mut bytes = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0".to_vec();
         bytes.extend([34, 8]);
@@ -644,19 +595,17 @@ mod handoff_tests {
         settle(&mut view, now);
         assert_eq!(view.readiness(), Ok(crate::play::Readiness::Ready));
         assert_eq!(view.selected_slot(), Ok(Some(0)));
-        view
+        (gpu, view)
     }
 
-    fn assert_hotbar_writes(sent: &[u8], selections: &[u8]) {
-        // One Client Settings frame, the correction acknowledgement, then
-        // only the selections made while this window had capture.
+    fn assert_observer_writes(sent: &[u8]) {
+        // Client Settings and the correction acknowledgement are mandatory.
         let mut expected = b"\x0b\x15\x05en_US\x06\x02\x00\x00".to_vec();
         expected.extend([34, 6]);
         for coord in [8.5_f64, 4., 8.5] {
             expected.extend(coord.to_be_bytes());
         }
         expected.extend([0; 9]);
-        expected.extend_from_slice(selections);
         assert_eq!(sent, expected);
     }
 
@@ -670,7 +619,7 @@ mod handoff_tests {
         let window = WindowId::dummy();
         let mut sent = Vec::new();
         let now = Instant::now();
-        let mut view = hotbar_view(window, now, &mut sent);
+        let (_gpu, mut view) = hotbar_view(window, now, &mut sent);
         let left = |state| WindowEvent::MouseInput {
             device_id: DeviceId::dummy(),
             button: MouseButton::Left,
@@ -702,127 +651,106 @@ mod handoff_tests {
         }
         settle(&mut view, now);
         view.close().unwrap();
-        assert_hotbar_writes(&sent, &[]);
+        assert_observer_writes(&sent);
     }
 
     #[test]
     #[ignore = "requires wgpu"]
-    fn gpu_hotbar_requires_fresh_capture_on_the_play_window() {
+    fn gpu_observer_capture_keeps_server_pose_and_slot_across_desktop_input() {
         use winit::{
             dpi::PhysicalSize,
-            event::ElementState,
+            event::{DeviceId, ElementState, MouseButton, MouseScrollDelta, TouchPhase},
             keyboard::{KeyCode, PhysicalKey},
         };
-
         let now = Instant::now();
         let window = WindowId::dummy();
         let other = WindowId::from(u64::from(window) ^ 1);
         let mut sent = Vec::new();
-        let mut view = hotbar_view(window, now, &mut sent);
-        let press = |key| KeyStroke {
-            physical_key: PhysicalKey::Code(key),
-            state: ElementState::Pressed,
-            repeat: false,
-            synthetic: false,
+        let (gpu, mut view) = hotbar_view(window, now, &mut sent);
+        let options = Options {
+            eye_height: 1.5,
+            fov_y: 1.,
+            far: 128.,
+            sections: 8,
+            upload: Budget::default(),
+            observe: None,
         };
-        let ignored = press(KeyCode::Digit2);
-        view.keyboard_event(window, ignored).unwrap();
+        let draw = |view: &mut Viewport<HotbarPeer<'_>>, time| {
+            for _ in 0..64 {
+                let frame = view
+                    .capture(gpu.queue(), [96, 72], time, &options)
+                    .unwrap()
+                    .unwrap();
+                if frame.encoded.settled() {
+                    assert_eq!(view.presented_frame(), Some(frame.encoded.number));
+                    return frame;
+                }
+                assert_eq!(view.presented_frame(), None);
+            }
+            panic!("observer did not settle");
+        };
         view.window_event(window, &WindowEvent::Focused(true))
             .unwrap();
-        view.keyboard_event(window, ignored).unwrap();
-        for release in [
-            WindowEvent::Occluded(true),
-            WindowEvent::Resized(PhysicalSize::new(900, 600)),
-            WindowEvent::Focused(false),
-        ] {
-            view.set_captured(true).unwrap();
-            view.window_event(other, &release).unwrap();
-            assert!(view.is_captured());
-            view.keyboard_event(other, ignored).unwrap();
-            settle(&mut view, now);
-            // Withdraw a legitimate choice before the next poll. Neither
-            // visibility nor focus alone should make it eligible again.
-            view.keyboard_event(window, ignored).unwrap();
-            view.window_event(window, &release).unwrap();
-            assert!(!view.is_captured());
-            view.window_event(window, &WindowEvent::Occluded(false))
-                .unwrap();
-            view.window_event(window, &WindowEvent::Focused(true))
-                .unwrap();
-            view.keyboard_event(window, ignored).unwrap();
-            settle(&mut view, now);
-            assert_eq!(view.selected_slot(), Ok(Some(0)));
+        view.set_captured(true).unwrap();
+        view.window_event(other, &WindowEvent::Focused(false))
+            .unwrap();
+        assert!(view.is_captured());
+        let before = draw(&mut view, now);
+        assert_eq!(before.encoded.camera.eye, [8.5, 5.5, 8.5]);
+        for code in [KeyCode::KeyW, KeyCode::ShiftLeft, KeyCode::Digit9] {
+            view.keyboard_event(
+                window,
+                KeyStroke {
+                    physical_key: PhysicalKey::Code(code),
+                    state: ElementState::Pressed,
+                    repeat: false,
+                    synthetic: false,
+                },
+            )
+            .unwrap();
         }
-        view.set_captured(true).unwrap();
-        view.keyboard_event(window, press(KeyCode::Digit9)).unwrap();
-        settle(&mut view, now);
-        view.close().unwrap();
-        assert_hotbar_writes(&sent, &[3, 9, 0, 8]);
-    }
-
-    #[test]
-    #[ignore = "requires wgpu"]
-    fn gpu_hotbar_wheel_accumulates_only_in_the_current_capture() {
-        use winit::{
-            dpi::{PhysicalPosition, PhysicalSize},
-            event::{DeviceId, MouseScrollDelta, TouchPhase},
-        };
-        let wheel = |delta| WindowEvent::MouseWheel {
-            device_id: DeviceId::dummy(),
-            delta,
-            phase: TouchPhase::Moved,
-        };
-        let half_line = wheel(MouseScrollDelta::LineDelta(0., 0.5));
-        let pixels = |y| wheel(MouseScrollDelta::PixelDelta(PhysicalPosition::new(0., y)));
-        let now = Instant::now();
-        let window = WindowId::dummy();
-        let other = WindowId::from(u64::from(window) ^ 1);
-        let mut sent = Vec::new();
-        let mut view = hotbar_view(window, now, &mut sent);
-        let check = |view: &mut Viewport<HotbarPeer<'_>>, slot| {
-            settle(view, now);
-            assert_eq!(view.selected_slot(), Ok(Some(slot)));
-        };
-
-        // A half step cannot carry across focus loss. Regaining focus alone
-        // must not restore input, even for a complete wheel step.
-        view.window_event(window, &WindowEvent::Focused(true))
+        view.device_event(&DeviceEvent::MouseMotion { delta: (20., -5.) })
             .unwrap();
-        view.set_captured(true).unwrap();
-        view.window_event(window, &half_line).unwrap();
-        view.window_event(window, &WindowEvent::Focused(false))
-            .unwrap();
-        assert!(!view.is_captured());
-        view.window_event(window, &WindowEvent::Focused(true))
-            .unwrap();
-        let full = MouseScrollDelta::LineDelta(0., 1.);
-        view.window_event(window, &wheel(full)).unwrap();
-        check(&mut view, 0);
-
-        view.set_captured(true).unwrap();
-        view.window_event(window, &half_line).unwrap();
-        // A second window and raw device reports must neither count as
-        // additional ticks nor clear the captured half step.
-        view.window_event(other, &half_line).unwrap();
-        view.device_event(&DeviceEvent::MouseWheel { delta: full })
-            .unwrap();
-        check(&mut view, 0);
-        view.window_event(window, &half_line).unwrap();
-        check(&mut view, 8);
-
-        // Resize interrupts a trackpad gesture. Only the 40 pixels after
-        // recapturing may wrap the selection back to zero.
-        view.window_event(window, &pixels(-30.)).unwrap();
+        view.window_event(
+            window,
+            &WindowEvent::MouseWheel {
+                device_id: DeviceId::dummy(),
+                delta: MouseScrollDelta::LineDelta(0., 1.),
+                phase: TouchPhase::Moved,
+            },
+        )
+        .unwrap();
+        for button in [MouseButton::Left, MouseButton::Right] {
+            for state in [ElementState::Pressed, ElementState::Released] {
+                assert_eq!(
+                    view.host_window_event(
+                        window,
+                        &WindowEvent::MouseInput {
+                            device_id: DeviceId::dummy(),
+                            state,
+                            button,
+                        }
+                    ),
+                    Ok(None)
+                );
+            }
+        }
+        let later = now + Duration::from_millis(100);
+        settle(&mut view, later);
+        let after = draw(&mut view, later);
+        assert_eq!(after.encoded.pose, before.encoded.pose);
+        assert_eq!(after.encoded.camera.eye, before.encoded.camera.eye);
+        assert!(!after.encoded.sneaking);
+        assert_eq!(view.selected_slot(), Ok(Some(0)));
         view.window_event(window, &WindowEvent::Resized(PhysicalSize::new(800, 600)))
             .unwrap();
         assert!(!view.is_captured());
-        view.set_captured(true).unwrap();
-        view.window_event(window, &pixels(-10.)).unwrap();
-        check(&mut view, 8);
-        view.window_event(window, &pixels(-30.)).unwrap();
-        check(&mut view, 0);
+        assert_eq!(view.presented_frame(), None);
+        draw(&mut view, later);
+        assert!(view.capture(gpu.queue(), [0, 72], later, &options).is_err());
+        assert_eq!(view.presented_frame(), None);
         view.close().unwrap();
-        assert_hotbar_writes(&sent, &[3, 9, 0, 8, 3, 9, 0, 0]);
+        assert_observer_writes(&sent);
     }
 
     #[test]
@@ -949,30 +877,20 @@ mod camera_tests {
     }
 
     #[test]
-    fn sneak_lowers_the_eye_without_moving_the_feet_or_accumulating_offset() {
+    fn observer_camera_applies_the_configured_eye_offset_once() {
         let pose = Pose {
             feet: [-8.5, 4., 1.25],
             yaw: 35.,
             pitch: -9.,
         };
         let mut options = camera_options();
-        let standing = options.camera_for(pose, false).unwrap();
-        assert_eq!(standing.eye, [-8.5, 5.62, 1.25]);
-        for _ in 0..2 {
-            let lowered = options.camera_for(pose, true).unwrap();
-            assert_eq!(lowered.eye, [-8.5, 5.54, 1.25]);
-            assert_eq!((lowered.yaw, lowered.pitch), (standing.yaw, standing.pitch));
-        }
-        assert_eq!(options.camera_for(pose, false).unwrap().eye, standing.eye);
-        for height in [0., 0.03, 0.08] {
+        for height in [0., 0.03, 0.08, 1.62] {
             options.eye_height = height;
-            assert_eq!(options.camera_for(pose, true).unwrap().eye, pose.feet);
+            assert_eq!(
+                options.camera_for(pose).unwrap().eye,
+                [-8.5, 4. + height, 1.25]
+            );
         }
-        options.eye_height = f64::NAN;
-        assert!(matches!(
-            options.camera_for(pose, true),
-            Err(Error::Coordinates)
-        ));
     }
 
     #[test]

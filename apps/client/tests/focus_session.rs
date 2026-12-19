@@ -85,15 +85,6 @@ fn pose_frame(id: u8, feet: [f64; 3], yaw: f32, pitch: f32) -> Vec<u8> {
     frame
 }
 
-fn grounded_step(feet: [f64; 3]) -> Vec<u8> {
-    let mut frame = vec![26, 4];
-    for coordinate in feet {
-        frame.extend(coordinate.to_be_bytes());
-    }
-    frame.push(1);
-    frame
-}
-
 fn next(pump: &mut Pump<Stream>, scene: &mut Scene, now: Instant) -> Event {
     for _ in 0..32 {
         match pump.poll(scene, now).unwrap() {
@@ -143,12 +134,7 @@ fn gpu_focused_input_cannot_move_over_unknown_terrain_or_cross_scene_epoch() {
     pump.input(&scene, Input::Focus(true)).unwrap();
     pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
     pump.input(&scene, Input::Look(30.0, 15.0)).unwrap();
-    let preview = Pose {
-        yaw: 120.0,
-        pitch: 5.0,
-        ..original_pose
-    };
-    assert_eq!(pump.display_pose(&scene), Ok(Some(preview)));
+    assert_eq!(pump.display_pose(&scene), Ok(Some(original_pose)));
     for tick in 1..=4 {
         let time = now + Duration::from_millis(tick * 50);
         for _ in 0..4 {
@@ -160,18 +146,11 @@ fn gpu_focused_input_cannot_move_over_unknown_terrain_or_cross_scene_epoch() {
         assert_eq!(*outgoing.borrow(), echo);
         assert_eq!(pump.session(&scene).unwrap().pose(), Some(original_pose));
         assert_eq!(camera(&pump, &scene), original_camera);
-        assert_eq!(pump.display_pose(&scene), Ok(Some(preview)));
+        assert_eq!(pump.display_pose(&scene), Ok(Some(original_pose)));
     }
 
     pump.input(&scene, Input::Look(20.0, -10.0)).unwrap();
-    assert_eq!(
-        pump.display_pose(&scene),
-        Ok(Some(Pose {
-            yaw: 140.0,
-            pitch: -5.0,
-            ..original_pose
-        }))
-    );
+    assert_eq!(pump.display_pose(&scene), Ok(Some(original_pose)));
     let replacement = scene.reset();
     let wrong_session = Error::Presentation(session::Error::WrongSession);
     assert_eq!(pump.display_pose(&scene).as_ref(), Err(&wrong_session));
@@ -217,13 +196,13 @@ fn settle(pump: &mut Pump<Stream>, scene: &mut Scene, now: Instant) {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_first_five_seconds_wait_for_a_supported_server_position() {
+fn gpu_five_seconds_of_input_echo_only_keepalives_after_the_server_pose() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let tick = Duration::from_millis(50);
-    for (feet, blocked) in [
-        ([8.5, 4.5, 8.5], Readiness::Unsupported),
-        ([8.5, 5.0, 8.5], Readiness::Unsupported),
+    for (feet, readiness) in [
+        ([8.5, 4.5, 8.5], Readiness::Ready),
+        ([8.5, 5.0, 8.5], Readiness::Ready),
         ([24.5, 4.0, 8.5], Readiness::WaitingTerrain),
     ] {
         let start = Instant::now();
@@ -254,7 +233,7 @@ fn gpu_first_five_seconds_wait_for_a_supported_server_position() {
             }
             settle(&mut pump, &mut scene, now);
             let session = pump.session(&scene).unwrap();
-            assert_eq!(session.readiness(), blocked);
+            assert_eq!(session.readiness(), readiness);
             assert_eq!(session.pose().unwrap().feet, feet);
             assert_eq!(*peer.outgoing.borrow(), expected);
         }
@@ -272,16 +251,14 @@ fn gpu_first_five_seconds_wait_for_a_supported_server_position() {
         assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
         pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
         settle(&mut pump, &mut scene, corrected + tick);
-        let moved = [8.5_f64, 4., 8.6];
-        expected.extend(grounded_step(moved));
         assert_eq!(*peer.outgoing.borrow(), expected);
-        assert_eq!(pump.session(&scene).unwrap().pose().unwrap().feet, moved);
+        assert_eq!(pump.session(&scene).unwrap().pose().unwrap().feet, floor);
     }
 }
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_same_dimension_respawn_clears_held_and_pending_input_but_preserves_focus() {
+fn gpu_same_dimension_respawn_keeps_terrain_and_waits_for_a_new_server_pose() {
     const RESPAWN: &[u8] = b"\x0c\x07\0\0\0\0\x01\0\x04flat";
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
@@ -305,8 +282,8 @@ fn gpu_same_dimension_respawn_clears_held_and_pending_input_but_preserves_focus(
         pump.display_pose(&scene),
         Ok(Some(Pose {
             feet: [4.5, 4.0, 4.5],
-            yaw: 30.0,
-            pitch: 15.0,
+            yaw: 0.0,
+            pitch: 0.0,
         }))
     );
     assert_eq!(next(&mut pump, &mut scene, now), Event::Respawn);
@@ -330,12 +307,12 @@ fn gpu_same_dimension_respawn_clears_held_and_pending_input_but_preserves_focus(
     assert_eq!(corrected.feet, respawn_feet);
     assert_eq!(pump.display_pose(&scene), Ok(Some(corrected)));
     settle(&mut pump, &mut scene, now + Duration::from_millis(50));
-    assert_eq!(*outgoing.borrow(), [2, 3, 1]);
+    assert!(outgoing.borrow().is_empty());
     assert_eq!(pump.session(&scene).unwrap().pose(), Some(corrected));
     assert_eq!(pump.display_pose(&scene), Ok(Some(corrected)));
-    outgoing.borrow_mut().clear();
 
     pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
     settle(&mut pump, &mut scene, now + Duration::from_millis(100));
-    assert_eq!(*outgoing.borrow(), grounded_step([8.0, 4.0, 8.1]));
+    assert!(outgoing.borrow().is_empty());
+    assert_eq!(pump.display_pose(&scene), Ok(Some(corrected)));
 }

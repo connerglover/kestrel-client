@@ -167,8 +167,8 @@ pub struct Launch<A> {
     pub resources: Option<resource_update::Receiver>,
     pub options: Options,
     pub deadline: Instant,
-    /// Trusted local harness only. Supply a fresh capacity-one channel per
-    /// observed session. No reporting is inherited by a reconnect.
+    /// Historical harness field. Requests to run retired movement trials
+    /// are rejected before window creation or account use.
     pub trial: Option<SyncSender<Report>>,
 }
 
@@ -176,6 +176,9 @@ impl<A> Launch<A> {
     pub(crate) fn validate(&self) -> Result<()> {
         if Instant::now() >= self.deadline {
             return Err(Error::Client(crate::Error::Timeout));
+        }
+        if self.trial.is_some() {
+            return Err(Error::Client(crate::Error::Phase));
         }
         // A standalone test viewport can hold a zero budget. A play window
         // has no external caller to resume publication after such a pause.
@@ -963,6 +966,15 @@ mod tests {
             Err(resource_update::Rejected::Closed)
         );
         assert!(build(launch(8)).resources.is_none());
+    }
+
+    #[test]
+    fn observer_rejects_trial_before_startup() {
+        let mut request = launch(1);
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        request.trial = Some(tx);
+        assert_eq!(request.validate(), Err(Error::Client(crate::Error::Phase)));
+        assert!(rx.try_recv().is_err());
     }
 
     #[test]

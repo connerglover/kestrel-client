@@ -221,7 +221,7 @@ fn drain(pump: &mut Pump<&Peer>, scene: &mut Scene, now: Instant) -> Vec<Event> 
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_dead_or_displaced_players_cannot_send_or_defer_slot_selection() {
+fn gpu_only_the_server_selects_slots_before_during_and_after_death_or_displacement() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let mut now = Instant::now();
@@ -232,10 +232,11 @@ fn gpu_dead_or_displaced_players_cannot_send_or_defer_slot_selection() {
     let profile = ExpectedProfile::new(uuid, "Pump_Test").unwrap();
     let mut pump = Pump::admit(&mut scene, &peer, profile, now).unwrap();
     send(JOIN);
-    // Full skylit column with one solid block beneath the player.
+    // Full skylit column with one solid block. The observer position is
+    // intentionally fractional and above air within the received column.
     send(&[0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 16]);
     send(&[0; 12_288 + 256 - 1]);
-    let position = correction([0.5, 1., 0.5], 0., 0);
+    let position = correction([2.5, 3.75, 1.5], 0., 0);
     let mut ack = position.clone();
     ack[1] = 6;
     send(&position);
@@ -256,9 +257,11 @@ fn gpu_dead_or_displaced_players_cannot_send_or_defer_slot_selection() {
     assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
     pump.input(&scene, Input::Focus(true)).unwrap();
     pump.input(&scene, Input::SelectSlot(8)).unwrap();
+    pump.input(&scene, Input::ScrollSlot(1)).unwrap();
+    now += Duration::from_millis(50);
     assert!(drain(&mut pump, &mut scene, now).is_empty());
-    assert_eq!(peer.sent.take(), [3, 9, 0, 8]);
-    assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(8));
+    assert!(peer.sent.take().is_empty());
+    assert_eq!(pump.session(&scene).unwrap().selected_slot(), Some(0));
 
     for (frame, event, blocked) in [
         (VELOCITY, Event::Impulse, Readiness::WaitingCorrection),
@@ -282,6 +285,9 @@ fn gpu_dead_or_displaced_players_cannot_send_or_defer_slot_selection() {
         assert_eq!(peer.sent.take(), ack);
         assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
         let selection = (blocked != Readiness::Dead).then_some(4);
+        now += Duration::from_millis(50);
+        assert!(drain(&mut pump, &mut scene, now).is_empty());
+        assert!(peer.sent.take().is_empty());
         assert_eq!(pump.session(&scene).unwrap().selected_slot(), selection);
     }
 }
@@ -376,7 +382,7 @@ fn gpu_death_overrides_impulses_until_same_or_new_world_respawn() {
     let mut session = joined(&mut scene);
     for dimension in [0, -1] {
         correct(&mut session, &mut scene, [1., 64.5, -2.]);
-        assert_eq!(session.readiness(), Readiness::Unsupported);
+        assert_eq!(session.readiness(), Readiness::WaitingTerrain);
         assert_eq!(receive(&mut session, &mut scene, VELOCITY), Event::Impulse);
         assert_eq!(session.readiness(), Readiness::WaitingCorrection);
         assert_eq!(receive(&mut session, &mut scene, DEATH), Event::Vitals);
@@ -431,7 +437,7 @@ fn gpu_only_respawn_clears_death_despite_recovery_and_correction() {
         assert_eq!(session.readiness(), Readiness::Dead);
         update(&mut session, &mut scene);
         assert_eq!(session.readiness(), Readiness::Dead);
-        // Even a new unsupported position must leave respawn input available.
+        // A fractional correction is authoritative but cannot reset death.
         correct(&mut session, &mut scene, [1., 64.5, -2.]);
         assert_eq!(session.readiness(), Readiness::Dead);
 

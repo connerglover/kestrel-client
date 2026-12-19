@@ -39,7 +39,11 @@ fn gpu_pump_flushes_settings_once_before_a_buffered_keepalive_at_every_split() {
         if split != 0 {
             assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
         }
-        // Losing focus cannot withdraw this protocol reply, even at offset zero.
+        // Observer input neither inserts gameplay bytes ahead of the
+        // buffered keepalive nor withdraws the settings reply on focus loss.
+        pump.input(&scene, Input::Focus(true)).unwrap();
+        pump.input(&scene, Input::SelectSlot(4)).unwrap();
+        pump.input(&scene, Input::Look(9., -3.)).unwrap();
         pump.input(&scene, Input::Focus(false)).unwrap();
         for _ in 0..2 {
             assert_eq!(pump.poll(&mut scene, now), Ok(Step::Pending));
@@ -60,5 +64,7 @@ fn gpu_pump_flushes_settings_once_before_a_buffered_keepalive_at_every_split() {
         );
         expect_flush(&mut pump, &mut scene, &stream, now, ECHO);
         expect_idle(&mut pump, &mut scene, &stream, now, Step::Pending);
+        assert_eq!(pump.session(&scene).unwrap().selected_slot(), None);
+        assert_eq!(pump.display_pose(&scene), Ok(None));
     }
 }

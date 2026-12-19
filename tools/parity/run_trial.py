@@ -1,10 +1,7 @@
-"""Check Kestrel-only encrypted sessions against a fixed, synthetic lane."""
+"""Read archived synthetic walk trials and share pixel checks with sky diagnostics."""
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
-import re
-import subprocess
 
 from frame_evidence import MAX_BYTES, unfilter, validate_png
 from local_session import digest, fields, integer, read, require, verify_client_trace
@@ -170,21 +167,10 @@ def verify(directory):
 
 
 def main():
-    result = subprocess.run(
-        ["cargo", "test", "-p", "kestrel-client", "--offline", "--locked", "--test", "play",
-         "online::viewport::trial::gpu_trial_records_two_encrypted_walk_and_reconnect_pairs",
-         "--", "--exact", "--ignored", "--nocapture"],
-        cwd=ROOT, env={**os.environ, "KESTREL_KEEP_TRIAL": "1"},
-        stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    raise SystemExit(
+        "Walk and idle reconnect trial generation is retired. "
+        "The diagnostic observer sends no player movement. No trial was run."
     )
-    print(result.stdout, end="")
-    result.check_returncode()
-    names = re.findall(r"^Kestrel trial: (trial-[a-zA-Z0-9_-]+)$", result.stdout, re.MULTILINE)
-    require(len(names) == 1, "missing or ambiguous trial output")
-    verify(ROOT / "out" / names[0])
-    print(f"Verified two encrypted walk and idle reconnect pairs and {2 * len(STAGES)} GPU frames "
-          f"in out/{names[0]}. "
-          "Kestrel fixtures only. No server saves or vanilla comparisons.")
 
 
 if __name__ == "__main__":

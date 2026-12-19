@@ -4,7 +4,6 @@
 
 pub mod account;
 mod blocks;
-mod clearance;
 pub mod controls;
 pub mod desktop;
 mod dirty;
@@ -13,7 +12,6 @@ mod exchange;
 mod grab;
 pub mod host;
 pub mod online;
-mod picking;
 pub mod play;
 mod protected;
 pub mod reference;
@@ -21,7 +19,6 @@ pub mod replay;
 pub mod resource_update;
 mod schedule;
 pub mod sky;
-mod step;
 pub mod supervisor;
 pub mod surface;
 pub mod terrain;

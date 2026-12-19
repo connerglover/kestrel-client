@@ -3,7 +3,7 @@
 use kestrel_client::{
     Error,
     controls::Key,
-    play::Event,
+    play::{Event, Readiness},
     transport::{Input, Pump, Step},
 };
 use kestrel_protocol::admission::ExpectedProfile;
@@ -22,7 +22,6 @@ const JOIN: &[u8] = b"\x0f\x01\0\0\0\x42\0\0\x01\x02\x04flat\0";
 const SETTINGS: &[u8] = b"\x0b\x15\x05en_US\x06\x02\x00\x00";
 const RESPAWN: &[u8] = b"\x0c\x07\0\0\0\0\x01\0\x04flat";
 const KEEPALIVE: &[u8] = &[3, 0, 0xac, 2];
-const REQUEST: &[u8] = &[2, 0x16, 0];
 const TICK: Duration = Duration::from_millis(50);
 
 #[derive(Default)]
@@ -122,12 +121,12 @@ fn drain(pump: &mut Pump<Peer>, scene: &mut Scene, now: Instant) -> Vec<Event> {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_death_suppresses_normal_samples_until_a_new_spawn() {
+fn gpu_only_the_server_can_respawn_or_move_the_observed_player() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let mut now = Instant::now();
     let (mut pump, peer) = admit(&mut scene, now);
-    // One full skylit section with a known support block at (0,0,0).
+    // One full skylit section containing the authoritative position.
     peer.send(&[0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
     peer.send(&[16]);
     peer.send(&[0; 12_288 + 256 - 1]);
@@ -152,17 +151,20 @@ fn gpu_death_suppresses_normal_samples_until_a_new_spawn() {
     );
     pump.input(&scene, Input::Focus(true)).unwrap();
     pump.input(&scene, Input::RequestRespawn).unwrap();
+    let pose = pump.session(&scene).unwrap().pose();
+    assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
+    pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
+    pump.input(&scene, Input::Look(12., 4.)).unwrap();
     now += TICK;
     assert!(drain(&mut pump, &mut scene, now).is_empty());
-    peer.expect(&[2, 3, 1], &[3]);
+    assert_eq!(pump.display_pose(&scene), Ok(pose));
+    peer.expect(&[], &[]);
 
-    pump.input(&scene, Input::Key(Key::Forward, true)).unwrap();
     peer.vitals(0.);
     now += TICK;
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Vitals]);
     assert_eq!(pump.session(&scene).unwrap().vitals().unwrap().health, 0.);
-    // A camera change during death cannot take away the focused Enter
-    // action. Respawn restores the local camera and clears held movement.
+    // A camera change during death does not replace the last player pose.
     peer.send(&[2, 0x43, 99]);
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Camera]);
     assert_eq!(pump.session(&scene).unwrap().camera_target(), Some(99));
@@ -175,12 +177,15 @@ fn gpu_death_suppresses_normal_samples_until_a_new_spawn() {
     pump.input(&scene, Input::RequestRespawn).unwrap();
     now += TICK;
     assert!(drain(&mut pump, &mut scene, now).is_empty());
-    peer.expect(REQUEST, &[3]);
+    assert_eq!(pump.display_pose(&scene), Ok(pose));
+    assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Dead);
+    peer.expect(&[], &[]);
     peer.send(RESPAWN);
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Respawn]);
     peer.expect(&[], &[]);
     assert!(pump.session(&scene).unwrap().vitals().is_none());
     assert_eq!(pump.session(&scene).unwrap().camera_target(), Some(0x42));
+    assert_eq!(pump.display_pose(&scene), Ok(None));
     peer.send(&correction);
     peer.vitals(20.);
     assert_eq!(
@@ -190,14 +195,16 @@ fn gpu_death_suppresses_normal_samples_until_a_new_spawn() {
     peer.expect(&ack, &[35]);
     now += TICK;
     assert!(drain(&mut pump, &mut scene, now).is_empty());
-    peer.expect(&[2, 3, 1], &[3]);
+    assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Ready);
+    assert_eq!(pump.display_pose(&scene), Ok(pose));
+    peer.expect(&[], &[]);
 
     peer.vitals(0.);
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Vitals]);
     pump.input(&scene, Input::RequestRespawn).unwrap();
     now += TICK;
     assert!(drain(&mut pump, &mut scene, now).is_empty());
-    peer.expect(REQUEST, &[3]);
+    peer.expect(&[], &[]);
     pump.close(&mut scene).unwrap();
     assert!(matches!(pump.session(&scene), Err(Error::Closed)));
     assert_eq!(
@@ -208,14 +215,14 @@ fn gpu_death_suppresses_normal_samples_until_a_new_spawn() {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_focus_and_repeated_commands_preserve_keepalive_and_one_respawn() {
+fn gpu_repeated_respawn_input_never_writes_or_interrupts_a_stalled_keepalive() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let mut now = Instant::now();
     let (mut pump, peer) = admit(&mut scene, now);
     peer.vitals(0.);
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Vitals]);
-    // No focus, then a focused command withdrawn before the next poll.
+    // A local request is inert regardless of focus.
     pump.input(&scene, Input::RequestRespawn).unwrap();
     pump.input(&scene, Input::Focus(true)).unwrap();
     now += TICK;
@@ -227,16 +234,12 @@ fn gpu_focus_and_repeated_commands_preserve_keepalive_and_one_respawn() {
     assert!(drain(&mut pump, &mut scene, now).is_empty());
     peer.expect(&[], &[]);
 
-    // An attempted write that accepts zero bytes remains cancellable.
+    // Prove that the first actual write attempt belongs to the keepalive.
     peer.0.borrow_mut().block_write = true;
     pump.input(&scene, Input::RequestRespawn).unwrap();
     now += TICK;
     assert!(drain(&mut pump, &mut scene, now).is_empty());
-    assert!(!peer.0.borrow().block_write);
-    pump.input(&scene, Input::Focus(false)).unwrap();
-    pump.input(&scene, Input::Focus(true)).unwrap();
-    now += TICK;
-    assert!(drain(&mut pump, &mut scene, now).is_empty());
+    assert!(peer.0.borrow().block_write);
     peer.expect(&[], &[]);
 
     peer.send(KEEPALIVE);
@@ -244,22 +247,20 @@ fn gpu_focus_and_repeated_commands_preserve_keepalive_and_one_respawn() {
         pump.poll(&mut scene, now),
         Ok(Step::Event(Event::KeepAlive(300)))
     );
+    assert_eq!(pump.poll(&mut scene, now), Ok(Step::Pending));
+    assert!(!peer.0.borrow().block_write);
     assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
     assert_eq!(peer.0.borrow().sent, KEEPALIVE[..1]);
     pump.input(&scene, Input::RequestRespawn).unwrap();
     pump.input(&scene, Input::RequestRespawn).unwrap();
     now += TICK;
-    for _ in 0..12 {
-        if peer.0.borrow().sent.len() == KEEPALIVE.len() + 1 {
-            break;
-        }
-        assert_eq!(pump.poll(&mut scene, now), Ok(Step::Progress));
-    }
-    let expected = [KEEPALIVE, REQUEST].concat();
-    assert_eq!(peer.0.borrow().sent, expected[..5]);
+    peer.0.borrow_mut().block_flush = true;
+    assert!(drain(&mut pump, &mut scene, now).is_empty());
+    assert_eq!(peer.0.borrow().sent, KEEPALIVE);
+    assert!(peer.0.borrow().flushes.is_empty());
     pump.input(&scene, Input::Focus(false)).unwrap();
     assert!(drain(&mut pump, &mut scene, now).is_empty());
-    peer.expect(&expected, &[4, 7]);
+    peer.expect(KEEPALIVE, &[4]);
     pump.input(&scene, Input::Focus(true)).unwrap();
     peer.vitals(0.);
     now += TICK;
@@ -272,7 +273,7 @@ fn gpu_focus_and_repeated_commands_preserve_keepalive_and_one_respawn() {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_only_a_fresh_request_after_a_complete_death_uses_negotiated_framing() {
+fn gpu_fragmented_death_triggers_no_respawn_and_preserves_negotiated_keepalive_framing() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let now = Instant::now();
@@ -289,45 +290,55 @@ fn gpu_only_a_fresh_request_after_a_complete_death_uses_negotiated_framing() {
     assert_eq!(drain(&mut pump, &mut scene, now + TICK), [Event::Vitals]);
     peer.expect(&[], &[]);
     pump.input(&scene, Input::RequestRespawn).unwrap();
-    assert!(drain(&mut pump, &mut scene, now + TICK * 2).is_empty());
-    peer.expect(&[3, 0, 0x16, 0], &[4]);
+    let echo = &[4, 0, 0, 0xac, 2];
+    peer.send(echo);
+    assert_eq!(
+        drain(&mut pump, &mut scene, now + TICK * 2),
+        [Event::KeepAlive(300)]
+    );
+    peer.expect(echo, &[5]);
 }
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_keepalives_cannot_extend_the_respawn_deadline_after_flush() {
+fn gpu_observer_never_starts_a_local_respawn_deadline() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let now = Instant::now();
     let (mut pump, peer) = admit(&mut scene, now);
-    let epoch = scene.epoch();
+    // Supply the initial position so its independent deadline is satisfied.
+    let mut position = [0; 35];
+    position[..2].copy_from_slice(&[34, 8]);
+    peer.send(&position);
+    assert_eq!(drain(&mut pump, &mut scene, now), [Event::Correction]);
+    position[1] = 6;
+    peer.expect(&position, &[35]);
     peer.vitals(0.);
     assert_eq!(drain(&mut pump, &mut scene, now), [Event::Vitals]);
     pump.input(&scene, Input::Focus(true)).unwrap();
     pump.input(&scene, Input::RequestRespawn).unwrap();
-    peer.0.borrow_mut().block_flush = true;
     assert!(drain(&mut pump, &mut scene, now).is_empty());
-    assert_eq!(peer.0.borrow().sent, REQUEST);
-    assert!(peer.0.borrow().flushes.is_empty());
-    let sent = now + Duration::from_secs(2);
-    assert!(drain(&mut pump, &mut scene, sent).is_empty());
-    peer.expect(REQUEST, &[3]);
+    peer.expect(&[], &[]);
 
-    // Positive health is not a server Respawn. Even a fresh press cannot retry.
+    // A positive health update cannot substitute for an inbound Respawn.
     peer.vitals(20.);
-    assert_eq!(drain(&mut pump, &mut scene, sent + TICK), [Event::Vitals]);
-    pump.input(&scene, Input::RequestRespawn).unwrap();
-    let deadline = sent + Duration::from_secs(30);
-    for at in [
-        sent + Duration::from_secs(15),
-        deadline - Duration::from_millis(1),
-    ] {
+    assert_eq!(drain(&mut pump, &mut scene, now + TICK), [Event::Vitals]);
+    for seconds in [15, 30, 45] {
+        let at = now + Duration::from_secs(seconds);
+        pump.input(&scene, Input::RequestRespawn).unwrap();
         peer.send(KEEPALIVE);
         assert_eq!(drain(&mut pump, &mut scene, at), [Event::KeepAlive(300)]);
+        assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Dead);
         peer.expect(KEEPALIVE, &[4]);
     }
-    assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Timeout));
-    assert!(!scene.is_current(&epoch));
-    assert_eq!(pump.poll(&mut scene, deadline), Err(Error::Closed));
+    peer.send(RESPAWN);
+    assert_eq!(
+        drain(&mut pump, &mut scene, now + Duration::from_secs(46)),
+        [Event::Respawn]
+    );
+    assert_eq!(
+        pump.session(&scene).unwrap().readiness(),
+        Readiness::WaitingPosition
+    );
     peer.expect(&[], &[]);
 }

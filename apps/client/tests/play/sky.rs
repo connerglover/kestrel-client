@@ -15,7 +15,15 @@ fn transcript() -> Vec<Vec<u8>> {
         zipped(&body)
     };
     vec![
-        walk::transcript().remove(0),
+        [
+            frame(&[3, 0]),
+            zipped(SUCCESS),
+            zipped(JOIN),
+            zipped(&correction([8.5, 3., 15.4], 0., 0)),
+            flat_column(0),
+            flat_column(1),
+        ]
+        .concat(),
         time(-6000),
         level(7, 1.),
         level(8, 1.),

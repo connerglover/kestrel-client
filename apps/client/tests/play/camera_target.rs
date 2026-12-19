@@ -6,14 +6,7 @@ const CORRECTED: [f64; 3] = [8.5, 3., 9.5];
 
 fn transcript() -> Vec<Vec<u8>> {
     vec![
-        [
-            frame(&[3, 0]),
-            zipped(SUCCESS),
-            zipped(JOIN),
-            zipped(&correction([8.5, 3., 8.5], 0., 0)),
-            walk::column(0, Some(16)),
-        ]
-        .concat(),
+        flat_spawn(),
         zipped(&[0x43, 0xac, 0x02]), // Target 300 has no actor snapshot.
         zipped(&correction(CORRECTED, 0., 0)),
         zipped(&[0x43, LOCAL]),
@@ -24,7 +17,7 @@ fn transcript() -> Vec<Vec<u8>> {
 #[test]
 #[ignore = "requires wgpu"]
 fn gpu_camera_switch_requires_local_target_and_fresh_capture_after_correction() {
-    let gpu = Offscreen::new().unwrap();
+    let mut gpu = Offscreen::new().unwrap();
     let window = WindowId::dummy();
     let (mut account, phase, writes) = staged_fixture(transcript);
     let mut session = viewport::connect(
@@ -58,7 +51,7 @@ fn gpu_camera_switch_requires_local_target_and_fresh_capture_after_correction() 
         .keyboard_event(window, physical_press(KeyCode::Digit8))
         .unwrap();
 
-    // The remote target revokes input before the next movement sample.
+    // The remote target revokes capture even when keys were pressed.
     phase.store(1, Ordering::Release);
     assert_eq!(next(&mut session, now), Event::Camera);
     assert!(!session.is_captured());
@@ -80,7 +73,7 @@ fn gpu_camera_switch_requires_local_target_and_fresh_capture_after_correction() 
     assert_eq!(sample(&mut session, now), Step::Pending);
     let mut ack = correction(CORRECTED, 0., 0);
     ack[0] = 6;
-    let mut expected = zipped(&ack);
+    let expected = zipped(&ack);
     assert_eq!(&writes.lock().unwrap()[offset..], expected);
 
     phase.store(3, Ordering::Release);
@@ -93,23 +86,22 @@ fn gpu_camera_switch_requires_local_target_and_fresh_capture_after_correction() 
     assert_eq!(sample(&mut session, now), Step::Pending);
     assert_eq!(&writes.lock().unwrap()[offset..], expected);
 
-    // Recapture alone sends only the idle sample. A fresh key moves from
-    // the corrected position, with no stale hotbar selection or held key.
+    // Recapture and a fresh press preserve the server's corrected camera.
     session.set_captured(true).unwrap();
     assert!(session.is_captured());
     now += tick;
     assert_eq!(sample(&mut session, now), Step::Pending);
-    expected.extend(zipped(&[3, 1]));
     assert_eq!(&writes.lock().unwrap()[offset..], expected);
     session.keyboard_event(window, forward).unwrap();
     now += tick;
     assert_eq!(sample(&mut session, now), Step::Pending);
-    let mut position = vec![4];
-    for value in [8.5_f64, 3., 9.6] {
-        position.extend(value.to_be_bytes());
-    }
-    position.push(1);
-    expected.extend(zipped(&position));
+    let options = Options {
+        observe: None,
+        ..reconnect_options()
+    };
+    let (_, presented) = settle(&mut gpu, &mut session, now, &options);
+    assert_eq!(presented.pose.feet, CORRECTED);
+    assert_eq!(session.selected_slot(), Ok(None));
     assert_eq!(&writes.lock().unwrap()[offset..], expected);
     phase.store(4, Ordering::Release);
     assert_eq!(next(&mut session, now), Event::Disconnect);

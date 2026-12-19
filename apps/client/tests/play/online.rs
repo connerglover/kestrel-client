@@ -106,10 +106,6 @@ pub(super) fn burst_fixture() -> StagedFixture<impl Account<Channel = Channel> +
     staged_fixture(viewport::burst_transcript)
 }
 
-pub(super) fn walk_fixture() -> StagedFixture<impl Account<Channel = Channel> + Send + 'static> {
-    staged_fixture(viewport::walk_transcript)
-}
-
 fn staged_fixture(
     transcript: fn() -> Vec<Vec<u8>>,
 ) -> StagedFixture<impl Account<Channel = Channel> + Send + 'static> {
@@ -248,8 +244,8 @@ impl Read for Channel {
         let gate_closed = match &self.gate {
             Some(Gate::Disconnect(flag)) => !flag.load(Ordering::Acquire),
             // Two login flushes, settings, correction acknowledgement,
-            // keepalive and finally the first movement.
-            _ => self.flushes < 6,
+            // and the keepalive reply. No movement packet is required.
+            _ => self.flushes < 5,
         };
         if self.tail > 0 && gate_closed {
             let available = self.tail.saturating_sub(self.reads.position() as usize);
@@ -387,8 +383,8 @@ impl Write for Channel {
                         ]
                         .concat();
                         self.tail = payload.len();
-                        // Hold a relative correction until after receiving the first
-                        // encrypted movement. The stream cipher continues across it.
+                        // Release a relative correction after the encrypted
+                        // keepalive reply. It applies to the original pose.
                         payload.extend(encode(&correction([-8.5, 3., 0.25], 180., 4)));
                         payload.extend(encode(BYE));
                         payload
@@ -575,7 +571,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
         let mut objects = Vec::new();
         let mut now = Instant::now();
         for _ in 0..512 {
-            // Slow poll cycles used to starve the next correction after movement.
+            // Slow polling and focused input must not inject pose updates.
             if events.last() == Some(&Event::KeepAlive(42)) {
                 now += Duration::from_millis(25);
             }
@@ -597,7 +593,7 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
                 }
                 if event == Event::Correction && events.len() > 2 {
                     let pose = pump.session(&h.scene).unwrap().pose().unwrap();
-                    assert_eq!(pose.feet, [-8.5, 3., 20.15]);
+                    assert_eq!(pose.feet, [-8.5, 3., 20.25]);
                     pump.input(&h.scene, Input::Focus(false)).unwrap();
                 }
                 if event == Event::Terrain {
@@ -686,16 +682,11 @@ fn gpu_encrypted_login_to_render_with_auth_denials() {
         assert_eq!(first.payload(), &correction([-8.5, 3., 20.], 180., 0)[1..]);
         let second = framing.read(&mut input).unwrap();
         assert_eq!((second.id(), second.number()), (0, Ok(42)));
-        let walk = framing.read(&mut input).unwrap();
-        assert_eq!(walk.id(), 4);
-        let mut coords = correction([-8.5, 3., 19.9], 0., 0)[1..25].to_vec();
-        coords.push(1);
-        assert_eq!(walk.payload(), coords);
         let corrected = framing.read(&mut input).unwrap();
         assert_eq!(corrected.id(), 6);
         assert_eq!(
             corrected.payload(),
-            &correction([-8.5, 3., 20.15], 180., 0)[1..]
+            &correction([-8.5, 3., 20.25], 180., 0)[1..]
         );
         assert!(input.is_empty());
     }

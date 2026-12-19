@@ -31,14 +31,13 @@ fn abilities(flags: u8, walking_speed: f32) -> Vec<u8> {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_flight_and_zero_speed_suspend_ground_readiness_until_replaced() {
+fn gpu_flight_and_zero_speed_suspend_observer_readiness_until_replaced() {
     let gpu = Offscreen::rgba8(true).unwrap();
     let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
     let mut session = joined(&mut scene);
-    // Bulk column (0,0), section zero, one supporting stone at the origin.
+    // Bulk column (0,0), section zero, entirely air.
     let mut column = vec![0x8d, 0x62, 0x26, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
     column.resize(column.len() + 12_288 + 256, 0);
-    column[15] = 16;
     assert_eq!(receive(&mut session, &mut scene, &column), Event::Terrain);
     let mut correction = vec![34, 8];
     for coordinate in [0.5_f64, 1., 0.5] {
@@ -54,7 +53,7 @@ fn gpu_flight_and_zero_speed_suspend_ground_readiness_until_replaced() {
     assert_eq!(session.readiness(), Readiness::Ready);
 
     for (flags, walking_speed, expected) in [
-        (0x04, 0.1, Readiness::Ready), // Permission to fly, still grounded.
+        (0x04, 0.1, Readiness::Ready), // Flight permitted but inactive.
         (0x06, 0.1, Readiness::Unsupported),
         (0, 0.1, Readiness::Ready),
         (0, 0., Readiness::Unsupported),

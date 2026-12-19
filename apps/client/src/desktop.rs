@@ -1,4 +1,4 @@
-//! Trusted winit input for one play window.
+//! Diagnostic winit input mapping and pointer capture for one observer window.
 
 use crate::{
     Error,
@@ -13,7 +13,7 @@ use std::{
     time::Instant,
 };
 use winit::{
-    event::{DeviceEvent, ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
+    event::{DeviceEvent, ElementState, MouseScrollDelta, TouchPhase, WindowEvent},
     keyboard::{KeyCode, PhysicalKey},
     window::WindowId,
 };
@@ -139,10 +139,8 @@ pub struct DesktopInput {
     window: WindowId,
     focused: bool,
     capture: Option<Capture>,
-    // A held button outlives capture. In particular the press that acquires
-    // the pointer cannot become an action after the host grants capture.
+    // A held button must not automatically reacquire the pointer.
     primary_down: bool,
-    secondary_down: bool,
 }
 
 impl DesktopInput {
@@ -152,7 +150,6 @@ impl DesktopInput {
             focused: false,
             capture: None,
             primary_down: false,
-            secondary_down: false,
         }
     }
 
@@ -166,30 +163,6 @@ impl DesktopInput {
             .filter(|request| *request != Request::Primary || self.focused)
     }
 
-    /// Track right-button edges across capture changes without granting a
-    /// pointer grab. Only the current capture may act on a change.
-    pub(crate) fn secondary(
-        &mut self,
-        scene: &Scene,
-        window: WindowId,
-        event: &WindowEvent,
-    ) -> Option<bool> {
-        let WindowEvent::MouseInput {
-            button: MouseButton::Right,
-            state,
-            ..
-        } = event
-        else {
-            return None;
-        };
-        let down = state.is_pressed();
-        if self.window != window || self.secondary_down == down {
-            return None;
-        }
-        self.secondary_down = down;
-        self.is_captured(scene).then_some(down)
-    }
-
     pub fn is_captured(&self, scene: &Scene) -> bool {
         self.focused
             && self
@@ -199,7 +172,7 @@ impl DesktopInput {
     }
 
     /// Pass false before opening menus, releasing the pointer, or detaching.
-    /// Require a settled pose and a supported player mode, except for respawn.
+    /// Capture is independent of any permissions to act in a session.
     /// The desktop host also requires a presented, eligible frame.
     pub fn set_captured<T: Read + Write>(
         &mut self,
@@ -409,64 +382,6 @@ mod tests {
         assert_eq!(input.request(window, &press), Some(Request::Primary));
     }
 
-    #[test]
-    #[ignore = "requires wgpu"]
-    fn gpu_secondary_tracks_edges_across_focus_and_capture_changes() {
-        use ElementState::{Pressed, Released};
-        use MouseButton::{Left, Right};
-        use kestrel_studio::capture::{FORMAT, Offscreen};
-
-        let gpu = Offscreen::rgba8(true).unwrap();
-        let mut scene = Scene::new(gpu.device(), FORMAT, 32, [[0; 4]; 256]);
-        let window = WindowId::dummy();
-        let other = WindowId::from(u64::from(window) ^ 1);
-        let mut input = DesktopInput::new(window);
-        let button = |button, state| WindowEvent::MouseInput {
-            device_id: winit::event::DeviceId::dummy(),
-            button,
-            state,
-        };
-        let press = button(Right, Pressed);
-        let release = button(Right, Released);
-        let capture = || Capture {
-            epoch: scene.epoch(),
-            wheel: Wheel::default(),
-        };
-        input.focused = true;
-        assert_eq!(input.secondary(&scene, window, &press), None);
-        input.capture = Some(capture());
-        assert_eq!(input.secondary(&scene, window, &press), None);
-        input.capture = None;
-        assert_eq!(input.secondary(&scene, window, &release), None);
-        input.capture = Some(capture());
-        assert_eq!(input.secondary(&scene, other, &press), None);
-        assert_eq!(
-            input.secondary(&scene, window, &button(Left, Pressed)),
-            None
-        );
-        assert_eq!(input.secondary(&scene, window, &press), Some(true));
-        assert_eq!(input.secondary(&scene, other, &release), None);
-        assert_eq!(
-            input.secondary(&scene, window, &button(Left, Released)),
-            None
-        );
-        assert_eq!(input.secondary(&scene, window, &press), None);
-        assert_eq!(input.secondary(&scene, window, &release), Some(false));
-        assert_eq!(input.secondary(&scene, window, &release), None);
-
-        input.focused = false;
-        assert_eq!(input.secondary(&scene, window, &press), None);
-        input.focused = true;
-        assert_eq!(input.secondary(&scene, window, &press), None);
-        input.focused = false;
-        assert_eq!(input.secondary(&scene, window, &release), None);
-        input.focused = true;
-        assert_eq!(input.secondary(&scene, window, &press), Some(true));
-        scene.reset();
-        assert_eq!(input.secondary(&scene, window, &release), None);
-        assert_eq!(input.secondary(&scene, window, &press), None);
-    }
-
     fn scroll_lines(wheel: &mut Wheel, y: f32) -> Option<i8> {
         wheel.scroll(LineDelta(0.0, y), Moved).map(|input| {
             let Input::ScrollSlot(offset) = input else {
@@ -582,7 +497,7 @@ mod tests {
     }
 
     #[test]
-    fn only_physical_left_shift_presses_and_releases_change_sneak() {
+    fn only_physical_left_shift_edges_map_to_sneak() {
         use ElementState::{Pressed, Released};
         let left = PhysicalKey::Code(KeyCode::ShiftLeft);
         let right = PhysicalKey::Code(KeyCode::ShiftRight);
@@ -598,7 +513,7 @@ mod tests {
     }
 
     #[test]
-    fn only_fresh_physical_digit_presses_select_hotbar_slots() {
+    fn only_fresh_physical_digit_presses_map_to_slot_input() {
         use ElementState::{Pressed, Released};
         use KeyCode::*;
         let digits = [
@@ -620,7 +535,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_fresh_physical_enter_press_requests_respawn() {
+    fn only_a_fresh_physical_enter_press_maps_to_respawn_input() {
         use ElementState::{Pressed, Released};
         let enter = PhysicalKey::Code(KeyCode::Enter);
         assert!(matches!(
@@ -637,7 +552,7 @@ mod tests {
 
     #[test]
     #[ignore = "requires wgpu"]
-    fn gpu_enter_after_death_requires_current_window_focus_and_capture() {
+    fn gpu_enter_after_death_never_requests_respawn_even_with_capture() {
         use kestrel_studio::capture::{FORMAT, Offscreen};
         use std::{collections::VecDeque, io, time::Duration};
 
@@ -743,12 +658,11 @@ mod tests {
         input
             .keyboard_event(&mut pump, &scene, window, press)
             .unwrap();
-        for _ in 0..4 {
-            assert!(matches!(
-                input.poll(&mut pump, &mut scene, later + Duration::from_millis(50)),
-                Ok(Step::Progress | Step::Pending)
-            ));
-        }
+        assert_eq!(
+            input.poll(&mut pump, &mut scene, later + Duration::from_millis(50)),
+            Ok(Step::Pending)
+        );
+        assert_eq!(pump.session(&scene).unwrap().readiness(), Readiness::Dead);
         scene.reset();
         assert!(!input.is_captured(&scene));
         input
@@ -758,7 +672,6 @@ mod tests {
         let mut expected = b"\x0b\x15\x05en_US\x06\x02\x00\x00".to_vec();
         expected.extend([34, 6]);
         expected.extend([0; 33]);
-        expected.extend([2, 0x16, 0]);
         assert_eq!(peer.sent, expected);
     }
 

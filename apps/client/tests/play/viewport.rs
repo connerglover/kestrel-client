@@ -560,20 +560,40 @@ fn physical_press(key: KeyCode) -> kestrel_client::desktop::KeyStroke {
     }
 }
 
+// Flat stone floor with skylight. The second column contains the fixed
+// blue marker used by the day/night readback fixture.
+fn flat_column(z: i32) -> Vec<u8> {
+    let mut body = vec![0x21];
+    body.extend(0i32.to_be_bytes());
+    body.extend(z.to_be_bytes());
+    body.extend([1, 0, 1]);
+    let mut section = vec![0; 12_288 + 256];
+    for word in section[2 * 512..2 * 768].as_chunks_mut::<2>().0 {
+        word[0] = 16;
+    }
+    if z == 1 {
+        section[2 * (8 + 16 * 4 + 256 * 4)] = 48;
+    }
+    section[10_240..12_288].fill(255);
+    body.extend(sized(section.len()));
+    body.extend(section);
+    zipped(&body)
+}
+
 fn flat_spawn() -> Vec<u8> {
     [
         frame(&[3, 0]),
         zipped(SUCCESS),
         zipped(JOIN),
         zipped(&correction([8.5, 3., 8.5], 0., 0)),
-        walk::column(0, Some(16)),
+        flat_column(0),
     ]
     .concat()
 }
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconnect() {
+fn gpu_encrypted_hotbar_follows_server_state_across_focus_and_reconnect() {
     use kestrel_protocol::inventory::Stack;
 
     fn transcript() -> Vec<Vec<u8>> {
@@ -600,7 +620,6 @@ fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconne
     let window = WindowId::dummy();
     let other = WindowId::from(u64::from(window) ^ 1);
     let ninth = physical_press(KeyCode::Digit9);
-    let held = zipped(&[0x09, 0, 8]);
     let settings = zipped(SETTINGS);
     let mut ack = correction([8.5, 3., 8.5], 0., 0);
     ack[0] = 6;
@@ -676,16 +695,11 @@ fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconne
         assert_eq!(writes.lock().unwrap().len(), offset);
         assert_eq!(session.selected_slot().unwrap(), Some(0));
 
-        // The peer accepts at most seven bytes per write. A prefix cannot
-        // publish the slot, and the completed frame carries a big-endian short.
+        // A focused, captured key cannot replace the selected server slot.
         session.keyboard_event(window, ninth).unwrap();
-        assert_eq!(session.poll(now).unwrap(), Step::Progress);
-        assert_eq!(session.poll(now).unwrap(), Step::Progress);
-        assert_eq!(&writes.lock().unwrap()[offset..], &held[..7]);
-        assert_eq!(session.selected_slot().unwrap(), Some(0));
         assert_eq!(sample(&mut session, now), Step::Pending);
-        assert_eq!(&writes.lock().unwrap()[offset..], held);
-        assert_eq!(session.selected_slot().unwrap(), Some(8));
+        assert_eq!(writes.lock().unwrap().len(), offset);
+        assert_eq!(session.selected_slot().unwrap(), Some(0));
         assert_eq!(session.hotbar().unwrap(), items);
 
         phase.store(2, Ordering::Release);
@@ -694,7 +708,7 @@ fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconne
         assert_eq!(session.hotbar().unwrap(), items);
         assert_eq!(next(&mut session, now), Event::HeldItem);
         assert_eq!(session.selected_slot().unwrap(), Some(3));
-        // Disconnect already queued at the peer outranks a new unsent key.
+        // Input at disconnect also leaves the stream untouched.
         phase.store(3, Ordering::Release);
         session
             .keyboard_event(window, physical_press(KeyCode::Digit2))
@@ -703,13 +717,13 @@ fn gpu_encrypted_hotbar_requires_fresh_focus_capture_and_server_state_on_reconne
         assert!(!session.is_captured());
         assert_eq!(session.selected_slot(), Err(Error::Closed));
         assert_eq!(session.hotbar(), Err(Error::Closed));
-        assert_eq!(&writes.lock().unwrap()[offset..], held);
+        assert_eq!(writes.lock().unwrap().len(), offset);
     }
 }
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_encrypted_wheel_tracks_server_slot_and_drops_uncaptured_or_stale_input() {
+fn gpu_encrypted_wheel_never_changes_the_observed_slot_or_suppresses_correction_ack() {
     use winit::event::{DeviceId, MouseScrollDelta, TouchPhase};
 
     const CORRECTED: [f64; 3] = [8.5, 3., 8.75];
@@ -753,61 +767,29 @@ fn gpu_encrypted_wheel_tracks_server_slot_and_drops_uncaptured_or_stale_input() 
         session.set_captured(true).unwrap();
         assert!(session.is_captured());
 
-        // A fresh connection has no base for relative input, even after
-        // the previous session finished with a known slot and queued tick.
         session.window_event(window, &wheel(1.)).unwrap();
         assert_eq!(sample(&mut session, now), Step::Pending);
         assert_eq!(session.selected_slot().unwrap(), None);
-        assert_eq!(writes.lock().unwrap().len(), offset);
-        phase.store(1, Ordering::Release);
-        assert_eq!(next(&mut session, now), Event::HeldItem);
-        assert_eq!(session.selected_slot().unwrap(), Some(0));
-
-        // A partial notch cannot cross a release or combine with events
-        // received while capture is off.
-        session.window_event(window, &wheel(0.5)).unwrap();
-        session.set_captured(false).unwrap();
-        session.window_event(window, &wheel(0.5)).unwrap();
-        session.set_captured(true).unwrap();
-        session.window_event(window, &wheel(0.5)).unwrap();
-        assert_eq!(sample(&mut session, now), Step::Pending);
-        assert_eq!(writes.lock().unwrap().len(), offset);
-
-        // Complete the notch, wrap back in the other direction, then
-        // advance relative to the server's correction instead of slot zero.
-        let scroll = |session: &mut Viewport<_>, delta, target| {
-            let start = writes.lock().unwrap().len();
-            session.window_event(window, &wheel(delta)).unwrap();
-            assert_eq!(sample(session, now), Step::Pending);
-            assert_eq!(&writes.lock().unwrap()[start..], zipped(&[0x09, 0, target]));
-            assert_eq!(session.selected_slot().unwrap(), Some(target));
-        };
-        scroll(&mut session, 0.5, 8);
-        scroll(&mut session, -1., 0);
-
-        // The peer overrides both the unsent whole notch and the remainder.
-        // A stale half-notch would absorb part of the next downward tick.
-        let before_override = writes.lock().unwrap().len();
-        session.window_event(window, &wheel(1.5)).unwrap();
-        phase.store(2, Ordering::Release);
-        assert_eq!(next(&mut session, now), Event::HeldItem);
-        assert_eq!(sample(&mut session, now), Step::Pending);
-        assert_eq!(session.selected_slot().unwrap(), Some(3));
-        assert_eq!(writes.lock().unwrap().len(), before_override);
-        scroll(&mut session, -1., 4);
-
-        // A position correction clears pending input without changing slots.
-        // Its acknowledgement is mandatory even when the wheel is dropped.
-        let before_correction = writes.lock().unwrap().len();
+        for (index, slot) in [(1, 0), (2, 3)] {
+            phase.store(index, Ordering::Release);
+            assert_eq!(next(&mut session, now), Event::HeldItem);
+            for (captured, delta) in [(false, 1.), (true, 0.5), (true, 0.5), (true, -2.)] {
+                session.set_captured(captured).unwrap();
+                assert_eq!(session.is_captured(), captured);
+                session.window_event(window, &wheel(delta)).unwrap();
+                assert_eq!(sample(&mut session, now), Step::Pending);
+                assert_eq!(session.selected_slot().unwrap(), Some(slot));
+                assert_eq!(writes.lock().unwrap().len(), offset);
+            }
+        }
         session.window_event(window, &wheel(1.5)).unwrap();
         phase.store(3, Ordering::Release);
         assert_eq!(next(&mut session, now), Event::Correction);
         assert_eq!(sample(&mut session, now), Step::Pending);
-        assert_eq!(session.selected_slot().unwrap(), Some(4));
+        assert_eq!(session.selected_slot().unwrap(), Some(3));
         let mut ack = correction(CORRECTED, 0., 0);
         ack[0] = 6;
-        assert_eq!(&writes.lock().unwrap()[before_correction..], zipped(&ack));
-        scroll(&mut session, -1., 5);
+        assert_eq!(&writes.lock().unwrap()[offset..], zipped(&ack));
 
         let before_disconnect = writes.lock().unwrap().len();
         phase.store(4, Ordering::Release);
@@ -835,74 +817,7 @@ fn drain_edits<T: Read + Write>(session: &mut Viewport<T>, expect_invalidation: 
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_host_releases_capture_when_floor_is_removed_and_restored_in_one_turn() {
-    fn transcript() -> Vec<Vec<u8>> {
-        let edit = |state| zipped(&[&[0x23][..], &packed([8, 2, 8]), &[state]].concat());
-        let pair = [edit(0), edit(16)].concat();
-        vec![flat_spawn(), pair.clone(), pair.clone(), pair]
-    }
-
-    let gpu = Offscreen::new().unwrap();
-    let window = WindowId::dummy();
-    let (mut account, phase, writes) = staged_fixture(transcript);
-    let mut session = viewport::connect(
-        window,
-        gpu.device(),
-        capture::FORMAT,
-        Terrain::load(None, &[]).unwrap(),
-        &mut account,
-        Instant::now() + Duration::from_secs(15),
-    )
-    .unwrap();
-    let now = Instant::now();
-    assert!(matches!(next(&mut session, now), Event::Join(_)));
-    assert_eq!(next(&mut session, now), Event::Correction);
-    assert_eq!(session.readiness(), Ok(Readiness::WaitingTerrain));
-    assert_eq!(next(&mut session, now), Event::Terrain);
-    assert_eq!(sample(&mut session, now), Step::Pending);
-    assert_eq!(session.readiness(), Ok(Readiness::Ready));
-    session
-        .window_event(window, &WindowEvent::Focused(true))
-        .unwrap();
-    let forward = physical_press(KeyCode::KeyW);
-    let offset = writes.lock().unwrap().len();
-    // The host can yield after 2 ms. If preempted, check the split case too,
-    // but require at least one complete edit pair in a single scheduler turn.
-    for index in 1..=3 {
-        session.set_captured(true).unwrap();
-        assert!(session.is_captured());
-        session.keyboard_event(window, forward).unwrap();
-        phase.store(index, Ordering::Release);
-        let turns = drain_edits(&mut session, true);
-        assert_eq!(session.readiness(), Ok(Readiness::Ready));
-        assert!(!session.is_captured());
-        if turns == 1 {
-            break;
-        }
-        assert!(index < 3, "every edit pair exceeded the host turn budget");
-    }
-
-    let tick = Duration::from_millis(50);
-    let due = Instant::now() + tick;
-    session.keyboard_event(window, forward).unwrap();
-    assert_eq!(sample(&mut session, due), Step::Pending);
-    assert_eq!(writes.lock().unwrap().len(), offset);
-    session.set_captured(true).unwrap();
-    assert_eq!(sample(&mut session, due + tick), Step::Pending);
-    assert_eq!(&writes.lock().unwrap()[offset..], zipped(&[3, 1]));
-    let offset = writes.lock().unwrap().len();
-    session.keyboard_event(window, forward).unwrap();
-    assert_eq!(sample(&mut session, due + tick * 2), Step::Pending);
-    let mut position = vec![4];
-    position.extend([8.5_f64, 3., 8.6].into_iter().flat_map(f64::to_be_bytes));
-    position.push(1);
-    assert_eq!(&writes.lock().unwrap()[offset..], zipped(&position));
-    session.close().unwrap();
-}
-
-#[test]
-#[ignore = "requires wgpu"]
-fn gpu_explosion_removes_floor_pixels_and_releases_held_input_until_recapture() {
+fn gpu_explosion_changes_floor_pixels_but_only_impulse_interrupts_observation() {
     const FLOOR: [i32; 3] = [8, 2, 8];
     fn transcript() -> Vec<Vec<u8>> {
         let mut pose = correction([8.5, 3., 8.5], 0., 0);
@@ -914,7 +829,7 @@ fn gpu_explosion_removes_floor_pixels_and_releases_held_input_until_recapture() 
             zipped(SUCCESS),
             zipped(JOIN),
             zipped(&pose),
-            walk::column(0, Some(16)),
+            flat_column(0),
             zipped(&actor),
         ]
         .concat();
@@ -974,7 +889,7 @@ fn gpu_explosion_removes_floor_pixels_and_releases_held_input_until_recapture() 
     let offset = writes.lock().unwrap().len();
     phase.store(1, Ordering::Release);
     assert_eq!(next(&mut session, now), Event::Terrain);
-    assert_eq!(session.readiness(), Ok(Readiness::Unsupported));
+    assert_eq!(session.readiness(), Ok(Readiness::Ready));
     let (hole, removed) = settle(&mut gpu, &mut session, now, &options);
     assert_eq!(removed.pose, original.pose);
     assert!(removed.observation.is_none()); // Air has no block observation.
@@ -998,41 +913,29 @@ fn gpu_explosion_removes_floor_pixels_and_releases_held_input_until_recapture() 
     assert!(session.is_captured());
     let forward = physical_press(KeyCode::KeyW);
     session.keyboard_event(window, forward).unwrap();
-    for (index, readiness) in [(3, Readiness::Unsupported), (4, Readiness::Ready)] {
+    for index in [3, 4] {
         phase.store(index, Ordering::Release);
-        drain_edits(&mut session, readiness == Readiness::Unsupported);
-        assert_eq!(session.readiness(), Ok(readiness));
-        assert!(!session.is_captured());
-        session.keyboard_event(window, forward).unwrap();
+        drain_edits(&mut session, false);
+        assert_eq!(session.readiness(), Ok(Readiness::Ready));
+        assert!(session.is_captured());
     }
-    let tick = Duration::from_millis(50);
-    let due = Instant::now() + tick;
+    let due = Instant::now() + Duration::from_millis(50);
     assert_eq!(sample(&mut session, due), Step::Pending);
     assert_eq!(writes.lock().unwrap().len(), offset);
-    session.set_captured(true).unwrap();
-    assert!(session.is_captured());
-    assert_eq!(sample(&mut session, due + tick), Step::Pending);
     assert_eq!(
-        settle(&mut gpu, &mut session, due + tick, &options).1.pose,
+        settle(&mut gpu, &mut session, due, &options).1.pose,
         original.pose
     );
-    session.keyboard_event(window, forward).unwrap();
-    let moved = due + tick * 2;
-    assert_eq!(sample(&mut session, moved), Step::Pending);
-    assert_eq!(
-        settle(&mut gpu, &mut session, moved, &options).1.pose.feet,
-        [8.5, 3., 8.6]
-    );
-    // A single frame can also displace the player while removing terrain.
-    // Correction alone cannot re-enable walking over the destroyed block.
+    // An impulse suspends observation until a fresh correction. The
+    // observer does not infer movement or grounding from the hole.
     phase.store(5, Ordering::Release);
-    assert_eq!(next(&mut session, moved), Event::Impulse);
+    assert_eq!(next(&mut session, due), Event::Impulse);
     assert_eq!(session.readiness(), Ok(Readiness::WaitingCorrection));
     assert!(!session.is_captured());
     phase.store(6, Ordering::Release);
-    assert_eq!(next(&mut session, moved), Event::Correction);
-    assert_eq!(session.readiness(), Ok(Readiness::Unsupported));
-    let (again, corrected) = settle(&mut gpu, &mut session, moved, &options);
+    assert_eq!(next(&mut session, due), Event::Correction);
+    assert_eq!(session.readiness(), Ok(Readiness::Ready));
+    let (again, corrected) = settle(&mut gpu, &mut session, due, &options);
     assert_eq!(corrected.pose, original.pose);
     assert!(corrected.observation.is_none());
     assert_eq!(again, hole);
@@ -1041,8 +944,9 @@ fn gpu_explosion_removes_floor_pixels_and_releases_held_input_until_recapture() 
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_host_reconnect_same_world_discards_queued_motion() {
+fn gpu_host_reconnect_same_world_keeps_server_pose_despite_captured_input() {
     use std::sync::atomic::Ordering;
+    use winit::event::{DeviceId, ElementState, MouseButton};
 
     let window = WindowId::dummy();
     let mut gpu = Offscreen::new().unwrap();
@@ -1062,7 +966,7 @@ fn gpu_host_reconnect_same_world_discards_queued_motion() {
     let written = writes.lock().unwrap().len();
     session.device_event(&motion).unwrap();
     let (preview, _) = settle(&mut gpu, &mut session, Instant::now(), &options);
-    assert_ne!(rgb(&preview, MARKER), rgb(&before, MARKER));
+    assert_eq!(preview, before);
     assert_eq!(writes.lock().unwrap().len(), written);
     disconnect.store(true, Ordering::Release);
     let due = Instant::now() + Duration::from_millis(50);
@@ -1078,21 +982,39 @@ fn gpu_host_reconnect_same_world_discards_queued_motion() {
     let written = writes.lock().unwrap().len();
     let due = Instant::now() + Duration::from_millis(50);
     assert_eq!(sample(&mut session, due), Step::Pending);
-    // Idle sends just the ground flag. A retained look would choose a different packet.
-    assert_eq!(
-        writes.lock().unwrap().len() - written,
-        zipped(&[3, 1]).len()
-    );
+    assert_eq!(writes.lock().unwrap().len(), written);
     let (after, frame) = settle(&mut gpu, &mut session, due, &options);
     assert_eq!(frame.observation.unwrap().state, 16);
     assert_eq!(before, after);
 
-    // Fresh motion still works when a sample is due.
+    // Neither a click on a settled frame nor a held movement key can cause
+    // a write. The diagnostic observer keeps the server's camera and stance.
+    for button in [MouseButton::Left, MouseButton::Right] {
+        for state in [ElementState::Pressed, ElementState::Released] {
+            session
+                .window_event(
+                    window,
+                    &WindowEvent::MouseInput {
+                        device_id: DeviceId::dummy(),
+                        state,
+                        button,
+                    },
+                )
+                .unwrap();
+            assert_eq!(sample(&mut session, due), Step::Pending);
+            assert_eq!(writes.lock().unwrap().len(), written);
+        }
+    }
+    for key in [KeyCode::KeyW, KeyCode::ShiftLeft] {
+        session.keyboard_event(window, physical_press(key)).unwrap();
+    }
     session.device_event(&motion).unwrap();
     let due = due + Duration::from_millis(50);
     assert_eq!(sample(&mut session, due), Step::Pending);
-    let (turned, _) = settle(&mut gpu, &mut session, due, &options);
-    assert_ne!(rgb(&turned, MARKER), rgb(&after, MARKER));
+    let (turned, observed) = settle(&mut gpu, &mut session, due, &options);
+    assert_eq!(observed.pose, frame.pose);
+    assert!(!observed.sneaking);
+    assert_eq!(writes.lock().unwrap().len(), written);
     assert_eq!(preview, turned);
 
     disconnect.store(true, Ordering::Release);
@@ -1103,81 +1025,39 @@ fn gpu_host_reconnect_same_world_discards_queued_motion() {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_idle_trial_requires_sample_and_clean_end() {
-    use std::sync::atomic::Ordering;
-
-    enum End {
-        EarlyClose,
-        Close,
-        Eof,
-        Failed,
-    }
-
+fn gpu_observer_never_produces_an_idle_trial() {
     let gpu = Offscreen::new().unwrap();
-    for end in [End::EarlyClose, End::Close, End::Eof, End::Failed] {
-        let (mut account, disconnect, writes) = same_profile_fixture();
-        let window = WindowId::dummy();
-        let mut session = viewport::connect(
-            window,
-            gpu.device(),
-            capture::FORMAT,
-            Terrain::load(None, &[]).unwrap(),
-            &mut account,
-            Instant::now() + Duration::from_secs(15),
-        )
-        .unwrap();
-        session.begin_trial().unwrap();
-        let now = Instant::now();
-        assert!(matches!(next(&mut session, now), Event::Join(_)));
-        assert_eq!(next(&mut session, now), Event::Correction);
-        for _ in 0..11 {
-            assert_eq!(next(&mut session, now), Event::Terrain);
-        }
-        assert_eq!(next(&mut session, now), Event::Object);
-        assert_eq!(sample(&mut session, now), Step::Pending);
-        assert!(session.take_trial().is_none());
-
-        if matches!(end, End::EarlyClose) {
-            assert!(session.close_trial().unwrap().is_none());
-            continue;
-        }
-
-        session
-            .window_event(window, &WindowEvent::Focused(true))
-            .unwrap();
-        session.set_captured(true).unwrap();
-        assert!(session.is_captured());
-        let before = writes.lock().unwrap().len();
-        let due = now + Duration::from_millis(50);
-        assert_eq!(sample(&mut session, due), Step::Pending);
-        assert_eq!(writes.lock().unwrap().len() - before, zipped(&[3, 1]).len());
-
-        let report = match end {
-            End::Close => session
-                .close_trial()
-                .unwrap()
-                .expect("idle report on close"),
-            End::Eof => {
-                disconnect.store(true, Ordering::Release);
-                assert_eq!(sample(&mut session, due), Step::Eof);
-                let report = session.take_trial().expect("idle report on EOF");
-                assert!(session.take_trial().is_none());
-                report
-            }
-            End::Failed => {
-                assert_eq!(session.poll(now), Err(kestrel_client::Error::Order));
-                assert!(session.take_trial().is_none());
-                continue;
-            }
-            End::EarlyClose => unreachable!("handled before idle sample"),
-        };
-        assert_eq!(report.final_feet, report.spawn.feet);
-        assert_eq!(
-            (report.held_ticks, report.steps, report.corrections),
-            (0, 0, 0)
-        );
-        assert!(!report.released);
+    let (mut account, _disconnect, writes) = same_profile_fixture();
+    let window = WindowId::dummy();
+    let mut session = viewport::connect(
+        window,
+        gpu.device(),
+        capture::FORMAT,
+        Terrain::load(None, &[]).unwrap(),
+        &mut account,
+        Instant::now() + Duration::from_secs(15),
+    )
+    .unwrap();
+    assert_eq!(session.begin_trial(), Err(Error::Phase));
+    let now = Instant::now();
+    assert!(matches!(next(&mut session, now), Event::Join(_)));
+    assert_eq!(next(&mut session, now), Event::Correction);
+    for _ in 0..11 {
+        assert_eq!(next(&mut session, now), Event::Terrain);
     }
+    assert_eq!(next(&mut session, now), Event::Object);
+    assert_eq!(sample(&mut session, now), Step::Pending);
+    session
+        .window_event(window, &WindowEvent::Focused(true))
+        .unwrap();
+    session.set_captured(true).unwrap();
+    assert!(session.is_captured());
+    let before = writes.lock().unwrap().len();
+    let due = now + Duration::from_secs(1);
+    assert_eq!(sample(&mut session, due), Step::Pending);
+    assert_eq!(writes.lock().unwrap().len(), before);
+    assert!(session.take_trial().is_none());
+    assert!(session.close_trial().unwrap().is_none());
 }
 
 #[test]
@@ -1257,7 +1137,7 @@ fn gpu_encrypted_viewport_captures() {
         for _ in 0..11 {
             assert_eq!(next(&mut session, now), Event::Terrain);
         }
-        assert_eq!(session.readiness(), Ok(Readiness::Unsupported));
+        assert_eq!(session.readiness(), Ok(Readiness::Ready));
         assert_eq!(next(&mut session, now), Event::Object);
         let deferred = draw(&mut gpu, &mut session, now, &opts).1.unwrap().unwrap();
         assert_eq!(deferred.sections.pending, 49);
@@ -1342,8 +1222,6 @@ pub(super) fn burst_transcript() -> Vec<Vec<u8>> {
 mod sky;
 #[path = "sky_actors.rs"]
 mod sky_actors;
-#[path = "walk.rs"]
-mod walk;
 
 #[path = "alpha_recovery.rs"]
 mod alpha_recovery;
@@ -1360,86 +1238,3 @@ mod suspension_viewport;
 
 #[path = "mode.rs"]
 mod mode;
-
-#[path = "block_faces.rs"]
-mod block_faces;
-#[path = "block_hand.rs"]
-mod block_hand;
-#[path = "block_io.rs"]
-mod block_io;
-#[path = "block_occlusion.rs"]
-mod block_occlusion;
-#[path = "block_order.rs"]
-mod block_order;
-#[path = "block_stale.rs"]
-mod block_stale;
-#[path = "block_trial.rs"]
-mod block_trial;
-#[path = "block_turn.rs"]
-mod block_turn;
-#[path = "block_use.rs"]
-mod block_use;
-#[path = "item_focus.rs"]
-mod item_focus;
-#[path = "item_io.rs"]
-mod item_io;
-#[path = "item_stale.rs"]
-mod item_stale;
-#[path = "item_use.rs"]
-mod item_use;
-#[path = "look.rs"]
-mod look;
-#[path = "primary.rs"]
-mod primary;
-#[path = "primary_focus.rs"]
-mod primary_focus;
-#[path = "primary_io.rs"]
-mod primary_io;
-#[path = "primary_stale.rs"]
-mod primary_stale;
-#[path = "primary_turn.rs"]
-mod primary_turn;
-#[path = "sneak.rs"]
-mod sneak;
-
-#[path = "trial.rs"]
-mod trial;
-
-mod trial_frames {
-    use super::*;
-
-    pub(super) fn save(
-        dir: &Path,
-        run: usize,
-        stage: &str,
-        pixels: &[u8],
-        frame: &Encoded,
-    ) -> Value {
-        assert_eq!(frame.sections.pending, 0);
-        assert_eq!(frame.gpu.pending, 0);
-        assert_eq!(frame.gpu.deferred_bytes, 0);
-        let expected_z = if matches!(stage, "walked" | "empty" | "restored") {
-            16.6
-        } else {
-            15.4
-        };
-        assert_eq!(frame.pose.feet[..2], [8.5, 3.0]);
-        assert!((frame.pose.feet[2] - expected_z).abs() < 1e-10);
-        assert_eq!((frame.pose.yaw, frame.pose.pitch), (0., 0.));
-        let observation = frame.observation.map(|obs| {
-            json!({
-                "state":obs.state, "section_revision":obs.section_revision,
-                "entity_revision":obs.entity_revision
-            })
-        });
-        let hash = save_png(&dir.join(format!("{run}-{stage}.png")), pixels);
-        json!({
-            "number":frame.number, "resource_revision":frame.resource_revision,
-            "frame_sha256":hash, "observation":observation
-        })
-    }
-}
-
-pub(super) fn walk_transcript() -> Vec<Vec<u8>> {
-    walk::transcript()
-}

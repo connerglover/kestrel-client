@@ -1,4 +1,4 @@
-//! Require a fresh walking origin after every ride or bed stay.
+//! Require a fresh server position after every ride or bed stay.
 use super::*;
 
 const RESTRICTED: [f64; 3] = [8.5, 3., 9.];
@@ -83,7 +83,7 @@ fn exercise(transcript: fn() -> Vec<Vec<u8>>, change: Event) {
     session.keyboard_event(window, slot).unwrap();
     session.device_event(&turn).unwrap();
 
-    // The server transition wins over the queued slot, held key and unsampled turn.
+    // Neither a local slot key, movement key nor pointer turn can alter the session.
     phase.store(1, Ordering::Release);
     assert_eq!(next(&mut session, now), change);
     assert_eq!(
@@ -126,18 +126,16 @@ fn exercise(transcript: fn() -> Vec<Vec<u8>>, change: Event) {
     expected.extend(acknowledgement(RELEASED));
     assert_eq!(&writes.lock().unwrap()[offset..], expected);
 
-    // Recapture sends only an idle ground flag until a fresh press.
+    // Corrections remain the only replies after recapture and fresh input.
     session.set_captured(true).unwrap();
     assert!(session.is_captured());
     assert_eq!(sample(&mut session, at(250)), Step::Pending);
-    expected.extend(zipped(&[3, 1]));
     assert_eq!(&writes.lock().unwrap()[offset..], expected);
     session.keyboard_event(window, forward).unwrap();
+    session.keyboard_event(window, slot).unwrap();
+    session.device_event(&turn).unwrap();
     assert_eq!(sample(&mut session, at(300)), Step::Pending);
-    let mut position = vec![4];
-    position.extend([8.5, 3., 9.6].into_iter().flat_map(f64::to_be_bytes));
-    position.push(1);
-    expected.extend(zipped(&position));
+    assert_eq!(session.selected_slot(), Ok(None));
     assert_eq!(&writes.lock().unwrap()[offset..], expected);
     phase.store(5, Ordering::Release);
     assert_eq!(next(&mut session, at(300)), Event::Disconnect);

@@ -1,4 +1,4 @@
-//! Server game mode transitions during a captured, encrypted flat-ground walk.
+//! Server game mode transitions during a captured, encrypted observation.
 use super::*;
 
 fn transcript() -> Vec<Vec<u8>> {
@@ -15,13 +15,6 @@ fn transcript() -> Vec<Vec<u8>> {
         change(3, 0.0), // Survival.
         zipped(BYE),
     ]
-}
-
-fn position(z: f64) -> Vec<u8> {
-    let mut body = vec![4];
-    body.extend([8.5, 3., z].into_iter().flat_map(f64::to_be_bytes));
-    body.push(1);
-    zipped(&body)
 }
 
 #[test]
@@ -70,7 +63,7 @@ fn gpu_host_invalidates_previously_presented_frame_on_transient_restrictions() {
 
 #[test]
 #[ignore = "requires wgpu"]
-fn gpu_encrypted_spectator_interrupts_held_walk_until_fresh_capture_and_press() {
+fn gpu_encrypted_spectator_revokes_capture_and_survival_keeps_the_observer_passive() {
     let gpu = Offscreen::new().unwrap();
     let window = WindowId::dummy();
     let (mut account, phase, writes) = staged_fixture(transcript);
@@ -97,7 +90,7 @@ fn gpu_encrypted_spectator_interrupts_held_walk_until_fresh_capture_and_press() 
     let forward = physical_press(KeyCode::KeyW);
     session.keyboard_event(window, forward).unwrap();
 
-    // Unrelated changes leave the original press and capture intact.
+    // Unrelated changes leave capture intact.
     phase.store(1, Ordering::Release);
     for event in [Event::Weather, Event::Unsupported(0x2b)] {
         assert_eq!(next(&mut session, now), event);
@@ -107,10 +100,9 @@ fn gpu_encrypted_spectator_interrupts_held_walk_until_fresh_capture_and_press() 
     }
     now += tick;
     assert_eq!(sample(&mut session, now), Step::Pending);
-    assert_eq!(&writes.lock().unwrap()[offset..], position(8.6));
+    assert_eq!(writes.lock().unwrap().len(), offset);
 
-    // A mode change available at the next movement deadline wins over W.
-    let offset = writes.lock().unwrap().len();
+    // The server switches to spectator while W is held.
     phase.store(2, Ordering::Release);
     now += tick;
     assert_eq!(next(&mut session, now), Event::GameMode);
@@ -137,12 +129,11 @@ fn gpu_encrypted_spectator_interrupts_held_walk_until_fresh_capture_and_press() 
     assert!(session.is_captured());
     now += tick;
     assert_eq!(sample(&mut session, now), Step::Pending);
-    assert_eq!(&writes.lock().unwrap()[offset..], zipped(&[3, 1]));
-    let offset = writes.lock().unwrap().len();
+    assert_eq!(writes.lock().unwrap().len(), offset);
     session.keyboard_event(window, forward).unwrap();
     now += tick;
     assert_eq!(sample(&mut session, now), Step::Pending);
-    assert_eq!(&writes.lock().unwrap()[offset..], position(8.6 + 0.1));
+    assert_eq!(writes.lock().unwrap().len(), offset);
     phase.store(4, Ordering::Release);
     assert_eq!(next(&mut session, now), Event::Disconnect);
     assert_eq!(session.game_mode(), Err(Error::Closed));
