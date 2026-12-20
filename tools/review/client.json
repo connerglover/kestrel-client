@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "Private translation in progress. Flight, F5, moving daylight and particles are wired into the offline window. Generated chunks, survival and full menus remain separate. The preceding drop and mipmap build passed 332 checks, including 29 GPU checks. The newer translations are unverified. The native inventory menu awaits approval. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
+      "note": "Seeded offline worlds now load 36 full-height chunks. Seed 12345 rendered offscreen with trees and plants. A focused V6 save check passed. Movement, flight, F5 and fluid travel are wired into the window. Chunk streaming, general mob population, survival and full menus remain open. The native inventory menu awaits approval. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -204,7 +204,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "The gallery and scores describe the independent renderer. The private renderer now includes source-based ambient occlusion, sun, moon, stars, clouds, camera clipping and the local player model. The previous build checked terrain mipmaps, dropped stacks and occlusion. The close-up view of a downward grass drop still has an open review finding. Original game comparisons are pending.",
+      "note": "The gallery and scores describe the independent renderer. The private renderer now draws generated terrain with biome colors, cutout plants, animated liquids, ice and a 16 × 16 lightmap. The seed 12345 capture stays in the private workspace. The previous build checked terrain mipmaps, dropped stacks and occlusion. The close-up view of a downward grass drop still has an open review finding. Original game comparisons are pending.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -283,7 +283,7 @@
     },
     {
       "id": "shaders", "name": "Shaders and performance", "color": "#e2cd71", "refs": "SHADER HW COMP FO TECH",
-      "note": "Studio shader previews remain separate from play. The private build translates the default fixed-function path, including source-generated terrain mipmaps, cutout thresholds, tint and fog. Items, hands and the HUD use base-level textures. GPU checks matched the same scene and HUD on linear and sRGB texture storage. The new private postprocessing translation covers 27 program pairs. GPU execution remains unverified.",
+      "note": "Studio shader previews remain separate from play. The private build translates the default fixed-function path, including source-generated terrain mipmaps, cutout thresholds, tint and fog. Items, hands and the HUD use base-level textures. GPU checks matched the same scene and HUD on linear and sRGB texture storage. The private lightmap shader rendered the seeded world offscreen. The 27 postprocessing program pairs still need GPU verification.",
       "items": [
         ["done",2,"GPU timings by pass","The extracted Windows tool recorded 60 frames per preset. Every timed frame matched its reference pixels. No gameplay performance comparison."],
         ["active",18,"Optimization coverage","Map researched techniques to measured implementations and regressions."],
