@@ -1072,7 +1072,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "The private offline build highlights the targeted block and renders all nine held blocks with source-based equip and swing timing. All 243 release checks passed. Physical input and paired comparisons remain open. Microsoft sign-in is deferred."
+   "The private offline build now renders the actual inventory stacks and empty hand. All 282 release checks passed. The native inventory screen still needs approval. Physical input and paired comparisons remain open. Microsoft sign-in is deferred."
   ]
  ],
  "finished": [
@@ -1102,7 +1102,7 @@
   "handoff"
  ],
  "active": [],
- "next": "Three reviewers passed private targeting and held-block recovery at both sizes. Next up are inventory stacks and creative selection. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "next": "Review the private two-tab creative inventory, then connect the approved screen to the native controls. Item drops and additional block types remain open. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [
