@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "New terrain can spawn sheep, pigs, cows and chickens. V9 saves keep species and wool color in active and inactive chunks. A fresh seed 12345 produced 22 animals. Three focused checks passed, including movement, save and reload and a diagonal return trip. Ongoing spawning, hostile mobs, structures, survival and full menus remain open. The native inventory menu awaits approval. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
+      "note": "Survival has a separate launch and V10 saves. A focused seed 12345 check passed for save and reload, log mining, drops, lethal fall and respawn. Creative keeps V9. Hunger is active. Food, tools, crafting, hostile mobs, structures, redstone and other dimensions still need integration. The native inventory menu awaits approval. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -221,7 +221,7 @@
     },
     {
       "id": "hud", "name": "HUD and KSS", "color": "#8ec6ff", "refs": "STYLE EDIT MAP PACK HUD UX",
-      "note": "The private hotbar now follows the pickup timer. The pickup review remains open. Looking straight down, a grass drop can briefly fill the view and the old label can outlast the stack by one tick. The separate guided inventory preview passed review and matched Rust in 72 states. The native E menu awaits design approval. Studio and the HTML walkthrough remain separate.",
+      "note": "The private hotbar now follows the pickup timer. The survival capture shows hearts, hunger, the experience track and an empty hotbar. Mining cracks and damage camera effects need a moving comparison. The pickup review remains open. Looking straight down, a grass drop can briefly fill the view and the old label can outlast the stack by one tick. The separate guided inventory preview passed review and matched Rust in 72 states. The native E menu awaits design approval. Studio and the HTML walkthrough remain separate.",
       "items": [
         ["done",3,"FPS and keystrokes display","Standalone guests passed 65,536 samples each. Keystrokes use focused movement inputs."],
         ["done",5,"Shared visual and KSS edits","Tested visual changes, invalid drafts, undo, drag, scale and profile saves."],
