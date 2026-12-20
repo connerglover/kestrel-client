@@ -1102,7 +1102,7 @@
   "handoff"
  ],
  "active": [],
- "next": "Connect supported food, tools, crafting and hostile mobs to the survival loop. The private release has separate survival V10 and creative V9 saves. Redstone, Nether and End translations still need host integration. Continue direct translations in parallel. Keep broad checks for later. The private two-tab inventory still needs owner review before activation. Check the downward grass-drop transition against paired footage. Menu drops and additional block types remain open. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "next": "Connect tools, crafting, hostile mobs and the structure store. Verify V10 migration and dormant V11 goods. The private release adds food and survival V11 saves. Creative stays on V9. Four structure families have placement code. Resolve the missing stronghold right-turn call before activation. Redstone, Nether and End translations still need host integration. Continue direct translations in parallel. Keep broad checks for later. The private two-tab inventory still needs owner review before activation. Check the downward grass-drop transition against paired footage. Menu drops and additional block types remain open. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [
