@@ -1102,7 +1102,7 @@
   "handoff"
  ],
  "active": [],
- "next": "Continue source translation and connect mob spawning, structure placement and additional random block updates. The private build now streams terrain and saves inactive chunks in V8. The private two-tab inventory still needs owner review before activation. Check the downward grass-drop transition against paired footage. Menu drops and additional block types remain open. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "next": "Continue translating and connecting hostile mobs, ongoing spawning, structure placement and survival. Four passive species now spawn in new terrain. V9 saves retain species and wool colors. The private two-tab inventory still needs owner review before activation. Check the downward grass-drop transition against paired footage. Menu drops and additional block types remain open. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [

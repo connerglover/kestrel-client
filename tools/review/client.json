@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "Seeded offline worlds now stream terrain as you move. V8 saves retain inactive chunks. Four focused checks passed, including a diagonal trip, save, reload and return with edits, a loose item and a pending update. Selected random block updates run in clear weather. General mob population, structure placement, survival and full menus remain open. The native inventory menu awaits approval. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
+      "note": "New terrain can spawn sheep, pigs, cows and chickens. V9 saves keep species and wool color in active and inactive chunks. A fresh seed 12345 produced 22 animals. Three focused checks passed, including movement, save and reload and a diagonal return trip. Ongoing spawning, hostile mobs, structures, survival and full menus remain open. The native inventory menu awaits approval. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -195,7 +195,7 @@
         ["todo",2,"Camera between network samples","Independent camera prediction retired. Compare the source-based view and actual input timing."],
         ["todo",2,"Movement trial recorder","Only archived records remain readable. Capture paired traces from the source-based player."],
         ["active",97,"Movement, combat and interaction","Offline checks cover input order, hotbar selection, airborne sprint hits, creative edits, sheep targeting, immunity, knockback and the last death tick. Player combat remains open."],
-        ["active",100,"Singleplayer and saves","The private seed launcher keeps 36 chunks active. Archived terrain returns with edits and pending updates. The V8 snapshot limit is 32 MiB. Older V6 and V7 generated saves remain readable. Original saves, long-distance pacing and full simulation remain open."],
+        ["active",100,"Singleplayer and saves","The private seed launcher keeps 36 chunks active. Archived terrain returns with edits, animals and pending updates. The V9 snapshot limit is 32 MiB. Older V6 and V7 generated saves remain readable. Original saves, long-distance pacing and full simulation remain open."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
         ["todo",58,"Multiplayer session","Verify join, play, disconnect and reconnect on a permitted test server."],
