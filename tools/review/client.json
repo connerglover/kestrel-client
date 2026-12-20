@@ -1,5 +1,5 @@
 {
-  "checkpoint": "eb4187e", "verified": "2026-12-18", "tests": 733, "gpuTests": 158,
+  "checkpoint": "eb4187e", "verified": "2026-12-19", "tests": 733, "gpuTests": 158,
   "observations": {
     "render-geometry": {
       "cases": ["slab-low","slab-high","double","stairs","inverted","fence-post","fence-line","pane-cross","trapdoor","snow"],
@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "Private offline build · 177 release checks passed, including 12 GPU checks. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
+      "note": "Private offline build · 203 release checks passed, including 17 GPU checks. All nine creative slots passed selection, placement and reload tests. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -221,7 +221,7 @@
     },
     {
       "id": "hud", "name": "HUD and KSS", "color": "#8ec6ff", "refs": "STYLE EDIT MAP PACK HUD UX",
-      "note": "The offline game uses the supplied scaled crosshair. Studio and the connected HTML walkthrough are Kestrel design tools. The remaining Minecraft HUD and menus are pending.",
+      "note": "The private creative hotbar shows nine block icons, the selection frame, fading names and the scaled crosshair. Three reviewers tested scrolling, F1 and recovery at two sizes. Inventory and menus remain open. Studio and the HTML walkthrough are separate design tools.",
       "items": [
         ["done",3,"FPS and keystrokes display","Standalone guests passed 65,536 samples each. Keystrokes use focused movement inputs."],
         ["done",5,"Shared visual and KSS edits","Tested visual changes, invalid drafts, undo, drag, scale and profile saves."],

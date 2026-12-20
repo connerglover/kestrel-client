@@ -6,7 +6,8 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 - [x] 0. Reconcile [FO](docs/fabulously-optimized.md), [clients](docs/clients.md), [graphics](docs/rendering.md), [comparisons](docs/benchmarks.md) and [external gates](docs/research.md). Review dependency ordering and contradictions.
 - [x] 1a. Approved HUD direction, typed profiles, initial KSS, logical actions, isolated FPS and keystrokes, GPU proof and packaged Windows harness.
 - [x] [Source checks for rendering and input](docs/matrix.md#offline-rendering-and-input-order). Corrected camera and hotbar timing, airborne sprint hits, limb movement, tint, cutouts, floor lighting and crosshair clipping. The local map uses fixed placements. The connected HUD reset passed independent retests.
-- [ ] Translate remaining play surfaces and behavior from supplied methods. Original hotbar items, held items, outlines, inventory, remaining HUD screens, mipmaps and optional shaders are open. Keep synthetic tools separate.
+- [x] [Offline creative hotbar](docs/matrix.md#offline-creative-hotbar). Verified all nine block icons, selection, fading labels, F1 and placement across save and reload. Three reviewers exercised the private HUD at two sizes.
+- [ ] Translate remaining play surfaces and behavior from supplied methods. Mutable item stacks, held items, outlines, inventory, remaining HUD screens, mipmaps and optional shaders are open. Keep synthetic tools separate.
 - [x] [Offline edit and rendering checks](docs/matrix.md#offline-renderer-section-updates). Confirmed full-rebuild pixel agreement, unchanged spawn output and reduced edit uploads. Hardware input timing and paired gameplay comparisons remain open.
 - [ ] 1b. Native usability fixes, input latency evidence and cross-platform proof remain.
 - [x] Independent renderer proof. Verify worker → geometry → GPU → HUD and CPU visibility in [the ledger](docs/matrix.md#scene-pipeline). No game parity implied.

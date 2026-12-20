@@ -1072,7 +1072,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "The offline build now applies camera motion after ticks and renders walking, tinted grass, foliage and the clipped crosshair from the supplied source. All 177 release checks passed. Live controls and paired comparisons remain open. Microsoft sign-in is deferred."
+   "The private offline build renders nine creative slots and fading item names from the supplied source. All 203 release checks passed. Physical input and paired comparisons remain open. Microsoft sign-in is deferred."
   ]
  ],
  "finished": [
@@ -1102,7 +1102,7 @@
   "handoff"
  ],
  "active": [],
- "next": "The connected HUD now resets unlocked items to their profile positions. All three retests passed in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "next": "Three reviewers passed the isolated private hotbar. Next up are the targeted block outline and held block. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [
