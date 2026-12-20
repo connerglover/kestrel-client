@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "Seeded offline worlds now load 36 full-height chunks. Seed 12345 rendered offscreen with trees and plants. A focused V6 save check passed. Movement, flight, F5 and fluid travel are wired into the window. Chunk streaming, general mob population, survival and full menus remain open. The native inventory menu awaits approval. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
+      "note": "Seeded offline worlds now run scheduled water, lava and falling-block updates. The nine-slot hotbar supports 62 block variants. Three focused checks passed, including V6 loading and resuming a fall in V7. Chunk streaming, general mob population, survival and full menus remain open. The native inventory menu awaits approval. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -204,7 +204,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "The gallery and scores describe the independent renderer. The private renderer now draws generated terrain with biome colors, cutout plants, animated liquids, ice and a 16 × 16 lightmap. The seed 12345 capture stays in the private workspace. The previous build checked terrain mipmaps, dropped stacks and occlusion. The close-up view of a downward grass drop still has an open review finding. Original game comparisons are pending.",
+      "note": "The gallery and scores describe the independent renderer. The private renderer submitted 40 of 216 nonempty terrain sections at the seed 12345 spawn. The offscreen images before and after culling matched exactly. Frame-rate impact is unmeasured. The previous build checked terrain mipmaps, dropped stacks and occlusion. The close-up view of a downward grass drop still has an open review finding. Original game comparisons are pending.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
