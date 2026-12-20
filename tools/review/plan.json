@@ -1072,7 +1072,7 @@
   [
    "Lead",
    "Local 1.8.9",
-   "The private offline build now renders the actual inventory stacks and empty hand. All 282 release checks passed. The native inventory screen still needs approval. Physical input and paired comparisons remain open. Microsoft sign-in is deferred."
+   "Translation first. The private window now includes creative flight, third person and time of day. The 332 checks belong to the preceding item drop and mipmap build. The pickup review has an open clarity issue. The native inventory screen still needs approval. Physical input and paired comparisons remain open. Microsoft sign-in is deferred."
   ]
  ],
  "finished": [
@@ -1102,7 +1102,7 @@
   "handoff"
  ],
  "active": [],
- "next": "Review the private two-tab creative inventory, then connect the approved screen to the native controls. Item drops and additional block types remain open. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
+ "next": "Continue translating the source. The private two-tab inventory still needs owner review before activation. Check the downward grass-drop transition against paired footage. Menu drops and additional block types remain open. The connected design prototype remains in out/GUI.html. Native launcher approval, live service access, owner startup and paired vanilla checks remain open.",
  "activeAgents": [],
  "ready": [
   [
