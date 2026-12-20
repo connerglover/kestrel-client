@@ -168,7 +168,7 @@
   "areas": [
     {
       "id": "game", "name": "Minecraft 1.8.9", "color": "#8ddc99", "refs": "HOST GAME AUTH",
-      "note": "Private offline build · 203 release checks passed, including 17 GPU checks. All nine creative slots passed selection, placement and reload tests. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
+      "note": "Private offline build · 243 release checks passed, including 22 GPU checks. All nine creative blocks render in hand. Selection, swing, block removal and F1 passed headless checks. The 70 unpaired observations below belong to the independent renderer. Physical input, paired comparisons and PvP remain open.",
       "items": [
         ["done",2,"Protocol 47 status and login fixtures","Six status and seven pre-authentication tests. The exchange stops at the server challenge. No account or socket used."],
         ["done",2,"Compressed session fixtures","Offline tests covered framing, identity matching on synthetic login replies, spawn, camera correction, disconnect and a fresh session."],
@@ -195,7 +195,7 @@
         ["todo",2,"Camera between network samples","Independent camera prediction retired. Compare the source-based view and actual input timing."],
         ["todo",2,"Movement trial recorder","Only archived records remain readable. Capture paired traces from the source-based player."],
         ["active",97,"Movement, combat and interaction","Offline checks cover input order, hotbar selection, airborne sprint hits, creative edits, sheep targeting, immunity, knockback and the last death tick. Player combat remains open."],
-        ["active",100,"Singleplayer and saves","A bounded flat map supports local controls and versioned player saves. GPU checks covered block editing, reopening, damage and sheep removal. Original saves and full simulation remain open."],
+        ["active",100,"Singleplayer and saves","A bounded flat map supports local controls and versioned player saves. GPU checks covered aiming, equipping, block edits, reopening, sheep occlusion, damage and removal. Original saves and full simulation remain open."],
         ["todo",25,"LAN and offline play","Verify supported local sessions and reconnect behavior."],
         ["done",2,"Reconnect isolation","A second encrypted fixture reproduced the same frame without queued look input. A partial packet, clean EOF and peer disconnect retired pending pack work. Desktop and live server checks remain open."],
         ["todo",58,"Multiplayer session","Verify join, play, disconnect and reconnect on a permitted test server."],
@@ -204,7 +204,7 @@
     },
     {
       "id": "scene", "name": "3D renderer", "color": "#ffab77", "refs": "ARCH PERF",
-      "note": "The gallery and scores describe the independent renderer. Private debug and release captures match each other after updating grass, leaves and lighting. GPU checks cover camera bob, moving sheep and crosshair clipping. Original game comparisons are pending.",
+      "note": "The gallery and scores describe the independent renderer. Private debug and release captures match. GPU checks cover the depth-tested target outline, hand lighting, swing and all nine held blocks at two world fields of view. Original game comparisons are pending.",
       "items": [
         ["done",12,"Chunk meshing and seams","Merged exposed faces checked against a reference, including neighboring regions."],
         ["done",12,"Streaming and visibility","Bounded mesh worker, outdated updates, frustum checks and depth tested."],
@@ -221,7 +221,7 @@
     },
     {
       "id": "hud", "name": "HUD and KSS", "color": "#8ec6ff", "refs": "STYLE EDIT MAP PACK HUD UX",
-      "note": "The private creative hotbar shows nine block icons, the selection frame, fading names and the scaled crosshair. Three reviewers tested scrolling, F1 and recovery at two sizes. Inventory and menus remain open. Studio and the HTML walkthrough are separate design tools.",
+      "note": "The private creative hotbar shows nine block icons, the selection frame, fading names and the scaled crosshair. Three reviewers confirmed the held model, target outline, swing and F1 at two sizes. Inventory and menus remain open. Studio and the HTML walkthrough are separate design tools.",
       "items": [
         ["done",3,"FPS and keystrokes display","Standalone guests passed 65,536 samples each. Keystrokes use focused movement inputs."],
         ["done",5,"Shared visual and KSS edits","Tested visual changes, invalid drafts, undo, drag, scale and profile saves."],
@@ -283,7 +283,7 @@
     },
     {
       "id": "shaders", "name": "Shaders and performance", "color": "#e2cd71", "refs": "SHADER HW COMP FO TECH",
-      "note": "Studio shader previews remain separate from play. The private build translates the default fixed-function path, including cutout thresholds, face tint and fog. GPU checks matched the same scene and HUD on linear and sRGB texture storage. Optional game post shaders remain open.",
+      "note": "Studio shader previews remain separate from play. The private build translates the default fixed-function path, including cutout thresholds, face tint, fog and a separate first-person item pass with eye lighting. GPU checks matched the same scene and HUD on linear and sRGB texture storage. Optional game post shaders remain open.",
       "items": [
         ["done",2,"GPU timings by pass","The extracted Windows tool recorded 60 frames per preset. Every timed frame matched its reference pixels. No gameplay performance comparison."],
         ["active",18,"Optimization coverage","Map researched techniques to measured implementations and regressions."],
