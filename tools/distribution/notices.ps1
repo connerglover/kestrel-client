@@ -5,7 +5,7 @@ param($Packages, [string] $Output)
 $ErrorActionPreference = 'Stop'
 $licenses = New-Item -ItemType Directory -Path "$Output/LICENSES"
 Copy-Item LICENSES/*.txt -Destination $licenses
-Copy-Item -LiteralPath prototypes/OFL.txt -Destination "$licenses/Manrope-OFL.txt"
+Copy-Item -LiteralPath archive/prototypes/OFL.txt -Destination "$licenses/Manrope-OFL.txt"
 $rust = Join-Path (rustc --print sysroot) 'share/doc/rust'
 Copy-Item -LiteralPath "$rust/COPYRIGHT-library.html" -Destination $licenses
 Copy-Item -LiteralPath "$rust/licenses/MIT.txt" -Destination "$licenses/Rust-MIT.txt"

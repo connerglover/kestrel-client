@@ -511,7 +511,7 @@ def exercise(browser, stage, width, height):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", nargs="?", type=Path, default=ROOT / "prototypes")
+    parser.add_argument("folder", nargs="?", type=Path, default=ROOT / "archive" / "prototypes")
     args = parser.parse_args()
     stage = (args.folder / "stage.html").resolve(strict=True)
     with sync_playwright() as playwright:

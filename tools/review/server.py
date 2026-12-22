@@ -189,8 +189,8 @@ SOURCE_TTL = 10
 SOURCE_ENTRIES = 4096
 SOURCE_BYTES = 32 * 1024 * 1024
 SOURCE_FILE_BYTES = 2 * 1024 * 1024
-SOURCE_STAMPS = {"apps/studio/src/paint.rs", "apps/studio/src/bitmap.rs",
-                 "apps/studio/src/signals.rs", "crates/store/src/backup.rs",
+SOURCE_STAMPS = {"archive/apps/studio/src/paint.rs", "archive/apps/studio/src/bitmap.rs",
+                 "archive/apps/studio/src/signals.rs", "crates/store/src/backup.rs",
                  "crates/runtime/src/bin/profile/transfer.rs", "crates/runtime/tests/profile_transfer.rs",
                  "crates/scene/src/gpu.rs", "crates/scene/src/session.rs",
                  "crates/scene/src/pacing.rs"}
@@ -355,12 +355,14 @@ def gallery_image(url):
 
 
 def source_files(root, totals):
-    """Mirror Cargo.toml's apps/* and crates/* members plus standalone plugins."""
+    """Mirror Cargo.toml's members, archive included, plus standalone plugins."""
     remaining = SOURCE_ENTRIES
-    pending = [root / folder for folder in ("apps", "crates", "plugins")]
+    pending = [root / folder for folder in
+               ("apps", "crates", "archive/apps", "archive/crates", "plugins")]
     while pending:
         folder = pending.pop()
         parts = folder.relative_to(root).parts
+        parts = parts[1:] if parts[0] == "archive" else parts
         try:
             if not stat.S_ISDIR(local_entry(folder).st_mode):
                 raise OSError("Expected source directory")
@@ -430,7 +432,7 @@ def scan_source(root):
         relative = path.relative_to(root).as_posix()
         totals["recent"].append(dict(path=relative, time=info.st_mtime))
         if (relative in SOURCE_STAMPS or relative.startswith("crates/scene/src/")
-                or relative in {"apps/studio/examples/gallery.rs", "apps/studio/src/capture.rs"}):
+                or relative in {"archive/apps/studio/examples/gallery.rs", "archive/apps/studio/src/capture.rs"}):
             stamps[path.name] = info.st_mtime
     totals["lines"] = totals["rust"] + totals["shaders"]
     totals["recent"] = sorted(totals["recent"], key=lambda x: (-x["time"], x["path"]))[:5]
@@ -499,7 +501,7 @@ def snapshot():
     plan["client"]["updated"] = (HERE / "client.json").stat().st_mtime
     for name in ("index.html", "server.py", "client.json", "test_connected.py"):
         plan.setdefault("changed", {})[name] = (HERE / name).stat().st_mtime
-    base = HERE.parents[1] / "prototypes"
+    base = HERE.parents[1] / "archive" / "prototypes"
     stamps = plan["changed"]
     for name in ("gui", "library", "settings", "play", "workspace", "spaces", "personalize", "commands"):
         changed = [p.stat().st_mtime for p in (base / (name + ".js"), base / (name + ".css"))
@@ -564,7 +566,7 @@ class Review(BaseHTTPRequestHandler):
             return
         preview = urlsplit(self.path).path.removeprefix("/demo/")
         if self.path.startswith("/demo/") and preview in PREVIEWS:
-            path = HERE.parents[1] / "prototypes" / preview
+            path = HERE.parents[1] / "archive" / "prototypes" / preview
             if not path.is_file() or path.is_symlink():
                 return self.send_error(404)
             kind, content = PREVIEWS[preview], path.read_bytes()
@@ -611,7 +613,7 @@ class Review(BaseHTTPRequestHandler):
             content = (HERE / "index.html").read_bytes().replace(b"__SESSION__", TOKEN.encode("ascii"))
         elif self.path == "/manrope.ttf":
             kind = "font/ttf"
-            content = (HERE.parents[1] / "prototypes" / "Manrope.ttf").read_bytes()
+            content = (HERE.parents[1] / "archive" / "prototypes" / "Manrope.ttf").read_bytes()
         else:
             return self.send_error(404)
         self.send_response(200)

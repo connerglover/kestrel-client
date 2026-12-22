@@ -3,7 +3,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-STAGE = Path(__file__).resolve().parents[2] / "prototypes" / "stage.html"
+STAGE = Path(__file__).resolve().parents[2] / "archive" / "prototypes" / "stage.html"
 
 
 def button(scope, name):

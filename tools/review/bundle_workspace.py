@@ -11,7 +11,7 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "prototypes"
+SOURCE = ROOT / "archive" / "prototypes"
 OUTPUT = ROOT / "out" / "Kestrel-preview.html"
 MIME = {".png": "image/png", ".svg": "image/svg+xml"}
 

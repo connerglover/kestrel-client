@@ -12,7 +12,7 @@ import uuid
 
 
 ROOT = Path(__file__).absolute().parents[2]
-INPUTS = ("Cargo.toml", "Cargo.lock", ".cargo", "crates", "apps/studio")
+INPUTS = ("Cargo.toml", "Cargo.lock", ".cargo", "crates", "archive/apps/studio")
 FRAME_IDS = ("overview", "detail", "wide")
 COUNTERS = ("draws", "triangles", "culled", "resident_bytes")
 PNG_LIMIT = 8 * 1024 * 1024

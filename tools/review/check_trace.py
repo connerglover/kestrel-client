@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from zipfile import ZipFile
 
-EDITOR = (Path(__file__).resolve().parents[2] / "prototypes" / "hud.html").as_uri()
+EDITOR = (Path(__file__).resolve().parents[2] / "archive" / "prototypes" / "hud.html").as_uri()
 DISPLAY = Path(__file__).with_name("display.html").as_uri()
 POINTER = {"mouseClick", "click", "dblclick", "mouseDblclick", "tap", "mouseDown",
            "mouseUp", "mouseWheel", "hover", "selectOption", "dragAndDrop", "check", "uncheck"}

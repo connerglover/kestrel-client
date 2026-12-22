@@ -105,3 +105,6 @@ offline-accounts.lock
 __pycache__/
 .DS_Store
 Thumbs.db
+
+# The private game build. Never commit it.
+/rust-port/

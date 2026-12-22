@@ -38,7 +38,7 @@ def walk(browser, width, height, part):
     page.on("pageerror", lambda e: problems.append(str(e)))
     page.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
     page.on("request", lambda r: remote.append(r.url) if r.url.startswith("http") else None)
-    page.goto((ROOT / "prototypes" / "glass.html").as_uri())
+    page.goto((ROOT / "archive" / "prototypes" / "glass.html").as_uri())
     page.wait_for_function("window.Preview")
     assert not page.evaluate("document.documentElement.classList.contains('nogl')"), "WebGL 2 missing"
 

@@ -7,7 +7,7 @@ from urllib.parse import urldefrag
 
 from playwright.sync_api import expect, sync_playwright
 
-SOURCE = Path(__file__).resolve().parents[2] / "prototypes" / "workspace.html"
+SOURCE = Path(__file__).resolve().parents[2] / "archive" / "prototypes" / "workspace.html"
 
 
 def button(scope, name):

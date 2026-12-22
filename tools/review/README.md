@@ -1,7 +1,7 @@
 # Independent interaction reviews
 
 Use `demo.review(role, element, revision, workspace=True)` when assigned the connected
-launcher at `prototypes/workspace.html`. Use the default for earlier stage screens.
+launcher at `archive/prototypes/workspace.html`. Use the default for earlier stage screens.
 The matching trace command takes `--workspace --element ELEMENT`. The two entry
 pages keep their own saved selections. Keep each review on its assigned version.
 

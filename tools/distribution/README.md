@@ -508,4 +508,4 @@ If the matching Wasm sysroot is unpacked separately, append `-Sysroot <path>` po
 
 Copyright 2026 Kestrel contributors. The original viewer, Studio, official plugins and tooling use GPL-3.0-only. The plugin SDK uses MIT OR Apache-2.0. Original documentation uses CC BY-SA 4.0. See `LICENSES` for these terms, the bundled Manrope typeface's SIL Open Font License and Rust standard library notices. `THIRD-PARTY.txt` lists third-party Cargo packages from all four executables, including build-time dependencies, with their published notices.
 
-The project-generated backdrop in `prototypes/valley.png` first appeared in 9ad5157. Its metadata identifies ChatGPT image generation. No separate express license was identified for this development artwork. Confirm redistribution terms before publishing.
+The project-generated backdrop in `archive/prototypes/valley.png` first appeared in 9ad5157. Its metadata identifies ChatGPT image generation. No separate express license was identified for this development artwork. Confirm redistribution terms before publishing.

@@ -5,7 +5,7 @@ use std::{
 };
 
 #[cfg(test)]
-#[path = "../../../crates/runtime/tests/support/bundled.rs"]
+#[path = "../../../../crates/runtime/tests/support/bundled.rs"]
 mod guest_fixture;
 #[cfg(test)]
 pub(super) use guest_fixture::fixture;

@@ -1,22 +1,25 @@
 # Kestrel
 
-**Local play.** The private offline game lives under ignored `out/private-189` on the owner's machine. Its [scope and verification](docs/matrix.md#source-based-offline-play) are separate from the public workspace. The independent client is a read-only diagnostic observer. Studio scenes, shader studies and the HTML walkthrough are previews.
+**Local play.** The private offline game lives under ignored `rust-port` on the owner's machine. Its [scope and verification](docs/matrix.md#source-based-offline-play) are separate from the public workspace. The independent client is a read-only diagnostic observer. Studio scenes, shader studies and the HTML walkthrough are previews.
 
-The [native client](Cargo.toml) is the main workspace. Start with the
-[current roadmap](TODO.md), [acceptance ledger](docs/matrix.md) and
-[design](docs/design.md). Its applications live in `apps/` and its shared
-Rust packages live in `crates/`.
+| Folder | Contents |
+| --- | --- |
+| `apps/launcher` | The [launcher](docs/themes.md) |
+| `crates/` | Theme engine, in-game menus, [renderer](docs/shaders.md), plugin system and shared parts |
+| `themes/`, `shaders/`, `plugins/` | What ships with Kestrel |
+| `rust-port/` | The private game build. Git ignores it |
+| `docs/`, `tools/` | Guides, checks and review tools |
+| `archive/` | Earlier client viewer, Studio, networking, HTML drafts and [offline tools](archive/offline/README.md) |
+| `out/` | Temporary results. Git ignores it |
 
-The [offline tools](offline/README.md) preserve the earlier profile editor,
-display diagnostics, research, prototypes and dashboard from the
-`minecraft-client` checkout. They use a separate Cargo manifest and lockfile
-because the two workspaces define different runtime and SDK packages.
-Run their documented commands from `offline/`. Their historical ledger and
-offscreen results do not establish gameplay compatibility for the main client.
+`cargo build` skips the archive. Add `--workspace` to include it. The offline
+tools are a separate workspace. Run their commands from `archive/offline/`.
+Start with the [roadmap](TODO.md), [acceptance ledger](docs/matrix.md) and
+[design](docs/design.md).
 
 | From the repository root | Command |
 | --- | --- |
-| Build the native workspace | `cargo build --workspace --locked` |
+| Build everything | `cargo build --workspace --locked` |
 | Open the [launcher](docs/themes.md) | `cargo run --release --locked --offline -p kestrel-launcher` |
 | Open the native viewer as Guest for one launch | `cargo run --locked --offline -p kestrel-client -- --sample --guest` |
 | List [local players](tools/distribution/README.md#choose-an-offline-player) | `cargo run --locked --offline -p kestrel-client -- accounts list` |
@@ -25,9 +28,9 @@ offscreen results do not establish gameplay compatibility for the main client.
 | Build the self-contained HTML walkthrough | `python -B tools/review/bundle_workspace.py` |
 | Run the [local HTML draft](http://127.0.0.1:47893/) | `python -B tools/review/bundle_workspace.py --serve` |
 | Check the isolated GPUI adapter from cached dependencies | `python -B tools/review/check_gpui.py` |
-| Check the offline CLI | `cargo run --locked --manifest-path offline/Cargo.toml -p kestrel-cli -- status` |
+| Check the offline CLI | `cargo run --locked --manifest-path archive/offline/Cargo.toml -p kestrel-cli -- status` |
 | Start the [native review watcher](http://127.0.0.1:47891/) | `python -B tools/review/server.py` |
-| Start the [offline dashboard](http://127.0.0.1:49819/) | `python -B offline/tools/dashboard/serve.py --background` |
+| Start the [offline dashboard](http://127.0.0.1:49819/) | `python -B archive/offline/tools/dashboard/serve.py --background` |
 
 The native viewer uses local names and per-player field of view. To carry them
 to a fresh build, close the viewer and copy the private `offline-accounts.json`
@@ -35,7 +38,7 @@ beside the new executable only if there is no existing player list there.
 Guest needs no file. Local players cannot sign in to servers.
 
 Open `out/Kestrel-preview.html` directly for the offline walkthrough. The
-[source draft](prototypes/workspace.html) also works with the adjacent files.
+[source draft](archive/prototypes/workspace.html) also works with the adjacent files.
 Choose **Customize → Reset → Apply** for the neutral Slate default. Choose
 **Twilight** for the earlier colorful version. Use **Ctrl+K** to find a screen.
 **Play** opens the sample menus. The preview uses local browser storage and

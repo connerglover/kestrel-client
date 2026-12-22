@@ -8,7 +8,7 @@ from urllib.parse import urldefrag
 
 from playwright.sync_api import expect, sync_playwright
 
-SOURCE = Path(__file__).resolve().parents[2] / "prototypes" / "workspace.html"
+SOURCE = Path(__file__).resolve().parents[2] / "archive" / "prototypes" / "workspace.html"
 # Distinguish each destination from an empty shell with the same toolbar.
 ROUTES = {
     "home": "Play", "welcome": "Choose your look", "accounts": "Add account",

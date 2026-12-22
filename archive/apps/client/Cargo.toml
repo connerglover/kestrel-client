@@ -18,8 +18,8 @@ sha1 = { version = "0.11", default-features = false, features = ["zeroize"] }
 sha2 = { version = "0.11", features = ["zeroize"] }
 zeroize = "1.9.2"
 kestrel-protocol = { path = "../../crates/protocol" }
-kestrel-scene = { path = "../../crates/scene" }
-kestrel-store = { path = "../../crates/store" }
+kestrel-scene = { path = "../../../crates/scene" }
+kestrel-store = { path = "../../../crates/store" }
 pollster = "0.4"
 wgpu = { version = "=30.0.2", default-features=false, features=["std"] }
 winit = { version = "0.30.13", default-features = false, features = ["x11","wayland","wayland-dlopen","rwh_06"] }

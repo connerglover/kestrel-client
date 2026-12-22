@@ -1080,7 +1080,7 @@ fn gpu_encrypted_viewport_captures() {
     let keep =
         std::env::var_os("KESTREL_RETAIN_FIXTURE").as_deref() == Some(std::ffi::OsStr::new("1"));
     let captures = if keep {
-        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out");
+        let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../out");
         std::fs::create_dir_all(&out).unwrap();
         tempfile::Builder::new()
             .prefix("viewport-")

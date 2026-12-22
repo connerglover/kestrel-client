@@ -112,7 +112,7 @@ fn gpu_encrypted_daylight() {
     assert_eq!(next(&mut session, later), Event::Disconnect);
 
     if std::env::var_os("KESTREL_KEEP_SKY").as_deref() == Some(std::ffi::OsStr::new("1")) {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../out");
         std::fs::create_dir_all(&root).unwrap();
         let dir = tempfile::Builder::new()
             .prefix("sky-")

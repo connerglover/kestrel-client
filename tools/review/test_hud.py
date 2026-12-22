@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-URL = (Path(__file__).resolve().parents[2] / 'prototypes/hud.html').as_uri()
+URL = (Path(__file__).resolve().parents[2] / 'archive/prototypes/hud.html').as_uri()
 
 
 def exercise(browser):

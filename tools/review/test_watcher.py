@@ -131,12 +131,14 @@ class Watcher(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
                 return path
 
-            write("apps/studio/Cargo.toml")
+            for empty in ("apps", "archive/crates"):
+                (root / empty).mkdir(parents=True)
+            write("archive/apps/studio/Cargo.toml")
             write("crates/demo/Cargo.toml")
             files = [
-                write("apps/studio/build.rs"),
-                write("apps/studio/src/paint.rs", "// comment\n \t\nfn main() {}\n"),
-                write("apps/studio/src/main.wgsl", "\n// shader\n\ncode"),
+                write("archive/apps/studio/build.rs"),
+                write("archive/apps/studio/src/paint.rs", "// comment\n \t\nfn main() {}\n"),
+                write("archive/apps/studio/src/main.wgsl", "\n// shader\n\ncode"),
                 write("crates/demo/src/inner/mod.rs"),
                 write("crates/demo/tests/test.rs"),
                 write("crates/demo/examples/example.rs"),
@@ -144,9 +146,9 @@ class Watcher(unittest.TestCase):
             ]
             for i, path in enumerate(files):
                 os.utime(path, (1700000000+i, 1700000000+i))
-            for ignored in ("out/demo.rs", "apps/studio/target/build.rs", "plugins/target/test.rs",
-                            "apps/studio/src/out/test.rs", "crates/demo/private/test.rs",
-                            "apps/studio/src/readme.txt", "apps/studio/src/.hidden/data.rs"):
+            for ignored in ("out/demo.rs", "archive/apps/studio/target/build.rs", "plugins/target/test.rs",
+                            "archive/apps/studio/src/out/test.rs", "crates/demo/private/test.rs",
+                            "archive/apps/studio/src/readme.txt", "archive/apps/studio/src/.hidden/data.rs"):
                 write(ignored)
             totals, stamps = server.scan_source(root)
             self.assertEqual(totals, dict(files=7, rust=7, shaders=2, lines=9, packages=2,

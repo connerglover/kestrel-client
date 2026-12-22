@@ -5,8 +5,8 @@ from time import sleep
 from playwright.sync_api import sync_playwright
 from report import ROOT, ROLES, ELEMENTS
 
-STAGE = (ROOT.parents[1] / "prototypes" / "stage.html").as_uri()
-WORKSPACE = (ROOT.parents[1] / "prototypes" / "workspace.html").as_uri()
+STAGE = (ROOT.parents[1] / "archive" / "prototypes" / "stage.html").as_uri()
+WORKSPACE = (ROOT.parents[1] / "archive" / "prototypes" / "workspace.html").as_uri()
 
 
 def trace_path(role, element, revision, attempt=1):

@@ -9,10 +9,10 @@ if (!$IsWindows) { throw 'Run on Windows with a native MSVC Rust toolchain.' }
 if ($Sysroot) { $Sysroot = (Resolve-Path -LiteralPath $Sysroot).Path }
 
 function Get-BuildInputs {
-    $files = Get-Item Cargo.toml, Cargo.lock, LICENSES/*.txt, prototypes/OFL.txt, prototypes/valley.png,
-        apps/studio/Manrope-Semibold.ttf, plugins/fps.rs, plugins/keystrokes.rs, crates/scene/src/shader/daylight.json,
+    $files = Get-Item Cargo.toml, Cargo.lock, LICENSES/*.txt, archive/prototypes/OFL.txt, archive/prototypes/valley.png,
+        archive/apps/studio/Manrope-Semibold.ttf, plugins/fps.rs, plugins/keystrokes.rs, crates/scene/src/shader/daylight.json,
         tools/build-plugins.ps1, tools/distribution/*.ps1, tools/distribution/README.md
-    $files += Get-ChildItem apps, crates -File -Recurse -Include Cargo.toml, *.rs, *.kss, *.wgsl
+    $files += Get-ChildItem apps, crates, archive/apps, archive/crates -File -Recurse -Include Cargo.toml, *.rs, *.kss, *.wgsl
     foreach ($file in ($files | Sort-Object FullName)) {
         $path = [IO.Path]::GetRelativePath($PWD.Path, $file.FullName).Replace('\','/')
         "$((Get-FileHash -LiteralPath $file.FullName).Hash)  $path"

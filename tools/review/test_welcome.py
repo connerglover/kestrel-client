@@ -88,7 +88,7 @@ def exercise(browser, folder, width, height, *, measure=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", nargs="?", type=Path, default=ROOT / "prototypes")
+    parser.add_argument("folder", nargs="?", type=Path, default=ROOT / "archive" / "prototypes")
     parser.add_argument("--measure", action="store_true", help="Record a historical baseline without enforcing today's targets.")
     args = parser.parse_args()
     folder = args.folder.resolve(strict=True)
