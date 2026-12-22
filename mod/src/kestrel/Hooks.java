@@ -102,8 +102,7 @@ public final class Hooks {
             }
             return new MenuScreen(MenuScreen.HOME);
         }
-        if (next == null && client.player != null && client.player.getHealth() <= 0
-                && !client.world.getLevelProperties().isHardcore()) {
+        if (next == null && client.player != null && client.player.getHealth() <= 0) {
             return new MenuScreen(MenuScreen.DEAD);
         }
         return next != null && next.getClass() == GameMenuScreen.class ? new MenuScreen(MenuScreen.PAUSED) : next;
@@ -129,6 +128,58 @@ public final class Hooks {
                 stop(problem);
             }
         }
+    }
+
+    private static long shown;
+    private static String task = "";
+    /** For tests, which can take a picture then. */
+    static boolean opening;
+
+    /** The game reports how far it is with a world. Answers whether Kestrel showed it. */
+    public static boolean progress(Object renderer, int percent) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!ready || !Views.on || !Reach.<Boolean>get(client, MinecraftClient.class, "B") || !client.isOnThread()) {
+            return false;
+        }
+        Class<?> in = net.minecraft.client.render.LoadingScreenRenderer.class;
+        String title = Reach.get(renderer, in, "c");
+        String note = Reach.get(renderer, in, "a");
+        long now = System.currentTimeMillis();
+        if (now - shown < 50 && task.equals(title + note)) {
+            return true;
+        }
+        shown = now;
+        task = title + note;
+        try {
+            net.minecraft.server.integrated.IntegratedServer server = client.getServer();
+            if (client.isIntegratedServerRunning() && server != null && percent < 0 && server.progressType != null) {
+                percent = server.progress;
+            }
+            boolean named = !Requests.loading.isEmpty();
+            boolean leaving = !named && title.isEmpty();
+            Views.wait(client, named ? Requests.loading : !leaving ? title
+                    : Requests.saving() ? "Saving your world" : "Leaving", note.isEmpty() && named ? "Opening" : note,
+                    percent < 0 ? -1 : Math.min(100, percent) / 100f);
+            client.getFramebuffer().bind(true);
+            GlStateManager.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+            show(client, MenuScreen.VIEW, true);
+            if (after != null) {
+                opening = true;
+                after.run();
+                opening = false;
+            }
+            client.getFramebuffer().unbind();
+            client.getFramebuffer().draw(client.width, client.height);
+            client.updateDisplay();
+        } catch (Throwable problem) {
+            stop(problem);
+        }
+        return true;
+    }
+
+    /** Leave the world with the next step of the menu. */
+    static void leave() {
+        waiting |= QUIT;
     }
 
     /** The game finished drawing a frame, and it isn't on the display yet. */
@@ -174,13 +225,17 @@ public final class Hooks {
             } else {
                 Views.closed();
             }
-            if (!News.next.entrySet().isEmpty()) {
-                String news = News.next.toString();
-                News.next = new JsonObject();
-                Native.tell(news);
-            }
         } else {
             Views.closed();
+        }
+        show(client, menu, view);
+    }
+
+    private static void show(MinecraftClient client, int menu, boolean view) {
+        if (menu != 0 && !News.next.entrySet().isEmpty()) {
+            String news = News.next.toString();
+            News.next = new JsonObject();
+            Native.tell(news);
         }
         wasOpen = menu;
         ByteBuffer b = Native.begin();
@@ -251,6 +306,8 @@ public final class Hooks {
 
     /** One change of the mouse, in the window's pixels from the top left. `button` is -1 for none. */
     static void mouse(MinecraftClient client, int x, int y, int button, boolean down, int wheel) {
+        Views.mouseX = x;
+        Views.mouseY = y;
         Native.begin().putInt(0).putFloat(x / scale).putFloat(y / scale);
         Native.input();
         if (button == 0) {

@@ -125,4 +125,42 @@ impl Shaped {
     pub fn index_at(&self, x: f32) -> usize {
         self.buffer.hit(x, 1.).map_or(0, |c| c.index)
     }
+
+    /// The left end and the top of a byte offset in text with several lines.
+    pub fn place(&self, text: &str, index: usize) -> [f32; 2] {
+        let before = &text[..index];
+        let line = before.matches('\n').count();
+        let start = before.rfind('\n').map_or(0, |i| i + 1);
+        self.buffer
+            .cursor_position(&Cursor::new(line, index - start))
+            .map_or([0.; 2], |p| [p.0, p.1])
+    }
+    /// The byte offset nearest to a point in text with several lines.
+    pub fn index_near(&self, text: &str, at: [f32; 2]) -> usize {
+        let y = at[1].clamp(1., (self.size[1] - 1.).max(1.));
+        let Some(cursor) = self.buffer.hit(at[0].max(0.), y) else {
+            return text.len();
+        };
+        let start: usize = text.split('\n').take(cursor.line).map(|l| l.len() + 1).sum();
+        text.floor_char_boundary((start + cursor.index).min(text.len()))
+    }
+    /// What a selection covers, one area for each line on screen: x, y, width.
+    pub fn covered(&self, text: &str, from: usize, to: usize) -> Vec<[f32; 3]> {
+        if from >= to {
+            return Vec::new();
+        }
+        let cursor = |index: usize| {
+            let before = &text[..index];
+            let start = before.rfind('\n').map_or(0, |i| i + 1);
+            Cursor::new(before.matches('\n').count(), index - start)
+        };
+        let (from, to) = (cursor(from), cursor(to));
+        let runs = self.buffer.layout_runs();
+        runs.flat_map(|run| {
+            let top = run.line_top;
+            let found: Vec<_> = run.highlight(from, to).into_iter().collect();
+            found.into_iter().map(move |(x, w)| [x, top, w])
+        })
+        .collect()
+    }
 }

@@ -34,6 +34,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String PLAYER = "bet"; // AbstractClientPlayerEntity
     private static final String INTERACTION = "bda"; // ClientPlayerInteractionManager
     private static final String KEYS = "avb"; // KeyBinding
+    private static final String LOADING = "avi"; // LoadingScreenRenderer
     private static final String CHAT_SCREEN = "awv"; // ChatScreen
     private static final Map<String, Integer> CALLS = new HashMap<String, Integer>();
 
@@ -54,6 +55,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(INTERACTION, 1);
         CALLS.put(KEYS, 1);
         CALLS.put(CHAT_SCREEN, 1);
+        CALLS.put(LOADING, 1);
     }
 
     private static final String HOOKS = "kestrel/Hooks";
@@ -143,6 +145,11 @@ public final class Agent implements ClassFileTransformer {
                     call(HOOKS, "screen", "(Ljava/lang/Object;)Ljava/lang/Object;");
                     super.visitTypeInsn(Opcodes.CHECKCAST, "axu");
                     super.visitVarInsn(Opcodes.ASTORE, 1);
+                    break;
+                case "avi.a(I)V": // setProgressPercentage
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ILOAD, 1);
+                    leave(HOOKS, "progress", "(Ljava/lang/Object;I)Z");
                     break;
                 case "awv.a([Ljava/lang/String;)V": // setSuggestions
                     super.visitVarInsn(Opcodes.ALOAD, 1);

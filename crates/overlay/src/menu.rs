@@ -56,6 +56,7 @@ pub const CONTRACT: Contract = Contract {
         "tip",
         "pointer",
         "progress",
+        "maker",
     ],
     actions: &[
         ("resume", 0),
@@ -121,6 +122,15 @@ pub const CONTRACT: Contract = Contract {
         ("view_scroll", 1),
         ("view_page", 1),
         ("progress_check", 0),
+        ("here_delete", 0),
+        ("maker_open", 2),
+        ("maker_add", 1),
+        ("maker_layer", 2),
+        ("maker_move", 2),
+        ("maker_slide", 2),
+        ("maker_flip", 1),
+        ("maker_reset", 1),
+        ("maker_random", 0),
     ],
 };
 /// What the game can tell the menu. Anything else in its message is ignored.
@@ -140,6 +150,7 @@ const FACTS: &[&str] = &[
     "view",
     "tip",
     "progress",
+    "maker",
 ];
 const MESSAGE_SECONDS: f64 = 9.;
 const PICTURE_LIMIT: u64 = 8 << 20;

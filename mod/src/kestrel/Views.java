@@ -80,7 +80,7 @@ final class Views {
             return false;
         }
         Class<?> c = screen.getClass();
-        return Boxes.owns(screen) || c == ChatScreen.class || c == SleepingChatScreen.class
+        return Boxes.owns(screen) || Papers.owns(screen) || c == ChatScreen.class || c == SleepingChatScreen.class
                 || c == SignEditScreen.class || c == CommandBlockScreen.class || c == ConfirmScreen.class
                 || c == ConfirmChatLinkScreen.class || c == ConnectScreen.class || c == DisconnectedScreen.class
                 || c == DownloadingTerrainScreen.class || c == ProgressScreen.class;
@@ -168,8 +168,9 @@ final class Views {
             opened(client, screen);
         }
         JsonObject view = screen instanceof HandledScreen ? Boxes.tell(client, (HandledScreen) screen)
+                : Papers.owns(screen) ? Papers.tell(client, screen)
                 : describe(client, screen);
-        view.addProperty("home", client.world == null);
+        view.addProperty("home", client.world == null || screen instanceof DownloadingTerrainScreen);
         String now = view.toString();
         if (!now.equals(last)) {
             last = now;
@@ -181,6 +182,21 @@ final class Views {
             lastTip = said;
             News.next.add("tip", tip.size() == 0 ? JsonNull.INSTANCE : tip);
         }
+    }
+
+    /** The game opens or saves a world and draws nothing itself in the meantime. */
+    static void wait(MinecraftClient client, String title, String note, float at) {
+        open = null;
+        last = "";
+        JsonObject view = new JsonObject();
+        view.addProperty("kind", "wait");
+        view.addProperty("title", title);
+        view.addProperty("note", note);
+        view.addProperty("at", at);
+        view.addProperty("cancel", false);
+        view.addProperty("home", true);
+        News.next.add("view", view);
+        News.next.add("tip", JsonNull.INSTANCE);
     }
 
     static boolean hasTip() {
@@ -216,6 +232,8 @@ final class Views {
             order = null;
         } else if (screen instanceof ConnectScreen) {
             server = client.getCurrentServerEntry();
+        } else if (Papers.owns(screen)) {
+            Papers.opened(screen);
         }
     }
 
@@ -480,8 +498,6 @@ final class Views {
 
     /** `button` is -1 while the pointer only moves. */
     static void mouse(MinecraftClient client, int x, int y, int button, boolean down, int wheel) {
-        mouseX = x;
-        mouseY = y;
         Screen screen = client.currentScreen;
         if (open != screen || editing) {
             return;
@@ -569,6 +585,8 @@ final class Views {
             client.setScreen(null);
         } else if (screen instanceof ConfirmScreen) {
             press(client, screen, "no", 0);
+        } else if (Papers.owns(screen)) {
+            Papers.leave(client, screen);
         } else if (screen instanceof ConnectScreen) {
             press(client, screen, "cancel", 0);
         } else if (screen instanceof DisconnectedScreen) {
@@ -604,6 +622,8 @@ final class Views {
     private static void press(MinecraftClient client, Screen screen, String what, int which) {
         if (screen instanceof HandledScreen) {
             Boxes.press(client, (HandledScreen) screen, what, which);
+        } else if (Papers.owns(screen)) {
+            Papers.press(client, screen, what, which);
         } else if (screen instanceof ChatScreen && what.equals("idea") && which < ideas.size()) {
             use(which);
             quiet();
@@ -634,6 +654,8 @@ final class Views {
     private static void typed(MinecraftClient client, Screen screen, String field, String text) {
         if (screen instanceof HandledScreen) {
             Boxes.typed((HandledScreen) screen, field, text);
+        } else if (Papers.owns(screen)) {
+            Papers.typed(client, screen, field, text);
         } else if (screen instanceof ChatScreen) {
             said = text;
             back = 0;

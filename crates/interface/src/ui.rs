@@ -779,7 +779,10 @@ impl Ui {
                 "text" => Some(node.get("text").text()),
                 "input" => {
                     let value = node.bind.as_ref().and_then(|b| self.states.get(b));
-                    Some(value.map(Value::text).unwrap_or_default())
+                    let text = value.map(Value::text).unwrap_or_default();
+                    // The caret needs a line of its own after the last break.
+                    let more = node.yes("lines") && text.ends_with('\n');
+                    Some(if more { format!("{text}\u{200b}").into() } else { text })
                 }
                 _ => None,
             }
@@ -792,7 +795,7 @@ impl Ui {
                     line: (node.look.size * node.num("line", 1.45)).max(1.).to_bits(),
                     weight: node.look.weight.clamp(1., 1000.) as u16,
                     spacing: spacing.round() as i32,
-                    wrap: node.yes("wrap") && node.kind == "text",
+                    wrap: node.yes(if node.kind == "text" { "wrap" } else { "lines" }),
                     align: match &*node.get("text_align").text() {
                         "center" => 1,
                         "end" | "right" => 2,
@@ -982,10 +985,10 @@ impl Ui {
     pub fn pointer_moved(&mut self, at: Option<[f32; 2]>) {
         self.pointer = at;
         self.over = self.over_at_pointer();
-        if let (Some([x, _]), Some(key)) = (at, self.pressed)
+        if let (Some([x, y]), Some(key)) = (at, self.pressed)
             && let Some(i) = self.index(key).filter(|i| self.nodes[*i].kind == "input")
         {
-            self.caret = self.index_in(i, x);
+            self.caret = self.index_in(i, [x, y]);
         }
         self.slide_to_pointer();
     }
@@ -1025,8 +1028,7 @@ impl Ui {
         self.pressed = Some(key);
         self.set_focus(Some(key));
         if self.nodes[i].kind == "input" {
-            let x = self.pointer.map_or(0., |p| p[0]);
-            self.caret = self.index_in(i, x);
+            self.caret = self.index_in(i, self.pointer.unwrap_or_default());
             self.anchor = self.caret;
         }
         self.slide_to_pointer();
@@ -1192,6 +1194,22 @@ impl Ui {
     pub fn press(&mut self, press: Press) {
         if let Some(i) = self.focused_input() {
             match press {
+                Press::Enter if self.nodes[i].yes("lines") => return self.insert("\n"),
+                Press::Up | Press::Down if self.nodes[i].yes("lines") => {
+                    if let Some(shaped) = self.page(i) {
+                        let text = self.content(i);
+                        let line = shaped.buffer.metrics().line_height;
+                        let [x, y] = shaped.place(&text, self.caret.min(text.len()));
+                        let way = if press == Press::Up { -0.5 } else { 1.5 };
+                        self.caret = match y + line * way {
+                            up if up < 0. => 0,
+                            down if down > shaped.size[1] => text.len(),
+                            y => shaped.index_near(&text, [x, y]),
+                        };
+                        self.anchor = self.caret;
+                    }
+                    return;
+                }
                 Press::Tab { .. } | Press::Up | Press::Down => {}
                 Press::Enter => {
                     if self.nodes[i].handles("submit") {
@@ -1250,7 +1268,16 @@ impl Ui {
 
     // Text editing
 
-    fn index_in(&mut self, i: usize, x: f32) -> usize {
+    fn index_in(&mut self, i: usize, [x, y]: [f32; 2]) -> usize {
+        if let Some(shaped) = self.page(i) {
+            let node = &self.nodes[i];
+            let (p, scale) = (pad(node), node.scale.max(0.01));
+            let at = [
+                (x - node.area.x) / scale - p[3],
+                (y - node.area.y) / scale - p[0],
+            ];
+            return shaped.index_near(&self.content(i), at);
+        }
         let node = &self.nodes[i];
         let (left, scale) = (
             node.area.x + pad(node)[3] * node.scale,
@@ -1264,6 +1291,14 @@ impl Ui {
         shaped
             .index_at((x - left) / scale + shift)
             .min(style.text.len())
+    }
+    /// The shaped text of a field with several lines.
+    fn page(&mut self, i: usize) -> Option<std::rc::Rc<Shaped>> {
+        let node = &self.nodes[i];
+        let p = pad(node);
+        let wide = node.area.w / node.scale.max(0.01) - p[1] - p[3];
+        let style = node.text.clone().filter(|_| node.yes("lines"))?;
+        Some(self.texts.shape(&style, Some(wide)))
     }
     /// How far long text has moved left to keep the caret in view.
     fn shift(&mut self, i: usize) -> f32 {
@@ -1317,7 +1352,9 @@ impl Ui {
             .num("limit", 200.)
             .clamp(1., TEXT_LIMIT as f32) as usize;
         let room = limit.saturating_sub(text.chars().count() - text[a..b].chars().count());
-        let add: String = add.chars().filter(|c| !c.is_control()).take(room).collect();
+        let lines = self.nodes[i].yes("lines");
+        let fits = |c: &char| !c.is_control() || lines && *c == '\n';
+        let add: String = add.chars().filter(fits).take(room).collect();
         text.replace_range(a..b, &add);
         self.caret = a + add.len();
         self.anchor = self.caret;
@@ -1333,6 +1370,7 @@ impl Ui {
         let text = self.content(i);
         let (a, b) = self.selection(&text);
         self.caret = text.floor_char_boundary(self.caret.min(text.len()));
+        let lines = self.nodes[i].yes("lines");
         let previous = |at: usize| text[..at].char_indices().next_back().map_or(0, |c| c.0);
         let next = |at: usize| text[at..].chars().next().map_or(at, |c| at + c.len_utf8());
         let select = match press {
@@ -1370,11 +1408,13 @@ impl Ui {
                 select
             }
             Press::Home { select } => {
-                self.caret = 0;
+                let start = text[..self.caret].rfind('\n').filter(|_| lines);
+                self.caret = start.map_or(0, |i| i + 1);
                 select
             }
             Press::End { select } => {
-                self.caret = text.len();
+                let end = text[self.caret..].find('\n').filter(|_| lines);
+                self.caret = end.map_or(text.len(), |i| self.caret + i);
                 select
             }
             _ => return,
@@ -1710,7 +1750,9 @@ impl Ui {
         scale: f32,
         out: &mut Vec<Mark>,
     ) {
-        let shift = self.shift(i) * scale;
+        let page = self.page(i);
+        let content = self.content(i);
+        let shift = if page.is_some() { 0. } else { self.shift(i) * scale };
         let node = &self.nodes[i];
         let focused = self.focus == Some(node.key);
         let color = node.look.color;
@@ -1725,7 +1767,11 @@ impl Ui {
             },
             ..style.clone()
         };
-        let shaped = self.texts.shape(&shown, None);
+        let shaped = match page {
+            Some(page) if !empty => page,
+            _ => self.texts.shape(&shown, None),
+        };
+        let lines = self.nodes[i].yes("lines");
         let dpi = scale / self.nodes[i].scale.max(0.01);
         let own = self.nodes[i].clip;
         let clip = Area {
@@ -1735,7 +1781,10 @@ impl Ui {
             h: own.h * dpi,
         }
         .cut(&inner);
-        let top = inner.y + (inner.h - shaped.size[1] * scale) / 2.;
+        let top = match lines {
+            true => inner.y,
+            false => inner.y + (inner.h - shaped.size[1] * scale) / 2.,
+        };
         let mut push = |area, paint| {
             out.push(Mark {
                 area,
@@ -1760,7 +1809,20 @@ impl Ui {
             border_color: [0.; 4],
         };
         let (a, b) = self.selection(&style.text);
-        if focused && a < b {
+        let line = shaped.buffer.metrics().line_height * scale;
+        if focused && lines && !empty {
+            let tint = [color[0], color[1], color[2], 0.22];
+            let (a, b) = self.selection(&content);
+            for [x, y, w] in shaped.covered(&content, a, b) {
+                let area = Area {
+                    x: inner.x + x * scale,
+                    y: top + y * scale,
+                    w: w * scale,
+                    h: line,
+                };
+                push(area, solid(tint));
+            }
+        } else if focused && a < b {
             let (x, end) = (shaped.caret(a), shaped.caret(b));
             let tint = [color[0], color[1], color[2], 0.22];
             push(bar(x, (end - x) * scale), solid(tint));
@@ -1777,7 +1839,17 @@ impl Ui {
                 scale,
             },
         );
-        if focused {
+        if focused && lines && !empty {
+            let caret = content.floor_char_boundary(self.caret.min(content.len()));
+            let [x, y] = shaped.place(&content, caret);
+            let area = Area {
+                x: inner.x + x * scale,
+                y: top + y * scale,
+                w: (1.5 * scale).max(1.),
+                h: line,
+            };
+            push(area, solid(color));
+        } else if focused {
             let caret = style
                 .text
                 .floor_char_boundary(self.caret.min(style.text.len()));

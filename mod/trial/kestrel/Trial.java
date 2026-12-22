@@ -246,6 +246,15 @@ public final class Trial implements Runnable {
                 client.options.perspective = Integer.parseInt(words[1]);
             } else if (words[0].equals("inventory")) {
                 client.setScreen(new net.minecraft.client.gui.screen.ingame.SurvivalInventoryScreen(client.player));
+            } else if (words[0].equals("hand")) {
+                client.player.inventory.selectedSlot = Integer.parseInt(words[1]);
+            } else if (words[0].equals("credits")) {
+                client.setScreen(new net.minecraft.client.gui.screen.CreditsScreen());
+            } else if (words[0].equals("opening")) {
+                if (!Hooks.opening || News.next.has("view")) {
+                    return;
+                }
+                picture(client, words[1]);
             } else if (words[0].equals("riding")) {
                 client.player.openRidingInventory();
             } else if (words[0].equals("slot") || words[0].equals("over")) {

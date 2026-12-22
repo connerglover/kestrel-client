@@ -101,7 +101,7 @@ final class Requests {
         WAITING.clear();
         for (JsonArray one : all) {
             String name = one.get(0).getAsString();
-            if (name.startsWith("world_") && saving()) {
+            if (name.startsWith("world_") && (client.world != null || saving())) {
                 WAITING.add(one);
                 continue;
             }
@@ -114,6 +114,8 @@ final class Requests {
         }
         if (client.world == null) {
             News.PINGER.tick();
+        } else {
+            Records.tick(client);
         }
         long now = System.currentTimeMillis();
         if (now - checked > 1000 || News.stale) {
@@ -195,6 +197,19 @@ final class Requests {
             }
         } else if (name.startsWith("view_")) {
             Views.run(client, name, args);
+        } else if (name.startsWith("maker_")) {
+            Maker.run(name, args);
+        } else if (name.equals("progress_check")) {
+            Records.check(client);
+        } else if (name.equals("here_delete")) {
+            // For a hardcore world that is over. It moves to the deleted worlds once it is saved.
+            if (client.isIntegratedServerRunning() && client.getServer().getLevelName() != null) {
+                JsonArray then = new JsonArray();
+                then.add(new com.google.gson.JsonPrimitive("world_delete"));
+                then.add(new com.google.gson.JsonPrimitive(client.getServer().getLevelName()));
+                WAITING.add(then);
+                Hooks.leave();
+            }
         } else if (name.startsWith("here_")) {
             here(client, name, first, args);
         }

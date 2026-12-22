@@ -33,6 +33,8 @@ state c_built = true
 state c_chest = false
 state c_cheats = false
 state c_more = false
+state c_edit = false    // The terrain's own values show
+state show = "Achievements"  // The page about progress
 state r_keep = false
 state r_day = true
 state r_mobs = true
@@ -46,6 +48,8 @@ state finding = false
 state named = ""       // The name in the anvil
 state said = ""        // The chat message
 state order = ""       // The command block's command
+state leaf = ""        // The page of a book
+state book_title = ""
 state line0 = ""       // The sign
 state line1 = ""
 state line2 = ""
@@ -95,13 +99,14 @@ let i_player = "M12 4.500a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7M5.500 19.5
 let i_packs = "M4.500 8 12 4.500 19.500 8 12 11.500ZM4.500 12l7.500 3.500 7.500-3.500M4.500 16l7.500 3.500 7.500-3.500"
 let i_plugins = "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM4 7.500l8 4.500 8-4.500M12 12v9"
 let i_layout = "M4 5h16v14H4z M4 10h16 M10 10v9"
+let i_progress = "M7 4.500h10v5a5 5 0 0 1-10 0ZM7 6H4v1.500A3 3 0 0 0 7 10.500M17 6h3v1.500a3 3 0 0 1-3 3M12 14.500v3M8.500 19.500h7"
 let i_general = "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"
 
 let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Kestrel"
 let about = here ? here.name + ", " + here.mode : world.player + (world.mode == "" ? "" : ", " + world.mode) + (world.seed == "" ? "" : ", seed " + world.seed)
 
 let levels = ["Peaceful", "Easy", "Normal", "Hard"]
-let types = [["default", "Default", "Normal terrain"], ["flat", "Superflat", "Even layers, good for building"], ["largeBiomes", "Large biomes", "Every landscape is 16 times bigger"], ["amplified", "Amplified", "Huge mountains. Needs a fast computer"]]
+let types = [["default", "Default", "Normal terrain"], ["flat", "Superflat", "Even layers, good for building"], ["largeBiomes", "Large biomes", "Every landscape is 16 times bigger"], ["amplified", "Amplified", "Huge mountains. Needs a fast computer"], ["customized", "Customized", "Choose the terrain, ores and places"]]
 let modes = [["Survival", "Gather, craft and stay alive"], ["Creative", "Fly and build with every block"], ["Hardcore", "Survival on Hard, with one life"]]
 let flats = [
   ["Classic flat", "3;minecraft:bedrock,2*minecraft:dirt,minecraft:grass;1;village"],
@@ -453,17 +458,22 @@ part Pause() {
     text { text: title  size: short ? 26 : 34  weight: 760  spacing: -0.035 }
     text { text: about  color: soft  margin: [0, 0, short ? 6 : 14, 0] }
     if message != "" { text { text: message  size: 13  color: warn_ink  wrap: true  margin: [0, 0, 8, 0] } }
+    if status == "dead" and here and here.hard { text { text: "This was a Hardcore world, so there's no coming back."  color: soft  wrap: true  margin: [0, 0, 8, 0] } }
 
     if status == "save_failed" {
       row { radius: 10  on click { save() }  column { grow: 1  Big("Try again", true) } }
       row { radius: 10  on click { discard() }  column { grow: 1  Big("Quit without saving", false) } }
     } else {
-      if status == "dead" { row { radius: 10  on click { respawn() }  column { grow: 1  Big("Respawn", true) } } }
+      if status == "dead" and here and here.hard {
+        row { radius: 10  on click { quit() }  column { grow: 1  Big(here.server ? "Disconnect" : "Leave world", true) } }
+        if not here.server { row { radius: 10  on click { set asking = "delete" }  column { grow: 1  Big("Delete world", false) } } }
+      }
+      else if status == "dead" { row { radius: 10  on click { respawn() }  column { grow: 1  Big("Respawn", true) } } }
       else { row { radius: 10  on click { resume() }  column { grow: 1  Big(status == "ready" ? "Play" : "Resume", true) } } }
       if here and status != "dead" { row { radius: 10  on click { set page = "here" }  column { grow: 1  Big(here.server ? "Server" : "This world", false) } } }
       if status != "dead" { row { radius: 10  on click { set page = "look" }  column { grow: 1  Big("Settings", false) } } }
-      if more and status != "dead" { row { radius: 10  on click { more() }  column { grow: 1  Big("Minecraft menu", false) } } }
-      row { radius: 10  on click { quit() }  column { grow: 1  Big(here and here.server ? "Disconnect" : "Save and quit", false) } }
+      if here and status != "dead" { row { radius: 10  on click { set page = "progress"  progress_check() }  column { grow: 1  Big("Progress", false) } } }
+      if not (status == "dead" and here and here.hard) { row { radius: 10  on click { quit() }  column { grow: 1  Big(here and here.server ? "Disconnect" : "Save and quit", false) } } }
     }
   }
 }
@@ -477,7 +487,7 @@ part Entry(id, name, shape) {
     fill: on ? chosen : hover ? faint : clear
     color: on or hover ? ink : soft
     animate fill, color 140ms
-    on click { set query = ""  set typing = ""  set plugin = ""  set page = id  if id == "servers" { servers_check() } }
+    on click { set query = ""  set typing = ""  set plugin = ""  set page = id  if id == "servers" { servers_check() }  if id == "progress" { progress_check() } }
     Glyph(shape, 20)
     if not slim { text { text: name } }
   }
@@ -514,7 +524,7 @@ part Window() {
         column {
           width: slim ? 56 : 214  padding: [4, 8, 8, 8]  gap: short ? 0 : 2  shrink: 0  scroll: true  opacity: away ? 0 : 1
           if home { Entry("worlds", "Worlds", i_worlds)  Entry("servers", "Servers", i_servers) }
-          else if here { Entry("here", here.server ? "Server" : "This world", i_here) }
+          else if here { Entry("here", here.server ? "Server" : "This world", i_here)  Entry("progress", "Progress", i_progress) }
           if home or here { box { height: 1  fill: rule  margin: [short ? 3 : 7, 2]  shrink: 0 } }
           Entry("look", looks ? "Look" : "View", i_look)
           Entry("display", "Display", i_display)
@@ -533,6 +543,7 @@ part Window() {
             grow: 1  min_height: 0  scroll: true  padding: [26, clamp(width * 0.03, 20, 36), 32, clamp(width * 0.03, 20, 36)]
             if page == "servers" { Servers() }
             if page == "here" { Here() }
+            if page == "progress" { Progress() }
             if page == "look" { Look() }
             if page == "display" { Top("Display")  Group("display", "")  Group("display_old", "Only with the Original look") }
             if page == "controls" { Controls() }
@@ -767,6 +778,62 @@ part Card(name, note, on) {
   }
 }
 part Flip(name, note, on) { row { grow: 1  min_height: 50  gap: 14  padding: [6, 2]  align: center  Words(name, note, "")  Switch(on) } }
+// One value of a customized world.
+part Value(m) {
+  row {
+    min_height: 46  gap: 14  align: center
+    text { text: m.label  grow: 1 }
+    if m.changed { row { radius: 7  label: "Reset " + m.label  on click { maker_reset(m.id) }  color: accent  row { width: 28  height: 28  radius: 7  align: center  justify: center  fill: hover ? faint : clear  Glyph(i_undo, 16) } } }
+    if m.toggle { row { radius: 11  label: m.label + (m.on ? ", on" : ", off")  on click { maker_flip(m.id) }  Switch(m.on) } }
+    else {
+      row {
+        width: 200  height: 28  align: center  label: m.label + ", " + m.text  value: m.at  step: 0.02  on slide { maker_slide(m.id, at) }
+        box { grow: 1  height: 5  radius: 2.5  fill: #ffffff24
+          box { absolute: true  left: 0  top: 0  height: 5  radius: 2.5  width: 200 * m.at  fill: accent }
+          box { absolute: true  left: 200 * m.at - 8  top: -5.5  width: 16  height: 16  radius: 8  fill: #ffffff } }
+      }
+      text { text: m.text  width: 62  text_align: end  color: soft }
+    }
+  }
+}
+part Progress() {
+  let room = min(width - 32, 1160) - (slim ? 56 : 214) - 76
+  row {
+    min_height: 40  align: center  gap: 12  margin: [0, 0, 12, 0]
+    Title("Progress")
+    row { radius: 9  padding: 3  gap: 2  fill: faint  each n in ["Achievements", "Statistics"] { row { radius: 7  label: n  on click { set show = n }  Pill(n, show == n) } } }
+  }
+  if not progress { text { text: "Looking it up"  color: soft } }
+  else if show == "Achievements" {
+    row { gap: 14  align: center  margin: [0, 0, 16, 0]  Meter(progress.done / max(progress.total, 1), 260, accent)  text { text: progress.done + " of " + progress.total  color: soft } }
+    row {
+      wrap: true  gap: 8
+      each a in progress.achievements {
+        row {
+          width: narrow ? room : (room - 8) / 2  padding: 10  gap: 12  align: center  radius: 10  fill: a.done ? #a9c8ee29 : faint  opacity: a.done or a.open ? 1 : 0.5
+          box { width: 32  height: 32  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" }
+          Words(a.name, a.text, "")
+          if a.done { row { color: accent  Glyph("m5 12.500 4.500 4.500L19 7.500", 18) } }
+        }
+      }
+    }
+  } else {
+    each g in progress.stats {
+      Heading(g.label)
+      if len(g.rows) == 0 { text { text: "Nothing yet"  color: soft } }
+      each r in g.rows {
+        row {
+          min_height: 38  gap: 12  align: center
+          if r.item { box { width: 32  height: 32  shrink: 0  piece: "item " + r.item + " " + r.data + " 1" } }
+          text { text: r.name  grow: 1  min_width: 0 }
+          text { text: r.value  color: soft }
+        }
+        box { height: 1  fill: rule }
+      }
+    }
+  }
+}
+
 part Create() {
   let room = min(width - 32, 1160) - (slim ? 56 : 214) - 58
   column {
@@ -783,12 +850,51 @@ part Create() {
         row { radius: 9  padding: 3  gap: 2  fill: faint  each n in levels { row { radius: 7  label: "Difficulty, " + n  on click { set c_level = n }  Pill(n, c_level == n) } } } }
     }
     Heading("World type")
-    row { gap: 10  wrap: true  margin: [6, 0, 0, 0]  each t in types { row { grow: 1  min_width: width < 940 ? room / 2 - 12 : room / 4 - 12  radius: 11  label: pick(t, 1)  on click { set c_type = pick(t, 0) }  Card(pick(t, 1), pick(t, 2), c_type == pick(t, 0)) } } }
+    row { gap: 10  wrap: true  margin: [6, 0, 0, 0]  each t in types { row { grow: 1  min_width: width < 940 ? room / 2 - 12 : room / 5 - 12  radius: 11  label: pick(t, 1)  on click {
+      if pick(t, 0) == "flat" { set c_code = pick(pick(flats, 0), 1)  maker_open("flat", c_code) }
+      if pick(t, 0) == "customized" { set c_code = ""  set c_edit = false }
+      set c_type = pick(t, 0)
+    }  Card(pick(t, 1), pick(t, 2), c_type == pick(t, 0)) } } }
+    if c_type == "customized" {
+      row {
+        gap: 10  align: center  margin: [14, 0, 0, 0]
+        Words("Terrain", c_code == "" ? "Same as a default world until you change something" : "Your own values", "")
+        row { radius: 8  on click { maker_open("customized", c_code)  maker_random() }  Small("Surprise me", false) }
+        if maker and maker.groups { row { radius: 8  on click { maker_reset("") }  Small("Reset", false) } }
+        row { radius: 8  on click { if c_edit { set c_edit = false } else { set c_edit = true  maker_open("customized", c_code) } }  Small(c_edit ? "Hide values" : "Edit values", false) }
+      }
+      if c_edit and maker and maker.groups { each g in maker.groups { Heading(g.label)  each m in g.controls { Value(m)  box { height: 1  fill: rule } } } }
+      text { text: "Preset code, to share or paste"  size: 12.5  color: soft  margin: [14, 0, 4, 0] }
+      box { height: 40  Field()  input { bind: c_code  label: "Preset code"  limit: 8000  height: 40  padding: [0, 14]  size: 13  on leave { maker_open("customized", c_code) } } }
+    }
     if c_type == "flat" {
       Heading("Layers")
-      row { gap: 6  wrap: true  margin: [6, 0, 10, 0]  each f in flats { row { radius: 9  fill: c_code == pick(f, 1) ? chosen : clear  label: pick(f, 0)  on click { set c_code = pick(f, 1) }  Small(pick(f, 0), false) } } }
+      row { gap: 6  wrap: true  margin: [6, 0, 10, 0]  each f in flats { row { radius: 9  fill: c_code == pick(f, 1) ? chosen : clear  label: pick(f, 0)  on click { set c_code = pick(f, 1)  maker_open("flat", pick(f, 1)) }  Small(pick(f, 0), false) } } }
+      if maker and maker.layers {
+        each l in maker.layers {
+          row {
+            height: 44  gap: 10  align: center  padding: [0, 6]  radius: 8  fill: hover ? faint : clear
+            box { width: 32  height: 32  shrink: 0  piece: "item " + l.item + " " + l.data + " 1" }
+            text { text: l.name  grow: 1  min_width: 0 }
+            row { radius: 8  label: "Move " + l.name + " up"  on click { maker_move(l.id, 1) }  Square(i_up) }
+            row { radius: 8  label: "Move " + l.name + " down"  on click { maker_move(l.id, -1) }  Square(i_down) }
+            row { radius: 8  label: "Fewer " + l.name  on click { maker_layer(l.id, l.count - 1) }  Square("M6 12h12") }
+            text { text: l.count  width: 30  text_align: center }
+            row { radius: 8  label: "More " + l.name  on click { maker_layer(l.id, l.count + 1) }  Square(i_plus) }
+            row { radius: 8  label: "Remove " + l.name  on click { maker_layer(l.id, 0) }  Square(i_cross) }
+          }
+        }
+        text { text: maker.height + " of 256 blocks high. Add a layer on top:"  size: 12.5  color: soft  margin: [10, 0, 6, 0] }
+        row {
+          gap: 4  wrap: true  margin: [0, 0, 12, 0]
+          each b in maker.blocks {
+            row { width: 40  height: 40  radius: 8  align: center  justify: center  label: "Add " + b.name  fill: hover ? hovered : faint  on click { maker_add(b.id) }
+              box { width: 32  height: 32  piece: "item " + b.item + " " + b.data + " 1" } }
+          }
+        }
+      }
       text { text: "Preset code, to share or paste. Layers start at the bottom."  size: 12.5  color: soft  margin: [0, 0, 4, 0] }
-      box { height: 40  Field()  input { bind: c_code  label: "Preset code"  limit: 1000  height: 40  padding: [0, 14]  size: 13 } }
+      box { height: 40  Field()  input { bind: c_code  label: "Preset code"  limit: 8000  height: 40  padding: [0, 14]  size: 13  on leave { maker_open("flat", c_code) } } }
     }
     Heading("Seed")
     box { height: 40  margin: [6, 0, 0, 0]  Field()  input { bind: c_seed  label: "Seed"  placeholder: "Leave empty for a random world"  limit: 32  height: 40  padding: [0, 14] } }
@@ -813,14 +919,14 @@ part Create() {
   }
   row {
     padding: [12, 14, 12, 24]  gap: 10  align: center  shrink: 0  fill: #12161ed9
-    text { grow: 1  size: 13  wrap: true  text: c_mode + ", " + (c_mode == "Hardcore" ? "Hard" : c_level) + ", " + (c_type == "flat" ? "Superflat" : c_type == "largeBiomes" ? "Large biomes" : c_type == "amplified" ? "Amplified" : "Default") + ". " + (c_seed == "" ? "Random seed." : "Seed " + c_seed + ".") + (c_cheats and c_mode != "Hardcore" ? " Commands allowed." : "") }
+    text { grow: 1  size: 13  wrap: true  text: c_mode + ", " + (c_mode == "Hardcore" ? "Hard" : c_level) + ", " + (c_type == "flat" ? "Superflat" : c_type == "largeBiomes" ? "Large biomes" : c_type == "amplified" ? "Amplified" : c_type == "customized" ? "Customized" : "Default") + ". " + (c_seed == "" ? "Random seed." : "Seed " + c_seed + ".") + (c_cheats and c_mode != "Hardcore" ? " Commands allowed." : "") }
     if begun {
       row { radius: 10  on click { set c_name = "New world"  set c_mode = "Survival"  set c_level = "Normal"  set c_type = "default"  set c_seed = ""  set c_cheats = false  set c_chest = false  set c_built = true  set page = "worlds" }  Btn("Discard", false) }
     }
     row {
       radius: 10  disabled: c_name == ""  opacity: c_name == "" ? 0.45 : 1
       on click {
-        world_create(c_name, c_mode, c_level, c_type, c_type == "flat" ? c_code : "", c_seed, c_built, c_chest, c_cheats, (r_keep ? "keepInventory=true " : "") + (r_day ? "" : "doDaylightCycle=false ") + (r_mobs ? "" : "doMobSpawning=false ") + (r_grief ? "" : "mobGriefing=false ") + (r_fire ? "" : "doFireTick=false ") + (r_heal ? "" : "naturalRegeneration=false "))
+        world_create(c_name, c_mode, c_level, c_type, c_type == "flat" or c_type == "customized" ? c_code : "", c_seed, c_built, c_chest, c_cheats, (r_keep ? "keepInventory=true " : "") + (r_day ? "" : "doDaylightCycle=false ") + (r_mobs ? "" : "doMobSpawning=false ") + (r_grief ? "" : "mobGriefing=false ") + (r_fire ? "" : "doFireTick=false ") + (r_heal ? "" : "naturalRegeneration=false "))
         set c_name = "New world"  set c_mode = "Survival"  set c_level = "Normal"  set c_type = "default"  set c_seed = ""  set c_cheats = false  set c_chest = false  set c_built = true
       }
       Btn("Create world", true)
@@ -995,7 +1101,7 @@ part Ask(name, about, go) {
       row {
         gap: 10  justify: end  margin: [6, 0, 0, 0]
         row { radius: 10  on click { set asking = "" }  Btn("Cancel", false) }
-        row { radius: 10  autofocus: true  on click { if asking == "exit" { exit() } else { options_reset() }  set asking = "" }  row { height: 40  padding: [0, 16]  radius: 10  align: center  fill: hover ? #e4475f : bad  weight: 740  text { text: go } } }
+        row { radius: 10  autofocus: true  on click { if asking == "exit" { exit() } else if asking == "delete" { here_delete() } else { options_reset() }  set asking = "" }  row { height: 40  padding: [0, 16]  radius: 10  align: center  fill: hover ? #e4475f : bad  weight: 740  text { text: go } } }
       }
     }
   }
@@ -1341,6 +1447,11 @@ part Sheet() {
         row { radius: 10  on click { view_press("yes") }  Btn("Open in browser", true) }
       }
     }
+    if kind == "note" {
+      Title2(view.title)
+      text { text: view.note  color: soft  wrap: true  line: 1.4 }
+      row { gap: 10  justify: end  margin: [6, 0, 0, 0]  each b in view.buttons { row { radius: 10  on click { view_press("button " + b.id) }  Btn(b.name, index == 0) } } }
+    }
     if kind == "ask" {
       Title2(view.title)
       if view.note != "" { text { text: view.note  color: soft  wrap: true  line: 1.4 } }
@@ -1351,6 +1462,64 @@ part Sheet() {
       }
     }
   }
+}
+
+part Book() {
+  let paper = min(400, width - 40)
+  let tall = clamp(height - 190, 200, 440)
+  column {
+    absolute: true  left: 50%  top: 48%  x: -50%  y: -50%  align: center  gap: 16
+    enter 160ms out { opacity: 0 }
+    column {
+      width: paper  height: tall + 74  padding: [22, 26]  gap: 12  radius: 6  fill: #f4eedf  fill2: #e9e0cb  color: #2a241c  size: 16  weight: 540  ring: clear
+      shadow: 44  shadow_color: #0000007a  shadow_y: 16
+      if view.signing {
+        text { text: "Sign this book"  size: 22  weight: 740 }
+        row { height: 42  padding: [0, 12]  radius: 7  align: center  fill: #0000000f  input { bind: book_title  autofocus: true  limit: 15  grow: 1  label: "Title"  placeholder: "Title"  on change { view_text("book_title", book_title) }  on submit { view_press("finish") } } }
+        text { text: "By " + world.player  color: #6b6152 }
+        text { text: "Nobody can change a signed book anymore, not even you."  color: #6b6152  wrap: true  line: 1.4 }
+      } else if view.write {
+        input { bind: leaf  lines: true  autofocus: true  caret: "end"  limit: 255  height: tall  line: 1.4  label: "Page " + view.page  placeholder: view.page == 1 ? "Write something" : ""  on change { view_text("leaf", leaf) } }
+      } else {
+        column {
+          height: tall  scroll: true
+          each l in view.lines {
+            row {
+              wrap: true  min_height: 22  shrink: 0
+              each w in l {
+                if w.link { row { on click { view_press("word " + w.id) }  label: w.text  text { text: w.text  color: hover ? #1b55c4 : #2a62c9  weight: 640  line: 1.4 } } }
+                else { text { text: w.text  color: w.color  weight: w.bold ? 760 : 540  line: 1.4  wrap: true } }
+              }
+            }
+          }
+        }
+      }
+      if not view.signing { text { text: "Page " + view.page + " of " + view.pages  size: 13  color: #6b6152  self: center } }
+    }
+    row {
+      gap: 10
+      if view.signing {
+        row { radius: 10  on click { view_press("edit") }  Btn("Back", false) }
+        row { radius: 10  disabled: book_title == ""  opacity: book_title == "" ? 0.45 : 1  on click { view_press("finish") }  Btn("Sign and close", true) }
+      } else {
+        row { radius: 10  disabled: view.page < 2  opacity: view.page < 2 ? 0.45 : 1  on click { view_press("back") }  Btn("Previous", false) }
+        let further = view.page < view.pages or view.write and view.pages < 50
+        row { radius: 10  disabled: not further  opacity: further ? 1 : 0.45  on click { view_press("next") }  Btn(view.write and view.page == view.pages ? "New page" : "Next", false) }
+        if view.write { row { radius: 10  on click { view_press("sign") }  Btn("Sign", false) } }
+        row { radius: 10  on click { view_close() }  Btn("Done", true) }
+      }
+    }
+  }
+}
+part Credits() {
+  each l in view.lines {
+    row {
+      absolute: true  left: l.center ? 0 : max(24, width / 2 - 300)  right: l.center ? 0 : 24  justify: l.center ? "center" : "start"
+      top: height - (view.at - l.at) * 26
+      each w in l.words { text { text: w.text  color: w.color  size: 16  weight: w.bold ? 760 : 540 } }
+    }
+  }
+  row { absolute: true  right: 20  bottom: 20  radius: 10  on click { view_press("skip") }  Btn("Skip", false) }
 }
 
 // ---------- Between places ----------
@@ -1387,7 +1556,9 @@ part View() {
   if boxed { Boxes() }
   if kind == "chat" { Say() }
   if kind == "sign" { Sign() }
-  if kind == "command" or kind == "link" or kind == "ask" { Sheet() }
+  if kind == "command" or kind == "link" or kind == "ask" or kind == "note" { Sheet() }
+  if kind == "book" { Book() }
+  if kind == "credits" { Credits() }
   if kind == "wait" { Wait() }
   if kind == "lost" { Lost() }
 }
@@ -1410,7 +1581,7 @@ screen over {
 
 screen game {
   color: ink  size: 14  weight: 560  ring: accent
-  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0a0d1438 : kind == "sign" ? #0a0d1424 : kind == "wait" and not view.home ? #10141d : clear) : status == "home" or away ? clear : status == "dead" ? #4a0d1466 : page == "" ? #0a0d1438 : #0a0d144d
+  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0a0d1438 : kind == "credits" ? #07090ef2 : kind == "sign" or kind == "book" ? #0a0d1424 : kind == "wait" and not view.home ? #10141d : clear) : status == "home" or away ? clear : status == "dead" ? #4a0d1466 : page == "" ? #0a0d1438 : #0a0d144d
   animate fill 260ms
   if status == "view" { View() }
   if status == "home" { Home() }
@@ -1420,5 +1591,6 @@ screen game {
   else if status == "home" { Main() }
   else { Pause() }
   if asking == "exit" { Ask("Quit Minecraft?", "", "Quit") }
+  if asking == "delete" { Ask("Delete this world?", "It moves to your deleted worlds. You can restore it from there.", "Delete") }
   if asking == "reset" { Ask("Reset every setting?", full ? "Your worlds, servers and packs stay." : "", "Reset") }
 }

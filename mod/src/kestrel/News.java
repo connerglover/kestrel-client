@@ -465,9 +465,11 @@ final class News {
         }
         JsonObject one = new JsonObject();
         String mode = client.interactionManager.getCurrentGameMode().getName();
-        one.addProperty("mode", mode(mode));
+        boolean hard = client.world.getLevelProperties().isHardcore();
+        one.addProperty("mode", hard ? "Hardcore" : mode(mode));
         boolean own = client.isIntegratedServerRunning();
         one.addProperty("server", !own);
+        one.addProperty("hard", hard);
         if (own) {
             LevelProperties level = client.getServer().getWorld().getLevelProperties();
             one.addProperty("name", client.getServer().getServerName());
