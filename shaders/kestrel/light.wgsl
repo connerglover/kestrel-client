@@ -19,11 +19,20 @@ fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f) -> f32 {
   let open = smoothstep(0.85, 1., level);
   if HARDWARE && opt.rays > 0. && opt.ray_shadows > 0. {
     if opt.shadows == 0. { return open; }
-    let r = random(pixel, 5u);
-    let turn = r.x * 2. * PI; let wide = sqrt(r.y) * 0.011 * opt.shadow_softness;
+    let turn = spread_out(pixel) * 2. * PI;
+    let wide = 0.011 * opt.shadow_softness;
     let side = normalize(cross(frame.lamp.xyz, vec3f(0., 0.3, 1.)));
-    let d = normalize(frame.lamp.xyz + (side * cos(turn) + cross(frame.lamp.xyz, side) * sin(turn)) * wide);
-    let clear = ray_clear(p + n * (0.012 + distance(p, frame.eye.xyz) * 0.0008), d, 400.);
+    let up = cross(frame.lamp.xyz, side);
+    let base = p + n * (0.012 + distance(p, frame.eye.xyz) * 0.0008);
+    var clear = 0.;
+    let most = select(16, 1, wide == 0.);
+    // The first six are spread over the whole sun. If they agree, there is no edge here.
+    for (var i = 0; i < most; i++) {
+      if i == 6 && (clear == 0. || clear == 6.) { clear /= 6.; break; }
+      let o = ring((i * 7 + 15) % most, most, turn) * wide;
+      clear += ray_clear(base, normalize(frame.lamp.xyz + side * o.x + up * o.y), 400.);
+      if i == most - 1 { clear /= f32(most); }
+    }
     if clear <= 0. || rim <= 0. { return clear; }
     return clear * textureSampleCompareLevel(cast_map, sun_compare, s.xy, s.z - 0.00012);
   }
@@ -32,7 +41,7 @@ fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f) -> f32 {
   let bias = 0.00012;
   if opt.shadow_softness == 0. { return textureSampleCompareLevel(sun_map, sun_compare, s.xy, s.z - bias); }
   // The farther a shadow falls, the blurrier it gets.
-  let turn = random(pixel, 5u).x * 2. * PI;
+  let turn = spread_out(pixel) * 2. * PI;
   let reach = 0.35 * opt.shadow_softness / (texel * size);
   var near = 0.; var found = 0.;
   for (var i = 0; i < 8; i++) {

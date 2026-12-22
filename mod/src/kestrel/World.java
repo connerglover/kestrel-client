@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 import net.minecraft.block.Block;
 import net.minecraft.block.LeavesBlock;
@@ -79,6 +80,7 @@ public final class World {
     private static final FloatBuffer VIEW = BufferUtils.createFloatBuffer(16);
 
     private static Field storageField;
+    private static Field waitingField;
     private static Field lightField;
     private static Field cracksField;
     private static Field[] distanceFields;
@@ -156,6 +158,8 @@ public final class World {
         try {
             if (thread == null) {
                 storageField = field(WorldRenderer.class, BuiltChunkStorage.class);
+                waitingField = WorldRenderer.class.getDeclaredField("l"); // chunksToRebuild
+                waitingField.setAccessible(true);
                 distanceFields = new Field[] {named("q"), named("r")};
                 cracksField = WorldRenderer.class.getDeclaredField("x"); // blockBreakingInfos
                 cracksField.setAccessible(true);
@@ -778,8 +782,45 @@ public final class World {
                 }
             }
         }
+        unseen(client, eye, chunks);
         ground(client, eye);
         send();
+    }
+
+    /**
+     * The game only builds what has been in view. Blocks above or behind the player still throw
+     * shadows and show up in reflections, so the nearest ones join the queue, a few each frame.
+     */
+    @SuppressWarnings("unchecked")
+    private static void unseen(MinecraftClient client, Entity eye, BuiltChunk[] chunks)
+            throws IllegalAccessException {
+        Set<BuiltChunk> waiting = (Set<BuiltChunk>) waitingField.get(client.worldRenderer);
+        for (int n = waiting.size(); n < 4; n++) {
+            BuiltChunk best = null;
+            double least = 96 * 96;
+            for (BuiltChunk chunk : chunks) {
+                BlockPos pos = chunk.getPos();
+                if (pos == null || !chunk.method_10173()) { // needsRebuild
+                    continue;
+                }
+                double x = pos.getX() + 8 - eye.x;
+                double y = pos.getY() + 8 - eye.y;
+                double z = pos.getZ() + 8 - eye.z;
+                double far = x * x + y * y + z * z;
+                if (far >= least || pos.getY() < 0 || pos.getY() > 255 || waiting.contains(chunk)) {
+                    continue;
+                }
+                Chunk column = client.world.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
+                if (!column.isEmpty() && column.getBlockStorage()[pos.getY() >> 4] != null) {
+                    best = chunk;
+                    least = far;
+                }
+            }
+            if (best == null) {
+                return;
+            }
+            waiting.add(best);
+        }
     }
 
     /** Keep the blocks and light around the player up to date, a little each frame. */

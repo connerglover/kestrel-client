@@ -49,6 +49,11 @@ fn scramble(v: vec3u) -> vec3u {
 fn random(pixel: vec2f, salt: u32) -> vec3f {
   return vec3f(scramble(vec3u(vec2u(pixel), u32(frame.info.x) * 16u + salt)) >> vec3u(8u)) / 16777216.;
 }
+// Pixels next to each other get very different values, so a few samples in each
+// already look even. Changes every frame.
+fn spread_out(pixel: vec2f) -> f32 {
+  return fract(52.9829189 * fract(dot(pixel + 5.588238 * (frame.info.x % 64.), vec2f(0.06711056, 0.00583715))));
+}
 fn point_noise(p: vec3f) -> f32 {
   return f32(scramble(vec3u(vec3i(p) + 100000)).x >> 8u) / 16777216.;
 }
