@@ -49,7 +49,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(LIVING, 7);
         CALLS.put(HUD, 16);
         CALLS.put(CHAT, 7);
-        CALLS.put(PLAYER_LIST, 1);
+        CALLS.put(PLAYER_LIST, 2);
         CALLS.put(PARTICLES, 1);
         CALLS.put(PLAYER, 1);
         CALLS.put(INTERACTION, 1);
@@ -150,6 +150,11 @@ public final class Agent implements ClassFileTransformer {
                     super.visitVarInsn(Opcodes.ALOAD, 0);
                     super.visitVarInsn(Opcodes.ILOAD, 1);
                     leave(HOOKS, "progress", "(Ljava/lang/Object;I)Z");
+                    break;
+                case "awh.a(ILauo;Lauk;)V": // PlayerListHud.render
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 3);
+                    leave(HOOKS, "players", "(Ljava/lang/Object;Ljava/lang/Object;)Z");
                     break;
                 case "awv.a([Ljava/lang/String;)V": // setSuggestions
                     super.visitVarInsn(Opcodes.ALOAD, 1);

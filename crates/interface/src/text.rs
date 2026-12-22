@@ -141,7 +141,11 @@ impl Shaped {
         let Some(cursor) = self.buffer.hit(at[0].max(0.), y) else {
             return text.len();
         };
-        let start: usize = text.split('\n').take(cursor.line).map(|l| l.len() + 1).sum();
+        let start: usize = text
+            .split('\n')
+            .take(cursor.line)
+            .map(|l| l.len() + 1)
+            .sum();
         text.floor_char_boundary((start + cursor.index).min(text.len()))
     }
     /// What a selection covers, one area for each line on screen: x, y, width.
@@ -158,7 +162,7 @@ impl Shaped {
         let runs = self.buffer.layout_runs();
         runs.flat_map(|run| {
             let top = run.line_top;
-            let found: Vec<_> = run.highlight(from, to).into_iter().collect();
+            let found: Vec<_> = run.highlight(from, to).collect();
             found.into_iter().map(move |(x, w)| [x, top, w])
         })
         .collect()

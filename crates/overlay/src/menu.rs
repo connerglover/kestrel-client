@@ -32,7 +32,6 @@ pub const CONTRACT: Contract = Contract {
         "shader",
         "calm",
         "solid",
-        "more",
         "looks",
         "holding",
         "results",
@@ -64,7 +63,6 @@ pub const CONTRACT: Contract = Contract {
         ("quit", 0),
         ("save", 0),
         ("discard", 0),
-        ("more", 0),
         ("option_press", 1),
         ("option_choose", 2),
         ("option_slide", 2),
@@ -120,7 +118,6 @@ pub const CONTRACT: Contract = Contract {
         ("view_text", 2),
         ("view_send", 1),
         ("view_scroll", 1),
-        ("view_page", 1),
         ("progress_check", 0),
         ("here_delete", 0),
         ("maker_open", 2),
@@ -171,8 +168,6 @@ pub enum Ask {
     Quit,
     Save,
     Discard,
-    /// Open the menu the game came with.
-    More,
 }
 
 /// Something a theme asked for that depends on the game, by its name.
@@ -214,13 +209,12 @@ pub struct Menu {
     above: Option<(Ui, Renderer)>,
     pointer: [f32; 2],
     message: String,
-    /// Whether the game has a menu of its own to open.
-    pub more: bool,
     /// Whether Kestrel can draw the world here, so its looks have an effect.
     pub looks: bool,
     facts: BTreeMap<String, Value>,
     /// A world that `message` can bring back.
     undo: String,
+    players: Option<Value>,
     /// When the message goes away on its own.
     until: Option<f64>,
     requests: Vec<Request>,
@@ -354,7 +348,6 @@ fn data(
         ("world".into(), world),
         ("status".into(), status.into()),
         ("message".into(), message.into()),
-        ("more".into(), false.into()),
         ("looks".into(), true.into()),
         ("solid".into(), options.on("solid").into()),
         ("undo".into(), "".into()),
@@ -387,10 +380,10 @@ impl Menu {
             above,
             pointer: [0.; 2],
             message,
-            more: false,
             looks: true,
             facts: BTreeMap::new(),
             undo: String::new(),
+            players: None,
             until: None,
             requests: Vec::new(),
             pictures: mpsc::channel(),
@@ -454,8 +447,15 @@ impl Menu {
                 self.facts.insert(name.to_string(), value(fact));
             }
         }
+        if let Some(all) = news.get("players") {
+            self.players = Some(value(all));
+        }
         self.look_for_pictures();
         Ok(())
+    }
+    /// The player list, when the game sent a new one. The HUD shows it.
+    pub fn take_players(&mut self) -> Option<Value> {
+        self.players.take()
     }
     /// Read new world pictures without holding up the game.
     fn look_for_pictures(&mut self) {
@@ -542,7 +542,6 @@ impl Menu {
             let results = find(&query, &all);
             now_shown.insert("results".into(), results);
         }
-        now_shown.insert("more".into(), self.more.into());
         now_shown.insert("looks".into(), self.looks.into());
         if let Some((above, _)) = &mut self.above {
             let [x, y] = self.pointer.map(|n| Value::from(f64::from(n)));
@@ -703,7 +702,6 @@ impl Menu {
                 "quit" => asks.push(Ask::Quit),
                 "save" => asks.push(Ask::Save),
                 "discard" => asks.push(Ask::Discard),
-                "more" => asks.push(Ask::More),
                 "option_press" => options.press(&text(0)),
                 "option_choose" => options.choose(&text(0), &text(1)),
                 "option_slide" => {
@@ -912,6 +910,30 @@ mod tests {
         w.click("Quit");
         w.ui.press(Press::Enter);
         assert_eq!(w.done(), ["exit"]);
+    }
+
+    #[test]
+    fn a_book_takes_several_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let view = serde_json::json!({
+            "kind": "book", "title": "", "write": true, "signing": false,
+            "page": 1, "pages": 1, "lines": [],
+        });
+        w.info.status = Status::View;
+        w.facts = [("view".to_string(), value(&view))].into();
+        w.wait();
+        assert!(w.ui.typing());
+        w.ui.insert("One");
+        w.ui.press(Press::Enter);
+        w.ui.insert("Two");
+        w.wait();
+        assert_eq!(w.ui.state("leaf").text().as_ref(), "One\nTwo");
+        w.ui.press(Press::Up);
+        w.ui.insert("!");
+        w.wait();
+        assert_eq!(w.ui.state("leaf").text().as_ref(), "One!\nTwo");
+        assert!(w.done().contains(&"view_text".to_string()));
     }
 
     #[test]

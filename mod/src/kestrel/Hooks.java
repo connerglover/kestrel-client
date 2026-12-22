@@ -18,7 +18,6 @@ import org.lwjgl.opengl.GL11;
 public final class Hooks {
     private static final int RESUME = 1;
     private static final int QUIT = 2;
-    private static final int MORE = 4;
     private static final int RESPAWN = 8;
     private static final int WORLD = 16;
     /** Requests follow in the block, as JSON. */
@@ -80,6 +79,9 @@ public final class Hooks {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.currentScreen instanceof MenuScreen) {
             original();
+        } else if (Boxes.owns(client.currentScreen) && client.player != null) {
+            // Its slots were moved to where the theme wants them.
+            client.player.closeHandledScreen();
         }
     }
 
@@ -366,6 +368,20 @@ public final class Hooks {
         }
     }
 
+    /** The player holds the key for the player list. Answers whether Kestrel shows it. */
+    public static boolean players(Object list, Object objective) {
+        if (!ready || !Players.on) {
+            return false;
+        }
+        try {
+            Players.seen(MinecraftClient.getInstance(), list, objective);
+        } catch (Throwable problem) {
+            stop(problem);
+            return false;
+        }
+        return true;
+    }
+
     public static void suggested(Object all) {
         if (ready && Views.on) {
             Views.suggested((String[]) all);
@@ -404,8 +420,6 @@ public final class Hooks {
                 client.connect(null);
             }
             client.setScreen(new TitleScreen());
-        } else if ((todo & MORE) != 0) {
-            original();
         } else if ((todo & RESPAWN) != 0) {
             if (((MenuScreen) client.currentScreen).settled()) {
                 client.player.requestRespawn();

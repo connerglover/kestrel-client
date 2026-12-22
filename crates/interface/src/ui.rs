@@ -782,7 +782,11 @@ impl Ui {
                     let text = value.map(Value::text).unwrap_or_default();
                     // The caret needs a line of its own after the last break.
                     let more = node.yes("lines") && text.ends_with('\n');
-                    Some(if more { format!("{text}\u{200b}").into() } else { text })
+                    Some(if more {
+                        format!("{text}\u{200b}").into()
+                    } else {
+                        text
+                    })
                 }
                 _ => None,
             }
@@ -1752,7 +1756,11 @@ impl Ui {
     ) {
         let page = self.page(i);
         let content = self.content(i);
-        let shift = if page.is_some() { 0. } else { self.shift(i) * scale };
+        let shift = if page.is_some() {
+            0.
+        } else {
+            self.shift(i) * scale
+        };
         let node = &self.nodes[i];
         let focused = self.focus == Some(node.key);
         let color = node.look.color;

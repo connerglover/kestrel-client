@@ -83,7 +83,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Text | `text` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` |
 | Icon | `path` (SVG path data) `view` `stroke`. A stroke of 0 fills the shape |
 | Image | `source` `fit` `zoom` `focus_x` `focus_y` |
-| Input | `bind` (a state) `placeholder` `limit` `autofocus` |
+| Input | `bind` (a state) `placeholder` `limit` `autofocus` `text_align`. `lines: true` takes several lines. `caret: "end"` starts after the text instead of selecting it |
 | Use | `hidden` `piece` (a name the program looks for) `label` `disabled` `drag` `modal` `default` `ring` `ring_width` |
 
 `color`, `size`, `weight`, `font` and `ring` pass down to everything inside. `label` names a control for keyboard and assistive use. `modal` keeps focus inside a dialog. `default` is what Enter activates from a text field. `autofocus` moves the keyboard to an element when it appears or when the value turns true.
@@ -127,7 +127,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 
 | Data | Contents |
 | --- | --- |
-| `status` | `home` (the main menu), `ready`, `paused`, `dead`, `terminal` or `save_failed` |
+| `status` | `home` (the main menu), `ready`, `paused`, `dead`, `terminal`, `save_failed` or `view` ([a screen of the game](#screens-of-the-game)) |
 | `message` `undo` | Something to tell the player, or empty. `undo` is the deleted world it is about |
 | `world` | `player`, `mode`, `seed` |
 | `options` | Pages of game settings, each with `id`, `label` and `controls` |
@@ -142,16 +142,56 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `packs` | `id` `name` `note` `on` `warn` `fixed` |
 | `languages` | `id` `name` `on` |
 | `here` | The open world: `server` `name` `mode`, then `level` `fixed` `seed` `cheats` `port` `rules` or `address` `note` |
+| `progress` | After `progress_check()`: `done` `total` `achievements` `stats` |
+| `maker` | After `maker_open(kind, code)`: `layers` `blocks` `height` for a flat world, or `groups` of controls for a customized one |
 | `solid` | The player prefers a plain background over glass |
 | `calm` | Reduced motion |
-| `more` | The game has a menu of its own, which `more()` opens |
 | `looks` | Kestrel draws the world, so shader choices have an effect |
 
 A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `note`, `warn` and `changed`. A game that does not share its worlds, keys or packs leaves those lists empty.
 
-Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `more`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `message_clear`, `copy(text, message)`, `exit`.
+Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `message_clear`, `copy(text, message)`, `exit`.
 
-Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`.
+Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`.
+
+# Screens of the game
+
+With `screen over` in `game.kui`, the theme also shows inventories, chat, signs, books and the other screens Minecraft opens. `status` is then `view`, and `view.kind` says which. `over` itself is drawn above the items, for tooltips: `tip` has the lines, each a list of `text` `color` `bold`, and `pointer` has `x` and `y`. Without `screen over`, Minecraft shows these screens itself.
+
+| `view.kind` | Contents |
+| --- | --- |
+| `inventory` | `wear` `craft` `result` `effects` |
+| `creative` | `tabs` `slots` `at` `size` `searching` `empty`. The inventory tab has `wear` and `bin` instead of `slots` |
+| `crafting` | `craft` `result` |
+| `furnace` | `slots` `burn` `at` `left` |
+| `brewing` | `slots` `at` `left` |
+| `dispenser` `chest` | `slots` |
+| `enchanting` | `item` `lapis` `offers` |
+| `anvil` | `slots` `result` `cost` `costly` `open`. The name is the state called `named` |
+| `beacon` | `levels` `powers` `more` `open` |
+| `trading` | `slots` `result` `offers` |
+| `horse` | `slots` `saddle` `armor` `facts` |
+| `chat` | `ideas` `more` `sleeping` |
+| `sign` `command` | States `line0` to `line3`, or `order` with `result` `keeps` |
+| `book` | `write` `signing` `page` `pages` `lines` |
+| `link` `ask` `note` | A question or message: `title` `note` and its answers |
+| `wait` `lost` | Loading or connecting with `at` from 0 to 1, or -1 when unknown. Why a connection ended, in `lines` |
+| `credits` | `lines` `at` |
+
+Every screen with items also has `bag` and `hot`, the player's own slots. A slot has `id` and `full`. The game draws these wherever a box has them as `piece`:
+
+| `piece` | What appears |
+| --- | --- |
+| `slot 5` | The slot, which also takes clicks and drags |
+| `window` | Marks the panel. A click outside every such box drops the held item |
+| `icon 2` | An item that isn't in a slot, such as a tab's or an offer's |
+| `item 1 0 1` | An item by number, variant and how much use it has left |
+| `figure 0` | The player, or the horse with `figure 1` |
+| `head 0` | A player's face, by place in the player list |
+| `effect 1` | A status effect |
+| `messages` | The chat |
+
+Actions: `view_press(name)`, `view_text(field, text)`, `view_send(text)`, `view_scroll(at)` and `view_close`. See how [Kestrel's own theme](../themes/kestrel/game.kui) uses them.
 
 # Plugins in menus
 
@@ -179,6 +219,7 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `place` | `x`, `y`, `z`, `facing` |
 | `server` | `on`, `address`, `ping` |
 | `calm` | Reduced motion |
+| `players` | Empty unless the player holds the key for the list: `count`, `all` with `name` (pieces of text) `ping` `score` `own` `away`, and the server's lines `above` and `below`. A theme that doesn't use it leaves the list to Minecraft |
 | `shown` | Names of the plugins that show something now |
 | `plugins` | By name, such as `plugins.armor` or `pick(plugins, name)` |
 

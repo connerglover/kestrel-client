@@ -149,6 +149,7 @@ public final class Plugins {
         if (client.options.debugEnabled) {
             return;
         }
+        Players.tell();
         ByteBuffer b = Native.begin();
         b.putInt(client.width).putInt(client.height).putFloat(scale);
         long now = System.nanoTime();
@@ -164,7 +165,7 @@ public final class Plugins {
             held(b, client);
             look(b, client, now);
         }
-        Native.hud();
+        Players.on = Native.hud() != 0;
         b = Native.block();
         for (int i = 0; i < how.length; i++) {
             how[i] = b.getInt();
@@ -426,6 +427,9 @@ public final class Plugins {
                 client.inGameHud.drawTexture(0, 0, icon % 8 * 18, 198 + icon / 8 * 18, 18, 18);
                 GlStateManager.enableLighting();
             } else if (what > 1) {
+                if (menu) {
+                    Views.place(what, id, at, clip);
+                }
                 Views.draw(client, what, id, at, clip);
             }
             GlStateManager.popMatrix();

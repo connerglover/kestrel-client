@@ -81,8 +81,8 @@ final class Native {
     }
 
     /** The library answers with keys to watch, changes and pictures to draw. */
-    static void hud() {
-        check(hud(AT, BLOCK.capacity()));
+    static int hud() {
+        return check(hud(AT, BLOCK.capacity()));
     }
 
     /** Draw what the theme puts above the items in a menu. */

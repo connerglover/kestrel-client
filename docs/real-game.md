@@ -12,7 +12,9 @@ If any part fails, Kestrel turns itself off, writes the reason to the log and th
 
 ## What works
 
-The main menu, worlds, world creation, servers, every setting, key binding, resource packs, languages, this world's difficulty and rules, the pause menu, the death screen, the HUD, 40 [plugins](plugins.md) and themes. **Minecraft menu** opens the game's own pause menu for achievements and statistics. `mod/src/kestrel/Plugins.java` tells plugins about the game and carries out what they change. Inventories, chat, the connecting screen and hardcore's death screen are still Minecraft's.
+Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 40 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
+
+Minecraft's own screen stays open underneath for the ones that need its rules. `Views.java` and `Boxes.java` tell the theme what it holds and pass clicks and keys on, so items move exactly as they do in Minecraft. `Plugins.java` tells plugins about the game and carries out what they change.
 
 `mod/src/kestrel/News.java` tells the menu about the game as JSON. The menu answers with requests, which `Requests.java` carries out with the game's own calls. The menu itself is in `crates/overlay` and `themes/kestrel/game.kui`.
 

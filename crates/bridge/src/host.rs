@@ -29,7 +29,6 @@ use std::{
 // What the add-on should do after a frame.
 const RESUME: i32 = 1;
 const QUIT: i32 = 2;
-const MORE: i32 = 4;
 const RESPAWN: i32 = 8;
 /// The player chose a look that Kestrel draws.
 const WORLD: i32 = 16;
@@ -146,7 +145,6 @@ impl Host {
         let mut notices: Vec<_> = notice.into_iter().collect();
         let (d, q) = (&share.device, &share.queue);
         let mut menu = Menu::new(d, q, FORMAT, looks.folder(menu::FILE), &options)?;
-        menu.more = true;
         let hud = Hud::new(d, q, FORMAT, looks.folder(hud::FILE))?;
         if !hud.problem.is_empty() {
             notices.push(hud.problem.clone());
@@ -295,6 +293,9 @@ impl Host {
     pub fn tell(&mut self, news: &[u8]) -> Result<i32, String> {
         let news = std::str::from_utf8(news).map_err(|e| e.to_string())?;
         self.menu.tell(news, &mut self.options)?;
+        if let Some(players) = self.menu.take_players() {
+            self.shown.players = players;
+        }
         Ok(0)
     }
 
@@ -686,7 +687,7 @@ impl Host {
             }
         }
         put_pictures(block, &self.hud.pictures(dpi));
-        Ok(0)
+        Ok(self.hud.lists_players().into())
     }
 
     pub fn frame(&mut self, block: &mut Block) -> Result<i32, String> {
@@ -750,7 +751,6 @@ impl Host {
                 answer |= match ask {
                     Ask::Resume => RESUME,
                     Ask::Quit => QUIT,
-                    Ask::More => MORE,
                     Ask::Respawn => RESPAWN,
                     Ask::Save | Ask::Discard => 0,
                 };

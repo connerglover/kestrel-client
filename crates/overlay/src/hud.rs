@@ -8,7 +8,7 @@ pub const FILE: &str = "hud.kui";
 const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
-        "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui",
+        "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players",
     ],
     actions: &[],
 };
@@ -36,6 +36,8 @@ pub struct Shown {
     pub calm: bool,
     /// What each plugin that is on shows, by its id.
     pub plugins: BTreeMap<String, Vec<Row>>,
+    /// Everyone on the server while the player holds the key for it.
+    pub players: Value,
 }
 
 /// A picture that the game draws itself, where the theme leaves room for it.
@@ -245,6 +247,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
             ]),
         ),
         ("calm", s.calm.into()),
+        ("players", s.players.clone()),
         ("gui", gui.data()),
         (
             "plugins",
@@ -318,6 +321,10 @@ impl Hud {
             self.shown = shown;
         }
         changed
+    }
+    /// Whether the theme shows the player list. Otherwise the game does.
+    pub fn lists_players(&self) -> bool {
+        self.ui.theme().uses("players")
     }
     /// Say how large the game's own parts are.
     pub fn measure(&mut self, gui: Gui) {

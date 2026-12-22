@@ -201,6 +201,9 @@ public final class Trial implements Runnable {
             String line = all.get(step).trim();
             String[] words = line.split(" ");
             String rest = line.substring(Math.min(line.length(), words[0].length() + 1));
+            if (Hooks.opening && !words[0].equals("opening")) {
+                return; // The step that opened it isn't over yet.
+            }
             if (words[0].equals("wait")) {
                 if (seconds < Double.parseDouble(words[1])) {
                     return;
@@ -255,6 +258,22 @@ public final class Trial implements Runnable {
                     return;
                 }
                 picture(client, words[1]);
+            } else if (words[0].equals("crowd")) {
+                java.util.Map<java.util.UUID, Object> crowd = Reach.get(client.player.networkHandler,
+                        net.minecraft.client.network.ClientPlayNetworkHandler.class, words[2]);
+                String[] names = {"Alex", "Robin", "Mika", "Jo", "Sam", "Noor", "Eli", "Kit", "Ana", "Theo"};
+                for (int i = 0; i < Integer.parseInt(words[1]); i++) {
+                    com.mojang.authlib.GameProfile one = new com.mojang.authlib.GameProfile(
+                            java.util.UUID.randomUUID(), names[i % 10] + (i < 10 ? "" : i));
+                    net.minecraft.client.network.PlayerListEntry entry =
+                            new net.minecraft.client.network.PlayerListEntry(one);
+                    Reach.set(entry, net.minecraft.client.network.PlayerListEntry.class, "c", i * 97 % 1200);
+                    crowd.put(one.getId(), entry);
+                }
+            } else if (words[0].equals("join")) {
+                client.setScreen(new net.minecraft.client.gui.screen.ConnectScreen(
+                        new net.minecraft.client.gui.screen.TitleScreen(), client,
+                        new net.minecraft.client.network.ServerInfo("Test server", words[1], false)));
             } else if (words[0].equals("riding")) {
                 client.player.openRidingInventory();
             } else if (words[0].equals("slot") || words[0].equals("over")) {

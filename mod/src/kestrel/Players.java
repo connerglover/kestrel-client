@@ -1,0 +1,84 @@
+package kestrel;
+
+import com.google.common.collect.Ordering;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.hud.PlayerListHud;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.text.Text;
+import net.minecraft.world.level.LevelInfo;
+
+/** Who is playing, shown while the key for it is held. */
+final class Players {
+    /** As many as the game shows. */
+    private static final int MOST = 80;
+
+    /** Whether the theme in use shows the list. */
+    static boolean on;
+    /** In the order of the list, for the pictures of their heads. */
+    static List<PlayerListEntry> all = new ArrayList<PlayerListEntry>();
+
+    private static JsonObject next;
+    private static String last = "";
+    private static boolean held;
+
+    private Players() {}
+
+    static void seen(MinecraftClient client, Object list, Object scores) {
+        held = true;
+        Ordering<PlayerListEntry> order = Reach.get(null, PlayerListHud.class, "a");
+        List<PlayerListEntry> now = new ArrayList<PlayerListEntry>();
+        for (Object each : client.player.networkHandler.getPlayerList()) {
+            now.add((PlayerListEntry) each);
+        }
+        now = order.sortedCopy(now);
+        int count = now.size();
+        all = now.subList(0, Math.min(MOST, count));
+        ScoreboardObjective objective = (ScoreboardObjective) scores;
+        JsonArray entries = new JsonArray();
+        for (PlayerListEntry each : all) {
+            JsonObject one = new JsonObject();
+            boolean away = each.getGameMode() == LevelInfo.GameMode.SPECTATOR;
+            one.add("name", Views.spans(((PlayerListHud) list).getPlayerName(each), 0xf5f6f9));
+            one.addProperty("ping", each.getLatency());
+            one.addProperty("away", away);
+            one.addProperty("own", each.getProfile().getId().equals(client.player.getUuid()));
+            one.addProperty("score", objective == null || away ? "" : String.valueOf(objective.getScoreboard()
+                    .getPlayerScore(each.getProfile().getName(), objective).getScore()));
+            entries.add(one);
+        }
+        next = new JsonObject();
+        next.addProperty("count", count);
+        next.add("all", entries);
+        next.add("above", lines(Reach.<Text>get(list, PlayerListHud.class, "i")));
+        next.add("below", lines(Reach.<Text>get(list, PlayerListHud.class, "h")));
+    }
+
+    private static JsonArray lines(Text text) {
+        JsonArray all = new JsonArray();
+        if (text != null && !text.asUnformattedString().trim().isEmpty()) {
+            for (String line : text.asFormattedString().split("\n")) {
+                all.add(Views.spans(line, 0xf5f6f9));
+            }
+        }
+        return all;
+    }
+
+    /** Runs with every frame of the HUD. */
+    static void tell() {
+        String now = held && next != null ? next.toString() : "";
+        held = false;
+        if (now.equals(last)) {
+            return;
+        }
+        last = now;
+        JsonObject news = new JsonObject();
+        news.add("players", now.isEmpty() ? JsonNull.INSTANCE : next);
+        Native.tell(news.toString());
+    }
+}

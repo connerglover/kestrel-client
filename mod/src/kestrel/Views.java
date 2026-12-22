@@ -292,7 +292,7 @@ final class Views {
         } else if (screen instanceof DisconnectedScreen) {
             Text reason = Reach.get(screen, DisconnectedScreen.class, "f");
             JsonArray lines = new JsonArray();
-            for (String line : text(reason).split("\n")) {
+            for (String line : plain(text(reason)).split("\n")) {
                 lines.add(spans(line, 0xe4e7ee));
             }
             view.addProperty("kind", "lost");
@@ -324,7 +324,14 @@ final class Views {
     // ---------- What the pointer is over ----------
 
     /** Remember where something is, so that the pointer can find it. */
-    private static void place(int what, int id, float[] at, float[] clip) {
+    /** Say what a failed connection means, without the name of the Java error. */
+    private static String plain(String reason) {
+        return reason.contains("Connection refused") ? "Nothing answers at this address. The server may be offline."
+                : reason.contains("timed out") ? "The server took too long to answer."
+                : reason.replaceFirst("^(?:[a-z]+\\.)+[A-Za-z]+(?:Exception|Error): ", "");
+    }
+
+    static void place(int what, int id, float[] at, float[] clip) {
         float left = Math.max(at[0], clip[0]);
         float top = Math.max(at[1], clip[1]);
         PLACES.add(new float[] {what, id, left, top, Math.min(at[0] + at[2], clip[0] + clip[2]),
@@ -429,7 +436,6 @@ final class Views {
 
     /** Draw into a place that the theme left. One unit is one of the window's pixels. */
     static void draw(MinecraftClient client, int what, int id, float[] at, float[] clip) {
-        place(what, id, at, clip);
         Screen screen = client.currentScreen;
         if (what == SLOT && screen instanceof HandledScreen) {
             Boxes.slot((HandledScreen) screen, id, at[2], at[3]);
@@ -442,7 +448,7 @@ final class Views {
                 client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, null);
             }
         } else if (what == HEAD) {
-            List<PlayerListEntry> all = players(client);
+            List<PlayerListEntry> all = Players.all;
             if (id >= 0 && id < all.size()) {
                 client.getTextureManager().bindTexture(all.get(id).getSkinTexture());
                 GlStateManager.disableLighting();
@@ -482,16 +488,6 @@ final class Views {
             }
             Boxes.held(client, (HandledScreen) client.currentScreen, mouseX, mouseY, Boxes.size(wide));
         }
-    }
-
-    static List<PlayerListEntry> players(MinecraftClient client) {
-        List<PlayerListEntry> all = new ArrayList<PlayerListEntry>();
-        if (client.player != null) {
-            for (Object each : client.player.networkHandler.getPlayerList()) {
-                all.add((PlayerListEntry) each);
-            }
-        }
-        return all;
     }
 
     // ---------- Input ----------
