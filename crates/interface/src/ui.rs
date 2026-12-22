@@ -515,6 +515,20 @@ impl Ui {
             })
             .collect()
     }
+    /// The pieces that can be seen, with the part of the window that shows them.
+    pub fn seen(&self) -> Vec<(String, Area, Area)> {
+        let found = self.nodes.iter().filter(|n| n.yes("piece") && n.shown);
+        found
+            .filter(|n| !n.yes("hidden"))
+            .map(|n| (n.get("piece").text().to_string(), n.area, n.clip))
+            .filter(|(_, area, clip)| {
+                area.x < clip.x + clip.w
+                    && clip.x < area.x + area.w
+                    && area.y < clip.y + clip.h
+                    && clip.y < area.y + area.h
+            })
+            .collect()
+    }
     /// Whether something here would take a click at this point.
     pub fn covers(&self, at: [f32; 2]) -> bool {
         self.hit(at).is_some() || self.modal().is_some()
@@ -551,8 +565,21 @@ impl Ui {
     }
     /// Set a declared state, for captures and tests.
     pub fn set_state(&mut self, name: &str, value: Value) -> bool {
-        let slot = self.states.get_mut(name);
-        slot.map(|s| *s = value).is_some()
+        let Some(slot) = self.states.get_mut(name) else {
+            return false;
+        };
+        if *slot != value {
+            *slot = value;
+            // Someone who is typing in it goes on after the new text.
+            let bind = self
+                .focused_input()
+                .and_then(|i| self.nodes[i].bind.as_ref());
+            if bind.is_some_and(|b| **b == *name) {
+                self.caret = self.states[name].text().len();
+                self.anchor = self.caret;
+            }
+        }
+        true
     }
     /// What the host said about a name.
     pub fn lookup_data(&self, name: &str) -> Value {
@@ -1046,8 +1073,10 @@ impl Ui {
                 .as_ref()
                 .filter(|_| self.nodes[i].kind == "input")
         {
-            self.anchor = 0;
             self.caret = text.text.len();
+            // The usual way to enter a field selects what it says.
+            let after = &*self.nodes[i].get("caret").text() == "end";
+            self.anchor = if after { self.caret } else { 0 };
         }
     }
 
@@ -1239,7 +1268,9 @@ impl Ui {
     /// How far long text has moved left to keep the caret in view.
     fn shift(&mut self, i: usize) -> f32 {
         let node = &self.nodes[i];
-        if self.focus != Some(node.key) {
+        let centered = &*node.get("text_align").text() == "center";
+        let focused = self.focus == Some(node.key);
+        if !focused && !centered {
             return 0.;
         }
         let p = pad(node);
@@ -1247,6 +1278,15 @@ impl Ui {
         let Some(style) = node.text.clone() else {
             return 0.;
         };
+        if centered {
+            let wide = self.texts.shape(&style, None).size[0];
+            if wide < room {
+                return (wide - room) / 2.;
+            }
+        }
+        if !focused {
+            return 0.;
+        }
         let caret = self.caret.min(style.text.len());
         (self.texts.shape(&style, None).caret(caret) - room).max(0.)
     }

@@ -18,6 +18,8 @@ final class Native {
 
     private static native int hud(long at, int size);
 
+    private static native int above(long at, int size);
+
     private static native int input(long at, int size);
 
     private static native int tell(long at, int size, long from, int bytes);
@@ -81,6 +83,11 @@ final class Native {
     /** The library answers with keys to watch, changes and pictures to draw. */
     static void hud() {
         check(hud(AT, BLOCK.capacity()));
+    }
+
+    /** Draw what the theme puts above the items in a menu. */
+    static void above() {
+        check(above(AT, BLOCK.capacity()));
     }
 
     static void input() {

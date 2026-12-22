@@ -8,6 +8,8 @@ public final class MenuScreen extends Screen {
     static final int HOME = 1;
     static final int PAUSED = 2;
     static final int DEAD = 3;
+    /** One of the game's screens that Kestrel only draws. See `Views`. */
+    static final int VIEW = 4;
 
     final int kind;
     private final long since = System.nanoTime();

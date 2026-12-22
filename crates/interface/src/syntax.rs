@@ -241,6 +241,7 @@ pub const PROPS: &[&str] = &[
     "bind",
     "placeholder",
     "autofocus",
+    "caret",
     "label",
     "disabled",
     "modal",

@@ -1,6 +1,7 @@
 //! In-game menus. Their look comes from a theme's game.kui file.
 use crate::{
     find::{Places, find},
+    hud::{Drawn, pictures},
     options::{Options, Result},
 };
 use kestrel_interface::{
@@ -19,6 +20,8 @@ use std::{
 
 pub const FILE: &str = "game.kui";
 const SCREEN: &str = "game";
+/// Drawn above the items that the game puts into the first screen.
+const ABOVE: &str = "over";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "world",
@@ -48,6 +51,11 @@ pub const CONTRACT: Contract = Contract {
         "here",
         "plugins",
         "layout",
+        // What is open while playing, such as a chest or a sign.
+        "view",
+        "tip",
+        "pointer",
+        "progress",
     ],
     actions: &[
         ("resume", 0),
@@ -105,6 +113,14 @@ pub const CONTRACT: Contract = Contract {
         ("hud_original", 0),
         ("menu_edit", 0),
         ("menu_original", 0),
+        // For what is open while playing.
+        ("view_close", 0),
+        ("view_press", 1),
+        ("view_text", 2),
+        ("view_send", 1),
+        ("view_scroll", 1),
+        ("view_page", 1),
+        ("progress_check", 0),
     ],
 };
 /// What the game can tell the menu. Anything else in its message is ignored.
@@ -121,6 +137,9 @@ const FACTS: &[&str] = &[
     "packs",
     "languages",
     "here",
+    "view",
+    "tip",
+    "progress",
 ];
 const MESSAGE_SECONDS: f64 = 9.;
 const PICTURE_LIMIT: u64 = 8 << 20;
@@ -164,6 +183,8 @@ pub enum Status {
     /// Typed commands are being read in the terminal.
     Terminal,
     SaveFailed,
+    /// Something of the game's is open while playing. `view` says what.
+    View,
 }
 
 /// What the menu shows about the open world.
@@ -178,6 +199,9 @@ pub struct Info {
 pub struct Menu {
     ui: Ui,
     renderer: Renderer,
+    /// What shows above the game's items, and what draws it.
+    above: Option<(Ui, Renderer)>,
+    pointer: [f32; 2],
     message: String,
     /// Whether the game has a menu of its own to open.
     pub more: bool,
@@ -209,10 +233,22 @@ fn value(json: &serde_json::Value) -> Value {
         Json::String(s) => s.as_str().into(),
         Json::Array(list) => list.iter().map(value).collect(),
         Json::Object(map) => {
-            let entries = map.iter().map(|(k, v)| (k.clone(), value(v)));
+            let entries = map.iter().map(|(k, v)| match v {
+                Json::String(s) if k == "color" => (k.clone(), color(s)),
+                _ => (k.clone(), value(v)),
+            });
             Value::Map(Rc::new(entries.collect()))
         }
     }
+}
+/// Text from the game can have colors, written like #a0b1c2.
+fn color(text: &str) -> Value {
+    let number = text.strip_prefix('#').filter(|t| t.len() == 6);
+    let number = number.and_then(|t| u32::from_str_radix(t, 16).ok());
+    number.map_or(Value::Null, |n| {
+        let [_, r, g, b] = n.to_be_bytes().map(|c| f32::from(c) / 255.);
+        Value::Color([r, g, b, 1.])
+    })
 }
 fn json(value: &Value) -> serde_json::Value {
     match value {
@@ -295,6 +331,7 @@ fn data(
         Status::Dead => "dead",
         Status::Terminal => "terminal",
         Status::SaveFailed => "save_failed",
+        Status::View => "view",
     };
     let seed = info.seed.map_or(String::new(), |s| s.to_string());
     let world = Value::map([
@@ -328,9 +365,16 @@ impl Menu {
     ) -> Result<Self> {
         let (theme, message) = theme(folder)?;
         let first = data(&Info::default(), &message, options);
+        let theme = Rc::new(theme);
+        let above = theme.has_screen(ABOVE).then(|| {
+            let ui = Ui::new(theme.clone(), ABOVE, first.clone(), &Default::default());
+            (ui, Renderer::new(device, queue, output))
+        });
         Ok(Self {
-            ui: Ui::new(Rc::new(theme), SCREEN, first, &Default::default()),
+            ui: Ui::new(theme, SCREEN, first, &Default::default()),
             renderer: Renderer::new(device, queue, output),
+            above,
+            pointer: [0.; 2],
             message,
             more: false,
             looks: true,
@@ -354,7 +398,12 @@ impl Menu {
     /// Load the look again, from another folder or a changed file.
     pub fn reload(&mut self, folder: Option<&Path>) -> Result<()> {
         let (theme, message) = theme(folder)?;
-        self.ui.change_theme(Rc::new(theme));
+        let theme = Rc::new(theme);
+        self.above = self.above.take().filter(|_| theme.has_screen(ABOVE));
+        if let Some((above, _)) = &mut self.above {
+            above.change_theme(theme.clone());
+        }
+        self.ui.change_theme(theme);
         self.message = message;
         Ok(())
     }
@@ -379,6 +428,15 @@ impl Menu {
         }
         if let Some(page) = news.get("page").and_then(|p| p.as_str()) {
             self.ui.set_state("page", page.into());
+        }
+        // Text that the game puts into the theme's own fields.
+        for (name, to) in news
+            .get("set")
+            .and_then(|s| s.as_object())
+            .into_iter()
+            .flatten()
+        {
+            self.ui.set_state(name, value(to));
         }
         for name in FACTS {
             if let Some(fact) = news.get(*name) {
@@ -475,7 +533,35 @@ impl Menu {
         }
         now_shown.insert("more".into(), self.more.into());
         now_shown.insert("looks".into(), self.looks.into());
+        if let Some((above, _)) = &mut self.above {
+            let [x, y] = self.pointer.map(|n| Value::from(f64::from(n)));
+            let mut shown = now_shown.clone();
+            shown.insert("pointer".into(), Value::map([("x", x), ("y", y)]));
+            above.set_data(shown);
+        }
         self.ui.set_data(now_shown);
+    }
+    /// Whether the theme has a look for what opens while playing.
+    pub fn views(&self) -> bool {
+        self.above.is_some()
+    }
+    /// What the game draws into the menu, in the window's pixels.
+    pub fn pictures(&self, dpi: f32) -> Vec<Drawn> {
+        pictures(&self.ui, dpi * self.zoom)
+    }
+    /// Draw what belongs above the game's items.
+    pub fn draw_above(
+        &mut self,
+        dpi: f32,
+        size: [u32; 2],
+        behind: &wgpu::TextureView,
+        output: &wgpu::TextureView,
+    ) {
+        if let Some((ui, renderer)) = &mut self.above {
+            let scale = dpi * self.zoom;
+            ui.update(self.now, size.map(|n| n as f32 / scale));
+            renderer.draw_over(ui, scale, size, Some(behind), output);
+        }
     }
     fn quiet(&mut self) {
         self.message.clear();
@@ -502,6 +588,9 @@ impl Menu {
         self.ui.cursor()
     }
     pub fn pointer_moved(&mut self, at: Option<[f32; 2]>) {
+        if let Some(at) = at {
+            self.pointer = at.map(|n| n / self.zoom);
+        }
         self.ui.pointer_moved(at.map(|p| p.map(|n| n / self.zoom)));
     }
     pub fn pointer(&mut self, down: bool) {

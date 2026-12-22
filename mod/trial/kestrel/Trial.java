@@ -181,8 +181,7 @@ public final class Trial implements Runnable {
     }
 
     private static void press(int code, int ctrl, int letter) {
-        Native.begin().putInt(3).putInt(code).putInt(0).putInt(ctrl).putInt(0).putInt(letter);
-        Native.input();
+        Hooks.key(MinecraftClient.getInstance(), code, (char) letter, false, ctrl != 0);
     }
 
     /** Follow the steps in a file, one on each line. */
@@ -212,21 +211,18 @@ public final class Trial implements Runnable {
                     return;
                 }
             } else if (words[0].equals("click")) {
-                Native.begin().putInt(0).putFloat(Float.parseFloat(words[1])).putFloat(Float.parseFloat(words[2]));
-                Native.input();
+                int button = words.length > 3 ? Integer.parseInt(words[3]) : 0;
                 for (int down = 1; down >= 0; down--) {
-                    Native.begin().putInt(1).putInt(down).putInt(0).putInt(0);
-                    Native.input();
+                    Hooks.mouse(client, Integer.parseInt(words[1]), Integer.parseInt(words[2]), button, down == 1, 0);
                 }
             } else if (words[0].equals("move")) {
-                Native.begin().putInt(0).putFloat(Float.parseFloat(words[1])).putFloat(Float.parseFloat(words[2]));
-                Native.input();
+                Hooks.mouse(client, Integer.parseInt(words[1]), Integer.parseInt(words[2]), -1, false, 0);
             } else if (words[0].equals("hold")) {
-                Native.begin().putInt(1).putInt(Integer.parseInt(words[1])).putInt(0).putInt(0);
-                Native.input();
+                Hooks.mouse(client, Views.mouseX, Views.mouseY, words.length > 2 ? Integer.parseInt(words[2]) : 0,
+                        words[1].equals("1"), 0);
             } else if (words[0].equals("wheel")) {
-                Native.begin().putInt(2).putFloat(Float.parseFloat(words[1])).putInt(0).putInt(0);
-                Native.input();
+                Hooks.mouse(client, Views.mouseX, Views.mouseY, -1, false,
+                        Math.round(Float.parseFloat(words[1]) * 120));
             } else if (words[0].equals("key")) {
                 press(Integer.parseInt(words[1]), 0, 0);
             } else if (words[0].equals("ctrl")) {
@@ -250,6 +246,29 @@ public final class Trial implements Runnable {
                 client.options.perspective = Integer.parseInt(words[1]);
             } else if (words[0].equals("inventory")) {
                 client.setScreen(new net.minecraft.client.gui.screen.ingame.SurvivalInventoryScreen(client.player));
+            } else if (words[0].equals("riding")) {
+                client.player.openRidingInventory();
+            } else if (words[0].equals("slot") || words[0].equals("over")) {
+                // Point at a slot, and click it with a button.
+                int[] at = Views.middle(Views.SLOT, Integer.parseInt(words[1]));
+                Hooks.mouse(client, at[0], at[1], -1, false, 0);
+                for (int down = 1; words[0].equals("slot") && down >= 0; down--) {
+                    Hooks.mouse(client, at[0], at[1], words.length > 2 ? Integer.parseInt(words[2]) : 0, down == 1, 0);
+                }
+            } else if (words[0].equals("say")) {
+                client.setScreen(new net.minecraft.client.gui.screen.ChatScreen(rest));
+            } else if (words[0].equals("use")) {
+                // The block or animal in front of the player.
+                net.minecraft.util.hit.BlockHitResult hit = client.result;
+                if (hit != null && hit.entity != null) {
+                    client.interactionManager.interactEntity(client.player, hit.entity);
+                } else if (hit != null && hit.getBlockPos() != null) {
+                    client.interactionManager.onRightClick(client.player, client.world,
+                            client.player.inventory.getMainHandStack(), hit.getBlockPos(), hit.direction, hit.pos);
+                }
+            } else if (words[0].equals("item")) {
+                client.interactionManager.interactItem(client.player, client.world,
+                        client.player.inventory.getMainHandStack());
             } else if (words[0].equals("close")) {
                 client.setScreen(null);
             } else if (words[0].equals("down")) {

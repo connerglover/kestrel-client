@@ -34,11 +34,12 @@ public final class Agent implements ClassFileTransformer {
     private static final String PLAYER = "bet"; // AbstractClientPlayerEntity
     private static final String INTERACTION = "bda"; // ClientPlayerInteractionManager
     private static final String KEYS = "avb"; // KeyBinding
+    private static final String CHAT_SCREEN = "awv"; // ChatScreen
     private static final Map<String, Integer> CALLS = new HashMap<String, Integer>();
 
     static {
-        CALLS.put(CLIENT, 1);
-        CALLS.put(GAME_RENDERER, 23);
+        CALLS.put(CLIENT, 2);
+        CALLS.put(GAME_RENDERER, 24);
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
@@ -52,6 +53,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(PLAYER, 1);
         CALLS.put(INTERACTION, 1);
         CALLS.put(KEYS, 1);
+        CALLS.put(CHAT_SCREEN, 1);
     }
 
     private static final String HOOKS = "kestrel/Hooks";
@@ -141,6 +143,10 @@ public final class Agent implements ClassFileTransformer {
                     call(HOOKS, "screen", "(Ljava/lang/Object;)Ljava/lang/Object;");
                     super.visitTypeInsn(Opcodes.CHECKCAST, "axu");
                     super.visitVarInsn(Opcodes.ASTORE, 1);
+                    break;
+                case "awv.a([Ljava/lang/String;)V": // setSuggestions
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    call(HOOKS, "suggested", "(Ljava/lang/Object;)V");
                     break;
                 case "bfk.a(IFJ)V": // renderWorld
                     call(WORLD, "begin", "()V");
@@ -289,6 +295,14 @@ public final class Agent implements ClassFileTransformer {
             String to = owner + "." + name + type;
             if (id.equals("bfk.a(FJ)V") && to.equals("bew.c(FF)V")) { // increaseTransforms
                 call(PLUGINS, "turn", "(Ljava/lang/Object;FF)V");
+                return;
+            }
+            if (id.equals("bfk.a(FJ)V") && to.equals("axu.a(IIF)V")) { // Screen.render
+                call(HOOKS, "render", "(Ljava/lang/Object;IIF)V");
+                return;
+            }
+            if (id.equals("ave.s()V") && to.equals("axu.p()V")) { // tick: Screen.handleInput
+                call(HOOKS, "handle", "(Ljava/lang/Object;)V");
                 return;
             }
             if (id.equals("bfr.a(Lwn;Lauh;IF)V")) { // drawBlockOutline

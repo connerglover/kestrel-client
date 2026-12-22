@@ -9,7 +9,7 @@ use kestrel_editor::Stage;
 use kestrel_interface::Value;
 use kestrel_overlay::{
     Ask, Hud, Info, Keys, Menu, Options, Shown, Status,
-    hud::{self, Gui, Picture},
+    hud::{self, Drawn, Gui},
     menu::{self, chosen_theme},
 };
 use kestrel_plugins::{
@@ -35,6 +35,12 @@ const RESPAWN: i32 = 8;
 const WORLD: i32 = 16;
 /// Requests follow in the block, as a JSON list of names and values.
 const ASKS: i32 = 32;
+/// Letters go into a text field.
+const TYPING: i32 = 64;
+/// The player is changing the menus or the HUD.
+const EDITING: i32 = 128;
+/// The theme has a look for what opens while playing.
+const VIEWS: i32 = 256;
 
 pub struct Host {
     share: Share,
@@ -117,6 +123,18 @@ fn letter_name(code: i32) -> Option<&'static str> {
     })
 }
 
+/// Tell the add-on what to draw into the picture. Each takes twelve numbers.
+fn put_pictures(block: &mut Block, all: &[Drawn]) {
+    let room = block.left().saturating_sub(4) / 48;
+    block.put_int(all.len().min(room) as i32);
+    for p in all.iter().take(room) {
+        let (what, left) = p.what.numbers();
+        what.iter().for_each(|n| block.put_int(*n));
+        block.put_num(left);
+        p.at.iter().chain(&p.clip).for_each(|n| block.put_num(*n));
+    }
+}
+
 impl Host {
     pub fn open(block: &mut Block) -> Result<Self, String> {
         let (addon, game) = (block.text()?, block.text()?);
@@ -169,7 +187,25 @@ impl Host {
     }
     /// Whether Kestrel should draw the world.
     pub fn wants(&self) -> i32 {
-        if self.options.shaders() { WORLD } else { 0 }
+        [
+            (self.options.shaders(), WORLD),
+            (self.menu.views(), VIEWS),
+            (self.menu.typing(), TYPING),
+            (self.arrange.is_some(), EDITING),
+        ]
+        .map(|(on, flag)| if on { flag } else { 0 })
+        .iter()
+        .sum()
+    }
+    /// Draw what belongs above the items in the menu.
+    pub fn above(&mut self, block: &mut Block) -> Result<i32, String> {
+        let size = [block.int()?, block.int()?].map(|n| n.clamp(1, 16384) as u32);
+        let dpi = block.num()?.clamp(0.5, 8.);
+        let menu = &mut self.menu;
+        self.share.over(size, |behind, output| {
+            menu.draw_above(dpi, size, behind, output);
+        })?;
+        Ok(0)
     }
     pub fn atlas(&mut self, block: &mut Block, pixels: &[u8]) -> Result<i32, String> {
         let (d, q) = (&self.share.device, &self.share.queue);
@@ -649,20 +685,7 @@ impl Host {
                 block.put_num(*value);
             }
         }
-        let pictures = self.hud.pictures(dpi);
-        // Each takes seven numbers.
-        let room = block.left().saturating_sub(4) / 28;
-        block.put_int(pictures.len().min(room) as i32);
-        for p in pictures.iter().take(room) {
-            let (what, id, kind, left) = match p.what {
-                Picture::Item { id, kind, left } => (0, id, kind, left),
-                Picture::Effect(id) => (1, id, 0, 0.),
-            };
-            [what, id, kind].iter().for_each(|n| block.put_int(*n));
-            [left, p.at[0], p.at[1], p.size]
-                .iter()
-                .for_each(|n| block.put_num(*n));
-        }
+        put_pictures(block, &self.hud.pictures(dpi));
         Ok(0)
     }
 
@@ -704,6 +727,7 @@ impl Host {
                 status: match kind {
                     1 => Status::Home,
                     3 => Status::Dead,
+                    4 => Status::View,
                     _ => Status::Paused,
                 },
             };
@@ -738,11 +762,17 @@ impl Host {
                 name.chain(r.args).collect::<serde_json::Value>()
             });
             let all: Vec<_> = options.chain(asked).collect();
+            block.rewind();
             if !all.is_empty() {
                 answer |= ASKS;
-                block.rewind();
                 block.put_text(&serde_json::Value::from(all).to_string());
             }
+            let pictures = if self.arrange.is_some() {
+                Vec::new()
+            } else {
+                self.menu.pictures(dpi)
+            };
+            put_pictures(block, &pictures);
             return Ok(answer);
         }
         Ok(self.wants())

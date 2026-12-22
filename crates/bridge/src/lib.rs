@@ -101,6 +101,16 @@ mod entry {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_above(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| host.above(block)))
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_input(
         _: *mut c_void,
         _: *mut c_void,

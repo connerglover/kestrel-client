@@ -193,6 +193,8 @@ final class Requests {
                     later();
                 }
             }
+        } else if (name.startsWith("view_")) {
+            Views.run(client, name, args);
         } else if (name.startsWith("here_")) {
             here(client, name, first, args);
         }

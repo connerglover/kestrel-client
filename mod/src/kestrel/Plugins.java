@@ -184,7 +184,7 @@ public final class Plugins {
                 values[at] = value;
             }
         }
-        pictures(client, b);
+        pictures(client, b, false);
         apply(client);
     }
 
@@ -375,29 +375,39 @@ public final class Plugins {
         uses += code == options.useKey.getCode() ? 1 : 0;
     }
 
-    /** Draw the items and effects that the HUD left room for. */
-    private static void pictures(MinecraftClient client, ByteBuffer b) {
+    /** Draw what the theme left room for, in the window's own pixels. */
+    static void pictures(MinecraftClient client, ByteBuffer b, boolean menu) {
         int count = b.getInt();
-        if (count <= 0) {
+        if (count <= 0 && !menu) {
             return;
         }
         double unit = new Window(client).getScaleFactor();
         GlStateManager.pushMatrix();
+        // From the window's pixels to the game's own units.
+        GlStateManager.scale(1 / unit, 1 / unit, 1);
         GlStateManager.enableRescaleNormal();
         DiffuseLighting.enable();
+        float[] at = new float[4];
+        float[] clip = new float[4];
         for (; count > 0; count--) {
             int what = b.getInt();
             int id = b.getInt();
             int kind = b.getInt();
             float left = b.getFloat();
-            float x = b.getFloat();
-            float y = b.getFloat();
-            float size = b.getFloat();
+            for (int i = 0; i < 8; i++) {
+                (i < 4 ? at : clip)[i % 4] = b.getFloat();
+            }
+            boolean cut = at[0] < clip[0] || at[1] < clip[1] || at[0] + at[2] > clip[0] + clip[2]
+                    || at[1] + at[3] > clip[1] + clip[3];
+            if (cut) {
+                GL11.glEnable(GL11.GL_SCISSOR_TEST);
+                GL11.glScissor(Math.round(clip[0]), client.height - Math.round(clip[1] + clip[3]),
+                        Math.max(0, Math.round(clip[2])), Math.max(0, Math.round(clip[3])));
+            }
             GlStateManager.pushMatrix();
-            // From the window's pixels to the game's own units.
-            GlStateManager.translate(x / unit, y / unit, 0);
+            GlStateManager.translate(Math.round(at[0]), Math.round(at[1]), 0);
             if (what == 0 && Item.byRawId(id) != null) {
-                GlStateManager.scale(size / unit / 16, size / unit / 16, 1);
+                GlStateManager.scale(at[2] / 16, at[2] / 16, 1);
                 ItemStack stack = new ItemStack(Item.byRawId(id), 1, kind);
                 if (stack.isDamageable()) {
                     stack.setDamage(Math.round(stack.getMaxDamage() * (1 - left)));
@@ -408,15 +418,23 @@ public final class Plugins {
             } else if (what == 1 && id > 0 && id < StatusEffect.STATUS_EFFECTS.length
                     && StatusEffect.STATUS_EFFECTS[id] != null && StatusEffect.STATUS_EFFECTS[id].hasIcon()) {
                 int icon = StatusEffect.STATUS_EFFECTS[id].getIconLevel();
-                GlStateManager.scale(size / unit / 18, size / unit / 18, 1);
+                GlStateManager.scale(at[2] / 18, at[2] / 18, 1);
                 GlStateManager.disableLighting();
                 GlStateManager.enableBlend();
                 GlStateManager.color(1, 1, 1, 1);
                 client.getTextureManager().bindTexture(INVENTORY);
                 client.inGameHud.drawTexture(0, 0, icon % 8 * 18, 198 + icon / 8 * 18, 18, 18);
                 GlStateManager.enableLighting();
+            } else if (what > 1) {
+                Views.draw(client, what, id, at, clip);
             }
             GlStateManager.popMatrix();
+            if (cut) {
+                GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            }
+        }
+        if (menu) {
+            Views.finish(client);
         }
         DiffuseLighting.disable();
         GlStateManager.disableRescaleNormal();

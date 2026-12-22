@@ -1,6 +1,6 @@
 //! What shows over the game while playing. Its look comes from a theme's hud.kui.
 use crate::{menu::load, options::Result};
-use kestrel_interface::{Contract, Ui, Value, gpu::Renderer};
+use kestrel_interface::{Contract, Ui, Value, gpu::Renderer, ui::Area};
 use kestrel_plugins::Row;
 use std::{collections::BTreeMap, path::Path, rc::Rc};
 
@@ -42,9 +42,23 @@ pub struct Shown {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drawn {
     pub what: Picture,
-    /// Its top left corner and width, in the window's pixels.
-    pub at: [f32; 2],
-    pub size: f32,
+    /// Its place in the window's pixels: left, top, width and height.
+    pub at: [f32; 4],
+    /// The part of the window it may cover.
+    pub clip: [f32; 4],
+}
+/// Everything a theme left room for and that the game draws.
+pub(crate) fn pictures(ui: &Ui, dpi: f32) -> Vec<Drawn> {
+    let place = |a: Area| [a.x, a.y, a.w, a.h].map(|n| n * dpi);
+    let all = ui.seen().into_iter();
+    all.filter_map(|(name, area, clip)| {
+        Some(Drawn {
+            what: Picture::read(&name)?,
+            at: place(area),
+            clip: place(clip),
+        })
+    })
+    .collect()
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Picture {
@@ -55,10 +69,40 @@ pub enum Picture {
         left: f32,
     },
     Effect(i32),
+    /// A place for items in the open window, such as a chest.
+    Slot(i32),
+    /// One of the pictures the game offers together with a menu.
+    Icon(i32),
+    /// A player's face, by their place in the list.
+    Head(i32),
+    /// The player, or the animal whose window is open.
+    Figure(i32),
+    /// The messages, while someone types.
+    Chat,
+    /// The window around the items. A click outside of it drops what is held.
+    Window,
 }
 impl Picture {
+    /// Its number and up to three more for the add-on.
+    pub fn numbers(self) -> ([i32; 3], f32) {
+        match self {
+            Self::Item { id, kind, left } => ([0, id, kind], left),
+            Self::Effect(id) => ([1, id, 0], 0.),
+            Self::Slot(id) => ([2, id, 0], 0.),
+            Self::Icon(id) => ([3, id, 0], 0.),
+            Self::Head(id) => ([4, id, 0], 0.),
+            Self::Figure(id) => ([5, id, 0], 0.),
+            Self::Chat => ([6, 0, 0], 0.),
+            Self::Window => ([7, 0, 0], 0.),
+        }
+    }
     /// From the name that themes pass on as an element's `piece`.
     fn read(name: &str) -> Option<Self> {
+        match name {
+            "messages" => return Some(Self::Chat),
+            "window" => return Some(Self::Window),
+            _ => {}
+        }
         let mut words = name.split(' ');
         let (what, id) = (words.next()?, words.next()?.parse().ok()?);
         match what {
@@ -68,6 +112,10 @@ impl Picture {
                 left: words.next()?.parse().ok()?,
             }),
             "effect" => Some(Self::Effect(id)),
+            "slot" => Some(Self::Slot(id)),
+            "icon" => Some(Self::Icon(id)),
+            "head" => Some(Self::Head(id)),
+            "figure" => Some(Self::Figure(id)),
             _ => None,
         }
     }
@@ -304,15 +352,7 @@ impl Hud {
     }
     /// Items and effects for the game to draw over the HUD.
     pub fn pictures(&self, dpi: f32) -> Vec<Drawn> {
-        let all = self.ui.pieces().into_iter().filter(|p| p.3);
-        all.filter_map(|(name, area, _, _)| {
-            Some(Drawn {
-                what: Picture::read(&name)?,
-                at: [area.x * dpi, area.y * dpi],
-                size: area.w * dpi,
-            })
-        })
-        .collect()
+        pictures(&self.ui, dpi)
     }
     pub fn draw(
         &mut self,

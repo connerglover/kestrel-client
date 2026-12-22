@@ -1,6 +1,7 @@
 package kestrel;
 
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.GlStateManager;
 import java.awt.Toolkit;
 import java.io.File;
 import java.nio.ByteBuffer;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.screen.TitleScreen;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
+import org.lwjgl.opengl.GL11;
 
 /** The calls the game makes, on its drawing thread. */
 public final class Hooks {
@@ -21,6 +23,9 @@ public final class Hooks {
     private static final int WORLD = 16;
     /** Requests follow in the block, as JSON. */
     private static final int ASKS = 32;
+    private static final int TYPING = 64;
+    private static final int EDITING = 128;
+    private static final int VIEWS = 256;
 
     /** Runs after each frame. Only the self-running test sets this. */
     static Runnable after;
@@ -45,7 +50,9 @@ public final class Hooks {
             Native.begin();
             Native.text(Agent.folder.getPath());
             Native.text(MinecraftClient.getInstance().runDirectory.getAbsolutePath());
-            World.wanted = (Native.open() & WORLD) != 0;
+            int todo = Native.open();
+            World.wanted = (todo & WORLD) != 0;
+            Views.on = (todo & VIEWS) != 0;
             Plugins.names(Native.read());
             ready = true;
             say("Ready.");
@@ -143,7 +150,9 @@ public final class Hooks {
     }
 
     private static void draw(MinecraftClient client) {
-        int menu = client.currentScreen instanceof MenuScreen ? ((MenuScreen) client.currentScreen).kind : 0;
+        boolean view = Views.owns(client.currentScreen);
+        int menu = client.currentScreen instanceof MenuScreen ? ((MenuScreen) client.currentScreen).kind
+                : view ? MenuScreen.VIEW : 0;
         if (client.world != null) {
             Requests.entered(client);
         }
@@ -152,7 +161,7 @@ public final class Hooks {
             return;
         }
         if (menu != 0) {
-            if (menu != wasOpen) {
+            if (menu != wasOpen && !view) {
                 if (menu == MenuScreen.PAUSED) {
                     Requests.picture(client);
                 }
@@ -160,11 +169,18 @@ public final class Hooks {
                 News.next.addProperty("loading", Requests.loading);
             }
             input(client);
+            if (view) {
+                Views.tell(client);
+            } else {
+                Views.closed();
+            }
             if (!News.next.entrySet().isEmpty()) {
                 String news = News.next.toString();
                 News.next = new JsonObject();
                 Native.tell(news);
             }
+        } else {
+            Views.closed();
         }
         wasOpen = menu;
         ByteBuffer b = Native.begin();
@@ -179,7 +195,20 @@ public final class Hooks {
             Requests.add(Native.read());
         }
         World.wanted = (todo & WORLD) != 0;
+        Views.on = (todo & VIEWS) != 0;
+        Views.typing = (todo & TYPING) != 0;
+        Views.editing = (todo & EDITING) != 0;
         waiting |= todo;
+        if (menu != 0) {
+            Views.start();
+            client.gameRenderer.setupHudMatrixMode();
+            GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
+            Plugins.pictures(client, Native.block(), true);
+            if (view && Views.hasTip()) {
+                Native.begin().putInt(client.width).putInt(client.height).putFloat(scale);
+                Native.above();
+            }
+        }
     }
 
     private static int wasOpen;
@@ -193,28 +222,8 @@ public final class Hooks {
                 }
                 continue;
             }
-            ByteBuffer b = Native.begin();
-            b.putInt(0).putFloat(Mouse.getEventX() / scale)
-                    .putFloat((client.height - 1 - Mouse.getEventY()) / scale);
-            Native.input();
-            if (Mouse.getEventButton() == 0) {
-                Native.begin().putInt(1);
-                Native.on(Mouse.getEventButtonState());
-                Native.on(Screen.hasShiftDown());
-                Native.on(Screen.hasControlDown());
-                Native.input();
-            }
-            if (Mouse.getEventButton() > 0) {
-                Native.begin().putInt(5).putInt(Mouse.getEventButton());
-                Native.on(Mouse.getEventButtonState());
-                Native.input();
-            }
-            if (Mouse.getEventDWheel() != 0) {
-                Native.begin().putInt(2).putFloat(Mouse.getEventDWheel() / 120f);
-                Native.on(Screen.hasShiftDown());
-                Native.on(Screen.hasControlDown());
-                Native.input();
-            }
+            mouse(client, Mouse.getEventX(), client.height - 1 - Mouse.getEventY(), Mouse.getEventButton(),
+                    Mouse.getEventButtonState(), Mouse.getEventDWheel());
         }
         while (Keyboard.next()) {
             if (!Keyboard.getEventKeyState()) {
@@ -231,12 +240,78 @@ public final class Hooks {
                 fullscreen = true;
                 continue;
             }
-            Native.begin().putInt(3).putInt(code);
+            if (code == client.options.screenshotKey.getCode() && !Keyboard.isRepeatEvent()) {
+                client.handleKeyInput();
+                continue;
+            }
+            key(client, code, Keyboard.getEventCharacter(), Keyboard.isRepeatEvent(),
+                    Screen.hasControlDown() && !Screen.hasAltDown());
+        }
+    }
+
+    /** One change of the mouse, in the window's pixels from the top left. `button` is -1 for none. */
+    static void mouse(MinecraftClient client, int x, int y, int button, boolean down, int wheel) {
+        Native.begin().putInt(0).putFloat(x / scale).putFloat(y / scale);
+        Native.input();
+        if (button == 0) {
+            Native.begin().putInt(1);
+            Native.on(down);
             Native.on(Screen.hasShiftDown());
-            Native.on(Screen.hasControlDown() && !Screen.hasAltDown());
-            Native.on(Keyboard.isRepeatEvent());
-            Native.block().putInt(Keyboard.getEventCharacter());
+            Native.on(Screen.hasControlDown());
             Native.input();
+        }
+        if (button > 0) {
+            Native.begin().putInt(5).putInt(button);
+            Native.on(down);
+            Native.input();
+        }
+        if (wheel != 0) {
+            Native.begin().putInt(2).putFloat(wheel / 120f);
+            Native.on(Screen.hasShiftDown());
+            Native.on(Screen.hasControlDown());
+            Native.input();
+        }
+        if (Views.owns(client.currentScreen)) {
+            Views.mouse(client, x, y, button, down, wheel);
+        }
+    }
+
+    static void key(MinecraftClient client, int code, char letter, boolean repeat, boolean ctrl) {
+        if (!ctrl && Views.owns(client.currentScreen) && Views.key(client, code)) {
+            return;
+        }
+        Native.begin().putInt(3).putInt(code);
+        Native.on(Screen.hasShiftDown());
+        Native.on(ctrl);
+        Native.on(repeat);
+        Native.block().putInt(letter);
+        Native.input();
+    }
+
+    /** The game draws the open screen, unless Kestrel does. */
+    public static void render(Object screen, int mouseX, int mouseY, float part) {
+        if (!Views.owns(screen)) {
+            ((Screen) screen).render(mouseX, mouseY, part);
+        }
+    }
+
+    /** The game reads the mouse and keyboard for the open screen, 20 times a second. */
+    public static void handle(Object screen) throws java.io.IOException {
+        if (!Views.owns(screen)) {
+            ((Screen) screen).handleInput();
+            return;
+        }
+        try {
+            input(MinecraftClient.getInstance());
+            work();
+        } catch (Throwable problem) {
+            stop(problem);
+        }
+    }
+
+    public static void suggested(Object all) {
+        if (ready && Views.on) {
+            Views.suggested((String[]) all);
         }
     }
 
@@ -252,6 +327,9 @@ public final class Hooks {
             client.toggleFullscreen();
         }
         Requests.work(client);
+        if (Views.owns(client.currentScreen)) {
+            Views.work(client);
+        }
         if (!(client.currentScreen instanceof MenuScreen)) {
             return;
         }
