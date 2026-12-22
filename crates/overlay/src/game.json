@@ -1,11 +1,69 @@
 {
   "pages": [
-    {"id": "game", "label": "Game", "controls": [
+    {"id": "display", "label": "Display", "controls": [
       {"id": "fullscreen", "label": "Fullscreen", "kind": "toggle", "default": false},
-      {"id": "vsync", "label": "Match the display's refresh rate", "kind": "toggle", "default": true},
-      {"id": "sensitivity", "label": "Mouse sensitivity", "kind": "slider", "min": 0.1, "max": 3, "step": 0.05, "default": 1},
-      {"id": "invert", "label": "Invert vertical look", "kind": "toggle", "default": false},
-      {"id": "calm", "label": "Reduce motion in menus", "kind": "toggle", "default": false}
+      {"id": "vsync", "label": "Match the display's refresh rate", "kind": "toggle", "default": true, "note": "Prevents tearing. Turn it off for the least mouse delay."},
+      {"id": "max_fps", "label": "Frame rate limit", "kind": "slider", "min": 30, "max": 260, "step": 10, "default": 120, "unit": " FPS", "high": "No limit"},
+      {"id": "view", "label": "Render distance", "kind": "slider", "min": 2, "max": 32, "step": 1, "default": 12, "unit": " chunks"},
+      {"id": "gui", "label": "Minecraft HUD size", "kind": "choice", "choices": ["Auto", "Small", "Normal", "Large"], "default": "Auto"},
+      {"id": "particles", "label": "Particles", "kind": "choice", "choices": ["Minimal", "Fewer", "All"], "default": "All"},
+      {"id": "mip", "label": "Distant texture smoothing", "kind": "slider", "min": 0, "max": 4, "step": 1, "default": 4, "low": "Off"},
+      {"id": "alt_blocks", "label": "Vary repeated blocks", "kind": "toggle", "default": true, "note": "Turns some grass and stone so they look less tiled."}
+    ]},
+    {"id": "display_old", "label": "Only with the Original look", "controls": [
+      {"id": "graphics", "label": "Graphics", "kind": "choice", "choices": ["Fast", "Fancy"], "default": "Fancy"},
+      {"id": "smooth", "label": "Smooth lighting", "kind": "choice", "choices": ["Off", "Some", "Full"], "default": "Full"},
+      {"id": "bright", "label": "Brightness", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 0, "unit": "%"},
+      {"id": "old_clouds", "label": "Clouds", "kind": "choice", "choices": ["Off", "Fast", "Fancy"], "default": "Fancy"},
+      {"id": "entity_shadows", "label": "Round shadows under creatures", "kind": "toggle", "default": true},
+      {"id": "anaglyph", "label": "3D for red and blue glasses", "kind": "toggle", "default": false}
+    ]},
+    {"id": "sound", "label": "Sound", "controls": [
+      {"id": "s_master", "label": "All sounds", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"}
+    ]},
+    {"id": "sound_mix", "label": "Mix", "controls": [
+      {"id": "s_music", "label": "Music", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
+      {"id": "s_records", "label": "Jukeboxes and note blocks", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
+      {"id": "s_weather", "label": "Weather", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
+      {"id": "s_blocks", "label": "Blocks", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
+      {"id": "s_hostile", "label": "Hostile creatures", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
+      {"id": "s_friendly", "label": "Friendly creatures", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
+      {"id": "s_players", "label": "Players", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
+      {"id": "s_ambient", "label": "Caves and surroundings", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"}
+    ]},
+    {"id": "controls", "label": "Mouse", "controls": [
+      {"id": "sensitivity", "label": "Mouse sensitivity", "kind": "slider", "min": 0.1, "max": 2, "step": 0.05, "default": 1},
+      {"id": "invert", "label": "Invert vertical look", "kind": "toggle", "default": false}
+    ]},
+    {"id": "chat", "label": "Chat", "controls": [
+      {"id": "chat_show", "label": "Messages", "kind": "choice", "choices": ["All", "Commands only", "Hidden"], "default": "All"},
+      {"id": "chat_scale", "label": "Text size", "kind": "slider", "min": 50, "max": 100, "step": 5, "default": 100, "unit": "%"},
+      {"id": "chat_opacity", "label": "Background", "kind": "slider", "min": 10, "max": 100, "step": 5, "default": 100, "unit": "%"},
+      {"id": "chat_width", "label": "Width", "kind": "slider", "min": 40, "max": 320, "step": 10, "default": 320, "unit": " px"},
+      {"id": "chat_closed", "label": "Height while playing", "kind": "slider", "min": 20, "max": 180, "step": 10, "default": 90, "unit": " px"},
+      {"id": "chat_open", "label": "Height while typing", "kind": "slider", "min": 20, "max": 180, "step": 10, "default": 180, "unit": " px"},
+      {"id": "chat_colors", "label": "Colored text", "kind": "toggle", "default": true},
+      {"id": "chat_links", "label": "Links can be opened", "kind": "toggle", "default": true},
+      {"id": "chat_ask", "label": "Ask before opening a link", "kind": "toggle", "default": true, "when": {"id": "chat_links", "equals": true}}
+    ]},
+    {"id": "player", "label": "Player", "controls": [
+      {"id": "sk_cape", "label": "Cape", "kind": "toggle", "default": true},
+      {"id": "sk_hat", "label": "Hat", "kind": "toggle", "default": true},
+      {"id": "sk_jacket", "label": "Jacket", "kind": "toggle", "default": true},
+      {"id": "sk_la", "label": "Left sleeve", "kind": "toggle", "default": true},
+      {"id": "sk_ra", "label": "Right sleeve", "kind": "toggle", "default": true},
+      {"id": "sk_ll", "label": "Left trouser leg", "kind": "toggle", "default": true},
+      {"id": "sk_rl", "label": "Right trouser leg", "kind": "toggle", "default": true}
+    ]},
+    {"id": "general", "label": "Menus", "controls": [
+      {"id": "calm", "label": "Reduce motion", "kind": "toggle", "default": false, "note": "Menus appear without sliding or bouncing."},
+      {"id": "menu_size", "label": "Text size", "kind": "choice", "choices": ["Normal", "Large"], "default": "Normal"},
+      {"id": "solid", "label": "Solid menus", "kind": "toggle", "default": false, "note": "Replaces the glass with a plain background that's easier to read."}
+    ]},
+    {"id": "general_game", "label": "Game", "controls": [
+      {"id": "debug_less", "label": "Shorter F3 screen", "kind": "toggle", "default": false, "note": "Hides coordinates, for streaming and recording."},
+      {"id": "unicode", "label": "Unicode font everywhere", "kind": "toggle", "default": false},
+      {"id": "touch", "label": "Touchscreen", "kind": "toggle", "default": false}
     ]}
   ],
   "presets": [{"id": "default", "label": "Default", "values": {}}]

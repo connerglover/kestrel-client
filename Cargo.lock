@@ -1132,6 +1132,7 @@ version = "0.1.0-dev.1"
 dependencies = [
  "ash",
  "kestrel-overlay",
+ "kestrel-render",
  "kestrel-runtime",
  "pollster",
  "serde_json",

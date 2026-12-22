@@ -18,15 +18,35 @@ final class Native {
 
     private static native int input(long at, int size);
 
+    private static native int tell(long at, int size, long from, int bytes);
+
+    private static native int atlas(long at, int size, long from, int bytes);
+
+    private static native int mesh(long at, int size, long from, int bytes);
+
+    private static native int feed(long at, int size);
+
+    private static native int world(long at, int size);
+
+    private static native int lens(long at, int size);
+
+    private static native int keep(long at, int size);
+
+    private static native int leave(long at, int size);
+
     static ByteBuffer begin() {
         BLOCK.clear();
         return BLOCK;
     }
 
     static void text(String text) {
+        text(BLOCK, text);
+    }
+
+    static void text(ByteBuffer to, String text) {
         byte[] bytes = (text == null ? "" : text).getBytes(StandardCharsets.UTF_8);
         int length = Math.min(bytes.length, 1024);
-        BLOCK.putInt(length).put(bytes, 0, length);
+        to.putInt(length).put(bytes, 0, length);
     }
 
     static void on(boolean value) {
@@ -34,17 +54,21 @@ final class Native {
     }
 
     private static int check(int answer) {
-        BLOCK.clear();
+        return check(BLOCK, answer);
+    }
+
+    private static int check(ByteBuffer block, int answer) {
+        block.clear();
         if (answer < 0) {
-            byte[] text = new byte[Math.max(0, Math.min(BLOCK.getInt(), BLOCK.remaining()))];
-            BLOCK.get(text);
+            byte[] text = new byte[Math.max(0, Math.min(block.getInt(), block.remaining()))];
+            block.get(text);
             throw new IllegalStateException(new String(text, StandardCharsets.UTF_8));
         }
         return answer;
     }
 
-    static void open() {
-        check(open(AT, BLOCK.capacity()));
+    static int open() {
+        return check(open(AT, BLOCK.capacity()));
     }
 
     /** What the game has to do. Changed options can then be read from the buffer. */
@@ -54,5 +78,59 @@ final class Native {
 
     static void input() {
         check(input(AT, BLOCK.capacity()));
+    }
+
+    /** News for the menu, as JSON. */
+    static void tell(String news) {
+        byte[] bytes = news.getBytes(StandardCharsets.UTF_8);
+        ByteBuffer text = ByteBuffer.allocateDirect(bytes.length);
+        text.put(bytes).clear();
+        begin();
+        check(tell(AT, BLOCK.capacity(), MemoryUtil.getAddress0(text), bytes.length));
+    }
+
+    /** The text that Kestrel left at the block's current place. */
+    static String read() {
+        byte[] text = new byte[Math.max(0, Math.min(BLOCK.getInt(), BLOCK.remaining()))];
+        BLOCK.get(text);
+        return new String(text, StandardCharsets.UTF_8);
+    }
+
+    /** Each block's color and the list of pictures on the sheet are in `about`. */
+    static void atlas(ByteBuffer about, ByteBuffer pixels) {
+        check(about, atlas(MemoryUtil.getAddress0(about), about.capacity(),
+                MemoryUtil.getAddress0(pixels), pixels.capacity()));
+    }
+
+    static void mesh(int x, int y, int z, int layer, ByteBuffer corners, int bytes) {
+        begin().putInt(x).putInt(y).putInt(z).putInt(layer);
+        check(mesh(AT, BLOCK.capacity(), MemoryUtil.getAddress0(corners), bytes));
+    }
+
+    static void feed(ByteBuffer changes) {
+        check(changes, feed(MemoryUtil.getAddress0(changes), changes.capacity()));
+    }
+
+    static void world() {
+        check(world(AT, BLOCK.capacity()));
+    }
+
+    /** The camera settings, in the order that `World` reads them. */
+    static ByteBuffer lens() {
+        check(lens(AT, BLOCK.capacity()));
+        return BLOCK;
+    }
+
+    /** Answers how wide the sun's picture is, or 0. Its matrix is in the block. */
+    static int keep() {
+        return check(keep(AT, BLOCK.capacity()));
+    }
+
+    static ByteBuffer block() {
+        return BLOCK;
+    }
+
+    static void leave() {
+        check(leave(AT, BLOCK.capacity()));
     }
 }

@@ -29,6 +29,7 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "light.wgsl",
     "water.wgsl",
     "hand.wgsl",
+    "game.wgsl",
     "lens.wgsl"
 );
 const LIMIT: u64 = 1 << 20;

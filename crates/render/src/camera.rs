@@ -83,9 +83,12 @@ fn turn(axis: usize, degrees: f32) -> Matrix {
 /// Looks along -Z, as the held item expects.
 fn lens(fov: f32, aspect: f32, far: f32) -> Matrix {
     let tall = 1. / (fov.clamp(1., 170.).to_radians() * 0.5).tan();
+    opened(tall / aspect, tall, far)
+}
+fn opened(wide: f32, tall: f32, far: f32) -> Matrix {
     let depth = far / (NEAR - far);
     [
-        [tall / aspect, 0., 0., 0.],
+        [wide, 0., 0., 0.],
         [0., tall, 0., 0.],
         [0., 0., depth, -1.],
         [0., 0., depth * NEAR, 0.],
@@ -103,6 +106,21 @@ pub struct Lens {
 }
 
 impl Camera {
+    /// The exact camera of a game that also draws part of the picture. `view`
+    /// takes a position to the eye, looking along -Z. `open` is how much wide
+    /// and tall are magnified, the first two numbers of a projection's diagonal.
+    pub fn of_game(view: Matrix, open: [f32; 2]) -> Self {
+        let [x, y, z, w] = invert(view)[3];
+        let row = |i: usize| unit([view[0][i], view[1][i], view[2][i]]);
+        let to_clip = opened(open[0], open[1], FAR);
+        Self {
+            at: [x / w, y / w, z / w],
+            side: row(0),
+            up: row(1),
+            to_clip: times(to_clip, view),
+            hand: opened(open[0], open[1], 16.),
+        }
+    }
     /// `solid` says whether a point is inside a block, to keep the camera out of walls.
     pub fn new(eye: &Eye, lens_: Lens, aspect: f32, solid: &dyn Fn([f32; 3]) -> bool) -> Self {
         let (sy, cy) = eye.yaw.to_radians().sin_cos();
@@ -243,6 +261,39 @@ mod tests {
             for (j, v) in column.iter().enumerate() {
                 assert!((v - f32::from(u8::from(i == j))).abs() < 1e-2);
             }
+        }
+    }
+
+    #[test]
+    fn a_games_own_camera_gives_the_same_picture() {
+        let eye = Eye {
+            at: [40., 70., 41.],
+            yaw: 33.,
+            pitch: 12.,
+            ..Default::default()
+        };
+        let own = Camera::new(&eye, LENS, 1.5, &|_| false);
+        let back = cross(own.side, own.up);
+        let axes = [own.side, own.up, back];
+        let mut view = moved([0.; 3]);
+        for (c, column) in view.iter_mut().enumerate().take(3) {
+            for r in 0..3 {
+                column[r] = axes[r][c];
+            }
+        }
+        let view = times(view, moved(own.at.map(|v| -v)));
+        let tall = 1. / 35_f32.to_radians().tan();
+        let c = Camera::of_game(view, [tall / 1.5, tall]);
+        for i in 0..3 {
+            assert!((c.at[i] - own.at[i]).abs() < 1e-3 && (c.up[i] - own.up[i]).abs() < 1e-4);
+        }
+        for (a, b) in c
+            .to_clip
+            .as_flattened()
+            .iter()
+            .zip(own.to_clip.as_flattened())
+        {
+            assert!((a - b).abs() < 2e-3, "{a} {b}");
         }
     }
 

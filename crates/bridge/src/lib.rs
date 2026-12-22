@@ -10,6 +10,10 @@ mod gl;
 mod host;
 #[cfg(windows)]
 mod share;
+#[cfg(windows)]
+mod tiles;
+#[cfg(windows)]
+mod world;
 
 #[cfg(windows)]
 mod entry {
@@ -66,8 +70,9 @@ mod entry {
     ) -> i32 {
         call(at, size, |block| {
             let host = Host::open(block)?;
+            let answer = host.wants();
             HOST.with(|h| *h.borrow_mut() = Some(ManuallyDrop::new(host)));
-            Ok(0)
+            Ok(answer)
         })
     }
 
@@ -89,5 +94,105 @@ mod entry {
         size: i32,
     ) -> i32 {
         call(at, size, |block| with(|host| host.input(block)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_tell(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+        from: i64,
+        bytes: i32,
+    ) -> i32 {
+        call(at, size, |_| with(|host| host.tell(data(from, bytes))))
+    }
+
+    /// Pictures and meshes stay in the game's own memory during the call.
+    fn data<'a>(from: i64, bytes: i32) -> &'a [u8] {
+        if from == 0 || bytes <= 0 {
+            return &[];
+        }
+        // SAFETY: the add-on passes a direct buffer with this many bytes, and
+        // nothing keeps the slice after the call.
+        unsafe { std::slice::from_raw_parts(from as *const u8, bytes as usize) }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_atlas(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+        from: i64,
+        bytes: i32,
+    ) -> i32 {
+        call(at, size, |block| {
+            with(|host| host.atlas(block, data(from, bytes)))
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_mesh(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+        from: i64,
+        bytes: i32,
+    ) -> i32 {
+        call(at, size, |block| {
+            with(|host| host.mesh(block, data(from, bytes)))
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_feed(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| host.feed(block)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_world(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| host.world(block)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_lens(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| host.lens(block)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_keep(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| host.keep(block)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_leave(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |_| with(|host| host.leave_sun()))
     }
 }

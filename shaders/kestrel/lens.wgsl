@@ -3,15 +3,21 @@
 @group(1) @binding(1) var last: texture_2d<f32>;
 @group(1) @binding(2) var depth: texture_depth_2d;
 
+// A blinded player only sees what is close.
+fn shown(c: vec2i) -> vec3f {
+  let seen = textureLoad(scene, c, 0).rgb;
+  if frame.mood.y <= 0. { return seen; }
+  return seen * sight(far_of(textureLoad(depth, c, 0)));
+}
 // Combine this frame with the ones before it, which smooths edges and noise.
 @fragment fn settle(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let c = vec2i(at.xy); let limit = vec2i(frame.size.xy) - 1;
-  let now = textureLoad(scene, c, 0).rgb;
+  let now = shown(c);
   if frame.info.y < 0.5 || opt.smoothing < 1.5 { return vec4f(now, 1.); }
   var low = now; var high = now; var z = 1.; var mean = vec3f(0.); var square = vec3f(0.);
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
     let q = clamp(c + vec2i(x, y), vec2i(0), limit);
-    let s = calm(textureLoad(scene, q, 0).rgb);
+    let s = calm(shown(q));
     mean += s; square += s * s;
     z = min(z, textureLoad(depth, q, 0));
   } }

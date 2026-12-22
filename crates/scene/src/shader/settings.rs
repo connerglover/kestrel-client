@@ -91,6 +91,17 @@ record!(Control {
     choices: Option<Vec<String>>,
     #[serde(default, deserialize_with = "present")]
     when: Option<Condition>,
+    /// One sentence under the label.
+    #[serde(default, deserialize_with = "present")]
+    note: Option<String>,
+    /// Follows the number, such as "%" or " blocks".
+    #[serde(default, deserialize_with = "present")]
+    unit: Option<String>,
+    /// Shown instead of the lowest and the highest number.
+    #[serde(default, deserialize_with = "present")]
+    low: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    high: Option<String>,
 });
 
 fn choices<'de, D: Deserializer<'de>>(de: D) -> Result<Option<Vec<String>>, D::Error> {
@@ -164,6 +175,12 @@ fn valid_label(s: &str) -> bool {
 
 impl Control {
     fn valid_spec(&self) -> bool {
+        let words = [&self.note, &self.low, &self.high];
+        let unit = self.unit.as_deref().is_none_or(|u| valid_label(u.trim()));
+        unit && words.into_iter().flatten().all(|w| valid_label(w)) && self.valid_kind()
+    }
+
+    fn valid_kind(&self) -> bool {
         match (self.kind, self.min, self.max, self.step, &self.choices) {
             (Kind::Toggle, None, None, None, None) => true,
             (Kind::Choice, None, None, None, Some(options)) => {

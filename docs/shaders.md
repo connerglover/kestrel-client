@@ -31,6 +31,7 @@ The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance
 | `air.wgsl` | Light shafts and haze |
 | `light.wgsl` | Combines all light, and draws sky, clouds, stars and fog |
 | `water.wgsl` | Water and ice |
+| `game.wgsl` | Adds what a game drew itself, such as creatures and the hand in the original game |
 | `hand.wgsl` | Held item |
 | `lens.wgsl` | Smoothing over time, exposure, bloom, tone, blur and sharpening |
 
@@ -39,10 +40,11 @@ The passes and what each one reads are fixed for now. Packs can't add passes or 
 ## What the game provides
 
 - The eye: position, direction, first or third person, walking movement, and sprint zoom
-- Block numbers and light levels for the loaded 96 × 256 × 96 blocks
+- Block numbers and light levels for the loaded blocks: 96 × 256 × 96 in the Rust game, 256 × 256 × 256 in the original. Shaders get the size as `WORLD`. Use `block_at` to read a block safely
 - Triangles for terrain, creatures, items, fluids and the held item, with their tiles
-- Direction of the sun, world position, time, and any fluid around the eye
+- Direction of the sun, world position, time, any fluid around the eye, and how hard it rains
+- Whether this is the Overworld, the Nether or the End, how far a blinded player sees, the strength of night vision, and blocks being broken. Shaders read these from `frame.mood` and `frame.cracks`
 
-[crates/render](../crates/render/src/draw.rs) defines this as `Scene`. Any game that fills it in can use the renderer.
+[crates/render](../crates/render/src/draw.rs) defines this as `Scene`, and as `Given` for a game that shares the drawing. Any game that fills it in can use the renderer.
 
-The game still draws fire, particles, experience orbs, explosions, cracks and the block outline over the finished picture.
+The Rust game still draws fire, particles, experience orbs, explosions, cracks and the block outline over the finished picture.

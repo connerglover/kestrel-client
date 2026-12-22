@@ -5,6 +5,6 @@ pub mod camera;
 mod draw;
 pub mod pack;
 
-pub use camera::{Eye, Step, View};
-pub use draw::{Cell, Extras, Fluid, Mesh, Renderer, Scene, Surface, Tiles, WORLD};
+pub use camera::{Camera, Eye, Step, View};
+pub use draw::{Cell, Extras, Fluid, Given, Mesh, Place, Renderer, Scene, Surface, Tiles, WORLD};
 pub use pack::Pack;

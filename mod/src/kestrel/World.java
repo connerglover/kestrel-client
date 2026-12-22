@@ -1,0 +1,764 @@
+package kestrel;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import net.minecraft.block.Block;
+import net.minecraft.block.LeavesBlock;
+import net.minecraft.block.entity.BeaconBlockEntity;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.EndPortalBlockEntity;
+import net.minecraft.block.material.Material;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.render.BlockBreakingInfo;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BuiltChunkStorage;
+import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.WorldRenderer;
+import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
+import net.minecraft.client.render.entity.EntityRenderDispatcher;
+import net.minecraft.client.resource.AnimationMetadata;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.client.texture.Sprite;
+import net.minecraft.client.texture.SpriteAtlasTexture;
+import net.minecraft.client.world.BuiltChunk;
+import net.minecraft.client.world.ChunkAssemblyHelper;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkSection;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
+import com.mojang.blaze3d.platform.GLX;
+import com.mojang.blaze3d.platform.GlStateManager;
+
+/**
+ * Tells Kestrel about the world and lets it draw the ground, water and sky.
+ * The game still draws everything else, onto an empty picture that Kestrel
+ * then lights and places. All of this runs on the game's drawing thread.
+ */
+public final class World {
+    /** Sections along each side of the part that light is traced through. */
+    private static final int WIDE = 16;
+    /** Bytes that one described section needs. */
+    private static final int SECTION = 4 * 4 + 8192 + 4096;
+
+    /** The player chose a look that Kestrel draws. */
+    static boolean wanted;
+    /** Kestrel has the block pictures and hears about changes. */
+    private static boolean open;
+    /** The game is drawing for Kestrel right now. */
+    private static boolean drawing;
+    private static Thread thread;
+
+    private static ByteBuffer feed;
+    private static final FloatBuffer PROJECTION = BufferUtils.createFloatBuffer(16);
+    private static final FloatBuffer SUN = BufferUtils.createFloatBuffer(16);
+    private static final FloatBuffer VIEW = BufferUtils.createFloatBuffer(16);
+
+    private static Field storageField;
+    private static Field lightField;
+    private static Field cracksField;
+    private static Field[] distanceFields;
+
+    // Camera settings of the look.
+    private static float distance;
+    private static float shoulder;
+    private static float bobbing;
+    private static boolean hand;
+    private static float handFov;
+    private static float range;
+    private static final float[] steps = new float[4];
+    private static boolean bobbed;
+    private static boolean moved;
+    private static Object marker;
+    private static final Map<Sprite, Integer> frames = new IdentityHashMap<Sprite, Integer>();
+    private static int[] light;
+
+    private static ClientWorld world;
+    private static BuiltChunkStorage storage;
+    private static ChunkAssemblyHelper[] built;
+    private static long[] places;
+    private static int west;
+    private static int north;
+    private static final Chunk[] known = new Chunk[WIDE * WIDE];
+    private static final boolean[] stale = new boolean[WIDE * WIDE * 16];
+
+    private World() {}
+
+    static void stop() {
+        wanted = false;
+        open = false;
+        if (drawing) {
+            drawing = false;
+            relight(false);
+            MinecraftClient.getInstance().getEntityRenderManager().setRenderShadows(true);
+            MinecraftClient.getInstance().worldRenderer.reload();
+        }
+    }
+
+    /** Fields are found by type, since their names differ in the finished game. */
+    private static Field field(Class<?> owner, Class<?> type) {
+        for (Field f : owner.getDeclaredFields()) {
+            if (f.getType() == type && !Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                return f;
+            }
+        }
+        throw new IllegalStateException(owner.getName() + " looks different than expected.");
+    }
+
+    /** thirdPersonDistance and its last value share a type, so they go by name. */
+    private static Field named(String name) throws NoSuchFieldException {
+        Field f = GameRenderer.class.getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    private static BuiltChunkStorage storage(MinecraftClient client) throws IllegalAccessException {
+        return (BuiltChunkStorage) storageField.get(client.worldRenderer);
+    }
+
+    /** The game is about to draw its world. */
+    public static void begin() {
+        drawing = false;
+        if (!wanted) {
+            open = false;
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        Entity eye = client.getCameraEntity();
+        if (client.world == null || eye == null || !GLX.supportsFbo() || client.options.anaglyph3d) {
+            return;
+        }
+        try {
+            if (thread == null) {
+                storageField = field(WorldRenderer.class, BuiltChunkStorage.class);
+                distanceFields = new Field[] {named("q"), named("r")};
+                cracksField = WorldRenderer.class.getDeclaredField("x"); // blockBreakingInfos
+                cracksField.setAccessible(true);
+                lightField = field(GameRenderer.class, NativeImageBackedTexture.class);
+                feed = ByteBuffer.allocateDirect(1 << 20).order(ByteOrder.nativeOrder());
+                thread = Thread.currentThread();
+            }
+            Object now = client.getSpriteAtlasTexture().getSprite("minecraft:blocks/stone");
+            if (!open || marker != now) {
+                pictures(client);
+                marker = now;
+                open = true;
+                storage = null;
+                world = null;
+                // Every mesh is made again, and Kestrel hears about each one.
+                client.worldRenderer.reload();
+            }
+            changes(client, eye);
+            ByteBuffer lens = Native.lens();
+            distance = lens.getFloat();
+            shoulder = lens.getFloat();
+            bobbing = lens.getFloat();
+            hand = lens.getFloat() > 0;
+            handFov = lens.getFloat();
+            boolean shadows = lens.getFloat() > 0;
+            range = lens.getFloat();
+            drawing = true;
+            // Real shadows replace the round ones wherever there is a sun.
+            client.getEntityRenderManager().setRenderShadows(
+                    !shadows || client.world.dimension.getType() != 0);
+            relight(true);
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        }
+    }
+
+    /** The game cleared its picture to the color of the sky. */
+    public static void clear() {
+        if (drawing) {
+            GlStateManager.clearColor(0, 0, 0, 0);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        }
+    }
+
+    /** The game's camera is in place. */
+    public static void camera() {
+        if (drawing) {
+            GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
+            GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, VIEW);
+        }
+    }
+
+    /** Whether Kestrel draws the sky, clouds and other things the game should skip. */
+    public static boolean skip() {
+        return drawing;
+    }
+
+    /** Kestrel adds its own fog. */
+    public static void fog() {
+        if (drawing) {
+            GlStateManager.disableFog();
+        }
+    }
+
+    /** Solid blocks only leave their depth, so they still hide what is behind them. */
+    public static boolean layer(Object layer) {
+        if (!drawing) {
+            return false;
+        }
+        if (layer == RenderLayer.TRANSLUCENT) {
+            return true;
+        }
+        GlStateManager.colorMask(false, false, false, false);
+        return false;
+    }
+
+    public static void layered() {
+        if (drawing) {
+            GlStateManager.colorMask(true, true, true, true);
+        }
+    }
+
+    /**
+     * While the game draws for Kestrel its things get no light of their own,
+     * because Kestrel lights them. The hand is drawn later and needs it back.
+     */
+    private static void relight(boolean plain) {
+        try {
+            NativeImageBackedTexture map = (NativeImageBackedTexture) lightField
+                    .get(MinecraftClient.getInstance().gameRenderer);
+            int[] pixels = map.getPixels();
+            if (plain) {
+                light = pixels.clone();
+                Arrays.fill(pixels, -1);
+            } else if (light != null) {
+                System.arraycopy(light, 0, pixels, 0, pixels.length);
+            }
+            map.upload();
+        } catch (IllegalAccessException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /** Walking moves the camera as much as the look wants. */
+    public static void bob(boolean start) {
+        Entity eye = MinecraftClient.getInstance().getCameraEntity();
+        if (!(eye instanceof PlayerEntity) || (start ? !drawing || bobbing == 1 : !bobbed)) {
+            return;
+        }
+        PlayerEntity p = (PlayerEntity) eye;
+        bobbed = start;
+        if (start) {
+            steps[0] = p.strideDistance;
+            steps[1] = p.prevStrideDistance;
+            steps[2] = p.field_6752;
+            steps[3] = p.field_6753;
+        }
+        float amount = start ? bobbing : 1;
+        p.strideDistance = steps[0] * amount;
+        p.prevStrideDistance = steps[1] * amount;
+        p.field_6752 = steps[2] * amount;
+        p.field_6753 = steps[3] * amount;
+    }
+
+    /** Only the hand asks without the player's own setting. */
+    public static float fov(float fov, boolean own) {
+        return drawing && !own ? Math.min(fov * handFov / 70, 170) : fov;
+    }
+
+    /** Whether the look hides the hand. */
+    public static boolean handless() {
+        return drawing && !hand;
+    }
+
+    /** The game is about to move its camera behind or in front of the player. */
+    public static void place(float part) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        int view = client.options.perspective;
+        if (!drawing && !moved) {
+            return;
+        }
+        try {
+            float back = 4;
+            if (drawing && view > 0) {
+                Entity eye = client.getCameraEntity();
+                double yaw = Math.toRadians(eye.prevYaw + (eye.yaw - eye.prevYaw) * part);
+                double pitch = Math.toRadians(eye.prevPitch + (eye.pitch - eye.prevPitch) * part);
+                double turn = view == 2 ? -1 : 1;
+                // Back along the view, and to its right.
+                double x = turn * (Math.sin(yaw) * Math.cos(pitch) * distance - Math.cos(yaw) * shoulder);
+                double y = turn * Math.sin(pitch) * distance;
+                double z = turn * (-Math.cos(yaw) * Math.cos(pitch) * distance - Math.sin(yaw) * shoulder);
+                double free = free(client.world, new Vec3d(
+                        eye.prevX + (eye.x - eye.prevX) * part,
+                        eye.prevY + (eye.y - eye.prevY) * part + eye.getEyeHeight(),
+                        eye.prevZ + (eye.z - eye.prevZ) * part), x, y, z);
+                back = (float) (distance * free);
+                GL11.glTranslated(-shoulder * free, 0, 0);
+            }
+            for (Field f : distanceFields) {
+                f.setFloat(client.gameRenderer, back);
+            }
+            moved = drawing;
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        }
+    }
+
+    /** How much of the way, from 0 to 1, has no block in it. */
+    private static double free(ClientWorld world, Vec3d from, double x, double y, double z) {
+        double length = Math.sqrt(x * x + y * y + z * z);
+        double free = 1;
+        for (int i = 0; i < 8; i++) {
+            // Look around the path as well, so a wall's corner can't cut into view.
+            double a = from.x + ((i & 1) * 2 - 1) * 0.1;
+            double b = from.y + ((i >> 1 & 1) * 2 - 1) * 0.1;
+            double c = from.z + ((i >> 2) * 2 - 1) * 0.1;
+            Vec3d start = new Vec3d(a, b, c);
+            BlockHitResult hit = world.rayTrace(start, new Vec3d(a + x, b + y, c + z));
+            if (hit != null) {
+                free = Math.min(free, start.distanceTo(hit.pos) / length);
+            }
+        }
+        return free;
+    }
+
+    /** The game drew everything but the hand. What follows goes in a layer of its own. */
+    public static void keep(float part) {
+        if (!drawing) {
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        try {
+            Entity eye = client.getCameraEntity();
+            ByteBuffer b = Native.begin();
+            b.putInt(client.width).putInt(client.height);
+            for (FloatBuffer matrix : new FloatBuffer[] {PROJECTION, VIEW}) {
+                for (int i = 0; i < 16; i++) {
+                    b.putFloat(matrix.get(i));
+                }
+            }
+            double[] at = {
+                eye.prevTickX + (eye.x - eye.prevTickX) * part,
+                eye.prevTickY + (eye.y - eye.prevTickY) * part,
+                eye.prevTickZ + (eye.z - eye.prevTickZ) * part,
+            };
+            for (double n : at) {
+                b.putInt((int) Math.floor(n));
+            }
+            for (double n : at) {
+                b.putFloat((float) (n - Math.floor(n)));
+            }
+            b.putFloat(client.world.getSkyAngle(part));
+            Material inside = Camera.getSubmergedBlock(client.world, eye, part).getMaterial();
+            b.putInt(inside == Material.WATER ? 1 : inside == Material.LAVA ? 2 : 0);
+            b.putFloat(client.world.getRainGradient(part));
+            b.putInt(client.world.dimension.getType());
+            b.putFloat(blind(client, eye)).putFloat(nightSight(eye, part));
+            cracks(client, b);
+            // Clearing depth only works while it can be written.
+            GlStateManager.depthMask(true);
+            if (Native.keep() > 0) {
+                try {
+                    shadows(client, eye, part, Native.block());
+                } finally {
+                    Native.leave();
+                }
+            }
+            GlStateManager.clearColor(0, 0, 0, 0);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        }
+    }
+
+    /** The hand is drawn too, so Kestrel can put everything together. */
+    public static void finish() {
+        if (!drawing) {
+            return;
+        }
+        drawing = false;
+        relight(false);
+        MinecraftClient.getInstance().getEntityRenderManager().setRenderShadows(true);
+        try {
+            GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
+            Native.begin().putFloat(PROJECTION.get(0)).putFloat(PROJECTION.get(5))
+                    .putFloat(PROJECTION.get(10)).putFloat(PROJECTION.get(14));
+            Native.world();
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        }
+    }
+
+    private static float blind(MinecraftClient client, Entity eye) {
+        if (!(eye instanceof LivingEntity)
+                || !((LivingEntity) eye).hasStatusEffect(StatusEffect.BLINDNESS)) {
+            return 0;
+        }
+        // Sight comes back over the last second.
+        int left = ((LivingEntity) eye).getEffectInstance(StatusEffect.BLINDNESS).getDuration();
+        float far = client.options.viewDistance * 16;
+        return left < 20 ? 5 + (far - 5) * (1 - left / 20f) : 5;
+    }
+
+    private static float nightSight(Entity eye, float part) {
+        if (!(eye instanceof LivingEntity)
+                || !((LivingEntity) eye).hasStatusEffect(StatusEffect.NIGHTVISION)) {
+            return 0;
+        }
+        // It flickers before it ends.
+        int left = ((LivingEntity) eye).getEffectInstance(StatusEffect.NIGHTVISION).getDuration();
+        return left > 200 ? 1 : 0.7f + (float) Math.sin((left - part) * Math.PI * 0.2) * 0.3f;
+    }
+
+    private static void cracks(MinecraftClient client, ByteBuffer b) throws IllegalAccessException {
+        int start = b.position();
+        int count = 0;
+        b.putInt(0);
+        for (Object each : ((Map<?, ?>) cracksField.get(client.worldRenderer)).values()) {
+            BlockBreakingInfo info = (BlockBreakingInfo) each;
+            if (count < 8 && info.getStage() >= 0 && info.getStage() < 10) {
+                BlockPos at = info.getPos();
+                b.putInt(at.getX()).putInt(at.getY()).putInt(at.getZ()).putInt(info.getStage());
+                count++;
+            }
+        }
+        b.putInt(start, count);
+    }
+
+    /** Draw creatures, chests and the like again, the way the sun sees them. */
+    private static void shadows(MinecraftClient client, Entity eye, float part, ByteBuffer matrix) {
+        SUN.clear();
+        for (int i = 0; i < 16; i++) {
+            SUN.put(matrix.getFloat());
+        }
+        SUN.flip();
+        EntityRenderDispatcher all = client.getEntityRenderManager();
+        boolean hud = client.options.hudHidden;
+        boolean boxes = all.getRenderHitboxes();
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glPushMatrix();
+        GL11.glLoadMatrix(SUN);
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPushMatrix();
+        GL11.glLoadIdentity();
+        GlStateManager.enableDepthTest();
+        GlStateManager.enableAlphaTest();
+        GlStateManager.disableBlend();
+        client.gameRenderer.enableLightmap();
+        GlStateManager.enablePolyOffset();
+        GlStateManager.polygonOffset(1.5f, 4);
+        try {
+            // Names over heads must not cast shadows.
+            client.options.hudHidden = true;
+            all.setRenderHitboxes(false);
+            double far = range * range;
+            for (Entity each : client.world.loadedEntities) {
+                if (!each.isInvisible() && each.squaredDistanceTo(eye) < far) {
+                    all.renderEntity(each, part);
+                }
+            }
+            for (BlockEntity each : client.world.blockEntities) {
+                if (each instanceof BeaconBlockEntity || each instanceof EndPortalBlockEntity) {
+                    continue;
+                }
+                BlockPos at = each.getPos();
+                if (eye.squaredDistanceTo(at.getX(), at.getY(), at.getZ()) < far) {
+                    BlockEntityRenderDispatcher.INSTANCE.renderEntity(each, part, -1);
+                }
+            }
+        } finally {
+            client.options.hudHidden = hud;
+            all.setRenderHitboxes(boxes);
+            GlStateManager.polygonOffset(0, 0);
+            GlStateManager.disablePolyOffset();
+            client.gameRenderer.disableLightmap();
+            GL11.glMatrixMode(GL11.GL_PROJECTION);
+            GL11.glPopMatrix();
+            GL11.glMatrixMode(GL11.GL_MODELVIEW);
+            GL11.glPopMatrix();
+            GlStateManager.depthMask(true);
+            GlStateManager.color(1, 1, 1, 1);
+        }
+    }
+
+    /** The game finished a mesh of blocks. */
+    public static void mesh(Object layer, Object made, Object where) {
+        if (!open || Thread.currentThread() != thread) {
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.world == null) {
+            return;
+        }
+        try {
+            follow(client);
+            send();
+            BufferBuilder corners = (BufferBuilder) made;
+            BlockPos at = ((BuiltChunk) where).getPos();
+            Native.mesh(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4, ((RenderLayer) layer).ordinal(),
+                    corners.getByteBuffer(), corners.getVertexCount() * corners.getFormat().getVertexSize());
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        }
+    }
+
+    /** Blocks or light changed between two corners. */
+    public static void changed(int x, int y, int z, int x2, int y2, int z2) {
+        if (!open) {
+            return;
+        }
+        for (int i = Math.max(0, (x >> 4) - west); i <= Math.min(WIDE - 1, (x2 >> 4) - west); i++) {
+            for (int k = Math.max(0, (z >> 4) - north); k <= Math.min(WIDE - 1, (z2 >> 4) - north); k++) {
+                for (int j = Math.max(0, y >> 4); j <= Math.min(15, y2 >> 4); j++) {
+                    stale[(k * WIDE + i) * 16 + j] = true;
+                }
+            }
+        }
+    }
+
+    /** An animated block picture may have moved on. */
+    public static void sprite(Object which, int frame, Object about) {
+        Sprite sprite = (Sprite) which;
+        Integer old = open ? frames.get(sprite) : null;
+        if (old == null) {
+            return;
+        }
+        int now = ((AnimationMetadata) about).getIndex(frame);
+        if (now == old || now < 0 || now >= sprite.getSize()) {
+            return;
+        }
+        frames.put(sprite, now);
+        int[] pixels = sprite.method_5831(now)[0];
+        int wide = sprite.getWidth();
+        int tall = sprite.getHeight();
+        if (pixels.length != wide * tall || pixels.length * 4 > feed.capacity() / 2) {
+            return;
+        }
+        try {
+            room(pixels.length * 4 + 2048);
+            feed.putInt(3);
+            Native.text(feed, sprite.getName());
+            feed.putInt(wide).putInt(tall);
+            feed.asIntBuffer().put(pixels);
+            feed.position(feed.position() + pixels.length * 4);
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        }
+    }
+
+    private static void room(int bytes) {
+        if (feed.remaining() < bytes + 4) {
+            send();
+        }
+    }
+
+    private static void send() {
+        if (feed.position() > 0) {
+            feed.putInt(0);
+            Native.feed(feed);
+            feed.clear();
+        }
+    }
+
+    /** Pass on the sheet of block pictures, as the game has it now. */
+    private static void pictures(MinecraftClient client) throws IllegalAccessException {
+        SpriteAtlasTexture atlas = client.getSpriteAtlasTexture();
+        Map<String, Sprite> all = new LinkedHashMap<String, Sprite>();
+        for (Field f : SpriteAtlasTexture.class.getDeclaredFields()) {
+            if (f.getType() == Map.class && !Modifier.isStatic(f.getModifiers())) {
+                f.setAccessible(true);
+                for (Object name : ((Map<?, ?>) f.get(atlas)).keySet()) {
+                    Sprite sprite = atlas.getSprite((String) name);
+                    all.put(sprite.getName(), sprite);
+                }
+            }
+        }
+        client.getTextureManager().bindTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEX);
+        int wide = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        int tall = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        if ((long) wide * tall > 1 << 28) {
+            throw new IllegalStateException("This resource pack is too large for Kestrel's looks.");
+        }
+        ByteBuffer pixels = BufferUtils.createByteBuffer(wide * tall * 4);
+        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
+        GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+
+        ByteBuffer about = ByteBuffer.allocateDirect(4096 + all.size() * 1100).order(ByteOrder.nativeOrder());
+        for (int id = 0; id < 256; id++) {
+            Block block = Block.getById(id);
+            if (block == null || id == 0) {
+                about.putInt(0x666666);
+                continue;
+            }
+            boolean solid = block.isFullCube() && block.hasTransparency() || block instanceof LeavesBlock;
+            int color = block.getMaterialColor(block.getDefaultState()).color;
+            about.putInt((solid ? 1 << 24 : 0) | (color == 0 ? 0x666666 : color));
+        }
+        about.putInt(wide).putInt(tall).putInt(all.size());
+        frames.clear();
+        for (Sprite s : all.values()) {
+            Native.text(about, s.getName());
+            about.putInt(s.getX()).putInt(s.getY()).putInt(s.getWidth()).putInt(s.getHeight());
+            if (s.getSize() > 1) {
+                frames.put(s, -1);
+            }
+        }
+        feed.clear();
+        Native.atlas(about, pixels);
+    }
+
+    /** Start over when the game does, for example after a change of view distance. */
+    private static void follow(MinecraftClient client) throws IllegalAccessException {
+        BuiltChunkStorage now = storage(client);
+        if (now != storage) {
+            storage = now;
+            int count = now == null ? 0 : now.chunks.length;
+            built = new ChunkAssemblyHelper[count];
+            places = new long[count];
+            Arrays.fill(places, Long.MIN_VALUE);
+            room(4);
+            feed.putInt(6);
+        }
+        if (client.world != world) {
+            world = client.world;
+            Arrays.fill(known, null);
+            Arrays.fill(stale, true);
+        }
+    }
+
+    private static void changes(MinecraftClient client, Entity eye) throws IllegalAccessException {
+        follow(client);
+        BuiltChunk[] chunks = storage == null ? new BuiltChunk[0] : storage.chunks;
+        for (int i = 0; i < chunks.length; i++) {
+            BlockPos pos = chunks[i].getPos();
+            long place = pos == null ? Long.MIN_VALUE : pos.asLong();
+            if (place != places[i]) {
+                if (places[i] != Long.MIN_VALUE) {
+                    BlockPos old = BlockPos.fromLong(places[i]);
+                    room(16);
+                    feed.putInt(4).putInt(old.getX() >> 4).putInt(old.getY() >> 4).putInt(old.getZ() >> 4);
+                }
+                places[i] = place;
+                built[i] = null;
+            }
+            ChunkAssemblyHelper now = chunks[i].field_11070;
+            if (now != built[i]) {
+                built[i] = now;
+                if (now != ChunkAssemblyHelper.UNSUPPORTED && pos != null) {
+                    int used = 0;
+                    for (RenderLayer layer : RenderLayer.values()) {
+                        used |= now.method_10149(layer) ? 0 : 1 << layer.ordinal();
+                    }
+                    room(20);
+                    feed.putInt(5).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4)
+                            .putInt(used);
+                }
+            }
+        }
+        ground(client, eye);
+        send();
+    }
+
+    /** Keep the blocks and light around the player up to date, a little each frame. */
+    private static void ground(MinecraftClient client, Entity eye) {
+        int x = ((int) Math.floor(eye.x) >> 4) - WIDE / 2;
+        int z = ((int) Math.floor(eye.z) >> 4) - WIDE / 2;
+        if (Math.abs(x - west) > 1 || Math.abs(z - north) > 1) {
+            Chunk[] old = known.clone();
+            boolean[] was = stale.clone();
+            Arrays.fill(known, null);
+            Arrays.fill(stale, true);
+            for (int k = 0; k < WIDE; k++) {
+                for (int i = 0; i < WIDE; i++) {
+                    int a = i + x - west;
+                    int b = k + z - north;
+                    if (a >= 0 && a < WIDE && b >= 0 && b < WIDE) {
+                        known[k * WIDE + i] = old[b * WIDE + a];
+                        System.arraycopy(was, (b * WIDE + a) * 16, stale, (k * WIDE + i) * 16, 16);
+                    }
+                }
+            }
+            west = x;
+            north = z;
+        }
+        room(12);
+        feed.putInt(7).putInt(west).putInt(north);
+        int left = 96;
+        for (int n = 0; n < WIDE * WIDE && left > 0; n++) {
+            // Nearest columns first.
+            int slot = ORDER[n];
+            Chunk chunk = client.world.getChunk(west + slot % WIDE, north + slot / WIDE);
+            if (chunk.isEmpty()) {
+                chunk = null;
+            }
+            if (chunk != known[slot]) {
+                known[slot] = chunk;
+                Arrays.fill(stale, slot * 16, slot * 16 + 16, true);
+            }
+            for (int y = 0; y < 16; y++) {
+                if (stale[slot * 16 + y]) {
+                    stale[slot * 16 + y] = false;
+                    left -= section(chunk, west + slot % WIDE, y, north + slot / WIDE);
+                }
+            }
+        }
+    }
+
+    private static final byte[] DARK = new byte[2048];
+    private static final int[] ORDER = order();
+
+    private static int[] order() {
+        Integer[] all = new Integer[WIDE * WIDE];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = i;
+        }
+        Arrays.sort(all, new java.util.Comparator<Integer>() {
+            private int far(int slot) {
+                int x = slot % WIDE * 2 - WIDE;
+                int z = slot / WIDE * 2 - WIDE;
+                return x * x + z * z;
+            }
+
+            @Override
+            public int compare(Integer a, Integer b) {
+                return far(a) - far(b);
+            }
+        });
+        int[] out = new int[all.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = all[i];
+        }
+        return out;
+    }
+
+    /** Returns how much work this was. */
+    private static int section(Chunk chunk, int x, int y, int z) {
+        room(SECTION);
+        ChunkSection part = chunk == null ? null : chunk.getBlockStorage()[y];
+        boolean sky = MinecraftClient.getInstance().world.dimension.getType() == 0;
+        if (part == null) {
+            feed.putInt(2).putInt(x).putInt(y).putInt(z).putInt(sky ? 15 : 0);
+            return 1;
+        }
+        feed.putInt(1).putInt(x).putInt(y).putInt(z);
+        char[] states = part.getBlockStates();
+        feed.asCharBuffer().put(states);
+        feed.position(feed.position() + states.length * 2);
+        feed.put(part.getBlockLight().getValue());
+        // The Nether and End keep no sky light.
+        feed.put(part.getSkyLight() == null ? DARK : part.getSkyLight().getValue());
+        return 2;
+    }
+}

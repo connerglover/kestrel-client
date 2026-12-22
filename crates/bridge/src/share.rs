@@ -1,6 +1,6 @@
 //! Pictures that both the game's OpenGL and Kestrel's Vulkan device can use
 //! without passing through the processor.
-use crate::gl::{Gl, Picture};
+use crate::gl::{Gl, Kind, Picture};
 use ash::{khr, vk};
 use std::ffi::c_void;
 use wgpu::hal::{self, vulkan::Api};
@@ -20,6 +20,17 @@ struct Pair {
     size: [u32; 2],
     game: Side,
     done: Side,
+    /// How far away the game's own things are, then the hand and how far away
+    /// that is. Made when first needed.
+    layers: Option<[Side; 3]>,
+}
+/// What the game drew itself, before Kestrel adds the world. Each has a color
+/// and a distance.
+pub struct Things {
+    pub world: [wgpu::TextureView; 2],
+    pub hand: [wgpu::TextureView; 2],
+    /// Depth as seen from the sun, if the game drew that.
+    pub casts: Option<wgpu::TextureView>,
 }
 pub struct Share {
     gl: Gl,
@@ -28,6 +39,10 @@ pub struct Share {
     ready: (vk::Semaphore, u32),
     done: (vk::Semaphore, u32),
     pair: Option<Pair>,
+    /// The game's things seen from the sun, and how wide that picture is.
+    casts: Option<(u32, Side)>,
+    /// Whether `casts` belongs to this frame.
+    cast: bool,
 }
 
 fn text(e: impl std::fmt::Display) -> String {
@@ -58,7 +73,9 @@ fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
     if !adapter.features().contains(features) {
         return Err("This graphics driver can't share pictures between programs.".into());
     }
-    let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+    let mut limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+    // Every block picture is a layer of its own.
+    limits.max_texture_array_layers = adapter.limits().max_texture_array_layers;
     let hints = wgpu::MemoryHints::default();
     let signals = khr::external_semaphore_win32::NAME;
     // SAFETY: the extra extension is checked first, and nothing is removed.
@@ -111,6 +128,8 @@ impl Share {
             ready,
             done,
             pair: None,
+            casts: None,
+            cast: false,
         })
     }
 
@@ -137,7 +156,11 @@ impl Share {
         }
     }
 
-    fn side(&self, size: [u32; 2], first: wgpu::TextureUses) -> Result<Side, String> {
+    fn side(&self, size: [u32; 2], what: Kind, first: wgpu::TextureUses) -> Result<Side, String> {
+        let (format, raw_format) = match what {
+            Kind::Color => (FORMAT, vk::Format::R8G8B8A8_UNORM),
+            Kind::Distance => (wgpu::TextureFormat::R32Float, vk::Format::R32_SFLOAT),
+        };
         let kind = vk::ExternalMemoryHandleTypeFlags::OPAQUE_WIN32;
         let extent = wgpu::Extent3d {
             width: size[0],
@@ -153,7 +176,7 @@ impl Share {
                 let mut external = vk::ExternalMemoryImageCreateInfo::default().handle_types(kind);
                 let info = vk::ImageCreateInfo::default()
                     .image_type(vk::ImageType::TYPE_2D)
-                    .format(vk::Format::R8G8B8A8_UNORM)
+                    .format(raw_format)
                     .extent(vk::Extent3D {
                         width: size[0],
                         height: size[1],
@@ -197,7 +220,7 @@ impl Share {
                 let handle = calls.get_memory_win32_handle(&info).map_err(text)?;
                 (image, memory, needs.size, handle as *mut c_void)
             };
-            let picture = self.gl.picture(handle, bytes, size);
+            let picture = self.gl.picture(handle, bytes, size, what);
             CloseHandle(handle);
             let picture = picture?;
             let uses = wgpu::TextureUses::RESOURCE | wgpu::TextureUses::COLOR_TARGET;
@@ -209,7 +232,7 @@ impl Share {
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
-                    format: FORMAT,
+                    format,
                     usage: uses | wgpu::TextureUses::COPY_SRC | wgpu::TextureUses::COPY_DST,
                     memory_flags: hal::MemoryFlags::empty(),
                     view_formats: Vec::new(),
@@ -225,7 +248,7 @@ impl Share {
                     mip_level_count: 1,
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
-                    format: FORMAT,
+                    format,
                     usage: wgpu::TextureUsages::TEXTURE_BINDING
                         | wgpu::TextureUsages::RENDER_ATTACHMENT
                         | wgpu::TextureUsages::COPY_SRC
@@ -241,13 +264,7 @@ impl Share {
         }
     }
 
-    /// Draw over the game's current picture. `draw` gets a copy of it and the
-    /// picture to fill, which replaces the game's.
-    pub fn over(
-        &mut self,
-        size: [u32; 2],
-        draw: impl FnOnce(&wgpu::TextureView, &wgpu::TextureView),
-    ) -> Result<(), String> {
+    fn fit(&mut self, size: [u32; 2]) -> Result<(), String> {
         if self.pair.as_ref().is_none_or(|p| p.size != size) {
             if let Some(old) = self.pair.take() {
                 // Neither device may still be using the old ones.
@@ -257,30 +274,132 @@ impl Share {
                     .map_err(text)?;
                 self.gl.delete(&old.game.gl);
                 self.gl.delete(&old.done.gl);
+                for old in old.layers.into_iter().flatten() {
+                    self.gl.delete(&old.gl);
+                }
             }
             self.gl.forget_errors();
             self.pair = Some(Pair {
                 size,
-                game: self.side(size, wgpu::TextureUses::RESOURCE)?,
-                done: self.side(size, wgpu::TextureUses::UNINITIALIZED)?,
+                game: self.side(size, Kind::Color, wgpu::TextureUses::RESOURCE)?,
+                done: self.side(size, Kind::Color, wgpu::TextureUses::UNINITIALIZED)?,
+                layers: None,
             });
         }
+        Ok(())
+    }
+
+    /// Keep what the game drew of its world. `depth` holds the two numbers of
+    /// the game's projection that shape its depth.
+    pub fn keep(&mut self, size: [u32; 2], depth: [f32; 2]) -> Result<(), String> {
+        self.cast = false;
+        self.fit(size)?;
+        if self.pair.as_ref().is_some_and(|p| p.layers.is_none()) {
+            self.gl.forget_errors();
+            let first = wgpu::TextureUses::RESOURCE;
+            let layers = [
+                self.side(size, Kind::Distance, first)?,
+                self.side(size, Kind::Color, first)?,
+                self.side(size, Kind::Distance, first)?,
+            ];
+            if let Some(pair) = &mut self.pair {
+                pair.layers = Some(layers);
+            }
+        }
+        if let Some(pair) = &self.pair
+            && let Some([distance, ..]) = &pair.layers
+        {
+            self.gl.measure(&distance.gl, depth)?;
+            self.gl.keep(&pair.game.gl);
+        }
+        Ok(())
+    }
+
+    /// The game draws as the sun sees it until `leave_sun`.
+    pub fn enter_sun(&mut self, size: u32) -> Result<(), String> {
+        if self.casts.as_ref().is_none_or(|c| c.0 != size) {
+            if let Some((_, old)) = self.casts.take() {
+                self.gl.finish();
+                self.device
+                    .poll(wgpu::PollType::wait_indefinitely())
+                    .map_err(text)?;
+                self.gl.delete(&old.gl);
+            }
+            self.gl.forget_errors();
+            let side = self.side([size; 2], Kind::Distance, wgpu::TextureUses::RESOURCE)?;
+            self.casts = Some((size, side));
+        }
+        self.gl.forget_errors();
+        self.gl.enter_sun(size as i32)
+    }
+    pub fn leave_sun(&mut self) -> Result<(), String> {
+        self.gl.leave_sun(self.casts.as_ref().map(|c| &c.1.gl))?;
+        self.cast = true;
+        Ok(())
+    }
+
+    /// Draw the world around what the game drew itself. Everything since `keep`
+    /// is the hand, with its own numbers for `depth`.
+    pub fn around(
+        &mut self,
+        depth: [f32; 2],
+        draw: impl FnOnce(Things, &wgpu::TextureView),
+    ) -> Result<(), String> {
         let Some(pair) = &self.pair else {
             return Ok(());
         };
-        self.gl.hand_over(&pair.game.gl, self.ready.1);
+        let Some([distance, hand, hand_distance]) = &pair.layers else {
+            return Ok(());
+        };
+        self.gl.measure(&hand_distance.gl, depth)?;
+        self.gl.keep(&hand.gl);
+        let casts = self.casts.as_ref().filter(|_| self.cast).map(|c| &c.1);
+        let mut all = vec![&pair.game.gl, &distance.gl, &hand.gl, &hand_distance.gl];
+        all.extend(casts.map(|c| &c.gl));
+        self.gl.hand_over(&all, self.ready.1);
+        self.turn(|| {
+            let things = Things {
+                world: [pair.game.view.clone(), distance.view.clone()],
+                hand: [hand.view.clone(), hand_distance.view.clone()],
+                casts: casts.map(|c| c.view.clone()),
+            };
+            draw(things, &pair.done.view);
+        })?;
+        self.gl.take_back(&pair.done.gl, self.done.1);
+        Ok(())
+    }
+
+    /// Run Kestrel's drawing between the game's and the game's next.
+    fn turn(&self, draw: impl FnOnce()) -> Result<(), String> {
         // SAFETY: every signal has exactly one wait, in this order.
         unsafe {
             let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
             queue.add_wait_semaphore(self.ready.0, None, vk::PipelineStageFlags::ALL_COMMANDS);
         }
-        draw(&pair.game.view, &pair.done.view);
+        draw();
         // SAFETY: as above. The empty submission carries the signal.
         unsafe {
             let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
             queue.add_signal_semaphore(self.done.0, None);
         }
         self.queue.submit([]);
+        Ok(())
+    }
+
+    /// Draw over the game's current picture. `draw` gets a copy of it and the
+    /// picture to fill, which replaces the game's.
+    pub fn over(
+        &mut self,
+        size: [u32; 2],
+        draw: impl FnOnce(&wgpu::TextureView, &wgpu::TextureView),
+    ) -> Result<(), String> {
+        self.fit(size)?;
+        let Some(pair) = &self.pair else {
+            return Ok(());
+        };
+        self.gl.keep(&pair.game.gl);
+        self.gl.hand_over(&[&pair.game.gl], self.ready.1);
+        self.turn(|| draw(&pair.game.view, &pair.done.view))?;
         self.gl.take_back(&pair.done.gl, self.done.1);
         Ok(())
     }

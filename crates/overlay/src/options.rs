@@ -5,6 +5,7 @@ use kestrel_render::Pack;
 use kestrel_scene::shader::settings::{Control, Kind, Settings, Values};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -25,6 +26,18 @@ struct Saved {
     pack: String,
     preset: String,
     shader: Values,
+    /// Changes to the looks that aren't in use, by look.
+    looks: BTreeMap<String, Values>,
+    own: Vec<Own>,
+}
+/// A look the player saved.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Own {
+    id: String,
+    label: String,
+    /// The pack's preset it started from.
+    from: String,
+    values: Values,
 }
 impl Default for Saved {
     fn default() -> Self {
@@ -34,6 +47,8 @@ impl Default for Saved {
             pack: String::new(),
             preset: ORIGINAL.into(),
             shader: Values::new(),
+            looks: BTreeMap::new(),
+            own: Vec::new(),
         }
     }
 }
@@ -47,7 +62,27 @@ pub struct Options {
     now: [Values; 2],
     /// Goes up with every change.
     pub revision: u64,
+    /// Settings that belong to the game this runs in.
+    known: BTreeSet<String>,
+    /// What the player changed since the game last asked.
+    changed: Values,
+    /// Why the last typed value came out different.
+    limit: Option<(String, String)>,
 }
+
+/// These work without the game's help, so they are always shown.
+const BASIC: &[&str] = &[
+    "fullscreen",
+    "vsync",
+    "sensitivity",
+    "invert",
+    "calm",
+    "menu_size",
+    "solid",
+];
+/// Camera settings are the player's own. Every look shares them.
+const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
+const OWN_LOOKS: usize = 24;
 
 fn accept(settings: &Settings, values: &mut Values) {
     let preset = settings.presets[0].id.clone();
@@ -97,7 +132,14 @@ impl Options {
             saved.pack.clear();
         }
         accept(shader, &mut saved.shader);
-        if !shader.presets.iter().any(|p| p.id == saved.preset) {
+        saved.looks.values_mut().for_each(|v| accept(shader, v));
+        let has = |id: &str| shader.presets.iter().any(|p| p.id == id);
+        saved.own.retain(|o| has(&o.from));
+        saved
+            .own
+            .iter_mut()
+            .for_each(|o| accept(shader, &mut o.values));
+        if !has(&saved.preset) && !saved.own.iter().any(|o| o.id == saved.preset) {
             saved.preset = ORIGINAL.into();
         }
         let mut options = Self {
@@ -107,6 +149,9 @@ impl Options {
             packs,
             now: Default::default(),
             revision: 0,
+            known: BTreeSet::new(),
+            changed: Values::new(),
+            limit: None,
         };
         options.resolve();
         Ok((options, notice))
@@ -126,19 +171,27 @@ impl Options {
     fn resolve(&mut self) {
         self.now = [self.resolved(false), self.resolved(true)];
     }
+    fn mine(&self) -> Option<&Own> {
+        self.saved.own.iter().find(|o| o.id == self.saved.preset)
+    }
     fn resolved(&self, shader: bool) -> Values {
+        self.resolved_with(shader, true)
+    }
+    /// `changes` leaves out what the player changed about the look.
+    fn resolved_with(&self, shader: bool, changes: bool) -> Values {
+        let mut look = self.mine().map(|o| o.values.clone()).unwrap_or_default();
+        let wanted = |id: &String| changes || YOURS.contains(&&**id);
+        let edits = self.saved.shader.iter().filter(|e| wanted(e.0));
+        look.extend(edits.map(|(k, v)| (k.clone(), v.clone())));
         let (settings, preset, own) = if shader {
             let settings = &self.pack().settings;
-            let chosen = settings.presets.iter().find(|p| p.id == self.saved.preset);
+            let from = self.mine().map_or(&self.saved.preset, |o| &o.from);
+            let chosen = settings.presets.iter().find(|p| p.id == *from);
             // The original picture still uses the pack's camera settings.
             let preset = chosen.map_or("balanced", |p| &*p.id);
             let first = &*settings.presets[0].id;
             let known = settings.presets.iter().any(|p| p.id == preset);
-            (
-                settings,
-                if known { preset } else { first },
-                &self.saved.shader,
-            )
+            (settings, if known { preset } else { first }, &look)
         } else {
             (&self.game, "default", &self.saved.game)
         };
@@ -147,6 +200,10 @@ impl Options {
     pub fn num(&self, id: &str) -> f32 {
         let values = self.values(false);
         values.get(id).and_then(|v| v.as_f64()).unwrap_or(0.) as f32
+    }
+    pub fn text(&self, id: &str) -> &str {
+        let values = self.values(false);
+        values.get(id).and_then(|v| v.as_str()).unwrap_or_default()
     }
     pub fn on(&self, id: &str) -> bool {
         self.values(false).get(id).and_then(|v| v.as_bool()) == Some(true)
@@ -197,7 +254,8 @@ impl Options {
                 .or(own.clone().next());
             self.saved.preset = default.cloned().unwrap_or_else(|| ORIGINAL.into());
             self.saved.pack = id.into();
-            self.saved.shader.clear();
+            self.saved.shader.retain(|id, _| YOURS.contains(&&**id));
+            self.saved.looks.clear();
             self.revision += 1;
             self.resolve();
         }
@@ -213,8 +271,12 @@ impl Options {
         } else {
             &mut self.saved.game
         };
+        self.limit = None;
         if own.get(id) != Some(&value) {
-            own.insert(id.into(), value);
+            own.insert(id.into(), value.clone());
+            if !shader || id == "fov" {
+                self.changed.insert(id.into(), value);
+            }
             self.revision += 1;
             self.resolve();
         }
@@ -264,19 +326,225 @@ impl Options {
             self.slide(id, (value - min) / (max - min));
         }
     }
-    /// Use a preset as it was designed.
+    /// Take over the game's own values, as near as each control allows.
+    pub fn adopt(&mut self, values: &serde_json::Map<String, serde_json::Value>) {
+        for (id, value) in values {
+            let Some((shader, c)) = self.find(id) else {
+                continue;
+            };
+            let near = match (value.as_f64(), c.min, c.max, c.step) {
+                (Some(n), Some(min), Some(max), Some(step)) => {
+                    let steps = ((n.clamp(min, max) - min) / step).round();
+                    Some((((min + steps * step).min(max) * 1e6).round() / 1e6).into())
+                }
+                (None, None, ..) => Some(value.clone()),
+                _ => None,
+            };
+            let mut one: Values = near.into_iter().map(|v| (id.clone(), v)).collect();
+            let settings = if shader {
+                &self.pack().settings
+            } else {
+                &self.game
+            };
+            accept(settings, &mut one);
+            self.known.insert(id.clone());
+            if shader {
+                self.saved.shader.extend(one);
+            } else {
+                self.saved.game.extend(one);
+            }
+        }
+        self.resolve();
+    }
+    /// Settings the game has to apply, since the last call.
+    pub fn take_changed(&mut self) -> Values {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// The number a player typed, in the way the menu shows numbers.
+    pub fn type_in(&mut self, id: &str, text: &str) {
+        let Some((shader, c)) = self.find(id) else {
+            return;
+        };
+        let (Some(min), Some(max), Some(step)) = (c.min, c.max, c.step) else {
+            return;
+        };
+        let clean = text.trim().replace(',', ".");
+        let digits: String = clean
+            .chars()
+            .skip_while(|c| !c.is_ascii_digit() && !matches!(c, '-' | '.'))
+            .take_while(|c| c.is_ascii_digit() || matches!(c, '-' | '.'))
+            .collect();
+        let word = |w: &Option<String>| w.as_ref().is_some_and(|w| w.eq_ignore_ascii_case(&clean));
+        let typed = match digits.parse::<f64>() {
+            _ if word(&c.low) => min,
+            _ if word(&c.high) => max,
+            Ok(n) if fraction(c) => n / 100.,
+            Ok(n) => n,
+            Err(_) => {
+                self.limit = Some((id.into(), "Type a number".into()));
+                return;
+            }
+        };
+        let value = min + ((typed.clamp(min, max) - min) / step).round() * step;
+        let value = (value.min(max) * 1e6).round() / 1e6;
+        let as_shown = |n: f64| shown(c, &n.into());
+        let limit = if typed > max {
+            Some(format!("The most is {}", as_shown(max)))
+        } else if typed < min {
+            Some(format!("The least is {}", as_shown(min)))
+        } else if (value - typed).abs() > 1e-6 {
+            Some(format!("The nearest is {}", as_shown(value)))
+        } else {
+            None
+        };
+        let limit = limit.map(|l| (id.to_string(), l));
+        self.put(shader, id, value.into());
+        self.limit = limit;
+    }
+    /// Put one setting back to how it came.
+    pub fn reset_one(&mut self, id: &str) {
+        let Some((shader, c)) = self.find(id) else {
+            return;
+        };
+        let first = if shader && !YOURS.contains(&id) {
+            self.saved.shader.remove(id);
+            self.revision += 1;
+            self.resolve();
+            return;
+        } else {
+            c.default.clone()
+        };
+        self.put(shader, id, first);
+    }
+
+    /// Whether the player changed anything about the look in use.
+    pub fn edited(&self) -> bool {
+        let plain = self.resolved_with(true, false);
+        plain != self.now[1]
+    }
+    /// Take the player's changes to the look out of the current settings.
+    fn lift(&mut self) -> Values {
+        let all = std::mem::take(&mut self.saved.shader);
+        let (yours, look) = all.into_iter().partition(|(id, _)| YOURS.contains(&&**id));
+        self.saved.shader = yours;
+        look
+    }
+    /// Use a look, with whatever the player changed about it earlier.
     pub fn preset(&mut self, id: &str) {
-        let known = self.pack().settings.presets.iter().any(|p| p.id == id);
+        let known = self.pack().settings.presets.iter().any(|p| p.id == id)
+            || self.saved.own.iter().any(|o| o.id == id);
         if known || id == ORIGINAL {
-            self.saved.preset = id.into();
-            self.saved.shader.clear();
+            let edits = self.lift();
+            let before = std::mem::replace(&mut self.saved.preset, id.into());
+            if !edits.is_empty() {
+                self.saved.looks.insert(before, edits);
+            }
+            let earlier = self.saved.looks.remove(id).unwrap_or_default();
+            self.saved.shader.extend(earlier);
             self.revision += 1;
             self.resolve();
         }
     }
+    /// Undo every change to the look in use.
+    pub fn look_undo(&mut self) {
+        self.lift();
+        self.revision += 1;
+        self.resolve();
+    }
+    /// Keep the changes, in the player's own look or as a new one.
+    pub fn look_save(&mut self, new: bool) {
+        let edits = self.lift();
+        let label = self.label();
+        if let Some(at) = self
+            .saved
+            .own
+            .iter()
+            .position(|o| !new && o.id == self.saved.preset)
+        {
+            self.saved.own[at].values.extend(edits);
+        } else if self.shaders() && self.saved.own.len() < OWN_LOOKS {
+            let (from, mut values) = match self.mine() {
+                Some(o) => (o.from.clone(), o.values.clone()),
+                None => (self.saved.preset.clone(), Values::new()),
+            };
+            values.extend(edits);
+            let free = |n: &usize| self.saved.own.iter().all(|o| o.id != format!("own-{n}"));
+            let id = format!("own-{}", (1..).find(free).unwrap_or(0));
+            let label = self.free_label(&format!("My {}", label.to_lowercase()));
+            self.saved.own.push(Own {
+                id: id.clone(),
+                label,
+                from,
+                values,
+            });
+            self.saved.preset = id;
+        } else {
+            self.saved.shader.extend(edits);
+        }
+        self.revision += 1;
+        self.resolve();
+    }
+    /// The name of the look in use.
+    pub fn label(&self) -> String {
+        let presets = &self.pack().settings.presets;
+        let shipped = presets.iter().find(|p| p.id == self.saved.preset);
+        let own = self.mine().map(|o| o.label.clone());
+        own.or(shipped.map(|p| p.label.clone()))
+            .unwrap_or_else(|| "Original".into())
+    }
+    /// Two looks with one name can't be told apart.
+    fn free_label(&self, wanted: &str) -> String {
+        let wanted: String = wanted.trim().chars().take(24).collect();
+        let own = self.saved.own.iter();
+        let own = own.filter(|o| o.id != self.saved.preset).map(|o| &o.label);
+        let taken: Vec<_> = own
+            .chain(self.pack().settings.presets.iter().map(|p| &p.label))
+            .map(|l| l.to_lowercase())
+            .chain(["original".to_string()])
+            .collect();
+        let mut label = wanted.clone();
+        for n in 2.. {
+            if !taken.contains(&label.to_lowercase()) {
+                break;
+            }
+            label = format!("{wanted} {n}");
+        }
+        label
+    }
+    pub fn look_rename(&mut self, name: &str) {
+        let label = self.free_label(name);
+        let id = &self.saved.preset;
+        if !name.trim().is_empty()
+            && let Some(own) = self.saved.own.iter_mut().find(|o| o.id == *id)
+        {
+            own.label = label;
+        }
+    }
+    /// Delete the player's own look that is in use.
+    pub fn look_delete(&mut self) {
+        if let Some(own) = self.mine().cloned() {
+            self.preset(&own.from);
+            self.saved.own.retain(|o| o.id != own.id);
+            self.saved.looks.remove(&own.id);
+        }
+    }
     pub fn reset(&mut self) {
-        self.saved.game.clear();
+        let ids: Vec<_> = self.game.pages.iter().flat_map(|p| &p.controls).collect();
+        let ids: Vec<_> = ids
+            .iter()
+            .filter(|c| self.known.contains(&c.id) || BASIC.contains(&&*c.id))
+            .map(|c| c.id.clone())
+            .collect();
+        for id in ids {
+            self.reset_one(&id);
+        }
+        for id in YOURS {
+            self.reset_one(id);
+        }
         self.saved.pack.clear();
+        self.saved.shader.clear();
+        self.saved.looks.clear();
         self.preset(ORIGINAL);
     }
 
@@ -289,8 +557,19 @@ impl Options {
                 &self.game
             };
             let values = self.values(shader);
+            let plain = self.resolved_with(true, false);
             let control = |c: &Control| {
                 let value = values.get(&c.id).cloned().unwrap_or_default();
+                let first = if shader && !YOURS.contains(&&*c.id) {
+                    plain.get(&c.id).cloned().unwrap_or_default()
+                } else {
+                    c.default.clone()
+                };
+                let same = match (value.as_f64(), first.as_f64()) {
+                    (Some(a), Some(b)) => (a - b).abs() < 1e-6,
+                    _ => value == first,
+                };
+                let limit = self.limit.as_ref().filter(|l| l.0 == c.id);
                 let n = value.as_f64().unwrap_or(0.);
                 let (min, max) = (c.min.unwrap_or(0.), c.max.unwrap_or(1.));
                 let kind = match c.kind {
@@ -302,6 +581,10 @@ impl Options {
                 Value::map([
                     ("id", c.id.as_str().into()),
                     ("label", c.label.as_str().into()),
+                    ("note", c.note.as_deref().unwrap_or_default().into()),
+                    ("warn", limit.map_or("", |l| &l.1).into()),
+                    ("changed", (!same).into()),
+                    ("find", also(&c.id).into()),
                     ("kind", kind.into()),
                     ("on", (value == true).into()),
                     ("text", shown(c, &value).as_str().into()),
@@ -315,8 +598,13 @@ impl Options {
             };
             let page = |p: &kestrel_scene::shader::settings::Page| {
                 // Without shaders only the camera's field of view and movement apply.
-                let used =
-                    |c: &&Control| !shader || self.shaders() || matches!(&*c.id, "fov" | "bobbing");
+                let used = |c: &&Control| {
+                    if shader {
+                        self.shaders() || matches!(&*c.id, "fov" | "bobbing")
+                    } else {
+                        BASIC.contains(&&*c.id) || self.known.contains(&c.id)
+                    }
+                };
                 let on = p.controls.iter().filter(used);
                 let on = on.filter(|c| settings.enabled(&c.id, values));
                 Value::map([
@@ -328,7 +616,10 @@ impl Options {
             settings.pages.iter().map(page).collect()
         };
         let item = |id: &str, label: &str, on: bool| {
+            let kept = self.saved.looks.contains_key(id);
             Value::map([
+                ("own", false.into()),
+                ("changed", (kept || (on && self.edited())).into()),
                 ("id", id.into()),
                 ("label", label.into()),
                 ("on", on.into()),
@@ -338,12 +629,27 @@ impl Options {
         let presets = std::iter::once((ORIGINAL, "Original"))
             .chain(presets.map(|p| (&*p.id, &*p.label)))
             .map(|(id, label)| item(id, label, id == self.saved.preset));
+        let own = self.saved.own.iter().map(|o| {
+            Value::map([
+                ("own", true.into()),
+                (
+                    "changed",
+                    (o.id == self.saved.preset && self.edited()).into(),
+                ),
+                ("id", o.id.as_str().into()),
+                ("label", o.label.as_str().into()),
+                ("on", (o.id == self.saved.preset).into()),
+            ])
+        });
+        let presets = presets.chain(own);
         let packs = self.packs.iter();
         let packs = packs.map(|p| item(&p.id, &p.name, p.id == self.pack().id));
         let shader = Value::map([
             ("on", self.shaders().into()),
             ("packs", packs.collect()),
-            ("changed", (!self.saved.shader.is_empty()).into()),
+            ("changed", self.edited().into()),
+            ("own", self.mine().is_some().into()),
+            ("label", self.label().as_str().into()),
             ("preset", self.saved.preset.as_str().into()),
             ("presets", presets.collect()),
             ("pages", pages(true)),
@@ -357,8 +663,52 @@ impl Options {
     }
 }
 
+/// Other words people search for.
+fn also(id: &str) -> &'static str {
+    match id {
+        "fov" => "fov zoom",
+        "scale" => "render lag slow fps",
+        "max_fps" => "cap framerate max fps lag",
+        "vsync" => "vsync tearing fps lag",
+        "gui" => "gui scale",
+        "s_master" => "master volume mute",
+        "bright" => "gamma dark darker brighter",
+        "calm" => "animation accessibility",
+        "solid" => "contrast accessibility transparency",
+        "view" => "chunks lag slow fps",
+        "fullbright" => "gamma night dark darker brighter bright",
+        "night" => "dark",
+        "exposure" => "dark darker bright brighter",
+        "blur" => "motion",
+        "sensitivity" => "speed dpi",
+        "shadows" | "particles" => "lag slow fps",
+        _ => "",
+    }
+}
+
+/// Whether the menu shows a number between 0 and about 1 as a percentage.
+fn fraction(c: &Control) -> bool {
+    c.unit.is_none()
+        && !matches!(&*c.id, "exposure" | "shoulder")
+        && c.max.is_some_and(|m| m <= 4.)
+        && c.step.is_some_and(|s| s < 1.)
+}
+
 fn shown(c: &Control, value: &serde_json::Value) -> String {
     let n = value.as_f64().unwrap_or(0.);
+    if let Some(word) = &c.low
+        && value.as_f64() == c.min
+    {
+        return word.clone();
+    }
+    if let Some(word) = &c.high
+        && value.as_f64() == c.max
+    {
+        return word.clone();
+    }
+    if let Some(unit) = &c.unit {
+        return format!("{n}{unit}");
+    }
     match (&*c.id, c.kind) {
         (_, Kind::Toggle) => if value == true { "On" } else { "Off" }.into(),
         (_, Kind::Choice) => value.as_str().unwrap_or_default().into(),
@@ -369,7 +719,7 @@ fn shown(c: &Control, value: &serde_json::Value) -> String {
         ("shoulder", _) => format!("{n:+.1} blocks"),
         ("exposure", _) => format!("{n:+.1}"),
         ("warmth", _) => format!("{:+.0}%", n * 100.),
-        _ if c.max.is_some_and(|m| m <= 4.) => format!("{:.0}%", n * 100.),
+        _ if fraction(c) => format!("{:.0}%", n * 100.),
         _ => format!("{n:.0}"),
     }
 }
@@ -395,7 +745,7 @@ mod tests {
         o.save().unwrap();
         let (o, _) = Options::open(&path, 70.).unwrap();
         assert_eq!((o.lens("fov"), o.on("invert")), (120., true));
-        assert!(o.num("sensitivity") > 0. && o.shaders());
+        assert!(o.num("sensitivity") > 0. && o.shaders() && o.edited());
         assert_eq!((o.lens("fog"), o.lens("shadow_detail")), (0.65, 0.));
 
         fs::write(&path, "{").unwrap();
@@ -408,6 +758,79 @@ mod tests {
         let (o, _) = Options::open(&path, 70.).unwrap();
         assert_eq!((o.lens("fov"), o.on("invert")), (70., true));
         assert!(!o.shaders());
+    }
+
+    #[test]
+    fn the_game_and_the_menu_share_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut o, _) = Options::open(&dir.path().join("o.json"), 70.).unwrap();
+        let count = |o: &Options| {
+            let [(_, pages), ..] = o.data();
+            let pages = pages.list().iter();
+            pages
+                .map(|p| p.field("controls").list().len())
+                .sum::<usize>()
+        };
+        assert_eq!(count(&o), BASIC.len());
+        let from_game = serde_json::json!({
+            "view": 11.6, "particles": "Fewer", "s_music": 900, "gui": "Nonsense",
+            "fov": 90, "unknown": 1, "chat_links": false
+        });
+        o.adopt(from_game.as_object().unwrap());
+        assert_eq!((o.num("view"), o.lens("fov")), (12., 90.));
+        assert_eq!((o.text("particles"), o.text("gui")), ("Fewer", "Auto"));
+        assert_eq!(count(&o), BASIC.len() + 5);
+        assert!(o.take_changed().is_empty());
+        o.type_in("view", "99 chunks");
+        assert_eq!(o.limit.as_ref().unwrap().1, "The most is 32 chunks");
+        o.type_in("s_music", "off");
+        assert!(o.limit.is_none());
+        let changed = o.take_changed();
+        assert_eq!(
+            (&changed["view"], &changed["s_music"]),
+            (&32.0.into(), &0.0.into())
+        );
+        o.reset();
+        assert_eq!(
+            (o.num("view"), o.take_changed().contains_key("view")),
+            (12., true)
+        );
+    }
+
+    #[test]
+    fn looks_keep_their_changes_and_become_new_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("o.json");
+        let (mut o, _) = Options::open(&path, 70.).unwrap();
+        o.preset("balanced");
+        o.type_in("fov", "61");
+        assert!(
+            !o.edited(),
+            "The camera belongs to the player, not to a look"
+        );
+        let before = o.lens("sunlight");
+        o.type_in("sunlight", "35%");
+        assert!((o.lens("sunlight") - 0.35).abs() < 1e-6 && o.edited());
+        o.preset("cinematic");
+        assert!(!o.edited() && o.lens("sunlight") != 0.35 && o.lens("fov") == 61.);
+        o.preset("balanced");
+        assert!((o.lens("sunlight") - 0.35).abs() < 1e-6);
+        o.look_save(true);
+        assert_eq!((o.label().as_str(), o.edited()), ("My balanced", false));
+        o.look_rename("Cinematic");
+        assert_eq!(o.label(), "Cinematic 2");
+        o.type_in("sunlight", "50");
+        o.look_undo();
+        assert!((o.lens("sunlight") - 0.35).abs() < 1e-6);
+        o.save().unwrap();
+        let (mut o, _) = Options::open(&path, 70.).unwrap();
+        assert_eq!(o.label(), "Cinematic 2");
+        assert!((o.lens("sunlight") - 0.35).abs() < 1e-6);
+        o.look_delete();
+        assert_eq!(
+            (o.label().as_str(), o.lens("sunlight")),
+            ("Balanced", before)
+        );
     }
 
     #[test]

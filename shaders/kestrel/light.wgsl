@@ -56,7 +56,7 @@ fn cloud(p: vec3f, detail: i32) -> f32 {
   let q = (p + frame.origin.xyz) * vec3f(0.013, 0.03, 0.013) + vec3f(frame.eye.w * 0.012, 0., 0.);
   var f = noise(q) * 0.55 + noise(q * 2.3 + 7.) * 0.28;
   if detail > 0 { f += noise(q * 5.1 + 3.) * 0.17; } else { f += 0.085; }
-  return saturate((f - (0.84 - 0.5 * opt.cover)) * 5.);
+  return saturate((f - (0.84 - 0.5 * opt.cover - 0.35 * frame.side.w)) * 5.);
 }
 fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
   if opt.clouds == 0. || d.y < 0.03 { return behind; }
@@ -92,14 +92,22 @@ fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
   return mix(behind, behind * left + sum, fade);
 }
 fn heavens(d: vec3f, pixel: vec2f) -> vec3f {
+  if frame.mood.x == 1. { return sky(d); }
+  if frame.mood.x == 2. {
+    // Slow purple mist with faint stars.
+    let mist = noise(d * 4. + 9.) * noise(d * 13. + frame.eye.w * 0.01);
+    let q = d * 150.;
+    let star = smoothstep(0.996, 1., point_noise(floor(q))) * smoothstep(0.45, 0.05, length(fract(q) - 0.5));
+    return sky(d) + vec3f(0.05, 0.028, 0.085) * mist + vec3f(0.35, 0.28, 0.45) * star;
+  }
   var c = sky(d);
   let toward = dot(d, frame.sun.xyz);
-  let up = smoothstep(-0.02, 0.03, d.y);
+  let up = smoothstep(-0.02, 0.03, d.y) * (1. - frame.side.w);
   c += frame.lamp_color.rgb * 60. * smoothstep(0.99925, 0.9995, toward) * up * step(-0.05, frame.sun.y) * opt.sunlight;
   let moon = smoothstep(0.9993, 0.9996, -toward) * up;
   c += vec3f(0.75, 0.82, 1.) * moon * (0.5 + 0.8 * noise(d * 90.)) * (1. - frame.sun.w * 0.8);
   // Stars turn with the sun.
-  let dark = pow(1. - frame.sun.w, 3.);
+  let dark = pow(1. - frame.sun.w, 3.) * (1. - frame.side.w);
   if dark > 0.01 && d.y > 0. && moon < 0.01 {
     let axis = vec3f(0., 0., 1.);
     let east = vec3f(frame.sun.x, frame.sun.y, 0.);
@@ -146,7 +154,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
     let rough = bumps.a; let metal = level.a;
     var ambient = around(level.xy, n) * pow(level.z, 2.);
     if opt.bounce > 0. {
-      ambient = soft_bounce(uv, n, far_of(z)) * mix(1., level.z, 0.4) + lamps(level.y) * 0.7 * pow(level.z, 2.);
+      ambient = soft_bounce(uv, n, far_of(z)) * mix(1., level.z, 0.4) + (lamps(level.y) + everywhere()) * 0.7 * pow(level.z, 2.);
     }
     if opt.contact > 0. { ambient *= mix(1., crease(p, n, at.xy), opt.contact); }
     let sun = frame.lamp_color.rgb * frame.lamp.w * shadow(p, n, level.x, at.xy);
@@ -178,7 +186,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
       }
     }
     color = mix(color, albedo, opt.fullbright);
-    let id = textureLoad(cells, clamp(vec3i(floor(p - n * 0.03)), vec3i(0), WORLD - 1), 0).r;
+    let id = block_at(p - n * 0.03);
     let kind = blocks[id].light;
     color += albedo * surface.a * mix(max(kind.a, 2.), 0.4, opt.fullbright);
   }
@@ -188,8 +196,8 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
     let deep = frame.fluid.rgb * (sky_around(vec3f(0., 1., 0.)) * glow(light_at(frame.eye.xyz).x) + 0.02);
     color = mix(deep, color, exp(-depth_of * vec3f(1.6, 0.8, 0.6)));
   } else if z < 1. && opt.fog > 0. {
-    let amount = 1. - exp(-pow(far * 0.0105 * opt.fog, 2.));
-    let level = light_at(p).x;
+    let amount = 1. - exp(-pow(far * haze() * opt.fog, 2.));
+    let level = select(light_at(p).x, 1., frame.mood.x > 0.);
     color = mix(color, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))) * smoothstep(0., 0.6, level), amount);
   }
   if opt.shafts > 0. {

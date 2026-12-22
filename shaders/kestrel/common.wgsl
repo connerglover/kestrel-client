@@ -15,8 +15,10 @@ struct Frame {
   size: vec4f,          // picture size in pixels, and one pixel
   info: vec4f,          // x: frame number, y: 1 if the last frame is usable, z: near, w: far
   origin: vec4f,        // position of this part of the world, w: seconds since the last frame
-  side: vec4f, up: vec4f, // camera axes in world space
+  side: vec4f, up: vec4f, // camera axes in world space, side.w: how hard it rains
   leafy: array<vec4u, 8>, // two bits per tile: 1 plant, 2 leaves
+  mood: vec4f,            // x: 0 Overworld, 1 Nether, 2 End, y: how far a blinded player sees or 0, z: night vision
+  cracks: array<vec4i, 8>, // blocks being broken, w: tile with the cracks plus one
 }
 struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, light.a: power, more: rough, metal
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -30,7 +32,7 @@ struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, ligh
 @group(0) @binding(8) var crisp: sampler;             // keeps texture pixels square
 
 const PI = 3.14159265;
-const WORLD = vec3i(96, 256, 96);
+// WORLD, the size of the loaded blocks, is added in front of this file.
 
 @vertex fn full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.);
@@ -67,10 +69,19 @@ fn place(uv: vec2f, depth: f32) -> vec3f {
 }
 fn to_uv(clip: vec4f) -> vec2f { return vec2f(0.5, -0.5) * clip.xy / clip.w + 0.5; }
 fn glow(level: f32) -> f32 { return pow(max(level, 0.), 2.4); }
+// The block at a point, or air outside the loaded part.
+fn block_at(p: vec3f) -> u32 {
+  let c = vec3i(floor(p));
+  if any(c < vec3i(0)) || any(c >= WORLD) { return 0u; }
+  return textureLoad(cells, c, 0).r;
+}
 fn light_at(p: vec3f) -> vec2f { return textureSampleLevel(levels, soft, p / vec3f(WORLD), 0.).rg; }
 
 // The clear sky. Cheap enough to use for every reflected and bounced ray.
 fn sky(d: vec3f) -> vec3f {
+  // Neither place has a sun. This is the color of the air there.
+  if frame.mood.x == 1. { return vec3f(0.055, 0.009, 0.006); }
+  if frame.mood.x == 2. { return vec3f(0.010, 0.008, 0.014); }
   let s = frame.sun.xyz;
   let day = frame.sun.w;
   let edge = 1. - saturate(d.y);
@@ -80,8 +91,11 @@ fn sky(d: vec3f) -> vec3f {
   c = mix(c, vec3f(1.35, 0.5, 0.16) * (0.15 + 0.85 * pow(near, 3.)), dusk * pow(edge, 4.) * 0.85);
   c += frame.lamp_color.rgb * pow(near, 48.) * 0.5 * day;
   c += vec3f(0.010, 0.016, 0.034) * (0.5 + 0.8 * pow(edge, 2.)) * opt.night * (1. - day);
+  c = mix(c, vec3f(0.85, 0.95, 1.05) * luma(c) * 0.6, frame.side.w * 0.9);
   return c * (1. + 0.55 * min(d.y, 0.)) * opt.skylight;
 }
+// How quickly the distance fades into the sky.
+fn haze() -> f32 { return array(0.0105, 0.022, 0.007)[i32(frame.mood.x)]; }
 fn sky_around(n: vec3f) -> vec3f {
   // Light from below and the horizon softens the blue of the open sky.
   let c = sky(normalize(vec3f(n.x * 0.6, 0.55 + 0.45 * n.y, n.z * 0.6)));
@@ -89,7 +103,29 @@ fn sky_around(n: vec3f) -> vec3f {
 }
 // Light that reaches a point from everywhere except straight from the sun.
 fn around(level: vec2f, n: vec3f) -> vec3f {
-  return sky_around(n) * glow(level.x) + lamps(level.y);
+  return sky_around(n) * glow(level.x) + lamps(level.y) + everywhere();
+}
+// Light that is everywhere: the glow of the Nether and End, and night vision.
+fn everywhere() -> vec3f {
+  var c = vec3f(0.4, 0.42, 0.5) * frame.mood.z;
+  if frame.mood.x == 1. { c += vec3f(0.10, 0.058, 0.045); }
+  if frame.mood.x == 2. { c += vec3f(0.085, 0.078, 0.105); }
+  return c;
+}
+// How well a blinded player still sees something this far away.
+fn sight(far: f32) -> f32 {
+  if frame.mood.y <= 0. { return 1.; }
+  return 1. - smoothstep(0.25 * frame.mood.y, frame.mood.y, far);
+}
+// Light on the held item. `n` is relative to the view: right, up and back.
+fn hand_light(n: vec3f) -> vec3f {
+  let forward = cross(frame.up.xyz, frame.side.xyz);
+  let world = normalize(frame.side.xyz * n.x + frame.up.xyz * n.y - forward * n.z);
+  let level = light_at(frame.eye.xyz);
+  // The player casts a shadow too, so look for the sun from outside the head.
+  let sun = frame.lamp_color.rgb * frame.lamp.w * max(dot(world, frame.lamp.xyz), 0.)
+          * sunlit(frame.eye.xyz + frame.lamp.xyz * 0.9, level.x);
+  return mix(around(level, world) + sun, vec3f(1.), opt.fullbright);
 }
 fn lamps(level: f32) -> vec3f { return vec3f(1., 0.58, 0.27) * 1.6 * glow(level) * opt.lamps + 0.0015; }
 
@@ -133,6 +169,7 @@ fn gather_ray(base: vec3f, d: vec3f, steps: i32) -> vec3f {
   let hit = trace(base, d, steps);
   let p = base + d * hit.distance;
   if !hit.found {
+    if frame.mood.x > 0. { return sky(d) + everywhere() * 0.6; }
     if d.y < -0.02 { return around(light_at(p), vec3f(0., 1., 0.)) * 0.3; }
     return sky(d) * smoothstep(0., 0.5, light_at(clamp(p, vec3f(0.5), vec3f(WORLD) - 0.5)).x);
   }
@@ -184,7 +221,7 @@ fn ring(i: i32, count: i32, turn: f32) -> vec2f { // evenly spread points in a c
   return r * vec2f(cos(a), sin(a));
 }
 fn wind(p: vec3f, tile: u32, top: bool) -> vec3f {
-  if opt.sway == 0. { return p; }
+  if opt.sway == 0. || tile >= 512u { return p; }
   let kind = (frame.leafy[tile / 64u][(tile / 16u) % 4u] >> ((tile % 16u) * 2u)) & 3u;
   if kind == 0u || (kind == 1u && !top) { return p; }
   let q = p + frame.origin.xyz; let t = frame.eye.w;

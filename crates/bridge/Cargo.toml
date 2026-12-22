@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 kestrel-overlay = { path = "../overlay" }
+kestrel-render = { path = "../render" }
 kestrel-runtime = { path = "../runtime" }
 pollster = "0.4"
 serde_json = "1"

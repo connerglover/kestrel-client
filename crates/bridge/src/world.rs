@@ -1,0 +1,527 @@
+//! Keeps what the game says about its world and has Kestrel's renderer draw it.
+use crate::{
+    block::Block,
+    share::{FORMAT, Things},
+    tiles::{Kind, Sprite, Tiles},
+};
+use kestrel_overlay::Options;
+use kestrel_render::{
+    Camera, Cell, Eye, Fluid, Given, Mesh, Pack, Place, Renderer, Scene, Surface,
+    camera::{moved, times},
+};
+use std::collections::HashMap;
+use wgpu::{self as g, util::DeviceExt};
+
+/// Blocks around the player that light can be traced through.
+const SIZE: [u32; 3] = [256; 3];
+/// One corner of the game's block meshes: position, color, place on the sheet
+/// and light.
+const CORNER: usize = 28;
+
+struct Part {
+    surface: Surface,
+    vertices: g::Buffer,
+    quads: u32,
+}
+pub struct World {
+    device: g::Device,
+    queue: g::Queue,
+    renderer: Renderer,
+    tiles: Tiles,
+    /// Meshes by section, for each of the game's four kinds of block mesh.
+    sections: HashMap<[i32; 3], [Vec<Part>; 4]>,
+    /// Two triangles for every four corners, shared by all meshes.
+    corners: g::Buffer,
+    most: u32,
+    origin: [i32; 2],
+    pack: Pack,
+    revision: Option<u64>,
+}
+/// How the game sees its world in this frame.
+pub struct Look {
+    projection: [f32; 16],
+    view: [f32; 16],
+    /// Where the view starts, as whole blocks and the rest.
+    feet: [i32; 3],
+    rest: [f32; 3],
+    /// How far the sun has turned since noon, from 0 to 1.
+    sun: f32,
+    fluid: i32,
+    /// How hard it rains, from 0 to 1.
+    rain: f32,
+    place: Place,
+    /// How far a blinded player sees, or 0.
+    blind: f32,
+    night_sight: f32,
+    /// Blocks being broken, and how far that is from 0 to 9.
+    cracks: Vec<([i32; 3], i32)>,
+}
+impl Look {
+    pub fn read(block: &mut Block) -> Result<Self, String> {
+        let mut numbers = [0.; 32];
+        for n in &mut numbers {
+            *n = block.num()?;
+        }
+        Ok(Self {
+            projection: std::array::from_fn(|i| numbers[i]),
+            view: std::array::from_fn(|i| numbers[i + 16]),
+            feet: [block.int()?, block.int()?, block.int()?],
+            rest: [block.num()?, block.num()?, block.num()?],
+            sun: block.num()?,
+            fluid: block.int()?,
+            rain: block.num()?,
+            place: match block.int()? {
+                -1 => Place::Nether,
+                1 => Place::End,
+                _ => Place::Overworld,
+            },
+            blind: block.num()?.max(0.),
+            night_sight: block.num()?.clamp(0., 1.),
+            cracks: (0..block.int()?.clamp(0, 8))
+                .map(|_| Ok(([block.int()?, block.int()?, block.int()?], block.int()?)))
+                .collect::<Result<_, String>>()?,
+        })
+    }
+    /// What turns the game's depth into blocks.
+    pub fn depth(&self) -> [f32; 2] {
+        [self.projection[10], self.projection[14]]
+    }
+    /// Where the game draws from, seen from the loaded corner.
+    fn from(&self, origin: [i32; 2]) -> [f32; 3] {
+        let [x, z] = origin;
+        let from = [self.feet[0] - x, self.feet[1], self.feet[2] - z];
+        std::array::from_fn(|i| from[i] as f32 + self.rest[i])
+    }
+    fn toward_sun(&self) -> [f32; 3] {
+        let (s, c) = (self.sun * std::f32::consts::TAU).sin_cos();
+        [-s, c, 0.]
+    }
+    fn camera(&self, origin: [i32; 2]) -> Camera {
+        let mut m: [[f32; 4]; 4] =
+            std::array::from_fn(|c| std::array::from_fn(|r| self.view[c * 4 + r]));
+        // The game draws around the player. Kestrel draws from the loaded corner.
+        let from = self.from(origin);
+        let [x, y, z, last] = &mut m;
+        for (r, out) in last.iter_mut().enumerate() {
+            *out -= x[r] * from[0] + y[r] * from[1] + z[r] * from[2];
+        }
+        Camera::of_game(m, [self.projection[0], self.projection[5]])
+    }
+}
+
+/// Both light levels in one number, as `surface.wgsl` reads them. They come in
+/// sixteenths of a level, up to 240.
+fn packed(lamp: f32, sky: f32) -> f32 {
+    -1. - sky / 16. - 16. * lamp
+}
+
+/// Turn one of the game's block meshes into the renderer's, by surface.
+fn convert(tiles: &Tiles, layer: usize, data: &[u8]) -> Vec<(Surface, Vec<u8>, u32)> {
+    let mut made: Vec<(Surface, Vec<u8>, u32)> = Vec::new();
+    for quad in data.as_chunks::<{ CORNER * 4 }>().0 {
+        let num = |corner: usize, at: usize| {
+            let i = corner * CORNER + at;
+            f32::from_ne_bytes([quad[i], quad[i + 1], quad[i + 2], quad[i + 3]])
+        };
+        let uv = |c: usize| [num(c, 16), num(c, 20)];
+        let mid = [0, 1].map(|i| (0..4).map(|c| uv(c)[i]).sum::<f32>() / 4.);
+        let tile = tiles.find(mid);
+        let surface = match (layer, tile.kind) {
+            (3, Kind::Water) => Surface::Water,
+            (3, _) => Surface::Ice,
+            (_, Kind::Lava) => Surface::Lava,
+            _ => Surface::Block,
+        };
+        let at = made.iter().position(|m| m.0 == surface);
+        let at = at.unwrap_or_else(|| {
+            made.push((surface, Vec::with_capacity(data.len() * 3 / 2), 0));
+            made.len() - 1
+        });
+        let (_, out, count) = &mut made[at];
+        *count += 1;
+        for c in 0..4 {
+            let start = c * CORNER;
+            let color = [quad[start + 12], quad[start + 13], quad[start + 14]];
+            let light = |at: usize| {
+                let i = start + at;
+                f32::from(u16::from_ne_bytes([quad[i], quad[i + 1]])).min(240.)
+            };
+            // Sixteen steps per level, so corners can blend smoothly.
+            let (lamp, sky) = (light(24), light(26));
+            out.extend_from_slice(&quad[start..start + 12]);
+            for n in tile.place(uv(c)) {
+                out.extend(n.to_ne_bytes());
+            }
+            out.extend(tile.layer.to_ne_bytes());
+            if matches!(surface, Surface::Water | Surface::Lava) {
+                out.extend([color[0], color[1], color[2], 255]);
+                out.extend(
+                    ((sky / 16.).round() as u32 * 16 + (lamp / 16.).round() as u32).to_ne_bytes(),
+                );
+            } else {
+                for n in color {
+                    out.extend((f32::from(n) / 255.).to_ne_bytes());
+                }
+                out.extend(packed(lamp, sky).to_ne_bytes());
+            }
+        }
+    }
+    made
+}
+
+fn corners(device: &g::Device, quads: u32) -> g::Buffer {
+    let list: Vec<u32> = (0..quads)
+        .flat_map(|q| [0, 1, 2, 0, 2, 3].map(|i| q * 4 + i))
+        .collect();
+    let bytes: Vec<u8> = list.iter().flat_map(|n| n.to_ne_bytes()).collect();
+    device.create_buffer_init(&g::util::BufferInitDescriptor {
+        label: Some("corners"),
+        contents: &bytes,
+        usage: g::BufferUsages::INDEX,
+    })
+}
+
+/// Whether any of a box could be in the picture.
+fn seen(to_clip: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
+    let mut out = [true; 5];
+    for i in 0..8 {
+        let p = [0, 1, 2].map(|a| if i >> a & 1 == 0 { low[a] } else { high[a] });
+        let [x, y, _, w]: [f32; 4] = std::array::from_fn(|r| {
+            (0..3).map(|c| to_clip[c][r] * p[c]).sum::<f32>() + to_clip[3][r]
+        });
+        for (o, v) in out.iter_mut().zip([x + w, w - x, y + w, w - y, w]) {
+            *o &= v < 0.;
+        }
+    }
+    !out.contains(&true)
+}
+
+fn count(n: i32) -> Result<u32, String> {
+    u32::try_from(n).map_err(|_| "A size was negative.".into())
+}
+
+impl World {
+    pub fn read_tiles(
+        device: &g::Device,
+        queue: &g::Queue,
+        block: &mut Block,
+        pixels: &[u8],
+    ) -> Result<Tiles, String> {
+        let sheet = [count(block.int()?)?, count(block.int()?)?];
+        let mut sprites = Vec::new();
+        for _ in 0..block.int()?.clamp(0, 65535) {
+            sprites.push(Sprite {
+                name: block.text()?,
+                at: [count(block.int()?)?, count(block.int()?)?],
+                size: [count(block.int()?)?, count(block.int()?)?],
+            });
+        }
+        Tiles::new(device, queue, sheet, pixels, sprites)
+    }
+
+    /// Reads the block pictures and each block's average color.
+    pub fn open(
+        device: &g::Device,
+        queue: &g::Queue,
+        options: &Options,
+        block: &mut Block,
+        pixels: &[u8],
+    ) -> Result<Self, String> {
+        let mut colors = Vec::with_capacity(256);
+        for _ in 0..256 {
+            let [solid, r, g, b] = block.int()?.to_be_bytes();
+            colors.push(([r, g, b].map(|n| f32::from(n) / 255.), solid != 0));
+        }
+        let tiles = Self::read_tiles(device, queue, block, pixels)?;
+        let views = [(); 3].map(|()| tiles.view.clone());
+        let pack = options.pack().clone();
+        let own = pack.clone();
+        let renderer =
+            Renderer::sized(device, queue, FORMAT, own, views, colors, tiles.leafy, SIZE)?;
+        let most = 4096;
+        Ok(Self {
+            corners: corners(device, most),
+            device: device.clone(),
+            queue: queue.clone(),
+            renderer,
+            tiles,
+            sections: HashMap::new(),
+            most,
+            origin: [0; 2],
+            pack,
+            revision: None,
+        })
+    }
+
+    /// Follow the player's choices. A pack that doesn't work is reported once.
+    pub fn settle(&mut self, options: &Options) -> Option<String> {
+        if self.revision == Some(options.revision) && self.pack == *options.pack() {
+            return None;
+        }
+        self.revision = Some(options.revision);
+        let mut problem = None;
+        if self.pack != *options.pack() {
+            self.pack = options.pack().clone();
+            problem = self.renderer.set_pack(self.pack.clone()).err();
+        }
+        self.renderer.set(options.look());
+        problem
+    }
+
+    /// Take in a list of changes to the world.
+    pub fn feed(&mut self, block: &mut Block) -> Result<(), String> {
+        loop {
+            match block.int()? {
+                0 => return Ok(()),
+                kind @ (1 | 2) => {
+                    let at = [block.int()?, block.int()?, block.int()?];
+                    let cells = if kind == 1 {
+                        let (ids, light) = block.bytes(12288)?.split_at(8192);
+                        let (lamp, sky) = light.split_at(2048);
+                        let half = |list: &[u8], i: usize| list[i / 2] >> (i % 2 * 4) & 15;
+                        std::array::from_fn(|i| Cell {
+                            id: (u16::from_ne_bytes([ids[i * 2], ids[i * 2 + 1]]) >> 4) as u8,
+                            sky: half(sky, i),
+                            lamp: half(lamp, i),
+                        })
+                    } else {
+                        let sky = block.int()?.clamp(0, 15) as u8;
+                        [Cell {
+                            sky,
+                            ..Default::default()
+                        }; 4096]
+                    };
+                    let corner = [
+                        at[0] * 16 - self.origin[0],
+                        at[1] * 16,
+                        at[2] * 16 - self.origin[1],
+                    ];
+                    if let [Ok(x), Ok(y), Ok(z)] = corner.map(u32::try_from) {
+                        self.renderer.section([x, y, z], &cells);
+                    }
+                }
+                3 => {
+                    let name = block.text()?;
+                    let size = [count(block.int()?)?, count(block.int()?)?];
+                    let length = size[0].saturating_mul(size[1]).saturating_mul(4);
+                    let pixels = block.bytes(length as usize)?;
+                    self.tiles.animate(&self.queue, &name, size, pixels);
+                }
+                4 => {
+                    let at = [block.int()?, block.int()?, block.int()?];
+                    self.sections.remove(&at);
+                }
+                5 => {
+                    let at = [block.int()?, block.int()?, block.int()?];
+                    let used = block.int()?;
+                    if let Some(parts) = self.sections.get_mut(&at) {
+                        for (i, part) in parts.iter_mut().enumerate() {
+                            if used >> i & 1 == 0 {
+                                part.clear();
+                            }
+                        }
+                    }
+                }
+                6 => self.sections.clear(),
+                7 => {
+                    let to = [block.int()? * 16, block.int()? * 16];
+                    let by = [0, 1].map(|i| to[i].saturating_sub(self.origin[i]));
+                    if by != [0; 2] {
+                        self.renderer.shift(by);
+                        self.origin = to;
+                    }
+                }
+                other => return Err(format!("Unknown change {other}.")),
+            }
+        }
+    }
+
+    pub fn mesh(&mut self, at: [i32; 3], layer: usize, data: &[u8]) {
+        let made = convert(&self.tiles, layer, data);
+        let parts: Vec<_> = made
+            .into_iter()
+            .map(|(surface, bytes, quads)| Part {
+                surface,
+                vertices: self
+                    .device
+                    .create_buffer_init(&g::util::BufferInitDescriptor {
+                        label: Some("section"),
+                        contents: &bytes,
+                        usage: g::BufferUsages::VERTEX,
+                    }),
+                quads,
+            })
+            .collect();
+        let largest = parts.iter().map(|p| p.quads).max().unwrap_or(0);
+        if largest > self.most {
+            self.most = largest.next_power_of_two();
+            self.corners = corners(&self.device, self.most);
+        }
+        let section = self.sections.entry(at).or_default();
+        if let Some(place) = section.get_mut(layer) {
+            *place = parts;
+        }
+    }
+
+    fn given(&self, look: &Look) -> Given {
+        let cracks = look.cracks.iter().filter_map(|&([x, y, z], stage)| {
+            let name = format!("minecraft:blocks/destroy_stage_{stage}");
+            let cell = [x - self.origin[0], y, z - self.origin[1]];
+            Some((cell, self.tiles.number(&name)?))
+        });
+        Given {
+            camera: Some(look.camera(self.origin)),
+            place: look.place,
+            rain: look.rain,
+            night_sight: look.night_sight,
+            blind: look.blind,
+            cracks: cracks.collect(),
+            ..Default::default()
+        }
+    }
+    /// How the sun sees the game's things, for OpenGL and around the point the
+    /// game draws from. Also how wide that picture should be.
+    pub fn sun_view(&mut self, look: &Look) -> Option<([[f32; 4]; 4], u32)> {
+        self.renderer.given(self.given(look));
+        let (matrix, texels) = self.renderer.sun_view(look.toward_sun())?;
+        let mut m = times(matrix, moved(look.from(self.origin)));
+        for c in &mut m {
+            // OpenGL's depth runs from -1 to 1.
+            c[2] = 2. * c[2] - c[3];
+        }
+        Some((m, texels.min(4096)))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(
+        &mut self,
+        look: &Look,
+        seconds: f64,
+        size: [u32; 2],
+        things: Things,
+        hand: [f32; 2],
+        output: &g::TextureView,
+    ) {
+        let camera = look.camera(self.origin);
+        let mut given = self.given(look);
+        given.things = Some(things.world);
+        given.hand = Some((things.hand, hand));
+        given.casts = things.casts;
+        self.renderer.given(given);
+        let reach = f32::from(u8::from(self.lens("shadows") > 0.)) * self.lens("shadow_range");
+        let mut shown: Vec<(f32, [f32; 3], &Part)> = Vec::new();
+        for (at, parts) in &self.sections {
+            let corner = [
+                (at[0] * 16 - self.origin[0]) as f32,
+                (at[1] * 16) as f32,
+                (at[2] * 16 - self.origin[1]) as f32,
+            ];
+            let away = [0, 1, 2].map(|i| corner[i] + 8. - camera.at[i]);
+            let flat = away[0].hypot(away[2]);
+            // Shapes behind the player can still throw a shadow into view.
+            // Plants and fluids reach slightly past their section.
+            let low = corner.map(|n| n - 1.);
+            let high = corner.map(|n| n + 17.);
+            if flat < reach * 1.5 + 16. || seen(&camera.to_clip, low, high) {
+                let far = flat.hypot(away[1]);
+                shown.extend(parts.iter().flatten().map(|p| (far, corner, p)));
+            }
+        }
+        // Nearest first saves work. Clear surfaces need the opposite.
+        let clear = |s| matches!(s, Surface::Water | Surface::Ice);
+        shown.sort_by(|a, b| {
+            let key = |p: &(f32, [f32; 3], &Part)| if clear(p.2.surface) { -p.0 } else { p.0 };
+            key(a).total_cmp(&key(b))
+        });
+        let meshes: Vec<_> = shown
+            .iter()
+            .map(|(_, offset, part)| Mesh {
+                surface: part.surface,
+                vertices: &part.vertices,
+                indices: Some(&self.corners),
+                count: part.quads * 6,
+                offset: *offset,
+            })
+            .collect();
+        let scene = Scene {
+            eye: Eye {
+                at: camera.at,
+                ..Default::default()
+            },
+            sun: look.toward_sun(),
+            fluid: match look.fluid {
+                1 => Some(Fluid {
+                    color: [0.02, 0.08, 0.2],
+                    density: 0.1,
+                }),
+                2 => Some(Fluid {
+                    color: [0.6, 0.1, 0.],
+                    density: 2.,
+                }),
+                _ => None,
+            },
+            origin: self.origin,
+            seconds,
+            meshes: &meshes,
+            hand: None,
+            solid: &|_| false,
+        };
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.renderer.draw(&mut encoder, &scene, size);
+        self.renderer.present(&mut encoder, output);
+        self.queue.submit([encoder.finish()]);
+    }
+    pub fn lens(&self, id: &str) -> f32 {
+        self.renderer.setting(id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn light_survives_packing() {
+        for (lamp, sky) in [(0., 0.), (240., 240.), (232., 4.), (7., 233.)] {
+            // The same steps as in the shader.
+            let v = -packed(lamp, sky) - 1.;
+            let block = (v / 16.).floor();
+            let level = [(v - block * 16.) / 15., block / 16. / 15.];
+            assert!((level[0] - sky / 240.).abs() < 1e-4, "{level:?}");
+            assert!((level[1] - lamp / 240.).abs() < 1e-4, "{level:?}");
+        }
+    }
+
+    #[test]
+    fn only_boxes_in_view_are_kept() {
+        let view = [
+            [1., 0., 0., 0.],
+            [0., 1., 0., 0.],
+            [0., 0., 1., 0.],
+            [0., 0., 0., 1.],
+        ];
+        let view: Vec<f32> = view.as_flattened().to_vec();
+        let mut projection = [0.; 16];
+        (projection[0], projection[5]) = (1., 1.);
+        let look = Look {
+            projection,
+            view: std::array::from_fn(|i| view[i]),
+            feet: [1_000_040, 70, -30],
+            rest: [0.5, 0., 0.25],
+            sun: 0.,
+            fluid: 0,
+            rain: 0.,
+            place: Place::Overworld,
+            blind: 0.,
+            night_sight: 0.,
+            cracks: Vec::new(),
+        };
+        let c = look.camera([1_000_000, -128]);
+        assert_eq!(c.at, [40.5, 70., 98.25]);
+        // This camera looks along -Z.
+        assert!(seen(&c.to_clip, [36., 66., 60.], [44., 74., 68.]));
+        assert!(!seen(&c.to_clip, [36., 66., 110.], [44., 74., 118.]));
+        assert!(!seen(&c.to_clip, [90., 66., 80.], [98., 74., 88.]));
+        assert!(seen(&c.to_clip, [0., 0., 0.], [256., 256., 256.]));
+    }
+}

@@ -41,6 +41,13 @@ impl<'a> Block<'a> {
         self.at = end;
         Ok(String::from_utf8_lossy(text).into_owned())
     }
+    pub fn bytes(&mut self, length: usize) -> Result<&[u8], String> {
+        let start = self.at;
+        let end = start.checked_add(length).ok_or("A list is too long.")?;
+        let bytes = self.bytes.get(start..end).ok_or("The block ended early.")?;
+        self.at = end;
+        Ok(bytes)
+    }
     fn put(&mut self, four: [u8; 4]) {
         if let Some(place) = self.bytes.get_mut(self.at..self.at + 4) {
             place.copy_from_slice(&four);

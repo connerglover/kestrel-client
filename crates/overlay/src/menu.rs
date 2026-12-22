@@ -1,18 +1,51 @@
 //! In-game menus. Their look comes from a theme's game.kui file.
-use crate::options::{Options, Result};
+use crate::{
+    find::{Places, find},
+    options::{Options, Result},
+};
 use kestrel_interface::{
     Contract, Theme, Ui, Value,
     gpu::Renderer,
-    theme::read_from,
+    theme::{Picture, decode, read_from},
     ui::{Pointer, Press},
 };
-use std::{io, path::Path, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{self, Read},
+    path::Path,
+    rc::Rc,
+    sync::mpsc,
+};
 
 pub const FILE: &str = "game.kui";
 const SCREEN: &str = "game";
 const CONTRACT: Contract = Contract {
     data: &[
-        "world", "status", "message", "options", "shader", "calm", "more", "looks",
+        "world",
+        "status",
+        "message",
+        "undo",
+        "options",
+        "shader",
+        "calm",
+        "solid",
+        "more",
+        "looks",
+        "holding",
+        "results",
+        // The rest comes from the game.
+        "home",
+        "loading",
+        "backdrop",
+        "worlds",
+        "trash",
+        "servers",
+        "keys",
+        "keys_changed",
+        "listening",
+        "packs",
+        "languages",
+        "here",
     ],
     actions: &[
         ("resume", 0),
@@ -27,8 +60,62 @@ const CONTRACT: Contract = Contract {
         ("shader_pack", 1),
         ("shader_preset", 1),
         ("options_reset", 0),
+        ("option_type", 2),
+        ("option_reset", 1),
+        ("look_undo", 0),
+        ("look_save", 0),
+        ("look_new", 0),
+        ("look_rename", 1),
+        ("look_delete", 0),
+        ("message_clear", 0),
+        // The game carries these out. See `Request`.
+        ("exit", 0),
+        ("copy", 2),
+        ("world_play", 1),
+        ("world_create", 10),
+        ("world_rename", 2),
+        ("world_delete", 1),
+        ("world_restore", 1),
+        ("world_copy", 1),
+        ("world_backup", 1),
+        ("world_folder", 1),
+        ("trash_folder", 0),
+        ("server_join", 1),
+        ("server_add", 1),
+        ("server_edit", 3),
+        ("server_packs", 2),
+        ("server_move", 2),
+        ("server_remove", 1),
+        ("servers_check", 0),
+        ("key_listen", 1),
+        ("key_reset", 1),
+        ("keys_reset", 0),
+        ("pack_use", 2),
+        ("pack_move", 2),
+        ("packs_folder", 0),
+        ("language_use", 1),
+        ("here_level", 1),
+        ("here_rule", 2),
+        ("here_open", 0),
     ],
 };
+/// What the game can tell the menu. Anything else in its message is ignored.
+const FACTS: &[&str] = &[
+    "home",
+    "loading",
+    "backdrop",
+    "worlds",
+    "trash",
+    "servers",
+    "keys",
+    "keys_changed",
+    "listening",
+    "packs",
+    "languages",
+    "here",
+];
+const MESSAGE_SECONDS: f64 = 9.;
+const PICTURE_LIMIT: u64 = 8 << 20;
 pub(crate) const SHIPPED: &[(&str, &[u8])] = &[
     ("hud.kui", include_bytes!("../../../themes/kestrel/hud.kui")),
     (FILE, include_bytes!("../../../themes/kestrel/game.kui")),
@@ -50,12 +137,21 @@ pub enum Ask {
     More,
 }
 
+/// Something a theme asked for that depends on the game, by its name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Request {
+    pub name: String,
+    pub args: Vec<serde_json::Value>,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Status {
     /// Nobody has played yet since the game opened.
     #[default]
     Ready,
     Paused,
+    /// No world is open and the main menu shows.
+    Home,
     Dead,
     /// Typed commands are being read in the terminal.
     Terminal,
@@ -79,6 +175,50 @@ pub struct Menu {
     pub more: bool,
     /// Whether Kestrel can draw the world here, so its looks have an effect.
     pub looks: bool,
+    facts: BTreeMap<String, Value>,
+    /// A world that `message` can bring back.
+    undo: String,
+    /// When the message goes away on its own.
+    until: Option<f64>,
+    requests: Vec<Request>,
+    pictures: (mpsc::Sender<Loaded>, mpsc::Receiver<Loaded>),
+    asked: BTreeSet<String>,
+    /// The setting whose slider is being dragged.
+    holding: String,
+    down: bool,
+    now: f64,
+    zoom: f32,
+}
+type Loaded = (String, Option<Picture>);
+
+/// Game messages are JSON. Themes see them as ordinary values.
+fn value(json: &serde_json::Value) -> Value {
+    use serde_json::Value as Json;
+    match json {
+        Json::Null => Value::Null,
+        Json::Bool(b) => (*b).into(),
+        Json::Number(n) => n.as_f64().unwrap_or(0.).into(),
+        Json::String(s) => s.as_str().into(),
+        Json::Array(list) => list.iter().map(value).collect(),
+        Json::Object(map) => {
+            let entries = map.iter().map(|(k, v)| (k.clone(), value(v)));
+            Value::Map(Rc::new(entries.collect()))
+        }
+    }
+}
+fn json(value: &Value) -> serde_json::Value {
+    match value {
+        Value::Bool(b) => (*b).into(),
+        Value::Num(n) => (*n).into(),
+        v => v.text().as_ref().into(),
+    }
+}
+
+fn load_picture(path: &str) -> Option<Picture> {
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path).ok()?;
+    file.take(PICTURE_LIMIT).read_to_end(&mut bytes).ok()?;
+    decode(&bytes).ok()
 }
 
 fn shipped(file: &str, contract: Contract) -> Result<Theme> {
@@ -129,6 +269,7 @@ fn data(
     let status = match info.status {
         Status::Ready => "ready",
         Status::Paused => "paused",
+        Status::Home => "home",
         Status::Dead => "dead",
         Status::Terminal => "terminal",
         Status::SaveFailed => "save_failed",
@@ -145,7 +286,13 @@ fn data(
         ("message".into(), message.into()),
         ("more".into(), false.into()),
         ("looks".into(), true.into()),
+        ("solid".into(), options.on("solid").into()),
+        ("undo".into(), "".into()),
+        ("holding".into(), "".into()),
+        ("results".into(), Value::Null),
     ];
+    let missing = FACTS.iter().map(|f| (f.to_string(), Value::Null));
+    let own = missing.chain(own);
     own.into_iter().chain(options.data()).collect()
 }
 
@@ -165,26 +312,133 @@ impl Menu {
             message,
             more: false,
             looks: true,
+            facts: BTreeMap::new(),
+            undo: String::new(),
+            until: None,
+            requests: Vec::new(),
+            pictures: mpsc::channel(),
+            asked: BTreeSet::new(),
+            holding: String::new(),
+            down: false,
+            now: 0.,
+            zoom: 1.,
         })
     }
 
     pub fn say(&mut self, message: impl Into<String>) {
         self.message = message.into();
     }
+    /// News from the game as a JSON object. Parts it leaves out stay as they
+    /// were. `options` holds the game's settings and `say` a message.
+    pub fn tell(&mut self, news: &str, options: &mut Options) -> Result<()> {
+        let news: serde_json::Value = serde_json::from_str(news).map_err(|e| e.to_string())?;
+        let Some(news) = news.as_object() else {
+            return Err("The game's message isn't an object.".into());
+        };
+        if let Some(values) = news.get("options").and_then(|o| o.as_object()) {
+            options.adopt(values);
+        }
+        if let Some(text) = news.get("say").and_then(|s| s.as_str()) {
+            self.message = text.into();
+            self.until = Some(self.now + MESSAGE_SECONDS);
+            let undo = news.get("undo").and_then(|u| u.as_str());
+            self.undo = undo.unwrap_or_default().into();
+        }
+        if let Some(page) = news.get("page").and_then(|p| p.as_str()) {
+            self.ui.set_state("page", page.into());
+        }
+        for name in FACTS {
+            if let Some(fact) = news.get(*name) {
+                self.facts.insert(name.to_string(), value(fact));
+            }
+        }
+        self.look_for_pictures();
+        Ok(())
+    }
+    /// Read new world pictures without holding up the game.
+    fn look_for_pictures(&mut self) {
+        let worlds = self.facts.get("worlds").cloned().unwrap_or_default();
+        let named = worlds.list().iter().map(|w| w.field("picture").text());
+        let first = self.facts.get("backdrop").map(Value::text);
+        let mut new = Vec::new();
+        for name in first.into_iter().chain(named) {
+            if !name.is_empty() && self.asked.insert(name.to_string()) {
+                new.push(name.to_string());
+            }
+        }
+        if new.is_empty() {
+            return;
+        }
+        let send = self.pictures.0.clone();
+        std::thread::spawn(move || {
+            for name in new {
+                // The part after | tells an old picture from a new one.
+                let path = name.split('|').next().unwrap_or_default();
+                let picture = load_picture(path);
+                if send.send((name, picture)).is_err() {
+                    return;
+                }
+            }
+        });
+    }
+    /// What the game still has to do for the player.
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
+    }
+
     /// Go back to the first page, for the next time the menu opens.
     pub fn rewind(&mut self) {
+        self.holding.clear();
+        self.down = false;
+        self.ui.set_state("query", "".into());
         self.ui.set_state("page", "".into());
         self.ui.pointer_moved(None);
     }
 
     /// Bring the menu up to date. `now` is in seconds and `size` in logical pixels.
     pub fn update(&mut self, now: f64, size: [f32; 2], info: &Info, options: &Options) {
+        self.now = now;
+        self.zoom = if options.text("menu_size") == "Large" {
+            1.15
+        } else {
+            1.
+        };
+        if self.until.is_some_and(|t| t < now) {
+            self.quiet();
+        }
+        for (name, picture) in self.pictures.1.try_iter() {
+            if let Some(picture) = picture {
+                self.ui.set_picture(&name, Rc::new(picture));
+            }
+        }
         self.ui.calm = options.on("calm");
         let mut now_shown = data(info, &self.message, options);
+        now_shown.extend(self.facts.iter().map(|(k, v)| (k.clone(), v.clone())));
+        now_shown.insert("undo".into(), self.undo.as_str().into());
+        now_shown.insert("holding".into(), self.holding.as_str().into());
+        let query = self.ui.state("query").text();
+        if !query.trim().is_empty() {
+            let part = |name: &str| now_shown.get(name).cloned().unwrap_or_default();
+            let all = Places {
+                options: &part("options"),
+                shader: &part("shader"),
+                worlds: &part("worlds"),
+                servers: &part("servers"),
+                keys: &part("keys"),
+                home: part("home").truthy(),
+            };
+            let results = find(&query, &all);
+            now_shown.insert("results".into(), results);
+        }
         now_shown.insert("more".into(), self.more.into());
         now_shown.insert("looks".into(), self.looks.into());
         self.ui.set_data(now_shown);
-        self.ui.update(now, size);
+        self.ui.update(now, size.map(|n| n / self.zoom));
+    }
+    fn quiet(&mut self) {
+        self.message.clear();
+        self.undo.clear();
+        self.until = None;
     }
     /// Whether another frame would look different.
     pub fn moving(&self) -> bool {
@@ -199,16 +453,20 @@ impl Menu {
         output: &wgpu::TextureView,
     ) {
         self.renderer
-            .draw_over(&mut self.ui, dpi, size, Some(behind), output);
+            .draw_over(&mut self.ui, dpi * self.zoom, size, Some(behind), output);
     }
 
     pub fn cursor(&self) -> Pointer {
         self.ui.cursor()
     }
     pub fn pointer_moved(&mut self, at: Option<[f32; 2]>) {
-        self.ui.pointer_moved(at);
+        self.ui.pointer_moved(at.map(|p| p.map(|n| n / self.zoom)));
     }
     pub fn pointer(&mut self, down: bool) {
+        self.down = down;
+        if !down {
+            self.holding.clear();
+        }
         if down {
             self.ui.pointer_down();
         } else {
@@ -224,11 +482,14 @@ impl Menu {
             "tab" => Press::Tab { back: shift },
             "arrowup" => Press::Up,
             "arrowdown" => Press::Down,
-            "arrowleft" => Press::Left { select: false },
-            "arrowright" => Press::Right { select: false },
-            "home" => Press::Home { select: false },
-            "end" => Press::End { select: false },
+            "arrowleft" => Press::Left { select: shift },
+            "arrowright" => Press::Right { select: shift },
+            "home" => Press::Home { select: shift },
+            "end" => Press::End { select: shift },
             // Holding a key must not press a button over and over.
+            "backspace" if self.ui.typing() => Press::Backspace,
+            "delete" if self.ui.typing() => Press::Delete,
+            "space" if self.ui.typing() => Press::Space,
             _ if repeat => return,
             "enter" => Press::Enter,
             "space" => Press::Space,
@@ -238,6 +499,37 @@ impl Menu {
             }
         };
         self.ui.press(press);
+    }
+
+    /// Whether typed letters go into a text field.
+    pub fn typing(&self) -> bool {
+        self.ui.typing()
+    }
+    /// Put typed or pasted text into the field in use.
+    pub fn insert(&mut self, text: &str) {
+        self.ui.insert(text);
+    }
+    /// A key pressed together with Ctrl. Paste arrives through `insert`.
+    pub fn command(&mut self, letter: char) {
+        match letter {
+            'a' => self.ui.press(Press::SelectAll),
+            'c' | 'x' => {
+                if let Some(text) = self.ui.selected_text() {
+                    self.request("copy", vec![text.into(), "".into()]);
+                    if letter == 'x' {
+                        self.ui.insert("");
+                    }
+                }
+            }
+            'v' if self.ui.typing() => self.request("paste", Vec::new()),
+            _ => {
+                self.ui.shortcut(&format!("ctrl+{letter}"));
+            }
+        }
+    }
+    fn request(&mut self, name: &str, args: Vec<serde_json::Value>) {
+        let name = name.into();
+        self.requests.push(Request { name, args });
     }
 
     /// Apply changed settings and return what the game has to do.
@@ -257,11 +549,34 @@ impl Menu {
                 "more" => asks.push(Ask::More),
                 "option_press" => options.press(&text(0)),
                 "option_choose" => options.choose(&text(0), &text(1)),
-                "option_slide" => options.slide(&text(0), command.args[1].num().unwrap_or(0.)),
+                "option_slide" => {
+                    options.slide(&text(0), command.args[1].num().unwrap_or(0.));
+                    if self.down {
+                        self.holding = text(0);
+                    }
+                }
+                "option_type" => options.type_in(&text(0), &text(1)),
+                "option_reset" => options.reset_one(&text(0)),
+                "look_undo" => {
+                    options.look_undo();
+                    self.message = format!("{} is back to how it was.", options.label());
+                    self.until = Some(self.now + MESSAGE_SECONDS);
+                }
+                "look_save" => options.look_save(false),
+                "look_new" => options.look_save(true),
+                "look_rename" => options.look_rename(&text(0)),
+                "look_delete" => options.look_delete(),
+                "message_clear" => self.quiet(),
                 "shader_pack" => options.choose_pack(&text(0)),
                 "shader_preset" => options.preset(&text(0)),
                 "options_reset" => options.reset(),
-                _ => {}
+                name => {
+                    let args = command.args.iter().map(json).collect();
+                    self.requests.push(Request {
+                        name: name.into(),
+                        args,
+                    });
+                }
             }
         }
         asks
@@ -277,6 +592,7 @@ mod tests {
         options: Options,
         info: Info,
         now: f64,
+        facts: BTreeMap<String, Value>,
     }
     impl Walk {
         fn new(dir: &Path) -> Self {
@@ -294,6 +610,7 @@ mod tests {
                 options,
                 info,
                 now: 0.,
+                facts: BTreeMap::new(),
             };
             w.wait();
             w
@@ -301,7 +618,9 @@ mod tests {
         fn wait(&mut self) {
             for _ in 0..5 {
                 self.now += 2.;
-                self.ui.set_data(data(&self.info, "", &self.options));
+                let mut shown = data(&self.info, "", &self.options);
+                shown.extend(self.facts.clone());
+                self.ui.set_data(shown);
                 self.ui.update(self.now, [1280., 720.]);
             }
             assert!(!self.ui.moving(), "The menu never settles");
@@ -331,6 +650,7 @@ mod tests {
                         self.options.slide(&id, c.args[1].num().unwrap());
                     }
                     ("shader_preset", Some(id)) => self.options.preset(&id),
+                    ("option_type", Some(id)) => self.options.type_in(&id, &c.args[1].text()),
                     _ => out.push(c.name.to_string()),
                 }
             }
@@ -365,7 +685,7 @@ mod tests {
         w.click("Light and shadow");
         w.click("Sun and moon shadows, on");
         assert_eq!(w.options.lens("shadows"), 0.);
-        w.click("Game");
+        w.click("Controls");
         w.click("Invert vertical look, off");
         assert!(w.options.on("invert"));
     }
@@ -390,6 +710,87 @@ mod tests {
             assert!(w.done().is_empty());
             assert_eq!(w.click(button), [ask]);
         }
+    }
+
+    #[test]
+    fn worlds_servers_and_keys_reach_the_game() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let facts = serde_json::json!({
+            "home": true, "worlds": [
+                {"id": "a", "name": "First light", "seed": "5", "mode": "Survival", "level": "Easy", "kind": "flat", "code": "3;minecraft:sand;2;", "picture": ""},
+                {"id": "b", "name": "Skyreach", "picture": ""}],
+            "servers": [{"id": 0, "name": "Summit", "address": "summit.example", "state": "on", "now": "4 of 20", "ping": 30, "note": ""}],
+            "keys": [{"label": "Moving", "keys": [{"id": "key.jump", "label": "Jump", "key": "Space", "twin": ""}]}],
+            "packs": [{"id": "x", "name": "Warm Woods", "note": "", "on": false}],
+        });
+        w.info.status = Status::Home;
+        w.facts = facts
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(k, v)| (k.clone(), value(v)))
+            .collect();
+        w.wait();
+        assert_eq!(w.click("Continue First light"), ["world_play"]);
+        assert_eq!(w.click("Join Summit"), ["server_join"]);
+        w.click("Singleplayer");
+        assert_eq!(w.click("Play First light"), ["world_play"]);
+        w.click("Skyreach");
+        assert_eq!(w.click("Delete Skyreach"), ["world_delete"]);
+        w.click("New world like this");
+        assert_eq!(w.ui.state("c_code").text().as_ref(), "3;minecraft:sand;2;");
+        w.ui.shortcut("escape");
+        w.wait();
+        // An unfinished world waits in the list until it is made.
+        w.click("First light 2, not created yet");
+        assert_eq!(w.click("Create world"), ["world_create"]);
+        w.click("Controls");
+        assert_eq!(w.click("Jump, Space"), ["key_listen"]);
+        w.click("Resource packs");
+        assert_eq!(w.click("Use Warm Woods"), ["pack_use"]);
+        w.click("Close");
+        w.click("Quit");
+        w.click("Cancel");
+        w.click("Quit");
+        w.ui.press(Press::Enter);
+        assert_eq!(w.done(), ["exit"]);
+    }
+
+    #[test]
+    fn ctrl_f_goes_to_the_search() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        for _ in 0..2 {
+            w.ui.shortcut("ctrl+f");
+            w.wait();
+            assert!(w.ui.typing());
+            w.ui.insert("vsync");
+            assert_eq!(w.ui.state("query").text().as_ref(), "vsync");
+            w.wait();
+            w.ui.shortcut("escape");
+            w.wait();
+            w.click("Display");
+            assert!(!w.ui.typing());
+        }
+    }
+
+    #[test]
+    fn numbers_can_be_typed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        w.click("Settings");
+        w.click("Field of view, 70°, type a value");
+        assert!(w.ui.typing());
+        w.ui.insert("85");
+        w.ui.press(Press::Enter);
+        w.done();
+        assert_eq!(w.options.lens("fov"), 85.);
+        // Going somewhere else keeps the number too.
+        w.click("Field of view, 85°, type a value");
+        w.ui.insert("200");
+        w.click("Display");
+        assert_eq!(w.options.lens("fov"), 120.);
     }
 
     #[test]

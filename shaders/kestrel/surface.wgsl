@@ -28,13 +28,29 @@ struct Surface {
   return Point(frame.to_clip * vec4f(p, 1.), p, uv, number, color, level, max(code, 0.));
 }
 @vertex fn fluid(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
-                 @location(3) color: vec4f, @location(4) level: u32) -> Point {
+                 @location(3) color: vec4f, @location(4) level: u32, @location(5) offset: vec3f) -> Point {
+  let p = pos + offset;
   let l = vec2f(f32(level / 16u), f32(level % 16u)) / 15.;
-  return Point(frame.to_clip * vec4f(pos, 1.), pos, uv, tile, color.rgb, l, 0.);
+  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile, color.rgb, l, 0.);
 }
 fn facing(p: vec3f) -> vec3f {
   let n = normalize(cross(dpdx(p), dpdy(p)));
   return select(n, -n, dot(n, frame.eye.xyz - p) < 0.);
+}
+// Cracks in a block that someone is breaking.
+fn cracked(p: vec3f, n: vec3f) -> vec3f {
+  let cell = vec3i(floor(p - n * 0.02));
+  for (var i = 0; i < 8; i++) {
+    let crack = frame.cracks[i];
+    if crack.w == 0 { break; }
+    if any(crack.xyz != cell) { continue; }
+    let a = abs(n);
+    var uv = vec2f(p.x, -p.y);
+    if a.y > max(a.x, a.z) { uv = p.xz; } else if a.x > a.z { uv = vec2f(p.z, -p.y); }
+    let texel = textureSampleLevel(tiles, crisp, fract(uv), crack.w - 1, 0.);
+    if texel.a > 0.1 { return linear(texel.rgb * 2.); }
+  }
+  return vec3f(1.);
 }
 fn linear(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.)), vec3f(2.2)); }
 
@@ -52,7 +68,7 @@ fn linear(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.)), vec3f(2.2)); }
   let tone = min(v.color / side, vec3f(1.));
   let gray = max(tone.r, max(tone.g, tone.b)) - min(tone.r, min(tone.g, tone.b)) < 0.03;
   let color = smooth_texel.rgb / max(smooth_texel.a, 0.5);
-  let id = textureLoad(cells, clamp(vec3i(floor(v.world - n * 0.02)), vec3i(0), WORLD - 1), 0).r;
+  let id = block_at(v.world - n * 0.02);
   let kind = blocks[id];
 
   // Treat brighter texture pixels as higher, so light catches their edges.
@@ -74,7 +90,7 @@ fn linear(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.)), vec3f(2.2)); }
   let bright = luma(texel.rgb);
   let rough = mix(clamp(kind.more.x + (0.5 - bright) * 0.25, 0.04, 1.), 0.06, puddle);
   var out: Surface;
-  out.color = vec4f(linear(color * select(tone, vec3f(1.), gray)) * (1. - 0.35 * puddle),
+  out.color = vec4f(linear(color * select(tone, vec3f(1.), gray)) * cracked(v.world, n) * (1. - 0.35 * puddle),
                     select(0., smoothstep(0.35, 0.75, bright), kind.light.a > 0.));
   out.normal = vec4f(mix(normal, n, puddle) * 0.5 + 0.5, rough);
   out.level = vec4f(v.level, select(1., tone.r, gray), kind.more.y);

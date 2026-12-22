@@ -124,6 +124,7 @@ pub const EVENTS: &[&str] = &[
     "swipe_left",
     "swipe_right",
     "outside",
+    "leave",
 ];
 pub const PROPS: &[&str] = &[
     "width",

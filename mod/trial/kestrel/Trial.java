@@ -2,6 +2,7 @@ package kestrel;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import javax.imageio.ImageIO;
@@ -81,6 +82,10 @@ public final class Trial implements Runnable {
         last = now;
         double seconds = (now - since) / 1e9;
         client.options.pauseOnLostFocus = false;
+        if (System.getProperty("kestrel.menus") != null) {
+            menus(client, seconds);
+            return;
+        }
         switch (step) {
             case 0:
                 // Out of the way of whoever is using this computer, and of their input.
@@ -91,7 +96,9 @@ public final class Trial implements Runnable {
                     client.options.maxFramerate = 260;
                     String name = "trial-" + System.currentTimeMillis();
                     client.startIntegratedServer(name, name,
-                            new LevelInfo(12345, LevelInfo.GameMode.CREATIVE, true, false, LevelGeneratorType.DEFAULT));
+                            new LevelInfo(Long.getLong("kestrel.seed", 12345), LevelInfo.GameMode.CREATIVE, true, false,
+                                    LevelGeneratorType.getTypeFromName(System.getProperty("kestrel.type", "default")))
+                                    .enableCommands());
                     next();
                 }
                 break;
@@ -101,7 +108,13 @@ public final class Trial implements Runnable {
                 }
                 break;
             case 2:
-                if (seconds > 6) {
+                if (seconds > 6 && System.getProperty("kestrel.views") != null) {
+                    step = 1000;
+                    since = now;
+                } else if (seconds > 6 && System.getProperty("kestrel.scenes") != null) {
+                    step = 20;
+                    since = now;
+                } else if (seconds > 6) {
                     count = 0;
                     KeyBinding.setKeyPressed(client.options.leftKey.getCode(), true);
                     next();
@@ -131,8 +144,7 @@ public final class Trial implements Runnable {
                     picture(client, "menu");
                     // Tab to Settings, open it and look at it before leaving.
                     for (int key : new int[] {15, 15, 28}) {
-                        Native.begin().putInt(3).putInt(key).putInt(0).putInt(0);
-                        Native.input();
+                        press(key, 0, 0);
                     }
                     next();
                 }
@@ -140,16 +152,14 @@ public final class Trial implements Runnable {
             case 6:
                 if (seconds > 1) {
                     picture(client, "settings");
-                    Native.begin().putInt(3).putInt(1).putInt(0).putInt(0);
-                    Native.input();
+                    press(1, 0, 0);
                     next();
                 }
                 break;
             case 7:
                 if (seconds > 0.3) {
                     // Escape, the way the keyboard would send it.
-                    Native.begin().putInt(3).putInt(1).putInt(0).putInt(0);
-                    Native.input();
+                    press(1, 0, 0);
                     next();
                 }
                 break;
@@ -161,7 +171,282 @@ public final class Trial implements Runnable {
                 }
                 break;
             default:
+                if (step >= 1000) {
+                    views(client, seconds);
+                } else if (step >= 20) {
+                    scenes(client, seconds);
+                }
                 break;
+        }
+    }
+
+    private static void press(int code, int ctrl, int letter) {
+        Native.begin().putInt(3).putInt(code).putInt(0).putInt(ctrl).putInt(0).putInt(letter);
+        Native.input();
+    }
+
+    /** Follow the steps in a file, one on each line. */
+    private void menus(MinecraftClient client, double seconds) {
+        try {
+            if (step == 0) {
+                org.lwjgl.opengl.Display.setLocation(-4000, 100);
+                client.options.setSoundVolume(net.minecraft.client.sound.SoundCategory.MASTER, 0);
+            }
+            java.util.List<String> all = java.nio.file.Files.readAllLines(
+                    new File(System.getProperty("kestrel.menus")).toPath(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            if (step >= all.size()) {
+                client.scheduleStop();
+                return;
+            }
+            String line = all.get(step).trim();
+            String[] words = line.split(" ");
+            String rest = line.substring(Math.min(line.length(), words[0].length() + 1));
+            if (words[0].equals("wait")) {
+                if (seconds < Double.parseDouble(words[1])) {
+                    return;
+                }
+            } else if (words[0].equals("world")) {
+                // Until a world is open and shown.
+                if (client.player == null || client.currentScreen != null) {
+                    return;
+                }
+            } else if (words[0].equals("click")) {
+                Native.begin().putInt(0).putFloat(Float.parseFloat(words[1])).putFloat(Float.parseFloat(words[2]));
+                Native.input();
+                for (int down = 1; down >= 0; down--) {
+                    Native.begin().putInt(1).putInt(down);
+                    Native.input();
+                }
+            } else if (words[0].equals("move")) {
+                Native.begin().putInt(0).putFloat(Float.parseFloat(words[1])).putFloat(Float.parseFloat(words[2]));
+                Native.input();
+            } else if (words[0].equals("hold")) {
+                Native.begin().putInt(1).putInt(Integer.parseInt(words[1]));
+                Native.input();
+            } else if (words[0].equals("wheel")) {
+                Native.begin().putInt(2).putFloat(Float.parseFloat(words[1]));
+                Native.input();
+            } else if (words[0].equals("key")) {
+                press(Integer.parseInt(words[1]), 0, 0);
+            } else if (words[0].equals("ctrl")) {
+                press(Integer.parseInt(words[1]), 1, 0);
+            } else if (words[0].equals("type")) {
+                for (char c : rest.toCharArray()) {
+                    press(0, 0, c);
+                }
+            } else if (words[0].equals("heard")) {
+                Requests.heard(client, Integer.parseInt(words[1]));
+            } else if (words[0].equals("chat")) {
+                client.player.sendChatMessage(rest);
+            } else if (words[0].equals("die")) {
+                final net.minecraft.server.MinecraftServer server = client.getServer();
+                server.submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        server.getPlayerManager().getPlayers().get(0)
+                                .damage(net.minecraft.entity.damage.DamageSource.OUT_OF_WORLD, 1000);
+                    }
+                });
+            } else if (words[0].equals("pause")) {
+                client.setScreen(new GameMenuScreen());
+            } else if (words[0].equals("size")) {
+                special(client, words);
+            } else if (words[0].equals("shot")) {
+                picture(client, rest);
+            } else if (words[0].equals("tell")) {
+                Hooks.say("Trial screen " + client.currentScreen + ", worlds "
+                        + Arrays.toString(News.saves().list()) + ", deleted " + Arrays.toString(News.trash().list())
+                        + ", jump " + client.options.jumpKey.getCode() + ", gui " + client.options.guiScale
+                        + ", view " + client.options.viewDistance + ", packs " + client.options.resourcePacks);
+            }
+            next();
+        } catch (Exception e) {
+            Hooks.say("Trial step " + step + " failed. " + e);
+            next();
+        }
+    }
+
+    /**
+     * Take pictures without the HUD. Each view is name,x,y,z,yaw,pitch,time and
+     * they are separated by semicolons.
+     */
+    private void views(MinecraftClient client, double seconds) {
+        String[] all = System.getProperty("kestrel.views").split(";");
+        int at = (step - 1000) / 2;
+        if (at >= all.length) {
+            client.scheduleStop();
+            step = 19;
+            return;
+        }
+        String[] view = all[at].split(",");
+        client.player.abilities.allowFlying = true;
+        client.player.abilities.flying = true;
+        client.player.yaw = client.player.prevYaw = Float.parseFloat(view[4]);
+        client.player.pitch = client.player.prevPitch = Float.parseFloat(view[5]);
+        if (step % 2 == 0) {
+            if (step == 1000) {
+                special(client, "size 1920 1080".split(" "));
+                special(client, "view 12".split(" "));
+                client.options.hudHidden = true;
+                client.player.sendChatMessage("/gamerule doDaylightCycle false");
+            }
+            client.player.sendAbilitiesUpdate();
+            client.player.sendChatMessage("/time set " + view[6]);
+            client.player.sendChatMessage("/tp @p " + view[1] + " " + view[2] + " " + view[3]);
+            next();
+        } else if (seconds > (at == 0 ? 11 : 8)) {
+            picture(client, view[0]);
+            next();
+        }
+    }
+
+    /** Name, yaw, pitch, camera, then what to type first. */
+    private static final Object[][] SCENES = {
+        {"day", 0f, 12f, 0, "/gamerule doDaylightCycle false", "/gamerule doMobSpawning false", "/time set 2500",
+            "/weather clear 100000", "/fill ~-14 110 ~-6 ~14 110 ~16 grass", "/fill ~-14 109 ~-6 ~14 109 ~16 stone",
+            "/tp @p ~ 111 ~", "/setblock ~6 111 ~12 log", "/setblock ~6 112 ~12 log", "/setblock ~6 113 ~12 leaves",
+            "/setblock ~5 113 ~12 leaves", "/setblock ~-3 111 ~4 tallgrass 1", "/setblock ~-2 111 ~4 red_flower", "/give @p diamond_sword"},
+        {"mobs", 0f, 18f, 0, "/kill @e[type=!Player]", "/summon Sheep ~-2 ~1 ~6 {NoAI:1}",
+            "/summon Creeper ~2 ~1 ~5 {NoAI:1}", "/summon Slime ~-4 ~1 ~5 {NoAI:1,Size:1}",
+            "/summon Spider ~4 ~1 ~8 {NoAI:1}", "/summon ArmorStand ~ ~1 ~7", "/setblock ~5 ~1 ~5 glowstone",
+            "/setblock ~-5 ~1 ~4 chest"},
+        {"back", 30f, 15f, 1},
+        {"front", 30f, 15f, 2},
+        {"wall", 30f, 0f, 1, "/fill ~-4 ~ ~-3 ~4 ~4 ~-3 stone"},
+        {"walk", 0f, 0f, 0, "/fill ~-4 ~ ~-3 ~4 ~4 ~-3 air"},
+        {"self", 90f, 50f, 0, "/time set 3500"},
+        {"fire", 0f, 20f, 0, "/setblock ~ ~ ~ fire"},
+        {"doused", 0f, 20f, 0, "/setblock ~ ~ ~ air"},
+        {"dusk", 90f, 5f, 0, "/time set 12300"},
+        {"night", 0f, 15f, 0, "/time set 18000"},
+        {"rain", 0f, 5f, 0, "/time set 6000", "/weather rain 1000"},
+        {"water", 0f, 25f, 0, "/weather clear 1000", "/fill ~-6 ~-1 ~2 ~6 ~-1 ~12 water",
+            "/setblock ~2 ~1 ~5 stained_glass 14", "/setblock ~-2 ~1 ~5 ice", "/setblock ~ ~1 ~8 lava"},
+        {"under", 0f, 0f, 0, "/fill ~-5 ~ ~-5 ~5 ~3 ~9 water"},
+        {"off", 0f, 20f, 0, "!off"},
+        {"on", 0f, 20f, 0, "!on", "!crack"},
+        {"blind", 0f, 15f, 0, "/effect @p blindness 30"},
+        {"sight", 0f, 15f, 0, "/effect @p clear", "/time set 18000", "/effect @p night_vision 60"},
+        {"after", 0f, 15f, 0, "/effect @p clear", "/time set 2500"},
+        {"near", 0f, 5f, 0, "!view 4"},
+        {"far", 0f, 5f, 0, "!view 12"},
+        {"big", 0f, 5f, 0, "!size 1920 1080"},
+        {"nether", 0f, 5f, 0, "!world -1"},
+        {"hell", 40f, 5f, 0, "/fill ~-4 ~ ~-4 ~4 ~4 ~4 air", "/summon PigZombie ~-2 ~ ~4 {NoAI:1}"},
+        {"end", 90f, 0f, 0, "!world 1", "/summon Sheep ~-4 ~ ~1 {NoAI:1}"},
+        {"home", 0f, 20f, 0, "!world 0"},
+        {"moved", 45f, 15f, 0, "/tp @p 60 90 60"},
+    };
+
+    private float low = 9;
+    private float high = -9;
+    /** Draw as if the player had picked Original. */
+    private boolean off;
+
+    private void special(final MinecraftClient client, final String[] words) {
+        final int number = words.length > 1 ? Integer.parseInt(words[1]) : 0;
+        String what = words[0];
+        if (what.equals("off") || what.equals("on")) {
+            off = what.equals("off");
+        } else if (what.equals("view")) {
+            client.options.viewDistance = number;
+        } else if (what.equals("crack")) {
+            net.minecraft.util.math.BlockPos at = new net.minecraft.util.math.BlockPos(client.player);
+            client.world.setBlockBreakingInfo(77, at.add(0, -1, 3), 6);
+        } else if (what.equals("size")) {
+            try {
+                org.lwjgl.opengl.Display.setDisplayMode(
+                        new org.lwjgl.opengl.DisplayMode(number, Integer.parseInt(words[2])));
+                Method size = MinecraftClient.class.getDeclaredMethod("a", int.class, int.class);
+                size.setAccessible(true);
+                size.invoke(client, number, Integer.parseInt(words[2]));
+            } catch (Exception e) {
+                Hooks.say("Trial could not resize. " + e);
+            }
+        } else if (what.equals("world")) {
+            client.getServer().submit(new Runnable() {
+                @Override
+                public void run() {
+                    net.minecraft.entity.player.ServerPlayerEntity player =
+                            client.getServer().getPlayerManager().getPlayers().get(0);
+                    if (number != 1) {
+                        player.setInNetherPortal(new net.minecraft.util.math.BlockPos(player));
+                    }
+                    try {
+                        // Forget the portal again, or the next tick would travel too.
+                        java.lang.reflect.Field inside =
+                                net.minecraft.entity.Entity.class.getDeclaredField("ak");
+                        inside.setAccessible(true);
+                        inside.setBoolean(player, false);
+                    } catch (Exception e) {
+                        Hooks.say("Trial could not leave the portal. " + e);
+                    }
+                    player.teleportToDimension(number);
+                    // Creative players would go straight back through the portal.
+                    net.minecraft.util.math.BlockPos here = new net.minecraft.util.math.BlockPos(player);
+                    for (int i = 0; number != 1 && i < 7 * 7 * 7; i++) {
+                        net.minecraft.util.math.BlockPos at = here.add(i % 7 - 3, i / 7 % 7 - 1, i / 49 - 3);
+                        if (player.world.getBlockState(at).getBlock() == net.minecraft.block.Blocks.NETHER_PORTAL) {
+                            player.world.setAir(at);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private void scenes(MinecraftClient client, double seconds) {
+        if (off) {
+            World.wanted = false;
+        }
+        int at = (step - 20) / 2;
+        if (at >= SCENES.length) {
+            client.options.perspective = 0;
+            client.scheduleStop();
+            step = 19;
+            return;
+        }
+        Object[] scene = SCENES[at];
+        String only = System.getProperty("kestrel.scenes");
+        if (!only.equals("all") && !("," + only + ",").contains("," + scene[0] + ",")) {
+            step += 2;
+            return;
+        }
+        client.player.yaw = client.player.prevYaw = (Float) scene[1];
+        client.player.pitch = client.player.prevPitch = (Float) scene[2];
+        client.options.perspective = (Integer) scene[3];
+        if (step % 2 == 0) {
+            for (int i = 4; i < scene.length; i++) {
+                String line = (String) scene[i];
+                if (line.startsWith("!")) {
+                    special(client, line.substring(1).split(" "));
+                } else {
+                    client.player.sendChatMessage(line);
+                }
+            }
+            next();
+        } else if (scene[0].equals("walk") && seconds < 2) {
+            // How much the view rolls from side to side while walking.
+            KeyBinding.setKeyPressed(client.options.forwardKey.getCode(), true);
+            try {
+                java.lang.reflect.Field view = World.class.getDeclaredField("VIEW");
+                view.setAccessible(true);
+                float now = ((java.nio.FloatBuffer) view.get(null)).get(1);
+                low = Math.min(low, now);
+                high = Math.max(high, now);
+            } catch (Exception e) {
+                Hooks.say("Trial could not look. " + e);
+            }
+        } else if (seconds > (",moved,rain,far,nether,hell,end,home,".contains("," + scene[0] + ",") ? 6 : 2.5)) {
+            if (scene[0].equals("walk")) {
+                KeyBinding.setKeyPressed(client.options.forwardKey.getCode(), false);
+                Hooks.say("Trial walk rolls the view by " + (high - low));
+            }
+            Hooks.say("Trial " + scene[0] + " is in world " + client.world.dimension.getType());
+            measure((String) scene[0]);
+            picture(client, (String) scene[0]);
+            next();
         }
     }
 }

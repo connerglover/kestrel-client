@@ -1,5 +1,6 @@
 package kestrel;
 
+import com.google.gson.JsonObject;
 import java.awt.Toolkit;
 import java.io.File;
 import java.nio.ByteBuffer;
@@ -7,7 +8,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.option.GameOptions;
 import org.lwjgl.input.Keyboard;
@@ -19,7 +19,10 @@ public final class Hooks {
     private static final int RESUME = 1;
     private static final int QUIT = 2;
     private static final int MORE = 4;
-    private static final int CHANGED = 8;
+    private static final int RESPAWN = 8;
+    private static final int WORLD = 16;
+    /** Requests follow in the block, as JSON. */
+    private static final int ASKS = 32;
 
     /** Runs after each frame. Only the self-running test sets this. */
     static Runnable after;
@@ -44,9 +47,13 @@ public final class Hooks {
             Native.begin();
             Native.text(Agent.folder.getPath());
             Native.text(MinecraftClient.getInstance().runDirectory.getAbsolutePath());
-            Native.open();
+            World.wanted = (Native.open() & WORLD) != 0;
             ready = true;
             say("Ready.");
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.currentScreen instanceof TitleScreen) {
+                client.setScreen(client.currentScreen);
+            }
         } catch (Throwable problem) {
             stop(problem);
         }
@@ -59,11 +66,12 @@ public final class Hooks {
         }
     }
 
-    private static void stop(Throwable problem) {
+    static void stop(Throwable problem) {
         ready = false;
+        World.stop();
         say("Kestrel is off. " + (problem.getMessage() == null ? problem : problem.getMessage()));
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.currentScreen instanceof PauseScreen) {
+        if (client.currentScreen instanceof MenuScreen) {
             original();
         }
     }
@@ -74,14 +82,31 @@ public final class Hooks {
             say("Screen " + (next == null ? "closed" : next.getClass().getName())
                     + (Display.isActive() ? ", window active" : ""));
         }
-        return ready && !original && next != null && next.getClass() == GameMenuScreen.class
-                ? new PauseScreen() : next;
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!ready || original) {
+            return next;
+        }
+        if (next == null && client.world == null || next instanceof TitleScreen) {
+            // The same two steps the game takes for its own main menu.
+            client.options.debugEnabled = false;
+            client.inGameHud.getChatHud().clear();
+            if (next != null) {
+                Requests.loading = "";
+            }
+            return new MenuScreen(MenuScreen.HOME);
+        }
+        if (next == null && client.player != null && client.player.getHealth() <= 0
+                && !client.world.getLevelProperties().isHardcore()) {
+            return new MenuScreen(MenuScreen.DEAD);
+        }
+        return next != null && next.getClass() == GameMenuScreen.class ? new MenuScreen(MenuScreen.PAUSED) : next;
     }
 
     private static void original() {
         original = true;
         try {
-            MinecraftClient.getInstance().setScreen(new GameMenuScreen());
+            MinecraftClient client = MinecraftClient.getInstance();
+            client.setScreen(client.world == null ? new TitleScreen() : new GameMenuScreen());
         } finally {
             original = false;
         }
@@ -105,24 +130,39 @@ public final class Hooks {
     }
 
     private static void draw(MinecraftClient client) {
-        boolean menu = client.currentScreen instanceof PauseScreen;
+        int menu = client.currentScreen instanceof MenuScreen ? ((MenuScreen) client.currentScreen).kind : 0;
         GameOptions options = client.options;
         boolean playing = client.world != null && client.player != null && client.currentScreen == null
                 && !options.hudHidden && !options.debugEnabled;
-        if (!menu && !playing) {
+        if (client.world != null) {
+            Requests.entered(client);
+        }
+        if (menu == 0 && !playing) {
             // Tell Kestrel once that its menu closed, then stay out of the way.
-            if (!wasOpen) {
+            if (wasOpen == 0) {
                 return;
             }
         }
-        if (menu) {
+        if (menu != 0) {
+            if (menu != wasOpen) {
+                if (menu == MenuScreen.PAUSED) {
+                    Requests.picture(client);
+                }
+                News.all(client, menu);
+                News.next.addProperty("loading", Requests.loading);
+            }
             input(client);
+            if (!News.next.entrySet().isEmpty()) {
+                String news = News.next.toString();
+                News.next = new JsonObject();
+                Native.tell(news);
+            }
         }
         wasOpen = menu;
         ByteBuffer b = Native.begin();
         b.putInt(client.width).putInt(client.height).putFloat(scale);
         Native.on(playing);
-        Native.on(menu);
+        b.putInt(menu);
         b.putInt(MinecraftClient.getCurrentFps());
         b.putInt((options.forwardKey.isPressed() ? 1 : 0) | (options.leftKey.isPressed() ? 2 : 0)
                 | (options.backKey.isPressed() ? 4 : 0) | (options.rightKey.isPressed() ? 8 : 0)
@@ -143,31 +183,28 @@ public final class Hooks {
         b.putInt(ping);
         Native.text(address);
         Native.text(client.getSession().getUsername());
-        String mode = client.interactionManager == null ? ""
-                : client.interactionManager.getCurrentGameMode().getName();
-        Native.text(mode.isEmpty() ? "" : Character.toUpperCase(mode.charAt(0)) + mode.substring(1));
-        Native.on(options.fullscreen);
-        Native.on(options.vsync);
-        Native.on(options.invertYMouse);
-        b.putFloat(options.sensitivity * 2).putFloat(options.fov);
+        Native.text(client.world == null || client.interactionManager == null ? ""
+                : News.mode(client.interactionManager.getCurrentGameMode().getName()));
 
         int todo = Native.frame();
-        if ((todo & CHANGED) != 0) {
-            changed[0] = b.getInt() != 0;
-            changed[1] = b.getInt() != 0;
-            options.invertYMouse = b.getInt() != 0;
-            options.sensitivity = b.getFloat() / 2;
-            options.fov = b.getFloat();
+        if ((todo & ASKS) != 0) {
+            Requests.add(Native.read());
         }
+        World.wanted = (todo & WORLD) != 0;
         waiting |= todo;
     }
 
-    private static boolean wasOpen;
-    private static final boolean[] changed = new boolean[2];
+    private static int wasOpen;
 
     /** Pass on everything the mouse and keyboard did since the last frame. */
     private static void input(MinecraftClient client) {
         while (Mouse.next()) {
+            if (Requests.listening != null) {
+                if (Mouse.getEventButtonState()) {
+                    Requests.heard(client, Mouse.getEventButton() - 100);
+                }
+                continue;
+            }
             ByteBuffer b = Native.begin();
             b.putInt(0).putFloat(Mouse.getEventX() / scale)
                     .putFloat((client.height - 1 - Mouse.getEventY()) / scale);
@@ -187,13 +224,21 @@ public final class Hooks {
                 continue;
             }
             int code = Keyboard.getEventKey();
+            if (Requests.listening != null) {
+                if (!Keyboard.isRepeatEvent()) {
+                    Requests.heard(client, code == 0 ? Keyboard.getEventCharacter() + 256 : code);
+                }
+                continue;
+            }
             if (code == client.options.fullscreenKey.getCode() && !Keyboard.isRepeatEvent()) {
                 fullscreen = true;
                 continue;
             }
             Native.begin().putInt(3).putInt(code);
             Native.on(Screen.hasShiftDown());
+            Native.on(Screen.hasControlDown() && !Screen.hasAltDown());
             Native.on(Keyboard.isRepeatEvent());
+            Native.block().putInt(Keyboard.getEventCharacter());
             Native.input();
         }
     }
@@ -209,26 +254,33 @@ public final class Hooks {
             fullscreen = false;
             client.toggleFullscreen();
         }
-        if ((todo & CHANGED) != 0) {
-            GameOptions options = client.options;
-            if (options.fullscreen != changed[0]) {
-                client.toggleFullscreen();
-            }
-            if (options.vsync != changed[1]) {
-                options.vsync = changed[1];
-                Display.setVSyncEnabled(options.vsync);
-            }
-            options.save();
+        Requests.work(client);
+        if (!(client.currentScreen instanceof MenuScreen)) {
+            return;
+        }
+        if (((MenuScreen) client.currentScreen).kind == MenuScreen.DEAD
+                && (client.player == null || client.player.getHealth() > 0)) {
+            // The server has brought the player back.
+            client.setScreen(null);
+            return;
         }
         if ((todo & QUIT) != 0) {
             // The same steps as the game's own button.
-            boolean alone = client.isIntegratedServerRunning();
-            client.world.disconnect();
-            client.connect(null);
-            client.setScreen(alone ? new TitleScreen() : new MultiplayerScreen(new TitleScreen()));
+            if (client.world != null) {
+                Requests.leaving(client.getServer());
+                client.world.disconnect();
+                client.connect(null);
+            }
+            client.setScreen(new TitleScreen());
         } else if ((todo & MORE) != 0) {
             original();
-        } else if ((todo & RESUME) != 0) {
+        } else if ((todo & RESPAWN) != 0) {
+            if (((MenuScreen) client.currentScreen).settled()) {
+                client.player.requestRespawn();
+            } else {
+                waiting |= RESPAWN;
+            }
+        } else if ((todo & RESUME) != 0 && client.world != null) {
             client.setScreen(null);
         }
     }

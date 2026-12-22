@@ -273,6 +273,7 @@ pub struct Ui {
     timed: bool,
     commands: Vec<Command>,
     problem: Option<String>,
+    pictures: HashMap<Name, Rc<Picture>>,
 }
 
 struct Build<'a> {
@@ -312,6 +313,7 @@ impl Ui {
             timed: false,
             commands: Vec::new(),
             problem: None,
+            pictures: HashMap::new(),
             theme: theme.clone(),
         };
         for state in &theme.file.states {
@@ -332,6 +334,14 @@ impl Ui {
 
     pub fn set_data(&mut self, data: BTreeMap<String, Value>) {
         self.data = Rc::new(data);
+    }
+    /// Offer a picture that isn't part of the theme. Names must not be reused
+    /// for a different picture, since the renderer keeps what it uploaded.
+    pub fn set_picture(&mut self, name: &str, picture: Rc<Picture>) {
+        self.pictures.insert(name.into(), picture);
+    }
+    pub fn has_picture(&self, name: &str) -> bool {
+        self.pictures.contains_key(name)
     }
     /// Saved states to pass to `new` next time.
     pub fn saved(&self) -> BTreeMap<String, Value> {
@@ -724,7 +734,7 @@ impl Ui {
         }
         let Some(i) = target.filter(|i| self.nodes[*i].focusable()) else {
             if hit.is_some() {
-                self.focus = None;
+                self.set_focus(None);
             }
             // Empty space moves the window when the theme marks it for dragging.
             let blocked = target
@@ -774,6 +784,9 @@ impl Ui {
         if self.focus == key {
             return;
         }
+        if let Some(i) = self.focused_input() {
+            self.fire(i, "leave");
+        }
         self.focus = key;
         if let Some(i) = key.and_then(|k| self.index(k))
             && let Some(text) = self.nodes[i]
@@ -794,6 +807,14 @@ impl Ui {
             ui.index(key)
                 .is_some_and(|i| ui.nodes[i].focusable() && modal.is_none_or(|m| ui.inside(i, m)))
         };
+        // It counts again each time it turns on.
+        for n in &self.nodes {
+            if !n.yes("autofocus")
+                && let Some(keep) = self.keep.get_mut(&n.key)
+            {
+                keep.motions.remove("autofocus");
+            }
+        }
         let start = self.nodes.iter().rposition(|n| {
             n.focusable()
                 && n.yes("autofocus")
@@ -1280,7 +1301,8 @@ impl Ui {
         match node.kind {
             "image" => {
                 let name = node.get("source").text();
-                if let Some(picture) = self.theme.pictures.get(&name)
+                let own = self.theme.pictures.get(&name);
+                if let Some(picture) = own.or_else(|| self.pictures.get(&name))
                     && area.w > 0.
                     && area.h > 0.
                 {

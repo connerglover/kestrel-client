@@ -73,12 +73,12 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Input | `bind` (a state) `placeholder` `limit` `autofocus` |
 | Use | `label` `disabled` `drag` `modal` `default` `ring` `ring_width` |
 
-`color`, `size`, `weight`, `font` and `ring` pass down to everything inside. `label` names a control for keyboard and assistive use. `modal` keeps focus inside a dialog. `default` is what Enter activates from a text field.
+`color`, `size`, `weight`, `font` and `ring` pass down to everything inside. `label` names a control for keyboard and assistive use. `modal` keeps focus inside a dialog. `default` is what Enter activates from a text field. `autofocus` moves the keyboard to an element when it appears or when the value turns true.
 
 ## Rules
 
 - `if test { } else { }` and `each item in list { }` work anywhere inside an element. `each` also gives you `index`.
-- `on click { }` runs actions. Other events are `submit`, `change`, `slide`, `outside`, `swipe_left` and `swipe_right`.
+- `on click { }` runs actions. Other events are `submit`, `change`, `leave`, `slide`, `outside`, `swipe_left` and `swipe_right`. A text field gets `leave` when the player goes somewhere else.
 - `on slide { }` makes a slider. Inside it, `at` is the pointer's place from 0 to 1. Set `value` and `step` so that the arrow keys work too.
 - `set name = value` changes a state. Anything else in an event is one of the launcher's actions below.
 - `hover`, `pressed`, `focus` and `primed` describe the element they are used in. `primed` is true for the `default` element Enter would activate.
@@ -106,22 +106,35 @@ Actions: `play()` `join(server)` `profile_use(id)` `profile_step(n)` `profile_ad
 
 ## In-game menus
 
-A theme can also have a `game.kui` with a screen called `game`. It replaces the pause menu, settings and death screen. The launcher passes a personal theme's folder to the game. Without the file, the game uses [Kestrel's](../themes/kestrel/game.kui).
+A theme can also have a `game.kui` with a screen called `game`. It replaces the main menu, worlds, servers, settings, pause menu and death screen. The launcher passes a personal theme's folder to the game. Without the file, the game uses [Kestrel's](../themes/kestrel/game.kui).
 
 | Data | Contents |
 | --- | --- |
-| `status` | `ready`, `paused`, `dead`, `terminal` or `save_failed` |
-| `message` | Something to tell the player, or empty |
+| `status` | `home` (the main menu), `ready`, `paused`, `dead`, `terminal` or `save_failed` |
+| `message` `undo` | Something to tell the player, or empty. `undo` is the deleted world it is about |
 | `world` | `player`, `mode`, `seed` |
 | `options` | Pages of game settings, each with `id`, `label` and `controls` |
-| `shader` | `on`, `changed`, `preset`, `presets`, `packs`, `pages` |
+| `shader` | `on` `changed` `preset` `label` `own` `packs` `pages`, and `presets` with `id` `label` `on` `own` `changed` |
+| `holding` | The slider being dragged, so a menu can move out of the way |
+| `results` | What the search found: `kind`, `title`, `note` and `item`. The search text is the theme's own state called `query` |
+| `home` `loading` `backdrop` | No world is open, the name of the world being opened, a picture of the last one |
+| `worlds` | `id` `name` `mode` `level` `type` `kind` `code` `cheats` `day` `when` `size` `seed` `picture` |
+| `trash` | Deleted worlds: `id` `name` `size` |
+| `servers` | `id` `name` `address` `state` (`wait`, `on`, `off` or empty) `note` `now` `ping` `packs` |
+| `keys` | Groups with `label` and `keys`: `id` `label` `key` `twin` `changed`. `listening` is the one waiting for a key |
+| `packs` | `id` `name` `note` `on` `warn` `fixed` |
+| `languages` | `id` `name` `on` |
+| `here` | The open world: `server` `name` `mode`, then `level` `fixed` `seed` `cheats` `port` `rules` or `address` `note` |
+| `solid` | The player prefers a plain background over glass |
 | `calm` | Reduced motion |
 | `more` | The game has a menu of its own, which `more()` opens |
 | `looks` | Kestrel draws the world, so shader choices have an effect |
 
-A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step` and `choices`.
+A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `note`, `warn` and `changed`. A game that does not share its worlds, keys or packs leaves those lists empty.
 
-Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `more`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`.
+Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `more`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `message_clear`, `copy(text, message)`, `exit`.
+
+Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`.
 
 # HUD
 

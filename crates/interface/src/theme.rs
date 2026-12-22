@@ -74,7 +74,8 @@ pub fn read_from(folder: &Path, name: &str) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn decode(bytes: &[u8]) -> std::result::Result<Picture, image::ImageError> {
+/// Read a PNG or JPEG file.
+pub fn decode(bytes: &[u8]) -> std::result::Result<Picture, image::ImageError> {
     let mut reader = image::ImageReader::new(io::Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(PIXEL_SIDE);

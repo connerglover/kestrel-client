@@ -5,14 +5,34 @@ The launcher's **Minecraft 1.8.9** build is Mojang's own game with Kestrel added
 ## How it works
 
 1. `crates/stock` downloads the game, its libraries, sounds and Java 8 from Mojang into the launcher's `minecraft` folder. Every file has a known SHA-1 and size, and the version list itself is pinned. Matching files from another launcher on the computer are copied instead of downloaded.
-2. The game starts with Kestrel's add-on (`mod/`). As two of the game's classes load, the add-on inserts one call into each: one when a screen opens, one when a frame is finished. The files on disk stay as Mojang made them.
+2. The game starts with Kestrel's add-on (`mod/`). As six of the game's classes load, the add-on inserts a few calls into them, listed in `mod/src/kestrel/Agent.java`. The files on disk stay as Mojang made them.
 3. The add-on loads `crates/bridge`, which opens Vulkan on the same graphics card. The game's OpenGL picture and Kestrel's drawing share graphics memory, so nothing is copied through the processor.
 
 If any part fails, Kestrel turns itself off, writes the reason to the log and the plain game carries on.
 
 ## What works
 
-The pause menu and its settings, the HUD, the FPS and keystrokes plugins, and themes. **Minecraft menu** opens the game's own pause menu for everything else. The world is still drawn by Minecraft, so shader choices are hidden. Only Windows can share pictures so far.
+The main menu, worlds, world creation, servers, every setting, key binding, resource packs, languages, this world's difficulty and rules, the pause menu, the death screen, the HUD, the FPS and keystrokes plugins, and themes. **Minecraft menu** opens the game's own pause menu for achievements and statistics. Inventories, chat, the connecting screen and hardcore's death screen are still Minecraft's.
+
+`mod/src/kestrel/News.java` tells the menu about the game as JSON. The menu answers with requests, which `Requests.java` carries out with the game's own calls. The menu itself is in `crates/overlay` and `themes/kestrel/game.kui`.
+
+Deleting a world moves it to `deleted worlds` in the game's folder. Backups are zip files in `backups`. A picture of a world is saved in its folder as `kestrel.jpg` when the pause menu opens.
+
+Not tried yet in these menus: joining a real server, checking whether servers answer, opening a world to the network and the buttons that open folders. Only Windows can share pictures so far.
+
+Every look and shader setting works in the Overworld, the Nether and the End. **Original** leaves all drawing to Minecraft.
+
+## How the world is drawn
+
+With any other look, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.
+
+Minecraft still draws creatures, particles, chests, rain and the block outline, onto an empty picture without light. Kestrel gets that picture and how far away each point is. Solid parts join the world before it is lit. See-through parts go over the result. The hand comes as a second picture of the same kind, since it has its own lens.
+
+While the sun or moon casts shadows, Minecraft draws creatures and chests once more from the direction of that light. Kestrel adds the result to its own shadow map and Minecraft's round shadows stay off. Kestrel also draws the cracks in blocks, blindness and night vision, and tells the game which camera settings to use.
+
+Light is traced through the 256 × 256 blocks around the player. Terrain beyond that is drawn with the game's own light levels.
+
+Not tried yet: other graphics cards, other resource packs and long sessions.
 
 ## Rules
 
@@ -30,4 +50,4 @@ python -B mod/build.py --game FOLDER --release
 cargo run --release -p kestrel-launcher --features unsigned
 ```
 
-Add `--trial` to the first command for a build that tests itself. Start the game with `-Dkestrel.trial=FOLDER`. It makes a world off-screen, saves pictures of the HUD and menu, prints frame times and quits.
+Add `--trial` to the first command for a build that tests itself. Start the game with `-Dkestrel.trial=FOLDER`. It makes a world off-screen, saves pictures of the HUD and menu, prints frame times and quits. The starter plays in a folder called `test`. Give it another name after the add-on to run several at once. With `-Dkestrel.scenes=all` it visits different times of day, weather, water, the Nether, the End and window sizes instead. Name some of them, such as `day,rain`, to visit only those. With `-Dkestrel.menus=FILE` it follows the clicks, keys and pictures listed in a file, one on each line. The steps are in `mod/trial/kestrel/Trial.java`.

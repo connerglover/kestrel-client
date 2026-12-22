@@ -11,13 +11,15 @@ struct Point {
   @location(4) level: vec2f,
 }
 @vertex fn fluid(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
-                 @location(3) color: vec4f, @location(4) level: u32) -> Point {
-  return Point(frame.to_clip * vec4f(pos, 1.), pos, uv, tile, color, vec2f(f32(level / 16u), f32(level % 16u)) / 15.);
+                 @location(3) color: vec4f, @location(4) level: u32, @location(5) offset: vec3f) -> Point {
+  let p = pos + offset;
+  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile, color, vec2f(f32(level / 16u), f32(level % 16u)) / 15.);
 }
 @vertex fn vs(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
-              @location(3) color: vec3f, @location(4) code: f32) -> Point {
+              @location(3) color: vec3f, @location(4) code: f32, @location(5) offset: vec3f) -> Point {
+  let p = pos + offset;
   let v = max(-code - 1., 0.); let block = floor(v / 16.);
-  return Point(frame.to_clip * vec4f(pos, 1.), pos, uv, tile & 0x3fffffffu, vec4f(color, 1.), vec2f(v - block * 16., block / 16.) / 15.);
+  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile & 0x3fffffffu, vec4f(color, 1.), vec2f(v - block * 16., block / 16.) / 15.);
 }
 fn height(q: vec2f) -> f32 {
   let t = frame.eye.w;
@@ -67,11 +69,11 @@ fn clear_look(v: Point, flat_normal: vec3f, bend: f32, tint: vec3f, fade: vec3f)
   return mix(body, seen, edge) + glint;
 }
 fn linear(c: vec3f) -> vec3f { return pow(c, vec3f(2.2)); }
-fn haze(c: vec3f, p: vec3f) -> vec3f {
+fn hazy(c: vec3f, p: vec3f) -> vec3f {
   let far = distance(p, frame.eye.xyz);
   if frame.fluid.w > 0. { return c; }
   let d = (p - frame.eye.xyz) / far;
-  return mix(c, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))), 1. - exp(-pow(far * 0.0105 * opt.fog, 2.)));
+  return mix(c, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))), 1. - exp(-pow(far * haze() * opt.fog, 2.)));
 }
 @fragment fn water(v: Point) -> @location(0) vec4f {
   let n = normal_of(v.world);
@@ -79,10 +81,10 @@ fn haze(c: vec3f, p: vec3f) -> vec3f {
   if opt.water < 0.5 {
     let light = mix(around(v.level, vec3f(0., 1., 0.)) + frame.lamp_color.rgb * frame.lamp.w * 0.5 * v.level.x, vec3f(1.), opt.fullbright);
     let below = textureLoad(behind, vec2i(v.clip.xy), 0).rgb;
-    return vec4f(haze(mix(below, linear(texel.rgb * v.color.rgb) * light, texel.a * v.color.a), v.world), 1.);
+    return vec4f(hazy(mix(below, linear(texel.rgb * v.color.rgb) * light, texel.a * v.color.a), v.world), 1.);
   }
   let c = clear_look(v, n, opt.waves, vec3f(0.012, 0.075, 0.095), vec3f(0.42, 0.11, 0.075) / opt.clarity);
-  return vec4f(haze(c, v.world), 1.);
+  return vec4f(hazy(c, v.world), 1.);
 }
 @fragment fn ice(v: Point) -> @location(0) vec4f {
   let n = normal_of(v.world);
@@ -91,5 +93,5 @@ fn haze(c: vec3f, p: vec3f) -> vec3f {
   let light = mix(around(v.level, n) + frame.lamp_color.rgb * frame.lamp.w * max(dot(n, frame.lamp.xyz), 0.)
             * sunlit(v.world + n * 0.06, v.level.x), vec3f(1.), opt.fullbright);
   let c = clear_look(v, n, 0., color, vec3f(0.9, 0.35, 0.25));
-  return vec4f(haze(mix(c, color * light, texel.a * 0.55), v.world), 1.);
+  return vec4f(hazy(mix(c, color * light, texel.a * 0.55), v.world), 1.);
 }

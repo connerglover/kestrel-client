@@ -1,5 +1,5 @@
-//! Install and start the game from a terminal: `start FOLDER [ADDON.jar]`
-//! It plays in a separate `test` folder, with the sound off.
+//! Install and start the game from a terminal: `start FOLDER [ADDON.jar] [NAME]`
+//! It plays in a separate folder, `test` unless named, with the sound off.
 fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let root = std::path::PathBuf::from(args.next().ok_or("Name a folder")?);
@@ -8,7 +8,8 @@ fn main() -> Result<(), String> {
             println!("{} MB ready", p.total >> 20);
         }
     })?;
-    let folder = root.join("test");
+    let addon = args.next().map(Into::into);
+    let folder = root.join(args.next().unwrap_or("test".into()));
     let options = folder.join("options.txt");
     if !options.exists() {
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -20,7 +21,7 @@ fn main() -> Result<(), String> {
     }
     let mut command = game.command(&kestrel_stock::Launch {
         folder: &folder,
-        addon: args.next().map(Into::into),
+        addon,
         session: kestrel_stock::Session::unsigned("Guest"),
         server: None,
     })?;

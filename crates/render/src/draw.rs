@@ -6,7 +6,7 @@ use kestrel_scene::shader::settings::Values;
 use std::collections::BTreeMap;
 use wgpu::{self as g, util::DeviceExt};
 
-/// Size of the loaded world in blocks. Positions start at a corner of it.
+/// Usual size of the loaded world in blocks. Positions start at a corner of it.
 pub const WORLD: [u32; 3] = [96, 256, 96];
 const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 const LIGHT: g::TextureFormat = g::TextureFormat::Rgba16Float;
@@ -70,6 +70,47 @@ pub struct Scene<'a> {
 }
 use crate::camera::Eye;
 
+/// Where the player is. Only the Overworld has a sun.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    #[default]
+    Overworld,
+    Nether,
+    End,
+}
+/// What another game that shares the drawing adds to a scene. Pictures are the
+/// size of its window: color times alpha, and distance in blocks.
+#[derive(Clone, Debug, Default)]
+pub struct Given {
+    /// The game's own camera, instead of one made from `Scene::eye`.
+    pub camera: Option<Camera>,
+    /// Creatures and other things it drew itself.
+    pub things: Option<[g::TextureView; 2]>,
+    /// The hand, and how much its lens magnifies width and height.
+    pub hand: Option<([g::TextureView; 2], [f32; 2])>,
+    /// Depth of its things as [`Renderer::sun_view`] sees them.
+    pub casts: Option<g::TextureView>,
+    pub place: Place,
+    /// How hard it rains, from 0 to 1. Rain covers the sun and grays the sky.
+    pub rain: f32,
+    /// Strength of night vision, from 0 to 1.
+    pub night_sight: f32,
+    /// How many blocks a blinded player can see, or 0.
+    pub blind: f32,
+    /// Blocks being broken and the tile that shows their cracks. Up to eight.
+    pub cracks: Vec<([i32; 3], u32)>,
+}
+/// The sun or moon, and how its shadows are drawn.
+struct Sunlight {
+    toward: [f32; 3],
+    power: f32,
+    tint: [f32; 3],
+    range: f32,
+    /// Size of the shadow map, or 1 without shadows.
+    texels: u32,
+    matrix: Matrix,
+}
+
 /// Where a game can add its own small extras, such as a block outline.
 pub struct Extras {
     pub color: g::TextureView,
@@ -98,6 +139,8 @@ struct Frame {
     side: [f32; 4],
     up: [f32; 4],
     leafy: [[u32; 4]; 8],
+    mood: [f32; 4],
+    cracks: [[i32; 4]; 8],
 }
 
 struct Screen {
@@ -123,6 +166,11 @@ struct Screen {
 
 /// The pack's compiled passes.
 struct Passes {
+    things: g::RenderPipeline,
+    thin: g::RenderPipeline,
+    hold: g::RenderPipeline,
+    hold_thin: g::RenderPipeline,
+    others: g::RenderPipeline,
     block: g::RenderPipeline,
     model: g::RenderPipeline,
     glowing: g::RenderPipeline,
@@ -167,6 +215,10 @@ pub struct Renderer {
     no_sun: g::TextureView,
     exposure: [g::TextureView; 2],
     screen: Option<Screen>,
+    world: [u32; 3],
+    given: Given,
+    /// An empty picture, for when there is no hand.
+    nothing: g::TextureView,
     count: u32,
     last: Option<(Matrix, [i32; 2], f64)>,
 }
@@ -226,6 +278,10 @@ fn flat(device: &g::Device, size: [u32; 2], format: g::TextureFormat) -> g::Text
     let size = [size[0], size[1], 1];
     texture(device, size, g::TextureDimension::D2, format, usage)
 }
+fn volume(device: &g::Device, size: [u32; 3], format: g::TextureFormat) -> g::Texture {
+    let usage = g::TextureUsages::COPY_DST | g::TextureUsages::COPY_SRC;
+    texture(device, size, g::TextureDimension::D3, format, usage)
+}
 fn view(t: &g::Texture) -> g::TextureView {
     t.create_view(&Default::default())
 }
@@ -234,8 +290,10 @@ struct Builder<'a> {
     device: &'a g::Device,
     globals: &'a g::BindGroupLayout,
     pack: &'a Pack,
+    world: [u32; 3],
 }
-/// What a pass reads: `f` a picture, `d` a depth picture, `a` a list of tiles.
+/// What a pass reads: `f` a picture, `n` plain numbers, `d` a depth picture,
+/// `a` a list of tiles.
 fn inputs(kinds: &str) -> Vec<g::BindGroupLayoutEntry> {
     let entry = |(i, kind)| g::BindGroupLayoutEntry {
         binding: i as u32,
@@ -244,7 +302,9 @@ fn inputs(kinds: &str) -> Vec<g::BindGroupLayoutEntry> {
             sample_type: if kind == 'd' {
                 g::TextureSampleType::Depth
             } else {
-                g::TextureSampleType::Float { filterable: true }
+                g::TextureSampleType::Float {
+                    filterable: kind != 'n',
+                }
             },
             view_dimension: if kind == 'a' {
                 g::TextureViewDimension::D2Array
@@ -260,6 +320,8 @@ fn inputs(kinds: &str) -> Vec<g::BindGroupLayoutEntry> {
 #[derive(Clone, Copy, PartialEq)]
 enum Shape {
     Screen,
+    /// The whole screen, setting the depth as well.
+    Cover(g::CompareFunction),
     Mesh(&'static str, Depth),
     Fluid(Depth),
 }
@@ -269,11 +331,23 @@ enum Depth {
     Test,
     Sun,
 }
+/// How a pass joins what is already there.
+#[derive(Clone, Copy, PartialEq)]
+enum Mix {
+    Put,
+    Add,
+    Over,
+}
 impl Builder<'_> {
     fn module(&self, file: &str) -> g::ShaderModule {
+        let [x, y, z] = self.world;
+        let world = format!("const WORLD = vec3i({x}, {y}, {z});\n");
+        // Copies of older packs still have the usual size written in them.
+        let source = self.pack.source(file);
+        let source = source.replace("const WORLD = vec3i(96, 256, 96);", "");
         self.device.create_shader_module(g::ShaderModuleDescriptor {
             label: Some(file),
-            source: g::ShaderSource::Wgsl(self.pack.source(file).into()),
+            source: g::ShaderSource::Wgsl((world + &source).into()),
         })
     }
     fn pass(
@@ -283,7 +357,7 @@ impl Builder<'_> {
         reads: &str,
         shape: Shape,
         writes: &[g::TextureFormat],
-        add: bool,
+        mix: Mix,
     ) -> g::RenderPipeline {
         let own = self
             .device
@@ -316,11 +390,16 @@ impl Builder<'_> {
         ];
         let depth = match shape {
             Shape::Mesh(_, d) | Shape::Fluid(d) => Some(d),
+            Shape::Cover(_) => Some(Depth::Write),
             Shape::Screen => None,
         };
         let one = g::BlendComponent {
             src_factor: g::BlendFactor::One,
-            dst_factor: g::BlendFactor::One,
+            dst_factor: if mix == Mix::Add {
+                g::BlendFactor::One
+            } else {
+                g::BlendFactor::OneMinusSrcAlpha
+            },
             operation: g::BlendOperation::Add,
         };
         let targets: Vec<_> = writes
@@ -328,7 +407,7 @@ impl Builder<'_> {
             .map(|&format| {
                 Some(g::ColorTargetState {
                     format,
-                    blend: add.then_some(g::BlendState {
+                    blend: (mix != Mix::Put).then_some(g::BlendState {
                         color: one,
                         alpha: one,
                     }),
@@ -344,12 +423,16 @@ impl Builder<'_> {
                     module,
                     entry_point: Some(match shape {
                         Shape::Screen if entry == "show" => "fill",
-                        Shape::Screen => "full",
+                        Shape::Screen | Shape::Cover(_) => "full",
                         Shape::Mesh(name, _) => name,
                         Shape::Fluid(_) => "fluid",
                     }),
                     compilation_options: Default::default(),
-                    buffers: if depth.is_some() { &buffers } else { &[] },
+                    buffers: if matches!(shape, Shape::Mesh(..) | Shape::Fluid(_)) {
+                        &buffers
+                    } else {
+                        &[]
+                    },
                 },
                 primitive: g::PrimitiveState {
                     // Water has separate faces for its two sides.
@@ -359,7 +442,10 @@ impl Builder<'_> {
                 depth_stencil: depth.map(|d| g::DepthStencilState {
                     format: DEPTH,
                     depth_write_enabled: Some(d != Depth::Test),
-                    depth_compare: Some(g::CompareFunction::LessEqual),
+                    depth_compare: Some(match shape {
+                        Shape::Cover(compare) => compare,
+                        _ => g::CompareFunction::LessEqual,
+                    }),
                     stencil: Default::default(),
                     bias: if d == Depth::Sun {
                         g::DepthBiasState {
@@ -387,30 +473,59 @@ impl Builder<'_> {
         let bounce = self.module("bounce.wgsl");
         let water = self.module("water.wgsl");
         let lens = self.module("lens.wgsl");
+        let game = self.module("game.wgsl");
+        let shadow = self.module("shadow.wgsl");
         let made = [COLOR, PLAIN, PLAIN];
         let solid = Shape::Mesh("vs", Depth::Write);
         let screen = |m, entry, reads, to: &[g::TextureFormat]| {
-            self.pass(m, entry, reads, Shape::Screen, to, false)
+            self.pass(m, entry, reads, Shape::Screen, to, Mix::Put)
         };
         Passes {
-            block: self.pass(&surface, "block", "a", solid, &made, false),
-            model: self.pass(&surface, "model", "a", solid, &made, false),
-            glowing: self.pass(&surface, "glowing", "a", solid, &made, false),
+            // The game already knows what hides its own things.
+            things: self.pass(
+                &game,
+                "things",
+                "fn",
+                Shape::Cover(g::CompareFunction::Always),
+                &made,
+                Mix::Put,
+            ),
+            thin: self.pass(&game, "thin", "fnf", Shape::Screen, &[output], Mix::Over),
+            hold: screen(&game, "hold", "fn", &[LIGHT]),
+            hold_thin: self.pass(
+                &game,
+                "hold_thin",
+                "fn",
+                Shape::Screen,
+                &[output],
+                Mix::Over,
+            ),
+            others: self.pass(
+                &shadow,
+                "others_too",
+                "n",
+                Shape::Cover(g::CompareFunction::LessEqual),
+                &[],
+                Mix::Put,
+            ),
+            block: self.pass(&surface, "block", "a", solid, &made, Mix::Put),
+            model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
+            glowing: self.pass(&surface, "glowing", "a", solid, &made, Mix::Put),
             lava: self.pass(
                 &surface,
                 "lava",
                 "a",
                 Shape::Fluid(Depth::Write),
                 &made,
-                false,
+                Mix::Put,
             ),
             shadow: self.pass(
-                &self.module("shadow.wgsl"),
+                &shadow,
                 "fs",
                 "a",
                 Shape::Mesh("vs", Depth::Sun),
                 &[],
-                false,
+                Mix::Put,
             ),
             bounce: screen(&bounce, "bounce", "dfff", &[LIGHT, LIGHT]),
             smooth: ["smooth1", "smooth2", "smooth4"]
@@ -423,7 +538,7 @@ impl Builder<'_> {
                 "adf",
                 Shape::Fluid(Depth::Test),
                 &[LIGHT],
-                false,
+                Mix::Put,
             ),
             ice: self.pass(
                 &water,
@@ -431,7 +546,7 @@ impl Builder<'_> {
                 "adf",
                 Shape::Mesh("vs", Depth::Test),
                 &[LIGHT],
-                false,
+                Mix::Put,
             ),
             hand: self.pass(
                 &self.module("hand.wgsl"),
@@ -439,12 +554,12 @@ impl Builder<'_> {
                 "a",
                 solid,
                 &[LIGHT],
-                false,
+                Mix::Put,
             ),
             settle: screen(&lens, "settle", "ffd", &[LIGHT]),
             meter: screen(&lens, "meter", "ff", &[LIGHT]),
             shrink: screen(&lens, "shrink", "f", &[LIGHT]),
-            spread: self.pass(&lens, "spread", "f", Shape::Screen, &[LIGHT], true),
+            spread: self.pass(&lens, "spread", "f", Shape::Screen, &[LIGHT], Mix::Add),
             finish: screen(&lens, "finish", "ffdf", &[output]),
             show: screen(&lens, "show", "f", &[output]),
         }
@@ -455,6 +570,7 @@ fn compile(
     globals: &g::BindGroupLayout,
     pack: &Pack,
     output: g::TextureFormat,
+    world: [u32; 3],
 ) -> Result<Passes, String> {
     let internal = device.push_error_scope(g::ErrorFilter::Internal);
     let invalid = device.push_error_scope(g::ErrorFilter::Validation);
@@ -462,6 +578,7 @@ fn compile(
         device,
         globals,
         pack,
+        world,
     };
     let passes = builder.passes(output);
     let problem = pollster::block_on(invalid.pop());
@@ -511,6 +628,20 @@ impl Renderer {
         colors: Vec<([f32; 3], bool)>,
         leafy: [[u32; 4]; 8],
     ) -> Result<Self, String> {
+        Self::sized(device, queue, output, pack, tiles, colors, leafy, WORLD)
+    }
+    /// The same for a loaded world of another size, in whole sections.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sized(
+        device: &g::Device,
+        queue: &g::Queue,
+        output: g::TextureFormat,
+        pack: Pack,
+        tiles: [g::TextureView; 3],
+        colors: Vec<([f32; 3], bool)>,
+        leafy: [[u32; 4]; 8],
+        world: [u32; 3],
+    ) -> Result<Self, String> {
         let uniform = g::BindingType::Buffer {
             ty: g::BufferBindingType::Uniform,
             has_dynamic_offset: false,
@@ -546,7 +677,7 @@ impl Renderer {
             label: Some("world"),
             entries: &entries,
         });
-        let passes = compile(device, &layout, &pack, output)?;
+        let passes = compile(device, &layout, &pack, output, world)?;
         let buffer = |size| {
             device.create_buffer(&g::BufferDescriptor {
                 label: Some("world"),
@@ -554,10 +685,6 @@ impl Renderer {
                 usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             })
-        };
-        let volume = |format| {
-            let usage = g::TextureUsages::COPY_DST;
-            texture(device, WORLD, g::TextureDimension::D3, format, usage)
         };
         let sampler = |mag, min, compare| {
             device.create_sampler(&g::SamplerDescriptor {
@@ -575,8 +702,8 @@ impl Renderer {
             settings: buffer(4096),
             frame: buffer(size_of::<Frame>() as u64),
             blocks: buffer(256 * 48),
-            cells: volume(g::TextureFormat::R8Uint),
-            levels: volume(g::TextureFormat::Rg8Unorm),
+            cells: volume(device, world, g::TextureFormat::R8Uint),
+            levels: volume(device, world, g::TextureFormat::Rg8Unorm),
             samplers: [
                 sampler(linear, linear, Some(g::CompareFunction::LessEqual)),
                 sampler(linear, linear, None),
@@ -598,6 +725,9 @@ impl Renderer {
             leafy,
             tiles,
             screen: None,
+            world,
+            given: Given::default(),
+            nothing: view(&flat(device, [1; 2], PLAIN)),
             count: 0,
             last: None,
         };
@@ -626,7 +756,7 @@ impl Renderer {
 
     /// Switch packs. A pack that doesn't work leaves everything as it was.
     pub fn set_pack(&mut self, pack: Pack) -> Result<(), String> {
-        self.passes = compile(&self.device, &self.layout, &pack, self.output)?;
+        self.passes = compile(&self.device, &self.layout, &pack, self.output, self.world)?;
         self.pack = pack;
         self.last = None;
         self.settle();
@@ -646,14 +776,94 @@ impl Renderer {
             .write_buffer(&self.settings, 0, bytemuck::cast_slice(numbers));
         self.materials();
     }
+    /// One of the settings that affect more than the shaders, such as shadows.
+    pub fn setting(&self, id: &str) -> f32 {
+        self.value(id)
+    }
     fn value(&self, id: &str) -> f32 {
         self.known.get(id).copied().unwrap_or(0.)
+    }
+
+    /// Take what another game adds to the next scene.
+    pub fn given(&mut self, given: Given) {
+        self.given = given;
+    }
+    fn sunlight(&self, sun: [f32; 3], at: [f32; 3]) -> Sunlight {
+        let sun = unit(sun);
+        let (toward, power, tint) = lamp(sun);
+        let strength = if sun[1] >= 0. { "sunlight" } else { "night" };
+        let open = f32::from(u8::from(self.given.place == Place::Overworld));
+        let rain = self.given.rain.clamp(0., 1.);
+        let power = power * self.value(strength) * (1. - 0.98 * rain) * open;
+        let limit = self.device.limits().max_texture_dimension_2d;
+        let texels = if self.value("shadows") > 0. && power > 0. {
+            (1024 << self.value("shadow_detail") as u32).min(limit)
+        } else {
+            1
+        };
+        let range = self.value("shadow_range").max(4.);
+        Sunlight {
+            toward,
+            power,
+            tint,
+            range,
+            texels,
+            matrix: camera::sun_matrix(toward, at, range, texels),
+        }
+    }
+    /// How the sun or moon sees the world from [`Given::camera`], so the game
+    /// can draw its things that way. Also the size of the shadow map. None when
+    /// nothing casts shadows.
+    pub fn sun_view(&self, sun: [f32; 3]) -> Option<(Matrix, u32)> {
+        let light = self.sunlight(sun, self.given.camera?.at);
+        (light.texels > 1).then_some((light.matrix, light.texels))
+    }
+    /// Swap the images of tiles.
+    pub fn set_tiles(&mut self, tiles: [g::TextureView; 3], leafy: [[u32; 4]; 8]) {
+        self.tiles = tiles;
+        self.leafy = leafy;
+    }
+    /// Move the loaded part of the world. What stays inside is kept, and the
+    /// rest is dark air until it is described.
+    pub fn shift(&mut self, by: [i32; 2]) {
+        let moves = [by[0], 0, by[1]];
+        let old = [&self.cells, &self.levels];
+        let new = old.map(|t| volume(&self.device, self.world, t.format()));
+        let kept: [u32; 3] =
+            std::array::from_fn(|i| self.world[i].saturating_sub(moves[i].unsigned_abs()));
+        if !kept.contains(&0) {
+            let corner = |sign: i32| {
+                let [x, y, z] = moves.map(|m| (m * sign).max(0) as u32);
+                g::Origin3d { x, y, z }
+            };
+            let mut encoder = self.device.create_command_encoder(&Default::default());
+            for (a, b) in old.into_iter().zip(&new) {
+                let part = |texture, origin| g::TexelCopyTextureInfo {
+                    texture,
+                    mip_level: 0,
+                    origin,
+                    aspect: g::TextureAspect::All,
+                };
+                encoder.copy_texture_to_texture(
+                    part(a, corner(1)),
+                    part(b, corner(-1)),
+                    g::Extent3d {
+                        width: kept[0],
+                        height: kept[1],
+                        depth_or_array_layers: kept[2],
+                    },
+                );
+            }
+            self.queue.submit([encoder.finish()]);
+        }
+        [self.cells, self.levels] = new;
     }
 
     /// Describe a 16×16×16 part of the world, in x, z, y order.
     pub fn section(&self, corner: [u32; 3], cells: &[Cell; 4096]) {
         let [x, y, z] = corner;
-        if x + 16 > WORLD[0] || y + 16 > WORLD[1] || z + 16 > WORLD[2] {
+        let [w, h, d] = self.world;
+        if x + 16 > w || y + 16 > h || z + 16 > d {
             return;
         }
         // Textures store rows of x, then y, then z.
@@ -758,7 +968,11 @@ impl Renderer {
             distance: self.value("distance"),
             shoulder: self.value("shoulder"),
         };
-        let camera = Camera::new(&scene.eye, lens, w / h, scene.solid);
+        let own = || Camera::new(&scene.eye, lens, w / h, scene.solid);
+        let mut camera = self.given.camera.unwrap_or_else(own);
+        if let Some((_, [wide, tall])) = &self.given.hand {
+            (camera.hand[0][0], camera.hand[1][1]) = (*wide, *tall);
+        }
         let still = camera.to_clip;
         let temporal = self.value("smoothing") > 1.5;
         self.count = self.count.wrapping_add(1) % (1 << 20);
@@ -782,24 +996,26 @@ impl Renderer {
             None => (still, 0.),
         };
         let sun = unit(scene.sun);
-        let (toward, power, tint) = lamp(sun);
-        let strength = if sun[1] >= 0. { "sunlight" } else { "night" };
-        let power = power * self.value(strength);
-        let shadows = self.value("shadows") > 0. && power > 0.;
-        let texels = if shadows {
-            (1024 << self.value("shadow_detail") as u32).min(limit)
-        } else {
-            1
-        };
+        let Sunlight {
+            toward,
+            power,
+            tint,
+            range,
+            texels,
+            matrix: to_sun,
+        } = self.sunlight(sun, camera.at);
+        let shadows = texels > 1;
         if self.sun_size != texels {
             self.sun_size = texels;
             self.sun_map = view(&flat(&self.device, [texels; 2], DEPTH));
         }
-        let range = self.value("shadow_range").max(4.);
-        let to_sun = camera::sun_matrix(toward, camera.at, range, texels);
         let with = |[x, y, z]: [f32; 3], w: f32| [x, y, z, w];
         let day = ((sun[1] + 0.12) / 0.34).clamp(0., 1.);
         let fluid = scene.fluid.map_or([0.; 4], |f| with(f.color, f.density));
+        let mut cracks = [[0; 4]; 8];
+        for (place, ([x, y, z], tile)) in cracks.iter_mut().zip(&self.given.cracks) {
+            *place = [*x, *y, *z, *tile as i32 + 1];
+        }
         let frame = Frame {
             to_clip,
             to_world: invert(to_clip),
@@ -826,9 +1042,16 @@ impl Renderer {
                 scene.origin[1].rem_euclid(65536) as f32,
                 passed,
             ],
-            side: with(camera.side, 0.),
+            side: with(camera.side, self.given.rain.clamp(0., 1.)),
             up: with(camera.up, 0.),
             leafy: self.leafy,
+            mood: [
+                self.given.place as u8 as f32,
+                self.given.blind,
+                self.given.night_sight,
+                0.,
+            ],
+            cracks,
         };
         self.queue
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
@@ -858,6 +1081,9 @@ impl Renderer {
             for kind in casts {
                 run.meshes(&mut pass, &p.shadow, &sunless, scene.meshes, kind, &[]);
             }
+            if let Some(casts) = &self.given.casts {
+                run.fill(&mut pass, &p.others, &sunless, &[casts]);
+            }
         }
         {
             let to = [&screen.color, &screen.normal, &screen.level].map(|v| (v, true));
@@ -870,6 +1096,19 @@ impl Renderer {
             ] {
                 run.meshes(&mut pass, pipeline, &sunless, scene.meshes, kind, &[]);
             }
+        }
+        if let Some([color, reach]) = &self.given.things {
+            let to = [&screen.color, &screen.normal, &screen.level].map(|v| (v, false));
+            let depth = g::RenderPassDepthStencilAttachment {
+                view: &screen.depth,
+                depth_ops: Some(g::Operations {
+                    load: g::LoadOp::Load,
+                    store: g::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            };
+            let mut pass = begin(encoder, &to, Some(depth));
+            run.fill(&mut pass, &p.things, &world, &[color, reach]);
         }
         let bounces = self.value("bounce") > 0.;
         if bounces {
@@ -950,6 +1189,12 @@ impl Renderer {
             let hand = std::slice::from_ref(hand);
             run.meshes(&mut pass, &p.hand, &world, hand, hand[0].surface, &[]);
         }
+        let front = self.given.hand.as_ref().map(|([color, _], _)| color);
+        if let Some(([color, reach], _)) = &self.given.hand {
+            let to = [(&screen.lit_view, false)];
+            let mut pass = pass(encoder, &to, None);
+            run.fill(&mut pass, &p.hold, &world, &[color, reach]);
+        }
         if self.value("bloom") > 0. {
             let mut read = &screen.lit_view;
             for level in &screen.bloom {
@@ -974,6 +1219,20 @@ impl Renderer {
                 &screen.bloom[0],
             ],
         );
+        if let Some([color, reach]) = &self.given.things {
+            let to = [(&screen.picture, false)];
+            run.fill(
+                &mut pass(encoder, &to, None),
+                &p.thin,
+                &world,
+                &[color, reach, front.unwrap_or(&self.nothing)],
+            );
+        }
+        if let Some(([color, reach], _)) = &self.given.hand {
+            let to = [(&screen.picture, false)];
+            let mut pass = pass(encoder, &to, None);
+            run.fill(&mut pass, &p.hold_thin, &world, &[color, reach]);
+        }
         Extras {
             color: screen.picture.clone(),
             depth: screen.depth.clone(),

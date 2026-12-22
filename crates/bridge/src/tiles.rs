@@ -1,0 +1,328 @@
+//! Cuts the game's sheet of block pictures into the separate tiles that
+//! Kestrel's renderer uses.
+use wgpu as g;
+
+const FORMAT: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
+/// Tiles with their own movement come first, where the renderer looks for them.
+const MOVING: usize = 512;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Plain,
+    Plant,
+    Leaves,
+    Water,
+    Lava,
+}
+impl Kind {
+    pub fn of(name: &str) -> Self {
+        let name = name.rsplit_once("blocks/").map_or("", |n| n.1);
+        let plants = [
+            "tallgrass",
+            "deadbush",
+            "fern",
+            "sapling_",
+            "wheat_",
+            "carrots_",
+            "potatoes_",
+            "nether_wart",
+        ];
+        if name.starts_with("leaves_") {
+            Self::Leaves
+        } else if name.starts_with("water_") {
+            Self::Water
+        } else if name.starts_with("lava_") {
+            Self::Lava
+        } else if plants.iter().any(|p| name.starts_with(p))
+            || (name.starts_with("flower_") && name != "flower_pot")
+        {
+            Self::Plant
+        } else {
+            Self::Plain
+        }
+    }
+}
+
+/// One picture on the sheet, in pixels.
+pub struct Sprite {
+    pub name: String,
+    pub at: [u32; 2],
+    pub size: [u32; 2],
+}
+
+pub struct Tiles {
+    sheet: [u32; 2],
+    sprites: Vec<(Sprite, Kind, u32)>,
+    /// Which sprite covers each small square of the sheet.
+    grid: Vec<u16>,
+    cell: u32,
+    edge: u32,
+    texture: g::Texture,
+    pub view: g::TextureView,
+    pub leafy: [[u32; 4]; 8],
+}
+
+/// A square tile and its smaller versions. `pick` reads a pixel of the original.
+fn levels(edge: u32, size: [u32; 2], pick: impl Fn(u32, u32) -> [u8; 4]) -> Vec<Vec<u8>> {
+    let mut base = Vec::with_capacity((edge * edge * 4) as usize);
+    let mut holes = false;
+    for y in 0..edge {
+        for x in 0..edge {
+            let p = pick(x * size[0] / edge, y * size[1] / edge);
+            holes |= p[3] == 0;
+            base.extend(if p[3] == 0 { [0; 4] } else { p });
+        }
+    }
+    let mut all = vec![base];
+    let mut n = edge as usize;
+    while n > 1 {
+        let old = all.last().unwrap();
+        n /= 2;
+        let mut new = Vec::with_capacity(n * n * 4);
+        for y in 0..n {
+            for x in 0..n {
+                let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, j)| {
+                    let at = ((y * 2 + j) * n * 2 + x * 2 + i) * 4;
+                    [old[at], old[at + 1], old[at + 2], old[at + 3]].map(u32::from)
+                });
+                let alpha: u32 = four.iter().map(|p| p[3]).sum();
+                for c in 0..3 {
+                    // Tiles with holes keep their color times how full they are,
+                    // which the shaders divide out again.
+                    let v = if holes {
+                        four.iter().map(|p| p[c]).sum::<u32>() / 4
+                    } else {
+                        four.iter().map(|p| p[c] * p[3]).sum::<u32>() / alpha.max(1)
+                    };
+                    new.push(v as u8);
+                }
+                new.push((alpha / 4) as u8);
+            }
+        }
+        all.push(new);
+    }
+    all
+}
+
+impl Tiles {
+    /// `pixels` is the whole sheet as red, green, blue and alpha.
+    pub fn new(
+        device: &g::Device,
+        queue: &g::Queue,
+        sheet: [u32; 2],
+        pixels: &[u8],
+        sprites: Vec<Sprite>,
+    ) -> Result<Self, String> {
+        let fits = |s: &Sprite| {
+            (0..2).all(|i| s.size[i] > 0 && s.at[i].saturating_add(s.size[i]) <= sheet[i])
+        };
+        if pixels.len() != sheet[0] as usize * sheet[1] as usize * 4
+            || sprites.is_empty()
+            || !sprites.iter().all(fits)
+        {
+            return Err("The game's block pictures have an unexpected size.".into());
+        }
+        let limits = device.limits();
+        let most = (limits.max_texture_array_layers as usize).min(sprites.len());
+        let mut sprites: Vec<_> = sprites
+            .into_iter()
+            .map(|s| (Kind::of(&s.name), s))
+            .collect();
+        // Moving plants first, then blocks, then everything else on the sheet.
+        sprites.sort_by_key(|(kind, s)| match kind {
+            Kind::Plant | Kind::Leaves => 0,
+            _ if s.name.contains("blocks/") => 1,
+            _ => 2,
+        });
+        let sprites: Vec<_> = (0..)
+            .zip(sprites)
+            .map(|(i, (kind, s))| (s, kind, if (i as usize) < most { i } else { 0 }))
+            .collect();
+        let largest = sprites.iter().flat_map(|s| s.0.size).max().unwrap_or(16);
+        let mut edge = largest.next_power_of_two();
+        while edge > 16 && u64::from(edge).pow(2) * 6 * most as u64 > 256 << 20 {
+            edge /= 2;
+        }
+        let made = sprites[..most].iter().map(|(s, ..)| {
+            levels(edge, s.size, |x, y| {
+                let i = ((s.at[1] + y) * sheet[0] + s.at[0] + x) as usize * 4;
+                [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+            })
+        });
+        let steps = edge.ilog2() + 1;
+        let mut together = vec![Vec::new(); steps as usize];
+        for tile in made {
+            for (all, one) in together.iter_mut().zip(tile) {
+                all.extend(one);
+            }
+        }
+        let texture = device.create_texture(&g::TextureDescriptor {
+            label: Some("tiles"),
+            size: g::Extent3d {
+                width: edge,
+                height: edge,
+                depth_or_array_layers: most as u32,
+            },
+            mip_level_count: steps,
+            sample_count: 1,
+            dimension: g::TextureDimension::D2,
+            format: FORMAT,
+            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        for (level, bytes) in (0..).zip(&together) {
+            write(queue, &texture, level, 0, most as u32, bytes);
+        }
+        let smallest = sprites.iter().flat_map(|s| s.0.size).min().unwrap_or(16);
+        let cell = smallest.max(4);
+        let wide = sheet[0].div_ceil(cell);
+        let mut grid = vec![0; (wide * sheet[1].div_ceil(cell)) as usize];
+        for (i, (s, ..)) in sprites.iter().enumerate() {
+            for y in s.at[1] / cell..(s.at[1] + s.size[1]).div_ceil(cell) {
+                for x in s.at[0] / cell..(s.at[0] + s.size[0]).div_ceil(cell) {
+                    grid[(y * wide + x) as usize] = i as u16;
+                }
+            }
+        }
+        let mut leafy = [[0; 4]; 8];
+        for &(_, kind, layer) in sprites.iter().take(MOVING) {
+            let bits = match kind {
+                Kind::Plant => 1,
+                Kind::Leaves => 2,
+                _ => continue,
+            };
+            let i = layer as usize;
+            leafy[i / 64][i / 16 % 4] |= bits << (i % 16 * 2);
+        }
+        let view = texture.create_view(&g::TextureViewDescriptor {
+            dimension: Some(g::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        Ok(Self {
+            sheet,
+            sprites,
+            grid,
+            cell,
+            edge,
+            texture,
+            view,
+            leafy,
+        })
+    }
+
+    /// The sprite under a place on the sheet, from 0 to 1.
+    pub fn find(&self, uv: [f32; 2]) -> Found<'_> {
+        let at = [0, 1].map(|i| {
+            let last = self.sheet[i] - 1;
+            ((uv[i] * self.sheet[i] as f32).max(0.) as u32).min(last) / self.cell
+        });
+        let i = at[1] * self.sheet[0].div_ceil(self.cell) + at[0];
+        let (sprite, kind, layer) = &self.sprites[self.grid[i as usize] as usize];
+        Found {
+            sheet: self.sheet,
+            sprite,
+            kind: *kind,
+            layer: *layer,
+        }
+    }
+
+    /// Show another frame of an animated picture. Pixels are 0xAARRGGBB.
+    /// Where a sprite is in the list of images.
+    pub fn number(&self, name: &str) -> Option<u32> {
+        self.sprites.iter().find(|s| s.0.name == name).map(|s| s.2)
+    }
+    pub fn animate(&self, queue: &g::Queue, name: &str, size: [u32; 2], pixels: &[u8]) {
+        let Some((.., layer)) = self.sprites.iter().find(|s| s.0.name == name) else {
+            return;
+        };
+        if size.contains(&0) || pixels.len() != (size[0] * size[1] * 4) as usize {
+            return;
+        }
+        let tile = levels(self.edge, size, |x, y| {
+            let i = ((y * size[0] + x) * 4) as usize;
+            let p = [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
+            let [a, r, g, b] = u32::from_ne_bytes(p).to_be_bytes();
+            [r, g, b, a]
+        });
+        for (level, bytes) in (0..).zip(&tile) {
+            write(queue, &self.texture, level, *layer, 1, bytes);
+        }
+    }
+}
+
+pub struct Found<'a> {
+    sheet: [u32; 2],
+    sprite: &'a Sprite,
+    pub kind: Kind,
+    pub layer: u32,
+}
+impl Found<'_> {
+    /// A place on the sheet as a place on this tile.
+    pub fn place(&self, uv: [f32; 2]) -> [f32; 2] {
+        [0, 1].map(|i| {
+            let on = uv[i] * self.sheet[i] as f32 - self.sprite.at[i] as f32;
+            (on / self.sprite.size[i] as f32).clamp(0., 1.)
+        })
+    }
+}
+
+fn write(queue: &g::Queue, to: &g::Texture, level: u32, layer: u32, count: u32, bytes: &[u8]) {
+    let edge = (to.width() >> level).max(1);
+    queue.write_texture(
+        g::TexelCopyTextureInfo {
+            texture: to,
+            mip_level: level,
+            origin: g::Origin3d {
+                x: 0,
+                y: 0,
+                z: layer,
+            },
+            aspect: g::TextureAspect::All,
+        },
+        bytes,
+        g::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(edge * 4),
+            rows_per_image: Some(edge),
+        },
+        g::Extent3d {
+            width: edge,
+            height: edge,
+            depth_or_array_layers: count,
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_say_what_moves_and_what_flows() {
+        let kind = |n| Kind::of(&format!("minecraft:blocks/{n}"));
+        assert_eq!(kind("leaves_oak"), Kind::Leaves);
+        assert_eq!(kind("water_flow"), Kind::Water);
+        assert_eq!(kind("lava_still"), Kind::Lava);
+        assert_eq!(kind("flower_rose"), Kind::Plant);
+        assert_eq!(kind("flower_pot"), Kind::Plain);
+        assert_eq!(Kind::of("minecraft:items/lava_bucket"), Kind::Plain);
+    }
+
+    #[test]
+    fn small_versions_keep_the_color_of_what_is_there() {
+        // Half of this tile is a hole.
+        let half = |x: u32, _| {
+            if x == 0 {
+                [200, 100, 50, 255]
+            } else {
+                [9, 9, 9, 0]
+            }
+        };
+        let all = levels(2, [2, 2], half);
+        assert_eq!(all[0][4..8], [0; 4]);
+        assert_eq!(all[1], [100, 50, 25, 127]);
+        // Clear glass keeps its own color.
+        let glass = levels(4, [1, 1], |_, _| [80, 90, 100, 60]);
+        assert_eq!(glass[2], [80, 90, 100, 60]);
+    }
+}

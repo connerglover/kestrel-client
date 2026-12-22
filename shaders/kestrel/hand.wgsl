@@ -15,11 +15,6 @@ struct Point {
   var n = normalize(cross(dpdx(v.view), dpdy(v.view)));
   n = select(n, -n, dot(n, v.view) > 0.);
   if texel.a < 0.1 { discard; }
-  let forward = cross(frame.up.xyz, frame.side.xyz);
-  let world = normalize(frame.side.xyz * n.x + frame.up.xyz * n.y - forward * n.z);
-  let level = light_at(frame.eye.xyz);
-  let sun = frame.lamp_color.rgb * frame.lamp.w * max(dot(world, frame.lamp.xyz), 0.)
-          * sunlit(frame.eye.xyz + frame.lamp.xyz * 0.4, level.x);
   let albedo = pow(texel.rgb * v.color, vec3f(2.2));
-  return vec4f(albedo * mix(around(level, world) + sun, vec3f(1.), opt.fullbright), 0.);
+  return vec4f(albedo * hand_light(n), 0.);
 }

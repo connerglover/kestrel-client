@@ -1,0 +1,709 @@
+package kestrel;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import javax.imageio.ImageIO;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ConnectScreen;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.network.ServerInfo;
+import net.minecraft.client.option.GameOptions;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.resource.ResourcePackLoader;
+import net.minecraft.client.resource.language.LanguageDefinition;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.integrated.IntegratedServer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.LevelGeneratorType;
+import net.minecraft.world.level.LevelInfo;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.Display;
+import org.lwjgl.opengl.GL11;
+
+/** Carries out what the menu asks for, on the game's thread and with the game's own calls. */
+final class Requests {
+    static final String PICTURE = "kestrel.jpg";
+    private static final ExecutorService AWAY = Executors.newFixedThreadPool(4, new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable work) {
+            Thread thread = new Thread(work, "Kestrel files");
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
+
+    private static final List<JsonArray> WAITING = new ArrayList<JsonArray>();
+    /** The key binding that takes the next key. */
+    static KeyBinding listening;
+    /** When to load pictures and texts again after a change that needs it. */
+    private static long reload;
+    private static boolean unsaved;
+    /** Game rules for a new world, once it exists. */
+    private static String rules = "";
+    /** The name of the world that is opening. */
+    static String loading = "";
+    private static long checked;
+    /** The world the player just left. The game saves it on another thread. */
+    private static IntegratedServer closing;
+    private static long since;
+
+    private Requests() {}
+
+    static void away(Runnable work) {
+        AWAY.execute(work);
+    }
+
+    static void leaving(IntegratedServer server) {
+        closing = server;
+        since = System.currentTimeMillis();
+    }
+
+    /** Whether the last world is still being saved. Gives up after a while, in case it never ends. */
+    static boolean saving() {
+        if (closing != null && (closing.isStopped() || System.currentTimeMillis() - since > 20000)) {
+            closing = null;
+        }
+        return closing != null;
+    }
+
+    static void add(String text) {
+        for (JsonElement one : new JsonParser().parse(text).getAsJsonArray()) {
+            WAITING.add(one.getAsJsonArray());
+        }
+    }
+
+    /** Runs 20 times a second while a menu is open. */
+    static void work(MinecraftClient client) {
+        List<JsonArray> all = new ArrayList<JsonArray>(WAITING);
+        WAITING.clear();
+        for (JsonArray one : all) {
+            String name = one.get(0).getAsString();
+            if (name.startsWith("world_") && saving()) {
+                WAITING.add(one);
+                continue;
+            }
+            try {
+                run(client, name, one);
+            } catch (Exception problem) {
+                Hooks.say("Could not do " + name + ". " + problem);
+                News.say("That didn't work. The game's log says why.");
+            }
+        }
+        if (client.world == null) {
+            News.PINGER.tick();
+        }
+        long now = System.currentTimeMillis();
+        if (now - checked > 1000 || News.stale) {
+            checked = now;
+            if (News.stale && !saving()) {
+                News.stale = false;
+                if (client.world == null) {
+                    News.worlds(client);
+                }
+            }
+            if (client.world == null) {
+                News.servers();
+            }
+        }
+        if (reload != 0 && now > reload) {
+            reload(client);
+        }
+    }
+
+    private static void reload(MinecraftClient client) {
+        reload = 0;
+        client.reloadResources();
+        boolean unicode = client.getLanguageManager().forcesUnicodeFont() || client.options.forcesUnicodeFont;
+        client.textRenderer.setUnicode(unicode);
+        News.keys(client);
+        News.languages(client);
+        client.options.save();
+    }
+
+    /** The menu went away. Finish what was put off. */
+    static void closed() {
+        listening = null;
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (unsaved) {
+            unsaved = false;
+            client.options.save();
+        }
+        if (reload != 0) {
+            reload(client);
+        }
+    }
+
+    private static void later() {
+        reload = System.currentTimeMillis() + 1200;
+    }
+
+    private static void run(MinecraftClient client, String name, JsonArray args) throws Exception {
+        String first = args.size() > 1 ? args.get(1).getAsString() : "";
+        if (name.equals("option")) {
+            option(client, first, args.get(2));
+            unsaved = true;
+        } else if (name.equals("exit")) {
+            client.scheduleStop();
+        } else if (name.equals("copy")) {
+            Screen.setClipboard(first);
+            if (!args.get(2).getAsString().isEmpty()) {
+                News.say(args.get(2).getAsString());
+            }
+        } else if (name.equals("paste")) {
+            Native.begin().putInt(4);
+            Native.text(Screen.getClipboard());
+            Native.input();
+        } else if (name.startsWith("world_") || name.equals("trash_folder")) {
+            world(client, name, first, args);
+        } else if (name.startsWith("server")) {
+            server(client, name, first, args);
+        } else if (name.startsWith("key")) {
+            key(client, name, first);
+        } else if (name.startsWith("pack")) {
+            pack(client, name, first, args);
+        } else if (name.equals("language_use")) {
+            for (LanguageDefinition language : client.getLanguageManager().getAllLanguages()) {
+                if (language.getCode().equals(first)) {
+                    client.getLanguageManager().setLanguage(language);
+                    client.options.language = first;
+                    News.languages(client);
+                    later();
+                }
+            }
+        } else if (name.startsWith("here_")) {
+            here(client, name, first, args);
+        }
+    }
+
+    // ---------- Options ----------
+
+    private static int place(String word, String... all) {
+        for (int i = 0; i < all.length; i++) {
+            if (all[i].equals(word)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    private static void option(MinecraftClient client, String id, JsonElement to) {
+        GameOptions o = client.options;
+        boolean on = to.getAsString().equals("true");
+        float number = to.getAsJsonPrimitive().isNumber() ? to.getAsFloat() : 0;
+        String word = to.getAsString();
+        if (News.SOUNDS.containsKey(id)) {
+            o.setSoundVolume(News.SOUNDS.get(id), number / 100);
+        } else if (News.SKIN.containsKey(id)) {
+            o.setPlayerModelPart(News.SKIN.get(id), on);
+        } else if (id.equals("fullscreen")) {
+            if (o.fullscreen != on) {
+                client.toggleFullscreen();
+            }
+        } else if (id.equals("vsync")) {
+            o.vsync = on;
+            Display.setVSyncEnabled(on);
+        } else if (id.equals("invert")) {
+            o.invertYMouse = on;
+        } else if (id.equals("sensitivity")) {
+            o.sensitivity = number / 2;
+        } else if (id.equals("fov")) {
+            o.fov = number;
+        } else if (id.equals("max_fps")) {
+            o.setValue(GameOptions.Option.MAX_FPS, number);
+        } else if (id.equals("view")) {
+            o.setValue(GameOptions.Option.RENDER_DISTANCE, number);
+        } else if (id.equals("gui")) {
+            o.guiScale = place(word, "Auto", "Small", "Normal", "Large");
+        } else if (id.equals("particles")) {
+            o.particle = place(word, "All", "Fewer", "Minimal");
+        } else if (id.equals("mip")) {
+            // The game loads its pictures again for this, so wait for the last value.
+            o.mipmapLevels = Math.round(number);
+            client.getSpriteAtlasTexture().setMaxTextureSize(o.mipmapLevels);
+            later();
+        } else if (id.equals("alt_blocks")) {
+            o.setValue(GameOptions.Option.BLOCK_ALTERNATIVES, on ? 1 : 0);
+        } else if (id.equals("graphics")) {
+            o.fancyGraphics = word.equals("Fancy");
+            client.worldRenderer.reload();
+        } else if (id.equals("smooth")) {
+            o.ao = place(word, "Off", "Some", "Full");
+            client.worldRenderer.reload();
+        } else if (id.equals("bright")) {
+            o.gamma = number / 100;
+        } else if (id.equals("old_clouds")) {
+            o.cloudMode = place(word, "Off", "Fast", "Fancy");
+        } else if (id.equals("entity_shadows")) {
+            o.entityShadows = on;
+        } else if (id.equals("anaglyph")) {
+            o.anaglyph3d = on;
+            later();
+        } else if (id.equals("chat_show")) {
+            o.chatVisibilityType = PlayerEntity.ChatVisibilityType.getById(place(word, "All", "Commands only", "Hidden"));
+            o.onPlayerModelPartChange();
+        } else if (id.equals("chat_scale")) {
+            o.setValue(GameOptions.Option.CHAT_SCALE, number / 100);
+        } else if (id.equals("chat_opacity")) {
+            o.setValue(GameOptions.Option.CHAT_OPACITY, (number - 10) / 90);
+        } else if (id.equals("chat_width")) {
+            o.setValue(GameOptions.Option.CHAT_WIDTH, (number - 40) / 280);
+        } else if (id.equals("chat_closed")) {
+            o.setValue(GameOptions.Option.CHAT_HEIGHT_UNFOCUSED, (number - 20) / 160);
+        } else if (id.equals("chat_open")) {
+            o.setValue(GameOptions.Option.CHAT_HEIGHT_FOCUSED, (number - 20) / 160);
+        } else if (id.equals("chat_colors")) {
+            o.chatColor = on;
+            o.onPlayerModelPartChange();
+        } else if (id.equals("chat_links")) {
+            o.chatLink = on;
+        } else if (id.equals("chat_ask")) {
+            o.chatLinkPrompt = on;
+        } else if (id.equals("debug_less")) {
+            o.reducedDebugInfo = on;
+        } else if (id.equals("unicode")) {
+            o.forcesUnicodeFont = on;
+            client.textRenderer.setUnicode(on || client.getLanguageManager().forcesUnicodeFont());
+        } else if (id.equals("touch")) {
+            o.touchscreen = on;
+        }
+    }
+
+    private static void key(MinecraftClient client, String name, String id) {
+        GameOptions options = client.options;
+        for (KeyBinding key : options.allKeys) {
+            if (!News.shown(key)) {
+                continue;
+            }
+            if (name.equals("keys_reset") || (name.equals("key_reset") && key.getTranslationKey().equals(id))) {
+                options.setKeyBindingCode(key, key.getDefaultCode());
+            } else if (name.equals("key_listen") && key.getTranslationKey().equals(id)) {
+                listening = key;
+                News.next.addProperty("listening", id);
+            }
+        }
+        KeyBinding.updateKeysByCode();
+        News.keys(client);
+        if (name.equals("keys_reset")) {
+            News.say("The keys are back to how they came.");
+        }
+    }
+
+    /** The key or mouse button that a binding was waiting for. Mouse buttons count up from -100. */
+    static void heard(MinecraftClient client, int code) {
+        KeyBinding key = listening;
+        listening = null;
+        News.next.addProperty("listening", "");
+        if (code != org.lwjgl.input.Keyboard.KEY_ESCAPE) {
+            client.options.setKeyBindingCode(key, code == org.lwjgl.input.Keyboard.KEY_DELETE ? 0 : code);
+            KeyBinding.updateKeysByCode();
+        }
+        News.keys(client);
+    }
+
+    // ---------- Worlds ----------
+
+    static void open(File folder) throws IOException {
+        folder.mkdirs();
+        java.awt.Desktop.getDesktop().open(folder);
+    }
+
+    /** A folder name that no world uses yet. */
+    private static String free(File in, String name) {
+        String clean = name.trim().replaceAll("[^\\p{L}\\p{N} ()_-]", "_").trim();
+        if (clean.isEmpty() || clean.matches("(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]")) {
+            clean = "World" + clean;
+        }
+        String free = clean;
+        for (int i = 2; new File(in, free).exists(); i++) {
+            free = clean + " (" + i + ")";
+        }
+        return free;
+    }
+
+    /** Only ever a world directly inside `in`. */
+    private static File inside(File in, String id) throws IOException {
+        File file = new File(in, id);
+        if (id.isEmpty() || !file.getCanonicalFile().getParentFile().equals(in.getCanonicalFile())
+                || !file.isDirectory()) {
+            throw new IOException("There is no world called " + id);
+        }
+        return file;
+    }
+
+    private static void copy(File from, File to) throws IOException {
+        if (from.isDirectory()) {
+            to.mkdirs();
+            for (File each : from.listFiles()) {
+                copy(each, new File(to, each.getName()));
+            }
+        } else if (!from.getName().equals("session.lock")) {
+            java.nio.file.Files.copy(from.toPath(), to.toPath());
+        }
+    }
+
+    private static void pack(File from, String name, ZipOutputStream to) throws IOException {
+        if (from.isDirectory()) {
+            for (File each : from.listFiles()) {
+                pack(each, name + "/" + each.getName(), to);
+            }
+            return;
+        }
+        to.putNextEntry(new ZipEntry(name));
+        InputStream in = new FileInputStream(from);
+        try {
+            byte[] some = new byte[1 << 16];
+            for (int n = in.read(some); n > 0; n = in.read(some)) {
+                to.write(some, 0, n);
+            }
+        } finally {
+            in.close();
+        }
+        to.closeEntry();
+    }
+
+    /** Files take a while, so work on them elsewhere and report back. */
+    private static void files(final MinecraftClient client, final java.util.concurrent.Callable<String> work) {
+        away(new Runnable() {
+            @Override
+            public void run() {
+                String said;
+                try {
+                    said = work.call();
+                } catch (Exception problem) {
+                    Hooks.say("Could not finish with a world's files. " + problem);
+                    said = "That didn't work. Check that the disk has space.";
+                }
+                final String done = said;
+                client.submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        News.say(done);
+                        News.stale = true;
+                    }
+                });
+            }
+        });
+    }
+
+    private static long seed(String text) {
+        if (text.trim().isEmpty()) {
+            return new Random().nextLong();
+        }
+        try {
+            long number = Long.parseLong(text.trim());
+            return number == 0 ? new Random().nextLong() : number;
+        } catch (NumberFormatException words) {
+            return text.trim().hashCode();
+        }
+    }
+
+    private static void play(MinecraftClient client, String folder, String name, LevelInfo info) {
+        News.PINGER.cancel();
+        loading = name;
+        News.say("");
+        News.next.addProperty("loading", name);
+        client.startIntegratedServer(folder, name, info);
+    }
+
+    private static void world(final MinecraftClient client, String name, String first, JsonArray args)
+            throws Exception {
+        if (name.equals("trash_folder")) {
+            open(News.trash());
+            return;
+        }
+        if (client.world != null) {
+            return;
+        }
+        if (name.equals("world_create")) {
+            String mode = args.get(2).getAsString();
+            boolean hard = mode.equals("Hardcore");
+            LevelInfo info = new LevelInfo(seed(args.get(6).getAsString()),
+                    mode.equals("Creative") ? LevelInfo.GameMode.CREATIVE : LevelInfo.GameMode.SURVIVAL,
+                    args.get(7).getAsBoolean(), hard, LevelGeneratorType.getTypeFromName(args.get(4).getAsString()));
+            info.setGeneratorOptions(args.get(5).getAsString());
+            if (args.get(8).getAsBoolean() && !hard) {
+                info.setBonusChest();
+            }
+            if (args.get(9).getAsBoolean() && !hard) {
+                info.enableCommands();
+            }
+            client.options.difficulty = hard ? Difficulty.HARD
+                    : Difficulty.byOrdinal(place(args.get(3).getAsString(), News.LEVELS));
+            client.options.save();
+            rules = args.get(10).getAsString().trim();
+            play(client, free(News.saves(), first), first.trim(), info);
+            return;
+        }
+        if (name.equals("world_restore")) {
+            File from = inside(News.trash(), first);
+            java.nio.file.Files.move(from.toPath(), new File(News.saves(), free(News.saves(), first)).toPath());
+            News.say(News.name(new File(News.saves(), first)) + " is back.");
+            News.worlds(client);
+            return;
+        }
+        final File world = inside(News.saves(), first);
+        final String title = News.name(world);
+        if (name.equals("world_play")) {
+            play(client, first, title, null);
+        } else if (name.equals("world_rename")) {
+            String to = args.get(2).getAsString().trim();
+            if (!to.isEmpty() && !to.equals(title)) {
+                client.getCurrentSave().renameLevel(first, to);
+                News.worlds(client);
+            }
+        } else if (name.equals("world_delete")) {
+            client.getCurrentSave().clearAll();
+            News.trash().mkdirs();
+            String to = free(News.trash(), first);
+            java.nio.file.Files.move(world.toPath(), new File(News.trash(), to).toPath());
+            News.say(title + " was deleted.");
+            News.next.addProperty("undo", to);
+            News.worlds(client);
+        } else if (name.equals("world_folder")) {
+            open(world);
+        } else if (name.equals("world_copy")) {
+            final String to = free(News.saves(), title + " copy");
+            News.say("Copying " + title + ".");
+            files(client, new java.util.concurrent.Callable<String>() {
+                @Override
+                public String call() throws Exception {
+                    copy(world, new File(News.saves(), to));
+                    client.getCurrentSave().renameLevel(to, title + " copy");
+                    return "Made " + title + " copy.";
+                }
+            });
+        } else if (name.equals("world_backup")) {
+            News.say("Backing up " + title + ".");
+            files(client, new java.util.concurrent.Callable<String>() {
+                @Override
+                public String call() throws Exception {
+                    File folder = new File(client.runDirectory, "backups");
+                    folder.mkdirs();
+                    String day = new SimpleDateFormat("yyyy-MM-dd HH-mm-ss").format(new Date());
+                    File part = new File(folder, world.getName() + " " + day + ".part");
+                    ZipOutputStream to = new ZipOutputStream(new FileOutputStream(part));
+                    try {
+                        pack(world, world.getName(), to);
+                    } finally {
+                        to.close();
+                    }
+                    java.nio.file.Files.move(part.toPath(), new File(folder, world.getName() + " " + day + ".zip").toPath());
+                    return "Backed up " + title + " to the backups folder.";
+                }
+            });
+        }
+    }
+
+    /** Runs with every frame of a world. Gives a new world the rules it was made with. */
+    static void entered(final MinecraftClient client) {
+        if (!loading.isEmpty()) {
+            loading = "";
+            News.next.addProperty("loading", "");
+        }
+        final IntegratedServer server = client.getServer();
+        if (rules.isEmpty() || server == null) {
+            return;
+        }
+        final String all = rules;
+        rules = "";
+        server.submit(new Runnable() {
+            @Override
+            public void run() {
+                for (String rule : all.split(" ")) {
+                    String[] pair = rule.split("=");
+                    server.getWorld().getGameRules().setGameRule(pair[0], pair[1]);
+                }
+            }
+        });
+    }
+
+    /** Keep a picture of the world for the menu. The game has just drawn it. */
+    static void picture(MinecraftClient client) {
+        if (!client.isIntegratedServerRunning()) {
+            return;
+        }
+        final int w = client.width;
+        final int h = client.height;
+        final ByteBuffer pixels = BufferUtils.createByteBuffer(w * h * 4);
+        GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        final File folder = new File(News.saves(), client.getServer().getLevelName());
+        away(new Runnable() {
+            @Override
+            public void run() {
+                // Leave out the bottom, where the hotbar is.
+                int tall = h * 84 / 100;
+                BufferedImage full = new BufferedImage(w, tall, BufferedImage.TYPE_INT_RGB);
+                for (int y = 0; y < tall; y++) {
+                    for (int x = 0; x < w; x++) {
+                        int i = (x + (h - 1 - y) * w) * 4;
+                        full.setRGB(x, y, (pixels.get(i) & 255) << 16 | (pixels.get(i + 1) & 255) << 8
+                                | pixels.get(i + 2) & 255);
+                    }
+                }
+                double scale = Math.min(1, 1600.0 / w);
+                BufferedImage small = new BufferedImage(Math.max(1, (int) (w * scale)),
+                        Math.max(1, (int) (tall * scale)), BufferedImage.TYPE_INT_RGB);
+                Graphics2D g = small.createGraphics();
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g.drawImage(full, 0, 0, small.getWidth(), small.getHeight(), null);
+                g.dispose();
+                try {
+                    if (folder.isDirectory()) {
+                        OutputStream to = new FileOutputStream(new File(folder, PICTURE));
+                        try {
+                            ImageIO.write(small, "jpg", to);
+                        } finally {
+                            to.close();
+                        }
+                    }
+                } catch (IOException problem) {
+                    Hooks.say("No picture of the world. " + problem);
+                }
+            }
+        });
+    }
+
+    // ---------- Servers ----------
+
+    private static void server(MinecraftClient client, String name, String first, JsonArray args) {
+        if (name.equals("servers_check")) {
+            News.check();
+            return;
+        }
+        if (name.equals("server_join")) {
+            if (client.world != null) {
+                return;
+            }
+            String address = first.trim();
+            ServerInfo to = new ServerInfo(address, address, false);
+            for (int i = 0; i < News.list().size(); i++) {
+                if (News.list().get(i).address.equals(address)) {
+                    to = News.list().get(i);
+                }
+            }
+            News.PINGER.cancel();
+            client.setScreen(new ConnectScreen(new TitleScreen(), client, to));
+            return;
+        }
+        if (name.equals("server_add")) {
+            News.list().add(new ServerInfo(first.trim(), first.trim(), false));
+            News.say("Saved " + first.trim() + ".");
+        } else {
+            int at = (int) args.get(1).getAsDouble();
+            if (at < 0 || at >= News.list().size()) {
+                return;
+            }
+            ServerInfo server = News.list().get(at);
+            if (name.equals("server_remove")) {
+                News.list().remove(at);
+                News.say("Removed " + server.name + ".");
+            } else if (name.equals("server_edit")) {
+                if (!args.get(2).getAsString().trim().isEmpty()) {
+                    server.name = args.get(2).getAsString().trim();
+                }
+                if (!args.get(3).getAsString().trim().isEmpty()) {
+                    server.address = args.get(3).getAsString().trim();
+                }
+            } else if (name.equals("server_packs")) {
+                String word = args.get(2).getAsString();
+                server.setResourcePackState(word.equals("Always") ? ServerInfo.ResourcePackState.ENABLED
+                        : word.equals("Never") ? ServerInfo.ResourcePackState.DISABLED
+                        : ServerInfo.ResourcePackState.PROMPT);
+            } else if (name.equals("server_move")) {
+                int to = at + (int) args.get(2).getAsDouble();
+                if (to >= 0 && to < News.list().size()) {
+                    News.list().swapEntries(at, to);
+                }
+            }
+        }
+        News.list().saveFile();
+        News.servers();
+    }
+
+    // ---------- Packs and the open world ----------
+
+    private static void pack(MinecraftClient client, String name, String id, JsonArray args) throws Exception {
+        ResourcePackLoader loader = client.getResourcePackLoader();
+        if (name.equals("packs_folder")) {
+            open(loader.getResourcePackDir());
+            return;
+        }
+        List<ResourcePackLoader.Entry> used =
+                new ArrayList<ResourcePackLoader.Entry>(loader.getSelectedResourcePacks());
+        for (ResourcePackLoader.Entry entry : new ArrayList<ResourcePackLoader.Entry>(
+                loader.getAvailableResourcePacks())) {
+            if (!entry.getName().equals(id)) {
+                continue;
+            }
+            int at = used.indexOf(entry);
+            if (name.equals("pack_use")) {
+                used.remove(entry);
+                if (args.get(2).getAsBoolean()) {
+                    used.add(entry);
+                }
+            } else if (at >= 0) {
+                int to = at + (int) args.get(2).getAsDouble();
+                if (to >= 0 && to < used.size()) {
+                    used.remove(at);
+                    used.add(to, entry);
+                }
+            }
+        }
+        loader.setSelectedResourcePacks(used);
+        client.options.resourcePacks.clear();
+        client.options.incompatibleResourcePacks.clear();
+        for (ResourcePackLoader.Entry entry : used) {
+            client.options.resourcePacks.add(entry.getName());
+            if (entry.getFormat() != 1) {
+                client.options.incompatibleResourcePacks.add(entry.getName());
+            }
+        }
+        News.packs(client);
+        later();
+    }
+
+    private static void here(MinecraftClient client, String name, final String first, JsonArray args) {
+        final IntegratedServer server = client.getServer();
+        if (server == null || !client.isIntegratedServerRunning()) {
+            return;
+        }
+        if (name.equals("here_level")) {
+            Difficulty to = Difficulty.byOrdinal(place(first, News.LEVELS));
+            client.world.getLevelProperties().setDifficulty(to);
+            client.options.difficulty = to;
+            unsaved = true;
+        } else if (name.equals("here_rule") && server.getWorld().getLevelProperties().areCheatsEnabled()) {
+            // The server is paused with the menu open, so nothing else reads this now.
+            server.getWorld().getGameRules().setGameRule(first, args.get(2).getAsString());
+        } else if (name.equals("here_open") && News.port.isEmpty()) {
+            String port = server.getPort(LevelInfo.GameMode.byName("survival"), false);
+            News.port = port == null ? "" : port;
+            News.say(port == null ? "This world couldn't be opened to your network."
+                    : "Open to your network on port " + port + ".");
+        }
+        News.here(client);
+    }
+}
