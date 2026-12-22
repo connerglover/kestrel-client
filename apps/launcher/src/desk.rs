@@ -12,11 +12,20 @@ use std::{collections::BTreeMap, path::Path, rc::Rc};
 pub enum Ask {
     PickBuild,
     Started,
+    /// Download and check the original game, then call `got`.
+    Get(std::path::PathBuf),
     Open(std::path::PathBuf),
     NewTheme,
     Minimize,
     Maximize,
     Close,
+}
+
+/// The original game is being prepared, to start with this build and server.
+struct Getting {
+    build: u64,
+    server: Option<u64>,
+    percent: u8,
 }
 
 pub struct Desk {
@@ -28,6 +37,7 @@ pub struct Desk {
     pub notice: String,
     log: Option<std::path::PathBuf>,
     pub running: Option<Running>,
+    getting: Option<Getting>,
     pub blur: bool,
     pub maximized: bool,
 }
@@ -59,6 +69,7 @@ impl Desk {
             notice,
             log: None,
             running: None,
+            getting: None,
             blur: false,
             maximized: false,
         };
@@ -124,7 +135,20 @@ impl Desk {
         let list = themes::list(&self.library.root, &self.theme);
         for (k, v) in [
             ("themes", list),
-            ("running", self.running.is_some().into()),
+            (
+                "running",
+                (self.running.is_some() || self.getting.is_some()).into(),
+            ),
+            (
+                "download",
+                Value::map([
+                    ("on", self.getting.is_some().into()),
+                    (
+                        "percent",
+                        f64::from(self.getting.as_ref().map_or(0, |g| g.percent)).into(),
+                    ),
+                ]),
+            ),
             ("notice", self.notice.as_str().into()),
             ("notice_log", self.log.is_some().into()),
             ("blur", self.blur.into()),
@@ -141,6 +165,31 @@ impl Desk {
             self.notice = e;
         }
         self.refresh();
+    }
+
+    pub fn progress(&mut self, percent: u8) {
+        if let Some(g) = &mut self.getting {
+            g.percent = percent;
+            self.refresh();
+        }
+    }
+    /// The original game is ready, or could not be prepared. Returns whether it started.
+    pub fn got(&mut self, game: Result<kestrel_stock::Game>) -> bool {
+        let Some(g) = self.getting.take() else {
+            return false;
+        };
+        let started = game.and_then(|game| {
+            let list = &self.library.saved.builds;
+            let build = list.iter().find(|b| b.id == g.build);
+            let build = build.ok_or("That build was removed.")?;
+            launch::start_official(&self.library, build, &game, g.server)
+        });
+        match started {
+            Ok(run) => self.running = Some(run),
+            Err(e) => self.notice = e,
+        }
+        self.refresh();
+        self.running.is_some()
     }
 
     pub fn finished(&mut self, code: Option<i32>) {
@@ -185,14 +234,28 @@ impl Desk {
     fn act(&mut self, Command { name, args }: &Command, asks: &mut Vec<Ask>) -> Result<()> {
         match &**name {
             "play" | "join" => {
+                if self.getting.is_some() {
+                    return Err("Minecraft is still being prepared.".into());
+                }
                 if self.running.is_some() {
                     return Err("The game is already running.".into());
                 }
                 let server = args.first().and_then(Value::num).map(|n| n as u64);
-                self.running = Some(launch::start(&self.library, server)?);
+                let official = self.library.build().filter(|b| b.official).map(|b| b.id);
+                if let Some(build) = official {
+                    launch::session(&self.library)?;
+                    self.getting = Some(Getting {
+                        build,
+                        server,
+                        percent: 0,
+                    });
+                    asks.push(Ask::Get(self.library.game_folder()));
+                } else {
+                    self.running = Some(launch::start(&self.library, server)?);
+                    asks.push(Ask::Started);
+                }
                 self.notice.clear();
                 self.log = None;
-                asks.push(Ask::Started);
             }
             "build_add" => asks.push(Ask::PickBuild),
             "theme_use" => {

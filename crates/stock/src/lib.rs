@@ -1,0 +1,376 @@
+//! The original Minecraft 1.8.9, downloaded from Mojang on the player's computer.
+//!
+//! Kestrel ships none of these files. Every file is checked against Mojang's
+//! checksums and stays unmodified on disk. The add-on changes classes in
+//! memory while the game starts.
+mod fetch;
+mod run;
+
+pub use run::{Launch, Session};
+
+use fetch::{Job, fetch, get, sha1_of};
+use serde::Deserialize;
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Component, Path, PathBuf},
+};
+
+pub type Result<T> = std::result::Result<T, String>;
+
+const VERSION: &str = "1.8.9";
+const VERSION_URL: &str = "https://piston-meta.mojang.com/v1/packages/d546f1707a3f2b7d034eece5ea2e311eda875787/1.8.9.json";
+const VERSION_SHA1: &str = "d546f1707a3f2b7d034eece5ea2e311eda875787";
+const CLIENT_SHA1: &str = "3870888a6c3d349d3771a3e9d16c9bf5e076b908";
+const RUNTIMES: &str = "https://piston-meta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
+const ASSETS: &str = "https://resources.download.minecraft.net";
+
+const SYSTEM: &str = if cfg!(windows) {
+    "windows"
+} else if cfg!(target_os = "macos") {
+    "osx"
+} else {
+    "linux"
+};
+const RUNTIME: &str = if cfg!(windows) {
+    "windows-x64"
+} else if cfg!(target_os = "macos") {
+    "mac-os"
+} else {
+    "linux"
+};
+
+/// How far the download is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Progress {
+    pub done: u64,
+    pub total: u64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Download {
+    #[serde(default)]
+    path: String,
+    sha1: String,
+    size: u64,
+    url: String,
+}
+#[derive(Deserialize)]
+struct Version {
+    downloads: BTreeMap<String, Download>,
+    libraries: Vec<Library>,
+    #[serde(rename = "assetIndex")]
+    assets: AssetIndex,
+    logging: Logging,
+}
+#[derive(Deserialize)]
+struct AssetIndex {
+    id: String,
+    #[serde(flatten)]
+    file: Download,
+}
+#[derive(Deserialize)]
+struct Logging {
+    client: LogConfig,
+}
+#[derive(Deserialize)]
+struct LogConfig {
+    file: LogFile,
+}
+#[derive(Deserialize)]
+struct LogFile {
+    id: String,
+    #[serde(flatten)]
+    file: Download,
+}
+#[derive(Deserialize)]
+struct Library {
+    downloads: LibraryFiles,
+    #[serde(default)]
+    natives: BTreeMap<String, String>,
+    rules: Option<Vec<Rule>>,
+}
+#[derive(Deserialize)]
+struct LibraryFiles {
+    artifact: Option<Download>,
+    #[serde(default)]
+    classifiers: BTreeMap<String, Download>,
+}
+#[derive(Deserialize)]
+struct Rule {
+    action: String,
+    os: Option<RuleSystem>,
+}
+#[derive(Deserialize)]
+struct RuleSystem {
+    name: String,
+}
+#[derive(Deserialize)]
+struct Assets {
+    objects: BTreeMap<String, Asset>,
+}
+#[derive(Deserialize)]
+struct Asset {
+    hash: String,
+    size: u64,
+}
+#[derive(Deserialize)]
+struct Runtime {
+    manifest: Download,
+}
+#[derive(Deserialize)]
+struct RuntimeFiles {
+    files: BTreeMap<String, RuntimeFile>,
+}
+#[derive(Deserialize)]
+struct RuntimeFile {
+    #[serde(rename = "type")]
+    kind: String,
+    downloads: Option<BTreeMap<String, Download>>,
+}
+
+impl Library {
+    fn wanted(&self) -> bool {
+        let Some(rules) = &self.rules else {
+            return true;
+        };
+        let mut allowed = false;
+        for rule in rules {
+            if rule.os.as_ref().is_none_or(|os| os.name == SYSTEM) {
+                allowed = rule.action == "allow";
+            }
+        }
+        allowed
+    }
+}
+
+/// A complete, checked copy of the game.
+#[derive(Clone, Debug)]
+pub struct Game {
+    pub(crate) java: PathBuf,
+    pub(crate) classpath: Vec<PathBuf>,
+    pub(crate) natives: PathBuf,
+    pub(crate) assets: PathBuf,
+    pub(crate) index: String,
+    pub(crate) logging: PathBuf,
+}
+
+/// Join a relative path from a downloaded list, refusing any that lead elsewhere.
+fn inside(root: &Path, path: &str) -> Result<PathBuf> {
+    let path = Path::new(path);
+    let plain = path.components().all(|c| matches!(c, Component::Normal(_)));
+    if !plain || path.as_os_str().is_empty() {
+        return Err("The download list has an unexpected file path.".into());
+    }
+    Ok(root.join(path))
+}
+
+fn parse<T: for<'a> Deserialize<'a>>(bytes: &[u8]) -> Result<T> {
+    serde_json::from_slice(bytes).map_err(|e| format!("A download list could not be read. {e}"))
+}
+
+/// Read a small list, from disk if an intact copy is there.
+fn list(path: &Path, from: &Download) -> Result<Vec<u8>> {
+    if let Ok(bytes) = fs::read(path)
+        && sha1_of(&bytes) == from.sha1
+    {
+        return Ok(bytes);
+    }
+    let bytes = get(&from.url, from.size.max(1 << 20))?;
+    if sha1_of(&bytes) != from.sha1 {
+        return Err("A download list arrived damaged. Try again.".into());
+    }
+    fetch::store(path, &bytes)?;
+    Ok(bytes)
+}
+
+/// Download whatever is missing or damaged below `root`. This can run again at any time.
+pub fn install(root: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Game> {
+    let version = Download {
+        path: String::new(),
+        sha1: VERSION_SHA1.into(),
+        size: 0,
+        url: VERSION_URL.into(),
+    };
+    let place = root.join("versions").join(VERSION);
+    let version: Version = parse(&list(&place.join("1.8.9.json"), &version)?)?;
+    let client = version.downloads.get("client");
+    let client = client.ok_or("The download list has no game file.")?;
+    if client.sha1 != CLIENT_SHA1 {
+        return Err("The download list names a different game file.".into());
+    }
+    let jar = place.join("client.jar");
+    let mut jobs = vec![Job::new(jar.clone(), client)];
+
+    let libraries = root.join("libraries");
+    let (mut classpath, mut packed) = (Vec::new(), Vec::new());
+    for library in version.libraries.iter().filter(|l| l.wanted()) {
+        if let Some(file) = &library.downloads.artifact {
+            let path = inside(&libraries, &file.path)?;
+            jobs.push(Job::new(path.clone(), file));
+            classpath.push(path);
+        }
+        if let Some(name) = library.natives.get(SYSTEM) {
+            let name = name.replace("${arch}", "64");
+            if let Some(file) = library.downloads.classifiers.get(&name) {
+                let path = inside(&libraries, &file.path)?;
+                jobs.push(Job::new(path.clone(), file));
+                packed.push(path);
+            }
+        }
+    }
+    classpath.push(jar);
+
+    let assets = root.join("assets");
+    let index = &version.assets;
+    let place = inside(&assets.join("indexes"), &format!("{}.json", index.id))?;
+    let objects: Assets = parse(&list(&place, &index.file)?)?;
+    for asset in objects.objects.values() {
+        let hash = &asset.hash;
+        if hash.len() != 40 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("The sound list has an unexpected file name.".into());
+        }
+        let path = format!("{}/{hash}", &hash[..2]);
+        let file = Download {
+            url: format!("{ASSETS}/{path}"),
+            path,
+            sha1: hash.clone(),
+            size: asset.size,
+        };
+        jobs.push(Job::new(assets.join("objects").join(&file.path), &file));
+    }
+    // This file also closes a known hole in the logging library of old versions.
+    let log = &version.logging.client.file;
+    let logging = inside(&assets.join("log_configs"), &log.id)?;
+    jobs.push(Job::new(logging.clone(), &log.file));
+
+    let home = root.join("java");
+    let java = runtime(&home, &mut jobs)?;
+    jobs.sort_by(|a, b| a.path.cmp(&b.path));
+    jobs.dedup_by(|a, b| a.path == b.path);
+    fetch(&jobs, root, &others(), progress)?;
+
+    let natives = root.join("natives").join(VERSION);
+    for file in packed {
+        unpack(&file, &natives)?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&java, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
+    Ok(Game {
+        java,
+        classpath,
+        natives,
+        assets,
+        index: index.id.clone(),
+        logging,
+    })
+}
+
+/// Folders of other launchers that keep the same files in the same places.
+fn others() -> Vec<PathBuf> {
+    let (base, own) = if cfg!(windows) {
+        ("APPDATA", ".minecraft")
+    } else if cfg!(target_os = "macos") {
+        ("HOME", "Library/Application Support/minecraft")
+    } else {
+        ("HOME", ".minecraft")
+    };
+    let Some(base) = std::env::var_os(base).map(PathBuf::from) else {
+        return Vec::new();
+    };
+    vec![base.join(own), base.join("PrismLauncher")]
+}
+
+/// Mojang's build of Java 8, which this version of the game was made for.
+fn runtime(home: &Path, jobs: &mut Vec<Job>) -> Result<PathBuf> {
+    let known = home.join("runtime.json");
+    let find = || -> Result<Download> {
+        let mut all: BTreeMap<String, BTreeMap<String, Vec<Runtime>>> =
+            parse(&get(RUNTIMES, 4 << 20)?)?;
+        let list = all.remove(RUNTIME).and_then(|mut r| r.remove("jre-legacy"));
+        let first = list.and_then(|l| l.into_iter().next());
+        Ok(first
+            .ok_or("Mojang has no Java 8 for this system.")?
+            .manifest)
+    };
+    // The manifest on disk still works offline, once every file was fetched.
+    let bytes = match find() {
+        Ok(from) => list(&known, &from)?,
+        Err(e) => fs::read(&known).map_err(|_| e)?,
+    };
+    let files: RuntimeFiles = parse(&bytes)?;
+    let end = if cfg!(windows) {
+        "bin/javaw.exe"
+    } else {
+        "bin/java"
+    };
+    let mut java = None;
+    for (path, file) in &files.files {
+        if file.kind != "file" {
+            continue;
+        }
+        let Some(raw) = file.downloads.as_ref().and_then(|d| d.get("raw")) else {
+            continue;
+        };
+        let place = inside(home, path)?;
+        if path.ends_with(end)
+            && java
+                .as_ref()
+                .is_none_or(|j: &PathBuf| j.as_os_str().len() > place.as_os_str().len())
+        {
+            java = Some(place.clone());
+        }
+        jobs.push(Job::new(place, raw));
+    }
+    java.ok_or_else(|| "The Java download is missing its program.".into())
+}
+
+fn unpack(file: &Path, to: &Path) -> Result<()> {
+    let failed = |e: String| format!("Could not unpack {}. {e}", file.display());
+    let source = fs::File::open(file).map_err(|e| failed(e.to_string()))?;
+    let mut zip = zip::ZipArchive::new(source).map_err(|e| failed(e.to_string()))?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(|e| failed(e.to_string()))?;
+        let name = entry.name().map_err(|e| failed(e.to_string()))?.to_string();
+        if !entry.is_file() || name.starts_with("META-INF") {
+            continue;
+        }
+        let place = inside(to, &name)?;
+        if fs::metadata(&place).is_ok_and(|m| m.len() == entry.size()) {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut bytes).map_err(|e| failed(e.to_string()))?;
+        fetch::store(&place, &bytes)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listed_paths_stay_inside_their_folder() {
+        let root = Path::new("root");
+        assert!(inside(root, "a/b.jar").is_ok());
+        for bad in ["", "../b", "/b", "a/../../b", "C:/b", "."] {
+            assert!(inside(root, bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn library_rules_follow_the_last_match() {
+        let library = |rules: &str| -> Library {
+            parse(format!(r#"{{"downloads":{{}},"rules":{rules}}}"#).as_bytes()).unwrap()
+        };
+        assert!(library(r#"[{"action":"allow"}]"#).wanted());
+        let other =
+            format!(r#"[{{"action":"allow"}},{{"action":"disallow","os":{{"name":"{SYSTEM}"}}}}]"#);
+        assert!(!library(&other).wanted());
+        assert!(!library(r#"[{"action":"allow","os":{"name":"none"}}]"#).wanted());
+    }
+}

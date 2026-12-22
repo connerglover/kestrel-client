@@ -149,6 +149,7 @@ part Pause() {
       if status == "dead" { row { radius: 10  on click { respawn() }  column { grow: 1  Big("Respawn", true) } } }
       else { row { radius: 10  on click { resume() }  column { grow: 1  Big(status == "ready" ? "Play" : "Resume", true) } } }
       row { radius: 10  on click { set page = "settings" }  column { grow: 1  Big("Settings", false) } }
+      if more { row { radius: 10  on click { more() }  column { grow: 1  Big("Minecraft menu", false) } } }
       row { radius: 10  on click { quit() }  column { grow: 1  Big("Save and quit", false) } }
     }
   }
@@ -172,7 +173,7 @@ part Card(s, about) {
 
 // How the picture looks overall. The other pages fine-tune it.
 part Look() {
-  if len(shader.packs) > 1 {
+  if looks and len(shader.packs) > 1 {
     text { text: "Shader pack"  weight: 700  margin: [0, 0, 8, 0] }
     row {
       radius: 9  padding: 3  gap: 2  fill: faint  self: start  margin: [0, 0, 18, 0]
@@ -181,15 +182,15 @@ part Look() {
       }
     }
   }
-  row {
+  if looks { row {
     wrap: true  gap: 10
     each s in shader.presets {
       Card(s, s.id == "original" ? "As the game draws it" : s.id == "potato" ? "For slow computers" : s.id == "competitive" ? "Fullbright and fast, for PvP" : s.id == "balanced" ? "Real light, familiar look" : s.id == "cinematic" ? "Soft shadows and glowing air" : s.id == "photoreal" ? "For strong graphics cards" : "")
     }
-  }
-  if shader.changed { text { text: "You've adjusted this look. Choose it again to undo that."  color: soft  size: 13  margin: [14, 2, 0, 2] } }
+  } }
+  if looks and shader.changed { text { text: "You've adjusted this look. Choose it again to undo that."  color: soft  size: 13  margin: [14, 2, 0, 2] } }
   each p in shader.pages { if p.id == "camera" {
-    box { height: 14 }
+    if looks { box { height: 14 } }
     each c in p.controls { if c.id == "fov" { Control(c) } }
   } }
 }
@@ -206,8 +207,8 @@ part Settings() {
       column {
         width: panel < 640 ? 132 : 190  padding: [20, 10]  gap: 2  fill: #00000026
         text { text: "Settings"  size: 20  weight: 740  spacing: -0.03  margin: [0, 0, 12, 10] }
-        Tab("", "Look")
-        each p in shader.pages { if p.controls != [] { Tab(p.id, p.label) } }
+        Tab("", looks ? "Look" : "View")
+        if looks { each p in shader.pages { if p.controls != [] { Tab(p.id, p.label) } } }
         box { height: 1  fill: rule  margin: [8, 10] }
         each p in options { Tab(p.id, p.label) }
         box { grow: 1 }

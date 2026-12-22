@@ -2,7 +2,8 @@
 //!
 //! Every build gets a small JSON file, named by the KESTREL_LAUNCH variable, with
 //! the player, profile, plugins and server. Builds that don't read it still start.
-use crate::library::{Library, Result, check_program, write_whole};
+use crate::library::{Build, Library, Result, check_program, write_whole};
+use kestrel_stock::{Game, Launch, Session};
 use std::{
     fs,
     io::Write,
@@ -47,9 +48,86 @@ pub fn split(options: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
+/// Who plays the original game.
+pub fn session(library: &Library) -> Result<Session> {
+    #[cfg(feature = "unsigned")]
+    return Ok(Session::unsigned(&library.saved.player));
+    #[cfg(not(feature = "unsigned"))]
+    {
+        let _ = library;
+        Err(
+            "Playing Minecraft 1.8.9 needs a Microsoft sign-in, which Kestrel doesn't have yet."
+                .into(),
+        )
+    }
+}
+
+/// Kestrel's add-on for the original game. It sits beside the launcher.
+fn addon() -> Result<PathBuf> {
+    let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    let beside = program.with_file_name("addon").join("kestrel.jar");
+    #[cfg(feature = "unsigned")]
+    if !beside.is_file() {
+        let own = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../out/mod/addon/kestrel.jar"
+        );
+        let own = std::path::absolute(own).map_err(|e| e.to_string())?;
+        if own.is_file() {
+            return Ok(own);
+        }
+    }
+    if !beside.is_file() {
+        return Err(format!(
+            "{} is missing. Install Kestrel again.",
+            beside.display()
+        ));
+    }
+    Ok(beside)
+}
+
+/// Start the original game after it was downloaded and checked.
+pub fn start_official(
+    library: &Library,
+    build: &Build,
+    game: &Game,
+    server: Option<u64>,
+) -> Result<Running> {
+    let address = server.and_then(|id| library.server(id));
+    let command = game.command(&Launch {
+        folder: &library.game_folder().join("game"),
+        addon: Some(addon()?),
+        session: session(library)?,
+        server: address.map(|s| &*s.address),
+    })?;
+    begin(library, build, command, server)
+}
+
 pub fn start(library: &Library, server: Option<u64>) -> Result<Running> {
     let build = library.build().ok_or("Add a game build first.")?;
     check_program(&build.program)?;
+    // Fill values in after splitting, so a name can never add an option.
+    let address = server.and_then(|id| library.server(id));
+    let address = address.map_or("", |s| &s.address);
+    let args = split(&build.options)?.into_iter().map(|a| {
+        a.replace("{player}", &library.saved.player)
+            .replace("{profile}", library.profile().1)
+            .replace("{server}", address)
+    });
+    let mut command = Command::new(&build.program);
+    command
+        .args(args)
+        .current_dir(build.program.parent().unwrap_or(&library.root));
+    begin(library, build, command, server)
+}
+
+/// Write down the launch details and start the process.
+fn begin(
+    library: &Library,
+    build: &Build,
+    mut command: Command,
+    server: Option<u64>,
+) -> Result<Running> {
     let server = match server {
         Some(id) => Some(library.server(id).ok_or("That server was removed.")?),
         None => None,
@@ -71,18 +149,7 @@ pub fn start(library: &Library, server: Option<u64>) -> Result<Running> {
     fs::create_dir_all(&logs).map_err(failed)?;
     let log = logs.join(format!("build-{}.log", build.id));
     let mut output = fs::File::create(&log).map_err(failed)?;
-    // Fill values in after splitting, so a name can never add an option.
-    let address = server.map_or("", |s| &s.address);
-    let args = split(&build.options)?.into_iter().map(|a| {
-        a.replace("{player}", player)
-            .replace("{profile}", profile)
-            .replace("{server}", address)
-    });
-    let mut command = Command::new(&build.program);
-    command
-        .args(args)
-        .current_dir(build.program.parent().unwrap_or(&library.root))
-        .env("KESTREL_LAUNCH", &file);
+    command.env("KESTREL_LAUNCH", &file);
     if build.terminal {
         // The game reads and prints here, so there is nothing to log.
         writeln!(output, "{} ran in its own terminal.", build.name).map_err(failed)?;
@@ -130,14 +197,13 @@ mod tests {
     fn a_build_receives_its_details_and_options() {
         let dir = tempfile::tempdir().unwrap();
         let (mut lib, _) = Library::open(dir.path()).unwrap();
-        assert!(start(&lib, None).is_err());
         lib.add_build(&std::env::current_exe().unwrap()).unwrap();
         lib.apply("server_add", &["Summit".into(), "summit.example".into()])
             .unwrap();
         // --list prints matching test names. The profile name is one argument.
         lib.apply("profile_add", &["a_build receives".into()])
             .unwrap();
-        let id = lib.saved.builds[0].id as f64;
+        let id = lib.saved.build.unwrap() as f64;
         let options = "--list a_build_receives {profile}";
         lib.apply("build_options", &[id.into(), options.into()])
             .unwrap();

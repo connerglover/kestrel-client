@@ -95,7 +95,8 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `profile` `profiles` | `id` `index` `name` `plugins` |
 | `plugins` | `id` `name` `note` `on` |
 | `servers` | `id` `name` `address` |
-| `build` `builds` | `id` `name` `note` `options` `terminal` `ready` |
+| `build` `builds` | `id` `name` `note` `options` `terminal` `ready` `official`. The official game is downloaded from Mojang |
+| `download` | `on` and `percent` while the official game is being prepared. `running` is true then too |
 | `themes` | `id` `name` `note` `here` |
 | `settings.after` | `"hide"`, `"stay"` or `"close"` when the game starts |
 | `running` `notice` `notice_log` `blur` `maximized` | Current situation. Show `notice` somewhere, since errors arrive there |
@@ -114,12 +115,28 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `options` | Pages of game settings, each with `id`, `label` and `controls` |
 | `shader` | `on`, `changed`, `preset`, `presets`, `packs`, `pages` |
 | `calm` | Reduced motion |
+| `more` | The game has a menu of its own, which `more()` opens |
+| `looks` | Kestrel draws the world, so shader choices have an effect |
 
 A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step` and `choices`.
 
-Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`.
+Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `more`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`.
+
+# HUD
+
+`hud.kui` with a screen called `hud` is what shows while playing. It has no actions. Without the file, the game uses [Kestrel's](../themes/kestrel/hud.kui). `on` says whether a plugin or situation provides that value.
+
+| Data | Contents |
+| --- | --- |
+| `fps` | `on`, `value` |
+| `keys` | `on`, `forward`, `left`, `back`, `right`, `jump` |
+| `place` | `x`, `y`, `z`, `facing` |
+| `server` | `on`, `address`, `ping` |
+| `calm` | Reduced motion |
 
 # Game builds
+
+**Minecraft 1.8.9** is always in the list. The launcher gets it from Mojang the first time and adds Kestrel to it as it starts. See [the real game](real-game.md).
 
 A build is any game program on this computer. Settings keeps its location, so Play always starts the newest version after you rebuild it in place. Its output goes to `logs` in the launcher's data folder. Turn on **Open a terminal** for a build that takes typed commands. Its output then appears in that terminal instead.
 

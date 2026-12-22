@@ -1,0 +1,93 @@
+//! Puts Kestrel inside the official game. The Java add-on loads this library and
+//! hands over a few values each frame. Everything visible is drawn here.
+//!
+//! The add-on and this library share one block of memory. Both sides write and
+//! read plain values in the same order, see [`Block`].
+mod block;
+#[cfg(windows)]
+mod gl;
+#[cfg(windows)]
+mod host;
+#[cfg(windows)]
+mod share;
+
+#[cfg(windows)]
+mod entry {
+    use crate::{block::Block, host::Host};
+    use std::{
+        cell::RefCell,
+        ffi::c_void,
+        mem::ManuallyDrop,
+        panic::{AssertUnwindSafe, catch_unwind},
+    };
+
+    thread_local! {
+        // The game draws on one thread. Drivers are gone by the time that thread
+        // ends, so the graphics objects are left to the closing process.
+        static HOST: RefCell<Option<ManuallyDrop<Host>>> = const { RefCell::new(None) };
+    }
+
+    /// Run one call from the game. A problem is written to the block and answers
+    /// -1, after which Kestrel stays off and the plain game carries on.
+    fn call(at: i64, size: i32, work: impl FnOnce(&mut Block) -> Result<i32, String>) -> i32 {
+        if at == 0 || size <= 0 {
+            return -1;
+        }
+        // SAFETY: the add-on passes a direct buffer it keeps for good and only
+        // touches between calls.
+        let bytes = unsafe { std::slice::from_raw_parts_mut(at as *mut u8, size as usize) };
+        let mut block = Block::new(bytes);
+        let result = catch_unwind(AssertUnwindSafe(|| work(&mut block)))
+            .unwrap_or_else(|_| Err("Kestrel ran into an unexpected problem.".into()));
+        result.unwrap_or_else(|problem| {
+            HOST.with(|h| {
+                if let Ok(mut h) = h.try_borrow_mut() {
+                    *h = None;
+                }
+            });
+            block.rewind();
+            block.put_text(&problem);
+            -1
+        })
+    }
+    fn with(work: impl FnOnce(&mut Host) -> Result<i32, String>) -> Result<i32, String> {
+        HOST.with(|h| match &mut *h.borrow_mut() {
+            Some(host) => work(host),
+            None => Err("Kestrel isn't running.".into()),
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_open(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| {
+            let host = Host::open(block)?;
+            HOST.with(|h| *h.borrow_mut() = Some(ManuallyDrop::new(host)));
+            Ok(0)
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_frame(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| host.frame(block)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_input(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| host.input(block)))
+    }
+}

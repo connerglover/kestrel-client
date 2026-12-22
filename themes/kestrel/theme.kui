@@ -323,7 +323,7 @@ part Home() {
         animate fill 500ms
         on click { if ready { play() } else { build_add() } }
         icon { path: ready ? "M8 5.500v13l10.500-6.500Z" : i_plus  stroke: ready ? 0 : 2  width: 18  height: 18 }
-        text { text: running ? "Playing" : ready ? "Play" : "Add a game build" }
+        text { text: download.on ? "Getting ready, " + download.percent + "%" : running ? "Playing" : ready ? "Play" : "Add a game build" }
       }
       if build {
         row {
@@ -448,9 +448,9 @@ part Settings() {
           Words(b.name, b.note)
           if b.id == build.id { text { text: "In use"  color: soft  size: 13 } }
           else { row { radius: 8  label: "Use " + b.name  on click { build_use(b.id) }  Button("Use", false) } }
-          row { radius: 8  label: "Remove " + b.name  on click { build_remove(b.id) }  Button("Remove", false) }
+          if not b.official { row { radius: 8  label: "Remove " + b.name  on click { build_remove(b.id) }  Button("Remove", false) } }
         }
-        if b.id == build.id { Options() }
+        if b.id == build.id and not b.official { Options() }
         Rule()
       }
       row {

@@ -1,0 +1,287 @@
+//! Pictures that both the game's OpenGL and Kestrel's Vulkan device can use
+//! without passing through the processor.
+use crate::gl::{Gl, Picture};
+use ash::{khr, vk};
+use std::ffi::c_void;
+use wgpu::hal::{self, vulkan::Api};
+
+pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn CloseHandle(handle: *mut c_void) -> i32;
+}
+
+struct Side {
+    gl: Picture,
+    view: wgpu::TextureView,
+}
+struct Pair {
+    size: [u32; 2],
+    game: Side,
+    done: Side,
+}
+pub struct Share {
+    gl: Gl,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    ready: (vk::Semaphore, u32),
+    done: (vk::Semaphore, u32),
+    pair: Option<Pair>,
+}
+
+fn text(e: impl std::fmt::Display) -> String {
+    format!("Could not share the game's picture. {e}")
+}
+const LOST: &str = "Kestrel needs a Vulkan graphics driver.";
+
+/// The same card the game draws with, opened for sharing.
+fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
+    let mut wanted = wgpu::InstanceDescriptor::new_without_display_handle();
+    wanted.backends = wgpu::Backends::VULKAN;
+    let instance = wgpu::Instance::new(wanted);
+    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
+    let found = adapters.into_iter().find(|a| {
+        // SAFETY: only reads which card this is.
+        unsafe {
+            a.as_hal::<Api>().is_some_and(|a| {
+                let mut id = vk::PhysicalDeviceIDProperties::default();
+                let mut all = vk::PhysicalDeviceProperties2::default().push_next(&mut id);
+                let raw = a.shared_instance().raw_instance();
+                raw.get_physical_device_properties2(a.raw_physical_device(), &mut all);
+                cards.contains(&id.device_uuid)
+            })
+        }
+    });
+    let adapter = found.ok_or("Kestrel could not find the graphics card the game uses.")?;
+    let features = wgpu::Features::VULKAN_EXTERNAL_MEMORY_WIN32;
+    if !adapter.features().contains(features) {
+        return Err("This graphics driver can't share pictures between programs.".into());
+    }
+    let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+    let hints = wgpu::MemoryHints::default();
+    let signals = khr::external_semaphore_win32::NAME;
+    // SAFETY: the extra extension is checked first, and nothing is removed.
+    unsafe {
+        let open = {
+            let raw = adapter.as_hal::<Api>().ok_or(LOST)?;
+            if !raw
+                .physical_device_capabilities()
+                .supports_extension(signals)
+            {
+                return Err("This graphics driver can't share signals.".into());
+            }
+            raw.open_with_callback(
+                features,
+                &limits,
+                &hints,
+                Some(Box::new(|args| args.extensions.push(signals))),
+            )
+            .map_err(text)?
+        };
+        adapter
+            .create_device_from_hal::<Api>(
+                open,
+                &wgpu::DeviceDescriptor {
+                    label: Some("kestrel"),
+                    required_features: features,
+                    required_limits: limits,
+                    memory_hints: hints,
+                    ..Default::default()
+                },
+            )
+            .map_err(text)
+    }
+}
+
+impl Share {
+    /// Needs the game's OpenGL context on this thread.
+    pub fn open() -> Result<Self, String> {
+        let gl = Gl::load()?;
+        gl.forget_errors();
+        let (device, queue) = device(&gl.cards())?;
+        let [ready, done] = [
+            Self::semaphore(&gl, &device)?,
+            Self::semaphore(&gl, &device)?,
+        ];
+        Ok(Self {
+            gl,
+            device,
+            queue,
+            ready,
+            done,
+            pair: None,
+        })
+    }
+
+    fn semaphore(gl: &Gl, device: &wgpu::Device) -> Result<(vk::Semaphore, u32), String> {
+        let kind = vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_WIN32;
+        // SAFETY: made and exported on the same device, and never destroyed.
+        unsafe {
+            let hal = device.as_hal::<Api>().ok_or(LOST)?;
+            let raw = hal.raw_device();
+            let mut export = vk::ExportSemaphoreCreateInfo::default().handle_types(kind);
+            let info = vk::SemaphoreCreateInfo::default().push_next(&mut export);
+            let semaphore = raw.create_semaphore(&info, None).map_err(text)?;
+            let calls = khr::external_semaphore_win32::Device::new(
+                hal.shared_instance().raw_instance(),
+                raw,
+            );
+            let info = vk::SemaphoreGetWin32HandleInfoKHR::default()
+                .semaphore(semaphore)
+                .handle_type(kind);
+            let handle = calls.get_semaphore_win32_handle(&info).map_err(text)? as *mut c_void;
+            let name = gl.semaphore(handle);
+            CloseHandle(handle);
+            Ok((semaphore, name?))
+        }
+    }
+
+    fn side(&self, size: [u32; 2], first: wgpu::TextureUses) -> Result<Side, String> {
+        let kind = vk::ExternalMemoryHandleTypeFlags::OPAQUE_WIN32;
+        let extent = wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        };
+        // SAFETY: the image, its memory and both descriptions agree. The library
+        // owns the image and memory from `texture_from_raw` on.
+        unsafe {
+            let (texture, memory, bytes, handle) = {
+                let hal = self.device.as_hal::<Api>().ok_or(LOST)?;
+                let raw = hal.raw_device();
+                let mut external = vk::ExternalMemoryImageCreateInfo::default().handle_types(kind);
+                let info = vk::ImageCreateInfo::default()
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(vk::Format::R8G8B8A8_UNORM)
+                    .extent(vk::Extent3D {
+                        width: size[0],
+                        height: size[1],
+                        depth: 1,
+                    })
+                    .mip_levels(1)
+                    .array_layers(1)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .usage(
+                        vk::ImageUsageFlags::SAMPLED
+                            | vk::ImageUsageFlags::COLOR_ATTACHMENT
+                            | vk::ImageUsageFlags::TRANSFER_SRC
+                            | vk::ImageUsageFlags::TRANSFER_DST,
+                    )
+                    .push_next(&mut external);
+                let image = raw.create_image(&info, None).map_err(text)?;
+                let needs = raw.get_image_memory_requirements(image);
+                let instance = hal.shared_instance().raw_instance();
+                let kinds =
+                    instance.get_physical_device_memory_properties(hal.raw_physical_device());
+                let fits = |i: &usize| {
+                    needs.memory_type_bits & (1 << i) != 0
+                        && kinds.memory_types[*i]
+                            .property_flags
+                            .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                };
+                let index = (0..kinds.memory_type_count as usize).find(fits);
+                let mut export = vk::ExportMemoryAllocateInfo::default().handle_types(kind);
+                let mut own = vk::MemoryDedicatedAllocateInfo::default().image(image);
+                let info = vk::MemoryAllocateInfo::default()
+                    .allocation_size(needs.size)
+                    .memory_type_index(index.unwrap_or(0) as u32)
+                    .push_next(&mut export)
+                    .push_next(&mut own);
+                let memory = raw.allocate_memory(&info, None).map_err(text)?;
+                raw.bind_image_memory(image, memory, 0).map_err(text)?;
+                let calls = khr::external_memory_win32::Device::new(instance, raw);
+                let info = vk::MemoryGetWin32HandleInfoKHR::default()
+                    .memory(memory)
+                    .handle_type(kind);
+                let handle = calls.get_memory_win32_handle(&info).map_err(text)?;
+                (image, memory, needs.size, handle as *mut c_void)
+            };
+            let picture = self.gl.picture(handle, bytes, size);
+            CloseHandle(handle);
+            let picture = picture?;
+            let uses = wgpu::TextureUses::RESOURCE | wgpu::TextureUses::COLOR_TARGET;
+            let texture = self.device.as_hal::<Api>().ok_or(LOST)?.texture_from_raw(
+                texture,
+                &hal::TextureDescriptor {
+                    label: Some("shared"),
+                    size: extent,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: FORMAT,
+                    usage: uses | wgpu::TextureUses::COPY_SRC | wgpu::TextureUses::COPY_DST,
+                    memory_flags: hal::MemoryFlags::empty(),
+                    view_formats: Vec::new(),
+                },
+                None,
+                hal::vulkan::TextureMemory::Dedicated(memory),
+            );
+            let texture = self.device.create_texture_from_hal::<Api>(
+                texture,
+                &wgpu::TextureDescriptor {
+                    label: Some("shared"),
+                    size: extent,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: FORMAT,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::COPY_SRC
+                        | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                },
+                first,
+            );
+            Ok(Side {
+                gl: picture,
+                view: texture.create_view(&Default::default()),
+            })
+        }
+    }
+
+    /// Draw over the game's current picture. `draw` gets a copy of it and the
+    /// picture to fill, which replaces the game's.
+    pub fn over(
+        &mut self,
+        size: [u32; 2],
+        draw: impl FnOnce(&wgpu::TextureView, &wgpu::TextureView),
+    ) -> Result<(), String> {
+        if self.pair.as_ref().is_none_or(|p| p.size != size) {
+            if let Some(old) = self.pair.take() {
+                // Neither device may still be using the old ones.
+                self.gl.finish();
+                self.device
+                    .poll(wgpu::PollType::wait_indefinitely())
+                    .map_err(text)?;
+                self.gl.delete(&old.game.gl);
+                self.gl.delete(&old.done.gl);
+            }
+            self.gl.forget_errors();
+            self.pair = Some(Pair {
+                size,
+                game: self.side(size, wgpu::TextureUses::RESOURCE)?,
+                done: self.side(size, wgpu::TextureUses::UNINITIALIZED)?,
+            });
+        }
+        let Some(pair) = &self.pair else {
+            return Ok(());
+        };
+        self.gl.hand_over(&pair.game.gl, self.ready.1);
+        // SAFETY: every signal has exactly one wait, in this order.
+        unsafe {
+            let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
+            queue.add_wait_semaphore(self.ready.0, None, vk::PipelineStageFlags::ALL_COMMANDS);
+        }
+        draw(&pair.game.view, &pair.done.view);
+        // SAFETY: as above. The empty submission carries the signal.
+        unsafe {
+            let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
+            queue.add_signal_semaphore(self.done.0, None);
+        }
+        self.queue.submit([]);
+        self.gl.take_back(&pair.done.gl, self.done.1);
+        Ok(())
+    }
+}

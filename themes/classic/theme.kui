@@ -73,7 +73,7 @@ screen launcher {
       width: 260  height: 54  align: center  justify: center
       fill: running ? #555555 : pressed ? #2f7033 : hover ? #45a049 : green  border: 2  border_color: line
       on click { if build.ready { play() } else { build_add() } }
-      text { text: running ? "Playing" : build.ready ? "Play" : "Add a build"  size: 22  weight: 700  color: #ffffff }
+      text { text: download.on ? "Preparing " + download.percent + "%" : running ? "Playing" : build.ready ? "Play" : "Add a build"  size: 22  weight: 700  color: #ffffff }
     }
     box { width: 60 }
     text { text: player }

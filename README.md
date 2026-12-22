@@ -6,6 +6,7 @@
 | --- | --- |
 | `apps/launcher` | The [launcher](docs/themes.md) |
 | `crates/` | Theme engine, in-game menus, [renderer](docs/shaders.md), plugin system and shared parts |
+| `mod/` | The add-on that puts Kestrel into the [original game](docs/real-game.md) |
 | `themes/`, `shaders/`, `plugins/` | What ships with Kestrel |
 | `rust-port/` | The private game build. Git ignores it |
 | `docs/`, `tools/` | Guides, checks and review tools |
@@ -21,6 +22,7 @@ Start with the [roadmap](TODO.md), [acceptance ledger](docs/matrix.md) and
 | --- | --- |
 | Build everything | `cargo build --workspace --locked` |
 | Open the [launcher](docs/themes.md) | `cargo run --release --locked --offline -p kestrel-launcher` |
+| Build the [add-on](docs/real-game.md#build-it) | `python -B mod/build.py --game FOLDER --release` |
 | Open the native viewer as Guest for one launch | `cargo run --locked --offline -p kestrel-client -- --sample --guest` |
 | List [local players](tools/distribution/README.md#choose-an-offline-player) | `cargo run --locked --offline -p kestrel-client -- accounts list` |
 | Open the viewer with the selected player | `cargo run --locked --offline -p kestrel-client -- --sample` |

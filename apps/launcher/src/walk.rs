@@ -69,8 +69,7 @@ impl Walk {
 fn the_default_theme_works_with_a_pointer() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
-    assert!(w.sees("Add a game build"));
-    assert_eq!(w.click("Add a game build"), [Ask::PickBuild]);
+    assert!(w.sees("Play") && w.sees("Minecraft 1.8.9"));
     w.desk.add_build(&std::env::current_exe().unwrap());
     w.wait();
     assert!(w.sees("Play"));
@@ -133,7 +132,7 @@ fn the_default_theme_works_with_a_keyboard() {
     w.wait();
     w.desk.ui.shortcut("escape");
     w.wait();
-    assert!(w.sees("Add a game build"));
+    assert!(w.sees("Play"));
 }
 
 #[test]
@@ -178,6 +177,7 @@ fn a_different_theme_runs_the_same_launcher() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "classic");
     assert!(w.sees("Welcome back, Player") && !w.sees("Settings"));
+    w.click("Builds");
     assert_eq!(w.click("Add a build"), [Ask::PickBuild]);
     w.click("Options");
     assert_eq!(w.click("Kestrel"), [Ask::NewTheme]);
@@ -258,7 +258,10 @@ fn one_program_can_be_several_builds() {
     lib.set_build("Village", &exe, "--seed 2", false).unwrap();
     lib.set_build("Survival", &exe, "--seed 3", true).unwrap();
     assert!(lib.set_build("Bad", &exe, "\"open", false).is_err());
-    assert_eq!(lib.saved.builds.len(), 2);
+    assert_eq!(lib.saved.builds.len(), 3);
+    let first = lib.saved.builds.iter().find(|b| b.name == "Survival");
+    let first = first.unwrap().id as f64;
+    lib.apply("build_use", &[first.into()]).unwrap();
     assert_eq!(lib.build().unwrap().options, "--seed 3");
 
     let mut w = Walk::new(dir.path(), "kestrel");
@@ -267,4 +270,34 @@ fn one_program_can_be_several_builds() {
     assert!(!w.desk.library.build().unwrap().terminal);
     w.click("Use Village");
     assert_eq!(w.desk.library.build().unwrap().name, "Village");
+}
+
+#[test]
+fn the_original_game_comes_with_every_launcher() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let id = w.desk.library.build().unwrap().id as f64;
+    let removed = w.desk.library.apply("build_remove", &[id.into()]);
+    assert!(removed.is_err());
+    let again = Desk::open(dir.path()).unwrap();
+    assert_eq!(again.library.saved.builds.len(), 1);
+
+    let asks = w.click("Play");
+    if cfg!(feature = "unsigned") {
+        assert_eq!(asks, [Ask::Get(dir.path().join("minecraft"))]);
+        w.desk.progress(43);
+        w.wait();
+        assert!(w.sees("Getting ready, 43%"));
+        assert!(!w.desk.got(Err("Mojang could not be reached.".into())));
+    } else {
+        assert!(asks.is_empty());
+    }
+    w.wait();
+    assert!(w.sees("Play") && !w.sees("Getting ready"));
+    let why = if cfg!(feature = "unsigned") {
+        "Mojang could not be reached."
+    } else {
+        "needs a Microsoft sign-in"
+    };
+    assert!(w.sees(why));
 }

@@ -35,6 +35,9 @@ pub struct Build {
     /// Open a terminal with the game, for builds that take typed commands.
     #[serde(default)]
     pub terminal: bool,
+    /// The game from Mojang with Kestrel added, which the launcher downloads itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub official: bool,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Server {
@@ -159,14 +162,34 @@ impl Library {
             }
         };
         let profiles = Store::open(root).map_err(|e| format!("Could not read profiles. {e}"))?;
-        Ok((
-            Self {
-                root: root.into(),
-                saved,
-                profiles,
-            },
-            notice,
-        ))
+        let mut library = Self {
+            root: root.into(),
+            saved,
+            profiles,
+        };
+        library.add_official();
+        Ok((library, notice))
+    }
+
+    /// Every launcher has the original game, next to any builds the player added.
+    fn add_official(&mut self) {
+        if self.saved.builds.iter().any(|b| b.official) {
+            return;
+        }
+        let id = self.id();
+        self.saved.builds.push(Build {
+            id,
+            name: "Minecraft 1.8.9".into(),
+            program: PathBuf::new(),
+            options: String::new(),
+            terminal: false,
+            official: true,
+        });
+        self.saved.build.get_or_insert(id);
+    }
+    /// Where the downloaded game lives.
+    pub fn game_folder(&self) -> PathBuf {
+        self.root.join("minecraft")
     }
 
     pub fn save(&self) -> Result<()> {
@@ -216,6 +239,7 @@ impl Library {
             program: program.into(),
             options: String::new(),
             terminal: false,
+            official: false,
         });
         self.saved.build = Some(id);
         self.save()
@@ -236,7 +260,7 @@ impl Library {
             .saved
             .builds
             .iter()
-            .find(|b| b.name == name)
+            .find(|b| b.name == name && !b.official)
             .map(|b| b.id);
         if old.is_none() && self.saved.builds.len() >= MOST {
             return Err("Remove a build before adding another.".into());
@@ -248,6 +272,7 @@ impl Library {
             program: program.into(),
             options: options.into(),
             terminal,
+            official: false,
         };
         match self.saved.builds.iter_mut().find(|b| b.id == id) {
             Some(b) => *b = build,
@@ -318,6 +343,14 @@ impl Library {
                 self.saved.build = Some(id(0));
             }
             "build_remove" => {
+                if self
+                    .saved
+                    .builds
+                    .iter()
+                    .any(|b| b.id == id(0) && b.official)
+                {
+                    return Err("Minecraft 1.8.9 always stays in the list.".into());
+                }
                 self.saved.builds.retain(|b| b.id != id(0));
                 if self.build().is_none() {
                     self.saved.build = self.saved.builds.first().map(|b| b.id);
@@ -382,14 +415,21 @@ impl Library {
         };
         let current = list.iter().enumerate().find(|(_, p)| p.id == selected);
         let active = self.active_plugins();
+        let here = self.game_folder().join("natives").is_dir();
+        let note = |b: &Build| match (b.official, here) {
+            (false, _) => age(&b.program),
+            (true, true) => "The original game with Kestrel added".into(),
+            (true, false) => "Downloads from Mojang the first time you play".into(),
+        };
         let build = |b: &Build| {
             Value::map([
                 ("id", (b.id as f64).into()),
                 ("name", b.name.as_str().into()),
                 ("options", b.options.as_str().into()),
                 ("terminal", b.terminal.into()),
-                ("ready", b.program.is_file().into()),
-                ("note", age(&b.program).as_str().into()),
+                ("official", b.official.into()),
+                ("ready", (b.official || b.program.is_file()).into()),
+                ("note", note(b).as_str().into()),
             ])
         };
         let s = &self.saved;

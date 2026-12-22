@@ -1,0 +1,40 @@
+// What Kestrel shows over the game while you play.
+// Each part appears when its plugin is on.
+theme { api: 1  name: "Kestrel"  author: "Kestrel" }
+font "Manrope.ttf"
+
+let plate = #12161e99
+let lit = #ffffffd9
+let ink = #f5f6f9
+let dark_ink = #12161e
+
+part Key(name, on, w) {
+  row {
+    width: w  height: 26  radius: 6  align: center  justify: center
+    fill: on ? lit : plate
+    color: on ? dark_ink : ink
+    size: 12  weight: 720
+    animate fill, color 90ms
+    text { text: name }
+  }
+}
+
+screen hud {
+  color: ink
+  if fps.on {
+    row {
+      absolute: true  left: 12  top: 12  height: 26  padding: [0, 10]  radius: 6  gap: 5  align: center
+      fill: plate  size: 13  weight: 720
+      text { text: fps.value }
+      text { text: "FPS"  size: 11  weight: 600  color: #ffffffb3 }
+    }
+  }
+  if keys.on {
+    column {
+      absolute: true  left: 12  top: fps.on ? 46 : 12  gap: 3  align: center
+      Key("W", keys.forward, 26)
+      row { gap: 3  Key("A", keys.left, 26)  Key("S", keys.back, 26)  Key("D", keys.right, 26) }
+      Key("Space", keys.jump, 84)
+    }
+  }
+}

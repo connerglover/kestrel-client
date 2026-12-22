@@ -11,13 +11,16 @@ use std::{io, path::Path, rc::Rc};
 pub const FILE: &str = "game.kui";
 const SCREEN: &str = "game";
 const CONTRACT: Contract = Contract {
-    data: &["world", "status", "message", "options", "shader", "calm"],
+    data: &[
+        "world", "status", "message", "options", "shader", "calm", "more", "looks",
+    ],
     actions: &[
         ("resume", 0),
         ("respawn", 0),
         ("quit", 0),
         ("save", 0),
         ("discard", 0),
+        ("more", 0),
         ("option_press", 1),
         ("option_choose", 2),
         ("option_slide", 2),
@@ -26,7 +29,8 @@ const CONTRACT: Contract = Contract {
         ("options_reset", 0),
     ],
 };
-const SHIPPED: &[(&str, &[u8])] = &[
+pub(crate) const SHIPPED: &[(&str, &[u8])] = &[
+    ("hud.kui", include_bytes!("../../../themes/kestrel/hud.kui")),
     (FILE, include_bytes!("../../../themes/kestrel/game.kui")),
     (
         "Manrope.ttf",
@@ -42,6 +46,8 @@ pub enum Ask {
     Quit,
     Save,
     Discard,
+    /// Open the menu the game came with.
+    More,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,27 +75,42 @@ pub struct Menu {
     ui: Ui,
     renderer: Renderer,
     message: String,
+    /// Whether the game has a menu of its own to open.
+    pub more: bool,
+    /// Whether Kestrel can draw the world here, so its looks have an effect.
+    pub looks: bool,
 }
 
-fn shipped() -> Result<Theme> {
+fn shipped(file: &str, contract: Contract) -> Result<Theme> {
     let read = |name: &str| {
         let file = SHIPPED.iter().find(|f| f.0 == name);
         file.map(|f| f.1.to_vec())
             .ok_or_else(|| io::ErrorKind::NotFound.into())
     };
-    Theme::load_file(FILE, read, CONTRACT)
+    Theme::load_file(file, read, contract)
 }
 
-/// Load a theme's menus. Themes without a game.kui use Kestrel's.
-fn theme(folder: Option<&Path>) -> Result<(Theme, String)> {
-    let Some(folder) = folder.filter(|f| f.join(FILE).is_file()) else {
-        return Ok((shipped()?, String::new()));
+/// Load one of a theme's in-game files. Themes without it use Kestrel's.
+pub(crate) fn load(
+    folder: Option<&Path>,
+    file: &str,
+    screen: &str,
+    contract: Contract,
+) -> Result<(Theme, String)> {
+    let Some(folder) = folder.filter(|f| f.join(file).is_file()) else {
+        return Ok((shipped(file, contract)?, String::new()));
     };
-    match Theme::load_file(FILE, |name| read_from(folder, name), CONTRACT) {
-        Ok(theme) if theme.has_screen(SCREEN) => Ok((theme, String::new())),
-        Ok(_) => Ok((shipped()?, format!("{FILE} needs a screen called game."))),
-        Err(e) => Ok((shipped()?, e)),
+    match Theme::load_file(file, |name| read_from(folder, name), contract) {
+        Ok(theme) if theme.has_screen(screen) => Ok((theme, String::new())),
+        Ok(_) => Ok((
+            shipped(file, contract)?,
+            format!("{file} needs a screen called {screen}."),
+        )),
+        Err(e) => Ok((shipped(file, contract)?, e)),
     }
+}
+fn theme(folder: Option<&Path>) -> Result<(Theme, String)> {
+    load(folder, FILE, SCREEN, CONTRACT)
 }
 
 /// The theme folder Kestrel's launcher chose, when it started this game.
@@ -122,6 +143,8 @@ fn data(
         ("world".into(), world),
         ("status".into(), status.into()),
         ("message".into(), message.into()),
+        ("more".into(), false.into()),
+        ("looks".into(), true.into()),
     ];
     own.into_iter().chain(options.data()).collect()
 }
@@ -140,6 +163,8 @@ impl Menu {
             ui: Ui::new(Rc::new(theme), SCREEN, first, &Default::default()),
             renderer: Renderer::new(device, queue, output),
             message,
+            more: false,
+            looks: true,
         })
     }
 
@@ -155,7 +180,10 @@ impl Menu {
     /// Bring the menu up to date. `now` is in seconds and `size` in logical pixels.
     pub fn update(&mut self, now: f64, size: [f32; 2], info: &Info, options: &Options) {
         self.ui.calm = options.on("calm");
-        self.ui.set_data(data(info, &self.message, options));
+        let mut now_shown = data(info, &self.message, options);
+        now_shown.insert("more".into(), self.more.into());
+        now_shown.insert("looks".into(), self.looks.into());
+        self.ui.set_data(now_shown);
         self.ui.update(now, size);
     }
     /// Whether another frame would look different.
@@ -226,6 +254,7 @@ impl Menu {
                 "quit" => asks.push(Ask::Quit),
                 "save" => asks.push(Ask::Save),
                 "discard" => asks.push(Ask::Discard),
+                "more" => asks.push(Ask::More),
                 "option_press" => options.press(&text(0)),
                 "option_choose" => options.choose(&text(0), &text(1)),
                 "option_slide" => options.slide(&text(0), command.args[1].num().unwrap_or(0.)),
@@ -258,7 +287,7 @@ mod tests {
                 seed: Some(12345),
                 status: Status::Paused,
             };
-            let theme = Rc::new(shipped().unwrap());
+            let theme = Rc::new(shipped(FILE, CONTRACT).unwrap());
             let first = data(&info, "", &options);
             let mut w = Self {
                 ui: Ui::new(theme, SCREEN, first, &Default::default()),

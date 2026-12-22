@@ -256,6 +256,14 @@ impl Options {
             self.put(shader, id, value.into());
         }
     }
+    /// Take over a number from the game, as near as the slider allows.
+    pub fn set_num(&mut self, id: &str, value: f64) {
+        if let Some((_, c)) = self.find(id)
+            && let (Some(min), Some(max)) = (c.min, c.max)
+        {
+            self.slide(id, (value - min) / (max - min));
+        }
+    }
     /// Use a preset as it was designed.
     pub fn preset(&mut self, id: &str) {
         let known = self.pack().settings.presets.iter().any(|p| p.id == id);

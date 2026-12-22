@@ -24,6 +24,7 @@ pub const CONTRACT: Contract = Contract {
         "settings",
         "themes",
         "running",
+        "download",
         "notice",
         "notice_log",
         "blur",

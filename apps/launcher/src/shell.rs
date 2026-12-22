@@ -26,6 +26,8 @@ use winit::{
 enum Event {
     Picked(PathBuf),
     Finished(Option<i32>),
+    Progress(u8),
+    Got(Result<kestrel_stock::Game>),
     ThemeEdited,
 }
 
@@ -350,6 +352,7 @@ impl App {
                     });
                 }
                 Ask::Started => self.started(events, &window),
+                Ask::Get(folder) => self.get(folder),
             }
         }
         if light != self.desk.library.saved.light {
@@ -358,6 +361,23 @@ impl App {
         if let Some(window) = &self.window {
             window.request_redraw();
         }
+    }
+
+    fn get(&self, folder: PathBuf) {
+        let events = self.events.clone();
+        thread::spawn(move || {
+            let shown = Mutex::new((0, events.clone()));
+            let game = kestrel_stock::install(&folder, &|p| {
+                let percent = (p.done * 100 / p.total.max(1)).min(100) as u8;
+                if let Ok(mut shown) = shown.lock()
+                    && percent > shown.0
+                {
+                    shown.0 = percent;
+                    let _ = shown.1.send_event(Event::Progress(percent));
+                }
+            });
+            let _ = events.send_event(Event::Got(game));
+        });
     }
 
     fn started(&mut self, events: &ActiveEventLoop, window: &Window) {
@@ -523,7 +543,7 @@ impl ApplicationHandler<Event> for App {
         }
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, event: Event) {
+    fn user_event(&mut self, events: &ActiveEventLoop, event: Event) {
         match event {
             Event::Picked(program) => self.desk.add_build(&program),
             Event::ThemeEdited => {
@@ -532,6 +552,14 @@ impl ApplicationHandler<Event> for App {
                     gpu.renderer.reset();
                 }
                 self.dress();
+            }
+            Event::Progress(percent) => self.desk.progress(percent),
+            Event::Got(game) => {
+                if self.desk.got(game)
+                    && let Some(window) = self.window.clone()
+                {
+                    self.started(events, &window);
+                }
             }
             Event::Finished(code) => {
                 self.desk.finished(code);
