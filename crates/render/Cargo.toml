@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 kestrel-scene = { path = "../scene" }
 pollster = "0.4"
 serde = { version = "1", features = ["derive"] }

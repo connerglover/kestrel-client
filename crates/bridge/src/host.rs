@@ -209,7 +209,11 @@ impl Host {
         let (d, q) = (&self.share.device, &self.share.queue);
         // Let go of the old one first, since both can be large.
         self.world = None;
+        #[cfg(feature = "record")]
+        let start = block.place();
         self.world = Some(World::open(d, q, &self.options, block, pixels)?);
+        #[cfg(feature = "record")]
+        crate::tape::write(b'A', &[block.since(start), pixels]);
         Ok(0)
     }
     fn drawn(&mut self) -> Result<&mut World, String> {
@@ -218,12 +222,26 @@ impl Host {
             .ok_or_else(|| "The world came before its pictures.".into())
     }
     pub fn feed(&mut self, block: &mut Block) -> Result<i32, String> {
+        #[cfg(feature = "record")]
+        let start = block.place();
         self.drawn()?.feed(block)?;
+        #[cfg(feature = "record")]
+        crate::tape::write(b'F', &[block.since(start)]);
         Ok(0)
     }
     pub fn mesh(&mut self, block: &mut Block, data: &[u8]) -> Result<i32, String> {
         let at = [block.int()?, block.int()?, block.int()?];
         let layer = block.int()?.clamp(0, 3) as usize;
+        #[cfg(feature = "record")]
+        crate::tape::write(
+            b'M',
+            &[
+                &[at[0], at[1], at[2], layer as i32]
+                    .map(i32::to_ne_bytes)
+                    .concat(),
+                data,
+            ],
+        );
         self.drawn()?.mesh(at, layer, data);
         Ok(0)
     }
@@ -248,7 +266,11 @@ impl Host {
     /// be, or 0 for none. The game draws that next and then calls `leave_sun`.
     pub fn keep(&mut self, block: &mut Block) -> Result<i32, String> {
         let size = [block.int()?, block.int()?].map(|n| n.clamp(1, 16384) as u32);
+        #[cfg(feature = "record")]
+        let start = block.place();
         let look = Look::read(block)?;
+        #[cfg(feature = "record")]
+        crate::tape::look(block.since(start), size);
         let world = self
             .world
             .as_mut()
@@ -283,7 +305,11 @@ impl Host {
             .world
             .as_mut()
             .ok_or("The world came before its pictures.")?;
+        #[cfg(feature = "record")]
+        let (device, queue) = (self.share.device.clone(), self.share.queue.clone());
         self.share.around(depth, |things, output| {
+            #[cfg(feature = "record")]
+            crate::tape::things(&device, &queue, &things, hand);
             world.draw(&look, seconds, size, things, hand, output);
         })?;
         Ok(0)

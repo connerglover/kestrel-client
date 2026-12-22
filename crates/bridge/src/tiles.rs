@@ -1,5 +1,7 @@
 //! Cuts the game's sheet of block pictures into the separate tiles that
 //! Kestrel's renderer uses.
+use kestrel_render::matter::{self, Maps, Rules};
+use std::collections::HashMap;
 use wgpu as g;
 
 const FORMAT: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
@@ -60,6 +62,36 @@ pub struct Tiles {
     texture: g::Texture,
     pub view: g::TextureView,
     pub leafy: [[u32; 4]; 8],
+    /// How many of the tiles are blocks.
+    blocks: usize,
+    /// Their pixels, to work out what they are made of.
+    pixels: Vec<u8>,
+    rules: Rules,
+    /// Maps from a resource pack, first directions and then shine.
+    given: HashMap<String, [Option<Vec<u8>>; 2]>,
+    maps: [g::Texture; 2],
+    /// The strongest glow of each block tile.
+    glow: Vec<f32>,
+}
+
+/// What a rule calls a picture: `stone`, or `items/apple`.
+pub fn short(name: &str) -> &str {
+    let name = name.rsplit_once(':').map_or(name, |n| n.1);
+    name.strip_prefix("blocks/").unwrap_or(name)
+}
+/// The upper square of a picture, as large as a tile. Taller ones are moving.
+fn square(edge: u32, size: [u32; 2], pixels: &[u8]) -> Vec<u8> {
+    let wide = size[0].min(size[1]);
+    let mut out = Vec::with_capacity((edge * edge * 4) as usize);
+    for y in 0..edge {
+        for x in 0..edge {
+            let i = (y * wide / edge * size[0] + x * wide / edge) as usize * 4;
+            let p = [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
+            let [a, r, g, b] = u32::from_ne_bytes(p).to_be_bytes();
+            out.extend([r, g, b, a]);
+        }
+    }
+    out
 }
 
 /// A square tile and its smaller versions. `pick` reads a pixel of the original.
@@ -140,7 +172,7 @@ impl Tiles {
             .collect();
         let largest = sprites.iter().flat_map(|s| s.0.size).max().unwrap_or(16);
         let mut edge = largest.next_power_of_two();
-        while edge > 16 && u64::from(edge).pow(2) * 6 * most as u64 > 256 << 20 {
+        while edge > 16 && u64::from(edge).pow(2) * 6 * most as u64 > 192 << 20 {
             edge /= 2;
         }
         let made = sprites[..most].iter().map(|(s, ..)| {
@@ -156,20 +188,26 @@ impl Tiles {
                 all.extend(one);
             }
         }
-        let texture = device.create_texture(&g::TextureDescriptor {
-            label: Some("tiles"),
-            size: g::Extent3d {
-                width: edge,
-                height: edge,
-                depth_or_array_layers: most as u32,
-            },
-            mip_level_count: steps,
-            sample_count: 1,
-            dimension: g::TextureDimension::D2,
-            format: FORMAT,
-            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+        let array = |label, layers: usize| {
+            device.create_texture(&g::TextureDescriptor {
+                label: Some(label),
+                size: g::Extent3d {
+                    width: edge,
+                    height: edge,
+                    depth_or_array_layers: layers as u32,
+                },
+                mip_level_count: steps,
+                sample_count: 1,
+                dimension: g::TextureDimension::D2,
+                format: FORMAT,
+                usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        };
+        let texture = array("tiles", most);
+        let block = |s: &(Sprite, Kind, u32)| s.0.name.contains("blocks/");
+        let blocks = sprites[..most].iter().filter(|s| block(s)).count();
+        let maps = ["bumps", "matter"].map(|n| array(n, blocks.max(1)));
         for (level, bytes) in (0..).zip(&together) {
             write(queue, &texture, level, 0, most as u32, bytes);
         }
@@ -194,20 +232,105 @@ impl Tiles {
             let i = layer as usize;
             leafy[i / 64][i / 16 % 4] |= bits << (i % 16 * 2);
         }
-        let view = texture.create_view(&g::TextureViewDescriptor {
-            dimension: Some(g::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
+        let mut pixels = together.swap_remove(0);
+        pixels.truncate(blocks * (edge * edge * 4) as usize);
         Ok(Self {
+            blocks,
+            pixels,
+            rules: Rules::default(),
+            given: HashMap::new(),
+            maps,
+            glow: vec![0.; blocks],
             sheet,
             sprites,
             grid,
             cell,
             edge,
+            view: whole(&texture),
             texture,
-            view,
             leafy,
         })
+    }
+
+    /// Bumps and materials of the block tiles.
+    pub fn maps(&self) -> [g::TextureView; 2] {
+        self.maps.each_ref().map(whole)
+    }
+    /// How brightly a tile glows where it does.
+    pub fn glow(&self, layer: u32) -> f32 {
+        self.glow.get(layer as usize).copied().unwrap_or(0.)
+    }
+    /// Work out what every block is made of.
+    pub fn dress(&mut self, queue: &g::Queue, rules: &Rules) {
+        self.rules = rules.clone();
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+        let share = self.blocks.div_ceil(threads).max(1);
+        let this = &*self;
+        let made: Vec<Vec<Dressed>> = std::thread::scope(|scope| {
+            let parts: Vec<_> = (0..this.blocks)
+                .step_by(share)
+                .map(|start| {
+                    let end = (start + share).min(this.blocks);
+                    scope.spawn(move || (start..end).map(|i| this.dressed(i)).collect())
+                })
+                .collect();
+            let done = parts.into_iter().map(|p| p.join().unwrap_or_default());
+            done.collect()
+        });
+        for (layer, one) in made.into_iter().flatten().enumerate() {
+            self.put(queue, layer, &one);
+        }
+    }
+    fn dressed(&self, layer: usize) -> Dressed {
+        let size = (self.edge * self.edge * 4) as usize;
+        let pixels = &self.pixels[layer * size..][..size];
+        let name = &self.sprites[layer].0.name;
+        let rule = self.rules.of(short(name));
+        let mut maps = matter::made(&rule, self.edge, pixels);
+        if let Some([normal, shine]) = self.given.get(name) {
+            matter::given(&mut maps, normal.as_deref(), shine.as_deref());
+        }
+        let strongest = maps.matter.iter().skip(3).step_by(4).max();
+        let glow = f32::from(*strongest.unwrap_or(&0)) / 255. * matter::BRIGHTEST;
+        let mut levels = vec![maps];
+        let mut n = self.edge;
+        while n > 1 {
+            levels.push(matter::halved(levels.last().unwrap(), n));
+            n /= 2;
+        }
+        Dressed { levels, glow }
+    }
+    fn put(&mut self, queue: &g::Queue, layer: usize, one: &Dressed) {
+        for (level, maps) in (0..).zip(&one.levels) {
+            let [bumps, matter] = &self.maps;
+            write(queue, bumps, level, layer as u32, 1, &maps.bumps);
+            write(queue, matter, level, layer as u32, 1, &maps.matter);
+        }
+        self.glow[layer] = one.glow;
+    }
+    fn block(&self, name: &str) -> Option<usize> {
+        let blocks = self.sprites.iter().take(self.blocks);
+        blocks.into_iter().position(|s| s.0.name == name)
+    }
+    /// Take a map from a resource pack. Pixels are 0xAARRGGBB.
+    pub fn give(
+        &mut self,
+        queue: &g::Queue,
+        name: &str,
+        shine: bool,
+        size: [u32; 2],
+        pixels: &[u8],
+    ) {
+        let whole = size[0] as usize * size[1] as usize * 4;
+        if size.contains(&0) || pixels.len() != whole {
+            return;
+        }
+        if let Some(layer) = self.block(name) {
+            let maps = self.given.entry(name.into()).or_default();
+            maps[usize::from(shine)] = Some(square(self.edge, size, pixels));
+            let one = self.dressed(layer);
+            self.put(queue, layer, &one);
+        }
     }
 
     /// The sprite under a place on the sheet, from 0 to 1.
@@ -226,13 +349,13 @@ impl Tiles {
         }
     }
 
-    /// Show another frame of an animated picture. Pixels are 0xAARRGGBB.
     /// Where a sprite is in the list of images.
     pub fn number(&self, name: &str) -> Option<u32> {
         self.sprites.iter().find(|s| s.0.name == name).map(|s| s.2)
     }
-    pub fn animate(&self, queue: &g::Queue, name: &str, size: [u32; 2], pixels: &[u8]) {
-        let Some((.., layer)) = self.sprites.iter().find(|s| s.0.name == name) else {
+    /// Show another frame of an animated picture. Pixels are 0xAARRGGBB.
+    pub fn animate(&mut self, queue: &g::Queue, name: &str, size: [u32; 2], pixels: &[u8]) {
+        let Some(&(.., layer)) = self.sprites.iter().find(|s| s.0.name == name) else {
             return;
         };
         if size.contains(&0) || pixels.len() != (size[0] * size[1] * 4) as usize {
@@ -245,9 +368,27 @@ impl Tiles {
             [r, g, b, a]
         });
         for (level, bytes) in (0..).zip(&tile) {
-            write(queue, &self.texture, level, *layer, 1, bytes);
+            write(queue, &self.texture, level, layer, 1, bytes);
+        }
+        // What glows moves along. Large pictures would take too long.
+        let i = layer as usize;
+        if self.edge <= 32 && self.block(name) == Some(i) && !self.given.contains_key(name) {
+            self.pixels[i * tile[0].len()..][..tile[0].len()].copy_from_slice(&tile[0]);
+            let one = self.dressed(i);
+            self.put(queue, i, &one);
         }
     }
+}
+
+struct Dressed {
+    levels: Vec<Maps>,
+    glow: f32,
+}
+fn whole(texture: &g::Texture) -> g::TextureView {
+    texture.create_view(&g::TextureViewDescriptor {
+        dimension: Some(g::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
 }
 
 pub struct Found<'a> {

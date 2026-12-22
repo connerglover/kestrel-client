@@ -1,4 +1,5 @@
 //! Shader packs: a folder with settings, materials and WGSL files.
+use crate::matter::{Rule, Rules};
 use kestrel_scene::shader::settings::{Control, Kind, Settings, Values};
 use serde::Deserialize;
 use std::{
@@ -24,7 +25,9 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "common.wgsl",
     "surface.wgsl",
     "shadow.wgsl",
+    "rays.wgsl",
     "bounce.wgsl",
+    "mirror.wgsl",
     "air.wgsl",
     "light.wgsl",
     "water.wgsl",
@@ -33,7 +36,18 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "lens.wgsl"
 );
 const LIMIT: u64 = 1 << 20;
+/// How much a pack may add of its own.
+const MOST: usize = 8;
+const WIDEST: u32 = 4096;
 
+/// Stands in for `rays.wgsl` on other cards.
+const WITHOUT: &str = "
+const HARDWARE = false;
+fn ray_light(base: vec3f, d: vec3f, own: vec2f) -> Seen { return Seen(vec3f(0.), 0.); }
+fn ray_clear(p: vec3f, d: vec3f, far: f32) -> f32 { return 1.; }
+";
+
+/// How a block looks to light rays.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Material {
@@ -53,41 +67,203 @@ impl Default for Material {
     }
 }
 
+/// A picture that a pack brings along.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Brought {
+    file: String,
+    /// Colors as a picture shows them. Off for plain numbers, such as noise.
+    #[serde(default = "yes")]
+    color: bool,
+}
+fn yes() -> bool {
+    true
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub name: String,
+    pub color: bool,
+    pub size: [u32; 2],
+    pub pixels: Vec<u8>,
+}
+
+/// When a pass of a pack's own runs.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum After {
+    /// Every visible point is known, but nothing is lit.
+    Surface,
+    Light,
+    Water,
+    /// Edges are smooth.
+    Settle,
+    /// Colors are as the screen shows them.
+    Finish,
+}
+/// A pass of a pack's own. Its result goes by its name, or takes the place of
+/// the picture.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    pub name: String,
+    pub file: String,
+    #[serde(default = "entry")]
+    pub entry: String,
+    pub after: After,
+    /// Compared to the picture.
+    #[serde(default = "whole")]
+    pub size: f32,
+    /// Kestrel's pictures that it needs.
+    #[serde(default)]
+    pub reads: Vec<String>,
+    #[serde(default)]
+    pub replaces: bool,
+}
+fn entry() -> String {
+    "main".into()
+}
+fn whole() -> f32 {
+    1.
+}
+impl Step {
+    /// What it may read by the time it runs.
+    pub const PICTURES: [(&str, After); 8] = [
+        ("depth", After::Surface),
+        ("colors", After::Surface),
+        ("normals", After::Surface),
+        ("light_levels", After::Surface),
+        ("matters", After::Surface),
+        ("last", After::Surface),
+        ("scene", After::Light),
+        ("bloom", After::Finish),
+    ];
+}
+
 #[derive(Clone, Debug)]
 pub struct Pack {
     /// Folder name, or empty for the built-in pack.
     pub id: String,
     pub name: String,
     pub settings: Settings,
+    /// By block number: what light rays see, and surfaces without maps.
     pub materials: BTreeMap<u8, Material>,
+    /// By the name of a picture.
+    pub rules: Rules,
+    pub pictures: Vec<Picture>,
+    pub steps: Vec<Step>,
     folder: Option<PathBuf>,
-    files: BTreeMap<&'static str, String>,
+    files: BTreeMap<String, String>,
     stamp: Vec<Option<SystemTime>>,
 }
 
 /// Everything else in a pack is read from its files.
 impl PartialEq for Pack {
     fn eq(&self, other: &Self) -> bool {
-        self.id == other.id && self.files == other.files
+        self.id == other.id && self.files == other.files && self.pictures == other.pictures
     }
 }
 
 #[derive(Deserialize)]
 struct Manifest {
     name: String,
+    #[serde(default)]
+    textures: BTreeMap<String, Brought>,
+    #[serde(default)]
+    passes: Vec<Step>,
     #[serde(flatten)]
     settings: serde_json::Map<String, serde_json::Value>,
 }
+impl Manifest {
+    /// Files besides the usual ones. Shaders first.
+    fn files(&self) -> impl Iterator<Item = &String> {
+        let pictures = self.textures.values().map(|t| &t.file);
+        self.passes.iter().map(|p| &p.file).chain(pictures)
+    }
+    fn check(&self) -> Result<(), String> {
+        if self.passes.len() > MOST || self.textures.len() > MOST {
+            return Err(format!("use at most {MOST} passes and {MOST} textures."));
+        }
+        let mut names: Vec<_> = self.textures.keys().collect();
+        names.extend(self.passes.iter().map(|p| &p.name));
+        for (i, name) in names.iter().enumerate() {
+            if !shader_name(name) || names[..i].contains(name) {
+                return Err(format!("{name:?} can't be the name of a pass or texture."));
+            }
+        }
+        if let Some(file) = self.files().find(|f| !beside(f)) {
+            return Err(format!("{file:?} has to be a file in the pack's folder."));
+        }
+        for p in &self.passes {
+            if !(0.05..=2.).contains(&p.size) {
+                return Err(format!("the size of {} has to be 0.05 to 2.", p.name));
+            }
+            if p.replaces && p.after == After::Surface {
+                return Err(format!("{} has no picture to replace yet.", p.name));
+            }
+            for read in &p.reads {
+                let known = Step::PICTURES.iter().find(|k| k.0 == read);
+                if known.is_none_or(|k| k.1 as u8 > p.after as u8) {
+                    return Err(format!("{} can't read {read:?} at that point.", p.name));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+fn shader_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+/// A plain file name, never a path out of the folder.
+fn beside(file: &str) -> bool {
+    !file.starts_with('.')
+        && !file.is_empty()
+        && file
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+}
+fn has_word(text: &str, word: &str) -> bool {
+    let inside = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.match_indices(word)
+        .any(|(i, _)| !text[..i].ends_with(inside) && !text[i + word.len()..].starts_with(inside))
+}
+fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(LIMIT * 32)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+fn picture(name: &str, about: &Brought, bytes: &[u8]) -> Result<Picture, String> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes));
+    reader.set_format(image::ImageFormat::Png);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(WIDEST);
+    limits.max_image_height = Some(WIDEST);
+    reader.limits(limits);
+    let made = reader
+        .decode()
+        .map_err(|e| format!("{}: {e}", about.file))?;
+    let made = made.into_rgba8();
+    Ok(Picture {
+        name: name.into(),
+        color: about.color,
+        size: [made.width(), made.height()],
+        pixels: made.into_raw(),
+    })
+}
 
-fn stamp(folder: &Path) -> Vec<Option<SystemTime>> {
-    let time = |name: &&(&str, &str)| fs::metadata(folder.join(name.0)).ok()?.modified().ok();
-    SHIPPED.iter().map(|f| time(&f)).collect()
+fn stamp<'a>(folder: &Path, files: impl Iterator<Item = &'a String>) -> Vec<Option<SystemTime>> {
+    let time = |name: &str| fs::metadata(folder.join(name)).ok()?.modified().ok();
+    let own = SHIPPED.iter().map(|f| time(f.0));
+    own.chain(files.map(|f| time(f))).collect()
 }
 
 impl Pack {
     pub fn shipped() -> Self {
-        let files = SHIPPED.iter().map(|&(n, t)| (n, t.to_string())).collect();
-        Self::parse(String::new(), None, files).expect("the built-in pack is valid")
+        let own = |&(n, t): &(&str, &str)| (n.to_string(), t.to_string());
+        Self::parse(String::new(), None, SHIPPED.iter().map(own).collect())
+            .expect("the built-in pack is valid")
     }
     pub fn open(folder: &Path) -> Result<Self, String> {
         let mut files = BTreeMap::new();
@@ -102,7 +278,7 @@ impl Pack {
                 Err(_) if name != MANIFEST => text = own.into(),
                 Err(e) => return Err(format!("{name}: {e}")),
             }
-            files.insert(name, text);
+            files.insert(name.to_string(), text);
         }
         let id = folder.file_name().unwrap_or_default().to_string_lossy();
         Self::parse(id.into(), Some(folder.into()), files)
@@ -129,10 +305,26 @@ impl Pack {
     fn parse(
         id: String,
         folder: Option<PathBuf>,
-        files: BTreeMap<&'static str, String>,
+        mut files: BTreeMap<String, String>,
     ) -> Result<Self, String> {
         let manifest: Manifest =
             serde_json::from_str(&files[MANIFEST]).map_err(|e| format!("{MANIFEST}: {e}"))?;
+        manifest.check().map_err(|e| format!("{MANIFEST}: {e}"))?;
+        let mut pictures = Vec::new();
+        let mut stamps = Vec::new();
+        if let Some(folder) = &folder {
+            stamps = stamp(folder, manifest.files());
+            for p in &manifest.passes {
+                let bytes = read(&folder.join(&p.file)).map_err(|e| format!("{}: {e}", p.file))?;
+                let text = String::from_utf8(bytes).map_err(|e| format!("{}: {e}", p.file))?;
+                files.insert(p.file.clone(), text);
+            }
+            for (name, about) in &manifest.textures {
+                let file = &about.file;
+                let bytes = read(&folder.join(file)).map_err(|e| format!("{file}: {e}"))?;
+                pictures.push(picture(name, about, &bytes)?);
+            }
+        }
         let settings: Settings = serde_json::from_value(manifest.settings.into())
             .map_err(|e| format!("{MANIFEST}: {e}"))?;
         settings
@@ -142,20 +334,32 @@ impl Pack {
             return Err(format!("{MANIFEST}: add at least one preset."));
         }
         for c in settings.pages.iter().flat_map(|p| &p.controls) {
-            let ok = c.id.starts_with(|c: char| c.is_ascii_lowercase())
-                && c.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-            if !ok {
+            if !shader_name(&c.id) {
                 return Err(format!("{MANIFEST}: {:?} can't be a shader name.", c.id));
             }
         }
-        let materials =
-            serde_json::from_str(&files[MATERIALS]).map_err(|e| format!("{MATERIALS}: {e}"))?;
+        let wrong = |e: serde_json::Error| format!("{MATERIALS}: {e}");
+        let all: BTreeMap<String, serde_json::Value> =
+            serde_json::from_str(&files[MATERIALS]).map_err(wrong)?;
+        let (mut materials, mut rules) = (BTreeMap::new(), Vec::new());
+        for (name, about) in all {
+            let named = |e| format!("{} ({name})", wrong(e));
+            if let Ok(id) = name.parse::<u8>() {
+                materials.insert(id, serde_json::from_value(about).map_err(named)?);
+            } else {
+                let rule: Rule = serde_json::from_value(about).map_err(named)?;
+                rules.push((name, rule));
+            }
+        }
         Ok(Self {
             id,
             name: manifest.name,
             settings,
             materials,
-            stamp: folder.as_deref().map(stamp).unwrap_or_default(),
+            rules: Rules(rules),
+            pictures,
+            steps: manifest.passes,
+            stamp: stamps,
             folder,
             files,
         })
@@ -163,21 +367,40 @@ impl Pack {
     /// The pack again if its files changed since it was read.
     pub fn changed(&self) -> Option<Result<Self, String>> {
         let folder = self.folder.as_deref()?;
-        (stamp(folder) != self.stamp).then(|| Self::open(folder))
+        (self.now(folder) != self.stamp).then(|| Self::open(folder))
+    }
+    fn now(&self, folder: &Path) -> Vec<Option<SystemTime>> {
+        let Ok(manifest) = serde_json::from_str::<Manifest>(&self.files[MANIFEST]) else {
+            return Vec::new();
+        };
+        stamp(folder, manifest.files())
     }
     /// Remember the current files without using them, after a failed reload.
     pub fn skip(&mut self) {
         if let Some(folder) = &self.folder {
-            self.stamp = stamp(folder);
+            self.stamp = self.now(folder);
         }
     }
 
     fn controls(&self) -> impl Iterator<Item = &Control> {
         self.settings.pages.iter().flat_map(|p| &p.controls)
     }
-    /// The WGSL of one pass. Settings come first, as numbers.
-    pub fn source(&self, name: &str) -> String {
-        let mut text = "struct Settings {".to_string();
+    /// Names of the pack's own pictures and passes that a file mentions.
+    pub fn uses(&self, file: &str) -> Vec<&str> {
+        let pictures = self.pictures.iter().map(|p| &*p.name);
+        let steps = self.steps.iter().filter(|s| !s.replaces);
+        let all = pictures.chain(steps.map(|s| &*s.name));
+        all.filter(|n| has_word(&self.files[file], n)).collect()
+    }
+    /// The WGSL of one pass. Settings come first, as numbers. `rays` is for
+    /// graphics cards that trace rays themselves.
+    pub fn source(&self, name: &str, rays: bool) -> String {
+        let mut text = if rays {
+            "enable wgpu_ray_query;\n".to_string()
+        } else {
+            String::new()
+        };
+        text += "struct Settings {";
         for c in self.controls() {
             let _ = write!(text, " {}: f32,", c.id);
         }
@@ -185,7 +408,27 @@ impl Pack {
         for id in self.missing() {
             let _ = write!(text, " {id}: f32,");
         }
-        text + " }\n" + &self.files["common.wgsl"] + "\n" + &self.files[name]
+        text += " }\n";
+        for (i, name) in self.uses(name).iter().enumerate() {
+            let _ = writeln!(text, "@group(2) @binding({i}) var {name}: texture_2d<f32>;");
+        }
+        if let Some(step) = self.steps.iter().find(|s| s.file == name) {
+            for (i, read) in step.reads.iter().enumerate() {
+                let kind = if read == "depth" {
+                    "depth_2d"
+                } else {
+                    "2d<f32>"
+                };
+                let _ = writeln!(text, "@group(1) @binding({i}) var {read}: texture_{kind};");
+            }
+        }
+        text += &self.files["common.wgsl"];
+        text += if rays {
+            &self.files["rays.wgsl"]
+        } else {
+            WITHOUT
+        };
+        text + "\n" + &self.files[name]
     }
     fn missing(&self) -> Vec<String> {
         if self.id.is_empty() {
@@ -252,7 +495,10 @@ mod tests {
         assert!(problems.is_empty(), "{problems:?}");
         let mine = &packs[1];
         assert_eq!((packs.len(), &*mine.name), (2, "Mine"));
-        assert!(mine.source("light.wgsl").contains("scale: f32, fov: f32,"));
+        assert!(
+            mine.source("light.wgsl", false)
+                .contains("scale: f32, fov: f32,")
+        );
         assert_eq!(value(mine, &Values::new(), "scale"), 0.5);
         assert_eq!(value(mine, &Values::new(), "fov"), 70.);
         assert!(mine.changed().is_none());

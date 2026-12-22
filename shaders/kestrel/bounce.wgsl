@@ -4,6 +4,7 @@
 @group(1) @binding(1) var normals: texture_2d<f32>;
 @group(1) @binding(2) var old_light: texture_2d<f32>; // a: how many frames it holds
 @group(1) @binding(3) var old_guide: texture_2d<f32>; // normal and distance
+@group(1) @binding(4) var light_levels: texture_2d<f32>;
 struct Out { @location(0) light: vec4f, @location(1) guide: vec4f }
 
 @fragment fn bounce(@builtin(position) at: vec4f) -> Out {
@@ -19,13 +20,14 @@ struct Out { @location(0) light: vec4f, @location(1) guide: vec4f }
   let steps = array(0, 24, 36, 48, 72)[i32(opt.bounce)];
   let side = normalize(cross(n, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(n.y) > 0.9)));
   let up = cross(side, n);
+  let own = textureLoad(light_levels, pixel, 0).rg;
   var sum = vec3f(0.);
   for (var i = 0; i < rays; i++) {
     let r = random(at.xy, u32(i) + 1u);
     let turn = r.y * 2. * PI; let out = sqrt(r.x);
     let d = normalize(side * cos(turn) * out + up * sin(turn) * out + n * sqrt(1. - r.x));
     // Rare very bright rays would sparkle, so hold them back a little.
-    sum += min(gather_ray(base, d, steps), vec3f(8.));
+    sum += min(gather_ray(base, d, steps, own).light, vec3f(8.));
   }
   var light = sum / f32(max(rays, 1));
   var count = 1.;

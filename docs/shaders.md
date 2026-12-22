@@ -17,17 +17,19 @@ Edited files take effect within a second while the game runs. If a shader doesn'
 
 Each control is available to every shader as a number with the same name, such as `opt.fog`. Toggles are 0 or 1. Choices are their position in the list.
 
-The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight` and `night`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
+The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections` and `gloss`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `materials.json` | Glow, roughness and metal by block number |
+| `materials.json` | What every block and item is made of |
 | `common.wgsl` | Shared data and helpers: sky color, light levels, rays through the block grid |
-| `surface.wgsl` | Records color, direction, roughness and light level of each visible point |
+| `surface.wgsl` | Records color, direction, material and light level of each visible point. Raises textures |
 | `shadow.wgsl` | Depth as seen from the sun or moon |
+| `rays.wgsl` | Rays that the graphics card follows itself |
 | `bounce.wgsl` | Ray-traced indirect light |
+| `mirror.wgsl` | Reflections on smooth surfaces and metals |
 | `air.wgsl` | Light shafts and haze |
 | `light.wgsl` | Combines all light, and draws sky, clouds, stars and fog |
 | `water.wgsl` | Water and ice |
@@ -35,7 +37,52 @@ The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance
 | `hand.wgsl` | Held item |
 | `lens.wgsl` | Smoothing over time, exposure, bloom, tone, blur and sharpening |
 
-The passes and what each one reads are fixed for now. Packs can't add passes or textures yet.
+## Materials
+
+Every texture pixel has a direction, a height, a roughness, a reflection or metal, a glow, and how much light or water it lets in. Light follows these physically: metals reflect in their own color, rough surfaces blur what they reflect, leaves let the sun through, and rain darkens dirt but leaves a film on stone.
+
+Resource packs can bring these in the LabPBR 1.3 layout, as `stone_n.png` and `stone_s.png` next to `stone.png`. Moving textures use the first frame of each. Items and creatures have no such maps.
+
+For all other textures, Kestrel works them out from the picture and `materials.json`. A key there is a texture's name, `items/` and a name, or a part of one with `*`. The most exact one counts.
+
+```json
+"gold_ore": {"rough": 0.85, "raise": 0.5, "spots": {"pick": "vivid", "over": 0.3, "rough": 0.25, "metal": "gold"}}
+```
+
+| Name | Meaning |
+| --- | --- |
+| `rough` | 0 for a mirror, 1 for chalk |
+| `vary` | How much smoother bright pixels are than dark ones |
+| `metal` | `iron`, `gold`, `aluminum`, `chrome`, `copper`, `lead`, `platinum`, `silver` or `colored` |
+| `shine` | How much something that isn't metal reflects head-on, usually 0.04 |
+| `glow` | Up to 16. Dark pixels of a glowing texture stay dark |
+| `soft`, `porous` | How much light passes through, and how much water it soaks up, from 0 to 1 |
+| `raise` | How far bright pixels stand out. Less than zero turns that around |
+| `spots` | Another material for some pixels: `vivid`, `bright`, `dark` or `warm` ones that exceed `over` |
+
+A key that is a block number describes the block to light rays: `light`, `power`, `rough` and `metal`.
+
+## Passes and textures of your own
+
+`pack.json` can add up to eight of each. All files belong in the pack's folder.
+
+```json
+"textures": {"noise": {"file": "noise.png", "color": false}},
+"passes": [
+  {"name": "haze", "file": "haze.wgsl", "after": "light", "size": 0.5, "reads": ["depth", "scene"]},
+  {"name": "grade", "file": "grade.wgsl", "after": "finish", "reads": ["scene"], "replaces": true}
+]
+```
+
+- A pass is a fragment shader called `main`, or whatever `entry` says. It covers the whole picture and returns one color.
+- `after` is `surface`, `light`, `water`, `settle` or `finish`. Colors are linear before `finish`.
+- `reads` can name `depth`, `colors`, `normals`, `light_levels`, `matters` and `last`, which is the previous picture. `scene` works from `light` on and `bloom` at `finish`.
+- With `replaces`, the result becomes the picture. Otherwise every shader can use it by the pass's name, as with textures. Kestrel declares what a file mentions.
+- A pass that uses its own name gets its result from the last frame. So does any pass that runs earlier than the one it names.
+
+## Hardware ray tracing
+
+The Hardware ray tracing setting follows rays through the real shapes and textures of all loaded blocks, for bounce light, reflections and sun shadows. It needs a card with Vulkan ray queries. Others follow rays through the block grid instead, with the same settings. Creatures cast shadows but don't show up in reflections unless they are also in the picture.
 
 ## What the game provides
 

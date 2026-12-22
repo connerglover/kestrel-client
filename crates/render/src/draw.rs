@@ -1,8 +1,10 @@
 use crate::{
     camera::{self, Camera, Lens, Matrix, invert, moved, times, unit},
-    pack::{Pack, value},
+    pack::{After, Pack, Step, value},
+    rays::Rays,
 };
 use kestrel_scene::shader::settings::Values;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use wgpu::{self as g, util::DeviceExt};
 
@@ -12,7 +14,8 @@ const DEPTH: g::TextureFormat = g::TextureFormat::Depth32Float;
 const LIGHT: g::TextureFormat = g::TextureFormat::Rgba16Float;
 const COLOR: g::TextureFormat = g::TextureFormat::Rgba8UnormSrgb;
 const PLAIN: g::TextureFormat = g::TextureFormat::Rgba8Unorm;
-const GLOBALS: usize = 9;
+/// Directions, a little finer than colors.
+const FINE: g::TextureFormat = g::TextureFormat::Rgb10a2Unorm;
 
 /// One block: its number, and sky and lamp light from 0 to 15.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -99,6 +102,10 @@ pub struct Given {
     pub blind: f32,
     /// Blocks being broken and the tile that shows their cracks. Up to eight.
     pub cracks: Vec<([i32; 3], u32)>,
+    /// What the held item is made of, from [`crate::matter::held`].
+    pub held: Option<[[f32; 4]; 2]>,
+    /// Shapes for cards that trace rays themselves.
+    pub rays: Option<Rays>,
 }
 /// The sun or moon, and how its shadows are drawn.
 struct Sunlight {
@@ -141,6 +148,7 @@ struct Frame {
     leafy: [[u32; 4]; 8],
     mood: [f32; 4],
     cracks: [[i32; 4]; 8],
+    held: [[f32; 4]; 2],
 }
 
 struct Screen {
@@ -148,6 +156,7 @@ struct Screen {
     color: g::TextureView,
     normal: g::TextureView,
     level: g::TextureView,
+    matter: g::TextureView,
     depth: g::TextureView,
     hand_depth: g::TextureView,
     lit: g::Texture,
@@ -162,33 +171,49 @@ struct Screen {
     air: g::TextureView,
     bloom: Vec<g::TextureView>,
     picture: g::TextureView,
+    /// Reflections of this frame and the last, then calmed down. Made when
+    /// first needed, since many looks do without.
+    mirror: Option<[g::TextureView; 3]>,
+    /// Results of the pack's own passes, for this frame and the last.
+    own: Vec<[g::TextureView; 2]>,
+    /// Where a pass draws that takes the place of the finished picture.
+    spare: Option<g::TextureView>,
+}
+
+/// One compiled pass, and which of the pack's own pictures it reads.
+struct Stage {
+    pipeline: g::RenderPipeline,
+    uses: Vec<usize>,
 }
 
 /// The pack's compiled passes.
 struct Passes {
-    things: g::RenderPipeline,
-    thin: g::RenderPipeline,
-    hold: g::RenderPipeline,
-    hold_thin: g::RenderPipeline,
-    others: g::RenderPipeline,
-    block: g::RenderPipeline,
-    model: g::RenderPipeline,
-    glowing: g::RenderPipeline,
-    lava: g::RenderPipeline,
-    shadow: g::RenderPipeline,
-    bounce: g::RenderPipeline,
-    smooth: [g::RenderPipeline; 3],
-    air: g::RenderPipeline,
-    light: g::RenderPipeline,
-    water: g::RenderPipeline,
-    ice: g::RenderPipeline,
-    hand: g::RenderPipeline,
-    settle: g::RenderPipeline,
-    meter: g::RenderPipeline,
-    shrink: g::RenderPipeline,
-    spread: g::RenderPipeline,
-    finish: g::RenderPipeline,
-    show: g::RenderPipeline,
+    things: Stage,
+    thin: Stage,
+    hold: Stage,
+    hold_thin: Stage,
+    others: Stage,
+    block: Stage,
+    model: Stage,
+    glowing: Stage,
+    lava: Stage,
+    shadow: Stage,
+    bounce: Stage,
+    smooth: [Stage; 3],
+    air: Stage,
+    light: Stage,
+    water: Stage,
+    ice: Stage,
+    hand: Stage,
+    settle: Stage,
+    meter: Stage,
+    shrink: Stage,
+    spread: Stage,
+    finish: Stage,
+    show: Stage,
+    mirror: Stage,
+    polish: Stage,
+    own: Vec<Stage>,
 }
 
 pub struct Renderer {
@@ -207,6 +232,17 @@ pub struct Renderer {
     colors: Vec<([f32; 3], bool)>,
     leafy: [[u32; 4]; 8],
     tiles: [g::TextureView; 3],
+    /// Bumps and materials of the block tiles, if the host has any.
+    maps: Option<[g::TextureView; 2]>,
+    no_maps: g::TextureView,
+    /// The pack's own pictures.
+    pictures: Vec<g::TextureView>,
+    /// Whether the card may trace rays, whether the passes do, and an empty
+    /// world for when the host has no shapes.
+    rays: Option<Rays>,
+    hard: bool,
+    /// Shadows of creatures alone, for when rays find the others.
+    cast_map: Option<g::TextureView>,
     cells: g::Texture,
     levels: g::Texture,
     samplers: [g::Sampler; 3],
@@ -223,7 +259,7 @@ pub struct Renderer {
     last: Option<(Matrix, [i32; 2], f64)>,
 }
 
-const READ: [&str; 16] = [
+const READ: [&str; 20] = [
     "fov",
     "hand_fov",
     "hand",
@@ -240,6 +276,10 @@ const READ: [&str; 16] = [
     "bloom",
     "sunlight",
     "night",
+    "rays",
+    "ray_shadows",
+    "reflections",
+    "gloss",
 ];
 const MESH: [g::VertexAttribute; 5] = g::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Uint32, 3 => Float32x3, 4 => Float32];
 const FLUID: [g::VertexAttribute; 5] =
@@ -291,6 +331,7 @@ struct Builder<'a> {
     globals: &'a g::BindGroupLayout,
     pack: &'a Pack,
     world: [u32; 3],
+    hard: bool,
 }
 /// What a pass reads: `f` a picture, `n` plain numbers, `d` a depth picture,
 /// `a` a list of tiles.
@@ -339,37 +380,47 @@ enum Mix {
     Over,
 }
 impl Builder<'_> {
-    fn module(&self, file: &str) -> g::ShaderModule {
+    fn module(&self, file: &str) -> (g::ShaderModule, Vec<usize>) {
         let [x, y, z] = self.world;
         let world = format!("const WORLD = vec3i({x}, {y}, {z});\n");
         // Copies of older packs still have the usual size written in them.
-        let source = self.pack.source(file);
+        let source = self.pack.source(file, self.hard);
         let source = source.replace("const WORLD = vec3i(96, 256, 96);", "");
-        self.device.create_shader_module(g::ShaderModuleDescriptor {
+        let source = source.replacen("struct Settings", &(world + "struct Settings"), 1);
+        let module = self.device.create_shader_module(g::ShaderModuleDescriptor {
             label: Some(file),
-            source: g::ShaderSource::Wgsl((world + &source).into()),
-        })
+            source: g::ShaderSource::Wgsl(source.into()),
+        });
+        let names = names(self.pack);
+        let uses = self.pack.uses(file).into_iter();
+        let uses = uses.filter_map(|u| names.iter().position(|n| *n == u));
+        (module, uses.collect())
     }
     fn pass(
         &self,
-        module: &g::ShaderModule,
+        (module, uses): &(g::ShaderModule, Vec<usize>),
         entry: &str,
         reads: &str,
         shape: Shape,
         writes: &[g::TextureFormat],
         mix: Mix,
-    ) -> g::RenderPipeline {
-        let own = self
-            .device
-            .create_bind_group_layout(&g::BindGroupLayoutDescriptor {
-                label: Some(entry),
-                entries: &inputs(reads),
-            });
+    ) -> Stage {
+        let group = |reads: &str| {
+            self.device
+                .create_bind_group_layout(&g::BindGroupLayoutDescriptor {
+                    label: Some(entry),
+                    entries: &inputs(reads),
+                })
+        };
+        let own = group(reads);
+        let brought = group(&"f".repeat(uses.len()));
+        let mut groups = vec![Some(self.globals), Some(&own)];
+        groups.extend((!uses.is_empty()).then_some(Some(&brought)));
         let layout = self
             .device
             .create_pipeline_layout(&g::PipelineLayoutDescriptor {
                 label: Some(entry),
-                bind_group_layouts: &[Some(self.globals), Some(&own)],
+                bind_group_layouts: &groups,
                 immediate_size: 0,
             });
         let (stride, attributes) = match shape {
@@ -415,7 +466,8 @@ impl Builder<'_> {
                 })
             })
             .collect();
-        self.device
+        let pipeline = self
+            .device
             .create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: Some(&layout),
@@ -466,7 +518,21 @@ impl Builder<'_> {
                 }),
                 multiview_mask: None,
                 cache: None,
-            })
+            });
+        Stage {
+            pipeline,
+            uses: uses.clone(),
+        }
+    }
+    fn own(&self, step: &Step, output: g::TextureFormat) -> Stage {
+        let kind = |r: &String| if r == "depth" { 'd' } else { 'f' };
+        let reads: String = step.reads.iter().map(kind).collect();
+        let to = match (step.after, step.replaces) {
+            (After::Finish, true) => output,
+            _ => LIGHT,
+        };
+        let module = self.module(&step.file);
+        self.pass(&module, &step.entry, &reads, Shape::Screen, &[to], Mix::Put)
     }
     fn passes(&self, output: g::TextureFormat) -> Passes {
         let surface = self.module("surface.wgsl");
@@ -475,7 +541,8 @@ impl Builder<'_> {
         let lens = self.module("lens.wgsl");
         let game = self.module("game.wgsl");
         let shadow = self.module("shadow.wgsl");
-        let made = [COLOR, PLAIN, PLAIN];
+        let mirror = self.module("mirror.wgsl");
+        let made = [COLOR, FINE, PLAIN, PLAIN];
         let solid = Shape::Mesh("vs", Depth::Write);
         let screen = |m, entry, reads, to: &[g::TextureFormat]| {
             self.pass(m, entry, reads, Shape::Screen, to, Mix::Put)
@@ -508,7 +575,7 @@ impl Builder<'_> {
                 &[],
                 Mix::Put,
             ),
-            block: self.pass(&surface, "block", "a", solid, &made, Mix::Put),
+            block: self.pass(&surface, "block", "aaa", solid, &made, Mix::Put),
             model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
             glowing: self.pass(&surface, "glowing", "a", solid, &made, Mix::Put),
             lava: self.pass(
@@ -527,11 +594,11 @@ impl Builder<'_> {
                 &[],
                 Mix::Put,
             ),
-            bounce: screen(&bounce, "bounce", "dfff", &[LIGHT, LIGHT]),
+            bounce: screen(&bounce, "bounce", "dffff", &[LIGHT, LIGHT]),
             smooth: ["smooth1", "smooth2", "smooth4"]
                 .map(|entry| screen(&bounce, entry, "ff", &[LIGHT])),
             air: screen(&self.module("air.wgsl"), "air", "d", &[LIGHT]),
-            light: screen(&self.module("light.wgsl"), "light", "dfffffff", &[LIGHT]),
+            light: screen(&self.module("light.wgsl"), "light", "dffffffffd", &[LIGHT]),
             water: self.pass(
                 &water,
                 "water",
@@ -562,8 +629,22 @@ impl Builder<'_> {
             spread: self.pass(&lens, "spread", "f", Shape::Screen, &[LIGHT], Mix::Add),
             finish: screen(&lens, "finish", "ffdf", &[output]),
             show: screen(&lens, "show", "f", &[output]),
+            mirror: screen(&mirror, "mirror", "dfffff", &[LIGHT]),
+            polish: screen(&mirror, "polish", "dffffff", &[LIGHT]),
+            own: self
+                .pack
+                .steps
+                .iter()
+                .map(|s| self.own(s, output))
+                .collect(),
         }
     }
+}
+/// The pack's own pictures, then the passes whose results have a name.
+fn names(pack: &Pack) -> Vec<&str> {
+    let pictures = pack.pictures.iter().map(|p| &*p.name);
+    let steps = pack.steps.iter().filter(|s| !s.replaces);
+    pictures.chain(steps.map(|s| &*s.name)).collect()
 }
 fn compile(
     device: &g::Device,
@@ -571,6 +652,7 @@ fn compile(
     pack: &Pack,
     output: g::TextureFormat,
     world: [u32; 3],
+    hard: bool,
 ) -> Result<Passes, String> {
     let internal = device.push_error_scope(g::ErrorFilter::Internal);
     let invalid = device.push_error_scope(g::ErrorFilter::Validation);
@@ -579,6 +661,7 @@ fn compile(
         globals,
         pack,
         world,
+        hard,
     };
     let passes = builder.passes(output);
     let problem = pollster::block_on(invalid.pop());
@@ -653,7 +736,11 @@ impl Renderer {
             multisampled: false,
         };
         let float = g::TextureSampleType::Float { filterable: true };
-        let kinds: [g::BindingType; GLOBALS] = [
+        let rays = device
+            .features()
+            .contains(crate::RAYS)
+            .then(|| Rays::none(device, queue));
+        let mut kinds = vec![
             uniform,
             uniform,
             uniform,
@@ -664,11 +751,29 @@ impl Renderer {
             g::BindingType::Sampler(g::SamplerBindingType::Filtering),
             g::BindingType::Sampler(g::SamplerBindingType::Filtering),
         ];
+        let usual = kinds.len();
+        if rays.is_some() {
+            kinds.extend([
+                g::BindingType::AccelerationStructure {
+                    vertex_return: false,
+                },
+                g::BindingType::Buffer {
+                    ty: g::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                image(float, g::TextureViewDimension::D2Array),
+            ]);
+        }
         let entries: Vec<_> = (0..)
             .zip(kinds)
             .map(|(binding, ty)| g::BindGroupLayoutEntry {
                 binding,
-                visibility: g::ShaderStages::VERTEX_FRAGMENT,
+                visibility: if (binding as usize) < usual {
+                    g::ShaderStages::VERTEX_FRAGMENT
+                } else {
+                    g::ShaderStages::FRAGMENT
+                },
                 ty,
                 count: None,
             })
@@ -677,7 +782,8 @@ impl Renderer {
             label: Some("world"),
             entries: &entries,
         });
-        let passes = compile(device, &layout, &pack, output, world)?;
+        let hard = rays.is_some() && value(&pack, &Values::new(), "rays") > 0.;
+        let passes = compile(device, &layout, &pack, output, world, hard)?;
         let buffer = |size| {
             device.create_buffer(&g::BufferDescriptor {
                 label: Some("world"),
@@ -719,11 +825,20 @@ impl Renderer {
             values: Values::new(),
             known: BTreeMap::new(),
             passes,
-            pack,
             layout,
             colors,
             leafy,
             tiles,
+            maps: None,
+            no_maps: flat(device, [1; 2], PLAIN).create_view(&g::TextureViewDescriptor {
+                dimension: Some(g::TextureViewDimension::D2Array),
+                ..Default::default()
+            }),
+            pictures: pictures(device, queue, &pack),
+            pack,
+            rays,
+            hard,
+            cast_map: None,
             screen: None,
             world,
             given: Given::default(),
@@ -756,15 +871,34 @@ impl Renderer {
 
     /// Switch packs. A pack that doesn't work leaves everything as it was.
     pub fn set_pack(&mut self, pack: Pack) -> Result<(), String> {
-        self.passes = compile(&self.device, &self.layout, &pack, self.output, self.world)?;
+        self.passes = self.compiled(&pack, self.hard)?;
+        self.pictures = pictures(&self.device, &self.queue, &pack);
         self.pack = pack;
         self.last = None;
+        // The pack's own passes may need other pictures now.
+        self.screen = None;
         self.settle();
         Ok(())
+    }
+    fn compiled(&self, pack: &Pack, hard: bool) -> Result<Passes, String> {
+        let (output, world) = (self.output, self.world);
+        compile(&self.device, &self.layout, pack, output, world, hard)
     }
     pub fn set(&mut self, values: &Values) {
         self.values.clone_from(values);
         self.settle();
+        // Other cards never see the code that asks the hardware.
+        let hard = self.rays.is_some() && self.value("rays") > 0.;
+        if hard != self.hard
+            && let Ok(passes) = self.compiled(&self.pack, hard)
+        {
+            self.passes = passes;
+            self.hard = hard;
+        }
+    }
+    /// Whether this card can trace rays itself.
+    pub fn traces(&self) -> bool {
+        self.rays.is_some()
     }
     fn settle(&mut self) {
         self.known = READ
@@ -822,6 +956,15 @@ impl Renderer {
     pub fn set_tiles(&mut self, tiles: [g::TextureView; 3], leafy: [[u32; 4]; 8]) {
         self.tiles = tiles;
         self.leafy = leafy;
+    }
+    /// Bumps and materials for the block tiles, as in [`crate::matter::Maps`].
+    /// Both have as many tiles as the picture.
+    pub fn set_maps(&mut self, maps: Option<[g::TextureView; 2]>) {
+        self.maps = maps;
+    }
+    /// The rules that say what block pictures are made of.
+    pub fn pack(&self) -> &Pack {
+        &self.pack
     }
     /// Move the loaded part of the world. What stays inside is kept, and the
     /// rest is dark air until it is described.
@@ -906,12 +1049,20 @@ impl Renderer {
         let light = |size| flat(d, size, LIGHT);
         let pair = |size| [view(&light(size)), view(&light(size))];
         let (lit, behind, history) = (light(size), light(size), [light(size), light(size)]);
+        let picture = || {
+            let usage = g::TextureUsages::RENDER_ATTACHMENT
+                | g::TextureUsages::COPY_SRC
+                | g::TextureUsages::COPY_DST;
+            let size = [size[0], size[1], 1];
+            texture(d, size, g::TextureDimension::D2, self.output, usage)
+        };
         let bloom = (1..=6).map(|i| view(&light(size.map(|v| (v >> i).max(1)))));
         self.screen = Some(Screen {
             size,
             color: view(&flat(d, size, COLOR)),
-            normal: view(&flat(d, size, PLAIN)),
+            normal: view(&flat(d, size, FINE)),
             level: view(&flat(d, size, PLAIN)),
+            matter: view(&flat(d, size, PLAIN)),
             depth: view(&flat(d, size, DEPTH)),
             hand_depth: view(&flat(d, size, DEPTH)),
             lit_view: view(&lit),
@@ -926,7 +1077,22 @@ impl Renderer {
             air: view(&light(half)),
             bloom: bloom.collect(),
             // The game draws over this with pipelines made for its window.
-            picture: view(&flat(d, size, self.output)),
+            picture: view(&picture()),
+            mirror: None,
+            own: self
+                .pack
+                .steps
+                .iter()
+                .map(|s| {
+                    let part = if s.replaces { 0. } else { s.size };
+                    pair(size.map(|v| ((v as f32 * part) as u32).max(1)))
+                })
+                .collect(),
+            spare: {
+                let wanted = |s: &Step| s.replaces && s.after == After::Finish;
+                let any = self.pack.steps.iter().any(wanted);
+                any.then(|| view(&picture()))
+            },
         });
         self.last = None;
     }
@@ -935,7 +1101,7 @@ impl Renderer {
         let image = g::BindingResource::TextureView;
         let sampler = |i: usize| g::BindingResource::Sampler(&self.samplers[i]);
         let (cells, levels) = (view(&self.cells), view(&self.levels));
-        let resources: [_; GLOBALS] = [
+        let mut resources = vec![
             self.frame.as_entire_binding(),
             self.settings.as_entire_binding(),
             self.blocks.as_entire_binding(),
@@ -946,6 +1112,12 @@ impl Renderer {
             sampler(1),
             sampler(2),
         ];
+        let rays = self.given.rays.as_ref().or(self.rays.as_ref());
+        if let Some(rays) = rays.filter(|_| self.rays.is_some()) {
+            resources.push(rays.shapes.as_binding());
+            resources.push(rays.quads.as_entire_binding());
+            resources.push(image(&self.tiles[0]));
+        }
         bind(&self.device, &self.layout, resources)
     }
 
@@ -960,6 +1132,18 @@ impl Renderer {
         let scale = self.value("scale").clamp(0.1, 2.);
         let size = size.map(|v| ((v as f32 * scale).round() as u32).clamp(1, limit));
         self.resize(size);
+        let mirrors = self.value("reflections") > 1.5 && self.value("gloss") > 0.;
+        let device = &self.device;
+        let screen = self.screen.as_mut().unwrap();
+        if mirrors {
+            let new = || view(&flat(device, size, LIGHT));
+            screen.mirror.get_or_insert_with(|| [(); 3].map(|()| new()));
+        }
+        let rays = self.hard && self.value("ray_shadows") > 0.;
+        if rays && self.cast_map.is_none() {
+            let size = [2048.min(limit); 2];
+            self.cast_map = Some(view(&flat(&self.device, size, DEPTH)));
+        }
         let [w, h] = size.map(|v| v as f32);
         let lens = Lens {
             fov: self.value("fov"),
@@ -1049,9 +1233,10 @@ impl Renderer {
                 self.given.place as u8 as f32,
                 self.given.blind,
                 self.given.night_sight,
-                0.,
+                f32::from(u8::from(self.maps.is_some())),
             ],
             cracks,
+            held: self.given.held.unwrap_or([[0.8, 0.04, 0., 0.], [0.; 4]]),
         };
         self.queue
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
@@ -1071,6 +1256,7 @@ impl Renderer {
         let run = Run {
             r: self,
             offsets: &offsets,
+            ran: RefCell::new(vec![false; self.pack.steps.len()]),
         };
         let p = &self.passes;
         let (now, was) = ((self.count % 2) as usize, (self.count as usize + 1) % 2);
@@ -1085,8 +1271,17 @@ impl Renderer {
                 run.fill(&mut pass, &p.others, &sunless, &[casts]);
             }
         }
+        let cast_map = self.cast_map.as_ref().filter(|_| rays);
+        if let Some(map) = cast_map {
+            // Rays only find blocks, so creatures get a map of their own.
+            let mut pass = pass(encoder, &[], Some((map, true)));
+            if let Some(casts) = self.given.casts.as_ref().filter(|_| shadows) {
+                run.fill(&mut pass, &p.others, &sunless, &[casts]);
+            }
+        }
+        let surface = [&screen.color, &screen.normal, &screen.level, &screen.matter];
         {
-            let to = [&screen.color, &screen.normal, &screen.level].map(|v| (v, true));
+            let to = surface.map(|v| (v, true));
             let mut pass = pass(encoder, &to, Some((&screen.depth, true)));
             for (kind, pipeline) in [
                 (Surface::Block, &p.block),
@@ -1094,11 +1289,16 @@ impl Renderer {
                 (Surface::Glowing, &p.glowing),
                 (Surface::Lava, &p.lava),
             ] {
-                run.meshes(&mut pass, pipeline, &sunless, scene.meshes, kind, &[]);
+                let maps = match &self.maps {
+                    Some([bumps, matter]) => [bumps, matter],
+                    None => [&self.no_maps; 2],
+                };
+                let reads: &[_] = if kind == Surface::Block { &maps } else { &[] };
+                run.meshes(&mut pass, pipeline, &sunless, scene.meshes, kind, reads);
             }
         }
         if let Some([color, reach]) = &self.given.things {
-            let to = [&screen.color, &screen.normal, &screen.level].map(|v| (v, false));
+            let to = surface.map(|v| (v, false));
             let depth = g::RenderPassDepthStencilAttachment {
                 view: &screen.depth,
                 depth_ops: Some(g::Operations {
@@ -1110,6 +1310,7 @@ impl Renderer {
             let mut pass = begin(encoder, &to, Some(depth));
             run.fill(&mut pass, &p.things, &world, &[color, reach]);
         }
+        run.own(encoder, After::Surface, &world, [now, was]);
         let bounces = self.value("bounce") > 0.;
         if bounces {
             run.screen(
@@ -1122,6 +1323,7 @@ impl Renderer {
                     &screen.normal,
                     &screen.bounce[was],
                     &screen.guide[was],
+                    &screen.level,
                 ],
             );
             let steps = [
@@ -1139,6 +1341,20 @@ impl Renderer {
                 );
             }
         }
+        let mirror = screen.mirror.as_ref().filter(|_| mirrors);
+        if let Some(mirror) = mirror {
+            let mut reads = vec![
+                &screen.depth,
+                &screen.normal,
+                &screen.level,
+                &screen.matter,
+                &screen.history_view[was],
+                &mirror[was],
+            ];
+            run.screen(encoder, &p.mirror, &world, &[&mirror[now]], &reads);
+            reads.push(&mirror[now]);
+            run.screen(encoder, &p.polish, &world, &[&mirror[2]], &reads);
+        }
         if self.value("shafts") > 0. {
             run.screen(encoder, &p.air, &world, &[&screen.air], &[&screen.depth]);
         }
@@ -1155,9 +1371,12 @@ impl Renderer {
                 &screen.smooth[0],
                 &screen.guide[now],
                 &screen.air,
-                &screen.history_view[was],
+                &screen.matter,
+                mirror.map_or(&self.nothing, |m| &m[2]),
+                cast_map.unwrap_or(&self.no_sun),
             ],
         );
+        run.own(encoder, After::Light, &world, [now, was]);
         let clear = |m: &&Mesh<'_>| matches!(m.surface, Surface::Water | Surface::Ice);
         if scene.meshes.iter().filter(clear).any(|m| m.count > 0) {
             for (kind, pipeline) in [(Surface::Ice, &p.ice), (Surface::Water, &p.water)] {
@@ -1168,6 +1387,7 @@ impl Renderer {
                 run.meshes(&mut pass, pipeline, &world, scene.meshes, kind, &reads);
             }
         }
+        run.own(encoder, After::Water, &world, [now, was]);
         run.screen(
             encoder,
             &p.settle,
@@ -1176,6 +1396,7 @@ impl Renderer {
             &[&screen.lit_view, &screen.history_view[was], &screen.depth],
         );
         copy(encoder, &screen.history[now], &screen.lit);
+        run.own(encoder, After::Settle, &world, [now, was]);
         run.screen(
             encoder,
             &p.meter,
@@ -1233,6 +1454,7 @@ impl Renderer {
             let mut pass = pass(encoder, &to, None);
             run.fill(&mut pass, &p.hold_thin, &world, &[color, reach]);
         }
+        run.own(encoder, After::Finish, &world, [now, was]);
         Extras {
             color: screen.picture.clone(),
             depth: screen.depth.clone(),
@@ -1248,6 +1470,7 @@ impl Renderer {
         let run = Run {
             r: self,
             offsets: &self.frame,
+            ran: RefCell::new(vec![true; self.pack.steps.len()]),
         };
         run.screen(
             encoder,
@@ -1259,10 +1482,31 @@ impl Renderer {
     }
 }
 
-fn bind<const N: usize>(
+fn pictures(device: &g::Device, queue: &g::Queue, pack: &Pack) -> Vec<g::TextureView> {
+    let made = pack.pictures.iter().map(|p| {
+        let [width, height] = p.size;
+        let about = g::TextureDescriptor {
+            label: Some(&p.name),
+            size: g::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: g::TextureDimension::D2,
+            format: if p.color { COLOR } else { PLAIN },
+            usage: g::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        };
+        view(&device.create_texture_with_data(queue, &about, Default::default(), &p.pixels))
+    });
+    made.collect()
+}
+fn bind(
     device: &g::Device,
     layout: &g::BindGroupLayout,
-    resources: [g::BindingResource<'_>; N],
+    resources: Vec<g::BindingResource<'_>>,
 ) -> g::BindGroup {
     let entries: Vec<_> = (0..)
         .zip(resources)
@@ -1340,9 +1584,102 @@ fn read_depth_pass<'a>(
 struct Run<'a> {
     r: &'a Renderer,
     offsets: &'a g::Buffer,
+    /// Which of the pack's own passes are done in this frame.
+    ran: RefCell<Vec<bool>>,
 }
 impl Run<'_> {
-    fn group(&self, pipeline: &g::RenderPipeline, reads: &[&g::TextureView]) -> g::BindGroup {
+    /// Run the pack's own passes that belong here.
+    fn own(
+        &self,
+        encoder: &mut g::CommandEncoder,
+        after: After,
+        world: &g::BindGroup,
+        [now, was]: [usize; 2],
+    ) {
+        let screen = self.r.screen.as_ref().unwrap();
+        for (i, step) in self.r.pack.steps.iter().enumerate() {
+            if step.after != after {
+                continue;
+            }
+            let done = after == After::Finish;
+            let picture = if done {
+                &screen.picture
+            } else {
+                &screen.lit_view
+            };
+            let mut scene = picture;
+            if step.replaces {
+                // A pass can't read what it draws on.
+                scene = match &screen.spare {
+                    Some(spare) if done => spare,
+                    _ => &screen.behind_view,
+                };
+                copy(encoder, picture.texture(), scene.texture());
+            }
+            let reads: Vec<_> = step
+                .reads
+                .iter()
+                .map(|r| match &**r {
+                    "depth" => &screen.depth,
+                    "colors" => &screen.color,
+                    "normals" => &screen.normal,
+                    "light_levels" => &screen.level,
+                    "matters" => &screen.matter,
+                    "last" => &screen.history_view[was],
+                    "bloom" => &screen.bloom[0],
+                    _ => scene,
+                })
+                .collect();
+            let to = if step.replaces {
+                picture
+            } else {
+                &screen.own[i][now]
+            };
+            self.screen(encoder, &self.r.passes.own[i], world, &[to], &reads);
+            self.ran.borrow_mut()[i] = true;
+        }
+    }
+    /// Pictures of the pack's own that a stage reads. A pass that hasn't run
+    /// yet still has its result from the last frame.
+    fn brought(&self, stage: &Stage) -> Option<g::BindGroup> {
+        let r = self.r;
+        let now = (r.count % 2) as usize;
+        let steps = r.pack.steps.iter().enumerate().filter(|s| !s.1.replaces);
+        let steps: Vec<_> = steps.map(|s| s.0).collect();
+        let picture = |&i: &usize| {
+            r.pictures.get(i).unwrap_or_else(|| {
+                let step = steps[i - r.pictures.len()];
+                let turn = if self.ran.borrow()[step] {
+                    now
+                } else {
+                    1 - now
+                };
+                &r.screen.as_ref().unwrap().own[step][turn]
+            })
+        };
+        let all: Vec<_> = stage.uses.iter().map(picture).collect();
+        (!all.is_empty()).then(|| self.group(&stage.pipeline, 2, &all))
+    }
+    fn start(
+        &self,
+        pass: &mut g::RenderPass<'_>,
+        stage: &Stage,
+        world: &g::BindGroup,
+        reads: &[&g::TextureView],
+    ) {
+        pass.set_pipeline(&stage.pipeline);
+        pass.set_bind_group(0, world, &[]);
+        pass.set_bind_group(1, &self.group(&stage.pipeline, 1, reads), &[]);
+        if let Some(brought) = self.brought(stage) {
+            pass.set_bind_group(2, &brought, &[]);
+        }
+    }
+    fn group(
+        &self,
+        pipeline: &g::RenderPipeline,
+        index: u32,
+        reads: &[&g::TextureView],
+    ) -> g::BindGroup {
         let entries: Vec<_> = (0..)
             .zip(reads)
             .map(|(binding, v)| g::BindGroupEntry {
@@ -1352,26 +1689,24 @@ impl Run<'_> {
             .collect();
         self.r.device.create_bind_group(&g::BindGroupDescriptor {
             label: Some("pass"),
-            layout: &pipeline.get_bind_group_layout(1),
+            layout: &pipeline.get_bind_group_layout(index),
             entries: &entries,
         })
     }
     fn fill(
         &self,
         pass: &mut g::RenderPass<'_>,
-        pipeline: &g::RenderPipeline,
+        pipeline: &Stage,
         world: &g::BindGroup,
         reads: &[&g::TextureView],
     ) {
-        pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, world, &[]);
-        pass.set_bind_group(1, &self.group(pipeline, reads), &[]);
+        self.start(pass, pipeline, world, reads);
         pass.draw(0..3, 0..1);
     }
     fn screen(
         &self,
         encoder: &mut g::CommandEncoder,
-        pipeline: &g::RenderPipeline,
+        pipeline: &Stage,
         world: &g::BindGroup,
         to: &[&g::TextureView],
         reads: &[&g::TextureView],
@@ -1382,7 +1717,7 @@ impl Run<'_> {
     fn meshes(
         &self,
         pass: &mut g::RenderPass<'_>,
-        pipeline: &g::RenderPipeline,
+        pipeline: &Stage,
         world: &g::BindGroup,
         meshes: &[Mesh<'_>],
         kind: Surface,
@@ -1395,9 +1730,7 @@ impl Run<'_> {
         };
         let mut all = vec![&self.r.tiles[tiles as usize]];
         all.extend(reads);
-        pass.set_pipeline(pipeline);
-        pass.set_bind_group(0, world, &[]);
-        pass.set_bind_group(1, &self.group(pipeline, &all), &[]);
+        self.start(pass, pipeline, world, &all);
         pass.set_vertex_buffer(1, self.offsets.slice(..));
         for (i, mesh) in (0..).zip(meshes) {
             if mesh.surface != kind || mesh.count == 0 {

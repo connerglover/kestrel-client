@@ -4,6 +4,7 @@ import java.io.File;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.security.ProtectionDomain;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -36,9 +37,15 @@ public final class Agent implements ClassFileTransformer {
     private static final String KEYS = "avb"; // KeyBinding
     private static final String LOADING = "avi"; // LoadingScreenRenderer
     private static final String CHAT_SCREEN = "awv"; // ChatScreen
+    private static final String ARMOR = "bkn"; // ArmorFeatureRenderer
+    private static final String[] EYES = {"blf", "bkw", "bkv"}; // Those of spiders, endermen and dragons
     private static final Map<String, Integer> CALLS = new HashMap<String, Integer>();
 
     static {
+        for (String eyes : EYES) {
+            CALLS.put(eyes, 1);
+        }
+        CALLS.put(ARMOR, 5);
         CALLS.put(CLIENT, 2);
         CALLS.put(GAME_RENDERER, 24);
         CALLS.put(WORLD_RENDERER, 6);
@@ -237,6 +244,10 @@ public final class Agent implements ClassFileTransformer {
                     call(PLUGINS, "arm", "(F)V");
                     leave("handless", "()Z");
                     break;
+                case "bkn.a(Lpr;Lbbo;FFFFFFF)V": // renderGlint
+                    super.visitInsn(Opcodes.ICONST_1);
+                    call(WORLD, "glint", "(Z)V");
+                    break;
                 case "bfr.a(FI)V": // renderSky
                 case "bfk.a(Lbfr;FI)V": // renderClouds
                 case "bfr.a(Lbfx;Lbfd;Lpk;F)V": // drawBlockDamage
@@ -327,6 +338,14 @@ public final class Agent implements ClassFileTransformer {
                     return;
                 }
             }
+            if (to.equals("bfl.b(II)V") && Arrays.asList(EYES).contains(id.substring(0, 3))) { // blendFunc
+                call(WORLD, "eyes", type);
+                return;
+            }
+            if (id.equals("bkn.a(Lpr;FFFFFFFI)V") && to.equals("bfl.c(FFFF)V")) { // renderFeature: color
+                call(WORLD, "armor", type);
+                return;
+            }
             if (id.equals("avt.a(I)V") && name.equals("a") && type.equals("(IIIII)V")) { // fill, in ChatHud.render
                 call(PLUGINS, "behind", type);
                 return;
@@ -338,6 +357,10 @@ public final class Agent implements ClassFileTransformer {
                 call(PLUGINS, "hurt", "(Ljava/nio/FloatBuffer;)Ljava/nio/FloatBuffer;");
             }
             super.visitMethodInsn(code, owner, name, type, shared);
+            if (id.equals("bkn.a(Lpr;FFFFFFFI)V") && to.equals("yj.x_()Lyj$a;")) { // getMaterial
+                super.visitInsn(Opcodes.DUP);
+                call(WORLD, "worn", "(Ljava/lang/Object;)V");
+            }
             if (id.equals("avo.a(Lauk;Lavr;)V") && to.equals("java/lang/StringBuilder.toString()Ljava/lang/String;")) {
                 call(PLUGINS, "points", "(Ljava/lang/String;)Ljava/lang/String;");
             }
@@ -391,6 +414,10 @@ public final class Agent implements ClassFileTransformer {
                     case "avt.a(I)V":
                     case "avo.j()V":
                         super.visitMethodInsn(Opcodes.INVOKESTATIC, PLUGINS, "placed", "()V", false);
+                        break;
+                    case "bkn.a(Lpr;Lbbo;FFFFFFF)V": // renderGlint
+                        super.visitInsn(Opcodes.ICONST_0);
+                        call(WORLD, "glint", "(Z)V");
                         break;
                     case "bfk.a(IF)V": // renderFog
                         call(WORLD, "fog", "()V");

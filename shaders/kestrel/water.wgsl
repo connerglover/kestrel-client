@@ -59,7 +59,7 @@ fn clear_look(v: Point, flat_normal: vec3f, bend: f32, tint: vec3f, fade: vec3f)
   if dot(r, flat_normal) < 0.02 { r = normalize(r + flat_normal * (0.04 - dot(r, flat_normal))); }
   var seen = sky(r) * glow(v.level.x);
   if opt.reflections > 0. && !under {
-    if opt.reflections > 1.5 { seen = gather_ray(p + flat_normal * 0.05, r, 48); }
+    if opt.reflections > 1.5 { seen = gather_ray(p + flat_normal * 0.05, r, 48, v.level).light; }
     let hit = find(depth, p + n * 0.05, r, 36, random(v.clip.xy, 3u).x);
     if hit.z > 0. { seen = mix(seen, textureSampleLevel(behind, soft, hit.xy, 0.).rgb, hit.z); }
   }

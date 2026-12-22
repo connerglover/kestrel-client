@@ -86,6 +86,9 @@ public final class Trial implements Runnable {
             menus(client, seconds);
             return;
         }
+        if (Hooks.opening) {
+            return; // The step that opened it isn't over yet.
+        }
         switch (step) {
             case 0:
                 // Out of the way of whoever is using this computer, and of their input.
@@ -125,7 +128,7 @@ public final class Trial implements Runnable {
                     measure("HUD on");
                     picture(client, "hud");
                     KeyBinding.setKeyPressed(client.options.leftKey.getCode(), false);
-                    client.options.hudHidden = true;
+                    client.options.hudHidden = System.getProperty("kestrel.hud") == null;
                     next();
                 }
                 break;
@@ -202,7 +205,7 @@ public final class Trial implements Runnable {
             String[] words = line.split(" ");
             String rest = line.substring(Math.min(line.length(), words[0].length() + 1));
             if (Hooks.opening && !words[0].equals("opening")) {
-                return; // The step that opened it isn't over yet.
+                return;
             }
             if (words[0].equals("wait")) {
                 if (seconds < Double.parseDouble(words[1])) {
@@ -360,7 +363,8 @@ public final class Trial implements Runnable {
 
     /**
      * Take pictures without the HUD. Each view is name,x,y,z,yaw,pitch,time and
-     * they are separated by semicolons.
+     * they are separated by semicolons. -Dkestrel.first=FILE names commands to
+     * type before the second.
      */
     private void views(MinecraftClient client, double seconds) {
         String[] all = System.getProperty("kestrel.views").split(";");
@@ -379,8 +383,21 @@ public final class Trial implements Runnable {
             if (step == 1000) {
                 special(client, "size 1920 1080".split(" "));
                 special(client, "view 12".split(" "));
-                client.options.hudHidden = true;
+                client.options.hudHidden = System.getProperty("kestrel.hud") == null;
                 client.player.sendChatMessage("/gamerule doDaylightCycle false");
+            }
+            if (step == 1002) {
+                String first = System.getProperty("kestrel.first");
+                if (first != null) {
+                    try {
+                        for (String line : java.nio.file.Files.readAllLines(new File(first).toPath(),
+                                java.nio.charset.StandardCharsets.UTF_8)) {
+                            client.player.sendChatMessage(line);
+                        }
+                    } catch (java.io.IOException e) {
+                        Hooks.say("Trial could not start. " + e);
+                    }
+                }
             }
             client.player.sendAbilitiesUpdate();
             client.player.sendChatMessage("/time set " + view[6]);

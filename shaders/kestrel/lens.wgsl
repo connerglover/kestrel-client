@@ -88,9 +88,10 @@ fn filmic(x: vec3f) -> vec3f { // rolls bright light off gently, with deeper dar
 fn natural(x: vec3f) -> vec3f {
   let peak = max(x.r, max(x.g, x.b));
   let kept = x / max(peak, 1e-4);
-  let rolled = select(1. - 0.3 * exp(-(peak - 0.7) / 0.3), peak, peak < 0.7);
-  return mix(kept, vec3f(1.), saturate((peak - 1.) * 0.06)) * rolled;
+  // Very bright light shifts toward yellow and white, as with a real flame.
+  return mix(kept * roll(vec3f(peak)), roll(x), smoothstep(0.8, 3.5, peak));
 }
+fn roll(x: vec3f) -> vec3f { return select(1. - 0.3 * exp(-(x - 0.7) / 0.3), x, x < vec3f(0.7)); }
 @fragment fn finish(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let uv = at.xy * frame.size.zw;
   let c = vec2i(at.xy);

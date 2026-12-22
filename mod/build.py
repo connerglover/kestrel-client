@@ -109,6 +109,8 @@ def main():
                         z.writestr(name, inner.read(name))
 
     profile = ["--release"] if options.release else []
+    if options.trial:
+        profile += ["--features", "kestrel-bridge/record"]
     run("cargo", "build", "--locked", "-p", "kestrel-bridge", "--manifest-path", ROOT / "Cargo.toml", *profile)
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     built = target / ("release" if options.release else "debug")

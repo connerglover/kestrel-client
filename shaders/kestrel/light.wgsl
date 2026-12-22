@@ -6,7 +6,9 @@
 @group(1) @binding(4) var bounced: texture_2d<f32>;
 @group(1) @binding(5) var guide: texture_2d<f32>;
 @group(1) @binding(6) var air: texture_2d<f32>;
-@group(1) @binding(7) var last: texture_2d<f32>; // the previous picture
+@group(1) @binding(7) var matters: texture_2d<f32>;
+@group(1) @binding(8) var mirrored: texture_2d<f32>; // a: less than 0 where nothing is reflected
+@group(1) @binding(9) var cast_map: texture_depth_2d; // shadows of creatures alone
 
 fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f) -> f32 {
   if frame.lamp.w <= 0. { return 0.; }
@@ -15,6 +17,16 @@ fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f) -> f32 {
   let s = in_sun(p + n * (0.02 + texel * (1. + 2. * slope)));
   let rim = min(min(s.x, 1. - s.x), min(s.y, 1. - s.y));
   let open = smoothstep(0.85, 1., level);
+  if HARDWARE && opt.rays > 0. && opt.ray_shadows > 0. {
+    if opt.shadows == 0. { return open; }
+    let r = random(pixel, 5u);
+    let turn = r.x * 2. * PI; let wide = sqrt(r.y) * 0.011 * opt.shadow_softness;
+    let side = normalize(cross(frame.lamp.xyz, vec3f(0., 0.3, 1.)));
+    let d = normalize(frame.lamp.xyz + (side * cos(turn) + cross(frame.lamp.xyz, side) * sin(turn)) * wide);
+    let clear = ray_clear(p + n * (0.012 + distance(p, frame.eye.xyz) * 0.0008), d, 400.);
+    if clear <= 0. || rim <= 0. { return clear; }
+    return clear * textureSampleCompareLevel(cast_map, sun_compare, s.xy, s.z - 0.00012);
+  }
   if opt.shadows == 0. || rim <= 0. { return open; }
   let size = f32(textureDimensions(sun_map).x);
   let bias = 0.00012;
@@ -59,17 +71,19 @@ fn cloud(p: vec3f, detail: i32) -> f32 {
   return saturate((f - (0.84 - 0.5 * opt.cover - 0.35 * frame.side.w)) * 5.);
 }
 fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
-  if opt.clouds == 0. || d.y < 0.03 { return behind; }
+  if opt.clouds == 0. || abs(d.y) < 0.01 { return behind; }
   let low = 192.; let tall = 34.;
-  let t0 = max((low - frame.eye.y) / d.y, 0.);
-  let t1 = max((low + tall - frame.eye.y) / d.y, 0.);
+  let a = (low - frame.eye.y) / d.y; let b = (low + tall - frame.eye.y) / d.y;
+  let t0 = max(min(a, b), 0.);
+  let t1 = max(a, b);
   if t0 > 1400. || t1 <= t0 { return behind; }
-  let fade = smoothstep(1100., 250., t0);
+  let fade = smoothstep(1100., 250., t0) * smoothstep(0.02, 0.14, abs(d.y));
   let sun = frame.lamp_color.rgb * frame.lamp.w;
   let base = sky_around(vec3f(0., 1., 0.));
   let toward = pow(saturate(dot(d, frame.lamp.xyz)), 8.);
   if opt.clouds < 1.5 {
-    let m = cloud(frame.eye.xyz + d * t0, 1);
+    if a < 0. { return behind; }
+    let m = cloud(frame.eye.xyz + d * a, 1);
     return mix(behind, base * 0.9 + sun * 0.22, saturate(m) * 0.9 * fade);
   }
   let steps = 18;
@@ -142,53 +156,51 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
   let water = frame.fluid.w > 0.;
   var color: vec3f;
   var far = distance(p, frame.eye.xyz);
+  var level = vec2f(1., 0.);
   if z >= 1. {
     color = select(heavens(d, at.xy), sky(d), water);
     far = 400.;
   } else {
-    let surface = textureLoad(colors, c, 0);
-    let bumps = textureLoad(normals, c, 0);
-    let level = textureLoad(light_levels, c, 0);
-    let n = normalize(bumps.xyz * 2. - 1.);
-    let albedo = surface.rgb;
-    let rough = bumps.a; let metal = level.a;
-    var ambient = around(level.xy, n) * pow(level.z, 2.);
+    let m = matter_of(textureLoad(colors, c, 0), textureLoad(normals, c, 0), textureLoad(light_levels, c, 0), textureLoad(matters, c, 0));
+    level = m.level;
+    let v = -d;
+    let nv = max(dot(m.n, v), 0.001);
+    let open = m.open * m.open;
+    var ambient = around(level, m.n) * open;
     if opt.bounce > 0. {
-      ambient = soft_bounce(uv, n, far_of(z)) * mix(1., level.z, 0.4) + (lamps(level.y) + everywhere()) * 0.7 * pow(level.z, 2.);
+      ambient = soft_bounce(uv, m.n, far_of(z)) * mix(1., m.open, 0.4) + (lamps(level.y) + everywhere()) * 0.7 * open;
     }
-    if opt.contact > 0. { ambient *= mix(1., crease(p, n, at.xy), opt.contact); }
-    let sun = frame.lamp_color.rgb * frame.lamp.w * shadow(p, n, level.x, at.xy);
-    let facing = max(dot(n, frame.lamp.xyz), 0.);
-    color = albedo * (1. - metal) * (ambient + sun * facing);
+    // Leaves also catch the light behind them.
+    ambient += around(level, -m.n) * m.soft * 0.6 * open;
+    var corner = 1.;
+    if opt.contact > 0. { corner = mix(1., crease(p, m.face, at.xy), opt.contact); ambient *= corner; }
+
+    // What glances off the surface can't light it from within.
+    let back = gleam(m.f0, m.rough, nv) * min(opt.gloss, 1.);
+    let kept = (1. - m.metal * min(opt.gloss, 1.)) * (1. - back);
+    // Light passes through leaves, so they look for the sun inside themselves.
+    let from_ = select(p, p + frame.lamp.xyz * 0.45, m.soft > 0.3 && dot(m.face, frame.lamp.xyz) < 0.2);
+    let sun = frame.lamp_color.rgb * frame.lamp.w * shadow(from_, m.face, level.x, at.xy);
+    let front = smoothstep(0., 0.08, dot(m.face, frame.lamp.xyz)) * m.lit;
+    let facing = max(dot(m.n, frame.lamp.xyz), 0.) * front;
+    color = m.albedo * kept * (ambient + sun * facing);
+    if m.soft > 0. {
+      let through = m.soft * (0.22 + 0.9 * pow(saturate(dot(d, frame.lamp.xyz)), 5.)) * (1. - facing);
+      color += m.albedo * sqrt(m.albedo + 0.02) * sun * through;
+    }
     if opt.gloss > 0. {
-      let f0 = mix(vec3f(0.04), albedo, metal);
-      color += shine(n, -d, frame.lamp.xyz, rough, f0) * sun * opt.gloss;
-      let clear = (1. - smoothstep(0.15, 0.5, rough)) * opt.gloss;
-      if clear > 0.02 || metal > 0. {
-        var r = reflect(d, n);
-        let wobble = random(at.xy, 8u) - 0.5;
-        r = normalize(r + wobble * rough * rough * 0.9);
-        if dot(r, n) < 0. { r = reflect(r, n); }
-        var seen = sky(r) * glow(level.x) + lamps(level.y) * 0.4;
-        if opt.reflections > 1.5 {
-          seen = gather_ray(p + n * 0.03, r, 48);
-          let hit = find(depth, p + n * 0.03, r, 28, random(at.xy, 4u).x);
-          if hit.z > 0. && frame.info.y > 0.5 {
-            let q = place(hit.xy, textureLoad(depth, vec2i(hit.xy * frame.size.xy), 0));
-            let old = to_uv(frame.before * vec4f(q, 1.));
-            if all(old > vec2f(0.)) && all(old < vec2f(1.)) {
-              seen = mix(seen, textureSampleLevel(last, soft, old, 0.).rgb, hit.z);
-            }
-          }
-        }
-        let edge = f0 + (max(vec3f(1. - rough), f0) - f0) * pow(1. - max(dot(n, -d), 0.), 5.);
-        color += min(seen, vec3f(20.)) * edge * max(clear, metal);
-      }
+      color += shine(m.n, v, frame.lamp.xyz, max(m.rough, 0.06), m.f0) * sun * front * opt.gloss;
+      // Rough surfaces reflect the light around them, others an actual view.
+      var seen = mix(ambient, surroundings(reflect(d, m.n), level) * corner * open,
+                     1. - smoothstep(0.3, 0.8, m.rough));
+      let mirror = textureLoad(mirrored, c, 0);
+      if opt.reflections > 1.5 && mirror.a >= 0. { seen = mirror.rgb * mix(1., corner, m.rough); }
+      color += min(seen, vec3f(20.)) * back * max(opt.gloss, 1.);
     }
-    color = mix(color, albedo, opt.fullbright);
-    let id = block_at(p - n * 0.03);
-    let kind = blocks[id].light;
-    color += albedo * surface.a * mix(max(kind.a, 2.), 0.4, opt.fullbright);
+    color = mix(color, m.albedo, opt.fullbright);
+    // The eye is used to the dark in the Nether and End, so light looks brighter.
+    let used = select(1., 0.4, frame.mood.x > 0.);
+    color += m.albedo * m.glow * used * opt.glow * mix(1., 0.1, opt.fullbright);
   }
   if water {
     // Water takes red light away first.
@@ -197,8 +209,9 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
     color = mix(deep, color, exp(-depth_of * vec3f(1.6, 0.8, 0.6)));
   } else if z < 1. && opt.fog > 0. {
     let amount = 1. - exp(-pow(far * haze() * opt.fog, 2.));
-    let level = select(light_at(p).x, 1., frame.mood.x > 0.);
-    color = mix(color, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))) * smoothstep(0., 0.6, level), amount);
+    // Caves close by stay dark. Far away, what is in between is open air.
+    let bright = select(max(smoothstep(0., 0.6, level.x), smoothstep(48., 128., far)), 1., frame.mood.x > 0.);
+    color = mix(color, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))) * bright, amount);
   }
   if opt.shafts > 0. {
     let a = textureSampleLevel(air, soft, uv, 0.);

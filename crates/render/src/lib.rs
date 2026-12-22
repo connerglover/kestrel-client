@@ -2,9 +2,14 @@
 //! the time of day and where the player looks. This crate makes the picture.
 //! How it looks, camera included, comes from a shader pack.
 pub mod camera;
+mod card;
 mod draw;
+pub mod matter;
 pub mod pack;
+mod rays;
 
 pub use camera::{Camera, Eye, Step, View};
+pub use card::{RAYS, wants};
 pub use draw::{Cell, Extras, Fluid, Given, Mesh, Place, Renderer, Scene, Surface, Tiles, WORLD};
 pub use pack::Pack;
+pub use rays::{Id, Quad, Rays, Tracer};

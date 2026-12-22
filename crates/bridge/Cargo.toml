@@ -7,6 +7,10 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Records what the game says about its world, for `tape.rs`. Test builds only.
+record = []
+
 [dependencies]
 kestrel-editor = { path = "../editor" }
 kestrel-interface = { path = "../interface" }
@@ -19,3 +23,7 @@ wgpu = { version = "=30.0.2", default-features = false, features = ["std", "wgsl
 
 [target.'cfg(windows)'.dependencies]
 ash = { version = "0.38", default-features = false }
+
+[dev-dependencies]
+kestrel-scene = { path = "../scene" }
+image = { version = "0.25", default-features = false, features = ["png"] }

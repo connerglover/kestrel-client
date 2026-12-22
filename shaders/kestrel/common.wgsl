@@ -17,8 +17,9 @@ struct Frame {
   origin: vec4f,        // position of this part of the world, w: seconds since the last frame
   side: vec4f, up: vec4f, // camera axes in world space, side.w: how hard it rains
   leafy: array<vec4u, 8>, // two bits per tile: 1 plant, 2 leaves
-  mood: vec4f,            // x: 0 Overworld, 1 Nether, 2 End, y: how far a blinded player sees or 0, z: night vision
+  mood: vec4f,            // x: 0 Overworld, 1 Nether, 2 End, y: how far a blinded player sees or 0, z: night vision, w: 1 if tiles have maps
   cracks: array<vec4i, 8>, // blocks being broken, w: tile with the cracks plus one
+  held: array<vec4f, 2>,  // the held item: roughness, reflection or metal, glow, which pixels the second is for
 }
 struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, light.a: power, more: rough, metal
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -105,6 +106,13 @@ fn sky_around(n: vec3f) -> vec3f {
 fn around(level: vec2f, n: vec3f) -> vec3f {
   return sky_around(n) * glow(level.x) + lamps(level.y) + everywhere();
 }
+// What a shiny surface sees in direction d without following a ray: the sky,
+// or the ground below.
+fn surroundings(d: vec3f, level: vec2f) -> vec3f {
+  let above = sky(normalize(vec3f(d.x, max(d.y, 0.02), d.z))) * glow(level.x);
+  let below = (sky_around(vec3f(0., 1., 0.)) + frame.lamp_color.rgb * frame.lamp.w * max(frame.lamp.y, 0.) * 0.6) * glow(level.x) * 0.22;
+  return mix(below, above, smoothstep(-0.12, 0.06, d.y)) + lamps(level.y) * 0.5 + everywhere();
+}
 // Light that is everywhere: the glow of the Nether and End, and night vision.
 fn everywhere() -> vec3f {
   var c = vec3f(0.4, 0.42, 0.5) * frame.mood.z;
@@ -164,21 +172,32 @@ fn trace(base: vec3f, d: vec3f, steps: i32) -> Hit {
   }
   return hit;
 }
-// What a ray brings back.
-fn gather_ray(base: vec3f, d: vec3f, steps: i32) -> vec3f {
+// The light levels at a point. Beyond the loaded blocks, those of the surface
+// that asks.
+fn level_at(p: vec3f, own: vec2f) -> vec2f {
+  if any(p < vec3f(0.)) || any(p >= vec3f(WORLD)) { return own; }
+  return light_at(p);
+}
+struct Seen { light: vec3f, far: f32 }
+// The light that comes from direction d, and from how far. `own` holds the
+// light levels where the ray starts.
+fn gather_ray(base: vec3f, d: vec3f, steps: i32, own: vec2f) -> Seen {
+  if HARDWARE && opt.rays > 0. { return ray_light(base, d, own); }
   let hit = trace(base, d, steps);
   let p = base + d * hit.distance;
-  if !hit.found {
-    if frame.mood.x > 0. { return sky(d) + everywhere() * 0.6; }
-    if d.y < -0.02 { return around(light_at(p), vec3f(0., 1., 0.)) * 0.3; }
-    return sky(d) * smoothstep(0., 0.5, light_at(clamp(p, vec3f(0.5), vec3f(WORLD) - 0.5)).x);
-  }
-  let q = p + hit.normal * 0.5;
-  let level = light_at(q);
+  if !hit.found { return Seen(beyond(p, d, own), 200.); }
+  let level = level_at(p + hit.normal * 0.5, own);
   let block = blocks[hit.id];
   let sun = max(dot(hit.normal, frame.lamp.xyz), 0.) * sunlit(p + hit.normal * 0.06, level.x);
-  return block.color.rgb * (around(level, hit.normal) + frame.lamp_color.rgb * frame.lamp.w * sun)
-       + block.light.rgb * block.light.a * 0.5 * opt.lamps;
+  return Seen(block.color.rgb * (around(level, hit.normal) + frame.lamp_color.rgb * frame.lamp.w * sun)
+            + block.light.rgb * block.light.a * 0.5 * opt.lamps, hit.distance);
+}
+// A ray that found nothing until p.
+fn beyond(p: vec3f, d: vec3f, own: vec2f) -> vec3f {
+  if frame.mood.x > 0. { return sky(d) + everywhere() * 0.6; }
+  let level = level_at(p, own);
+  if d.y < -0.02 { return around(level, vec3f(0., 1., 0.)) * 0.3; }
+  return sky(d) * smoothstep(0., 0.5, level.x);
 }
 // Follow a ray across the picture. xy: where it hits, z: how sure.
 fn find(depth: texture_depth_2d, base: vec3f, d: vec3f, steps: i32, jitter: f32) -> vec3f {
@@ -205,15 +224,58 @@ fn find(depth: texture_depth_2d, base: vec3f, d: vec3f, steps: i32, jitter: f32)
   }
   return vec3f(0.);
 }
-// How a glossy surface throws back light from direction l.
+
+// One visible point, as surface.wgsl recorded it.
+struct Matter {
+  albedo: vec3f,
+  n: vec3f,       // with the bumps of its texture
+  face: vec3f,    // without them
+  rough: f32,
+  f0: vec3f,      // how much it reflects head-on
+  metal: f32,
+  glow: f32,
+  soft: f32,      // how much light passes through
+  level: vec2f,   // sky light and block light
+  open: f32,      // corner shading
+  lit: f32,       // 0 where its own texture hides the sun
+}
+const FACES = array(vec3f(0.), vec3f(1., 0., 0.), vec3f(-1., 0., 0.), vec3f(0., 1., 0.), vec3f(0., -1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., -1.));
+fn matter_of(color: vec4f, normal: vec4f, level: vec4f, more: vec4f) -> Matter {
+  let n = normalize(normal.xyz * 2. - 1.);
+  let side = FACES[min(u32(more.a * 255. + 0.5), 6u)];
+  let soft = max(more.g * 255. - 65., 0.) / 190.;
+  return Matter(color.rgb, n, select(n, side, dot(side, side) > 0.), max(level.a, 0.03), reflectance(more.r, color.rgb),
+                metal_of(more.r), color.a * 16., soft, level.rg, level.b, more.b);
+}
+// Numbers up to 229 are plain reflection. The rest are metals, as in LabPBR.
+fn metal_of(code: f32) -> f32 { return step(229.5 / 255., code); }
+fn reflectance(code: f32, albedo: vec3f) -> vec3f {
+  let k = i32(code * 255. + 0.5);
+  if k < 230 { return vec3f(code); }
+  if k > 237 { return albedo; }
+  let pure = array(vec3f(0.56, 0.57, 0.58), vec3f(1., 0.71, 0.29), vec3f(0.91, 0.92, 0.92), vec3f(0.55, 0.55, 0.55),
+                   vec3f(0.95, 0.64, 0.54), vec3f(0.63, 0.63, 0.64), vec3f(0.67, 0.64, 0.59), vec3f(0.97, 0.96, 0.92))[k - 230];
+  // The texture still shows, as wear in the metal.
+  let tone = albedo / max(max(albedo.r, max(albedo.g, albedo.b)), 0.01);
+  return mix(pure, tone * max(pure.r, pure.g), 0.45) * clamp(0.35 + 1.1 * sqrt(luma(albedo)), 0.4, 1.);
+}
+// How a glossy surface throws back light from direction l (GGX).
 fn shine(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let h = normalize(v + l);
   let nl = max(dot(n, l), 0.); let nv = max(dot(n, v), 0.001); let nh = max(dot(n, h), 0.);
   let a = max(rough * rough, 0.002); let a2 = a * a;
   let m = nh * nh * (a2 - 1.) + 1.;
-  let k = a * 0.5;
-  let shape = a2 / (PI * m * m) * 0.25 / ((nl * (1. - k) + k) * (nv * (1. - k) + k));
-  return (f0 + (1. - f0) * pow(1. - max(dot(h, v), 0.), 5.)) * min(shape, 60.) * nl;
+  let hidden = 0.5 / (nl * sqrt(nv * nv * (1. - a2) + a2) + nv * sqrt(nl * nl * (1. - a2) + a2) + 1e-5);
+  return (f0 + (1. - f0) * pow(1. - max(dot(h, v), 0.), 5.)) * min(a2 / (PI * m * m) * hidden, 60.) * nl;
+}
+// How much of the light from all around a glossy surface throws back. The
+// second part makes up for light that bounces between its tiny slopes.
+fn gleam(f0: vec3f, rough: f32, nv: f32) -> vec3f {
+  let r = rough * vec4f(-1., -0.0275, -0.572, 0.022) + vec4f(1., 0.0425, 1.04, -0.04);
+  let k = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+  let ab = vec2f(-1.04, 1.04) * k + r.zw;
+  let once = f0 * ab.x + ab.y;
+  return once * (1. + f0 * (1. / max(ab.x + ab.y, 0.1) - 1.));
 }
 fn ring(i: i32, count: i32, turn: f32) -> vec2f { // evenly spread points in a circle
   let r = sqrt((f32(i) + 0.5) / f32(count));

@@ -1,5 +1,8 @@
 package kestrel;
 
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
@@ -9,6 +12,7 @@ import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import javax.imageio.ImageIO;
 import net.minecraft.block.Block;
 import net.minecraft.block.LeavesBlock;
 import net.minecraft.block.entity.BeaconBlockEntity;
@@ -24,6 +28,7 @@ import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
+import net.minecraft.client.render.model.BakedModel;
 import net.minecraft.client.render.entity.EntityRenderDispatcher;
 import net.minecraft.client.resource.AnimationMetadata;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -36,6 +41,9 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ArmorItem;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -241,13 +249,65 @@ public final class World {
             int[] pixels = map.getPixels();
             if (plain) {
                 light = pixels.clone();
-                Arrays.fill(pixels, -1);
+                for (int i = 0; i < pixels.length; i++) {
+                    // Things that light themselves are marked, since Kestrel
+                    // can't see the light they were drawn with.
+                    pixels[i] = i % 16 == 15 ? GLOWING : -1;
+                }
             } else if (light != null) {
                 System.arraycopy(light, 0, pixels, 0, pixels.length);
             }
             map.upload();
         } catch (IllegalAccessException impossible) {
             throw new IllegalStateException(impossible);
+        }
+    }
+
+    /**
+     * How opaque a solid thing is says what it is made of. `game.wgsl` knows
+     * the same numbers.
+     */
+    private static final int GLOWING = 251 << 24 | 0xffffff;
+    private static final float IRON = 244 / 255f;
+    private static final float GOLD = 241 / 255f;
+    private static final float DIAMOND = 238 / 255f;
+    private static float metal = 1;
+
+    /** Armor of this material is drawn next. */
+    public static void worn(Object material) {
+        switch ((ArmorItem.Material) material) {
+            case CHAIN:
+            case IRON:
+                metal = IRON;
+                break;
+            case GOLD:
+                metal = GOLD;
+                break;
+            case DIAMOND:
+                metal = DIAMOND;
+                break;
+            default:
+                metal = 1;
+        }
+    }
+
+    public static void armor(float r, float g, float b, float a) {
+        GlStateManager.color(r, g, b, drawing ? a * metal : a);
+    }
+
+    /** The shimmer of enchanted armor must not hide what it is made of. */
+    public static void glint(boolean start) {
+        if (drawing) {
+            GlStateManager.colorMask(true, true, true, !start);
+        }
+    }
+
+    /** Eyes that shine in the dark keep their mark. */
+    public static void eyes(int from, int to) {
+        if (drawing && from == GL11.GL_ONE && to == GL11.GL_ONE) {
+            GlStateManager.blendFuncSeparate(from, to, GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        } else {
+            GlStateManager.blendFunc(from, to);
         }
     }
 
@@ -367,6 +427,7 @@ public final class World {
             b.putInt(client.world.dimension.getType());
             b.putFloat(blind(client, eye)).putFloat(Plugins.seeing(nightSight(eye, part)));
             cracks(client, b);
+            Native.text(held(client, eye));
             // Clearing depth only works while it can be written.
             GlStateManager.depthMask(true);
             if (Native.keep() > 0) {
@@ -420,6 +481,17 @@ public final class World {
         // It flickers before it ends.
         int left = ((LivingEntity) eye).getEffectInstance(StatusEffect.NIGHTVISION).getDuration();
         return left > 200 ? 1 : 0.7f + (float) Math.sin((left - part) * Math.PI * 0.2) * 0.3f;
+    }
+
+    /** The picture of what the player holds, to know how it shines. */
+    private static String held(MinecraftClient client, Entity eye) {
+        ItemStack stack = eye instanceof PlayerEntity ? ((PlayerEntity) eye).getMainHandStack() : null;
+        if (stack == null) {
+            return "";
+        }
+        BakedModel model = client.getItemRenderer().getModels().getModel(stack);
+        Sprite sprite = model == null ? null : model.getParticleSprite();
+        return sprite == null ? "" : sprite.getName();
     }
 
     private static void cracks(MinecraftClient client, ByteBuffer b) throws IllegalAccessException {
@@ -617,6 +689,45 @@ public final class World {
         }
         feed.clear();
         Native.atlas(about, pixels);
+        for (Sprite s : all.values()) {
+            if (s.getName().contains("blocks/")) {
+                map(client, s, "_n", 0);
+                map(client, s, "_s", 1);
+            }
+        }
+    }
+
+    /** Resource packs can say how each pixel leans and shines, in pictures next to the usual one. */
+    private static void map(MinecraftClient client, Sprite sprite, String end, int kind) {
+        Identifier usual = new Identifier(sprite.getName());
+        Identifier where = new Identifier(usual.getNamespace(), "textures/" + usual.getPath() + end + ".png");
+        BufferedImage picture;
+        try {
+            InputStream file = client.getResourceManager().getResource(where).getInputStream();
+            try {
+                picture = ImageIO.read(file);
+            } finally {
+                file.close();
+            }
+        } catch (IOException missing) {
+            return;
+        }
+        if (picture == null) {
+            return;
+        }
+        // Only the first moment of moving pictures counts.
+        int edge = Math.min(picture.getWidth(), picture.getHeight());
+        if (edge > 2048) {
+            return;
+        }
+        ByteBuffer b = ByteBuffer.allocateDirect(edge * edge * 4 + 2048).order(ByteOrder.nativeOrder());
+        b.putInt(8);
+        Native.text(b, sprite.getName());
+        b.putInt(kind).putInt(edge).putInt(edge);
+        b.asIntBuffer().put(picture.getRGB(0, 0, edge, edge, null, 0, edge));
+        b.position(b.position() + edge * edge * 4);
+        b.putInt(0);
+        Native.feed(b);
     }
 
     /** Start over when the game does, for example after a change of view distance. */

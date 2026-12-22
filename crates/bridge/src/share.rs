@@ -73,9 +73,9 @@ fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
     if !adapter.features().contains(features) {
         return Err("This graphics driver can't share pictures between programs.".into());
     }
-    let mut limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
-    // Every block picture is a layer of its own.
-    limits.max_texture_array_layers = adapter.limits().max_texture_array_layers;
+    let mut wants = kestrel_render::wants(&adapter, true);
+    wants.required_features |= features;
+    let (features, limits) = (wants.required_features, wants.required_limits.clone());
     let hints = wgpu::MemoryHints::default();
     let signals = khr::external_semaphore_win32::NAME;
     // SAFETY: the extra extension is checked first, and nothing is removed.
@@ -97,16 +97,7 @@ fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
             .map_err(text)?
         };
         adapter
-            .create_device_from_hal::<Api>(
-                open,
-                &wgpu::DeviceDescriptor {
-                    label: Some("kestrel"),
-                    required_features: features,
-                    required_limits: limits,
-                    memory_hints: hints,
-                    ..Default::default()
-                },
-            )
+            .create_device_from_hal::<Api>(open, &wants)
             .map_err(text)
     }
 }

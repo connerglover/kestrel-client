@@ -12,6 +12,15 @@ impl<'a> Block<'a> {
     pub fn rewind(&mut self) {
         self.at = 0;
     }
+    #[cfg(feature = "record")]
+    pub fn place(&self) -> usize {
+        self.at
+    }
+    /// What was read since `start`.
+    #[cfg(feature = "record")]
+    pub fn since(&self, start: usize) -> &[u8] {
+        &self.bytes[start..self.at]
+    }
     fn take(&mut self) -> Result<[u8; 4], String> {
         let end = self.at + 4;
         let four = self

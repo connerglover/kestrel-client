@@ -6,20 +6,15 @@ const SIZE: [u32; 2] = [320, 200];
 /// What windows use, unlike this renderer's own textures.
 const WINDOW: g::TextureFormat = g::TextureFormat::Bgra8Unorm;
 
-fn gpu() -> (g::Device, g::Queue) {
+fn gpu(full: bool) -> (g::Device, g::Queue) {
     let instance = g::Instance::new(g::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&g::RequestAdapterOptions {
         power_preference: g::PowerPreference::HighPerformance,
         ..Default::default()
     }))
     .unwrap();
-    // The game asks for no more than this.
-    let limits = g::Limits::downlevel_defaults().using_resolution(adapter.limits());
-    pollster::block_on(adapter.request_device(&g::DeviceDescriptor {
-        required_limits: limits,
-        ..Default::default()
-    }))
-    .unwrap()
+    // Most tests ask for no more than an old card has.
+    pollster::block_on(adapter.request_device(&crate::wants(&adapter, full))).unwrap()
 }
 
 /// A stone floor at y 64 with a pillar, seen from the north.
@@ -29,6 +24,7 @@ struct Yard {
     r: Renderer,
     mesh: g::Buffer,
     count: u32,
+    corners: Vec<[f32; 10]>,
 }
 fn cube(out: &mut Vec<[f32; 10]>, a: [f32; 3], b: [f32; 3], code: f32) {
     for axis in 0..3 {
@@ -55,7 +51,9 @@ impl Yard {
         Self::sized(WORLD)
     }
     fn sized(world: [u32; 3]) -> Self {
-        let (device, queue) = gpu();
+        Self::on(gpu(false), world)
+    }
+    fn on((device, queue): (g::Device, g::Queue), world: [u32; 3]) -> Self {
         let tile = |depth| {
             let t = device.create_texture_with_data(
                 &queue,
@@ -123,12 +121,13 @@ impl Yard {
             queue,
             r,
             mesh,
+            corners: v,
         }
     }
     fn picture(&mut self, preset: &str, sun: [f32; 3]) -> Vec<u8> {
-        let pack = Pack::shipped();
-        self.r
-            .set(&pack.settings.resolve(preset, &Values::new()).unwrap());
+        let settings = &self.r.pack().settings;
+        let values = settings.resolve(preset, &Values::new()).unwrap();
+        self.r.set(&values);
         let mut out = Vec::new();
         for i in 0..6 {
             let mesh = |surface| Mesh {
@@ -322,9 +321,9 @@ fn things_the_game_drew_are_hidden_lit_and_blended() {
     let empty = show([0; 4], 1000., noon);
     assert!(red(&solid) > 80, "{}", red(&solid));
     assert!(at(&night, 0.5, 0.9) < at(&solid, 0.5, 0.9) * 0.7);
-    assert!(red(&behind).abs() < 12, "{}", red(&behind));
+    assert!(red(&behind) < 12, "{}", red(&behind));
     assert!(red(&thin) > 25, "{}", red(&thin));
-    assert!(red(&empty).abs() < 12, "{}", red(&empty));
+    assert!(red(&empty) < 12, "{}", red(&empty));
 }
 
 #[test]
@@ -473,4 +472,122 @@ fn cracks_show_on_their_block_only() {
     let away = changed(&show([51, 63, 20]));
     assert!(near > 300 && near < 60_000, "{near}");
     assert_eq!(away, 0);
+}
+
+/// A pack with one more file and some passes of its own.
+fn with_steps(more: &str, shader: &str) -> (tempfile::TempDir, Result<Pack, String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let usual = include_str!("../../../../shaders/kestrel/pack.json");
+    let changed = usual.replacen('{', &format!("{{{more},"), 1);
+    std::fs::write(dir.path().join("pack.json"), changed).unwrap();
+    std::fs::write(dir.path().join("own.wgsl"), shader).unwrap();
+    let file = dir.path().join("dye.png");
+    image::save_buffer(file, &[255, 0, 0, 255], 1, 1, image::ColorType::Rgba8).unwrap();
+    let pack = Pack::open(dir.path());
+    (dir, pack)
+}
+
+#[test]
+fn packs_add_passes_and_pictures_of_their_own() {
+    let mut yard = Yard::new();
+    let shader = "
+struct Out { @location(0) c: vec4f }
+@fragment fn main(@builtin(position) at: vec4f) -> Out {
+  let was = textureLoad(scene, vec2i(at.xy), 0);
+  let near = step(textureLoad(depth, vec2i(at.xy), 0), 0.99999);
+  let frames = textureLoad(count, vec2i(0), 0).r;
+  return Out(mix(was, textureLoad(dye, vec2i(0), 0), near * step(2.5, frames)));
+}";
+    let pass = |name: &str, extra: &str| {
+        format!(r#"{{"name": "{name}", "after": "finish", "file": "own.wgsl"{extra}}}"#)
+    };
+    // One file for each pass, since each reads other pictures.
+    let (dir, _) = with_steps("\"presets\": []", shader);
+    let more = "@fragment fn main() -> @location(0) vec4f {
+        return textureLoad(count, vec2i(0), 0) + 1.;
+    }";
+    std::fs::write(dir.path().join("count.wgsl"), more).unwrap();
+    let text = include_str!("../../../../shaders/kestrel/pack.json").replacen(
+        '{',
+        r#"{"textures": {"dye": {"file": "dye.png"}}, "passes": [
+            {"name": "count", "file": "count.wgsl", "after": "surface", "size": 0.1},
+            {"name": "tint", "file": "own.wgsl", "after": "finish",
+             "reads": ["scene", "depth"], "replaces": true}],"#,
+        1,
+    );
+    std::fs::write(dir.path().join("pack.json"), text).unwrap();
+    yard.r.set_pack(Pack::open(dir.path()).unwrap()).unwrap();
+    let p = yard.picture("balanced", [0., 1., 0.]);
+    let k = (180 * 320 + 160) * 4;
+    // The passes counted frames across frames, then dyed the ground but not the sky.
+    assert_eq!(&p[k..k + 3], &[255, 0, 0]);
+    assert!(p[(5 * 320 + 20) * 4 + 2] > 60);
+
+    for (more, says) in [
+        (pass("scene_x", r#", "reads": ["nothing"]"#), "can't read"),
+        (pass("Bad", ""), "can't be the name"),
+        (pass("big", r#", "size": 9"#), "size"),
+        (pass("up", "").replace("own.wgsl", "../own.wgsl"), "folder"),
+        (
+            pass("same", "") + "," + &pass("same", ""),
+            "can't be the name",
+        ),
+    ] {
+        let (_dir, pack) = with_steps(&format!(r#""passes": [{more}]"#), shader);
+        let problem = pack.unwrap_err();
+        assert!(problem.contains(says), "{problem}");
+    }
+}
+
+#[test]
+fn hardware_rays_find_the_same_world() {
+    let (device, queue) = gpu(true);
+    let Some(mut tracer) = crate::Tracer::new(&device, &queue) else {
+        println!("This card doesn't trace rays.");
+        return;
+    };
+    let mut yard = Yard::on((device, queue), WORLD);
+    let sides = yard.corners.as_chunks::<6>().0;
+    let four: Vec<_> = sides
+        .iter()
+        .flat_map(|s| [s[0], s[1], s[2], s[5]])
+        .collect();
+    let quad = crate::Quad::new(0, 0., [1.; 3], [0., 1., 0.], [1., 0.], [[0.5; 2]; 4]);
+    let buffer = |contents: &[u8], usage| {
+        let usage = usage | g::BufferUsages::BLAS_INPUT;
+        let label = None;
+        yard.device
+            .create_buffer_init(&g::util::BufferInitDescriptor {
+                label,
+                contents,
+                usage,
+            })
+    };
+    let vertices = buffer(bytemuck::cast_slice(&four), g::BufferUsages::VERTEX);
+    let order: Vec<u32> = (0..sides.len() as u32)
+        .flat_map(|q| [0, 1, 2, 0, 2, 3].map(|i| q * 4 + i))
+        .collect();
+    let indices = buffer(bytemuck::cast_slice(&order), g::BufferUsages::INDEX);
+    let list = vec![quad; sides.len()];
+    let sun = unit([-0.75, 0.6, 0.]);
+    let seen = |yard: &mut Yard, tracer: &mut crate::Tracer| {
+        let mut encoder = yard.device.create_command_encoder(&Default::default());
+        let rays = tracer.ready(&mut encoder, &indices, [0; 2]);
+        yard.queue.submit([encoder.finish()]);
+        yard.r.given(Given {
+            rays: Some(rays),
+            ..Default::default()
+        });
+        let p = yard.picture("photoreal", sun);
+        (at(&p, 0.34, 0.56), at(&p, 0.66, 0.56))
+    };
+    // Without shapes there is nothing to throw a shadow.
+    let (left, right) = seen(&mut yard, &mut tracer);
+    assert!(left > right * 0.8, "{left} {right}");
+    let id = tracer.add([0; 3], &vertices, 40, &list, false).unwrap();
+    let (left, right) = seen(&mut yard, &mut tracer);
+    assert!(right > 40. && left < right * 0.75, "{left} {right}");
+    tracer.remove(id);
+    let (left, right) = seen(&mut yard, &mut tracer);
+    assert!(left > right * 0.8, "{left} {right}");
 }

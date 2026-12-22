@@ -1131,11 +1131,13 @@ name = "kestrel-bridge"
 version = "0.1.0-dev.1"
 dependencies = [
  "ash",
+ "image",
  "kestrel-editor",
  "kestrel-interface",
  "kestrel-overlay",
  "kestrel-plugins",
  "kestrel-render",
+ "kestrel-scene",
  "pollster",
  "serde_json",
  "wgpu",
@@ -1268,6 +1270,7 @@ name = "kestrel-render"
 version = "0.1.0-dev.1"
 dependencies = [
  "bytemuck",
+ "image",
  "kestrel-scene",
  "pollster",
  "serde",

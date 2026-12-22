@@ -2,12 +2,13 @@
 use crate::{
     block::Block,
     share::{FORMAT, Things},
-    tiles::{Kind, Sprite, Tiles},
+    tiles::{Kind, Sprite, Tiles, short},
 };
 use kestrel_overlay::Options;
 use kestrel_render::{
-    Camera, Cell, Eye, Fluid, Given, Mesh, Pack, Place, Renderer, Scene, Surface,
+    Camera, Cell, Eye, Fluid, Given, Id, Mesh, Pack, Place, Quad, Renderer, Scene, Surface, Tracer,
     camera::{moved, times},
+    matter,
 };
 use std::collections::HashMap;
 use wgpu::{self as g, util::DeviceExt};
@@ -17,11 +18,17 @@ const SIZE: [u32; 3] = [256; 3];
 /// One corner of the game's block meshes: position, color, place on the sheet
 /// and light.
 const CORNER: usize = 28;
+/// Size of one corner in the renderer's meshes of blocks and of fluids.
+const STRIDE: [u64; 2] = [40, 32];
 
 struct Part {
     surface: Surface,
     vertices: g::Buffer,
     quads: u32,
+    /// What rays need to know, on cards that trace them.
+    list: Vec<Quad>,
+    holes: bool,
+    shape: Option<Id>,
 }
 pub struct World {
     device: g::Device,
@@ -36,6 +43,8 @@ pub struct World {
     origin: [i32; 2],
     pack: Pack,
     revision: Option<u64>,
+    /// Shapes for the card's own ray tracing, while a look asks for them.
+    tracer: Option<Tracer>,
 }
 /// How the game sees its world in this frame.
 pub struct Look {
@@ -55,6 +64,8 @@ pub struct Look {
     night_sight: f32,
     /// Blocks being broken, and how far that is from 0 to 9.
     cracks: Vec<([i32; 3], i32)>,
+    /// Picture of the held item.
+    held: String,
 }
 impl Look {
     pub fn read(block: &mut Block) -> Result<Self, String> {
@@ -80,6 +91,7 @@ impl Look {
             cracks: (0..block.int()?.clamp(0, 8))
                 .map(|_| Ok(([block.int()?, block.int()?, block.int()?], block.int()?)))
                 .collect::<Result<_, String>>()?,
+            held: block.text().unwrap_or_default(),
         })
     }
     /// What turns the game's depth into blocks.
@@ -115,9 +127,47 @@ fn packed(lamp: f32, sky: f32) -> f32 {
     -1. - sky / 16. - 16. * lamp
 }
 
+struct Made {
+    surface: Surface,
+    bytes: Vec<u8>,
+    quads: u32,
+    list: Vec<Quad>,
+}
+/// The same corners for rays.
+fn traced(
+    tile: u32,
+    glow: f32,
+    at: [[f32; 3]; 4],
+    color: [f32; 3],
+    level: [f32; 2],
+    uv: [[f32; 2]; 4],
+) -> Quad {
+    let from = |i: usize| [0, 1, 2].map(|a| at[i][a] - at[0][a]);
+    let (a, b) = (from(1), from(2));
+    let n = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
+    let long = n.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-9);
+    let n = n.map(|v| v / long);
+    // The game's fixed shade per side goes, and only real tints stay.
+    let side = match n.map(|v| v.abs() > 0.95) {
+        [_, true, _] if n[1] < 0. => 0.5,
+        [_, _, true] => 0.8,
+        [true, ..] => 0.6,
+        _ => 1.,
+    };
+    let tone = color.map(|c| (c / side).min(1.));
+    let high = tone.iter().copied().fold(0., f32::max);
+    let low = tone.iter().copied().fold(1., f32::min);
+    let tint = if high - low < 0.03 { [1.; 3] } else { tone };
+    Quad::new(tile, glow, tint, n, level, uv)
+}
+
 /// Turn one of the game's block meshes into the renderer's, by surface.
-fn convert(tiles: &Tiles, layer: usize, data: &[u8]) -> Vec<(Surface, Vec<u8>, u32)> {
-    let mut made: Vec<(Surface, Vec<u8>, u32)> = Vec::new();
+fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
+    let mut made: Vec<Made> = Vec::new();
     for quad in data.as_chunks::<{ CORNER * 4 }>().0 {
         let num = |corner: usize, at: usize| {
             let i = corner * CORNER + at;
@@ -132,13 +182,33 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8]) -> Vec<(Surface, Vec<u8>, u
             (_, Kind::Lava) => Surface::Lava,
             _ => Surface::Block,
         };
-        let at = made.iter().position(|m| m.0 == surface);
+        let at = made.iter().position(|m| m.surface == surface);
         let at = at.unwrap_or_else(|| {
-            made.push((surface, Vec::with_capacity(data.len() * 3 / 2), 0));
+            made.push(Made {
+                surface,
+                bytes: Vec::with_capacity(data.len() * 3 / 2),
+                quads: 0,
+                list: Vec::new(),
+            });
             made.len() - 1
         });
-        let (_, out, count) = &mut made[at];
-        *count += 1;
+        let part = &mut made[at];
+        part.quads += 1;
+        if rays && matches!(surface, Surface::Block | Surface::Lava) {
+            let shorts = |c: usize, at: usize| {
+                let i = c * CORNER + at;
+                f32::from(u16::from_ne_bytes([quad[i], quad[i + 1]])).min(240.) / 240.
+            };
+            let level = [26, 24].map(|at| (0..4).map(|c| shorts(c, at)).sum::<f32>() / 4.);
+            let color = [12, 13, 14].map(|i| f32::from(quad[i]) / 255.);
+            let at = [0, 1, 2, 3].map(|c| [0, 4, 8].map(|i| num(c, i)));
+            let place = [0, 1, 2, 3].map(|c| tile.place(uv(c)));
+            let lava = surface == Surface::Lava;
+            let glow = if lava { 9. } else { tiles.glow(tile.layer) };
+            let quad = traced(tile.layer, glow, at, color, level, place);
+            part.list.push(quad);
+        }
+        let out = &mut part.bytes;
         for c in 0..4 {
             let start = c * CORNER;
             let color = [quad[start + 12], quad[start + 13], quad[start + 14]];
@@ -177,8 +247,24 @@ fn corners(device: &g::Device, quads: u32) -> g::Buffer {
     device.create_buffer_init(&g::util::BufferInitDescriptor {
         label: Some("corners"),
         contents: &bytes,
-        usage: g::BufferUsages::INDEX,
+        usage: g::BufferUsages::INDEX | traceable(device),
     })
+}
+
+/// Rays read the same buffers, on cards that trace them.
+fn traceable(device: &g::Device) -> g::BufferUsages {
+    if device.features().contains(kestrel_render::RAYS) {
+        g::BufferUsages::BLAS_INPUT
+    } else {
+        g::BufferUsages::empty()
+    }
+}
+fn forget(tracer: &mut Option<Tracer>, parts: &mut Vec<Part>) {
+    for part in parts.drain(..) {
+        if let (Some(tracer), Some(id)) = (tracer.as_mut(), part.shape) {
+            tracer.remove(id);
+        }
+    }
 }
 
 /// Whether any of a box could be in the picture.
@@ -198,6 +284,20 @@ fn seen(to_clip: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
 
 fn count(n: i32) -> Result<u32, String> {
     u32::try_from(n).map_err(|_| "A size was negative.".into())
+}
+
+fn shape(tracer: &mut Option<Tracer>, at: [i32; 3], part: &mut Part) {
+    if let Some(tracer) = tracer {
+        // Corners of blocks and of lava take the same room.
+        let corner = at.map(|n| n * 16);
+        part.shape = tracer.add(
+            corner,
+            &part.vertices,
+            STRIDE[usize::from(part.surface == Surface::Lava)],
+            &part.list,
+            part.holes,
+        );
+    }
 }
 
 impl World {
@@ -232,12 +332,14 @@ impl World {
             let [solid, r, g, b] = block.int()?.to_be_bytes();
             colors.push(([r, g, b].map(|n| f32::from(n) / 255.), solid != 0));
         }
-        let tiles = Self::read_tiles(device, queue, block, pixels)?;
+        let mut tiles = Self::read_tiles(device, queue, block, pixels)?;
+        tiles.dress(queue, &options.pack().rules);
         let views = [(); 3].map(|()| tiles.view.clone());
         let pack = options.pack().clone();
         let own = pack.clone();
-        let renderer =
+        let mut renderer =
             Renderer::sized(device, queue, FORMAT, own, views, colors, tiles.leafy, SIZE)?;
+        renderer.set_maps(Some(tiles.maps()));
         let most = 4096;
         Ok(Self {
             corners: corners(device, most),
@@ -250,6 +352,7 @@ impl World {
             origin: [0; 2],
             pack,
             revision: None,
+            tracer: None,
         })
     }
 
@@ -261,11 +364,34 @@ impl World {
         self.revision = Some(options.revision);
         let mut problem = None;
         if self.pack != *options.pack() {
+            let rules = &options.pack().rules;
+            if self.pack.rules != *rules {
+                self.tiles.dress(&self.queue, rules);
+            }
             self.pack = options.pack().clone();
             problem = self.renderer.set_pack(self.pack.clone()).err();
         }
         self.renderer.set(options.look());
+        let wanted = self.renderer.traces() && self.renderer.setting("rays") > 0.;
+        if wanted != self.tracer.is_some() {
+            self.tracer = None;
+            if wanted {
+                self.tracer = Tracer::new(&self.device, &self.queue);
+            }
+            for (at, parts) in &mut self.sections {
+                for part in parts.iter_mut().flatten() {
+                    part.shape = None;
+                    shape(&mut self.tracer, *at, part);
+                }
+            }
+        }
         problem
+    }
+
+    /// Read the options again even if they look unchanged.
+    #[cfg(test)]
+    pub fn again(&mut self) {
+        self.revision = None;
     }
 
     /// Take in a list of changes to the world.
@@ -309,7 +435,9 @@ impl World {
                 }
                 4 => {
                     let at = [block.int()?, block.int()?, block.int()?];
-                    self.sections.remove(&at);
+                    for mut parts in self.sections.remove(&at).into_iter().flatten() {
+                        forget(&mut self.tracer, &mut parts);
+                    }
                 }
                 5 => {
                     let at = [block.int()?, block.int()?, block.int()?];
@@ -317,12 +445,16 @@ impl World {
                     if let Some(parts) = self.sections.get_mut(&at) {
                         for (i, part) in parts.iter_mut().enumerate() {
                             if used >> i & 1 == 0 {
-                                part.clear();
+                                forget(&mut self.tracer, part);
                             }
                         }
                     }
                 }
-                6 => self.sections.clear(),
+                6 => {
+                    for mut parts in self.sections.drain().flat_map(|s| s.1) {
+                        forget(&mut self.tracer, &mut parts);
+                    }
+                }
                 7 => {
                     let to = [block.int()? * 16, block.int()? * 16];
                     let by = [0, 1].map(|i| to[i].saturating_sub(self.origin[i]));
@@ -331,25 +463,38 @@ impl World {
                         self.origin = to;
                     }
                 }
+                8 => {
+                    let name = block.text()?;
+                    let shine = block.on()?;
+                    let size = [count(block.int()?)?, count(block.int()?)?];
+                    let length = size[0].saturating_mul(size[1]).saturating_mul(4);
+                    let pixels = block.bytes(length as usize)?;
+                    self.tiles.give(&self.queue, &name, shine, size, pixels);
+                }
                 other => return Err(format!("Unknown change {other}.")),
             }
         }
     }
 
     pub fn mesh(&mut self, at: [i32; 3], layer: usize, data: &[u8]) {
-        let made = convert(&self.tiles, layer, data);
-        let parts: Vec<_> = made
+        let made = convert(&self.tiles, layer, data, self.renderer.traces());
+        let traceable = traceable(&self.device);
+        let mut parts: Vec<_> = made
             .into_iter()
-            .map(|(surface, bytes, quads)| Part {
-                surface,
+            .map(|m| Part {
+                surface: m.surface,
                 vertices: self
                     .device
                     .create_buffer_init(&g::util::BufferInitDescriptor {
                         label: Some("section"),
-                        contents: &bytes,
-                        usage: g::BufferUsages::VERTEX,
+                        contents: &m.bytes,
+                        usage: g::BufferUsages::VERTEX | traceable,
                     }),
-                quads,
+                quads: m.quads,
+                list: m.list,
+                // The first kind of mesh is whole blocks.
+                holes: layer > 0,
+                shape: None,
             })
             .collect();
         let largest = parts.iter().map(|p| p.quads).max().unwrap_or(0);
@@ -357,8 +502,12 @@ impl World {
             self.most = largest.next_power_of_two();
             self.corners = corners(&self.device, self.most);
         }
+        for part in &mut parts {
+            shape(&mut self.tracer, at, part);
+        }
         let section = self.sections.entry(at).or_default();
         if let Some(place) = section.get_mut(layer) {
+            forget(&mut self.tracer, place);
             *place = parts;
         }
     }
@@ -376,6 +525,7 @@ impl World {
             night_sight: look.night_sight,
             blind: look.blind,
             cracks: cracks.collect(),
+            held: Some(matter::held(&self.pack.rules.of(short(&look.held)))),
             ..Default::default()
         }
     }
@@ -403,7 +553,11 @@ impl World {
         output: &g::TextureView,
     ) {
         let camera = look.camera(self.origin);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
         let mut given = self.given(look);
+        if let Some(tracer) = &mut self.tracer {
+            given.rays = Some(tracer.ready(&mut encoder, &self.corners, self.origin));
+        }
         given.things = Some(things.world);
         given.hand = Some((things.hand, hand));
         given.casts = things.casts;
@@ -466,7 +620,6 @@ impl World {
             hand: None,
             solid: &|_| false,
         };
-        let mut encoder = self.device.create_command_encoder(&Default::default());
         self.renderer.draw(&mut encoder, &scene, size);
         self.renderer.present(&mut encoder, output);
         self.queue.submit([encoder.finish()]);
@@ -515,6 +668,7 @@ mod tests {
             blind: 0.,
             night_sight: 0.,
             cracks: Vec::new(),
+            held: String::new(),
         };
         let c = look.camera([1_000_000, -128]);
         assert_eq!(c.at, [40.5, 70., 98.25]);

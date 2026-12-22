@@ -12,6 +12,8 @@ mod gl;
 mod host;
 #[cfg(windows)]
 mod share;
+#[cfg(all(windows, any(test, feature = "record")))]
+mod tape;
 #[cfg(windows)]
 mod tiles;
 #[cfg(windows)]
