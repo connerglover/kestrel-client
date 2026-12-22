@@ -67,6 +67,8 @@ pub struct Saved {
     pub theme: String,
     pub builds: Vec<Build>,
     pub build: Option<u64>,
+    /// The Rust build to return to after using the Java game.
+    rust: Option<u64>,
     pub servers: Vec<Server>,
     /// Saved states by theme.
     pub states: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
@@ -83,6 +85,7 @@ impl Default for Saved {
             theme: crate::themes::DEFAULT.into(),
             builds: Vec::new(),
             build: None,
+            rust: None,
             servers: Vec::new(),
             states: BTreeMap::new(),
         }
@@ -173,6 +176,9 @@ impl Library {
 
     /// Every launcher has the original game, next to any builds the player added.
     fn add_official(&mut self) {
+        // Launchers from before this build existed save it without its mark.
+        let real = |b: &Build| b.official || !b.program.as_os_str().is_empty();
+        self.saved.builds.retain(real);
         if self.saved.builds.iter().any(|b| b.official) {
             return;
         }
@@ -206,6 +212,40 @@ impl Library {
     pub fn build(&self) -> Option<&Build> {
         let id = self.saved.build?;
         self.saved.builds.iter().find(|b| b.id == id)
+    }
+    /// Which client Play starts: Mojang's Java game, or a build of the Rust one.
+    pub fn client(&self) -> &'static str {
+        if self.build().is_some_and(|b| b.official) {
+            "java"
+        } else {
+            "rust"
+        }
+    }
+    /// Select a build, and remember the Rust one that was in use.
+    fn choose(&mut self, id: Option<u64>) {
+        if self.client() == "rust" && self.build().is_some() {
+            self.saved.rust = self.saved.build;
+        }
+        self.saved.build = id;
+    }
+    fn choose_client(&mut self, client: &str) -> Result<()> {
+        if client == self.client() {
+            return Ok(());
+        }
+        let mut builds = self.saved.builds.iter();
+        let id = match client {
+            "java" => builds.find(|b| b.official).map(|b| b.id),
+            "rust" => {
+                let mut own = builds.filter(|b| !b.official);
+                let first = own.clone().next();
+                own.find(|b| Some(b.id) == self.saved.rust)
+                    .or(first)
+                    .map(|b| b.id)
+            }
+            _ => return Err(format!("There is no client called {client}.")),
+        };
+        self.choose(id);
+        Ok(())
     }
     pub fn server(&self, id: u64) -> Option<&Server> {
         self.saved.servers.iter().find(|s| s.id == id)
@@ -340,8 +380,9 @@ impl Library {
             }
             "server_remove" => self.saved.servers.retain(|s| s.id != id(0)),
             "build_use" if self.saved.builds.iter().any(|b| b.id == id(0)) => {
-                self.saved.build = Some(id(0));
+                self.choose(Some(id(0)));
             }
+            "client_use" => self.choose_client(&text(0))?,
             "build_remove" => {
                 if self
                     .saved
@@ -353,7 +394,10 @@ impl Library {
                 }
                 self.saved.builds.retain(|b| b.id != id(0));
                 if self.build().is_none() {
-                    self.saved.build = self.saved.builds.first().map(|b| b.id);
+                    // Stay with the same client while it has builds left.
+                    let list = &self.saved.builds;
+                    let next = list.iter().find(|b| !b.official).or(list.first());
+                    self.saved.build = next.map(|b| b.id);
                 }
             }
             "build_options" => {
@@ -461,6 +505,7 @@ impl Library {
             ("profiles", list.iter().enumerate().map(profile).collect()),
             ("plugins", plugins.collect()),
             ("servers", servers.collect()),
+            ("client", self.client().into()),
             ("build", self.build().map(build).unwrap_or_default()),
             ("builds", s.builds.iter().map(build).collect()),
             ("settings", Value::map([("after", after.into())])),

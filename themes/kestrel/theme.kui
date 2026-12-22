@@ -312,7 +312,7 @@ part Home() {
     text { text: "Kestrel"  size: title  weight: 770  spacing: -0.06  line: 1  margin: [0, 0, short ? 14 : 20, -4] }
 
     row {
-      gap: 10
+      gap: 10  wrap: true
       row {
         let ready = build.ready
         disabled: running
@@ -325,10 +325,31 @@ part Home() {
         icon { path: ready ? "M8 5.500v13l10.500-6.500Z" : i_plus  stroke: ready ? 0 : 2  width: 18  height: 18 }
         text { text: download.on ? "Getting ready, " + download.percent + "%" : running ? "Playing" : ready ? "Play" : "Add a game build" }
       }
+      // Which client Play starts.
+      row {
+        height: 56  padding: 5  radius: 13  align: center  color: ink
+        glass: 44  fill: alpha(tint, 0.6)  fill2: alpha(tint2, 0.6)  angle: 115  border: 1  border_color: #ffffff17
+        box {
+          absolute: true  left: 5  top: 5  width: 72  height: 46  radius: 9  fill: chosen
+          x: client == "java" ? 0 : 72
+          animate x 340ms spring
+        }
+        each c in [["java", "Java"], ["rust", "Rust"]] {
+          row {
+            let here = client == pick(c, 0)
+            label: "Use the " + pick(c, 1) + " client" + (here ? ", in use" : "")
+            width: 72  height: 46  radius: 9  align: center  justify: center
+            color: here or hover ? ink : soft
+            animate color 140ms
+            on click { client_use(pick(c, 0)) }
+            text { text: pick(c, 1)  weight: 660 }
+          }
+        }
+      }
       if build {
         row {
           label: "Change game build, now " + build.name
-          padding: [0, 20]  radius: 13  align: center  color: ink
+          height: 56  padding: [0, 20]  radius: 13  align: center  color: ink
           max_width: 260
           glass: 44  fill: alpha(tint, 0.6)  fill2: alpha(tint2, 0.6)  angle: 115  border: 1  border_color: #ffffff17
           scale: hover ? 1.03 : 1

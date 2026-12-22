@@ -273,6 +273,40 @@ fn one_program_can_be_several_builds() {
 }
 
 #[test]
+fn a_switch_picks_the_java_or_rust_client() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let name = |w: &Walk| w.desk.library.build().map(|b| b.name.clone());
+    // Without a Rust build, Play turns into a way to add one.
+    w.click("Use the Rust client");
+    assert_eq!((w.desk.library.client(), name(&w)), ("rust", None));
+    assert_eq!(w.click("Add a game build"), [Ask::PickBuild]);
+    let again = Desk::open(dir.path()).unwrap();
+    assert_eq!(again.library.client(), "rust");
+
+    let exe = std::env::current_exe().unwrap();
+    let lib = &mut w.desk.library;
+    lib.set_build("Survival", &exe, "", false).unwrap();
+    lib.set_build("Village", &exe, "", false).unwrap();
+    let village = lib.saved.builds.last().unwrap().id as f64;
+    lib.apply("build_use", &[village.into()]).unwrap();
+    w.desk.reload();
+    w.wait();
+    w.click("Use the Java client");
+    assert!(w.sees("Minecraft 1.8.9"));
+    // The choice of Rust build survives a trip to Java and a restart.
+    let mut w = Walk::new(dir.path(), "classic");
+    assert_eq!(w.desk.library.client(), "java");
+    w.click("Use Rust");
+    assert_eq!(name(&w).as_deref(), Some("Village"));
+    let lib = &mut w.desk.library;
+    lib.apply("build_remove", &[village.into()]).unwrap();
+    assert_eq!(name(&w).as_deref(), Some("Survival"));
+    let lib = &mut w.desk.library;
+    assert!(lib.apply("client_use", &["other".into()]).is_err());
+}
+
+#[test]
 fn the_original_game_comes_with_every_launcher() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");

@@ -95,13 +95,14 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `profile` `profiles` | `id` `index` `name` `plugins` |
 | `plugins` | `id` `name` `note` `on` |
 | `servers` | `id` `name` `address` |
+| `client` | `"java"` for the official game with Kestrel added, `"rust"` for any other build |
 | `build` `builds` | `id` `name` `note` `options` `terminal` `ready` `official`. The official game is downloaded from Mojang |
 | `download` | `on` and `percent` while the official game is being prepared. `running` is true then too |
 | `themes` | `id` `name` `note` `here` |
 | `settings.after` | `"hide"`, `"stay"` or `"close"` when the game starts |
 | `running` `notice` `notice_log` `blur` `maximized` | Current situation. Show `notice` somewhere, since errors arrive there |
 
-Actions: `play()` `join(server)` `profile_use(id)` `profile_step(n)` `profile_add(name)` `profile_remove(id)` `plugin_set(id, on)` `server_add(name, address)` `server_remove(id)` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `themes_open()` `log_open()` `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
+Actions: `play()` `join(server)` `profile_use(id)` `profile_step(n)` `profile_add(name)` `profile_remove(id)` `plugin_set(id, on)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `themes_open()` `log_open()` `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
 
 ## In-game menus
 
@@ -137,6 +138,8 @@ Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `more`, `option_press(i
 # Game builds
 
 **Minecraft 1.8.9** is always in the list. The launcher gets it from Mojang the first time and adds Kestrel to it as it starts. See [the real game](real-game.md).
+
+The launcher's **Java** and **Rust** switch picks what Play starts. Java is Minecraft 1.8.9. Rust is the build you used last out of the ones you added.
 
 A build is any game program on this computer. Settings keeps its location, so Play always starts the newest version after you rebuild it in place. Its output goes to `logs` in the launcher's data folder. Turn on **Open a terminal** for a build that takes typed commands. Its output then appears in that terminal instead.
 

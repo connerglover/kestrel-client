@@ -68,6 +68,13 @@ screen launcher {
       text { text: "Profile: " + profile.name }
       text { text: notice == "" ? (build ? build.name : "No game build yet") : notice  color: #bdbdbd }
     }
+    each c in ["Java", "Rust"] {
+      row {
+        label: "Use " + c
+        on click { client_use(lower(c)) }
+        Block(c + (client == lower(c) ? " (in use)" : ""), 0)
+      }
+    }
     row {
       disabled: running
       width: 260  height: 54  align: center  justify: center
