@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#![no_std]
+
+const PLAYERS: usize = 0;
+
+kestrel_sdk::plugin!(
+    r##"{"id": "address", "name": "Server address", "note": "The server you are playing on.", "group": "HUD", "reads": ["server"], "settings": [
+    {"id": "players", "label": "Show how many are online", "kind": "toggle", "default": false}
+]}"##,
+    () = (),
+    |_, g, out| {
+        if g.server.on != 0 {
+            out.row("", g.server.address.str());
+            if g.on(PLAYERS) {
+                out.row("Players", g.server.players);
+            }
+        }
+    }
+);

@@ -32,7 +32,7 @@ screen launcher {
   }
   row {
     padding: [8, 8, 0, 8]  gap: 2
-    each name in ["News", "Profiles", "Builds", "Options"] {
+    each name in ["News", "Profiles", "Plugins", "Builds", "Options"] {
       row {
         height: 30  padding: [0, 18]  align: center
         fill: tab == name ? #3d3d3d : hover ? #363636 : #242424
@@ -52,12 +52,23 @@ screen launcher {
         row { on click { profile_use(p.id) }  Block(p.name + (p.id == profile.id ? " (in use)" : ""), 260) }
       }
     }
+    if tab == "Plugins" {
+      each p in plugins {
+        row {
+          gap: 12  align: center
+          row { label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Block(p.name + (p.on ? " (on)" : ""), 260) }
+          text { text: p.note  color: #bdbdbd }
+        }
+      }
+      row { on click { plugin_add() }  Block("Add a plugin", 260) }
+    }
     if tab == "Builds" {
       each b in builds { row { on click { build_use(b.id) }  Block(b.name + (b.id == build.id ? " (in use)" : ""), 260) } }
       row { on click { build_add() }  Block("Add a build", 260) }
     }
     if tab == "Options" {
       text { text: "Theme"  weight: 700 }
+      row { on click { theme_edit() }  Block("Edit this theme", 260) }
       each t in themes { row { on click { theme_use(t.id) }  Block(t.name + (t.here ? " (in use)" : ""), 260) } }
     }
   }

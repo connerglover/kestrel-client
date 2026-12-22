@@ -1,7 +1,7 @@
 //! Turns a theme and host data into a laid out, animated and interactive tree.
 //! The tree is rebuilt for each frame. Anything that lasts is kept by element key.
 use crate::{
-    syntax::{Action, Ease, Element, Expr, Item, Name, Timing},
+    syntax::{self, Action, Ease, Element, Expr, Item, Name, Timing},
     text::{Shaped, Style as TextStyle, Texts},
     theme::{Picture, Theme},
     value::{self, Rgba, Value},
@@ -22,6 +22,8 @@ const TEXT_LIMIT: usize = 4096;
 
 pub type Key = u64;
 type Env = Vec<(Name, Value)>;
+/// The parts an element came through, by where each is used and which use it is.
+type Calls = Rc<Vec<(u32, Key)>>;
 
 /// A request from the theme to the host program.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +45,16 @@ impl Area {
     }
     pub fn meets(&self, o: &Area) -> bool {
         self.x < o.x + o.w && o.x < self.x + self.w && self.y < o.y + o.h && o.y < self.y + self.h
+    }
+    /// The smallest area around both.
+    pub fn join(&self, o: &Area) -> Area {
+        let (x, y) = (self.x.min(o.x), self.y.min(o.y));
+        Area {
+            x,
+            y,
+            w: (self.x + self.w).max(o.x + o.w) - x,
+            h: (self.y + self.h).max(o.y + o.h) - y,
+        }
     }
     fn cut(&self, o: &Area) -> Area {
         let (x, y) = (self.x.max(o.x), self.y.max(o.y));
@@ -72,6 +84,8 @@ pub enum Paint {
     Glass {
         blur: f32,
         saturate: f32,
+        /// Thickness, width of the round edge, highlight and color split.
+        lens: Option<[f32; 4]>,
         a: Rgba,
         b: Rgba,
         angle: f32,
@@ -107,7 +121,31 @@ pub struct Mark {
 
 type Handlers = Vec<(&'static str, Rc<Vec<Action>>, Env)>;
 
+/// One thing on screen as its author wrote it: an element or a used part.
+#[derive(Clone, Debug)]
+pub struct Layer {
+    /// Where it starts in the theme's file.
+    pub at: usize,
+    pub key: Key,
+    pub part: bool,
+    pub kind: &'static str,
+    /// The layer around it, as a place in the same list.
+    pub parent: Option<usize>,
+    pub depth: usize,
+    pub area: Area,
+    pub scale: f32,
+    pub shown: bool,
+    pub hidden: bool,
+    /// Its text, or its accessible name.
+    pub words: String,
+    node: usize,
+}
+
 struct Node {
+    at: u32,
+    calls: Calls,
+    /// Where each property was set, while an editor is watching.
+    sets: Vec<(&'static str, u32)>,
     key: Key,
     kind: &'static str,
     parent: Option<usize>,
@@ -214,6 +252,8 @@ fn blends(a: &Value, b: &Value) -> bool {
 struct Keep {
     motions: HashMap<&'static str, Motion>,
     scroll: f32,
+    /// What the bound state said last, to notice when someone sets it.
+    told: f64,
     frame: u64,
 }
 
@@ -274,11 +314,20 @@ pub struct Ui {
     commands: Vec<Command>,
     problem: Option<String>,
     pictures: HashMap<Name, Rc<Picture>>,
+    /// Remember where each property was set, for an editor.
+    pub watched: bool,
+    /// Draw this element as if the pointer were over it.
+    pub posed: Option<Key>,
+    /// Lay out hidden elements too, and draw them faintly.
+    pub reveal: bool,
+    /// Values an editor shows in place of the host's or the theme's own.
+    pub pretend: BTreeMap<String, Value>,
 }
 
 struct Build<'a> {
     ui: &'a mut Ui,
     env: Env,
+    calls: Calls,
 }
 
 impl Ui {
@@ -314,6 +363,10 @@ impl Ui {
             commands: Vec::new(),
             problem: None,
             pictures: HashMap::new(),
+            watched: false,
+            posed: None,
+            reveal: false,
+            pretend: BTreeMap::new(),
             theme: theme.clone(),
         };
         for state in &theme.file.states {
@@ -332,12 +385,155 @@ impl Ui {
         ui
     }
 
+    /// Show another version of the same theme and keep everything else.
+    /// Returns whether it brings other fonts, which its renderer has to forget.
+    pub fn change_theme(&mut self, theme: Rc<Theme>) -> bool {
+        let fonts = !Rc::ptr_eq(&theme.fonts, &self.theme.fonts);
+        if fonts {
+            self.texts = Texts::new(&theme.fonts);
+        }
+        self.theme = theme.clone();
+        for state in &theme.file.states {
+            if !self.states.contains_key(&state.name) {
+                let first = self.eval(&state.first, &Vec::new());
+                self.states.insert(state.name.clone(), first);
+            }
+        }
+        fonts
+    }
+    pub fn theme(&self) -> &Rc<Theme> {
+        &self.theme
+    }
+
+    /// Everything on screen as layers, each after the one around it.
+    pub fn layers(&self) -> Vec<Layer> {
+        let mut out: Vec<Layer> = Vec::with_capacity(self.nodes.len());
+        let mut of_node: Vec<Option<usize>> = vec![None; self.nodes.len()];
+        let mut uses: HashMap<Key, usize> = HashMap::new();
+        for (i, node) in self.nodes.iter().enumerate() {
+            let Some(p) = node.parent else { continue };
+            let mut parent = of_node[p];
+            let hidden = node.yes("hidden");
+            for (at, key) in &node.calls[self.nodes[p].calls.len()..] {
+                let next = out.len();
+                let depth = parent.map_or(0, |p: usize| out[p].depth + 1);
+                let slot = *uses.entry(*key).or_insert(next);
+                if slot == next {
+                    out.push(Layer {
+                        at: *at as usize,
+                        key: *key,
+                        part: true,
+                        kind: "part",
+                        parent,
+                        depth,
+                        area: node.area,
+                        scale: self.nodes[p].scale,
+                        shown: node.shown,
+                        hidden: false,
+                        words: String::new(),
+                        node: i,
+                    });
+                } else if node.shown {
+                    let layer = &mut out[slot];
+                    layer.area = if layer.shown {
+                        layer.area.join(&node.area)
+                    } else {
+                        node.area
+                    };
+                    layer.shown = true;
+                }
+                parent = Some(slot);
+            }
+            of_node[i] = Some(out.len());
+            let words = match node.get("label") {
+                Value::Null if node.kind == "text" => node.get("text").text(),
+                Value::Null if node.kind == "image" => node.get("source").text(),
+                Value::Null => node.get("piece").text(),
+                label => label.text(),
+            };
+            out.push(Layer {
+                at: node.at as usize,
+                key: node.key,
+                part: false,
+                kind: node.kind,
+                parent,
+                depth: parent.map_or(0, |p| out[p].depth + 1),
+                area: node.area,
+                scale: node.scale,
+                shown: node.shown,
+                hidden,
+                words: words.to_string(),
+                node: i,
+            });
+        }
+        out
+    }
+    /// What a layer's property is right now. Text looks include what they inherit.
+    pub fn layer_value(&self, layer: &Layer, name: &str) -> Value {
+        let Some(node) = self.nodes.get(layer.node).filter(|_| !layer.part) else {
+            return Value::Null;
+        };
+        match name {
+            "color" => Value::Color(node.look.color),
+            "size" => f64::from(node.look.size).into(),
+            "weight" => f64::from(node.look.weight).into(),
+            _ => node.get(name).clone(),
+        }
+    }
+    /// Where the property that a layer shows was written.
+    pub fn layer_source(&self, layer: &Layer, name: &str) -> Option<usize> {
+        let node = self.nodes.get(layer.node).filter(|_| !layer.part)?;
+        let set = node.sets.iter().rev().find(|s| s.0 == name)?;
+        Some(set.1 as usize)
+    }
+    /// The kind, area and scale of the element that arranges a layer.
+    pub fn layer_frame(&self, layer: &Layer) -> (&'static str, Area, f32) {
+        let i = self.nodes.get(layer.node).and_then(|n| n.parent);
+        let node = &self.nodes[i.unwrap_or(0)];
+        (node.kind, node.area, node.scale)
+    }
+    /// What a piece of a theme comes to, apart from names that only exist
+    /// around one element.
+    pub fn work_out(&mut self, value: &str) -> Value {
+        match syntax::value(value) {
+            Ok(e) => self.eval(&e, &Vec::new()),
+            Err(_) => Value::Null,
+        }
+    }
+    /// The value of one of the theme's own names.
+    pub fn named(&self, name: &str) -> Value {
+        let found = self.globals.iter().find(|g| *g.0 == *name);
+        found.map(|g| g.1.clone()).unwrap_or_default()
+    }
+    /// Elements marked as standing in for something the host draws.
+    pub fn pieces(&self) -> Vec<(String, Area, f32, bool)> {
+        let found = self.nodes.iter().filter(|n| n.yes("piece"));
+        found
+            .map(|n| {
+                let shown = n.shown && !n.yes("hidden");
+                (n.get("piece").text().to_string(), n.area, n.scale, shown)
+            })
+            .collect()
+    }
+    /// Whether something here would take a click at this point.
+    pub fn covers(&self, at: [f32; 2]) -> bool {
+        self.hit(at).is_some() || self.modal().is_some()
+    }
+
     pub fn set_data(&mut self, data: BTreeMap<String, Value>) {
         self.data = Rc::new(data);
+    }
+    /// Change one name without going through all the others.
+    pub fn set_datum(&mut self, name: &str, value: Value) {
+        Rc::make_mut(&mut self.data).insert(name.into(), value);
     }
     /// Offer a picture that isn't part of the theme. Names must not be reused
     /// for a different picture, since the renderer keeps what it uploaded.
     pub fn set_picture(&mut self, name: &str, picture: Rc<Picture>) {
+        if name.starts_with(crate::gpu::LIVE) {
+            self.pictures
+                .retain(|n, _| !n.starts_with(crate::gpu::LIVE));
+        }
         self.pictures.insert(name.into(), picture);
     }
     pub fn has_picture(&self, name: &str) -> bool {
@@ -358,6 +554,15 @@ impl Ui {
         let slot = self.states.get_mut(name);
         slot.map(|s| *s = value).is_some()
     }
+    /// What the host said about a name.
+    pub fn lookup_data(&self, name: &str) -> Value {
+        let own = self.pretend.get(name).or_else(|| self.data.get(name));
+        own.cloned().unwrap_or_default()
+    }
+    /// Whether the pointer is holding something down.
+    pub fn held(&self) -> bool {
+        self.pressed.is_some()
+    }
     pub fn take_commands(&mut self) -> Vec<Command> {
         std::mem::take(&mut self.commands)
     }
@@ -374,6 +579,9 @@ impl Ui {
             return v.clone();
         }
         if let Some((_, v)) = self.globals.iter().rev().find(|(n, _)| **n == *name) {
+            return v.clone();
+        }
+        if let Some(v) = self.pretend.get(name) {
             return v.clone();
         }
         if let Some(v) = self.states.get(name).or_else(|| self.data.get(name)) {
@@ -501,6 +709,7 @@ impl Ui {
         self.nodes.clear();
         let mut build = Build {
             env: Vec::new(),
+            calls: Calls::default(),
             ui: self,
         };
         let root = Element {
@@ -565,7 +774,7 @@ impl Ui {
                 }
             });
             let id = tree
-                .new_leaf_with_context(layout_style(node), i)
+                .new_leaf_with_context(layout_style(node, self.reveal), i)
                 .expect("a new leaf is always valid");
             ids.push(id);
         }
@@ -597,6 +806,7 @@ impl Ui {
         if done.is_err() {
             return;
         }
+        let reveal = self.reveal;
         // Resolve positions, transforms, clips and visibility from the top down.
         let window = Area {
             x: 0.,
@@ -625,19 +835,60 @@ impl Ui {
             let node = &mut self.nodes[i];
             let own = node.num("scale", 1.).clamp(0., 20.);
             let (w, h) = (l.size.width * scale, l.size.height * scale);
+            // Percentages move an element by its own size.
+            let by = |v: &Value, size: f32| match v {
+                Value::Percent(p) => *p as f32 / 100. * size,
+                v => v.num().filter(|n| n.is_finite()).unwrap_or(0.) as f32,
+            };
+            let x = by(node.get("x"), l.size.width);
+            let y = by(node.get("y"), l.size.height);
+            // Something held at an edge stays there when its scale changes.
+            let absolute = node.yes("absolute");
+            let hold = |near: &str, far: &str, by: &str| match node.get(by) {
+                _ if !absolute => 0.5,
+                Value::Percent(p) => (*p as f32 / -100.).clamp(0., 1.),
+                _ => match (node.get(near), node.get(far)) {
+                    (Value::Null, Value::Null) => 0.5,
+                    (_, Value::Null) => 0.,
+                    (Value::Null, _) => 1.,
+                    _ => 0.5,
+                },
+            };
+            let (hx, hy) = (hold("left", "right", "x"), hold("top", "bottom", "y"));
             node.area = Area {
-                x: at[0] + (l.location.x + node.num("x", 0.)) * scale + w * (1. - own) / 2.,
-                y: at[1] + (l.location.y + node.num("y", 0.)) * scale + h * (1. - own) / 2.,
+                x: at[0] + (l.location.x + x) * scale + w * (1. - own) * hx,
+                y: at[1] + (l.location.y + y) * scale + h * (1. - own) * hy,
                 w: w * own,
                 h: h * own,
             };
             node.scale = scale * own;
             node.clip = clip;
-            node.shown = shown && node.num("opacity", 1.) > 0.01;
+            node.shown = shown && node.num("opacity", 1.) > 0.01 && (reveal || !node.yes("hidden"));
             if node.yes("scroll") {
                 let most = (l.content_size.height - l.size.height).max(0.);
-                if let Some(keep) = self.keep.get_mut(&node.key) {
-                    keep.scroll = keep.scroll.clamp(0., most);
+                let Some(keep) = self.keep.get_mut(&node.key) else {
+                    continue;
+                };
+                let bound = node.bind.as_ref().and_then(|b| self.states.get(b));
+                if let Some(to) = bound.and_then(Value::num)
+                    && to != keep.told
+                {
+                    keep.scroll = to as f32 * most;
+                    self.moving = true;
+                }
+                keep.scroll = keep.scroll.clamp(0., most);
+                if let Some(bind) = &node.bind {
+                    keep.told = f64::from(keep.scroll / most.max(1.));
+                    let seen = f64::from((l.size.height / l.content_size.height.max(1.)).min(1.));
+                    let size: Name = format!("{bind}_size").into();
+                    for (name, value) in [(bind, keep.told), (&size, seen)] {
+                        if let Some(state) = self.states.get_mut(name)
+                            && state.num() != Some(value)
+                        {
+                            *state = value.into();
+                            self.moving = true;
+                        }
+                    }
                 }
             }
         }
@@ -712,16 +963,17 @@ impl Ui {
         self.slide_to_pointer();
     }
     fn slide_to_pointer(&mut self) {
-        if let (Some([x, _]), Some(key)) = (self.pointer, self.pressed)
+        if let (Some([x, y]), Some(key)) = (self.pointer, self.pressed)
             && let Some(i) = self.index(key)
         {
             let area = self.nodes[i].area;
-            self.slide(i, (x - area.x) / area.w.max(1.));
+            let down = (y - area.y) / area.h.max(1.);
+            self.slide(i, (x - area.x) / area.w.max(1.), down);
         }
     }
-    fn slide(&mut self, i: usize, at: f32) {
-        let at = f64::from(at.clamp(0., 1.));
-        self.fire_with(i, "slide", &[("at", at.into())]);
+    fn slide(&mut self, i: usize, at: f32, down: f32) {
+        let [at, down] = [at, down].map(|n| f64::from(n.clamp(0., 1.)));
+        self.fire_with(i, "slide", &[("at", at.into()), ("down", down.into())]);
     }
 
     pub fn pointer_down(&mut self) -> Grab {
@@ -939,7 +1191,7 @@ impl Ui {
             };
             if let Some(to) = to {
                 self.keyboard = true;
-                return self.slide(i, to);
+                return self.slide(i, to, 0.5);
             }
         }
         match press {
@@ -1191,6 +1443,9 @@ impl Ui {
             let node = &self.nodes[i];
             let above = node.parent.map_or(1., |p| opacity[p]);
             opacity[i] = above * node.num("opacity", 1.).clamp(0., 1.);
+            if node.yes("hidden") {
+                opacity[i] *= 0.35;
+            }
             clip_radius[i] = node.parent.map_or(0., |p| {
                 let parent = &self.nodes[p];
                 if parent.yes("clip") || parent.yes("scroll") {
@@ -1270,13 +1525,20 @@ impl Ui {
         let border = if border > 0. { border.max(1.) } else { 0. };
         let border_color = node.get("border_color").color().unwrap_or([0.; 4]);
         let glass = node.num("glass", 0.) * scale;
-        if glass > 0. {
+        let bend = node.num("bend", 0.) * scale;
+        let lens = (bend > 0.).then(|| {
+            let bevel = node.num("bevel", 12.) * scale;
+            let bevel = bevel.clamp(1., half.max(1.));
+            [bend, bevel, node.num("shine", 1.), node.num("fringe", 0.)]
+        });
+        if glass > 0. || lens.is_some() {
             push(
                 area,
                 radius,
                 Paint::Glass {
                     blur: glass,
                     saturate: node.num("saturate", 1.25),
+                    lens,
                     a: fill,
                     b: end,
                     angle,
@@ -1494,6 +1756,9 @@ impl Build<'_> {
         let index = self.ui.nodes.len();
         let above = parent.map(|p| self.ui.nodes[p].disabled);
         self.ui.nodes.push(Node {
+            at: el.at.byte,
+            calls: self.calls.clone(),
+            sets: Vec::new(),
             key,
             kind: el.kind,
             parent,
@@ -1530,7 +1795,7 @@ impl Build<'_> {
         }
         let ui = &self.ui;
         let local = [
-            ("hover", ui.over.contains(&key)),
+            ("hover", ui.over.contains(&key) || ui.posed == Some(key)),
             ("pressed", ui.pressed == Some(key) && ui.over.contains(&key)),
             (
                 "focus",
@@ -1558,8 +1823,11 @@ impl Build<'_> {
                 Item::Prop("bind", Expr::Name(name, _), _) => {
                     self.ui.nodes[node].bind = Some(name.clone());
                 }
-                Item::Prop(name, e, _) => {
+                Item::Prop(name, e, at) => {
                     let v = self.ui.eval(e, &self.env);
+                    if self.ui.watched {
+                        self.ui.nodes[node].sets.push((name, at.byte));
+                    }
                     self.ui.nodes[node].props.insert(name, v);
                 }
                 Item::If(test, yes, no) => {
@@ -1664,7 +1932,7 @@ impl Build<'_> {
             };
             match item {
                 Item::Node(el) => self.element(el, Some(node), child(0), depth + 1),
-                Item::Part(name, args, _) => {
+                Item::Part(name, args, at) => {
                     let args: Vec<_> = args.iter().map(|e| self.ui.eval(e, &self.env)).collect();
                     let theme = self.ui.theme.clone();
                     let Some(part) = theme.file.parts.iter().find(|p| p.name == *name) else {
@@ -1677,7 +1945,11 @@ impl Build<'_> {
                     // Parts only see their own values and the theme's globals.
                     let outer = std::mem::take(&mut self.env);
                     self.env = part.params.iter().cloned().zip(args).collect();
+                    let mut calls = self.calls.to_vec();
+                    calls.push((at.byte, child(0)));
+                    let calls = std::mem::replace(&mut self.calls, Rc::new(calls));
                     self.children(&part.items, node, child(0), depth + 1);
+                    self.calls = calls;
                     self.env = outer;
                 }
                 Item::If(test, yes, no) => {
@@ -1730,7 +2002,7 @@ fn pad(node: &Node) -> [f32; 4] {
     sides(node.get("padding"))
 }
 
-fn layout_style(node: &Node) -> taffy::Style {
+fn layout_style(node: &Node, reveal: bool) -> taffy::Style {
     use taffy::prelude as t;
     let dim = |p: &str| match node.get(p) {
         Value::Num(n) => Dimension::length(*n as f32),
@@ -1769,7 +2041,11 @@ fn layout_style(node: &Node) -> taffy::Style {
     };
     let scroll = node.yes("scroll");
     taffy::Style {
-        display: t::Display::Flex,
+        display: if node.yes("hidden") && !reveal {
+            t::Display::None
+        } else {
+            t::Display::Flex
+        },
         position: if node.yes("absolute") {
             t::Position::Absolute
         } else {

@@ -54,6 +54,10 @@ impl<'a> Block<'a> {
             self.at += 4;
         }
     }
+    /// How many bytes are left.
+    pub fn left(&self) -> usize {
+        self.bytes.len() - self.at
+    }
     pub fn put_int(&mut self, n: i32) {
         self.put(n.to_ne_bytes());
     }

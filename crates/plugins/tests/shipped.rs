@@ -1,0 +1,259 @@
+//! Runs the built client plugins. Build them first with tools/build-client-plugins.py.
+use kestrel_plugins::{
+    Guest, Row, Shown, folder,
+    live::{Effect, Game, Item, Slot, Text},
+};
+use std::{collections::BTreeMap, path::Path, time::Instant};
+
+fn all() -> Option<BTreeMap<String, Guest>> {
+    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out/plugins/client");
+    let (found, problems) = folder(&[&built]);
+    assert!(problems.is_empty(), "{problems:?}");
+    if found.is_empty() {
+        eprintln!("SKIPPED: the client plugins are not built.");
+        return None;
+    }
+    let ready = |(about, bytes): (kestrel_plugins::About, Vec<u8>)| {
+        let guest = Guest::new(about.clone(), &bytes);
+        (
+            about.id.clone(),
+            guest.unwrap_or_else(|e| panic!("{}: {e}", about.id)),
+        )
+    };
+    Some(found.into_iter().map(ready).collect())
+}
+fn defaults(guest: &Guest, game: &mut Game) {
+    for (i, s) in guest.about.settings.iter().enumerate() {
+        game.settings[i] = s.number(&s.default);
+    }
+}
+fn run(all: &mut BTreeMap<String, Guest>, id: &str, game: &Game) -> Shown {
+    let guest = all.get_mut(id).unwrap();
+    let mut game = *game;
+    defaults(guest, &mut game);
+    guest.update(&game).unwrap_or_else(|e| panic!("{id}: {e}"))
+}
+fn texts(shown: &Shown) -> Vec<&str> {
+    let text = |r| match r {
+        &Row::Text { ref value, .. } | &Row::Item { ref value, .. } => value.as_str(),
+        Row::Effect { value, .. } => value,
+        Row::Key { name, .. } => name,
+    };
+    shown.rows.iter().map(text).collect()
+}
+
+#[test]
+fn every_plugin_answers_in_every_kind_of_situation() {
+    let Some(mut all) = all() else { return };
+    let mut full = Game::default();
+    full.always.now = i32::MAX;
+    full.always.memory = 9000;
+    full.player.x = -29_999_999.9;
+    full.player.yaw = -123_456.;
+    full.items.effects = [Effect {
+        id: 1,
+        level: 200,
+        seconds: i32::MAX,
+        name: Text::new("Speed"),
+    }; 16];
+    full.items.armor = [Item {
+        id: 310,
+        kind: 0,
+        count: 1,
+        left: -5,
+        whole: 363,
+        name: Text::new("Helmet"),
+    }; 4];
+    full.items.slots = [Slot {
+        id: 262,
+        kind: 0,
+        count: 64,
+    }; 36];
+    full.fight.hits = i32::MAX;
+    full.fight.reach = f32::NAN;
+    full.server.on = 1;
+    let (mut slowest, mut name) = (0, String::new());
+    for (id, guest) in &mut all {
+        for held in [0, 1] {
+            for game in [Game::default(), full, Game::default()] {
+                let mut game = Game {
+                    held: [held; 24],
+                    ..game
+                };
+                defaults(guest, &mut game);
+                let begin = Instant::now();
+                let shown = guest.update(&game).unwrap_or_else(|e| panic!("{id}: {e}"));
+                let took = begin.elapsed().as_micros();
+                if took > slowest {
+                    (slowest, name) = (took, id.clone());
+                }
+                let changes = guest.about.changes.iter();
+                assert!(
+                    shown
+                        .changes
+                        .keys()
+                        .all(|c| changes.clone().any(|a| a == c)),
+                    "{id}"
+                );
+            }
+        }
+    }
+    eprintln!(
+        "{} plugins. The slowest update took {slowest} us, in {name}.",
+        all.len()
+    );
+}
+
+#[test]
+fn readouts_say_what_happened() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    game.always.now = 5000;
+    game.always.fps = 240;
+    (game.always.hour, game.always.minute) = (13, 5);
+    assert_eq!(texts(&run(&mut all, "fps", &game)), ["240"]);
+    assert_eq!(texts(&run(&mut all, "clock", &game)), ["1:05 PM"]);
+
+    // Clicks from before the plugin started don't count.
+    game.keys.attacks = 50;
+    assert_eq!(texts(&run(&mut all, "cps", &game)), ["0 | 0"]);
+    for _ in 0..6 {
+        game.always.now += 100;
+        game.keys.attacks += 1;
+        run(&mut all, "cps", &game);
+    }
+    assert_eq!(texts(&run(&mut all, "cps", &game)), ["6 | 0"]);
+    game.always.now += 1500;
+    assert_eq!(texts(&run(&mut all, "cps", &game)), ["0 | 0"]);
+
+    // The block you stand in is always the lower one.
+    (game.player.x, game.player.y, game.player.z) = (-0.5, 64., 12.9);
+    assert_eq!(
+        texts(&run(&mut all, "coordinates", &game)),
+        ["-1", "64", "12"]
+    );
+    for (yaw, way) in [
+        (0., "South"),
+        (90., "West"),
+        (-90., "East"),
+        (540., "North"),
+        (359., "South"),
+    ] {
+        game.player.yaw = yaw;
+        assert_eq!(texts(&run(&mut all, "direction", &game)), [way]);
+    }
+
+    run(&mut all, "speed", &game);
+    for _ in 0..5 {
+        game.always.now += 200;
+        game.player.x += 0.8;
+        game.player.z += 0.6;
+        run(&mut all, "speed", &game);
+    }
+    assert_eq!(texts(&run(&mut all, "speed", &game)), ["5.0"]);
+
+    run(&mut all, "combo", &game);
+    run(&mut all, "reach", &game);
+    game.fight.hits += 2;
+    game.fight.reach = 2.875;
+    assert_eq!(texts(&run(&mut all, "combo", &game)), ["2"]);
+    assert_eq!(texts(&run(&mut all, "reach", &game)), ["2.88"]);
+    game.fight.hurts += 1;
+    assert_eq!(texts(&run(&mut all, "combo", &game)), ["0"]);
+
+    game.items.armor[0] = Item {
+        id: 310,
+        kind: 0,
+        count: 1,
+        left: 100,
+        whole: 363,
+        name: Text::new(""),
+    };
+    game.items.slots[3] = Slot {
+        id: 262,
+        kind: 0,
+        count: 40,
+    };
+    game.items.slots[9] = Slot {
+        id: 262,
+        kind: 0,
+        count: 64,
+    };
+    game.items.slots[10] = Slot {
+        id: 373,
+        kind: 16421,
+        count: 1,
+    };
+    // A drinkable potion of Swiftness is not a healing potion.
+    game.items.slots[11] = Slot {
+        id: 373,
+        kind: 8194,
+        count: 1,
+    };
+    game.items.effects[0] = Effect {
+        id: 1,
+        level: 2,
+        seconds: 65,
+        name: Text::new("Speed"),
+    };
+    assert_eq!(texts(&run(&mut all, "armor", &game)), ["100"]);
+    assert_eq!(texts(&run(&mut all, "supplies", &game)), ["104", "1"]);
+    let effect = Row::Effect {
+        id: 1,
+        name: "Speed II".into(),
+        value: "1:05".into(),
+    };
+    assert_eq!(run(&mut all, "effects", &game).rows, [effect]);
+
+    assert!(run(&mut all, "ping", &game).rows.is_empty());
+    (game.server.on, game.server.ping) = (1, 43);
+    assert_eq!(texts(&run(&mut all, "ping", &game)), ["43 ms"]);
+}
+
+#[test]
+fn switches_follow_presses_and_not_holding() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    let mut on = Vec::new();
+    for key in [0, 1, 1, 0, 0, 1, 0] {
+        game.keys.sprint = key;
+        on.push(
+            run(&mut all, "sprint", &game)
+                .changes
+                .contains_key("sprint"),
+        );
+    }
+    assert_eq!(on, [false, true, true, true, true, false, false]);
+
+    game.held[0] = 1;
+    for _ in 0..60 {
+        game.always.now += 16;
+        run(&mut all, "zoom", &game);
+    }
+    let zoom = run(&mut all, "zoom", &game).changes["zoom"];
+    assert!((zoom - 4.).abs() < 0.05, "{zoom}");
+    game.held[0] = 0;
+    for _ in 0..60 {
+        game.always.now += 16;
+        run(&mut all, "zoom", &game);
+    }
+    assert!(run(&mut all, "zoom", &game).changes.is_empty());
+
+    let mut watch = Vec::new();
+    for (held, now) in [
+        (0, 1000),
+        (1, 1000),
+        (0, 4500),
+        (1, 6000),
+        (0, 9000),
+        (1, 9500),
+    ] {
+        game.held[0] = held;
+        game.always.now = now;
+        watch.push(texts(&run(&mut all, "stopwatch", &game))[0].to_string());
+    }
+    assert_eq!(
+        watch,
+        ["0:00.0", "0:00.0", "0:03.5", "0:05.0", "0:05.0", "0:00.0"]
+    );
+}

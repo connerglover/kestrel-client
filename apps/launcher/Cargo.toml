@@ -10,7 +10,9 @@ unsigned = ["kestrel-stock/unsigned"]
 
 [dependencies]
 kestrel-stock = { path = "../../crates/stock" }
+kestrel-editor = { path = "../../crates/editor" }
 kestrel-interface = { path = "../../crates/interface" }
+kestrel-plugins = { path = "../../crates/plugins" }
 kestrel-scene = { path = "../../crates/scene" }
 kestrel-store = { path = "../../crates/store" }
 arboard = { version = "3.7", default-features = false }
@@ -25,3 +27,4 @@ winit = { version = "0.30.13", default-features = false, features = ["x11", "way
 
 [target.'cfg(windows)'.dependencies]
 windows-version = "0.1"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }

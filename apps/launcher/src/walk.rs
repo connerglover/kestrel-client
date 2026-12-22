@@ -16,6 +16,9 @@ struct Walk {
 }
 impl Walk {
     fn new(root: &Path, theme: &str) -> Self {
+        for (id, name) in [("fps", "FPS counter"), ("zoom", "Zoom")] {
+            crate::library::plugin(root, "own", id, name);
+        }
         let mut desk = Desk::open(root).unwrap();
         desk.use_theme(theme).unwrap();
         let mut walk = Self {
@@ -79,6 +82,22 @@ fn the_default_theme_works_with_a_pointer() {
     w.click("FPS counter, off");
     assert_eq!(w.desk.library.active_plugins(), ["fps"]);
     assert!(!w.sees("No plugins on"));
+    w.click("Options for Zoom");
+    w.click("Key, C");
+    assert!(w.sees("Press a key") && w.desk.listening());
+    w.desk.heard(-96);
+    w.wait();
+    w.click("Shade, #ff4d4d");
+    w.click("Shade, #ff4d4d, type a code");
+    w.desk.ui.press(Press::SelectAll);
+    w.desk.ui.insert("4DC3FF");
+    w.desk.ui.press(Press::Enter);
+    w.done();
+    assert!(w.sees("Button 5") && w.sees("#4dc3ff"));
+    w.click("Reset Zoom");
+    assert!(w.sees("#ffffff") && !w.sees("Button 5"));
+    w.click("Back to plugins");
+    assert_eq!(w.click("Add a plugin"), [Ask::PickPlugin]);
 
     w.click("Hide sidebar");
     assert!(w.desk.ui.controls().iter().all(|c| c.0 != "Home"));
@@ -177,6 +196,9 @@ fn a_different_theme_runs_the_same_launcher() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "classic");
     assert!(w.sees("Welcome back, Player") && !w.sees("Settings"));
+    w.click("Plugins");
+    w.click("Zoom, off");
+    assert_eq!(w.desk.library.active_plugins(), ["zoom"]);
     w.click("Builds");
     assert_eq!(w.click("Add a build"), [Ask::PickBuild]);
     w.click("Options");
@@ -334,4 +356,91 @@ fn the_original_game_comes_with_every_launcher() {
         "needs a Microsoft sign-in"
     };
     assert!(w.sees(why));
+}
+
+#[test]
+fn a_theme_can_be_edited_on_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Settings");
+    w.desk.ui.pointer_moved(Some([800., 500.]));
+    w.desk.ui.wheel(0., 5000.);
+    w.wait();
+    assert_eq!(w.click("Edit this theme"), [Ask::NewTheme]);
+    // The theme that ships with Kestrel stays as it is.
+    assert_eq!(w.desk.theme, "my/kestrel copy");
+    let file = dir.path().join("themes/kestrel copy/theme.kui");
+    let before = fs::read_to_string(&file).unwrap();
+
+    let mut now = 1000.;
+    let mut frame = |desk: &mut Desk| {
+        now += 1.;
+        let editor = desk.editor.as_mut().unwrap();
+        editor.update(&mut desk.ui, now, [1260., 790.], [1260., 790.], 1.);
+    };
+    frame(&mut w.desk);
+    frame(&mut w.desk);
+    let Desk { editor, ui, .. } = &mut w.desk;
+    let editor = editor.as_mut().unwrap();
+    editor.pointer_moved(ui, Some([480., 300.]));
+    editor.pointer_down(ui, Default::default());
+    editor.pointer_up(ui);
+    frame(&mut w.desk);
+    let Desk { editor, ui, .. } = &mut w.desk;
+    let editor = editor.as_mut().unwrap();
+    editor.key(ui, "delete", Default::default(), false);
+    frame(&mut w.desk);
+    w.desk.work();
+    let after = fs::read_to_string(&file).unwrap();
+    assert!(after.len() < before.len(), "Deleting is saved");
+
+    // The file watcher reports our own save, which must not end the editing.
+    w.desk.reload();
+    assert!(w.desk.editor.is_some());
+    // Someone else's change shows up while editing.
+    fs::write(&file, &before).unwrap();
+    w.desk.reload();
+    assert_eq!(w.desk.editor.as_ref().unwrap().text(), before);
+
+    w.desk.close_editor();
+    w.wait();
+    assert!(w.desk.editor.is_none() && w.sees("Kestrel"));
+}
+
+#[test]
+fn careless_editing_never_breaks_a_theme() {
+    for theme in ["kestrel", "classic"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path(), theme);
+        w.desk.edit().unwrap();
+        let mut now = 1000.;
+        let mut seed = 7_u32;
+        let mut any = |to: f32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / 16_777_216. * to
+        };
+        for step in 0..150 {
+            now += 0.5;
+            let Desk { editor, ui, .. } = &mut w.desk;
+            let editor = editor.as_mut().unwrap();
+            editor.update(ui, now, [1260., 790.], [1260., 790.], 1.);
+            // Stay off the header, which has the button that ends editing.
+            let mut at = || Some([any(1260.), 60. + any(730.)]);
+            let (from, to) = (at(), at());
+            editor.pointer_moved(ui, from);
+            editor.pointer_down(ui, Default::default());
+            if step % 3 != 0 {
+                editor.pointer_moved(ui, to);
+                editor.update(ui, now + 0.1, [1260., 790.], [1260., 790.], 1.);
+            }
+            editor.pointer_up(ui);
+            let keys = ["enter", "arrowdown", "escape", "tab", "r", "delete", "v"];
+            editor.key(ui, keys[step % keys.len()], Default::default(), false);
+            w.desk.work();
+        }
+        w.desk.close_editor();
+        let id = w.desk.theme.clone();
+        themes::load(dir.path(), &id).unwrap();
+        assert_eq!(w.desk.notice, "");
+    }
 }

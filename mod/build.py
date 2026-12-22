@@ -113,12 +113,13 @@ def main():
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     built = target / ("release" if options.release else "debug")
     shutil.copy2(built / "kestrel_bridge.dll", addon)
-    for plugin in ("fps", "keystrokes"):
-        file = ROOT / "out/plugins" / f"{plugin}.wasm"
-        if file.exists():
-            shutil.copy2(file, addon / "plugins")
-        else:
-            print(f"Without the {plugin} plugin. Run tools/build-plugins.ps1 first to include it.")
+    plugins = sorted((ROOT / "out/plugins/client").glob("*.wasm"))
+    if not plugins:
+        print("Without plugins. Run tools/build-client-plugins.py first to include them.")
+    for old in (addon / "plugins").glob("*.wasm"):
+        old.unlink()
+    for file in plugins:
+        shutil.copy2(file, addon / "plugins")
     print(addon)
 
 

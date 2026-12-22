@@ -1,0 +1,9 @@
+[package]
+name = "kestrel-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kestrel-interface = { path = "../interface" }
+wgpu = { version = "=30.0.2", default-features = false, features = ["std"] }

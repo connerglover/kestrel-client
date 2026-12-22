@@ -1,9 +1,11 @@
 //! The native window: input, presentation and processes.
 use crate::{
     desk::{Ask, Desk},
+    desktop,
     library::{After, Result},
     themes,
 };
+use kestrel_editor::{Hand, Mods, Stage};
 use kestrel_interface::{
     gpu::Renderer,
     ui::{Grab, Pointer, Press},
@@ -19,16 +21,18 @@ use winit::{
     dpi::LogicalSize,
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::{Key, ModifiersState, NamedKey},
+    keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey},
     window::{CursorIcon, ResizeDirection, Window, WindowId},
 };
 
 enum Event {
     Picked(PathBuf),
+    PickedPlugin(PathBuf),
     Finished(Option<i32>),
     Progress(u8),
     Got(Result<kestrel_stock::Game>),
     ThemeEdited,
+    News(Result<Vec<kestrel_stock::Story>>),
 }
 
 struct Graphics {
@@ -37,7 +41,119 @@ struct Graphics {
     device: wgpu::Device,
     queue: wgpu::Queue,
     renderer: Renderer,
+    stage: Option<Stage>,
     clear: bool,
+}
+
+/// The number that Minecraft 1.8.9 has for a key. Unknown keys count as Escape.
+fn game_key(key: KeyCode) -> i32 {
+    use KeyCode::*;
+    // Rows of keys whose numbers follow one another.
+    const ROWS: [(i32, &[KeyCode]); 5] = [
+        (
+            2,
+            &[
+                Digit1,
+                Digit2,
+                Digit3,
+                Digit4,
+                Digit5,
+                Digit6,
+                Digit7,
+                Digit8,
+                Digit9,
+                Digit0,
+                Minus,
+                Equal,
+                Backspace,
+                Tab,
+                KeyQ,
+                KeyW,
+                KeyE,
+                KeyR,
+                KeyT,
+                KeyY,
+                KeyU,
+                KeyI,
+                KeyO,
+                KeyP,
+                BracketLeft,
+                BracketRight,
+                Enter,
+                ControlLeft,
+                KeyA,
+                KeyS,
+                KeyD,
+                KeyF,
+                KeyG,
+                KeyH,
+                KeyJ,
+                KeyK,
+                KeyL,
+                Semicolon,
+                Quote,
+                Backquote,
+                ShiftLeft,
+                Backslash,
+                KeyZ,
+                KeyX,
+                KeyC,
+                KeyV,
+                KeyB,
+                KeyN,
+                KeyM,
+                Comma,
+                Period,
+                Slash,
+                ShiftRight,
+                NumpadMultiply,
+                AltLeft,
+                Space,
+                CapsLock,
+                F1,
+                F2,
+                F3,
+                F4,
+                F5,
+                F6,
+                F7,
+                F8,
+                F9,
+                F10,
+                NumLock,
+                ScrollLock,
+                Numpad7,
+                Numpad8,
+                Numpad9,
+                NumpadSubtract,
+                Numpad4,
+                Numpad5,
+                Numpad6,
+                NumpadAdd,
+                Numpad1,
+                Numpad2,
+                Numpad3,
+                Numpad0,
+                NumpadDecimal,
+            ],
+        ),
+        (87, &[F11, F12]),
+        (156, &[NumpadEnter, ControlRight]),
+        (199, &[Home, ArrowUp, PageUp]),
+        (207, &[End, ArrowDown, PageDown, Insert, Delete]),
+    ];
+    for (first, row) in ROWS {
+        if let Some(at) = row.iter().position(|k| *k == key) {
+            return first + at as i32;
+        }
+    }
+    match key {
+        NumpadDivide => 181,
+        AltRight => 184,
+        ArrowLeft => 203,
+        ArrowRight => 205,
+        _ => 1,
+    }
 }
 
 /// Windows blurs the desktop behind the window from Windows 11 22H2 on.
@@ -113,6 +229,7 @@ impl Graphics {
             device,
             queue,
             renderer,
+            stage: None,
             clear,
         })
     }
@@ -133,6 +250,7 @@ struct App {
     clipboard: Option<arboard::Clipboard>,
     failures: u32,
     error: Option<String>,
+    asked: Option<Instant>,
 }
 
 pub fn run(desk: Desk) -> Result<()> {
@@ -157,6 +275,7 @@ pub fn run(desk: Desk) -> Result<()> {
         clipboard: None,
         failures: 0,
         error: None,
+        asked: None,
     };
     events.run_app(&mut app).map_err(|e| e.to_string())?;
     app.error.map_or(Ok(()), Err)
@@ -193,7 +312,55 @@ fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn open_link(link: &str) -> std::io::Result<()> {
+    let mut command = if cfg!(windows) {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    command.arg(link).spawn()?;
+    Ok(())
+}
+
 impl App {
+    /// Ask Mojang for news now and then. Only themes that show it cause this.
+    fn read_news(&mut self) {
+        let recent = |t: Instant| t.elapsed() < Duration::from_secs(1800);
+        if self.asked.is_some_and(recent) || !self.desk.shows_news() {
+            return;
+        }
+        self.asked = Some(Instant::now());
+        self.desk.news_state = "loading";
+        self.desk.refresh();
+        let (events, file) = (
+            self.events.clone(),
+            self.desk.library.root.join("news.json"),
+        );
+        thread::spawn(move || {
+            let _ = events.send_event(Event::News(kestrel_stock::news(&file)));
+        });
+    }
+    /// Take a new picture of what the window covers, if the theme shows it.
+    fn look_behind(&mut self) {
+        let Some(window) = &self.window else { return };
+        if self.desk.window.behind
+            && let Some(shot) = desktop::look(window)
+        {
+            self.desk.set_desktop(shot.at, shot.picture);
+            self.follow_desktop();
+        }
+    }
+    fn follow_desktop(&mut self) {
+        let Some(window) = &self.window else { return };
+        if let Ok(at) = window.inner_position() {
+            let dpi = window.scale_factor() as f32;
+            self.desk.place_desktop([at.x, at.y], dpi);
+        }
+    }
     fn scale(&self) -> f32 {
         self.window.as_ref().map_or(1., |w| w.scale_factor() as f32)
     }
@@ -218,17 +385,28 @@ impl App {
         }
         let logical = [size.width as f32 / dpi, size.height as f32 / dpi];
         let now = self.start.elapsed().as_secs_f64();
-        self.desk.ui.update(now, logical);
+        match &mut self.desk.editor {
+            Some(editor) => editor.update(&mut self.desk.ui, now, logical, logical, 1.),
+            None => self.desk.ui.update(now, logical),
+        }
         use wgpu::CurrentSurfaceTexture as Frame;
         match gpu.surface.get_current_texture() {
             Frame::Success(frame) | Frame::Suboptimal(frame) => {
                 let view = frame.texture.create_view(&Default::default());
                 let size = [size.width, size.height];
-                gpu.renderer.draw(&mut self.desk.ui, dpi, size, &view);
+                if let Some(editor) = &mut self.desk.editor {
+                    let new = || Stage::new(&gpu.device, &gpu.queue, gpu.config.format);
+                    let stage = gpu.stage.get_or_insert_with(new);
+                    let page = &mut gpu.renderer;
+                    stage.draw(editor, page, &mut self.desk.ui, dpi, size, None, &view);
+                } else {
+                    gpu.stage = None;
+                    gpu.renderer.draw(&mut self.desk.ui, dpi, size, &view);
+                }
                 window.pre_present_notify();
                 gpu.queue.present(frame);
                 self.failures = 0;
-                if self.desk.ui.moving() {
+                if self.desk.ui.moving() || self.desk.editor.as_ref().is_some_and(|e| e.moving()) {
                     window.request_redraw();
                 }
             }
@@ -244,7 +422,9 @@ impl App {
             }
         }
         if let Some(window) = &self.window {
-            window.set_ime_allowed(self.desk.ui.typing());
+            let ui = &self.desk.ui;
+            let editor = self.desk.editor.as_ref();
+            window.set_ime_allowed(editor.map_or(ui.typing(), |e| e.typing(ui)));
         }
         self.point();
         Ok(())
@@ -252,6 +432,19 @@ impl App {
 
     fn point(&self) {
         let Some(window) = &self.window else { return };
+        if let (None, Some(editor)) = (self.edge, &self.desk.editor) {
+            return window.set_cursor(match editor.cursor(&self.desk.ui) {
+                Hand::Plain => CursorIcon::Default,
+                Hand::Press => CursorIcon::Pointer,
+                Hand::Text => CursorIcon::Text,
+                Hand::Cross => CursorIcon::Crosshair,
+                Hand::Move => CursorIcon::Move,
+                Hand::Across => CursorIcon::EwResize,
+                Hand::Down => CursorIcon::NsResize,
+                Hand::Falling => CursorIcon::NwseResize,
+                Hand::Rising => CursorIcon::NeswResize,
+            });
+        }
         window.set_cursor(match (self.edge, self.desk.ui.cursor()) {
             (Some(edge), _) => CursorIcon::from(edge),
             (None, Pointer::Hand) => CursorIcon::Pointer,
@@ -329,10 +522,18 @@ impl App {
                     }
                     self.desk.ui.pointer_moved(self.pointer);
                     self.dress();
+                    self.look_behind();
+                    self.read_news();
                 }
                 Ask::Open(path) => {
                     if let Err(e) = open_path(&path) {
                         self.desk.notice = format!("Could not open {}. {e}", path.display());
+                        self.desk.refresh();
+                    }
+                }
+                Ask::Link(link) => {
+                    if let Err(e) = open_link(&link) {
+                        self.desk.notice = format!("Could not open {link}. {e}");
                         self.desk.refresh();
                     }
                 }
@@ -351,6 +552,31 @@ impl App {
                         }
                     });
                 }
+                Ask::PickPlugin => {
+                    let picked = rfd::AsyncFileDialog::new()
+                        .set_parent(&window)
+                        .set_title("Choose a plugin")
+                        .add_filter("Kestrel plugins", &["wasm"])
+                        .pick_file();
+                    let events = self.events.clone();
+                    thread::spawn(move || {
+                        if let Some(file) = pollster::block_on(picked) {
+                            let _ = events.send_event(Event::PickedPlugin(file.path().into()));
+                        }
+                    });
+                }
+                Ask::Copy(text) => {
+                    if let Some(c) = self.clipboard() {
+                        let _ = c.set_text(text);
+                    }
+                }
+                Ask::Paste => {
+                    if let Some(text) = self.clipboard().and_then(|c| c.get_text().ok())
+                        && let Some(editor) = &mut self.desk.editor
+                    {
+                        editor.insert(&mut self.desk.ui, &text);
+                    }
+                }
                 Ask::Started => self.started(events, &window),
                 Ask::Get(folder) => self.get(folder),
             }
@@ -360,6 +586,52 @@ impl App {
         }
         if let Some(window) = &self.window {
             window.request_redraw();
+        }
+    }
+
+    fn moved(&mut self, at: Option<[f32; 2]>) {
+        match &mut self.desk.editor {
+            Some(editor) => editor.pointer_moved(&mut self.desk.ui, at),
+            None => self.desk.ui.pointer_moved(at),
+        }
+    }
+    fn down(&mut self) -> Grab {
+        let mods = self.mods();
+        match &mut self.desk.editor {
+            Some(editor) => editor.pointer_down(&mut self.desk.ui, mods),
+            None => self.desk.ui.pointer_down(),
+        }
+    }
+    fn clipboard(&mut self) -> Option<&mut arboard::Clipboard> {
+        if self.clipboard.is_none() {
+            self.clipboard = arboard::Clipboard::new().ok();
+        }
+        self.clipboard.as_mut()
+    }
+    fn mods(&self) -> Mods {
+        Mods {
+            ctrl: if cfg!(target_os = "macos") {
+                self.keys.super_key()
+            } else {
+                self.keys.control_key()
+            },
+            shift: self.keys.shift_key(),
+            alt: self.keys.alt_key(),
+        }
+    }
+    /// Start or stop editing the theme on screen.
+    fn toggle_editor(&mut self) {
+        if self.desk.editor.is_some() {
+            self.desk.close_editor();
+        } else {
+            if let Err(e) = self.desk.edit() {
+                self.desk.notice = e;
+                self.desk.refresh();
+            }
+            if let Some(gpu) = &mut self.gpu {
+                gpu.renderer.reset();
+            }
+            self.dress();
         }
     }
 
@@ -396,7 +668,7 @@ impl App {
         });
     }
 
-    fn key(&mut self, key: &Key, text: Option<&str>) {
+    fn key(&mut self, key: &Key, text: Option<&str>, repeat: bool) {
         let ctrl = if cfg!(target_os = "macos") {
             self.keys.super_key()
         } else {
@@ -415,13 +687,32 @@ impl App {
             self.dress();
             return;
         }
-        let ui = &mut self.desk.ui;
         let name = match key {
             Key::Character(c) => c.to_lowercase(),
             Key::Named(NamedKey::Escape) => "escape".into(),
             Key::Named(k) => format!("{k:?}").to_lowercase(),
             _ => String::new(),
         };
+        if ctrl && !alt && !shift && name == "e" {
+            if !repeat {
+                self.toggle_editor();
+            }
+            return;
+        }
+        let mods = self.mods();
+        let ui = &mut self.desk.ui;
+        if let Some(editor) = &mut self.desk.editor {
+            let letter = matches!(key, Key::Character(_) | Key::Named(NamedKey::Space));
+            // AltGr reports as Ctrl+Alt but still types characters.
+            if letter && ctrl == alt && editor.typing(ui) {
+                if let Some(text) = text {
+                    editor.insert(ui, text);
+                }
+            } else {
+                editor.key(ui, &name, mods, repeat);
+            }
+            return;
+        }
         if ctrl && !alt && ui.typing() {
             match &*name {
                 "a" => return ui.press(Press::SelectAll),
@@ -526,6 +817,8 @@ impl ApplicationHandler<Event> for App {
                 self.gpu = Some(gpu);
                 self.window = Some(window);
                 self.dress();
+                self.look_behind();
+                self.read_news();
                 // Draw once before showing, so there is no blank flash.
                 if let Err(e) = self.redraw() {
                     self.error = Some(e);
@@ -546,12 +839,20 @@ impl ApplicationHandler<Event> for App {
     fn user_event(&mut self, events: &ActiveEventLoop, event: Event) {
         match event {
             Event::Picked(program) => self.desk.add_build(&program),
+            Event::PickedPlugin(file) => self.desk.add_plugin(&file),
             Event::ThemeEdited => {
                 self.desk.reload();
                 if let Some(gpu) = &mut self.gpu {
                     gpu.renderer.reset();
                 }
                 self.dress();
+            }
+            Event::News(news) => {
+                match news {
+                    Ok(list) => (self.desk.news, self.desk.news_state) = (list, ""),
+                    Err(_) => self.desk.news_state = "offline",
+                }
+                self.desk.refresh();
             }
             Event::Progress(percent) => self.desk.progress(percent),
             Event::Got(game) => {
@@ -576,7 +877,10 @@ impl ApplicationHandler<Event> for App {
 
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => return events.exit(),
+            WindowEvent::CloseRequested => {
+                self.desk.close_editor();
+                return events.exit();
+            }
             WindowEvent::RedrawRequested => {
                 if let Err(e) = self.redraw() {
                     self.error = Some(e);
@@ -589,20 +893,38 @@ impl ApplicationHandler<Event> for App {
                 return;
             }
             // Build ages and theme folders may have changed meanwhile.
-            WindowEvent::Focused(true) => self.desk.refresh(),
+            WindowEvent::Focused(true) => {
+                self.desk.refresh();
+                self.look_behind();
+                self.read_news();
+            }
+            WindowEvent::Moved(_) => self.follow_desktop(),
             WindowEvent::CursorMoved { position, .. } => {
                 let p = position.to_logical::<f32>(f64::from(self.scale()));
                 let at = [p.x, p.y];
                 self.pointer = Some(at);
                 self.edge = self.edge_at(at);
-                self.desk
-                    .ui
-                    .pointer_moved(self.edge.is_none().then_some(at));
+                self.moved(self.edge.is_none().then_some(at));
             }
             WindowEvent::CursorLeft { .. } => {
                 self.pointer = None;
                 self.edge = None;
-                self.desk.ui.pointer_moved(None);
+                self.moved(None);
+            }
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button,
+                ..
+            } if self.desk.listening() => {
+                let button = match button {
+                    MouseButton::Left => 0,
+                    MouseButton::Right => 1,
+                    MouseButton::Middle => 2,
+                    MouseButton::Back => 3,
+                    MouseButton::Forward => 4,
+                    MouseButton::Other(n) => i32::from(n).min(15),
+                };
+                self.desk.heard(button - 100);
             }
             WindowEvent::MouseInput {
                 state,
@@ -610,10 +932,13 @@ impl ApplicationHandler<Event> for App {
                 ..
             } => {
                 if state == ElementState::Released {
-                    self.desk.ui.pointer_up();
+                    match &mut self.desk.editor {
+                        Some(editor) => editor.pointer_up(&mut self.desk.ui),
+                        None => self.desk.ui.pointer_up(),
+                    }
                 } else if let (Some(edge), Some(window)) = (self.edge, &self.window) {
                     let _ = window.drag_resize_window(edge);
-                } else if self.desk.ui.pointer_down() == Grab::Window
+                } else if self.down() == Grab::Window
                     && let Some(window) = &self.window
                 {
                     let twice = self
@@ -623,8 +948,19 @@ impl ApplicationHandler<Event> for App {
                     if twice {
                         window.set_maximized(!window.is_maximized());
                     } else {
+                        let window = window.clone();
+                        self.look_behind();
                         let _ = window.drag_window();
                     }
+                }
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Middle,
+                ..
+            } => {
+                if let Some(editor) = &mut self.desk.editor {
+                    editor.grab_canvas(state == ElementState::Pressed);
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -635,6 +971,11 @@ impl ApplicationHandler<Event> for App {
                         (p.x, p.y)
                     }
                 };
+                let mods = self.mods();
+                if let Some(editor) = &mut self.desk.editor {
+                    editor.wheel(&mut self.desk.ui, -x, -y, mods);
+                    return self.work(events);
+                }
                 // One swipe should move one profile, not several.
                 let swipe = x.abs() > y.abs();
                 let recent = self
@@ -648,11 +989,18 @@ impl ApplicationHandler<Event> for App {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.state == ElementState::Pressed {
-                    self.key(&event.logical_key, event.text.as_deref());
+                if event.state == ElementState::Pressed && self.desk.listening() {
+                    if let (PhysicalKey::Code(key), false) = (event.physical_key, event.repeat) {
+                        self.desk.heard(game_key(key));
+                    }
+                } else if event.state == ElementState::Pressed {
+                    self.key(&event.logical_key, event.text.as_deref(), event.repeat);
                 }
             }
-            WindowEvent::Ime(Ime::Commit(text)) => self.desk.ui.insert(&text),
+            WindowEvent::Ime(Ime::Commit(text)) => match &mut self.desk.editor {
+                Some(editor) => editor.insert(&mut self.desk.ui, &text),
+                None => self.desk.ui.insert(&text),
+            },
             WindowEvent::Resized(_)
             | WindowEvent::ScaleFactorChanged { .. }
             | WindowEvent::Occluded(false)
@@ -660,5 +1008,25 @@ impl ApplicationHandler<Event> for App {
             _ => return,
         }
         self.work(events);
+    }
+}
+
+#[test]
+fn keys_have_the_numbers_the_game_uses() {
+    use kestrel_plugins::panel::key_name;
+    let keys = [
+        (KeyCode::KeyA, "A"),
+        (KeyCode::KeyM, "M"),
+        (KeyCode::Space, "Space"),
+        (KeyCode::F10, "F10"),
+        (KeyCode::Numpad0, "Numpad 0"),
+        (KeyCode::NumpadDecimal, "Numpad ."),
+        (KeyCode::F12, "F12"),
+        (KeyCode::ArrowRight, "Right"),
+        (KeyCode::Delete, "Delete"),
+        (KeyCode::ShiftRight, "Right Shift"),
+    ];
+    for (key, name) in keys {
+        assert_eq!(key_name(game_key(key)), name);
     }
 }

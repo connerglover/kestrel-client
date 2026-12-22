@@ -18,6 +18,7 @@ pub const CONTRACT: Contract = Contract {
         "profile",
         "profiles",
         "plugins",
+        "listening",
         "servers",
         "client",
         "build",
@@ -26,6 +27,9 @@ pub const CONTRACT: Contract = Contract {
         "themes",
         "running",
         "download",
+        "news",
+        "news_state",
+        "desktop",
         "notice",
         "notice_log",
         "blur",
@@ -39,6 +43,15 @@ pub const CONTRACT: Contract = Contract {
         ("profile_add", 1),
         ("profile_remove", 1),
         ("plugin_set", 2),
+        ("plugin_reset", 1),
+        ("plugin_add", 0),
+        ("plugin_remove", 1),
+        ("option_press", 1),
+        ("option_choose", 2),
+        ("option_slide", 2),
+        ("option_type", 2),
+        ("option_reset", 1),
+        ("key_listen", 1),
         ("server_add", 2),
         ("server_remove", 1),
         ("client_use", 1),
@@ -51,8 +64,10 @@ pub const CONTRACT: Contract = Contract {
         ("setting", 2),
         ("theme_use", 1),
         ("theme_copy", 1),
+        ("theme_edit", 0),
         ("themes_open", 0),
         ("log_open", 0),
+        ("link_open", 1),
         ("notice_clear", 0),
         ("window_minimize", 0),
         ("window_maximize", 0),
@@ -114,6 +129,14 @@ pub fn load(root: &Path, id: &str) -> Result<Theme> {
         return Err(format!("This theme has no screen called {SCREEN}."));
     }
     Ok(theme)
+}
+
+/// The file of the theme that a personal copy started from, if its name tells.
+pub fn origin(id: &str) -> Option<&'static str> {
+    let name = id.strip_prefix("my/")?;
+    let shipped = SHIPPED.iter().find(|t| name.starts_with(t.0))?;
+    let file = shipped.2.iter().find(|f| f.0 == ENTRY)?;
+    std::str::from_utf8(file.1).ok()
 }
 
 pub fn list(root: &Path, current: &str) -> Value {

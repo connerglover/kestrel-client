@@ -64,6 +64,7 @@ const PAGES: &[(&str, &str, &str)] = &[
     ("player", "Player", "skin cape character"),
     ("packs", "Resource packs", "textures texture pack"),
     ("general", "General", "language reset"),
+    ("plugins", "Plugins", "mods addons modules hud overlay"),
 ];
 
 fn words(text: &str) -> Vec<String> {
@@ -90,6 +91,7 @@ pub struct Places<'a> {
     pub worlds: &'a Value,
     pub servers: &'a Value,
     pub keys: &'a Value,
+    pub plugins: &'a Value,
     /// No world is open, so worlds and servers can be started.
     pub home: bool,
 }
@@ -168,6 +170,16 @@ pub fn find(query: &str, all: &Places) -> Value {
             add(text, "key", &title, "Controls".into(), key);
         }
     }
+    for plugin in all.plugins.list() {
+        let title = name(plugin, "name");
+        let text = format!("{title} plugin mod {}", name(plugin, "note"));
+        add(text, "plugin", &title, "Plugins".into(), plugin);
+        for c in plugin.field("settings").list() {
+            let label = name(c, "label");
+            let place = format!("Plugins, {title}");
+            add(format!("{title} {label}"), "control", &label, place, c);
+        }
+    }
     found.sort_by_key(|f| f.0);
     // Keep the results that miss as few words as the best one.
     let best = found.first().map_or(0, |f| f.0 / 10);
@@ -198,6 +210,7 @@ mod tests {
             worlds: &worlds,
             servers: &none,
             keys: &none,
+            plugins: &none,
             home: true,
         };
         let titles = |all: &Places, q: &str| -> Vec<String> {

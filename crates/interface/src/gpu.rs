@@ -47,10 +47,17 @@ enum Source {
     None,
     Picture(Name),
     Behind,
+    Lens,
 }
 enum Step {
-    Draw { source: Source, from: u32, to: u32 },
+    Draw {
+        source: Source,
+        from: u32,
+        to: u32,
+    },
     Blur(f32),
+    /// The same at full size, for glass that is clear enough to see through.
+    Lens(f32),
 }
 
 struct Screen {
@@ -59,6 +66,14 @@ struct Screen {
     scene_group: gpu::BindGroup,
     soft: [(gpu::TextureView, gpu::BindGroup); 2],
     soft_size: [u32; 2],
+    clear: Option<[(gpu::TextureView, gpu::BindGroup); 2]>,
+}
+
+/// What lies under an interface that is drawn as a page on a canvas.
+#[derive(Clone, Copy, Default)]
+struct Ground {
+    page: Option<Area>,
+    canvas: Option<Rgba>,
 }
 
 pub struct Renderer {
@@ -69,6 +84,8 @@ pub struct Renderer {
     place: gpu::RenderPipeline,
     shrink: gpu::RenderPipeline,
     blur: gpu::RenderPipeline,
+    /// `copy` within the scene, whose format can differ from the output's.
+    grab: gpu::RenderPipeline,
     texture_layout: gpu::BindGroupLayout,
     base: gpu::BindGroup,
     globals: gpu::Buffer,
@@ -181,9 +198,10 @@ impl Renderer {
         let blend = Some(gpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
         let quads = pipeline("vs", "fs", SCENE, blend, true);
         let copy = pipeline("full", "copy", output, None, false);
-        let place = pipeline("full", "place", SCENE, None, false);
+        let place = pipeline("placed", "place", SCENE, None, false);
         let shrink = pipeline("full", "shrink", SCENE, None, false);
         let blur = pipeline("full", "blur", SCENE, None, false);
+        let grab = pipeline("full", "copy", SCENE, None, false);
 
         let buffer = |label, size, usage| {
             device.create_buffer(&gpu::BufferDescriptor {
@@ -259,6 +277,7 @@ impl Renderer {
             place,
             shrink,
             blur,
+            grab,
             texture_layout,
             base,
             globals,
@@ -289,6 +308,33 @@ impl Renderer {
         self.swash = SwashCache::new();
     }
 
+    /// Draw the interface as a page on a larger canvas, moved and zoomed.
+    /// `behind` is what the page itself covers, such as a game's frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_page(
+        &mut self,
+        ui: &mut Ui,
+        dpi: f32,
+        size: [u32; 2],
+        page: Area,
+        canvas: Rgba,
+        behind: Option<&gpu::TextureView>,
+        output: &gpu::TextureView,
+    ) {
+        let mut marks = ui.paint(dpi);
+        for mark in &mut marks {
+            for area in [&mut mark.area, &mut mark.clip] {
+                area.x += page.x.round();
+                area.y += page.y.round();
+            }
+        }
+        let ground = Ground {
+            page: Some(page),
+            canvas: Some(canvas),
+        };
+        self.draw_marks(ui, marks, size, behind, ground, output);
+    }
+
     /// Draw the interface's current frame into `output`.
     pub fn draw(&mut self, ui: &mut Ui, dpi: f32, size: [u32; 2], output: &gpu::TextureView) {
         self.draw_over(ui, dpi, size, None, output);
@@ -304,13 +350,26 @@ impl Renderer {
         behind: Option<&gpu::TextureView>,
         output: &gpu::TextureView,
     ) {
-        let whole = behind.map(|_| Area {
+        let marks = ui.paint(dpi);
+        self.draw_marks(ui, marks, size, behind, Ground::default(), output);
+    }
+
+    fn draw_marks(
+        &mut self,
+        ui: &mut Ui,
+        marks: Vec<Mark>,
+        size: [u32; 2],
+        behind: Option<&gpu::TextureView>,
+        ground: Ground,
+        output: &gpu::TextureView,
+    ) {
+        let below = behind.is_some() || ground.canvas.is_some();
+        let whole = below.then_some(Area {
             x: 0.,
             y: 0.,
             w: size[0] as f32,
             h: size[1] as f32,
         });
-        let marks = ui.paint(dpi);
         let (mut quads, mut steps) = self.prepare(ui, &marks, whole);
         if self.full {
             // Start over with only the glyphs on screen.
@@ -319,6 +378,14 @@ impl Renderer {
         }
         if self.screen.as_ref().is_none_or(|s| s.size != size) {
             self.screen = Some(self.make_screen(size));
+        }
+        let lens = steps.iter().any(|s| matches!(s, Step::Lens(_)));
+        if lens && self.screen.as_ref().is_some_and(|s| s.clear.is_none()) {
+            let made = [self.target(size), self.target(size)];
+            self.screen = self.screen.take().map(|s| Screen {
+                clear: Some(made),
+                ..s
+            });
         }
         let bytes: &[u8] = bytemuck::cast_slice(&quads);
         if bytes.len() as u64 > self.buffer.size() {
@@ -336,7 +403,7 @@ impl Renderer {
         self.queue
             .write_buffer(&self.globals, 0, bytemuck::cast_slice(&globals));
         let behind = behind.map(|b| bind(&self.device, &self.texture_layout, b));
-        self.encode(&steps, size, behind.as_ref(), output);
+        self.encode(&steps, size, behind.as_ref(), ground, output);
     }
 
     fn encode(
@@ -344,6 +411,7 @@ impl Renderer {
         steps: &[Step],
         size: [u32; 2],
         behind: Option<&gpu::BindGroup>,
+        ground: Ground,
         output: &gpu::TextureView,
     ) {
         let Some(screen) = &self.screen else { return };
@@ -362,7 +430,7 @@ impl Renderer {
         fn begin<'a>(
             encoder: &'a mut gpu::CommandEncoder,
             view: &gpu::TextureView,
-            clear: bool,
+            clear: Option<gpu::Color>,
         ) -> gpu::RenderPass<'a> {
             encoder.begin_render_pass(&gpu::RenderPassDescriptor {
                 label: Some("interface"),
@@ -371,11 +439,7 @@ impl Renderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: gpu::Operations {
-                        load: if clear {
-                            gpu::LoadOp::Clear(gpu::Color::TRANSPARENT)
-                        } else {
-                            gpu::LoadOp::Load
-                        },
+                        load: clear.map_or(gpu::LoadOp::Load, gpu::LoadOp::Clear),
                         store: gpu::StoreOp::Store,
                     },
                 })],
@@ -392,7 +456,7 @@ impl Renderer {
                         step: [f32; 2],
                         size: [u32; 2]| {
             let offset = pass_at(step, size);
-            let mut pass = begin(encoder, to, true);
+            let mut pass = begin(encoder, to, Some(gpu::Color::TRANSPARENT));
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &self.base, &[]);
             pass.set_bind_group(1, from, &[]);
@@ -400,7 +464,19 @@ impl Renderer {
             pass.draw(0..3, 0..1);
         };
         let mut fresh = true;
-        if let Some(behind) = behind {
+        if let Some([r, g, b, a]) = ground.canvas.map(|c| c.map(f64::from)) {
+            let color = gpu::Color { r, g, b, a };
+            let mut pass = begin(&mut encoder, &screen.scene, Some(color));
+            if let (Some(behind), Some(p)) = (behind, ground.page) {
+                pass.set_viewport(p.x.round(), p.y.round(), p.w, p.h, 0., 1.);
+                pass.set_pipeline(&self.place);
+                pass.set_bind_group(0, &self.base, &[]);
+                pass.set_bind_group(1, behind, &[]);
+                pass.set_bind_group(2, &self.pass_group, &[0]);
+                pass.draw(0..3, 0..1);
+            }
+            fresh = false;
+        } else if let Some(behind) = behind {
             full(
                 &mut encoder,
                 &self.place,
@@ -414,7 +490,8 @@ impl Renderer {
         let mut at = 0;
         while at < steps.len() || fresh {
             {
-                let mut pass = begin(&mut encoder, &screen.scene, fresh);
+                let clear = fresh.then_some(gpu::Color::TRANSPARENT);
+                let mut pass = begin(&mut encoder, &screen.scene, clear);
                 fresh = false;
                 pass.set_pipeline(&self.quads);
                 pass.set_bind_group(0, &self.base, &[]);
@@ -425,6 +502,7 @@ impl Renderer {
                         Source::None => &self.empty,
                         Source::Picture(name) => self.pictures.get(name).unwrap_or(&self.empty),
                         Source::Behind => &screen.soft[0].1,
+                        Source::Lens => screen.clear.as_ref().map_or(&self.empty, |c| &c[0].1),
                     };
                     pass.set_bind_group(1, texture, &[]);
                     pass.draw(0..4, *from..*to);
@@ -449,6 +527,29 @@ impl Renderer {
                 }
                 at += 1;
             }
+            if let (Some(Step::Lens(radius)), Some([a, b])) = (steps.get(at), &screen.clear) {
+                let scene = &screen.scene_group;
+                full(&mut encoder, &self.grab, scene, &a.0, [0.; 2], size);
+                if *radius > 0.3 {
+                    full(
+                        &mut encoder,
+                        &self.blur,
+                        &a.1,
+                        &b.0,
+                        [radius / 2., 0.],
+                        size,
+                    );
+                    full(
+                        &mut encoder,
+                        &self.blur,
+                        &b.1,
+                        &a.0,
+                        [0., radius / 2.],
+                        size,
+                    );
+                }
+                at += 1;
+            }
         }
         full(
             &mut encoder,
@@ -462,33 +563,33 @@ impl Renderer {
         self.queue.submit([encoder.finish()]);
     }
 
+    fn target(&self, size: [u32; 2]) -> (gpu::TextureView, gpu::BindGroup) {
+        let view = self
+            .device
+            .create_texture(&gpu::TextureDescriptor {
+                label: Some("interface target"),
+                size: extent(size),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: gpu::TextureDimension::D2,
+                format: SCENE,
+                usage: gpu::TextureUsages::RENDER_ATTACHMENT | gpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let group = bind(&self.device, &self.texture_layout, &view);
+        (view, group)
+    }
     fn make_screen(&self, size: [u32; 2]) -> Screen {
         let soft_size = size.map(|s| s.div_ceil(4));
-        let target = |size: [u32; 2]| {
-            let view = self
-                .device
-                .create_texture(&gpu::TextureDescriptor {
-                    label: Some("interface target"),
-                    size: extent(size),
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: gpu::TextureDimension::D2,
-                    format: SCENE,
-                    usage: gpu::TextureUsages::RENDER_ATTACHMENT
-                        | gpu::TextureUsages::TEXTURE_BINDING,
-                    view_formats: &[],
-                })
-                .create_view(&Default::default());
-            let group = bind(&self.device, &self.texture_layout, &view);
-            (view, group)
-        };
-        let (scene, scene_group) = target(size);
+        let (scene, scene_group) = self.target(size);
         Screen {
             size,
             scene,
             scene_group,
-            soft: [target(soft_size), target(soft_size)],
+            soft: [self.target(soft_size), self.target(soft_size)],
             soft_size,
+            clear: None,
         }
     }
 
@@ -502,7 +603,7 @@ impl Renderer {
         let mut steps: Vec<Step> = Vec::new();
         // Everything drawn since the last blur, to know when glass needs a new one.
         let mut since: Vec<Area> = behind.into_iter().collect();
-        let mut blurred: Option<f32> = None;
+        let mut blurred: Option<(f32, bool)> = None;
         let mut blurs = 0;
         for mark in marks {
             let start = quads.len() as u32;
@@ -536,28 +637,43 @@ impl Renderer {
                 Paint::Glass {
                     blur,
                     saturate,
+                    lens,
                     a,
                     b,
                     angle,
                     border,
                     border_color,
                 } => {
-                    let near = blurred.is_some_and(|r| (r - blur).abs() < 0.5);
+                    let sharp = lens.is_some();
+                    let near = blurred.is_some_and(|r| r.1 == sharp && (r.0 - blur).abs() < 0.5);
                     if (!near || since.iter().any(|s| s.meets(&mark.area))) && blurs < 24 {
-                        steps.push(Step::Blur(*blur));
+                        steps.push(if sharp {
+                            Step::Lens(*blur)
+                        } else {
+                            Step::Blur(*blur)
+                        });
                         since.clear();
-                        blurred = Some(*blur);
+                        blurred = Some((*blur, sharp));
                         blurs += 1;
                     }
                     (quad.a, quad.b, quad.edge) = (*a, *b, *border_color);
                     quad.shape[1] = *border;
                     quad.shape[3] = *saturate;
                     quad.more = [4., angle.to_radians(), mark.opacity, 0.];
-                    source = Some(Source::Behind);
+                    if let Some(lens) = lens {
+                        quad.more[0] = 5.;
+                        quad.uv = *lens;
+                        source = Some(Source::Lens);
+                    } else {
+                        source = Some(Source::Behind);
+                    }
                     quads.push(quad);
                 }
                 Paint::Picture { name, picture, uv } => {
                     if !self.pictures.contains_key(name) {
+                        if name.starts_with(LIVE) {
+                            self.pictures.retain(|n, _| !n.starts_with(LIVE));
+                        }
                         let group =
                             upload(&self.device, &self.queue, &self.texture_layout, picture);
                         self.pictures.insert(name.clone(), group);
@@ -776,6 +892,9 @@ fn bind(
     })
 }
 
+/// Names of pictures that are replaced often, followed by a number.
+pub const LIVE: &str = "live ";
+
 /// Upload with smaller copies, so shrunken pictures stay smooth.
 fn upload(
     device: &gpu::Device,
@@ -783,7 +902,13 @@ fn upload(
     layout: &gpu::BindGroupLayout,
     picture: &Picture,
 ) -> gpu::BindGroup {
-    let levels = (picture.width.max(picture.height).ilog2() + 1).min(5);
+    // Copies of a whole screen are drawn at their own size.
+    let most = if picture.width * picture.height > 3 << 20 {
+        1
+    } else {
+        5
+    };
+    let levels = (picture.width.max(picture.height).ilog2() + 1).min(most);
     let mut size = [picture.width, picture.height];
     let mut data = picture.rgba.clone();
     let mut chain = data.clone();

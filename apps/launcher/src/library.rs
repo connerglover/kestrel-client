@@ -1,9 +1,14 @@
 //! Everything the launcher remembers. Themes see it as data and change it through actions.
 use kestrel_interface::Value;
-use kestrel_store::{References, Store};
+use kestrel_plugins::{
+    About, Choices,
+    about::{self, Found},
+    choices, panel,
+};
+use kestrel_store::Store;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -14,16 +19,6 @@ pub type Result<T> = std::result::Result<T, String>;
 const FILE: &str = "launcher.json";
 const LIMIT: u64 = 1 << 20;
 const MOST: usize = 64;
-
-/// Display plugins that exist today. Their code lives in the plugins folder.
-const PLUGINS: &[(&str, &str, &str)] = &[
-    ("fps", "FPS counter", "Frames drawn each second"),
-    (
-        "keystrokes",
-        "Keystrokes",
-        "Movement keys as you press them",
-    ),
-];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Build {
@@ -96,6 +91,18 @@ pub struct Library {
     pub root: PathBuf,
     pub saved: Saved,
     profiles: Store,
+    plugins: Vec<About>,
+    /// Plugins the player added.
+    added: BTreeSet<String>,
+    choices: Choices,
+}
+
+/// Kestrel's own plugins. They sit in the add-on, which the game reads too.
+fn own_plugins(_root: &Path) -> PathBuf {
+    #[cfg(test)]
+    return _root.join("own");
+    #[cfg(not(test))]
+    crate::launch::addon().map_or_else(|_| PathBuf::new(), |a| a.with_file_name("plugins"))
 }
 
 fn clean_name(name: &str) -> Result<String> {
@@ -165,13 +172,71 @@ impl Library {
             }
         };
         let profiles = Store::open(root).map_err(|e| format!("Could not read profiles. {e}"))?;
+        let selected = profiles.selected().id;
+        let (choices, damaged) = Choices::open(&root.join(choices::FILE), selected);
         let mut library = Self {
             root: root.into(),
             saved,
             profiles,
+            plugins: Vec::new(),
+            added: BTreeSet::new(),
+            choices,
         };
         library.add_official();
+        let problems = library.find_plugins();
+        library.keep_old_choices()?;
+        let notice = notice.or(damaged).or(problems);
         Ok((library, notice))
+    }
+
+    /// Look for plugins again. Returns what is wrong with those that don't work.
+    fn find_plugins(&mut self) -> Option<String> {
+        let Found {
+            all,
+            added,
+            problems,
+        } = about::gather(&own_plugins(&self.root), &self.root.join("plugins"));
+        self.plugins = all.into_iter().map(|p| p.0).collect();
+        self.added = added;
+        (!problems.is_empty()).then(|| problems.join(" "))
+    }
+    /// Before plugins had their own file, a profile listed the ones it used.
+    fn keep_old_choices(&mut self) -> Result<()> {
+        let selected = self.profiles.selected().id;
+        let old = self.profiles.profiles().iter();
+        let old: Vec<_> = old.map(|p| (p.id, p.references.plugins.clone())).collect();
+        for (id, on) in old {
+            self.choices.profile(id);
+            if !on.is_empty() && !self.choices.begun() {
+                for plugin in ["fps", "keystrokes"] {
+                    self.choices
+                        .switch(plugin, on.iter().any(|p| p == plugin))?;
+                }
+            }
+        }
+        self.choices.profile(selected);
+        Ok(())
+    }
+    pub fn add_plugin(&mut self, file: &Path) -> Result<String> {
+        let own = self.plugins.iter().filter(|p| !self.added.contains(&p.id));
+        let own: Vec<_> = own.collect();
+        let about = about::add(file, &own, &self.root.join("plugins"))
+            .map_err(|e| format!("That plugin can't be added. {e}"))?;
+        self.find_plugins();
+        self.choices.switch(&about.id, true)?;
+        Ok(about.name)
+    }
+    /// Whether a setting's name in the theme belongs to a plugin's key.
+    pub fn takes_key(&self, id: &str) -> bool {
+        panel::named(&self.plugins.iter().collect::<Vec<_>>(), id).is_some()
+    }
+    pub fn set_key(&mut self, id: &str, code: i32) -> Result<()> {
+        let all: Vec<_> = self.plugins.iter().collect();
+        panel::key(&all, &mut self.choices, id, code)
+    }
+    /// Take over what the game changed.
+    pub fn catch_up(&mut self) {
+        self.choices.refresh();
     }
 
     /// Every launcher has the original game, next to any builds the player added.
@@ -255,10 +320,9 @@ impl Library {
         (p.id, &p.name)
     }
     /// Identifiers of the selected profile's active plugins.
-    pub fn active_plugins(&self) -> Vec<&'static str> {
-        let on = &self.profiles.selected().references.plugins;
-        let known = PLUGINS.iter().map(|p| p.0);
-        known.filter(|id| on.iter().any(|p| p == id)).collect()
+    pub fn active_plugins(&self) -> Vec<&str> {
+        let on = self.plugins.iter().filter(|p| self.choices.on(p));
+        on.map(|p| &*p.id).collect()
     }
 
     pub fn add_build(&mut self, program: &Path) -> Result<()> {
@@ -324,6 +388,10 @@ impl Library {
 
     /// Handle an action that only changes saved data.
     pub fn apply(&mut self, name: &str, args: &[Value]) -> Result<()> {
+        let all: Vec<_> = self.plugins.iter().collect();
+        if let Some(done) = panel::act(&all, &mut self.choices, name, args) {
+            return done;
+        }
         let id = |i: usize| args[i].num().unwrap_or(0.) as u64;
         let text = |i: usize| args[i].text().to_string();
         match name {
@@ -339,10 +407,13 @@ impl Library {
             "profile_add" => {
                 let name = clean_name(&text(0))?;
                 let style = self.profiles.selected().kss.clone();
+                let from = self.profiles.selected().id;
                 self.edit(|p| {
                     let id = p.create(&name, &style)?;
                     p.select(id)
                 })?;
+                // It starts with the plugins of the profile it was made from.
+                self.choices.copy(from, self.profiles.selected().id)?;
             }
             "profile_remove" => {
                 if id(0) == self.profiles.selected().id {
@@ -350,20 +421,13 @@ impl Library {
                 }
                 self.edit(|p| p.remove_profile(id(0)))?;
             }
-            "plugin_set" => {
-                let (plugin, on) = (text(0), args[1].truthy());
-                if !PLUGINS.iter().any(|p| p.0 == plugin) {
-                    return Err("That plugin is not installed.".into());
+            "plugin_remove" => {
+                let plugin = text(0);
+                if !self.added.contains(&plugin) {
+                    return Err("Only plugins you added can be removed.".into());
                 }
-                self.edit(|p| {
-                    let profile = p.selected().clone();
-                    let mut references: References = profile.references;
-                    references.plugins.retain(|p| *p != plugin);
-                    if on {
-                        references.plugins.push(plugin);
-                    }
-                    p.set_references(profile.id, references)
-                })?;
+                about::remove(&plugin, &self.root.join("plugins"))?;
+                self.find_plugins();
             }
             "server_add" => {
                 if self.saved.servers.len() >= MOST {
@@ -432,6 +496,7 @@ impl Library {
             },
             _ => return Ok(()),
         }
+        self.choices.profile(self.profiles.selected().id);
         self.save()
     }
 
@@ -447,18 +512,17 @@ impl Library {
         let selected = self.profiles.selected().id;
         let list = self.profiles.profiles();
         let profile = |(index, p): (usize, &kestrel_store::Profile)| {
-            let on = self.profiles.resolved(p.id).map(|p| p.references.plugins);
-            let on = on.unwrap_or_default();
-            let names = PLUGINS.iter().filter(|q| on.iter().any(|o| o == q.0));
+            let mut choices = self.choices.clone();
+            choices.profile(p.id);
+            let names = self.plugins.iter().filter(|q| choices.on(q));
             Value::map([
                 ("id", (p.id as f64).into()),
                 ("index", (index as f64).into()),
                 ("name", p.name.as_str().into()),
-                ("plugins", names.map(|q| Value::from(q.1)).collect()),
+                ("plugins", names.map(|q| Value::from(&*q.name)).collect()),
             ])
         };
         let current = list.iter().enumerate().find(|(_, p)| p.id == selected);
-        let active = self.active_plugins();
         let here = self.game_folder().join("natives").is_dir();
         let note = |b: &Build| match (b.official, here) {
             (false, _) => age(&b.program),
@@ -489,21 +553,15 @@ impl Library {
                 ("address", s.address.as_str().into()),
             ])
         });
-        let plugins = PLUGINS.iter().map(|(id, name, note)| {
-            Value::map([
-                ("id", (*id).into()),
-                ("name", (*name).into()),
-                ("note", (*note).into()),
-                ("on", active.contains(id).into()),
-            ])
-        });
+        let added = |id: &str| self.added.contains(id);
+        let plugins = panel::data(self.plugins.iter(), &self.choices, &added);
         [
             ("dark", (!s.light).into()),
             ("calm", s.calm.into()),
             ("player", s.player.as_str().into()),
             ("profile", current.map(profile).unwrap_or_default()),
             ("profiles", list.iter().enumerate().map(profile).collect()),
-            ("plugins", plugins.collect()),
+            ("plugins", plugins),
             ("servers", servers.collect()),
             ("client", self.client().into()),
             ("build", self.build().map(build).unwrap_or_default()),
@@ -545,9 +603,51 @@ fn age(program: &Path) -> String {
     }
 }
 
+/// Write a plugin that has a description and nothing else.
+#[cfg(test)]
+pub fn plugin(root: &Path, folder: &str, id: &str, name: &str) -> PathBuf {
+    let about = format!(
+        r##"{{"id":"{id}","name":"{name}","note":"Made for a test.","group":"HUD","settings":[
+        {{"id":"key","label":"Key","kind":"key","default":46}},
+        {{"id":"shade","label":"Shade","kind":"color","default":"#ffffff"}}]}}"##
+    );
+    let size = about.len() + 8;
+    let mut bytes = b"\0asm\x01\0\0\0\0".to_vec();
+    bytes.extend([(size & 127) as u8 | 128, (size >> 7) as u8, 7]);
+    bytes.extend(b"kestrel");
+    bytes.extend(about.as_bytes());
+    let folder = root.join(folder);
+    fs::create_dir_all(&folder).unwrap();
+    let file = folder.join(format!("{id}.wasm"));
+    fs::write(&file, bytes).unwrap();
+    file
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn added_plugins_have_to_work_and_can_go_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = Library::open(dir.path()).unwrap();
+        let empty = plugin(dir.path(), "downloads", "mine", "Mine");
+        assert!(
+            lib.add_plugin(&empty)
+                .unwrap_err()
+                .contains("can't be added")
+        );
+        assert!(!dir.path().join("plugins/mine.wasm").exists());
+        // Someone puts it in the folder themselves, under another name.
+        let own = plugin(dir.path(), "plugins", "mine", "Mine");
+        fs::rename(&own, own.with_file_name("other.wasm")).unwrap();
+        lib.find_plugins();
+        let shown = lib.data()["plugins"].clone();
+        assert!(shown.list()[0].field("added").truthy());
+        lib.apply("plugin_remove", &["mine".into()]).unwrap();
+        assert!(lib.data()["plugins"].list().is_empty());
+        assert!(lib.apply("plugin_remove", &["mine".into()]).is_err());
+    }
 
     #[test]
     fn changes_survive_a_restart() {
@@ -555,6 +655,19 @@ mod tests {
         let (mut lib, notice) = Library::open(dir.path()).unwrap();
         assert!(notice.is_none());
         lib.apply("profile_add", &["Bed Wars".into()]).unwrap();
+        assert!(
+            lib.active_plugins().is_empty()
+                && lib
+                    .apply("plugin_set", &["fps".into(), true.into()])
+                    .is_err()
+        );
+        let file = plugin(dir.path(), "own", "fps", "FPS counter");
+        lib.find_plugins();
+        assert!(
+            lib.add_plugin(&file)
+                .unwrap_err()
+                .contains("already comes with")
+        );
         lib.apply("plugin_set", &["fps".into(), true.into()])
             .unwrap();
         lib.apply("server_add", &["".into(), "play.example.com:25565".into()])

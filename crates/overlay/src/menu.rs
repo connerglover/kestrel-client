@@ -19,7 +19,7 @@ use std::{
 
 pub const FILE: &str = "game.kui";
 const SCREEN: &str = "game";
-const CONTRACT: Contract = Contract {
+pub const CONTRACT: Contract = Contract {
     data: &[
         "world",
         "status",
@@ -46,6 +46,8 @@ const CONTRACT: Contract = Contract {
         "packs",
         "languages",
         "here",
+        "plugins",
+        "layout",
     ],
     actions: &[
         ("resume", 0),
@@ -97,6 +99,12 @@ const CONTRACT: Contract = Contract {
         ("here_level", 1),
         ("here_rule", 2),
         ("here_open", 0),
+        ("plugin_set", 2),
+        ("plugin_reset", 1),
+        ("hud_arrange", 0),
+        ("hud_original", 0),
+        ("menu_edit", 0),
+        ("menu_original", 0),
     ],
 };
 /// What the game can tell the menu. Anything else in its message is ignored.
@@ -221,13 +229,27 @@ fn load_picture(path: &str) -> Option<Picture> {
     decode(&bytes).ok()
 }
 
+fn read_shipped(name: &str) -> io::Result<Vec<u8>> {
+    let file = SHIPPED.iter().find(|f| f.0 == name);
+    file.map(|f| f.1.to_vec())
+        .ok_or_else(|| io::ErrorKind::NotFound.into())
+}
+/// A file for the game from a theme's folder, or Kestrel's if it isn't there.
+pub fn read(folder: Option<&Path>, name: &str) -> io::Result<Vec<u8>> {
+    match folder.map(|f| read_from(f, name)) {
+        Some(Err(e)) if e.kind() == io::ErrorKind::NotFound => read_shipped(name),
+        Some(found) => found,
+        None => read_shipped(name),
+    }
+}
+/// What Kestrel comes with.
+pub fn original(file: &str) -> &'static str {
+    let found = SHIPPED.iter().find(|f| f.0 == file);
+    found.map_or("", |f| std::str::from_utf8(f.1).unwrap_or_default())
+}
+
 fn shipped(file: &str, contract: Contract) -> Result<Theme> {
-    let read = |name: &str| {
-        let file = SHIPPED.iter().find(|f| f.0 == name);
-        file.map(|f| f.1.to_vec())
-            .ok_or_else(|| io::ErrorKind::NotFound.into())
-    };
-    Theme::load_file(file, read, contract)
+    Theme::load_file(file, read_shipped, contract)
 }
 
 /// Load one of a theme's in-game files. Themes without it use Kestrel's.
@@ -240,7 +262,7 @@ pub(crate) fn load(
     let Some(folder) = folder.filter(|f| f.join(file).is_file()) else {
         return Ok((shipped(file, contract)?, String::new()));
     };
-    match Theme::load_file(file, |name| read_from(folder, name), contract) {
+    match Theme::load_file(file, |name| read(Some(folder), name), contract) {
         Ok(theme) if theme.has_screen(screen) => Ok((theme, String::new())),
         Ok(_) => Ok((
             shipped(file, contract)?,
@@ -325,6 +347,17 @@ impl Menu {
         })
     }
 
+    /// What an editor works on, and how large the page is drawn.
+    pub fn parts(&mut self) -> (&mut Ui, &mut Renderer, f32) {
+        (&mut self.ui, &mut self.renderer, self.zoom)
+    }
+    /// Load the look again, from another folder or a changed file.
+    pub fn reload(&mut self, folder: Option<&Path>) -> Result<()> {
+        let (theme, message) = theme(folder)?;
+        self.ui.change_theme(Rc::new(theme));
+        self.message = message;
+        Ok(())
+    }
     pub fn say(&mut self, message: impl Into<String>) {
         self.message = message.into();
     }
@@ -381,6 +414,10 @@ impl Menu {
             }
         });
     }
+    /// Values that whoever runs the menu keeps itself, such as the plugins.
+    pub fn fact(&mut self, name: &str, value: Value) {
+        self.facts.insert(name.into(), value);
+    }
     /// What the game still has to do for the player.
     pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(&mut self.requests)
@@ -397,6 +434,11 @@ impl Menu {
 
     /// Bring the menu up to date. `now` is in seconds and `size` in logical pixels.
     pub fn update(&mut self, now: f64, size: [f32; 2], info: &Info, options: &Options) {
+        self.feed(now, info, options);
+        self.ui.update(now, size.map(|n| n / self.zoom));
+    }
+    /// Take in new values without arranging anything yet.
+    pub fn feed(&mut self, now: f64, info: &Info, options: &Options) {
         self.now = now;
         self.zoom = if options.text("menu_size") == "Large" {
             1.15
@@ -425,6 +467,7 @@ impl Menu {
                 worlds: &part("worlds"),
                 servers: &part("servers"),
                 keys: &part("keys"),
+                plugins: &part("plugins"),
                 home: part("home").truthy(),
             };
             let results = find(&query, &all);
@@ -433,7 +476,6 @@ impl Menu {
         now_shown.insert("more".into(), self.more.into());
         now_shown.insert("looks".into(), self.looks.into());
         self.ui.set_data(now_shown);
-        self.ui.update(now, size.map(|n| n / self.zoom));
     }
     fn quiet(&mut self) {
         self.message.clear();
@@ -527,19 +569,34 @@ impl Menu {
             }
         }
     }
-    fn request(&mut self, name: &str, args: Vec<serde_json::Value>) {
+    /// Ask the game for something.
+    pub fn request(&mut self, name: &str, args: Vec<serde_json::Value>) {
         let name = name.into();
         self.requests.push(Request { name, args });
     }
 
     /// Apply changed settings and return what the game has to do.
     pub fn work(&mut self, options: &mut Options) -> Vec<Ask> {
+        self.work_with(options, &mut |_, _| false)
+    }
+    /// `first` sees each action before the menu does. It says whether that was all.
+    pub fn work_with(
+        &mut self,
+        options: &mut Options,
+        first: &mut dyn FnMut(&str, &[Value]) -> bool,
+    ) -> Vec<Ask> {
         if let Some(problem) = self.ui.take_problem() {
             self.message = problem;
         }
         let mut asks = Vec::new();
         for command in self.ui.take_commands() {
             let text = |i: usize| command.args[i].text().to_string();
+            if first(&command.name, &command.args) {
+                if &*command.name == "option_slide" && self.down {
+                    self.holding = text(0);
+                }
+                continue;
+            }
             match &*command.name {
                 "resume" => asks.push(Ask::Resume),
                 "respawn" => asks.push(Ask::Respawn),

@@ -1,6 +1,6 @@
 //! Parser and static checks for theme files. See docs/themes.md for the language.
 use crate::value::{FUNCTIONS, Value};
-use std::{fmt, rc::Rc};
+use std::{collections::HashSet, fmt, ops::Range, rc::Rc};
 
 pub type Name = Rc<str>;
 const DEPTH: usize = 48;
@@ -9,6 +9,7 @@ const DEPTH: usize = 48;
 pub struct Pos {
     pub line: u32,
     pub column: u32,
+    pub byte: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,8 +104,60 @@ pub struct State {
     pub at: Pos,
 }
 
+/// Where something is written in a theme's file, for tools that change it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub all: Range<usize>,
+    /// How deep it is nested. What it contains follows it, one deeper.
+    pub depth: usize,
+    pub what: Thing,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Thing {
+    Prop {
+        name: &'static str,
+        value: Range<usize>,
+    },
+    /// `inner` is what stands between the braces.
+    Element {
+        kind: &'static str,
+        inner: Range<usize>,
+    },
+    Part {
+        name: Name,
+        args: Vec<Range<usize>>,
+    },
+    If {
+        test: Range<usize>,
+        inner: Vec<Range<usize>>,
+    },
+    Each {
+        inner: Range<usize>,
+    },
+    On {
+        event: &'static str,
+        inner: Range<usize>,
+    },
+    /// A let, enter or animate line.
+    Rule,
+    Let {
+        name: Name,
+        value: Range<usize>,
+    },
+    Definition {
+        name: Name,
+        params: Vec<Name>,
+        inner: Range<usize>,
+    },
+    Screen {
+        name: Name,
+        inner: Range<usize>,
+    },
+}
+
 #[derive(Debug, Default)]
 pub struct File {
+    pub spots: Vec<Spot>,
     pub meta: Vec<(Name, Value, Pos)>,
     pub window: Vec<(Name, Value, Pos)>,
     pub fonts: Vec<(Name, Pos)>,
@@ -165,6 +218,10 @@ pub const PROPS: &[&str] = &[
     "scroll",
     "glass",
     "saturate",
+    "bend",
+    "bevel",
+    "shine",
+    "fringe",
     "source",
     "zoom",
     "focus_x",
@@ -188,6 +245,8 @@ pub const PROPS: &[&str] = &[
     "disabled",
     "modal",
     "drag",
+    "hidden",
+    "piece",
     "ring",
     "ring_width",
     "default",
@@ -215,14 +274,18 @@ enum Token {
     End,
 }
 
-fn lex(source: &str) -> Result<Vec<(Token, Pos)>> {
+fn lex(source: &str) -> Result<Vec<(Token, Pos, usize)>> {
     const SIGNS: &[&str] = &[
         "==", "!=", "<=", ">=", "{", "}", "(", ")", "[", "]", ":", ";", ",", ".", "+", "-", "*",
         "/", "<", ">", "?", "=",
     ];
     let mut out = Vec::new();
     let mut rest = source;
-    let mut at = Pos { line: 1, column: 1 };
+    let mut at = Pos {
+        line: 1,
+        column: 1,
+        byte: 0,
+    };
     let step = |rest: &mut &str, at: &mut Pos, bytes: usize| {
         for c in rest[..bytes].chars() {
             if c == '\n' {
@@ -232,6 +295,7 @@ fn lex(source: &str) -> Result<Vec<(Token, Pos)>> {
                 at.column += 1;
             }
         }
+        at.byte += bytes as u32;
         *rest = &rest[bytes..];
     };
     while let Some(c) = rest.chars().next() {
@@ -308,10 +372,10 @@ fn lex(source: &str) -> Result<Vec<(Token, Pos)>> {
         } else {
             return fail(start, format!("Unexpected character {c:?}."));
         };
-        out.push((token, start));
+        out.push((token, start, start.byte as usize + used));
         step(&mut rest, &mut at, used);
     }
-    out.push((Token::End, at));
+    out.push((Token::End, at, source.len()));
     Ok(out)
 }
 
@@ -319,20 +383,157 @@ fn lex(source: &str) -> Result<Vec<(Token, Pos)>> {
 pub fn texts(source: &str) -> Result<Vec<Name>> {
     Ok(lex(source)?
         .into_iter()
-        .filter_map(|(t, _)| match t {
+        .filter_map(|(t, ..)| match t {
             Token::Lit(Value::Text(s)) => Some(s),
             _ => None,
         })
         .collect())
 }
 
+/// Every name in a theme.
+pub fn names(source: &str) -> Result<HashSet<Name>> {
+    let names = lex(source)?.into_iter().filter_map(|(t, ..)| match t {
+        Token::Ident(name) => Some(name),
+        _ => None,
+    });
+    Ok(names.collect())
+}
+
+/// The choices in a value such as `hover ? a : b`: each test with its value,
+/// and last the value without one. A plain value has only that.
+#[allow(clippy::type_complexity)]
+pub fn choices(value: &str) -> Result<Vec<(Option<Range<usize>>, Range<usize>)>> {
+    let mut p = Parser::new(value)?;
+    let mut out = Vec::new();
+    loop {
+        let (_, test) = p.spanned(|p| p.binary(0))?;
+        if !p.eat("?") {
+            out.push((None, test));
+            break;
+        }
+        let (_, yes) = p.spanned(Parser::expr)?;
+        p.need(":")?;
+        out.push((Some(test), yes));
+    }
+    match p.peek() {
+        Token::End => Ok(out),
+        _ => fail(p.at(), "Use one value here."),
+    }
+}
+
+/// The values a theme compares or sets each name to, such as the pages in
+/// `page == "home"`.
+pub fn heard(source: &str) -> Result<Vec<(Name, Vec<Value>)>> {
+    let tokens = lex(source)?;
+    let mut out: Vec<(Name, Vec<Value>)> = Vec::new();
+    for (i, w) in tokens.windows(3).enumerate() {
+        let (Token::Ident(name), Token::Sign(sign), Token::Lit(v @ Value::Text(_))) =
+            (&w[0].0, &w[1].0, &w[2].0)
+        else {
+            continue;
+        };
+        let before = i.checked_sub(1).map(|i| &tokens[i].0);
+        let field = before == Some(&Token::Sign("."));
+        let set = matches!(before, Some(Token::Ident(b)) if matches!(&**b, "set" | "state"));
+        if field || !(matches!(*sign, "==" | "!=") || (*sign == "=" && set)) {
+            continue;
+        }
+        let slot = match out.iter_mut().find(|o| o.0 == *name) {
+            Some(slot) => slot,
+            None => {
+                out.push((name.clone(), Vec::new()));
+                out.last_mut().expect("just added")
+            }
+        };
+        if !slot.1.contains(v) {
+            slot.1.push(v.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Read one value on its own.
+pub fn value(value: &str) -> Result<Expr> {
+    let mut p = Parser::new(value)?;
+    let e = p.expr()?;
+    match p.peek() {
+        Token::End => Ok(e),
+        _ => fail(p.at(), "Use one value here."),
+    }
+}
+
+/// The plain value that a piece of a theme stands for, unless it is a formula.
+pub fn plain(value: &str) -> Option<Value> {
+    let mut p = Parser::new(value).ok()?;
+    let e = p.expr().ok()?;
+    match (e, p.peek()) {
+        (Expr::Lit(v), Token::End) => Some(v),
+        (Expr::Neg(e), Token::End) => match *e {
+            Expr::Lit(Value::Num(n)) => Some(Value::Num(-n)),
+            Expr::Lit(Value::Percent(n)) => Some(Value::Percent(-n)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 struct Parser {
-    tokens: Vec<(Token, Pos)>,
+    tokens: Vec<(Token, Pos, usize)>,
     next: usize,
     depth: usize,
+    spots: Vec<Spot>,
+    level: usize,
+    /// The last finished block, branches and list of values.
+    inner: Range<usize>,
+    branches: Vec<Range<usize>>,
+    list: Vec<Range<usize>>,
 }
 
 impl Parser {
+    fn new(source: &str) -> Result<Self> {
+        Ok(Self {
+            tokens: lex(source)?,
+            next: 0,
+            depth: 0,
+            spots: Vec::new(),
+            level: 0,
+            inner: 0..0,
+            branches: Vec::new(),
+            list: Vec::new(),
+        })
+    }
+    fn start(&self) -> usize {
+        self.at().byte as usize
+    }
+    /// Where the last taken token ended.
+    fn end(&self) -> usize {
+        self.tokens[self.next.saturating_sub(1)].2
+    }
+    fn spanned<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<(T, Range<usize>)> {
+        let start = self.start();
+        let out = f(self)?;
+        Ok((out, start..self.end()))
+    }
+    /// Note where something is written. `f` also says what it is.
+    fn spot<T>(
+        &mut self,
+        start: usize,
+        f: impl FnOnce(&mut Self) -> Result<(T, Thing)>,
+    ) -> Result<T> {
+        let slot = self.spots.len();
+        self.spots.push(Spot {
+            all: start..start,
+            depth: self.level,
+            what: Thing::Rule,
+        });
+        self.level += 1;
+        let (out, what) = f(self)?;
+        self.level -= 1;
+        self.spots[slot].all.end = self.end();
+        self.spots[slot].what = what;
+        Ok(out)
+    }
+
     fn at(&self) -> Pos {
         self.tokens[self.next].1
     }
@@ -476,22 +677,29 @@ impl Parser {
     }
     fn args(&mut self, end: &str) -> Result<Vec<Expr>> {
         let mut out = Vec::new();
+        let mut list = Vec::new();
         while !self.eat(end) {
             if !out.is_empty() {
                 self.need(",")?;
             }
-            out.push(self.expr()?);
+            let (value, span) = self.spanned(Self::expr)?;
+            out.push(value);
+            list.push(span);
         }
+        self.list = list;
         Ok(out)
     }
 
     fn block<T>(&mut self, mut f: impl FnMut(&mut Self) -> Result<T>) -> Result<Vec<T>> {
         self.need("{")?;
+        let start = self.end();
         self.nest(|p| {
             let mut out = Vec::new();
             loop {
                 while p.eat(";") || p.eat(",") {}
+                let end = p.start();
                 if p.eat("}") {
+                    p.inner = start..end;
                     return Ok(out);
                 }
                 if *p.peek() == Token::End {
@@ -531,16 +739,29 @@ impl Parser {
     }
 
     fn item(&mut self) -> Result<Item> {
+        self.spot(self.start(), Self::written)
+    }
+    fn written(&mut self) -> Result<(Item, Thing)> {
         let at = self.at();
         if matches!(self.after(), Token::Sign(":")) {
             let (name, at) = self.prop()?;
             self.need(":")?;
-            return Ok(Item::Prop(name, self.expr()?, at));
+            let (e, value) = self.spanned(Self::expr)?;
+            return Ok((Item::Prop(name, e, at), Thing::Prop { name, value }));
         }
         let word = self.ident("a property, an element or a rule")?;
-        Ok(match &*word {
+        let mut what = Thing::Rule;
+        let item = match &*word {
             "if" => {
+                let start = self.start();
                 let (test, yes, no) = self.branch(Self::item)?;
+                let inner = self.branches.clone();
+                // The test ends before the brace of the first branch.
+                let test_end = inner[0].start - 1;
+                what = Thing::If {
+                    test: start..test_end,
+                    inner,
+                };
                 Item::If(test, yes, no)
             }
             "each" => {
@@ -549,7 +770,10 @@ impl Parser {
                     return fail(self.at(), "Expected in here, as in each p in profiles.");
                 }
                 let list = self.expr()?;
-                Item::Each(name, list, self.block(Self::item)?, at)
+                let body = self.block(Self::item)?;
+                let inner = self.inner.clone();
+                what = Thing::Each { inner };
+                Item::Each(name, list, body, at)
             }
             "let" => {
                 let name = self.ident("a name")?;
@@ -562,7 +786,10 @@ impl Parser {
                 let Some(event) = known(EVENTS, &name) else {
                     return fail(at, format!("There is no event called {name}."));
                 };
-                Item::On(event, self.block(Self::action)?.into())
+                let actions = self.block(Self::action)?.into();
+                let inner = self.inner.clone();
+                what = Thing::On { event, inner };
+                Item::On(event, actions)
             }
             "enter" => {
                 let timing = self.timing()?;
@@ -582,30 +809,44 @@ impl Parser {
                 }
                 Item::Animate(props, self.timing()?)
             }
-            _ if self.eat("(") => Item::Part(word, self.args(")")?, at),
+            _ if self.eat("(") => {
+                let args = self.args(")")?;
+                what = Thing::Part {
+                    name: word.clone(),
+                    args: self.list.clone(),
+                };
+                Item::Part(word, args, at)
+            }
             _ => {
                 let Some(kind) = known(KINDS, &word) else {
                     return fail(at, format!("There is no element called {word}."));
                 };
-                Item::Node(Element {
-                    kind,
-                    at,
-                    items: self.block(Self::item)?.into(),
-                })
+                let items = self.block(Self::item)?.into();
+                let inner = self.inner.clone();
+                what = Thing::Element { kind, inner };
+                Item::Node(Element { kind, at, items })
             }
-        })
+        };
+        Ok((item, what))
     }
     #[allow(clippy::type_complexity)]
     fn branch<T>(&mut self, f: fn(&mut Self) -> Result<T>) -> Result<(Expr, Vec<T>, Vec<T>)> {
         let test = self.expr()?;
         let yes = self.block(f)?;
+        let mut branches = vec![self.inner.clone()];
         let no = if !self.word("else") {
             Vec::new()
         } else if matches!(self.peek(), Token::Ident(s) if &**s == "if") {
-            vec![self.nest(f)?]
+            let start = self.start();
+            let next = vec![self.nest(f)?];
+            branches.push(start..self.end());
+            next
         } else {
-            self.block(f)?
+            let no = self.block(f)?;
+            branches.push(self.inner.clone());
+            no
         };
+        self.branches = branches;
         Ok((test, yes, no))
     }
     fn action(&mut self) -> Result<Action> {
@@ -643,8 +884,10 @@ impl Parser {
         loop {
             let at = self.at();
             if *self.peek() == Token::End {
+                file.spots = std::mem::take(&mut self.spots);
                 return Ok(file);
             }
+            let from = self.start();
             let word = self.ident("theme, window, font, state, let, part, screen or key")?;
             match &*word {
                 "theme" => file.meta.extend(self.literals()?),
@@ -666,9 +909,17 @@ impl Parser {
                     });
                 }
                 "let" => {
-                    let name = self.ident("a name")?;
-                    self.need("=")?;
-                    file.lets.push((name, self.expr()?));
+                    let made = self.spot(from, |p| {
+                        let name = p.ident("a name")?;
+                        p.need("=")?;
+                        let (e, value) = p.spanned(Self::expr)?;
+                        let what = Thing::Let {
+                            name: name.clone(),
+                            value,
+                        };
+                        Ok(((name, e), what))
+                    })?;
+                    file.lets.push(made);
                 }
                 "part" => {
                     let name = self.ident("a part name")?;
@@ -680,7 +931,15 @@ impl Parser {
                         }
                         params.push(self.ident("a name")?);
                     }
-                    let items = self.block(Self::item)?.into();
+                    let items = self.spot(from, |p| {
+                        let items = p.block(Self::item)?.into();
+                        let what = Thing::Definition {
+                            name: name.clone(),
+                            params: params.clone(),
+                            inner: p.inner.clone(),
+                        };
+                        Ok((items, what))
+                    })?;
                     file.parts.push(Part {
                         name,
                         params,
@@ -690,7 +949,15 @@ impl Parser {
                 }
                 "screen" => {
                     let name = self.ident("a screen name")?;
-                    file.screens.push((name, self.block(Self::item)?.into()));
+                    let items = self.spot(from, |p| {
+                        let items = p.block(Self::item)?.into();
+                        let what = Thing::Screen {
+                            name: name.clone(),
+                            inner: p.inner.clone(),
+                        };
+                        Ok((items, what))
+                    })?;
+                    file.screens.push((name, items));
                 }
                 "key" => {
                     let name = self.string("a shortcut")?;
@@ -798,7 +1065,7 @@ impl Check<'_> {
                     // A slide also says where it is, from 0 to 1.
                     let n = self.names.len();
                     if *event == "slide" {
-                        self.names.push("at".into());
+                        self.names.extend(["at".into(), "down".into()]);
                     }
                     self.actions(actions)?;
                     self.names.truncate(n);
@@ -813,12 +1080,7 @@ impl Check<'_> {
 }
 
 pub fn parse(source: &str, contract: Contract) -> Result<File> {
-    let mut parser = Parser {
-        tokens: lex(source)?,
-        next: 0,
-        depth: 0,
-    };
-    let file = parser.file()?;
+    let file = Parser::new(source)?.file()?;
     let mut check = Check {
         file: &file,
         contract,

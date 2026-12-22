@@ -215,17 +215,17 @@ public final class Trial implements Runnable {
                 Native.begin().putInt(0).putFloat(Float.parseFloat(words[1])).putFloat(Float.parseFloat(words[2]));
                 Native.input();
                 for (int down = 1; down >= 0; down--) {
-                    Native.begin().putInt(1).putInt(down);
+                    Native.begin().putInt(1).putInt(down).putInt(0).putInt(0);
                     Native.input();
                 }
             } else if (words[0].equals("move")) {
                 Native.begin().putInt(0).putFloat(Float.parseFloat(words[1])).putFloat(Float.parseFloat(words[2]));
                 Native.input();
             } else if (words[0].equals("hold")) {
-                Native.begin().putInt(1).putInt(Integer.parseInt(words[1]));
+                Native.begin().putInt(1).putInt(Integer.parseInt(words[1])).putInt(0).putInt(0);
                 Native.input();
             } else if (words[0].equals("wheel")) {
-                Native.begin().putInt(2).putFloat(Float.parseFloat(words[1]));
+                Native.begin().putInt(2).putFloat(Float.parseFloat(words[1])).putInt(0).putInt(0);
                 Native.input();
             } else if (words[0].equals("key")) {
                 press(Integer.parseInt(words[1]), 0, 0);
@@ -239,6 +239,50 @@ public final class Trial implements Runnable {
                 Requests.heard(client, Integer.parseInt(words[1]));
             } else if (words[0].equals("chat")) {
                 client.player.sendChatMessage(rest);
+            } else if (words[0].equals("press")) {
+                Plugins.pretend = Integer.parseInt(words[1]);
+            } else if (words[0].equals("turn")) {
+                client.player.yaw = client.player.prevYaw = Float.parseFloat(words[1]);
+                client.player.pitch = client.player.prevPitch = Float.parseFloat(words[2]);
+            } else if (words[0].equals("look")) {
+                Plugins.turn(client.player, Float.parseFloat(words[1]), Float.parseFloat(words[2]));
+            } else if (words[0].equals("view")) {
+                client.options.perspective = Integer.parseInt(words[1]);
+            } else if (words[0].equals("inventory")) {
+                client.setScreen(new net.minecraft.client.gui.screen.ingame.SurvivalInventoryScreen(client.player));
+            } else if (words[0].equals("close")) {
+                client.setScreen(null);
+            } else if (words[0].equals("down")) {
+                net.minecraft.client.option.KeyBinding.setKeyPressed(Integer.parseInt(words[1]), words[2].equals("1"));
+            } else if (words[0].equals("attack")) {
+                for (Object one : client.world.loadedEntities) {
+                    net.minecraft.entity.Entity e = (net.minecraft.entity.Entity) one;
+                    if (e != client.player && e instanceof net.minecraft.entity.LivingEntity
+                            && client.player.distanceTo(e) < 5) {
+                        client.result = new net.minecraft.util.hit.BlockHitResult(e);
+                        client.player.swingHand();
+                        client.interactionManager.attackEntity(client.player, e);
+                        break;
+                    }
+                }
+            } else if (words[0].equals("names")) {
+                for (Object one : client.world.loadedEntities) {
+                    net.minecraft.entity.Entity e = (net.minecraft.entity.Entity) one;
+                    if (true) {
+                        Hooks.say("Named " + e.getClass() + " " + e.getCustomName() + ", shown " + e.isCustomNameVisible()
+                                + ", rider " + e.rider + ", label " + e.shouldRenderName());
+                    }
+                }
+            } else if (words[0].equals("cheat")) {
+                // A command as the server, for worlds without cheats.
+                final net.minecraft.server.MinecraftServer host = client.getServer();
+                final String command = rest.replace("@p", client.player.getGameProfile().getName());
+                host.submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        host.getCommandManager().execute(host, command);
+                    }
+                });
             } else if (words[0].equals("die")) {
                 final net.minecraft.server.MinecraftServer server = client.getServer();
                 server.submit(new Runnable() {

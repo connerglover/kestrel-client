@@ -1,0 +1,326 @@
+//! A plugin's description, which sits in its file and can be read without running it.
+use crate::{Result, live::SETTINGS};
+use serde::Deserialize;
+use serde_json::Value;
+use std::{collections::BTreeSet, fs, io::Read, path::Path};
+use wasmparser::{Parser, Payload};
+
+pub const MODULE_LIMIT: u64 = 512 * 1024;
+const ABOUT_LIMIT: usize = 16 * 1024;
+/// Parts of the game a plugin can ask to see, and how the launcher says it.
+pub const READS: &[(&str, &str)] = &[
+    ("keys", "when you move, jump and click"),
+    ("player", "your position and condition"),
+    ("items", "your items and effects"),
+    ("world", "the time, weather and place you are in"),
+    ("server", "the server's address and your ping"),
+    ("fight", "your own hits"),
+];
+/// Everything a plugin can change, and the lowest and highest value.
+/// Nothing here moves, aims or acts for the player beyond holding the sprint
+/// or sneak key, which the player switches themselves.
+pub const CHANGES: &[(&str, f32, f32)] = &[
+    ("zoom", 1., 20.),
+    ("fov_steady", 0., 1.),
+    ("bright", 0., 1.),
+    ("time", 0., 24000.),
+    ("rain", 0., 1.),
+    ("look_around", 0., 1.),
+    ("sprint", 0., 1.),
+    ("sneak", 0., 1.),
+    ("old_swing", 0., 1.),
+    ("hurt_shake", 0., 1.),
+    ("hurt_color", 0., 16777215.),
+    ("hurt_strength", 0., 1.),
+    ("fire_height", 0., 1.),
+    ("blur", 0., 1.),
+    ("outline_color", 0., 16777215.),
+    ("outline_strength", 0., 1.),
+    ("outline_width", 1., 10.),
+    ("crosshair", 0., 6.),
+    ("crosshair_color", 0., 16777215.),
+    ("crosshair_size", 1., 20.),
+    ("crosshair_gap", 0., 12.),
+    ("crosshair_width", 1., 6.),
+    ("particles", 0., 10.),
+    ("hitboxes", 0., 1.),
+    ("own_name", 0., 1.),
+    ("name_size", 0.5, 2.),
+    ("ping_numbers", 0., 1.),
+    ("board_hidden", 0., 1.),
+    ("board_numbers", 0., 1.),
+    ("chat_times", 0., 1.),
+    ("chat_clear", 0., 1.),
+    ("chat_long", 0., 1.),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Toggle,
+    Slider,
+    Choice,
+    /// Written as #rrggbb.
+    Color,
+    /// A key or mouse button, as the game numbers them. 0 is none.
+    Key,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setting {
+    pub id: String,
+    pub label: String,
+    pub kind: Kind,
+    pub default: Value,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub min: f64,
+    #[serde(default)]
+    pub max: f64,
+    #[serde(default)]
+    pub step: f64,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub choices: Vec<String>,
+}
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct About {
+    pub id: String,
+    pub name: String,
+    /// One sentence.
+    pub note: String,
+    /// The heading it is listed under.
+    pub group: String,
+    #[serde(default)]
+    pub reads: Vec<String>,
+    #[serde(default)]
+    pub changes: Vec<String>,
+    #[serde(default)]
+    pub settings: Vec<Setting>,
+    /// Whether it is on until the player decides.
+    #[serde(default)]
+    pub on: bool,
+}
+
+fn plain(text: &str, most: usize) -> bool {
+    !text.trim().is_empty() && text.len() <= most && !text.chars().any(char::is_control)
+}
+fn name(text: &str) -> bool {
+    let fits = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_';
+    (1..=32).contains(&text.len()) && text.bytes().all(fits) && !text.as_bytes()[0].is_ascii_digit()
+}
+pub fn color(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix('#').filter(|d| d.len() == 6)?;
+    let plain = digits.bytes().all(|b| b.is_ascii_hexdigit());
+    plain.then(|| u32::from_str_radix(digits, 16).ok())?
+}
+
+impl Setting {
+    /// The nearest value this setting allows, or nothing for the wrong kind of value.
+    pub fn fit(&self, value: &Value) -> Option<Value> {
+        match self.kind {
+            Kind::Toggle => value.as_bool().map(Value::from),
+            Kind::Slider => {
+                let n = value.as_f64()?.clamp(self.min, self.max);
+                let n = self.min + ((n - self.min) / self.step).round() * self.step;
+                Some(((n.min(self.max) * 1e6).round() / 1e6).into())
+            }
+            Kind::Choice => {
+                let text = value.as_str()?;
+                let known = self.choices.iter().any(|c| c == text);
+                known.then(|| text.into())
+            }
+            Kind::Color => {
+                let n = color(value.as_str()?)?;
+                Some(format!("#{n:06x}").into())
+            }
+            // Mouse buttons are negative.
+            Kind::Key => {
+                let n = value.as_i64()?;
+                (-100..1000).contains(&n).then(|| n.into())
+            }
+        }
+    }
+    /// How the plugin itself sees a value.
+    pub fn number(&self, value: &Value) -> f32 {
+        match self.kind {
+            Kind::Toggle => f32::from(value == &Value::Bool(true)),
+            Kind::Slider | Kind::Key => value.as_f64().unwrap_or(0.) as f32,
+            Kind::Choice => {
+                let at = self.choices.iter().position(|c| value == c.as_str());
+                at.unwrap_or(0) as f32
+            }
+            Kind::Color => value.as_str().and_then(color).unwrap_or(0) as f32,
+        }
+    }
+    fn check(&self) -> Result<()> {
+        let unique: BTreeSet<_> = self.choices.iter().collect();
+        let sound = match self.kind {
+            Kind::Slider => {
+                let finite = [self.min, self.max, self.step]
+                    .iter()
+                    .all(|n| n.is_finite());
+                finite && self.min < self.max && self.step > 0. && self.step <= self.max - self.min
+            }
+            Kind::Choice => {
+                (2..=16).contains(&unique.len())
+                    && unique.len() == self.choices.len()
+                    && self.choices.iter().all(|c| plain(c, 32))
+            }
+            _ => true,
+        };
+        let text = plain(&self.label, 48)
+            && (self.note.is_empty() || plain(&self.note, 160))
+            && self.unit.len() <= 12;
+        if !sound
+            || !text
+            || !name(&self.id)
+            || self.fit(&self.default).as_ref() != Some(&self.default)
+        {
+            return Err(format!("Its setting {} isn't written correctly.", self.id));
+        }
+        Ok(())
+    }
+}
+
+impl About {
+    pub fn read(bytes: &[u8]) -> Result<Self> {
+        let broken = |_| "This isn't a WebAssembly plugin.".to_string();
+        let mut found = None;
+        for part in Parser::new(0).parse_all(bytes) {
+            if let Payload::CustomSection(s) = part.map_err(broken)?
+                && s.name() == "kestrel"
+                && found.replace(s.data()).is_some()
+            {
+                return Err("It describes itself twice.".into());
+            }
+        }
+        let text = found.ok_or("It has no description, so it isn't a Kestrel plugin.")?;
+        if text.len() > ABOUT_LIMIT {
+            return Err("Its description is too long.".into());
+        }
+        let about: Self = serde_json::from_slice(text)
+            .map_err(|e| format!("Its description isn't written correctly. {e}"))?;
+        about.check()?;
+        Ok(about)
+    }
+    fn check(&self) -> Result<()> {
+        if !name(&self.id)
+            || !plain(&self.name, 32)
+            || !plain(&self.note, 160)
+            || !plain(&self.group, 24)
+        {
+            return Err("It needs an id, a name, a note and a group.".into());
+        }
+        if let Some(what) = self
+            .reads
+            .iter()
+            .find(|r| !READS.iter().any(|k| k.0 == **r))
+        {
+            return Err(format!("It wants to see {what}, which doesn't exist."));
+        }
+        if let Some(what) = self
+            .changes
+            .iter()
+            .find(|c| !CHANGES.iter().any(|k| k.0 == **c))
+        {
+            return Err(format!("It wants to change {what}, which doesn't exist."));
+        }
+        let ids: BTreeSet<_> = self.settings.iter().map(|s| &s.id).collect();
+        if self.settings.len() > SETTINGS || ids.len() != self.settings.len() {
+            return Err("It has too many settings, or two with one id.".into());
+        }
+        self.settings.iter().try_for_each(Setting::check)
+    }
+    pub fn setting(&self, id: &str) -> Option<&Setting> {
+        self.settings.iter().find(|s| s.id == id)
+    }
+}
+
+/// A plugin's bytes, if the file has a reasonable size.
+pub fn load(path: &Path) -> Result<Vec<u8>> {
+    let failed = |e: std::io::Error| format!("It could not be read. {e}");
+    let file = fs::File::open(path).map_err(failed)?;
+    let mut bytes = Vec::new();
+    file.take(MODULE_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(failed)?;
+    if bytes.len() as u64 > MODULE_LIMIT {
+        return Err("It is too large.".into());
+    }
+    Ok(bytes)
+}
+
+/// Every plugin in some folders, by group and name. The first of two with one
+/// id counts, so an added file can't replace one of Kestrel's.
+pub fn folder(folders: &[&Path]) -> (Vec<(About, Vec<u8>)>, Vec<String>) {
+    let (mut found, mut problems) = (Vec::<(About, Vec<u8>)>::new(), Vec::new());
+    for folder in folders {
+        let files = fs::read_dir(folder).into_iter().flatten().flatten();
+        let mut files: Vec<_> = files.map(|f| f.path()).collect();
+        files.retain(|f| f.extension().is_some_and(|e| e == "wasm"));
+        files.sort();
+        for file in files.into_iter().take(200) {
+            match load(&file).and_then(|b| Ok((About::read(&b)?, b))) {
+                Ok(new) if found.iter().any(|f| f.0.id == new.0.id) => {}
+                Ok(new) => found.push(new),
+                Err(e) => {
+                    let name = file.file_stem().unwrap_or_default().to_string_lossy();
+                    problems.push(format!("The plugin {name} can't be used. {e}"));
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| (&a.0.group, &a.0.name).cmp(&(&b.0.group, &b.0.name)));
+    (found, problems)
+}
+
+/// Kestrel's own plugins together with those the player added.
+#[derive(Default)]
+pub struct Found {
+    pub all: Vec<(About, Vec<u8>)>,
+    /// The ones the player added.
+    pub added: BTreeSet<String>,
+    pub problems: Vec<String>,
+}
+pub fn gather(own: &Path, added: &Path) -> Found {
+    let (first, _) = folder(&[own]);
+    let (all, problems) = folder(&[own, added]);
+    let ids = all.iter().map(|p| p.0.id.clone());
+    let added = ids.filter(|id| first.iter().all(|p| p.0.id != *id));
+    Found {
+        added: added.collect(),
+        all,
+        problems,
+    }
+}
+
+/// Copy a plugin into the player's own folder, once it is known to work.
+pub fn add(file: &Path, own: &[&About], folder: &Path) -> Result<About> {
+    let bytes = load(file)?;
+    let about = About::read(&bytes)?;
+    if own.iter().any(|a| a.id == about.id) {
+        return Err(format!("{} already comes with Kestrel.", about.name));
+    }
+    crate::Guest::new(about.clone(), &bytes)?;
+    let failed = |e: std::io::Error| format!("It could not be saved. {e}");
+    fs::create_dir_all(folder).map_err(failed)?;
+    remove(&about.id, folder)?;
+    fs::write(folder.join(format!("{}.wasm", about.id)), bytes).map_err(failed)?;
+    Ok(about)
+}
+/// Delete a plugin from the player's own folder, whatever its file is called.
+pub fn remove(id: &str, folder: &Path) -> Result<()> {
+    for file in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let file = file.path();
+        let plugin = file.extension().is_some_and(|e| e == "wasm");
+        let same = |b: Vec<u8>| About::read(&b).is_ok_and(|a| a.id == id);
+        if plugin && load(&file).is_ok_and(same) {
+            fs::remove_file(&file).map_err(|e| format!("It could not be removed. {e}"))?;
+        }
+    }
+    Ok(())
+}

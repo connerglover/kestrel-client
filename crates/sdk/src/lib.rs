@@ -1,6 +1,9 @@
-//! Minimal v1 bindings for import-free, display-only Kestrel plugins.
+//! Bindings for Kestrel plugins. [live] is for the client. The two macros below are
+//! the minimal v1 bindings for import-free, display-only Kestrel plugins.
 //! No allocator, system interface, ambient permissions or runtime dependencies.
 #![no_std]
+
+pub mod live;
 
 /// Declare one FPS text display. The host owns the label, styling and placement.
 #[macro_export]

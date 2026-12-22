@@ -1,13 +1,30 @@
 //! Kestrel's menu, HUD and plugins, driven by the official game.
 use crate::{
+    arrange::{Arrange, Looks, Own, What, mods},
     block::Block,
     share::{FORMAT, Share},
     world::{Look, World},
 };
-use kestrel_overlay::{Ask, Hud, Info, Keys, Menu, Options, Shown, Status, menu::chosen_theme};
-use kestrel_runtime::{Capability, Display, Frame, Plugin, Worker, bundled::GUESTS};
+use kestrel_editor::Stage;
+use kestrel_interface::Value;
+use kestrel_overlay::{
+    Ask, Hud, Info, Keys, Menu, Options, Shown, Status,
+    hud::{self, Gui, Picture},
+    menu::{self, chosen_theme},
+};
+use kestrel_plugins::{
+    Choices, Plugins, Row,
+    about::CHANGES,
+    choices,
+    live::{Game, SETTINGS, Wire},
+    panel,
+};
 use serde_json::json;
-use std::{path::Path, time::Instant};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
 // What the add-on should do after a frame.
 const RESUME: i32 = 1;
@@ -24,45 +41,43 @@ pub struct Host {
     options: Options,
     menu: Menu,
     hud: Hud,
-    plugins: Vec<(Capability, Worker)>,
-    fps: Option<u16>,
-    keys: Option<Keys>,
+    plugins: Plugins,
+    choices: Choices,
+    /// Plugins that the player added.
+    added: BTreeSet<String>,
+    /// A plugin's setting that takes the next key.
+    listening: Option<String>,
+    /// What the HUD shows, until the plugins say something new.
+    shown: Shown,
     start: Instant,
     /// Whether the menu was open in the last frame.
     open: bool,
+    looks: Looks,
+    /// The HUD or the menus, while the player changes them.
+    arrange: Option<Arrange>,
     world: Option<World>,
     /// The world the game just drew, until the hand is there too.
     look: Option<(Look, [u32; 2])>,
 }
 
-/// Plugins the player turned on in the launcher.
-fn enabled() -> Vec<String> {
-    let all = || GUESTS.iter().map(|g| g.id.to_string()).collect();
-    let Some(file) = std::env::var_os("KESTREL_LAUNCH") else {
-        return all();
-    };
-    let details = std::fs::read(file).unwrap_or_default();
+/// Where the launcher keeps plugins and choices, and the profile in use.
+fn launcher() -> Option<(PathBuf, u64)> {
+    let file = PathBuf::from(std::env::var_os("KESTREL_LAUNCH")?);
+    let details = std::fs::read(&file).unwrap_or_default();
     let details: serde_json::Value = serde_json::from_slice(&details).unwrap_or_default();
-    let list = details.get("plugins").and_then(|p| p.as_array());
-    let names = list.into_iter().flatten();
-    names.filter_map(|p| Some(p.as_str()?.into())).collect()
+    let profile = details["profile"]["id"].as_u64().unwrap_or(0);
+    Some((file.parent()?.into(), profile))
 }
 
-fn start(folder: &Path, notices: &mut Vec<String>) -> Vec<(Capability, Worker)> {
-    let on = enabled();
-    let mut plugins = Vec::new();
-    for guest in GUESTS.iter().filter(|g| on.iter().any(|id| id == g.id)) {
-        let bytes = guest.read_verified(folder).map_err(|e| e.to_string());
-        let worker = bytes.and_then(|b| {
-            let plugin = Plugin::load(&b, guest.capability).map_err(|e| e.to_string())?;
-            Worker::spawn(plugin).map_err(|e| e.to_string())
-        });
-        match worker {
-            Ok(w) => plugins.push((guest.capability, w)),
-            Err(e) => notices.push(format!("The {} plugin didn't start. {e}", guest.id)),
-        }
-    }
-    plugins
+/// The game as the add-on wrote it down. Settings are filled in for each plugin.
+fn game(block: &mut Block) -> Result<Game, String> {
+    let mut length = 0;
+    let mut count = |b: &[u8]| length += b.len();
+    Game::EMPTY.put(&mut count);
+    let own = SETTINGS * 5;
+    let mut bytes = vec![0; own];
+    bytes.extend_from_slice(block.bytes(length - own)?);
+    Ok(Game::take(&mut &bytes[..]))
 }
 
 fn facing(yaw: f32) -> &'static str {
@@ -88,16 +103,17 @@ fn key_name(code: i32) -> Option<&'static str> {
     })
 }
 
-/// Letters that do something together with Ctrl.
-fn letter_name(code: i32) -> Option<char> {
-    Some(match code {
-        30 => 'a',
-        33 => 'f',
-        37 => 'k',
-        45 => 'x',
-        46 => 'c',
-        47 => 'v',
-        _ => return None,
+/// Letters and signs that do something together with Ctrl, or in the editor.
+fn letter_name(code: i32) -> Option<&'static str> {
+    const ROWS: [(i32, &str); 4] = [
+        (2, "1234567890-="),
+        (16, "qwertyuiop[]"),
+        (30, "asdfghjkl"),
+        (43, "\\zxcvbnm"),
+    ];
+    ROWS.iter().find_map(|(first, keys)| {
+        let at = usize::try_from(code - first).ok()?;
+        keys.get(at..=at)
     })
 }
 
@@ -106,17 +122,24 @@ impl Host {
         let (addon, game) = (block.text()?, block.text()?);
         let (addon, game) = (Path::new(&addon), Path::new(&game));
         let share = Share::open()?;
-        let theme = chosen_theme();
+        let (home, profile) = launcher().unwrap_or_else(|| (game.into(), 0));
+        let looks = Looks::new(chosen_theme(), &home);
         let (options, notice) = Options::open(&game.join("kestrel-options.json"), 70.)?;
         let mut notices: Vec<_> = notice.into_iter().collect();
         let (d, q) = (&share.device, &share.queue);
-        let mut menu = Menu::new(d, q, FORMAT, theme.as_deref(), &options)?;
+        let mut menu = Menu::new(d, q, FORMAT, looks.folder(menu::FILE), &options)?;
         menu.more = true;
-        let hud = Hud::new(d, q, FORMAT, theme.as_deref())?;
+        let hud = Hud::new(d, q, FORMAT, looks.folder(hud::FILE))?;
         if !hud.problem.is_empty() {
             notices.push(hud.problem.clone());
         }
-        let plugins = start(&addon.join("plugins"), &mut notices);
+        let (own, added) = (addon.join("plugins"), home.join("plugins"));
+        let found = kestrel_plugins::about::gather(&own, &added);
+        notices.extend(found.problems);
+        let (choices, problem) = Choices::open(&home.join(choices::FILE), profile);
+        notices.extend(problem);
+        let mut plugins = Plugins::new(found.all)?;
+        notices.extend(plugins.choose(&choices));
         if !notices.is_empty() {
             menu.say(notices.join(" "));
         }
@@ -126,15 +149,24 @@ impl Host {
             menu,
             hud,
             plugins,
-            fps: None,
-            keys: None,
+            choices,
+            added: found.added,
+            listening: None,
+            shown: Shown::default(),
             start: Instant::now(),
             open: false,
+            looks,
+            arrange: None,
             world: None,
             look: None,
         })
     }
 
+    /// Every change a plugin can ask for, in the order that `hud` counts them.
+    pub fn change_names(&self) -> String {
+        let names: Vec<_> = CHANGES.iter().map(|c| c.0).collect();
+        names.join(",")
+    }
     /// Whether Kestrel should draw the world.
     pub fn wants(&self) -> i32 {
         if self.options.shaders() { WORLD } else { 0 }
@@ -230,21 +262,255 @@ impl Host {
         Ok(0)
     }
 
+    /// Let the plugins follow the player's choices.
+    fn choose(&mut self) {
+        let problems = self.plugins.choose(&self.choices);
+        if !problems.is_empty() {
+            self.menu.say(problems.join(" "));
+        }
+    }
+    fn list_plugins(&mut self) {
+        let list = panel::data(self.plugins.all(), &self.choices, &|id| {
+            self.added.contains(id)
+        });
+        self.menu.fact("plugins", list);
+        let waiting = self.listening.as_deref().unwrap_or_default();
+        self.menu.fact("listening", waiting.into());
+        let changed = |what: What| Value::from(self.looks.changed(what.file()));
+        let layout = [("hud", changed(What::Hud)), ("menu", changed(What::Menu))];
+        self.menu.fact("layout", Value::map(layout));
+    }
+
+    /// Start changing the HUD or the menus.
+    fn edit(&mut self, what: What) {
+        let stage = Stage::new(&self.share.device, &self.share.queue, FORMAT);
+        let (ui, page) = match what {
+            What::Hud => self.hud.parts(),
+            What::Menu => {
+                let (ui, page, _) = self.menu.parts();
+                (ui, page)
+            }
+        };
+        match Arrange::open(what, &self.looks, ui, stage) {
+            Ok(arrange) => {
+                page.reset();
+                self.arrange = Some(arrange);
+            }
+            Err(e) => self.menu.say(e),
+        }
+    }
+    /// Save what is left and go back to the menu.
+    fn edited(&mut self) {
+        if let Some(mut arrange) = self.arrange.take() {
+            match arrange.what {
+                What::Hud => arrange.editor.finish(self.hud.parts().0),
+                What::Menu => arrange.editor.finish(self.menu.parts().0),
+            }
+            arrange.work(&self.looks);
+            self.list_plugins();
+        }
+    }
+    fn original(&mut self, what: What) {
+        let file = what.file();
+        let done = self.looks.original(file).and_then(|kept| {
+            let folder = self.looks.folder(file);
+            match what {
+                What::Hud => self.hud.reload(folder)?,
+                What::Menu => self.menu.reload(folder)?,
+            }
+            Ok(kept)
+        });
+        self.menu.say(match done {
+            Ok(kept) => {
+                format!("Back to how it came. Your version is in Kestrel's folder as {kept}.")
+            }
+            Err(e) => e,
+        });
+        self.list_plugins();
+    }
+    /// Draw the editor over what it changes.
+    fn arrange(&mut self, now: f64, dpi: f32, size: [u32; 2]) -> Result<(), String> {
+        let Some(arrange) = &mut self.arrange else {
+            return Ok(());
+        };
+        let window = size.map(|n| n as f32 / dpi);
+        let (ui, page, zoom) = match arrange.what {
+            What::Hud => {
+                let (ui, page) = self.hud.parts();
+                (ui, page, 1.)
+            }
+            What::Menu => self.menu.parts(),
+        };
+        let whole = window.map(|n| n / zoom);
+        arrange.editor.update(ui, now, window, whole, zoom);
+        self.share.over(size, |behind, output| {
+            arrange.draw(ui, page, dpi, size, behind, output);
+        })?;
+        let after = arrange.work(&self.looks);
+        if let Some(text) = after.copy {
+            self.menu.request("copy", vec![text.into(), "".into()]);
+        }
+        if after.paste {
+            self.menu.request("paste", Vec::new());
+        }
+        if after.closed {
+            self.edited();
+        }
+        Ok(())
+    }
+    fn arranges(&self, what: What) -> bool {
+        self.arrange.as_ref().is_some_and(|a| a.what == what)
+    }
+    /// Carry out what the player did in the menu.
+    fn menu_work(&mut self) -> Vec<Ask> {
+        let all: Vec<_> = self.plugins.all().collect();
+        let (choices, listening) = (&mut self.choices, &mut self.listening);
+        let (mut touched, mut problem, mut layout) = (false, None, None);
+        let asks = self.menu.work_with(&mut self.options, &mut |name, args| {
+            layout = match name {
+                "hud_arrange" => Some((What::Hud, true)),
+                "hud_original" => Some((What::Hud, false)),
+                "menu_edit" => Some((What::Menu, true)),
+                "menu_original" => Some((What::Menu, false)),
+                _ => layout,
+            };
+            if name.starts_with("hud_") || matches!(name, "menu_edit" | "menu_original") {
+                return true;
+            }
+            let id = args.first().map(|a| a.text().to_string());
+            if let ("key_listen", Some(id)) = (name, id)
+                && panel::named(&all, &id).is_some()
+            {
+                *listening = Some(id);
+                touched = true;
+                return true;
+            }
+            let done = panel::act(&all, choices, name, args);
+            touched |= done.is_some();
+            if let Some(Err(e)) = &done {
+                problem = Some(e.clone());
+            }
+            done.is_some()
+        });
+        if touched {
+            self.choose();
+            self.list_plugins();
+        }
+        if let Some(problem) = problem {
+            self.menu.say(problem);
+        }
+        match layout {
+            Some((what, true)) => self.edit(what),
+            Some((what, false)) => self.original(what),
+            None => {}
+        }
+        asks
+    }
+    /// Use a key for the setting that waits for one. Escape keeps the old key,
+    /// and Delete or Backspace leaves it without one.
+    fn heard(&mut self, code: i32) -> bool {
+        let Some(id) = self.listening.take() else {
+            return false;
+        };
+        if code != 1 {
+            let code = if matches!(code, 14 | 211) { 0 } else { code };
+            let all: Vec<_> = self.plugins.all().collect();
+            if let Err(e) = panel::key(&all, &mut self.choices, &id, code) {
+                self.menu.say(e);
+            }
+            self.choose();
+        }
+        self.list_plugins();
+        true
+    }
+
+    /// The mouse and keyboard, while the editor is open.
+    fn edit_input(&mut self, block: &mut Block) -> Result<(), String> {
+        let Some(Arrange { what, editor, .. }) = &mut self.arrange else {
+            return Ok(());
+        };
+        let ui = match what {
+            What::Hud => self.hud.parts().0,
+            What::Menu => self.menu.parts().0,
+        };
+        match block.int()? {
+            0 => editor.pointer_moved(ui, Some([block.num()?, block.num()?])),
+            1 => {
+                let (down, shift, ctrl) = (block.on()?, block.on()?, block.on()?);
+                if down {
+                    editor.pointer_down(ui, mods(ctrl, shift));
+                } else {
+                    editor.pointer_up(ui);
+                }
+            }
+            // The middle button moves the canvas.
+            5 => {
+                let (button, down) = (block.int()?, block.on()?);
+                if button == 2 {
+                    editor.grab_canvas(down);
+                }
+            }
+            2 => {
+                let (notches, shift, ctrl) = (block.num()?, block.on()?, block.on()?);
+                editor.wheel(ui, 0., notches * -60., mods(ctrl, shift));
+            }
+            3 => {
+                let (code, shift) = (block.int()?, block.on()?);
+                let (ctrl, repeat) = (block.on()?, block.on()?);
+                let letter = u32::try_from(block.int()?).ok().and_then(char::from_u32);
+                let letter = letter.filter(|c| !c.is_control());
+                if ctrl && letter_name(code) == Some("e") {
+                    self.edited();
+                } else if !ctrl
+                    && editor.typing(ui)
+                    && let Some(c) = letter
+                {
+                    editor.insert(ui, c.encode_utf8(&mut [0; 4]));
+                } else if let Some(name) = key_name(code).or_else(|| letter_name(code)) {
+                    editor.key(ui, name, mods(ctrl, shift), repeat);
+                }
+            }
+            4 => editor.insert(ui, &block.text()?),
+            _ => {}
+        }
+        Ok(())
+    }
+
     pub fn input(&mut self, block: &mut Block) -> Result<i32, String> {
+        if self.arrange.is_some() {
+            return self.edit_input(block).map(|()| 0);
+        }
         match block.int()? {
             0 => {
                 let at = [block.num()?, block.num()?];
                 self.menu.pointer_moved(Some(at));
             }
-            1 => self.menu.pointer(block.on()?),
+            1 => {
+                let down = block.on()?;
+                if !(down && self.heard(-100)) {
+                    self.menu.pointer(down);
+                }
+            }
+            5 => {
+                let (button, down) = (block.int()?, block.on()?);
+                if down {
+                    self.heard(button - 100);
+                }
+            }
             // Notches, and turning the wheel away from you is positive.
             2 => self.menu.wheel(block.num()? * -60.),
             3 => {
                 let (code, shift) = (block.int()?, block.on()?);
                 let (ctrl, repeat) = (block.on()?, block.on()?);
                 let letter = u32::try_from(block.int()?).ok().and_then(char::from_u32);
+                if !repeat && self.heard(code) {
+                    return Ok(0);
+                }
                 if ctrl && let Some(letter) = letter_name(code) {
-                    self.menu.command(letter);
+                    match letter {
+                        "e" if !repeat => self.edit(What::Menu),
+                        _ => letter.chars().for_each(|c| self.menu.command(c)),
+                    }
                 } else if let Some(name) = key_name(code) {
                     self.menu.key(name, shift, repeat);
                 } else if let Some(c) = letter.filter(|c| !c.is_control())
@@ -259,61 +525,166 @@ impl Host {
         Ok(0)
     }
 
-    /// Give each plugin its one value and collect what it wants shown.
-    fn sample(&mut self, frame: Frame) {
-        self.plugins.retain_mut(|(kind, worker)| {
-            let _ = worker.submit(frame);
-            match worker.poll() {
-                Ok(Some(Display::Fps(n))) => self.fps = Some(n),
-                Ok(Some(Display::Keys(bits))) => {
-                    self.keys = Some(Keys {
-                        forward: bits & 1 != 0,
-                        left: bits & 2 != 0,
-                        back: bits & 4 != 0,
-                        right: bits & 8 != 0,
-                        jump: bits & 16 != 0,
-                    });
-                }
-                Ok(None) => {
-                    if *kind == Capability::Keys && self.keys.is_none() {
-                        self.keys = Some(Keys::default());
-                    }
-                }
-                Err(_) => {
-                    match kind {
-                        Capability::Fps => self.fps = None,
-                        Capability::Keys => self.keys = None,
-                    }
-                    return false;
-                }
-            }
-            true
+    /// The game drew its own HUD. Show it to the plugins and draw theirs.
+    pub fn hud(&mut self, block: &mut Block) -> Result<i32, String> {
+        let size = [block.int()?, block.int()?].map(|n| n.clamp(0, 16384) as u32);
+        let dpi = block.num()?.clamp(0.5, 8.);
+        // One of the game's own pixels, first in the window's and then in ours.
+        let pixel = block.num()?.clamp(0.25, 64.);
+        let unit = pixel / dpi;
+        let chat = [block.num()?, block.num()?];
+        let (wide, rows) = (block.num()?, block.num()?);
+        let own = Own {
+            screen: size.map(|n| (n as f32 / pixel).ceil()),
+            chat,
+            board: if wide > 0. {
+                [wide, rows * 9. + 10.]
+            } else if self.arranges(What::Hud) {
+                // Something to hold on to where there is no scoreboard.
+                [96., 64.]
+            } else {
+                [0.; 2]
+            },
+            board_top: 0.,
+        };
+        let middle = (own.screen[1] / 2.).floor() + ((own.board[1] - 10.) / 3.).floor();
+        let own = Own {
+            board_top: middle - own.board[1],
+            ..own
+        };
+        self.hud.measure(Gui {
+            unit,
+            chat: own.chat.map(|n| n * unit),
+            board: own.board.map(|n| n * unit),
+            board_top: own.board_top * unit,
         });
+        if block.on()? {
+            let count = block.int()?.clamp(0, 512);
+            let held: Vec<_> = (0..count).map(|_| block.int()).collect::<Result<_, _>>()?;
+            let game = game(block)?;
+            let p = &game.player;
+            self.shown.place = [p.x, p.y, p.z].map(|n| n.floor() as i32);
+            self.shown.facing = facing(p.yaw);
+            let address = || {
+                (
+                    game.server.address.str().into(),
+                    game.server.ping.max(0) as u32,
+                )
+            };
+            self.shown.server = (game.server.on != 0).then(address);
+            self.plugins.submit(game, &held);
+        }
+        for problem in self.plugins.problems() {
+            self.menu.say(problem);
+        }
+        let (all, fresh) = self.plugins.shown();
+        let quiet = all.iter().filter(|p| p.1.rows.is_empty());
+        let quiet: Vec<_> = quiet.map(|p| p.0.clone()).collect();
+        if fresh {
+            let rows = all.iter().filter(|p| !p.1.rows.is_empty());
+            self.shown.plugins = rows.map(|(id, s)| (id.clone(), s.rows.clone())).collect();
+            // Older themes know these two by their own names.
+            self.shown.fps = self
+                .shown
+                .plugins
+                .get("fps")
+                .and_then(|r| match r.first()? {
+                    Row::Text { value, .. } => value.parse().ok(),
+                    _ => None,
+                });
+            self.shown.keys = self.shown.plugins.get("keystrokes").map(|rows| {
+                let held = |key: &str| {
+                    let is = |r: &Row| matches!(r, Row::Key { name, down: true } if name == key);
+                    rows.iter().any(is)
+                };
+                Keys {
+                    forward: held("forward"),
+                    left: held("left"),
+                    back: held("back"),
+                    right: held("right"),
+                    jump: held("jump"),
+                }
+            });
+        }
+        self.shown.calm = self.options.on("calm");
+        if !size.contains(&0) {
+            let now = self.start.elapsed().as_secs_f64();
+            let logical = size.map(|n| n as f32 / dpi);
+            if self.arranges(What::Hud) {
+                // The editor draws it later, with the names of parts that have
+                // nothing to show right now.
+                let mut shown = self.shown.clone();
+                for id in quiet {
+                    let mut plugins = self.plugins.all();
+                    if let Some(p) = plugins.find(|p| p.id == id && p.group == "HUD") {
+                        let (label, value) = (String::new(), p.name.clone());
+                        let row = Row::Text { label, value };
+                        shown.plugins.insert(id, vec![row]);
+                    }
+                }
+                self.hud.feed(shown);
+            } else {
+                self.hud.update(now, logical, self.shown.clone());
+                let hud = &mut self.hud;
+                self.share
+                    .over(size, |behind, output| hud.draw(dpi, size, behind, output))?;
+            }
+        }
+
+        block.rewind();
+        let pieces = self.hud.pieces();
+        for name in Own::NAMES {
+            let (how, place) = own.place(name, unit, &pieces);
+            block.put_int(how);
+            place.iter().for_each(|n| block.put_num(*n));
+        }
+        let watched = self.plugins.watched();
+        block.put_int(watched.len() as i32);
+        watched.iter().for_each(|key| block.put_int(*key));
+        let changes = self.plugins.changes();
+        block.put_int(changes.len() as i32);
+        for (i, change) in CHANGES.iter().enumerate() {
+            if let Some(value) = changes.get(change.0) {
+                block.put_int(i as i32);
+                block.put_num(*value);
+            }
+        }
+        let pictures = self.hud.pictures(dpi);
+        // Each takes seven numbers.
+        let room = block.left().saturating_sub(4) / 28;
+        block.put_int(pictures.len().min(room) as i32);
+        for p in pictures.iter().take(room) {
+            let (what, id, kind, left) = match p.what {
+                Picture::Item { id, kind, left } => (0, id, kind, left),
+                Picture::Effect(id) => (1, id, 0, 0.),
+            };
+            [what, id, kind].iter().for_each(|n| block.put_int(*n));
+            [left, p.at[0], p.at[1], p.size]
+                .iter()
+                .for_each(|n| block.put_num(*n));
+        }
+        Ok(0)
     }
 
     pub fn frame(&mut self, block: &mut Block) -> Result<i32, String> {
         let size = [block.int()?, block.int()?].map(|n| n.clamp(0, 16384) as u32);
         let dpi = block.num()?.clamp(0.5, 8.);
-        let (playing, kind) = (block.on()?, block.int()?);
+        let kind = block.int()?;
         let open = kind != 0;
-        let plugin = Frame {
-            fps: block.int()?.clamp(0, u16::MAX.into()) as u16,
-            actions: block.int()? as u8,
-            focused: playing,
-        };
-        let place = [block.num()?, block.num()?, block.num()?].map(|n| n.floor() as i32);
-        let yaw = block.num()?;
-        let ping = block.int()?;
-        let (address, player, mode) = (block.text()?, block.text()?, block.text()?);
+        let (player, mode) = (block.text()?, block.text()?);
         if size.contains(&0) {
             return Ok(self.wants());
         }
-        self.sample(plugin);
         let now = self.start.elapsed().as_secs_f64();
         let logical = size.map(|n| n as f32 / dpi);
 
         if open && !self.open {
             self.menu.rewind();
+            // The launcher may have changed plugins too.
+            if self.choices.refresh() {
+                self.choose();
+            }
+            self.list_plugins();
         }
         if !open
             && self.open
@@ -322,6 +693,9 @@ impl Host {
             self.menu.say(e);
         }
         self.open = open;
+        if !open {
+            self.edited();
+        }
         if open {
             let info = Info {
                 player,
@@ -333,11 +707,20 @@ impl Host {
                     _ => Status::Paused,
                 },
             };
-            let asks = self.menu.work(&mut self.options);
-            self.menu.update(now, logical, &info, &self.options);
-            let menu = &mut self.menu;
-            self.share
-                .over(size, |behind, output| menu.draw(dpi, size, behind, output))?;
+            let asks = if self.arrange.is_some() {
+                self.menu.feed(now, &info, &self.options);
+                Vec::new()
+            } else {
+                self.menu_work()
+            };
+            if self.arrange.is_some() {
+                self.arrange(now, dpi, size)?;
+            } else {
+                self.menu.update(now, logical, &info, &self.options);
+                let menu = &mut self.menu;
+                self.share
+                    .over(size, |behind, output| menu.draw(dpi, size, behind, output))?;
+            }
             let mut answer = self.wants();
             for ask in asks {
                 answer |= match ask {
@@ -361,20 +744,6 @@ impl Host {
                 block.put_text(&serde_json::Value::from(all).to_string());
             }
             return Ok(answer);
-        }
-        if playing {
-            let shown = Shown {
-                fps: self.fps,
-                keys: self.keys,
-                place,
-                facing: facing(yaw),
-                server: (ping >= 0).then_some((address, ping as u32)),
-                calm: self.options.on("calm"),
-            };
-            self.hud.update(now, logical, shown);
-            let hud = &mut self.hud;
-            self.share
-                .over(size, |behind, output| hud.draw(dpi, size, behind, output))?;
         }
         Ok(self.wants())
     }

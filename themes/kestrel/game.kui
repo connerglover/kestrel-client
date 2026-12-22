@@ -15,6 +15,7 @@ state renaming = ""     // The world whose name is being typed
 state world_name = ""
 state typing = ""      // The setting whose number is being typed
 state typed = ""
+state plugin = ""      // The plugin whose settings show
 state look_name = ""
 state address = ""
 state editing = -1     // The server being changed
@@ -80,6 +81,8 @@ let i_sound = "M5 10v4h3l4 3.500v-11L8 10ZM15.500 9.500a3.500 3.500 0 0 1 0 5M17
 let i_chat = "M4.500 5.500h15v10.500H11L7 19.500V16H4.500Z"
 let i_player = "M12 4.500a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7M5.500 19.500a6.500 6 0 0 1 13 0"
 let i_packs = "M4.500 8 12 4.500 19.500 8 12 11.500ZM4.500 12l7.500 3.500 7.500-3.500M4.500 16l7.500 3.500 7.500-3.500"
+let i_plugins = "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM4 7.500l8 4.500 8-4.500M12 12v9"
+let i_layout = "M4 5h16v14H4z M4 10h16 M10 10v9"
 let i_general = "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"
 
 let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Kestrel"
@@ -105,6 +108,7 @@ key "escape" {
   else if typing != "" { set typing = "" }
   else if renaming != "" { set renaming = "" }
   else if query != "" { set query = "" }
+  else if plugin != "" { set plugin = "" }
   else if page == "create" { set page = "worlds" }
   else if page != "" { set seek = false  set page = "" }
   else if status == "paused" or status == "ready" or status == "terminal" { resume() }
@@ -204,6 +208,18 @@ part Control(c, place) {
     if c.kind == "toggle" {
       row { radius: 11  label: c.label + (c.on ? ", on" : ", off")  on click { option_press(c.id) }  Switch(c.on) }
     }
+    if c.kind == "color" { box { width: 38  height: 22  radius: 7  shrink: 0  fill: c.color  border: 1  border_color: #ffffff33 } }
+    if c.kind == "key" {
+      row {
+        let wait = listening == c.id
+        label: c.label + ", " + c.text
+        min_width: 92  height: 30  padding: [0, 12]  radius: 7  align: center  justify: center  size: 13  weight: 660  shrink: 0
+        fill: wait ? accent : hover ? hovered : faint  color: wait ? on_accent : ink
+        animate fill 140ms
+        on click { key_listen(c.id) }
+        text { text: wait ? "Press a key" : c.text }
+      }
+    }
     if c.kind == "choice" {
       row {
         radius: 9  padding: 3  gap: 2  fill: faint  shrink: 0
@@ -244,6 +260,29 @@ part Control(c, place) {
           shadow: 8  shadow_color: #00000060  shadow_y: 2
           scale: hot ? 1.15 : 1
           animate scale 220ms spring
+        }
+      }
+    }
+  }
+  if c.kind == "color" {
+    row {
+      gap: 7  align: center  padding: [0, 2, 12, 2]  opacity: away ? 0 : 1
+      each shade in [["#ffffff", #ffffff], ["#000000", #000000], ["#ff4d4d", #ff4d4d], ["#ffa133", #ffa133], ["#ffe14d", #ffe14d], ["#5ce27f", #5ce27f], ["#4dc3ff", #4dc3ff], ["#5a6bff", #5a6bff], ["#c06bff", #c06bff], ["#ff7ad1", #ff7ad1]] {
+        row {
+          radius: 7  label: c.label + ", " + pick(shade, 0)  on click { option_choose(c.id, pick(shade, 0)) }
+          box { width: 24  height: 24  radius: 7  fill: pick(shade, 1)  border: c.text == pick(shade, 0) ? 2.5 : 1  border_color: c.text == pick(shade, 0) ? accent : #ffffff33 }
+        }
+      }
+      box {
+        width: 92  height: 28  margin: [0, 0, 0, 6]  shrink: 0  Field()
+        if typing == c.id {
+          input {
+            bind: typed  label: c.label + ", as a code"  autofocus: true  limit: 7  height: 28  padding: [0, 8]  size: 13
+            on submit { option_type(c.id, typed)  set typing = "" }
+            on leave { option_type(c.id, typed)  set typing = "" }
+          }
+        } else {
+          row { height: 28  padding: [0, 8]  align: center  radius: 10  size: 13  color: hover ? ink : soft  label: c.label + ", " + c.text + ", type a code"  on click { set typed = c.text  set typing = c.id }  text { text: c.text } }
         }
       }
     }
@@ -425,7 +464,7 @@ part Entry(id, name, shape) {
     fill: on ? chosen : hover ? faint : clear
     color: on or hover ? ink : soft
     animate fill, color 140ms
-    on click { set query = ""  set typing = ""  set page = id  if id == "servers" { servers_check() } }
+    on click { set query = ""  set typing = ""  set plugin = ""  set page = id  if id == "servers" { servers_check() } }
     Glyph(shape, 20)
     if not slim { text { text: name } }
   }
@@ -468,6 +507,8 @@ part Window() {
           Entry("display", "Display", i_display)
           Entry("controls", "Controls", i_controls)
           if full { Entry("sound", "Sound", i_sound)  Entry("chat", "Chat", i_chat)  Entry("player", "Player", i_player)  Entry("packs", "Resource packs", i_packs) }
+          if len(plugins) > 0 { Entry("plugins", "Plugins", i_plugins) }
+          if layout { Entry("layout", "HUD and menus", i_layout) }
           Entry("general", "General", i_general)
         }
         column {
@@ -486,6 +527,8 @@ part Window() {
             if page == "chat" { Top("Chat")  Group("chat", "") }
             if page == "player" { Top("Player")  text { text: "Parts of your skin that other players see."  color: soft  margin: [0, 0, 8, 0] }  Group("player", "") }
             if page == "packs" { Packs() }
+            if page == "plugins" { if plugin == "" { Plugins() } else { each p in plugins { if p.id == plugin { Plugin(p) } } } }
+            if page == "layout" { Layout() }
             if page == "general" { General() }
           } }
           Note()
@@ -518,6 +561,7 @@ part Hit(r, name) {
         if r.kind == "server" { server_join(r.item.address) }
         if r.kind == "look" { shader_preset(r.item.id) }
         if r.kind == "create" { set query = ""  set page = "create" }
+        if r.kind == "plugin" { set query = ""  set page = "plugins"  set plugin = len(r.item.settings) > 0 ? r.item.id : "" }
         if r.kind == "page" { set query = ""  set page = r.item }
       }
       Small(name, false)
@@ -536,6 +580,62 @@ part Found() {
     }
     if len(results) == 0 { row { row { radius: 10  on click { set query = "" }  Btn("Clear search", false) } } }
   }
+}
+
+// ---------- Plugins ----------
+part Plugins() {
+  row { min_height: 40  align: center  margin: [0, 0, 4, 0]  Title("Plugins") }
+  text { text: "What you turn on shows at once, in this world and in the launcher."  color: soft  wrap: true }
+  each p in plugins {
+    if p.first { Heading(p.group) }
+    row {
+      min_height: 54  gap: 14  padding: [6, 2]  align: center
+      Words(p.name, p.note, "")
+      if len(p.settings) > 0 { row { radius: 8  label: "Options for " + p.name  on click { set plugin = p.id }  Small("Options", false) } }
+      row { radius: 11  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+    }
+    box { height: 1  fill: rule }
+  }
+}
+part Layout() {
+  Top("HUD and menus")
+  Heading("HUD")
+  row {
+    min_height: 54  gap: 14  align: center
+    Words("Arrange the HUD", home ? "Open a world first" : "Move, resize or hide anything that shows while you play, Minecraft's own parts too", "")
+    if not home { row { radius: 8  on click { hud_arrange() }  Small("Arrange", false) } }
+  }
+  if layout.hud {
+    box { height: 1  fill: rule }
+    row { min_height: 54  gap: 14  align: center  Words("Use the original HUD", "Your version is kept in Kestrel's folder", "")  row { radius: 8  label: "Use the original HUD"  on click { hud_original() }  Small("Use it", false) } }
+  }
+  Heading("Menus")
+  row { min_height: 54  gap: 14  align: center  Words("Edit the menus", "Change any part of these menus. Ctrl+E does this on every page", "")  row { radius: 8  label: "Edit the menus"  on click { menu_edit() }  Small("Edit", false) } }
+  if layout.menu {
+    box { height: 1  fill: rule }
+    row { min_height: 54  gap: 14  align: center  Words("Use the original menus", "Your version is kept in Kestrel's folder", "")  row { radius: 8  label: "Use the original menus"  on click { menu_original() }  Small("Use it", false) } }
+  }
+  if len(plugins) > 0 {
+    Heading("On the HUD")
+    each p in plugins { if p.group == "HUD" {
+      row {
+        min_height: 46  gap: 14  align: center
+        text { text: p.name  grow: 1 }
+        row { radius: 11  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+      }
+    } }
+  }
+}
+part Plugin(p) {
+  row {
+    min_height: 40  gap: 10  align: center  margin: [0, 0, 4, -8]  opacity: away ? 0 : 1
+    row { radius: 8  label: "Back to plugins"  on click { set typing = ""  set plugin = "" }  Square(i_back) }
+    Title(p.name)
+    if p.changed { row { radius: 8  on click { plugin_reset(p.id) }  Small("Reset", false) } }
+    row { radius: 11  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+  }
+  text { text: p.note + (p.sees == "" ? "" : " " + p.sees)  color: soft  wrap: true  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1 }
+  each c in p.settings { Control(c, "") }
 }
 
 part Fact(name, value) {

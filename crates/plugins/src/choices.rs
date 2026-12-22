@@ -1,0 +1,153 @@
+//! Which plugins are on and how they are set, for each profile. The launcher
+//! and the game both change this file, so each change starts from what is there.
+use crate::{About, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{ErrorKind, Read},
+    path::{Path, PathBuf},
+};
+
+pub const FILE: &str = "plugins.json";
+const LIMIT: u64 = 1 << 20;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct One {
+    on: BTreeMap<String, bool>,
+    set: BTreeMap<String, BTreeMap<String, Value>>,
+}
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Saved {
+    schema: u32,
+    profiles: BTreeMap<u64, One>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Choices {
+    path: PathBuf,
+    profile: u64,
+    saved: Saved,
+}
+
+impl Choices {
+    pub fn open(path: &Path, profile: u64) -> (Self, Option<String>) {
+        let (saved, problem) = match read(path) {
+            Ok(saved) => (saved, None),
+            Err(e) => {
+                let _ = fs::rename(path, path.with_extension("json.damaged"));
+                (Saved::default(), Some(e))
+            }
+        };
+        let path = path.into();
+        (
+            Self {
+                path,
+                profile,
+                saved,
+            },
+            problem,
+        )
+    }
+    /// Take over what someone else saved. Returns whether anything is different.
+    pub fn refresh(&mut self) -> bool {
+        match read(&self.path) {
+            Ok(new) if new != self.saved => {
+                self.saved = new;
+                true
+            }
+            _ => false,
+        }
+    }
+    pub fn profile(&mut self, id: u64) {
+        self.profile = id;
+    }
+    fn one(&self) -> Option<&One> {
+        self.saved.profiles.get(&self.profile)
+    }
+    /// Whether the player ever chose plugins for this profile.
+    pub fn begun(&self) -> bool {
+        self.one().is_some()
+    }
+    pub fn on(&self, about: &About) -> bool {
+        let chosen = self.one().and_then(|o| o.on.get(&about.id));
+        chosen.copied().unwrap_or(about.on)
+    }
+    pub fn value(&self, about: &About, id: &str) -> Value {
+        let Some(setting) = about.setting(id) else {
+            return Value::Null;
+        };
+        let own = self.one().and_then(|o| o.set.get(&about.id)?.get(id));
+        let own = own.and_then(|v| setting.fit(v));
+        own.unwrap_or_else(|| setting.default.clone())
+    }
+    /// All settings the way the plugin sees them.
+    pub fn numbers(&self, about: &About) -> Vec<f32> {
+        let all = about.settings.iter();
+        all.map(|s| s.number(&self.value(about, &s.id))).collect()
+    }
+
+    fn change(&mut self, edit: impl FnOnce(&mut One)) -> Result<()> {
+        self.refresh();
+        self.saved.schema = 1;
+        edit(self.saved.profiles.entry(self.profile).or_default());
+        let failed = |e: &dyn std::fmt::Display| format!("Could not save your plugins. {e}");
+        let bytes = serde_json::to_vec_pretty(&self.saved).map_err(|e| failed(&e))?;
+        let next = self
+            .path
+            .with_extension(format!("json.{}", std::process::id()));
+        fs::write(&next, bytes).map_err(|e| failed(&e))?;
+        fs::rename(&next, &self.path).map_err(|e| failed(&e))
+    }
+    pub fn switch(&mut self, id: &str, on: bool) -> Result<()> {
+        self.change(|o| {
+            o.on.insert(id.into(), on);
+        })
+    }
+    /// Values that don't fit the setting are ignored.
+    pub fn set(&mut self, about: &About, id: &str, value: &Value) -> Result<()> {
+        let Some(value) = about.setting(id).and_then(|s| s.fit(value)) else {
+            return Ok(());
+        };
+        if value == self.value(about, id) {
+            return Ok(());
+        }
+        self.change(|o| {
+            o.set
+                .entry(about.id.clone())
+                .or_default()
+                .insert(id.into(), value);
+        })
+    }
+    /// Put a plugin's settings back to how it came.
+    pub fn reset(&mut self, id: &str) -> Result<()> {
+        self.change(|o| {
+            o.set.remove(id);
+        })
+    }
+    /// Give a new profile the choices of another.
+    pub fn copy(&mut self, from: u64, to: u64) -> Result<()> {
+        let Some(one) = self.saved.profiles.get(&from).cloned() else {
+            return Ok(());
+        };
+        let before = std::mem::replace(&mut self.profile, to);
+        let done = self.change(|o| *o = one);
+        self.profile = before;
+        done
+    }
+}
+
+fn read(path: &Path) -> Result<Saved> {
+    let file = match fs::File::open(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Saved::default()),
+        file => file.map_err(|e| format!("Could not read your plugin choices. {e}"))?,
+    };
+    let mut bytes = Vec::new();
+    let _ = file.take(LIMIT).read_to_end(&mut bytes);
+    serde_json::from_slice(&bytes).map_err(|_| {
+        "Your plugin choices were damaged, so plugins are back to their defaults.".into()
+    })
+}

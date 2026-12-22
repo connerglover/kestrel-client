@@ -5,7 +5,7 @@ use crate::{
     value::Value,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{self, Read},
     path::{Component, Path},
@@ -32,15 +32,18 @@ pub struct WindowSpec {
     pub size: [f64; 2],
     pub least: [f64; 2],
     pub blur: bool,
+    /// Wants a picture of what is behind the window.
+    pub behind: bool,
 }
 
 pub struct Theme {
     pub name: String,
     pub author: String,
     pub window: WindowSpec,
-    pub(crate) file: File,
+    pub file: File,
     pub(crate) pictures: HashMap<Name, Rc<Picture>>,
-    pub(crate) fonts: Vec<Vec<u8>>,
+    pub(crate) fonts: Rc<Vec<Vec<u8>>>,
+    names: HashSet<Name>,
 }
 
 /// Read one file from a theme folder. The path must stay inside that folder.
@@ -112,7 +115,20 @@ impl Theme {
         let source = read(entry).map_err(|e| format!("{entry}: {e}"))?;
         let source =
             String::from_utf8(source).map_err(|_| format!("{entry} is not UTF-8 text."))?;
-        let file = syntax::parse(&source, contract).map_err(|e| e.to_string())?;
+        Self::from_source(&source, read, contract, None)
+    }
+
+    /// Read a theme from its text. `old` lends the pictures and fonts it has.
+    pub fn from_source(
+        source: &str,
+        read: impl Fn(&str) -> io::Result<Vec<u8>>,
+        contract: Contract,
+        old: Option<&Self>,
+    ) -> Result<Self> {
+        if source.len() as u64 > SOURCE_LIMIT {
+            return Err("This theme is too long.".into());
+        }
+        let file = syntax::parse(source, contract).map_err(|e| e.to_string())?;
         let mut total = 0;
         let mut asset = |name: &str| {
             let bytes = read(name).map_err(|e| format!("{name}: {e}"))?;
@@ -123,16 +139,25 @@ impl Theme {
             Ok(bytes)
         };
         let mut pictures = HashMap::new();
-        for name in syntax::texts(&source).map_err(|e| e.to_string())? {
-            if is_picture(&name) && !pictures.contains_key(&name) {
+        for name in syntax::texts(source).map_err(|e| e.to_string())? {
+            if let Some(picture) = old.and_then(|o| o.pictures.get(&name)) {
+                pictures.insert(name, picture.clone());
+            } else if is_picture(&name) && !pictures.contains_key(&name) {
                 let picture = decode(&asset(&name)?).map_err(|e| format!("{name}: {e}"))?;
                 pictures.insert(name, Rc::new(picture));
             }
         }
-        let mut fonts = Vec::new();
-        for (name, _) in &file.fonts {
-            fonts.push(asset(name)?);
-        }
+        let names = |f: &File| f.fonts.iter().map(|f| f.0.clone()).collect::<Vec<_>>();
+        let fonts = match old.filter(|o| names(&o.file) == names(&file)) {
+            Some(old) => old.fonts.clone(),
+            None => {
+                let mut fonts = Vec::new();
+                for (name, _) in &file.fonts {
+                    fonts.push(asset(name)?);
+                }
+                Rc::new(fonts)
+            }
+        };
         let find = |list: &[(Name, Value, syntax::Pos)], name: &str| {
             list.iter()
                 .find(|e| *e.0 == *name)
@@ -156,6 +181,7 @@ impl Theme {
             size: [size("width", 1200.), size("height", 760.)],
             least: [size("min_width", 640.), size("min_height", 440.)],
             blur: find(&file.window, "blur").truthy(),
+            behind: find(&file.window, "behind").truthy(),
         };
         Ok(Self {
             name,
@@ -164,9 +190,14 @@ impl Theme {
             file,
             pictures,
             fonts,
+            names: syntax::names(source).map_err(|e| e.to_string())?,
         })
     }
 
+    /// Whether the theme mentions a name, such as something the host provides.
+    pub fn uses(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
     pub fn has_screen(&self, name: &str) -> bool {
         self.file.screens.iter().any(|s| *s.0 == *name)
     }

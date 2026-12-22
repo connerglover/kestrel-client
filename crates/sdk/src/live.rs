@@ -1,0 +1,341 @@
+//! What a plugin sees of the game, and how it answers. Kestrel fills in only
+//! the groups that the plugin's description asks for. The rest stays zero.
+//! New fields go at the end of the last group, so older plugins keep working.
+use core::fmt::{self, Write};
+
+/// Values that travel as little-endian bytes in the order they are declared.
+pub trait Wire: Copy {
+    const EMPTY: Self;
+    fn put(&self, to: &mut dyn FnMut(&[u8]));
+    fn take(from: &mut &[u8]) -> Self;
+}
+macro_rules! number {
+    ($($ty:ty),+) => { $(impl Wire for $ty {
+        const EMPTY: Self = 0 as $ty;
+        fn put(&self, to: &mut dyn FnMut(&[u8])) {
+            to(&self.to_le_bytes());
+        }
+        fn take(from: &mut &[u8]) -> Self {
+            let Some((first, rest)) = from.split_first_chunk() else {
+                *from = &[];
+                return Self::EMPTY;
+            };
+            *from = rest;
+            Self::from_le_bytes(*first)
+        }
+    })+ };
+}
+number!(u8, i32, f32, f64);
+
+impl<T: Wire, const N: usize> Wire for [T; N] {
+    const EMPTY: Self = [T::EMPTY; N];
+    fn put(&self, to: &mut dyn FnMut(&[u8])) {
+        self.iter().for_each(|v| v.put(to));
+    }
+    fn take(from: &mut &[u8]) -> Self {
+        let mut all = Self::EMPTY;
+        all.iter_mut().for_each(|v| *v = T::take(from));
+        all
+    }
+}
+
+/// Short text with a fixed amount of room.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Text<const N: usize>([u8; N]);
+impl<const N: usize> Text<N> {
+    /// Text that is too long ends early, between two characters.
+    pub fn new(text: &str) -> Self {
+        let mut bytes = [0; N];
+        let mut end = text.len().min(N);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        bytes[..end].copy_from_slice(&text.as_bytes()[..end]);
+        Self(bytes)
+    }
+    pub fn str(&self) -> &str {
+        let end = self.0.iter().position(|b| *b == 0).unwrap_or(N);
+        core::str::from_utf8(&self.0[..end]).unwrap_or("")
+    }
+}
+impl<const N: usize> Wire for Text<N> {
+    const EMPTY: Self = Self([0; N]);
+    fn put(&self, to: &mut dyn FnMut(&[u8])) {
+        to(&self.0);
+    }
+    fn take(from: &mut &[u8]) -> Self {
+        Self(Wire::take(from))
+    }
+}
+
+macro_rules! groups {
+    ($($(#[$about:meta])* $name:ident { $($(#[$note:meta])* $field:ident: $ty:ty,)+ })+) => { $(
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub struct $name { $($(#[$note])* pub $field: $ty,)+ }
+        impl Wire for $name {
+            const EMPTY: Self = Self { $($field: <$ty as Wire>::EMPTY,)+ };
+            fn put(&self, to: &mut dyn FnMut(&[u8])) {
+                $(self.$field.put(to);)+
+            }
+            fn take(from: &mut &[u8]) -> Self {
+                Self { $($field: Wire::take(from),)+ }
+            }
+        }
+        impl Default for $name {
+            fn default() -> Self {
+                Self::EMPTY
+            }
+        }
+    )+ };
+}
+
+/// The most settings one plugin can have.
+pub const SETTINGS: usize = 24;
+
+groups! {
+    /// Always there.
+    Always {
+        /// Milliseconds since the game started.
+        now: i32,
+        fps: i32,
+        year: i32, month: i32, day: i32,
+        /// 0 is Sunday.
+        weekday: i32,
+        hour: i32, minute: i32, second: i32,
+        /// In megabytes.
+        memory: i32, memory_most: i32,
+    }
+    /// `keys`: what the game's own controls are doing, and never which keys they are.
+    Keys {
+        forward: u8, left: u8, back: u8, right: u8,
+        jump: u8, sneak: u8, sprint: u8, attack: u8, use_item: u8,
+        /// Clicks since the game started.
+        attacks: i32, uses: i32,
+    }
+    /// `player`
+    Player {
+        x: f64, y: f64, z: f64,
+        /// In degrees. 0 is south and 90 is west.
+        yaw: f32, pitch: f32,
+        health: f32, health_most: f32, absorption: f32,
+        hunger: i32, saturation: f32, air: i32, armor: i32,
+        level: i32, progress: f32,
+        ground: u8, sprinting: u8, sneaking: u8, flying: u8, riding: u8, water: u8,
+        /// 0 is the Overworld, -1 the Nether and 1 the End.
+        dimension: i32,
+    }
+    /// A stack of items. `id` is 0 when there is none.
+    Item {
+        id: i32, kind: i32, count: i32,
+        /// Uses it has left, and has when new. Both are 0 for things that don't wear out.
+        left: i32, whole: i32,
+        name: Text<40>,
+    }
+    Slot { id: i32, kind: i32, count: i32, }
+    Effect {
+        id: i32,
+        /// 1 is the weakest.
+        level: i32,
+        seconds: i32,
+        name: Text<28>,
+    }
+    /// `items`
+    Items {
+        hand: Item,
+        /// Helmet, chestplate, leggings and boots.
+        armor: [Item; 4],
+        slots: [Slot; 36],
+        chosen: i32,
+        effects: [Effect; 16],
+    }
+    /// `world`
+    World {
+        /// Ticks since the world began, and the time of day from 0 to 24000.
+        age: i32, time: i32,
+        raining: u8,
+        light: i32,
+        entities: i32,
+        chunks: i32,
+        biome: Text<32>,
+        pack: Text<48>,
+    }
+    /// `server`
+    Server {
+        /// 0 in a world on this computer.
+        on: u8,
+        ping: i32,
+        players: i32,
+        address: Text<64>,
+    }
+    /// `fight`: only what your own hits and hurts show.
+    Fight {
+        /// Hits you landed and took since the game started.
+        hits: i32, hurts: i32,
+        /// How far your last hit reached, in blocks.
+        reach: f32,
+    }
+    Game {
+        settings: [f32; SETTINGS],
+        /// Whether each key that belongs to a setting is held.
+        held: [u8; SETTINGS],
+        always: Always,
+        keys: Keys,
+        player: Player,
+        items: Items,
+        world: World,
+        server: Server,
+        fight: Fight,
+    }
+}
+
+impl Game {
+    /// The setting at a place in the plugin's list.
+    pub fn num(&self, at: usize) -> f32 {
+        self.settings.get(at).copied().unwrap_or(0.)
+    }
+    pub fn on(&self, at: usize) -> bool {
+        self.num(at) != 0.
+    }
+    /// Which choice, counted from 0.
+    pub fn choice(&self, at: usize) -> usize {
+        self.num(at) as usize
+    }
+    pub fn held(&self, at: usize) -> bool {
+        self.held.get(at).is_some_and(|h| *h != 0)
+    }
+}
+
+/// A number with a fixed count of decimals, much smaller than the standard one.
+pub struct Fixed(pub f64, pub u32);
+impl fmt::Display for Fixed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let unit = 10u64.pow(self.1.min(6));
+        let whole = (if self.0 < 0. { -self.0 } else { self.0 }) * unit as f64 + 0.5;
+        let whole = whole as u64;
+        if self.0 < 0. && whole > 0 {
+            f.write_str("-")?;
+        }
+        write!(f, "{}", whole / unit)?;
+        if self.1 > 0 {
+            f.write_str(".")?;
+            let mut place = unit / 10;
+            while place > 0 {
+                let digit = b'0' + (whole / place % 10) as u8;
+                f.write_char(digit.into())?;
+                place /= 10;
+            }
+        }
+        Ok(())
+    }
+}
+/// Minutes and seconds.
+pub struct Clock(pub i32);
+impl fmt::Display for Clock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{:02}", self.0 / 60, self.0 % 60)
+    }
+}
+
+pub const ROOM: usize = 4096;
+/// Collects a plugin's answer. Each call adds one line. Whatever doesn't fit is left out.
+pub struct Out {
+    bytes: [u8; ROOM],
+    used: usize,
+}
+impl Write for Out {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let room = self.bytes.get_mut(self.used..self.used + s.len());
+        room.ok_or(fmt::Error)?.copy_from_slice(s.as_bytes());
+        self.used += s.len();
+        Ok(())
+    }
+}
+impl Out {
+    #[allow(clippy::new_without_default)]
+    pub const fn new() -> Self {
+        Self {
+            bytes: [0; ROOM],
+            used: 0,
+        }
+    }
+    pub fn clear(&mut self) {
+        self.used = 0;
+    }
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes[..self.used]
+    }
+    fn add(&mut self, line: fmt::Arguments<'_>) {
+        let start = self.used;
+        if self.write_fmt(line).is_err() || self.write_str("\n").is_err() {
+            self.used = start;
+        }
+    }
+    /// A value with a word for it, such as 240 and "FPS".
+    pub fn row(&mut self, label: &str, value: impl fmt::Display) {
+        self.add(format_args!("row\t{label}\t{value}"));
+    }
+    /// A key, and whether it is held.
+    pub fn key(&mut self, name: &str, down: bool) {
+        self.add(format_args!("key\t{name}\t{}", u8::from(down)));
+    }
+    /// A picture of an item, with text beside it. `left` runs from 0 to 1.
+    pub fn item(&mut self, id: i32, kind: i32, left: f32, value: impl fmt::Display) {
+        let left = Fixed(left.into(), 3);
+        self.add(format_args!("item\t{id}:{kind}\t{left}\t{value}"));
+    }
+    /// An effect such as Speed, with its picture.
+    pub fn effect(&mut self, id: i32, name: impl fmt::Display, value: impl fmt::Display) {
+        self.add(format_args!("effect\t{id}\t{name}\t{value}"));
+    }
+    /// Ask for one of the changes in the plugin's description. It lasts until
+    /// an answer that leaves it out.
+    pub fn set(&mut self, change: &str, value: f32) {
+        self.add(format_args!("set\t{change}\t{}", Fixed(value.into(), 4)));
+    }
+}
+
+/// Declare a plugin: its description as JSON, what it remembers between
+/// updates, and the update itself.
+#[macro_export]
+macro_rules! plugin {
+    ($about:expr, $state:ty = $first:expr, $update:expr) => {
+        const ABOUT: &str = $about;
+        #[cfg_attr(target_arch = "wasm32", unsafe(link_section = "kestrel"))]
+        #[used]
+        static SECTION: [u8; ABOUT.len()] = {
+            let mut bytes = [0; ABOUT.len()];
+            let mut i = 0;
+            while i < bytes.len() {
+                bytes[i] = ABOUT.as_bytes()[i];
+                i += 1;
+            }
+            bytes
+        };
+        static mut INPUT: [u8; $crate::live::ROOM] = [0; $crate::live::ROOM];
+        static mut OUTPUT: $crate::live::Out = $crate::live::Out::new();
+        static mut STATE: $state = $first;
+
+        #[unsafe(no_mangle)]
+        pub extern "C" fn kestrel_input_v2() -> i32 {
+            &raw mut INPUT as i32
+        }
+        #[unsafe(no_mangle)]
+        pub extern "C" fn kestrel_update_v2(length: i32) -> i64 {
+            let update: fn(&mut $state, &$crate::live::Game, &mut $crate::live::Out) = $update;
+            // SAFETY: Kestrel never calls in twice at once, and the module has one thread.
+            let (input, out, state) = unsafe {
+                (
+                    &*&raw const INPUT,
+                    &mut *&raw mut OUTPUT,
+                    &mut *&raw mut STATE,
+                )
+            };
+            let mut input = &input[..(length as usize).min($crate::live::ROOM)];
+            out.clear();
+            update(state, &$crate::live::Wire::take(&mut input), out);
+            let bytes = out.bytes();
+            ((bytes.as_ptr() as i64) << 32) | bytes.len() as i64
+        }
+    };
+}

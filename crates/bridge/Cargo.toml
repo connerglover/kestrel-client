@@ -8,9 +8,11 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+kestrel-editor = { path = "../editor" }
+kestrel-interface = { path = "../interface" }
 kestrel-overlay = { path = "../overlay" }
 kestrel-render = { path = "../render" }
-kestrel-runtime = { path = "../runtime" }
+kestrel-plugins = { path = "../plugins" }
 pollster = "0.4"
 serde_json = "1"
 wgpu = { version = "=30.0.2", default-features = false, features = ["std", "wgsl", "vulkan"] }

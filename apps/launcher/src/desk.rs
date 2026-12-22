@@ -4,21 +4,77 @@ use crate::{
     library::{Library, Result},
     themes,
 };
-use kestrel_interface::{Command, Ui, Value, theme::WindowSpec};
-use std::{collections::BTreeMap, path::Path, rc::Rc};
+use kestrel_editor::{Editor, Out, Setup};
+use kestrel_interface::{
+    Command, Ui, Value,
+    theme::{Picture, WindowSpec},
+};
+use std::{collections::BTreeMap, fs, io::Write, path::Path, rc::Rc};
 
 /// Work that only the window can do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     PickBuild,
+    PickPlugin,
     Started,
     /// Download and check the original game, then call `got`.
     Get(std::path::PathBuf),
     Open(std::path::PathBuf),
+    /// A web page on one of the sites in `LINKS`.
+    Link(String),
     NewTheme,
+    Copy(String),
+    /// Send the clipboard's text to the editor.
+    Paste,
     Minimize,
     Maximize,
     Close,
+}
+
+/// Themes come from anyone, so they can only open pages on these sites.
+const LINKS: [&str; 12] = [
+    "www.facebook.com",
+    "www.reddit.com",
+    "minecraft.wiki",
+    "www.minecraftforum.net",
+    "www.minecraft.net",
+    "minecraft.net",
+    "help.minecraft.net",
+    "feedback.minecraft.net",
+    "bugs.mojang.com",
+    "bugs-legacy.mojang.com",
+    "shop.minecraft.net",
+    "x.com",
+];
+fn safe_link(link: &str) -> bool {
+    let rest = link.strip_prefix("https://").unwrap_or_default();
+    let host = rest.split('/').next().unwrap_or_default();
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-._~/%#".contains(c);
+    LINKS.contains(&host) && link.len() < 300 && rest.chars().all(plain)
+}
+/// 2026-12-17 as December 17, 2026.
+fn long_date(date: &str) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let mut parts = date.split('-').map(str::parse::<usize>);
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(Ok(y)), Some(Ok(m @ 1..=12)), Some(Ok(d))) => {
+            format!("{} {d}, {y}", MONTHS[m - 1])
+        }
+        _ => date.into(),
+    }
 }
 
 /// The original game is being prepared, to start with this build and server.
@@ -35,11 +91,24 @@ pub struct Desk {
     /// The theme on screen. It differs from the saved choice when that one is broken.
     pub theme: String,
     pub notice: String,
+    /// A plugin's setting that takes the next key.
+    listening: Option<String>,
     log: Option<std::path::PathBuf>,
     pub running: Option<Running>,
     getting: Option<Getting>,
     pub blur: bool,
     pub maximized: bool,
+    pub news: Vec<kestrel_stock::Story>,
+    /// `loading`, `offline` or empty.
+    pub news_state: &'static str,
+    /// The picture behind the window and where it lies, for glass.
+    pub desktop: Value,
+    shot: Option<([i32; 2], String, Rc<Picture>)>,
+    shots: u64,
+    /// Open while the theme on screen is being edited.
+    pub editor: Option<Editor>,
+    /// What the editor last put in the theme's file.
+    wrote: Option<String>,
 }
 
 impl Desk {
@@ -63,15 +132,24 @@ impl Desk {
                 size: [0.; 2],
                 least: [0.; 2],
                 blur: false,
+                behind: false,
             },
             library,
             theme: id.clone(),
             notice,
+            listening: None,
             log: None,
             running: None,
             getting: None,
             blur: false,
             maximized: false,
+            news: kestrel_stock::old_news(&root.join("news.json")),
+            news_state: "",
+            desktop: Value::Null,
+            shot: None,
+            shots: 0,
+            editor: None,
+            wrote: None,
         };
         desk.show(&id)?;
         Ok(desk)
@@ -80,6 +158,7 @@ impl Desk {
     /// Load a theme and put it on screen. Nothing changes if it has a problem.
     fn show(&mut self, id: &str) -> Result<()> {
         let theme = themes::load(&self.library.root, id)?;
+        self.editor = None;
         self.window = theme.window;
         let states = self
             .library
@@ -94,8 +173,12 @@ impl Desk {
             .collect();
         self.theme = id.into();
         self.ui = Ui::new(Rc::new(theme), themes::SCREEN, self.library.data(), &states);
+        self.show_shot();
         self.refresh();
         Ok(())
+    }
+    pub fn shows_news(&self) -> bool {
+        self.ui.theme().uses("news")
     }
     /// Keep the current theme's saved states.
     fn remember(&mut self) -> bool {
@@ -122,6 +205,15 @@ impl Desk {
     /// A file in the current theme changed. Keep the working version if the new one fails.
     pub fn reload(&mut self) {
         let id = self.theme.clone();
+        let file = themes::location(&self.library.root, &id)
+            .and_then(|f| fs::read_to_string(f.join(kestrel_interface::theme::ENTRY)).ok());
+        // The editor's own saves are on screen already.
+        if file.is_some() && file == self.wrote {
+            return;
+        }
+        if let (Some(editor), Some(file)) = (&mut self.editor, &file) {
+            return editor.adopt(file);
+        }
         self.remember();
         self.notice = match self.show(&id) {
             Ok(()) => String::new(),
@@ -131,6 +223,7 @@ impl Desk {
     }
 
     pub fn refresh(&mut self) {
+        self.library.catch_up();
         let mut data = self.library.data();
         let list = themes::list(&self.library.root, &self.theme);
         for (k, v) in [
@@ -149,8 +242,29 @@ impl Desk {
                     ),
                 ]),
             ),
+            (
+                "listening",
+                self.listening.as_deref().unwrap_or_default().into(),
+            ),
             ("notice", self.notice.as_str().into()),
             ("notice_log", self.log.is_some().into()),
+            (
+                "news",
+                self.news
+                    .iter()
+                    .map(|s| {
+                        Value::map([
+                            ("title", s.title.as_str().into()),
+                            ("date", long_date(&s.date).as_str().into()),
+                            ("kind", s.kind.as_str().into()),
+                            ("text", s.text.lines().map(Value::from).collect()),
+                            ("link", s.link.as_str().into()),
+                        ])
+                    })
+                    .collect(),
+            ),
+            ("news_state", self.news_state.into()),
+            ("desktop", self.desktop.clone()),
             ("blur", self.blur.into()),
             ("maximized", self.maximized.into()),
         ] {
@@ -160,9 +274,83 @@ impl Desk {
         self.ui.set_data(data);
     }
 
+    /// Keep a new picture of the desktop, whose corner is at `at`.
+    pub fn set_desktop(&mut self, at: [i32; 2], picture: Picture) {
+        self.shots += 1;
+        let name = format!("{}{}", kestrel_interface::gpu::LIVE, self.shots);
+        self.shot = Some((at, name, Rc::new(picture)));
+        self.show_shot();
+    }
+    fn show_shot(&mut self) {
+        if let Some((_, name, picture)) = &self.shot {
+            self.ui.set_picture(name, picture.clone());
+        }
+    }
+    /// Keep the picture still while the window moves over it.
+    pub fn place_desktop(&mut self, window: [i32; 2], dpi: f32) {
+        let Some((at, name, picture)) = &self.shot else {
+            return;
+        };
+        let place = |v: f32| Value::from(f64::from(v / dpi));
+        // How bright it is under the title bar, so text there can stand out.
+        let (mut sum, mut count) = (0., 0.);
+        for y in (2..40).step_by(6) {
+            for x in (0..self.window.size[0] as i32).step_by(24) {
+                let [x, y] = [x, y].map(|n| (n as f32 * dpi) as i32);
+                let (x, y) = (x + window[0] - at[0], y + window[1] - at[1]);
+                let (w, h) = (picture.width as i32, picture.height as i32);
+                if (0..w).contains(&x) && (0..h).contains(&y) {
+                    let i = (y * w + x) as usize * 4;
+                    let c = [0, 1, 2].map(|n| f64::from(picture.rgba[i + n]) / 255.);
+                    sum += c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+                    count += 1.;
+                }
+            }
+        }
+        let light = if count > 0. { sum / count } else { 0. };
+        self.desktop = Value::map([
+            ("picture", name.as_str().into()),
+            ("light", light.into()),
+            ("x", place((at[0] - window[0]) as f32)),
+            ("y", place((at[1] - window[1]) as f32)),
+            ("w", place(picture.width as f32)),
+            ("h", place(picture.height as f32)),
+        ]);
+        self.ui.set_datum("desktop", self.desktop.clone());
+    }
+
     pub fn add_build(&mut self, program: &Path) {
         if let Err(e) = self.library.add_build(program) {
             self.notice = e;
+        }
+        self.refresh();
+    }
+
+    pub fn add_plugin(&mut self, file: &Path) {
+        self.notice = match self.library.add_plugin(file) {
+            Ok(name) => {
+                format!("{name} is added and on. A game that is open shows it after a restart.")
+            }
+            Err(e) => e,
+        };
+        self.log = None;
+        self.refresh();
+    }
+    /// Whether the next key goes to a plugin's setting.
+    pub fn listening(&self) -> bool {
+        self.listening.is_some()
+    }
+    /// Use a key, numbered the way the game does. Escape keeps the old one, and
+    /// Delete or Backspace leaves the setting without one.
+    pub fn heard(&mut self, code: i32) {
+        let Some(id) = self.listening.take() else {
+            return;
+        };
+        if code != 1 {
+            let code = if matches!(code, 14 | 211) { 0 } else { code };
+            if let Err(e) = self.library.set_key(&id, code) {
+                self.notice = e;
+            }
         }
         self.refresh();
     }
@@ -204,8 +392,87 @@ impl Desk {
         self.refresh();
     }
 
+    /// Edit the theme on screen. One that ships with Kestrel is copied first.
+    pub fn edit(&mut self) -> Result<()> {
+        if self.editor.is_some() {
+            return Ok(());
+        }
+        if themes::location(&self.library.root, &self.theme).is_none() {
+            let id = themes::copy(&self.library.root, &self.theme)?;
+            self.use_theme(&id)?;
+        }
+        let place = themes::location(&self.library.root, &self.theme);
+        let place = place.ok_or("This theme can't be edited.")?;
+        let text = fs::read_to_string(place.join(kestrel_interface::theme::ENTRY))
+            .map_err(|e| format!("Could not open the theme. {e}"))?;
+        self.notice.clear();
+        self.refresh();
+        let setup = Setup {
+            title: self.theme.strip_prefix("my/").unwrap_or(&self.theme),
+            text: &text,
+            first: themes::origin(&self.theme),
+            read: Box::new(move |name| fs::read(place.join(name))),
+            contract: themes::CONTRACT,
+            simple: false,
+            windowed: true,
+        };
+        self.editor = Some(Editor::new(setup, &mut self.ui)?);
+        Ok(())
+    }
+    fn write(&self, text: &str) -> Result<()> {
+        let place = themes::location(&self.library.root, &self.theme);
+        let place = place.ok_or("This theme can't be changed.")?;
+        let failed = |e: &dyn std::fmt::Display| format!("Could not save the theme. {e}");
+        // Replace the file in one step, so a crash can't leave half of it.
+        let mut file = tempfile::NamedTempFile::new_in(&place).map_err(|e| failed(&e))?;
+        file.write_all(text.as_bytes()).map_err(|e| failed(&e))?;
+        file.persist(place.join(kestrel_interface::theme::ENTRY))
+            .map_err(|e| failed(&e))?;
+        Ok(())
+    }
+    /// Carry out what the editor asked for since the last call.
+    fn edited(&mut self) -> Vec<Ask> {
+        let mut asks = Vec::new();
+        let list = self.editor.as_mut().map(Editor::take).unwrap_or_default();
+        for out in list {
+            match out {
+                Out::Save(text) => {
+                    let saved = self.write(&text);
+                    self.wrote = Some(text);
+                    if let (Err(e), Some(editor)) = (saved, &mut self.editor) {
+                        editor.say(e);
+                    }
+                }
+                Out::Copy(text) => asks.push(Ask::Copy(text)),
+                Out::Paste => asks.push(Ask::Paste),
+                Out::Minimize => asks.push(Ask::Minimize),
+                Out::Maximize => asks.push(Ask::Maximize),
+                Out::Close => self.close_editor(),
+            }
+        }
+        asks
+    }
+    /// Stop editing and keep every change.
+    pub fn close_editor(&mut self) {
+        if let Some(mut editor) = self.editor.take() {
+            editor.finish(&mut self.ui);
+            for out in editor.take() {
+                if let Out::Save(text) = out {
+                    if let Err(e) = self.write(&text) {
+                        self.notice = e;
+                    }
+                    self.wrote = Some(text);
+                }
+            }
+            self.refresh();
+        }
+    }
+
     /// Carry out what the theme asked for since the last call.
     pub fn work(&mut self) -> Vec<Ask> {
+        if self.editor.is_some() {
+            return self.edited();
+        }
         let mut asks = Vec::new();
         let commands = self.ui.take_commands();
         if let Some(problem) = self.ui.take_problem() {
@@ -258,6 +525,11 @@ impl Desk {
                 self.log = None;
             }
             "build_add" => asks.push(Ask::PickBuild),
+            "plugin_add" => asks.push(Ask::PickPlugin),
+            "key_listen" => {
+                let id = args[0].text().to_string();
+                self.listening = self.library.takes_key(&id).then_some(id);
+            }
             "theme_use" => {
                 self.use_theme(&args[0].text())?;
                 asks.push(Ask::NewTheme);
@@ -272,9 +544,20 @@ impl Desk {
                 );
                 asks.push(Ask::NewTheme);
             }
+            "theme_edit" => {
+                self.edit()?;
+                asks.push(Ask::NewTheme);
+            }
             "themes_open" => {
                 let path = themes::open_folder(&self.library.root).map_err(|e| e.to_string())?;
                 asks.push(Ask::Open(path));
+            }
+            "link_open" => {
+                let link = args[0].text().to_string();
+                if !safe_link(&link) {
+                    return Err("This theme's link goes to a site Kestrel doesn't open.".into());
+                }
+                asks.push(Ask::Link(link));
             }
             "log_open" => asks.extend(self.log.clone().map(Ask::Open)),
             "notice_clear" => {
@@ -307,4 +590,25 @@ fn from_json(v: &serde_json::Value) -> Option<Value> {
         serde_json::Value::String(s) => s.as_str().into(),
         _ => return None,
     })
+}
+
+#[test]
+fn only_known_sites_open() {
+    for link in [
+        "https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4-1",
+        "https://bugs.mojang.com/browse/MC-1",
+    ] {
+        assert!(safe_link(link), "{link}");
+    }
+    for link in [
+        "http://www.minecraft.net/",
+        "https://example.com/www.minecraft.net",
+        "https://www.minecraft.net@example.com/",
+        "https://www.minecraft.net/\" & calc",
+        "file:///C:/Windows",
+        "",
+    ] {
+        assert!(!safe_link(link), "{link}");
+    }
+    assert_eq!(long_date("2026-12-17"), "December 17, 2026");
 }

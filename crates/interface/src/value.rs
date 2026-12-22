@@ -146,12 +146,14 @@ pub fn call(name: &str, args: &[Value]) -> Value {
             .collect::<String>()
             .as_str()
             .into(),
+        "contains" if matches!(args[0], Value::List(_)) => args[0].list().contains(&args[1]).into(),
         // Search helper. Case never matters.
         "contains" => args[0]
             .text()
             .to_lowercase()
             .contains(&args[1].text().to_lowercase())
             .into(),
+        "pick" if matches!(args[0], Value::Map(_)) => args[0].field(&args[1].text()),
         "pick" if !args[0].list().is_empty() => {
             let list = args[0].list();
             list[(n(1).max(0.) as usize) % list.len()].clone()

@@ -1,12 +1,16 @@
 // What Kestrel shows over the game while you play.
-// Each part appears when its plugin is on.
+// Each part appears when its plugin is on and has something to show.
 theme { api: 1  name: "Kestrel"  author: "Kestrel" }
 font "Manrope.ttf"
 
 let plate = #12161e99
 let lit = #ffffffd9
 let ink = #f5f6f9
+let soft = #ffffffb3
 let dark_ink = #12161e
+
+// Plugins with a place of their own below. Others go to the end of the list.
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak"]
 
 part Key(name, on, w) {
   row {
@@ -19,22 +23,100 @@ part Key(name, on, w) {
   }
 }
 
+// A line of text, an item or an effect, whichever the plugin sends.
+part Line(r) {
+  if r.kind == "text" {
+    row {
+      gap: 5  align: center  height: 20
+      if r.value != "" { text { text: r.value } }
+      if r.label != "" { text { text: r.label  size: 11  weight: 600  color: soft } }
+    }
+  } else if r.kind == "key" {
+    Key(r.name, r.on, 60)
+  } else {
+    row {
+      gap: 7  align: center  height: 24
+      box { piece: r.picture  width: 20  height: 20 }
+      if r.name { text { text: r.name  size: 12 } }
+      if r.value != "" { text { text: r.value  size: 12  color: r.kind == "item" and r.left < 0.15 ? #ff8d7e : soft } }
+    }
+  }
+}
+part Plate(p, across) {
+  if p.on {
+    box {
+      padding: [3, 10]  radius: 6  fill: plate  size: 13  weight: 720
+      if across { row { gap: 12  each r in p.rows { Line(r) } } } else { column { each r in p.rows { Line(r) } } }
+    }
+  }
+}
+part Keys(p) {
+  let k = p.keys
+  column {
+    gap: 3  align: center
+    Key("W", k.forward, 26)
+    row { gap: 3  Key("A", k.left, 26)  Key("S", k.back, 26)  Key("D", k.right, 26) }
+    if p.has.attack { row { gap: 3  Key("Left", k.attack, 40.5)  Key("Right", k.use, 40.5) } }
+    if p.has.jump { Key("Space", k.jump, 84) }
+    if p.has.sneak { Key("Sneak", k.sneak, 84) }
+  }
+}
+
+// A readout needs 6 for its padding and 4 to the next one, and each line of it 20.
 screen hud {
   color: ink
-  if fps.on {
-    row {
-      absolute: true  left: 12  top: 12  height: 26  padding: [0, 10]  radius: 6  gap: 5  align: center
-      fill: plate  size: 13  weight: 720
-      text { text: fps.value }
-      text { text: "FPS"  size: 11  weight: 600  color: #ffffffb3 }
-    }
+
+  // The parts that Minecraft draws. A box says where they go and how large they are.
+  if gui {
+    box { label: "Hotbar"  piece: "hotbar"  absolute: true  left: 50%  x: -50%  bottom: 0  width: 182 * gui.unit  height: 22 * gui.unit }
+    box { label: "Health, food and experience"  piece: "vitals"  absolute: true  left: 50%  x: -50%  bottom: 24 * gui.unit  width: 182 * gui.unit  height: 25 * gui.unit }
+    box { label: "Chat"  piece: "chat"  absolute: true  left: 0  bottom: 28 * gui.unit  width: gui.chat.w  height: gui.chat.h }
+    if gui.board { box { label: "Scoreboard"  piece: "scoreboard"  absolute: true  right: gui.unit  top: gui.board.top  width: gui.board.w  height: gui.board.h } }
+    box { label: "Boss health"  piece: "boss"  absolute: true  left: 50%  x: -50%  top: 2 * gui.unit  width: 182 * gui.unit  height: 15 * gui.unit }
   }
-  if keys.on {
-    column {
-      absolute: true  left: 12  top: fps.on ? 46 : 12  gap: 3  align: center
-      Key("W", keys.forward, 26)
-      row { gap: 3  Key("A", keys.left, 26)  Key("S", keys.back, 26)  Key("D", keys.right, 26) }
-      Key("Space", keys.jump, 84)
-    }
+
+  // Readouts, one below the other until you move them.
+  let y0 = 12
+  if plugins.fps.on { box { label: "Frames per second"  absolute: true  left: 12  top: y0  Plate(plugins.fps, true) } }
+  let y1 = y0 + (plugins.fps.on ? 30 : 0)
+  if plugins.cps.on { box { label: "Clicks per second"  absolute: true  left: 12  top: y1  Plate(plugins.cps, true) } }
+  let y2 = y1 + (plugins.cps.on ? 30 : 0)
+  if plugins.ping.on { box { label: "Ping"  absolute: true  left: 12  top: y2  Plate(plugins.ping, true) } }
+  let y3 = y2 + (plugins.ping.on ? 30 : 0)
+  if plugins.coordinates.on { box { label: "Coordinates"  absolute: true  left: 12  top: y3  Plate(plugins.coordinates, false) } }
+  let y4 = y3 + (plugins.coordinates.on ? 10 + 20 * len(plugins.coordinates.rows) : 0)
+  if plugins.direction.on { box { label: "Direction"  absolute: true  left: 12  top: y4  Plate(plugins.direction, true) } }
+  let y5 = y4 + (plugins.direction.on ? 30 : 0)
+  if plugins.clock.on { box { label: "Clock"  absolute: true  left: 12  top: y5  Plate(plugins.clock, true) } }
+  let y6 = y5 + (plugins.clock.on ? 30 : 0)
+  if plugins.speed.on { box { label: "Speed"  absolute: true  left: 12  top: y6  Plate(plugins.speed, true) } }
+  let y7 = y6 + (plugins.speed.on ? 30 : 0)
+  if plugins.reach.on { box { label: "Reach"  absolute: true  left: 12  top: y7  Plate(plugins.reach, true) } }
+  let y8 = y7 + (plugins.reach.on ? 30 : 0)
+  if plugins.combo.on { box { label: "Combo"  absolute: true  left: 12  top: y8  Plate(plugins.combo, true) } }
+  let y9 = y8 + (plugins.combo.on ? 30 : 0)
+  if plugins.food.on { box { label: "Food"  absolute: true  left: 12  top: y9  Plate(plugins.food, true) } }
+  let y10 = y9 + (plugins.food.on ? 30 : 0)
+  if plugins.day.on { box { label: "Day"  absolute: true  left: 12  top: y10  Plate(plugins.day, true) } }
+  let y11 = y10 + (plugins.day.on ? 30 : 0)
+  if plugins.memory.on { box { label: "Memory"  absolute: true  left: 12  top: y11  Plate(plugins.memory, true) } }
+  let y12 = y11 + (plugins.memory.on ? 30 : 0)
+  if plugins.address.on { box { label: "Server address"  absolute: true  left: 12  top: y12  Plate(plugins.address, true) } }
+  let y13 = y12 + (plugins.address.on ? 30 : 0)
+  if plugins.pack.on { box { label: "Resource pack"  absolute: true  left: 12  top: y13  Plate(plugins.pack, true) } }
+  let y14 = y13 + (plugins.pack.on ? 30 : 0)
+  if plugins.stopwatch.on { box { label: "Stopwatch"  absolute: true  left: 12  top: y14  Plate(plugins.stopwatch, true) } }
+  let y15 = y14 + (plugins.stopwatch.on ? 30 : 0)
+  if plugins.keystrokes.on { box { label: "Keystrokes"  absolute: true  left: 12  top: y15 + 4  Keys(plugins.keystrokes) } }
+  // Plugins that this theme doesn't know yet.
+  column {
+    label: "Other plugins"  absolute: true  left: 12  top: y15 + (plugins.keystrokes.on ? 180 : 0)  gap: 4  align: start
+    each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
   }
+
+  if plugins.effects.on { box { label: "Effects"  absolute: true  right: 12  top: 12  Plate(plugins.effects, false) } }
+  if plugins.armor.on { box { label: "Armor"  absolute: true  right: 12  bottom: 12  Plate(plugins.armor, false) } }
+  if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on ? 96 : 12  bottom: 12  Plate(plugins.supplies, false) } }
+  if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 12  bottom: 12  Plate(plugins.sprint, true) } }
+  if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: plugins.sprint.on ? 150 : 12  bottom: 12  Plate(plugins.sneak, true) } }
 }

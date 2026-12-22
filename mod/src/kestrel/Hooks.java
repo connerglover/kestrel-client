@@ -8,8 +8,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.option.GameOptions;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
@@ -28,7 +26,7 @@ public final class Hooks {
     static Runnable after;
 
     private static boolean tried;
-    private static boolean ready;
+    static boolean ready;
     private static boolean original;
     private static float scale = 1;
     private static int waiting;
@@ -48,6 +46,7 @@ public final class Hooks {
             Native.text(Agent.folder.getPath());
             Native.text(MinecraftClient.getInstance().runDirectory.getAbsolutePath());
             World.wanted = (Native.open() & WORLD) != 0;
+            Plugins.names(Native.read());
             ready = true;
             say("Ready.");
             MinecraftClient client = MinecraftClient.getInstance();
@@ -69,6 +68,7 @@ public final class Hooks {
     static void stop(Throwable problem) {
         ready = false;
         World.stop();
+        Plugins.stop();
         say("Kestrel is off. " + (problem.getMessage() == null ? problem : problem.getMessage()));
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.currentScreen instanceof MenuScreen) {
@@ -112,8 +112,21 @@ public final class Hooks {
         }
     }
 
+    /** The game drew its own HUD, below any open screen. */
+    public static void hud() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (ready && client.world != null && client.player != null) {
+            try {
+                Plugins.hud(client, scale);
+            } catch (Throwable problem) {
+                stop(problem);
+            }
+        }
+    }
+
     /** The game finished drawing a frame, and it isn't on the display yet. */
     public static void frame() {
+        Plugins.end();
         if (!tried) {
             start();
         }
@@ -131,17 +144,12 @@ public final class Hooks {
 
     private static void draw(MinecraftClient client) {
         int menu = client.currentScreen instanceof MenuScreen ? ((MenuScreen) client.currentScreen).kind : 0;
-        GameOptions options = client.options;
-        boolean playing = client.world != null && client.player != null && client.currentScreen == null
-                && !options.hudHidden && !options.debugEnabled;
         if (client.world != null) {
             Requests.entered(client);
         }
-        if (menu == 0 && !playing) {
-            // Tell Kestrel once that its menu closed, then stay out of the way.
-            if (wasOpen == 0) {
-                return;
-            }
+        if (menu == 0 && wasOpen == 0) {
+            // Kestrel hears once that its menu closed.
+            return;
         }
         if (menu != 0) {
             if (menu != wasOpen) {
@@ -161,27 +169,7 @@ public final class Hooks {
         wasOpen = menu;
         ByteBuffer b = Native.begin();
         b.putInt(client.width).putInt(client.height).putFloat(scale);
-        Native.on(playing);
         b.putInt(menu);
-        b.putInt(MinecraftClient.getCurrentFps());
-        b.putInt((options.forwardKey.isPressed() ? 1 : 0) | (options.leftKey.isPressed() ? 2 : 0)
-                | (options.backKey.isPressed() ? 4 : 0) | (options.rightKey.isPressed() ? 8 : 0)
-                | (options.jumpKey.isPressed() ? 16 : 0));
-        if (client.player == null) {
-            b.putFloat(0).putFloat(0).putFloat(0).putFloat(0);
-        } else {
-            b.putFloat((float) client.player.x).putFloat((float) client.player.y)
-                    .putFloat((float) client.player.z).putFloat(client.player.yaw);
-        }
-        String address = "";
-        int ping = -1;
-        if (!client.isInSingleplayer() && client.getCurrentServerEntry() != null && client.player != null) {
-            address = client.getCurrentServerEntry().address;
-            PlayerListEntry entry = client.player.networkHandler.getPlayerListEntry(client.player.getUuid());
-            ping = entry == null ? 0 : Math.max(0, entry.getLatency());
-        }
-        b.putInt(ping);
-        Native.text(address);
         Native.text(client.getSession().getUsername());
         Native.text(client.world == null || client.interactionManager == null ? ""
                 : News.mode(client.interactionManager.getCurrentGameMode().getName()));
@@ -212,10 +200,19 @@ public final class Hooks {
             if (Mouse.getEventButton() == 0) {
                 Native.begin().putInt(1);
                 Native.on(Mouse.getEventButtonState());
+                Native.on(Screen.hasShiftDown());
+                Native.on(Screen.hasControlDown());
+                Native.input();
+            }
+            if (Mouse.getEventButton() > 0) {
+                Native.begin().putInt(5).putInt(Mouse.getEventButton());
+                Native.on(Mouse.getEventButtonState());
                 Native.input();
             }
             if (Mouse.getEventDWheel() != 0) {
                 Native.begin().putInt(2).putFloat(Mouse.getEventDWheel() / 120f);
+                Native.on(Screen.hasShiftDown());
+                Native.on(Screen.hasControlDown());
                 Native.input();
             }
         }

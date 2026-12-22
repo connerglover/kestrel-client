@@ -274,7 +274,7 @@ public final class World {
 
     /** Only the hand asks without the player's own setting. */
     public static float fov(float fov, boolean own) {
-        return drawing && !own ? Math.min(fov * handFov / 70, 170) : fov;
+        return drawing && !own ? Math.min(fov * handFov / 70, 170) : own ? fov / Plugins.zoom() : fov;
     }
 
     /** Whether the look hides the hand. */
@@ -365,7 +365,7 @@ public final class World {
             b.putInt(inside == Material.WATER ? 1 : inside == Material.LAVA ? 2 : 0);
             b.putFloat(client.world.getRainGradient(part));
             b.putInt(client.world.dimension.getType());
-            b.putFloat(blind(client, eye)).putFloat(nightSight(eye, part));
+            b.putFloat(blind(client, eye)).putFloat(Plugins.seeing(nightSight(eye, part)));
             cracks(client, b);
             // Clearing depth only works while it can be written.
             GlStateManager.depthMask(true);

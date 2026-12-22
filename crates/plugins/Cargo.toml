@@ -1,0 +1,18 @@
+[package]
+name = "kestrel-plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Finds, configures and runs Kestrel's client plugins"
+
+[dependencies]
+kestrel-interface = { path = "../interface" }
+kestrel-sdk = { path = "../sdk" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "stable", "validate", "portable-dispatch", "extra-checks"] }
+wasmparser = { version = "=0.228.0", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
+wat = { version = "1.263", default-features = false }

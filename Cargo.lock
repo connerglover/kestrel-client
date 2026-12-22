@@ -1131,9 +1131,11 @@ name = "kestrel-bridge"
 version = "0.1.0-dev.1"
 dependencies = [
  "ash",
+ "kestrel-editor",
+ "kestrel-interface",
  "kestrel-overlay",
+ "kestrel-plugins",
  "kestrel-render",
- "kestrel-runtime",
  "pollster",
  "serde_json",
  "wgpu",
@@ -1165,6 +1167,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kestrel-editor"
+version = "0.1.0-dev.1"
+dependencies = [
+ "kestrel-interface",
+ "wgpu",
+]
+
+[[package]]
 name = "kestrel-interface"
 version = "0.1.0-dev.1"
 dependencies = [
@@ -1182,7 +1192,9 @@ name = "kestrel-launcher"
 version = "0.1.0-dev.1"
 dependencies = [
  "arboard",
+ "kestrel-editor",
  "kestrel-interface",
+ "kestrel-plugins",
  "kestrel-scene",
  "kestrel-stock",
  "kestrel-store",
@@ -1193,6 +1205,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "wgpu",
+ "windows-sys 0.61.2",
  "windows-version",
  "winit",
 ]
@@ -1212,6 +1225,7 @@ name = "kestrel-overlay"
 version = "0.1.0-dev.1"
 dependencies = [
  "kestrel-interface",
+ "kestrel-plugins",
  "kestrel-render",
  "kestrel-scene",
  "kestrel-store",
@@ -1220,6 +1234,20 @@ dependencies = [
  "serde_json",
  "tempfile",
  "wgpu",
+]
+
+[[package]]
+name = "kestrel-plugins"
+version = "0.1.0-dev.1"
+dependencies = [
+ "kestrel-interface",
+ "kestrel-sdk",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "wasmi",
+ "wasmparser 0.228.0",
+ "wat",
 ]
 
 [[package]]

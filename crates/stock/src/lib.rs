@@ -4,8 +4,10 @@
 //! checksums and stays unmodified on disk. The add-on changes classes in
 //! memory while the game starts.
 mod fetch;
+mod news;
 mod run;
 
+pub use news::{Story, news, old_news};
 pub use run::{Launch, Session};
 
 use fetch::{Job, fetch, get, sha1_of};

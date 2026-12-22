@@ -12,7 +12,8 @@ use std::{
     time::Duration,
 };
 
-const HOSTS: [&str; 6] = [
+const HOSTS: [&str; 7] = [
+    "launchercontent.mojang.com",
     "piston-data.mojang.com",
     "piston-meta.mojang.com",
     "launcher.mojang.com",

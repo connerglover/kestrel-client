@@ -25,19 +25,38 @@ public final class Agent implements ClassFileTransformer {
     private static final String CHUNK_BUILDER = "bho"; // ChunkBuilder
     private static final String SPRITE = "bmi"; // Sprite
     private static final String HELD_ITEM = "bfn"; // HeldItemRenderer
+    private static final String ENTITY = "biv"; // EntityRenderer
+    private static final String LIVING = "bjl"; // LivingEntityRenderer
+    private static final String HUD = "avo"; // InGameHud
+    private static final String CHAT = "avt"; // ChatHud
+    private static final String PLAYER_LIST = "awh"; // PlayerListHud
+    private static final String PARTICLES = "bec"; // ParticleManager
+    private static final String PLAYER = "bet"; // AbstractClientPlayerEntity
+    private static final String INTERACTION = "bda"; // ClientPlayerInteractionManager
+    private static final String KEYS = "avb"; // KeyBinding
     private static final Map<String, Integer> CALLS = new HashMap<String, Integer>();
 
     static {
         CALLS.put(CLIENT, 1);
-        CALLS.put(GAME_RENDERER, 15);
-        CALLS.put(WORLD_RENDERER, 4);
+        CALLS.put(GAME_RENDERER, 23);
+        CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
-        CALLS.put(HELD_ITEM, 1);
+        CALLS.put(HELD_ITEM, 9);
+        CALLS.put(ENTITY, 1);
+        CALLS.put(LIVING, 7);
+        CALLS.put(HUD, 16);
+        CALLS.put(CHAT, 7);
+        CALLS.put(PLAYER_LIST, 1);
+        CALLS.put(PARTICLES, 1);
+        CALLS.put(PLAYER, 1);
+        CALLS.put(INTERACTION, 1);
+        CALLS.put(KEYS, 1);
     }
 
     private static final String HOOKS = "kestrel/Hooks";
     private static final String WORLD = "kestrel/World";
+    private static final String PLUGINS = "kestrel/Plugins";
 
     static File folder;
 
@@ -92,9 +111,19 @@ public final class Agent implements ClassFileTransformer {
             super.visitMethodInsn(Opcodes.INVOKESTATIC, owner, name, type, false);
         }
 
+        /** Draw a part of the HUD where the theme wants it, or not at all. */
+        private void piece(int which) {
+            super.visitIntInsn(Opcodes.BIPUSH, which);
+            leave(PLUGINS, "piece", "(I)Z");
+        }
+
         /** if (the call answers yes) return; */
         private void leave(String name, String type) {
-            call(WORLD, name, type);
+            leave(WORLD, name, type);
+        }
+
+        private void leave(String owner, String name, String type) {
+            call(owner, name, type);
             Label on = new Label();
             super.visitJumpInsn(Opcodes.IFEQ, on);
             super.visitInsn(Opcodes.RETURN);
@@ -121,10 +150,73 @@ public final class Agent implements ClassFileTransformer {
                     call(WORLD, "bob", "(Z)V");
                     break;
                 case "bfk.f(F)V": // transformCamera
+                    super.visitInsn(Opcodes.ICONST_1);
+                    call(PLUGINS, "camera", "(Z)V");
                     super.visitVarInsn(Opcodes.FLOAD, 1);
                     call(WORLD, "place", "(F)V");
                     break;
+                case "bfk.a(FJ)V": // render
+                    call(PLUGINS, "start", "()V");
+                    break;
+                case "bfn.f(F)V": // renderFireOverlay
+                    super.visitInsn(Opcodes.ICONST_1);
+                    call(PLUGINS, "fire", "(Z)V");
+                    break;
+                case "bfk.o()V": // tickRainSplashing
+                    leave(PLUGINS, "dry", "()Z");
+                    break;
+                case "avo.a(F)V": // InGameHud.render
+                    call(PLUGINS, "blur", "()V");
+                    break;
+                case "avo.a(Lauk;Lavr;)V": // renderScoreboardObjective
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    leave(PLUGINS, "board", "(Ljava/lang/Object;)Z");
+                    break;
+                case "avo.a(Lavr;F)V": // renderHotbar
+                    piece(0);
+                    break;
+                case "avo.d(Lavr;)V": // renderStatusBars
+                case "avo.b(Lavr;I)V": // renderExperienceBar
+                case "avo.a(Lavr;I)V": // renderHorseHealth
+                case "avo.a(Lavr;)V": // renderHeldItemName
+                    piece(1);
+                    break;
+                case "avt.a(I)V": // ChatHud.render
+                    piece(2);
+                    break;
+                case "avo.j()V": // renderBossBar
+                    piece(4);
+                    break;
+                case "avt.a(Leu;I)V": // addMessage: text = Plugins.message(text)
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    call(PLUGINS, "message", "(Ljava/lang/Object;)Ljava/lang/Object;");
+                    super.visitTypeInsn(Opcodes.CHECKCAST, "eu");
+                    super.visitVarInsn(Opcodes.ASTORE, 1);
+                    break;
+                case "awh.a(IIILbdc;)V": // renderLatencyIcon
+                    for (int i = 1; i <= 3; i++) {
+                        super.visitVarInsn(Opcodes.ILOAD, i);
+                    }
+                    super.visitVarInsn(Opcodes.ALOAD, 4);
+                    leave(PLUGINS, "ping", "(IIILjava/lang/Object;)Z");
+                    break;
+                case "bec.a(Lpk;Lcy;)V": // addEmitter
+                    for (int i = 0; i <= 2; i++) {
+                        super.visitVarInsn(Opcodes.ALOAD, i);
+                    }
+                    leave(PLUGINS, "sparks", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z");
+                    break;
+                case "bda.a(Lwn;Lpk;)V": // attackEntity
+                    super.visitVarInsn(Opcodes.ALOAD, 2);
+                    call(PLUGINS, "hit", "(Ljava/lang/Object;)V");
+                    break;
+                case "avb.a(I)V": // onKeyPressed
+                    super.visitVarInsn(Opcodes.ILOAD, 0);
+                    call(PLUGINS, "click", "(I)V");
+                    break;
                 case "bfn.a(F)V": // renderArmHoldingItem
+                    super.visitVarInsn(Opcodes.FLOAD, 1);
+                    call(PLUGINS, "arm", "(F)V");
                     leave("handless", "()Z");
                     break;
                 case "bfr.a(FI)V": // renderSky
@@ -167,6 +259,62 @@ public final class Agent implements ClassFileTransformer {
                 }
             }
             super.visitLdcInsn(value);
+            if (id.equals("bfk.d(F)V") && Float.valueOf(14).equals(value)) { // bobViewWhenHurt
+                call(PLUGINS, "tilt", "(F)F");
+            } else if (id.equals("biv.a(Lpk;Ljava/lang/String;DDDI)V") && Float.valueOf(1.6f).equals(value)) {
+                call(PLUGINS, "name", "(F)F"); // renderLabelIfPresent
+            }
+        }
+
+        @Override
+        public void visitFieldInsn(int code, String owner, String name, String type) {
+            super.visitFieldInsn(code, owner, name, type);
+            // updateLightmap reads the brightness setting.
+            if (id.equals("bfk.g(F)V") && code == Opcodes.GETFIELD && owner.equals("avh") && name.equals("aJ")) {
+                call(PLUGINS, "gamma", "(F)F");
+            }
+        }
+
+        @Override
+        public void visitIntInsn(int code, int value) {
+            super.visitIntInsn(code, value);
+            // How many messages the chat keeps.
+            if (id.equals("avt.a(Leu;IIZ)V") && code == Opcodes.BIPUSH && value == 100) {
+                call(PLUGINS, "history", "(I)I");
+            }
+        }
+
+        @Override
+        public void visitMethodInsn(int code, String owner, String name, String type, boolean shared) {
+            String to = owner + "." + name + type;
+            if (id.equals("bfk.a(FJ)V") && to.equals("bew.c(FF)V")) { // increaseTransforms
+                call(PLUGINS, "turn", "(Ljava/lang/Object;FF)V");
+                return;
+            }
+            if (id.equals("bfr.a(Lwn;Lauh;IF)V")) { // drawBlockOutline
+                if (to.equals("bfl.c(FFFF)V")) {
+                    call(PLUGINS, "outline", type);
+                    return;
+                }
+                if (to.equals("org/lwjgl/opengl/GL11.glLineWidth(F)V")) {
+                    call(PLUGINS, "line", type);
+                    return;
+                }
+            }
+            if (id.equals("avt.a(I)V") && name.equals("a") && type.equals("(IIIII)V")) { // fill, in ChatHud.render
+                call(PLUGINS, "behind", type);
+                return;
+            }
+            if (id.equals("bfn.a(F)V") && to.equals("bfn.b(FF)V")) { // applyEquipAndSwingOffset
+                call(PLUGINS, "swing", "(F)F");
+            } else if (id.equals("bjl.a(Lpr;FZ)Z") // The color over things that were hit
+                    && to.equals("org/lwjgl/opengl/GL11.glTexEnv(IILjava/nio/FloatBuffer;)V")) {
+                call(PLUGINS, "hurt", "(Ljava/nio/FloatBuffer;)Ljava/nio/FloatBuffer;");
+            }
+            super.visitMethodInsn(code, owner, name, type, shared);
+            if (id.equals("avo.a(Lauk;Lavr;)V") && to.equals("java/lang/StringBuilder.toString()Ljava/lang/String;")) {
+                call(PLUGINS, "points", "(Ljava/lang/String;)Ljava/lang/String;");
+            }
         }
 
         @Override
@@ -174,6 +322,16 @@ public final class Agent implements ClassFileTransformer {
             if (code == Opcodes.FRETURN && id.equals("bfk.a(FZ)F")) { // getFov
                 super.visitVarInsn(Opcodes.ILOAD, 2);
                 call(WORLD, "fov", "(FZ)F");
+            }
+            if (code == Opcodes.FRETURN && id.equals("bet.o()F")) { // getSpeed, which only widens the view
+                call(PLUGINS, "steady", "(F)F");
+            }
+            if (code == Opcodes.IRETURN && id.equals("avo.b()Z")) { // showCrosshair
+                call(PLUGINS, "crosshair", "(Z)Z");
+            }
+            if (code == Opcodes.IRETURN && id.equals("bjl.a(Lpr;)Z")) { // hasLabel
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                call(PLUGINS, "named", "(ZLjava/lang/Object;)Z");
             }
             if (code == Opcodes.RETURN) {
                 switch (id) {
@@ -186,6 +344,27 @@ public final class Agent implements ClassFileTransformer {
                         break;
                     case "bfk.a(FJ)V": // render
                         call(HOOKS, "frame", "()V");
+                        break;
+                    case "bfk.f(F)V": // transformCamera
+                        super.visitInsn(Opcodes.ICONST_0);
+                        call(PLUGINS, "camera", "(Z)V");
+                        break;
+                    case "bfn.f(F)V": // renderFireOverlay
+                        super.visitInsn(Opcodes.ICONST_0);
+                        call(PLUGINS, "fire", "(Z)V");
+                        break;
+                    case "avo.a(F)V": // InGameHud.render
+                        call(HOOKS, "hud", "()V");
+                        break;
+                    case "avo.a(Lauk;Lavr;)V": // The parts of the HUD
+                    case "avo.a(Lavr;F)V":
+                    case "avo.d(Lavr;)V":
+                    case "avo.b(Lavr;I)V":
+                    case "avo.a(Lavr;I)V":
+                    case "avo.a(Lavr;)V":
+                    case "avt.a(I)V":
+                    case "avo.j()V":
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, PLUGINS, "placed", "()V", false);
                         break;
                     case "bfk.a(IF)V": // renderFog
                         call(WORLD, "fog", "()V");

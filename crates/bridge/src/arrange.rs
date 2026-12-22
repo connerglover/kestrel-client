@@ -1,0 +1,240 @@
+//! Changes the HUD and the menus from inside the game.
+use kestrel_editor::{Editor, Mods, Out, Read, Setup, Stage};
+use kestrel_interface::{Contract, Ui, gpu::Renderer};
+use kestrel_overlay::{hud, menu};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+/// Where the game's looks come from.
+pub struct Looks {
+    /// The theme folder that the launcher chose, if it has one.
+    theme: Option<PathBuf>,
+    /// Kestrel's data folder. Changes go here when the theme has no file for them.
+    home: PathBuf,
+}
+impl Looks {
+    pub fn new(theme: Option<PathBuf>, home: &Path) -> Self {
+        let home = home.into();
+        Self { theme, home }
+    }
+    fn in_theme(&self, file: &str) -> Option<&Path> {
+        self.theme.as_deref().filter(|f| f.join(file).is_file())
+    }
+    /// The folder to load a file from. `None` stands for Kestrel's own.
+    pub fn folder(&self, file: &str) -> Option<&Path> {
+        let own = || self.changed(file).then_some(&*self.home);
+        self.in_theme(file).or_else(own)
+    }
+    /// Whether the player changed Kestrel's own version.
+    pub fn changed(&self, file: &str) -> bool {
+        self.in_theme(file).is_none() && self.home.join(file).is_file()
+    }
+    /// Go back to Kestrel's own version. The player's is kept under another name.
+    pub fn original(&self, file: &str) -> Result<String, String> {
+        let kept = format!("old-{file}");
+        fs::rename(self.home.join(file), self.home.join(&kept))
+            .map_err(|e| format!("Could not put it back. {e}"))?;
+        Ok(kept)
+    }
+    fn save(&self, file: &str, text: &str) -> Result<(), String> {
+        let folder = self.in_theme(file).unwrap_or(&self.home);
+        // Replace the file in one step, so a crash can't leave half of it.
+        let (new, to) = (folder.join(format!("{file}.new")), folder.join(file));
+        fs::write(&new, text)
+            .and_then(|()| fs::rename(&new, to))
+            .map_err(|e| format!("Could not save your changes. {e}"))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum What {
+    Hud,
+    Menu,
+}
+impl What {
+    pub fn file(self) -> &'static str {
+        match self {
+            Self::Hud => hud::FILE,
+            Self::Menu => menu::FILE,
+        }
+    }
+    fn contract(self) -> Contract {
+        match self {
+            Self::Hud => hud::CONTRACT,
+            Self::Menu => menu::CONTRACT,
+        }
+    }
+}
+
+pub struct Arrange {
+    pub what: What,
+    pub editor: Editor,
+    stage: Stage,
+}
+/// What the clipboard has to do, and whether the editor closed.
+#[derive(Default)]
+pub struct After {
+    pub copy: Option<String>,
+    pub paste: bool,
+    pub closed: bool,
+}
+impl Arrange {
+    pub fn open(what: What, looks: &Looks, ui: &mut Ui, stage: Stage) -> Result<Self, String> {
+        let file = what.file();
+        let folder = looks.folder(file).map(Path::to_path_buf);
+        let text = menu::read(folder.as_deref(), file).map_err(|e| e.to_string())?;
+        let text = String::from_utf8(text).map_err(|e| e.to_string())?;
+        let read: Read = Box::new(move |name| menu::read(folder.as_deref(), name));
+        let setup = Setup {
+            title: if what == What::Hud { "HUD" } else { "Menus" },
+            text: &text,
+            first: Some(menu::original(file)),
+            read,
+            contract: what.contract(),
+            simple: what == What::Hud,
+            windowed: false,
+        };
+        let editor = Editor::new(setup, ui)?;
+        Ok(Self {
+            what,
+            editor,
+            stage,
+        })
+    }
+    /// Save changes and pass on what else the editor asked for.
+    pub fn work(&mut self, looks: &Looks) -> After {
+        let mut after = After::default();
+        for out in self.editor.take() {
+            match out {
+                Out::Save(text) => {
+                    if let Err(e) = looks.save(self.what.file(), &text) {
+                        self.editor.say(e);
+                    }
+                }
+                Out::Copy(text) => after.copy = Some(text),
+                Out::Paste => after.paste = true,
+                Out::Close => after.closed = true,
+                Out::Minimize | Out::Maximize => {}
+            }
+        }
+        after
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(
+        &mut self,
+        ui: &mut Ui,
+        page: &mut Renderer,
+        dpi: f32,
+        size: [u32; 2],
+        behind: &wgpu::TextureView,
+        output: &wgpu::TextureView,
+    ) {
+        self.stage
+            .draw(&mut self.editor, page, ui, dpi, size, Some(behind), output);
+    }
+}
+
+pub fn mods(ctrl: bool, shift: bool) -> Mods {
+    Mods {
+        ctrl,
+        shift,
+        alt: false,
+    }
+}
+
+/// The game's own HUD parts: name, size and place in the game's pixels.
+pub struct Own {
+    /// The size of the game's screen, in its own pixels.
+    pub screen: [f32; 2],
+    pub chat: [f32; 2],
+    pub board: [f32; 2],
+    pub board_top: f32,
+}
+impl Own {
+    pub const NAMES: [&str; 5] = ["hotbar", "vitals", "chat", "scoreboard", "boss"];
+
+    fn area(&self, name: &str) -> [f32; 3] {
+        let [w, h] = self.screen;
+        let left = (w / 2.).floor() - 91.;
+        match name {
+            "hotbar" => [left, h - 22., 182.],
+            "vitals" => [left, h - 49., 182.],
+            "chat" => [0., h - 28. - self.chat[1], self.chat[0]],
+            "scoreboard" => [w - 1. - self.board[0], self.board_top, self.board[0]],
+            _ => [left, 2., 182.],
+        }
+    }
+    /// How the game has to draw one of its parts: 0 as always, 1 at another
+    /// place and size, 2 not at all.
+    pub fn place(&self, name: &str, unit: f32, pieces: &[hud::Piece]) -> (i32, [f32; 3]) {
+        let still = (0, [0., 0., 1.]);
+        let Some(p) = pieces.iter().find(|p| p.name == name) else {
+            return still;
+        };
+        if !p.shown {
+            return (2, still.1);
+        }
+        let [x, y, w] = self.area(name);
+        if w <= 0. || unit <= 0. || p.width <= 0. {
+            return still;
+        }
+        let (at, scale) = (p.at.map(|n| n / unit), p.width / unit / w);
+        // The theme rounds differently than the game.
+        let same = |a: f32, b: f32| (a - b).abs() < 1.;
+        if same(at[0], x) && same(at[1], y) && (scale - 1.).abs() < 0.01 {
+            return still;
+        }
+        (1, [at[0] - x * scale, at[1] - y * scale, scale])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moved_parts_land_where_the_theme_puts_them() {
+        let own = Own {
+            screen: [427., 240.],
+            chat: [324., 90.],
+            board: [0., 0.],
+            board_top: 0.,
+        };
+        let piece = |at, width, shown| hud::Piece {
+            name: "hotbar".into(),
+            at,
+            width,
+            shown,
+        };
+        let place = |p| own.place("hotbar", 2., &[p]);
+        assert_eq!(place(piece([245., 436.], 364., true)).0, 0);
+        assert_eq!(place(piece([245., 436.], 364., false)).0, 2);
+        let (how, [x, y, s]) = place(piece([20., 40.], 728., true));
+        assert_eq!((how, s), (1, 2.));
+        assert_eq!([x + s * 122., y + s * 218.], [10., 20.]);
+        assert_eq!(own.place("scoreboard", 2., &[]).0, 0);
+    }
+
+    #[test]
+    fn changes_go_to_the_theme_or_the_data_folder() {
+        let base = std::env::temp_dir().join(format!("kestrel-looks-{}", std::process::id()));
+        let (theme, home) = (base.join("theme"), base.join("home"));
+        fs::create_dir_all(&theme).unwrap();
+        fs::create_dir_all(&home).unwrap();
+        let looks = Looks::new(Some(theme.clone()), &home);
+        assert_eq!(looks.folder(hud::FILE), None);
+        looks.save(hud::FILE, "mine").unwrap();
+        assert_eq!(looks.folder(hud::FILE), Some(&*home));
+        assert!(looks.original(hud::FILE).is_ok() && !looks.changed(hud::FILE));
+        fs::write(theme.join(hud::FILE), "theirs").unwrap();
+        looks.save(hud::FILE, "changed").unwrap();
+        assert_eq!(
+            fs::read_to_string(theme.join(hud::FILE)).unwrap(),
+            "changed"
+        );
+        assert!(!looks.changed(hud::FILE));
+        fs::remove_dir_all(base).unwrap();
+    }
+}

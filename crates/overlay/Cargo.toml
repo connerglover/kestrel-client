@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 kestrel-interface = { path = "../interface" }
+kestrel-plugins = { path = "../plugins" }
 kestrel-render = { path = "../render" }
 kestrel-scene = { path = "../scene" }
 kestrel-store = { path = "../store" }

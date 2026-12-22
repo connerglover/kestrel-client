@@ -49,6 +49,49 @@ fn over(top: vec4f, under: vec4f) -> vec4f { return top + under * (1.0 - top.a);
 fn solid(c: vec4f) -> vec4f { return vec4f(c.rgb * c.a, c.a); }
 fn noise(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 43758.5453); }
 
+/// Which way the nearest edge lies.
+fn outward(p: vec2f, r: vec4f, radius: f32) -> vec2f {
+  let h = r.zw * 0.5;
+  let off = p - r.xy - h;
+  let q = abs(off) - h + radius;
+  let side = select(vec2f(-1), vec2f(1), off >= vec2f(0));
+  if (min(q.x, q.y) > 0.0) { return normalize(q) * side; }
+  return select(vec2f(0, side.y), vec2f(side.x, 0), q.x > q.y);
+}
+/// A pane with a round edge, like a flat drop of water. Light bends as it
+/// enters (Snell's law), so the edge shows what lies further in.
+fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32) -> vec3f {
+  let out = outward(p, r, radius);
+  let x = clamp(-d / lens.y, 0.004, 1.0);
+  let rest = 1.0 - x;
+  let height = pow(1.0 - rest * rest * rest * rest, 0.25);
+  let slope = min(rest * rest * rest / (height * height * height) * 1.0, 12.0);
+  let lean = atan(slope);
+  let depth = lens.x * (0.35 + 0.65 * height);
+  var rgb = vec3f(0);
+  for (var i = 0; i < 3; i++) {
+    let index = 1.5 + (f32(i) - 1.0) * lens.w;
+    let push = tan(lean - asin(sin(lean) / index)) * depth;
+    let at = clamp((p - out * push) / globals.size, vec2f(0.001), vec2f(0.999));
+    let c = textureSampleLevel(picture, linear, at, 0.0);
+    rgb[i] = c[i] / max(c.a, 0.01);
+  }
+  rgb = mix(vec3f(dot(rgb, vec3f(0.3, 0.59, 0.11))), rgb, saturate);
+  // The steep edge also mirrors what lies outside.
+  let steep = pow(1.0 - cos(lean), 2.0);
+  let m = textureSampleLevel(picture, linear, clamp((p + out * (lens.y * 1.5 + 6.0)) / globals.size, vec2f(0.001), vec2f(0.999)), 0.0);
+  rgb = mix(rgb, m.rgb / max(m.a, 0.01), steep * 0.35 * min(lens.z, 1.0));
+  // One lamp above on the left. Light leaves again on the far side.
+  let facing = dot(out, normalize(vec2f(-0.55, -0.84)));
+  let bright = pow(max(facing, 0.0), 1.6) + 0.55 * pow(max(-facing, 0.0), 2.2) + 0.10;
+  let thin = max(lens.y * 0.055, 0.75);
+  let rim = exp(-pow((-d - thin * 1.2) / thin, 2.0));
+  let glow = exp(-max(-d, 0.0) / max(lens.y * 0.32, 1.0));
+  let light = lens.z * (rim * bright * 0.95 + glow * bright * 0.22);
+  let shade = lens.z * (glow * (0.16 - 0.12 * bright) + 0.12 * exp(-pow((-d - thin * 3.6) / (thin * 1.4), 2.0)));
+  return clamp(rgb * (1.0 - shade) + (1.0 - rgb * 0.6) * light, vec3f(0), vec3f(1));
+}
+
 @fragment fn fs(in: Corner) -> @location(0) vec4f {
   let kind = in.more.x;
   let d = rounded(in.at, in.area, in.shape.x);
@@ -89,6 +132,9 @@ fn noise(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 4
     let glass = vec4f(clamp(rgb, vec3f(0), vec3f(1)), 1.0);
     c = over(solid(in.edge) * line, over(fill, glass) * inside);
     c = vec4f(clamp(c.rgb + (noise(in.position.xy) - 0.5) * 0.01 * c.a, vec3f(0), vec3f(c.a)), c.a);
+  } else if (kind == 5.0) {
+    let glass = vec4f(pane(in.at, d, in.area, in.shape.x, in.uv, in.shape.w), 1.0);
+    c = over(solid(in.edge) * line, over(fill * (1.0 - 0.35 * step(0.0, d + 1.5)), glass) * inside);
   } else {
     c = over(solid(in.edge) * line, fill * inside);
   }
@@ -105,8 +151,13 @@ struct Pass { step: vec2f, size: vec2f }
 @fragment fn copy(@builtin(position) p: vec4f) -> @location(0) vec4f {
   return textureSampleLevel(picture, linear, p.xy / pass_.size, 0.0);
 }
-@fragment fn place(@builtin(position) p: vec4f) -> @location(0) vec4f {
-  return vec4f(textureSampleLevel(picture, linear, p.xy / pass_.size, 0.0).rgb, 1.0);
+struct Placed { @builtin(position) at: vec4f, @location(0) uv: vec2f }
+@vertex fn placed(@builtin(vertex_index) i: u32) -> Placed {
+  let uv = vec2f(select(0.0, 2.0, i == 1u), select(0.0, 2.0, i == 2u));
+  return Placed(vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0, 1), uv);
+}
+@fragment fn place(p: Placed) -> @location(0) vec4f {
+  return vec4f(textureSampleLevel(picture, linear, p.uv, 0.0).rgb, 1.0);
 }
 @fragment fn shrink(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let u = p.xy / pass_.size; let t = 0.25 / pass_.size;

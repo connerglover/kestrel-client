@@ -12,6 +12,19 @@ If a theme ever hides the way out, press **Ctrl+Shift+Backspace** to return to t
 
 To check a theme without opening it, run `kestrel-launcher --check FOLDER`. To draw it to a picture, run `kestrel-launcher --theme "my/NAME" --capture out.png`.
 
+## Edit it on screen
+
+Choose **Edit this theme** in Settings, or press Ctrl+E. A theme that comes with Kestrel is copied first, so the original stays. The editor changes the same `theme.kui` that you can open in a text editor. Your comments and formulas stay, and a change made in either place shows in the other.
+
+- Click to select, double-click to go further in, Ctrl+click for the innermost element, Shift+click to add. Drag to move, reorder or resize.
+- V move, H move the canvas. The other tools draw a box, row, column, text or icon. Ctrl+wheel zooms and the middle button moves the canvas.
+- Ctrl+Z and Ctrl+Y undo and redo. The arrow keys move by 1, or 10 with Shift.
+- With nothing selected, the right side shows the theme's own colors and numbers.
+- **Try it** lets you click through the page. What its buttons would do in the launcher is left out.
+- Elements inside a part change everywhere the part is used.
+
+Ctrl+Shift+Backspace returns to the default theme if yours becomes unusable. The editor has its own look, so your theme can't break it. It does not open in the game yet.
+
 ## A small theme
 
 ```
@@ -46,7 +59,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Declaration | Meaning |
 |---|---|
 | `theme { api: 1 name: "..." author: "..." }` | Required details |
-| `window { width height min_width min_height blur }` | Window size. `blur: true` asks for the system's frosted glass |
+| `window { width height min_width min_height blur }` | Window size. `blur: true` asks for the system's frosted glass. `behind: true` asks for a picture of what the window covers |
 | `font "File.ttf"` | Adds a font. The first one becomes the default |
 | `state name = value` | Something that changes while the launcher runs |
 | `saved state name = value` | The same, but kept for next time |
@@ -65,13 +78,13 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Layout | `padding` `margin` `gap` `align` `justify` `self` `wrap` `scroll` `clip`. Four sides are `[top, right, bottom, left]` |
 | Placement | `absolute: true` with `left` `top` `right` `bottom` |
 | Surface | `fill` `fill2` `angle` `radius` `border` `border_color` `shadow` `shadow_color` `shadow_y` `opacity` |
-| Glass | `glass` is the blur strength. It blurs whatever is behind the element. `saturate` adjusts its color |
-| Movement | `x` `y` `scale` |
+| Glass | `glass` is the blur strength. It blurs whatever is behind the element. `saturate` adjusts its color. `bend` makes it a pane with a round edge that refracts what is behind: `bend` is its thickness, `bevel` the width of the round edge, `shine` the highlight and `fringe` the color split |
+| Movement | `x` `y` `scale`. A percentage in `x` or `y` is of the element's own size, so `left: 50%  x: -50%` centers it |
 | Text | `text` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` |
 | Icon | `path` (SVG path data) `view` `stroke`. A stroke of 0 fills the shape |
 | Image | `source` `fit` `zoom` `focus_x` `focus_y` |
 | Input | `bind` (a state) `placeholder` `limit` `autofocus` |
-| Use | `label` `disabled` `drag` `modal` `default` `ring` `ring_width` |
+| Use | `hidden` `piece` (a name the program looks for) `label` `disabled` `drag` `modal` `default` `ring` `ring_width` |
 
 `color`, `size`, `weight`, `font` and `ring` pass down to everything inside. `label` names a control for keyboard and assistive use. `modal` keeps focus inside a dialog. `default` is what Enter activates from a text field. `autofocus` moves the keyboard to an element when it appears or when the value turns true.
 
@@ -79,12 +92,13 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 
 - `if test { } else { }` and `each item in list { }` work anywhere inside an element. `each` also gives you `index`.
 - `on click { }` runs actions. Other events are `submit`, `change`, `leave`, `slide`, `outside`, `swipe_left` and `swipe_right`. A text field gets `leave` when the player goes somewhere else.
-- `on slide { }` makes a slider. Inside it, `at` is the pointer's place from 0 to 1. Set `value` and `step` so that the arrow keys work too.
+- `on slide { }` makes a slider. Inside it, `at` is the pointer's place from 0 to 1 and `down` is the same from top to bottom. Set `value` and `step` so that the arrow keys work too.
 - `set name = value` changes a state. Anything else in an event is one of the launcher's actions below.
 - `hover`, `pressed`, `focus` and `primed` describe the element they are used in. `primed` is true for the `default` element Enter would activate.
 - `animate fill, x 200ms spring` eases those properties whenever they change. Choices are `smooth`, `out`, `linear` and `spring`.
 - `enter 300ms { opacity: 0 y: 10 }` sets where a new element starts.
 - `width`, `height` and `time` are the window size and a running clock. Using `time` keeps the launcher drawing.
+- `bind: name` on a scrolling element keeps its place, from 0 to 1, in a state. Setting the state scrolls. A state called `name_size` gets the share that fits, for drawing a scrollbar.
 - Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `abs` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick`.
 
 ## What the launcher provides
@@ -93,16 +107,19 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 |---|---|
 | `player` `dark` `calm` | Player name, dark appearance, reduced motion |
 | `profile` `profiles` | `id` `index` `name` `plugins` |
-| `plugins` | `id` `name` `note` `on` |
+| `plugins` | See [plugins in menus](#plugins-in-menus) |
+| `listening` | The setting that waits for a key |
 | `servers` | `id` `name` `address` |
 | `client` | `"java"` for the official game with Kestrel added, `"rust"` for any other build |
 | `build` `builds` | `id` `name` `note` `options` `terminal` `ready` `official`. The official game is downloaded from Mojang |
 | `download` | `on` and `percent` while the official game is being prepared. `running` is true then too |
 | `themes` | `id` `name` `note` `here` |
 | `settings.after` | `"hide"`, `"stay"` or `"close"` when the game starts |
+| `news` `news_state` | Mojang's latest Java Edition news: `title` `date` `kind` (`release`, `snapshot` or `news`) `text` (paragraphs) `link`. The state is `loading`, `offline` or empty. The launcher only asks Mojang when the theme uses `news` |
+| `desktop` | With `behind: true` on Windows: `picture` for an image's `source`, `x` `y` `w` `h` to place it, and `light`, the brightness behind the title bar from 0 to 1. The picture is taken when the window opens, gets focus or is dragged. It stays in memory and is never saved or sent |
 | `running` `notice` `notice_log` `blur` `maximized` | Current situation. Show `notice` somewhere, since errors arrive there |
 
-Actions: `play()` `join(server)` `profile_use(id)` `profile_step(n)` `profile_add(name)` `profile_remove(id)` `plugin_set(id, on)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `themes_open()` `log_open()` `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
+Actions: `play()` `join(server)` `profile_use(id)` `profile_step(n)` `profile_add(name)` `profile_remove(id)` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `log_open()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
 
 ## In-game menus
 
@@ -136,6 +153,21 @@ Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `more`, `option_press(i
 
 Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`.
 
+# Plugins in menus
+
+The launcher and the game's menu both have `plugins`, a list with these fields:
+
+| Field | Contents |
+| --- | --- |
+| `id` `name` `note` | What it is |
+| `on` `changed` | Whether it is on, and whether a setting differs from how it came |
+| `group` `first` | Its heading, and whether it is the first one below it |
+| `added` | The player added it, so it can be removed |
+| `sees` | A sentence that says what it can see |
+| `settings` | `id` `label` `note` `kind` `text` `changed`, and by kind: `on`, `choices`, `at` and `step` from 0 to 1, or `color` |
+
+A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or a color such as `"#ff4d4d"`), `option_slide` and `option_type` (slider, color), `key_listen` (key) and `option_reset`.
+
 # HUD
 
 `hud.kui` with a screen called `hud` is what shows while playing. It has no actions. Without the file, the game uses [Kestrel's](../themes/kestrel/hud.kui). `on` says whether a plugin or situation provides that value.
@@ -147,6 +179,20 @@ Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`.
 | `place` | `x`, `y`, `z`, `facing` |
 | `server` | `on`, `address`, `ping` |
 | `calm` | Reduced motion |
+| `shown` | Names of the plugins that show something now |
+| `plugins` | By name, such as `plugins.armor` or `pick(plugins, name)` |
+
+A plugin has `on`, `rows`, `keys` (held or not, by name) and `has` (which keys it shows). A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`) or `effect` (`picture` `name` `value`). The game draws an item or effect wherever a box has its picture as `piece`:
+
+```
+each r in plugins.armor.rows { box { piece: r.picture  width: 20  height: 20 } }
+```
+
+Minecraft's own parts of the HUD work the same way. A box whose `piece` is `hotbar`, `vitals`, `chat`, `scoreboard` or `boss` says where the game draws that part and how large. Add `hidden: true` to leave it out. Without such a box the part stays as it is. `gui.unit` is the size of one of the game's pixels, `gui.chat` has `w` and `h`, and `gui.board` has `w`, `h` and `top` while there is a scoreboard.
+
+Give every element at the top level of the screen a `label`, since **Arrange** shows it as the part's name.
+
+Go through `shown` for plugins your theme doesn't know, so that added ones show up too.
 
 # Game builds
 

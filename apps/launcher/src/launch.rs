@@ -63,7 +63,7 @@ pub fn session(library: &Library) -> Result<Session> {
 }
 
 /// Kestrel's add-on for the original game. It sits beside the launcher.
-fn addon() -> Result<PathBuf> {
+pub fn addon() -> Result<PathBuf> {
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
     let beside = program.with_file_name("addon").join("kestrel.jar");
     #[cfg(feature = "unsigned")]

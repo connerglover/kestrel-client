@@ -3,6 +3,8 @@
 //!
 //! The add-on and this library share one block of memory. Both sides write and
 //! read plain values in the same order, see [`Block`].
+#[cfg(windows)]
+mod arrange;
 mod block;
 #[cfg(windows)]
 mod gl;
@@ -71,6 +73,8 @@ mod entry {
         call(at, size, |block| {
             let host = Host::open(block)?;
             let answer = host.wants();
+            block.rewind();
+            block.put_text(&host.change_names());
             HOST.with(|h| *h.borrow_mut() = Some(ManuallyDrop::new(host)));
             Ok(answer)
         })
@@ -84,6 +88,16 @@ mod entry {
         size: i32,
     ) -> i32 {
         call(at, size, |block| with(|host| host.frame(block)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_hud(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| host.hud(block)))
     }
 
     #[unsafe(no_mangle)]

@@ -9,6 +9,9 @@ state page = "home"
 state finding = false
 state query = ""
 state asking = ""        // The open dialog: "", "server" or "profile"
+state plugin = ""        // The plugin whose options show
+state typing = ""
+state typed = ""
 state new_name = ""
 state new_address = ""
 
@@ -54,6 +57,8 @@ key "ctrl+s" { set folded = not folded }
 key "escape" {
   if asking != "" { set asking = "" }
   else if finding { set finding = false }
+  else if typing != "" { set typing = "" }
+  else if plugin != "" { set plugin = "" }
   else if page != "home" { set page = "home" }
 }
 
@@ -82,7 +87,7 @@ part NavRow(entry) {
     fill: hover and not here ? faint : clear
     color: here or hover ? ink : soft
     animate fill, color 140ms
-    on click { set page = pick(entry, 0) }
+    on click { set plugin = ""  set page = pick(entry, 0) }
     Glyph(pick(entry, 2), 18)
     text { text: pick(entry, 1) }
   }
@@ -227,8 +232,9 @@ screen launcher {
                 animate opacity 240ms
                 text { text: p.name  size: 15  weight: 720  spacing: -0.02  margin: [0, 0, 4, 0] }
                 each name in p.plugins {
-                  row { height: 32  align: center  text { text: name  color: soft } }
+                  if index < 7 or len(p.plugins) == 8 { row { height: 32  align: center  text { text: name  color: soft } } }
                 }
+                if len(p.plugins) > 8 { row { height: 32  align: center  text { text: (len(p.plugins) - 7) + " more"  color: soft } } }
                 if len(p.plugins) == 0 {
                   row { height: 32  align: center  text { text: "No plugins on"  color: soft } }
                 }
@@ -402,22 +408,120 @@ part Home() {
 part Plugins() {
   column {
     grow: 1  scroll: true  align: center  padding: clamp(width * 0.044, 22, 56)
-    column {
-      width: 100%  max_width: 720
-      enter 240ms { opacity: 0 }
-      text { text: "Plugins"  size: 34  weight: 770  spacing: -0.06  line: 1.1 }
-      text { text: "For the " + profile.name + " profile"  color: soft  margin: [8, 0, 14, 0] }
-      each p in plugins {
-        row {
-          label: p.name + (p.on ? ", on" : ", off")
-          min_height: 60  gap: 16  align: center  padding: [8, 2]
-          on click { plugin_set(p.id, not p.on) }
-          Words(p.name, p.note)
-          Switch(p.on)
+    if plugin == "" {
+      column {
+        width: 100%  max_width: 720
+        enter 240ms { opacity: 0 }
+        row { align: center  gap: 12
+          text { text: "Plugins"  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+          row { radius: 8  on click { plugin_add() }  Button("Add a plugin", false) }
         }
-        Rule()
+        text { text: "For the " + profile.name + " profile. Changes also show in a game that is open once you pause it."  color: soft  wrap: true  margin: [8, 0, 0, 0] }
+        each p in plugins {
+          if p.first { Heading(p.group) }
+          row {
+            min_height: 60  gap: 14  align: center  padding: [8, 2]
+            Words(p.name, p.note)
+            if len(p.settings) or p.added { row { radius: 8  label: "Options for " + p.name  on click { set plugin = p.id }  Button("Options", false) } }
+            row { radius: 10  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+          }
+          Rule()
+        }
+        if len(plugins) == 0 { text { text: "There are no plugins here. Install Kestrel again to get its own, or add one."  color: soft  wrap: true  margin: [18, 0] } }
       }
-      text { text: "Plugin choices are passed to each game build. A build has to support a plugin before it shows up in game."  wrap: true  size: 12.5  color: soft  margin: [14, 0, 0, 0] }
+    } else {
+      each p in plugins { if p.id == plugin { Plugin(p) } }
+    }
+  }
+}
+part Plugin(p) {
+  column {
+    width: 100%  max_width: 720
+    enter 240ms { opacity: 0 }
+    row { align: center  gap: 12
+      row { radius: 8  label: "Back to plugins"  on click { set typing = ""  set plugin = "" }  row { width: 32  height: 32  radius: 8  align: center  justify: center  fill: hover ? hovered : clear  Glyph("m14 6-6 6 6 6", 20) } }
+      text { text: p.name  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+      if p.added { row { radius: 8  label: "Remove " + p.name  on click { plugin_remove(p.id)  set plugin = "" }  Button("Remove", false) } }
+      if p.changed { row { radius: 8  label: "Reset " + p.name  on click { plugin_reset(p.id) }  Button("Reset", false) } }
+      row { radius: 10  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+    }
+    text { text: p.note + (p.sees == "" ? "" : " " + p.sees)  color: soft  wrap: true  margin: [8, 0, 14, 0] }
+    each c in p.settings { Control(c)  Rule() }
+  }
+}
+// One setting of a plugin.
+part Control(c) {
+  row {
+    min_height: 56  gap: 14  align: center  padding: [8, 2]
+    Words(c.label, c.note)
+    if c.kind == "toggle" { row { radius: 10  label: c.label + (c.on ? ", on" : ", off")  on click { option_press(c.id) }  Switch(c.on) } }
+    if c.kind == "choice" {
+      row {
+        radius: 8  padding: 3  gap: 2  fill: faint  shrink: 0
+        each name in c.choices { row { radius: 6  label: c.label + ", " + name  on click { option_choose(c.id, name) }  Choice(name, c.text == name) } }
+      }
+    }
+    if c.kind == "key" {
+      row {
+        let wait = listening == c.id
+        label: c.label + ", " + c.text
+        min_width: 96  height: 32  padding: [0, 12]  radius: 8  align: center  justify: center  size: 13  weight: 620  shrink: 0
+        fill: wait ? strong : hover ? hovered : faint  color: wait ? (dark ? on_accent : #ffffff) : ink
+        animate fill 140ms
+        on click { key_listen(c.id) }
+        text { text: wait ? "Press a key" : c.text }
+      }
+    }
+    if c.kind == "slider" {
+      Typed(c)
+      box {
+        label: c.label  value: c.at  step: c.step
+        width: clamp(width * 0.18, 110, 200)  height: 30  justify: center  radius: 8  shrink: 0
+        on slide { option_slide(c.id, at) }
+        let hot = hover or pressed or focus
+        box { height: 4  radius: 2  fill: #7d84a55a }
+        box { absolute: true  left: 0  top: 13  height: 4  radius: 2  fill: strong  width: 100% * c.at }
+        box {
+          absolute: true  left: 100% * c.at  top: 7  width: 16  height: 16  radius: 8  fill: #ffffff  margin: [0, 0, 0, -8]
+          shadow: 8  shadow_color: #00000060  shadow_y: 2
+          scale: hot ? 1.15 : 1
+          animate scale 220ms spring
+        }
+      }
+    }
+    if c.kind == "color" { Typed(c)  box { width: 36  height: 22  radius: 7  shrink: 0  fill: c.color  border: 1  border_color: rule } }
+  }
+  if c.kind == "color" {
+    row {
+      gap: 7  padding: [0, 2, 14, 2]
+      each shade in [["#ffffff", #ffffff], ["#000000", #000000], ["#ff4d4d", #ff4d4d], ["#ffa133", #ffa133], ["#ffe14d", #ffe14d], ["#5ce27f", #5ce27f], ["#4dc3ff", #4dc3ff], ["#5a6bff", #5a6bff], ["#c06bff", #c06bff], ["#ff7ad1", #ff7ad1]] {
+        row {
+          radius: 7  label: c.label + ", " + pick(shade, 0)  on click { option_choose(c.id, pick(shade, 0)) }
+          box { width: 24  height: 24  radius: 7  fill: pick(shade, 1)  border: c.text == pick(shade, 0) ? 2.5 : 1  border_color: c.text == pick(shade, 0) ? strong : rule }
+        }
+      }
+    }
+  }
+}
+// A value that can be typed.
+part Typed(c) {
+  if typing == c.id {
+    box {
+      width: 86  height: 30  shrink: 0
+      Field()
+      input {
+        bind: typed  label: c.label + ", exact value"  autofocus: true  limit: 12  height: 30  padding: [0, 8]  size: 13
+        on submit { option_type(c.id, typed)  set typing = "" }
+        on leave { option_type(c.id, typed)  set typing = "" }
+      }
+    }
+  } else {
+    row {
+      label: c.label + ", " + c.text + (c.kind == "color" ? ", type a code" : ", type a value")
+      width: 86  height: 30  radius: 8  padding: [0, 8]  align: center  justify: end  size: 13  shrink: 0
+      fill: hover ? faint : clear  color: hover ? ink : soft
+      on click { set typed = c.text  set typing = c.id }
+      text { text: c.text }
     }
   }
 }
@@ -523,6 +627,7 @@ part Settings() {
       }
       row {
         gap: 8  margin: [10, 0, 8, 0]
+        row { radius: 8  on click { theme_edit() }  Button("Edit this theme", true) }
         row { radius: 8  on click { themes_open() }  Button("Open themes folder", false) }
       }
     }
@@ -616,6 +721,11 @@ part Search() {
       each entry in pages {
         if contains(pick(entry, 1), query) {
           row { radius: 8  label: pick(entry, 1)  default: true  let lit = primed  on click { set finding = false  set page = pick(entry, 0) }  column { grow: 1  Hit(pick(entry, 1), "Page", lit) } }
+        }
+      }
+      each p in plugins {
+        if len(query) > 1 and contains(p.name, query) {
+          row { radius: 8  label: p.name  default: true  let lit = primed  on click { set finding = false  set plugin = len(p.settings) ? p.id : ""  set page = "plugins" }  column { grow: 1  Hit(p.name, "Plugin", lit) } }
         }
       }
       if contains("Use light appearance dark", query) and len(query) {

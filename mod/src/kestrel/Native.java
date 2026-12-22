@@ -16,6 +16,8 @@ final class Native {
 
     private static native int frame(long at, int size);
 
+    private static native int hud(long at, int size);
+
     private static native int input(long at, int size);
 
     private static native int tell(long at, int size, long from, int bytes);
@@ -74,6 +76,11 @@ final class Native {
     /** What the game has to do. Changed options can then be read from the buffer. */
     static int frame() {
         return check(frame(AT, BLOCK.capacity()));
+    }
+
+    /** The library answers with keys to watch, changes and pictures to draw. */
+    static void hud() {
+        check(hud(AT, BLOCK.capacity()));
     }
 
     static void input() {

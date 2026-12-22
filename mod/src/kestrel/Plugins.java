@@ -1,0 +1,916 @@
+package kestrel;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawableHelper;
+import net.minecraft.client.gui.hud.ChatHud;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.option.GameOptions;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.particle.ParticleManager;
+import net.minecraft.client.render.DiffuseLighting;
+import net.minecraft.client.resource.ResourcePackLoader;
+import net.minecraft.client.resource.language.I18n;
+import net.minecraft.client.util.Window;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.client.particle.ParticleType;
+import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.text.LiteralText;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+
+/**
+ * Shows the game to the plugins and carries out the changes they ask for.
+ * Plugins run in Kestrel's library. Nothing here moves, aims or attacks.
+ */
+public final class Plugins {
+    private static final Identifier INVENTORY = new Identifier("textures/gui/container/inventory.png");
+    private static final float NONE = Float.NaN;
+    private static final long START = System.nanoTime();
+
+    /** Where each change sits in `values`. Kestrel's library sends the names once. */
+    private static final Map<String, Integer> PLACES = new HashMap<String, Integer>();
+    private static float[] values = {};
+
+    // Looked up once, since they are asked for all the time.
+    private static int zoom, steady, bright, time, rain, around, sprint, sneak, swing, shake, hurtColor, hurtStrength,
+            fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
+            boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong;
+
+    private static int[] watched = {};
+    private static long sampled;
+    private static int attacks;
+    private static int uses;
+    private static int hits;
+    private static int hurts;
+    private static float reach;
+    private static LivingEntity target;
+    private static float aimed;
+    private static long struck;
+    private static int targetHurt;
+    private static int ownHurt;
+
+    private Plugins() {}
+
+    static void names(String all) {
+        PLACES.clear();
+        for (String name : all.split(",")) {
+            PLACES.put(name, PLACES.size());
+        }
+        values = new float[PLACES.size()];
+        Arrays.fill(values, NONE);
+        zoom = place("zoom");
+        steady = place("fov_steady");
+        bright = place("bright");
+        time = place("time");
+        rain = place("rain");
+        around = place("look_around");
+        sprint = place("sprint");
+        sneak = place("sneak");
+        swing = place("old_swing");
+        shake = place("hurt_shake");
+        hurtColor = place("hurt_color");
+        hurtStrength = place("hurt_strength");
+        fire = place("fire_height");
+        blur = place("blur");
+        lineColor = place("outline_color");
+        lineStrength = place("outline_strength");
+        lineWidth = place("outline_width");
+        cross = place("crosshair");
+        crossColor = place("crosshair_color");
+        crossSize = place("crosshair_size");
+        crossGap = place("crosshair_gap");
+        crossWidth = place("crosshair_width");
+        particles = place("particles");
+        boxes = place("hitboxes");
+        ownName = place("own_name");
+        nameSize = place("name_size");
+        pings = place("ping_numbers");
+        boardHidden = place("board_hidden");
+        boardNumbers = place("board_numbers");
+        chatTimes = place("chat_times");
+        chatClear = place("chat_clear");
+        chatLong = place("chat_long");
+    }
+
+    private static int place(String name) {
+        Integer at = PLACES.get(name);
+        if (at == null) {
+            throw new IllegalStateException("The add-on and its library don't match (" + name + ").");
+        }
+        return at;
+    }
+
+    /** What the plugins want for this, or `usual`. */
+    private static float get(int place, float usual) {
+        return place < values.length && values[place] == values[place] ? values[place] : usual;
+    }
+
+    private static boolean on(int place) {
+        return get(place, 0) > 0;
+    }
+
+    private static MinecraftClient client() {
+        return MinecraftClient.getInstance();
+    }
+
+    /** Kestrel stopped, so everything goes back to how the game does it. */
+    static void stop() {
+        Arrays.fill(values, NONE);
+        apply(client());
+    }
+
+    // The HUD
+
+    /** The game drew its own HUD. Kestrel's comes on top, below any open screen. */
+    static void hud(MinecraftClient client, float scale) {
+        if (client.options.debugEnabled) {
+            return;
+        }
+        ByteBuffer b = Native.begin();
+        b.putInt(client.width).putInt(client.height).putFloat(scale);
+        long now = System.nanoTime();
+        ChatHud chat = client.inGameHud.getChatHud();
+        boolean board = now - boardSeen < 1000000000L && boardRows > 0;
+        b.putFloat(new Window(client).getScaleFactor());
+        b.putFloat(chat.getWidth() + 6).putFloat(chat.getHeight());
+        b.putFloat(board ? boardWide + 4 : 0).putFloat(board ? boardRows : 0);
+        boolean due = now - sampled >= 7000000;
+        Native.on(due);
+        if (due) {
+            sampled = now;
+            held(b, client);
+            look(b, client, now);
+        }
+        Native.hud();
+        b = Native.block();
+        for (int i = 0; i < how.length; i++) {
+            how[i] = b.getInt();
+            for (int n = 0; n < 3; n++) {
+                places[i][n] = b.getFloat();
+            }
+        }
+        watched = new int[Math.max(0, Math.min(b.getInt(), 512))];
+        for (int i = 0; i < watched.length; i++) {
+            watched[i] = b.getInt();
+        }
+        Arrays.fill(values, NONE);
+        for (int left = b.getInt(); left > 0; left--) {
+            int at = b.getInt();
+            float value = b.getFloat();
+            if (at >= 0 && at < values.length) {
+                values[at] = value;
+            }
+        }
+        pictures(client, b);
+        apply(client);
+    }
+
+    /** A key that the self-running test holds. */
+    static int pretend;
+
+    private static boolean down(int code) {
+        if (code == pretend && code != 0) {
+            return true;
+        }
+        try {
+            return code < 0 ? Mouse.isButtonDown(code + 100) : code > 0 && code < 256 && Keyboard.isKeyDown(code);
+        } catch (RuntimeException unknown) {
+            return false;
+        }
+    }
+
+    private static boolean down(KeyBinding key) {
+        return key.getCode() != 0 && down(key.getCode());
+    }
+
+    /** Which of the plugins' own keys are down. */
+    private static void held(ByteBuffer b, MinecraftClient client) {
+        int[] down = new int[watched.length];
+        int count = 0;
+        for (int code : watched) {
+            if (client.currentScreen == null && down(code)) {
+                down[count++] = code;
+            }
+        }
+        b.putInt(count);
+        for (int i = 0; i < count; i++) {
+            b.putInt(down[i]);
+        }
+    }
+
+    private static void flag(ByteBuffer b, boolean on) {
+        b.put((byte) (on ? 1 : 0));
+    }
+
+    private static void words(ByteBuffer b, String text, int room) {
+        byte[] bytes = (text == null ? "" : text.replaceAll("§.", "")).getBytes(StandardCharsets.UTF_8);
+        int length = Math.min(bytes.length, room);
+        // Don't cut a character in half.
+        while (length < bytes.length && length > 0 && (bytes[length] & 0xC0) == 0x80) {
+            length--;
+        }
+        b.put(bytes, 0, length);
+        for (int i = length; i < room; i++) {
+            b.put((byte) 0);
+        }
+    }
+
+    /** The groups of crates/sdk/src/live.rs, in the same order. */
+    private static void look(ByteBuffer b, MinecraftClient client, long nano) {
+        PlayerEntity p = client.player;
+        GameOptions o = client.options;
+        World world = client.world;
+        boolean free = client.currentScreen == null;
+
+        Calendar c = Calendar.getInstance();
+        Runtime machine = Runtime.getRuntime();
+        b.putInt((int) ((nano - START) / 1000000)).putInt(MinecraftClient.getCurrentFps());
+        b.putInt(c.get(Calendar.YEAR)).putInt(c.get(Calendar.MONTH) + 1).putInt(c.get(Calendar.DAY_OF_MONTH));
+        b.putInt(c.get(Calendar.DAY_OF_WEEK) - 1);
+        b.putInt(c.get(Calendar.HOUR_OF_DAY)).putInt(c.get(Calendar.MINUTE)).putInt(c.get(Calendar.SECOND));
+        b.putInt((int) (machine.totalMemory() - machine.freeMemory() >> 20)).putInt((int) (machine.maxMemory() >> 20));
+
+        // The real keys, since a plugin may be holding sprint or sneak itself.
+        for (KeyBinding key : new KeyBinding[] {o.forwardKey, o.leftKey, o.backKey, o.rightKey, o.jumpKey, o.sneakKey,
+                o.sprintKey, o.attackKey, o.useKey}) {
+            flag(b, free && (key.isPressed() && key != o.sprintKey && key != o.sneakKey || down(key)));
+        }
+        b.putInt(attacks).putInt(uses);
+
+        b.putDouble(p.x).putDouble(p.y).putDouble(p.z).putFloat(p.yaw).putFloat(p.pitch);
+        b.putFloat(p.getHealth()).putFloat(p.getMaxHealth()).putFloat(p.getAbsorption());
+        b.putInt(p.getHungerManager().getFoodLevel()).putFloat(p.getHungerManager().getSaturationLevel());
+        b.putInt(p.getAir()).putInt(p.getArmorProtectionValue()).putInt(p.experienceLevel).putFloat(p.experienceProgress);
+        flag(b, p.onGround);
+        flag(b, p.isSprinting());
+        flag(b, p.isSneaking());
+        flag(b, p.abilities.flying);
+        flag(b, p.vehicle != null);
+        flag(b, p.isTouchingWater());
+        b.putInt(world.dimension.getType());
+
+        item(b, p.getMainHandStack());
+        for (int i = 3; i >= 0; i--) {
+            item(b, p.inventory.armor[i]);
+        }
+        for (ItemStack stack : p.inventory.main) {
+            boolean some = stack != null && stack.getItem() != null;
+            b.putInt(some ? Item.getRawId(stack.getItem()) : 0).putInt(some ? stack.getDamage() : 0)
+                    .putInt(some ? stack.count : 0);
+        }
+        b.putInt(p.inventory.selectedSlot);
+        int effects = 0;
+        for (Object each : p.getStatusEffectInstances()) {
+            StatusEffectInstance e = (StatusEffectInstance) each;
+            if (effects == 16) {
+                break;
+            }
+            effects++;
+            b.putInt(e.getEffectId()).putInt(e.getAmplifier() + 1);
+            b.putInt(e.isPermanent() ? Integer.MAX_VALUE : e.getDuration() / 20);
+            words(b, I18n.translate(e.getTranslationKey()), 28);
+        }
+        for (; effects < 16; effects++) {
+            b.putInt(0).putInt(0).putInt(0);
+            words(b, "", 28);
+        }
+
+        BlockPos here = new BlockPos(p.x, p.y, p.z);
+        // The world's own time, whatever a plugin shows in this frame.
+        long day = changed == null ? world.getLevelProperties().getTimeOfDay() : realTime;
+        b.putInt((int) day).putInt((int) Math.floorMod(day, 24000L));
+        flag(b, changed == null ? world.isRaining() : realRain[1] > 0.2);
+        b.putInt(world.getLightLevel(here)).putInt(world.getLoadedEntities().size()).putInt(0);
+        words(b, world.getBiome(here).name, 32);
+        List<?> packs = client.getResourcePackLoader().getSelectedResourcePacks();
+        words(b, packs.isEmpty() ? "Default"
+                : ((ResourcePackLoader.Entry) packs.get(0)).getName().replaceAll("\\.zip$", ""), 48);
+
+        boolean away = !client.isInSingleplayer() && client.getCurrentServerEntry() != null;
+        PlayerListEntry entry = away ? client.player.networkHandler.getPlayerListEntry(p.getUuid()) : null;
+        flag(b, away);
+        b.putInt(entry == null ? 0 : Math.max(0, entry.getLatency()));
+        b.putInt(client.player.networkHandler.getPlayerList().size());
+        words(b, away ? client.getCurrentServerEntry().address : "", 64);
+
+        fight(p);
+        b.putInt(hits).putInt(hurts).putFloat(reach);
+    }
+
+    private static void item(ByteBuffer b, ItemStack stack) {
+        boolean some = stack != null && stack.getItem() != null;
+        b.putInt(some ? Item.getRawId(stack.getItem()) : 0).putInt(some ? stack.getDamage() : 0)
+                .putInt(some ? stack.count : 0);
+        boolean wears = some && stack.isDamageable();
+        b.putInt(wears ? stack.getMaxDamage() - stack.getDamage() : 0).putInt(wears ? stack.getMaxDamage() : 0);
+        words(b, some ? stack.getCustomName() : "", 40);
+    }
+
+    /** A hit counts once the other side shows that it was hurt. */
+    private static void fight(PlayerEntity p) {
+        if (target != null) {
+            if (target.hurtTime > targetHurt && System.nanoTime() - struck < 1000000000L) {
+                hits++;
+                reach = aimed;
+                struck = 0;
+            }
+            targetHurt = target.hurtTime;
+        }
+        if (p.hurtTime > ownHurt) {
+            hurts++;
+        }
+        ownHurt = p.hurtTime;
+    }
+
+    /** The player attacked something by themselves. */
+    public static void hit(Object what) {
+        MinecraftClient client = client();
+        if (!(what instanceof LivingEntity)) {
+            return;
+        }
+        if (what != target) {
+            target = (LivingEntity) what;
+            targetHurt = target.hurtTime;
+        }
+        struck = System.nanoTime();
+        if (client.result != null && client.result.pos != null && client.player != null) {
+            PlayerEntity p = client.player;
+            double x = client.result.pos.x - p.x;
+            double y = client.result.pos.y - p.y - p.getEyeHeight();
+            double z = client.result.pos.z - p.z;
+            aimed = (float) Math.sqrt(x * x + y * y + z * z);
+        }
+    }
+
+    /** A key or button went down while playing. */
+    public static void click(int code) {
+        GameOptions options = client().options;
+        if (options == null) {
+            return;
+        }
+        attacks += code == options.attackKey.getCode() ? 1 : 0;
+        uses += code == options.useKey.getCode() ? 1 : 0;
+    }
+
+    /** Draw the items and effects that the HUD left room for. */
+    private static void pictures(MinecraftClient client, ByteBuffer b) {
+        int count = b.getInt();
+        if (count <= 0) {
+            return;
+        }
+        double unit = new Window(client).getScaleFactor();
+        GlStateManager.pushMatrix();
+        GlStateManager.enableRescaleNormal();
+        DiffuseLighting.enable();
+        for (; count > 0; count--) {
+            int what = b.getInt();
+            int id = b.getInt();
+            int kind = b.getInt();
+            float left = b.getFloat();
+            float x = b.getFloat();
+            float y = b.getFloat();
+            float size = b.getFloat();
+            GlStateManager.pushMatrix();
+            // From the window's pixels to the game's own units.
+            GlStateManager.translate(x / unit, y / unit, 0);
+            if (what == 0 && Item.byRawId(id) != null) {
+                GlStateManager.scale(size / unit / 16, size / unit / 16, 1);
+                ItemStack stack = new ItemStack(Item.byRawId(id), 1, kind);
+                if (stack.isDamageable()) {
+                    stack.setDamage(Math.round(stack.getMaxDamage() * (1 - left)));
+                }
+                GlStateManager.enableDepthTest();
+                client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
+                client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, "");
+            } else if (what == 1 && id > 0 && id < StatusEffect.STATUS_EFFECTS.length
+                    && StatusEffect.STATUS_EFFECTS[id] != null && StatusEffect.STATUS_EFFECTS[id].hasIcon()) {
+                int icon = StatusEffect.STATUS_EFFECTS[id].getIconLevel();
+                GlStateManager.scale(size / unit / 18, size / unit / 18, 1);
+                GlStateManager.disableLighting();
+                GlStateManager.enableBlend();
+                GlStateManager.color(1, 1, 1, 1);
+                client.getTextureManager().bindTexture(INVENTORY);
+                client.inGameHud.drawTexture(0, 0, icon % 8 * 18, 198 + icon / 8 * 18, 18, 18);
+                GlStateManager.enableLighting();
+            }
+            GlStateManager.popMatrix();
+        }
+        DiffuseLighting.disable();
+        GlStateManager.disableRescaleNormal();
+        GlStateManager.disableDepthTest();
+        GlStateManager.popMatrix();
+        GlStateManager.color(1, 1, 1, 1);
+    }
+
+    // Changes that last
+
+    private static boolean sprinting;
+    private static boolean sneaking;
+    private static boolean boxed;
+
+    private static void apply(MinecraftClient client) {
+        GameOptions o = client.options;
+        sprinting = hold(client, o.sprintKey, on(sprint), sprinting);
+        sneaking = hold(client, o.sneakKey, on(sneak), sneaking);
+        if (on(boxes) != boxed) {
+            boxed = !boxed;
+            client.getEntityRenderManager().setRenderHitboxes(boxed);
+        }
+    }
+
+    private static boolean hold(MinecraftClient client, KeyBinding key, boolean want, boolean before) {
+        if (client.currentScreen == null && (want || before)) {
+            KeyBinding.setKeyPressed(key.getCode(), want || down(key));
+        }
+        return want;
+    }
+
+    // Changes while the game draws one frame
+
+    private static World changed;
+    private static long realTime;
+    /** rainGradientPrev, rainGradient, thunderGradientPrev and thunderGradient. */
+    private static Field[] sky;
+    private static final float[] realRain = new float[4];
+
+    /** The game starts drawing a frame. Only this frame sees another sky. */
+    public static void start() {
+        World world = client().world;
+        float hour = get(time, NONE);
+        boolean dry = get(rain, 1) < 1;
+        if (world == null || hour != hour && !dry) {
+            return;
+        }
+        try {
+            if (sky == null) {
+                Field[] found = new Field[4];
+                for (int i = 0; i < 4; i++) {
+                    found[i] = World.class.getDeclaredField(new String[] {"o", "p", "q", "r"}[i]);
+                    found[i].setAccessible(true);
+                }
+                sky = found;
+            }
+            changed = world;
+            realTime = world.getLevelProperties().getTimeOfDay();
+            for (int i = 0; i < 4; i++) {
+                realRain[i] = sky[i].getFloat(world);
+                if (dry) {
+                    sky[i].setFloat(world, 0);
+                }
+            }
+            if (hour == hour) {
+                world.getLevelProperties().setDayTime((long) hour);
+            }
+        } catch (ReflectiveOperationException problem) {
+            throw new IllegalStateException(problem);
+        }
+    }
+
+    static void end() {
+        World world = changed;
+        changed = null;
+        if (world == null) {
+            return;
+        }
+        world.getLevelProperties().setDayTime(realTime);
+        try {
+            for (int i = 0; i < 4; i++) {
+                sky[i].setFloat(world, realRain[i]);
+            }
+        } catch (IllegalAccessException problem) {
+            throw new IllegalStateException(problem);
+        }
+    }
+
+    static float zoom() {
+        return client().currentScreen == null ? Math.max(1, get(zoom, 1)) : 1;
+    }
+
+    /** How much speed and bows widen the view. */
+    public static float steady(float usual) {
+        return on(steady) ? 1 : usual;
+    }
+
+    public static float gamma(float usual) {
+        float more = get(bright, 0);
+        return more > 0 ? Math.max(usual, 1 + more * 14) : usual;
+    }
+
+    static float seeing(float usual) {
+        return Math.max(usual, get(bright, 0));
+    }
+
+    // Looking around without turning
+
+    private static boolean looking;
+    private static int perspective;
+    private static float yaw;
+    private static float pitch;
+    private static final float[] own = new float[4];
+    private static boolean swapped;
+
+    /** The mouse moved. The game passes how far to turn. */
+    public static void turn(Object who, float x, float y) {
+        Entity player = (Entity) who;
+        x /= zoom();
+        y /= zoom();
+        MinecraftClient client = client();
+        boolean want = on(around) && client.currentScreen == null;
+        if (want != looking) {
+            looking = want;
+            if (want) {
+                perspective = client.options.perspective;
+                client.options.perspective = 1;
+                yaw = player.yaw;
+                pitch = player.pitch;
+            } else {
+                client.options.perspective = perspective;
+            }
+        }
+        if (looking) {
+            // The same steps the game takes for the player itself.
+            yaw += x * 0.15f;
+            pitch = Math.max(-90, Math.min(90, pitch - y * 0.15f));
+        } else {
+            player.increaseTransforms(x, y);
+        }
+    }
+
+    /** The camera takes its angles from the player, so they change while it is placed. */
+    public static void camera(boolean before) {
+        Entity eye = client().getCameraEntity();
+        if (before && looking && eye == client().player && eye != null) {
+            own[0] = eye.yaw;
+            own[1] = eye.prevYaw;
+            own[2] = eye.pitch;
+            own[3] = eye.prevPitch;
+            eye.yaw = eye.prevYaw = yaw;
+            eye.pitch = eye.prevPitch = pitch;
+            swapped = true;
+        } else if (!before && swapped && eye != null) {
+            eye.yaw = own[0];
+            eye.prevYaw = own[1];
+            eye.pitch = own[2];
+            eye.prevPitch = own[3];
+            swapped = false;
+        }
+    }
+
+    // Hands, hits and flames
+
+    /** In 1.7 the hand also swung while it blocked, ate or drew a bow. */
+    public static float swing(float usual) {
+        PlayerEntity p = client().player;
+        return usual == 0 && p != null && on(swing) ? p.getHandSwingProgress(part) : usual;
+    }
+
+    private static float part;
+
+    public static void arm(float now) {
+        part = now;
+        PlayerEntity p = client().player;
+        // Only a picture. Nothing tells the server that the hand moved.
+        if (on(swing) && p != null && p.getItemUseTicks() > 0 && client().options.attackKey.isPressed()
+                && client().result != null && client().result.getBlockPos() != null && !p.handSwinging) {
+            p.handSwinging = true;
+            p.handSwingTicks = -1;
+        }
+    }
+
+    public static float tilt(float usual) {
+        return usual * get(shake, 1);
+    }
+
+    /** The color over something that was just hit. Other colors stay. */
+    public static FloatBuffer hurt(FloatBuffer color) {
+        float wanted = get(hurtColor, NONE);
+        if (wanted == wanted && color.get(0) == 1 && color.get(1) == 0 && color.get(2) == 0) {
+            int c = (int) wanted;
+            color.put(0, (c >> 16 & 255) / 255f).put(1, (c >> 8 & 255) / 255f).put(2, (c & 255) / 255f);
+            color.put(3, get(hurtStrength, 0.3f));
+        }
+        return color;
+    }
+
+    public static void fire(boolean before) {
+        float down = 1 - get(fire, 1);
+        if (before) {
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(0, -0.6f * down, 0);
+        } else {
+            GlStateManager.popMatrix();
+        }
+    }
+
+    private static boolean more;
+
+    /** Sparks around something that was hit. */
+    public static boolean sparks(Object manager, Object around, Object kind) {
+        float times = get(particles, 1);
+        if (more || times == 1) {
+            return false;
+        }
+        more = true;
+        try {
+            for (int i = Math.round(times); i > 0; i--) {
+                ((ParticleManager) manager).addEmitter((Entity) around, (ParticleType) kind);
+            }
+        } finally {
+            more = false;
+        }
+        return true;
+    }
+
+    // Lines, names and lists
+
+    public static void outline(float r, float g, float b, float a) {
+        float wanted = get(lineColor, NONE);
+        if (wanted == wanted) {
+            int c = (int) wanted;
+            GlStateManager.color((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, get(lineStrength, a));
+        } else {
+            GlStateManager.color(r, g, b, a);
+        }
+    }
+
+    public static void line(float usual) {
+        GL11.glLineWidth(get(lineWidth, usual));
+    }
+
+    public static boolean named(boolean usual, Object who) {
+        MinecraftClient client = client();
+        return usual || on(ownName) && who == client.player && client.options.perspective != 0
+                && MinecraftClient.isHudEnabled() && client.currentScreen == null;
+    }
+
+    /** Rain that isn't drawn makes no splashes or sound either. */
+    public static boolean dry() {
+        return get(rain, 1) < 1;
+    }
+
+    public static float name(float usual) {
+        return usual * get(nameSize, 1);
+    }
+
+    public static boolean ping(int width, int x, int y, Object entry) {
+        if (!on(pings)) {
+            return false;
+        }
+        int ping = ((PlayerListEntry) entry).getLatency();
+        String text = ping < 0 ? "?" : String.valueOf(ping);
+        TextRenderer font = client().textRenderer;
+        int color = ping < 0 ? 0xAAAAAA : ping < 80 ? 0x55FF55 : ping < 160 ? 0xFFFF55 : ping < 300 ? 0xFFAA00 : 0xFF5555;
+        // Four digits have to fit where the bars were.
+        float size = Math.min(1, 12f / font.getStringWidth(text));
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x + width - 1 - font.getStringWidth(text) * size, y + (1 - size) * 4, 0);
+        GlStateManager.scale(size, size, 1);
+        font.drawWithShadow(text, 0, 0, color);
+        GlStateManager.popMatrix();
+        return true;
+    }
+
+    public static boolean board(Object objective) {
+        if (on(boardHidden)) {
+            return true;
+        }
+        boardWide = MinecraftClient.getInstance().textRenderer
+                .getStringWidth(((ScoreboardObjective) objective).getDisplayName());
+        boardRows = 0;
+        boardSeen = System.nanoTime();
+        return piece(3);
+    }
+
+    private static int boardWide;
+    private static int boardRows;
+    private static long boardSeen;
+
+    // Where the theme puts the game's own parts of the HUD: how, and then x, y and scale.
+    private static final int[] how = new int[5];
+    private static final float[][] places = new float[5][3];
+    private static boolean moved;
+
+    /** The game is about to draw a part of its HUD. Answers whether to leave it out. */
+    public static boolean piece(int which) {
+        moved = false;
+        MinecraftClient client = MinecraftClient.getInstance();
+        // An open chat stays where clicks on links expect it.
+        if (!Hooks.ready || which == 2 && client.inGameHud.getChatHud().isChatFocused()) {
+            return false;
+        }
+        if (how[which] == 1) {
+            float[] to = places[which];
+            // The game has already moved down to the first line of the chat.
+            float down = which == 2 ? (to[2] - 1) * (new Window(client).getHeight() - 48) : 0;
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(to[0], to[1] + down, 0);
+            GlStateManager.scale(to[2], to[2], 1);
+            moved = true;
+        }
+        return how[which] == 2;
+    }
+
+    public static void placed() {
+        if (moved) {
+            GlStateManager.popMatrix();
+            moved = false;
+        }
+    }
+
+    /** The scoreboard measures and draws its red numbers as part of these texts. */
+    public static String points(String text) {
+        String shown = get(boardNumbers, 1) > 0 ? text : text.replaceAll("(: )?§c-?\\d+$", "");
+        // The game puts each line together once with its number and then only the number.
+        if (!text.startsWith("§c")) {
+            int wide = MinecraftClient.getInstance().textRenderer.getStringWidth(shown);
+            boardWide = Math.max(boardWide, wide);
+            boardRows++;
+        }
+        return shown;
+    }
+
+    // Chat
+
+    public static Object message(Object text) {
+        if (!on(chatTimes) || text == null) {
+            return text;
+        }
+        Calendar c = Calendar.getInstance();
+        Text before = new LiteralText(String.format("§7%d:%02d§r ", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)));
+        return before.append((Text) text);
+    }
+
+    public static int history(int usual) {
+        return on(chatLong) ? 5000 : usual;
+    }
+
+    public static void behind(int left, int top, int right, int bottom, int color) {
+        if (!on(chatClear)) {
+            DrawableHelper.fill(left, top, right, bottom, color);
+        }
+    }
+
+    // The crosshair
+
+    public static boolean crosshair(boolean usual) {
+        int shape = Math.round(get(cross, 0));
+        if (!usual || shape == 0) {
+            return usual;
+        }
+        MinecraftClient client = client();
+        if (shape == 6 || client.options.perspective != 0) {
+            return false;
+        }
+        Window window = new Window(client);
+        float unit = window.getScaleFactor();
+        int color = (int) get(crossColor, 0xFFFFFF);
+        float size = get(crossSize, 5);
+        float gap = get(crossGap, 2);
+        float wide = get(crossWidth, 1);
+        GlStateManager.pushMatrix();
+        // Whole pixels around the exact middle of the window.
+        GlStateManager.scale(1 / unit, 1 / unit, 1);
+        GlStateManager.translate(client.width / 2, client.height / 2, 0);
+        GlStateManager.scale(Math.max(1, unit / 2), Math.max(1, unit / 2), 1);
+        GlStateManager.disableTexture();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFuncSeparate(770, 771, 1, 0);
+        GlStateManager.color((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, 1);
+        float half = wide / 2;
+        if (shape == 1) {
+            bar(-half, -gap - size, half, -gap);
+            bar(-half, gap, half, gap + size);
+            bar(-gap - size, -half, -gap, half);
+            bar(gap, -half, gap + size, half);
+        } else if (shape == 2) {
+            ring(0, Math.max(1, size / 2));
+        } else if (shape == 3) {
+            ring(size, size + wide);
+        } else if (shape == 4) {
+            bar(-size - wide, -size - wide, size + wide, -size);
+            bar(-size - wide, size, size + wide, size + wide);
+            bar(-size - wide, -size, -size, size);
+            bar(size, -size, size + wide, size);
+        } else {
+            GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+            float low = size * 1.2f;
+            GL11.glVertex2f(-size, low);
+            GL11.glVertex2f(-size + wide * 1.6f, low);
+            GL11.glVertex2f(0, 0);
+            GL11.glVertex2f(0, wide * 1.8f);
+            GL11.glVertex2f(size, low);
+            GL11.glVertex2f(size - wide * 1.6f, low);
+            GL11.glEnd();
+        }
+        GlStateManager.enableTexture();
+        GlStateManager.color(1, 1, 1, 1);
+        GlStateManager.popMatrix();
+        return false;
+    }
+
+    /** Both faces, since the game hides faces that point away. */
+    private static void bar(float left, float top, float right, float bottom) {
+        GL11.glBegin(GL11.GL_QUADS);
+        GL11.glVertex2f(left, bottom);
+        GL11.glVertex2f(right, bottom);
+        GL11.glVertex2f(right, top);
+        GL11.glVertex2f(left, top);
+        GL11.glEnd();
+    }
+
+    private static void ring(float inner, float outer) {
+        GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+        for (int i = 0; i <= 48; i++) {
+            double turn = -i * Math.PI / 24;
+            GL11.glVertex2d(Math.cos(turn) * outer, Math.sin(turn) * outer);
+            GL11.glVertex2d(Math.cos(turn) * inner, Math.sin(turn) * inner);
+        }
+        GL11.glEnd();
+    }
+
+    // Motion blur
+
+    private static int before;
+    private static int wide;
+    private static int high;
+    private static long blurred;
+
+    /** Lay the last frame over this one, then keep the result for the next. */
+    public static void blur() {
+        MinecraftClient client = client();
+        float amount = get(blur, 0);
+        if (amount <= 0 || client.currentScreen != null) {
+            blurred = 0;
+            return;
+        }
+        if (before == 0) {
+            before = GL11.glGenTextures();
+        }
+        client.gameRenderer.setupHudMatrixMode();
+        long now = System.nanoTime();
+        GlStateManager.enableTexture();
+        GlStateManager.bindTexture(before);
+        boolean fits = wide == client.width && high == client.height;
+        if (!fits) {
+            wide = client.width;
+            high = client.height;
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGB8, wide, high, 0, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE,
+                    (ByteBuffer) null);
+            for (int edge : new int[] {GL11.GL_TEXTURE_WRAP_S, GL11.GL_TEXTURE_WRAP_T}) {
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, edge, GL12.GL_CLAMP_TO_EDGE);
+            }
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        }
+        if (fits && blurred != 0) {
+            // As long a trail at any frame rate. The amount is for 60 frames a second.
+            float kept = (float) Math.pow(amount, Math.min(0.2, (now - blurred) / 1e9) * 60);
+            Window window = new Window(client);
+            double w = window.getScaledWidth();
+            double h = window.getScaledHeight();
+            GlStateManager.disableDepthTest();
+            GlStateManager.disableAlphaTest();
+            GlStateManager.enableBlend();
+            GlStateManager.blendFuncSeparate(770, 771, 0, 1);
+            GlStateManager.color(1, 1, 1, Math.min(0.96f, kept));
+            GL11.glBegin(GL11.GL_QUADS);
+            GL11.glTexCoord2f(0, 0);
+            GL11.glVertex2d(0, h);
+            GL11.glTexCoord2f(1, 0);
+            GL11.glVertex2d(w, h);
+            GL11.glTexCoord2f(1, 1);
+            GL11.glVertex2d(w, 0);
+            GL11.glTexCoord2f(0, 1);
+            GL11.glVertex2d(0, 0);
+            GL11.glEnd();
+            GlStateManager.color(1, 1, 1, 1);
+            GlStateManager.enableAlphaTest();
+        }
+        GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, wide, high);
+        GlStateManager.bindTexture(0);
+        blurred = now;
+    }
+}

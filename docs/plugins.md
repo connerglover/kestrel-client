@@ -1,0 +1,98 @@
+# Plugins
+
+A plugin adds one thing to the game, such as a click counter, a zoom key or another crosshair. Kestrel's own are in [plugins/client](../plugins/client), and yours work the same way.
+
+A plugin sees the parts of the game that its description names and answers with lines to show and values to change. It can't open files, use the network, run programs, read chat or move, aim or click for you. The theme decides what its lines look like.
+
+# Install one
+
+In the launcher, open Plugins and choose Add a plugin. The file is checked, copied to the `plugins` folder in Kestrel's data folder and turned on. A game that is open shows it after a restart. Its page has a Remove button.
+
+Every profile has its own choices. They are kept in `plugins.json`, which the launcher and the game share.
+
+# Write one
+
+```rust
+#![no_std]
+
+const LIMIT: usize = 0;
+
+kestrel_sdk::plugin!(
+    r##"{"id": "low_health", "name": "Low health", "note": "Warns you when your health is low.", "group": "HUD", "reads": ["player"], "settings": [
+    {"id": "limit", "label": "Warn below", "kind": "slider", "default": 6.0, "min": 1, "max": 20, "step": 1, "unit": " health"}
+]}"##,
+    () = (),
+    |_, g, out| {
+        if g.player.health < g.num(LIMIT) {
+            out.row("Health", g.player.health as i32);
+        }
+    }
+);
+```
+
+The three parts are the description, what the plugin remembers and what it starts as, and the code that runs on every update. [combo.rs](../plugins/client/combo.rs) remembers something and [zoom.rs](../plugins/client/zoom.rs) uses a key.
+
+Build it with Rust and its `wasm32-unknown-unknown` library:
+
+```
+python -B tools/build-client-plugins.py --source low_health.rs --out built
+```
+
+Without `--source` the command builds all of Kestrel's own.
+
+# Description
+
+| Field | Value |
+| --- | --- |
+| `id` | Up to 32 lowercase letters, digits and `_`. Kestrel's own names are taken |
+| `name` `note` `group` | Its name, one sentence about it and the heading it is listed under |
+| `reads` | What it needs to see. The rest stays 0 |
+| `changes` | What it can change. Other changes are ignored |
+| `settings` | Up to 24, in the order the code counts them |
+| `on` | `true` when it starts turned on |
+
+A setting has an `id`, `label`, `kind`, `default` and an optional `note`.
+
+| Kind | Needs | In code |
+| --- | --- | --- |
+| `toggle` | | `g.on(n)` |
+| `slider` | `min` `max` `step`, optional `unit` | `g.num(n)` |
+| `choice` | `choices` | `g.choice(n)`, counted from 0 |
+| `color` | A default such as `"#ff4d4d"` | `g.num(n)` |
+| `key` | A [key number](../crates/plugins/src/panel.rs), or 0 for none | `g.held(n)` |
+
+# What it can see
+
+[live.rs](../crates/sdk/src/live.rs) lists every field.
+
+| `reads` | In code | Holds |
+| --- | --- | --- |
+| Always there | `g.always` | Frames per second, the date and time, and memory use |
+| `keys` | `g.keys` | Movement keys, clicks |
+| `player` | `g.player` | Position, direction, health, food, armor, movement |
+| `items` | `g.items` | What you hold, wear and carry, and your effects |
+| `world` | `g.world` | Time, weather, light, biome, resource pack |
+| `server` | `g.server` | Address, ping, player count |
+| `fight` | `g.fight` | Your hits, hits on you, and the reach of your last hit |
+
+It never sees other players or where anything else is.
+
+# What it can show and change
+
+| Call | Shows |
+| --- | --- |
+| `out.row(label, value)` | A line of text |
+| `out.key(name, down)` | A key that lights up |
+| `out.item(id, kind, left, value)` | An item with a text beside it. `left` is its remaining use, from 0 to 1 |
+| `out.effect(id, name, value)` | An effect with its icon |
+| `out.set(change, value)` | Nothing. It changes the game while the plugin keeps saying so |
+
+`Fixed(number, decimals)` and `Clock(seconds)` write numbers as `3.06` and `1:27`.
+
+[about.rs](../crates/plugins/src/about.rs) has every change with its lowest and highest value. A value outside them is moved to the nearest one.
+
+# Limits
+
+A plugin is one file of up to 512 KB that uses up to 8 MB of memory and shows up to 32 lines. It runs 20 times a second, or 120 times when it uses keys. One that takes too long or fails is turned off with a message, and the game goes on.
+
+Some servers don't allow freelook and similar features. Check the rules where you play.
