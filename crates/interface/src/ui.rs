@@ -1,0 +1,1828 @@
+//! Turns a theme and host data into a laid out, animated and interactive tree.
+//! The tree is rebuilt for each frame. Anything that lasts is kept by element key.
+use crate::{
+    syntax::{Action, Ease, Element, Expr, Item, Name, Timing},
+    text::{Shaped, Style as TextStyle, Texts},
+    theme::{Picture, Theme},
+    value::{self, Rgba, Value},
+};
+use std::{
+    collections::{BTreeMap, HashMap, hash_map::DefaultHasher},
+    hash::{Hash, Hasher},
+    rc::Rc,
+};
+use taffy::prelude::{
+    AvailableSpace, Dimension, FromLength, LengthPercentage, LengthPercentageAuto, NodeId, Rect,
+    Size, TaffyTree,
+};
+
+const NODES: usize = 4000;
+const DEPTH: usize = 64;
+const TEXT_LIMIT: usize = 4096;
+
+pub type Key = u64;
+type Env = Vec<(Name, Value)>;
+
+/// A request from the theme to the host program.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Command {
+    pub name: Name,
+    pub args: Vec<Value>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Area {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+impl Area {
+    pub fn contains(&self, [x, y]: [f32; 2]) -> bool {
+        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
+    }
+    pub fn meets(&self, o: &Area) -> bool {
+        self.x < o.x + o.w && o.x < self.x + self.w && self.y < o.y + o.h && o.y < self.y + self.h
+    }
+    fn cut(&self, o: &Area) -> Area {
+        let (x, y) = (self.x.max(o.x), self.y.max(o.y));
+        Area {
+            x,
+            y,
+            w: (self.x + self.w).min(o.x + o.w).max(x) - x,
+            h: (self.y + self.h).min(o.y + o.h).max(y) - y,
+        }
+    }
+}
+
+/// Drawing instructions in physical pixels.
+#[derive(Clone)]
+pub enum Paint {
+    Fill {
+        a: Rgba,
+        b: Rgba,
+        angle: f32,
+        border: f32,
+        border_color: Rgba,
+    },
+    Shadow {
+        color: Rgba,
+        blur: f32,
+    },
+    Glass {
+        blur: f32,
+        saturate: f32,
+        a: Rgba,
+        b: Rgba,
+        angle: f32,
+        border: f32,
+        border_color: Rgba,
+    },
+    Picture {
+        name: Name,
+        picture: Rc<Picture>,
+        uv: [f32; 4],
+    },
+    Text {
+        shaped: Rc<Shaped>,
+        color: Rgba,
+        scale: f32,
+    },
+    Icon {
+        path: Name,
+        view: [f32; 2],
+        stroke: f32,
+        color: Rgba,
+    },
+}
+#[derive(Clone)]
+pub struct Mark {
+    pub area: Area,
+    pub radius: f32,
+    pub opacity: f32,
+    pub clip: Area,
+    pub clip_radius: f32,
+    pub paint: Paint,
+}
+
+type Handlers = Vec<(&'static str, Rc<Vec<Action>>, Env)>;
+
+struct Node {
+    key: Key,
+    kind: &'static str,
+    parent: Option<usize>,
+    children: Vec<usize>,
+    props: HashMap<&'static str, Value>,
+    handlers: Handlers,
+    bind: Option<Name>,
+    text: Option<TextStyle>,
+    look: Look,
+    area: Area,
+    clip: Area,
+    scale: f32,
+    shown: bool,
+    disabled: bool,
+}
+
+/// Values that pass from an element to everything inside it.
+#[derive(Clone)]
+struct Look {
+    color: Rgba,
+    size: f32,
+    weight: f32,
+    font: Name,
+    ring: Rgba,
+}
+
+impl Node {
+    fn get(&self, prop: &str) -> &Value {
+        self.props.get(prop).unwrap_or(&Value::Null)
+    }
+    fn num(&self, prop: &str, or: f32) -> f32 {
+        self.get(prop)
+            .num()
+            .map_or(or, |n| if n.is_finite() { n as f32 } else { or })
+    }
+    fn yes(&self, prop: &str) -> bool {
+        self.get(prop).truthy()
+    }
+    fn handles(&self, event: &str) -> bool {
+        self.handlers.iter().any(|h| h.0 == event)
+    }
+    /// Boxes that only arrange other elements let the pointer through.
+    fn solid(&self) -> bool {
+        let filled = self.get("fill").color().is_some_and(|c| c[3] > 0.);
+        self.shown
+            && (!matches!(self.kind, "box" | "row" | "column")
+                || filled
+                || !self.handlers.is_empty()
+                || ["glass", "drag", "scroll", "modal"]
+                    .iter()
+                    .any(|p| self.yes(p)))
+    }
+    fn focusable(&self) -> bool {
+        self.shown
+            && !self.disabled
+            && (self.kind == "input" || self.handles("click") || self.handles("slide"))
+    }
+}
+
+#[derive(Clone)]
+struct Motion {
+    from: Value,
+    to: Value,
+    start: f64,
+    timing: Timing,
+}
+impl Motion {
+    fn at(&self, now: f64) -> (Value, bool) {
+        let t = if self.timing.ms <= 0. {
+            1.
+        } else {
+            ((now - self.start) * 1000. / self.timing.ms).clamp(0., 1.)
+        };
+        if t >= 1. {
+            return (self.to.clone(), true);
+        }
+        let e = match self.timing.ease {
+            Ease::Linear => t,
+            Ease::Smooth => t * t * (3. - 2. * t),
+            Ease::Out => 1. - (1. - t).powi(4),
+            Ease::Spring => 1. - (-7.5 * t).exp() * ((7.5 * t).cos() + (7.5 * t).sin()),
+        };
+        let value = match (&self.from, &self.to) {
+            (Value::Num(a), Value::Num(b)) => Value::Num(a + (b - a) * e),
+            (Value::Percent(a), Value::Percent(b)) => Value::Percent(a + (b - a) * e),
+            (Value::Color(a), Value::Color(b)) => {
+                Value::Color(value::mix(*a, *b, e as f32).map(|c| c.clamp(0., 1.)))
+            }
+            _ => self.to.clone(),
+        };
+        (value, false)
+    }
+}
+fn blends(a: &Value, b: &Value) -> bool {
+    matches!(
+        (a, b),
+        (Value::Num(_), Value::Num(_))
+            | (Value::Percent(_), Value::Percent(_))
+            | (Value::Color(_), Value::Color(_))
+    )
+}
+
+#[derive(Default)]
+struct Keep {
+    motions: HashMap<&'static str, Motion>,
+    scroll: f32,
+    frame: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    Tab { back: bool },
+    Up,
+    Down,
+    Left { select: bool },
+    Right { select: bool },
+    Home { select: bool },
+    End { select: bool },
+    Enter,
+    Space,
+    Backspace,
+    Delete,
+    SelectAll,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pointer {
+    Default,
+    Hand,
+    Text,
+}
+
+/// What the window should do after a pointer press.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grab {
+    None,
+    Window,
+}
+
+pub struct Ui {
+    theme: Rc<Theme>,
+    pub texts: Texts,
+    screen: Name,
+    states: HashMap<Name, Value>,
+    data: Rc<BTreeMap<String, Value>>,
+    keep: HashMap<Key, Keep>,
+    nodes: Vec<Node>,
+    globals: Env,
+    now: f64,
+    frame: u64,
+    size: [f32; 2],
+    pointer: Option<[f32; 2]>,
+    over: Vec<Key>,
+    pressed: Option<Key>,
+    focus: Option<Key>,
+    earlier: Vec<Key>,
+    keyboard: bool,
+    primed: Option<Key>,
+    caret: usize,
+    anchor: usize,
+    pub calm: bool,
+    moving: bool,
+    timed: bool,
+    commands: Vec<Command>,
+    problem: Option<String>,
+}
+
+struct Build<'a> {
+    ui: &'a mut Ui,
+    env: Env,
+}
+
+impl Ui {
+    pub fn new(
+        theme: Rc<Theme>,
+        screen: &str,
+        data: BTreeMap<String, Value>,
+        saved: &BTreeMap<String, Value>,
+    ) -> Self {
+        let mut ui = Self {
+            texts: Texts::new(&theme.fonts),
+            screen: screen.into(),
+            states: HashMap::new(),
+            data: Rc::new(data),
+            keep: HashMap::new(),
+            nodes: Vec::new(),
+            globals: Vec::new(),
+            now: 0.,
+            frame: 0,
+            size: [0.; 2],
+            pointer: None,
+            over: Vec::new(),
+            pressed: None,
+            focus: None,
+            earlier: Vec::new(),
+            keyboard: false,
+            primed: None,
+            caret: 0,
+            anchor: 0,
+            calm: false,
+            moving: false,
+            timed: false,
+            commands: Vec::new(),
+            problem: None,
+            theme: theme.clone(),
+        };
+        for state in &theme.file.states {
+            let first = ui.eval(&state.first, &Vec::new());
+            let value = match saved.get(&*state.name) {
+                Some(v)
+                    if state.saved
+                        && std::mem::discriminant(v) == std::mem::discriminant(&first) =>
+                {
+                    v.clone()
+                }
+                _ => first,
+            };
+            ui.states.insert(state.name.clone(), value);
+        }
+        ui
+    }
+
+    pub fn set_data(&mut self, data: BTreeMap<String, Value>) {
+        self.data = Rc::new(data);
+    }
+    /// Saved states to pass to `new` next time.
+    pub fn saved(&self) -> BTreeMap<String, Value> {
+        let states = self.theme.file.states.iter().filter(|s| s.saved);
+        states
+            .map(|s| (s.name.to_string(), self.states[&s.name].clone()))
+            .collect()
+    }
+    pub fn state(&self, name: &str) -> Value {
+        self.states.get(name).cloned().unwrap_or_default()
+    }
+    /// Set a declared state, for captures and tests.
+    pub fn set_state(&mut self, name: &str, value: Value) -> bool {
+        let slot = self.states.get_mut(name);
+        slot.map(|s| *s = value).is_some()
+    }
+    pub fn take_commands(&mut self) -> Vec<Command> {
+        std::mem::take(&mut self.commands)
+    }
+    /// True while the next frame would differ without new input.
+    pub fn moving(&self) -> bool {
+        self.moving || (self.timed && !self.calm)
+    }
+    pub fn take_problem(&mut self) -> Option<String> {
+        self.problem.take()
+    }
+
+    fn lookup(&mut self, name: &str, env: &Env) -> Value {
+        if let Some((_, v)) = env.iter().rev().find(|(n, _)| **n == *name) {
+            return v.clone();
+        }
+        if let Some((_, v)) = self.globals.iter().rev().find(|(n, _)| **n == *name) {
+            return v.clone();
+        }
+        if let Some(v) = self.states.get(name).or_else(|| self.data.get(name)) {
+            return v.clone();
+        }
+        match name {
+            "width" => f64::from(self.size[0]).into(),
+            "height" => f64::from(self.size[1]).into(),
+            "time" => {
+                self.timed = true;
+                (if self.calm { 0. } else { self.now }).into()
+            }
+            _ => Value::Null,
+        }
+    }
+
+    fn eval(&mut self, e: &Expr, env: &Env) -> Value {
+        match e {
+            Expr::Lit(v) => v.clone(),
+            Expr::Name(name, _) => self.lookup(name, env),
+            Expr::Field(e, name) => self.eval(e, env).field(name),
+            Expr::List(list) => list.iter().map(|e| self.eval(e, env)).collect(),
+            Expr::Call(name, args) => {
+                let args: Vec<_> = args.iter().map(|e| self.eval(e, env)).collect();
+                value::call(name, &args)
+            }
+            Expr::Not(e) => (!self.eval(e, env).truthy()).into(),
+            Expr::Neg(e) => match self.eval(e, env) {
+                Value::Num(n) => Value::Num(-n),
+                Value::Percent(n) => Value::Percent(-n),
+                _ => Value::Null,
+            },
+            Expr::If(test, yes, no) => {
+                let branch = if self.eval(test, env).truthy() {
+                    yes
+                } else {
+                    no
+                };
+                self.eval(branch, env)
+            }
+            Expr::Bin("and", a, b) => {
+                let a = self.eval(a, env);
+                if a.truthy() { self.eval(b, env) } else { a }
+            }
+            Expr::Bin("or", a, b) => {
+                let a = self.eval(a, env);
+                if a.truthy() { a } else { self.eval(b, env) }
+            }
+            Expr::Bin(op, a, b) => {
+                let (a, b) = (self.eval(a, env), self.eval(b, env));
+                match *op {
+                    "==" => return (a == b).into(),
+                    "!=" => return (a != b).into(),
+                    "+" if matches!(a, Value::Text(_)) || matches!(b, Value::Text(_)) => {
+                        let mut s = String::from(&*a.text());
+                        s.push_str(&b.text());
+                        s.truncate(s.floor_char_boundary(TEXT_LIMIT));
+                        return s.as_str().into();
+                    }
+                    _ => {}
+                }
+                match (*op, &a, &b) {
+                    ("*", Value::Percent(p), Value::Num(n))
+                    | ("*", Value::Num(n), Value::Percent(p)) => {
+                        return Value::Percent(p * n);
+                    }
+                    ("/", Value::Percent(p), Value::Num(n)) if *n != 0. => {
+                        return Value::Percent(p / n);
+                    }
+                    _ => {}
+                }
+                let (Some(a), Some(b)) = (a.num(), b.num()) else {
+                    return Value::Null;
+                };
+                match *op {
+                    "+" => (a + b).into(),
+                    "-" => (a - b).into(),
+                    "*" => (a * b).into(),
+                    "/" if b != 0. => (a / b).into(),
+                    "<" => (a < b).into(),
+                    ">" => (a > b).into(),
+                    "<=" => (a <= b).into(),
+                    ">=" => (a >= b).into(),
+                    _ => Value::Null,
+                }
+            }
+        }
+    }
+
+    fn refresh_globals(&mut self) {
+        let theme = self.theme.clone();
+        self.globals.clear();
+        for (name, e) in &theme.file.lets {
+            let v = self.eval(e, &Vec::new());
+            self.globals.push((name.clone(), v));
+        }
+    }
+
+    /// Build, animate and lay out one frame. Sizes are in logical pixels.
+    pub fn update(&mut self, now: f64, size: [f32; 2]) {
+        self.now = now;
+        self.size = size;
+        self.frame += 1;
+        self.moving = false;
+        self.timed = false;
+        self.texts.next_frame();
+        self.refresh_globals();
+        self.build();
+        // Something new can sit under a still pointer after layout changes.
+        let over = self.over_at_pointer();
+        if over != self.over {
+            self.over = over;
+            self.moving = true;
+        }
+        if self.settle_focus() {
+            self.moving = true;
+        }
+    }
+
+    fn build(&mut self) {
+        let theme = self.theme.clone();
+        let Some((_, items)) = theme.file.screens.iter().find(|s| s.0 == self.screen) else {
+            return;
+        };
+        self.nodes.clear();
+        let mut build = Build {
+            env: Vec::new(),
+            ui: self,
+        };
+        let root = Element {
+            kind: "box",
+            at: Default::default(),
+            items: items.clone(),
+        };
+        build.element(&root, None, 1, 0);
+        let frame = self.frame;
+        self.keep.retain(|_, k| k.frame == frame);
+        self.layout();
+    }
+
+    fn layout(&mut self) {
+        let mut tree: TaffyTree<usize> = TaffyTree::with_capacity(self.nodes.len());
+        let mut ids: Vec<NodeId> = Vec::with_capacity(self.nodes.len());
+        for i in 0..self.nodes.len() {
+            let look = match self.nodes[i].parent {
+                Some(p) => self.nodes[p].look.clone(),
+                None => Look {
+                    color: [1.; 4],
+                    size: 14.,
+                    weight: 400.,
+                    font: self.texts.family.clone(),
+                    ring: [0.45, 0.65, 1., 1.],
+                },
+            };
+            let node = &mut self.nodes[i];
+            node.look = Look {
+                color: node.get("color").color().unwrap_or(look.color),
+                size: node.num("size", look.size).clamp(1., 512.),
+                weight: node.num("weight", look.weight),
+                font: match node.get("font") {
+                    Value::Text(f) => f.clone(),
+                    _ => look.font,
+                },
+                ring: node.get("ring").color().unwrap_or(look.ring),
+            };
+            node.text = match node.kind {
+                "text" => Some(node.get("text").text()),
+                "input" => {
+                    let value = node.bind.as_ref().and_then(|b| self.states.get(b));
+                    Some(value.map(Value::text).unwrap_or_default())
+                }
+                _ => None,
+            }
+            .map(|text| {
+                let spacing = node.num("spacing", 0.) * 1000.;
+                TextStyle {
+                    text: text[..text.floor_char_boundary(TEXT_LIMIT)].into(),
+                    family: node.look.font.clone(),
+                    size: node.look.size.to_bits(),
+                    line: (node.look.size * node.num("line", 1.45)).max(1.).to_bits(),
+                    weight: node.look.weight.clamp(1., 1000.) as u16,
+                    spacing: spacing.round() as i32,
+                    wrap: node.yes("wrap") && node.kind == "text",
+                    align: match &*node.get("text_align").text() {
+                        "center" => 1,
+                        "end" | "right" => 2,
+                        _ => 0,
+                    },
+                }
+            });
+            let id = tree
+                .new_leaf_with_context(layout_style(node), i)
+                .expect("a new leaf is always valid");
+            ids.push(id);
+        }
+        for (i, node) in self.nodes.iter().enumerate() {
+            let children: Vec<_> = node.children.iter().map(|c| ids[*c]).collect();
+            tree.set_children(ids[i], &children).expect("known nodes");
+        }
+        let Some(root) = ids.first() else { return };
+        let (texts, nodes) = (&mut self.texts, &self.nodes);
+        let space = Size {
+            width: AvailableSpace::Definite(self.size[0]),
+            height: AvailableSpace::Definite(self.size[1]),
+        };
+        let done = tree.compute_layout_with_measure(*root, space, |known, space, _, i, _| {
+            let Some(style) = i.and_then(|i| nodes[*i].text.as_ref()) else {
+                return Size::ZERO;
+            };
+            let width = known.width.or(match space.width {
+                AvailableSpace::Definite(w) => Some(w),
+                AvailableSpace::MinContent if style.wrap => Some(1.),
+                _ => None,
+            });
+            let [w, h] = texts.shape(style, width).size;
+            Size {
+                width: known.width.unwrap_or(w.ceil()),
+                height: known.height.unwrap_or(h),
+            }
+        });
+        if done.is_err() {
+            return;
+        }
+        // Resolve positions, transforms, clips and visibility from the top down.
+        let window = Area {
+            x: 0.,
+            y: 0.,
+            w: self.size[0],
+            h: self.size[1],
+        };
+        for (i, id) in ids.iter().enumerate() {
+            let l = *tree.layout(*id).expect("known nodes");
+            let (mut at, mut scale, mut clip, mut shown) = ([0.; 2], 1., window, true);
+            if let Some(p) = self.nodes[i].parent {
+                let parent = &self.nodes[p];
+                let scroll = self.keep.get(&parent.key).map_or(0., |k| k.scroll);
+                let absolute = self.nodes[i].yes("absolute");
+                at = [
+                    parent.area.x,
+                    parent.area.y - if absolute { 0. } else { scroll * parent.scale },
+                ];
+                scale = parent.scale;
+                clip = parent.clip;
+                shown = parent.shown;
+                if parent.yes("clip") || parent.yes("scroll") {
+                    clip = clip.cut(&parent.area);
+                }
+            }
+            let node = &mut self.nodes[i];
+            let own = node.num("scale", 1.).clamp(0., 20.);
+            let (w, h) = (l.size.width * scale, l.size.height * scale);
+            node.area = Area {
+                x: at[0] + (l.location.x + node.num("x", 0.)) * scale + w * (1. - own) / 2.,
+                y: at[1] + (l.location.y + node.num("y", 0.)) * scale + h * (1. - own) / 2.,
+                w: w * own,
+                h: h * own,
+            };
+            node.scale = scale * own;
+            node.clip = clip;
+            node.shown = shown && node.num("opacity", 1.) > 0.01;
+            if node.yes("scroll") {
+                let most = (l.content_size.height - l.size.height).max(0.);
+                if let Some(keep) = self.keep.get_mut(&node.key) {
+                    keep.scroll = keep.scroll.clamp(0., most);
+                }
+            }
+        }
+    }
+
+    // Input
+
+    fn index(&self, key: Key) -> Option<usize> {
+        self.nodes.iter().position(|n| n.key == key)
+    }
+    fn modal(&self) -> Option<usize> {
+        self.nodes.iter().rposition(|n| n.yes("modal") && n.shown)
+    }
+    fn inside(&self, mut i: usize, outer: usize) -> bool {
+        loop {
+            if i == outer {
+                return true;
+            }
+            match self.nodes[i].parent {
+                Some(p) => i = p,
+                None => return false,
+            }
+        }
+    }
+    fn hit(&self, at: [f32; 2]) -> Option<usize> {
+        let modal = self.modal();
+        let i = self
+            .nodes
+            .iter()
+            .rposition(|n| n.solid() && n.area.contains(at) && n.clip.contains(at))?;
+        modal.is_none_or(|m| self.inside(i, m)).then_some(i)
+    }
+    fn climb(&self, from: Option<usize>, test: impl Fn(&Node) -> bool) -> Option<usize> {
+        let mut at = from;
+        while let Some(i) = at {
+            if test(&self.nodes[i]) {
+                return Some(i);
+            }
+            at = self.nodes[i].parent;
+        }
+        None
+    }
+    fn over_at_pointer(&self) -> Vec<Key> {
+        let mut at = self.pointer.and_then(|p| self.hit(p));
+        let mut out = Vec::new();
+        while let Some(i) = at {
+            if !self.nodes[i].disabled {
+                out.push(self.nodes[i].key);
+            }
+            at = self.nodes[i].parent;
+        }
+        out
+    }
+
+    pub fn cursor(&self) -> Pointer {
+        let hit = self.pointer.and_then(|p| self.hit(p));
+        match self.climb(hit, Node::focusable) {
+            Some(i) if self.nodes[i].kind == "input" => Pointer::Text,
+            Some(_) => Pointer::Hand,
+            None => Pointer::Default,
+        }
+    }
+
+    pub fn pointer_moved(&mut self, at: Option<[f32; 2]>) {
+        self.pointer = at;
+        self.over = self.over_at_pointer();
+        if let (Some([x, _]), Some(key)) = (at, self.pressed)
+            && let Some(i) = self.index(key).filter(|i| self.nodes[*i].kind == "input")
+        {
+            self.caret = self.index_in(i, x);
+        }
+        self.slide_to_pointer();
+    }
+    fn slide_to_pointer(&mut self) {
+        if let (Some([x, _]), Some(key)) = (self.pointer, self.pressed)
+            && let Some(i) = self.index(key)
+        {
+            let area = self.nodes[i].area;
+            self.slide(i, (x - area.x) / area.w.max(1.));
+        }
+    }
+    fn slide(&mut self, i: usize, at: f32) {
+        let at = f64::from(at.clamp(0., 1.));
+        self.fire_with(i, "slide", &[("at", at.into())]);
+    }
+
+    pub fn pointer_down(&mut self) -> Grab {
+        let hit = self.pointer.and_then(|p| self.hit(p));
+        let target = self.climb(hit, |n| n.focusable() || n.disabled);
+        self.keyboard = false;
+        if let Some(i) = hit.filter(|i| self.modal() == Some(*i)) {
+            self.fire(i, "outside");
+            return Grab::None;
+        }
+        let Some(i) = target.filter(|i| self.nodes[*i].focusable()) else {
+            if hit.is_some() {
+                self.focus = None;
+            }
+            // Empty space moves the window when the theme marks it for dragging.
+            let blocked = target
+                .is_some_and(|i| self.nodes[i].handles("click") || self.nodes[i].handles("slide"));
+            let drag = !blocked && self.climb(hit, |n| n.yes("drag")).is_some();
+            return if drag { Grab::Window } else { Grab::None };
+        };
+        let key = self.nodes[i].key;
+        self.pressed = Some(key);
+        self.set_focus(Some(key));
+        if self.nodes[i].kind == "input" {
+            let x = self.pointer.map_or(0., |p| p[0]);
+            self.caret = self.index_in(i, x);
+            self.anchor = self.caret;
+        }
+        self.slide_to_pointer();
+        Grab::None
+    }
+
+    pub fn pointer_up(&mut self) {
+        let Some(key) = self.pressed.take() else {
+            return;
+        };
+        if self.over.contains(&key)
+            && let Some(i) = self.index(key)
+        {
+            self.fire(i, "click");
+        }
+    }
+
+    /// Scroll or swipe. Positive y moves the content up.
+    pub fn wheel(&mut self, x: f32, y: f32) {
+        let hit = self.pointer.and_then(|p| self.hit(p));
+        if x.abs() > y.abs() {
+            let event = if x > 0. { "swipe_left" } else { "swipe_right" };
+            if let Some(i) = self.climb(hit, |n| n.handles(event)) {
+                self.fire(i, event);
+            }
+        } else if let Some(i) = self.climb(hit, |n| n.yes("scroll"))
+            && let Some(keep) = self.keep.get_mut(&self.nodes[i].key)
+        {
+            keep.scroll += y;
+        }
+    }
+
+    fn set_focus(&mut self, key: Option<Key>) {
+        if self.focus == key {
+            return;
+        }
+        self.focus = key;
+        if let Some(i) = key.and_then(|k| self.index(k))
+            && let Some(text) = self.nodes[i]
+                .text
+                .as_ref()
+                .filter(|_| self.nodes[i].kind == "input")
+        {
+            self.anchor = 0;
+            self.caret = text.text.len();
+        }
+    }
+
+    /// Follow autofocus and dialogs. Return focus to where it was when they close.
+    fn settle_focus(&mut self) -> bool {
+        let before = (self.focus, self.primed);
+        let usable = |ui: &Self, key: Key| {
+            let modal = ui.modal();
+            ui.index(key)
+                .is_some_and(|i| ui.nodes[i].focusable() && modal.is_none_or(|m| ui.inside(i, m)))
+        };
+        let start = self.nodes.iter().rposition(|n| {
+            n.focusable()
+                && n.yes("autofocus")
+                && self
+                    .keep
+                    .get(&n.key)
+                    .is_some_and(|k| !k.motions.contains_key("autofocus"))
+        });
+        if let Some(i) = start {
+            let key = self.nodes[i].key;
+            let done = Motion {
+                from: Value::Null,
+                to: Value::Null,
+                start: 0.,
+                timing: Timing {
+                    ms: 0.,
+                    ease: Ease::Linear,
+                },
+            };
+            if let Some(keep) = self.keep.get_mut(&key) {
+                keep.motions.insert("autofocus", done);
+            }
+            if let Some(old) = self.focus {
+                self.earlier.push(old);
+            }
+            self.set_focus(Some(key));
+        }
+        if self.focus.is_some_and(|k| !usable(self, k)) {
+            self.focus = None;
+            while let Some(old) = self.earlier.pop() {
+                if usable(self, old) {
+                    self.set_focus(Some(old));
+                    break;
+                }
+            }
+        }
+        self.primed = self
+            .focused_input()
+            .and_then(|_| self.default_target())
+            .map(|i| self.nodes[i].key);
+        before != (self.focus, self.primed)
+    }
+    fn default_target(&self) -> Option<usize> {
+        let modal = self.modal();
+        (0..self.nodes.len()).find(|&i| {
+            let n = &self.nodes[i];
+            n.focusable() && n.yes("default") && modal.is_none_or(|m| self.inside(i, m))
+        })
+    }
+    fn focused_input(&self) -> Option<usize> {
+        let i = self.index(self.focus?)?;
+        (self.nodes[i].kind == "input").then_some(i)
+    }
+    pub fn typing(&self) -> bool {
+        self.focused_input().is_some()
+    }
+
+    fn step_focus(&mut self, back: bool) {
+        let modal = self.modal();
+        let list: Vec<_> = (0..self.nodes.len())
+            .filter(|&i| self.nodes[i].focusable() && modal.is_none_or(|m| self.inside(i, m)))
+            .collect();
+        if list.is_empty() {
+            return;
+        }
+        let at = self
+            .focus
+            .and_then(|k| list.iter().position(|i| self.nodes[*i].key == k));
+        let next = match (at, back) {
+            (None, false) => 0,
+            (None, true) => list.len() - 1,
+            (Some(i), false) => (i + 1) % list.len(),
+            (Some(i), true) => (i + list.len() - 1) % list.len(),
+        };
+        self.keyboard = true;
+        self.set_focus(Some(self.nodes[list[next]].key));
+        self.reveal(list[next]);
+    }
+    /// Scroll the focused element into view.
+    fn reveal(&mut self, i: usize) {
+        let Some(s) = self.climb(self.nodes[i].parent, |n| n.yes("scroll")) else {
+            return;
+        };
+        let (view, area, scale) = (self.nodes[s].area, self.nodes[i].area, self.nodes[s].scale);
+        let margin = 24.;
+        let above = area.y - margin - view.y;
+        let below = area.y + area.h + margin - (view.y + view.h);
+        let by = if above < 0. { above } else { below.max(0.) };
+        if let Some(keep) = self.keep.get_mut(&self.nodes[s].key) {
+            keep.scroll += by / scale.max(0.01);
+        }
+    }
+
+    pub fn press(&mut self, press: Press) {
+        if let Some(i) = self.focused_input() {
+            match press {
+                Press::Tab { .. } | Press::Up | Press::Down => {}
+                Press::Enter => {
+                    if self.nodes[i].handles("submit") {
+                        self.fire(i, "submit");
+                    } else if let Some(target) = self.default_target() {
+                        self.fire(target, "click");
+                    }
+                    return;
+                }
+                _ => return self.edit(i, press),
+            }
+        }
+        if let Some(i) = self.focus.and_then(|k| self.index(k))
+            && self.nodes[i].handles("slide")
+        {
+            let (at, step) = (
+                self.nodes[i].num("value", 0.),
+                self.nodes[i].num("step", 0.05),
+            );
+            let to = match press {
+                Press::Left { .. } => Some(at - step),
+                Press::Right { .. } => Some(at + step),
+                Press::Home { .. } => Some(0.),
+                Press::End { .. } => Some(1.),
+                _ => None,
+            };
+            if let Some(to) = to {
+                self.keyboard = true;
+                return self.slide(i, to);
+            }
+        }
+        match press {
+            Press::Tab { back } => self.step_focus(back),
+            Press::Up | Press::Left { .. } => self.step_focus(true),
+            Press::Down | Press::Right { .. } => self.step_focus(false),
+            Press::Enter | Press::Space => {
+                self.keyboard = true;
+                if let Some(i) = self.focus.and_then(|k| self.index(k)) {
+                    self.fire(i, "click");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Run a theme shortcut such as "ctrl+k". Returns false when there is none.
+    pub fn shortcut(&mut self, name: &str) -> bool {
+        let theme = self.theme.clone();
+        let Some((_, actions)) = theme.file.keys.iter().find(|k| *k.0 == *name) else {
+            return false;
+        };
+        self.keyboard = true;
+        self.run(actions, &Vec::new());
+        true
+    }
+
+    // Text editing
+
+    fn index_in(&mut self, i: usize, x: f32) -> usize {
+        let node = &self.nodes[i];
+        let (left, scale) = (
+            node.area.x + pad(node)[3] * node.scale,
+            node.scale.max(0.01),
+        );
+        let Some(style) = node.text.clone() else {
+            return 0;
+        };
+        let shift = self.shift(i);
+        let shaped = self.texts.shape(&style, None);
+        shaped
+            .index_at((x - left) / scale + shift)
+            .min(style.text.len())
+    }
+    /// How far long text has moved left to keep the caret in view.
+    fn shift(&mut self, i: usize) -> f32 {
+        let node = &self.nodes[i];
+        if self.focus != Some(node.key) {
+            return 0.;
+        }
+        let p = pad(node);
+        let room = node.area.w / node.scale.max(0.01) - p[1] - p[3] - 2.;
+        let Some(style) = node.text.clone() else {
+            return 0.;
+        };
+        let caret = self.caret.min(style.text.len());
+        (self.texts.shape(&style, None).caret(caret) - room).max(0.)
+    }
+    fn content(&self, i: usize) -> String {
+        let bind = self.nodes[i].bind.as_ref();
+        bind.and_then(|b| self.states.get(b))
+            .map(|v| v.text().to_string())
+            .unwrap_or_default()
+    }
+    fn selection(&self, text: &str) -> (usize, usize) {
+        let a = text.floor_char_boundary(self.anchor.min(text.len()));
+        let b = text.floor_char_boundary(self.caret.min(text.len()));
+        (a.min(b), a.max(b))
+    }
+    pub fn selected_text(&self) -> Option<String> {
+        let text = self.content(self.focused_input()?);
+        let (a, b) = self.selection(&text);
+        (a < b).then(|| text[a..b].to_string())
+    }
+    /// Replace the selection. Used for typing, pasting and cutting.
+    pub fn insert(&mut self, add: &str) {
+        let Some(i) = self.focused_input() else {
+            return;
+        };
+        let mut text = self.content(i);
+        let (a, b) = self.selection(&text);
+        let limit = self.nodes[i]
+            .num("limit", 200.)
+            .clamp(1., TEXT_LIMIT as f32) as usize;
+        let room = limit.saturating_sub(text.chars().count() - text[a..b].chars().count());
+        let add: String = add.chars().filter(|c| !c.is_control()).take(room).collect();
+        text.replace_range(a..b, &add);
+        self.caret = a + add.len();
+        self.anchor = self.caret;
+        self.store(i, text);
+    }
+    fn store(&mut self, i: usize, text: String) {
+        if let Some(name) = self.nodes[i].bind.clone() {
+            self.states.insert(name, text.as_str().into());
+            self.fire(i, "change");
+        }
+    }
+    fn edit(&mut self, i: usize, press: Press) {
+        let text = self.content(i);
+        let (a, b) = self.selection(&text);
+        self.caret = text.floor_char_boundary(self.caret.min(text.len()));
+        let previous = |at: usize| text[..at].char_indices().next_back().map_or(0, |c| c.0);
+        let next = |at: usize| text[at..].chars().next().map_or(at, |c| at + c.len_utf8());
+        let select = match press {
+            Press::Space => return self.insert(" "),
+            Press::Backspace | Press::Delete => {
+                if a == b {
+                    self.anchor = a;
+                    self.caret = if press == Press::Delete {
+                        next(a)
+                    } else {
+                        previous(a)
+                    };
+                }
+                return self.insert("");
+            }
+            Press::SelectAll => {
+                self.anchor = 0;
+                self.caret = text.len();
+                return;
+            }
+            Press::Left { select } => {
+                self.caret = if select || a == b {
+                    previous(self.caret)
+                } else {
+                    a
+                };
+                select
+            }
+            Press::Right { select } => {
+                self.caret = if select || a == b {
+                    next(self.caret)
+                } else {
+                    b
+                };
+                select
+            }
+            Press::Home { select } => {
+                self.caret = 0;
+                select
+            }
+            Press::End { select } => {
+                self.caret = text.len();
+                select
+            }
+            _ => return,
+        };
+        if !select {
+            self.anchor = self.caret;
+        }
+    }
+
+    // Actions
+
+    fn fire(&mut self, i: usize, event: &str) {
+        self.fire_with(i, event, &[]);
+    }
+    fn fire_with(&mut self, i: usize, event: &str, extra: &[(&str, Value)]) {
+        if self.nodes[i].disabled {
+            return;
+        }
+        let found: Vec<_> = self.nodes[i]
+            .handlers
+            .iter()
+            .filter(|h| h.0 == event)
+            .map(|h| (h.1.clone(), h.2.clone()))
+            .collect();
+        for (actions, mut env) in found {
+            env.extend(extra.iter().map(|(n, v)| (Name::from(*n), v.clone())));
+            self.run(&actions, &env);
+        }
+    }
+    fn run(&mut self, actions: &[Action], env: &Env) {
+        for action in actions {
+            self.refresh_globals();
+            match action {
+                Action::Set(name, e, _) => {
+                    let v = self.eval(e, env);
+                    self.states.insert(name.clone(), v);
+                }
+                Action::If(test, yes, no) => {
+                    let branch = if self.eval(test, env).truthy() {
+                        yes
+                    } else {
+                        no
+                    };
+                    self.run(branch, env);
+                }
+                Action::Call(name, args, _) => {
+                    let args = args.iter().map(|e| self.eval(e, env)).collect();
+                    self.commands.push(Command {
+                        name: name.clone(),
+                        args,
+                    });
+                }
+            }
+        }
+    }
+
+    // Lookups for tests and accessibility
+
+    /// Accessible name, kind and area of everything a person can use, in focus order.
+    pub fn controls(&self) -> Vec<(String, &'static str, Area)> {
+        (0..self.nodes.len())
+            .filter(|&i| self.nodes[i].focusable())
+            .map(|i| (self.label(i), self.nodes[i].kind, self.nodes[i].area))
+            .collect()
+    }
+    fn label(&self, i: usize) -> String {
+        match self.nodes[i].get("label") {
+            Value::Null if self.nodes[i].kind == "input" => {
+                self.nodes[i].get("placeholder").text().to_string()
+            }
+            Value::Null => self.words(i),
+            v => v.text().to_string(),
+        }
+    }
+    fn words(&self, i: usize) -> String {
+        let mut out = String::new();
+        for n in (i..self.nodes.len()).filter(|&n| self.inside(n, i)) {
+            if let ("text", Some(t)) = (self.nodes[n].kind, &self.nodes[n].text) {
+                if !out.is_empty() {
+                    out.push(' ');
+                }
+                out.push_str(&t.text);
+            }
+        }
+        out
+    }
+    /// All visible text, for tests.
+    pub fn shown_text(&self) -> Vec<String> {
+        let shown = self.nodes.iter().filter(|n| n.shown && n.kind == "text");
+        shown
+            .filter_map(|n| n.text.as_ref().map(|t| t.text.to_string()))
+            .collect()
+    }
+    pub fn focused(&self) -> Option<String> {
+        Some(self.label(self.index(self.focus?)?))
+    }
+
+    // Drawing
+
+    /// Drawing order for the current frame at the given display scale.
+    pub fn paint(&mut self, dpi: f32) -> Vec<Mark> {
+        let mut out = Vec::new();
+        let mut opacity = vec![1.; self.nodes.len()];
+        let mut clip_radius = vec![0.; self.nodes.len()];
+        for i in 0..self.nodes.len() {
+            let node = &self.nodes[i];
+            let above = node.parent.map_or(1., |p| opacity[p]);
+            opacity[i] = above * node.num("opacity", 1.).clamp(0., 1.);
+            clip_radius[i] = node.parent.map_or(0., |p| {
+                let parent = &self.nodes[p];
+                if parent.yes("clip") || parent.yes("scroll") {
+                    // A square scroller keeps the rounding of what it fills.
+                    match parent.num("radius", 0.) * parent.scale {
+                        r if r > 0. => r,
+                        _ if parent.area == node.clip && parent.clip == parent.area => {
+                            clip_radius[p]
+                        }
+                        _ => 0.,
+                    }
+                } else {
+                    clip_radius[p]
+                }
+            });
+            if !node.shown || opacity[i] <= 0.01 {
+                continue;
+            }
+            self.mark(i, opacity[i], clip_radius[i], dpi, &mut out);
+        }
+        out
+    }
+
+    fn mark(&mut self, i: usize, opacity: f32, clip_radius: f32, dpi: f32, out: &mut Vec<Mark>) {
+        let phys = |a: Area| Area {
+            x: a.x * dpi,
+            y: a.y * dpi,
+            w: a.w * dpi,
+            h: a.h * dpi,
+        };
+        let node = &self.nodes[i];
+        let scale = node.scale * dpi;
+        // Settled boxes sit on whole pixels so their edges stay sharp.
+        let mut area = phys(node.area);
+        let (r, b) = ((area.x + area.w).round(), (area.y + area.h).round());
+        area.x = area.x.round();
+        area.y = area.y.round();
+        area.w = r - area.x;
+        area.h = b - area.y;
+        let clip = phys(node.clip);
+        let half = area.w.min(area.h) / 2.;
+        let radius = (node.num("radius", 0.) * scale).clamp(0., half.max(0.));
+        let mut push = |area: Area, radius: f32, paint: Paint| {
+            out.push(Mark {
+                area,
+                radius,
+                opacity,
+                clip,
+                clip_radius: clip_radius * dpi,
+                paint,
+            });
+        };
+        let shadow = node.num("shadow", 0.) * scale;
+        if shadow > 0. {
+            let color = node
+                .get("shadow_color")
+                .color()
+                .unwrap_or([0., 0., 0., 0.35]);
+            let y = node.num("shadow_y", 0.) * scale;
+            push(
+                Area {
+                    y: area.y + y,
+                    ..area
+                },
+                radius,
+                Paint::Shadow {
+                    color,
+                    blur: shadow,
+                },
+            );
+        }
+        let a = node.get("fill").color();
+        let fill = a.unwrap_or([0.; 4]);
+        let end = node.get("fill2").color().unwrap_or(fill);
+        let angle = node.num("angle", 0.);
+        let border = node.num("border", 0.) * scale;
+        let border = if border > 0. { border.max(1.) } else { 0. };
+        let border_color = node.get("border_color").color().unwrap_or([0.; 4]);
+        let glass = node.num("glass", 0.) * scale;
+        if glass > 0. {
+            push(
+                area,
+                radius,
+                Paint::Glass {
+                    blur: glass,
+                    saturate: node.num("saturate", 1.25),
+                    a: fill,
+                    b: end,
+                    angle,
+                    border,
+                    border_color,
+                },
+            );
+        } else if fill[3] > 0. || end[3] > 0. || (border > 0. && border_color[3] > 0.) {
+            push(
+                area,
+                radius,
+                Paint::Fill {
+                    a: fill,
+                    b: end,
+                    angle,
+                    border,
+                    border_color,
+                },
+            );
+        }
+        let color = node.look.color;
+        match node.kind {
+            "image" => {
+                let name = node.get("source").text();
+                if let Some(picture) = self.theme.pictures.get(&name)
+                    && area.w > 0.
+                    && area.h > 0.
+                {
+                    let (iw, ih) = (picture.width as f32, picture.height as f32);
+                    let zoom = node.num("zoom", 1.).max(0.05);
+                    let contain = &*node.get("fit").text() == "contain";
+                    let (sx, sy) = (area.w / iw, area.h / ih);
+                    let s = if contain { sx.min(sy) } else { sx.max(sy) } * zoom;
+                    let (w, h) = (area.w / (iw * s), area.h / (ih * s));
+                    let x = (1. - w) * node.num("focus_x", 0.5);
+                    let y = (1. - h) * node.num("focus_y", 0.5);
+                    push(
+                        area,
+                        radius,
+                        Paint::Picture {
+                            name,
+                            picture: picture.clone(),
+                            uv: [x, y, w, h],
+                        },
+                    );
+                }
+            }
+            "icon" => {
+                let view = match node.get("view") {
+                    Value::Num(n) => [*n as f32; 2],
+                    Value::List(l) if l.len() == 2 => {
+                        [0, 1].map(|i| l[i].num().unwrap_or(24.) as f32)
+                    }
+                    _ => [24.; 2],
+                };
+                push(
+                    phys(node.area),
+                    0.,
+                    Paint::Icon {
+                        path: node.get("path").text(),
+                        view: view.map(|v| v.clamp(1., 4096.)),
+                        stroke: node.num("stroke", 0.),
+                        color,
+                    },
+                );
+            }
+            _ => {}
+        }
+        if let Some(style) = node.text.clone() {
+            let p = pad(node).map(|p| p * scale);
+            let mut inner = phys(node.area);
+            inner.x += p[3];
+            inner.y += p[0];
+            inner.w -= p[1] + p[3];
+            inner.h -= p[0] + p[2];
+            if node.kind == "text" {
+                // Layout rounds widths up. Keep fitting text on one line.
+                let width = (inner.w / scale + 0.5).max(1.);
+                let shaped = self.texts.shape(&style, Some(width));
+                push(
+                    inner,
+                    0.,
+                    Paint::Text {
+                        shaped,
+                        color,
+                        scale,
+                    },
+                );
+            } else {
+                self.mark_input(i, style, inner, opacity, scale, out);
+            }
+        }
+        let node = &self.nodes[i];
+        if self.keyboard && self.focus == Some(node.key) {
+            let width = node.num("ring_width", 2.) * scale;
+            if width > 0. {
+                let gap = 2. * scale;
+                let grow = gap + width;
+                out.push(Mark {
+                    area: Area {
+                        x: area.x - grow,
+                        y: area.y - grow,
+                        w: area.w + 2. * grow,
+                        h: area.h + 2. * grow,
+                    },
+                    radius: radius + grow,
+                    opacity,
+                    clip,
+                    clip_radius: clip_radius * dpi,
+                    paint: Paint::Fill {
+                        a: [0.; 4],
+                        b: [0.; 4],
+                        angle: 0.,
+                        border: width,
+                        border_color: node.look.ring,
+                    },
+                });
+            }
+        }
+    }
+
+    fn mark_input(
+        &mut self,
+        i: usize,
+        style: TextStyle,
+        inner: Area,
+        opacity: f32,
+        scale: f32,
+        out: &mut Vec<Mark>,
+    ) {
+        let shift = self.shift(i) * scale;
+        let node = &self.nodes[i];
+        let focused = self.focus == Some(node.key);
+        let color = node.look.color;
+        let faint = [color[0], color[1], color[2], color[3] * 0.55];
+        let placeholder = node.get("placeholder").text();
+        let empty = style.text.is_empty();
+        let shown = TextStyle {
+            text: if empty {
+                placeholder
+            } else {
+                style.text.clone()
+            },
+            ..style.clone()
+        };
+        let shaped = self.texts.shape(&shown, None);
+        let dpi = scale / self.nodes[i].scale.max(0.01);
+        let own = self.nodes[i].clip;
+        let clip = Area {
+            x: own.x * dpi,
+            y: own.y * dpi,
+            w: own.w * dpi,
+            h: own.h * dpi,
+        }
+        .cut(&inner);
+        let top = inner.y + (inner.h - shaped.size[1] * scale) / 2.;
+        let mut push = |area, paint| {
+            out.push(Mark {
+                area,
+                radius: 0.,
+                opacity,
+                clip,
+                clip_radius: 0.,
+                paint,
+            });
+        };
+        let bar = |x: f32, w: f32| Area {
+            x: inner.x + x * scale - shift,
+            y: top,
+            w,
+            h: shaped.size[1] * scale,
+        };
+        let solid = |c: Rgba| Paint::Fill {
+            a: c,
+            b: c,
+            angle: 0.,
+            border: 0.,
+            border_color: [0.; 4],
+        };
+        let (a, b) = self.selection(&style.text);
+        if focused && a < b {
+            let (x, end) = (shaped.caret(a), shaped.caret(b));
+            let tint = [color[0], color[1], color[2], 0.22];
+            push(bar(x, (end - x) * scale), solid(tint));
+        }
+        push(
+            Area {
+                x: inner.x - shift,
+                y: top,
+                ..inner
+            },
+            Paint::Text {
+                shaped: shaped.clone(),
+                color: if empty { faint } else { color },
+                scale,
+            },
+        );
+        if focused {
+            let caret = style
+                .text
+                .floor_char_boundary(self.caret.min(style.text.len()));
+            let x = if empty { 0. } else { shaped.caret(caret) };
+            push(bar(x, (1.5 * scale).max(1.)), solid(color));
+        }
+    }
+}
+
+impl Build<'_> {
+    fn element(&mut self, el: &Element, parent: Option<usize>, key: Key, depth: usize) {
+        if self.ui.nodes.len() >= NODES || depth > DEPTH {
+            self.ui.problem = Some("This theme draws too many elements.".into());
+            return;
+        }
+        let index = self.ui.nodes.len();
+        let above = parent.map(|p| self.ui.nodes[p].disabled);
+        self.ui.nodes.push(Node {
+            key,
+            kind: el.kind,
+            parent,
+            children: Vec::new(),
+            props: HashMap::new(),
+            handlers: Vec::new(),
+            bind: None,
+            text: None,
+            look: Look {
+                color: [1.; 4],
+                size: 14.,
+                weight: 400.,
+                font: "".into(),
+                ring: [1.; 4],
+            },
+            area: Area {
+                x: 0.,
+                y: 0.,
+                w: 0.,
+                h: 0.,
+            },
+            clip: Area {
+                x: 0.,
+                y: 0.,
+                w: 0.,
+                h: 0.,
+            },
+            scale: 1.,
+            shown: true,
+            disabled: above.unwrap_or(false),
+        });
+        if let Some(p) = parent {
+            self.ui.nodes[p].children.push(index);
+        }
+        let ui = &self.ui;
+        let local = [
+            ("hover", ui.over.contains(&key)),
+            ("pressed", ui.pressed == Some(key) && ui.over.contains(&key)),
+            (
+                "focus",
+                ui.focus == Some(key) && (ui.keyboard || el.kind == "input"),
+            ),
+            ("primed", ui.primed == Some(key)),
+        ];
+        let scope = self.env.len();
+        self.env
+            .extend(local.map(|(n, v)| (Name::from(n), Value::Bool(v))));
+        // Properties first, so children see their parent's disabled state.
+        let mut motion = Vec::new();
+        self.props(&el.items, index, &mut motion);
+        self.ui.nodes[index].disabled |= self.ui.nodes[index].yes("disabled");
+        self.animate(index, key, motion);
+        self.env.truncate(scope + local.len());
+        self.children(&el.items, index, key, depth);
+        self.env.truncate(scope);
+    }
+
+    fn props(&mut self, items: &[Item], node: usize, motion: &mut Vec<Change>) {
+        let scope = self.env.len();
+        for item in items {
+            match item {
+                Item::Prop("bind", Expr::Name(name, _), _) => {
+                    self.ui.nodes[node].bind = Some(name.clone());
+                }
+                Item::Prop(name, e, _) => {
+                    let v = self.ui.eval(e, &self.env);
+                    self.ui.nodes[node].props.insert(name, v);
+                }
+                Item::If(test, yes, no) => {
+                    let yes = self.ui.eval(test, &self.env).truthy().then_some(yes);
+                    self.props(yes.unwrap_or(no), node, motion);
+                }
+                Item::Let(name, e) => {
+                    let v = self.ui.eval(e, &self.env);
+                    self.env.push((name.clone(), v));
+                }
+                Item::On(event, actions) => {
+                    let env = self.env.clone();
+                    self.ui.nodes[node]
+                        .handlers
+                        .push((event, actions.clone(), env));
+                }
+                Item::Enter(timing, props) => {
+                    for (name, e) in props {
+                        let v = self.ui.eval(e, &self.env);
+                        motion.push((name, *timing, Some(v)));
+                    }
+                }
+                Item::Animate(names, timing) => {
+                    motion.extend(names.iter().map(|n| (*n, *timing, None)));
+                }
+                Item::Node(_) | Item::Part(..) | Item::Each(..) => {}
+            }
+        }
+        self.env.truncate(scope);
+    }
+
+    fn animate(&mut self, node: usize, key: Key, changes: Vec<Change>) {
+        let ui = &mut *self.ui;
+        let frame = ui.frame;
+        let fresh = !ui.keep.contains_key(&key);
+        let keep = ui.keep.entry(key).or_default();
+        keep.frame = frame;
+        let quick = |t: Timing| Timing {
+            ms: if ui.calm { 0. } else { t.ms },
+            ..t
+        };
+        // Entrances only apply to new elements, before ongoing transitions.
+        for (name, timing, from) in &changes {
+            let props = &mut ui.nodes[node].props;
+            let to = match props.get(name) {
+                Some(v) => v.clone(),
+                None => match *name {
+                    "opacity" | "scale" => Value::Num(1.),
+                    "x" | "y" => Value::Num(0.),
+                    _ => continue,
+                },
+            };
+            if let Some(from) = from {
+                if fresh && blends(from, &to) {
+                    keep.motions.insert(
+                        name,
+                        Motion {
+                            from: from.clone(),
+                            to: to.clone(),
+                            start: ui.now,
+                            timing: quick(*timing),
+                        },
+                    );
+                }
+                if changes.iter().any(|c| c.0 == *name && c.2.is_none()) {
+                    continue;
+                }
+            }
+            let motion = keep.motions.entry(name).or_insert_with(|| Motion {
+                from: to.clone(),
+                to: to.clone(),
+                start: f64::MIN,
+                timing: quick(*timing),
+            });
+            if motion.to != to {
+                let (current, _) = motion.at(ui.now);
+                let from = if blends(&current, &to) {
+                    current
+                } else {
+                    to.clone()
+                };
+                *motion = Motion {
+                    from,
+                    to,
+                    start: ui.now,
+                    timing: quick(*timing),
+                };
+            }
+            let (value, done) = motion.at(ui.now);
+            ui.moving |= !done;
+            props.insert(name, value);
+        }
+    }
+
+    fn children(&mut self, items: &[Item], node: usize, key: Key, depth: usize) {
+        let scope = self.env.len();
+        for (i, item) in items.iter().enumerate() {
+            let child = |extra: u64| {
+                let mut h = DefaultHasher::new();
+                (key, i, extra).hash(&mut h);
+                h.finish()
+            };
+            match item {
+                Item::Node(el) => self.element(el, Some(node), child(0), depth + 1),
+                Item::Part(name, args, _) => {
+                    let args: Vec<_> = args.iter().map(|e| self.ui.eval(e, &self.env)).collect();
+                    let theme = self.ui.theme.clone();
+                    let Some(part) = theme.file.parts.iter().find(|p| p.name == *name) else {
+                        continue;
+                    };
+                    if depth >= DEPTH {
+                        self.ui.problem = Some("A part of this theme uses itself.".into());
+                        return;
+                    }
+                    // Parts only see their own values and the theme's globals.
+                    let outer = std::mem::take(&mut self.env);
+                    self.env = part.params.iter().cloned().zip(args).collect();
+                    self.children(&part.items, node, child(0), depth + 1);
+                    self.env = outer;
+                }
+                Item::If(test, yes, no) => {
+                    let yes = self.ui.eval(test, &self.env).truthy().then_some(yes);
+                    let side = u64::from(yes.is_some());
+                    self.children(yes.unwrap_or(no), node, child(side), depth);
+                }
+                Item::Each(name, list, body, _) => {
+                    let list = self.ui.eval(list, &self.env);
+                    for (n, entry) in list.list().iter().enumerate() {
+                        // Follow an entry by its id when the list changes.
+                        let mut h = DefaultHasher::new();
+                        match entry.field("id") {
+                            Value::Null => n.hash(&mut h),
+                            id => id.text().hash(&mut h),
+                        }
+                        let at = self.env.len();
+                        self.env.push((name.clone(), entry.clone()));
+                        self.env.push(("index".into(), (n as f64).into()));
+                        self.children(body, node, child(h.finish()), depth);
+                        self.env.truncate(at);
+                        if self.ui.nodes.len() >= NODES {
+                            break;
+                        }
+                    }
+                }
+                Item::Let(name, e) => {
+                    let v = self.ui.eval(e, &self.env);
+                    self.env.push((name.clone(), v));
+                }
+                _ => {}
+            }
+        }
+        self.env.truncate(scope);
+    }
+}
+type Change = (&'static str, Timing, Option<Value>);
+
+/// Top, right, bottom and left, from one, two or four numbers.
+fn sides(v: &Value) -> [f32; 4] {
+    let n = |v: &Value| v.num().unwrap_or(0.) as f32;
+    match v.list() {
+        [] => [n(v); 4],
+        [y, x] => [n(y), n(x), n(y), n(x)],
+        [t, r, b, l] => [n(t), n(r), n(b), n(l)],
+        [all, ..] => [n(all); 4],
+    }
+}
+fn pad(node: &Node) -> [f32; 4] {
+    sides(node.get("padding"))
+}
+
+fn layout_style(node: &Node) -> taffy::Style {
+    use taffy::prelude as t;
+    let dim = |p: &str| match node.get(p) {
+        Value::Num(n) => Dimension::length(*n as f32),
+        Value::Percent(n) => Dimension::percent(*n as f32 / 100.),
+        _ => Dimension::auto(),
+    };
+    let edge = |p: &str| match node.get(p) {
+        Value::Num(n) => LengthPercentageAuto::length(*n as f32),
+        Value::Percent(n) => LengthPercentageAuto::percent(*n as f32 / 100.),
+        _ => LengthPercentageAuto::auto(),
+    };
+    let align = |p: &str| match &*node.get(p).text() {
+        "start" => Some(t::AlignItems::FlexStart),
+        "center" => Some(t::AlignItems::Center),
+        "end" => Some(t::AlignItems::FlexEnd),
+        "stretch" => Some(t::AlignItems::Stretch),
+        _ => None,
+    };
+    let four = |v: [f32; 4]| Rect {
+        top: v[0],
+        right: v[1],
+        bottom: v[2],
+        left: v[3],
+    };
+    let mut least = Size {
+        width: dim("min_width"),
+        height: dim("min_height"),
+    };
+    // Text gives way before it pushes its neighbors out.
+    if least.width.is_auto() && matches!(node.kind, "text" | "input") {
+        least.width = Dimension::length(0.);
+    }
+    let gap = match node.get("gap").list() {
+        [y, x] => [x, y].map(|v| v.num().unwrap_or(0.) as f32),
+        _ => [node.num("gap", 0.); 2],
+    };
+    let scroll = node.yes("scroll");
+    taffy::Style {
+        display: t::Display::Flex,
+        position: if node.yes("absolute") {
+            t::Position::Absolute
+        } else {
+            t::Position::Relative
+        },
+        overflow: taffy::Point {
+            x: taffy::Overflow::Visible,
+            y: if scroll {
+                taffy::Overflow::Hidden
+            } else {
+                taffy::Overflow::Visible
+            },
+        },
+        inset: Rect {
+            left: edge("left"),
+            right: edge("right"),
+            top: edge("top"),
+            bottom: edge("bottom"),
+        },
+        size: if node.parent.is_none() {
+            Size {
+                width: Dimension::percent(1.),
+                height: Dimension::percent(1.),
+            }
+        } else {
+            Size {
+                width: dim("width"),
+                height: dim("height"),
+            }
+        },
+        min_size: least,
+        max_size: Size {
+            width: dim("max_width"),
+            height: dim("max_height"),
+        },
+        aspect_ratio: node.get("aspect").num().map(|n| n as f32),
+        margin: match node.get("margin") {
+            Value::Text(_) => Rect::auto(),
+            v => four(sides(v)).map(LengthPercentageAuto::from_length),
+        },
+        padding: four(pad(node)).map(LengthPercentage::from_length),
+        gap: Size {
+            width: LengthPercentage::length(gap[0]),
+            height: LengthPercentage::length(gap[1]),
+        },
+        flex_direction: if node.kind == "row" {
+            t::FlexDirection::Row
+        } else {
+            t::FlexDirection::Column
+        },
+        flex_wrap: if node.yes("wrap") && node.kind != "text" {
+            t::FlexWrap::Wrap
+        } else {
+            t::FlexWrap::NoWrap
+        },
+        flex_grow: node.num("grow", 0.).max(0.),
+        flex_shrink: match node.get("shrink") {
+            Value::Num(n) => n.max(0.) as f32,
+            // Fixed sizes stay fixed unless a theme says otherwise.
+            _ if node.kind == "text" || node.num("grow", 0.) > 0. => 1.,
+            _ => 0.,
+        },
+        flex_basis: if node.num("grow", 0.) > 0. {
+            Dimension::length(0.)
+        } else {
+            Dimension::auto()
+        },
+        align_items: align("align"),
+        align_self: align("self"),
+        justify_content: match &*node.get("justify").text() {
+            "center" => Some(t::JustifyContent::Center),
+            "end" => Some(t::JustifyContent::FlexEnd),
+            "between" => Some(t::JustifyContent::SpaceBetween),
+            _ => None,
+        },
+        ..Default::default()
+    }
+}

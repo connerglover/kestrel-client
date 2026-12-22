@@ -1,0 +1,66 @@
+{
+  "name": "Kestrel",
+  "pages": [
+    {"id": "camera", "label": "Camera", "controls": [
+      {"id": "fov", "label": "Field of view", "kind": "slider", "min": 30, "max": 120, "step": 1, "default": 70},
+      {"id": "scale", "label": "Resolution", "kind": "slider", "min": 0.25, "max": 2, "step": 0.05, "default": 1},
+      {"id": "bobbing", "label": "View bobbing", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 1},
+      {"id": "distance", "label": "Third-person distance", "kind": "slider", "min": 1, "max": 12, "step": 0.5, "default": 4},
+      {"id": "shoulder", "label": "Third-person shoulder offset", "kind": "slider", "min": -1.5, "max": 1.5, "step": 0.1, "default": 0},
+      {"id": "hand", "label": "Show hand", "kind": "toggle", "default": true},
+      {"id": "hand_fov", "label": "Hand field of view", "kind": "slider", "min": 40, "max": 110, "step": 1, "default": 70, "when": {"id": "hand", "equals": true}},
+      {"id": "smoothing", "label": "Edge smoothing", "kind": "choice", "choices": ["Off", "Fast", "Temporal"], "default": "Temporal"}
+    ]},
+    {"id": "light", "label": "Light and shadow", "controls": [
+      {"id": "fullbright", "label": "Fullbright", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0},
+      {"id": "shadows", "label": "Sun and moon shadows", "kind": "toggle", "default": true},
+      {"id": "shadow_detail", "label": "Shadow detail", "kind": "choice", "choices": ["1024", "2048", "4096", "8192"], "default": "2048", "when": {"id": "shadows", "equals": true}},
+      {"id": "shadow_range", "label": "Shadow distance", "kind": "slider", "min": 16, "max": 96, "step": 8, "default": 64, "when": {"id": "shadows", "equals": true}},
+      {"id": "shadow_softness", "label": "Shadow softness", "kind": "slider", "min": 0, "max": 4, "step": 0.25, "default": 1, "when": {"id": "shadows", "equals": true}},
+      {"id": "bounce", "label": "Ray-traced bounce light", "kind": "choice", "choices": ["Off", "Low", "Medium", "High", "Ultra"], "default": "Low"},
+      {"id": "contact", "label": "Corner shading", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0.7},
+      {"id": "sunlight", "label": "Sun strength", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 1},
+      {"id": "skylight", "label": "Sky strength", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 1},
+      {"id": "lamps", "label": "Torch and lamp strength", "kind": "slider", "min": 0, "max": 3, "step": 0.05, "default": 1},
+      {"id": "night", "label": "Night brightness", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 1}
+    ]},
+    {"id": "surface", "label": "Surfaces", "controls": [
+      {"id": "relief", "label": "Texture depth", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0.3},
+      {"id": "gloss", "label": "Shine", "kind": "slider", "min": 0, "max": 1.5, "step": 0.05, "default": 0.8},
+      {"id": "reflections", "label": "Reflections", "kind": "choice", "choices": ["Off", "Water", "Everything"], "default": "Water"},
+      {"id": "wet", "label": "Wet ground", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0},
+      {"id": "sway", "label": "Plants move in the wind", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.7},
+      {"id": "water", "label": "Water", "kind": "choice", "choices": ["Simple", "Realistic"], "default": "Realistic"},
+      {"id": "waves", "label": "Waves", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.7, "when": {"id": "water", "equals": "Realistic"}},
+      {"id": "clarity", "label": "Water clarity", "kind": "slider", "min": 0.1, "max": 3, "step": 0.1, "default": 1, "when": {"id": "water", "equals": "Realistic"}}
+    ]},
+    {"id": "air", "label": "Sky and air", "controls": [
+      {"id": "clouds", "label": "Clouds", "kind": "choice", "choices": ["Off", "Flat", "Volumetric"], "default": "Flat"},
+      {"id": "cover", "label": "Cloud cover", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0.45},
+      {"id": "fog", "label": "Distance fog", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 0.5},
+      {"id": "shafts", "label": "Volumetric light", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 0.3}
+    ]},
+    {"id": "lens", "label": "Lens and color", "controls": [
+      {"id": "tone", "label": "Tone", "kind": "choice", "choices": ["Plain", "Natural", "Filmic"], "default": "Natural"},
+      {"id": "exposure", "label": "Exposure", "kind": "slider", "min": -3, "max": 3, "step": 0.1, "default": 0},
+      {"id": "adapt", "label": "Eye adaptation", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0.5},
+      {"id": "contrast", "label": "Contrast", "kind": "slider", "min": 0.5, "max": 1.5, "step": 0.05, "default": 1},
+      {"id": "saturation", "label": "Saturation", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 1.05},
+      {"id": "warmth", "label": "Warmth", "kind": "slider", "min": -1, "max": 1, "step": 0.05, "default": 0},
+      {"id": "bloom", "label": "Bloom", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0.2},
+      {"id": "sharpness", "label": "Sharpness", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0.3},
+      {"id": "blur", "label": "Motion blur", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0},
+      {"id": "focus", "label": "Depth of field", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0},
+      {"id": "fringe", "label": "Color fringing", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0},
+      {"id": "grain", "label": "Film grain", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0},
+      {"id": "vignette", "label": "Corner darkening", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0}
+    ]}
+  ],
+  "presets": [
+    {"id": "potato", "label": "Potato", "values": {"scale": 0.6, "smoothing": "Off", "shadows": false, "bounce": "Off", "contact": 0, "relief": 0, "gloss": 0, "reflections": "Off", "sway": 0, "water": "Simple", "clouds": "Off", "fog": 0.3, "shafts": 0, "adapt": 0, "bloom": 0, "sharpness": 0.5}},
+    {"id": "competitive", "label": "Competitive", "values": {"fov": 90, "bobbing": 0, "smoothing": "Fast", "fullbright": 1, "shadows": false, "bounce": "Off", "contact": 0, "relief": 0, "gloss": 0, "reflections": "Off", "sway": 0, "water": "Simple", "clouds": "Off", "fog": 0, "shafts": 0, "tone": "Plain", "adapt": 0, "bloom": 0, "saturation": 1.1, "sharpness": 0.4}},
+    {"id": "balanced", "label": "Balanced", "values": {}},
+    {"id": "cinematic", "label": "Cinematic", "values": {"shadow_detail": "4096", "shadow_softness": 1.5, "bounce": "Medium", "relief": 0.5, "gloss": 1, "reflections": "Everything", "clouds": "Volumetric", "fog": 0.6, "shafts": 0.8, "tone": "Filmic", "adapt": 0.7, "contrast": 1.1, "saturation": 1.15, "bloom": 0.35, "vignette": 0.25}},
+    {"id": "photoreal", "label": "Photoreal", "values": {"shadow_detail": "8192", "shadow_softness": 1.5, "bounce": "Ultra", "contact": 1, "relief": 0.8, "gloss": 1.1, "reflections": "Everything", "wet": 0.35, "sway": 1, "waves": 1, "clouds": "Volumetric", "cover": 0.5, "fog": 0.6, "shafts": 1, "tone": "Filmic", "adapt": 0.9, "contrast": 1.1, "saturation": 1.1, "bloom": 0.4, "blur": 0.25, "fringe": 0.15, "grain": 0.15, "vignette": 0.3}}
+  ]
+}

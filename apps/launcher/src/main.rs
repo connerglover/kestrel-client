@@ -1,0 +1,120 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Kestrel's launcher. Its look comes entirely from a theme.
+mod capture;
+mod desk;
+mod launch;
+mod library;
+mod shell;
+mod themes;
+#[cfg(test)]
+mod walk;
+
+use desk::Desk;
+use library::Result;
+use std::path::PathBuf;
+
+const HELP: &str = "kestrel-launcher [--data FOLDER] [--theme ID]
+  --add-build NAME PROGRAM [--options TEXT] [--terminal]
+                              Add a game build, or update the one with that name
+  --check FOLDER              Report problems in a theme and exit
+  --capture FILE [--size WxH] [--dpi N] [--set STATE=VALUE]
+                              Draw one frame to a PNG without a window";
+
+fn data_folder() -> Result<PathBuf> {
+    let from = |name: &str| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let base = if cfg!(windows) {
+        from("LOCALAPPDATA")
+    } else if cfg!(target_os = "macos") {
+        from("HOME").map(|h| h.join("Library/Application Support"))
+    } else {
+        from("XDG_DATA_HOME").or_else(|| from("HOME").map(|h| h.join(".local/share")))
+    };
+    let base = base.ok_or("Could not find a folder for Kestrel's data. Use --data.")?;
+    Ok(base.join("Kestrel"))
+}
+
+fn start() -> Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    let (mut data, mut theme, mut file) = (None, None, None);
+    let (mut build, mut options, mut terminal) = (None, String::new(), false);
+    let (mut size, mut dpi, mut sets) = ([1260, 790], 1., Vec::new());
+    while let Some(arg) = args.next() {
+        let name = arg.to_string_lossy().to_string();
+        let mut value = || args.next().ok_or(format!("{name} needs a value."));
+        match &*name {
+            "--data" => data = Some(PathBuf::from(value()?)),
+            "--add-build" => {
+                let label = value()?.to_string_lossy().to_string();
+                build = Some((label, PathBuf::from(value()?)));
+            }
+            "--options" => options = value()?.to_string_lossy().to_string(),
+            "--terminal" => terminal = true,
+            "--theme" => theme = Some(value()?.to_string_lossy().to_string()),
+            "--capture" => file = Some(PathBuf::from(value()?)),
+            "--set" => sets.push(value()?.to_string_lossy().to_string()),
+            "--dpi" => dpi = number(&value()?.to_string_lossy())?,
+            "--size" => {
+                let text = value()?.to_string_lossy().to_string();
+                let (w, h) = text.split_once('x').ok_or("Use a size such as 1260x790.")?;
+                size = [number(w)?, number(h)?].map(|n| n as u32);
+            }
+            "--check" => {
+                let theme = kestrel_interface::Theme::from_folder(
+                    &PathBuf::from(value()?),
+                    themes::CONTRACT,
+                )?;
+                println!("{} is ready to use.", theme.name);
+                return Ok(());
+            }
+            "--help" => {
+                println!("{HELP}");
+                return Ok(());
+            }
+            _ => return Err(format!("Unknown option {name}.\n{HELP}")),
+        }
+    }
+    let data = data.map_or_else(data_folder, Ok)?;
+    let data = std::path::absolute(data).map_err(|e| e.to_string())?;
+    let mut desk = Desk::open(&data)?;
+    if let Some((name, program)) = build {
+        let program = std::path::absolute(program).map_err(|e| e.to_string())?;
+        desk.library
+            .set_build(&name, &program, &options, terminal)?;
+        println!("{name} is ready to play.");
+        return Ok(());
+    }
+    if let Some(theme) = theme {
+        desk.use_theme(&theme)?;
+    }
+    match file {
+        Some(file) => capture::save(&mut desk, &file, size, dpi, &sets),
+        None => shell::run(desk),
+    }
+}
+fn number(text: &str) -> Result<f32> {
+    let n = text
+        .parse::<f32>()
+        .ok()
+        .filter(|n| (0.5..=8192.).contains(n));
+    n.ok_or(format!("{text} is not a usable number."))
+}
+
+fn main() {
+    if let Err(e) = start() {
+        eprintln!("{e}");
+        // Release builds have no console, so show what went wrong.
+        #[cfg(not(debug_assertions))]
+        if std::env::args().len() == 1 {
+            rfd::MessageDialog::new()
+                .set_title("Kestrel could not start")
+                .set_description(&e)
+                .set_level(rfd::MessageLevel::Error)
+                .show();
+        }
+        std::process::exit(1);
+    }
+}

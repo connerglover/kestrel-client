@@ -1,0 +1,270 @@
+//! Uses the shipped themes the way a person would, without a window.
+use crate::{
+    desk::{Ask, Desk},
+    themes,
+};
+use kestrel_interface::{
+    Value,
+    ui::{Grab, Press},
+};
+use std::{fs, path::Path};
+
+struct Walk {
+    desk: Desk,
+    now: f64,
+    size: [f32; 2],
+}
+impl Walk {
+    fn new(root: &Path, theme: &str) -> Self {
+        let mut desk = Desk::open(root).unwrap();
+        desk.use_theme(theme).unwrap();
+        let mut walk = Self {
+            desk,
+            now: 0.,
+            size: [1260., 790.],
+        };
+        walk.wait();
+        walk
+    }
+    /// Let every animation finish.
+    fn wait(&mut self) {
+        for _ in 0..6 {
+            self.now += 2.;
+            self.desk.ui.update(self.now, self.size);
+        }
+        assert!(!self.desk.ui.moving(), "The interface never settles");
+    }
+    fn point(&mut self, name: &str) {
+        let list = self.desk.ui.controls();
+        let found = list.iter().find(|c| c.0 == name);
+        let a = found
+            .unwrap_or_else(|| {
+                panic!(
+                    "No {name:?} in {:?}",
+                    list.iter().map(|c| &c.0).collect::<Vec<_>>()
+                )
+            })
+            .2;
+        self.desk
+            .ui
+            .pointer_moved(Some([a.x + a.w / 2., a.y + a.h / 2.]));
+    }
+    fn click(&mut self, name: &str) -> Vec<Ask> {
+        self.point(name);
+        assert_eq!(self.desk.ui.pointer_down(), Grab::None);
+        self.desk.ui.pointer_up();
+        self.done()
+    }
+    fn done(&mut self) -> Vec<Ask> {
+        let asks = self.desk.work();
+        self.wait();
+        asks
+    }
+    fn sees(&self, text: &str) -> bool {
+        self.desk.ui.shown_text().iter().any(|t| t.contains(text))
+    }
+}
+
+#[test]
+fn the_default_theme_works_with_a_pointer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    assert!(w.sees("Add a game build"));
+    assert_eq!(w.click("Add a game build"), [Ask::PickBuild]);
+    w.desk.add_build(&std::env::current_exe().unwrap());
+    w.wait();
+    assert!(w.sees("Play"));
+
+    w.click("Plugins");
+    assert!(w.sees("For the Default profile") && w.sees("No plugins on"));
+    w.click("FPS counter, off");
+    assert_eq!(w.desk.library.active_plugins(), ["fps"]);
+    assert!(!w.sees("No plugins on"));
+
+    w.click("Hide sidebar");
+    assert!(w.desk.ui.controls().iter().all(|c| c.0 != "Home"));
+    w.click("Show sidebar");
+    w.click("Settings");
+    w.click("Light");
+    assert!(w.desk.library.saved.light);
+    w.click("Home");
+    assert_eq!(w.click("Minimize"), [Ask::Minimize]);
+    assert_eq!(w.click("Close"), [Ask::Close]);
+
+    // The empty part of the title bar moves the window.
+    w.desk.ui.pointer_moved(Some([500., 12.]));
+    assert_eq!(w.desk.ui.pointer_down(), Grab::Window);
+}
+
+#[test]
+fn the_default_theme_works_with_a_keyboard() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Add a server");
+    assert_eq!(w.desk.ui.focused().as_deref(), Some("Name"));
+    w.desk.ui.insert("Summit");
+    w.desk.ui.press(Press::Tab { back: false });
+    w.desk.ui.insert("summit.example");
+    w.wait();
+    w.desk.ui.press(Press::Enter);
+    w.done();
+    assert!(w.sees("summit.example"));
+    assert_eq!(w.desk.library.saved.servers.len(), 1);
+
+    assert!(w.desk.ui.shortcut("ctrl+k"));
+    w.wait();
+    w.desk.ui.insert("plug");
+    w.wait();
+    w.desk.ui.press(Press::Enter);
+    w.done();
+    assert!(w.sees("For the Default profile"));
+    assert!(!w.desk.ui.typing(), "Search should close");
+
+    // Tab stays inside an open dialog, and Escape closes it.
+    w.desk.ui.shortcut("ctrl+k");
+    w.wait();
+    for _ in 0..12 {
+        w.desk.ui.press(Press::Tab { back: false });
+        let at = w.desk.ui.focused().unwrap();
+        assert!(!["Minimize", "FPS counter, off"].contains(&&*at), "{at}");
+        w.wait();
+    }
+    w.desk.ui.shortcut("escape");
+    w.wait();
+    w.desk.ui.shortcut("escape");
+    w.wait();
+    assert!(w.sees("Add a game build"));
+}
+
+#[test]
+fn text_fields_edit_whole_characters() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.desk.ui.shortcut("ctrl+k");
+    w.wait();
+    let text = |w: &Walk| w.desk.ui.state("query").text().to_string();
+    w.desk.ui.insert("aé日");
+    w.desk.ui.press(Press::Left { select: false });
+    w.desk.ui.press(Press::Backspace);
+    assert_eq!(text(&w), "a日");
+    w.desk.ui.press(Press::End { select: false });
+    w.desk.ui.press(Press::Home { select: true });
+    assert_eq!(w.desk.ui.selected_text().as_deref(), Some("a日"));
+    w.desk.ui.insert("new\nline");
+    assert_eq!(text(&w), "newline");
+}
+
+#[test]
+fn every_page_fits_at_each_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    for size in [[1920., 1080.], [1260., 790.], [720., 480.]] {
+        w.size = size;
+        for page in ["home", "plugins", "settings"] {
+            w.desk.ui.set_state("page", Value::from(page));
+            w.wait();
+            for (name, _, a) in w.desk.ui.controls() {
+                assert!(
+                    a.w > 0. && a.x >= -1. && a.x + a.w <= size[0] + 1.,
+                    "{name} at {size:?}: {a:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_different_theme_runs_the_same_launcher() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "classic");
+    assert!(w.sees("Welcome back, Player") && !w.sees("Settings"));
+    assert_eq!(w.click("Add a build"), [Ask::PickBuild]);
+    w.click("Options");
+    assert_eq!(w.click("Kestrel"), [Ask::NewTheme]);
+    assert_eq!(w.desk.library.saved.theme, "kestrel");
+    w.click("Hide sidebar");
+    // Saved states belong to their own theme and survive a restart.
+    let again = Desk::open(dir.path()).unwrap();
+    assert_eq!(again.ui.state("folded"), Value::Bool(true));
+}
+
+#[test]
+fn broken_themes_never_lock_anyone_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "classic");
+    let id = themes::copy(dir.path(), "classic").unwrap();
+    w.desk.use_theme(&id).unwrap();
+    let file = themes::location(dir.path(), &id).unwrap().join("theme.kui");
+    let good = fs::read_to_string(&file).unwrap();
+    // While editing, the last working version stays with the exact problem.
+    fs::write(&file, good.replace("fill: #2c2c2c", "fil: #2c2c2c")).unwrap();
+    w.desk.reload();
+    w.wait();
+    assert!(w.sees("Welcome back"));
+    assert!(
+        w.desk.notice.contains("no property called fil"),
+        "{}",
+        w.desk.notice
+    );
+    assert!(w.desk.notice.contains("Line "));
+    // On the next start the default theme takes over but the choice is kept.
+    let again = Desk::open(dir.path()).unwrap();
+    assert_eq!(
+        (&*again.theme, &*again.library.saved.theme),
+        ("kestrel", &*id)
+    );
+    fs::write(&file, good.replace("Welcome back", "Hello")).unwrap();
+    w.desk.reload();
+    w.wait();
+    assert!(w.sees("Hello, Player") && w.desk.notice.is_empty());
+}
+
+#[test]
+fn runaway_themes_are_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = themes::open_folder(dir.path()).unwrap().join("loop");
+    fs::create_dir(&folder).unwrap();
+    let head = "theme { api: 1 name: \"Loop\" }";
+    fs::write(
+        folder.join("theme.kui"),
+        format!("{head} part A() {{ box {{ A() A() }} }} screen launcher {{ A() }}"),
+    )
+    .unwrap();
+    let mut desk = Desk::open(dir.path()).unwrap();
+    desk.use_theme("my/loop").unwrap();
+    desk.ui.update(1., [800., 600.]);
+    desk.work();
+    assert!(desk.notice.contains("too many") || desk.notice.contains("uses itself"));
+    let deep = format!(
+        "{head} let a = {}1{} screen launcher {{ }}",
+        "(".repeat(5000),
+        ")".repeat(5000)
+    );
+    fs::write(folder.join("theme.kui"), deep).unwrap();
+    assert!(
+        desk.use_theme("my/loop")
+            .unwrap_err()
+            .contains("too deeply")
+    );
+}
+
+#[test]
+fn one_program_can_be_several_builds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut desk = Desk::open(dir.path()).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    let lib = &mut desk.library;
+    lib.set_build("Survival", &exe, "--seed 1", true).unwrap();
+    lib.set_build("Village", &exe, "--seed 2", false).unwrap();
+    lib.set_build("Survival", &exe, "--seed 3", true).unwrap();
+    assert!(lib.set_build("Bad", &exe, "\"open", false).is_err());
+    assert_eq!(lib.saved.builds.len(), 2);
+    assert_eq!(lib.build().unwrap().options, "--seed 3");
+
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Settings");
+    w.click("Open a terminal, on");
+    assert!(!w.desk.library.build().unwrap().terminal);
+    w.click("Use Village");
+    assert_eq!(w.desk.library.build().unwrap().name, "Village");
+}

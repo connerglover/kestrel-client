@@ -1,0 +1,13 @@
+// Depth of the world as the sun or moon sees it.
+@group(1) @binding(0) var tiles: texture_2d_array<f32>;
+struct Point { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) tile: u32 }
+@vertex fn vs(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
+              @location(4) code: f32, @location(5) offset: vec3f) -> Point {
+  let number = tile & 0x3fffffffu;
+  var p = pos + offset;
+  if code < 0. { p = wind(p, number, uv.y < 0.5); }
+  return Point(frame.to_sun * vec4f(p, 1.), uv, number);
+}
+@fragment fn fs(v: Point) {
+  if textureSampleLevel(tiles, crisp, v.uv, v.tile, 0.).a < 0.5 { discard; }
+}

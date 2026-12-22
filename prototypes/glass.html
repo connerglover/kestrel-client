@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kestrel launcher preview</title>
+<link rel="stylesheet" href="glass.css">
+<script defer src="glass-art.js"></script>
+<script defer src="glass-gpu.js"></script>
+<script defer src="glass.js"></script>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="win" class="win">
+  <header class="bar" data-drag>
+    <div class="lead">
+      <svg class="mark" viewBox="0 0 44 40" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"/></svg><span>Kestrel</span>
+      <button class="icon" id="fold" aria-label="Toggle sidebar" aria-controls="side" title="Toggle sidebar (Ctrl S)"><svg viewBox="0 0 24 24"><path d="M5 5h14q1.500 0 1.500 1.500v11q0 1.500-1.500 1.500H5q-1.500 0-1.500-1.500v-11Q3.500 5 5 5M9.500 5v14"/></svg></button>
+    </div>
+    <button class="where" id="find" title="Search (Ctrl K)"><svg viewBox="0 0 24 24"><path d="M10.500 4.500a6 6 0 1 1 0 12 6 6 0 0 1 0-12M15 15l4.500 4.500"/></svg><span id="where"></span></button>
+    <button class="icon ctl" id="min" aria-label="Minimize"><svg viewBox="0 0 24 24"><path d="M6.500 12h11"/></svg></button>
+    <button class="icon ctl" id="max" aria-label="Maximize"><svg viewBox="0 0 24 24"><path d="M7.500 7.500h9v9h-9z"/></svg></button>
+    <button class="icon ctl" id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+  </header>
+  <div class="body">
+  <aside class="side" id="side" aria-label="Launcher"><div class="inner">
+    <nav id="nav" aria-label="Pages"></nav>
+    <div class="spaces" id="spaces"><div class="track" id="track"></div></div>
+    <div class="dock">
+      <button class="who" id="who" aria-label="Player Robin"><b>R</b><span>Robin</span></button>
+      <div class="dots" id="dots" role="group" aria-label="Profiles"></div>
+    </div>
+  </div></aside>
+  <div id="slot"></div>
+  </div>
+</div>
+<button id="reopen" hidden>Open Kestrel</button>
+<main id="stage">
+  <section class="home" id="home">
+    <h1>Kestrel</h1>
+    <div class="go"><button class="play" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500Z"/></svg>Play</button><span class="ver" data-g>1.8.9</span></div>
+    <div class="favs" id="favs" aria-label="Favorite servers"></div>
+  </section>
+  <section class="page" id="page" hidden></section>
+  <section class="game off" id="game" hidden>
+    <div class="hud" id="hud" aria-hidden="true"></div>
+    <div class="cross" aria-hidden="true"></div>
+    <h2 id="gtitle">Kestrel</h2>
+    <div class="panel" id="panel" data-g><i id="sel"></i><div id="view"></div></div>
+    <p class="hint" data-g>Press Esc for the menu</p>
+  </section>
+</main>
+<dialog id="cmd" aria-label="Search"><input id="q" placeholder="Search Kestrel" autocomplete="off" spellcheck="false" aria-label="Search"><div id="hits"></div></dialog>
+<div id="say" role="status"></div>
+</body>
+</html>

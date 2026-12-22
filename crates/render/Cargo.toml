@@ -1,0 +1,16 @@
+[package]
+name = "kestrel-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+kestrel-scene = { path = "../scene" }
+pollster = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
+
+[dev-dependencies]
+tempfile = "3"

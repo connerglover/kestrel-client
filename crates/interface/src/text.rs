@@ -1,0 +1,128 @@
+//! Shaping, measuring and caching text.
+use cosmic_text::{
+    Align, Attrs, Buffer, Cursor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics,
+    Shaping, Weight, Wrap, fontdb,
+};
+use std::{collections::HashMap, rc::Rc};
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Style {
+    pub text: Rc<str>,
+    pub family: Rc<str>,
+    pub size: u32,
+    pub line: u32,
+    pub weight: u16,
+    pub spacing: i32,
+    pub wrap: bool,
+    pub align: u8,
+}
+
+pub struct Shaped {
+    pub buffer: Buffer,
+    pub size: [f32; 2],
+}
+
+pub struct Texts {
+    pub fonts: FontSystem,
+    pub family: Rc<str>,
+    cache: HashMap<(Style, Option<u32>), (Rc<Shaped>, u64)>,
+    frame: u64,
+}
+
+impl Texts {
+    pub fn new(files: &[Vec<u8>]) -> Self {
+        let mut fonts = FontSystem::new();
+        let db = fonts.db_mut();
+        db.set_sans_serif_family(if cfg!(windows) {
+            "Segoe UI"
+        } else if cfg!(target_os = "macos") {
+            "Helvetica Neue"
+        } else {
+            "DejaVu Sans"
+        });
+        let mut family: Rc<str> = "".into();
+        for file in files {
+            let source = fontdb::Source::Binary(std::sync::Arc::new(file.clone()));
+            for id in db.load_font_source(source) {
+                if family.is_empty()
+                    && let Some(name) = db.face(id).and_then(|f| f.families.first())
+                {
+                    family = name.0.as_str().into();
+                }
+            }
+        }
+        Self {
+            fonts,
+            family,
+            cache: HashMap::new(),
+            frame: 0,
+        }
+    }
+
+    /// Drop text that has not been drawn for a while.
+    pub fn next_frame(&mut self) {
+        self.frame += 1;
+        let frame = self.frame;
+        if frame.is_multiple_of(120) {
+            self.cache.retain(|_, (_, used)| frame - *used < 120);
+        }
+    }
+
+    pub fn shape(&mut self, style: &Style, width: Option<f32>) -> Rc<Shaped> {
+        // Whole pixels are enough to choose line breaks and keep the cache small.
+        let key = (style.clone(), width.map(|w| w.ceil().max(1.) as u32));
+        if let Some((shaped, used)) = self.cache.get_mut(&key) {
+            *used = self.frame;
+            return shaped.clone();
+        }
+        let size = f32::from_bits(style.size).clamp(1., 512.);
+        let line = f32::from_bits(style.line).clamp(1., 1024.);
+        let mut buffer = Buffer::new_empty(Metrics::new(size, line));
+        if style.wrap {
+            buffer.set_wrap(Wrap::WordOrGlyph);
+        } else {
+            buffer.set_wrap(Wrap::None);
+            buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
+        }
+        buffer.set_size(key.1.map(|w| w as f32), None);
+        let family = if style.family.is_empty() {
+            Family::SansSerif
+        } else {
+            Family::Name(&style.family)
+        };
+        let mut attrs = Attrs::new().family(family).weight(Weight(style.weight));
+        if style.spacing != 0 {
+            attrs = attrs.letter_spacing(style.spacing as f32 / 1000.);
+        }
+        let align = match style.align {
+            1 => Some(Align::Center),
+            2 => Some(Align::Right),
+            _ => None,
+        };
+        buffer.set_text(&style.text, &attrs, Shaping::Advanced, align);
+        buffer.shape_until_scroll(&mut self.fonts, false);
+        let (mut w, mut h) = (0_f32, 0_f32);
+        for run in buffer.layout_runs() {
+            w = w.max(run.line_w);
+            h = h.max(run.line_top + run.line_height);
+        }
+        let shaped = Rc::new(Shaped {
+            buffer,
+            size: [w, h.max(line)],
+        });
+        self.cache.insert(key, (shaped.clone(), self.frame));
+        shaped
+    }
+}
+
+impl Shaped {
+    /// Horizontal position of a byte offset in single-line text.
+    pub fn caret(&self, index: usize) -> f32 {
+        self.buffer
+            .cursor_position(&Cursor::new(0, index))
+            .map_or(0., |p| p.0)
+    }
+    pub fn index_at(&self, x: f32) -> usize {
+        self.buffer.hit(x, 1.).map_or(0, |c| c.index)
+    }
+}

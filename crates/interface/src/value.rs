@@ -1,0 +1,161 @@
+//! Values that themes compute with and hosts expose.
+use std::{collections::BTreeMap, rc::Rc};
+
+pub type Rgba = [f32; 4];
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Value {
+    #[default]
+    Null,
+    Bool(bool),
+    Num(f64),
+    Percent(f64),
+    Text(Rc<str>),
+    Color(Rgba),
+    List(Rc<Vec<Value>>),
+    Map(Rc<BTreeMap<String, Value>>),
+}
+
+impl Value {
+    pub fn truthy(&self) -> bool {
+        match self {
+            Self::Null => false,
+            Self::Bool(b) => *b,
+            Self::Num(n) | Self::Percent(n) => *n != 0.,
+            Self::Text(s) => !s.is_empty(),
+            Self::List(l) => !l.is_empty(),
+            Self::Color(_) | Self::Map(_) => true,
+        }
+    }
+    pub fn num(&self) -> Option<f64> {
+        match self {
+            Self::Num(n) => Some(*n),
+            _ => None,
+        }
+    }
+    pub fn color(&self) -> Option<Rgba> {
+        match self {
+            Self::Color(c) => Some(*c),
+            _ => None,
+        }
+    }
+    pub fn text(&self) -> Rc<str> {
+        match self {
+            Self::Text(s) => s.clone(),
+            Self::Num(n) => n.to_string().into(),
+            Self::Percent(n) => format!("{n}%").into(),
+            Self::Bool(b) => b.to_string().into(),
+            _ => "".into(),
+        }
+    }
+    pub fn list(&self) -> &[Value] {
+        match self {
+            Self::List(l) => l,
+            _ => &[],
+        }
+    }
+    pub fn field(&self, name: &str) -> Value {
+        match self {
+            Self::Map(m) => m.get(name).cloned().unwrap_or_default(),
+            _ => Self::Null,
+        }
+    }
+    pub fn map(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Self {
+        Self::Map(Rc::new(
+            entries.into_iter().map(|(k, v)| (k.into(), v)).collect(),
+        ))
+    }
+}
+
+impl From<&str> for Value {
+    fn from(s: &str) -> Self {
+        Self::Text(s.into())
+    }
+}
+impl From<bool> for Value {
+    fn from(b: bool) -> Self {
+        Self::Bool(b)
+    }
+}
+impl From<f64> for Value {
+    fn from(n: f64) -> Self {
+        Self::Num(n)
+    }
+}
+impl FromIterator<Value> for Value {
+    fn from_iter<T: IntoIterator<Item = Value>>(items: T) -> Self {
+        Self::List(Rc::new(items.into_iter().collect()))
+    }
+}
+
+pub fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+/// Built-in functions with their accepted argument counts.
+pub const FUNCTIONS: &[(&str, usize, usize)] = &[
+    ("mix", 3, 3),
+    ("alpha", 2, 2),
+    ("min", 2, 2),
+    ("max", 2, 2),
+    ("clamp", 3, 3),
+    ("round", 1, 1),
+    ("floor", 1, 1),
+    ("abs", 1, 1),
+    ("sin", 1, 1),
+    ("mod", 2, 2),
+    ("len", 1, 1),
+    ("lower", 1, 1),
+    ("upper", 1, 1),
+    ("first", 1, 1),
+    ("contains", 2, 2),
+    ("pick", 2, 2),
+];
+
+pub fn call(name: &str, args: &[Value]) -> Value {
+    let n = |i: usize| args[i].num().unwrap_or(0.);
+    match name {
+        "mix" => match (&args[0], &args[1]) {
+            (Value::Color(a), Value::Color(b)) => {
+                Value::Color(mix(*a, *b, n(2).clamp(0., 1.) as f32))
+            }
+            (Value::Num(a), Value::Num(b)) => Value::Num(a + (b - a) * n(2)),
+            _ => Value::Null,
+        },
+        "alpha" => args[0].color().map_or(Value::Null, |c| {
+            Value::Color([c[0], c[1], c[2], n(1).clamp(0., 1.) as f32])
+        }),
+        "min" => n(0).min(n(1)).into(),
+        "max" => n(0).max(n(1)).into(),
+        "clamp" => n(0).min(n(2)).max(n(1)).into(),
+        "round" => n(0).round().into(),
+        "floor" => n(0).floor().into(),
+        "abs" => n(0).abs().into(),
+        "sin" => n(0).sin().into(),
+        "mod" if n(1) != 0. => n(0).rem_euclid(n(1)).into(),
+        "len" => match &args[0] {
+            Value::Text(s) => (s.chars().count() as f64).into(),
+            v => (v.list().len() as f64).into(),
+        },
+        "lower" => args[0].text().to_lowercase().as_str().into(),
+        "upper" => args[0].text().to_uppercase().as_str().into(),
+        "first" => args[0]
+            .text()
+            .chars()
+            .take(1)
+            .collect::<String>()
+            .as_str()
+            .into(),
+        // Search helper. Case never matters.
+        "contains" => args[0]
+            .text()
+            .to_lowercase()
+            .contains(&args[1].text().to_lowercase())
+            .into(),
+        "pick" if !args[0].list().is_empty() => {
+            let list = args[0].list();
+            list[(n(1).max(0.) as usize) % list.len()].clone()
+        }
+        _ => Value::Null,
+    }
+}

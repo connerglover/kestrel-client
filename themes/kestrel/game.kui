@@ -1,0 +1,250 @@
+// Kestrel's in-game menus. They match the launcher's default theme.
+// See docs/themes.md for the language and for what a game provides.
+theme { api: 1  name: "Kestrel"  author: "Kestrel" }
+font "Manrope.ttf"
+
+state page = ""        // "" is the pause menu
+state tab = ""
+
+let accent = #a9c8ee
+let on_accent = #0d1a2b
+let ink = #f5f6f9
+let soft = #ffffffc4
+let faint = #ffffff14
+let hovered = #ffffff24
+let chosen = #ffffff2b
+let rule = #ffffff1f
+let clear = #ffffff00
+let tint = #1f242ec7
+
+let short = height < 560
+let panel = min(width - 32, 860)
+let tall = min(height - 32, 600)
+
+let i_mark = "M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"
+let i_cross = "m7 7 10 10M17 7 7 17"
+
+let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Kestrel"
+let about = world.player + ", " + world.mode + (world.seed == "" ? "" : ", seed " + world.seed)
+
+key "escape" {
+  if page != "" { set page = "" }
+  else if status == "paused" or status == "ready" or status == "terminal" { resume() }
+}
+
+part Big(name, main) {
+  row {
+    height: short ? 38 : 44  padding: [0, 16]  radius: 10  align: center
+    fill: main ? (hover ? mix(accent, #ffffff, 0.2) : accent) : hover ? hovered : faint
+    color: main ? on_accent : ink
+    size: 15  weight: main ? 700 : 620
+    scale: pressed ? 0.98 : 1
+    animate fill 140ms
+    animate scale 260ms spring
+    text { text: name }
+  }
+}
+
+part Heading(name) {
+  text { text: name  size: 17  weight: 720  spacing: -0.02  margin: [22, 0, 2, 0] }
+}
+
+part Tab(id, name) {
+  row {
+    height: 36  padding: [0, 12]  align: center  radius: 8
+    fill: tab == id ? chosen : hover ? faint : clear
+    color: tab == id or hover ? ink : soft
+    animate fill, color 140ms
+    on click { set tab = id }
+    text { text: name }
+  }
+}
+
+part Pill(name, here) {
+  row {
+    height: 30  padding: [0, 13]  radius: 7  align: center  size: 13
+    fill: here ? chosen : hover ? faint : clear
+    color: here or hover ? ink : soft
+    animate fill, color 140ms
+    text { text: name }
+  }
+}
+
+part Control(c) {
+  if c.kind == "toggle" {
+    row {
+      label: c.label + (c.on ? ", on" : ", off")
+      min_height: 46  gap: 16  align: center  padding: [4, 2]
+      on click { option_press(c.id) }
+      text { text: c.label  grow: 1 }
+      box {
+        width: 36  height: 20  radius: 10  fill: c.on ? accent : #7d84a57a
+        animate fill 180ms
+        box {
+          absolute: true  top: 3  left: 3  width: 14  height: 14  radius: 7  fill: #ffffff
+          x: c.on ? 16 : 0
+          animate x 300ms spring
+        }
+      }
+    }
+  }
+  if c.kind == "choice" {
+    row {
+      min_height: 46  gap: 16  align: center  padding: [4, 2]
+      text { text: c.label  grow: 1 }
+      row {
+        radius: 9  padding: 3  gap: 2  fill: faint
+        each name in c.choices {
+          row { radius: 7  label: c.label + ", " + name  on click { option_choose(c.id, name) }  Pill(name, c.text == name) }
+        }
+      }
+    }
+  }
+  if c.kind == "slider" {
+    row {
+      min_height: 46  gap: 16  align: center  padding: [4, 2]
+      text { text: c.label  grow: 1 }
+      text { text: c.text  color: soft  size: 13 }
+      box {
+        label: c.label  value: c.at  step: c.step
+        width: 34%  height: 30  justify: center  radius: 8
+        on slide { option_slide(c.id, at) }
+        let hot = hover or pressed or focus
+        box { height: 4  radius: 2  fill: hovered }
+        box { absolute: true  left: 0  top: 13  height: 4  radius: 2  fill: accent  width: 100% * c.at }
+        box {
+          absolute: true  left: 100% * c.at  top: 7  width: 16  height: 16  radius: 8  fill: #ffffff
+          margin: [0, 0, 0, -8]
+          shadow: 8  shadow_color: #00000060  shadow_y: 2
+          scale: hot ? 1.15 : 1
+          animate scale 220ms spring
+        }
+      }
+    }
+  }
+  box { height: 1  fill: rule }
+}
+
+part Pause() {
+  column {
+    absolute: true  left: 16  top: 16  bottom: 16  width: min(width - 32, 320)
+    padding: short ? 18 : 24  gap: 8  radius: 14
+    glass: 34  fill: tint  border: 1  border_color: rule
+    shadow: 40  shadow_color: #00000059  shadow_y: 12
+    enter 320ms out { x: -28  opacity: 0 }
+    row {
+      gap: 10  align: center
+      icon { path: i_mark  view: [44, 40]  width: 22  height: 20 }
+      text { text: "Kestrel"  weight: 700  spacing: -0.02 }
+    }
+    box { grow: 1 }
+    text { text: title  size: short ? 26 : 34  weight: 760  spacing: -0.035 }
+    text { text: about  color: soft  margin: [0, 0, short ? 6 : 14, 0] }
+    if message != "" { text { text: message  size: 13  color: #ffd2b0  margin: [0, 0, 8, 0] } }
+
+    if status == "save_failed" {
+      row { radius: 10  on click { save() }  column { grow: 1  Big("Try again", true) } }
+      row { radius: 10  on click { discard() }  column { grow: 1  Big("Quit without saving", false) } }
+    } else {
+      if status == "dead" { row { radius: 10  on click { respawn() }  column { grow: 1  Big("Respawn", true) } } }
+      else { row { radius: 10  on click { resume() }  column { grow: 1  Big(status == "ready" ? "Play" : "Resume", true) } } }
+      row { radius: 10  on click { set page = "settings" }  column { grow: 1  Big("Settings", false) } }
+      row { radius: 10  on click { quit() }  column { grow: 1  Big("Save and quit", false) } }
+    }
+  }
+}
+
+part Card(s, about) {
+  row {
+    grow: 1  width: 30%  min_height: 74  padding: [12, 14]  radius: 10
+    label: s.label
+    fill: s.on ? chosen : hover ? hovered : faint
+    border: 1.5  border_color: s.on ? accent : clear
+    animate fill, border_color 160ms
+    on click { shader_preset(s.id) }
+    column {
+      gap: 3  grow: 1
+      text { text: s.label  size: 15  weight: 700 }
+      text { text: about  size: 12.5  color: soft }
+    }
+  }
+}
+
+// How the picture looks overall. The other pages fine-tune it.
+part Look() {
+  if len(shader.packs) > 1 {
+    text { text: "Shader pack"  weight: 700  margin: [0, 0, 8, 0] }
+    row {
+      radius: 9  padding: 3  gap: 2  fill: faint  self: start  margin: [0, 0, 18, 0]
+      each s in shader.packs {
+        row { radius: 7  label: s.label + " pack"  on click { shader_pack(s.id) }  Pill(s.label, s.on) }
+      }
+    }
+  }
+  row {
+    wrap: true  gap: 10
+    each s in shader.presets {
+      Card(s, s.id == "original" ? "As the game draws it" : s.id == "potato" ? "For slow computers" : s.id == "competitive" ? "Fullbright and fast, for PvP" : s.id == "balanced" ? "Real light, familiar look" : s.id == "cinematic" ? "Soft shadows and glowing air" : s.id == "photoreal" ? "For strong graphics cards" : "")
+    }
+  }
+  if shader.changed { text { text: "You've adjusted this look. Choose it again to undo that."  color: soft  size: 13  margin: [14, 2, 0, 2] } }
+  each p in shader.pages { if p.id == "camera" {
+    box { height: 14 }
+    each c in p.controls { if c.id == "fov" { Control(c) } }
+  } }
+}
+
+part Settings() {
+  box {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center
+    modal: true  on outside { set page = "" }
+    row {
+      width: panel  height: tall  radius: 14  clip: true
+      glass: 40  fill: tint  border: 1  border_color: rule
+      shadow: 50  shadow_color: #00000070  shadow_y: 16
+      enter 340ms out { y: 18  opacity: 0  scale: 0.985 }
+      column {
+        width: panel < 640 ? 132 : 190  padding: [20, 10]  gap: 2  fill: #00000026
+        text { text: "Settings"  size: 20  weight: 740  spacing: -0.03  margin: [0, 0, 12, 10] }
+        Tab("", "Look")
+        each p in shader.pages { if p.controls != [] { Tab(p.id, p.label) } }
+        box { height: 1  fill: rule  margin: [8, 10] }
+        each p in options { Tab(p.id, p.label) }
+        box { grow: 1 }
+        row {
+          height: 36  padding: [0, 12]  align: center  radius: 8  color: hover ? ink : soft  fill: hover ? faint : clear
+          on click { options_reset() }
+          text { text: "Reset all" }
+        }
+      }
+      box {
+        grow: 1  min_width: 0
+        row {
+          label: "Close settings"
+          absolute: true  right: 12  top: 12  width: 32  height: 32  radius: 8  align: center  justify: center
+          fill: hover ? hovered : clear  color: hover ? ink : soft
+          animate fill 120ms
+          on click { set page = "" }
+          icon { path: i_cross  width: 18  height: 18  stroke: 1.5 }
+        }
+        column {
+          grow: 1  min_height: 0  scroll: true  margin: [52, 0, 0, 0]  padding: [0, 28, 24, 28]
+          each p in options {
+            if p.id == tab { each c in p.controls { Control(c) } }
+          }
+          each p in shader.pages {
+            if p.id == tab { each c in p.controls { Control(c) } }
+          }
+          if tab == "" { Look() }
+        }
+      }
+    }
+  }
+}
+
+screen game {
+  color: ink  size: 14  weight: 560  ring: accent
+  fill: page == "" ? #0a0d1438 : #0a0d1470
+  animate fill 260ms
+  if page == "" { Pause() } else { Settings() }
+}

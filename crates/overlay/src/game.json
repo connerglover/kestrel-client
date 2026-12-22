@@ -1,0 +1,12 @@
+{
+  "pages": [
+    {"id": "game", "label": "Game", "controls": [
+      {"id": "fullscreen", "label": "Fullscreen", "kind": "toggle", "default": false},
+      {"id": "vsync", "label": "Match the display's refresh rate", "kind": "toggle", "default": true},
+      {"id": "sensitivity", "label": "Mouse sensitivity", "kind": "slider", "min": 0.1, "max": 3, "step": 0.05, "default": 1},
+      {"id": "invert", "label": "Invert vertical look", "kind": "toggle", "default": false},
+      {"id": "calm", "label": "Reduce motion in menus", "kind": "toggle", "default": false}
+    ]}
+  ],
+  "presets": [{"id": "default", "label": "Default", "values": {}}]
+}

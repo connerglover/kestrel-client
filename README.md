@@ -17,6 +17,7 @@ offscreen results do not establish gameplay compatibility for the main client.
 | From the repository root | Command |
 | --- | --- |
 | Build the native workspace | `cargo build --workspace --locked` |
+| Open the [launcher](docs/themes.md) | `cargo run --release --locked --offline -p kestrel-launcher` |
 | Open the native viewer as Guest for one launch | `cargo run --locked --offline -p kestrel-client -- --sample --guest` |
 | List [local players](tools/distribution/README.md#choose-an-offline-player) | `cargo run --locked --offline -p kestrel-client -- accounts list` |
 | Open the viewer with the selected player | `cargo run --locked --offline -p kestrel-client -- --sample` |
