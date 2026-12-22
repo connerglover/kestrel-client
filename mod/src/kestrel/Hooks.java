@@ -34,6 +34,8 @@ public final class Hooks {
     private static boolean original;
     private static float scale = 1;
     private static int waiting;
+    /** Left side of the fullscreen window. Tests put it beside the screens. */
+    static int corner;
 
     private Hooks() {}
 
@@ -69,6 +71,35 @@ public final class Hooks {
         } catch (Throwable problem) {
             say("The test did not start. " + problem);
         }
+    }
+
+    /**
+     * Show the finished frame. A minimized window shows nothing and never waits
+     * for the screen, so drawing on would pile up work that has to be finished
+     * before the game answers again.
+     */
+    public static void update() {
+        Display.update();
+        boolean hidden = Display.isCreated() && !Display.isVisible();
+        MinecraftClient.getInstance().skipGameRender = hidden;
+        if (hidden) {
+            try {
+                Thread.sleep(30);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /**
+     * Fullscreen is a window without borders that covers the screen. The screen
+     * keeps its mode, so changing to another program and back takes no time.
+     */
+    public static void setFullscreen(boolean on) throws org.lwjgl.LWJGLException {
+        System.setProperty("org.lwjgl.opengl.Window.undecorated", String.valueOf(on));
+        Display.setLocation(on ? corner : -1, on ? 0 : -1);
+        // This makes the window again, as wide as the mode says.
+        Display.setDisplayMode(on ? Display.getDesktopDisplayMode() : Display.getDisplayMode());
     }
 
     static void stop(Throwable problem) {

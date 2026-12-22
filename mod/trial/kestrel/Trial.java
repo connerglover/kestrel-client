@@ -469,6 +469,13 @@ public final class Trial implements Runnable {
             client.player.sendChatMessage("/time set " + view[6]);
             client.player.sendChatMessage("/tp @p " + view[1] + " " + view[2] + " " + view[3]);
             settled = false;
+            if (view[0].startsWith("full")) {
+                Hooks.corner = -4000;
+                client.toggleFullscreen();
+                Hooks.say("Trial fullscreen " + client.options.fullscreen + ", " + client.width + "x" + client.height
+                        + ", window " + org.lwjgl.opengl.Display.getWidth() + "x"
+                        + org.lwjgl.opengl.Display.getHeight() + " at " + org.lwjgl.opengl.Display.getX());
+            }
             next();
         } else if (!settled && seconds > (at == 0 ? 8 : 5)) {
             settled = true;

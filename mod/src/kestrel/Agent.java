@@ -46,7 +46,7 @@ public final class Agent implements ClassFileTransformer {
             CALLS.put(eyes, 1);
         }
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 2);
+        CALLS.put(CLIENT, 5);
         CALLS.put(GAME_RENDERER, 24);
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
@@ -316,6 +316,11 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitMethodInsn(int code, String owner, String name, String type, boolean shared) {
             String to = owner + "." + name + type;
+            if (id.startsWith("ave.") && owner.equals("org/lwjgl/opengl/Display")
+                    && (name.equals("update") || name.equals("setFullscreen"))) {
+                call(HOOKS, name, type);
+                return;
+            }
             if (id.equals("bfk.a(FJ)V") && to.equals("bew.c(FF)V")) { // increaseTransforms
                 call(PLUGINS, "turn", "(Ljava/lang/Object;FF)V");
                 return;

@@ -2,7 +2,7 @@
 //! without passing through the processor.
 use crate::gl::{Gl, Kind, Picture};
 use ash::{khr, vk};
-use std::ffi::c_void;
+use std::{cell::RefCell, collections::VecDeque, ffi::c_void, time::Duration};
 use wgpu::hal::{self, vulkan::Api};
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -43,7 +43,11 @@ pub struct Share {
     casts: Option<(u32, Side)>,
     /// Whether `casts` belongs to this frame.
     cast: bool,
+    /// Work the card may not have finished, oldest first.
+    sent: RefCell<VecDeque<wgpu::SubmissionIndex>>,
 }
+/// Most work to have waiting. A frame has one to three parts.
+const WAITING: usize = 6;
 
 fn text(e: impl std::fmt::Display) -> String {
     format!("Could not share the game's picture. {e}")
@@ -121,6 +125,7 @@ impl Share {
             pair: None,
             casts: None,
             cast: false,
+            sent: RefCell::default(),
         })
     }
 
@@ -373,7 +378,19 @@ impl Share {
             let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
             queue.add_signal_semaphore(self.done.0, None);
         }
-        self.queue.submit([]);
+        let mut sent = self.sent.borrow_mut();
+        sent.push_back(self.queue.submit([]));
+        // Nothing else slows the game down when its window isn't on the screen.
+        if sent.len() > WAITING {
+            let wait = wgpu::PollType::Wait {
+                submission_index: sent.pop_front(),
+                timeout: Some(Duration::from_secs(1)),
+            };
+            match self.device.poll(wait) {
+                Ok(_) | Err(wgpu::PollError::Timeout) => {}
+                Err(e) => return Err(text(e)),
+            }
+        }
         Ok(())
     }
 
