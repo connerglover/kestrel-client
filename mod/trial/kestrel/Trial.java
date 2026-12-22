@@ -97,11 +97,12 @@ public final class Trial implements Runnable {
                     client.options.vsync = false;
                     org.lwjgl.opengl.Display.setVSyncEnabled(false);
                     client.options.maxFramerate = 260;
-                    String name = "trial-" + System.currentTimeMillis();
+                    String name = System.getProperty("kestrel.name", "trial-" + System.currentTimeMillis());
                     client.startIntegratedServer(name, name,
-                            new LevelInfo(Long.getLong("kestrel.seed", 12345), LevelInfo.GameMode.CREATIVE, true, false,
+                            new LevelInfo(Long.getLong("kestrel.seed", 12345), LevelInfo.GameMode.CREATIVE,
+                                    System.getProperty("kestrel.layers") == null, false,
                                     LevelGeneratorType.getTypeFromName(System.getProperty("kestrel.type", "default")))
-                                    .enableCommands());
+                                    .setGeneratorOptions(System.getProperty("kestrel.layers", "")).enableCommands());
                     next();
                 }
                 break;
@@ -111,6 +112,18 @@ public final class Trial implements Runnable {
                 }
                 break;
             case 2:
+                if (System.getProperty("kestrel.build") != null && !built) {
+                    client.options.viewDistance = 12;
+                    if (!there && seconds > 3) {
+                        there = true;
+                        client.player.sendChatMessage("/tp @p 0 64 0");
+                    }
+                    if (seconds > 18) {
+                        build(client);
+                    }
+                    since = built ? now : since;
+                    break;
+                }
                 if (seconds > 6 && System.getProperty("kestrel.views") != null) {
                     step = 1000;
                     since = now;
@@ -366,6 +379,59 @@ public final class Trial implements Runnable {
      * they are separated by semicolons. -Dkestrel.first=FILE names commands to
      * type before the second.
      */
+    private boolean there;
+    private boolean built;
+    private boolean settled;
+    private volatile boolean busy;
+    private int line;
+    private java.util.List<String> lines;
+
+    /** Let the game run a file of commands, some at a time. */
+    private void build(final MinecraftClient client) {
+        if (busy) {
+            return;
+        }
+        try {
+            if (lines == null) {
+                lines = java.nio.file.Files.readAllLines(new File(System.getProperty("kestrel.build")).toPath(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+            }
+        } catch (java.io.IOException e) {
+            Hooks.say("Trial could not build. " + e);
+        }
+        if (lines == null || line >= lines.size()) {
+            built = true;
+            Hooks.say("Trial built " + line + " lines");
+            return;
+        }
+        final java.util.List<String> part = lines.subList(line, Math.min(lines.size(), line + 25));
+        line += part.size();
+        busy = true;
+        client.getServer().submit(new Runnable() {
+            @Override
+            public void run() {
+                for (String each : part) {
+                    if (each.startsWith("!click ")) {
+                        String[] at = each.split(" ");
+                        net.minecraft.entity.player.ServerPlayerEntity player =
+                                client.getServer().getPlayerManager().getPlayers().get(0);
+                        boolean done = ((net.minecraft.block.entity.SignBlockEntity) player.world.getBlockEntity(
+                                new net.minecraft.util.math.BlockPos(Integer.parseInt(at[1]), Integer.parseInt(at[2]),
+                                        Integer.parseInt(at[3])))).onActivate(player);
+                        Hooks.say("Trial clicked " + each + " " + done + ", now at " + (int) player.x + " " + (int) player.y
+                                + " " + (int) player.z + ", time " + player.world.getTimeOfDay() + ", rain "
+                                + player.world.getLevelProperties().isRaining());
+                        continue;
+                    }
+                    if (client.getServer().getCommandManager().execute(client.getServer(), each) < 1) {
+                        Hooks.say("Trial failed " + each);
+                    }
+                }
+                busy = false;
+            }
+        });
+    }
+
     private void views(MinecraftClient client, double seconds) {
         String[] all = System.getProperty("kestrel.views").split(";");
         int at = (step - 1000) / 2;
@@ -402,8 +468,13 @@ public final class Trial implements Runnable {
             client.player.sendAbilitiesUpdate();
             client.player.sendChatMessage("/time set " + view[6]);
             client.player.sendChatMessage("/tp @p " + view[1] + " " + view[2] + " " + view[3]);
+            settled = false;
             next();
+        } else if (!settled && seconds > (at == 0 ? 8 : 5)) {
+            settled = true;
+            count = 0;
         } else if (seconds > (at == 0 ? 11 : 8)) {
+            measure(view[0]);
             picture(client, view[0]);
             next();
         }
