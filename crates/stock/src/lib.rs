@@ -279,7 +279,11 @@ fn quiet(mojang: &Path, root: &Path) -> Result<PathBuf> {
     let failed = |e: std::io::Error| format!("Could not prepare the game's log. {e}");
     let text = fs::read_to_string(mojang).map_err(failed)?;
     let own = root.join("log.xml");
-    fetch::store(&own, without_session(&text)?.as_bytes())?;
+    let text = without_session(&text)?;
+    // Another game may be reading it, and then Windows doesn't let it be replaced.
+    if fs::read(&own).ok().as_deref() != Some(text.as_bytes()) {
+        fetch::store(&own, text.as_bytes())?;
+    }
     Ok(own)
 }
 fn without_session(text: &str) -> Result<String> {
@@ -392,6 +396,27 @@ mod tests {
         assert!(text.contains("Session ID is") && text.contains("<MarkerFilter/>"));
         assert!(text.find("Session ID").unwrap() < text.find("<MarkerFilter").unwrap());
         assert!(without_session("<Root/>").is_err());
+    }
+
+    #[test]
+    fn a_log_in_use_does_not_stop_the_next_game() {
+        let root = tempfile::tempdir().unwrap();
+        let mojang = root.path().join("mojang.xml");
+        fs::write(&mojang, "<filters></filters>").unwrap();
+        let own = quiet(&mojang, root.path()).unwrap();
+        let lock = |on| {
+            let mut may = fs::metadata(&own).unwrap().permissions();
+            may.set_readonly(on);
+            fs::set_permissions(&own, may).unwrap();
+        };
+        // Windows refuses to replace such a file, as it does one that is being read.
+        lock(true);
+        let again = quiet(&mojang, root.path());
+        lock(false);
+        assert_eq!(again.unwrap(), own);
+        fs::write(&own, "old").unwrap();
+        quiet(&mojang, root.path()).unwrap();
+        assert!(fs::read_to_string(&own).unwrap().contains("Session ID"));
     }
 
     #[test]

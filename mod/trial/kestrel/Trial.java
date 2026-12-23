@@ -541,7 +541,6 @@ public final class Trial implements Runnable {
                 since = System.nanoTime() - 7880000000L;
                 return;
             }
-            struck = false;
             if (bursting(client, view[0])) {
                 double by = Double.parseDouble(System.getProperty("kestrel.pan", "0"));
                 client.player.x += by;
@@ -549,6 +548,7 @@ public final class Trial implements Runnable {
                 client.player.prevTickX += by;
                 return;
             }
+            struck = false;
             measure(view[0]);
             picture(client, view[0]);
             next();

@@ -331,5 +331,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
     let a = textureSampleLevel(air, soft, uv, 0.);
     color = color * a.a + a.rgb;
   }
-  return vec4f(min(max(color, vec3f(0.)), vec3f(500.)), 1.);
+  // Mobs and other things the game draws may be elsewhere in the next frame.
+  let stays = z >= 1. || textureLoad(normals, c, 0).a < 0.9;
+  return vec4f(min(max(color, vec3f(0.)), vec3f(500.)), select(THING, 1., stays));
 }

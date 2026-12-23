@@ -23,43 +23,58 @@ fn same_fluid(id: u32, lava: bool) -> bool { return select(id == 8u || id == 9u,
 fn holds(id: u32, lava: bool) -> bool {
   return same_fluid(id, lava) || (id != 0u && (blocks[id].color.a > 0.5 || id == 20u || id == 79u || id == 95u));
 }
-// The four columns of blocks around a place: what holds the fluid at its sides,
-// and where the fluid goes on above and below.
-struct Columns { cell: vec3i, side: vec4f, up: vec4f, low: vec4f }
+// The four columns of blocks around a place, in the layer that it is in. Each one
+// is `full`, has a surface (`tops`) or is empty. `rise` and `sink` are what it
+// turns into at its upper and lower end, unless `keep` says that it goes on.
+struct Columns { cell: vec3i, full: vec4f, tops: vec4f, rise: vec4f, sink: vec4f, keep: vec4f }
+const EDGE = 0.68; // as dense as the rounded body is at its skin
+// Between a dense and an empty block. It lets a body that ends at both reach
+// exactly to the border between them, so nothing sticks out or stops early.
+const HALF = 2. * EDGE - 1.;
 fn columns_at(cell: vec3i, lava: bool) -> Columns {
-  var out = Columns(cell, vec4f(0.), vec4f(0.), vec4f(0.));
+  var out = Columns(cell, vec4f(0.), vec4f(0.), vec4f(0.), vec4f(0.), vec4f(0.));
+  var own: array<u32, 4>; var above: array<u32, 4>;
+  var falls = false;
   for (var i = 0; i < 4; i++) {
     let c = vec3f(cell + vec3i(i & 1, 0, i >> 1u)) + 0.5;
-    let id = block_at(c); let above = block_at(c + vec3f(0., 1., 0.));
-    out.side[i] = select(0., 1., holds(id, lava));
-    // A wall that goes on belongs to the fall beside it.
-    out.up[i] = select(0., 1., same_fluid(above, lava) || (!same_fluid(id, lava) && holds(id, lava) && holds(above, lava)));
-    out.low[i] = select(0., 1., same_fluid(block_at(c - vec3f(0., 1., 0.)), lava));
+    own[i] = block_at(c); above[i] = block_at(c + vec3f(0., 1., 0.));
+    falls = falls || (same_fluid(own[i], lava) && same_fluid(above[i], lava));
+  }
+  for (var i = 0; i < 4; i++) {
+    let fluid = same_fluid(own[i], lava);
+    let dense = fluid || holds(own[i], lava);
+    let more = holds(above[i], lava);
+    // A wall ends where the fluid beside it does, unless that goes on.
+    let goes_on = select(falls, same_fluid(above[i], lava), fluid);
+    out.full[i] = select(0., 1., dense && goes_on);
+    out.tops[i] = select(0., 1., dense && !goes_on);
+    out.rise[i] = select(select(0., HALF, dense || more), 1., dense && more);
+    let under = holds(block_at(vec3f(cell + vec3i(i & 1, -1, i >> 1u)) + 0.5), lava);
+    out.sink[i] = select(0., HALF, dense || under);
+    out.keep[i] = select(0., 1., fluid || (dense && under));
   }
   return out;
 }
 fn column_cell(p: vec3f) -> vec3i { return vec3i(floor(vec3f(p.x - 0.5, p.y, p.z - 0.5))); }
 // How far inside the rounded body of a fluid a point is. The body is where the
 // blocks around, blurred over `wide`, are dense enough. That rounds corners both
-// ways and stays within the blocks. `high` is the surface above the point.
+// ways, joins one layer to the next and stays within the blocks. `high` is the
+// surface above the point.
 fn within(p: vec3f, high: f32, around_: Columns, wide: f32) -> f32 {
   let w = saturate((p.xz - vec2f(around_.cell.xz) - 1.) / (2. * wide) + 0.5);
   let share = vec4f((1. - w.x) * (1. - w.y), w.x * (1. - w.y), (1. - w.x) * w.y, w.x * w.y);
-  let floor_ = f32(around_.cell.y); let y = p.y - floor_;
-  // Where a fall meets the fluid below it, it spreads out.
-  let foot = smoothstep(0.6, 1., dot(share, around_.low)) * (1. - sqrt(1. - pow(1. - saturate(y / (wide * 1.2)), 2.)));
-  let side = (dot(share, around_.side) - mix(0.68, 0.5, foot)) * 2. * wide;
-  let up = dot(share, around_.up);
-  if up >= 0.5 { return min(side, 1. - y + (up - 0.5) * 2. * wide); }
-  // The top curves down toward the sides, all the way to the ground if it is thin.
-  let whole = clamp(high - floor_, 0.02, 1.);
-  let s = 1. - saturate(side / wide);
-  return min(side, whole - min(whole, wide * 1.1) * (1. - sqrt(1. - s * s)) - y);
+  let y = p.y - f32(around_.cell.y);
+  let soft_ = wide * 1.2;
+  let surface = saturate((high - p.y) / soft_ + EDGE);
+  var c = around_.full + around_.tops * surface;
+  c = mix(c, around_.rise, smoothstep(1. - wide, 1., y) * (1. - around_.tops));
+  c = mix(c, around_.sink, (1. - smoothstep(0., wide, y)) * (1. - around_.keep));
+  return (dot(share, c) - EDGE) * soft_;
 }
-// The height is only known where the view came in. Below that a fluid fills its
-// blocks, and one that rises above it is as high as a still one.
+// The height is only known where the view came in. Below that, next to a fall, a
+// fluid fills its blocks. One that rises above it is as high as a still one.
 fn surface_of(up: i32, known: f32, level: f32) -> f32 {
-  return select(select(level + f32(up) + 0.89, 9e3, up < 0), known, up == 0);
+  return select(level + f32(up) + select(0.89, 1., up < 0), known, up == 0);
 }
 struct Landed { hit: bool, p: vec3f, n: vec3f }
 // Follow the view from a flat side of a fluid to its rounded body.

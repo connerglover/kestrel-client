@@ -36,6 +36,7 @@ struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, ligh
 @group(0) @binding(8) var crisp: sampler;             // keeps texture pixels square
 
 const PI = 3.14159265;
+const THING = 0.75; // the last number of a lit pixel that belongs to a mob or a particle
 // WORLD, the size of the loaded blocks, is added in front of this file.
 
 @vertex fn full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
