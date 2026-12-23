@@ -801,13 +801,13 @@ part Layout() {
   }
   if layout.hud {
     box { height: 1  fill: rule }
-    row { min_height: 54  gap: 14  align: center  Words("Use the original HUD", "Your version is kept in Kestrel's folder", "")  row { radius: 8  label: "Use the original HUD"  on click { hud_original() }  Small("Use it", false) } }
+    row { min_height: 54  gap: 14  align: center  Words("Use the original HUD", "Your version is kept in this profile's folder", "")  row { radius: 8  label: "Use the original HUD"  on click { hud_original() }  Small("Use it", false) } }
   }
   Heading("Menus")
   row { min_height: 54  gap: 14  align: center  Words("Edit the menus", "Change any part of these menus. Ctrl+E does this on every page", "")  row { radius: 8  label: "Edit the menus"  on click { menu_edit() }  Small("Edit", false) } }
   if layout.menu {
     box { height: 1  fill: rule }
-    row { min_height: 54  gap: 14  align: center  Words("Use the original menus", "Your version is kept in Kestrel's folder", "")  row { radius: 8  label: "Use the original menus"  on click { menu_original() }  Small("Use it", false) } }
+    row { min_height: 54  gap: 14  align: center  Words("Use the original menus", "Your version is kept in this profile's folder", "")  row { radius: 8  label: "Use the original menus"  on click { menu_original() }  Small("Use it", false) } }
   }
   if len(plugins) > 0 {
     Heading("On the HUD")

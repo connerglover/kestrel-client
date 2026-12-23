@@ -3,6 +3,7 @@
 mod capture;
 mod desk;
 mod desktop;
+mod last;
 mod launch;
 mod library;
 mod shell;

@@ -85,6 +85,7 @@ public final class Agent implements ClassFileTransformer {
     public static void premain(String options, Instrumentation game) throws Exception {
         folder = new File(Agent.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getParentFile();
         game.addTransformer(new Agent());
+        Life.begin();
     }
 
     @Override

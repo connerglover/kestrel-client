@@ -11,7 +11,7 @@ use std::{
 pub struct Looks {
     /// The theme folder that the launcher chose, if it has one.
     theme: Option<PathBuf>,
-    /// Kestrel's data folder. Changes go here when the theme has no file for them.
+    /// The profile's folder, or Kestrel's without a launcher. Changes go here when the theme has no file for them.
     home: PathBuf,
 }
 impl Looks {

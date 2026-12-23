@@ -489,7 +489,7 @@ impl App {
         self.desk.refresh();
         let [w, h] = self.desk.window.least;
         window.set_min_inner_size(Some(LogicalSize::new(w, h)));
-        window.set_theme(Some(if self.desk.library.saved.light {
+        window.set_theme(Some(if self.desk.library.look.light {
             winit::window::Theme::Light
         } else {
             winit::window::Theme::Dark
@@ -510,7 +510,7 @@ impl App {
     }
 
     fn work(&mut self, events: &ActiveEventLoop) {
-        let light = self.desk.library.saved.light;
+        let light = self.desk.library.look.light;
         for ask in self.desk.work() {
             let Some(window) = self.window.clone() else {
                 return;
@@ -597,7 +597,7 @@ impl App {
                 }
             }
         }
-        if light != self.desk.library.saved.light {
+        if light != self.desk.library.look.light {
             self.dress();
         }
         if let Some(window) = &self.window {

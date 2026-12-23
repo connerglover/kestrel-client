@@ -1,5 +1,6 @@
 //! The launcher without a window: data, the current theme and what actions do.
 use crate::{
+    last::Now,
     launch::{self, Checked, Running},
     library::{Library, Result},
     sources, themes,
@@ -105,7 +106,17 @@ fn long_date(date: &str) -> String {
 struct Getting {
     build: u64,
     server: Option<u64>,
+    /// Start without plugins.
+    safe: bool,
     percent: u8,
+}
+
+/// The last game didn't close the normal way.
+struct Crash {
+    profile: u64,
+    safe: bool,
+    /// Plugins turned on since a game last closed the normal way.
+    plugins: Vec<String>,
 }
 
 pub struct Desk {
@@ -120,6 +131,7 @@ pub struct Desk {
     log: Option<std::path::PathBuf>,
     pub running: Option<Running>,
     getting: Option<Getting>,
+    crash: Option<Crash>,
     /// The browser is open for signing in.
     signing: Option<Stop>,
     pub blur: bool,
@@ -141,7 +153,7 @@ impl Desk {
     pub fn open(root: &Path) -> Result<Self> {
         let (library, notice) = Library::open(root)?;
         let mut notice = notice.unwrap_or_default();
-        let mut id = library.saved.theme.clone();
+        let mut id = library.look.theme.clone();
         let theme = themes::load(root, &id).or_else(|e| {
             notice = format!("Your theme could not be used, so this is the default one. {e}");
             id = themes::DEFAULT.into();
@@ -167,6 +179,7 @@ impl Desk {
             log: None,
             running: None,
             getting: None,
+            crash: None,
             signing: None,
             blur: false,
             maximized: false,
@@ -179,6 +192,8 @@ impl Desk {
             wrote: None,
         };
         desk.show(&id)?;
+        desk.look_back();
+        desk.refresh();
         Ok(desk)
     }
 
@@ -226,8 +241,20 @@ impl Desk {
     pub fn use_theme(&mut self, id: &str) -> Result<()> {
         self.remember();
         self.show(id)?;
-        self.library.saved.theme = id.into();
+        self.library.look.theme = id.into();
+        self.library.save_look()?;
         self.library.save()
+    }
+    /// Another profile is in use, so show its theme.
+    fn follow(&mut self) -> Result<()> {
+        self.remember();
+        let id = self.library.look.theme.clone();
+        self.show(&id).or_else(|e| {
+            self.show(themes::DEFAULT)?;
+            Err(format!(
+                "This profile's theme could not be used, so this is the default one. {e}"
+            ))
+        })
     }
     /// A file in the current theme changed. Keep the working version if the new one fails.
     pub fn reload(&mut self) {
@@ -276,6 +303,7 @@ impl Desk {
             ("account", self.library.who(self.signing.is_some())),
             ("notice", self.notice.as_str().into()),
             ("notice_log", self.log.is_some().into()),
+            ("crash", self.crash_data()),
             (
                 "news",
                 self.news
@@ -462,7 +490,7 @@ impl Desk {
             let list = &self.library.saved.builds;
             let build = list.iter().find(|b| b.id == g.build);
             let build = build.ok_or("That build was removed.")?;
-            launch::start_official(&self.library, build, &game, g.server)
+            launch::start_official(&self.library, build, &game, g.server, g.safe)
         });
         match started {
             Ok(run) => self.running = Some(run),
@@ -481,7 +509,47 @@ impl Desk {
             self.notice = format!("{} closed {how}.", run.name);
             self.log = Some(run.log);
         }
+        if run.official {
+            self.over(code == Some(0));
+        }
         self.refresh();
+    }
+    /// Take note of how the original game ended.
+    fn over(&mut self, well: bool) {
+        self.library.catch_up();
+        let last = self.library.last_game().1;
+        let plugins = self.library.game_over(well).unwrap_or_else(|e| {
+            self.notice = e;
+            Vec::new()
+        });
+        self.crash = (!well).then_some(Crash {
+            profile: last.profile,
+            safe: last.safe,
+            plugins,
+        });
+    }
+    /// Find out how a game ended that this launcher didn't wait for.
+    fn look_back(&mut self) {
+        let (now, last) = self.library.last_game();
+        if self.running.is_none() && now == Now::Crashed {
+            self.over(false);
+            self.log = Some(launch::log(&self.library, last.build)).filter(|l| l.is_file());
+            if self.notice.is_empty() {
+                self.notice = "Minecraft closed unexpectedly the last time.".into();
+            }
+        }
+    }
+    fn crash_data(&self) -> Value {
+        let Some(crash) = &self.crash else {
+            return Value::Null;
+        };
+        let name = self.library.profile_name(crash.profile);
+        let plugins = crash.plugins.iter().map(|p| Value::from(p.as_str()));
+        Value::map([
+            ("profile", name.unwrap_or_default().into()),
+            ("safe", crash.safe.into()),
+            ("plugins", plugins.collect()),
+        ])
     }
 
     /// Edit the theme on screen. One that ships with Kestrel is copied first.
@@ -590,15 +658,16 @@ impl Desk {
         asks
     }
 
-    fn act(&mut self, Command { name, args }: &Command, asks: &mut Vec<Ask>) -> Result<()> {
+    pub fn act(&mut self, Command { name, args }: &Command, asks: &mut Vec<Ask>) -> Result<()> {
         match &**name {
-            "play" | "join" => {
+            "play" | "play_safe" | "join" => {
                 if self.getting.is_some() {
                     return Err("Minecraft is still being prepared.".into());
                 }
                 if self.running.is_some() {
                     return Err("The game is already running.".into());
                 }
+                let safe = &**name == "play_safe";
                 let server = args.first().and_then(Value::num).map(|n| n as u64);
                 let official = self.library.build().filter(|b| b.official).map(|b| b.id);
                 if let Some(build) = official {
@@ -606,14 +675,21 @@ impl Desk {
                     self.getting = Some(Getting {
                         build,
                         server,
+                        safe,
                         percent: 0,
                     });
                     let account = self.library.account.clone();
                     asks.push(Ask::Get(self.library.game_folder(), account));
                 } else {
-                    self.running = Some(launch::start(&self.library, server)?);
+                    self.running = Some(launch::start(&self.library, server, safe)?);
                     asks.push(Ask::Started);
                 }
+                self.notice.clear();
+                self.log = None;
+                self.crash = None;
+            }
+            "crash_clear" => {
+                self.crash = None;
                 self.notice.clear();
                 self.log = None;
             }
@@ -686,7 +762,15 @@ impl Desk {
             "window_close" => asks.push(Ask::Close),
             // Half-typed player names are normal. Only finished ones are saved.
             "player_set" => drop(self.library.apply(name, args)),
-            _ => self.library.apply(name, args)?,
+            _ => {
+                let before = self.library.look.theme.clone();
+                let done = self.library.apply(name, args);
+                if self.library.look.theme != before {
+                    asks.push(Ask::NewTheme);
+                    return done.and(self.follow());
+                }
+                done?;
+            }
         }
         Ok(())
     }

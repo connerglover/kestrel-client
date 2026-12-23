@@ -7,15 +7,19 @@ mod catalog;
 mod disk;
 mod exchange;
 mod lockdown;
+mod minecraft;
 mod offline;
 mod options;
+pub mod own;
 pub mod pack;
 mod preview;
 mod shader;
 
 pub use backup::ProfileBackup;
 pub use catalog::CatalogFile;
-pub use disk::{check_new_file, read_selected_file, selected_directory, write_new_file};
+pub use disk::{
+    check_new_file, read_selected_file, selected_directory, write_new_file, write_whole,
+};
 pub use exchange::ProfileParts;
 pub use lockdown::LockdownState;
 pub use offline::{OfflineAccounts, OfflinePlayer};

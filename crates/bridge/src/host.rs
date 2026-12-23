@@ -65,13 +65,27 @@ pub struct Host {
     look: Option<(Look, [u32; 2])>,
 }
 
-/// Where the launcher keeps plugins and choices, and the profile in use.
-fn launcher() -> Option<(PathBuf, u64)> {
+/// What the launcher passed on.
+struct Launch {
+    /// Where it keeps plugins and choices.
+    home: PathBuf,
+    profile: u64,
+    /// The profile's own files.
+    own: Option<PathBuf>,
+    /// Without plugins, for this game only.
+    safe: bool,
+}
+fn launcher() -> Option<Launch> {
     let file = PathBuf::from(std::env::var_os("KESTREL_LAUNCH")?);
     let details = std::fs::read(&file).unwrap_or_default();
     let details: serde_json::Value = serde_json::from_slice(&details).unwrap_or_default();
-    let profile = details["profile"]["id"].as_u64().unwrap_or(0);
-    Some((file.parent()?.into(), profile))
+    let profile = &details["profile"];
+    Some(Launch {
+        home: file.parent()?.into(),
+        profile: profile["id"].as_u64().unwrap_or(0),
+        own: profile["folder"].as_str().map(Into::into),
+        safe: details["safe"] == true,
+    })
 }
 
 /// The game as the add-on wrote it down. Settings are filled in for each plugin.
@@ -142,9 +156,17 @@ impl Host {
         let (addon, game) = (block.text()?, block.text()?);
         let (addon, game) = (Path::new(&addon), Path::new(&game));
         let share = Share::open()?;
-        let (home, profile) = launcher().unwrap_or_else(|| (game.into(), 0));
-        let looks = Looks::new(chosen_theme(), &home);
-        let (options, notice) = Options::open(&game.join("kestrel-options.json"), 70.)?;
+        let launch = launcher().unwrap_or_else(|| Launch {
+            home: game.into(),
+            profile: 0,
+            own: None,
+            safe: false,
+        });
+        let home = &launch.home;
+        let looks = Looks::new(chosen_theme(), launch.own.as_deref().unwrap_or(home));
+        let file = launch.own.as_deref().unwrap_or(game);
+        let file = file.join("kestrel-options.json");
+        let (options, notice) = Options::open_with(&file, &game.join("shaders"), 70.)?;
         let mut notices: Vec<_> = notice.into_iter().collect();
         let (d, q) = (&share.device, &share.queue);
         let mut menu = Menu::new(d, q, FORMAT, looks.folder(menu::FILE), &options)?;
@@ -153,9 +175,13 @@ impl Host {
             notices.push(hud.problem.clone());
         }
         let (own, added) = (addon.join("plugins"), home.join("plugins"));
-        let found = kestrel_plugins::about::gather(&own, &added);
+        let found = if launch.safe {
+            Default::default()
+        } else {
+            kestrel_plugins::about::gather(&own, &added)
+        };
         notices.extend(found.problems);
-        let (choices, problem) = Choices::open(&home.join(choices::FILE), profile);
+        let (choices, problem) = Choices::open(&home.join(choices::FILE), launch.profile);
         notices.extend(problem);
         let mut plugins = Plugins::new(found.all)?;
         notices.extend(plugins.choose(&choices));
@@ -408,7 +434,7 @@ impl Host {
         });
         self.menu.say(match done {
             Ok(kept) => {
-                format!("Back to how it came. Your version is in Kestrel's folder as {kept}.")
+                format!("Back to how it came. Your version is in this profile's folder as {kept}.")
             }
             Err(e) => e,
         });

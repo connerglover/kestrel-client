@@ -105,10 +105,14 @@ fn accept(settings: &Settings, values: &mut Values) {
 impl Options {
     /// Read saved options. Unusable entries fall back to their defaults.
     pub fn open(path: &Path, fov: f32) -> Result<(Self, Option<String>)> {
+        // Shader packs sit in a folder beside the options.
+        Self::open_with(path, &path.with_file_name("shaders"), fov)
+    }
+    /// The same with shader packs from another folder.
+    pub fn open_with(path: &Path, shaders: &Path, fov: f32) -> Result<(Self, Option<String>)> {
         let game: Settings = serde_json::from_str(GAME).map_err(|e| e.to_string())?;
         game.validate()?;
-        // Shader packs sit in a folder beside the options.
-        let (packs, problems) = Pack::all(&path.with_file_name("shaders"));
+        let (packs, problems) = Pack::all(shaders);
         let mut notice = problems.into_iter().next();
         let mut saved = match fs::File::open(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

@@ -1,5 +1,8 @@
 //! Everything the launcher remembers. Themes see it as data and change it through actions.
-use crate::sources::{self, Offer, Sources};
+use crate::{
+    last::{self, Last, Now},
+    sources::{self, Offer, Sources},
+};
 use kestrel_account::Account;
 use kestrel_interface::Value;
 use kestrel_plugins::{
@@ -7,14 +10,16 @@ use kestrel_plugins::{
     about::{self, Found},
     choices, panel,
 };
-use kestrel_store::Store;
+pub use kestrel_store::write_whole;
+use kestrel_store::{
+    Store,
+    own::{self, Backup, Look, Own, Player, Why},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
-    io::{self, Write},
+    fs, io,
     path::{Path, PathBuf},
-    time::SystemTime,
 };
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -58,10 +63,11 @@ pub struct Saved {
     schema: u32,
     next: u64,
     pub player: String,
-    pub light: bool,
+    /// The tone and theme from before every profile had its own.
+    light: bool,
     pub calm: bool,
     pub after: After,
-    pub theme: String,
+    theme: String,
     pub builds: Vec<Build>,
     pub build: Option<u64>,
     /// The Rust build to return to after using the Java game.
@@ -100,8 +106,15 @@ pub struct Library {
     added: BTreeSet<String>,
     choices: Choices,
     pub sources: Sources,
+    own: Own,
+    /// The selected profile's theme, tone and account.
+    pub look: Look,
+    backups: Vec<Backup>,
 }
 
+fn stored(e: kestrel_store::Error) -> String {
+    e.to_string()
+}
 /// Kestrel's own plugins. They sit in the add-on, which the game reads too.
 fn own_plugins(_root: &Path) -> PathBuf {
     #[cfg(test)]
@@ -132,15 +145,6 @@ fn clean_address(address: &str) -> Result<String> {
     Ok(address.into())
 }
 
-pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let folder = path.parent().unwrap_or(Path::new("."));
-    let mut file = tempfile::NamedTempFile::new_in(folder)?;
-    file.write_all(bytes)?;
-    file.as_file().sync_all()?;
-    file.persist(path).map_err(|e| e.error)?;
-    Ok(())
-}
-
 impl Library {
     /// Returns a message when saved settings could not be used.
     pub fn open(root: &Path) -> Result<(Self, Option<String>)> {
@@ -161,11 +165,7 @@ impl Library {
                     Ok(_) => return Err(format!("{FILE} comes from a newer launcher.")),
                     Err(_) => {
                         // Keep the damaged file so nothing is lost.
-                        let stamp = SystemTime::now()
-                            .duration_since(SystemTime::UNIX_EPOCH)
-                            .map_or(0, |d| d.as_secs());
-                        let aside = root.join(format!("launcher.damaged-{stamp}.json"));
-                        fs::rename(&path, &aside)
+                        let aside = own::set_aside(&path)
                             .map_err(|e| format!("Could not set aside {FILE}. {e}"))?;
                         notice = Some(format!(
                             "Your launcher settings were damaged, so they were reset. The old file is {}.",
@@ -176,9 +176,38 @@ impl Library {
                 }
             }
         };
-        let profiles = Store::open(root).map_err(|e| format!("Could not read profiles. {e}"))?;
+        let failed = |e| format!("Could not read profiles. {e}");
+        let profiles = match Store::open(root) {
+            Err(kestrel_store::Error::Invalid(_)) => {
+                let aside = own::set_aside(&root.join("profiles.json")).map_err(failed)?;
+                notice = Some(format!(
+                    "The list of your profiles was damaged, so there is a new one. The old file is {}. The backups still have your profiles.",
+                    aside.display()
+                ));
+                Store::open(root)
+            }
+            opened => opened,
+        };
+        let profiles = profiles.map_err(failed)?;
         let selected = profiles.selected().id;
         let (choices, damaged) = Choices::open(&root.join(choices::FILE), selected);
+        let list = profiles.profiles().iter();
+        let list: Vec<_> = list.map(|p| (p.id, &*p.name)).collect();
+        let old = Look::new(&saved.theme, saved.light);
+        let play = root.join("minecraft/game");
+        let export = |id| choices.export(id);
+        let (own, moved) = Own::open(root, &play, &list, selected, &old, export)
+            .map_err(|e| format!("Could not give your profiles their own settings. {e}"))?;
+        if moved {
+            notice.get_or_insert(
+                "Your settings are now part of your profile. A copy of the old files is in its backups."
+                    .into(),
+            );
+        }
+        let (look, odd) = own
+            .look(selected, &Look::new(crate::themes::DEFAULT, false))
+            .map_err(stored)?;
+        let backups = own.backups().0;
         let mut library = Self {
             root: root.into(),
             saved,
@@ -188,11 +217,15 @@ impl Library {
             added: BTreeSet::new(),
             choices,
             sources: Sources::open(root),
+            own,
+            look,
+            backups,
         };
         library.add_official();
         let problems = library.find_plugins();
         library.keep_old_choices()?;
-        let notice = notice.or(damaged).or(problems);
+        let unsettled = library.settle().err();
+        let notice = notice.or(damaged).or(odd).or(unsettled).or(problems);
         Ok((library, notice))
     }
 
@@ -334,6 +367,174 @@ impl Library {
     pub fn game_folder(&self) -> PathBuf {
         self.root.join("minecraft")
     }
+    /// Where the original game keeps worlds and options.
+    pub fn play_folder(&self) -> PathBuf {
+        self.game_folder().join("game")
+    }
+    /// The selected profile's own files.
+    pub fn own_folder(&self) -> PathBuf {
+        self.own.folder(self.profile().0)
+    }
+
+    /// Take over what a game that has closed wrote into its options.
+    fn settle(&self) -> Result<()> {
+        if last::open(&self.root) {
+            return Ok(());
+        }
+        self.own.settle().map_err(stored)
+    }
+    /// Put the selected profile's settings where the original game reads them.
+    pub fn check_out(&self) -> Result<()> {
+        if last::open(&self.root) {
+            return Err("Minecraft is still open. Close it before you start it again.".into());
+        }
+        let done = self.own.check_out(self.profile().0);
+        done.map_err(|e| format!("Could not prepare this profile's settings. {e}"))
+    }
+    /// A game that is open would write over what changes here.
+    fn idle(&self, id: u64) -> Result<()> {
+        if last::open(&self.root) && self.own.live() == Some(id) {
+            return Err("Minecraft is using this profile. Close the game first.".into());
+        }
+        Ok(())
+    }
+    /// How the last game is doing. A normal end is noted on the way.
+    pub fn last_game(&self) -> (Now, Last) {
+        let mut last = Last::read(&self.root);
+        let now = last.now(&self.root);
+        if now == Now::Closed {
+            let _ = last.end(&self.root, Some(self.on_in(last.profile)));
+        }
+        (now, last)
+    }
+    /// The game is over. `well` tells whether it closed the normal way. Returns
+    /// the names of plugins that were turned on since the last time it did.
+    pub fn game_over(&self, well: bool) -> Result<Vec<String>> {
+        let mut last = Last::read(&self.root);
+        let on = self.on_in(last.profile);
+        let good = last.good.clone();
+        last.end(&self.root, well.then(|| on.clone()))?;
+        self.settle()?;
+        let (Some(good), false) = (good, well || last.safe) else {
+            return Ok(Vec::new());
+        };
+        let new = self.plugins.iter();
+        let new = new.filter(|p| on.contains(&p.id) && !good.contains(&p.id));
+        Ok(new.map(|p| p.name.clone()).collect())
+    }
+    /// Identifiers of the plugins that are on in a profile.
+    fn on_in(&self, id: u64) -> Vec<String> {
+        let mut choices = self.choices.clone();
+        choices.profile(id);
+        let on = self.plugins.iter().filter(|p| choices.on(p));
+        on.map(|p| p.id.clone()).collect()
+    }
+    pub fn profile_name(&self, id: u64) -> Option<&str> {
+        let mut all = self.profiles.profiles().iter();
+        all.find(|p| p.id == id).map(|p| &*p.name)
+    }
+
+    /// A name that no other profile has.
+    fn free_name(&self, name: &str, except: Option<u64>) -> Result<String> {
+        let name = clean_name(name)?;
+        let key = name.to_lowercase();
+        let mut all = self.profiles.profiles().iter();
+        if all.any(|p| Some(p.id) != except && p.name.to_lowercase() == key) {
+            return Err("Another profile already has this name.".into());
+        }
+        Ok(name)
+    }
+    /// Make a profile and switch to it. `fill` gives it its files and choices.
+    fn add_profile(
+        &mut self,
+        name: &str,
+        fill: impl FnOnce(&mut Self, u64) -> Result<()>,
+    ) -> Result<()> {
+        let name = self.free_name(name, None)?;
+        let style = self.profiles.selected().kss.clone();
+        let id = self.edit(|p| p.create(&name, &style))?;
+        if let Err(e) = fill(self, id) {
+            // Don't leave half a profile behind.
+            let _ = self.own.remove(id);
+            let _ = self.choices.forget(id);
+            self.edit(|p| p.remove_profile(id))?;
+            return Err(e);
+        }
+        self.use_profile(id)
+    }
+    fn copy_profile(&mut self, from: u64, name: &str) -> Result<()> {
+        if self.profile_name(from).is_none() {
+            return Err("That profile is no longer there.".into());
+        }
+        self.settle()?;
+        self.add_profile(name, |lib, id| {
+            lib.own.copy(from, id).map_err(stored)?;
+            lib.choices.copy(from, id)
+        })
+    }
+    fn use_profile(&mut self, id: u64) -> Result<()> {
+        self.edit(|p| p.select(id))?;
+        self.choices.profile(id);
+        let (look, odd) = self
+            .own
+            .look(id, &Look::new(crate::themes::DEFAULT, false))
+            .map_err(stored)?;
+        self.look = look;
+        odd.map_or(Ok(()), Err)
+    }
+    pub fn save_look(&self) -> Result<()> {
+        let done = self.own.set_look(self.profile().0, &self.look);
+        done.map_err(|e| format!("Could not save this profile. {e}"))
+    }
+    fn back_up(&mut self, id: u64, why: Why) -> Result<()> {
+        let name = self.profile_name(id);
+        let name = name.ok_or("That profile is no longer there.")?.to_string();
+        self.settle()?;
+        self.choices.refresh();
+        let done = self.own.backup(id, &name, why, self.choices.export(id));
+        self.backups = self.own.backups().0;
+        done.map(drop)
+            .map_err(|e| format!("Could not back up {name}. {e}"))
+    }
+    fn delete_profile(&mut self, id: u64, keep: bool) -> Result<()> {
+        self.idle(id)?;
+        let mut others = self.profiles.profiles().iter().filter(|p| p.id != id);
+        let next = others.next().map(|p| p.id);
+        let next = next.ok_or("Kestrel needs at least one profile.")?;
+        if keep {
+            self.back_up(id, Why::Delete)?;
+        }
+        if id == self.profile().0 {
+            self.use_profile(next)?;
+        }
+        self.edit(|p| p.remove_profile(id))?;
+        self.choices.forget(id)?;
+        self.own.remove(id).map_err(stored)
+    }
+    /// Give a profile what a backup has. How it is now is backed up first.
+    fn restore(&mut self, backup: &str, id: u64) -> Result<()> {
+        self.idle(id)?;
+        let checked = self.own.check(backup).map_err(stored)?;
+        self.back_up(id, Why::Restore)?;
+        self.own.restore(&checked, id).map_err(stored)?;
+        self.choices.import(id, checked.plugins())?;
+        self.use_profile(self.profile().0)
+    }
+    fn restore_as_new(&mut self, backup: &str) -> Result<()> {
+        let checked = self.own.check(backup).map_err(stored)?;
+        let base: String = checked.name().chars().take(36).collect();
+        let mut names = (2..100).map(|n| format!("{base} {n}"));
+        let name = match self.free_name(checked.name(), None) {
+            Ok(name) => name,
+            Err(_) => names
+                .find(|n| self.free_name(n, None).is_ok())
+                .ok_or("Rename a profile first.")?,
+        };
+        self.add_profile(&name, |lib, id| {
+            lib.own.restore(&checked, id).map_err(stored)?;
+            lib.choices.import(id, checked.plugins())
+        })
+    }
 
     pub fn save(&self) -> Result<()> {
         let bytes = serde_json::to_vec_pretty(&self.saved).map_err(|e| e.to_string())?;
@@ -467,31 +668,49 @@ impl Library {
         let id = |i: usize| args[i].num().unwrap_or(0.) as u64;
         let text = |i: usize| args[i].text().to_string();
         match name {
-            "profile_use" => self.edit(|p| p.select(id(0)))?,
+            "profile_use" => self.use_profile(id(0))?,
             "profile_step" => {
                 let list = self.profiles.profiles();
                 let now = self.profiles.selected().id;
                 let at = list.iter().position(|p| p.id == now).unwrap_or(0) as i64;
                 let step = args[0].num().unwrap_or(0.).signum() as i64;
                 let next = list[(at + step).rem_euclid(list.len() as i64) as usize].id;
-                self.edit(|p| p.select(next))?;
+                self.use_profile(next)?;
             }
             "profile_add" => {
-                let name = clean_name(&text(0))?;
-                let style = self.profiles.selected().kss.clone();
-                let from = self.profiles.selected().id;
-                self.edit(|p| {
-                    let id = p.create(&name, &style)?;
-                    p.select(id)
-                })?;
-                // It starts with the plugins of the profile it was made from.
-                self.choices.copy(from, self.profiles.selected().id)?;
+                // It starts with everything the profile in use has.
+                self.copy_profile(self.profile().0, &text(0))?;
             }
-            "profile_remove" => {
-                if id(0) == self.profiles.selected().id {
-                    return Err("Switch to another profile before removing this one.".into());
-                }
-                self.edit(|p| p.remove_profile(id(0)))?;
+            "profile_new" => self.add_profile(&text(0), |lib, id| {
+                let look = Look::new(crate::themes::DEFAULT, false);
+                lib.own.fresh(id, &look).map_err(stored)
+            })?,
+            "profile_duplicate" => self.copy_profile(id(0), &text(1))?,
+            "profile_rename" => {
+                let name = self.free_name(&text(1), Some(id(0)))?;
+                self.edit(|p| p.rename(id(0), &name))?;
+            }
+            "profile_remove" => self.delete_profile(id(0), true)?,
+            "profile_erase" => self.delete_profile(id(0), false)?,
+            "profile_account" => {
+                let wanted = text(0);
+                let signed = self.account.as_ref().filter(|a| a.id() == wanted);
+                self.look.account = match signed {
+                    Some(a) => Some(Player {
+                        id: a.id().into(),
+                        name: a.name().into(),
+                    }),
+                    None if wanted.is_empty() => None,
+                    None => return Err("That account isn't signed in.".into()),
+                };
+                self.save_look()?;
+            }
+            "backup_make" => self.back_up(id(0), Why::Made)?,
+            "backup_restore" => self.restore(&text(0), id(1))?,
+            "backup_add" => self.restore_as_new(&text(0))?,
+            "backup_remove" => {
+                self.own.remove_backup(&text(0)).map_err(stored)?;
+                self.backups = self.own.backups().0;
             }
             "plugin_remove" => {
                 let plugin = text(0);
@@ -560,8 +779,10 @@ impl Library {
                 self.saved.player = name;
             }
             "setting" => match (&*text(0), &*text(1)) {
-                ("tone", "dark") => self.saved.light = false,
-                ("tone", "light") => self.saved.light = true,
+                ("tone", tone @ ("dark" | "light")) => {
+                    self.look.light = tone == "light";
+                    self.save_look()?;
+                }
                 ("after", "hide") => self.saved.after = After::Hide,
                 ("after", "stay") => self.saved.after = After::Stay,
                 ("after", "close") => self.saved.after = After::Close,
@@ -627,6 +848,30 @@ impl Library {
                 ("address", s.address.as_str().into()),
             ])
         });
+        let backup = |b: &Backup| {
+            let why = match b.why {
+                Why::Made => "made",
+                Why::Update => "update",
+                Why::Restore => "restore",
+                Why::Delete => "delete",
+            };
+            Value::map([
+                ("id", b.id.as_str().into()),
+                ("profile", (b.profile as f64).into()),
+                ("name", b.name.as_str().into()),
+                ("why", why.into()),
+                (
+                    "age",
+                    ago("Made", own::now().saturating_sub(b.made))
+                        .as_str()
+                        .into(),
+                ),
+                (
+                    "size",
+                    format!("{} KB", b.bytes.div_ceil(1024)).as_str().into(),
+                ),
+            ])
+        };
         let have = |id: &str| {
             let plugin = self.plugins.iter().find(|p| p.id == id)?;
             Some(self.choices.on(plugin))
@@ -634,7 +879,7 @@ impl Library {
         let added = |id: &str| self.added.contains(id);
         let plugins = panel::data(self.plugins.iter(), &self.choices, &added);
         [
-            ("dark", (!s.light).into()),
+            ("dark", (!self.look.light).into()),
             ("calm", s.calm.into()),
             ("player", self.player().into()),
             // States can start from this, so it is here from the first moment.
@@ -649,6 +894,7 @@ impl Library {
             ("build", self.build().map(build).unwrap_or_default()),
             ("builds", s.builds.iter().map(build).collect()),
             ("settings", Value::map([("after", after.into())])),
+            ("backups", self.backups.iter().map(backup).collect()),
         ]
         .into_iter()
         .map(|(k, v)| (k.into(), v))
@@ -674,11 +920,14 @@ fn age(program: &Path) -> String {
     let Ok(time) = fs::metadata(program).and_then(|m| m.modified()) else {
         return format!("Missing from {}", program.display());
     };
-    let minutes = time.elapsed().map_or(0, |d| d.as_secs() / 60);
+    ago("Built", time.elapsed().map_or(0, |d| d.as_secs()))
+}
+fn ago(what: &str, seconds: u64) -> String {
+    let minutes = seconds / 60;
     let count =
-        |n: u64, unit: &str| format!("Built {n} {unit}{} ago", if n == 1 { "" } else { "s" });
+        |n: u64, unit: &str| format!("{what} {n} {unit}{} ago", if n == 1 { "" } else { "s" });
     match minutes {
-        0 => "Built just now".into(),
+        0 => format!("{what} just now"),
         1..60 => count(minutes, "minute"),
         60..1440 => count(minutes / 60, "hour"),
         _ => count(minutes / 1440, "day"),
@@ -765,7 +1014,7 @@ mod tests {
         assert_eq!(lib.profile().1, "Bed Wars");
         assert_eq!(lib.active_plugins(), ["fps"]);
         assert_eq!(lib.saved.servers[0].name, "play.example.com:25565");
-        assert!(lib.saved.light);
+        assert!(lib.look.light);
         assert_eq!(lib.saved.player, "Robin_1");
     }
 
@@ -792,5 +1041,201 @@ mod tests {
                 .starts_with("launcher.damaged-")
         });
         assert!(kept);
+    }
+
+    fn put(root: &Path, name: &str, text: &str) {
+        let file = root.join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+    fn text(path: PathBuf) -> String {
+        fs::read_to_string(path).unwrap()
+    }
+
+    /// Someone who used Kestrel before profiles had their own settings.
+    fn before(root: &Path) -> Library {
+        plugin(root, "own", "zoom", "Zoom");
+        put(
+            root,
+            FILE,
+            r#"{"schema":1,"player":"Robin_1","light":true,"theme":"classic"}"#,
+        );
+        put(root, "hud.kui", "my hud");
+        put(
+            root,
+            "plugins.json",
+            r#"{"schema":1,"profiles":{"1":{"on":{"zoom":true}}}}"#,
+        );
+        put(root, "minecraft/game/options.txt", "fov:0.5\nlang:de_DE\n");
+        put(root, "account.bin", "secret");
+        let (lib, notice) = Library::open(root).unwrap();
+        assert!(notice.unwrap().contains("now part of your profile"));
+        lib
+    }
+
+    #[test]
+    fn an_update_changes_nothing_the_player_sees() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let lib = before(root);
+        assert_eq!((&*lib.look.theme, lib.look.light), ("classic", true));
+        assert_eq!(
+            (lib.active_plugins(), lib.player()),
+            (vec!["zoom"], "Robin_1")
+        );
+        assert_eq!(text(lib.own_folder().join("hud.kui")), "my hud");
+        lib.check_out().unwrap();
+        let live = text(root.join("minecraft/game/options.txt"));
+        assert_eq!(live, "fov:0.5\nlang:de_DE\n");
+        // The second start has nothing to say, and no copy holds the sign-in.
+        assert!(Library::open(root).unwrap().1.is_none());
+        let mut folders = vec![root.join("backups"), root.join("profiles")];
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder).unwrap().flatten() {
+                assert!(entry.file_name() != "account.bin");
+                if entry.path().is_dir() {
+                    folders.push(entry.path());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn profiles_keep_to_themselves() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut lib = before(root);
+        let live = root.join("minecraft/game/options.txt");
+        lib.apply("profile_duplicate", &[1.0.into(), "Bed Wars".into()])
+            .unwrap();
+        let copy = lib.profile().0;
+        assert_eq!(
+            (&*lib.look.theme, lib.active_plugins()),
+            ("classic", vec!["zoom"])
+        );
+        // Change everything in the copy, the way the launcher and the game do.
+        lib.look.theme = "kestrel".into();
+        lib.apply("setting", &["tone".into(), "dark".into()])
+            .unwrap();
+        lib.apply("plugin_set", &["zoom".into(), false.into()])
+            .unwrap();
+        put(&lib.own_folder(), "hud.kui", "another hud");
+        lib.check_out().unwrap();
+        fs::write(&live, "fov:1.0\nlang:de_DE\n").unwrap();
+        lib.apply("profile_use", &[1.0.into()]).unwrap();
+        assert_eq!((&*lib.look.theme, lib.look.light), ("classic", true));
+        assert_eq!(lib.active_plugins(), ["zoom"]);
+        assert_eq!(text(lib.own_folder().join("hud.kui")), "my hud");
+        lib.check_out().unwrap();
+        assert!(text(live.clone()).contains("fov:0.5\n"));
+        lib.apply("profile_step", &[1.0.into()]).unwrap();
+        assert_eq!((lib.profile().0, &*lib.look.theme), (copy, "kestrel"));
+        lib.check_out().unwrap();
+        assert!(text(live).contains("fov:1.0\n") && lib.active_plugins().is_empty());
+        // Names are checked, and a new one can start from Kestrel's defaults.
+        for bad in ["bed wars", "", "Default"] {
+            let made = lib.apply("profile_new", &[bad.into()]);
+            assert!(made.is_err(), "{bad}");
+        }
+        let one = copy as f64;
+        assert!(
+            lib.apply("profile_rename", &[one.into(), "default".into()])
+                .is_err()
+        );
+        lib.apply("profile_rename", &[one.into(), "Bed wars".into()])
+            .unwrap();
+        lib.apply("profile_new", &["Plain".into()]).unwrap();
+        assert!(!lib.own_folder().join("hud.kui").exists());
+        assert_eq!((&*lib.look.theme, lib.look.light), ("kestrel", false));
+    }
+
+    #[test]
+    fn backups_restore_replace_and_survive_a_deleted_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut lib = before(root);
+        lib.apply("backup_make", &[1.0.into()]).unwrap();
+        let made = lib.backups[0].id.clone();
+        lib.apply("plugin_set", &["zoom".into(), false.into()])
+            .unwrap();
+        put(&lib.own_folder(), "hud.kui", "worse");
+        lib.apply("backup_restore", &[made.as_str().into(), 1.0.into()])
+            .unwrap();
+        assert_eq!(lib.active_plugins(), ["zoom"]);
+        assert_eq!(text(lib.own_folder().join("hud.kui")), "my hud");
+        let kinds = |lib: &Library| {
+            lib.data()["backups"]
+                .list()
+                .iter()
+                .map(|b| b.field("why").text().to_string())
+                .collect::<Vec<_>>()
+        };
+        assert!(kinds(&lib).contains(&"restore".into()));
+        assert!(lib.apply("profile_remove", &[1.0.into()]).is_err());
+        lib.apply("backup_add", &[made.as_str().into()]).unwrap();
+        assert_eq!(lib.profile().1, "Default 2");
+        // A game that is open keeps its profile.
+        lib.check_out().unwrap();
+        let own = lib.profile().0 as f64;
+        put(root, "game.lock", "open");
+        let game = fs::File::open(root.join("game.lock")).unwrap();
+        game.lock().unwrap();
+        assert!(
+            lib.apply("profile_remove", &[own.into()])
+                .unwrap_err()
+                .contains("Close")
+        );
+        assert!(
+            lib.apply("backup_restore", &[made.as_str().into(), own.into()])
+                .is_err()
+        );
+        assert!(lib.check_out().is_err());
+        drop(game);
+        // Deleting the one in use moves on to another and keeps a last copy.
+        lib.apply("profile_remove", &[own.into()]).unwrap();
+        assert_eq!(lib.profile().1, "Default");
+        assert!(kinds(&lib).contains(&"delete".into()));
+        assert!(!root.join(format!("profiles/{own}")).exists());
+        // A damaged backup changes nothing.
+        put(&root.join("backups").join(&made), "hud.kui", "changed");
+        let refused = lib.apply("backup_restore", &[made.as_str().into(), 1.0.into()]);
+        assert!(refused.unwrap_err().contains("nothing was changed"));
+        lib.apply("backup_remove", &[made.as_str().into()]).unwrap();
+        assert!(!root.join("backups").join(&made).exists());
+        assert!(lib.apply("backup_remove", &["../profiles".into()]).is_err());
+        assert_eq!(text(lib.own_folder().join("hud.kui")), "my hud");
+    }
+
+    #[test]
+    fn a_damaged_list_of_profiles_is_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = before(dir.path());
+        lib.apply("profile_add", &["Bed Wars".into()]).unwrap();
+        put(dir.path(), "profiles.json", "{ half");
+        let (lib, notice) = Library::open(dir.path()).unwrap();
+        assert!(notice.unwrap().contains("profiles.damaged-"));
+        // The first profile finds its own files again.
+        assert_eq!(
+            (&*lib.look.theme, lib.active_plugins()),
+            ("classic", vec!["zoom"])
+        );
+    }
+
+    #[test]
+    fn a_crash_names_what_is_new() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = before(dir.path());
+        Last::begin(&lib.root, 1, 1, false).unwrap();
+        assert!(lib.game_over(true).unwrap().is_empty());
+        plugin(dir.path(), "own", "reach", "Reach display");
+        lib.find_plugins();
+        lib.apply("plugin_set", &["reach".into(), true.into()])
+            .unwrap();
+        Last::begin(&lib.root, 1, 1, false).unwrap();
+        assert_eq!(lib.game_over(false).unwrap(), ["Reach display"]);
+        // Without plugins, it can't be one of them.
+        Last::begin(&lib.root, 1, 1, true).unwrap();
+        assert!(lib.game_over(false).unwrap().is_empty());
+        assert_eq!(lib.active_plugins().len(), 2);
     }
 }

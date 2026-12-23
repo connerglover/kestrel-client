@@ -2,7 +2,10 @@
 //!
 //! Every build gets a small JSON file, named by the KESTREL_LAUNCH variable, with
 //! the player, profile, plugins and server. Builds that don't read it still start.
-use crate::library::{Build, Library, Result, check_program, write_whole};
+use crate::{
+    last::Last,
+    library::{Build, Library, Result, check_program, write_whole},
+};
 use kestrel_account::{Account, Online, Problem};
 use kestrel_stock::{Game, Launch, Session};
 use std::{
@@ -17,6 +20,8 @@ pub struct Running {
     pub child: Option<Child>,
     pub name: String,
     pub log: PathBuf,
+    /// The game from Mojang, whose add-on tells how it ends.
+    pub official: bool,
 }
 
 /// Split launch options on spaces. Double quotes keep a value together.
@@ -54,6 +59,14 @@ pub const GUESTS: bool = cfg!(feature = "unsigned");
 
 /// Who plays the original game.
 pub fn session(library: &Library) -> Result<Session> {
+    if let Some(player) = &library.look.account
+        && library.account.as_ref().is_none_or(|a| a.id() != player.id)
+    {
+        let name = &player.name;
+        return Err(format!(
+            "This profile plays as {name}, who isn't signed in. Sign in as {name} or choose another account for the profile."
+        ));
+    }
     if let Some(a) = &library.account {
         return Ok(Session::signed(a.name(), a.id(), a.session()));
     }
@@ -116,18 +129,25 @@ pub fn start_official(
     build: &Build,
     game: &Game,
     server: Option<u64>,
+    safe: bool,
 ) -> Result<Running> {
     let address = server.and_then(|id| library.server(id));
+    let session = session(library)?;
+    library.check_out()?;
     let command = game.command(&Launch {
-        folder: &library.game_folder().join("game"),
+        folder: &library.play_folder(),
         addon: Some(addon()?),
-        session: session(library)?,
+        session,
         server: address.map(|s| &*s.address),
     })?;
-    begin(library, build, command, server)
+    Last::begin(&library.root, library.profile().0, build.id, safe)?;
+    begin(library, build, command, server, safe).inspect_err(|_| {
+        // It never started, so it can't have crashed.
+        let _ = Last::read(&library.root).end(&library.root, None);
+    })
 }
 
-pub fn start(library: &Library, server: Option<u64>) -> Result<Running> {
+pub fn start(library: &Library, server: Option<u64>, safe: bool) -> Result<Running> {
     let build = library.build().ok_or("Add a game build first.")?;
     check_program(&build.program)?;
     // Fill values in after splitting, so a name can never add an option.
@@ -142,7 +162,12 @@ pub fn start(library: &Library, server: Option<u64>) -> Result<Running> {
     command
         .args(args)
         .current_dir(build.program.parent().unwrap_or(&library.root));
-    begin(library, build, command, server)
+    begin(library, build, command, server, safe)
+}
+
+/// Where a build's last game wrote what happened.
+pub fn log(library: &Library, build: u64) -> PathBuf {
+    library.root.join("logs").join(format!("build-{build}.log"))
 }
 
 /// Write down the launch details and start the process.
@@ -151,6 +176,7 @@ fn begin(
     build: &Build,
     mut command: Command,
     server: Option<u64>,
+    safe: bool,
 ) -> Result<Running> {
     let server = match server {
         Some(id) => Some(library.server(id).ok_or("That server was removed.")?),
@@ -161,9 +187,10 @@ fn begin(
     let details = serde_json::json!({
         "schema": 1,
         "player": player,
-        "profile": {"id": profile_id, "name": profile},
-        "plugins": library.active_plugins(),
-        "theme": crate::themes::location(&library.root, &library.saved.theme),
+        "profile": {"id": profile_id, "name": profile, "folder": library.own_folder()},
+        "safe": safe,
+        "plugins": if safe { Vec::new() } else { library.active_plugins() },
+        "theme": crate::themes::location(&library.root, &library.look.theme),
         "server": server.map(|s| serde_json::json!({"name": s.name, "address": s.address})),
     });
     let failed = |e: std::io::Error| format!("Could not prepare the launch. {e}");
@@ -171,7 +198,7 @@ fn begin(
     write_whole(&file, details.to_string().as_bytes()).map_err(failed)?;
     let logs = library.root.join("logs");
     fs::create_dir_all(&logs).map_err(failed)?;
-    let log = logs.join(format!("build-{}.log", build.id));
+    let log = log(library, build.id);
     let mut output = fs::File::create(&log).map_err(failed)?;
     command.env("KESTREL_LAUNCH", &file);
     if build.terminal {
@@ -199,6 +226,7 @@ fn begin(
         child: Some(child),
         name: build.name.clone(),
         log,
+        official: build.official,
     })
 }
 
@@ -231,7 +259,7 @@ mod tests {
         let options = "--list a_build_receives {profile}";
         lib.apply("build_options", &[id.into(), options.into()])
             .unwrap();
-        let mut run = start(&lib, Some(lib.saved.servers[0].id)).unwrap();
+        let mut run = start(&lib, Some(lib.saved.servers[0].id), true).unwrap();
         assert!(run.child.take().unwrap().wait().unwrap().success());
         let log = fs::read_to_string(run.log).unwrap();
         assert!(
@@ -242,5 +270,8 @@ mod tests {
         let details: serde_json::Value = serde_json::from_slice(&details).unwrap();
         assert_eq!(details["server"]["address"], "summit.example");
         assert_eq!(details["profile"]["name"], "a_build receives");
+        assert_eq!(details["safe"], true);
+        let folder = details["profile"]["folder"].as_str().unwrap();
+        assert!(std::path::Path::new(folder).join("profile.json").is_file());
     }
 }

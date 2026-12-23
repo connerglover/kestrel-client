@@ -139,6 +139,30 @@ impl Choices {
         }
         self.write()
     }
+    /// All of a profile's choices, for a backup.
+    pub fn export(&self, id: u64) -> Value {
+        let one = self.saved.profiles.get(&id);
+        one.map_or(Value::Null, |o| serde_json::to_value(o).unwrap_or_default())
+    }
+    /// Put choices from a backup in the place of a profile's own.
+    pub fn import(&mut self, id: u64, choices: &Value) -> Result<()> {
+        if choices.is_null() {
+            return self.forget(id);
+        }
+        let one: One = serde_json::from_value(choices.clone())
+            .map_err(|_| "The plugin choices in this backup are damaged.")?;
+        self.refresh();
+        self.saved.profiles.insert(id, one);
+        self.write()
+    }
+    /// Remove a profile's choices, so plugins are how they came.
+    pub fn forget(&mut self, id: u64) -> Result<()> {
+        self.refresh();
+        if self.saved.profiles.remove(&id).is_none() {
+            return Ok(());
+        }
+        self.write()
+    }
     /// Give a new profile the choices of another.
     pub fn copy(&mut self, from: u64, to: u64) -> Result<()> {
         let Some(one) = self.saved.profiles.get(&from).cloned() else {

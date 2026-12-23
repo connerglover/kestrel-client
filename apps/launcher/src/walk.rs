@@ -109,7 +109,7 @@ fn the_default_theme_works_with_a_pointer() {
     w.click("Show sidebar");
     w.click("Settings");
     w.click("Light");
-    assert!(w.desk.library.saved.light);
+    assert!(w.desk.library.look.light);
     w.click("Home");
     assert_eq!(w.click("Minimize"), [Ask::Minimize]);
     assert_eq!(w.click("Close"), [Ask::Close]);
@@ -282,7 +282,7 @@ fn a_different_theme_runs_the_same_launcher() {
     assert_eq!(w.click("Add a build"), [Ask::PickBuild]);
     w.click("Options");
     assert_eq!(w.click("Kestrel"), [Ask::NewTheme]);
-    assert_eq!(w.desk.library.saved.theme, "kestrel");
+    assert_eq!(w.desk.library.look.theme, "kestrel");
     w.click("Hide sidebar");
     // Saved states belong to their own theme and survive a restart.
     let again = Desk::open(dir.path()).unwrap();
@@ -311,7 +311,7 @@ fn broken_themes_never_lock_anyone_out() {
     // On the next start the default theme takes over but the choice is kept.
     let again = Desk::open(dir.path()).unwrap();
     assert_eq!(
-        (&*again.theme, &*again.library.saved.theme),
+        (&*again.theme, &*again.library.look.theme),
         ("kestrel", &*id)
     );
     fs::write(&file, good.replace("Welcome back", "Hello")).unwrap();
@@ -562,4 +562,35 @@ fn careless_editing_never_breaks_a_theme() {
         themes::load(dir.path(), &id).unwrap();
         assert_eq!(w.desk.notice, "");
     }
+}
+
+#[test]
+fn a_profile_brings_its_theme_and_a_crash_is_told_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut desk = Desk::open(dir.path()).unwrap();
+    let act = |desk: &mut Desk, name: &str, args: &[Value]| {
+        let command = kestrel_interface::Command {
+            name: name.into(),
+            args: args.into(),
+        };
+        let mut asks = Vec::new();
+        desk.act(&command, &mut asks).unwrap();
+        asks
+    };
+    act(&mut desk, "profile_add", &["Old".into()]);
+    desk.use_theme("classic").unwrap();
+    let first = desk.library.data()["profiles"].list()[0].field("id");
+    assert_eq!(act(&mut desk, "profile_use", &[first]), [Ask::NewTheme]);
+    assert_eq!(desk.theme, "kestrel");
+    act(&mut desk, "profile_step", &[1.0.into()]);
+    assert_eq!(desk.theme, "classic");
+    // A game crashed while no launcher was open.
+    crate::last::Last::begin(dir.path(), desk.library.profile().0, 1, false).unwrap();
+    fs::write(dir.path().join("game.lock"), "open").unwrap();
+    let mut desk = Desk::open(dir.path()).unwrap();
+    let crash = desk.ui.lookup_data("crash");
+    assert_eq!(&*crash.field("profile").text(), "Old");
+    assert!(desk.notice.contains("closed unexpectedly"));
+    act(&mut desk, "crash_clear", &[]);
+    assert!(Desk::open(dir.path()).unwrap().notice.is_empty());
 }
