@@ -10,6 +10,8 @@ public final class MenuScreen extends Screen {
     static final int DEAD = 3;
     /** One of the game's screens that Kestrel only draws. See `Views`. */
     static final int VIEW = 4;
+    /** The quick menu. The game goes on behind it. */
+    static final int QUICK = 5;
 
     final int kind;
     private final long since = System.nanoTime();
@@ -36,7 +38,7 @@ public final class MenuScreen extends Screen {
 
     @Override
     public boolean shouldPauseGame() {
-        return kind != DEAD;
+        return kind != DEAD && kind != QUICK;
     }
 
     @Override

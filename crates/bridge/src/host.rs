@@ -89,6 +89,9 @@ fn facing(yaw: f32) -> &'static str {
     ["south", "west", "north", "east"][((yaw / 90.).round() as i32).rem_euclid(4) as usize]
 }
 
+/// The add-on adds this to the key that opens the quick menu.
+const QUICK_KEY: i32 = 1 << 20;
+
 /// Names for the key codes the game's window library uses.
 fn key_name(code: i32) -> Option<&'static str> {
     Some(match code {
@@ -567,7 +570,13 @@ impl Host {
                 let (code, shift) = (block.int()?, block.on()?);
                 let (ctrl, repeat) = (block.on()?, block.on()?);
                 let letter = u32::try_from(block.int()?).ok().and_then(char::from_u32);
+                let quick = code & QUICK_KEY != 0;
+                let code = code & !QUICK_KEY;
                 if !repeat && self.heard(code) {
+                    return Ok(0);
+                }
+                if quick {
+                    self.menu.key("quick", shift, repeat);
                     return Ok(0);
                 }
                 if ctrl && let Some(letter) = letter_name(code) {
@@ -730,7 +739,7 @@ impl Host {
         let logical = size.map(|n| n as f32 / dpi);
 
         if open && !self.open {
-            self.menu.rewind();
+            self.menu.rewind(&self.options);
             // The launcher may have changed plugins too.
             if self.choices.refresh() {
                 self.choose();
@@ -756,6 +765,7 @@ impl Host {
                     1 => Status::Home,
                     3 => Status::Dead,
                     4 => Status::View,
+                    5 => Status::Quick,
                     _ => Status::Paused,
                 },
             };

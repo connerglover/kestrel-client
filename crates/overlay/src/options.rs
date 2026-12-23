@@ -29,6 +29,10 @@ struct Saved {
     /// Changes to the looks that aren't in use, by look.
     looks: BTreeMap<String, Values>,
     own: Vec<Own>,
+    /// What the quick menu shows first, by id.
+    favorites: Vec<String>,
+    /// What the player changed last, newest first.
+    recent: Vec<String>,
 }
 /// A look the player saved.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -49,6 +53,8 @@ impl Default for Saved {
             shader: Values::new(),
             looks: BTreeMap::new(),
             own: Vec::new(),
+            favorites: ["fov", "view", "s_master"].map(Into::into).into(),
+            recent: Vec::new(),
         }
     }
 }
@@ -83,6 +89,8 @@ const BASIC: &[&str] = &[
 /// Camera settings are the player's own. Every look shares them.
 const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
 const OWN_LOOKS: usize = 24;
+const FAVORITES: usize = 40;
+const RECENT: usize = 12;
 
 fn accept(settings: &Settings, values: &mut Values) {
     let preset = settings.presets[0].id.clone();
@@ -155,6 +163,31 @@ impl Options {
         };
         options.resolve();
         Ok((options, notice))
+    }
+
+    pub fn favorites(&self) -> &[String] {
+        &self.saved.favorites
+    }
+    pub fn recent(&self) -> &[String] {
+        &self.saved.recent
+    }
+    /// Add something to the favorites, or take it out again.
+    pub fn favorite(&mut self, id: &str) {
+        let list = &mut self.saved.favorites;
+        if let Some(at) = list.iter().position(|f| f == id) {
+            list.remove(at);
+        } else if list.len() < FAVORITES && !id.is_empty() {
+            list.push(id.into());
+        }
+    }
+    /// Remember that the player changed something.
+    pub fn used(&mut self, id: &str) {
+        let list = &mut self.saved.recent;
+        if list.first().is_none_or(|f| f != id) {
+            list.retain(|f| f != id);
+            list.insert(0, id.into());
+            list.truncate(RECENT);
+        }
     }
 
     pub fn save(&self) -> Result<()> {
@@ -758,6 +791,25 @@ mod tests {
         let (o, _) = Options::open(&path, 70.).unwrap();
         assert_eq!((o.lens("fov"), o.on("invert")), (70., true));
         assert!(!o.shaders());
+    }
+
+    #[test]
+    fn favorites_and_recent_settings_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("o.json");
+        // Files from before the quick menu start with the usual favorites.
+        fs::write(&path, r#"{"schema":1}"#).unwrap();
+        let (mut o, _) = Options::open(&path, 70.).unwrap();
+        assert_eq!(o.favorites(), ["fov", "view", "s_master"]);
+        o.favorite("view");
+        o.favorite("plugin.fps");
+        ["vsync", "fov", "vsync"].iter().for_each(|id| o.used(id));
+        (0..RECENT).for_each(|n| o.used(&n.to_string()));
+        o.used("vsync");
+        o.save().unwrap();
+        let (o, _) = Options::open(&path, 70.).unwrap();
+        assert_eq!(o.favorites(), ["fov", "s_master", "plugin.fps"]);
+        assert_eq!((o.recent().len(), &*o.recent()[0]), (RECENT, "vsync"));
     }
 
     #[test]

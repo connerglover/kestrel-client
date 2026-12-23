@@ -17,7 +17,7 @@ Edited files take effect within a second while the game runs. If a shader doesn'
 
 Each control is available to every shader as a number with the same name, such as `opt.fog`. Toggles are 0 or 1. Choices are their position in the list.
 
-The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections`, `gloss` and `rainfall`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
+The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections`, `gloss`, `rainfall` and `flashes`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
 
 ## Files
 
@@ -33,6 +33,10 @@ The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance
 | `air.wgsl` | Light shafts and haze |
 | `light.wgsl` | Combines all light, and draws sky, clouds, stars and fog |
 | `water.wgsl` | Water, colored glass and ice |
+| `flow.wgsl` | The simulations of fire, lava and water, worked out once per frame |
+| `fluids.wgsl` | Height, slope and foam of water and lava at a place, from that simulation |
+| `fire.wgsl` | Flames as a volume of moving hot gas |
+| `storm.wgsl` | Lightning bolts |
 | `game.wgsl` | Adds what a game drew itself, such as creatures and the hand in the original game |
 | `hand.wgsl` | Held item |
 | `lens.wgsl` | Smoothing over time, exposure, bloom, tone, blur and sharpening |
@@ -92,6 +96,7 @@ The Hardware ray tracing setting follows rays through the real shapes and textur
 - Direction of the sun, world position, time, any fluid around the eye, and how hard it rains
 - Whether this is the Overworld, the Nether or the End, how far a blinded player sees, the strength of night vision, and blocks being broken. Shaders read these from `frame.mood` and `frame.cracks`
 - Up to 24 small lights with their place, reach, color and, for eyes, direction, in `frame.lights`. `frame.more.x` is how many there are. The original game sends glowing and burning creatures, fireballs, end crystals and experience orbs
+- How strong a thunderstorm is, and the lightning bolts in the air with their place, age and shape. They light the clouds and the ground. The Lightning flashes setting dims that light
 - Whether rain falls, in `frame.more.y`. The Rainfall and Lava and fire settings choose between the game's own look and Kestrel's
 
 [crates/render](../crates/render/src/draw.rs) defines this as `Scene`, and as `Given` for a game that shares the drawing. Any game that fills it in can use the renderer.

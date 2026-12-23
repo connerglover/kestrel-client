@@ -1,6 +1,6 @@
 //! In-game menus. Their look comes from a theme's game.kui file.
 use crate::{
-    find::{Places, find},
+    find::{Places, find, pick},
     hud::{Drawn, pictures},
     options::{Options, Result},
 };
@@ -22,6 +22,8 @@ pub const FILE: &str = "game.kui";
 const SCREEN: &str = "game";
 /// Drawn above the items that the game puts into the first screen.
 const ABOVE: &str = "over";
+/// What a theme calls the key that opens and closes the quick menu.
+const QUICK: &str = "quick";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "world",
@@ -35,6 +37,10 @@ pub const CONTRACT: Contract = Contract {
         "looks",
         "holding",
         "results",
+        // For the quick menu, which opens while playing.
+        "favorites",
+        "favorite_ids",
+        "recent",
         // The rest comes from the game.
         "home",
         "loading",
@@ -71,6 +77,7 @@ pub const CONTRACT: Contract = Contract {
         ("options_reset", 0),
         ("option_type", 2),
         ("option_reset", 1),
+        ("favorite", 1),
         ("look_undo", 0),
         ("look_save", 0),
         ("look_new", 0),
@@ -191,6 +198,8 @@ pub enum Status {
     SaveFailed,
     /// Something of the game's is open while playing. `view` says what.
     View,
+    /// The quick menu, while the game goes on.
+    Quick,
 }
 
 /// What the menu shows about the open world.
@@ -225,6 +234,11 @@ pub struct Menu {
     down: bool,
     now: f64,
     zoom: f32,
+    /// Whether the theme has a quick menu.
+    quick: bool,
+    /// Recently changed settings, as they were when the menu opened. The list
+    /// must not move while someone uses it.
+    recent: Option<Vec<String>>,
 }
 type Loaded = (String, Option<Picture>);
 
@@ -337,6 +351,7 @@ fn data(
         Status::Terminal => "terminal",
         Status::SaveFailed => "save_failed",
         Status::View => "view",
+        Status::Quick => "quick",
     };
     let seed = info.seed.map_or(String::new(), |s| s.to_string());
     let world = Value::map([
@@ -353,6 +368,9 @@ fn data(
         ("undo".into(), "".into()),
         ("holding".into(), "".into()),
         ("results".into(), Value::Null),
+        ("favorites".into(), Value::Null),
+        ("favorite_ids".into(), Value::Null),
+        ("recent".into(), Value::Null),
     ];
     let missing = FACTS.iter().map(|f| (f.to_string(), Value::Null));
     let own = missing.chain(own);
@@ -370,6 +388,7 @@ impl Menu {
         let (theme, message) = theme(folder)?;
         let first = data(&Info::default(), &message, options);
         let theme = Rc::new(theme);
+        let quick = theme.has_key(QUICK);
         let above = theme.has_screen(ABOVE).then(|| {
             let ui = Ui::new(theme.clone(), ABOVE, first.clone(), &Default::default());
             (ui, Renderer::new(device, queue, output))
@@ -392,6 +411,8 @@ impl Menu {
             down: false,
             now: 0.,
             zoom: 1.,
+            quick,
+            recent: None,
         })
     }
 
@@ -403,6 +424,7 @@ impl Menu {
     pub fn reload(&mut self, folder: Option<&Path>) -> Result<()> {
         let (theme, message) = theme(folder)?;
         let theme = Rc::new(theme);
+        self.quick = theme.has_key(QUICK);
         self.above = self.above.take().filter(|_| theme.has_screen(ABOVE));
         if let Some((above, _)) = &mut self.above {
             above.change_theme(theme.clone());
@@ -493,12 +515,18 @@ impl Menu {
     }
 
     /// Go back to the first page, for the next time the menu opens.
-    pub fn rewind(&mut self) {
+    pub fn rewind(&mut self, options: &Options) {
         self.holding.clear();
         self.down = false;
+        self.recent = None;
         self.ui.set_state("query", "".into());
         self.ui.set_state("page", "".into());
         self.ui.pointer_moved(None);
+        // Everything goes, so the menu starts at its top with its own focus.
+        let mut gone = data(&Info::default(), "", options);
+        gone.insert("status".into(), "closed".into());
+        self.ui.set_data(gone);
+        self.ui.update(self.now, [1280., 720.]);
     }
 
     /// Bring the menu up to date. `now` is in seconds and `size` in logical pixels.
@@ -523,12 +551,18 @@ impl Menu {
             }
         }
         self.ui.calm = options.on("calm");
-        let mut now_shown = data(info, &self.message, options);
+        // Themes without a quick menu show the pause menu instead.
+        let mut info = info.clone();
+        if info.status == Status::Quick && !self.quick {
+            info.status = Status::Paused;
+        }
+        let mut now_shown = data(&info, &self.message, options);
         now_shown.extend(self.facts.iter().map(|(k, v)| (k.clone(), v.clone())));
         now_shown.insert("undo".into(), self.undo.as_str().into());
         now_shown.insert("holding".into(), self.holding.as_str().into());
         let query = self.ui.state("query").text();
-        if !query.trim().is_empty() {
+        let quick = info.status == Status::Quick;
+        if quick || !query.trim().is_empty() {
             let part = |name: &str| now_shown.get(name).cloned().unwrap_or_default();
             let all = Places {
                 options: &part("options"),
@@ -539,9 +573,22 @@ impl Menu {
                 plugins: &part("plugins"),
                 home: part("home").truthy(),
             };
-            let results = find(&query, &all);
-            now_shown.insert("results".into(), results);
+            let mut more = Vec::new();
+            if !query.trim().is_empty() {
+                more.push(("results", find(&query, &all)));
+            }
+            if quick {
+                let recent = self.recent.get_or_insert_with(|| options.recent().into());
+                let favorites = options.favorites();
+                let recent = recent.iter().filter(|id| !favorites.contains(id));
+                let recent: Vec<_> = recent.cloned().collect();
+                more.push(("recent", pick(&recent, &all)));
+                more.push(("favorites", pick(options.favorites(), &all)));
+            }
+            now_shown.extend(more.into_iter().map(|(name, v)| (name.to_string(), v)));
         }
+        let ids = options.favorites().iter().map(|f| Value::from(f.as_str()));
+        now_shown.insert("favorite_ids".into(), ids.collect());
         now_shown.insert("looks".into(), self.looks.into());
         if let Some((above, _)) = &mut self.above {
             let [x, y] = self.pointer.map(|n| Value::from(f64::from(n)));
@@ -690,6 +737,13 @@ impl Menu {
         let mut asks = Vec::new();
         for command in self.ui.take_commands() {
             let text = |i: usize| command.args[i].text().to_string();
+            match &*command.name {
+                "option_press" | "option_choose" | "option_slide" | "option_type" => {
+                    options.used(&text(0));
+                }
+                "plugin_set" => options.used(&format!("plugin.{}", text(0))),
+                _ => {}
+            }
             if first(&command.name, &command.args) {
                 if &*command.name == "option_slide" && self.down {
                     self.holding = text(0);
@@ -712,6 +766,7 @@ impl Menu {
                 }
                 "option_type" => options.type_in(&text(0), &text(1)),
                 "option_reset" => options.reset_one(&text(0)),
+                "favorite" => options.favorite(&text(0)),
                 "look_undo" => {
                     options.look_undo();
                     self.message = format!("{} is back to how it was.", options.label());
@@ -843,6 +898,71 @@ mod tests {
         w.click("Controls");
         w.click("Invert vertical look, off");
         assert!(w.options.on("invert"));
+    }
+
+    #[test]
+    fn the_quick_menu_changes_things_beside_the_game() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let fps = Value::map([
+            ("id", "fps".into()),
+            ("name", "Frame rate".into()),
+            ("on", false.into()),
+            ("settings", Value::Null),
+        ]);
+        w.info.status = Status::Quick;
+        let show = |w: &mut Walk| {
+            let shown = data(&w.info, "", &w.options);
+            let plugins: Value = [fps.clone()].into_iter().collect();
+            let all = Places {
+                options: &shown["options"],
+                shader: &shown["shader"],
+                worlds: &Value::Null,
+                servers: &Value::Null,
+                keys: &Value::Null,
+                plugins: &plugins,
+                home: false,
+            };
+            let ids = w
+                .options
+                .favorites()
+                .iter()
+                .map(|f| Value::from(f.as_str()));
+            w.facts = [
+                ("favorites".to_string(), pick(w.options.favorites(), &all)),
+                ("favorite_ids".into(), ids.collect()),
+                ("plugins".into(), plugins.clone()),
+            ]
+            .into();
+            w.wait();
+        };
+        show(&mut w);
+        assert!(w.ui.typing(), "The search is ready to type in");
+        w.point("Field of view", 0.999);
+        w.ui.pointer_down();
+        w.done();
+        w.ui.pointer_up();
+        w.done();
+        assert_eq!(w.options.lens("fov"), 120.);
+        w.click("Balanced look");
+        assert!(w.options.shaders());
+        assert_eq!(w.click("Frame rate, off"), ["plugin_set"]);
+        assert_eq!(w.click("Add Frame rate to favorites"), ["favorite"]);
+        w.options.favorite("plugin.fps");
+        show(&mut w);
+        assert_eq!(w.click("Remove Frame rate from favorites"), ["favorite"]);
+        assert_eq!(w.click("Arrange the HUD"), ["hud_arrange"]);
+        w.click("All settings");
+        w.click("Close");
+        w.ui.shortcut("quick");
+        assert_eq!(w.done(), ["resume"]);
+        w.ui.shortcut("escape");
+        assert_eq!(w.done(), ["resume"]);
+        // Its key does nothing in the other menus.
+        w.info.status = Status::Paused;
+        w.wait();
+        w.ui.shortcut("quick");
+        assert!(w.done().is_empty());
     }
 
     #[test]

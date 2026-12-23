@@ -201,4 +201,8 @@ impl Theme {
     pub fn has_screen(&self, name: &str) -> bool {
         self.file.screens.iter().any(|s| *s.0 == *name)
     }
+    /// Whether the theme does something with a shortcut.
+    pub fn has_key(&self, name: &str) -> bool {
+        self.file.keys.iter().any(|k| *k.0 == *name)
+    }
 }

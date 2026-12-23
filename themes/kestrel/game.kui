@@ -83,6 +83,7 @@ let i_play = "M8 5.500v13l10.500-6.500Z"
 let i_plus = "M12 6v12M6 12h12"
 let i_find = "M10.500 4.500a6 6 0 1 1 0 12 6 6 0 0 1 0-12M15 15l4.500 4.500"
 let i_side = "M5 5h14q1.500 0 1.500 1.500v11q0 1.500-1.500 1.500H5q-1.500 0-1.500-1.500v-11Q3.500 5 5 5M9.500 5v14"
+let i_star = "m12 4 2.450 5 5.500 0.800-4 3.900 0.950 5.500L12 16.600 7.100 19.200 8.050 13.700 4.050 9.800 9.550 9Z"
 let i_undo = "M9 7 5 11l4 4M5 11h9a4.500 4.500 0 0 1 0 9h-3"
 let i_back = "m14 6-6 6 6 6"
 let i_up = "m7 14 5-5 5 5"
@@ -129,10 +130,12 @@ key "escape" {
   else if plugin != "" { set plugin = "" }
   else if page == "create" { set page = "worlds" }
   else if page != "" { set seek = false  set page = "" }
-  else if status == "paused" or status == "ready" or status == "terminal" { resume() }
+  else if status == "paused" or status == "ready" or status == "terminal" or status == "quick" { resume() }
 }
-key "ctrl+f" { set seek = true  if page == "" and status != "view" { set page = "look" } }
-key "ctrl+k" { set seek = true  if page == "" and status != "view" { set page = "look" } }
+// Right Shift, or the key the player chose instead.
+key "quick" { if status == "quick" { resume() } }
+key "ctrl+f" { set seek = true  if page == "" and status != "view" and status != "quick" { set page = "look" } }
+key "ctrl+k" { set seek = true  if page == "" and status != "view" and status != "quick" { set page = "look" } }
 
 part Glyph(shape, size) { icon { path: shape  width: size  height: size  stroke: 1.6  shrink: 0 } }
 
@@ -212,13 +215,25 @@ part Pill(name, on) {
 // The frame around a text field.
 part Field() { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 10  fill: faint } }
 
+// Keeps something in the quick menu.
+part Star(id, name, over) {
+  let kept = contains(favorite_ids, id)
+  row {
+    radius: 7  label: (kept ? "Remove " : "Add ") + name + (kept ? " from favorites" : " to favorites")  on click { favorite(id) }
+    opacity: over or kept or focus ? 1 : 0  color: kept ? accent : soft
+    row { width: 28  height: 28  radius: 7  align: center  justify: center  fill: hover ? faint : clear  icon { path: i_star  width: 16  height: 16  stroke: kept ? 0 : 1.6 } }
+  }
+}
+
 // One setting. Every page and the search show it the same way.
 part Control(c, place) {
   row {
+    let over = hover
     min_height: 50  gap: 14  padding: [6, away ? 14 : 2]  align: center  radius: 10
     opacity: away and holding != c.id ? 0 : 1
     fill: away ? #1f242ee6 : clear
     Words(c.label, place == "" ? c.note : place, c.warn)
+    if not away { Star(c.id, c.label, over) }
     if c.changed and not away {
       row { radius: 7  label: "Reset " + c.label  on click { option_reset(c.id) }  color: accent
         row { width: 28  height: 28  radius: 7  align: center  justify: center  fill: hover ? faint : clear  Glyph(i_undo, 16) } }
@@ -603,6 +618,161 @@ part Found() {
       else { Hit(r, r.kind == "world" ? "Play" : r.kind == "server" ? "Join" : r.kind == "create" ? "Create" : r.kind == "look" ? (r.item.on ? "In use" : "Use") : "Open") }
     }
     if len(results) == 0 { row { row { radius: 10  on click { set query = "" }  Btn("Clear search", false) } } }
+  }
+}
+
+// ---------- The quick menu, beside the running game ----------
+part Narrow(c, place) {
+  column {
+    let over = hover
+    padding: [7, away ? 12 : 4, 7, 12]  gap: 6  radius: 10  shrink: 0
+    opacity: away and holding != c.id ? 0 : 1
+    fill: away ? #1f242ee6 : over ? #ffffff0a : clear
+    row {
+      min_height: 28  gap: 6  align: center
+      Words(c.label, place, c.warn)
+      if c.changed and not away {
+        row { radius: 7  label: "Reset " + c.label  on click { option_reset(c.id) }  color: accent
+          row { width: 28  height: 28  radius: 7  align: center  justify: center  fill: hover ? faint : clear  Glyph(i_undo, 16) } }
+      }
+      if c.kind == "slider" { text { text: c.text  size: 13  color: soft } }
+      if c.kind == "color" { box { width: 38  height: 22  radius: 7  shrink: 0  fill: c.color  border: 1  border_color: #ffffff33 } }
+      if c.kind == "key" {
+        row {
+          let wait = listening == c.id
+          label: c.label + ", " + c.text
+          min_width: 84  height: 28  padding: [0, 10]  radius: 7  align: center  justify: center  size: 13  weight: 660  shrink: 0
+          fill: wait ? accent : hover ? hovered : faint  color: wait ? on_accent : ink
+          on click { key_listen(c.id) }
+          text { text: wait ? "Press a key" : c.text }
+        }
+      }
+      if c.kind == "toggle" { row { radius: 11  label: c.label + (c.on ? ", on" : ", off")  on click { option_press(c.id) }  Switch(c.on) } }
+      if not away { Star(c.id, c.label, over) }
+    }
+    if c.kind == "slider" {
+      box {
+        label: c.label  value: c.at  step: c.step  height: 20  margin: [0, 10, 0, 0]  radius: 8
+        on slide { option_slide(c.id, at) }
+        let hot = hover or pressed or focus
+        box { absolute: true  left: 0  right: 0  top: 8  height: 4  radius: 2  fill: #ffffff2e }
+        box { absolute: true  left: 0  top: 8  height: 4  radius: 2  fill: accent  width: 100% * c.at }
+        box {
+          absolute: true  left: 100% * c.at  top: 2  width: 16  height: 16  radius: 8  fill: #ffffff  margin: [0, 0, 0, -8]
+          shadow: 8  shadow_color: #00000060  shadow_y: 2
+          scale: hot ? 1.15 : 1
+          animate scale 220ms spring
+        }
+      }
+    }
+    if c.kind == "choice" {
+      row {
+        self: start  radius: 9  padding: 3  gap: 2  wrap: true  fill: faint
+        each name in c.choices { row { radius: 7  label: c.label + ", " + name  on click { option_choose(c.id, name) }  Pill(name, c.text == name) } }
+      }
+    }
+    if c.kind == "color" {
+      row {
+        gap: 7
+        each shade in [["#ffffff", #ffffff], ["#000000", #000000], ["#ff4d4d", #ff4d4d], ["#ffa133", #ffa133], ["#ffe14d", #ffe14d], ["#5ce27f", #5ce27f], ["#4dc3ff", #4dc3ff], ["#5a6bff", #5a6bff], ["#c06bff", #c06bff], ["#ff7ad1", #ff7ad1]] {
+          row {
+            radius: 7  label: c.label + ", " + pick(shade, 0)  on click { option_choose(c.id, pick(shade, 0)) }
+            box { width: 24  height: 24  radius: 7  fill: pick(shade, 1)  border: c.text == pick(shade, 0) ? 2.5 : 1  border_color: c.text == pick(shade, 0) ? accent : #ffffff33 }
+          }
+        }
+      }
+    }
+  }
+}
+part Plug(p, note) {
+  row {
+    let over = hover
+    min_height: 42  padding: [4, 4, 4, 12]  gap: 6  align: center  radius: 10  shrink: 0  fill: over ? #ffffff0a : clear  opacity: away ? 0 : 1
+    Words(p.name, note, "")
+    if len(p.settings) > 0 { row { radius: 8  label: "Options for " + p.name  opacity: over or focus ? 1 : 0  on click { set query = ""  set page = "plugins"  set plugin = p.id }  row { width: 28  height: 28  radius: 7  align: center  justify: center  color: soft  fill: hover ? faint : clear  Glyph(i_general, 16) } } }
+    row { radius: 11  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+    Star("plugin." + p.id, p.name, over)
+  }
+}
+part Item(r) {
+  if r.kind == "control" { Narrow(r.item, "") }
+  else if r.kind == "plugin" { Plug(r.item, "") }
+}
+part Label(name) { text { text: name  size: 13  weight: 700  color: soft  margin: [14, 12, 4, 12]  opacity: away ? 0 : 1  shrink: 0 } }
+part Go(r, name) {
+  row {
+    min_height: 42  padding: [4, 4, 4, 12]  gap: 6  align: center  shrink: 0
+    Words(r.title, r.note, "")
+    row {
+      radius: 8  label: name + " " + r.title
+      on click {
+        if r.kind == "look" { shader_preset(r.item.id) }
+        if r.kind == "page" { set query = ""  set page = r.item }
+        if r.kind == "key" { set query = ""  set page = "controls" }
+      }
+      Small(name, false)
+    }
+  }
+}
+part Quick() {
+  box {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  modal: true  on outside { resume() }
+    column {
+      absolute: true  right: 16  top: 16  bottom: 16  width: min(width - 32, 372)  radius: 14  clip: true
+      glass: away ? 0 : blur  fill: away ? clear : tint  border: away ? 0 : 1  border_color: rule
+      shadow: away ? 0 : 40  shadow_color: #00000060  shadow_y: 12
+      enter 220ms out { x: 24  opacity: 0 }
+      row {
+        height: 52  padding: [0, 10, 0, 18]  gap: 4  align: center  shrink: 0  color: soft  opacity: away ? 0 : 1
+        Glyph(i_find, 18)
+        input { bind: query  autofocus: true  ring_width: 0  label: "Search settings"  placeholder: "Search settings"  grow: 1  height: 40  padding: [0, 8]  radius: 8  limit: 60  size: 15  color: ink }
+        if query != "" { row { radius: 8  label: "Clear search"  on click { set query = "" }  Square(i_cross) } }
+      }
+      box { height: 1  fill: away ? clear : rule  shrink: 0 }
+      column {
+        grow: 1  min_height: 0  scroll: true  padding: [0, 6, 14, 6]
+        if query != "" {
+          box { height: 8  shrink: 0 }
+          each r in results {
+            if r.kind == "control" { Narrow(r.item, r.note) }
+            else if r.kind == "plugin" { Plug(r.item, r.note) }
+            else { Go(r, r.kind == "look" ? (r.item.on ? "In use" : "Use") : "Open") }
+          }
+          if len(results) == 0 { text { text: "Nothing matches “" + query + "”"  color: soft  wrap: true  padding: [10, 12] } }
+        } else {
+          if looks {
+            Label("Look")
+            row {
+              wrap: true  gap: 6  padding: [2, 10]  opacity: away ? 0 : 1  shrink: 0
+              each s in shader.presets {
+                row {
+                  grow: 1  min_width: 104  radius: 9  label: s.label + " look"  on click { shader_preset(s.id) }
+                  row { grow: 1  height: 34  padding: [0, 8]  radius: 9  align: center  justify: center  size: 13  weight: 640  fill: s.on ? accent : hover ? hovered : faint  color: s.on ? on_accent : ink  animate fill 140ms  text { text: s.label } }
+                }
+              }
+            }
+          }
+          Label("Favorites")
+          each r in favorites { Item(r) }
+          if len(favorites) == 0 { text { text: "Point at any setting or plugin and choose its star to keep it here."  size: 13  color: soft  wrap: true  padding: [0, 12]  opacity: away ? 0 : 1 } }
+          if len(recent) > 0 {
+            Label("Recently changed")
+            each r in recent { if index < 4 { Item(r) } }
+          }
+          if len(plugins) > 0 {
+            Label("Plugins")
+            each p in plugins { if not contains(favorite_ids, "plugin." + p.id) { Plug(p, "") } }
+          }
+        }
+      }
+      if message != "" and not away { row { min_height: 40  padding: [6, 8, 6, 18]  gap: 8  align: center  fill: #2a303c  shrink: 0  text { text: message  grow: 1  wrap: true  size: 13 }  row { radius: 8  label: "Dismiss"  on click { message_clear() }  Square(i_cross) } } }
+      box { height: 1  fill: away ? clear : rule  shrink: 0 }
+      row {
+        padding: 10  gap: 8  shrink: 0  opacity: away ? 0 : 1
+        row { grow: 1  width: 0  radius: 10  on click { hud_arrange() }  row { grow: 1  height: 38  radius: 10  align: center  justify: center  weight: 640  fill: hover ? hovered : faint  animate fill 140ms  text { text: "Arrange the HUD" } } }
+        row { grow: 1  width: 0  radius: 10  on click { set query = ""  set page = "look" }  row { grow: 1  height: 38  radius: 10  align: center  justify: center  weight: 640  fill: hover ? hovered : faint  animate fill 140ms  text { text: "All settings" } } }
+      }
+    }
   }
 }
 
@@ -1580,7 +1750,7 @@ screen over {
 
 screen game {
   color: ink  size: 14  weight: 560  ring: accent
-  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0a0d1438 : kind == "credits" ? #07090ef2 : kind == "sign" or kind == "book" ? #0a0d1424 : kind == "wait" and not view.home ? #10141d : clear) : status == "home" or away ? clear : status == "dead" ? #4a0d1466 : page == "" ? #0a0d1438 : #0a0d144d
+  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0a0d1438 : kind == "credits" ? #07090ef2 : kind == "sign" or kind == "book" ? #0a0d1424 : kind == "wait" and not view.home ? #10141d : clear) : status == "home" or away or (status == "quick" and page == "") ? clear : status == "dead" ? #4a0d1466 : page == "" ? #0a0d1438 : #0a0d144d
   animate fill 260ms
   if status == "view" { View() }
   if status == "home" { Home() }
@@ -1588,7 +1758,8 @@ screen game {
   else if loading { Loading() }
   else if page != "" { Window() }
   else if status == "home" { Main() }
-  else { Pause() }
+  else if status == "quick" { Quick() }
+  else if status != "closed" { Pause() }
   if asking == "exit" { Ask("Quit Minecraft?", "", "Quit") }
   if asking == "delete" { Ask("Delete this world?", "It moves to your deleted worlds. You can restore it from there.", "Delete") }
   if asking == "reset" { Ask("Reset every setting?", full ? "Your worlds, servers and packs stay." : "", "Reset") }

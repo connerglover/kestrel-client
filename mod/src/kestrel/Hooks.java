@@ -12,6 +12,8 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.client.option.GameOptions;
+import net.minecraft.client.option.KeyBinding;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -29,6 +31,8 @@ public final class Hooks {
     private static final int TYPING = 64;
     private static final int EDITING = 128;
     private static final int VIEWS = 256;
+    /** Marks the quick menu's own key for the native half. */
+    private static final int QUICK = 1 << 20;
 
     /** Runs after each frame. Only the self-running test sets this. */
     static Runnable after;
@@ -59,6 +63,7 @@ public final class Hooks {
             World.wanted = (todo & WORLD) != 0;
             Views.on = (todo & VIEWS) != 0;
             Plugins.names(Native.read());
+            quick = quickKey(MinecraftClient.getInstance().options);
             ready = true;
             say("Ready.");
             icon();
@@ -76,6 +81,32 @@ public final class Hooks {
         } catch (Throwable problem) {
             say("The test did not start. " + problem);
         }
+    }
+
+    /** Opens and closes the quick menu. */
+    private static KeyBinding quick;
+
+    /** Add the quick menu's key to the game's own, so it can be changed and is saved like them. */
+    private static KeyBinding quickKey(GameOptions options) {
+        KeyBinding key = new KeyBinding("Quick menu", Keyboard.KEY_RSHIFT, "key.categories.ui");
+        KeyBinding[] all = java.util.Arrays.copyOf(options.allKeys, options.allKeys.length + 1);
+        all[all.length - 1] = key;
+        options.allKeys = all;
+        // The game read its options before this key was there.
+        try (java.util.Scanner file = new java.util.Scanner(
+                new File(MinecraftClient.getInstance().runDirectory, "options.txt"), "UTF-8")) {
+            String start = "key_" + key.getTranslationKey() + ":";
+            while (file.hasNextLine()) {
+                String line = file.nextLine();
+                if (line.startsWith(start)) {
+                    key.setCode(Integer.parseInt(line.substring(start.length()).trim()));
+                }
+            }
+        } catch (java.io.IOException | NumberFormatException missing) {
+            // It stays Right Shift.
+        }
+        KeyBinding.updateKeysByCode();
+        return key;
     }
 
     /** Give the window Kestrel's icon, small for its title bar and large for the taskbar. */
@@ -264,6 +295,12 @@ public final class Hooks {
         if (client.world != null) {
             Requests.entered(client);
         }
+        while (quick.wasPressed()) {
+            if (client.currentScreen == null && client.player != null) {
+                client.setScreen(new MenuScreen(MenuScreen.QUICK));
+                menu = MenuScreen.QUICK;
+            }
+        }
         if (menu == 0 && wasOpen == 0) {
             // Kestrel hears once that its menu closed.
             return;
@@ -394,7 +431,11 @@ public final class Hooks {
         if (!ctrl && Views.owns(client.currentScreen) && Views.key(client, code)) {
             return;
         }
-        Native.begin().putInt(3).putInt(code);
+        // A letter closes the quick menu only when it isn't being typed.
+        Screen open = client.currentScreen;
+        boolean close = open instanceof MenuScreen && ((MenuScreen) open).kind == MenuScreen.QUICK
+                && quick.getCode() != 0 && code == quick.getCode() && (letter < ' ' || !Views.typing);
+        Native.begin().putInt(3).putInt(close ? code | QUICK : code);
         Native.on(Screen.hasShiftDown());
         Native.on(ctrl);
         Native.on(repeat);

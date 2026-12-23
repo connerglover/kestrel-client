@@ -129,13 +129,14 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 
 | Data | Contents |
 | --- | --- |
-| `status` | `home` (the main menu), `ready`, `paused`, `dead`, `terminal`, `save_failed` or `view` ([a screen of the game](#screens-of-the-game)) |
+| `status` | `home` (the main menu), `ready`, `paused`, `dead`, `terminal`, `save_failed`, `quick` ([the quick menu](#the-quick-menu)) or `view` ([a screen of the game](#screens-of-the-game)) |
 | `message` `undo` | Something to tell the player, or empty. `undo` is the deleted world it is about |
 | `world` | `player`, `mode`, `seed` |
 | `options` | Pages of game settings, each with `id`, `label` and `controls` |
 | `shader` | `on` `changed` `preset` `label` `own` `packs` `pages`, and `presets` with `id` `label` `on` `own` `changed` |
 | `holding` | The slider being dragged, so a menu can move out of the way |
 | `results` | What the search found: `kind`, `title`, `note` and `item`. The search text is the theme's own state called `query` |
+| `favorites` `recent` | For the quick menu, in the same form as `results`. `favorite_ids` has only the ids |
 | `home` `loading` `backdrop` | No world is open, the name of the world being opened, a picture of the last one |
 | `worlds` | `id` `name` `mode` `level` `type` `kind` `code` `cheats` `day` `when` `size` `seed` `picture` |
 | `trash` | Deleted worlds: `id` `name` `size` |
@@ -152,9 +153,15 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 
 A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `note`, `warn` and `changed`. A game that does not share its worlds, keys or packs leaves those lists empty.
 
-Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `message_clear`, `copy(text, message)`, `exit`.
+Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`.
 
 Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`.
+
+## The quick menu
+
+Right Shift opens a menu beside the running game, and players can choose another key in Controls. `status` is then `quick`. A theme takes part by having the shortcut `key "quick" { }`, which gets that key while the menu is open and should call `resume()`. Without it, the pause menu opens instead.
+
+`favorite(id)` adds something to the favorites or takes it out. The id is a control's own, or `plugin.` and the id of a plugin to switch it on and off. `recent` stays the same while the menu is open, so nothing moves under the pointer.
 
 # Screens of the game
 

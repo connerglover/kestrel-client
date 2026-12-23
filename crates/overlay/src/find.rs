@@ -95,6 +95,56 @@ pub struct Places<'a> {
     pub home: bool,
 }
 
+/// The page where a group of settings is, by the name the menu gives it.
+fn place(page: &Value) -> String {
+    match &*page.field("id").text() {
+        "display_old" => "Display".into(),
+        "sound_mix" => "Sound".into(),
+        "general" | "general_game" => "General".into(),
+        _ => page.field("label").text().to_string(),
+    }
+}
+
+/// Settings and plugins by their ids, for the quick menu. What isn't there
+/// right now is left out.
+pub fn pick(ids: &[String], all: &Places) -> Value {
+    let hit = |kind: &str, title: &str, note: String, item: &Value| {
+        Value::map([
+            ("kind", kind.into()),
+            ("title", item.field(title).text().as_ref().into()),
+            ("note", note.as_str().into()),
+            ("item", item.clone()),
+        ])
+    };
+    let same = |v: &Value, id: &str| *v.field("id").text() == *id;
+    let one = |id: &String| {
+        let pages = all.shader.field("pages");
+        let pages = pages.list().iter().map(|p| ("Look, ", p));
+        for (before, page) in pages.chain(all.options.list().iter().map(|p| ("", p))) {
+            let controls = page.field("controls");
+            if let Some(c) = controls.list().iter().find(|c| same(c, id)) {
+                let note = format!("{before}{}", place(page));
+                return Some(hit("control", "label", note, c));
+            }
+        }
+        let rest = id.strip_prefix("plugin.")?;
+        let (name, setting) = rest.split_once('.').unwrap_or((rest, ""));
+        let plugin = all.plugins.list().iter().find(|p| same(p, name))?;
+        if setting.is_empty() {
+            return Some(hit("plugin", "name", "Plugin".into(), plugin));
+        }
+        let settings = plugin.field("settings");
+        let c = settings.list().iter().find(|c| same(c, id))?;
+        Some(hit(
+            "control",
+            "label",
+            plugin.field("name").text().to_string(),
+            c,
+        ))
+    };
+    ids.iter().filter_map(one).collect()
+}
+
 pub fn find(query: &str, all: &Places) -> Value {
     let mut query = words(query);
     query.retain(|w| !FILLER.contains(&&**w));
@@ -149,12 +199,7 @@ pub fn find(query: &str, all: &Places) -> Value {
     let pages = all.shader.field("pages");
     let pages = pages.list().iter().map(|p| ("Look, ", p));
     for (before, page) in pages.chain(all.options.list().iter().map(|p| ("", p))) {
-        let place = match &*page.field("id").text() {
-            "display_old" => "Display".into(),
-            "sound_mix" => "Sound".into(),
-            "general" | "general_game" => "General".into(),
-            _ => name(page, "label"),
-        };
+        let place = place(page);
         for c in page.field("controls").list() {
             let title = name(c, "label");
             let sound = if place == "Sound" { "volume mute" } else { "" };
@@ -224,5 +269,39 @@ mod tests {
         assert!(titles(&all, "the").is_empty() && titles(&all, "xyzzy").is_empty());
         all.home = false;
         assert!(titles(&all, "sky").is_empty());
+
+        let named = |id: &str| Value::map([("id", id.into()), ("label", "Size".into())]);
+        let page = Value::map([
+            ("label", "Display".into()),
+            ("controls", [named("gui")].into_iter().collect()),
+        ]);
+        let plugin = Value::map([
+            ("id", "fps".into()),
+            ("name", "Frames".into()),
+            ("settings", [named("plugin.fps.size")].into_iter().collect()),
+        ]);
+        let (options, plugins) = ([page].into_iter().collect(), [plugin].into_iter().collect());
+        all.options = &options;
+        all.plugins = &plugins;
+        let ids = [
+            "plugin.fps.size",
+            "gone",
+            "plugin.gone",
+            "gui",
+            "plugin.fps",
+        ];
+        let picked = pick(&ids.map(String::from), &all);
+        let shown = picked.list().iter();
+        let shown: Vec<_> = shown
+            .map(|h| ["kind", "title", "note"].map(|f| h.field(f).text().to_string()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ["control", "Size", "Frames"],
+                ["control", "Size", "Display"],
+                ["plugin", "Frames", "Plugin"]
+            ]
+        );
     }
 }
