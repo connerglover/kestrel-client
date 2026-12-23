@@ -1,0 +1,231 @@
+// What Kestrel shows over the game while you play.
+// Each part appears when its plugin is on and has something to show.
+theme { api: 1  name: "Kestrel"  author: "Kestrel" }
+font "Manrope.ttf"
+
+let plate = #12161e99
+let lit = #ffffffd9
+let ink = #f5f6f9
+let soft = #ffffffb3
+let dark_ink = #12161e
+
+// Plugins with a place of their own below. Others go to the end of the list.
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications"]
+
+part Key(name, on, w) {
+  row {
+    width: w  height: 26  radius: 6  align: center  justify: center
+    fill: on ? lit : plate
+    color: on ? dark_ink : ink
+    size: 12  weight: 720
+    animate fill, color 90ms
+    text { text: name }
+  }
+}
+
+// A line of text, an item or an effect, whichever the plugin sends.
+part Line(r) {
+  if r.kind == "text" {
+    row {
+      gap: 5  align: center  height: 20
+      if r.value != "" { text { text: r.value } }
+      if r.label != "" { text { text: r.label  size: 11  weight: 600  color: soft } }
+    }
+  } else if r.kind == "key" {
+    Key(r.name, r.on, 60)
+  } else {
+    row {
+      gap: 7  align: center  height: 24
+      box { piece: r.picture  width: 20  height: 20 }
+      if r.name { text { text: r.name  size: 12 } }
+      if r.value != "" { text { text: r.value  size: 12  color: r.kind == "item" and r.left < 0.15 ? #ff8d7e : soft } }
+    }
+  }
+}
+part Plate(p, across) {
+  if p.on {
+    box {
+      padding: [3, 10]  radius: 6  fill: plate  size: 13  weight: 720
+      if across { row { gap: 12  each r in p.rows { Line(r) } } } else { column { each r in p.rows { Line(r) } } }
+    }
+  }
+}
+part Keys(p) {
+  let k = p.keys
+  column {
+    gap: 3  align: center
+    Key("W", k.forward, 26)
+    row { gap: 3  Key("A", k.left, 26)  Key("S", k.back, 26)  Key("D", k.right, 26) }
+    if p.has.attack { row { gap: 3  Key("Left", k.attack, 40.5)  Key("Right", k.use, 40.5) } }
+    if p.has.jump { Key("Space", k.jump, 84) }
+    if p.has.sneak { Key("Sneak", k.sneak, 84) }
+  }
+}
+
+
+// How long the last frames took. The first row has the bars.
+part Graph(p) {
+  column {
+    padding: [8, 10, 5, 10]  radius: 6  fill: plate  gap: 3  size: 13  weight: 720
+    row {
+      height: 34  gap: 1  align: end
+      each b in pick(p.rows, 0).bars { box { width: 2  height: max(1.5, 34 * b.high)  fill: b.marked ? #ffb185 : #a9c8ee } }
+    }
+    text { text: pick(p.rows, 1).value + " FPS, slowest " + pick(p.rows, 2).value + " ms" }
+  }
+}
+// Directions on a line. The first row says how wide it is.
+part Compass(p) {
+  let wide = number(pick(p.rows, 0).value)
+  box {
+    width: wide  height: 28  radius: 6  fill: plate
+    each m in p.rows {
+      if m.kind == "mark" and m.mark != "place" {
+        row {
+          absolute: true  left: m.at * wide  top: 0  x: -50%  height: 28  align: center
+          opacity: m.mark == "here" ? 1 : clamp(min(m.at, 1 - m.at) * 9, 0, 1)
+          if m.mark == "here" { row { height: 20  padding: [0, 8]  radius: 5  align: center  fill: lit  color: dark_ink  size: 13  weight: 760  text { text: m.name } } }
+          else { text { text: m.name  size: m.mark == "way" ? 13 : 11  weight: m.mark == "way" ? 760 : 600  color: m.mark == "way" ? ink : soft } }
+        }
+      }
+    }
+    each m in p.rows {
+      if m.kind == "mark" and m.mark == "place" {
+        column {
+          absolute: true  left: m.at * wide  top: 25  x: -50%  align: center
+          box { width: 7  height: 7  radius: 3.5  fill: #ffd98a  border: 1  border_color: #12161e }
+          text { text: m.name  size: 11  weight: 700  color: #ffd98a }
+        }
+      }
+    }
+  }
+}
+part Bag(p) {
+  let rows = floor((len(p.rows) + 8) / 9)
+  column {
+    padding: 6  radius: 8  fill: plate  gap: 2
+    each n in [0, 1, 2, 3] {
+      if n < rows {
+        row {
+          gap: 2
+          each s in p.rows { if floor(index / 9) == n { row { width: 26  height: 26  radius: 4  align: center  justify: center  fill: #ffffff14  if s.picture != "" { box { width: 20  height: 20  piece: s.picture } } } } }
+        }
+      }
+    }
+  }
+}
+part Told(p) {
+  column {
+    gap: 6  align: end
+    each r in p.rows { row { min_height: 30  max_width: 340  padding: [5, 12]  radius: 6  align: center  fill: plate  size: 13  weight: 680  enter 200ms out { x: 16  opacity: 0 }  text { text: r.value  wrap: true } } }
+  }
+}
+
+// Everyone who is playing, while the key for it is held.
+let bars = ["M0 10h3v4H0Z", "M0 10h3v4H0ZM5 7.500h3V14H5Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3ZM20 0h3v14h-3Z"]
+part Player(p, at) {
+  row {
+    height: 26  padding: [0, 8]  gap: 8  radius: 6  align: center  fill: p.own ? #ffffff2b : #ffffff12  opacity: p.away ? 0.55 : 1
+    box { width: 16  height: 16  shrink: 0  piece: "head " + at }
+    row { grow: 1  min_width: 90  each w in p.name { text { text: w.text  color: w.color  size: 13  weight: w.bold ? 760 : 620 } } }
+    if p.score != "" { text { text: p.score  size: 13  weight: 700  color: #ffd98a } }
+    let level = p.ping < 0 ? 0 : p.ping < 150 ? 4 : p.ping < 300 ? 3 : p.ping < 600 ? 2 : p.ping < 1000 ? 1 : 0
+    icon { path: pick(bars, level)  view: [23, 14]  width: 15  height: 9  stroke: 0  color: level > 2 ? #9fdcb4 : level > 1 ? #ffd98a : #ff9d8f }
+  }
+}
+part Lines(all) { column { align: center  each l in all { row { min_height: 18  each w in l { text { text: w.text  color: w.color  size: 13  weight: w.bold ? 760 : 560 } } } } } }
+part Players() {
+  let count = len(players.all)
+  let columns = count > 40 and width > 900 ? 4 : count > 24 and width > 700 ? 3 : count > 8 ? 2 : 1
+  let deep = floor((count + columns - 1) / columns)
+  column {
+    absolute: true  left: 50%  x: -50%  top: 20  padding: 14  gap: 10  radius: 14  fill: #171b24d9  border: 1  border_color: #ffffff1f  color: ink
+    if len(players.above) { Lines(players.above) } else { text { text: players.count + (players.count == 1 ? " player" : " players")  size: 14  weight: 720 } }
+    row {
+      gap: 5
+      each c in [0, 1, 2, 3] {
+        if c < columns { column { gap: 3  min_width: columns == 1 ? 240 : 190  each p in players.all { if floor(index / deep) == c { Player(p, index) } } } }
+      }
+    }
+    if len(players.below) { Lines(players.below) }
+  }
+}
+
+// A readout needs 6 for its padding and 4 to the next one, and each line of it 20.
+screen hud {
+  color: ink
+
+  // The parts that Minecraft draws. A box says where they go and how large they are.
+  if gui {
+    box { label: "Hotbar"  piece: "hotbar"  absolute: true  left: 50%  x: -50%  bottom: 0  width: 182 * gui.unit  height: 22 * gui.unit }
+    box { label: "Health, food and experience"  piece: "vitals"  absolute: true  left: 50%  x: -50%  bottom: 24 * gui.unit  width: 182 * gui.unit  height: 25 * gui.unit }
+    box { label: "Chat"  piece: "chat"  absolute: true  left: 0  bottom: 28 * gui.unit  width: gui.chat.w  height: gui.chat.h }
+    if gui.board { box { label: "Scoreboard"  piece: "scoreboard"  absolute: true  right: gui.unit  top: gui.board.top  width: gui.board.w  height: gui.board.h } }
+    box { label: "Boss health"  piece: "boss"  absolute: true  left: 50%  x: -50%  top: plugins.compass.on ? 48 : 2 * gui.unit  width: 182 * gui.unit  height: 15 * gui.unit }
+  }
+
+  // Readouts, one below the other until you move them.
+  let y0 = 12
+  if plugins.fps.on { box { label: "Frames per second"  absolute: true  left: 12  top: y0  Plate(plugins.fps, true) } }
+  let y1 = y0 + (plugins.fps.on ? 30 : 0)
+  if plugins.cps.on { box { label: "Clicks per second"  absolute: true  left: 12  top: y1  Plate(plugins.cps, true) } }
+  let y2 = y1 + (plugins.cps.on ? 30 : 0)
+  if plugins.ping.on { box { label: "Ping"  absolute: true  left: 12  top: y2  Plate(plugins.ping, true) } }
+  let y3 = y2 + (plugins.ping.on ? 30 : 0)
+  if plugins.coordinates.on { box { label: "Coordinates"  absolute: true  left: 12  top: y3  Plate(plugins.coordinates, false) } }
+  let y4 = y3 + (plugins.coordinates.on ? 10 + 20 * len(plugins.coordinates.rows) : 0)
+  if plugins.direction.on { box { label: "Direction"  absolute: true  left: 12  top: y4  Plate(plugins.direction, true) } }
+  let y5 = y4 + (plugins.direction.on ? 30 : 0)
+  if plugins.clock.on { box { label: "Clock"  absolute: true  left: 12  top: y5  Plate(plugins.clock, true) } }
+  let y6 = y5 + (plugins.clock.on ? 30 : 0)
+  if plugins.speed.on { box { label: "Speed"  absolute: true  left: 12  top: y6  Plate(plugins.speed, true) } }
+  let y7 = y6 + (plugins.speed.on ? 30 : 0)
+  if plugins.reach.on { box { label: "Reach"  absolute: true  left: 12  top: y7  Plate(plugins.reach, true) } }
+  let y8 = y7 + (plugins.reach.on ? 30 : 0)
+  if plugins.combo.on { box { label: "Combo"  absolute: true  left: 12  top: y8  Plate(plugins.combo, true) } }
+  let y9 = y8 + (plugins.combo.on ? 30 : 0)
+  if plugins.food.on { box { label: "Food"  absolute: true  left: 12  top: y9  Plate(plugins.food, true) } }
+  let y10 = y9 + (plugins.food.on ? 30 : 0)
+  if plugins.day.on { box { label: "Day"  absolute: true  left: 12  top: y10  Plate(plugins.day, true) } }
+  let y11 = y10 + (plugins.day.on ? 30 : 0)
+  if plugins.memory.on { box { label: "Memory"  absolute: true  left: 12  top: y11  Plate(plugins.memory, true) } }
+  let y12 = y11 + (plugins.memory.on ? 30 : 0)
+  if plugins.address.on { box { label: "Server address"  absolute: true  left: 12  top: y12  Plate(plugins.address, true) } }
+  let y13 = y12 + (plugins.address.on ? 30 : 0)
+  if plugins.pack.on { box { label: "Resource pack"  absolute: true  left: 12  top: y13  Plate(plugins.pack, true) } }
+  let y14 = y13 + (plugins.pack.on ? 30 : 0)
+  if plugins.stopwatch.on { box { label: "Stopwatch"  absolute: true  left: 12  top: y14  Plate(plugins.stopwatch, true) } }
+  let y15 = y14 + (plugins.stopwatch.on ? 30 : 0)
+  if plugins.graphics_card.on { box { label: "Graphics card"  absolute: true  left: 12  top: y15  Plate(plugins.graphics_card, true) } }
+  let y16 = y15 + (plugins.graphics_card.on ? 30 : 0)
+  if plugins.frame_graph.on { box { label: "Frame graph"  absolute: true  left: 12  top: y16  Graph(plugins.frame_graph) } }
+  let y17 = y16 + (plugins.frame_graph.on ? 72 : 0)
+  if plugins.keystrokes.on { box { label: "Keystrokes"  absolute: true  left: 12  top: y17 + 4  Keys(plugins.keystrokes) } }
+  // Plugins that this theme doesn't know yet.
+  column {
+    label: "Other plugins"  absolute: true  left: 12  top: y17 + (plugins.keystrokes.on ? 180 : 0)  gap: 4  align: start
+    each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
+  }
+
+  if plugins.effects.on { box { label: "Effects"  absolute: true  right: 12  top: 12  Plate(plugins.effects, false) } }
+  if plugins.compass.on { box { label: "Compass"  absolute: true  left: 50%  x: -50%  top: 12  Compass(plugins.compass) } }
+  let effects = plugins.effects.on ? 10 + 24 * len(plugins.effects.rows) : 0
+  if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 12  top: 12 + effects  Told(plugins.notifications) } }
+  let worn = max(plugins.armor.on ? 14 + 24 * len(plugins.armor.rows) : 0, plugins.supplies.on ? 14 + 24 * len(plugins.supplies.rows) : 0)
+  if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 12  bottom: 12 + worn  Bag(plugins.inventory) } }
+  if plugins.armor.on { box { label: "Armor"  absolute: true  right: 12  bottom: 12  Plate(plugins.armor, false) } }
+  if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on ? 96 : 12  bottom: 12  Plate(plugins.supplies, false) } }
+  if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 12  bottom: 12  Plate(plugins.sprint, true) } }
+  if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: plugins.sprint.on ? 150 : 12  bottom: 12  Plate(plugins.sneak, true) } }
+
+  // What Kestrel itself has to say, such as which profile a server switched to.
+  if message != "" {
+    row {
+      absolute: true  left: 50%  x: -50%  top: 64  min_height: 34  max_width: min(width - 32, 560)  padding: [6, 16]  radius: 8  align: center
+      fill: plate  size: 14  weight: 680  enter 220ms out { y: -10  opacity: 0 }
+      text { text: message  wrap: true }
+    }
+  }
+
+  if players { Players() }
+}

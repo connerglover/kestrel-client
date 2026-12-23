@@ -74,27 +74,38 @@ part Graph(p) {
     text { text: pick(p.rows, 1).value + " FPS, slowest " + pick(p.rows, 2).value + " ms" }
   }
 }
-// Directions on a line. The first row says how wide it is.
+// Text that stays readable in front of anything.
+part Clear(t, s, w, c) {
+  box {
+    size: s  weight: w
+    text { absolute: true  left: 1  top: 1  text: t  color: #000000a6 }
+    text { text: t  color: c }
+  }
+}
+// Directions that turn past a pointer. The first row says how wide it is.
 part Compass(p) {
   let wide = number(pick(p.rows, 0).value)
   box {
-    width: wide  height: 28  radius: 6  fill: plate
+    width: wide  height: 54
     each m in p.rows {
-      if m.kind == "mark" and m.mark != "place" {
-        row {
-          absolute: true  left: m.at * wide  top: 0  x: -50%  height: 28  align: center
-          opacity: m.mark == "here" ? 1 : clamp(min(m.at, 1 - m.at) * 9, 0, 1)
-          if m.mark == "here" { row { height: 20  padding: [0, 8]  radius: 5  align: center  fill: lit  color: dark_ink  size: 13  weight: 760  text { text: m.name } } }
-          else { text { text: m.name  size: m.mark == "way" ? 13 : 11  weight: m.mark == "way" ? 760 : 600  color: m.mark == "way" ? ink : soft } }
+      if m.kind == "mark" and m.mark != "place" and m.mark != "here" {
+        column {
+          absolute: true  left: m.at * wide  top: 8  x: -50%  align: center  gap: 1
+          opacity: clamp(min(m.at, 1 - m.at) * 6, 0, 1)
+          box { width: m.mark == "way" ? 2 : 1.5  height: m.mark == "way" ? 9 : m.mark == "number" ? 7 : 5  fill: m.mark == "way" ? ink : #ffffffb0  shadow: 2  shadow_color: #00000099 }
+          if m.mark == "way" { Clear(m.name, len(m.name) == 1 ? 17 : 13, 780, ink) }
+          if m.mark == "number" { box { padding: [3, 0, 0, 0]  Clear(m.name, 10, 660, #ffffffcc) } }
         }
       }
+      if m.mark == "here" { box { absolute: true  left: 50%  x: -50%  top: 39  Clear(m.name, 12, 740, ink) } }
     }
+    icon { absolute: true  left: 50%  x: -50%  top: 0  path: "M0 0h10L5 6Z"  view: [10, 6]  width: 10  height: 6  stroke: 0  color: #ff6b5e }
     each m in p.rows {
       if m.kind == "mark" and m.mark == "place" {
         column {
-          absolute: true  left: m.at * wide  top: 25  x: -50%  align: center
+          absolute: true  left: m.at * wide  top: 37  x: -50%  align: center
           box { width: 7  height: 7  radius: 3.5  fill: #ffd98a  border: 1  border_color: #12161e }
-          text { text: m.name  size: 11  weight: 700  color: #ffd98a }
+          Clear(m.name, 11, 700, #ffd98a)
         }
       }
     }
@@ -161,7 +172,7 @@ screen hud {
     box { label: "Health, food and experience"  piece: "vitals"  absolute: true  left: 50%  x: -50%  bottom: 24 * gui.unit  width: 182 * gui.unit  height: 25 * gui.unit }
     box { label: "Chat"  piece: "chat"  absolute: true  left: 0  bottom: 28 * gui.unit  width: gui.chat.w  height: gui.chat.h }
     if gui.board { box { label: "Scoreboard"  piece: "scoreboard"  absolute: true  right: gui.unit  top: gui.board.top  width: gui.board.w  height: gui.board.h } }
-    box { label: "Boss health"  piece: "boss"  absolute: true  left: 50%  x: -50%  top: plugins.compass.on ? 48 : 2 * gui.unit  width: 182 * gui.unit  height: 15 * gui.unit }
+    box { label: "Boss health"  piece: "boss"  absolute: true  left: 50%  x: -50%  top: plugins.compass.on ? 72 : 2 * gui.unit  width: 182 * gui.unit  height: 15 * gui.unit }
   }
 
   // Readouts, one below the other until you move them.

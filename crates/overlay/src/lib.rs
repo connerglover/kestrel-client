@@ -3,6 +3,7 @@
 mod find;
 pub mod hud;
 pub mod menu;
+pub mod merge;
 pub mod options;
 
 pub use hud::{Hud, Keys, Shown};

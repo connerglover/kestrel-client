@@ -54,6 +54,11 @@ const OVER: i32 = 100;
 // What `tell` answers.
 const HIDE: i32 = 1;
 const USE: i32 = 2;
+/// Bring changed looks up to date. Answers what went wrong.
+fn refresh(looks: &Looks) -> Vec<String> {
+    let all = [hud::FILE, menu::FILE];
+    all.into_iter().filter_map(|f| looks.update(f).err()).collect()
+}
 const FAMILIAR_SETTING: &str = "mc_menus";
 
 pub struct Host {
@@ -215,6 +220,7 @@ impl Host {
         let (mut options, notice) = Options::open_with(&file, &shaders, 70.)?;
         options.knows(FAMILIAR_SETTING);
         let mut notices: Vec<_> = notice.into_iter().collect();
+        notices.extend(refresh(&looks));
         let (d, q) = (&share.device, &share.queue);
         let mut menu = Menu::new(d, q, FORMAT, looks.folder(menu::FILE), &options)?;
         let hud = Hud::new(d, q, FORMAT, looks.folder(hud::FILE))?;
@@ -741,6 +747,7 @@ impl Host {
         }
         let mut notices = Vec::new();
         self.looks = Looks::new(profiles.theme(), &profiles.folder());
+        notices.extend(refresh(&self.looks));
         let file = profiles.folder().join("kestrel-options.json");
         match Options::open_with(&file, &self.shaders, 70.) {
             Ok((mut options, notice)) => {

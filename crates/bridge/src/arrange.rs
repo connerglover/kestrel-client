@@ -1,7 +1,7 @@
 //! Changes the HUD and the menus from inside the game.
 use kestrel_editor::{Editor, Mods, Out, Read, Setup, Stage};
 use kestrel_interface::{Contract, Ui, gpu::Renderer};
-use kestrel_overlay::{hud, menu};
+use kestrel_overlay::{hud, menu, merge};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -38,14 +38,57 @@ impl Looks {
             .map_err(|e| format!("Could not put it back. {e}"))?;
         Ok(kept)
     }
+    /// Bring what is new in Kestrel's file into the player's copy of it. The copy as
+    /// it was stays beside it. Returns whether something changed.
+    pub fn update(&self, file: &str) -> Result<bool, String> {
+        if !self.changed(file) {
+            return Ok(false);
+        }
+        let failed = |e| format!("Could not bring your {file} up to date. {e}");
+        let read = |name: &str| fs::read_to_string(self.home.join(name));
+        let mine = read(file).map_err(failed)?;
+        let now = menu::original(file);
+        // Someone whose own file is broken has to see that first.
+        if menu::check(file, &mine).is_err() {
+            return Ok(false);
+        }
+        let from = match read(&base(file)) {
+            Ok(from) => from,
+            Err(_) => merge::guess(file, &mine),
+        };
+        let plain = |text: &str| text.replace('\r', "");
+        if plain(&from) == plain(now) {
+            return self.keep(&self.home, &base(file), now).map(|()| false);
+        }
+        let new = merge::merge(&from, &mine, now);
+        if let Err(e) = menu::check(file, &new) {
+            return Err(format!("New parts could not be added to your {file}. {e}"));
+        }
+        self.keep(&self.home, &format!("before-{file}"), &mine)?;
+        self.keep(&self.home, file, &new)?;
+        self.keep(&self.home, &base(file), now)?;
+        Ok(true)
+    }
     fn save(&self, file: &str, text: &str) -> Result<(), String> {
         let folder = self.in_theme(file).unwrap_or(&self.home);
+        if folder == self.home && !self.changed(file) {
+            // A later version can tell from this what the player changed.
+            self.keep(folder, &base(file), menu::original(file))?;
+        }
+        self.keep(folder, file, text)
+    }
+    fn keep(&self, folder: &Path, file: &str, text: &str) -> Result<(), String> {
         // Replace the file in one step, so a crash can't leave half of it.
         let (new, to) = (folder.join(format!("{file}.new")), folder.join(file));
         fs::write(&new, text)
             .and_then(|()| fs::rename(&new, to))
             .map_err(|e| format!("Could not save your changes. {e}"))
     }
+}
+
+/// The file that holds what a changed one was made from.
+fn base(file: &str) -> String {
+    format!("from-{file}")
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -215,6 +258,35 @@ mod tests {
         assert_eq!((how, s), (1, 2.));
         assert_eq!([x + s * 122., y + s * 218.], [10., 20.]);
         assert_eq!(own.place("scoreboard", 2., &[]).0, 0);
+    }
+
+    #[test]
+    fn a_changed_hud_gets_what_is_new() {
+        let home = std::env::temp_dir().join(format!("kestrel-update-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let looks = Looks::new(None, &home);
+        assert_eq!(looks.update(hud::FILE), Ok(false));
+        let old = include_str!("../../../themes/kestrel/past/hud-2.kui").replace('\r', "");
+        let mine = old.replace("bottom: 12  Plate(plugins.sprint", "bottom: 99  Plate(plugins.sprint");
+        assert_ne!(old, mine);
+        fs::write(home.join(hud::FILE), &mine).unwrap();
+        assert_eq!(looks.update(hud::FILE), Ok(true));
+        let read = |name| fs::read_to_string(home.join(name)).unwrap();
+        let new = read(hud::FILE);
+        assert!(new.contains("bottom: 99") && new.contains("Graph(plugins.frame_graph)"));
+        assert_eq!(read("before-hud.kui"), mine);
+        // That was all.
+        assert_eq!(looks.update(hud::FILE), Ok(false));
+        assert_eq!(read(hud::FILE), new);
+        // A new copy knows what it was made from.
+        looks.original(hud::FILE).unwrap();
+        looks.save(hud::FILE, &new).unwrap();
+        assert_eq!(read("from-hud.kui"), menu::original(hud::FILE));
+        // A broken one stays as it is, so the player sees what is wrong.
+        fs::write(home.join(hud::FILE), "screen hud {").unwrap();
+        assert_eq!(looks.update(hud::FILE), Ok(false));
+        assert_eq!(read(hud::FILE), "screen hud {");
+        fs::remove_dir_all(home).unwrap();
     }
 
     #[test]

@@ -73,7 +73,7 @@ A shared profile is a `.kprofile` file and a theme a `.ktheme` file. Both are zi
 
 ## PvP plugins, notes and chat
 
-Seven plugins are new: frame graph, compass, inventory, graphics card, notifications, hand and items, and reactive crosshair. The rest is part of Kestrel:
+Seven plugins are new: frame graph, compass, inventory, graphics card, notifications, held item position, and reactive crosshair. The rest is part of Kestrel:
 
 - The pause menu has pages for screenshots, notes and PvP stats. Notes belong to a world or server and can mark places, which the compass can show.
 - The button beside the chat field searches what arrived since the game started, copies messages and hides them by word or player. Hidden messages are left out of the search too. Messages are not saved, only the words and names to hide.

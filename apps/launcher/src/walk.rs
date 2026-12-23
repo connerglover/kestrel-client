@@ -1382,3 +1382,36 @@ fn real_games_show_where_the_time_goes() {
         assert!(!options.contains(r#""max_fps": 260"#), "{options}");
     }
 }
+
+/// Anything else worth a look: `STEPS` names the file with steps, `WITH` a folder
+/// whose files go into Kestrel's first, and `SHOTS` where the pictures go.
+#[test]
+#[ignore = "starts the original game"]
+#[cfg(feature = "unsigned")]
+fn real_games_try_anything() {
+    let real = Real::new();
+    let mut desk = Desk::open(&real.root).unwrap();
+    desk.library.list_profiles().unwrap();
+    drop(desk);
+    fn put(from: &Path, to: &Path) {
+        for file in fs::read_dir(from).unwrap().flatten() {
+            let to = to.join(file.file_name());
+            if file.path().is_dir() {
+                fs::create_dir_all(&to).unwrap();
+                put(&file.path(), &to);
+            } else {
+                fs::copy(file.path(), to).unwrap();
+            }
+        }
+    }
+    if let Some(with) = std::env::var_os("WITH") {
+        put(Path::new(&with), &real.root);
+    }
+    let mut desk = Desk::open(&real.root).unwrap();
+    let steps = fs::read_to_string(std::env::var_os("STEPS").unwrap()).unwrap();
+    let shots = std::env::var("SHOTS").unwrap_or("any".into());
+    let code = real.play(&mut desk, "play", &shots, &steps);
+    let log = real.log();
+    assert_eq!(code, Some(0), "{log}");
+    assert!(!log.contains("failed"), "{log}");
+}

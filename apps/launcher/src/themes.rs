@@ -166,7 +166,13 @@ const SHIPPED: &[(&str, &str, Files)] = &[
             "valley.jpg"
         ),
     ),
-    ("classic", "Classic", files!("classic", "theme.kui")),
+    // A second, simpler theme shows in the tests that the launcher isn't tied to one.
+    #[cfg(test)]
+    (
+        "classic",
+        "Classic",
+        &[("theme.kui", include_bytes!("walk/plain.kui"))],
+    ),
 ];
 
 fn folder(root: &Path) -> PathBuf {

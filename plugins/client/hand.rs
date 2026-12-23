@@ -7,7 +7,7 @@ const SIZE: usize = 2;
 const SWORDS: usize = 3;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "hand", "name": "Hand and items", "note": "Where your hand and items sit.", "group": "Looks", "changes": ["hand_x", "hand_y", "hand_size", "hand_swords"], "settings": [
+    r##"{"id": "hand", "name": "Held item position", "note": "Move or resize your hand and what it holds on the screen.", "group": "Looks", "changes": ["hand_x", "hand_y", "hand_size", "hand_swords"], "settings": [
     {"id": "x", "label": "Sideways", "kind": "slider", "default": 0.0, "min": -50, "max": 50, "step": 1},
     {"id": "y", "label": "Up and down", "kind": "slider", "default": 0.0, "min": -50, "max": 50, "step": 1},
     {"id": "size", "label": "Size", "kind": "slider", "default": 100.0, "min": 40, "max": 150, "step": 5, "unit": "%"},

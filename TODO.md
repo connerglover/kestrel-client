@@ -15,6 +15,27 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 7. [ ] Accessibility and accounts. Screen reader, color blindness, controllers and several accounts.
 8. [ ] Shipping. Installer, portable build, updater with rollback, automated builds, privacy and Philosophy pages, and the last KSS code moved to `archive`.
 
+### The owner's first test of stages 1 to 4 (2026-12-23)
+
+Everything not listed here passed.
+
+- [ ] A HUD that the player changed misses everything added to Kestrel's HUD later: frame graph, compass, inventory, notifications and speed panel.
+- [ ] The compass should look like Lunar's.
+- [ ] Nobody can tell what "Hand and items" does.
+- [ ] The whole chat should be Kestrel's, not only the field to type in.
+- [ ] Creative inventory: separate ways to the items and to the survival inventory, side by side, as in newer Minecraft versions.
+- [ ] Manage profiles in the game: duplicate, rename, delete, back up and restore. The launcher's way to do it is hard to find too.
+- [ ] Choose the theme of the game, not only the launcher's.
+- [ ] Profile switching is listed as a plugin, also when starting without plugins.
+- [ ] Familiar loses too many settings. It only has to be navigated like Minecraft's menus. Add a setting to change between both.
+- [ ] Files can't be dropped on the window.
+- [ ] Photoreal looks strange with resource packs.
+- [ ] Adaptive quality changes the light too much.
+- [ ] 214 FPS on an RTX 5070 Ti with Competitive, and wrong advice about the limit.
+- [ ] Materials and light don't work on held items.
+- [ ] Remove the Classic theme.
+- Later: the comparison with Lunar.
+
 Later, once the Rust port is good enough to ship: [make its Minecraft files on the player's computer](docs/prepare.md). Designed, not started.
 
 Left out for now: Expert Mode, a plugin network, building plugins from source, cosmetics, music controls, far-distance detail, skew, a timeline, movable editor panels and Kestrel's renderer on macOS.

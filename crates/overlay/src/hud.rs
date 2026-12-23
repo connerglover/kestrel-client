@@ -5,7 +5,7 @@ use kestrel_plugins::Row;
 use std::{collections::BTreeMap, path::Path, rc::Rc};
 
 pub const FILE: &str = "hud.kui";
-const SCREEN: &str = "hud";
+pub(crate) const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players", "message",

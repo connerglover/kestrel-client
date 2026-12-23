@@ -23,7 +23,9 @@ pub const BACKUPS: &str = "backups";
 const LOOK: &str = "profile.json";
 const KESTREL: &str = "kestrel-options.json";
 const MINECRAFT: &str = "options.txt";
-const FILES: [&str; 5] = [LOOK, KESTREL, MINECRAFT, "hud.kui", "game.kui"];
+const FILES: [&str; 7] = [LOOK, KESTREL, MINECRAFT, HUD[0], HUD[1], HUD[2], HUD[3]];
+/// The player's own HUD and menus, and what each was made from.
+const HUD: [&str; 4] = ["hud.kui", "game.kui", "from-hud.kui", "from-game.kui"];
 const ABOUT: &str = "backup.json";
 /// Names the profile whose settings are in the game's folder.
 const MARK: &str = "kestrel-profile";
@@ -203,7 +205,7 @@ fn contents(files: &Files, part: Part) -> Json {
 fn move_part(from: &Files, to: &mut Files, part: Part) -> Result<()> {
     let mut whole: Vec<&str> = Vec::new();
     match part {
-        Part::Hud => whole.extend(["hud.kui", "game.kui"]),
+        Part::Hud => whole.extend(HUD),
         Part::Game => whole.push(MINECRAFT),
         Part::Look => {}
     }

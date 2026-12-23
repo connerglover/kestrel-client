@@ -343,6 +343,21 @@ pub fn original(file: &str) -> &'static str {
     found.map_or("", |f| std::str::from_utf8(f.1).unwrap_or_default())
 }
 
+/// Whether the game could use this text as one of its files.
+pub fn check(file: &str, text: &str) -> Result<()> {
+    let (screen, contract) = match file {
+        crate::hud::FILE => (crate::hud::SCREEN, crate::hud::CONTRACT),
+        _ => (SCREEN, CONTRACT),
+    };
+    let read = |name: &str| match name == file {
+        true => Ok(text.as_bytes().to_vec()),
+        false => read_shipped(name),
+    };
+    let theme = Theme::load_file(file, read, contract)?;
+    let fine = theme.has_screen(screen);
+    fine.then_some(()).ok_or_else(|| format!("{file} needs a screen called {screen}."))
+}
+
 fn shipped(file: &str, contract: Contract) -> Result<Theme> {
     Theme::load_file(file, read_shipped, contract)
 }

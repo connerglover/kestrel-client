@@ -49,26 +49,23 @@ kestrel_sdk::plugin!(
         // The game counts from south.
         let facing = ((p.yaw + 180.) % 360. + 360.) % 360.;
         out.row("width", g.num(WIDTH) as i32);
-        // The middle has its own text, so nothing goes under it.
-        let clear = if g.on(DEGREES) { 44. } else { 27. } * HALF * 2. / g.num(WIDTH);
-        for step in 0..24 {
-            let angle = step as f32 * 15.;
-            let by = turn(facing, angle);
-            if by.abs() > HALF || by.abs() < clear {
+        // A line every 5 degrees, with a number or a name at every third.
+        for step in 0..72 {
+            let by = turn(facing, step as f32 * 5.);
+            if by.abs() > HALF {
                 continue;
             }
             let at = 0.5 + by / HALF / 2.;
-            if step % 3 == 0 {
-                out.mark(at, "way", NAMES[step / 3]);
-            } else if g.on(DEGREES) {
-                out.mark(at, "number", step * 15);
+            if step % 9 == 0 {
+                out.mark(at, "way", NAMES[step / 9]);
+            } else if step % 3 == 0 && g.on(DEGREES) {
+                out.mark(at, "number", step * 5);
+            } else {
+                out.mark(at, "line", "");
             }
         }
-        let near = NAMES[((facing + 22.5) / 45.) as usize % 8];
         if g.on(DEGREES) {
-            out.mark(0.5, "here", format_args!("{near} {}", (facing + 0.5) as i32 % 360));
-        } else {
-            out.mark(0.5, "here", near);
+            out.mark(0.5, "here", format_args!("{}°", (facing + 0.5) as i32 % 360));
         }
         if g.on(PLACES) {
             for place in g.places.list.iter().filter(|l| !l.name.str().is_empty()) {
