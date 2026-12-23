@@ -140,6 +140,8 @@ pub struct Library {
     broken: usize,
     /// What to show about each profile.
     facts: BTreeMap<u64, (Facts, Look)>,
+    /// How the menus in the game look: their arrangement and two colors.
+    menus: [String; 3],
     /// A file that could not be read when the launcher opened, and what was done.
     pub damaged: Option<(String, PathBuf)>,
     /// What restoring the backup that the player looks at would change.
@@ -275,6 +277,7 @@ impl Library {
             look,
             backups,
             broken,
+            menus: Default::default(),
             facts: BTreeMap::new(),
             damaged: damage,
             preview: Value::Null,
@@ -425,6 +428,15 @@ impl Library {
         (self.backups, self.broken) = self.own.backups();
         let plain = Look::new(crate::themes::DEFAULT, false);
         self.facts.clear();
+        let all = self.own.kestrel(self.profile().0);
+        let game = all.get("game").cloned().unwrap_or_default();
+        let word = |name: &str, or: &str| game[name].as_str().unwrap_or(or).to_string();
+        let familiar = game["mc_menus"] == true;
+        self.menus = [
+            if familiar { "familiar" } else { "kestrel" }.into(),
+            word("menu_accent", "Blue"),
+            word("menu_color", "Slate"),
+        ];
         for p in self.profiles.profiles() {
             let (look, odd) = self.own.look(p.id, &plain).unwrap_or((plain.clone(), None));
             if let Some(odd) = odd {
@@ -845,6 +857,24 @@ impl Library {
             Some("cinematic") => "cinematic",
             _ => "kestrel",
         }
+    }
+    /// Change how the game's menus look, for the profile in use.
+    fn set_menus(
+        &mut self,
+        change: impl FnOnce(&mut Map<String, serde_json::Value>),
+    ) -> Result<()> {
+        let id = self.profile().0;
+        self.idle(id)?;
+        let done = self.own.set_kestrel(id, |all| {
+            let game = all.entry("game").or_insert_with(|| serde_json::json!({}));
+            if !game.is_object() {
+                *game = serde_json::json!({});
+            }
+            if let Some(game) = game.as_object_mut() {
+                change(game);
+            }
+        });
+        done.map_err(stored)
     }
     pub fn set_style(&mut self, style: &str) -> Result<()> {
         let (familiar, preset) = match style {
@@ -1491,6 +1521,17 @@ impl Library {
                     self.saved.keep = count.parse().unwrap_or(own::AUTOMATIC);
                     self.keep_backups();
                 }
+                ("menus", menus @ ("familiar" | "kestrel")) => {
+                    let familiar = menus == "familiar";
+                    self.set_menus(|game| {
+                        game.insert("mc_menus".into(), familiar.into());
+                    })?;
+                }
+                (name @ ("accent" | "color"), value) if value.len() < 20 => {
+                    self.set_menus(|game| {
+                        game.insert(format!("menu_{name}"), value.into());
+                    })?;
+                }
                 (name, value) => return Err(format!("There is no setting {name} = {value}.")),
             },
             _ => return Ok(()),
@@ -1642,6 +1683,9 @@ impl Library {
                     ("daily", s.daily.into()),
                     ("offer", s.offer.into()),
                     ("keep", (s.keep as f64).into()),
+                    ("menus", self.menus[0].as_str().into()),
+                    ("accent", self.menus[1].as_str().into()),
+                    ("color", self.menus[2].as_str().into()),
                 ]),
             ),
             ("backups", {
@@ -1694,17 +1738,7 @@ fn age(program: &Path) -> String {
     };
     ago("Built", time.elapsed().map_or(0, |d| d.as_secs()))
 }
-pub fn ago(what: &str, seconds: u64) -> String {
-    let minutes = seconds / 60;
-    let count =
-        |n: u64, unit: &str| format!("{what} {n} {unit}{} ago", if n == 1 { "" } else { "s" });
-    match minutes {
-        0 => format!("{what} just now"),
-        1..60 => count(minutes, "minute"),
-        60..1440 => count(minutes / 60, "hour"),
-        _ => count(minutes / 1440, "day"),
-    }
-}
+pub use kestrel_store::own::ago;
 
 /// Write a plugin that has a description and nothing else.
 #[cfg(test)]

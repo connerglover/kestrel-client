@@ -69,7 +69,16 @@ const PAGES: &[(&str, &str, &str)] = &[
     ("packs", "Resource packs", "textures texture pack"),
     ("general", "General", "language reset"),
     ("plugins", "Plugins", "mods addons modules hud overlay"),
-    ("profile", "Profile", "switch profiles backup account"),
+    (
+        "profile",
+        "Profiles",
+        "switch profile backup restore account rename duplicate",
+    ),
+    (
+        "layout",
+        "Theme and HUD",
+        "theme style familiar color arrange edit menus",
+    ),
 ];
 
 fn words(text: &str) -> Vec<String> {
@@ -187,7 +196,7 @@ pub fn find(query: &str, all: &Places) -> Value {
         let here = match *id {
             "worlds" | "servers" => all.home,
             "here" => !all.home,
-            "profile" => all.profiles,
+            "profile" | "layout" => all.profiles,
             _ => true,
         };
         if here {
@@ -281,7 +290,7 @@ mod tests {
         assert!(titles(&all, "sky").is_empty());
         assert!(titles(&all, "profile").is_empty());
         all.profiles = true;
-        assert_eq!(titles(&all, "switch profile"), ["Profile"]);
+        assert_eq!(titles(&all, "switch profile"), ["Profiles"]);
 
         let named = |id: &str| Value::map([("id", id.into()), ("label", "Size".into())]);
         let page = Value::map([

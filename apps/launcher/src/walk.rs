@@ -305,7 +305,7 @@ fn every_page_fits_at_each_size() {
             ("files", ""),
             ("settings", "General"),
             ("settings", "Accounts"),
-            ("settings", "Profiles"),
+            ("profiles", ""),
             ("settings", "Theme"),
         ] {
             w.desk.ui.set_state("page", Value::from(page));
@@ -664,8 +664,7 @@ fn backups(w: &Walk) -> Vec<String> {
 fn profiles_are_made_renamed_and_duplicated_on_screen() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
-    w.click("Settings");
-    w.click("Profiles settings");
+    w.click("Profiles");
     w.click("New profile");
     // Without a name, or with one that is taken, nothing happens.
     assert!(!w.has("Create"));
@@ -693,7 +692,15 @@ fn profiles_are_made_renamed_and_duplicated_on_screen() {
     assert_eq!(profiles(&w), ["Default", "Bed", "Bed 2*"]);
 
     // Another profile can be looked at without using it.
-    w.click("Settings");
+    w.click("Profiles");
+    // Everything can be done from the list too.
+    w.click("Rename Bed 2");
+    w.write("Bed 3");
+    w.click("Rename it");
+    assert_eq!(profiles(&w), ["Default", "Bed", "Bed 3*"]);
+    w.click("Rename Bed 3");
+    w.write("Bed 2");
+    w.click("Rename it");
     w.click("Open Default");
     assert!(w.has("Use this profile"));
     w.click("Rename");
@@ -781,13 +788,14 @@ fn a_deleted_profile_comes_back_on_screen() {
     w.click("Delete this profile");
     w.click("Delete it");
     assert_eq!(profiles(&w), ["Default*"]);
-    assert!(w.sees("Backups of deleted profiles"));
+    assert!(w.sees("Practice, deleted"));
     let back = w.controls();
     let back = back.iter().find(|c| c.starts_with("Bring back Practice"));
     w.click(back.unwrap());
     assert_eq!(profiles(&w), ["Default", "Practice*"]);
 
     let kept = backups(&w).len();
+    w.click("Open the Practice profile");
     w.click("Delete this profile");
     w.click("Keep a last backup, on");
     w.click("Delete it");
@@ -851,8 +859,7 @@ fn rules_pick_a_profile_for_a_server() {
     act(&mut desk, "profile_add", &["Bed Wars".into()]).unwrap();
     drop(desk);
     let mut w = Walk::new(dir.path(), "kestrel");
-    w.click("Plugins");
-    w.click("Options for Profile switching");
+    w.click("Profiles");
     w.click("Add a rule");
     w.click("Address");
     w.write("Bed.Summit.example:25565");
@@ -871,7 +878,7 @@ fn rules_pick_a_profile_for_a_server() {
     w.click("Remove: When I open any world of my own");
     assert!(w.sees("The rule is removed."));
     assert!(!w.sees("any world of my own"));
-    w.click("Profile switching, on");
+    w.click("Switch by itself, on");
     let (rules, _) = kestrel_store::rules::Rules::open(dir.path());
     let first = desk_profile(dir.path(), "Default");
     assert!(!rules.value.on);
@@ -1160,7 +1167,7 @@ fn real_games_switch_profiles_while_open() {
     let theme = themes::copy(&real.root, "kestrel").unwrap();
     let file = themes::location(&real.root, &theme).unwrap();
     let look = include_str!("../../../themes/kestrel/game.kui");
-    let look = look.replace("let accent = #a9c8ee", "let accent = #ffb185");
+    let look = look.replace("let accent = style.accent", "let accent = #ffb185");
     fs::write(file.join("game.kui"), look).unwrap();
     desk.use_theme(&theme).unwrap();
     let plugins = real.root.join("plugins.json");
@@ -1182,16 +1189,16 @@ fn real_games_switch_profiles_while_open() {
     let steps = [
         "wait 6\nfresh\nsize 1280 720\nstart try\nworld\nwait 5\ntell\nshot 1 first\n",
         page,
-        "shot 2 page\nclick 1148 248\nwait 3\ntell\nshot 3 switched\n",
-        "click 391 312\nwait 1\nshot 4 backed up\n",
+        "shot 2 page\nclick 910 267\nwait 3\ntell\nshot 3 switched\n",
+        "click 1137 267\nwait 1\nshot 4 backed up\n",
         play,
         "shot 5 second\ndistance 3\n",
         page,
-        "click 1148 193\nwait 3\ntell\n",
+        "click 895 208\nwait 3\ntell\n",
         play,
         "shot 6 first again\n",
         page,
-        "click 1148 248\nwait 3\n",
+        "click 910 267\nwait 3\n",
         play,
     ];
     let code = real.play(&mut desk, "play", "live", &steps.concat());
@@ -1237,7 +1244,7 @@ fn real_games_switch_profiles_while_open() {
     real.act(&mut desk, "profile_use", &[first]);
     let steps = [
         "wait 6\nsize 1280 720\nstart safe\nworld\nwait 4\nshot 1 world\npause\nwait 1\nshot 2 pause\n",
-        "click 176 502\nwait 1\nclick 160 458\nwait 1\nshot 3 plugins\n",
+        "click 176 502\nwait 1\nclick 130 601\nwait 1\nshot 3 plugins\n",
     ];
     let code = real.play(&mut desk, "play_safe", "without", &steps.concat());
     desk.finished(code);

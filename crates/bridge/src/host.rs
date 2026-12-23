@@ -421,7 +421,14 @@ impl Host {
                     self.options.set("adaptive_fps", machine.aim().into());
                 }
                 match self.options.save() {
-                    Ok(()) => self.menu.mention("The recommended settings are in use."),
+                    Ok(()) => {
+                        self.list_profiles();
+                        self.menu.mention(if self.profiles.is_some() {
+                            "The recommended settings are in use. Your earlier ones are under Profiles, in Backups."
+                        } else {
+                            "The recommended settings are in use."
+                        });
+                    }
                     Err(e) => self.menu.say(e),
                 }
             }
@@ -623,12 +630,8 @@ impl Host {
         // The add-on saves the game's options before it passes these on.
         if news.starts_with("{\"profile_") {
             let asked: serde_json::Value = serde_json::from_str(news).map_err(|e| e.to_string())?;
-            if let Some(id) = asked["profile_use"].as_f64() {
-                self.switch(id as u64);
-            } else {
-                self.back_up();
-            }
-            return Ok(0);
+            let live = self.profile_work(&asked["profile_do"]);
+            return Ok(i32::from(live));
         }
         self.menu.tell(news, &mut self.options)?;
         if let Some(players) = self.menu.take_players() {
@@ -744,19 +747,107 @@ impl Host {
             ];
             self.menu.fact("profiles", p.list(&self.options.label()));
             self.menu.fact("profile", Value::map(here));
+            self.menu.fact("backups", p.backups());
+            self.menu.fact("themes", p.themes());
         }
+    }
+    /// Carry out what the player did with a profile: its name and what goes with
+    /// it. Answers whether the game has to read its options again.
+    fn profile_work(&mut self, asked: &serde_json::Value) -> bool {
+        let word = |i: usize| match &asked[i] {
+            serde_json::Value::String(s) => s.clone(),
+            other => other.to_string(),
+        };
+        let id = |i: usize| word(i).parse::<f64>().unwrap_or(0.) as u64;
+        let action = word(0);
+        match &*action {
+            "profile_use" => return self.switch(id(1)),
+            "profile_backup" => {
+                self.back_up();
+                self.list_profiles();
+                return false;
+            }
+            _ => {}
+        }
+        self.choices.refresh();
+        let saved = self.options.save();
+        let Some(profiles) = &mut self.profiles else {
+            return false;
+        };
+        let choices = &mut self.choices;
+        let mut again = false;
+        let done = saved.and_then(|()| {
+            Ok(match &*action {
+                "profile_duplicate" => {
+                    profiles.add(Some(id(1)), &word(2), choices)?;
+                    format!("{} is ready.", word(2).trim())
+                }
+                "profile_new" => {
+                    profiles.add(None, &word(1), choices)?;
+                    format!("{} is ready.", word(1).trim())
+                }
+                "profile_rename" => {
+                    profiles.rename(id(1), &word(2))?;
+                    String::new()
+                }
+                "profile_remove" => {
+                    let name = profiles.remove(id(1), choices)?;
+                    format!("{name} is deleted. Its last backup is below.")
+                }
+                "profile_restore" => {
+                    let (id, name) = profiles.restore(&word(1), choices)?;
+                    again = id == profiles.here;
+                    format!("{name} is back to how it was then.")
+                }
+                "profile_unsave" => {
+                    profiles.forget_backup(&word(1))?;
+                    "The backup is deleted.".into()
+                }
+                "profile_theme" => {
+                    profiles.use_theme(&word(1))?;
+                    String::new()
+                }
+                _ => String::new(),
+            })
+        });
+        let done = done.map(|said| {
+            if again || action == "profile_theme" {
+                self.take_over(&said);
+            } else {
+                self.list_profiles();
+                self.show_book();
+                if !said.is_empty() {
+                    self.menu.mention(said);
+                }
+            }
+        });
+        if let Err(e) = done {
+            self.menu.say(e);
+        }
+        again
     }
     /// Use another profile's settings, look, HUD, theme and plugins. Whatever
     /// goes wrong is said in the menu, and the game goes on.
-    fn switch(&mut self, id: u64) {
+    fn switch(&mut self, id: u64) -> bool {
         let Some(profiles) = &mut self.profiles else {
-            return;
+            return false;
         };
         let saved = self.options.save();
         if let Err(e) = saved.and_then(|()| profiles.switch(id)) {
             self.menu.say(e);
-            return;
+            return false;
         }
+        profiles.look_around(&self.known, &self.choices);
+        let said = format!("Now using {}.", profiles.name());
+        self.take_over(&said);
+        true
+    }
+    /// Read everything about the profile in use again.
+    fn take_over(&mut self, said: &str) {
+        let Some(profiles) = &mut self.profiles else {
+            return;
+        };
+        let id = profiles.here;
         let mut notices = Vec::new();
         self.looks = Looks::new(profiles.theme(), &profiles.folder());
         notices.extend(refresh(&self.looks));
@@ -789,11 +880,10 @@ impl Host {
         self.watch_card();
         self.list_plugins();
         self.list_profiles();
-        let name = self.profiles.as_ref().map_or("", |p| p.name());
-        if notices.is_empty() {
-            self.menu.mention(format!("Now using {name}."));
-        } else {
+        if !notices.is_empty() {
             self.menu.say(notices.join(" "));
+        } else if !said.is_empty() {
+            self.menu.mention(said);
         }
     }
     /// Answers whether that worked.
@@ -1219,6 +1309,7 @@ impl Host {
             });
         }
         self.shown.calm = self.options.on("calm");
+        self.shown.style = self.options.style();
         let now = self.start.elapsed().as_secs_f64();
         self.shown.speed = self.speed.panel(now, &self.options);
         self.shown.message = self.book.message(now).into();

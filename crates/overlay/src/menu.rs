@@ -34,6 +34,8 @@ pub const CONTRACT: Contract = Contract {
         "shader",
         "calm",
         "solid",
+        "style",
+        "familiar",
         "looks",
         "holding",
         "results",
@@ -59,6 +61,8 @@ pub const CONTRACT: Contract = Contract {
         // From the launcher that started this game. Empty without one.
         "profiles",
         "profile",
+        "backups",
+        "themes",
         "safe",
         // What is open while playing, such as a chest or a sign.
         "view",
@@ -136,6 +140,13 @@ pub const CONTRACT: Contract = Contract {
         ("menu_original", 0),
         ("profile_use", 1),
         ("profile_backup", 0),
+        ("profile_new", 1),
+        ("profile_duplicate", 2),
+        ("profile_rename", 2),
+        ("profile_remove", 1),
+        ("profile_restore", 1),
+        ("profile_unsave", 1),
+        ("profile_theme", 1),
         // For what is open while playing.
         ("view_close", 0),
         ("view_press", 1),
@@ -165,6 +176,8 @@ pub const CONTRACT: Contract = Contract {
         ("shot_copy", 1),
         ("shot_delete", 1),
         ("rules_use", 1),
+        ("rule_here", 1),
+        ("rule_remove", 1),
         ("speed_lower", 0),
         ("speed_use", 0),
         ("speed_record", 0),
@@ -421,6 +434,8 @@ fn data(
         ("message".into(), message.into()),
         ("looks".into(), true.into()),
         ("solid".into(), options.on("solid").into()),
+        ("style".into(), options.style()),
+        ("familiar".into(), options.on("mc_menus").into()),
         ("undo".into(), "".into()),
         ("holding".into(), "".into()),
         ("results".into(), Value::Null),
@@ -1125,24 +1140,101 @@ mod tests {
                 {"id": 1, "index": 0, "name": "Default", "here": true, "look": "Balanced", "plugins": 4, "account": ""},
                 {"id": 2, "index": 1, "name": "Bed Wars", "here": false, "look": "Competitive", "plugins": 1, "account": "Robin_1"}],
             "profile": {"id": 1, "name": "Default"}, "safe": true,
+            "backups": [
+                {"id": "a", "profile": 1, "name": "Default", "gone": false, "why": "Before a change", "age": "Backed up 2 hours ago"},
+                {"id": "b", "profile": 9, "name": "Old", "gone": true, "why": "Before it was deleted", "age": "Backed up 3 days ago"}],
+            "themes": [
+                {"id": "kestrel", "name": "Kestrel", "note": "Comes with Kestrel", "here": true},
+                {"id": "my/mine", "name": "mine", "note": "Changes the HUD", "here": false}],
+            "layout": {"hud": false, "menu": false},
         });
         let facts = facts.as_object().unwrap().iter();
         w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
         w.wait();
         let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
         assert!(sees(&w, "Plugins are off for this game"));
-        w.click("Profile, Default");
+        w.click("Profiles, Default");
         assert!(sees(&w, "Balanced, 4 plugins on"));
         assert!(sees(&w, "Competitive, 1 plugin on, plays as Robin_1"));
         assert!(!names(&w).contains(&"Use Default".to_string()));
+        assert!(!names(&w).contains(&"Delete Default".to_string()));
         assert_eq!(w.click("Use Bed Wars"), ["profile_use"]);
-        assert_eq!(w.click("Back up this profile"), ["profile_backup"]);
+        assert_eq!(w.click("Back up Default"), ["profile_backup"]);
+        w.click("Rename Bed Wars");
+        assert_eq!(w.ui.state("who_name").text().as_ref(), "Bed Wars");
+        assert_eq!(w.click("Save the name"), ["profile_rename"]);
+        w.click("Duplicate Default");
+        assert_eq!(w.click("Save the name"), ["profile_duplicate"]);
+        w.click("Delete Bed Wars");
+        assert_eq!(w.click("Yes, delete Bed Wars"), ["profile_remove"]);
+        // Backups can be used here too, after a question.
+        assert!(w.click("Restore Default, Backed up 2 hours ago").is_empty());
+        assert_eq!(w.click("Yes, restore Default"), ["profile_restore"]);
+        w.click("Bring back Old, Backed up 3 days ago");
+        assert_eq!(w.click("Yes, restore Old"), ["profile_restore"]);
         w.click("Plugins");
         assert!(sees(&w, "Plugins are off for this game"));
-        // It is also a page of the settings.
-        w.click("Look");
-        w.click("Profile");
-        assert!(sees(&w, "Switching changes your settings"));
+        w.click("Theme and HUD");
+        w.point("Edit the menus", 0.5);
+        w.ui.pointer_moved(Some([700., 400.]));
+        w.ui.wheel(0., 400.);
+        w.wait();
+        assert_eq!(w.click("Use the mine theme"), ["profile_theme"]);
+    }
+
+    #[test]
+    fn familiar_menus_keep_every_page_and_lead_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let facts = serde_json::json!({
+            "keys": [{"label": "Movement", "keys": []}],
+            "profiles": [{"id": 1, "index": 0, "name": "Default", "here": true, "look": "Balanced", "plugins": 4, "account": ""}],
+            "profile": {"id": 1, "name": "Default"},
+            "plugins": [{"id": "fps", "name": "FPS", "note": "", "on": true, "settings": []}],
+            "layout": {"hud": false, "menu": false}, "speed": {"any": false},
+        });
+        let facts = facts.as_object().unwrap().iter();
+        w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+        w.options.knows("mc_menus");
+        w.wait();
+        w.click("Settings");
+        w.click("Theme and HUD");
+        w.click("Familiar");
+        assert!(w.options.on("mc_menus"));
+        w.click("Done");
+        // The same pages as before, one step below Options.
+        let pages = [
+            "Video settings",
+            "Shaders and look",
+            "Speed",
+            "Music and sounds",
+            "Controls",
+            "Chat settings",
+            "Skin",
+            "Resource packs",
+            "Plugins",
+            "Profiles",
+            "Theme and HUD",
+            "Language and more",
+        ];
+        for page in pages {
+            w.click(page);
+            assert_ne!(w.ui.state("page").text().as_ref(), "options", "{page}");
+            w.click("Done");
+            assert_eq!(w.ui.state("page").text().as_ref(), "options", "{page}");
+        }
+        w.click("Search everything");
+        w.ui.insert("reduce motion");
+        w.wait();
+        let shown = w.ui.shown_text();
+        assert!(
+            shown.iter().any(|t| t.contains("reduce motion")),
+            "{shown:?}"
+        );
+        w.click("Done");
+        w.click("Use Kestrel's menus instead");
+        assert!(!w.options.on("mc_menus"));
+        assert_eq!(w.ui.state("page").text().as_ref(), "look");
     }
 
     #[test]

@@ -74,12 +74,13 @@ let i_check = "m6.500 12.500 3.500 3.500 7.500-8"
 let i_drop = "M12 4.500v10M7.500 10.500 12 15l4.500-4.500M5 19.500h14"
 let i_mark = "M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"
 
-let pages = [["home", "Home", i_home], ["plugins", "Plugins", i_plugins], ["sources", "Sources", i_sources], ["files", "Files", i_files], ["settings", "Settings", i_settings]]
+let i_profile = "M7 4.500h10V20l-5-3.500L7 20Z"
+let pages = [["home", "Home", i_home], ["profiles", "Profiles", i_profile], ["plugins", "Plugins", i_plugins], ["sources", "Sources", i_sources], ["files", "Files", i_files], ["settings", "Settings", i_settings]]
 let open_id = shown == 0 ? profile.id : shown
-let page_at = page == "home" ? 0 : page == "plugins" ? 1 : page == "sources" ? 2 : page == "files" ? 3 : 4
+let page_at = page == "home" ? 0 : page == "profiles" or page == "profile" ? 1 : page == "plugins" ? 2 : page == "sources" ? 3 : page == "files" ? 4 : 5
 // Something shared can arrive at any time, so it comes first.
 let dialog = shared ? "shared" : share ? "share" : asking
-let page_name = page == "home" ? profile.name : page == "profile" ? (shown == 0 ? profile.name : "Profile") : page == "plugins" ? "Plugins" : page == "sources" ? "Sources" : page == "files" ? "Files" : "Settings"
+let page_name = page == "home" ? profile.name : page == "profile" ? (shown == 0 ? profile.name : "Profile") : page == "profiles" ? "Profiles" : page == "plugins" ? "Plugins" : page == "sources" ? "Sources" : page == "files" ? "Files" : "Settings"
 
 key "ctrl+k" { if not setup.on { set query = ""  set finding = not finding } }
 key "ctrl+s" { set folded = not folded }
@@ -93,7 +94,7 @@ key "escape" {
   else if typing != "" { set typing = "" }
   else if plugin != "" { set plugin = "" }
   else if source != "" { set source = "" }
-  else if page == "profile" and shown != 0 { set shown = 0  set tab = "Profiles"  set page = "settings" }
+  else if page == "profile" { set shown = 0  set page = "profiles" }
   else if page != "home" { set page = "home" }
 }
 
@@ -117,12 +118,12 @@ part TitleButton(name, shape, danger) {
 
 part NavRow(entry) {
   row {
-    let here = page == pick(entry, 0)
+    let here = page == pick(entry, 0) or (page == "profile" and pick(entry, 0) == "profiles")
     height: 36  padding: [0, 10]  gap: 11  align: center  radius: 8
     fill: hover and not here ? faint : clear
     color: here or hover ? ink : soft
     animate fill, color 140ms
-    on click { set plugin = ""  set source = ""  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }
+    on click { set plugin = ""  set source = ""  set shown = 0  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }
     Glyph(pick(entry, 2), 18)
     text { text: pick(entry, 1) }
   }
@@ -247,9 +248,8 @@ screen launcher {
           gap: 2
           box {
             absolute: true  left: 0  right: 0  top: 0  height: 36  radius: 8  fill: chosen
-            y: page_at * 38  opacity: page == "profile" ? 0 : 1
+            y: page_at * 38
             animate y 480ms spring
-            animate opacity 160ms
           }
           each entry in pages { NavRow(entry) }
         }
@@ -270,7 +270,7 @@ screen launcher {
                 row {
                   label: "Open the " + p.name + " profile"  disabled: p.id != profile.id
                   height: 32  margin: [-6, -4, 0, -8]  padding: [0, 4, 0, 8]  radius: 8  align: center
-                  fill: page == "profile" and shown == 0 ? chosen : hover ? faint : clear
+                  fill: hover ? faint : clear
                   animate fill 140ms
                   on click { set shown = 0  set page = "profile" }
                   text { text: p.name  size: 15  weight: 720  spacing: -0.02  grow: 1 }
@@ -335,6 +335,7 @@ screen launcher {
       else if page == "home" { Home() }
       if not setup.on {
       if page == "profile" { each p in profiles { if p.id == open_id { Profile(p) } } }
+      if page == "profiles" { Profiles() }
       if page == "plugins" { Plugins() }
       if page == "sources" { Sources() }
       if page == "files" { Files() }
@@ -536,6 +537,76 @@ part Damaged() {
 }
 
 // ---------- A profile ----------
+// Everything about all profiles in one place.
+part Profiles() {
+  column {
+    grow: 1  scroll: true  align: center  padding: clamp(width * 0.044, 22, 56)
+    column {
+      width: 100%  max_width: 760
+      enter 240ms { opacity: 0 }
+      row { align: center  gap: 8
+        text { text: "Profiles"  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+        row { radius: 8  label: "Add a profile from a file"  on click { shared_add() }  Button("Add from a file", false) }
+        row { radius: 8  on click { set new_name = ""  set from = "This profile"  set asking = "profile" }  Button("New profile", true) }
+      }
+      text { text: "Each has its own settings, look, HUD, theme and plugins. The game has this list too, in its menu."  color: soft  wrap: true  margin: [8, 0, 10, 0] }
+      each p in profiles {
+        let here = p.id == profile.id
+        let which = here ? 0 : p.id
+        row {
+          min_height: 64  gap: 8  align: center  padding: [8, 2]  wrap: width < 900
+          row {
+            grow: 1  min_width: 180  align: center  radius: 8  padding: [4, 6]  label: "Open " + p.name  fill: hover ? faint : clear
+            on click { set shown = which  set page = "profile" }
+            box { let c = pick(accents, p.index)  width: 9  height: 9  radius: 4.5  margin: [0, 12, 0, 0]  shrink: 0  fill: dark ? c : mix(c, #1d2a4a, 0.5) }
+            Words(p.name, p.look + (p.look_changed ? ", changed" : "") + ", " + (len(p.plugins) == 0 ? "no plugins on" : len(p.plugins) == 1 ? "1 plugin on" : len(p.plugins) + " plugins on"))
+          }
+          if here { row { margin: [0, 8, 0, 0]  Tag("In use") } }
+          else { row { radius: 8  label: "Use " + p.name + " now"  on click { profile_use(p.id) }  Button("Use", true) } }
+          row { radius: 8  label: "Rename " + p.name  on click { set shown = which  set new_name = p.name  set asking = "rename" }  Button("Rename", false) }
+          row { radius: 8  label: "Duplicate " + p.name  on click { set shown = which  set new_name = p.name + " 2"  set asking = "duplicate" }  Button("Duplicate", false) }
+          row { radius: 8  label: "Delete " + p.name  disabled: len(profiles) < 2  opacity: len(profiles) < 2 ? 0.45 : 1  on click { set shown = which  set keep = true  set asking = "delete" }  Button("Delete", false) }
+        }
+        Rule()
+      }
+
+      Heading("Switch by server or world")
+      row {
+        min_height: 60  gap: 14  align: center  padding: [8, 2]
+        Words("Switch by itself", "Uses a profile as soon as you join its server or open a world")
+        row { radius: 10  label: "Switch by itself" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Switch(rules.on) }
+      }
+      Rule()
+      each r in rules.list {
+        let when = r.server == "" ? "When I open any world of my own" : "When I join " + r.server
+        row {
+          min_height: 60  gap: 8  align: center  padding: [8, 2]  opacity: rules.on ? 1 : 0.55
+          Words(when, "Use " + r.profile)
+          row { radius: 8  label: "Edit: " + when  on click { set rule_id = r.id  set rule_own = r.server == ""  set new_address = r.server  set rule_for = r.profile_id  set asking = "rule" }  Button("Edit", false) }
+          row { radius: 8  label: "Remove: " + when  on click { rule_remove(r.id) }  Button("Remove", false) }
+        }
+        Rule()
+      }
+      row { margin: [12, 0, 0, 0]  row { radius: 8  on click { set rule_id = 0  set rule_own = false  set new_address = ""  set rule_for = profile.id  set asking = "rule" }  Button("Add a rule", false) } }
+
+      Heading("Backups")
+      if len(backups) == 0 { text { text: "None yet. Kestrel makes one before every larger change. To make one yourself, open a profile."  color: soft  wrap: true } }
+      each b in backups {
+        if index < 5 or b.gone {
+          row {
+            min_height: 56  gap: 8  align: center  padding: [6, 2]
+            Words(b.name + (b.gone ? ", deleted" : ""), b.age + ". " + pick(reasons, b.why == "made" ? 0 : b.why == "update" ? 1 : b.why == "restore" ? 2 : b.why == "daily" ? 3 : 4))
+            if b.gone { row { radius: 8  label: "Bring back " + b.name + ", " + b.age  on click { backup_add(b.id)  set shown = 0 }  Button("Bring back", false) } }
+            else { row { radius: 8  label: "Restore " + b.name + ", " + b.age  on click { set shown = b.profile == profile.id ? 0 : b.profile  backup_look(b.id, b.profile)  set how = "Replace"  set saving = b.id  set asking = "restore" }  Button("Restore", false) } }
+            row { radius: 8  label: "Delete the backup of " + b.name + ", " + b.age  on click { set saving = b.id  set asking = "unsave" }  Button("Delete", false) }
+          }
+          Rule()
+        }
+      }
+      if len(backups) > 5 { row { margin: [12, 0, 0, 0]  row { radius: 8  on click { set look_for = ""  files_show("backups")  set page = "files" }  Button("Show all backups", false) } } }
+    }
+  }
+}
 part Tag(name) { text { text: name  color: soft  size: 13  shrink: 0 } }
 part Profile(p) {
   let here = p.id == profile.id
@@ -546,7 +617,7 @@ part Profile(p) {
       width: 100%  max_width: 720
       enter 240ms { opacity: 0 }
       row { align: center  gap: 8
-        if not here { row { radius: 8  label: "Back to profiles"  on click { set shown = 0  set tab = "Profiles"  set page = "settings" }  row { width: 32  height: 32  radius: 8  align: center  justify: center  fill: hover ? hovered : clear  Glyph("m14 6-6 6 6 6", 20) } } }
+        row { radius: 8  label: "Back to profiles"  on click { set shown = 0  set page = "profiles" }  row { width: 32  height: 32  radius: 8  align: center  justify: center  fill: hover ? hovered : clear  Glyph("m14 6-6 6 6 6", 20) } }
         text { text: p.name  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
         if here { row { margin: [0, 6, 0, 0]  Tag("In use") } }
         else { row { radius: 8  on click { profile_use(p.id)  set shown = 0 }  Button("Use this profile", true) } }
@@ -652,14 +723,6 @@ part Plugins() {
           row { radius: 8  on click { plugin_add() }  Button("Add a plugin", false) }
         }
         text { text: "For the " + profile.name + " profile. Changes also show in a game that is open once you pause it."  color: soft  wrap: true  margin: [8, 0, 0, 0] }
-        Heading("Every profile")
-        row {
-          min_height: 60  gap: 14  align: center  padding: [8, 2]
-          Words("Profile switching", "Picks a profile by server or world")
-          row { radius: 8  label: "Options for Profile switching"  on click { set plugin = "profile switching" }  Button("Options", false) }
-          row { radius: 10  label: "Profile switching" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Switch(rules.on) }
-        }
-        Rule()
         each p in plugins {
           if p.first { Heading(p.group) }
           row {
@@ -672,33 +735,9 @@ part Plugins() {
         }
         if len(plugins) == 0 { text { text: "There are no plugins here. Install Kestrel again to get its own, or add one."  color: soft  wrap: true  margin: [18, 0] } }
       }
-    } else if plugin == "profile switching" { Switching() }
-    else {
+    } else {
       each p in plugins { if p.id == plugin { Plugin(p) } }
     }
-  }
-}
-part Switching() {
-  column {
-    width: 100%  max_width: 720
-    enter 240ms { opacity: 0 }
-    row { align: center  gap: 12
-      row { radius: 8  label: "Back to plugins"  on click { set plugin = "" }  row { width: 32  height: 32  radius: 8  align: center  justify: center  fill: hover ? hovered : clear  Glyph("m14 6-6 6 6 6", 20) } }
-      text { text: "Profile switching"  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
-      row { radius: 10  label: "Profile switching" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Switch(rules.on) }
-    }
-    text { text: "Picks a profile by server or world"  color: soft  wrap: true  margin: [8, 0, 14, 0] }
-    each r in rules.list {
-      let when = r.server == "" ? "When I open any world of my own" : "When I join " + r.server
-      row {
-        min_height: 60  gap: 8  align: center  padding: [8, 2]
-        Words(when, "Use " + r.profile)
-        row { radius: 8  label: "Edit: " + when  on click { set rule_id = r.id  set rule_own = r.server == ""  set new_address = r.server  set rule_for = r.profile_id  set asking = "rule" }  Button("Edit", false) }
-        row { radius: 8  label: "Remove: " + when  on click { rule_remove(r.id) }  Button("Remove", false) }
-      }
-      Rule()
-    }
-    row { margin: [16, 0, 0, 0]  row { radius: 8  on click { set rule_id = 0  set rule_own = false  set new_address = ""  set rule_for = profile.id  set asking = "rule" }  Button("Add a rule", true) } }
   }
 }
 part Plugin(p) {
@@ -879,7 +918,7 @@ part Settings() {
       text { text: "Settings"  size: 34  weight: 770  spacing: -0.06  line: 1.1  margin: [0, 0, 14, 0] }
       row {
         radius: 8  padding: 3  gap: 2  fill: faint  self: "start"  margin: [0, 0, 10, 0]
-        each name in ["General", "Accounts", "Profiles", "Theme"] {
+        each name in ["General", "Accounts", "Theme"] {
           row { radius: 6  label: name + " settings"  on click { set tab = name }  Choice(name, tab == name) }
         }
       }
@@ -983,45 +1022,22 @@ part Settings() {
         if account.state != "in" and not account.needed { Player()  Rule() }
       }
 
-      if tab == "Profiles" {
-        each p in profiles {
-          row {
-            min_height: 60  gap: 8  align: center  padding: [8, 2]
-            box {
-              let c = pick(accents, p.index)
-              width: 9  height: 9  radius: 4.5  margin: [0, 8, 0, 6]  fill: dark ? c : mix(c, #1d2a4a, 0.5)
-            }
-            Words(p.name, p.look + (p.look_changed ? ", changed" : "") + ", " + p.theme + " theme, " + (len(p.plugins) == 0 ? "no plugins on" : len(p.plugins) == 1 ? "1 plugin on" : len(p.plugins) + " plugins on"))
-            if p.id == profile.id { row { margin: [0, 6, 0, 0]  Tag("In use") } }
-            else { row { radius: 8  label: "Use " + p.name + " now"  on click { profile_use(p.id) }  Button("Use", false) } }
-            row { radius: 8  label: "Open " + p.name  on click { set shown = p.id == profile.id ? 0 : p.id  set page = "profile" }  Button("Open", false) }
-          }
-          Rule()
-        }
-        row {
-          margin: [12, 0, 0, 0]
-          gap: 8
-          row { radius: 8  on click { set new_name = ""  set from = "This profile"  set asking = "profile" }  Button("New profile", true) }
-          row { radius: 8  label: "Add a profile from a file"  on click { shared_add() }  Button("Add from a file", false) }
-        }
-        if backups_gone > 0 {
-          Heading("Backups of deleted profiles")
-          each b in backups {
-            if b.gone {
-              row {
-                min_height: 56  gap: 8  align: center  padding: [6, 2]
-                Words(b.name, b.age + ", " + b.size)
-                row { radius: 8  label: "Bring back " + b.name + ", " + b.age  on click { backup_add(b.id)  set shown = 0  set page = "profile" }  Button("Bring back", false) }
-                row { radius: 8  label: "Delete the backup of " + b.name + ", " + b.age  on click { set saving = b.id  set asking = "unsave" }  Button("Delete", false) }
-              }
-              Rule()
-            }
-          }
-        }
-      }
-
       if tab == "Theme" {
-        text { text: "For the " + profile.name + " profile."  color: soft  margin: [0, 0, 4, 0] }
+        text { text: "For the " + profile.name + " profile. The game has the same choices under Settings, then Theme and HUD."  color: soft  wrap: true  margin: [0, 0, 4, 0] }
+        Heading("In the game")
+        row {
+          min_height: 60  gap: 16  align: center  padding: [8, 2]
+          Words("Menus", settings.menus == "familiar" ? "Arranged like Minecraft's, with its own HUD and inventory" : "Kestrel's pages, HUD, inventory and chat")
+          row {
+            radius: 8  padding: 3  gap: 2  fill: faint
+            row { radius: 6  label: "Kestrel's menus in the game"  on click { setting("menus", "kestrel") }  Choice("Kestrel", settings.menus != "familiar") }
+            row { radius: 6  label: "Familiar menus in the game"  on click { setting("menus", "familiar") }  Choice("Familiar", settings.menus == "familiar") }
+          }
+        }
+        Rule()
+        Colors("Highlight color", "accent", settings.accent, [["Blue", #a9c8ee], ["Teal", #93dcd0], ["Green", #a6dcae], ["Yellow", #f0d98c], ["Orange", #f3bd8b], ["Pink", #f2a9c4], ["Purple", #c7b3f2], ["White", #f1f2f5]])
+        Colors("Background color", "color", settings.color, [["Slate", #323a4a], ["Black", #1a1a1c], ["Navy", #1f3a66], ["Forest", #28493d], ["Plum", #4a3360], ["Wine", #5c3140]])
+        Heading("Themes for the launcher and the game")
         each t in themes {
           row {
             min_height: 56  gap: 8  align: center  padding: [6, 2]
@@ -1042,6 +1058,15 @@ part Settings() {
       }
     }
   }
+}
+
+part Colors(name, id, now, all) {
+  row {
+    min_height: 60  gap: 16  align: center  padding: [8, 2]  wrap: true
+    Words(name, now)
+    row { gap: 7  each c in all { row { radius: 13  label: name + ", " + pick(c, 0)  on click { setting(id, pick(c, 0)) }  box { width: 26  height: 26  radius: 13  fill: pick(c, 1)  border: now == pick(c, 0) ? 3 : 1  border_color: now == pick(c, 0) ? strong : rule } } } }
+  }
+  Rule()
 }
 
 part Account() {
@@ -1386,12 +1411,12 @@ part AskDelete(p) {
     gap: 14  align: center  padding: [4, 2]
     on click { set keep = not keep }
     Box(keep)
-    Words("Keep a last backup", "You can bring it back from Files, under Backups")
+    Words("Keep a last backup", "You can bring it back from Profiles, under Backups")
   }
   row {
     gap: 8  justify: end  margin: [18, 0, 0, 0]
     Cancel()
-    row { radius: 8  label: "Delete it"  on click { if keep { profile_remove(p.id) } else { profile_erase(p.id) } set shown = 0  set tab = "Profiles"  set page = "settings"  set asking = "" }  Danger("Delete") }
+    row { radius: 8  label: "Delete it"  on click { if keep { profile_remove(p.id) } else { profile_erase(p.id) } set shown = 0  set page = "profiles"  set asking = "" }  Danger("Delete") }
   }
 }
 part AskCopy(p) {
@@ -1736,7 +1761,7 @@ part SetupLook() {
     SetupTitle("How should it look?", "You can change this at any time.")
     row {
       gap: 12  wrap: true
-      each c in [["familiar", "Familiar", "Minecraft's own menus and world"], ["kestrel", "Kestrel", "New menus and HUD, familiar world"], ["cinematic", "Cinematic", "New menus, HUD, light and water"]] {
+      each c in [["familiar", "Familiar", "Minecraft's layout, HUD and world"], ["kestrel", "Kestrel", "New menus and HUD, familiar world"], ["cinematic", "Cinematic", "New menus, HUD, light and water"]] {
         column {
           let here = setup.look == pick(c, 0)
           label: pick(c, 1) + (here ? ", chosen" : "")

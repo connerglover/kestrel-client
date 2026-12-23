@@ -289,17 +289,14 @@ final class Requests {
         o.save();
         unsaved = false;
         com.google.gson.JsonObject ask = new com.google.gson.JsonObject();
-        if (name.equals("profile_backup")) {
-            ask.addProperty(name, true);
-            Native.tell(ask.toString());
-            return;
-        }
-        ask.addProperty(name, args.get(1).getAsDouble());
+        ask.add("profile_do", args);
         boolean full = o.fullscreen;
         boolean anaglyph = o.anaglyph3d;
         int mip = o.mipmapLevels;
         List<String> packs = new ArrayList<String>(o.resourcePacks);
-        Native.tell(ask.toString());
+        if (Native.tell(ask.toString()) == 0) {
+            return;
+        }
         listening = null;
         o.load();
         // The rest is what the game does as someone changes these by hand.

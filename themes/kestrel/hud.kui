@@ -3,7 +3,8 @@
 theme { api: 1  name: "Kestrel"  author: "Kestrel" }
 font "Manrope.ttf"
 
-let plate = #12161e99
+let accent = style.accent
+let plate = alpha(style.deep, 0.6)
 let lit = #ffffffd9
 let ink = #f5f6f9
 let soft = #ffffffb3
@@ -69,7 +70,7 @@ part Graph(p) {
     padding: [8, 10, 5, 10]  radius: 6  fill: plate  gap: 3  size: 13  weight: 720
     row {
       height: 34  gap: 1  align: end
-      each b in pick(p.rows, 0).bars { box { width: 2  height: max(1.5, 34 * b.high)  fill: b.marked ? #ffb185 : #a9c8ee } }
+      each b in pick(p.rows, 0).bars { box { width: 2  height: max(1.5, 34 * b.high)  fill: b.marked ? #ffb185 : accent } }
     }
     text { text: pick(p.rows, 1).value + " FPS, slowest " + pick(p.rows, 2).value + " ms" }
   }
@@ -217,7 +218,7 @@ screen hud {
     column {
       label: "Speed of the game"  absolute: true  left: 12  top: 12  width: 330  padding: [10, 12]  gap: 6  radius: 8  fill: plate  size: 13  weight: 640
       row { align: center  text { text: speed.fps + " FPS"  grow: 1  size: 15  weight: 760 }  text { text: speed.ms  color: soft } }
-      row { height: 48  gap: 1.5  align: end  each b in speed.bars { box { grow: 1  width: 0  height: max(1.5, 48 * b.high)  fill: b.slow ? #ffb185 : #a9c8ee } } }
+      row { height: 48  gap: 1.5  align: end  each b in speed.bars { box { grow: 1  width: 0  height: max(1.5, 48 * b.high)  fill: b.slow ? #ffb185 : accent } } }
       each r in speed.rows { row { text { text: r.name  grow: 1  color: soft }  text { text: r.time } } }
       if speed.recording { text { text: "Recording" } }
       if speed.lowered != "" { text { text: speed.lowered  color: #ffd2b0  wrap: true } }

@@ -66,10 +66,15 @@ state note_place = ""    // The world or server whose notes show
 state note_text = ""
 state mark_name = ""
 state span = "Today"     // Which days the stats are about
+state who = ""         // What is asked about a profile, such as "rename 2"
+state who_name = ""
+state sure = ""        // The backup that is about to be used or deleted
+state more_backups = false
 state measured = "Simple" // How much the page about speed says
 state shot = ""          // The screenshot that shows large
 
-let accent = #a9c8ee
+let accent = style.accent
+let lighter = mix(accent, #ffffff, 0.3)
 let on_accent = #0d1a2b
 let ink = #f5f6f9
 let soft = #ffffffc7
@@ -80,8 +85,12 @@ let rule = #ffffff1f
 let clear = #ffffff00
 let warn_ink = #ffd2b0
 let bad = #d5304a
-let tint = solid ? #1f242e : #1f242ec7
-let deep = solid ? #161a22 : #0d1118a8
+let base = style.base
+let tint = solid ? base : alpha(base, 0.78)
+let deep = solid ? mix(base, #000000, 0.28) : alpha(style.deep, 0.66)
+let raised = mix(base, #ffffff, 0.06)  // Over other things, such as a message
+let plate = alpha(base, 0.6)           // Buttons in front of a picture
+let plate_hot = alpha(mix(base, #ffffff, 0.09), 0.69)
 let blur = solid ? 0 : 34
 
 let short = height < 600
@@ -149,20 +158,21 @@ key "escape" {
   else if query != "" { set query = "" }
   else if plugin != "" { set plugin = "" }
   else if page == "create" { set page = "worlds" }
+  else if familiar and contains(options_pages, page) { set page = "options" }
   else if page != "" { set seek = false  set page = "" }
   else if status == "paused" or status == "ready" or status == "terminal" or status == "quick" { resume() }
 }
 // Right Shift, or the key the player chose instead.
 key "quick" { if status == "quick" { resume() } }
-key "ctrl+f" { set seek = true  if page == "" and status != "view" and status != "quick" { set page = "look" } }
-key "ctrl+k" { set seek = true  if page == "" and status != "view" and status != "quick" { set page = "look" } }
+key "ctrl+f" { set seek = true  if familiar and status != "view" { set page = "options" } else if page == "" and status != "view" and status != "quick" { set page = "look" } }
+key "ctrl+k" { set seek = true  if familiar and status != "view" { set page = "options" } else if page == "" and status != "view" and status != "quick" { set page = "look" } }
 
 part Glyph(shape, size) { icon { path: shape  width: size  height: size  stroke: 1.6  shrink: 0 } }
 
 part Btn(name, main) {
   row {
     height: 40  padding: [0, 16]  radius: 10  align: center  justify: center  shrink: 0
-    fill: main ? (hover ? #c1d8f4 : accent) : hover ? hovered : faint
+    fill: main ? (hover ? lighter : accent) : hover ? hovered : faint
     color: main ? on_accent : ink
     weight: main ? 740 : 640
     scale: pressed ? 0.98 : 1
@@ -193,7 +203,7 @@ part Square(shape) {
 part Big(name, main) {
   row {
     height: short ? 38 : 44  padding: [0, 16]  radius: 10  align: center
-    fill: main ? (hover ? #c1d8f4 : accent) : hover ? hovered : faint
+    fill: main ? (hover ? lighter : accent) : hover ? hovered : faint
     color: main ? on_accent : ink
     size: 15  weight: main ? 740 : 640
     scale: pressed ? 0.98 : 1
@@ -251,7 +261,7 @@ part Control(c, place) {
     let over = hover
     min_height: 50  gap: 14  padding: [6, away ? 14 : 2]  align: center  radius: 10
     opacity: away and holding != c.id ? 0 : 1
-    fill: away ? #1f242ee6 : clear
+    fill: away ? alpha(base, 0.9) : clear
     Words(c.label, place == "" ? c.note : place, c.warn)
     if not away { Star(c.id, c.label, over) }
     if c.changed and not away {
@@ -375,7 +385,7 @@ part Key(k, place) {
 part Chip(name) {
   row {
     height: short ? 46 : 56  padding: [0, 22]  radius: 13  align: center  size: 15  weight: 640
-    glass: blur  fill: hover ? #333a47b0 : solid ? tint : #1f242e99  border: 1  border_color: rule
+    glass: blur  fill: hover ? plate_hot : solid ? tint : plate  border: 1  border_color: rule
     scale: pressed ? 0.98 : hover ? 1.03 : 1
     animate scale 300ms spring
     animate fill 140ms
@@ -385,7 +395,7 @@ part Chip(name) {
 part Corner(name) {
   row {
     height: 40  padding: [0, 16]  radius: 10  align: center  weight: 640
-    glass: blur  fill: hover ? #333a47b0 : solid ? tint : #1f242e99  border: 1  border_color: rule
+    glass: blur  fill: hover ? plate_hot : solid ? tint : plate  border: 1  border_color: rule
     animate fill 140ms
     text { text: name }
   }
@@ -417,7 +427,7 @@ part Main() {
           on click { world_play(last.id) }
           row {
             height: short ? 46 : 56  padding: [0, 30, 0, 22]  gap: 10  radius: 13  align: center
-            fill: hover ? #c1d8f4 : accent  color: on_accent
+            fill: hover ? lighter : accent  color: on_accent
             scale: pressed ? 0.98 : hover ? 1.03 : 1
             animate scale 300ms spring
             icon { path: i_play  width: 20  height: 20  stroke: 0 }
@@ -429,7 +439,7 @@ part Main() {
         }
       } else {
         row { radius: 13  on click { set page = "create" }
-          row { height: short ? 46 : 56  padding: [0, 26]  radius: 13  align: center  fill: hover ? #c1d8f4 : accent  color: on_accent  size: 17  weight: 740  text { text: "Create a world" } } }
+          row { height: short ? 46 : 56  padding: [0, 26]  radius: 13  align: center  fill: hover ? lighter : accent  color: on_accent  size: 17  weight: 740  text { text: "Create a world" } } }
       }
       row { radius: 13  on click { set page = "worlds" }  Chip("Singleplayer") }
       row { radius: 13  on click { set page = "servers"  servers_check() }  Chip("Multiplayer") }
@@ -445,7 +455,7 @@ part Main() {
               on click { server_join(s.address) }
               row {
                 height: 56  padding: [0, 20, 0, 11]  gap: 12  radius: 13  align: center
-                glass: blur  fill: hover ? #333a47b0 : solid ? tint : #1f242e99  border: 1  border_color: rule
+                glass: blur  fill: hover ? plate_hot : solid ? tint : plate  border: 1  border_color: rule
                 scale: pressed ? 0.98 : hover ? 1.03 : 1
                 animate scale 300ms spring
                 Tile(s.name, index)
@@ -508,9 +518,92 @@ part Pause() {
       else { row { radius: 10  on click { resume() }  column { grow: 1  Big(status == "ready" ? "Play" : "Resume", true) } } }
       if here and status != "dead" { row { radius: 10  on click { set page = "here" }  column { grow: 1  Big(here.server ? "Server" : "This world", false) } } }
       if status != "dead" { row { radius: 10  on click { set page = "look" }  column { grow: 1  Big("Settings", false) } } }
-      if len(profiles) > 0 and status != "dead" { row { radius: 10  on click { set page = "profile" }  column { grow: 1  Big("Profile, " + profile.name, false) } } }
+      if len(profiles) > 0 and status != "dead" { row { radius: 10  on click { set page = "profile" }  column { grow: 1  Big("Profiles, " + profile.name, false) } } }
       if here and status != "dead" { row { radius: 10  on click { set page = "progress"  progress_check() }  column { grow: 1  Big("Progress", false) } } }
       if not (status == "dead" and here and here.hard) { row { radius: 10  on click { quit() }  column { grow: 1  Big(here and here.server ? "Disconnect" : "Save and quit", false) } } }
+    }
+  }
+}
+
+// ---------- The familiar menus, arranged like Minecraft's ----------
+part Slab(name) {
+  row {
+    grow: 1  height: short ? 34 : 40  padding: [0, 12]  radius: 5  align: center  justify: center  weight: 640
+    glass: blur  fill: hover ? mix(plate_hot, accent, 0.22) : plate  border: hover or focus ? 2 : 1  border_color: hover ? accent : #ffffff40
+    animate fill 100ms
+    text { text: name }
+  }
+}
+part To(name, to) { row { grow: 1  width: 0  radius: 5  label: name  on click { set typing = ""  set plugin = ""  if to == "servers" { servers_check() }  if to == "progress" { progress_check() }  if to == "notes" { set note_place = pick(notes.places, 0).id  set note_text = pick(notes.places, 0).text }  set page = to }  Slab(name) } }
+part OldMain() {
+  column {
+    absolute: true  left: 0  right: 0  top: 0  bottom: 0  align: center  justify: center  gap: short ? 6 : 9  padding: 20
+    enter 300ms out { opacity: 0 }
+    column { align: center  margin: [0, 0, short ? 14 : 34, 0]  text { text: "Kestrel"  size: short ? 48 : clamp(width * 0.07, 54, 92)  weight: 770  spacing: -0.06  line: 1 }  text { text: "Minecraft 1.8.9"  color: soft } }
+    column {
+      width: min(420, width - 40)  gap: short ? 6 : 9
+      row { To("Singleplayer", "worlds") }
+      row { To("Multiplayer", "servers") }
+      row { gap: 9  if len(profiles) > 0 { To("Profiles", "profile") }  if len(plugins) > 0 { To("Plugins", "plugins") } }
+      if shots { row { gap: 9  To("Screenshots", "shots")  To("PvP stats", "stats") } }
+      row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Options", "options")  row { grow: 1  width: 0  radius: 5  on click { set asking = "exit" }  Slab("Quit game") } }
+    }
+  }
+  row { absolute: true  left: 12  bottom: 10  size: 12.5  color: soft  text { text: "Playing as " + world.player } }
+}
+part OldPause() {
+  column {
+    absolute: true  left: 0  right: 0  top: 0  bottom: 0  align: center  justify: center  padding: 20
+    enter 160ms { opacity: 0 }
+    text { text: "Game menu"  size: 18  weight: 700  margin: [0, 0, short ? 10 : 22, 0] }
+    if message != "" { text { text: message  size: 13  color: warn_ink  wrap: true  max_width: 420  margin: [0, 0, 10, 0] } }
+    if safe { text { text: "Plugins are off for this game. Play again from the launcher to use them."  size: 13  color: soft  wrap: true  max_width: 420  margin: [0, 0, 10, 0] } }
+    column {
+      width: min(420, width - 40)  gap: short ? 6 : 9
+      row { radius: 5  autofocus: true  label: "Back to game"  on click { resume() }  Slab("Back to game") }
+      row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Progress", "progress")  To(here.server ? "Server" : "This world", "here") }
+      row { gap: 9  To("Options", "options")  if len(profiles) > 0 { To("Profiles", "profile") } }
+      if shots { row { gap: 9  To("Screenshots", "shots")  To("Notes", "notes")  To("PvP stats", "stats") } }
+      row { radius: 5  margin: [short ? 6 : 14, 0, 0, 0]  label: here.server ? "Disconnect" : "Save and quit to title"  on click { quit() }  Slab(here.server ? "Disconnect" : "Save and quit to title") }
+    }
+  }
+}
+part Old() {
+  column {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  modal: true
+    fill: away ? clear : solid ? style.deep : alpha(style.deep, 0.8)
+    enter 140ms { opacity: 0 }
+    if page == "options" {
+      row { height: short ? 44 : 64  align: center  shrink: 0  opacity: away ? 0 : 1  text { text: "Options"  size: 18  weight: 700 } }
+      box {
+        width: min(620, width - 32)  height: 38  shrink: 0  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1  Field()
+        row { height: 38  align: center  padding: [0, 0, 0, 12]  Glyph(i_find, 16)  input { bind: query  autofocus: seek  on leave { set seek = false }  grow: 1  label: "Search everything"  placeholder: "Search every setting"  height: 38  padding: [0, 10]  limit: 60 } }
+      }
+    }
+    column {
+      grow: 1  min_height: 0  width: min(page == "options" and query == "" ? 652 : 960, width)
+      if query != "" or page != "options" { Page() } else { OldOptions() }
+      Note()
+    }
+    row {
+      height: short ? 48 : 64  align: center  justify: center  shrink: 0  opacity: away ? 0 : 1
+      row { width: min(320, width - 32)  radius: 5  label: "Done"  on click { set seek = false  set typing = ""  if query != "" { set query = "" } else if plugin != "" { set plugin = "" } else if page == "create" { set page = "worlds" } else if contains(options_pages, page) { set page = "options" } else { set page = "" } }  Slab("Done") }
+    }
+  }
+}
+part OldOptions() {
+  column {
+    grow: 1  min_height: 0  scroll: true  padding: [0, 16]  gap: short ? 6 : 9
+    each p in shader.pages { each c in p.controls { if c.id == "fov" { Control(c, "") } } }
+    column {
+      gap: short ? 6 : 9  opacity: away ? 0 : 1  margin: [8, 0, 0, 0]
+      row { gap: 9  To("Video settings", "display")  To(looks ? "Shaders and look" : "View", "look") }
+      row { gap: 9  if speed { To("Speed", "speed") }  if full { To("Music and sounds", "sound") } }
+      row { gap: 9  To("Controls", "controls")  if full { To("Chat settings", "chat") } }
+      if full { row { gap: 9  To("Skin", "player")  To("Resource packs", "packs") } }
+      row { gap: 9  if len(plugins) > 0 or safe { To("Plugins", "plugins") }  if len(profiles) > 0 { To("Profiles", "profile") } }
+      row { gap: 9  if layout { To("Theme and HUD", "layout") }  To("Language and more", "general") }
+      row { margin: [8, 0, 0, 0]  radius: 5  label: "Use Kestrel's menus instead"  on click { option_press("mc_menus")  set page = "look" }  Slab("Use Kestrel's menus instead") }
     }
   }
 }
@@ -530,7 +623,10 @@ part Entry(id, name, shape) {
     if not slim { text { text: name } }
   }
 }
-part Window() {
+// Pages that the familiar menus reach through Options.
+let options_pages = ["look", "speed", "display", "controls", "sound", "chat", "player", "packs", "plugins", "profile", "layout", "general"]
+part Window() { if familiar { Old() } else { Frame() } }
+part Frame() {
   box {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center
     modal: true  on outside { set seek = false  set query = ""  set typing = ""  set page = "" }
@@ -570,48 +666,51 @@ part Window() {
           Entry("display", "Display", i_display)
           Entry("controls", "Controls", i_controls)
           if full { Entry("sound", "Sound", i_sound)  Entry("chat", "Chat", i_chat)  Entry("player", "Player", i_player)  Entry("packs", "Resource packs", i_packs) }
-          if len(profiles) > 0 { Entry("profile", "Profile", i_profile) }
+          if len(profiles) > 0 { Entry("profile", "Profiles", i_profile) }
           if len(plugins) > 0 or safe { Entry("plugins", "Plugins", i_plugins) }
-          if layout { Entry("layout", "HUD and menus", i_layout) }
+          if layout { Entry("layout", "Theme and HUD", i_layout) }
           Entry("general", "General", i_general)
         }
         column {
           grow: 1  min_width: 0  margin: [0, 8, 8, 0]  radius: 8  clip: true  fill: away ? clear : deep
-          if query != "" { Found() }
-          else if page == "worlds" { Worlds() }
-          else if page == "create" { Create() }
-          else { column {
-            grow: 1  min_height: 0  scroll: true  padding: [26, clamp(width * 0.03, 20, 36), 32, clamp(width * 0.03, 20, 36)]
-            if page == "servers" { Servers() }
-            if page == "here" { Here() }
-            if page == "progress" { Progress() }
-            if page == "shots" { Shots() }
-            if page == "notes" { Notes() }
-            if page == "stats" { Stats() }
-            if page == "look" { Look() }
-            if page == "speed" { Speed() }
-            if page == "display" { Top("Display")  Group("display", "")  Group("display_old", "Only with the Original look") }
-            if page == "controls" { Controls() }
-            if page == "sound" { Top("Sound")  Group("sound", "")  Group("sound_mix", "Mix") }
-            if page == "chat" { Top("Chat")  Group("chat", "") }
-            if page == "player" { Top("Player")  text { text: "Parts of your skin that other players see."  color: soft  margin: [0, 0, 8, 0] }  Group("player", "") }
-            if page == "packs" { Packs() }
-            if page == "plugins" { if plugin == "" { Plugins() } else { each p in plugins { if p.id == plugin { Plugin(p) } } } }
-            if page == "profile" { Profile() }
-            if page == "layout" { Layout() }
-            if page == "general" { General() }
-          } }
+          Page()
           Note()
         }
       }
     }
   }
 }
+part Page() {
+  if query != "" { Found() }
+  else if page == "worlds" { Worlds() }
+  else if page == "create" { Create() }
+  else { column {
+    grow: 1  min_height: 0  scroll: true  padding: [26, clamp(width * 0.03, 20, 36), 32, clamp(width * 0.03, 20, 36)]
+    if page == "servers" { Servers() }
+    if page == "here" { Here() }
+    if page == "progress" { Progress() }
+    if page == "shots" { Shots() }
+    if page == "notes" { Notes() }
+    if page == "stats" { Stats() }
+    if page == "look" { Look() }
+    if page == "speed" { Speed() }
+    if page == "display" { Top("Display")  Group("display", "")  Group("display_old", "Only with the Original look") }
+    if page == "controls" { Controls() }
+    if page == "sound" { Top("Sound")  Group("sound", "")  Group("sound_mix", "Mix") }
+    if page == "chat" { Top("Chat")  Group("chat", "") }
+    if page == "player" { Top("Player")  text { text: "Parts of your skin that other players see."  color: soft  margin: [0, 0, 8, 0] }  Group("player", "") }
+    if page == "packs" { Packs() }
+    if page == "plugins" { if plugin == "" { Plugins() } else { each p in plugins { if p.id == plugin { Plugin(p) } } } }
+    if page == "profile" { Profile() }
+    if page == "layout" { Layout() }
+    if page == "general" { General() }
+  } }
+}
 part Top(name) { row { min_height: 40  align: center  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1  Title(name) } }
 part Note() {
   if message != "" and not away {
     row {
-      min_height: 46  padding: [6, 10, 6, 24]  gap: 14  align: center  fill: #2a303c  shrink: 0
+      min_height: 46  padding: [6, 10, 6, 24]  gap: 14  align: center  fill: raised  shrink: 0
       enter 200ms { opacity: 0 }
       text { text: message  grow: 1  wrap: true }
       if undo != "" { row { radius: 8  on click { world_restore(undo)  message_clear() }  Small("Undo", false) } }
@@ -658,7 +757,7 @@ part Narrow(c, place) {
     let over = hover
     padding: [7, away ? 12 : 4, 7, 12]  gap: 6  radius: 10  shrink: 0
     opacity: away and holding != c.id ? 0 : 1
-    fill: away ? #1f242ee6 : over ? #ffffff0a : clear
+    fill: away ? alpha(base, 0.9) : over ? #ffffff0a : clear
     row {
       min_height: 28  gap: 6  align: center
       Words(c.label, place, c.warn)
@@ -796,7 +895,7 @@ part Quick() {
           }
         }
       }
-      if message != "" and not away { row { min_height: 40  padding: [6, 8, 6, 18]  gap: 8  align: center  fill: #2a303c  shrink: 0  text { text: message  grow: 1  wrap: true  size: 13 }  row { radius: 8  label: "Dismiss"  on click { message_clear() }  Square(i_cross) } } }
+      if message != "" and not away { row { min_height: 40  padding: [6, 8, 6, 18]  gap: 8  align: center  fill: raised  shrink: 0  text { text: message  grow: 1  wrap: true  size: 13 }  row { radius: 8  label: "Dismiss"  on click { message_clear() }  Square(i_cross) } } }
       box { height: 1  fill: away ? clear : rule  shrink: 0 }
       row {
         padding: 10  gap: 8  shrink: 0  opacity: away ? 0 : 1
@@ -823,47 +922,143 @@ part Plugins() {
     box { height: 1  fill: rule }
   }
 }
+part Naming(go, name) {
+  row {
+    gap: 8  align: center  padding: [2, 0, 12, 0]
+    box { grow: 1  height: 36  Field()  input { bind: who_name  label: "Profile name"  placeholder: "Name"  autofocus: true  limit: 40  height: 36  padding: [0, 14]  on submit { if go == "rename" { profile_rename(name, who_name) } else if go == "copy" { profile_duplicate(name, who_name) } else { profile_new(who_name) }  set who = "" } } }
+    row { radius: 8  label: "Save the name"  disabled: who_name == ""  opacity: who_name == "" ? 0.5 : 1  on click { if go == "rename" { profile_rename(name, who_name) } else if go == "copy" { profile_duplicate(name, who_name) } else { profile_new(who_name) }  set who = "" }  Small(go == "rename" ? "Rename" : "Create", false) }
+    row { radius: 8  label: "Keep the name"  on click { set who = "" }  Small("Cancel", false) }
+  }
+}
+part Kept(b) {
+  row {
+    min_height: 48  gap: 8  align: center
+    Words(b.name, sure == "use " + b.id ? "Use these settings? How the profile is now is backed up first." : sure == "drop " + b.id ? "Delete this backup? This can't be undone." : b.age + ". " + b.why, "")
+    if sure == "use " + b.id {
+      row { radius: 8  label: "Yes, restore " + b.name  on click { profile_restore(b.id)  set sure = "" }  Small("Restore", false) }
+      row { radius: 8  label: "Leave it"  on click { set sure = "" }  Small("Cancel", false) }
+    } else if sure == "drop " + b.id {
+      row { radius: 8  label: "Yes, delete the backup"  on click { profile_unsave(b.id)  set sure = "" }  Small("Delete", true) }
+      row { radius: 8  label: "Leave it"  on click { set sure = "" }  Small("Cancel", false) }
+    } else {
+      row { radius: 8  label: (b.gone ? "Bring back " : "Restore ") + b.name + ", " + b.age  on click { set sure = "use " + b.id }  Small(b.gone ? "Bring back" : "Restore", false) }
+      row { radius: 8  label: "Delete the backup of " + b.name + ", " + b.age  on click { set sure = "drop " + b.id }  Small("Delete", true) }
+    }
+  }
+  box { height: 1  fill: rule }
+}
 part Profile() {
-  Top("Profile")
-  text { text: "Switching changes your settings, look, HUD, theme and plugins right away. An account changes when you start the game again."  color: soft  wrap: true  margin: [0, 0, 8, 0] }
+  row { min_height: 40  gap: 8  align: center  margin: [0, 0, 4, 0]  Title("Profiles")  row { radius: 10  on click { set who_name = ""  set who = "new" }  Btn("New profile", false) } }
+  text { text: "Each has its own settings, look, HUD, theme and plugins. Switching changes them right away. An account changes when you start the game again."  color: soft  wrap: true  margin: [0, 0, 8, 0] }
+  if who == "new" { Naming("new", 0) }
   each p in profiles {
     row {
-      min_height: 54  gap: 14  padding: [6, 2]  align: center
+      min_height: 58  gap: 8  padding: [6, 2]  align: center  wrap: narrow
       Words(p.name, p.look + ", " + (p.plugins == 0 ? "no plugins on" : p.plugins == 1 ? "1 plugin on" : p.plugins + " plugins on") + (p.account == "" ? "" : ", plays as " + p.account), "")
-      if p.here { text { text: "In use"  size: 13  color: soft } }
-      else { row { radius: 8  label: "Use " + p.name  on click { profile_use(p.id) }  Small("Use", false) } }
+      if p.here { text { text: "In use"  size: 13  color: soft  margin: [0, 8, 0, 0] } }
+      else { row { radius: 8  label: "Use " + p.name  on click { profile_use(p.id) }  row { height: 32  padding: [0, 14]  radius: 8  align: center  size: 13  weight: 700  fill: hover ? lighter : accent  color: on_accent  text { text: "Use" } } } }
+      row { radius: 8  label: "Rename " + p.name  on click { set who_name = p.name  set who = "rename " + p.id }  Small("Rename", false) }
+      row { radius: 8  label: "Duplicate " + p.name  on click { set who_name = p.name + " 2"  set who = "copy " + p.id }  Small("Duplicate", false) }
+      if p.here { row { radius: 8  label: "Back up " + p.name  on click { profile_backup() }  Small("Back up", false) } }
+      else { row { radius: 8  label: "Delete " + p.name  on click { set who = "delete " + p.id }  Small("Delete", true) } }
+    }
+    if who == "rename " + p.id { Naming("rename", p.id) }
+    if who == "copy " + p.id { Naming("copy", p.id) }
+    if who == "delete " + p.id {
+      row {
+        gap: 8  align: center  padding: [2, 0, 12, 0]
+        text { text: "Delete " + p.name + "? A last backup stays, and so do your worlds, screenshots and packs."  grow: 1  width: 0  wrap: true  size: 13  color: warn_ink }
+        row { radius: 8  label: "Yes, delete " + p.name  on click { profile_remove(p.id)  set who = "" }  Small("Delete", true) }
+        row { radius: 8  label: "Keep " + p.name  on click { set who = "" }  Small("Cancel", false) }
+      }
     }
     box { height: 1  fill: rule }
   }
-  row { margin: [16, 0, 12, 0]  row { radius: 10  on click { profile_backup() }  Btn("Back up this profile", true) } }
-  text { text: "Duplicate, rename, restore and delete are in the launcher."  size: 13  color: soft  wrap: true }
-  if len(rules.list) {
-    Heading("Profile switching")
-    row { radius: 8  label: "Switch by server or world" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Flip("Switch by server or world", "Rules are added and changed in the launcher, under Plugins", rules.on) }
+  Heading("Backups")
+  if len(backups) == 0 { text { text: "None yet. Kestrel makes one before every larger change, such as the recommended settings."  color: soft  wrap: true } }
+  each b in backups { if index < 6 or more_backups { Kept(b) } }
+  if len(backups) > 6 and not more_backups { row { margin: [10, 0, 0, 0]  row { radius: 8  on click { set more_backups = true }  Small("Show all " + len(backups), false) } } }
+  Heading("Switch by server or world")
+  row { radius: 8  label: "Switch by server or world" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Flip("Switch by itself", "Uses a profile as soon as you join its server or open a world", rules.on) }
+  box { height: 1  fill: rule }
+  each r in rules.list {
+    row { min_height: 50  gap: 14  align: center  opacity: rules.on ? 1 : 0.5  Words(r.server == "" ? "When I open any world of my own" : "When I join " + r.server, r.profile == "" ? "Its profile is gone, so nothing changes" : "Use " + r.profile, "")  row { radius: 8  label: "Remove the rule for " + (r.server == "" ? "my worlds" : r.server)  on click { rule_remove(r.id) }  Small("Remove", false) } }
     box { height: 1  fill: rule }
-    each r in rules.list {
-      row { min_height: 50  gap: 14  align: center  opacity: rules.on ? 1 : 0.5  Words(r.server == "" ? "When I open any world of my own" : "When I join " + r.server, r.profile == "" ? "Its profile is gone, so nothing changes" : "Use " + r.profile, "") }
-      box { height: 1  fill: rule }
+  }
+  if here {
+    row {
+      min_height: 50  gap: 10  align: center  wrap: true
+      Words(here.server ? "On this server, always use" : "In my own worlds, always use", "", "")
+      each p in profiles { row { radius: 8  label: "Always use " + p.name + " here"  on click { rule_here(p.id) }  Small(p.name, false) } }
+    }
+  } else { text { text: "Open a world or join a server to add a rule for it here. The launcher can add them for any address."  size: 12.5  color: soft  wrap: true  margin: [8, 0, 0, 0] } }
+}
+part Way(name, note, on, wanted) {
+  row {
+    label: name + (on ? ", in use" : "")  grow: 1  width: 0  min_width: 200  radius: 11
+    on click { if on != true and wanted != familiar { option_press("mc_menus") } }
+    column {
+      grow: 1  padding: 14  gap: 12  radius: 11  fill: on ? chosen : hover ? hovered : faint  border: on ? 2 : 1  border_color: on ? accent : rule
+      animate fill 140ms
+      box {
+        height: 74  radius: 7  fill: style.deep  clip: true
+        if wanted { column { absolute: true  left: 0  right: 0  top: 12  align: center  gap: 5  each n in [1, 2, 3, 4] { box { width: 84  height: 9  radius: 1  fill: n == 1 ? accent : #ffffff3d } } } }
+        else { box { absolute: true  left: 8  top: 8  width: 46  height: 58  radius: 4  fill: #ffffff24 }  column { absolute: true  left: 14  top: 32  gap: 4  each n in [1, 2, 3] { box { width: 34  height: 7  radius: 2  fill: n == 1 ? accent : #ffffff3d } } } }
+      }
+      column { text { text: name  weight: 700 }  text { text: note  size: 12.5  color: soft  wrap: true } }
     }
   }
 }
+part Swatches(c, all) {
+  row {
+    min_height: 54  gap: 14  align: center  wrap: true
+    Words(c.label, c.text, "")
+    row { gap: 7  each shade in all { row { radius: 14  label: c.label + ", " + pick(shade, 0)  on click { option_choose(c.id, pick(shade, 0)) }  box { width: 28  height: 28  radius: 14  fill: pick(shade, 1)  border: c.text == pick(shade, 0) ? 3 : 1  border_color: c.text == pick(shade, 0) ? #ffffff : #ffffff40 } } } }
+  }
+  box { height: 1  fill: rule }
+}
+let accents = [["Blue", #a9c8ee], ["Teal", #93dcd0], ["Green", #a6dcae], ["Yellow", #f0d98c], ["Orange", #f3bd8b], ["Pink", #f2a9c4], ["Purple", #c7b3f2], ["White", #f1f2f5]]
+let shades = [["Slate", #323a4a], ["Black", #1a1a1c], ["Navy", #1f3a66], ["Forest", #28493d], ["Plum", #4a3360], ["Wine", #5c3140]]
 part Layout() {
-  Top("HUD and menus")
-  Heading("HUD")
+  Top("Theme and HUD")
+  text { text: "Menus"  size: 16  weight: 720  margin: [0, 0, 10, 0] }
+  row {
+    gap: 10  wrap: true  margin: [0, 0, 10, 0]
+    Way("Kestrel", "Pages beside each other, with Kestrel's HUD, inventory and chat", not familiar, false)
+    Way("Familiar", "Arranged like Minecraft's, with its own HUD and inventory", familiar, true)
+  }
+  each p in options { if p.id == "general" { each c in p.controls {
+    if c.id == "menu_accent" { Swatches(c, accents) }
+    else if c.id == "menu_color" { Swatches(c, shades) }
+    else if c.id != "mc_menus" { Control(c, "") }
+  } } }
+  if len(themes) > 0 {
+    Heading("Theme")
+    text { text: "Changes how everything is arranged, for the " + profile.name + " profile. The launcher uses it too."  color: soft  wrap: true  margin: [0, 0, 4, 0] }
+    each t in themes {
+      row {
+        min_height: 50  gap: 14  align: center
+        Words(t.name, t.note, "")
+        if t.here { text { text: "In use"  size: 13  color: soft } }
+        else { row { radius: 8  label: "Use the " + t.name + " theme"  on click { profile_theme(t.id) }  Small("Use", false) } }
+      }
+      box { height: 1  fill: rule }
+    }
+    if len(themes) == 1 { text { text: "Themes that you copy or add in the launcher, under Settings, show here."  size: 12.5  color: soft  wrap: true  margin: [8, 0, 0, 0] } }
+  }
+  Heading("Arrange")
   row {
     min_height: 54  gap: 14  align: center
-    Words("Arrange the HUD", home ? "Open a world first" : "Move, resize or hide anything that shows while you play, Minecraft's own parts too", "")
-    if not home { row { radius: 8  on click { hud_arrange() }  Small("Arrange", false) } }
+    Words("HUD", home ? "Open a world first" : "Move, resize or hide anything that shows while you play, Minecraft's own parts too", "")
+    if layout.hud { row { radius: 8  label: "Use the original HUD"  on click { hud_original() }  Small("Use the original", false) } }
+    if not home { row { radius: 8  label: "Arrange the HUD"  on click { hud_arrange() }  Small("Arrange", false) } }
   }
-  if layout.hud {
-    box { height: 1  fill: rule }
-    row { min_height: 54  gap: 14  align: center  Words("Use the original HUD", "Your version is kept in this profile's folder", "")  row { radius: 8  label: "Use the original HUD"  on click { hud_original() }  Small("Use it", false) } }
-  }
-  Heading("Menus")
-  row { min_height: 54  gap: 14  align: center  Words("Edit the menus", "Change any part of these menus. Ctrl+E does this on every page", "")  row { radius: 8  label: "Edit the menus"  on click { menu_edit() }  Small("Edit", false) } }
-  if layout.menu {
-    box { height: 1  fill: rule }
-    row { min_height: 54  gap: 14  align: center  Words("Use the original menus", "Your version is kept in this profile's folder", "")  row { radius: 8  label: "Use the original menus"  on click { menu_original() }  Small("Use it", false) } }
+  box { height: 1  fill: rule }
+  row {
+    min_height: 54  gap: 14  align: center
+    Words("Menus", "Change any part of these menus. Ctrl+E does this on every page", "")
+    if layout.menu { row { radius: 8  label: "Use the original menus"  on click { menu_original() }  Small("Use the original", false) } }
+    row { radius: 8  label: "Edit the menus"  on click { menu_edit() }  Small("Edit", false) }
   }
   if len(plugins) > 0 {
     Heading("On the HUD")
@@ -920,7 +1115,7 @@ part Shot(s) {
     enter 150ms { opacity: 0 }
     let wide = min(min(width - 48, (height - 170) * 1.778), 1100)
     column {
-      width: wide + 32  padding: 16  gap: 14  radius: 14  fill: #1f242e  border: 1  border_color: rule
+      width: wide + 32  padding: 16  gap: 14  radius: 14  fill: base  border: 1  border_color: rule
       shadow: 50  shadow_color: #00000080  shadow_y: 18
       box {
         width: wide  height: wide / 1.778  radius: 9  clip: true  fill: #11151d
@@ -1424,7 +1619,7 @@ part Advice() {
     modal: true  on outside { set asking = "" }
     enter 150ms { opacity: 0 }
     column {
-      width: min(520, width - 32)  max_height: height - 32  scroll: true  padding: 22  radius: 14  fill: #1f242e  border: 1  border_color: rule
+      width: min(520, width - 32)  max_height: height - 32  scroll: true  padding: 22  radius: 14  fill: base  border: 1  border_color: rule
       shadow: 50  shadow_color: #00000080  shadow_y: 18
       Title2("Recommended settings")
       column { padding: [12, 16]  radius: 10  fill: faint  margin: [14, 0, 6, 0]  shrink: 0  text { text: advice.name  weight: 700  wrap: true }  text { text: advice.note  size: 12.5  color: soft  wrap: true } }
@@ -1471,7 +1666,7 @@ part Packs() {
 
 part General() {
   Top("General")
-  Group("general", "")
+  if not layout { Group("general", "") }
   Group("general_game", "Game")
   if len(languages) {
     Heading("Language")
@@ -1516,7 +1711,7 @@ part Ask(name, about, go) {
     modal: true  on outside { set asking = "" }
     enter 150ms { opacity: 0 }
     column {
-      width: min(400, width - 32)  padding: 22  gap: 12  radius: 14  fill: #1f242e  border: 1  border_color: rule
+      width: min(400, width - 32)  padding: 22  gap: 12  radius: 14  fill: base  border: 1  border_color: rule
       shadow: 50  shadow_color: #00000080  shadow_y: 18
       Title2(name)
       if about != "" { text { text: about  color: soft  wrap: true } }
@@ -1788,7 +1983,7 @@ part Boxes() {
 // The messages of this session with a search. It covers the ones Minecraft shows.
 part Messages() {
   column {
-    padding: 12  gap: 10  radius: 12  glass: blur  fill: solid ? deep : #161a22eb  border: 1  border_color: rule  piece: "window"
+    padding: 12  gap: 10  radius: 12  glass: blur  fill: solid ? deep : alpha(style.deep, 0.92)  border: 1  border_color: rule  piece: "window"
     enter 160ms out { y: 8  opacity: 0 }
     row {
       gap: 8  align: center  wrap: true
@@ -2047,7 +2242,7 @@ screen over {
   color: ink  size: 13.5  weight: 560
   if tip {
     column {
-      absolute: true  padding: [8, 12]  radius: 9  fill: #161a22f2  border: 1  border_color: rule  max_width: 420
+      absolute: true  padding: [8, 12]  radius: 9  fill: alpha(style.deep, 0.95)  border: 1  border_color: rule  max_width: 420
       shadow: 20  shadow_color: #00000066  shadow_y: 6
       left: pointer.x + (pointer.x > width - 330 ? -12 : 16)  x: pointer.x > width - 330 ? -100% : 0
       top: pointer.y + (pointer.y > height * 0.62 ? 12 : -10)  y: pointer.y > height * 0.62 ? -100% : 0
@@ -2067,8 +2262,10 @@ screen game {
   if status == "view" { }
   else if loading { Loading() }
   else if page != "" { Window() }
+  else if status == "home" and familiar { OldMain() }
   else if status == "home" { Main() }
   else if status == "quick" { Quick() }
+  else if status != "closed" and familiar and status == "paused" { OldPause() }
   else if status != "closed" { Pause() }
   if asking == "exit" { Ask("Quit Minecraft?", "", "Quit") }
   if shot != "" { each s in shots.list { if s.id == shot { Shot(s) } } }

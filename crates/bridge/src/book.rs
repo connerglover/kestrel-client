@@ -66,6 +66,8 @@ const ACTIONS: &[&str] = &[
     "shot_copy",
     "shot_delete",
     "rules_use",
+    "rule_here",
+    "rule_remove",
 ];
 pub fn knows(action: &str) -> bool {
     ACTIONS.contains(&action)
@@ -236,6 +238,7 @@ impl Book {
         let rule = |r: &rules::Rule| {
             let name = names.iter().find(|n| n.0 == r.profile);
             Value::map([
+                ("id", (r.id as f64).into()),
                 ("server", r.server.as_str().into()),
                 ("profile", name.map_or("", |n| &n.1).into()),
             ])
@@ -244,6 +247,13 @@ impl Book {
         let rules = Value::map([
             ("on", rules.on.into()),
             ("list", rules.list.iter().map(rule).collect()),
+            // Which address or world a new rule would be about.
+            (
+                "here",
+                self.here.as_ref().map_or(Value::Null, |h| {
+                    Value::from(h.server.as_deref().unwrap_or_default())
+                }),
+            ),
         ]);
         [
             ("notes", self.notes.data(self.here.as_ref())),
@@ -308,6 +318,29 @@ impl Book {
             "rules_use" => {
                 self.rules.refresh();
                 self.rules.value.on = args.first().is_some_and(Value::truthy);
+                self.rules.changed = true;
+                self.rules.save()?;
+                Then::Nothing
+            }
+            "rule_here" => {
+                let here = here.ok_or("Open a world first.")?;
+                let profile = args.first().and_then(Value::num).unwrap_or(0.) as u64;
+                self.rules.refresh();
+                // The same place has one rule, and picking again changes it.
+                let place = here.server.clone().unwrap_or_default();
+                let old = self.rules.value.list.iter().find(|r| r.server == place);
+                let id = old.map_or(0, |r| r.id);
+                let rules = &mut self.rules.value;
+                rules.put(id, here.server.as_deref(), profile)?;
+                rules.on = true;
+                self.rules.changed = true;
+                self.rules.save()?;
+                Then::Nothing
+            }
+            "rule_remove" => {
+                self.rules.refresh();
+                let id = args.first().and_then(Value::num).unwrap_or(0.) as u64;
+                self.rules.value.remove(id);
                 self.rules.changed = true;
                 self.rules.save()?;
                 Then::Nothing

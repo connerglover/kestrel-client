@@ -88,6 +88,8 @@ const BASIC: &[&str] = &[
     "invert",
     "calm",
     "menu_size",
+    "menu_accent",
+    "menu_color",
     "solid",
     "adaptive",
     "adaptive_fps",
@@ -97,6 +99,33 @@ const BASIC: &[&str] = &[
 ];
 /// Camera settings are the player's own. Every look shares them.
 pub const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
+const ACCENTS: &[(&str, u32)] = &[
+    ("Blue", 0xa9c8ee),
+    ("Teal", 0x93dcd0),
+    ("Green", 0xa6dcae),
+    ("Yellow", 0xf0d98c),
+    ("Orange", 0xf3bd8b),
+    ("Pink", 0xf2a9c4),
+    ("Purple", 0xc7b3f2),
+    ("White", 0xf1f2f5),
+];
+/// The menus' background, and a darker one behind their pages.
+const SHADES: &[(&str, u32)] = &[
+    ("Slate", 0x1f242e),
+    ("Black", 0x141416),
+    ("Navy", 0x17263f),
+    ("Forest", 0x1a2b25),
+    ("Plum", 0x2b2036),
+    ("Wine", 0x331f27),
+];
+const DEEP: &[(&str, u32)] = &[
+    ("Slate", 0x0d1118),
+    ("Black", 0x050506),
+    ("Navy", 0x08101f),
+    ("Forest", 0x0a1410),
+    ("Plum", 0x130d1a),
+    ("Wine", 0x180c11),
+];
 const OWN_LOOKS: usize = 24;
 const FAVORITES: usize = 40;
 const RECENT: usize = 12;
@@ -254,6 +283,20 @@ impl Options {
     pub fn text(&self, id: &str) -> &str {
         let values = self.values(false);
         values.get(id).and_then(|v| v.as_str()).unwrap_or_default()
+    }
+    /// The colors that the player chose for the menus and the HUD.
+    pub fn style(&self) -> Value {
+        let color = |all: &[(&str, u32)], name: &str| {
+            let found = all.iter().find(|c| c.0 == name).unwrap_or(&all[0]);
+            let [_, r, g, b] = found.1.to_be_bytes().map(|c| f32::from(c) / 255.);
+            Value::Color([r, g, b, 1.])
+        };
+        let shade = self.text("menu_color");
+        Value::map([
+            ("accent", color(ACCENTS, self.text("menu_accent"))),
+            ("base", color(SHADES, shade)),
+            ("deep", color(DEEP, shade)),
+        ])
     }
     pub fn on(&self, id: &str) -> bool {
         self.values(false).get(id).and_then(|v| v.as_bool()) == Some(true)
@@ -760,7 +803,7 @@ fn also(id: &str) -> &'static str {
         "fov" => "fov zoom",
         "scale" => "render lag slow fps",
         "max_fps" => "cap framerate max fps lag",
-        "mc_menus" => "vanilla original familiar classic default hud",
+        "mc_menus" => "vanilla original minecraft classic default style theme hud",
         "vsync" => "vsync tearing fps lag",
         "adaptive" | "adaptive_fps" | "adaptive_may" => "dynamic resolution fps lag slow",
         "skip_hidden" => "culling occlusion fps lag",
@@ -769,6 +812,7 @@ fn also(id: &str) -> &'static str {
         "s_master" => "master volume mute",
         "bright" => "gamma dark darker brighter",
         "calm" => "animation accessibility",
+        "menu_accent" | "menu_color" => "theme accent tint",
         "solid" => "contrast accessibility transparency",
         "view" => "chunks lag slow fps",
         "fullbright" => "gamma night dark darker brighter bright",

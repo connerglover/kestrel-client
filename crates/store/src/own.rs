@@ -317,6 +317,18 @@ pub struct Own {
     pub keep: usize,
 }
 
+/// How long ago something happened, in words.
+pub fn ago(what: &str, seconds: u64) -> String {
+    let minutes = seconds / 60;
+    let count =
+        |n: u64, unit: &str| format!("{what} {n} {unit}{} ago", if n == 1 { "" } else { "s" });
+    match minutes {
+        0 => format!("{what} just now"),
+        1..60 => count(minutes, "minute"),
+        60..1440 => count(minutes / 60, "hour"),
+        _ => count(minutes / 1440, "day"),
+    }
+}
 pub fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |d| d.as_secs())

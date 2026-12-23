@@ -189,7 +189,7 @@ public final class Hooks {
                     + (Display.isActive() ? ", window active" : ""));
         }
         MinecraftClient client = MinecraftClient.getInstance();
-        if (!ready || original || familiar) {
+        if (!ready || original) {
             return next;
         }
         if (next == null && client.world == null || next instanceof TitleScreen) {

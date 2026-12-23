@@ -418,8 +418,7 @@ fn a_profile_is_shared_and_added_on_another_computer() {
     let file = there.path().join("Bed Wars.kprofile");
     fs::write(&file, &bytes).unwrap();
 
-    other.click("Settings");
-    other.click("Profiles settings");
+    other.click("Profiles");
     assert_eq!(other.click("Add a profile from a file"), [Ask::PickShared]);
     let work = other.desk.dropped(&file);
     assert_eq!(work, Work::Read(file.clone()));

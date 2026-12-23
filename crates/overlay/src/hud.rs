@@ -9,7 +9,7 @@ pub(crate) const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players", "message",
-        "speed",
+        "speed", "style",
     ],
     actions: &[],
 };
@@ -43,6 +43,8 @@ pub struct Shown {
     pub message: String,
     /// How fast the game runs, if the player wants to see that.
     pub speed: Value,
+    /// The colors that the player chose. See `Options::style`.
+    pub style: Value,
 }
 
 /// A picture that the game draws itself, where the theme leaves room for it.
@@ -294,6 +296,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
             ]),
         ),
         ("calm", s.calm.into()),
+        ("style", s.style.clone()),
         ("players", s.players.clone()),
         ("message", s.message.as_str().into()),
         ("speed", s.speed.clone()),
