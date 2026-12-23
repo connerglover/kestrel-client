@@ -144,7 +144,7 @@ fn wet(from_: Point) -> vec4f {
   if frame.fluid.w <= 0. {
     // Water holds together less than lava, so its edges are tighter.
     let away = v.world - frame.eye.xyz;
-    let body = land_on(v.world, normalize(away), n, v.body, false, 0.13);
+    let body = land_on(v.world, normalize(away), n, v.body, false, 0.2);
     if !body.hit { discard; }
     v.world = body.p; n = body.n;
   }

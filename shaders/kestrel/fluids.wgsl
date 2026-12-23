@@ -19,47 +19,100 @@ fn body_of(level: u32) -> vec3f {
   return vec3f(select(high / 250., -1., high == 0.), flow);
 }
 fn same_fluid(id: u32, lava: bool) -> bool { return select(id == 8u || id == 9u, id == 10u || id == 11u, lava); }
-// 1 where a block of fluid ends in the open. Against stone it stays square.
-struct Form { low: vec3f, high: vec3f }
-fn ends(c: vec3f, lava: bool) -> f32 {
-  let id = block_at(c);
-  return select(1., 0., same_fluid(id, lava) || (id != 0u && blocks[id].color.a > 0.5));
+// Blocks that a fluid lies against without a gap.
+fn holds(id: u32, lava: bool) -> bool {
+  return same_fluid(id, lava) || (id != 0u && (blocks[id].color.a > 0.5 || id == 20u || id == 79u || id == 95u));
 }
-fn form_at(cell: vec3i, lava: bool) -> Form {
-  let c = vec3f(cell) + 0.5;
-  let above = select(1., 0., same_fluid(block_at(c + vec3f(0., 1., 0.)), lava));
-  return Form(vec3f(ends(c - vec3f(1., 0., 0.), lava), ends(c - vec3f(0., 1., 0.), lava), ends(c - vec3f(0., 0., 1.), lava)),
-              vec3f(ends(c + vec3f(1., 0., 0.), lava), above, ends(c + vec3f(0., 0., 1.), lava)));
+// The four columns of blocks around a place: what holds the fluid at its sides,
+// and where the fluid goes on above and below.
+struct Columns { cell: vec3i, side: vec4f, up: vec4f, low: vec4f }
+fn columns_at(cell: vec3i, lava: bool) -> Columns {
+  var out = Columns(cell, vec4f(0.), vec4f(0.), vec4f(0.));
+  for (var i = 0; i < 4; i++) {
+    let c = vec3f(cell + vec3i(i & 1, 0, i >> 1u)) + 0.5;
+    let id = block_at(c); let above = block_at(c + vec3f(0., 1., 0.));
+    out.side[i] = select(0., 1., holds(id, lava));
+    // A wall that goes on belongs to the fall beside it.
+    out.up[i] = select(0., 1., same_fluid(above, lava) || (!same_fluid(id, lava) && holds(id, lava) && holds(above, lava)));
+    out.low[i] = select(0., 1., same_fluid(block_at(c - vec3f(0., 1., 0.)), lava));
+  }
+  return out;
+}
+fn column_cell(p: vec3f) -> vec3i { return vec3i(floor(vec3f(p.x - 0.5, p.y, p.z - 0.5))); }
+// How far inside the rounded body of a fluid a point is. The body is where the
+// blocks around, blurred over `wide`, are dense enough. That rounds corners both
+// ways and stays within the blocks. `high` is the surface above the point.
+fn within(p: vec3f, high: f32, around_: Columns, wide: f32) -> f32 {
+  let w = saturate((p.xz - vec2f(around_.cell.xz) - 1.) / (2. * wide) + 0.5);
+  let share = vec4f((1. - w.x) * (1. - w.y), w.x * (1. - w.y), (1. - w.x) * w.y, w.x * w.y);
+  let floor_ = f32(around_.cell.y); let y = p.y - floor_;
+  // Where a fall meets the fluid below it, it spreads out.
+  let foot = smoothstep(0.6, 1., dot(share, around_.low)) * (1. - sqrt(1. - pow(1. - saturate(y / (wide * 1.2)), 2.)));
+  let side = (dot(share, around_.side) - mix(0.68, 0.5, foot)) * 2. * wide;
+  let up = dot(share, around_.up);
+  if up >= 0.5 { return min(side, 1. - y + (up - 0.5) * 2. * wide); }
+  // The top curves down toward the sides, all the way to the ground if it is thin.
+  let whole = clamp(high - floor_, 0.02, 1.);
+  let s = 1. - saturate(side / wide);
+  return min(side, whole - min(whole, wide * 1.1) * (1. - sqrt(1. - s * s)) - y);
+}
+// The height is only known where the view came in. Below that a fluid fills its
+// blocks, and one that rises above it is as high as a still one.
+fn surface_of(up: i32, known: f32, level: f32) -> f32 {
+  return select(select(level + f32(up) + 0.89, 9e3, up < 0), known, up == 0);
 }
 struct Landed { hit: bool, p: vec3f, n: vec3f }
 // Follow the view from a flat side of a fluid to its rounded body.
 fn land_on(start: vec3f, d: vec3f, n: vec3f, body: vec3f, lava: bool, wide: f32) -> Landed {
-  let inside = start - n * 0.01;
-  var cell = vec3i(floor(inside));
-  if body.x < 0. || !same_fluid(block_at(inside), lava) { return Landed(true, start, n); }
-  var form = form_at(cell, lava);
-  let high = floor(inside.y) + body.x;
-  let r = min(wide, max(body.x * 0.45, 0.02));
-  var t = 0.; var last = n;
-  for (var i = 0; i < 16; i++) {
-    let p = start + d * t;
-    let now = vec3i(floor(p - n * 0.01));
-    if any(now != cell) {
-      let id = block_at(vec3f(now) + 0.5);
-      if !same_fluid(id, lava) { return Landed(id != 0u && blocks[id].color.a > 0.5, p, last); }
-      cell = now; form = form_at(cell, lava);
-    }
-    let q = p - vec3f(cell);
-    let top = high - dot(body.yz, p.xz - start.xz) - f32(cell.y);
-    let a = select(vec3f(9.), q, form.low > vec3f(0.5));
-    let b = select(vec3f(9.), vec3f(1., top, 1.) - q, form.high > vec3f(0.5));
-    let e = max(r - min(a, b), vec3f(0.));
-    let far = length(e);
-    if far > 1e-4 { last = e * select(vec3f(1.), vec3f(-1.), a < b) / far; }
-    if far - r < 0.003 { return Landed(true, p, last); }
-    t += far - r;
+  let first = start - n * 0.01;
+  if body.x < 0. { return Landed(true, start, n); }
+  if !same_fluid(block_at(first), lava) {
+    // The game draws every side a second time, facing in. Those show up where
+    // a corner in front of them is rounded off, and must not fill it again.
+    let inner = frame.fluid.w <= 0. && same_fluid(block_at(start + n * 0.01), lava);
+    return Landed(!inner, start, n);
   }
-  return Landed(true, start + d * t, last);
+  let level = floor(first.y);
+  let high = level + body.x;
+  var here = columns_at(column_cell(first), lava);
+  var t = 0.; var out_ = 0.;
+  var f = within(start - n * 0.001, high, here, wide);
+  let begun = f;
+  if f < -0.006 {
+    for (var i = 0; ; i++) {
+      out_ = t; t += clamp(-f * 0.7, 0.02, 0.2);
+      let p = start + d * t;
+      if i == 32 || !same_fluid(block_at(p), lava) { return Landed(false, p, n); }
+      let cell = column_cell(p);
+      if any(cell != here.cell) { here = columns_at(cell, lava); }
+      f = within(p, surface_of(cell.y - i32(level), high - dot(body.yz, p.xz - start.xz), level), here, wide);
+      if f >= 0. { break; }
+    }
+    for (var i = 0; i < 5; i++) {
+      let mid = (out_ + t) * 0.5; let p = start + d * mid;
+      let cell = column_cell(p);
+      if any(cell != here.cell) { here = columns_at(cell, lava); }
+      f = within(p, surface_of(cell.y - i32(level), high - dot(body.yz, p.xz - start.xz), level), here, wide);
+      if f >= 0. { t = mid; } else { out_ = mid; }
+    }
+  }
+  let p = start + d * t;
+  // Away from the body is where it gets thinner the fastest.
+  var away = vec3f(0.);
+  let e = 0.02;
+  for (var i = 0; i < 4; i++) {
+    let way = vec3f(vec3i(((i + 3) >> 1u) & 1, (i >> 1u) & 1, i & 1) * 2 - 1);
+    var q = p + way * e;
+    // Stay in the same layer, whose surface this is.
+    q.y = clamp(q.y, floor(p.y - n.y * 0.002) + 1e-4, floor(p.y - n.y * 0.002) + 0.9999);
+    let cell = column_cell(q);
+    if any(cell != here.cell) { here = columns_at(cell, lava); }
+    away -= way * within(q, surface_of(cell.y - i32(level), high - dot(body.yz, q.xz - start.xz), level), here, wide);
+  }
+  let long = length(away);
+  let round = select(n, away / max(long, 1e-6), long > 1e-5);
+  // A side that lies against glass stays flat.
+  return Landed(true, p, normalize(mix(round, n, smoothstep(0.06, 0.12, begun)) + n * 1e-3));
 }
 // A sheet that drifts with the flow. It fades between two copies that start
 // over in turn, so it never gets pulled out of shape.

@@ -263,7 +263,7 @@ fn crust_at(p: vec3f, n: vec3f, flow: vec2f, level: f32) -> Crust {
   }
   let away = distance(v.world, frame.eye.xyz);
   let d = (v.world - frame.eye.xyz) / away;
-  let body = land_on(v.world, d, n, v.body, true, 0.24);
+  let body = land_on(v.world, d, n, v.body, true, 0.4);
   if !body.hit { discard; }
   let level = sheet_level(wide);
   // The view slides over the surface until it meets a plate or falls in a tear.
