@@ -50,6 +50,7 @@ import net.minecraft.entity.EndCrystalEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ExperienceOrbEntity;
 import net.minecraft.entity.FallingBlockEntity;
+import net.minecraft.entity.LightningBoltEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.boss.dragon.EnderDragonEntity;
 import net.minecraft.entity.effect.StatusEffect;
@@ -465,6 +466,8 @@ public final class World {
             Native.text(held(client, eye));
             b.putInt(rain ? 1 : 0);
             lights(client, eye, part, b);
+            b.putFloat(client.world.getThunderGradient(part));
+            bolts(client, b);
             // Clearing depth only works while it can be written.
             GlStateManager.depthMask(true);
             if (Native.keep() > 0) {
@@ -613,6 +616,48 @@ public final class World {
         BlockRenderManager all = client.getBlockRenderManager();
         all.getModelRenderer().render(client.world, all.getModel(state, client.world, at), state, at, to, cull);
         moves = true;
+    }
+
+    /** Lightning by its number: when it struck, in nanoseconds. */
+    private static final Map<Integer, Long> STRUCK = new LinkedHashMap<Integer, Long>();
+    private static final Map<Integer, double[]> WHERE = new LinkedHashMap<Integer, double[]>();
+
+    /** The game forgets a bolt after a few ticks. Its light takes a little longer to fade. */
+    private static void bolts(MinecraftClient client, ByteBuffer b) {
+        long now = System.nanoTime();
+        for (Object each : client.world.entities) {
+            if (each instanceof LightningBoltEntity) {
+                Entity bolt = (Entity) each;
+                if (!STRUCK.containsKey(bolt.getEntityId())) {
+                    STRUCK.put(bolt.getEntityId(), now);
+                    WHERE.put(bolt.getEntityId(), new double[] {bolt.x, bolt.y, bolt.z});
+                }
+            }
+        }
+        // The game may keep the entity for longer than its light lasts here.
+        for (Integer id : new java.util.ArrayList<Integer>(STRUCK.keySet())) {
+            if (now - STRUCK.get(id) > 5000000000L) {
+                STRUCK.remove(id);
+                WHERE.remove(id);
+            }
+        }
+        java.util.List<Integer> shown = new java.util.ArrayList<Integer>();
+        for (Integer id : STRUCK.keySet()) {
+            if (now - STRUCK.get(id) < 1200000000L && shown.size() < 8) {
+                shown.add(id);
+            }
+        }
+        b.putInt(shown.size());
+        for (Integer id : shown) {
+            double[] at = WHERE.get(id);
+            for (double n : at) {
+                b.putInt((int) Math.floor(n));
+            }
+            for (double n : at) {
+                b.putFloat((float) (n - Math.floor(n)));
+            }
+            b.putFloat((now - STRUCK.get(id)) / 1e9f).putInt(id * 7919 + 13);
+        }
     }
 
     /** Creatures and other things that light up what is around them, nearest first. */

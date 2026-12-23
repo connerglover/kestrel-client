@@ -41,6 +41,8 @@ fn cube(out: &mut Vec<[f32; 10]>, a: [f32; 3], b: [f32; 3], code: f32) {
                 [x, y, z, u as f32, v as f32, zero, shade, shade, shade, code]
             };
             for (u, v) in [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)] {
+                // Every side has to run the same way around as seen from outside.
+                let (u, v) = if high { (u, v) } else { (v, u) };
                 out.push(corner(u, v));
             }
         }

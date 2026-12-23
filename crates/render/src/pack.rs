@@ -26,6 +26,10 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "surface.wgsl",
     "shadow.wgsl",
     "rays.wgsl",
+    "fluids.wgsl",
+    "flow.wgsl",
+    "fire.wgsl",
+    "storm.wgsl",
     "bounce.wgsl",
     "mirror.wgsl",
     "air.wgsl",
@@ -435,7 +439,10 @@ impl Pack {
         } else {
             WITHOUT
         };
-        text + "\n" + &self.files[name]
+        text += &self.files["fluids.wgsl"];
+        // Older packs don't know that corners of fluids carry more than light.
+        let own = self.files[name].replace("f32(level / 16u)", "f32((level >> 4u) & 15u)");
+        text + "\n" + &own
     }
     fn missing(&self) -> Vec<String> {
         if self.id.is_empty() {

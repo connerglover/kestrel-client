@@ -13,6 +13,8 @@ fn shown(c: vec2i) -> vec3f {
 @fragment fn settle(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let c = vec2i(at.xy); let limit = vec2i(frame.size.xy) - 1;
   let now = shown(c);
+  // The last number is above 0.5 for the world. What it has above 1 is how much
+  // a pixel keeps flickering, and 1 more if it was getting brighter.
   if frame.info.y < 0.5 || opt.smoothing < 1.5 { return vec4f(now, 1.); }
   var low = now; var high = now; var z = 1.; var mean = vec3f(0.); var square = vec3f(0.);
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
@@ -27,9 +29,21 @@ fn shown(c: vec2i) -> vec3f {
   let uv = at.xy * frame.size.zw;
   let old = to_uv(frame.before * vec4f(place(uv, z), 1.));
   if any(old < vec2f(0.)) || any(old > vec2f(1.)) { return vec4f(now, 1.); }
-  let kept = clamp(calm(sharp_sample(old)), low, high);
   let moved = length((old - uv) * frame.size.xy);
-  return vec4f(wake(mix(kept, calm(now), mix(0.07, 0.2, saturate(moved / 24.)))), 1.);
+  // Thin lines fall between the pixels in some frames and not in others. What
+  // comes and goes like that keeps its average, instead of following each frame.
+  let was = calm(sharp_sample(old));
+  let kept_ = max(textureLoad(last, vec2i(old * frame.size.xy), 0).a - 1., 0.);
+  let rose = kept_ >= 1.; let restless = kept_ - select(0., 1., rose);
+  let room = max(restless - 0.03, 0.) * 3. * (1. - smoothstep(4., 40., moved));
+  let kept = clamp(was, low - room, high + room);
+  // Only a change that turns around is flicker. Others are news, such as a lamp
+  // that goes out, and must not leave a ghost.
+  let change = luma(calm(now)) - luma(was);
+  let rises = select(rose, change > 0., abs(change) > 0.004);
+  var next = restless * 0.94;
+  if rises != rose { next = mix(restless, min(abs(change), 0.4), 0.16); }
+  return vec4f(wake(mix(kept, calm(now), mix(0.07, 0.2, saturate(moved / 24.)))), 1. + min(next, 0.9) + select(0., 1., rises));
 }
 // Very bright pixels would otherwise win every average.
 fn calm(c: vec3f) -> vec3f { return c / (1. + luma(c)); }
@@ -149,7 +163,7 @@ fn rained(color: vec3f, uv: vec2f, z: f32) -> vec3f {
     var sum = color; var weight = 1.;
     for (var i = 0; i < 8; i++) {
       let s = textureSampleLevel(scene, soft, uv + way * ((f32(i) + start) / 8. - 0.5), 0.);
-      sum += s.rgb * s.a; weight += s.a;
+      sum += s.rgb * min(s.a, 1.); weight += min(s.a, 1.);
     }
     color = sum / weight;
   }
@@ -163,7 +177,7 @@ fn rained(color: vec3f, uv: vec2f, z: f32) -> vec3f {
       let q = uv + ring(i, 24, turn) * wide * vec2f(frame.size.y * frame.size.z, 1.);
       let s = textureSampleLevel(scene, soft, q, 0.);
       // Keep sharp foreground out of a blurred background.
-      let w = s.a * step(here * 0.85, far_of(textureLoad(depth, vec2i(clamp(q, vec2f(0.), vec2f(0.999)) * frame.size.xy), 0)));
+      let w = min(s.a, 1.) * step(here * 0.85, far_of(textureLoad(depth, vec2i(clamp(q, vec2f(0.), vec2f(0.999)) * frame.size.xy), 0)));
       sum += s.rgb * w; weight += w;
     }
     color = sum / weight;
@@ -172,12 +186,15 @@ fn rained(color: vec3f, uv: vec2f, z: f32) -> vec3f {
   if world { color = rained(color, uv, z); }
   // Eyes see little color in the dark.
   let dim = luma(color);
-  color = mix(color, dim * vec3f(0.72, 0.92, 1.3), 0.6 * smoothstep(0.03, 0.001, dim) * (1. - opt.fullbright));
+  color = mix(color, dim * vec3f(0.72, 0.92, 1.3), 0.6 * smoothstep(0.03, 0.001, dim) * (1. - opt.fullbright) * (1. - 0.75 * frame.side.w));
   let seen = textureLoad(last, vec2i(0), 0).r;
   // The eye gets used to the dark, but night still looks like night.
   let most = array(1.0, 1.2, 0.7)[i32(frame.mood.x)];
   let wanted = exp2(clamp((-2.75 - seen) * 0.75, -2.5, most));
-  color *= mix(1., wanted, opt.adapt) * exp2(opt.exposure);
+  // The eye doesn't quite make up for a dark sky. Under a roof it doesn't matter.
+  let outside = smoothstep(0.3, 0.9, level_at(frame.eye.xyz, vec2f(0.)).x);
+  let gloom = mix(1., mix(0.88, 0.80, frame.more.w), frame.side.w * outside * opt.adapt);
+  color *= mix(1., wanted, opt.adapt) * exp2(opt.exposure) * gloom;
   color *= vec3f(1. + 0.18 * opt.warmth, 1., 1. - 0.18 * opt.warmth);
   if opt.tone > 1.5 { color = filmic(color * 0.85); } else if opt.tone > 0.5 { color = natural(color); }
   color = pow(saturate(color), vec3f(1. / 2.2));

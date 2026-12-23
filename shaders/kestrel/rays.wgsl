@@ -67,7 +67,7 @@ fn ray_light(base: vec3f, d: vec3f, own: vec2f) -> Seen {
     shines = textureSampleLevel(makeup, crisp, hit.spot, hit.quad.tile & 0xffffffu, level).a * 16.;
     if shines > 0. && ore(block_at(p - n * 0.02)) { shines *= opt.ores; }
   }
-  return Seen(albedo * (around(level, n) + frame.lamp_color.rgb * frame.lamp.w * sun + shines * opt.lamps * 0.7), hit.far);
+  return Seen(colorful(albedo, block_at(p - n * 0.02)) * (around(level, n) + lamps(level.y) * 0.8 * opt.tinge + frame.lamp_color.rgb * frame.lamp.w * sun + shines * opt.lamps * 0.7), hit.far);
 }
 // Where the wind has moved the picture on a side of a plant.
 fn swayed(q: Quad, spot: vec2f, at: vec3f) -> vec2f {

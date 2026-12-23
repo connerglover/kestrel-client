@@ -10,6 +10,7 @@ struct Point {
   @location(3) color: vec3f,
   @location(4) level: vec2f,
   @location(5) hurt: f32,
+  @location(6) body: vec3f, // of a fluid, see fluids.wgsl
 }
 struct Surface {
   @location(0) color: vec4f,  // a: how much it glows
@@ -28,13 +29,13 @@ struct Surface {
     level = vec2f(v - block * 16., block / 16.) / 15.;
     p = wind(p, number, uv.y < 0.5);
   }
-  return Point(frame.to_clip * vec4f(p, 1.), p, uv, number, color, level, max(code, 0.));
+  return Point(frame.to_clip * vec4f(p, 1.), p, uv, number, color, level, max(code, 0.), vec3f(-1., 0., 0.));
 }
 @vertex fn fluid(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
                  @location(3) color: vec4f, @location(4) level: u32, @location(5) offset: vec3f) -> Point {
   let p = pos + offset;
-  let l = vec2f(f32(level / 16u), f32(level % 16u)) / 15.;
-  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile, color.rgb, l, 0.);
+  let l = vec2f(f32((level >> 4u) & 15u), f32(level & 15u)) / 15.;
+  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile, color.rgb, l, 0., body_of(level));
 }
 fn facing(p: vec3f) -> vec3f {
   let n = normalize(cross(dpdx(p), dpdy(p)));
@@ -225,42 +226,78 @@ fn heat(t: f32) -> vec3f {
   return vec3f(1., 0.17, 0.012) * smoothstep(0., 0.5, t) + vec3f(0.2, 0.36, 0.03) * smoothstep(0.4, 0.95, t)
        + vec3f(0.2, 0.25, 0.14) * smoothstep(0.85, 1.25, t);
 }
-fn layers(p: vec3f) -> f32 {
-  return noise(p) * 0.52 + noise(p * 2.13 + 5.1) * 0.27 + noise(p * 4.4 + 9.7) * 0.14 + noise(p * 9.1 + 2.3) * 0.07;
+struct Deep {
+  @location(0) color: vec4f,
+  @location(1) normal: vec4f,
+  @location(2) level: vec4f,
+  @location(3) matter: vec4f,
+  @builtin(frag_depth) depth: f32,
 }
-// A cooling skin that drifts and tears open over the melt.
-fn melt(q: vec2f, t: f32) -> vec2f {
-  let drift = vec2f(noise(vec3f(q * 0.35, t * 0.05)), noise(vec3f(q * 0.35 + 31., t * 0.05))) * 2.6;
-  let plates = layers(vec3f(q * 0.75 + drift, t * 0.06));
-  let tears = 1. - abs(2. * layers(vec3f(q * 1.3 - drift * 0.6 + 13., t * 0.09)) - 1.);
-  let skin = smoothstep(0.40, 0.62, plates) * (1. - smoothstep(0.80, 0.95, tears));
-  return vec2f(skin, 0.45 + 0.65 * tears * (1. - skin * 0.6) + 0.15 * (0.5 - plates));
+struct Crust { high: f32, hot: f32, slope: vec3f }
+// The sheet of lava on whichever sides a point faces.
+fn crust_at(p: vec3f, n: vec3f, flow: vec2f, level: f32) -> Crust {
+  let q = p + frame.origin.xyz; let fall = q.y * 0.55 + frame.eye.w * 0.42;
+  var w = n * n; w.y = smoothstep(0.12, 0.6, w.y); w /= w.x + w.y + w.z;
+  var out = Crust(0., 0., vec3f(0.));
+  if w.y > 0.01 {
+    let s = carried(LAVA, q.xz, flow * 0.9, level);
+    out.high += s.x * w.y; out.hot += s.y * w.y; out.slope += vec3f(s.z, 0., s.w) * w.y;
+  }
+  if w.x > 0.01 {
+    let s = sheet(LAVA, vec2f(q.z, fall), level);
+    out.high += s.x * w.x; out.hot += s.y * w.x; out.slope += vec3f(0., s.w * 0.55, s.z) * w.x;
+  }
+  if w.z > 0.01 {
+    let s = sheet(LAVA, vec2f(q.x + 5., fall), level);
+    out.high += s.x * w.z; out.hot += s.y * w.z; out.slope += vec3f(s.z, s.w * 0.55, 0.) * w.z;
+  }
+  return out;
 }
-@fragment fn lava(v: Point) -> Surface {
+@fragment fn lava(v: Point) -> Deep {
   let texel = textureSample(tiles, crisp, v.uv, v.tile);
   let n = facing(v.world);
+  let wide = sqrt(length(dpdx(v.world)) * length(dpdy(v.world)));
   if opt.lava < 0.5 {
-    return Surface(vec4f(linear(texel.rgb), (0.5 + 0.5 * luma(texel.rgb)) * 9. / 16.), vec4f(n * 0.5 + 0.5, 0.),
-                   vec4f(v.level, 1., 0.7), vec4f(0.04, 0., 1., 0.));
+    return Deep(vec4f(linear(texel.rgb), (0.5 + 0.5 * luma(texel.rgb)) * 9. / 16.), vec4f(n * 0.5 + 0.5, 0.),
+                vec4f(v.level, 1., 0.7), vec4f(0.04, 0., 1., 0.), v.clip.z);
   }
-  let p = v.world + frame.origin.xyz; let t = frame.eye.w;
-  var q = p.xz; var x = vec3f(1., 0., 0.); var y = vec3f(0., 0., 1.);
-  if abs(n.y) < 0.5 {
-    // Falls stretch and run down.
-    x = normalize(cross(vec3f(0., 1., 0.), n)); y = vec3f(0., 1., 0.);
-    q = vec2f(dot(p, x) * 1.5, p.y * 0.45 + t * 0.35);
-  }
-  let here = melt(q, t); let e = 0.05;
-  let slope = vec2f(melt(q + vec2f(e, 0.), t).x - here.x, melt(q + vec2f(0., e), t).x - here.x) / e;
-  let bumps_ = layers(vec3f(q * 7., 1.)) * here.x;
-  let hot = here.y * (1. - 0.93 * here.x) + 0.05 * here.x * (0.5 + bumps_);
-  let shines = heat(hot * 1.15);
-  let peak = max(shines.r, max(shines.g, shines.b));
   let away = distance(v.world, frame.eye.xyz);
-  let normal = normalize(n - (x * slope.x + y * slope.y) * 0.09 / (1. + away * 0.05));
-  let power = (0.02 + 0.98 * hot * hot) * 4.5;
-  return Surface(vec4f(mix(shines / max(peak, 0.01), vec3f(0.05, 0.035, 0.03), here.x * 0.55 * step(hot, 0.2)), saturate(power * peak / 16.)),
-                 vec4f(normal * 0.5 + 0.5, 0.), vec4f(v.level, 1., mix(0.35, 0.75, here.x)), vec4f(0.04, 0., 1., 0.));
+  let d = (v.world - frame.eye.xyz) / away;
+  let body = land_on(v.world, d, n, v.body, true, 0.24);
+  if !body.hit { discard; }
+  let level = sheet_level(wide);
+  // The view slides over the surface until it meets a plate or falls in a tear.
+  let near = 1. - smoothstep(14., 34., away);
+  let deep = 0.11 * near;
+  var p = body.p; var here = crust_at(p, body.n, v.body.yz, level);
+  for (var i = 0; i < 4 && near > 0.; i++) {
+    let low = deep * (1. - min(here.high, 1.)) / max(-dot(d, body.n), 0.3);
+    p = mix(p, body.p + d * low, 0.75);
+    here = crust_at(p, body.n, v.body.yz, level);
+  }
+  // Seen from close by, the skin has fine wrinkles that follow its shape.
+  let q = p + frame.origin.xyz;
+  let close = 1. - smoothstep(4., 14., away);
+  var lean = here.slope * 0.16;
+  if close > 0. && here.hot < 0.6 {
+    let r = q * 9. + here.high * 3.; let o = noise(r);
+    lean += vec3f(noise(r + vec3f(0.4, 0., 0.)) - o, noise(r + vec3f(0., 0.4, 0.)) - o, noise(r + vec3f(0., 0., 0.4)) - o) * 0.55 * close * (1. - here.hot);
+  }
+  lean -= body.n * dot(lean, body.n);
+  let normal = normalize(body.n - lean);
+  // Tears show the melt. Plates only glow where they are thin or next to one,
+  // and more so on the slopes that face it.
+  let around_ = crust_at(p, body.n, v.body.yz, level + 3.2).hot;
+  let hot = here.hot * (0.80 + 0.40 * noise(q * 0.09));
+  var shines = fire_color(hot) * (0.06 + 2.3 * hot * hot);
+  shines += vec3f(1., 0.16, 0.015) * around_ * around_ * (1.25 - min(here.high, 1.)) * 0.9;
+  let peak = max(shines.r, max(shines.g, shines.b));
+  let rock = vec3f(0.017, 0.012, 0.011) * (0.6 + 0.7 * here.high);
+  let clip = frame.to_clip * vec4f(p, 1.);
+  let even_ = (spread_out(v.clip.xy) - 0.5) / 255.;
+  return Deep(vec4f(mix(rock, shines / max(peak, 0.01), smoothstep(0.02, 0.35, peak)), saturate(peak / 16. + even_)),
+              vec4f(normal * 0.5 + 0.5, 0.), vec4f(v.level, mix(0.75, 1., min(here.high, 1.)), mix(0.85, 0.3, saturate(hot))),
+              vec4f(0.04, 0., 1., 0.), clamp(clip.z / clip.w, 0., 1.));
 }
 @fragment fn fire(v: Point) -> Surface {
   let n = facing(v.world);

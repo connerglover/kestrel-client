@@ -1,7 +1,9 @@
 use crate::{
     camera::{self, Camera, Lens, Matrix, invert, moved, times, unit},
+    flow::{Flow, Stages, Wanted},
     pack::{After, Pack, Step, value},
     rays::Rays,
+    storm,
 };
 use kestrel_scene::shader::settings::Values;
 use std::cell::RefCell;
@@ -44,6 +46,9 @@ pub enum Surface {
     /// A block that lets light through its holes and its frame alike.
     Glass,
     Fire,
+    /// A box for each block of fire, for looks that fill it with flames. Its
+    /// color is its lowest corner, and its place on the tile what it burns on.
+    Flames,
 }
 /// Something small that lights up what is around it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -56,11 +61,23 @@ pub struct Light {
     /// Where it points, or nothing if it shines all around.
     pub toward: [f32; 3],
 }
+/// Lightning that strikes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bolt {
+    /// What it hits, from the loaded corner of the world.
+    pub at: [f32; 3],
+    /// Seconds since it struck.
+    pub age: f32,
+    /// Gives each its own shape.
+    pub seed: u32,
+}
 /// Most lights at a time. `common.wgsl` has room for as many.
 pub const LIGHTS: usize = 24;
 /// Triangles. Water and lava use a fluid vertex of 32 bytes: position, texture
-/// position, tile, color as four bytes, light level. Everything else uses 40
-/// bytes: position, texture position, tile, color, and light or hurt tint.
+/// position, tile, color as four bytes, light level. The higher bytes of the
+/// last can hold the height of the surface there and its flow, see
+/// `fluids.wgsl`. Everything else uses 40 bytes: position, texture position,
+/// tile, color, and light or hurt tint.
 pub struct Mesh<'a> {
     pub surface: Surface,
     pub vertices: &'a g::Buffer,
@@ -113,6 +130,9 @@ pub struct Given {
     pub place: Place,
     /// How hard it rains, from 0 to 1. Rain covers the sun and grays the sky.
     pub rain: f32,
+    /// How much of a thunderstorm it is, from 0 to 1.
+    pub storm: f32,
+    pub bolts: Vec<Bolt>,
     /// Whether the renderer should draw the falling drops.
     pub drops: bool,
     /// Up to [`LIGHTS`] of them, nearest first.
@@ -172,6 +192,7 @@ struct Frame {
     held: [[f32; 4]; 2],
     more: [f32; 4],
     lights: [[[f32; 4]; 3]; LIGHTS],
+    flash: [f32; 4],
 }
 
 struct Screen {
@@ -234,6 +255,9 @@ struct Passes {
     stain: Option<Stage>,
     alone: Stage,
     fire: Stage,
+    blaze: Stage,
+    strike: Stage,
+    flow: Stages,
     hand: Stage,
     settle: Stage,
     meter: Stage,
@@ -287,13 +311,16 @@ pub struct Renderer {
     screen: Option<Screen>,
     world: [u32; 3],
     given: Given,
+    flow: Flow,
     /// An empty picture, for when there is no hand.
     nothing: g::TextureView,
     count: u32,
     last: Option<(Matrix, [i32; 2], f64)>,
 }
 
-const READ: [&str; 21] = [
+const READ: [&str; 24] = [
+    "lava",
+    "water",
     "fov",
     "hand_fov",
     "hand",
@@ -308,6 +335,7 @@ const READ: [&str; 21] = [
     "bounce",
     "shafts",
     "bloom",
+    "flashes",
     "sunlight",
     "night",
     "rays",
@@ -319,6 +347,8 @@ const READ: [&str; 21] = [
 const MESH: [g::VertexAttribute; 5] = g::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Uint32, 3 => Float32x3, 4 => Float32];
 const FLUID: [g::VertexAttribute; 5] =
     g::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Uint32, 3 => Unorm8x4, 4 => Uint32];
+/// Where `fluids.wgsl` starts in the first group. Rays may come before it.
+const FLUIDS: u32 = 13;
 const OFFSET: [g::VertexAttribute; 1] = g::vertex_attr_array![5 => Float32x3];
 
 fn texture(
@@ -369,7 +399,7 @@ struct Builder<'a> {
     hard: bool,
 }
 /// What a pass reads: `f` a picture, `n` plain numbers, `d` a depth picture,
-/// `a` a list of tiles.
+/// `a` a list of tiles, `v` a volume.
 fn inputs(kinds: &str) -> Vec<g::BindGroupLayoutEntry> {
     let entry = |(i, kind)| g::BindGroupLayoutEntry {
         binding: i as u32,
@@ -382,10 +412,10 @@ fn inputs(kinds: &str) -> Vec<g::BindGroupLayoutEntry> {
                     filterable: kind != 'n',
                 }
             },
-            view_dimension: if kind == 'a' {
-                g::TextureViewDimension::D2Array
-            } else {
-                g::TextureViewDimension::D2
+            view_dimension: match kind {
+                'a' => g::TextureViewDimension::D2Array,
+                'v' => g::TextureViewDimension::D3,
+                _ => g::TextureViewDimension::D2,
             },
             multisampled: false,
         },
@@ -542,8 +572,15 @@ impl Builder<'_> {
                     },
                 },
                 primitive: g::PrimitiveState {
-                    // Water has separate faces for its two sides.
-                    cull_mode: matches!(shape, Shape::Fluid(_)).then_some(g::Face::Back),
+                    // Both sides of thin things such as ladders are in the mesh,
+                    // in the same place. The one that faces away has to go.
+                    cull_mode: match shape {
+                        Shape::Fluid(_) => Some(g::Face::Back),
+                        _ if ["block", "ice", "nearest"].contains(&entry) => Some(g::Face::Back),
+                        // Boxes still work from the inside.
+                        _ if entry == "blaze" => Some(g::Face::Front),
+                        _ => None,
+                    },
                     ..Default::default()
                 },
                 depth_stencil: depth.map(|d| g::DepthStencilState {
@@ -558,6 +595,13 @@ impl Builder<'_> {
                         g::DepthBiasState {
                             constant: 1,
                             slope_scale: 1.5,
+                            clamp: 0.,
+                        }
+                    } else if entry == "tinted" {
+                        // Glass that lies on a block is behind its surface.
+                        g::DepthBiasState {
+                            constant: 32,
+                            slope_scale: 1.,
                             clamp: 0.,
                         }
                     } else {
@@ -669,6 +713,23 @@ impl Builder<'_> {
             } else {
                 self.pass(&surface, "block", "aaa", solid, &made, Mix::Put)
             },
+            blaze: self.pass(
+                &self.module("fire.wgsl"),
+                "blaze",
+                "adv",
+                Shape::Mesh("flame", Depth::None),
+                &[LIGHT],
+                Mix::Over,
+            ),
+            strike: self.pass(
+                &self.module("storm.wgsl"),
+                "channel",
+                "a",
+                Shape::Mesh("bolt", Depth::Test),
+                &[LIGHT],
+                Mix::Add,
+            ),
+            flow: Stages::new(self.device, &self.module("flow.wgsl").0),
             block: self.pass(&surface, "block", "aaa", solid, &made, Mix::Put),
             model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
             glowing: self.pass(&surface, "glowing", "a", solid, &made, Mix::Put),
@@ -860,8 +921,13 @@ impl Renderer {
                 image(float, g::TextureViewDimension::D2Array),
             ]);
         }
+        let fluids = [
+            g::BindingType::Sampler(g::SamplerBindingType::Filtering),
+            image(float, g::TextureViewDimension::D2Array),
+        ];
         let entries: Vec<_> = (0..)
             .zip(kinds)
+            .chain((FLUIDS..).zip(fluids))
             .map(|(binding, ty)| g::BindGroupLayoutEntry {
                 binding,
                 visibility: if (binding as usize) < usual {
@@ -939,6 +1005,7 @@ impl Renderer {
             screen: None,
             world,
             given: Given::default(),
+            flow: Flow::new(device),
             nothing: view(&flat(device, [1; 2], PLAIN)),
             count: 0,
             last: None,
@@ -986,11 +1053,11 @@ impl Renderer {
         self.settle();
         // Other cards never see the code that asks the hardware.
         let hard = self.rays.is_some() && self.value("rays") > 0.;
-        if hard != self.hard
-            && let Ok(passes) = self.compiled(&self.pack, hard)
-        {
-            self.passes = passes;
-            self.hard = hard;
+        if hard != self.hard {
+            match self.compiled(&self.pack, hard) {
+                Ok(passes) => (self.passes, self.hard) = (passes, hard),
+                Err(e) => eprintln!("The shaders for ray tracing don't work here. {e}"),
+            }
         }
     }
     /// Whether this card can trace rays itself.
@@ -1227,7 +1294,10 @@ impl Renderer {
             let matter = self.maps.as_ref().map_or(&self.no_maps, |m| &m[1]);
             resources.push(image(matter));
         }
-        bind(&self.device, &self.layout, resources)
+        let mut all: Vec<_> = (0..).zip(resources).collect();
+        all.push((FLUIDS, g::BindingResource::Sampler(&self.flow.again)));
+        all.push((FLUIDS + 1, image(&self.flow.sheets)));
+        bind(&self.device, &self.layout, all)
     }
 
     /// Draw the world. The host may add extras to the result before `present`.
@@ -1323,13 +1393,25 @@ impl Renderer {
                 with(l.toward, 0.),
             ];
         }
+        // The brightest bolt lights the world from halfway up to the clouds.
+        let flash = self.given.bolts.iter().map(|b| {
+            let [x, y, z] = b.at;
+            [
+                x,
+                y + 45.,
+                z,
+                storm::brightness(b)[0] * self.value("flashes"),
+            ]
+        });
+        let flash = flash.fold([0.; 4], |a, b| if b[3] > a[3] { b } else { a });
         let frame = Frame {
             more: [
                 count as f32,
                 f32::from(u8::from(self.given.drops)),
                 self.given.casts.is_some().into(),
-                0.,
+                self.given.storm.clamp(0., 1.),
             ],
+            flash,
             lights: lit,
             to_clip,
             to_world: invert(to_clip),
@@ -1370,6 +1452,20 @@ impl Renderer {
         };
         self.queue
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
+
+        let any = |kind| {
+            let mut all = scene.meshes.iter();
+            all.any(|m| m.surface == kind && m.count > 0)
+        };
+        let blazing = self.value("lava") > 0.5 && any(Surface::Flames);
+        let wanted = Wanted {
+            fire: blazing,
+            lava: self.value("lava") > 0.5 && any(Surface::Lava),
+            water: self.value("water") > 0.5 && any(Surface::Water),
+        };
+        let buffers = [&self.frame, &self.settings];
+        self.flow
+            .run(encoder, &self.passes.flow, buffers, wanted, passed);
 
         let screen = self.screen.as_ref().unwrap();
         let world = self.globals(&self.sun_map);
@@ -1433,6 +1529,9 @@ impl Renderer {
                     Some([bumps, matter]) => [bumps, matter],
                     None => [&self.no_maps; 2],
                 };
+                if kind == Surface::Fire && blazing {
+                    continue;
+                }
                 let mapped = matches!(kind, Surface::Block | Surface::Glass | Surface::Fire);
                 let reads: &[_] = if mapped { &maps } else { &[] };
                 run.meshes(&mut pass, pipeline, &sunless, scene.meshes, kind, reads);
@@ -1511,11 +1610,30 @@ impl Renderer {
                 stained.unwrap_or(&self.no_stain),
             ],
         );
+        if blazing {
+            let mut pass = pass(encoder, &[(&screen.lit_view, false)], None);
+            let kind = Surface::Flames;
+            let reads = [&screen.depth, self.flow.gas()];
+            run.meshes(&mut pass, &p.blaze, &world, scene.meshes, kind, &reads);
+        }
+        let bolts = storm::shapes(&self.given.bolts);
+        if !bolts.is_empty() {
+            let vertices = self
+                .device
+                .create_buffer_init(&g::util::BufferInitDescriptor {
+                    label: Some("lightning"),
+                    contents: bytemuck::cast_slice(&bolts),
+                    usage: g::BufferUsages::VERTEX,
+                });
+            let to = [(&screen.lit_view, false)];
+            let mut pass = read_depth_pass(encoder, &to, &screen.depth);
+            run.start(&mut pass, &p.strike, &world, &[&self.tiles[0]]);
+            pass.set_vertex_buffer(0, vertices.slice(..));
+            pass.set_vertex_buffer(1, offsets.slice(..));
+            let place = scene.meshes.len() as u32;
+            pass.draw(0..bolts.len() as u32, place..place + 1);
+        }
         run.own(encoder, After::Light, &world, [now, was]);
-        let any = |kind| {
-            let mut all = scene.meshes.iter();
-            all.any(|m| m.surface == kind && m.count > 0)
-        };
         let (wet, icy) = (any(Surface::Water), any(Surface::Ice));
         if let Some([nearest, back, tinted, front]) = &p.glass {
             // Water behind the nearest glass, then all glass, then water in
@@ -1681,10 +1799,10 @@ fn pictures(device: &g::Device, queue: &g::Queue, pack: &Pack) -> Vec<g::Texture
 fn bind(
     device: &g::Device,
     layout: &g::BindGroupLayout,
-    resources: Vec<g::BindingResource<'_>>,
+    resources: Vec<(u32, g::BindingResource<'_>)>,
 ) -> g::BindGroup {
-    let entries: Vec<_> = (0..)
-        .zip(resources)
+    let entries: Vec<_> = resources
+        .into_iter()
         .map(|(binding, resource)| g::BindGroupEntry { binding, resource })
         .collect();
     device.create_bind_group(&g::BindGroupDescriptor {
@@ -1931,7 +2049,9 @@ impl Run<'_> {
         reads: &[&g::TextureView],
     ) {
         let tiles = match kind {
-            Surface::Block | Surface::Ice | Surface::Glass | Surface::Fire => Tiles::Blocks,
+            Surface::Block | Surface::Ice | Surface::Glass | Surface::Fire | Surface::Flames => {
+                Tiles::Blocks
+            }
             Surface::Model | Surface::Glowing => Tiles::Models,
             Surface::Lava | Surface::Water => Tiles::Fluids,
         };

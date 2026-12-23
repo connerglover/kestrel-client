@@ -38,6 +38,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String PISTON = "bhi"; // PistonBlockEntityRenderer
     private static final String FALLING = "bix"; // FallingBlockEntityRenderer
     private static final String CHUNKS = "bcz"; // ClientChunkProvider
+    private static final String LIGHTNING = "bjk"; // LightningEntityRenderer
     private static final String LOADING = "avi"; // LoadingScreenRenderer
     private static final String CHAT_SCREEN = "awv"; // ChatScreen
     private static final String ARMOR = "bkn"; // ArmorFeatureRenderer
@@ -69,6 +70,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(PISTON, 1);
         CALLS.put(FALLING, 1);
         CALLS.put(CHUNKS, 5);
+        CALLS.put(LIGHTNING, 1);
     }
 
     private static final String HOOKS = "kestrel/Hooks";
@@ -281,6 +283,7 @@ public final class Agent implements ClassFileTransformer {
                     break;
                 case "bhi.a(Lalu;DDDFI)V": // PistonBlockEntityRenderer.render
                 case "bix.a(Luy;DDDFF)V": // FallingBlockEntityRenderer.render
+                case "bjk.a(Luv;DDDFF)V": // LightningEntityRenderer.render
                 case "bfr.a(FI)V": // renderSky
                 case "bfk.a(Lbfr;FI)V": // renderClouds
                 case "bfr.a(Lbfx;Lbfd;Lpk;F)V": // drawBlockDamage

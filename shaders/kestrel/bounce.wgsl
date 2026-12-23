@@ -47,7 +47,8 @@ struct Out { @location(0) light: vec4f, @location(1) guide: vec4f }
     }
     if weight > 0.05 {
       old /= weight;
-      count = min(old.a + 1., 40.);
+      // Lightning is over before forty frames are.
+      count = min(old.a + 1., select(40., 5., frame.flash.w > 0.02));
       light = mix(old.rgb, light, 1. / count);
     }
   }

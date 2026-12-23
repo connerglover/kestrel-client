@@ -10,23 +10,61 @@ struct Point {
   @location(2) @interpolate(flat) tile: u32,
   @location(3) color: vec4f,
   @location(4) level: vec2f,
+  @location(5) body: vec3f, // see fluids.wgsl
 }
 @vertex fn fluid(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
                  @location(3) color: vec4f, @location(4) level: u32, @location(5) offset: vec3f) -> Point {
   let p = pos + offset;
-  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile, color, vec2f(f32(level / 16u), f32(level % 16u)) / 15.);
+  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile, color, vec2f(f32((level >> 4u) & 15u), f32(level & 15u)) / 15., body_of(level));
 }
 @vertex fn vs(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
               @location(3) color: vec3f, @location(4) code: f32, @location(5) offset: vec3f) -> Point {
   let p = pos + offset;
   let v = max(-code - 1., 0.); let block = floor(v / 16.);
-  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile & 0x3fffffffu, vec4f(color, 1.), vec2f(v - block * 16., block / 16.) / 15.);
+  return Point(frame.to_clip * vec4f(p, 1.), p, uv, tile & 0x3fffffffu, vec4f(color, 1.), vec2f(v - block * 16., block / 16.) / 15., vec3f(-1., 0., 0.));
 }
-fn height(q: vec2f) -> f32 {
-  let t = frame.eye.w;
-  return noise(vec3f(q * 0.55 + vec2f(t * 0.35, t * 0.2), t * 0.25)) * 0.6
-       + noise(vec3f(q * 1.5 - vec2f(t * 0.4, t * 0.55), t * 0.4)) * 0.28
-       + noise(vec3f(q * 4.1 + vec2f(t * 0.9, -t * 0.5), t * 0.7)) * 0.08;
+// Waves at a point of the surface: slope, height and how much of it is foam.
+struct Wave { slope: vec3f, high: f32, foam: f32 }
+fn waves_at(p: vec3f, n: vec3f, flow: vec2f, level: f32) -> Wave {
+  let q = p + frame.origin.xyz; let t = frame.eye.w;
+  var out = Wave(vec3f(0.), 0., 0.);
+  let top = smoothstep(0.25, 0.75, abs(n.y));
+  if top > 0.01 {
+    let fast = length(flow);
+    let one = carried(WATER, q.xz, flow * 3.2, level);
+    // The same sea again, turned and stretched, hides that it repeats.
+    let two = carried(WATER, vec2f(q.x * 0.8 - q.z * 0.6, q.x * 0.6 + q.z * 0.8) * 0.62,
+                      vec2f(flow.x * 0.8 - flow.y * 0.6, flow.x * 0.6 + flow.y * 0.8) * 2., level);
+    let turned = vec2f(two.y * 0.8 + two.z * 0.6, two.z * 0.8 - two.y * 0.6) * 0.62;
+    out.slope += vec3f(one.y + turned.x, 0., one.z + turned.y) * 0.72 * (1. + fast) * top;
+    out.high += (one.x + two.x) * 0.7 * top;
+    // Water that runs quickly breaks into streaks.
+    out.foam += smoothstep(0.25, 0.8, fast) * smoothstep(0.02, 0.09, one.x + two.x * 0.5) * top;
+    // It churns where a fall lands.
+    let c = floor(p - n * 0.02) + vec3f(0.5, 1.5, 0.5); let in_ = p.xz - floor(p.xz);
+    var land = 0.;
+    if same_fluid(block_at(c - vec3f(1., 0., 0.)), false) { land = max(land, 1. - in_.x); }
+    if same_fluid(block_at(c + vec3f(1., 0., 0.)), false) { land = max(land, in_.x); }
+    if same_fluid(block_at(c - vec3f(0., 0., 1.)), false) { land = max(land, 1. - in_.y); }
+    if same_fluid(block_at(c + vec3f(0., 0., 1.)), false) { land = max(land, in_.y); }
+    out.foam += smoothstep(0.15, 0.95, land - 0.35 + noise(vec3f(q.x * 7., q.z * 7., t * 3.)) * 0.55) * top;
+  }
+  if top < 0.99 {
+    // Falling water stretches into strands and speeds up on its way.
+    // Against glass or anything else it stands still.
+    let free = select(0., 1., block_at(p + n * 0.4) == 0u);
+    let side = (1. - top) * mix(0.15, 1., free);
+    let along = select(q.x, q.z, abs(n.x) > abs(n.z));
+    let run = vec2f(along * 1.9, q.y * 0.20 + t * 1.1);
+    let s = sheet(WATER, run, level);
+    let two = sheet(WATER, run * vec2f(2.7, 1.6) + vec2f(3., t * 1.3), level);
+    let strand = noise(vec3f(along * 5., q.y * 0.35 + t * 2.4, 3.)) * 0.55 + noise(vec3f(along * 13., q.y * 0.9 + t * 5.2, 9.)) * 0.45;
+    let x = select(vec3f(1., 0., 0.), vec3f(0., 0., 1.), abs(n.x) > abs(n.z));
+    out.slope += (x * (s.y * 1.5 + two.y * 1.2) + vec3f(0., s.z * 0.32 + two.z * 0.3, 0.)) * 0.8 * side;
+    out.high += s.x * side;
+    out.foam += (smoothstep(0.50, 0.80, strand + (s.x + two.x) * 0.5) * 0.75 + 0.06) * side * free;
+  }
+  return out;
 }
 fn normal_of(p: vec3f) -> vec3f {
   let n = normalize(cross(dpdx(p), dpdy(p)));
@@ -36,18 +74,22 @@ fn covered(p: vec3f) -> bool {
   let id = block_at(p + vec3f(0., 0.4, 0.));
   return id != 0u && id != 8u && id != 9u;
 }
-fn clear_look(v: Point, flat_normal: vec3f, bend: f32, tint: vec3f, fade: vec3f) -> vec3f {
+fn clear_look(v: Point, flat_normal: vec3f, wide: f32, bend: f32, tint: vec3f, fade: vec3f) -> vec3f {
   let p = v.world;
   let d = normalize(p - frame.eye.xyz);
   var n = flat_normal;
-  // Under ice or glass there is no wind to make waves.
-  if abs(n.y) > 0.7 && bend > 0. && !covered(p) {
-    let q = p.xz + frame.origin.xz; let e = 0.06;
-    let h = height(q);
-    let slope = vec2f(height(q + vec2f(e, 0.)) - h, height(q + vec2f(0., e)) - h) / e
-              + ripples(q) * smoothstep(0.9, 1., v.level.x);
-    let calm = 1. / (1. + distance(p, frame.eye.xyz) * 0.03);
-    n = normalize(vec3f(-slope.x, 0., -slope.y) * bend * 0.35 * calm + n);
+  // Under ice or glass there is no wind to make waves, and no surface that
+  // could reflect: the ice above does that.
+  let under_ice = flat_normal.y > 0.7 && covered(p);
+  var wave = Wave(vec3f(0.), 0., 0.);
+  if !under_ice {
+    wave = waves_at(p, flat_normal, v.body.yz, sheet_level(wide));
+    let calm = bend / (1. + distance(p, frame.eye.xyz) * 0.012);
+    var slope = wave.slope * calm;
+    let rings = ripples(p.xz + frame.origin.xz) * smoothstep(0.9, 1., v.level.x) * step(0.7, flat_normal.y) * 0.35;
+    slope += vec3f(rings.x, 0., rings.y);
+    slope -= flat_normal * dot(slope, flat_normal);
+    n = normalize(flat_normal - slope);
   }
   let here = v.clip.xy * frame.size.zw;
   let near = far_of(v.clip.z);
@@ -60,7 +102,14 @@ fn clear_look(v: Point, flat_normal: vec3f, bend: f32, tint: vec3f, fade: vec3f)
   let thick = select(min(distance(place(uv, min(z, 0.99999)), p), 60.), 0.3, under);
   let light = around(v.level, vec3f(0., 1., 0.)) + frame.lamp_color.rgb * frame.lamp.w * 0.25 * smoothstep(0.7, 1., v.level.x);
   let through = exp(-thick * fade);
-  let body = below * through + tint * light * (1. - through);
+  var body = below * through + tint * light * (1. - through);
+  if !under && !under_ice {
+    // The sun shines through the crests from behind.
+    let toward = pow(saturate(dot(normalize(d.xz + vec2f(1e-4)), normalize(frame.lamp.xz + vec2f(1e-4)))), 3.);
+    let thin = smoothstep(0.02, 0.12, wave.high) * (1. - abs(d.y)) * smoothstep(0.6, 1., v.level.x);
+    body += vec3f(0.03, 0.12, 0.10) * frame.lamp_color.rgb * frame.lamp.w * toward * thin * 0.6;
+    body = mix(body, vec3f(0.75, 0.8, 0.82) * light, saturate(wave.foam) * 0.62 * min(bend + 0.4, 1.));
+  }
 
   var r = reflect(d, n);
   if dot(r, flat_normal) < 0.02 { r = normalize(r + flat_normal * (0.04 - dot(r, flat_normal))); }
@@ -70,9 +119,9 @@ fn clear_look(v: Point, flat_normal: vec3f, bend: f32, tint: vec3f, fade: vec3f)
     let hit = find(depth, p + n * 0.05, r, 36, random(v.clip.xy, 3u).x);
     if hit.z > 0. { seen = mix(seen, textureSampleLevel(behind, soft, hit.xy, 0.).rgb, hit.z); }
   }
-  let edge = 0.02 + 0.98 * pow(1. - max(dot(n, -d), 0.), 5.);
+  let edge = (0.02 + 0.98 * pow(1. - max(dot(n, -d), 0.), 5.)) * select(1. - 0.7 * saturate(wave.foam), 0., under_ice);
   let glint = shine(n, -d, frame.lamp.xyz, 0.09, vec3f(0.02)) * frame.lamp_color.rgb * frame.lamp.w
-            * sunlit(p + vec3f(0., 0.05, 0.), v.level.x) * opt.gloss;
+            * sunlit(p + vec3f(0., 0.05, 0.), v.level.x) * opt.gloss * select(1., 0., under_ice);
   return mix(body, seen, edge) + glint;
 }
 fn linear(c: vec3f) -> vec3f { return pow(c, vec3f(2.2)); }
@@ -82,15 +131,24 @@ fn hazy(c: vec3f, p: vec3f) -> vec3f {
   let d = (p - frame.eye.xyz) / far;
   return mix(c, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))), 1. - exp(-pow(far * haze() * opt.fog, 2.)));
 }
-fn wet(v: Point) -> vec4f {
-  let n = normal_of(v.world);
+fn wet(from_: Point) -> vec4f {
+  var v = from_;
+  let wide = sqrt(length(dpdx(v.world)) * length(dpdy(v.world)));
+  var n = normal_of(v.world);
   let texel = textureSample(tiles, crisp, v.uv, v.tile);
   if opt.water < 0.5 {
     let light = mix(around(v.level, vec3f(0., 1., 0.)) + frame.lamp_color.rgb * frame.lamp.w * 0.5 * v.level.x, vec3f(1.), opt.fullbright);
     let below = textureLoad(behind, vec2i(v.clip.xy), 0).rgb;
     return vec4f(hazy(mix(below, linear(texel.rgb * v.color.rgb) * light, texel.a * v.color.a), v.world), 1.);
   }
-  let c = clear_look(v, n, opt.waves, vec3f(0.012, 0.075, 0.095), vec3f(0.42, 0.11, 0.075) / opt.clarity);
+  if frame.fluid.w <= 0. {
+    // Water holds together less than lava, so its edges are tighter.
+    let away = v.world - frame.eye.xyz;
+    let body = land_on(v.world, normalize(away), n, v.body, false, 0.13);
+    if !body.hit { discard; }
+    v.world = body.p; n = body.n;
+  }
+  let c = clear_look(v, n, wide, opt.waves, vec3f(0.020, 0.046, 0.048), vec3f(0.26, 0.085, 0.080) / opt.clarity);
   return vec4f(hazy(c, v.world), 1.);
 }
 @fragment fn water(v: Point) -> @location(0) vec4f { return wet(v); }
@@ -123,7 +181,8 @@ fn wet(v: Point) -> vec4f {
   let n = normal_of(v.world);
   let texel = textureSample(tiles, crisp, v.uv, v.tile);
   let id = block_at(v.world - n * 0.02);
-  let color = linear(texel.rgb);
+  var color = linear(texel.rgb);
+  if id == 79u { color = mix(color, vec3f(luma(color)), 0.6); }
   let d = normalize(v.world - frame.eye.xyz);
   if id == 90u {
     let swirl = color * (1. + 2. * noise(vec3f(v.uv * 3., frame.eye.w * 0.6)));
@@ -131,7 +190,10 @@ fn wet(v: Point) -> vec4f {
   }
   let light = mix(around(v.level, n) + frame.lamp_color.rgb * frame.lamp.w * max(dot(n, frame.lamp.xyz), 0.)
             * sunlit(v.world + n * 0.06, v.level.x), vec3f(1.), opt.fullbright);
-  let solid = texel.a * select(0.3, 0.55, id == 79u || id == 165u);
+  // Ice is clear but for its cracks and bubbles, which are the light spots.
+  let frozen = id == 79u;
+  let frost = select(1., 0.10 + 0.75 * smoothstep(0.55, 0.85, luma(color)), frozen);
+  let solid = texel.a * select(0.3, 0.55, frozen || id == 165u) * frost;
   let r = reflect(d, n);
   var seen = sky(r) * glow(v.level.x);
   if opt.reflections > 0. && frame.fluid.w <= 0. {

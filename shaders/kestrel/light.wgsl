@@ -164,6 +164,55 @@ fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
   }
   return mix(behind, behind * left + sum, fade);
 }
+// The closed cover of a rainy day: lumps of thick and thin cloud that drift by.
+// In a storm they hang lower, darker and move faster.
+fn cover(d: vec3f, behind: vec3f) -> vec3f {
+  let rain = frame.side.w; let storm = frame.more.w;
+  let high = mix(190., 150., storm) - min(frame.eye.y, 120.);
+  if rain <= 0.01 || d.y < 0.01 || opt.clouds == 0. { return behind; }
+  let far = high / d.y;
+  let at = frame.eye.xyz + d * far;
+  let wind = frame.eye.w * vec2f(2.6, 1.1) * (1. + 1.8 * storm);
+  let q = (at.xz + frame.origin.xz + wind) * 0.0052;
+  let t = frame.eye.w * 0.012 * (1. + storm);
+  let bend = vec2f(noise(vec3f(q * 0.8, t)), noise(vec3f(q * 0.8 + 19., t))) * 1.7;
+  var thick = 0.; var sum = 0.; var size = 1.; var r = q + bend;
+  let detail = i32(clamp(6. - log2(max(far / 300., 1.)) * 1.2, 2., 6.));
+  for (var i = 0; i < detail; i++) {
+    // Round lumps with creases between them, as seen from below.
+    let n = noise(vec3f(r, t * (1. + f32(i)) + f32(i) * 7.));
+    thick += mix(n, abs(n * 2. - 1.), 0.55) * size; sum += size;
+    r = r * 2.17 + 3.7; size *= 0.52;
+  }
+  thick = smoothstep(0.18, 0.78, thick / sum);
+  let light = sky(vec3f(0., 1., 0.)) - LIGHTNING * frame.flash.w * 0.02;
+  let thin = mix(vec3f(1.75, 1.75, 1.72), vec3f(1.5, 1.6, 1.66), storm);
+  let dense = mix(vec3f(0.52, 0.56, 0.62), vec3f(0.215, 0.235, 0.255), storm);
+  var c = max(light, vec3f(0.)) * mix(thin, dense, thick);
+  if frame.flash.w > 0.001 {
+    // The bolt lights the cloud that it comes from, and thin parts most of all.
+    let away = distance(at.xz, frame.flash.xz);
+    c += LIGHTNING * frame.flash.w * (0.03 + 2.2 * exp(-away / 38.) + 0.30 * exp(-away / 170.)) * mix(1.25, 0.18, thick);
+  }
+  let seen = smoothstep(0.01, 0.08, d.y) * exp(-far * 0.00022);
+  return mix(behind, c, seen * smoothstep(0., 0.6, rain));
+}
+// Light of a lightning bolt on something.
+fn flashed(p: vec3f, m: Matter, v: vec3f, level: vec2f) -> vec3f {
+  if frame.flash.w < 0.002 || frame.mood.x > 0. { return vec3f(0.); }
+  let way = frame.flash.xyz - p; let far = length(way); let l = way / max(far, 0.1);
+  let open = smoothstep(0.45, 1., level.x);
+  if open <= 0. { return vec3f(0.); }
+  let power = LIGHTNING * frame.flash.w * 3.2 / (1. + pow(far / 85., 2.));
+  let base = p + m.face * (0.02 + distance(p, frame.eye.xyz) * 0.001);
+  var clear = vec3f(1.);
+  let facing = max(dot(m.n, l), 0.) * step(0., dot(m.face, l));
+  if facing > 0. {
+    if HARDWARE && opt.rays > 0. { clear = ray_through(base, l, min(far, 160.), false); }
+    else { clear = vec3f(select(1., 0., trace(base, l, 40).found)); }
+  }
+  return power * open * (m.albedo * (1. - m.metal) * (facing * clear + 0.10 * m.open) + shine(m.n, v, l, max(m.rough, 0.12), m.f0) * clear * opt.gloss);
+}
 fn heavens(d: vec3f, pixel: vec2f) -> vec3f {
   if frame.mood.x == 1. { return sky(d); }
   if frame.mood.x == 2. {
@@ -190,7 +239,8 @@ fn heavens(d: vec3f, pixel: vec2f) -> vec3f {
     c += smoothstep(0.9965, 1., r) * smoothstep(0.45, 0.05, f) * dark * smoothstep(0., 0.25, d.y)
        * mix(vec3f(1., 0.8, 0.6), vec3f(0.7, 0.85, 1.), fract(r * 9173.)) * 1.4;
   }
-  return clouds(d, c, pixel);
+  if frame.side.w > 0.98 { return cover(d, c); }
+  return cover(d, clouds(d, c, pixel));
 }
 fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
   let size = vec2f(textureDimensions(guide));
@@ -227,7 +277,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
     let open = m.open * m.open;
     var ambient = around(level, m.n) * open;
     if opt.bounce > 0. {
-      ambient = soft_bounce(uv, m.n, far_of(z)) * mix(1., m.open, 0.4) + (lamps(level.y) + everywhere()) * 0.7 * open;
+      ambient = soft_bounce(uv, m.n, far_of(z)) * mix(1., m.open, 0.4) + (lamps(level.y) * mix(0.7, 0.5, saturate(opt.tinge)) + everywhere() * 0.7) * open;
     }
     // Leaves also catch the light behind them.
     ambient += around(level, -m.n) * m.soft * 0.6 * open;
@@ -243,7 +293,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
     let sways = HARDWARE && opt.rays > 0. && opt.ray_shadows > 0. && (moves == 1u || moves == 2u);
     if sways { root -= gust_at(p, moves) * select(1., fract(p.y + 0.001), moves == 1u); }
     let from_ = select(root, root + frame.lamp.xyz * 0.45, m.soft > 0.3 && dot(m.face, frame.lamp.xyz) < 0.2);
-    let sun = frame.lamp_color.rgb * frame.lamp.w * shadow(from_, m.face, level.x, at.xy, sways);
+    let sun = frame.lamp_color.rgb * frame.lamp.w * shadow(from_, m.face, level.x, at.xy, sways) * gathered(p + m.face * 0.05);
     let front = smoothstep(0., 0.08, dot(m.face, frame.lamp.xyz)) * m.lit;
     let facing = max(dot(m.n, frame.lamp.xyz), 0.) * front;
     color = m.albedo * kept * (ambient + sun * facing);
@@ -251,7 +301,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
       let through = m.soft * (0.22 + 0.9 * pow(saturate(dot(d, frame.lamp.xyz)), 5.)) * (1. - facing);
       color += m.albedo * sqrt(m.albedo + 0.02) * sun * through;
     }
-    color += small_lights(p, m, v, at.xy);
+    color += small_lights(p, m, v, at.xy) + flashed(p, m, v, level);
     if opt.gloss > 0. {
       color += shine(m.n, v, frame.lamp.xyz, max(m.rough, 0.06), m.f0) * sun * front * opt.gloss;
       // Rough surfaces reflect the light around them, others an actual view.

@@ -6,8 +6,8 @@ use crate::{
 };
 use kestrel_overlay::Options;
 use kestrel_render::{
-    Camera, Cell, Eye, Fluid, Given, Id, LIGHTS, Light, Mesh, Pack, Place, Quad, Reached, Renderer,
-    Scene, Surface, Tracer,
+    Bolt, Camera, Cell, Eye, Fluid, Given, Id, LIGHTS, Light, Mesh, Pack, Place, Quad, Reached,
+    Renderer, Scene, Surface, Tracer,
     camera::{moved, times},
     matter,
 };
@@ -73,6 +73,9 @@ pub struct Look {
     drops: bool,
     /// Glowing creatures and the like, in whole blocks and the rest.
     lights: Vec<([i32; 3], Light)>,
+    /// How much of a thunderstorm it is, from 0 to 1.
+    storm: f32,
+    bolts: Vec<([i32; 3], Bolt)>,
 }
 impl Look {
     pub fn read(block: &mut Block) -> Result<Self, String> {
@@ -117,7 +120,31 @@ impl Look {
                     Ok((cell, light))
                 })
                 .collect::<Result<_, String>>()?,
+            storm: block.num().unwrap_or(0.),
+            bolts: (0..block.int().unwrap_or(0).clamp(0, 8))
+                .map(|_| {
+                    let cell = [block.int()?, block.int()?, block.int()?];
+                    let at = [block.num()?, block.num()?, block.num()?];
+                    let (age, seed) = (block.num()?, block.int()? as u32);
+                    Ok((cell, Bolt { at, age, seed }))
+                })
+                .collect::<Result<_, String>>()?,
         })
+    }
+    /// Try other weather than was recorded: rain, thunder, and the age of a bolt
+    /// so many blocks away in x and z.
+    #[cfg(test)]
+    pub fn weather(&mut self, [rain, storm, age, x, z]: [f32; 5]) {
+        (self.rain, self.storm, self.drops) = (rain, storm, rain > 0.);
+        self.bolts.clear();
+        if age >= 0. {
+            let bolt = Bolt {
+                at: [x, 0., z],
+                age,
+                seed: 7,
+            };
+            self.bolts = vec![([self.feet[0], 64, self.feet[2]], bolt)];
+        }
     }
     /// What turns the game's depth into blocks.
     pub fn depth(&self) -> [f32; 2] {
@@ -209,10 +236,139 @@ fn along(at: [[f32; 3]; 4], uv: [[f32; 2]; 4]) -> i32 {
     if sum < 0. { -1 } else { 1 }
 }
 
+/// The parts of a quad's four corners that fluids and fire are worked out from.
+type Corners = [[f32; 3]; 4];
+fn corners_of(quad: &[u8; CORNER * 4]) -> Corners {
+    std::array::from_fn(|c| {
+        std::array::from_fn(|i| {
+            let at = c * CORNER + i * 4;
+            f32::from_ne_bytes([quad[at], quad[at + 1], quad[at + 2], quad[at + 3]])
+        })
+    })
+}
+fn middle(at: &Corners) -> [f32; 3] {
+    [0, 1, 2].map(|i| at.iter().map(|p| p[i]).sum::<f32>() / 4.)
+}
+/// A point of a mesh, exact enough to find the same corner again.
+fn point(p: [f32; 3]) -> [i32; 3] {
+    p.map(|n| (n * 64.).round() as i32)
+}
+/// Which way the top of a fluid leans, at every corner of a mesh. Corners that
+/// several blocks share get the average, so the flow turns without a seam.
+fn slopes(quads: &[Corners]) -> HashMap<[i32; 3], [f32; 3]> {
+    let mut all: HashMap<_, [f32; 3]> = HashMap::new();
+    for at in quads {
+        let mid = middle(at);
+        let mut lean = [0.; 2];
+        let mut area = [0.; 2];
+        for p in at {
+            for (k, axis) in [0, 2].into_iter().enumerate() {
+                let by = p[axis] - mid[axis];
+                lean[k] += by * (p[1] - mid[1]);
+                area[k] += by * by;
+            }
+        }
+        if area.iter().any(|a| *a < 0.1) {
+            continue; // a side
+        }
+        for p in at {
+            let sum = all.entry(point(*p)).or_default();
+            sum[0] -= lean[0] / area[0];
+            sum[1] -= lean[1] / area[1];
+            sum[2] += 1.;
+        }
+    }
+    all
+}
+/// What `fluids.wgsl` reads next to the light of a corner: how high the fluid
+/// is there, and its flow.
+fn body(at: &Corners, corner: usize, slopes: &HashMap<[i32; 3], [f32; 3]>) -> u32 {
+    let own = at[corner];
+    let same = |p: &&[f32; 3]| (p[0] - own[0]).abs() + (p[2] - own[2]).abs() < 1e-3;
+    let above = at.iter().filter(same);
+    let top = above.fold(own, |a, b| if b[1] > a[1] { *b } else { a });
+    let floor = (middle(at)[1] - 5e-4).floor();
+    let high = ((top[1] - floor).clamp(0.01, 1.) * 250.).round() as u32;
+    let [x, z] = slopes
+        .get(&point(top))
+        .map_or([0.; 2], |s| [s[0] / s[2], s[1] / s[2]]);
+    let signed = |v: f32| u32::from((v.clamp(-1., 1.) * 127.).round() as i8 as u8);
+    high << 8 | signed(x) << 16 | signed(z) << 24
+}
+/// Boxes for `fire.wgsl`, from the sides that the game draws for each fire.
+fn flames(quads: &[Corners], light: f32) -> Option<Made> {
+    let mut cells: std::collections::BTreeMap<[i32; 3], u32> = Default::default();
+    for at in quads {
+        let mid = middle(at);
+        // Flames are taller than their block and lean out of it at the top.
+        let low = at.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+        let high = at.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
+        let cell = [mid[0], low + 0.1, mid[2]].map(|n| n.floor() as i32);
+        let near = |axis: usize, side: f32| {
+            let edge = cell[axis] as f32 + side;
+            at.iter().all(|p| (p[axis] - edge).abs() < 0.1)
+        };
+        let on = [(0, 0.), (0, 1.), (2, 0.), (2, 1.)];
+        let wall = on.iter().position(|&(axis, side)| near(axis, side));
+        let side = match wall {
+            Some(i) if high - low > 1. => 2 << i,
+            _ if high - low < 0.7 => 32,
+            _ => 1,
+        };
+        *cells.entry(cell).or_default() |= side;
+    }
+    let mut bytes = Vec::with_capacity(cells.len() * 24 * STRIDE[0] as usize);
+    for (cell, sides) in &cells {
+        let corner = cell.map(|n| n as f32);
+        for side in 0..6 {
+            let (axis, high) = (side / 2, side % 2);
+            for turn in 0..4 {
+                // Around the side, the other way for the opposite one.
+                let turn = if high == 1 { turn } else { 3 - turn };
+                let (u, v) = [(0, 0), (1, 0), (1, 1), (0, 1)][turn];
+                let mut p = [0; 3];
+                p[axis] = high;
+                p[(axis + 1) % 3] = u;
+                p[(axis + 2) % 3] = v;
+                let size = [1., 1.6, 1.];
+                for i in 0..3 {
+                    bytes.extend((corner[i] + p[i] as f32 * size[i]).to_ne_bytes());
+                }
+                for n in [*sides as f32, 0.] {
+                    bytes.extend(n.to_ne_bytes());
+                }
+                bytes.extend(0_u32.to_ne_bytes());
+                for n in corner.into_iter().chain([light]) {
+                    bytes.extend(n.to_ne_bytes());
+                }
+            }
+        }
+    }
+    (!cells.is_empty()).then(|| Made {
+        surface: Surface::Flames,
+        bytes,
+        quads: cells.len() as u32 * 6,
+        list: Vec::new(),
+    })
+}
+
 /// Turn one of the game's block meshes into the renderer's, by surface.
 fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
     let mut made: Vec<Made> = Vec::new();
-    for quad in data.as_chunks::<{ CORNER * 4 }>().0 {
+    let quads = data.as_chunks::<{ CORNER * 4 }>().0;
+    let kind = |quad: &[u8; CORNER * 4]| {
+        let num =
+            |at: usize| f32::from_ne_bytes([quad[at], quad[at + 1], quad[at + 2], quad[at + 3]]);
+        let mid = [16, 20].map(|i| (0..4).map(|c| num(c * CORNER + i)).sum::<f32>() / 4.);
+        tiles.find(mid).kind
+    };
+    let of = |wanted: &[Kind]| -> Vec<Corners> {
+        let some = quads.iter().filter(|q| wanted.contains(&kind(q)));
+        some.map(corners_of).collect()
+    };
+    let slopes = slopes(&of(&[Kind::Water, Kind::Lava]));
+    made.extend(flames(&of(&[Kind::Fire]), packed(240., 0.)));
+    for quad in quads {
         let num = |corner: usize, at: usize| {
             let i = corner * CORNER + at;
             f32::from_ne_bytes([quad[i], quad[i + 1], quad[i + 2], quad[i + 3]])
@@ -278,9 +434,8 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
             out.extend(tile.layer.to_ne_bytes());
             if matches!(surface, Surface::Water | Surface::Lava) {
                 out.extend([color[0], color[1], color[2], 255]);
-                out.extend(
-                    ((sky / 16.).round() as u32 * 16 + (lamp / 16.).round() as u32).to_ne_bytes(),
-                );
+                let level = (sky / 16.).round() as u32 * 16 + (lamp / 16.).round() as u32;
+                out.extend((level | body(&corners_of(quad), c, &slopes)).to_ne_bytes());
             } else {
                 for n in color {
                     out.extend((f32::from(n) / 255.).to_ne_bytes());
@@ -340,7 +495,8 @@ fn count(n: i32) -> Result<u32, String> {
 }
 
 fn shape(tracer: &mut Option<Tracer>, at: [i32; 3], part: &mut Part) {
-    if let Some(tracer) = tracer {
+    // Rays hit the game's own shape of a fire.
+    if let Some(tracer) = tracer.as_mut().filter(|_| part.surface != Surface::Flames) {
         // Corners of blocks and of lava take the same room.
         let corner = at.map(|n| n * 16);
         part.shape = tracer.add(
@@ -596,7 +752,14 @@ impl World {
             let at = [0, 1, 2].map(|i| (cell[i] - corner[i]) as f32 + light.at[i]);
             Light { at, ..*light }
         });
+        let bolts = look.bolts.iter().map(|(cell, bolt)| {
+            let corner = [self.origin[0], 0, self.origin[1]];
+            let at = [0, 1, 2].map(|i| (cell[i] - corner[i]) as f32 + bolt.at[i]);
+            Bolt { at, ..*bolt }
+        });
         Given {
+            storm: look.storm,
+            bolts: bolts.collect(),
             drops: look.drops,
             lights: lights.collect(),
             camera: Some(look.camera(self.origin)),
@@ -670,7 +833,7 @@ impl World {
             }
         }
         // Nearest first saves work. Clear surfaces need the opposite.
-        let clear = |s| matches!(s, Surface::Water | Surface::Ice);
+        let clear = |s| matches!(s, Surface::Water | Surface::Ice | Surface::Flames);
         shown.sort_by(|a, b| {
             let key = |p: &(f32, [f32; 3], &Part)| if clear(p.2.surface) { -p.0 } else { p.0 };
             key(a).total_cmp(&key(b))
@@ -693,8 +856,8 @@ impl World {
             sun: look.toward_sun(),
             fluid: match look.fluid {
                 1 => Some(Fluid {
-                    color: [0.02, 0.08, 0.2],
-                    density: 0.1,
+                    color: [0.05, 0.10, 0.11],
+                    density: 0.08,
                 }),
                 2 => Some(Fluid {
                     color: [0.6, 0.1, 0.],
@@ -759,6 +922,8 @@ mod tests {
             held: String::new(),
             drops: false,
             lights: Vec::new(),
+            storm: 0.,
+            bolts: Vec::new(),
         };
         let c = look.camera([1_000_000, -128]);
         assert_eq!(c.at, [40.5, 70., 98.25]);

@@ -20,8 +20,9 @@ struct Frame {
   mood: vec4f,            // x: 0 Overworld, 1 Nether, 2 End, y: how far a blinded player sees or 0, z: night vision, w: 1 if tiles have maps
   cracks: array<vec4i, 8>, // blocks being broken, w: tile with the cracks plus one
   held: array<vec4f, 2>,  // the held item: roughness, reflection or metal, glow, which pixels the second is for
-  more: vec4f,            // x: how many lights, y: 1 if rain falls and is drawn here
+  more: vec4f,            // x: how many lights, y: 1 if rain falls and is drawn here, w: how much of a thunderstorm it is
   lights: array<vec4f, 72>, // three for each light: place and reach, color, direction or nothing
+  flash: vec4f,           // middle of the brightest lightning, w: its strength
 }
 struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, light.a: power, more: rough, metal
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -85,6 +86,7 @@ fn block_at(p: vec3f) -> u32 {
 }
 fn light_at(p: vec3f) -> vec2f { return textureSampleLevel(levels, soft, p / vec3f(WORLD), 0.).rg; }
 
+const LIGHTNING = vec3f(0.62, 0.70, 1.05);
 // The clear sky. Cheap enough to use for every reflected and bounced ray.
 fn sky(d: vec3f) -> vec3f {
   // Neither place has a sun. This is the color of the air there.
@@ -99,11 +101,19 @@ fn sky(d: vec3f) -> vec3f {
   c = mix(c, vec3f(1.35, 0.5, 0.16) * (0.15 + 0.85 * pow(near, 3.)), dusk * pow(edge, 4.) * 0.85);
   c += frame.lamp_color.rgb * pow(near, 48.) * 0.5 * day;
   c += vec3f(0.006, 0.0095, 0.021) * (0.5 + 0.8 * pow(edge, 2.)) * opt.night * (1. - day);
-  c = mix(c, vec3f(0.85, 0.95, 1.05) * luma(c) * 0.42, frame.side.w * 0.92);
+  // Rain clouds let half of the light through, and those of a storm far less.
+  let storm = frame.more.w;
+  c = mix(c, mix(vec3f(0.90, 0.96, 1.03), vec3f(0.88, 0.96, 1.02), storm) * luma(c) * mix(0.42, 0.15, storm), frame.side.w * 0.95);
+  // Under a closed cover the horizon is no brighter than the rest.
+  c *= mix(1., mix(0.55, 1., smoothstep(0., 0.35, abs(d.y))), frame.side.w);
+  if frame.flash.w > 0.001 {
+    let near_ = saturate(dot(d, normalize(frame.flash.xyz - frame.eye.xyz)) * 0.5 + 0.5);
+    c += LIGHTNING * frame.flash.w * (0.02 + 0.09 * pow(near_, 8.));
+  }
   return c * (1. + 0.55 * min(d.y, 0.)) * opt.skylight;
 }
 // How quickly the distance fades into the sky.
-fn haze() -> f32 { return array(0.0105, 0.016, 0.007)[i32(frame.mood.x)] * (1. + 1.6 * frame.side.w); }
+fn haze() -> f32 { return array(0.0105, 0.016, 0.007)[i32(frame.mood.x)] * (1. + 0.75 * frame.side.w + 0.35 * frame.more.w); }
 fn sky_around(n: vec3f) -> vec3f {
   // Light from below and the horizon softens the blue of the open sky.
   let c = sky(normalize(vec3f(n.x * 0.6, 0.55 + 0.45 * n.y, n.z * 0.6)));
@@ -187,6 +197,17 @@ fn level_at(p: vec3f, own: vec2f) -> vec2f {
   return light_at(p);
 }
 struct Seen { light: vec3f, far: f32 }
+// The color that light takes on when it bounces off something. A second bounce
+// between threads and grains deepens colors, which the picture of a block
+// doesn't show, and makes them carry further than grays.
+fn colorful(c: vec3f, id: u32) -> vec3f {
+  // Grass and leaves shade themselves, so little of their light gets away.
+  if id == 2u || id == 18u || id == 31u || id == 106u || id == 161u || id == 175u { return mix(c, vec3f(luma(c)), 0.45) * 0.55; }
+  let high = max(c.r, max(c.g, c.b)); let low = min(c.r, min(c.g, c.b));
+  let vivid = (high - low) / max(high, 0.001);
+  let bright = pow(max(high, 0.001), 1. / (1. + 0.9 * vivid * opt.tinge));
+  return pow(c / max(high, 0.001), vec3f(1. + 0.10 * opt.tinge)) * bright * (1. + 0.6 * vivid * opt.tinge);
+}
 // The light that comes from direction d, and from how far. `own` holds the
 // light levels where the ray starts.
 fn gather_ray(base: vec3f, d: vec3f, steps: i32, own: vec2f) -> Seen {
@@ -197,7 +218,7 @@ fn gather_ray(base: vec3f, d: vec3f, steps: i32, own: vec2f) -> Seen {
   let level = level_at(p + hit.normal * 0.5, own);
   let block = blocks[hit.id];
   let sun = max(dot(hit.normal, frame.lamp.xyz), 0.) * sunlit(p + hit.normal * 0.06, level.x);
-  return Seen(block.color.rgb * (around(level, hit.normal) + frame.lamp_color.rgb * frame.lamp.w * sun)
+  return Seen(colorful(block.color.rgb, hit.id) * (around(level, hit.normal) + frame.lamp_color.rgb * frame.lamp.w * sun)
             + block.light.rgb * block.light.a * 0.5 * opt.lamps, hit.distance);
 }
 // A ray that found nothing until p.
@@ -290,7 +311,7 @@ fn stain(texel: vec4f, id: u32) -> vec3f {
   let c = pow(texel.rgb, vec3f(2.2));
   let peak = max(max(c.r, max(c.g, c.b)), 0.001);
   // Ice is only slightly blue. Clear glass has a thin frame.
-  let much = select(select(1.25, 0.25, id == 20u || id == 102u), 0.35, id == 79u);
+  let much = select(select(1.25, 0.25, id == 20u || id == 102u), 0.12, id == 79u);
   return mix(vec3f(0.97), c / peak * mix(0.35, 1., peak), saturate(texel.a * much));
 }
 // Blocks whose colored spots can glow.

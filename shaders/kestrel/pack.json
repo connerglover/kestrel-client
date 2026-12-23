@@ -18,6 +18,8 @@
       {"id": "shadow_range", "label": "Shadow distance", "kind": "slider", "min": 16, "max": 96, "step": 8, "default": 64, "when": {"id": "shadows", "equals": true}},
       {"id": "shadow_softness", "label": "Shadow softness", "kind": "slider", "min": 0, "max": 4, "step": 0.25, "default": 1, "when": {"id": "shadows", "equals": true}},
       {"id": "bounce", "label": "Ray-traced bounce light", "kind": "choice", "choices": ["Off", "Low", "Medium", "High", "Ultra"], "default": "Low"},
+      {"id": "flashes", "label": "Lightning flashes", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 1},
+      {"id": "tinge", "label": "Color of bounced light", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 1},
       {"id": "rays", "label": "Hardware ray tracing", "kind": "toggle", "default": false},
       {"id": "ray_shadows", "label": "Ray-traced shadows", "kind": "toggle", "default": true, "when": {"id": "rays", "equals": true}},
       {"id": "contact", "label": "Corner shading", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0.7},

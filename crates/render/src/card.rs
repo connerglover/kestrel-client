@@ -17,6 +17,9 @@ pub fn wants(adapter: &g::Adapter, full: bool) -> g::DeviceDescriptor<'static> {
     {
         features |= RAYS;
         limits = limits.using_acceleration_structure_values(has.clone());
+        // Rays read two more pictures than an old card has room for.
+        limits.max_sampled_textures_per_shader_stage =
+            has.max_sampled_textures_per_shader_stage.min(24);
         limits.max_storage_buffer_binding_size = has.max_storage_buffer_binding_size.min(2 << 30);
         limits.max_buffer_size = has.max_buffer_size.min(2 << 30);
         // SAFETY: only `rays.rs` uses these, with buffers that outlive each build.

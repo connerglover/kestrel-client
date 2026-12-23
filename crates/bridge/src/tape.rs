@@ -104,6 +104,8 @@ pub use keep::{look, things, write};
 /// - `CARD`: part of a graphics card's name, for trying another one
 /// - `MOVE`: how far the camera moves for each picture, such as `0.05,0,0`. It
 ///   always ends where it was recorded
+/// - `WEATHER`: rain, thunder, and the age of a bolt that far away in x and z,
+///   such as `1,1,0.05,40,-60`
 /// - `LIMITS=low`: no more than what old cards offer
 #[cfg(test)]
 mod replay {
@@ -273,6 +275,11 @@ mod replay {
             .split(',')
             .filter_map(|n| n.parse().ok())
             .collect();
+        let weather: Vec<f32> = std::env::var("WEATHER")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|n| n.parse().ok())
+            .collect();
         let target = kestrel_scene::readback::Target::new(device, FORMAT, moment.size).unwrap();
         world.sun_view(&look);
         let mut start = Instant::now();
@@ -299,6 +306,9 @@ mod replay {
                     bytes[to].copy_from_slice(&(old - by * left).to_ne_bytes());
                 }
                 look = Look::read(&mut Block::new(&mut bytes)).unwrap();
+            }
+            if weather.len() == 5 {
+                look.weather(std::array::from_fn(|i| weather[i]));
             }
             let seconds = 20. + f64::from(i) / 60.;
             world.draw(

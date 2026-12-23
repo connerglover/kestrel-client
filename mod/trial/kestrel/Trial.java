@@ -403,6 +403,7 @@ public final class Trial implements Runnable {
     private boolean there;
     private boolean built;
     private boolean settled;
+    private boolean struck;
     private volatile boolean busy;
     private int line;
     private java.util.List<String> lines;
@@ -453,6 +454,32 @@ public final class Trial implements Runnable {
         });
     }
 
+    private final java.util.List<ByteBuffer> burst = new java.util.ArrayList<ByteBuffer>();
+
+    /** Pictures of frames right after each other, to find what flickers. */
+    private boolean bursting(MinecraftClient client, String name) {
+        int most = Integer.getInteger("kestrel.burst", 0);
+        int w = client.width;
+        int h = client.height;
+        if (burst.size() < most) {
+            ByteBuffer b = BufferUtils.createByteBuffer(w * h * 4);
+            GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, b);
+            burst.add(b);
+            return true;
+        }
+        try {
+            java.io.FileOutputStream file = new java.io.FileOutputStream(new File(folder, name + "-" + w + "x" + h + ".raw"));
+            for (ByteBuffer b : burst) {
+                file.getChannel().write(b);
+            }
+            file.close();
+        } catch (java.io.IOException e) {
+            Hooks.say("No pictures. " + e);
+        }
+        burst.clear();
+        return false;
+    }
+
     private void views(MinecraftClient client, double seconds) {
         String[] all = System.getProperty("kestrel.views").split(";");
         int at = (step - 1000) / 2;
@@ -468,7 +495,7 @@ public final class Trial implements Runnable {
         client.player.pitch = client.player.prevPitch = Float.parseFloat(view[5]);
         if (step % 2 == 0) {
             if (step == 1000) {
-                special(client, "size 1920 1080".split(" "));
+                special(client, System.getProperty("kestrel.size", "size@1920@1080").split("@"));
                 special(client, "view 12".split(" "));
                 client.options.hudHidden = System.getProperty("kestrel.hud") == null;
                 client.player.sendChatMessage("/gamerule doDaylightCycle false");
@@ -505,6 +532,21 @@ public final class Trial implements Runnable {
             settled = true;
             count = 0;
         } else if (seconds > (at == 0 ? 11 : 8)) {
+            String now = System.getProperty("kestrel.just");
+            if (now != null && !struck) {
+                struck = true;
+                client.player.sendChatMessage(now);
+                since = System.nanoTime() - 7880000000L;
+                return;
+            }
+            struck = false;
+            if (bursting(client, view[0])) {
+                double by = Double.parseDouble(System.getProperty("kestrel.pan", "0"));
+                client.player.x += by;
+                client.player.prevX += by;
+                client.player.prevTickX += by;
+                return;
+            }
             measure(view[0]);
             picture(client, view[0]);
             next();
