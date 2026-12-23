@@ -122,11 +122,12 @@ Never publish finished tables or a prepared folder. Players make their own.
 
 ## When to start
 
-Start when all of these are true:
+Start when both of these are true:
 
 - A survival world can be played from start to finish in the port without invented behavior. Mob AI and drops are invented today.
 - The parts players notice match the oracle, including recordings that the authors never saw.
-- The owner has consulted an attorney. This is needed to publish, not to build and test privately.
+
+The attorney's answer is needed to publish, not to build and test privately.
 
 One piece is worth doing earlier, whenever a table is touched anyway: read it through one `Prepared` type instead of compiling it in. That keeps the later change small.
 
