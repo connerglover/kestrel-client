@@ -5,15 +5,17 @@ use crate::{
 };
 use kestrel_interface::{
     Ui, Value,
-    ui::{Area, Key, Layer},
+    ui::{Area, Key, Layer, Turn},
 };
 use std::collections::HashMap;
 
 const NEAR: f32 = 6.;
-const HEADER: f32 = 60.;
-const LEFT: f32 = 248.;
+const HEADER: f32 = 80.;
+const LEFT: f32 = 262.;
+/// How wide a ruler is.
+const RULER: f32 = 18.;
 const RIGHT: f32 = 268.;
-const BAR: [f32; 2] = [500., 92.];
+const BAR: [f32; 2] = [560., 92.];
 const HOLDERS: [&str; 3] = ["box", "row", "column"];
 
 /// An element as it was when a change to its place or size began.
@@ -26,6 +28,9 @@ pub struct Start {
     scale: f32,
     own: f32,
     free: bool,
+    /// How its container and it are rotated.
+    around: Turn,
+    turn: Turn,
     texts: HashMap<&'static str, String>,
 }
 #[derive(Clone)]
@@ -122,6 +127,19 @@ fn grown(a: Area, by: f32) -> Area {
     }
 }
 
+/// Turn a point around another one.
+fn spin([x, y]: [f32; 2], [cx, cy]: [f32; 2], degrees: f32) -> [f32; 2] {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (x, y) = (x - cx, y - cy);
+    [cx + cos * x - sin * y, cy + sin * x + cos * y]
+}
+fn middle(a: Area) -> [f32; 2] {
+    [a.x + a.w / 2., a.y + a.h / 2.]
+}
+fn under(l: &Layer, p: [f32; 2]) -> bool {
+    l.area.contains(l.turn.back(p))
+}
+
 type Sets = Vec<(Key, &'static str, Option<String>)>;
 
 impl Editor {
@@ -147,6 +165,42 @@ impl Editor {
             h: a.h * self.zoom,
         }
     }
+    /// Where a layer shows in the window, before it is rotated around its middle.
+    fn outline(&self, l: &Layer) -> Area {
+        self.to_window(l.turn.moved(&l.area))
+    }
+    /// Lines and numbers along the top and the left side of the canvas.
+    pub(crate) fn rulers(&self) -> Value {
+        if self.simple || self.trying {
+            return Value::Null;
+        }
+        let left = if self.panels { LEFT - RULER - 8. } else { 0. };
+        let steps = [5., 10., 20., 50., 100., 200., 500., 1000., 2000.];
+        let wide = |s: &&f32| **s * self.zoom >= 56.;
+        let step = *steps.iter().find(wide).unwrap_or(&5000.);
+        let ticks = |from: f32, start: f32, end: f32| -> Value {
+            let first = ((start - from) / self.zoom / step).ceil() as i32;
+            let last = ((end - from) / self.zoom / step).floor() as i32;
+            let tick = |n: i32| {
+                let at = n as f32 * step;
+                Value::map([
+                    ("at", f64::from(from + at * self.zoom - start).into()),
+                    ("text", number(at.into()).as_str().into()),
+                ])
+            };
+            (first..=last).take(200).map(tick).collect()
+        };
+        let top = HEADER - RULER - 4.;
+        let below = top + RULER;
+        let beside = left + RULER;
+        Value::map([
+            ("left", f64::from(left).into()),
+            ("top", f64::from(top).into()),
+            ("size", f64::from(RULER).into()),
+            ("across", ticks(self.at[0], beside, self.window[0])),
+            ("down", ticks(self.at[1], below, self.window[1])),
+        ])
+    }
     pub(crate) fn zoom_to(&mut self, zoom: f32, around: Option<[f32; 2]>) {
         let p = around.unwrap_or(self.window.map(|n| n / 2.));
         let still = self.to_page(p);
@@ -164,7 +218,7 @@ impl Editor {
             let sides = if self.panels {
                 [LEFT, RIGHT]
             } else {
-                [16., 16.]
+                [RULER + 14., 16.]
             };
             let room = [
                 (self.window[0] - sides[0] - sides[1]).max(80.),
@@ -191,7 +245,7 @@ impl Editor {
             .map(|i| {
                 (
                     if Some(i) == own { 50. } else { 1. },
-                    self.to_window(self.layers[i].area),
+                    self.outline(&self.layers[i]),
                 )
             })
             .collect();
@@ -248,7 +302,7 @@ impl Editor {
     }
     /// Everything at a point, from the outside in.
     fn line_at(&self, ui: &Ui, p: [f32; 2]) -> Vec<usize> {
-        let inside = |l: &Layer| l.shown && l.area.contains(p) && !l.part;
+        let inside = |l: &Layer| l.shown && !l.locked && !l.part && under(l, p);
         let seen = |l: &Layer| {
             let filled = ui.layer_value(l, "fill").color().is_some_and(|c| c[3] > 0.);
             !HOLDERS.contains(&l.kind)
@@ -272,7 +326,7 @@ impl Editor {
         if self.simple {
             let near = |i: &usize| {
                 let l = &self.layers[*i];
-                l.shown && grown(l.area, NEAR).contains(p)
+                l.shown && grown(l.area, NEAR).contains(l.turn.back(p))
             };
             // A small part stays within reach inside a large one.
             let size = |i: &usize| self.layers[*i].area.w * self.layers[*i].area.h;
@@ -304,11 +358,12 @@ impl Editor {
         let list = self.picked();
         let [i] = list[..] else { return None };
         let l = &self.layers[i];
-        if l.part || !l.shown || self.tool != "move" {
+        if l.part || l.locked || !l.shown || self.tool != "move" {
             return None;
         }
-        let a = self.to_window(l.area);
+        let a = self.outline(l);
         let a = if self.simple { grown(a, NEAR) } else { a };
+        let p = spin(p, middle(a), -l.turn.degrees());
         let side = |v: f32, from: f32, len: f32| {
             if (v - from).abs() <= NEAR && (len > 18. || v <= from) {
                 Some(-1)
@@ -339,10 +394,10 @@ impl Editor {
         let mut out: Vec<Start> = Vec::new();
         for i in self.picked().into_iter().filter_map(|i| self.movable(i)) {
             let l = &self.layers[i];
-            if out.iter().any(|s| s.key == l.key) {
+            if l.locked || out.iter().any(|s| s.key == l.key) {
                 continue;
             }
-            let (kind, frame, scale) = ui.layer_frame(l);
+            let (kind, frame, scale, around) = ui.layer_frame(l);
             let spot = doc.find(l.at);
             let texts = KEEP.iter().filter_map(|name| {
                 let i = spot?;
@@ -357,6 +412,8 @@ impl Editor {
                 scale: scale.max(0.01),
                 own: l.scale.max(0.01),
                 free: ui.layer_value(l, "absolute").truthy(),
+                around,
+                turn: l.turn,
                 texts: texts.collect(),
             });
         }
@@ -450,6 +507,43 @@ impl Editor {
             self.shift(s, false, by[1], &mut sets);
         }
         self.assign(sets)
+    }
+    /// Give three or more parts the same space between them. The outer ones stay.
+    pub(crate) fn spread(&mut self, ui: &mut Ui) {
+        self.fresh(ui);
+        let mut from = self.starts(ui);
+        if from.len() < 3 {
+            return self.say("Choose three or more parts first. Hold Shift to choose several.");
+        }
+        if !self.simple && !from.iter().all(|s| s.free) {
+            return self.say("What holds these arranges them. Change its gap instead.");
+        }
+        let ends = |a: &Area, across: bool| if across { [a.x, a.w] } else { [a.y, a.h] };
+        let room = |across: bool| {
+            let all = from.iter().map(|s| s.area).reduce(|a, b| a.join(&b));
+            let used: f32 = from.iter().map(|s| ends(&s.area, across)[1]).sum();
+            all.map_or(0., |a| ends(&a, across)[1]) - used
+        };
+        let across = room(true) >= room(false);
+        let gap = room(across) / (from.len() - 1) as f32;
+        if gap < 0. {
+            return self.say("There is no space between these. Move the outer ones apart first.");
+        }
+        from.sort_by(|a, b| ends(&a.area, across)[0].total_cmp(&ends(&b.area, across)[0]));
+        let mut at = ends(&from[0].area, across)[0];
+        let mut sets = Vec::new();
+        for s in &from {
+            let [now, size] = ends(&s.area, across);
+            self.shift(s, across, at - now, &mut sets);
+            at += size + gap;
+        }
+        self.once(|e| e.assign(sets));
+        let words = ["three", "four", "five", "six", "seven", "eight", "nine"];
+        let count = match words.get(from.len() - 3) {
+            Some(word) => word.to_string(),
+            None => from.len().to_string(),
+        };
+        self.say(format!("The {count} parts are {} apart.", gap.round()));
     }
     /// Pull a move onto nearby edges and middles, and show which.
     fn snap(&mut self, from: &[Start], mut by: [f32; 2]) -> [f32; 2] {
@@ -680,7 +774,7 @@ impl Editor {
         }
     }
     /// Lay the page out again if it changed since the last frame.
-    fn fresh(&mut self, ui: &mut Ui) {
+    pub(crate) fn fresh(&mut self, ui: &mut Ui) {
         if !std::rc::Rc::ptr_eq(ui.theme(), &self.draft.now.theme) {
             ui.change_theme(self.draft.now.theme.clone());
             ui.update(self.now, self.page);
@@ -770,6 +864,10 @@ impl Editor {
             Drag::Press { start, hit } if far(at, start) => {
                 self.fresh(ui);
                 let from = self.starts(ui);
+                if hit && self.stays() {
+                    self.drag = None;
+                    return;
+                }
                 self.drag = if !hit {
                     Some(Drag::Around {
                         start: self.to_page(start),
@@ -785,13 +883,17 @@ impl Editor {
                 self.pull(ui);
             }
             Drag::Move { start, from } => {
-                let by = self.snap(&from, by(start));
+                let around = from.first().map_or(0., |s| s.around.degrees());
+                let by = self.snap(&from, spin(by(start), [0.; 2], -around));
                 if let Err(e) = self.move_all(&from, by) {
                     self.say(e);
                 }
             }
             Drag::Size { start, hand, from } => {
-                let by = by(start);
+                // shortcut: a rotated element also shifts a little while its size changes,
+                // since it turns around its middle; move it back if that gets in the way.
+                let turn = from.first().map_or(0., |s| s.turn.degrees());
+                let by = spin(by(start), [0.; 2], -turn);
                 if self.simple {
                     if let Some(s) = from.first() {
                         // Something held in the middle grows on both sides.
@@ -843,7 +945,8 @@ impl Editor {
         let inside = |i: usize| Some(i) == own || self.above(i).any(|a| Some(a) == own);
         let c = (0..self.layers.len()).rev().find(|i| {
             let l = &self.layers[*i];
-            l.shown && !l.part && HOLDERS.contains(&l.kind) && l.area.contains(p) && !inside(*i)
+            let holds = l.shown && !l.part && !l.locked && HOLDERS.contains(&l.kind);
+            holds && under(l, p) && !inside(*i)
         })?;
         let across = self.layers[c].kind == "row";
         let flows = |i: &usize| {
@@ -929,6 +1032,10 @@ impl Editor {
         })
     }
     fn land(&mut self, key: Key, to: Drop) {
+        let locked = |k: Key| self.index(k).is_some_and(|i| self.layers[i].locked);
+        if locked(key) || locked(to.into) {
+            return self.say("This is locked. Unlock it to change it.");
+        }
         let at = |e: &Self, k: Key| e.index(k).map(|i| e.layers[i].at);
         let (own, into) = (at(self, key), at(self, to.into));
         let before = to.before.and_then(|k| at(self, k));
@@ -1004,7 +1111,10 @@ impl Editor {
                 let list: Vec<_> = all
                     .filter(|i| {
                         let l = &self.layers[*i];
-                        l.parent == scope && l.shown && l.area.meets(&around)
+                        l.parent == scope
+                            && l.shown
+                            && !l.locked
+                            && l.turn.around(&l.area).meets(&around)
                     })
                     .collect();
                 self.select(&list);
@@ -1019,7 +1129,7 @@ impl Editor {
         self.fresh(ui);
         let holder = (0..self.layers.len()).rev().find(|i| {
             let l = &self.layers[*i];
-            l.shown && !l.part && HOLDERS.contains(&l.kind) && l.area.contains(at)
+            l.shown && !l.part && !l.locked && HOLDERS.contains(&l.kind) && under(l, at)
         });
         let drawn = area.w > 6. && area.h > 6.;
         let (w, h) = if drawn {
@@ -1095,9 +1205,10 @@ impl Editor {
     /// Outlines, grips and guides, in the window's own coordinates.
     pub(crate) fn marks(&self, ui: &Ui, picked: &[usize]) -> Value {
         let mut out: Vec<Value> = Vec::new();
-        let mut add = |kind: &str, a: Area, text: &str| {
+        let turned = |out: &mut Vec<Value>, kind: &str, a: Area, text: &str, turn: f32| {
             out.push(Value::map([
                 ("kind", kind.into()),
+                ("turn", f64::from(turn).into()),
                 ("x", f64::from(a.x).into()),
                 ("y", f64::from(a.y).into()),
                 ("w", f64::from(a.w).into()),
@@ -1106,13 +1217,17 @@ impl Editor {
             ]));
         };
         if !self.simple {
-            add("page", self.page_area(), "");
+            turned(&mut out, "page", self.page_area(), "", 0.);
         }
         if self.trying {
             return out.into_iter().collect();
         }
+        let mut add = |kind: &str, a: Area, text: &str, turn: f32| {
+            turned(&mut out, kind, a, text, turn);
+        };
+        let turn = |i: usize| self.layers[i].turn.degrees();
         if self.simple {
-            let place = |i: usize| grown(self.to_window(self.layers[i].area), 5.);
+            let place = |i: usize| grown(self.outline(&self.layers[i]), 5.);
             let tops = self.tops().into_iter();
             let tops: Vec<_> = tops.filter(|i| self.layers[*i].shown).collect();
             let over = self.pointer.filter(|p| !self.over_panel(*p));
@@ -1126,7 +1241,8 @@ impl Editor {
                     let b = place(*o);
                     b.x >= a.x + wide || b.x + b.w <= a.x || b.y >= a.y || b.y + b.h <= a.y - 18.
                 });
-                add("part", a, if free || over == Some(*i) { &name } else { "" });
+                let name = if free || over == Some(*i) { &name } else { "" };
+                add("part", a, name, turn(*i));
             }
         }
         let quiet = matches!(self.drag, None | Some(Drag::Press { .. }));
@@ -1137,13 +1253,13 @@ impl Editor {
             && !picked.contains(&i)
             && !self.simple
         {
-            add("over", self.to_window(self.layers[i].area), "");
+            add("over", self.outline(&self.layers[i]), "", turn(i));
         }
         if let Some((i, _)) = self.pointer.and_then(|p| self.row_at(p)).filter(|_| quiet)
             && self.layers[i].shown
             && !picked.contains(&i)
         {
-            add("over", self.to_window(self.layers[i].area), "");
+            add("over", self.outline(&self.layers[i]), "", turn(i));
         }
         for i in picked {
             let l = &self.layers[*i];
@@ -1152,31 +1268,29 @@ impl Editor {
                 .iter()
                 .filter(|t| t.at == l.at && t.key != l.key && t.shown)
             {
-                add("twin", self.to_window(twin.area), "");
+                add("twin", self.outline(twin), "", twin.turn.degrees());
             }
             if !l.shown {
                 continue;
             }
-            let a = self.to_window(l.area);
+            let a = self.outline(l);
             let a = if self.simple { grown(a, 5.) } else { a };
             let size = format!("{} by {}", l.area.w.round(), l.area.h.round());
             add(
                 if l.part { "used" } else { "pick" },
                 a,
                 &if self.simple { self.name(*i).0 } else { size },
+                turn(*i),
             );
-            if picked.len() == 1 && !l.part && !matches!(self.drag, Some(Drag::Move { .. })) {
+            if picked.len() == 1
+                && !l.part
+                && !l.locked
+                && !matches!(self.drag, Some(Drag::Move { .. }))
+            {
                 for (x, y) in [(0., 0.), (1., 0.), (0., 1.), (1., 1.)] {
-                    add(
-                        "grip",
-                        Area {
-                            x: a.x + a.w * x,
-                            y: a.y + a.h * y,
-                            w: 0.,
-                            h: 0.,
-                        },
-                        "",
-                    );
+                    let corner = [a.x + a.w * x, a.y + a.h * y];
+                    let [x, y] = spin(corner, middle(a), turn(*i));
+                    add("grip", Area { x, y, w: 0., h: 0. }, "", turn(*i));
                 }
             }
         }
@@ -1190,6 +1304,7 @@ impl Editor {
                     h: *h,
                 }),
                 "",
+                0.,
             );
         }
         if let Some(d) = &self.drop {
@@ -1198,6 +1313,7 @@ impl Editor {
                 if row { "over" } else { "drop" },
                 self.to_window(d.line),
                 "",
+                0.,
             );
         }
         if let (Some(Drag::Around { start } | Drag::Draw { start }), Some(p)) =
@@ -1207,6 +1323,7 @@ impl Editor {
                 "around",
                 self.to_window(between(*start, self.to_page(p))),
                 "",
+                0.,
             );
         }
         out.into_iter().collect()

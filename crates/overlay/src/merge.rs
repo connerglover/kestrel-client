@@ -173,7 +173,7 @@ mod tests {
             ] {
                 assert!(all.contains(part), "{part}\n{all}");
             }
-            menu::check(hud::FILE, &all).unwrap();
+            menu::check(None, hud::FILE, &all).unwrap();
         }
     }
 }

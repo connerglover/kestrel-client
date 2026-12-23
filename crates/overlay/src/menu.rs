@@ -359,16 +359,17 @@ pub fn original(file: &str) -> &'static str {
 }
 
 /// Whether the game could use this text as one of its files.
-pub fn check(file: &str, text: &str) -> Result<()> {
+/// `folder` has the pictures it uses.
+pub fn check(folder: Option<&Path>, file: &str, text: &str) -> Result<()> {
     let (screen, contract) = match file {
         crate::hud::FILE => (crate::hud::SCREEN, crate::hud::CONTRACT),
         _ => (SCREEN, CONTRACT),
     };
-    let read = |name: &str| match name == file {
+    let own = |name: &str| match name == file {
         true => Ok(text.as_bytes().to_vec()),
-        false => read_shipped(name),
+        false => read(folder, name),
     };
-    let theme = Theme::load_file(file, read, contract)?;
+    let theme = Theme::load_file(file, own, contract)?;
     let fine = theme.has_screen(screen);
     fine.then_some(())
         .ok_or_else(|| format!("{file} needs a screen called {screen}."))
@@ -704,7 +705,12 @@ impl Menu {
         {
             let what = crate::hud::Picture::Line(id, run as i32);
             let (at, clip) = ([0.; 4], [0.; 4]);
-            all.push(Drawn { what, at, clip });
+            all.push(Drawn {
+                what,
+                at,
+                clip,
+                turn: 0.,
+            });
         }
         all
     }

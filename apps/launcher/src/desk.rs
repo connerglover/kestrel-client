@@ -43,6 +43,8 @@ pub enum Ask {
     PickFolder,
     /// A profile or theme that someone shared.
     PickShared,
+    /// A picture for the theme that is being edited.
+    PickPicture,
     /// Something that takes a while. Then call `worked`.
     Do(Work),
     /// Ask where to put a file with this name, and write it there.
@@ -642,6 +644,8 @@ impl Desk {
         self.notice.clear();
         self.refresh();
         let setup = Setup {
+            pack: false,
+            folder: place.clone(),
             title: self.theme.strip_prefix("my/").unwrap_or(&self.theme),
             text: &text,
             first: themes::origin(&self.theme),
@@ -652,6 +656,12 @@ impl Desk {
         };
         self.editor = Some(Editor::new(setup, &mut self.ui)?);
         Ok(())
+    }
+    /// Use a picture in the theme that is being edited.
+    pub fn bring_picture(&mut self, file: &std::path::Path) {
+        if let Some(editor) = &mut self.editor {
+            editor.bring(&mut self.ui, file);
+        }
     }
     fn write(&self, text: &str) -> Result<()> {
         let place = themes::location(&self.library.root, &self.theme);
@@ -679,6 +689,7 @@ impl Desk {
                 }
                 Out::Copy(text) => asks.push(Ask::Copy(text)),
                 Out::Paste => asks.push(Ask::Paste),
+                Out::Picture => asks.push(Ask::PickPicture),
                 Out::Minimize => asks.push(Ask::Minimize),
                 Out::Maximize => asks.push(Ask::Maximize),
                 Out::Close => self.close_editor(),

@@ -44,7 +44,7 @@ pub fn save(
     size: [u32; 2],
     dpi: f32,
     sets: &[String],
-    click: Option<[f32; 2]>,
+    clicks: &[[f32; 2]],
 ) -> Result<()> {
     for set in sets {
         let (name, value) = set.split_once('=').ok_or("Use --set name=value.")?;
@@ -64,7 +64,7 @@ pub fn save(
     for step in 0..4 {
         update(desk, f64::from(step) * 11., logical);
     }
-    if let Some(at) = click {
+    for (n, at) in clicks.iter().copied().enumerate() {
         if let Some(editor) = &mut desk.editor {
             editor.pointer_moved(&mut desk.ui, Some(at));
             let _: Grab = editor.pointer_down(&mut desk.ui, Default::default());
@@ -77,7 +77,7 @@ pub fn save(
             desk.work();
         }
         for step in 4..8 {
-            update(desk, f64::from(step) * 11., logical);
+            update(desk, (n * 4 + step) as f64 * 11., logical);
         }
     }
     let error = |e: &dyn std::fmt::Display| format!("Could not capture. {e}");

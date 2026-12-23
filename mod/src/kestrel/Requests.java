@@ -178,6 +178,9 @@ final class Requests {
             Native.begin().putInt(4);
             Native.text(Screen.getClipboard());
             Native.input();
+        } else if (name.equals("art")) {
+            Parts.want(first);
+            Parts.sendWanted(client);
         } else if (name.startsWith("world_") || name.equals("trash_folder")) {
             world(client, name, first, args);
         } else if (name.startsWith("server")) {

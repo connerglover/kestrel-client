@@ -7,3 +7,6 @@ license.workspace = true
 [dependencies]
 kestrel-interface = { path = "../interface" }
 wgpu = { version = "=30.0.2", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

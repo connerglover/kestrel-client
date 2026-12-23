@@ -26,6 +26,11 @@ const MINECRAFT: &str = "options.txt";
 const FILES: [&str; 7] = [LOOK, KESTREL, MINECRAFT, HUD[0], HUD[1], HUD[2], HUD[3]];
 /// The player's own HUD and menus, and what each was made from.
 const HUD: [&str; 4] = ["hud.kui", "game.kui", "from-hud.kui", "from-game.kui"];
+/// A picture beside the profile's own HUD, which shows it.
+pub(crate) fn is_picture(name: &str) -> bool {
+    let end = [".png", ".jpg", ".jpeg"].iter().any(|e| name.ends_with(e));
+    end && !name.contains('/') && crate::pack::valid_path(name)
+}
 const ABOUT: &str = "backup.json";
 /// Names the profile whose settings are in the game's folder.
 const MARK: &str = "kestrel-profile";
@@ -209,6 +214,11 @@ fn move_part(from: &Files, to: &mut Files, part: Part) -> Result<()> {
         Part::Game => whole.push(MINECRAFT),
         Part::Look => {}
     }
+    if part == Part::Hud {
+        to.retain(|name, _| !is_picture(name));
+        let pictures = from.iter().filter(|f| is_picture(f.0));
+        to.extend(pictures.map(|(n, b)| (n.clone(), b.clone())));
+    }
     for name in whole {
         match from.get(name) {
             Some(bytes) => to.insert(name.into(), bytes.clone()),
@@ -253,7 +263,7 @@ pub(crate) const SHARED_FILES: [&str; 4] = [KESTREL, MINECRAFT, "hud.kui", "game
 /// Take out everything that says something about the player or their computer, or
 /// that Kestrel doesn't know.
 pub(crate) fn clean(files: &mut Files) -> Result<()> {
-    files.retain(|name, _| SHARED_FILES.contains(&&**name));
+    files.retain(|name, _| SHARED_FILES.contains(&&**name) || is_picture(name));
     if let Some(lines) = files.get_mut(MINECRAFT) {
         *lines = minecraft::known(lines);
     }
@@ -651,6 +661,17 @@ impl Own {
                 files.insert(name.into(), bytes);
             }
         }
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let small = entry.metadata().is_ok_and(|m| m.len() <= LIMIT as u64);
+            if is_picture(&name)
+                && small
+                && files.len() < 100
+                && let Some(bytes) = read(&entry.path())?
+            {
+                files.insert(name, bytes);
+            }
+        }
         Ok(files)
     }
     /// Swap all of a profile's files at once.
@@ -675,7 +696,8 @@ impl Own {
         if old.is_dir() {
             for entry in fs::read_dir(&old)?.flatten() {
                 let name = entry.file_name();
-                if !FILES.iter().any(|f| name == *f) {
+                let new = files.contains_key(&*name.to_string_lossy());
+                if !new && !FILES.iter().any(|f| name == *f) {
                     let _ = fs::rename(entry.path(), folder.join(name));
                 }
             }
@@ -825,7 +847,7 @@ impl Own {
         let about = about(&folder)?;
         let mut files = BTreeMap::new();
         for (name, sum_was) in &about.files {
-            if !FILES.contains(&&**name) {
+            if !FILES.contains(&&**name) && !is_picture(name) {
                 return Err(damaged());
             }
             let bytes = read(&folder.join(name))?.ok_or_else(damaged)?;

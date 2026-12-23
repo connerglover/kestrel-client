@@ -6,7 +6,7 @@ use crate::{
 use kestrel_interface::{
     Ui, Value,
     syntax::{self, Thing},
-    ui::Layer,
+    ui::{Layer, PACK},
 };
 
 /// One value that can be changed.
@@ -24,11 +24,16 @@ pub struct Field {
     pub when: String,
     /// The file says so, instead of this being what it comes to by itself.
     pub set: bool,
+    /// The least and the most, for a slider.
+    pub range: [f64; 2],
 }
 pub type Group = (String, Vec<Field>);
 
 impl Field {
     fn value(&self) -> Value {
+        let [least, most] = self.range;
+        let wide = (most - least).max(1.);
+        let now = self.text.parse().unwrap_or(0.);
         let choices = self.choices.iter().map(|(v, name)| {
             let here = *v == self.text;
             Value::map([
@@ -47,6 +52,8 @@ impl Field {
             ("choices", choices.collect()),
             ("when", self.when.as_str().into()),
             ("set", self.set.into()),
+            ("at", ((now - least) / wide).clamp(0., 1.).into()),
+            ("step", (1. / wide).into()),
         ])
     }
 }
@@ -138,6 +145,12 @@ fn options(list: &[(&str, &str)]) -> Vec<(String, String)> {
         .map(|(v, n)| (v.to_string(), n.to_string()))
         .collect()
 }
+/// The theme's own picture that an element shows.
+pub fn picture(ui: &Ui, layer: &Layer) -> String {
+    let image = layer.kind == "image";
+    let name = if image { "source" } else { "border_picture" };
+    ui.layer_value(layer, name).text().to_string()
+}
 const STAY: &[(&str, &str)] = &[("start", "Start"), ("center", "Middle"), ("end", "End")];
 
 impl Editor {
@@ -205,6 +218,100 @@ impl Editor {
         fields
     }
 
+    /// Move a slider's value to a place between its ends.
+    pub(crate) fn slide(&mut self, ui: &mut Ui, id: &str, at: f32) {
+        let fields = self.groups(ui).into_iter().flat_map(|g| g.1);
+        let field = fields.into_iter().find(|f| f.id == id);
+        if let Some([least, most]) = field.map(|f| f.range) {
+            let to = (least + (most - least) * f64::from(at)).round();
+            // Nothing at all is how it is without the property.
+            let text = if to == 0. { String::new() } else { number(to) };
+            self.put(ui, id, &text);
+        }
+    }
+    fn effects(&self, ui: &mut Ui, layer: &Layer) -> Vec<Field> {
+        let mut out = Vec::new();
+        let words = matches!(layer.kind, "text" | "icon");
+        let mut slide = |ui: &mut Ui, name: &str, label: &str, range| {
+            let mut fields = self.prop(ui, layer, name, label, "num");
+            // A formula has several values, which only fit into fields.
+            if let [one] = &mut fields[..] {
+                if one.text.is_empty() {
+                    one.text = "0".into();
+                }
+                if one.text.parse::<f64>().is_ok() {
+                    (one.kind, one.range) = ("slide", range);
+                }
+            }
+            out.extend(fields);
+        };
+        slide(ui, "rotate", "Rotation", [-180., 180.]);
+        if !words {
+            slide(ui, "glow", "Glow", [0., 60.]);
+            if ui.layer_value(layer, "glow").num().unwrap_or(0.) > 0. {
+                let mut color = self.prop(ui, layer, "glow_color", "Glow color", "color");
+                if color[0].color.is_none() {
+                    color[0].color = ui.layer_value(layer, "color").color();
+                }
+                out.extend(color);
+            }
+            out.extend(self.choice(
+                ui,
+                layer,
+                "mask",
+                "Mask",
+                &[
+                    ("none", "None"),
+                    ("rounded", "Rounded"),
+                    ("circle", "Circle"),
+                ],
+                "none",
+            ));
+        }
+        out.extend(self.choice(
+            ui,
+            layer,
+            "blend",
+            "Blend",
+            &[
+                ("normal", "Normal"),
+                ("add", "Add"),
+                ("multiply", "Multiply"),
+            ],
+            "normal",
+        ));
+        if !words && layer.kind != "image" {
+            let mut border = self.prop(ui, layer, "border_picture", "Border picture", "file");
+            border.truncate(1);
+            out.extend(border);
+        }
+        if self.pack && !picture(ui, layer).is_empty() {
+            let name = ui.layer_value(layer, "pack").text();
+            let pack = !name.is_empty();
+            out.push(Field {
+                id: "from".into(),
+                label: "Picture from".into(),
+                kind: "choice",
+                text: if pack { "pack" } else { "theme" }.into(),
+                choices: options(&[("theme", "Theme"), ("pack", "Resource pack")]),
+                set: true,
+                ..Default::default()
+            });
+            if pack {
+                out.extend(self.prop(ui, layer, "pack", "Pack picture", "text"));
+                if !ui.has_picture(&format!("{PACK}{name}")) {
+                    out.push(Field {
+                        id: "warn".into(),
+                        label: "The resource packs have no picture with this name, so the theme's shows.".into(),
+                        kind: "warn",
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+        out
+    }
+
     pub fn fields(&self, ui: &mut Ui, layer: &Layer) -> Vec<Group> {
         let doc = &self.draft.now;
         let Some(i) = doc.find(layer.at) else {
@@ -237,7 +344,7 @@ impl Editor {
             });
             return vec![("Settings".into(), fields.collect())];
         }
-        let (frame, area, scale) = ui.layer_frame(layer);
+        let (frame, area, scale, _) = ui.layer_frame(layer);
         let free = ui.layer_value(layer, "absolute").truthy();
         let written = syntax::PROPS
             .iter()
@@ -445,6 +552,7 @@ impl Editor {
             look.extend(fields);
         }
 
+        let effects = self.effects(ui, layer);
         let mut use_ = self.prop(ui, layer, "label", "Name", "text");
         use_[0].label = "Spoken name".into();
         if holder {
@@ -468,6 +576,7 @@ impl Editor {
             ("Text".into(), words),
             ("Picture".into(), picture),
             ("Look".into(), look),
+            ("Effects".into(), effects),
             ("Use".into(), use_),
         ]
     }
@@ -548,6 +657,8 @@ impl Editor {
     pub fn written(kind: &str, text: &str) -> String {
         let text = text.trim();
         match kind {
+            // Words that the language doesn't know by themselves.
+            "choice" if syntax::plain(text).is_none() => quote(text),
             "text" => match text.strip_prefix('=') {
                 Some(formula) => formula.trim().into(),
                 None => quote(text),

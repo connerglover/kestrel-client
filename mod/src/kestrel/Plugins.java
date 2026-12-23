@@ -204,6 +204,7 @@ public final class Plugins {
                 values[at] = value;
             }
         }
+        Parts.want(Native.read());
         pictures(client, b, false);
         apply(client);
     }
@@ -447,6 +448,7 @@ public final class Plugins {
             for (int i = 0; i < 8; i++) {
                 (i < 4 ? at : clip)[i % 4] = b.getFloat();
             }
+            float turn = b.getFloat();
             boolean cut = at[0] < clip[0] || at[1] < clip[1] || at[0] + at[2] > clip[0] + clip[2]
                     || at[1] + at[3] > clip[1] + clip[3];
             if (cut) {
@@ -456,6 +458,11 @@ public final class Plugins {
             }
             GlStateManager.pushMatrix();
             GlStateManager.translate(Math.round(at[0]), Math.round(at[1]), 0);
+            if (turn != 0) {
+                GlStateManager.translate(at[2] / 2, at[3] / 2, 0);
+                GlStateManager.rotate(turn, 0, 0, 1);
+                GlStateManager.translate(-at[2] / 2, -at[3] / 2, 0);
+            }
             if (what == 0 && Item.byRawId(id) != null) {
                 GlStateManager.scale(at[2] / 16, at[2] / 16, 1);
                 ItemStack stack = new ItemStack(Item.byRawId(id), 1, kind);

@@ -24,7 +24,7 @@ pub struct Doc {
 
 pub struct Draft {
     pub now: Doc,
-    read: Read,
+    pub read: Read,
     contract: Contract,
     /// The version before a change that is still going on.
     base: Option<Doc>,

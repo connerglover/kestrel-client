@@ -34,6 +34,7 @@ enum Event {
     PickedPlugin(PathBuf),
     PickedFolder(PathBuf),
     PickedShared(PathBuf),
+    PickedPicture(PathBuf),
     Worked(files::Done),
     Copying(kestrel_store::import::Step),
     Fetched(sources::Done),
@@ -647,6 +648,13 @@ impl App {
                         .add_filter("Kestrel profiles and themes", &["kprofile", "ktheme"]);
                     self.pick(dialog.pick_file(), Event::PickedShared);
                 }
+                Ask::PickPicture => {
+                    let dialog = rfd::AsyncFileDialog::new()
+                        .set_parent(&window)
+                        .set_title("Choose a picture")
+                        .add_filter("Pictures", &["png", "jpg", "jpeg"]);
+                    self.pick(dialog.pick_file(), Event::PickedPicture);
+                }
                 Ask::Save(name, bytes) => {
                     let end = name.rsplit('.').next().unwrap_or_default().to_string();
                     let kind = if end == "ktheme" {
@@ -983,6 +991,7 @@ impl ApplicationHandler<Event> for App {
                 let work = self.desk.picked_folder(&folder);
                 self.begin(work);
             }
+            Event::PickedPicture(file) => self.desk.bring_picture(&file),
             Event::PickedShared(file) => self.begin(Work::Read(file)),
             Event::Copying(step) => self.desk.copying(step),
             Event::Worked(done) => {
@@ -1085,7 +1094,9 @@ impl ApplicationHandler<Event> for App {
             WindowEvent::DroppedFile(path) => {
                 self.desk.dropping = false;
                 self.desk.refresh();
-                if self.desk.editor.is_none() {
+                if self.desk.editor.is_some() {
+                    self.desk.bring_picture(&path);
+                } else {
                     let work = self.desk.dropped(&path);
                     self.begin(work);
                 }

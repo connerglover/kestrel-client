@@ -48,7 +48,7 @@ fn start() -> Result<()> {
     let (mut build, mut options, mut terminal) = (None, String::new(), false);
     let (mut size, mut dpi, mut sets) = ([1260, 790], 1., Vec::new());
     let mut behind = None;
-    let (mut edit, mut click) = (false, None);
+    let (mut edit, mut clicks) = (false, Vec::new());
     while let Some(arg) = args.next() {
         let name = arg.to_string_lossy().to_string();
         let mut value = || args.next().ok_or(format!("{name} needs a value."));
@@ -67,7 +67,7 @@ fn start() -> Result<()> {
             "--click" => {
                 let text = value()?.to_string_lossy().to_string();
                 let (x, y) = text.split_once('x').ok_or("Use a place such as 200x300.")?;
-                click = Some([number(x)?, number(y)?]);
+                clicks.push([number(x)?, number(y)?]);
             }
             "--set" => sets.push(value()?.to_string_lossy().to_string()),
             "--dpi" => dpi = number(&value()?.to_string_lossy())?,
@@ -111,7 +111,7 @@ fn start() -> Result<()> {
         desk.edit()?;
     }
     match file {
-        Some(file) => capture::save(&mut desk, &file, size, dpi, &sets, click),
+        Some(file) => capture::save(&mut desk, &file, size, dpi, &sets, &clicks),
         None => shell::run(desk),
     }
 }

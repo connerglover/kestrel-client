@@ -59,16 +59,19 @@ pub struct Drawn {
     pub at: [f32; 4],
     /// The part of the window it may cover.
     pub clip: [f32; 4],
+    /// How far it is rotated around its middle, in degrees.
+    pub turn: f32,
 }
 /// Everything a theme left room for and that the game draws.
 pub(crate) fn pictures(ui: &Ui, dpi: f32) -> Vec<Drawn> {
     let place = |a: Area| [a.x, a.y, a.w, a.h].map(|n| n * dpi);
     let all = ui.seen().into_iter();
-    all.filter_map(|(name, area, clip)| {
+    all.filter_map(|(name, area, clip, turn)| {
         Some(Drawn {
             what: Picture::read(&name)?,
             at: place(area),
             clip: place(clip),
+            turn,
         })
     })
     .collect()
@@ -417,8 +420,9 @@ impl Hud {
         self.ui.theme().uses("game")
     }
     /// Take in one of the game's pictures, for themes that look like it.
-    pub fn picture(&mut self, name: &str, picture: Rc<theme::Picture>) {
-        self.ui.set_picture(name, picture);
+    /// Without one, the resource pack no longer has it.
+    pub fn picture(&mut self, name: &str, picture: Option<Rc<theme::Picture>>) {
+        self.ui.offer_picture(name, picture);
         self.stale = true;
     }
     pub fn letters(&mut self, files: Vec<Vec<u8>>) {
@@ -447,6 +451,9 @@ impl Hud {
             shown,
         })
         .collect()
+    }
+    pub fn look(&mut self) -> &mut Ui {
+        &mut self.ui
     }
     /// What an editor works on.
     pub fn parts(&mut self) -> (&mut Ui, &mut Renderer) {

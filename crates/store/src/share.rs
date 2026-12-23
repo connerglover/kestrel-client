@@ -190,7 +190,8 @@ pub fn read(path: &Path) -> Result<Shared> {
             continue;
         }
         let name = entry.name().map_err(|_| BAD)?.into_owned();
-        let limit = if name.starts_with("theme/") {
+        let picture = crate::own::is_picture(&name);
+        let limit = if picture || name.starts_with("theme/") {
             FILE
         } else {
             TEXT
@@ -209,7 +210,7 @@ pub fn read(path: &Path) -> Result<Shared> {
             about = Some(serde_json::from_slice::<About>(&bytes).map_err(|_| BAD)?);
         } else if let Some(name) = name.strip_prefix("theme/").filter(|n| good_path(n)) {
             theme_files.insert(name.into(), bytes);
-        } else if crate::own::SHARED_FILES.contains(&&*name) {
+        } else if picture || crate::own::SHARED_FILES.contains(&&*name) {
             files.insert(name, bytes);
         } else {
             return Err(BAD);
@@ -299,6 +300,7 @@ mod tests {
             r#"{"schema":1,"game":{"calm":true},"preset":"balanced","shader":{"fov":90,"rays":true},"recent":["secret"],"secret":"secret"}"#,
         );
         put("hud.kui", "tidy");
+        put("frame.png", "a picture");
         put(
             "profile.json",
             r#"{"schema":1,"theme":"kestrel","account":{"id":"secret","name":"secret"}}"#,
@@ -323,6 +325,8 @@ mod tests {
         );
         assert_eq!((got.facts().fov, got.facts().keys), (90., 2));
         own.take_shared(2, &got, &[Part::Look, Part::Hud]).unwrap();
+        // The HUD's pictures come along, and back out of a backup.
+        assert!(own.folder(2).join("frame.png").is_file());
         let facts = own.facts(2).unwrap();
         assert_eq!(
             (facts.fov, &*facts.look, facts.hud),
@@ -334,7 +338,10 @@ mod tests {
 
         // Only what was chosen is in the file.
         let less = own.share(1, &[Part::Hud]).unwrap();
-        assert_eq!(less.files.keys().collect::<Vec<_>>(), ["hud.kui"]);
+        assert_eq!(
+            less.files.keys().collect::<Vec<_>>(),
+            ["frame.png", "hud.kui"]
+        );
         let camera = own.share(1, &[Part::Look]).unwrap();
         let text = String::from_utf8_lossy(&camera.files["kestrel-options.json"]).into_owned();
         assert!(text.contains("rays") && !text.contains("fov") && !text.contains("calm"));

@@ -439,6 +439,30 @@ final class Parts {
         }
     }
 
+    /** Pictures of the resource pack that Kestrel's look uses, and which of them were sent. */
+    private static final java.util.Map<String, Boolean> WANTED = new java.util.LinkedHashMap<String, Boolean>();
+
+    /** Themes come from anyone, so they only get pictures of the pack. */
+    static void want(String names) {
+        for (String name : names.split("\n")) {
+            if (name.matches("[a-z0-9_./-]{1,120}") && !name.contains("..") && WANTED.size() < 200
+                    && !WANTED.containsKey(name)) {
+                WANTED.put(name, false);
+            }
+        }
+    }
+
+    static void sendWanted(MinecraftClient client) {
+        for (java.util.Map.Entry<String, Boolean> each : WANTED.entrySet()) {
+            if (!each.getValue()) {
+                each.setValue(true);
+                if (!send(client, "pack " + each.getKey(), "textures/" + each.getKey() + ".png")) {
+                    Native.art("pack " + each.getKey(), new byte[0]);
+                }
+            }
+        }
+    }
+
     private static void send(MinecraftClient client) {
         if (!listens) {
             listens = true;
@@ -457,7 +481,11 @@ final class Parts {
             for (String[] each : PICTURES) {
                 send(client, each[0], each[1]);
             }
+            for (java.util.Map.Entry<String, Boolean> each : WANTED.entrySet()) {
+                each.setValue(false);
+            }
         }
+        sendWanted(client);
         boolean unicode = Reach.<Boolean>get(client.textRenderer, TextRenderer.class, "k");
         if (unicode != plain) {
             plain = unicode;
@@ -476,7 +504,7 @@ final class Parts {
         }
     }
 
-    private static void send(MinecraftClient client, String name, String path) {
+    private static boolean send(MinecraftClient client, String name, String path) {
         try {
             InputStream from = client.getResourceManager().getResource(new Identifier(path)).getInputStream();
             try {
@@ -484,8 +512,10 @@ final class Parts {
             } finally {
                 from.close();
             }
+            return true;
         } catch (IOException missing) {
             // Some pages of letters don't exist.
+            return false;
         }
     }
 }

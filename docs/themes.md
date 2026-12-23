@@ -20,10 +20,14 @@ Choose **Edit this theme** in Settings, or press Ctrl+E. A theme that comes with
 - V move, H move the canvas. The other tools draw a box, row, column, text or icon. Ctrl+wheel zooms and the middle button moves the canvas.
 - Ctrl+Z and Ctrl+Y undo and redo. The arrow keys move by 1, or 10 with Shift.
 - With nothing selected, the right side shows the theme's own colors and numbers.
+- **Effects** has rotation, glow, mask, blend and a border picture. **Choose** next to a picture, or a picture dropped on the window, copies a PNG or JPEG of up to 4096 by 4096 into the theme's folder.
+- The lock in the layers, or Ctrl+Shift+L, protects an element and everything in it from changes.
+- With three or more elements selected, **Space evenly** makes the gaps between them equal.
+- The buttons at the top left show the page in other window sizes. The rulers count in the page's own units.
 - **Try it** lets you click through the page. What its buttons would do in the launcher is left out.
 - Elements inside a part change everywhere the part is used.
 
-Ctrl+Shift+Backspace returns to the default theme if yours becomes unusable. The editor has its own look, so your theme can't break it. It does not open in the game yet.
+Ctrl+Shift+Backspace returns to the default theme if yours becomes unusable. The editor has its own look, so your theme can't break it. In the game it opens from **Edit all** while you arrange the HUD, or with Ctrl+E on a menu page.
 
 ## A small theme
 
@@ -78,13 +82,15 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Layout | `padding` `margin` `gap` `align` `justify` `self` `wrap` `scroll` `clip`. Four sides are `[top, right, bottom, left]` |
 | Placement | `absolute: true` with `left` `top` `right` `bottom` |
 | Surface | `fill` `fill2` `angle` `radius` `border` `border_color` `shadow` `shadow_color` `shadow_y` `opacity` |
+| Effects | `glow` is how far light reaches around the element, in `glow_color`. `rotate` turns it and its contents around its middle, in degrees. `mask` is `"rounded"` or `"circle"` and cuts the contents too. `blend` is `"add"` or `"multiply"`. Glass always blends normally |
+| Border picture | `border_picture` is a picture whose corners keep their size while the rest fits the element. `edge` is how much of the picture's sides the corners take, in its pixels (16 without it). `edges: "repeat"` repeats the sides instead of stretching them |
 | Glass | `glass` is the blur strength. It blurs whatever is behind the element. `saturate` adjusts its color. `bend` makes it a pane with a round edge that refracts what is behind: `bend` is its thickness, `bevel` the width of the round edge, `shine` the highlight and `fringe` the color split |
 | Movement | `x` `y` `scale`. A percentage in `x` or `y` is of the element's own size, so `left: 50%  x: -50%` centers it |
 | Text | `text` or `runs` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` `shadow`. `runs` is a list of pieces, each with `text` `color` and, if needed, `bold` `slanted` `under` `struck`. `shadow` is how far down and right a copy lies, in `shadow_color`. With `shadow_tint: 0.25` the copy has each piece's own color, that much as bright |
 | Icon | `path` (SVG path data) `view` `stroke`. A stroke of 0 fills the shape |
-| Image | `source` `fit` `zoom` `focus_x` `focus_y`. `cut: [x, y, width, height]` shows a part of the picture, measured as if the whole were `cut_of` wide (256 without it). `crisp: true` keeps its pixels sharp |
+| Image | `source` `fit` `zoom` `focus_x` `focus_y`. `cut: [x, y, width, height]` shows a part of the picture, measured as if the whole were `cut_of` wide (256 without it). `crisp: true` keeps its pixels sharp. `pack: "gui/widgets"` takes that picture from the player's resource pack, or from Minecraft, and shows `source` or `border_picture` when neither has it. This works in the HUD and the menus in the game |
 | Input | `bind` (a state) `placeholder` `limit` `autofocus` `text_align`. `lines: true` takes several lines. `caret: "end"` starts after the text instead of selecting it |
-| Use | `hidden` `piece` (a name the program looks for) `label` `disabled` `drag` `modal` `default` `ring` `ring_width` |
+| Use | `hidden` `piece` (a name the program looks for) `label` `disabled` `drag` `modal` `default` `ring` `ring_width` `locked` (only for the editor) |
 
 `color`, `size`, `weight`, `font` and `ring` pass down to everything inside. `label` names a control for keyboard and assistive use. `modal` keeps focus inside a dialog. `default` is what Enter activates from a text field. `autofocus` moves the keyboard to an element when it appears or when the value turns true.
 

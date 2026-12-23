@@ -5,6 +5,7 @@
 //! out what [`Editor::take`] returns.
 mod canvas;
 mod fields;
+mod pictures;
 pub mod source;
 mod stage;
 
@@ -21,6 +22,7 @@ use source::{Draft, Result, Splice, moved, sorted};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io,
+    path::PathBuf,
     rc::Rc,
 };
 
@@ -49,12 +51,22 @@ const CONTRACT: Contract = Contract {
         "paint",
         "colors",
         "page",
+        "sized",
+        "rulers",
+        "frame",
+        "refused",
     ],
     actions: &[
         ("tool", 1),
         ("row", 1),
         ("fold", 1),
         ("eye", 1),
+        ("lock", 1),
+        ("size", 1),
+        ("slide_to", 2),
+        ("border_pick", 1),
+        ("border_edge", 1),
+        ("border_repeat", 1),
         ("put", 2),
         ("flip", 1),
         ("clear", 1),
@@ -87,6 +99,8 @@ pub enum Out {
     Copy(String),
     /// Send the clipboard's text to [`Editor::insert`].
     Paste,
+    /// Let someone choose a picture for [`Editor::bring`].
+    Picture,
     Close,
     Minimize,
     Maximize,
@@ -116,8 +130,13 @@ pub struct Setup<'a> {
     pub contract: Contract,
     /// Only move and resize whole parts, such as for a HUD.
     pub simple: bool,
-    /// Show buttons for the window, since the page's own can't be used.
+    /// Runs in a window of its own. It shows buttons for it, since the page's
+    /// can't be used, and can ask for a file.
     pub windowed: bool,
+    /// Elements can show pictures of the game's resource pack.
+    pub pack: bool,
+    /// The theme's folder, where its pictures are.
+    pub folder: PathBuf,
 }
 
 struct Paint {
@@ -134,6 +153,13 @@ pub struct Editor {
     title: String,
     simple: bool,
     windowed: bool,
+    pack: bool,
+    folder: PathBuf,
+    border: Option<pictures::Border>,
+    /// Why a picture can't be used.
+    refused: String,
+    /// How large the page is made, or empty for the window's size.
+    sized: String,
     trying: bool,
     panels: bool,
     tool: String,
@@ -197,6 +223,11 @@ impl Editor {
             title: setup.title.into(),
             simple: setup.simple,
             windowed: setup.windowed,
+            pack: setup.pack,
+            folder: setup.folder,
+            border: None,
+            refused: String::new(),
+            sized: String::new(),
             trying: false,
             panels: true,
             tool: "move".into(),
@@ -319,6 +350,14 @@ impl Editor {
         })
         .collect()
     }
+    /// Whether something selected must stay as it is, and say so.
+    fn stays(&mut self) -> bool {
+        let locked = self.picked().iter().any(|i| self.layers[*i].locked);
+        if locked {
+            self.say("This is locked. Unlock it to change it.");
+        }
+        locked
+    }
     fn main(&self) -> Option<usize> {
         self.picked().last().copied()
     }
@@ -410,6 +449,10 @@ impl Editor {
         for command in self.chrome.take_commands() {
             let text = |i: usize| command.args[i].text().to_string();
             let num = |i: usize| command.args[i].num().unwrap_or(0.) as f32;
+            let changes = ["put", "flip", "clear", "add", "scrub", "slide_to", "resize"];
+            if changes.contains(&&*command.name) && self.stays() {
+                continue;
+            }
             match &*command.name {
                 "tool" => {
                     self.tool = text(0);
@@ -433,7 +476,34 @@ impl Editor {
                     let i = num(0) as usize;
                     if i < self.layers.len() {
                         self.select(&[i]);
-                        self.hide(ui);
+                        self.act(ui, "hide");
+                    }
+                }
+                "lock" => {
+                    let i = num(0) as usize;
+                    if i < self.layers.len() {
+                        self.select(&[i]);
+                        self.lock(ui);
+                    }
+                }
+                "size" => {
+                    self.sized = text(0);
+                    self.fit = true;
+                }
+                "slide_to" => {
+                    self.draft.begin();
+                    self.fresh(ui);
+                    self.slide(ui, &text(0), num(1));
+                }
+                "border_pick" => self.show_border(&text(0)),
+                "border_edge" => {
+                    if let Some(border) = &mut self.border {
+                        border.edge = (4. + 56. * num(0)).round();
+                    }
+                }
+                "border_repeat" => {
+                    if let Some(border) = &mut self.border {
+                        border.repeat = command.args[0].truthy();
                     }
                 }
                 "put" => self.put(ui, &text(0), &text(1)),
@@ -497,6 +567,12 @@ impl Editor {
     }
 
     pub(crate) fn act(&mut self, ui: &mut Ui, name: &str) {
+        let changes = [
+            "delete", "cut", "group", "ungroup", "forward", "back", "hide", "reset", "spread",
+        ];
+        if changes.contains(&name) && self.stays() {
+            return;
+        }
         match name {
             "undo" | "redo" => {
                 self.settle();
@@ -557,7 +633,14 @@ impl Editor {
             "group" => self.group(),
             "ungroup" => self.ungroup(),
             "forward" | "back" => self.reorder(name == "forward"),
-            "hide" => self.hide(ui),
+            "hide" => self.toggle(ui, "hidden"),
+            "lock" => self.lock(ui),
+            "spread" => self.spread(ui),
+            "border_open" => self.open_border(ui),
+            "border_use" => self.use_border(),
+            "border_file" => self.out.push(Out::Picture),
+            "border_close" => self.border = None,
+            "refused_ok" => self.refused.clear(),
             "reset" => self.reset(false),
             "reset_all" => self.reset(true),
             "part" => {
@@ -723,7 +806,16 @@ impl Editor {
             Ok(())
         });
     }
-    fn hide(&mut self, ui: &Ui) {
+    fn lock(&mut self, ui: &Ui) {
+        let Some(i) = self.main() else { return };
+        let around = self.layers[i].parent;
+        if around.is_some_and(|p| self.layers[p].locked) {
+            return self.say("What is around it is locked. Unlock that first.");
+        }
+        self.toggle(ui, "locked");
+    }
+    /// Turn a switch of the selected element on or off.
+    fn toggle(&mut self, ui: &Ui, prop: &str) {
         let Some(i) = self.main() else { return };
         let target = if self.layers[i].part {
             self.below(i).next()
@@ -731,15 +823,15 @@ impl Editor {
             Some(i)
         };
         let Some(t) = target else { return };
-        let hidden = ui.layer_value(&self.layers[t], "hidden").truthy();
+        let on = ui.layer_value(&self.layers[t], prop).truthy();
         let at = self.layers[t].at;
         self.once(|e| {
             let doc = &e.draft.now;
-            let i = doc.find(at).ok_or("This part can't be hidden.")?;
-            let splice = if hidden {
-                doc.unset(i, "hidden", None)
+            let i = doc.find(at).ok_or("This part can't be changed here.")?;
+            let splice = if on {
+                doc.unset(i, prop, None)
             } else {
-                Some(doc.set(i, "hidden", None, "true"))
+                Some(doc.set(i, prop, None, "true"))
             };
             e.change(&splice.into_iter().collect::<Vec<_>>())
         });
@@ -760,8 +852,10 @@ impl Editor {
         let list = if all {
             let doc = &self.draft.now;
             let element = |i: &usize| matches!(doc.spots()[*i].what, Thing::Element { .. });
+            let free = |i: &usize| doc.prop(*i, "locked").is_none();
             (0..doc.spots().len())
                 .filter(element)
+                .filter(free)
                 .filter(|i| named(doc, *i).is_some())
                 .collect()
         } else {
@@ -820,6 +914,17 @@ impl Editor {
                     return self.say("Use a number here.");
                 };
                 self.place(ui, id, new, new - old);
+            }
+            "from" => {
+                let own = self.main().map(|i| fields::picture(ui, &self.layers[i]));
+                let own = own.unwrap_or_default();
+                let source = own.rsplit('/').next().unwrap_or_default();
+                let name = source.split('.').next().unwrap_or_default();
+                let value = match text {
+                    "pack" => source::quote(&format!("gui/{name}")),
+                    _ => String::new(),
+                };
+                self.once(|e| e.write("p:pack", &value));
             }
             "mode_w" | "mode_h" => self.size_mode(ui, id == "mode_w", text),
             "kind" => {
@@ -1100,7 +1205,11 @@ impl Editor {
             "arrowdown" => return self.nudge(ui, [0., by]),
             _ if repeat => return,
             "escape" => {
-                if self.drag.is_some() {
+                if !self.refused.is_empty() {
+                    self.refused.clear();
+                } else if self.border.is_some() {
+                    self.border = None;
+                } else if self.drag.is_some() {
                     self.drag = None;
                     self.drop = None;
                     self.guides.clear();
@@ -1122,7 +1231,7 @@ impl Editor {
         }
         if self.simple {
             if matches!(name, "delete" | "backspace") {
-                self.hide(ui);
+                self.act(ui, "hide");
             }
             return;
         }
@@ -1136,6 +1245,7 @@ impl Editor {
             ("v", true, _) => "paste",
             ("p", true, _) => "try",
             ("h", true, true) => "hide",
+            ("l", true, true) => "lock",
             ("\\", true, _) => "panels",
             ("enter", _, false) => "child",
             ("enter", _, true) => "parent",
@@ -1246,6 +1356,7 @@ impl Editor {
 
     fn groups(&self, ui: &mut Ui) -> Vec<fields::Group> {
         match self.main() {
+            Some(i) if self.layers[i].locked => Vec::new(),
             Some(i) => self.fields(ui, &self.layers[i].clone()),
             None if self.draft.now.picked.is_empty() => self.theme_fields(ui),
             None => Vec::new(),
@@ -1256,6 +1367,13 @@ impl Editor {
     /// the interface gets, both in logical pixels. `base` is the page's normal zoom.
     pub fn update(&mut self, ui: &mut Ui, now: f64, size: [f32; 2], page: [f32; 2], base: f32) {
         self.now = now;
+        let page = match &*self.sized {
+            _ if self.simple => page,
+            "1920" => [1920. / base, 1080. / base],
+            "2560" => [2560. / base, 1440. / base],
+            "small" => self.draft.now.theme.window.least.map(|n| n as f32),
+            _ => page,
+        };
         if self.note.1 < now {
             self.note.0.clear();
         }
@@ -1357,6 +1475,7 @@ impl Editor {
                     ("open", self.open.contains(&l.key).into()),
                     ("seen", l.shown.into()),
                     ("hidden", l.hidden.into()),
+                    ("locked", l.locked.into()),
                     ("here", picked.contains(i).into()),
                 ])
             });
@@ -1368,7 +1487,7 @@ impl Editor {
             self.groups(ui)
         };
         let adds = match picked.last().map(|i| &self.layers[*i]) {
-            Some(l) if !l.part && !matches!(l.kind, "text" | "icon") => {
+            Some(l) if !l.part && !l.locked && !matches!(l.kind, "text" | "icon") => {
                 let new = fields::ADDS
                     .iter()
                     .filter(|a| ui.layer_source(l, a.0).is_none());
@@ -1445,6 +1564,10 @@ impl Editor {
             ),
             ("paint", paint),
             ("colors", colors),
+            ("sized", self.sized.as_str().into()),
+            ("rulers", self.rulers()),
+            ("frame", self.border_data()),
+            ("refused", self.refused.as_str().into()),
             (
                 "page",
                 format!("{} by {}", self.page[0].round(), self.page[1].round())
@@ -1494,6 +1617,8 @@ impl Editor {
             ("note", note.as_str().into()),
             ("about", about.join(" ").as_str().into()),
             ("part", l.part.into()),
+            ("count", (count as f64).into()),
+            ("locked", l.locked.into()),
             (
                 "hidden",
                 (l.hidden || top.is_some_and(|t| self.layers[t].hidden)).into(),
@@ -1638,7 +1763,11 @@ screen main {
     }
     impl Walk {
         fn new(simple: bool) -> Self {
+            Self::with(simple, std::env::temp_dir().join("kestrel-editor-none"))
+        }
+        fn with(simple: bool, folder: PathBuf) -> Self {
             let none = |_: &str| Err(io::ErrorKind::NotFound.into());
+            let own = folder.clone();
             let theme = Theme::from_source(TEXT, none, PAGE, None).unwrap();
             let mut ui = Ui::new(
                 Rc::new(theme),
@@ -1650,10 +1779,12 @@ screen main {
                 title: "Test",
                 text: TEXT,
                 first: Some(TEXT),
-                read: Box::new(none),
+                read: Box::new(move |name| std::fs::read(own.join(name))),
                 contract: PAGE,
                 simple,
                 windowed: false,
+                pack: true,
+                folder,
             };
             let editor = Editor::new(setup, &mut ui).unwrap();
             let mut w = Self {
@@ -1711,7 +1842,9 @@ screen main {
                 self.editor
                     .wheel(&mut self.ui, 0., y - 600., Mods::default());
                 self.wait();
-                y = 600.;
+                let list = self.editor.chrome.controls();
+                let a = list.iter().find(|c| c.0 == name).unwrap().2;
+                y = a.y + a.h / 2.;
             }
             self.click([a.x + a.w / 2., y]);
         }
@@ -1802,6 +1935,113 @@ screen main {
         assert_eq!(w.editor.text().matches("Badge").count(), 2);
         w.press("Delete");
         assert_eq!(w.editor.text().matches("Badge").count(), 1);
+    }
+
+    #[test]
+    fn locked_parts_stay_and_three_get_even_space() {
+        let mut w = Walk::new(false);
+        w.click(w.on(90., 55.));
+        w.press("Lock");
+        w.has("locked: true");
+        // It can't be dragged, chosen on the page or removed.
+        w.drag(w.on(90., 55.), w.on(200., 200.));
+        w.has("left: 40  top: 30");
+        assert!(w.editor.main().is_none());
+        w.press("Layer Badge");
+        w.editor.key(&mut w.ui, "delete", Mods::default(), false);
+        w.has("Badge");
+        w.press("Unlock");
+        assert!(!w.editor.text().contains("locked"));
+
+        w.editor.act(&mut w.ui, "nothing");
+        let three = TEXT.replace(
+            "  row {\n    absolute",
+            "  box { absolute: true  left: 200  top: 40  width: 50  height: 20  fill: accent }\n  \
+             box { absolute: true  left: 410  top: 90  width: 90  height: 20  fill: accent }\n  row {\n    absolute",
+        );
+        w.editor.adopt(&three);
+        w.wait();
+        for (x, y) in [(90., 55.), (210., 50.), (420., 100.)] {
+            let shift = Mods {
+                shift: true,
+                ..Default::default()
+            };
+            let at = w.on(x, y);
+            w.editor.pointer_moved(&mut w.ui, Some(at));
+            w.editor.pointer_down(&mut w.ui, shift);
+            w.editor.pointer_up(&mut w.ui);
+            w.wait();
+        }
+        w.press("Space evenly");
+        // From 40 to 500 with 240 of it used leaves 110 on each side.
+        w.has("left: 250  top: 40");
+        w.has("left: 40  top: 30");
+        w.has("left: 410  top: 90");
+        assert_eq!(w.editor.note.0, "The three parts are 110 apart.");
+    }
+
+    #[test]
+    fn a_picture_becomes_a_border() {
+        let base = std::env::temp_dir().join(format!("kestrel-border-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("theme")).unwrap();
+        let picture = |name: &str, w| {
+            let path = base.join(name);
+            image::RgbaImage::new(w, 20).save(&path).unwrap();
+            path
+        };
+        let mut w = Walk::with(false, base.join("theme"));
+        w.editor.bring(&mut w.ui, &picture("Frame.png", 20));
+        assert!(w.editor.note.0.starts_with("Choose the element"));
+        w.click(w.on(90., 55.));
+        w.editor.bring(&mut w.ui, &picture("large.png", 5000));
+        w.wait();
+        w.press("OK");
+        assert!(w.editor.refused.is_empty() && w.editor.border.is_none());
+        w.editor.bring(&mut w.ui, &base.join("Frame.png"));
+        w.wait();
+        w.press("Repeat");
+        w.press("Use it");
+        w.has("border_picture: \"frame.png\"  edge: 16  edges: \"repeat\"");
+        assert_eq!(w.editor.take().len(), 1, "It saves once");
+        // The pack's picture is asked for, and the theme's shows until it is there.
+        w.press("Picture from Resource pack");
+        w.has("pack: \"gui/frame\"");
+        w.ui.paint(1.);
+        assert!(w.ui.wanted.contains("gui/frame"));
+        let words = w.editor.chrome.shown_text().join(" ");
+        assert!(words.contains("no picture with this name"), "{words}");
+        w.press("Picture from Theme");
+        assert!(!w.editor.text().contains("pack:"));
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn effects_are_set_with_sliders_and_choices() {
+        let mut w = Walk::new(false);
+        w.click(w.on(90., 55.));
+        w.press("Mask Circle");
+        w.has("mask: \"circle\"");
+        w.press("Blend Add");
+        w.has("blend: \"add\"");
+        w.press("Mask None");
+        w.has("mask: none");
+        let list = w.editor.chrome.controls();
+        let slider = list.iter().find(|c| c.0 == "Rotation").unwrap().2;
+        // Three quarters of the way is 90 degrees.
+        let y = slider.y + slider.h / 2.;
+        w.click([slider.x + slider.w * 0.75, y]);
+        w.has("rotate: 90");
+        assert_eq!(w.editor.take().len(), 4, "Each change saves once");
+        // The badge is 100 by 50 around 90, 55. Now it stands upright.
+        w.editor.act(&mut w.ui, "nothing");
+        w.click(w.on(45., 55.));
+        assert!(w.editor.main().is_none());
+        w.click(w.on(90., 95.));
+        assert!(w.editor.main().is_some());
+        w.press("Size 2560");
+        assert_eq!(w.editor.page, [2560., 1440.]);
+        w.press("Size Small");
+        assert_eq!(w.editor.page, [640., 440.]);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! Changes the HUD and the menus from inside the game.
-use kestrel_editor::{Editor, Mods, Out, Read, Setup, Stage};
+use kestrel_editor::{Editor, Mods, Out, Setup, Stage};
 use kestrel_interface::{Contract, Ui, gpu::Renderer};
 use kestrel_overlay::{hud, menu, merge};
 use std::{
@@ -49,7 +49,7 @@ impl Looks {
         let mine = read(file).map_err(failed)?;
         let now = menu::original(file);
         // Someone whose own file is broken has to see that first.
-        if menu::check(file, &mine).is_err() {
+        if menu::check(Some(&self.home), file, &mine).is_err() {
             return Ok(false);
         }
         let from = match read(&base(file)) {
@@ -61,7 +61,7 @@ impl Looks {
             return self.keep(&self.home, &base(file), now).map(|()| false);
         }
         let new = merge::merge(&from, &mine, now);
-        if let Err(e) = menu::check(file, &new) {
+        if let Err(e) = menu::check(Some(&self.home), file, &new) {
             return Err(format!("New parts could not be added to your {file}. {e}"));
         }
         self.keep(&self.home, &format!("before-{file}"), &mine)?;
@@ -69,8 +69,12 @@ impl Looks {
         self.keep(&self.home, &base(file), now)?;
         Ok(true)
     }
+    /// The folder that changes to a file go to.
+    fn place(&self, file: &str) -> &Path {
+        self.in_theme(file).unwrap_or(&self.home)
+    }
     fn save(&self, file: &str, text: &str) -> Result<(), String> {
-        let folder = self.in_theme(file).unwrap_or(&self.home);
+        let folder = self.place(file);
         if folder == self.home && !self.changed(file) {
             // A later version can tell from this what the player changed.
             self.keep(folder, &base(file), menu::original(file))?;
@@ -126,15 +130,17 @@ pub struct After {
 impl Arrange {
     pub fn open(what: What, looks: &Looks, ui: &mut Ui, stage: Stage) -> Result<Self, String> {
         let file = what.file();
-        let folder = looks.folder(file).map(Path::to_path_buf);
-        let text = menu::read(folder.as_deref(), file).map_err(|e| e.to_string())?;
+        // Kestrel's own takes the place of a file that isn't there yet.
+        let folder = looks.place(file).to_path_buf();
+        let text = menu::read(Some(&folder), file).map_err(|e| e.to_string())?;
         let text = String::from_utf8(text).map_err(|e| e.to_string())?;
-        let read: Read = Box::new(move |name| menu::read(folder.as_deref(), name));
         let setup = Setup {
+            pack: true,
+            folder: folder.clone(),
             title: if what == What::Hud { "HUD" } else { "Menus" },
             text: &text,
             first: Some(menu::original(file)),
-            read,
+            read: Box::new(move |name| menu::read(Some(&folder), name)),
             contract: what.contract(),
             simple: what == What::Hud,
             windowed: false,
@@ -159,7 +165,7 @@ impl Arrange {
                 Out::Copy(text) => after.copy = Some(text),
                 Out::Paste => after.paste = true,
                 Out::Close => after.closed = true,
-                Out::Minimize | Out::Maximize => {}
+                Out::Picture | Out::Minimize | Out::Maximize => {}
             }
         }
         after

@@ -92,6 +92,12 @@ pub fn decode(bytes: &[u8]) -> std::result::Result<Picture, image::ImageError> {
     })
 }
 
+/// How large a PNG or JPEG file is, without reading all of it.
+pub fn measure(bytes: &[u8]) -> Option<[u32; 2]> {
+    let reader = image::ImageReader::new(io::Cursor::new(bytes)).with_guessed_format();
+    reader.ok()?.into_dimensions().ok().map(<[u32; 2]>::from)
+}
+
 /// A picture made to fit, for showing many large files at once.
 pub fn decode_small(
     bytes: &[u8],
@@ -119,7 +125,7 @@ pub fn decode_small(
     })
 }
 
-fn is_picture(name: &str) -> bool {
+pub fn is_picture(name: &str) -> bool {
     [".png", ".jpg", ".jpeg"].iter().any(|e| name.ends_with(e))
 }
 

@@ -2,7 +2,7 @@
 use crate::{
     syntax::Name,
     theme::Picture,
-    ui::{Area, Mark, Paint, Shade, Ui},
+    ui::{Area, Blend, Mark, Paint, Shade, Ui},
     value::Rgba,
 };
 use bytemuck::{Pod, Zeroable};
@@ -26,6 +26,8 @@ struct Quad {
     edge: Rgba,
     shape: [f32; 4],
     more: [f32; 4],
+    turn: [f32; 4],
+    clip_turn: [f32; 4],
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -51,6 +53,7 @@ enum Source {
 }
 enum Step {
     Draw {
+        blend: Blend,
         source: Source,
         from: u32,
         to: u32,
@@ -79,7 +82,8 @@ struct Ground {
 pub struct Renderer {
     device: gpu::Device,
     queue: gpu::Queue,
-    quads: gpu::RenderPipeline,
+    /// Normal, add and multiply.
+    quads: [gpu::RenderPipeline; 3],
     copy: gpu::RenderPipeline,
     place: gpu::RenderPipeline,
     shrink: gpu::RenderPipeline,
@@ -156,7 +160,8 @@ impl Renderer {
         });
         let pipeline = |vs: &str, fs: &str, format, blend, instanced: bool| {
             let attributes = gpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4,
-                3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4];
+                3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4,
+                8 => Float32x4, 9 => Float32x4];
             let quads = [Some(gpu::VertexBufferLayout {
                 array_stride: size_of::<Quad>() as u64,
                 step_mode: gpu::VertexStepMode::Instance,
@@ -195,8 +200,21 @@ impl Renderer {
                 cache: None,
             })
         };
-        let blend = Some(gpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
-        let quads = pipeline("vs", "fs", SCENE, blend, true);
+        let normal = gpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING;
+        let quads = [
+            (gpu::BlendFactor::One, gpu::BlendFactor::OneMinusSrcAlpha),
+            (gpu::BlendFactor::One, gpu::BlendFactor::One),
+            (gpu::BlendFactor::Dst, gpu::BlendFactor::OneMinusSrcAlpha),
+        ]
+        .map(|(src_factor, dst_factor)| {
+            let color = gpu::BlendComponent {
+                src_factor,
+                dst_factor,
+                ..normal.color
+            };
+            let blend = gpu::BlendState { color, ..normal };
+            pipeline("vs", "fs", SCENE, Some(blend), true)
+        });
         let copy = pipeline("full", "copy", output, None, false);
         let place = pipeline("placed", "place", SCENE, None, false);
         let shrink = pipeline("full", "shrink", SCENE, None, false);
@@ -323,6 +341,9 @@ impl Renderer {
     ) {
         let mut marks = ui.paint(dpi);
         for mark in &mut marks {
+            for turn in [&mut mark.turn, &mut mark.clip_turn] {
+                *turn = turn.placed(1., [page.x.round(), page.y.round()]);
+            }
             for area in [&mut mark.area, &mut mark.clip] {
                 area.x += page.x.round();
                 area.y += page.y.round();
@@ -493,11 +514,17 @@ impl Renderer {
                 let clear = fresh.then_some(gpu::Color::TRANSPARENT);
                 let mut pass = begin(&mut encoder, &screen.scene, clear);
                 fresh = false;
-                pass.set_pipeline(&self.quads);
                 pass.set_bind_group(0, &self.base, &[]);
                 pass.set_bind_group(2, &self.pass_group, &[0]);
                 pass.set_vertex_buffer(0, self.buffer.slice(..));
-                while let Some(Step::Draw { source, from, to }) = steps.get(at) {
+                while let Some(Step::Draw {
+                    blend,
+                    source,
+                    from,
+                    to,
+                }) = steps.get(at)
+                {
+                    pass.set_pipeline(&self.quads[*blend as usize]);
                     let texture = match source {
                         Source::None => &self.empty,
                         Source::Picture(name) => {
@@ -614,9 +641,13 @@ impl Renderer {
                 clip: flat(mark.clip),
                 shape: [mark.radius, 0., mark.clip_radius, 0.],
                 more: [0., 0., mark.opacity, 0.],
+                turn: mark.turn.0,
+                clip_turn: mark.clip_turn.0,
                 ..Default::default()
             };
             let mut source = None;
+            let mut blend = mark.blend;
+            let bounds = mark.turn.around(&mark.area);
             match &mark.paint {
                 Paint::Fill {
                     a,
@@ -630,10 +661,11 @@ impl Renderer {
                     quad.more[1] = angle.to_radians();
                     quads.push(quad);
                 }
-                Paint::Shadow { color, blur } => {
+                Paint::Shadow { color, blur, glow } => {
                     quad.a = *color;
                     quad.shape[3] = *blur;
                     quad.more[0] = 1.;
+                    quad.more[3] = f32::from(u8::from(*glow));
                     quads.push(quad);
                 }
                 Paint::Glass {
@@ -646,9 +678,11 @@ impl Renderer {
                     border,
                     border_color,
                 } => {
+                    // It already holds what is below it.
+                    blend = Blend::Normal;
                     let sharp = lens.is_some();
                     let near = blurred.is_some_and(|r| r.1 == sharp && (r.0 - blur).abs() < 0.5);
-                    if (!near || since.iter().any(|s| s.meets(&mark.area))) && blurs < 24 {
+                    if (!near || since.iter().any(|s| s.meets(&bounds))) && blurs < 24 {
                         steps.push(if sharp {
                             Step::Lens(*blur)
                         } else {
@@ -677,17 +711,25 @@ impl Renderer {
                     uv,
                     crisp,
                 } => {
-                    let same = |p: &(Rc<Picture>, _)| Rc::ptr_eq(&p.0, picture);
-                    if !self.pictures.get(name).is_some_and(same) {
-                        if name.starts_with(LIVE) {
-                            self.pictures.retain(|n, _| !n.starts_with(LIVE));
-                        }
-                        let group =
-                            upload(&self.device, &self.queue, &self.texture_layout, picture);
-                        self.pictures.insert(name.clone(), (picture.clone(), group));
-                    }
+                    self.keep(name, picture);
                     quad.uv = *uv;
                     quad.more[0] = 3.;
+                    quad.more[3] = f32::from(u8::from(*crisp));
+                    source = Some(Source::Picture(name.clone()));
+                    quads.push(quad);
+                }
+                Paint::Border {
+                    name,
+                    picture,
+                    edge,
+                    cut,
+                    tiles,
+                    crisp,
+                } => {
+                    self.keep(name, picture);
+                    quad.uv = [cut[0], cut[1], tiles[0], tiles[1]];
+                    quad.shape[3] = *edge;
+                    quad.more[0] = 6.;
                     quad.more[3] = f32::from(u8::from(*crisp));
                     source = Some(Source::Picture(name.clone()));
                     quads.push(quad);
@@ -736,7 +778,7 @@ impl Renderer {
                     }
                 }
             }
-            since.push(mark.area);
+            since.push(bounds);
             let end = quads.len() as u32;
             if end == start {
                 continue;
@@ -744,10 +786,14 @@ impl Renderer {
             // Marks without a texture can join any batch.
             match steps.last_mut() {
                 Some(Step::Draw {
-                    source: last, to, ..
-                }) if source.is_none()
-                    || *last == Source::None
-                    || source.as_ref() == Some(last) =>
+                    blend: was,
+                    source: last,
+                    to,
+                    ..
+                }) if *was == blend
+                    && (source.is_none()
+                        || *last == Source::None
+                        || source.as_ref() == Some(last)) =>
                 {
                     if let Some(source) = source {
                         *last = source;
@@ -755,6 +801,7 @@ impl Renderer {
                     *to = end;
                 }
                 _ => steps.push(Step::Draw {
+                    blend,
                     source: source.unwrap_or(Source::None),
                     from: start,
                     to: end,
@@ -762,6 +809,19 @@ impl Renderer {
             }
         }
         (quads, steps)
+    }
+
+    /// Upload a picture unless it is there already.
+    fn keep(&mut self, name: &Name, picture: &Rc<Picture>) {
+        let same = |p: &(Rc<Picture>, _)| Rc::ptr_eq(&p.0, picture);
+        if self.pictures.get(name).is_some_and(same) {
+            return;
+        }
+        if name.starts_with(LIVE) {
+            self.pictures.retain(|n, _| !n.starts_with(LIVE));
+        }
+        let group = upload(&self.device, &self.queue, &self.texture_layout, picture);
+        self.pictures.insert(name.clone(), (picture.clone(), group));
     }
 
     fn glyph(&mut self, key: Glyph, ui: &mut Ui) -> Option<Slot> {

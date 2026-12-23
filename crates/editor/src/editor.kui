@@ -43,6 +43,8 @@ let i_cross = "m7 7 10 10M17 7 7 17"
 let i_copy = "M8 8h11v11H8ZM5 15V5h10"
 let i_group = "M5 5h14v14H5ZM9 9h6v6H9Z"
 let i_bin = "M5 7h14M9 7V4.500h6V7M7 7l1 12.500h8L17 7"
+let i_lock = "M6.500 11h11v8h-11ZM8.500 11V8.500a3.500 3.500 0 0 1 7 0V11"
+let i_open = "M6.500 11h11v8h-11ZM8.500 11V8.500a3.500 3.500 0 0 1 6.800-1.200"
 let i_window = "M6 6h12v12H6Z"
 
 let tools = [["move", "Move", i_move], ["hand", "Move the canvas", i_hand], ["box", "Box", i_box], ["row", "Row", i_row], ["column", "Column", i_column], ["text", "Text", i_text], ["icon", "Icon", i_icon]]
@@ -69,6 +71,17 @@ part Do(name, shape, what, off) {
 }
 part Panel() { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 12  glass: 30  fill: sheet  border: 1  border_color: rule } }
 part Title(name) { text { text: name  weight: 720  size: 13  margin: [14, 0, 6, 0] } }
+
+part Slider(now) {
+  box { absolute: true  left: 0  right: 0  top: 10  height: 4  radius: 2  fill: #ffffff2e }
+  box { absolute: true  left: 0  top: 10  height: 4  radius: 2  fill: accent  width: 100% * now }
+  box { absolute: true  left: 100% * now  x: -50%  top: 4  width: 16  height: 16  radius: 8  fill: #ffffff }
+}
+part Picks(name, now) {
+  row { grow: 1  height: 25  padding: [0, 8]  radius: 6  align: center  justify: center
+    fill: now ? chosen : hover ? faint : clear  color: now or hover ? ink : soft
+    text { text: name  size: 12 } }
+}
 
 part TypeHere(f) {
   input {
@@ -100,7 +113,7 @@ part Field(f) {
     } else if f.kind == "choice" {
       row {
         height: 30  align: center  gap: 6
-        if f.label != "" { text { text: f.label  size: 12.5  color: soft  width: 56  shrink: 0 } } else { box { width: 56  shrink: 0 } }
+        if f.label != "" { text { text: f.label  size: 12.5  color: soft  width: len(f.choices) < 3 ? 76 : 56  shrink: 0 } } else { box { width: 56  shrink: 0 } }
         row {
           grow: 1  gap: 1  padding: 2  radius: 8  fill: faint
           each c in f.choices {
@@ -113,6 +126,26 @@ part Field(f) {
           }
         }
       }
+    } else if f.kind == "slide" {
+      row {
+        height: 30  align: center  gap: 10
+        text { text: f.label  size: 12.5  color: soft  width: 56  shrink: 0 }
+        box { label: f.label  value: f.at  step: f.step  grow: 1  height: 24  on slide { slide_to(f.id, at) }  Slider(f.at) }
+        row { width: 48  height: 28  padding: [0, 6]  radius: 7  shrink: 0  align: center  fill: faint  border: typing == f.id ? 1.5 : 0  border_color: accent
+          if typing == f.id { TypeHere(f) } else { Value(f) } }
+      }
+    } else if f.kind == "file" {
+      row {
+        height: 30  align: center  gap: 6
+        column { grow: 1  min_width: 0
+          text { text: f.label  size: 12.5  color: soft }
+          if f.text != "" { text { text: f.text  size: 12 } }
+        }
+        row { label: "Choose " + f.label  radius: 8  on click { act("border_open") }  Small("Choose", false, false) }
+        if f.set { row { label: "Remove " + f.label  radius: 6  on click { clear(f.id) }  color: soft  Glyph(i_minus, 14) } }
+      }
+    } else if f.kind == "warn" {
+      text { text: f.label  size: 12.5  color: #ffd38a  wrap: true  margin: [2, 0, 0, 0] }
     } else if f.kind == "note" {
       text { text: f.label + " does several things. Change them in the file."  size: 12.5  color: soft  wrap: true  margin: [6, 0, 0, 0] }
     } else {
@@ -142,12 +175,19 @@ part Header() {
     Panel()
     row { grow: 1  gap: 10  align: center  min_width: 0
       text { text: title  weight: 720 }
-      if width > 900 { text { text: note == "" ? "Changes are saved as you make them" : ""  size: 12.5  color: soft } }
+      if width > 980 {
+        row { gap: 1  padding: 2  radius: 8  fill: faint  shrink: 0
+          each s in [["", "Window"], ["1920", "1920"], ["2560", "2560"], ["small", "Small"]] {
+            row { radius: 6  label: "Size " + pick(s, 1)  on click { size(pick(s, 0)) }  Picks(pick(s, 1), sized == pick(s, 0)) }
+          }
+        }
+      }
     }
     each t in tools {
       row { label: pick(t, 1)  radius: 8  on click { tool(pick(t, 0)) }  Square(pick(t, 2), tool == pick(t, 0) and not trying, false) }
     }
     row { grow: 1  gap: 4  justify: end  align: center
+      if width > 1140 { row { radius: 8  disabled: not head or head.count < 3  on click { act("spread") }  Small("Space evenly", false, not head or head.count < 3) } }
       Do("Undo", i_undo, "undo", not undo)
       Do("Redo", i_redo, "redo", not redo)
       row { label: "Zoom, " + zoom + ", fit to window"  radius: 8  on click { act("fit") }  row { height: 30  min_width: 48  align: center  justify: center  radius: 8  size: 13  color: soft  fill: hover ? hovered : clear  text { text: zoom } } }
@@ -198,6 +238,7 @@ part LayerRow(r) {
       text { text: r.name  size: 12.5  color: r.part ? #d9c7ff : ink  shrink: 0 }
       text { text: r.note  size: 12.5  color: soft }
     }
+    if hover or r.locked { row { label: (r.locked ? "Unlock " : "Lock ") + r.name  color: soft  on click { lock(r.i) }  Glyph(r.locked ? i_lock : i_open, 14) } }
     if hover or r.hidden { row { label: (r.hidden ? "Show " : "Hide ") + r.name  color: soft  on click { eye(r.i) }  Glyph(r.hidden ? i_off : i_eye, 14) } }
   }
 }
@@ -222,15 +263,18 @@ part Right() {
       if head {
         row { align: center  gap: 6
           text { text: head.name  weight: 740  size: 15  color: head.part ? #d9c7ff : ink  grow: 1 }
+          Do(head.locked ? "Unlock" : "Lock", head.locked ? i_lock : i_open, "lock", false)
         }
+        if head.locked { text { text: "Locked. Unlock it to change it."  size: 12.5  color: soft  margin: [3, 0, 0, 0] } }
         if head.about != "" { text { text: head.about  size: 12.5  color: soft  wrap: true  margin: [3, 0, 0, 0] } }
-        row { gap: 2  margin: [6, 0, 0, -6]
+        if head.count > 2 and width <= 1140 { row { radius: 8  margin: [6, 0, 0, 0]  on click { act("spread") }  Small("Space evenly", false, false) } }
+        if not head.locked { row { gap: 2  margin: [6, 0, 0, -6]
           Do("Duplicate", i_copy, "duplicate", false)
           Do("Group", i_group, "group", false)
           Do(head.hidden ? "Show" : "Hide", head.hidden ? i_off : i_eye, "hide", false)
           Do("Delete", i_bin, "delete", false)
-        }
-        if head.part { row { radius: 8  margin: [6, 0, 0, 0]  on click { act("part") }  Small("Edit this part", false, false) } }
+        } }
+        if head.part and not head.locked { row { radius: 8  margin: [6, 0, 0, 0]  on click { act("part") }  Small("Edit this part", false, false) } }
       } else {
         text { text: "Theme"  weight: 740  size: 15 }
         text { text: "Click something to change it. These colors and numbers are used all over the theme."  size: 12.5  color: soft  wrap: true  margin: [3, 0, 0, 0] }
@@ -283,16 +327,87 @@ part Colors() {
   }
 }
 
+// How far things are from the page's corner.
+part Rulers() {
+  let r = rulers
+  box { absolute: true  left: r.left  top: r.top  right: panels ? 260 : 0  height: r.size  fill: #1b1f28  clip: true
+    each t in r.across { box { absolute: true  left: r.size + t.at  top: 0  bottom: 0  width: 1  fill: #ffffff3a
+      text { absolute: true  left: 4  top: 1  width: 40  text: t.text  size: 10.5  color: soft } } }
+  }
+  box { absolute: true  left: r.left  top: r.top  bottom: 0  width: r.size  fill: #1b1f28  clip: true
+    each t in r.down { box { absolute: true  top: r.size + t.at  left: 0  right: 0  height: 1  fill: #ffffff3a
+      text { absolute: true  left: -8  top: 13  width: 34  rotate: -90  text_align: center  text: t.text  size: 10.5  color: soft } } }
+  }
+  box { absolute: true  left: r.left  top: r.top  width: r.size  height: r.size  fill: #1b1f28 }
+}
+
+part Dialog(name) {
+  text { text: name  weight: 740  size: 17 }
+}
+part Border() {
+  box {
+    piece: "panel"  modal: true  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0000007a  align: center  justify: center
+    on outside { act("border_close") }
+    column {
+      width: 440  max_width: 94%  max_height: 94%  padding: 20  gap: 12  radius: 14  fill: #20252f  border: 1  border_color: rule
+      Dialog("Border that stretches")
+      text { text: "Corners keep their size. Edges stretch or repeat."  color: soft  wrap: true }
+      column { height: 140  align: center  justify: center  radius: 8  fill: frame.file == "" ? faint : clear
+        border_picture: "border " + frame.file  edge: frame.edge  edges: frame.repeat ? "repeat" : "stretch"
+        text { text: frame.file == "" ? "Choose a picture below" : "Preview"  color: soft } }
+      column { scroll: true  max_height: 92  shrink: 0
+        row { gap: 4  wrap: true
+          each p in frame.files { row { height: 26  padding: [0, 9]  radius: 7  align: center  label: "Use " + p.name
+            fill: p.here ? chosen : hover ? hovered : faint  color: p.here or hover ? ink : soft
+            on click { border_pick(p.name) }  text { text: p.name  size: 12.5 } } }
+        }
+      }
+      row { align: center  gap: 10
+        text { text: "Drop a PNG or JPEG picture on the window to add it."  size: 12.5  color: soft  wrap: true  grow: 1 }
+        if windowed { row { radius: 8  on click { act("border_file") }  Small("Choose a file", false, false) } }
+      }
+      row { align: center  gap: 12
+        text { text: "Edge"  color: soft  width: 56 }
+        box { label: "Edge"  value: frame.at  step: 0.018  grow: 1  height: 24  on slide { border_edge(at) }  Slider(frame.at) }
+        text { text: frame.edge + " px"  width: 44 }
+      }
+      row { align: center  gap: 12
+        text { text: "Edges"  color: soft  width: 56 }
+        row { gap: 1  padding: 2  radius: 8  fill: faint  width: 180
+          row { grow: 1  radius: 6  label: "Stretch"  on click { border_repeat(false) }  Picks("Stretch", not frame.repeat) }
+          row { grow: 1  radius: 6  label: "Repeat"  on click { border_repeat(true) }  Picks("Repeat", frame.repeat) }
+        }
+      }
+      row { justify: end  gap: 8
+        row { radius: 8  on click { act("border_close") }  Small("Cancel", false, false) }
+        row { radius: 8  disabled: frame.file == ""  on click { act("border_use") }  Small("Use it", true, frame.file == "") }
+      }
+    }
+  }
+}
+part Refused() {
+  box {
+    piece: "panel"  modal: true  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0000007a  align: center  justify: center
+    on outside { act("refused_ok") }
+    column {
+      width: 380  max_width: 94%  padding: 20  gap: 12  radius: 14  fill: #20252f  border: 1  border_color: rule
+      Dialog("This picture can't be used")
+      text { text: refused  color: soft  wrap: true }
+      row { justify: end  row { radius: 8  autofocus: true  on click { act("refused_ok") }  Small("OK", true, false) } }
+    }
+  }
+}
+
 part Overlay(m) {
   let page = m.kind == "page"
   let color = m.kind == "used" ? violet : m.kind == "guide" ? pink : m.kind == "part" ? #ffffff77 : page ? #ffffff1f : m.kind == "twin" ? #4c9dff80 : blue
   if m.kind == "grip" {
-    box { absolute: true  left: m.x - 4  top: m.y - 4  width: 8  height: 8  radius: 2  fill: #ffffff  border: 1.5  border_color: blue }
+    box { absolute: true  left: m.x - 4  top: m.y - 4  width: 8  height: 8  radius: 2  rotate: m.turn  fill: #ffffff  border: 1.5  border_color: blue }
   } else if m.kind == "guide" or m.kind == "drop" {
     box { absolute: true  left: m.x - 1  top: m.y - 1  width: max(m.w, 2)  height: max(m.h, 2)  fill: color }
   } else {
     box {
-      absolute: true  left: m.x  top: m.y  width: m.w  height: m.h
+      absolute: true  left: m.x  top: m.y  width: m.w  height: m.h  rotate: m.turn
       border: m.kind == "pick" or m.kind == "used" ? 1.5 : 1  border_color: color
       if m.text != "" {
         row { absolute: true  left: 0  top: m.kind == "part" or not full ? -20 : m.h + 5  height: 18  padding: [0, 6]  radius: 5  align: center
@@ -305,7 +420,7 @@ part Overlay(m) {
 // The small toolbar for moving whole parts.
 part Tools() {
   column {
-    piece: "panel"  absolute: true  left: bar.x  top: bar.y  width: 500  height: 92  padding: [10, 10, 10, 16]  gap: 8
+    piece: "panel"  absolute: true  left: bar.x  top: bar.y  width: 560  height: 92  padding: [10, 10, 10, 16]  gap: 8
     opacity: bar.away ? 0 : 1
     animate opacity 120ms
     Panel()
@@ -325,7 +440,9 @@ part Tools() {
       }
     }
     row { align: center  gap: 5
-      text { text: "Drag to move"  size: 12.5  color: soft  grow: 1 }
+      text { text: head and head.locked ? "Locked" : "Drag to move"  size: 12.5  color: soft  grow: 1 }
+      if head and head.count > 2 { row { radius: 8  on click { act("spread") }  Small("Space evenly", false, false) } }
+      else { row { radius: 8  disabled: not head  on click { act("lock") }  Small(head and head.locked ? "Unlock" : "Lock", false, not head) } }
       row { radius: 8  on click { act("hide") }  Small(head and head.hidden ? "Show" : "Hide", false, not head) }
       row { radius: 8  on click { act("reset") }  Small("Reset", false, not head) }
       row { radius: 8  on click { act("reset_all") }  Small("Reset all", false, false) }
@@ -354,9 +471,12 @@ screen editor {
   // Catches clicks beside the panels, so an open field gives up the keyboard.
   box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #00000001 }
   each m in marks { Overlay(m) }
+  if rulers { Rulers() }
   if full { Header() } else { Tools() }
   if panels { Left()  Right() }
   if paint { Colors() }
+  if frame { Border() }
+  if refused != "" { Refused() }
   if note != "" {
     row {
       absolute: true  left: 0  right: 0  bottom: 20  justify: center

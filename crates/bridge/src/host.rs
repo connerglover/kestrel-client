@@ -12,7 +12,7 @@ use crate::{
     world::{Look, World},
 };
 use kestrel_editor::Stage;
-use kestrel_interface::Value;
+use kestrel_interface::{Ui, Value};
 use kestrel_overlay::{
     Ask, Hud, Info, Keys, Menu, Options, Shown, Status,
     hud::{self, Drawn, Gui},
@@ -73,6 +73,8 @@ pub struct Host {
     /// The game runs without plugins, so it also draws its own HUD.
     safe: bool,
     letters: Letters,
+    /// Pictures of the resource pack that the add-on was asked for.
+    asked: BTreeSet<Rc<str>>,
     /// Whether the HUD has the font made of `letters`.
     spelled: bool,
     menu: Menu,
@@ -273,14 +275,20 @@ fn sample(game: &Value) -> Value {
 }
 
 fn put_pictures(block: &mut Block, all: &[Drawn]) {
-    let room = block.left().saturating_sub(4) / 48;
+    let room = block.left().saturating_sub(4) / 52;
     block.put_int(all.len().min(room) as i32);
     for p in all.iter().take(room) {
         let (what, left) = p.what.numbers();
         what.iter().for_each(|n| block.put_int(*n));
         block.put_num(left);
         p.at.iter().chain(&p.clip).for_each(|n| block.put_num(*n));
+        block.put_num(p.turn);
     }
+}
+/// Pictures of the resource pack that a look needs, except for those it asked for before.
+fn wanted(ui: &mut Ui, asked: &mut BTreeSet<Rc<str>>) -> Vec<Rc<str>> {
+    let all = std::mem::take(&mut ui.wanted).into_iter();
+    all.filter(|n| asked.insert(n.clone())).collect()
 }
 
 impl Host {
@@ -336,6 +344,7 @@ impl Host {
             options,
             safe: launch.safe,
             letters: Letters::default(),
+            asked: BTreeSet::new(),
             spelled: true,
             menu,
             viewing: false,
@@ -759,10 +768,17 @@ impl Host {
                     self.letters.pages.insert(page, picture);
                 }
             }
+            // An empty one says that the pack has none.
+            Some(("pack", _)) => {
+                let picture = picture(file).map(Rc::new);
+                self.menu.parts().0.offer_picture(name, picture.clone());
+                self.hud.picture(name, picture);
+                return;
+            }
             _ => {
                 if let Some(picture) = picture(file) {
                     self.hud
-                        .picture(&format!("minecraft {name}"), Rc::new(picture));
+                        .picture(&format!("minecraft {name}"), Some(Rc::new(picture)));
                 }
                 return;
             }
@@ -869,7 +885,13 @@ impl Host {
     fn take_drops(&mut self, now: f64) {
         crate::drops::watch();
         let new = crate::drops::taken();
-        if !new.is_empty() {
+        if let Some(Arrange { what, editor, .. }) = &mut self.arrange {
+            let ui = match what {
+                What::Hud => self.hud.parts().0,
+                What::Menu => self.menu.parts().0,
+            };
+            new.iter().for_each(|file| editor.bring(ui, file));
+        } else if !new.is_empty() {
             let (send, game) = (self.dropped.0.clone(), self.game.clone());
             std::thread::spawn(move || {
                 for path in new {
@@ -1561,6 +1583,8 @@ impl Host {
                 block.put_num(*value);
             }
         }
+        let new = wanted(self.hud.look(), &mut self.asked);
+        block.put_text(&new.join("\n"));
         put_pictures(block, &self.hud.pictures(dpi));
         let flags = [
             !self.safe && self.hud.lists_players(),
@@ -1653,6 +1677,10 @@ impl Host {
                     Ask::Respawn => RESPAWN,
                     Ask::Save | Ask::Discard => 0,
                 };
+            }
+            let new = wanted(self.menu.parts().0, &mut self.asked);
+            if !new.is_empty() {
+                self.menu.request("art", vec![new.join("\n").into()]);
             }
             let options = self.options.take_changed();
             let options = options.into_iter().map(|(id, v)| json!(["option", id, v]));

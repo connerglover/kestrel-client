@@ -13,8 +13,11 @@ struct Quad {
   @location(5) edge: vec4f,
   // radius, border width, clip radius, shadow blur or saturation
   @location(6) shape: vec4f,
-  // kind, gradient angle in radians, opacity, whether pixels stay sharp
+  // kind, gradient angle in radians, opacity, whether pixels stay sharp or a shadow is a glow
   @location(7) more: vec4f,
+  // cosine, sine and shift, for the area and for the clip
+  @location(8) turn: vec4f,
+  @location(9) clip_turn: vec4f,
 }
 struct Corner {
   @builtin(position) position: vec4f,
@@ -27,6 +30,12 @@ struct Corner {
   @location(6) @interpolate(flat) edge: vec4f,
   @location(7) @interpolate(flat) shape: vec4f,
   @location(8) @interpolate(flat) more: vec4f,
+  @location(9) @interpolate(flat) turn: vec4f,
+  // The same place as the clip sees it.
+  @location(10) within: vec2f,
+}
+fn turned(t: vec4f, p: vec2f) -> vec2f {
+  return vec2f(t.x * p.x - t.y * p.y, t.y * p.x + t.x * p.y) + t.zw;
 }
 
 @vertex fn vs(@builtin(vertex_index) i: u32, q: Quad) -> Corner {
@@ -34,9 +43,12 @@ struct Corner {
   let spread = select(1.0, q.shape.w * 1.5 + 1.0, q.more.x == 1.0);
   let at = q.area.xy - spread + corner * (q.area.zw + 2.0 * spread);
   var out: Corner;
-  out.position = vec4f(at / globals.size * vec2f(2, -2) + vec2f(-1, 1), 0, 1);
+  let shown = turned(q.turn, at);
+  out.position = vec4f(shown / globals.size * vec2f(2, -2) + vec2f(-1, 1), 0, 1);
   out.at = at; out.area = q.area; out.clip = q.clip; out.uv = q.uv;
-  out.a = q.a; out.b = q.b; out.edge = q.edge; out.shape = q.shape; out.more = q.more;
+  out.a = q.a; out.b = q.b; out.edge = q.edge; out.shape = q.shape; out.more = q.more; out.turn = q.turn;
+  let off = shown - q.clip_turn.zw;
+  out.within = vec2f(dot(q.clip_turn.xy, off), q.clip_turn.x * off.y - q.clip_turn.y * off.x);
   return out;
 }
 
@@ -60,7 +72,7 @@ fn outward(p: vec2f, r: vec4f, radius: f32) -> vec2f {
 }
 /// A pane with a round edge, like a flat drop of water. Light bends as it
 /// enters (Snell's law), so the edge shows what lies further in.
-fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32) -> vec3f {
+fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32, turn: vec4f) -> vec3f {
   let out = outward(p, r, radius);
   let x = clamp(-d / lens.y, 0.004, 1.0);
   let rest = 1.0 - x;
@@ -72,14 +84,14 @@ fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32) -> 
   for (var i = 0; i < 3; i++) {
     let index = 1.5 + (f32(i) - 1.0) * lens.w;
     let push = tan(lean - asin(sin(lean) / index)) * depth;
-    let at = clamp((p - out * push) / globals.size, vec2f(0.001), vec2f(0.999));
+    let at = clamp(turned(turn, p - out * push) / globals.size, vec2f(0.001), vec2f(0.999));
     let c = textureSampleLevel(picture, linear, at, 0.0);
     rgb[i] = c[i] / max(c.a, 0.01);
   }
   rgb = mix(vec3f(dot(rgb, vec3f(0.3, 0.59, 0.11))), rgb, saturate);
   // The steep edge also mirrors what lies outside.
   let steep = pow(1.0 - cos(lean), 2.0);
-  let m = textureSampleLevel(picture, linear, clamp((p + out * (lens.y * 1.5 + 6.0)) / globals.size, vec2f(0.001), vec2f(0.999)), 0.0);
+  let m = textureSampleLevel(picture, linear, clamp(turned(turn, p + out * (lens.y * 1.5 + 6.0)) / globals.size, vec2f(0.001), vec2f(0.999)), 0.0);
   rgb = mix(rgb, m.rgb / max(m.a, 0.01), steep * 0.35 * min(lens.z, 1.0));
   // One lamp above on the left. Light leaves again on the far side.
   let facing = dot(out, normalize(vec2f(-0.55, -0.84)));
@@ -90,6 +102,15 @@ fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32) -> 
   let light = lens.z * (rim * bright * 0.95 + glow * bright * 0.22);
   let shade = lens.z * (glow * (0.16 - 0.12 * bright) + 0.12 * exp(-pow((-d - thin * 3.6) / (thin * 1.4), 2.0)));
   return clamp(rgb * (1.0 - shade) + (1.0 - rgb * 0.6) * light, vec3f(0), vec3f(1));
+}
+
+/// Where along a picture to look when its ends keep their size.
+fn slice(u: f32, length: f32, edge: f32, cut: f32, tiles: f32) -> f32 {
+  let p = clamp(u, 0.0, 1.0) * length;
+  let e = max(min(edge, length * 0.5), 0.001);
+  if (p < e) { return p / e * cut; }
+  if (p > length - e) { return 1.0 - (length - p) / e * cut; }
+  return cut + fract((p - e) / max(length - 2.0 * e, 0.001) * tiles * 0.99999) * (1.0 - 2.0 * cut);
 }
 
 @fragment fn fs(in: Corner) -> @location(0) vec4f {
@@ -118,7 +139,8 @@ fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32) -> 
   if (kind == 1.0) {
     let blur = max(in.shape.w, 0.5);
     let s = 1.0 - smoothstep(-blur, blur, d);
-    c = solid(in.a) * s * s;
+    let near = 1.0 - clamp(d / blur, 0.0, 1.0);
+    c = solid(in.a) * select(s * s, near * near * (1.0 - inside), in.more.w > 0.5);
   } else if (kind == 2.0) {
     let edge = step(0.0, u.x) * step(u.x, 1.0) * step(0.0, u.y) * step(u.y, 1.0);
     c = solid(in.a) * mask * edge;
@@ -135,12 +157,17 @@ fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32) -> 
     c = over(solid(in.edge) * line, over(fill, glass) * inside);
     c = vec4f(clamp(c.rgb + (noise(in.position.xy) - 0.5) * 0.01 * c.a, vec3f(0), vec3f(c.a)), c.a);
   } else if (kind == 5.0) {
-    let glass = vec4f(pane(in.at, d, in.area, in.shape.x, in.uv, in.shape.w), 1.0);
+    let glass = vec4f(pane(in.at, d, in.area, in.shape.x, in.uv, in.shape.w, in.turn), 1.0);
     c = over(solid(in.edge) * line, over(fill * (1.0 - 0.35 * step(0.0, d + 1.5)), glass) * inside);
+  } else if (kind == 6.0) {
+    let uv = vec2f(slice(u.x, in.area.z, in.shape.w, in.uv.x, in.uv.z), slice(u.y, in.area.w, in.shape.w, in.uv.y, in.uv.w));
+    let size = textureDimensions(picture);
+    let sharp = textureLoad(picture, min(vec2u(uv * vec2f(size)), size - 1u), 0);
+    c = solid(select(textureSampleLevel(picture, linear, uv, 0.0), sharp, in.more.w > 0.5)) * inside;
   } else {
     c = over(solid(in.edge) * line, fill * inside);
   }
-  let keep = clamp(0.5 - rounded(in.at, in.clip, in.shape.z), 0.0, 1.0);
+  let keep = clamp(0.5 - rounded(in.within, in.clip, in.shape.z), 0.0, 1.0);
   return c * keep * in.more.z;
 }
 

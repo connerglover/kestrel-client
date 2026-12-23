@@ -7,7 +7,7 @@ use crate::{
     value::{self, Rgba, Value},
 };
 use std::{
-    collections::{BTreeMap, HashMap, hash_map::DefaultHasher},
+    collections::{BTreeMap, BTreeSet, HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     rc::Rc,
 };
@@ -22,6 +22,8 @@ const TEXT_LIMIT: usize = 4096;
 
 pub type Key = u64;
 type Env = Vec<(Name, Value)>;
+/// Goes before the name of a picture in the game's resource pack.
+pub const PACK: &str = "pack ";
 /// The parts an element came through, by where each is used and which use it is.
 type Calls = Rc<Vec<(u32, Key)>>;
 
@@ -67,6 +69,87 @@ impl Area {
     }
 }
 
+/// Where things show once what holds them is rotated: a cosine, a sine and a shift.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turn(pub [f32; 4]);
+impl Turn {
+    pub const NONE: Self = Self([1., 0., 0., 0.]);
+
+    /// Around the middle of an area, in degrees to the right.
+    fn about(degrees: f32, a: &Area) -> Self {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let (x, y) = (a.x + a.w / 2., a.y + a.h / 2.);
+        let turned = Self([cos, sin, 0., 0.]).of([x, y]);
+        Self([cos, sin, x - turned[0], y - turned[1]])
+    }
+    /// Where a point shows.
+    pub fn of(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        let [cos, sin, dx, dy] = self.0;
+        [cos * x - sin * y + dx, sin * x + cos * y + dy]
+    }
+    /// The point that shows here.
+    pub fn back(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        let [cos, sin, dx, dy] = self.0;
+        let (x, y) = (x - dx, y - dy);
+        [cos * x + sin * y, cos * y - sin * x]
+    }
+    fn with(&self, inner: &Self) -> Self {
+        let ([a, b, ..], [c, d, x, y]) = (self.0, inner.0);
+        let [x, y] = self.of([x, y]);
+        Self([a * c - b * d, b * c + a * d, x, y])
+    }
+    pub fn degrees(&self) -> f32 {
+        self.0[1].atan2(self.0[0]).to_degrees()
+    }
+    /// The same for a page that is moved and drawn at another size.
+    pub fn placed(&self, scale: f32, [x, y]: [f32; 2]) -> Self {
+        let [cos, sin, dx, dy] = self.0;
+        let still = Self([cos, sin, 0., 0.]).of([x, y]);
+        Self([
+            cos,
+            sin,
+            dx * scale + x - still[0],
+            dy * scale + y - still[1],
+        ])
+    }
+    /// The area of the same size around where its middle shows.
+    pub fn moved(&self, a: &Area) -> Area {
+        if *self == Self::NONE {
+            return *a;
+        }
+        let [x, y] = self.of([a.x + a.w / 2., a.y + a.h / 2.]);
+        Area {
+            x: x - a.w / 2.,
+            y: y - a.h / 2.,
+            ..*a
+        }
+    }
+    /// The smallest upright area around a rotated one.
+    pub fn around(&self, a: &Area) -> Area {
+        if *self == Self::NONE {
+            return *a;
+        }
+        let [cos, sin, ..] = self.0.map(f32::abs);
+        let [x, y] = self.of([a.x + a.w / 2., a.y + a.h / 2.]);
+        let (w, h) = (a.w * cos + a.h * sin, a.w * sin + a.h * cos);
+        Area {
+            x: x - w / 2.,
+            y: y - h / 2.,
+            w,
+            h,
+        }
+    }
+}
+
+/// How colors join what is below them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Blend {
+    #[default]
+    Normal,
+    Add,
+    Multiply,
+}
+
 /// Drawing instructions in physical pixels.
 #[derive(Clone)]
 pub enum Paint {
@@ -80,6 +163,8 @@ pub enum Paint {
     Shadow {
         color: Rgba,
         blur: f32,
+        /// Only around the area, brightest at its edge.
+        glow: bool,
     },
     Glass {
         blur: f32,
@@ -97,6 +182,17 @@ pub enum Paint {
         picture: Rc<Picture>,
         uv: [f32; 4],
         /// Keep the edges of its pixels sharp.
+        crisp: bool,
+    },
+    /// A picture whose corners keep their size.
+    Border {
+        name: Name,
+        picture: Rc<Picture>,
+        edge: f32,
+        /// How much of the picture each edge takes, from 0 to 0.5.
+        cut: [f32; 2],
+        /// How often the middle repeats.
+        tiles: [f32; 2],
         crisp: bool,
     },
     Text {
@@ -128,6 +224,9 @@ pub struct Mark {
     pub opacity: f32,
     pub clip: Area,
     pub clip_radius: f32,
+    pub turn: Turn,
+    pub clip_turn: Turn,
+    pub blend: Blend,
     pub paint: Paint,
 }
 
@@ -148,6 +247,9 @@ pub struct Layer {
     pub scale: f32,
     pub shown: bool,
     pub hidden: bool,
+    /// An editor leaves it alone, and everything in it.
+    pub locked: bool,
+    pub turn: Turn,
     /// Its text, or its accessible name.
     pub words: String,
     node: usize,
@@ -169,6 +271,10 @@ struct Node {
     look: Look,
     area: Area,
     clip: Area,
+    turn: Turn,
+    /// Of whatever cuts it off.
+    clip_turn: Turn,
+    blend: Blend,
     scale: f32,
     shown: bool,
     disabled: bool,
@@ -199,6 +305,36 @@ impl Node {
     fn handles(&self, event: &str) -> bool {
         self.handlers.iter().any(|h| h.0 == event)
     }
+    /// What it covers once its mask is applied.
+    fn shape(&self) -> Area {
+        let a = self.area;
+        if &*self.get("mask").text() != "circle" {
+            return a;
+        }
+        let side = a.w.min(a.h);
+        Area {
+            x: a.x + (a.w - side) / 2.,
+            y: a.y + (a.h - side) / 2.,
+            w: side,
+            h: side,
+        }
+    }
+    fn corners(&self) -> f32 {
+        let own = self.num("radius", 0.) * self.scale;
+        match &*self.get("mask").text() {
+            "circle" => self.area.w.min(self.area.h) / 2.,
+            "rounded" if own <= 0. => 12. * self.scale,
+            _ => own,
+        }
+    }
+    fn clips(&self) -> bool {
+        self.yes("clip")
+            || self.yes("scroll")
+            || matches!(&*self.get("mask").text(), "circle" | "rounded")
+    }
+    fn holds(&self, at: [f32; 2]) -> bool {
+        self.area.contains(self.turn.back(at)) && self.clip.contains(self.clip_turn.back(at))
+    }
     /// Boxes that only arrange other elements let the pointer through.
     fn solid(&self) -> bool {
         let filled = self.get("fill").color().is_some_and(|c| c[3] > 0.);
@@ -206,7 +342,7 @@ impl Node {
             && (!matches!(self.kind, "box" | "row" | "column")
                 || filled
                 || !self.handlers.is_empty()
-                || ["glass", "drag", "scroll", "modal"]
+                || ["glass", "drag", "scroll", "modal", "border_picture"]
                     .iter()
                     .any(|p| self.yes(p)))
     }
@@ -334,6 +470,8 @@ pub struct Ui {
     commands: Vec<Command>,
     problem: Option<String>,
     pictures: HashMap<Name, Rc<Picture>>,
+    /// Pictures of the resource pack that elements asked for and nobody offered yet.
+    pub wanted: BTreeSet<Name>,
     /// Fonts from outside the theme.
     fonts: Vec<(Name, Vec<Vec<u8>>)>,
     /// Remember where each property was set, for an editor.
@@ -387,6 +525,7 @@ impl Ui {
             commands: Vec::new(),
             problem: None,
             pictures: HashMap::new(),
+            wanted: BTreeSet::new(),
             fonts: Vec::new(),
             watched: false,
             posed: None,
@@ -442,6 +581,7 @@ impl Ui {
             let Some(p) = node.parent else { continue };
             let mut parent = of_node[p];
             let hidden = node.yes("hidden");
+            let locked = node.yes("locked") || parent.is_some_and(|p| out[p].locked);
             for (at, key) in &node.calls[self.nodes[p].calls.len()..] {
                 let next = out.len();
                 let depth = parent.map_or(0, |p: usize| out[p].depth + 1);
@@ -458,6 +598,8 @@ impl Ui {
                         scale: self.nodes[p].scale,
                         shown: node.shown,
                         hidden: false,
+                        locked,
+                        turn: node.turn,
                         words: String::new(),
                         node: i,
                     });
@@ -490,6 +632,8 @@ impl Ui {
                 scale: node.scale,
                 shown: node.shown,
                 hidden,
+                locked,
+                turn: node.turn,
                 words: words.to_string(),
                 node: i,
             });
@@ -514,11 +658,11 @@ impl Ui {
         let set = node.sets.iter().rev().find(|s| s.0 == name)?;
         Some(set.1 as usize)
     }
-    /// The kind, area and scale of the element that arranges a layer.
-    pub fn layer_frame(&self, layer: &Layer) -> (&'static str, Area, f32) {
+    /// The kind, area, scale and rotation of the element that arranges a layer.
+    pub fn layer_frame(&self, layer: &Layer) -> (&'static str, Area, f32, Turn) {
         let i = self.nodes.get(layer.node).and_then(|n| n.parent);
         let node = &self.nodes[i.unwrap_or(0)];
-        (node.kind, node.area, node.scale)
+        (node.kind, node.area, node.scale, node.turn)
     }
     /// What a piece of a theme comes to, apart from names that only exist
     /// around one element.
@@ -543,13 +687,17 @@ impl Ui {
             })
             .collect()
     }
-    /// The pieces that can be seen, with the part of the window that shows them.
-    pub fn seen(&self) -> Vec<(String, Area, Area)> {
+    /// The pieces that can be seen, with the part of the window that shows them
+    /// and how far each is rotated around its middle.
+    pub fn seen(&self) -> Vec<(String, Area, Area, f32)> {
         let found = self.nodes.iter().filter(|n| n.yes("piece") && n.shown);
         found
             .filter(|n| !n.yes("hidden"))
-            .map(|n| (n.get("piece").text().to_string(), n.area, n.clip))
-            .filter(|(_, area, clip)| {
+            .map(|n| {
+                let name = n.get("piece").text().to_string();
+                (name, n.turn.moved(&n.area), n.clip, n.turn.degrees())
+            })
+            .filter(|(_, area, clip, _)| {
                 area.x < clip.x + clip.w
                     && clip.x < area.x + area.w
                     && area.y < clip.y + clip.h
@@ -563,6 +711,7 @@ impl Ui {
         let at = self.pointer?;
         let i = self.hit(at).filter(|i| self.nodes[*i].yes("runs"))?;
         let node = &self.nodes[i];
+        let at = node.turn.back(at);
         let (style, scale) = (node.text.clone()?, node.scale.max(0.01));
         let p = pad(node);
         let inside = [
@@ -600,6 +749,13 @@ impl Ui {
                 .retain(|n, _| !n.starts_with(crate::gpu::LIVE));
         }
         self.pictures.insert(name.into(), picture);
+    }
+    /// Offer a picture or take it back.
+    pub fn offer_picture(&mut self, name: &str, picture: Option<Rc<Picture>>) {
+        match picture {
+            Some(picture) => self.set_picture(name, picture),
+            None => drop(self.pictures.remove(name)),
+        }
     }
     /// Offer a font that isn't part of the theme, in files for its weights.
     /// It takes the place of one with the same name.
@@ -935,6 +1091,7 @@ impl Ui {
         for (i, id) in ids.iter().enumerate() {
             let l = *tree.layout(*id).expect("known nodes");
             let (mut at, mut scale, mut clip, mut shown) = ([0.; 2], 1., window, true);
+            let (mut turn, mut clip_turn, mut blend) = (Turn::NONE, Turn::NONE, Blend::Normal);
             if let Some(p) = self.nodes[i].parent {
                 let parent = &self.nodes[p];
                 let scroll = self.keep.get(&parent.key).map_or(0., |k| k.scroll);
@@ -946,8 +1103,16 @@ impl Ui {
                 scale = parent.scale;
                 clip = parent.clip;
                 shown = parent.shown;
-                if parent.yes("clip") || parent.yes("scroll") {
-                    clip = clip.cut(&parent.area);
+                (turn, clip_turn, blend) = (parent.turn, parent.clip_turn, parent.blend);
+                if parent.clips() {
+                    // shortcut: something rotated that cuts off its contents no longer
+                    // counts what cuts it off itself; needs a second clip if a theme does both.
+                    clip = if turn == clip_turn {
+                        clip.cut(&parent.shape())
+                    } else {
+                        parent.shape()
+                    };
+                    clip_turn = turn;
                 }
             }
             let node = &mut self.nodes[i];
@@ -980,6 +1145,19 @@ impl Ui {
                 h: h * own,
             };
             node.scale = scale * own;
+            let degrees = node.num("rotate", 0.);
+            node.turn = if degrees == 0. {
+                turn
+            } else {
+                turn.with(&Turn::about(degrees, &node.area))
+            };
+            node.clip_turn = clip_turn;
+            node.blend = match &*node.get("blend").text() {
+                "add" => Blend::Add,
+                "multiply" => Blend::Multiply,
+                "normal" => Blend::Normal,
+                _ => blend,
+            };
             node.clip = clip;
             node.shown = shown && node.num("opacity", 1.) > 0.01 && (reveal || !node.yes("hidden"));
             if node.yes("scroll") {
@@ -1039,10 +1217,7 @@ impl Ui {
     }
     fn hit(&self, at: [f32; 2]) -> Option<usize> {
         let modal = self.modal();
-        let i = self
-            .nodes
-            .iter()
-            .rposition(|n| n.solid() && n.area.contains(at) && n.clip.contains(at))?;
+        let i = self.nodes.iter().rposition(|n| n.solid() && n.holds(at))?;
         modal.is_none_or(|m| self.inside(i, m)).then_some(i)
     }
     fn climb(&self, from: Option<usize>, test: impl Fn(&Node) -> bool) -> Option<usize> {
@@ -1087,9 +1262,10 @@ impl Ui {
         self.slide_to_pointer();
     }
     fn slide_to_pointer(&mut self) {
-        if let (Some([x, y]), Some(key)) = (self.pointer, self.pressed)
+        if let (Some(at), Some(key)) = (self.pointer, self.pressed)
             && let Some(i) = self.index(key)
         {
+            let [x, y] = self.nodes[i].turn.back(at);
             let area = self.nodes[i].area;
             let down = (y - area.y) / area.h.max(1.);
             self.slide(i, (x - area.x) / area.w.max(1.), down);
@@ -1389,7 +1565,8 @@ impl Ui {
 
     // Text editing
 
-    fn index_in(&mut self, i: usize, [x, y]: [f32; 2]) -> usize {
+    fn index_in(&mut self, i: usize, at: [f32; 2]) -> usize {
+        let [x, y] = self.nodes[i].turn.back(at);
         if let Some(shaped) = self.page(i) {
             let node = &self.nodes[i];
             let (p, scale) = (pad(node), node.scale.max(0.01));
@@ -1650,9 +1827,9 @@ impl Ui {
             }
             clip_radius[i] = node.parent.map_or(0., |p| {
                 let parent = &self.nodes[p];
-                if parent.yes("clip") || parent.yes("scroll") {
+                if parent.clips() {
                     // A square scroller keeps the rounding of what it fills.
-                    match parent.num("radius", 0.) * parent.scale {
+                    match parent.corners() {
                         r if r > 0. => r,
                         _ if parent.area == node.clip && parent.clip == parent.area => {
                             clip_radius[p]
@@ -1681,7 +1858,7 @@ impl Ui {
         let node = &self.nodes[i];
         let scale = node.scale * dpi;
         // Settled boxes sit on whole pixels so their edges stay sharp.
-        let mut area = phys(node.area);
+        let mut area = phys(node.shape());
         let (r, b) = ((area.x + area.w).round(), (area.y + area.h).round());
         area.x = area.x.round();
         area.y = area.y.round();
@@ -1689,7 +1866,9 @@ impl Ui {
         area.h = b - area.y;
         let clip = phys(node.clip);
         let half = area.w.min(area.h) / 2.;
-        let radius = (node.num("radius", 0.) * scale).clamp(0., half.max(0.));
+        let radius = (node.corners() * dpi).clamp(0., half.max(0.));
+        let px = |t: Turn| t.placed(dpi, [0.; 2]);
+        let (turn, clip_turn, blend) = (px(node.turn), px(node.clip_turn), node.blend);
         let mut push = |area: Area, radius: f32, paint: Paint| {
             out.push(Mark {
                 area,
@@ -1697,6 +1876,9 @@ impl Ui {
                 opacity,
                 clip,
                 clip_radius: clip_radius * dpi,
+                turn,
+                clip_turn,
+                blend,
                 paint,
             });
         };
@@ -1716,6 +1898,20 @@ impl Ui {
                 Paint::Shadow {
                     color,
                     blur: shadow,
+                    glow: false,
+                },
+            );
+        }
+        let glow = node.num("glow", 0.) * scale;
+        if glow > 0. && !matches!(node.kind, "text" | "icon") {
+            let color = node.get("glow_color").color().unwrap_or(node.look.color);
+            push(
+                area,
+                radius,
+                Paint::Shadow {
+                    color,
+                    blur: glow,
+                    glow: true,
                 },
             );
         }
@@ -1762,11 +1958,54 @@ impl Ui {
             );
         }
         let color = node.look.color;
+        // The resource pack's picture if it has one, and the theme's otherwise.
+        let mut picture = |from: &str| {
+            let pack = node.get("pack").text();
+            if !pack.is_empty() {
+                let name: Name = format!("{PACK}{pack}").into();
+                match self.pictures.get(&name) {
+                    Some(p) => return Some((name, p)),
+                    None => self.wanted.insert(pack),
+                };
+            }
+            let name = node.get(from).text();
+            let own = self.theme.pictures.get(&name);
+            let found = own.or_else(|| self.pictures.get(&name))?;
+            Some((name, found))
+        };
+        if node.yes("border_picture")
+            && area.w > 0.
+            && area.h > 0.
+            && let Some((name, picture)) = picture("border_picture")
+        {
+            let size = [picture.width as f32, picture.height as f32];
+            let edge = node.num("edge", 16.).clamp(1., 512.);
+            let repeat = &*node.get("edges").text() == "repeat";
+            let room = [area.w, area.h].map(|n| n - 2. * edge * scale);
+            let tiles = [0, 1].map(|i| {
+                let one = (size[i] - 2. * edge) * scale;
+                if repeat && one > 0. {
+                    (room[i] / one).round().max(1.)
+                } else {
+                    1.
+                }
+            });
+            push(
+                area,
+                radius,
+                Paint::Border {
+                    name,
+                    picture: picture.clone(),
+                    edge: edge * scale,
+                    cut: size.map(|n| (edge / n).min(0.5)),
+                    tiles,
+                    crisp: node.yes("crisp"),
+                },
+            );
+        }
         match node.kind {
             "image" => {
-                let name = node.get("source").text();
-                let own = self.theme.pictures.get(&name);
-                if let Some(picture) = own.or_else(|| self.pictures.get(&name))
+                if let Some((name, picture)) = picture("source")
                     && area.w > 0.
                     && area.h > 0.
                 {
@@ -1916,6 +2155,9 @@ impl Ui {
                     opacity,
                     clip,
                     clip_radius: clip_radius * dpi,
+                    turn,
+                    clip_turn,
+                    blend,
                     paint: Paint::Fill {
                         a: [0.; 4],
                         b: [0.; 4],
@@ -1965,13 +2207,16 @@ impl Ui {
         let lines = self.nodes[i].yes("lines");
         let dpi = scale / self.nodes[i].scale.max(0.01);
         let own = self.nodes[i].clip;
+        let (turn, blend) = (self.nodes[i].turn, self.nodes[i].blend);
+        let same = turn == self.nodes[i].clip_turn;
+        let turn = turn.placed(dpi, [0.; 2]);
         let clip = Area {
             x: own.x * dpi,
             y: own.y * dpi,
             w: own.w * dpi,
             h: own.h * dpi,
-        }
-        .cut(&inner);
+        };
+        let clip = if same { clip.cut(&inner) } else { inner };
         let top = match lines {
             true => inner.y,
             false => inner.y + (inner.h - shaped.size[1] * scale) / 2.,
@@ -1983,6 +2228,9 @@ impl Ui {
                 opacity,
                 clip,
                 clip_radius: 0.,
+                turn,
+                clip_turn: turn,
+                blend,
                 paint,
             });
         };
@@ -2090,6 +2338,9 @@ impl Build<'_> {
                 w: 0.,
                 h: 0.,
             },
+            turn: Turn::NONE,
+            clip_turn: Turn::NONE,
+            blend: Blend::Normal,
             scale: 1.,
             shown: true,
             disabled: above.unwrap_or(false),
@@ -2180,7 +2431,7 @@ impl Build<'_> {
                 Some(v) => v.clone(),
                 None => match *name {
                     "opacity" | "scale" => Value::Num(1.),
-                    "x" | "y" => Value::Num(0.),
+                    "x" | "y" | "rotate" | "glow" => Value::Num(0.),
                     _ => continue,
                 },
             };
@@ -2456,4 +2707,32 @@ fn layout_style(node: &Node, reveal: bool) -> taffy::Style {
         },
         ..Default::default()
     }
+}
+
+#[test]
+fn rotated_things_are_hit_where_they_show() {
+    let source = r##"theme { api: 1  name: "Turned" }
+state at = 0
+screen main {
+  box { absolute: true  left: 100  top: 100  width: 200  height: 20  rotate: 90
+    box { width: 100%  height: 100%  clip: true  fill: #ffffff  label: "Slide"  on slide { set at = at } } }
+}"##;
+    let contract = syntax::Contract {
+        data: &[],
+        actions: &[],
+    };
+    let none = |_: &str| Err(std::io::ErrorKind::NotFound.into());
+    let theme = Theme::from_source(source, none, contract, None).unwrap();
+    let mut ui = Ui::new(Rc::new(theme), "main", BTreeMap::new(), &BTreeMap::new());
+    ui.update(0., [400.; 2]);
+    // It stands upright around 200, 110 now.
+    assert!(!ui.covers([120., 110.]) && ui.covers([200., 20.]));
+    ui.pointer_moved(Some([200., 60.]));
+    ui.pointer_down();
+    assert!((ui.state("at").num().unwrap() - 0.25).abs() < 0.01);
+    // A page that is moved and made larger keeps the same turn.
+    let turn = Turn::about(30., &ui.nodes[1].area);
+    let [x, y] = turn.of([5., 7.]);
+    let there = turn.placed(2., [40., 50.]).of([50., 64.]);
+    assert!((there[0] - x * 2. - 40.).abs() < 0.01 && (there[1] - y * 2. - 50.).abs() < 0.01);
 }

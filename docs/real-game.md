@@ -110,6 +110,18 @@ Tried in the real game on an RTX 5070 Ti. In 28 recorded moments with the cinema
 
 Not tried: a side-by-side session with Lunar, other graphics cards, a card built into the processor and a display with another refresh rate. The refresh rate is that of the main display. Nothing is measured while the HUD is hidden with F1.
 
+## Themes and the editor
+
+Tried in the real game on 2026-12-23 with a profile that has its own `hud.kui`: a rotated hotbar whose items turn with it, a rotated and glowing health bar, a rotated picture from the resource pack, a picture the pack doesn't have (the theme's shows), a round mask, and a border that stretches with the blend mode Add. A locked part stayed in place when dragged, and the full editor opened with rulers and locks. The normal HUD looks the same as before. Multiply, repeating borders, rotated glass, the border dialog and Space evenly were looked at in the launcher's editor.
+
+Limits:
+
+- Parts that Minecraft draws itself, in themes that don't use `game`, don't turn.
+- On the title screen, pictures from a resource pack refresh only once a world is open.
+- Resizing a rotated element shifts it a little.
+- The launcher has no resource pack, so it shows the theme's own picture.
+- Older versions of Kestrel refuse a shared profile that contains pictures.
+
 ## How the world is drawn
 
 With any other look, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.
