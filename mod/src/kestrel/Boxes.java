@@ -82,6 +82,7 @@ final class Boxes {
 
     static void opened() {
         pressed = -1;
+        took = false;
     }
 
     // ---------- What the theme hears ----------
@@ -128,6 +129,7 @@ final class Boxes {
 
     static JsonObject tell(MinecraftClient client, HandledScreen screen) {
         ICONS.clear();
+        first = 0;
         lay(screen);
         List<Slot> all = screen.screenHandler.slots;
         PlayerEntity player = client.player;
@@ -136,7 +138,7 @@ final class Boxes {
         view.addProperty("levels", player.experienceLevel);
         int own = all.size() - 36;
         if (screen instanceof CreativeInventoryScreen) {
-            creative((CreativeInventoryScreen) screen, all, view);
+            creative((CreativeInventoryScreen) screen, view);
             effects(player, view);
             return view;
         }
@@ -363,44 +365,98 @@ final class Boxes {
         view.add("facts", facts);
     }
 
-    private static int tab() {
-        return Reach.<Integer>get(null, CreativeInventoryScreen.class, "w");
+    // The game's screen stays on its page with the player's own items, where every
+    // slot works as always. The items to choose from are a list beside it.
+    private static final List<ItemStack> goods = new ArrayList<ItemStack>();
+    private static ItemGroup shown = ItemGroup.BUILDING_BLOCKS;
+    private static String words = "";
+    private static CreativeInventoryScreen filled;
+    /** The first of the pictures that belongs to an item of the list. */
+    private static int first;
+    /** Whether the last click took something from the list, until it is let go. */
+    private static boolean took;
+
+    private static void tab(CreativeInventoryScreen screen, ItemGroup to) {
+        Reach.call(screen, CreativeInventoryScreen.class, "b", new Class<?>[] {ItemGroup.class}, to);
     }
 
-    private static void creative(CreativeInventoryScreen screen, List<Slot> all, JsonObject view) {
-        ItemGroup now = ItemGroup.itemGroups[tab()];
+    /** Let the game fill its list, and keep it when its own items are back. */
+    private static void fill(CreativeInventoryScreen screen) {
+        tab(screen, shown);
+        if (shown == ItemGroup.SEARCH) {
+            Reach.<TextFieldWidget>get(screen, CreativeInventoryScreen.class, "A").setText(words);
+            Reach.call(screen, CreativeInventoryScreen.class, "h", new Class<?>[0]);
+        }
+        goods.clear();
+        goods.addAll(Reach.<List<ItemStack>>get(screen.screenHandler, screen.screenHandler.getClass(), "a"));
+        tab(screen, ItemGroup.INVENTORY);
+        lay(screen);
+        filled = screen;
+    }
+
+    private static void creative(CreativeInventoryScreen screen, JsonObject view) {
+        if (filled != screen) {
+            if (shown == ItemGroup.SEARCH) {
+                shown = ItemGroup.BUILDING_BLOCKS;
+            }
+            words = "";
+            fill(screen);
+        }
+        List<Slot> all = screen.screenHandler.slots;
         view.addProperty("kind", "creative");
-        view.addProperty("title", I18n.translate(now.getTranslationKey()));
-        view.addProperty("searching", now == ItemGroup.SEARCH);
+        view.addProperty("title", I18n.translate(shown.getTranslationKey()));
+        view.addProperty("searching", shown == ItemGroup.SEARCH);
         JsonArray tabs = new JsonArray();
         for (ItemGroup group : ItemGroup.itemGroups) {
-            JsonObject one = new JsonObject();
-            one.addProperty("id", group.getIndex());
-            one.addProperty("name", I18n.translate(group.getTranslationKey()));
-            one.addProperty("icon", icon(group.getIcon()));
-            one.addProperty("on", group == now);
-            one.addProperty("search", group == ItemGroup.SEARCH);
-            tabs.add(one);
+            int icon = icon(group.getIcon());
+            if (group != ItemGroup.INVENTORY) {
+                JsonObject one = new JsonObject();
+                one.addProperty("id", group.getIndex());
+                one.addProperty("name", I18n.translate(group.getTranslationKey()));
+                one.addProperty("icon", icon);
+                one.addProperty("on", group == shown);
+                one.addProperty("search", group == ItemGroup.SEARCH);
+                tabs.add(one);
+            }
         }
         view.add("tabs", tabs);
-        if (now == ItemGroup.INVENTORY) {
-            view.add("wear", slots(all, 5, 9));
-            view.add("bag", slots(all, 9, 36));
-            view.add("hot", slots(all, 36, 45));
-            view.add("bin", slot(all, 45));
-            return;
+        first = ICONS.size();
+        JsonArray list = new JsonArray();
+        for (ItemStack stack : goods) {
+            JsonObject one = new JsonObject();
+            one.addProperty("id", icon(stack));
+            list.add(one);
         }
-        view.add("slots", slots(all, 0, 45));
-        view.add("hot", slots(all, 45, 54));
-        List<?> goods = Reach.get(screen.screenHandler, handler(screen), "a");
-        int rows = (goods.size() + 8) / 9;
-        view.addProperty("empty", goods.isEmpty());
-        view.addProperty("size", rows > 5 ? 5f / rows : 1);
-        view.addProperty("at", Reach.<Float>get(screen, CreativeInventoryScreen.class, "x"));
+        view.add("goods", list);
+        view.add("wear", slots(all, 5, 9));
+        view.add("bag", slots(all, 9, 36));
+        view.add("hot", slots(all, 36, 45));
+        view.add("bin", slot(all, 45));
     }
 
-    private static Class<?> handler(HandledScreen screen) {
-        return screen.screenHandler.getClass();
+    /** Whether a picture is one of the items to choose from. */
+    static boolean listed(int icon) {
+        return first > 0 && icon >= first;
+    }
+
+    private static ItemStack good(HandledScreen screen, int x, int y) {
+        int icon = screen instanceof CreativeInventoryScreen ? Views.over(Views.ICON, x, y) : -1;
+        return listed(icon) ? icon(icon) : null;
+    }
+
+    /** Take an item from the list with the game's own rules for its pages of items. */
+    private static void take(HandledScreen screen, ItemStack stack, int button, int action) {
+        Class<?> in = CreativeInventoryScreen.class;
+        Inventory own = Reach.get(null, in, "v");
+        ItemStack before = own.getInvStack(0);
+        own.setInvStack(0, stack);
+        Reach.set(null, in, "w", ItemGroup.BUILDING_BLOCKS.getIndex());
+        try {
+            Reach.call(screen, HandledScreen.class, "a", CLICK, new Slot(own, 0, 0, 0), 0, button, action);
+        } finally {
+            Reach.set(null, in, "w", ItemGroup.INVENTORY.getIndex());
+            own.setInvStack(0, before);
+        }
     }
 
     // ---------- Clicks and keys ----------
@@ -426,28 +482,25 @@ final class Boxes {
         return i >= 0 && i < all.size() ? all.get(i) : null;
     }
 
-    private static boolean scrolls(CreativeInventoryScreen screen) {
-        return ItemGroup.itemGroups[tab()] != ItemGroup.INVENTORY
-                && Reach.<List<?>>get(screen.screenHandler, handler(screen), "a").size() > 45;
-    }
-
-    private static void scroll(CreativeInventoryScreen screen, float to) {
-        to = Math.max(0, Math.min(1, to));
-        Reach.set(screen, CreativeInventoryScreen.class, "x", to);
-        Reach.call(screen.screenHandler, handler(screen), "a", new Class<?>[] {float.class}, to);
-    }
-
-    static void mouse(HandledScreen screen, int x, int y, int button, boolean down, int wheel) {
+    static void mouse(HandledScreen screen, int x, int y, int button, boolean down) {
         lay(screen);
         Slot slot = at(screen, x, y);
         int[] to = slot != null ? new int[] {slot.x + 8, slot.y + 8}
                 : Views.over(Views.WINDOW, x, y) >= 0 ? new int[] {AWAY / 2, AWAY / 2}
                 : new int[] {OUTSIDE, OUTSIDE};
         Reach.set(screen, HandledScreen.class, "u", slot);
-        if (wheel != 0 && screen instanceof CreativeInventoryScreen && scrolls((CreativeInventoryScreen) screen)) {
-            List<?> goods = Reach.get(screen.screenHandler, handler(screen), "a");
-            float was = Reach.<Float>get(screen, CreativeInventoryScreen.class, "x");
-            scroll((CreativeInventoryScreen) screen, was - Math.signum(wheel) / ((goods.size() + 8) / 9 - 5));
+        ItemStack good = button >= 0 && slot == null ? good(screen, x, y) : null;
+        if (good != null && down) {
+            took = true;
+            int pick = MinecraftClient.getInstance().options.pickItemKey.getCode() + 100;
+            take(screen, good, button, button == pick ? 3 : Screen.hasShiftDown() ? 1 : 0);
+            return;
+        }
+        if (took && button >= 0) {
+            took = down;
+            if (!down) {
+                return;
+            }
         }
         if (button >= 0 && down) {
             pressed = button;
@@ -472,6 +525,19 @@ final class Boxes {
             find((CreativeInventoryScreen) screen, null);
             return true;
         }
+        ItemStack good = good(screen, Views.mouseX, Views.mouseY);
+        if (good != null) {
+            for (int i = 0; i < 9; i++) {
+                if (code == client.options.hotbarKeys[i].getCode()) {
+                    take(screen, good, i, 2);
+                    return true;
+                }
+            }
+            if (code == client.options.pickItemKey.getCode() || code == client.options.dropKey.getCode()) {
+                take(screen, good, Screen.hasControlDown() ? 1 : 0, code == client.options.dropKey.getCode() ? 4 : 3);
+                return true;
+            }
+        }
         Slot slot = Reach.get(screen, HandledScreen.class, "u");
         if (Reach.<Boolean>call(screen, HandledScreen.class, "b", new Class<?>[] {int.class}, code)) {
             return true;
@@ -489,23 +555,15 @@ final class Boxes {
         return false;
     }
 
-    private static void tab(CreativeInventoryScreen screen, ItemGroup to) {
-        Reach.call(screen, CreativeInventoryScreen.class, "b", new Class<?>[] {ItemGroup.class}, to);
-    }
-
     /** Search all items. Without words, only put the cursor there. */
-    private static void find(CreativeInventoryScreen screen, String words) {
-        if (ItemGroup.itemGroups[tab()] != ItemGroup.SEARCH) {
-            tab(screen, ItemGroup.SEARCH);
-        }
-        if (words == null) {
+    private static void find(CreativeInventoryScreen screen, String said) {
+        words = said == null ? "" : said;
+        shown = ItemGroup.SEARCH;
+        fill(screen);
+        if (said == null) {
             Views.set("find", "");
             Views.set("finding", true);
-            return;
         }
-        TextFieldWidget field = Reach.get(screen, CreativeInventoryScreen.class, "A");
-        field.setText(words);
-        Reach.call(screen, CreativeInventoryScreen.class, "h", new Class<?>[0]);
     }
 
     private static void send(MinecraftClient client, String channel, PacketByteBuf with) {
@@ -522,7 +580,8 @@ final class Boxes {
             if (ItemGroup.itemGroups[which] == ItemGroup.SEARCH) {
                 find((CreativeInventoryScreen) screen, null);
             } else {
-                tab((CreativeInventoryScreen) screen, ItemGroup.itemGroups[which]);
+                shown = ItemGroup.itemGroups[which];
+                fill((CreativeInventoryScreen) screen);
                 Views.set("find", "");
             }
         } else if (what.equals("offer") && screen instanceof EnchantingScreen) {
@@ -564,12 +623,6 @@ final class Boxes {
             TextFieldWidget own = Reach.get(screen, AnvilScreen.class, "w");
             own.setText(text);
             Reach.call(screen, AnvilScreen.class, "a", new Class<?>[0]);
-        }
-    }
-
-    static void scroll(HandledScreen screen, float to) {
-        if (screen instanceof CreativeInventoryScreen && scrolls((CreativeInventoryScreen) screen)) {
-            scroll((CreativeInventoryScreen) screen, to);
         }
     }
 

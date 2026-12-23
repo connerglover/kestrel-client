@@ -69,6 +69,8 @@ final class Views {
     private static String last = "";
     private static String lastTip = "";
     private static final List<float[]> PLACES = new ArrayList<float[]>();
+    /** Among the keys: a click on a message. */
+    private static final int CLICK = -1;
     private static final List<Integer> KEYS = new ArrayList<Integer>();
     /** The server that the player joined last. */
     private static ServerInfo server;
@@ -443,7 +445,10 @@ final class Views {
         } else if (what == ICON) {
             ItemStack stack = Boxes.icon(id);
             if (stack != null) {
-                GlStateManager.scale(at[2] / 16, at[3] / 16, 1);
+                // Items to choose from stand in a cell like the slots do.
+                float size = Boxes.listed(id) ? Boxes.size(at[2]) : at[2] / 16;
+                GlStateManager.translate(Math.round((at[2] - 16 * size) / 2), Math.round((at[3] - 16 * size) / 2), 0);
+                GlStateManager.scale(size, size, 1);
                 GlStateManager.enableDepthTest();
                 client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
                 client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, null);
@@ -479,6 +484,7 @@ final class Views {
 
     /** What follows the pointer, above everything else. */
     static void finish(MinecraftClient client) {
+        settle();
         if (client.currentScreen instanceof HandledScreen) {
             float wide = 46;
             for (float[] p : PLACES) {
@@ -500,21 +506,32 @@ final class Views {
             return;
         }
         if (screen instanceof HandledScreen) {
-            Boxes.mouse((HandledScreen) screen, x, y, button, down, wheel);
+            Boxes.mouse((HandledScreen) screen, x, y, button, down);
         } else if (screen instanceof ChatScreen) {
-            if (button == 0 && down) {
-                Text text = Talk.pointed();
-                if (text != null) {
-                    TextFieldWidget field = field(screen);
-                    field.setText(said);
-                    Reach.call(screen, Screen.class, "a", new Class<?>[] {Text.class}, text);
-                    if (!field.getText().equals(said)) {
-                        // Shift and a click puts a name into the message.
-                        said = field.getText();
-                        set("said", said);
-                    }
-                }
-            }
+            // Kestrel says what is below the pointer with the next picture.
+            clicked |= button == 0 && down;
+        }
+    }
+
+    private static boolean clicked;
+    private static Text picked;
+
+    /** What the pointer clicked in a message, now that this is known. */
+    static void settle() {
+        if (clicked && (picked = Talk.pointed()) != null) {
+            KEYS.add(CLICK);
+        }
+        clicked = false;
+    }
+
+    private static void follow(Screen screen, Text text) {
+        TextFieldWidget field = field(screen);
+        field.setText(said);
+        Reach.call(screen, Screen.class, "a", new Class<?>[] {Text.class}, text);
+        if (!field.getText().equals(said)) {
+            // Shift and a click puts a name into the message.
+            said = field.getText();
+            set("said", said);
         }
     }
 
@@ -548,7 +565,9 @@ final class Views {
             if (code == Keyboard.KEY_ESCAPE) {
                 leave(client, screen);
             } else if (screen instanceof ChatScreen) {
-                if (code == Keyboard.KEY_TAB) {
+                if (code == CLICK) {
+                    follow(screen, picked);
+                } else if (code == Keyboard.KEY_TAB) {
                     complete(client);
                 } else {
                     int way = code == Keyboard.KEY_UP ? -1 : 1;
@@ -599,8 +618,6 @@ final class Views {
             typed(client, screen, args.get(1).getAsString(), args.get(2).getAsString());
         } else if (name.equals("view_send")) {
             send(client, screen, args.get(1).getAsString());
-        } else if (name.equals("view_scroll") && screen instanceof HandledScreen) {
-            Boxes.scroll((HandledScreen) screen, args.get(1).getAsFloat());
         }
     }
 

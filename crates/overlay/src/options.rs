@@ -89,6 +89,7 @@ const BASIC: &[&str] = &[
     "calm",
     "menu_size",
     "menu_accent",
+    "creative_view",
     "menu_color",
     "solid",
     "adaptive",
@@ -296,6 +297,7 @@ impl Options {
             ("accent", color(ACCENTS, self.text("menu_accent"))),
             ("base", color(SHADES, shade)),
             ("deep", color(DEEP, shade)),
+            ("creative", self.text("creative_view").into()),
         ])
     }
     pub fn on(&self, id: &str) -> bool {
@@ -812,6 +814,7 @@ fn also(id: &str) -> &'static str {
         "s_master" => "master volume mute",
         "bright" => "gamma dark darker brighter",
         "calm" => "animation accessibility",
+        "creative_view" => "items blocks search split side by side survival inventory",
         "menu_accent" | "menu_color" => "theme accent tint",
         "solid" => "contrast accessibility transparency",
         "view" => "chunks lag slow fps",
