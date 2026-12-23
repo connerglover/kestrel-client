@@ -200,6 +200,25 @@ public final class Trial implements Runnable {
         Hooks.key(MinecraftClient.getInstance(), code, (char) letter, false, ctrl != 0);
     }
 
+    /** Whether the chunks that Near holds are the ones in the game's own list. */
+    private static void chunks(MinecraftClient client) {
+        Class<?> in = net.minecraft.world.chunk.ClientChunkProvider.class;
+        Object all = client.world.getChunkProvider();
+        net.minecraft.util.collection.LongObjectStorage<?> list = Reach.get(all, in, "c");
+        Object[] held = Reach.get(all, in, "kestrel");
+        int same = 0;
+        int wrong = 0;
+        for (Object each : held == null ? new Object[0] : held) {
+            if (each != null) {
+                net.minecraft.world.chunk.Chunk chunk = (net.minecraft.world.chunk.Chunk) each;
+                boolean right = list.get(net.minecraft.util.math.ChunkPos.getIdFromCoords(chunk.chunkX, chunk.chunkZ)) == each;
+                same += right ? 1 : 0;
+                wrong += right ? 0 : 1;
+            }
+        }
+        Hooks.say("Trial chunks: " + same + " held of " + list.getUsedEntriesCount() + ", " + wrong + " wrong");
+    }
+
     /** Follow the steps in a file, one on each line. */
     private void menus(MinecraftClient client, double seconds) {
         try {
@@ -355,6 +374,8 @@ public final class Trial implements Runnable {
                                 .damage(net.minecraft.entity.damage.DamageSource.OUT_OF_WORLD, 1000);
                     }
                 });
+            } else if (words[0].equals("chunks")) {
+                chunks(client);
             } else if (words[0].equals("pause")) {
                 client.setScreen(new GameMenuScreen());
             } else if (words[0].equals("size")) {

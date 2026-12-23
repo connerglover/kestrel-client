@@ -1,5 +1,6 @@
-"""Draws the launcher's icon, apps/launcher/kestrel.ico, from the mark in the
-default theme. Run it from the repository root after changing the mark."""
+"""Draws the icons of the launcher, apps/launcher/kestrel.ico, and of the game's
+window, mod/icon, from the mark in the default theme. Run it from the repository
+root after changing the mark."""
 import io, re, struct
 from PIL import Image, ImageDraw
 
@@ -31,6 +32,10 @@ for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
     data = io.BytesIO()
     draw(size).save(data, "PNG")
     pictures.append((size, data.getvalue()))
+for size, data in pictures:
+    if size in (16, 32):
+        with open(f"mod/icon/{size}.png", "wb") as f:
+            f.write(data)
 at = 6 + 16 * len(pictures)
 with open("apps/launcher/kestrel.ico", "wb") as f:
     f.write(struct.pack("<3H", 0, 1, len(pictures)))

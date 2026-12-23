@@ -3,12 +3,16 @@ package kestrel;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.GlStateManager;
 import java.awt.Toolkit;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import javax.imageio.ImageIO;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
@@ -57,6 +61,7 @@ public final class Hooks {
             Plugins.names(Native.read());
             ready = true;
             say("Ready.");
+            icon();
             MinecraftClient client = MinecraftClient.getInstance();
             if (client.currentScreen instanceof TitleScreen) {
                 client.setScreen(client.currentScreen);
@@ -70,6 +75,25 @@ public final class Hooks {
             // Only test builds have it.
         } catch (Throwable problem) {
             say("The test did not start. " + problem);
+        }
+    }
+
+    /** Give the window Kestrel's icon, small for its title bar and large for the taskbar. */
+    private static void icon() {
+        try {
+            ByteBuffer[] all = new ByteBuffer[2];
+            for (int i = 0; i < 2; i++) {
+                BufferedImage picture = ImageIO.read(Hooks.class.getResource(i == 0 ? "16.png" : "32.png"));
+                int size = picture.getWidth();
+                all[i] = BufferUtils.createByteBuffer(size * size * 4).order(ByteOrder.BIG_ENDIAN);
+                for (int color : picture.getRGB(0, 0, size, size, null, 0, size)) {
+                    all[i].putInt(color << 8 | color >>> 24);
+                }
+                all[i].flip();
+            }
+            Display.setIcon(all);
+        } catch (Exception problem) {
+            say("The window keeps Minecraft's icon. " + problem);
         }
     }
 

@@ -102,6 +102,8 @@ def main():
     with zipfile.ZipFile(addon / "kestrel.jar", "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("META-INF/MANIFEST.MF", manifest)
         z.write(ROOT / "mod/ASM-LICENSE.txt", "ASM-LICENSE.txt")
+        for icon in sorted((ROOT / "mod/icon").glob("*.png")):
+            z.write(icon, f"kestrel/{icon.name}")
         for source, prefix in ((work / "plain.jar", "kestrel/"), (asm, "org/objectweb/asm/")):
             with zipfile.ZipFile(source) as inner:
                 for name in sorted(inner.namelist()):

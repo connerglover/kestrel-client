@@ -37,6 +37,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String KEYS = "avb"; // KeyBinding
     private static final String PISTON = "bhi"; // PistonBlockEntityRenderer
     private static final String FALLING = "bix"; // FallingBlockEntityRenderer
+    private static final String CHUNKS = "bcz"; // ClientChunkProvider
     private static final String LOADING = "avi"; // LoadingScreenRenderer
     private static final String CHAT_SCREEN = "awv"; // ChatScreen
     private static final String ARMOR = "bkn"; // ArmorFeatureRenderer
@@ -67,11 +68,14 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(LOADING, 1);
         CALLS.put(PISTON, 1);
         CALLS.put(FALLING, 1);
+        CALLS.put(CHUNKS, 5);
     }
 
     private static final String HOOKS = "kestrel/Hooks";
     private static final String WORLD = "kestrel/World";
     private static final String PLUGINS = "kestrel/Plugins";
+    private static final String NEAR = "kestrel/Near";
+    private static final String HELD = "[Ljava/lang/Object;";
 
     static File folder;
 
@@ -103,6 +107,14 @@ public final class Agent implements ClassFileTransformer {
                 MethodVisitor next = super.visitMethod(access, method, type, generic, errors);
                 return new Calls(next, name + "." + method + type, made);
             }
+
+            @Override
+            public void visitEnd() {
+                if (name.equals(CHUNKS)) {
+                    visitField(Opcodes.ACC_PRIVATE, "kestrel", HELD, null, null).visitEnd();
+                }
+                super.visitEnd();
+            }
         }, 0);
         if (made[0] != CALLS.get(name)) {
             throw new IllegalStateException("It has " + made[0] + " of the expected places.");
@@ -124,6 +136,17 @@ public final class Agent implements ClassFileTransformer {
         private void call(String owner, String name, String type) {
             made[0]++;
             super.visitMethodInsn(Opcodes.INVOKESTATIC, owner, name, type, false);
+        }
+
+        /** Put the chunks that Near holds, and the wanted place, on the stack. */
+        private void held() {
+            super.visitVarInsn(Opcodes.ALOAD, 0);
+            super.visitFieldInsn(Opcodes.GETFIELD, CHUNKS, "kestrel", HELD);
+        }
+
+        private void place() {
+            super.visitVarInsn(Opcodes.ILOAD, 1);
+            super.visitVarInsn(Opcodes.ILOAD, 2);
         }
 
         /** Draw a part of the HUD where the theme wants it, or not at all. */
@@ -273,6 +296,19 @@ public final class Agent implements ClassFileTransformer {
                     }
                     call(WORLD, "changed", "(IIIIII)V");
                     break;
+                case "bcz.d(II)Lamy;": // getChunk
+                    held();
+                    place();
+                    call(NEAR, "find", "(" + HELD + "II)Ljava/lang/Object;");
+                    super.visitInsn(Opcodes.DUP);
+                    Label search = new Label();
+                    super.visitJumpInsn(Opcodes.IFNULL, search);
+                    super.visitTypeInsn(Opcodes.CHECKCAST, "amy");
+                    super.visitInsn(Opcodes.ARETURN);
+                    super.visitLabel(search);
+                    super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[] {"java/lang/Object"});
+                    super.visitInsn(Opcodes.POP);
+                    break;
                 case "bho.a(Ladf;Lbfd;Lbht;Lbhq;)Lcom/google/common/util/concurrent/ListenableFuture;": // upload
                     for (int i = 1; i <= 3; i++) {
                         super.visitVarInsn(Opcodes.ALOAD, i);
@@ -400,6 +436,22 @@ public final class Agent implements ClassFileTransformer {
             if (code == Opcodes.IRETURN && id.equals("bjl.a(Lpr;)Z")) { // hasLabel
                 super.visitVarInsn(Opcodes.ALOAD, 1);
                 call(PLUGINS, "named", "(ZLjava/lang/Object;)Z");
+            }
+            if (code == Opcodes.ARETURN && id.equals("bcz.d(II)Lamy;")) { // getChunk
+                super.visitVarInsn(Opcodes.ASTORE, 9);
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                held();
+                super.visitVarInsn(Opcodes.ALOAD, 9);
+                place();
+                call(NEAR, "keep", "(" + HELD + "Ljava/lang/Object;II)" + HELD);
+                super.visitFieldInsn(Opcodes.PUTFIELD, CHUNKS, "kestrel", HELD);
+                super.visitVarInsn(Opcodes.ALOAD, 9);
+            }
+            if (code == Opcodes.ARETURN && id.equals("bcz.c(II)Lamy;") // getOrGenerateChunk
+                    || code == Opcodes.RETURN && id.equals("bcz.b(II)V")) { // unloadChunk
+                held();
+                place();
+                call(NEAR, "forget", "(" + HELD + "II)V");
             }
             if (code == Opcodes.RETURN) {
                 switch (id) {
