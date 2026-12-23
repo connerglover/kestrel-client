@@ -56,6 +56,10 @@ pub const CONTRACT: Contract = Contract {
         "here",
         "plugins",
         "layout",
+        // From the launcher that started this game. Empty without one.
+        "profiles",
+        "profile",
+        "safe",
         // What is open while playing, such as a chest or a sign.
         "view",
         "tip",
@@ -119,6 +123,8 @@ pub const CONTRACT: Contract = Contract {
         ("hud_original", 0),
         ("menu_edit", 0),
         ("menu_original", 0),
+        ("profile_use", 1),
+        ("profile_backup", 0),
         // For what is open while playing.
         ("view_close", 0),
         ("view_press", 1),
@@ -436,6 +442,15 @@ impl Menu {
     pub fn say(&mut self, message: impl Into<String>) {
         self.message = message.into();
     }
+    /// A message that goes away by itself.
+    pub fn mention(&mut self, message: impl Into<String>) {
+        self.message = message.into();
+        self.undo.clear();
+        self.until = Some(self.now + MESSAGE_SECONDS);
+    }
+    pub fn message(&self) -> &str {
+        &self.message
+    }
     /// News from the game as a JSON object. Parts it leaves out stay as they
     /// were. `options` holds the game's settings and `say` a message.
     pub fn tell(&mut self, news: &str, options: &mut Options) -> Result<()> {
@@ -447,8 +462,7 @@ impl Menu {
             options.adopt(values);
         }
         if let Some(text) = news.get("say").and_then(|s| s.as_str()) {
-            self.message = text.into();
-            self.until = Some(self.now + MESSAGE_SECONDS);
+            self.mention(text);
             let undo = news.get("undo").and_then(|u| u.as_str());
             self.undo = undo.unwrap_or_default().into();
         }
@@ -570,6 +584,7 @@ impl Menu {
                 keys: &part("keys"),
                 plugins: &part("plugins"),
                 home: part("home").truthy(),
+                profiles: part("profiles").truthy(),
             };
             let mut more = Vec::new();
             if !query.trim().is_empty() {
@@ -920,6 +935,7 @@ mod tests {
                 keys: &Value::Null,
                 plugins: &plugins,
                 home: false,
+                profiles: false,
             };
             let ids = w
                 .options
@@ -1028,6 +1044,41 @@ mod tests {
         w.click("Quit");
         w.ui.press(Press::Enter);
         assert_eq!(w.done(), ["exit"]);
+    }
+
+    #[test]
+    fn profiles_switch_and_back_up_from_the_menu() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        // Games without the launcher have none.
+        let names = |w: &Walk| -> Vec<String> {
+            let list = w.ui.controls();
+            list.into_iter().map(|c| c.0).collect()
+        };
+        assert!(!names(&w).iter().any(|n| n.starts_with("Profile")));
+        let facts = serde_json::json!({
+            "profiles": [
+                {"id": 1, "index": 0, "name": "Default", "here": true, "look": "Balanced", "plugins": 4, "account": ""},
+                {"id": 2, "index": 1, "name": "Bed Wars", "here": false, "look": "Competitive", "plugins": 1, "account": "Robin_1"}],
+            "profile": {"id": 1, "name": "Default"}, "safe": true,
+        });
+        let facts = facts.as_object().unwrap().iter();
+        w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+        w.wait();
+        let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
+        assert!(sees(&w, "Plugins are off for this game"));
+        w.click("Profile, Default");
+        assert!(sees(&w, "Balanced, 4 plugins on"));
+        assert!(sees(&w, "Competitive, 1 plugin on, plays as Robin_1"));
+        assert!(!names(&w).contains(&"Use Default".to_string()));
+        assert_eq!(w.click("Use Bed Wars"), ["profile_use"]);
+        assert_eq!(w.click("Back up this profile"), ["profile_backup"]);
+        w.click("Plugins");
+        assert!(sees(&w, "Plugins are off for this game"));
+        // It is also a page of the settings.
+        w.click("Look");
+        w.click("Profile");
+        assert!(sees(&w, "Switching changes your settings"));
     }
 
     #[test]

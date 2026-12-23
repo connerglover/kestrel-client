@@ -195,6 +195,8 @@ final class Requests {
                     later();
                 }
             }
+        } else if (name.startsWith("profile_")) {
+            profile(client, name, args);
         } else if (name.startsWith("view_")) {
             Views.run(client, name, args);
         } else if (name.startsWith("maker_")) {
@@ -213,6 +215,72 @@ final class Requests {
         } else if (name.startsWith("here_")) {
             here(client, name, first, args);
         }
+    }
+
+    // ---------- Profiles ----------
+
+    /** Kestrel exchanges the options file in between, so the game has to read it again. */
+    private static void profile(MinecraftClient client, String name, JsonArray args) {
+        GameOptions o = client.options;
+        o.save();
+        unsaved = false;
+        com.google.gson.JsonObject ask = new com.google.gson.JsonObject();
+        if (name.equals("profile_backup")) {
+            ask.addProperty(name, true);
+            Native.tell(ask.toString());
+            return;
+        }
+        ask.addProperty(name, args.get(1).getAsDouble());
+        boolean full = o.fullscreen;
+        boolean anaglyph = o.anaglyph3d;
+        int mip = o.mipmapLevels;
+        List<String> packs = new ArrayList<String>(o.resourcePacks);
+        Native.tell(ask.toString());
+        listening = null;
+        o.load();
+        // The rest is what the game does as someone changes these by hand.
+        if (o.fullscreen != full) {
+            client.toggleFullscreen();
+        }
+        Display.setVSyncEnabled(o.vsync);
+        for (net.minecraft.client.sound.SoundCategory sound : News.SOUNDS.values()) {
+            o.setSoundVolume(sound, o.getSoundVolume(sound));
+        }
+        // Setting any of these arranges the chat again.
+        o.setValue(GameOptions.Option.CHAT_WIDTH, o.chatWidth);
+        client.textRenderer.setUnicode(o.forcesUnicodeFont || client.getLanguageManager().forcesUnicodeFont());
+        client.worldRenderer.reload();
+        o.onPlayerModelPartChange();
+        KeyBinding.updateKeysByCode();
+        if (!packs.equals(o.resourcePacks)) {
+            use(client);
+        }
+        if (o.mipmapLevels != mip) {
+            client.getSpriteAtlasTexture().setMaxTextureSize(o.mipmapLevels);
+        }
+        if (!packs.equals(o.resourcePacks) || o.mipmapLevels != mip || o.anaglyph3d != anaglyph) {
+            reload = 1;
+        }
+        o.save();
+        News.options(client);
+        News.keys(client);
+        News.packs(client);
+    }
+
+    /** Select the packs that the options name, like the game does as it starts. */
+    private static void use(MinecraftClient client) {
+        ResourcePackLoader loader = client.getResourcePackLoader();
+        loader.initResourcePacks();
+        List<ResourcePackLoader.Entry> used = new ArrayList<ResourcePackLoader.Entry>();
+        for (String name : client.options.resourcePacks) {
+            for (ResourcePackLoader.Entry entry : loader.getAvailableResourcePacks()) {
+                if (entry.getName().equals(name) && (entry.getFormat() == 1
+                        || client.options.incompatibleResourcePacks.contains(name))) {
+                    used.add(entry);
+                }
+            }
+        }
+        loader.setSelectedResourcePacks(used);
     }
 
     // ---------- Options ----------

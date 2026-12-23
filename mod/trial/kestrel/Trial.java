@@ -243,6 +243,9 @@ public final class Trial implements Runnable {
                 if (seconds < Double.parseDouble(words[1])) {
                     return;
                 }
+            } else if (words[0].equals("start")) {
+                client.startIntegratedServer(rest, rest, new LevelInfo(12345, LevelInfo.GameMode.CREATIVE, false, false,
+                        LevelGeneratorType.getTypeFromName("flat")).enableCommands());
             } else if (words[0].equals("world")) {
                 // Until a world is open and shown.
                 if (client.player == null || client.currentScreen != null) {
@@ -383,6 +386,11 @@ public final class Trial implements Runnable {
                 // Something only Minecraft's own options hold.
                 client.options.viewDistance = Integer.parseInt(words[1]);
                 client.options.save();
+            } else if (words[0].equals("fresh")) {
+                // What the game writes for someone who never changed anything.
+                File place = new File(folder, "fresh");
+                place.mkdirs();
+                new net.minecraft.client.option.GameOptions(client, place).save();
             } else if (words[0].equals("chunks")) {
                 chunks(client);
             } else if (words[0].equals("pause")) {
@@ -395,7 +403,8 @@ public final class Trial implements Runnable {
                 Hooks.say("Trial screen " + client.currentScreen + ", worlds "
                         + Arrays.toString(News.saves().list()) + ", deleted " + Arrays.toString(News.trash().list())
                         + ", jump " + client.options.jumpKey.getCode() + ", gui " + client.options.guiScale
-                        + ", view " + client.options.viewDistance + ", packs " + client.options.resourcePacks);
+                        + ", view " + client.options.viewDistance + ", fov " + client.options.fov + ", master "
+                        + client.options.getSoundVolume(net.minecraft.client.sound.SoundCategory.MASTER) + ", packs " + client.options.resourcePacks);
             }
             next();
         } catch (Exception e) {

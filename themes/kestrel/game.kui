@@ -100,6 +100,7 @@ let i_player = "M12 4.500a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7M5.500 19.5
 let i_packs = "M4.500 8 12 4.500 19.500 8 12 11.500ZM4.500 12l7.500 3.500 7.500-3.500M4.500 16l7.500 3.500 7.500-3.500"
 let i_plugins = "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM4 7.500l8 4.500 8-4.500M12 12v9"
 let i_layout = "M4 5h16v14H4z M4 10h16 M10 10v9"
+let i_profile = "M7 4.500h10V20l-5-3.500L7 20Z"
 let i_progress = "M7 4.500h10v5a5 5 0 0 1-10 0ZM7 6H4v1.500A3 3 0 0 0 7 10.500M17 6h3v1.500a3 3 0 0 1-3 3M12 14.500v3M8.500 19.500h7"
 let i_general = "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"
 
@@ -473,6 +474,7 @@ part Pause() {
     text { text: title  size: short ? 26 : 34  weight: 760  spacing: -0.035 }
     text { text: about  color: soft  margin: [0, 0, short ? 6 : 14, 0] }
     if message != "" { text { text: message  size: 13  color: warn_ink  wrap: true  margin: [0, 0, 8, 0] } }
+    if safe { column { padding: [10, 14]  radius: 10  fill: faint  shrink: 0  margin: [0, 0, 6, 0]  Words("Plugins are off for this game", "Play again from the launcher to use them", "") } }
     if status == "dead" and here and here.hard { text { text: "This was a Hardcore world, so there's no coming back."  color: soft  wrap: true  margin: [0, 0, 8, 0] } }
 
     if status == "save_failed" {
@@ -487,6 +489,7 @@ part Pause() {
       else { row { radius: 10  on click { resume() }  column { grow: 1  Big(status == "ready" ? "Play" : "Resume", true) } } }
       if here and status != "dead" { row { radius: 10  on click { set page = "here" }  column { grow: 1  Big(here.server ? "Server" : "This world", false) } } }
       if status != "dead" { row { radius: 10  on click { set page = "look" }  column { grow: 1  Big("Settings", false) } } }
+      if len(profiles) > 0 and status != "dead" { row { radius: 10  on click { set page = "profile" }  column { grow: 1  Big("Profile, " + profile.name, false) } } }
       if here and status != "dead" { row { radius: 10  on click { set page = "progress"  progress_check() }  column { grow: 1  Big("Progress", false) } } }
       if not (status == "dead" and here and here.hard) { row { radius: 10  on click { quit() }  column { grow: 1  Big(here and here.server ? "Disconnect" : "Save and quit", false) } } }
     }
@@ -545,7 +548,8 @@ part Window() {
           Entry("display", "Display", i_display)
           Entry("controls", "Controls", i_controls)
           if full { Entry("sound", "Sound", i_sound)  Entry("chat", "Chat", i_chat)  Entry("player", "Player", i_player)  Entry("packs", "Resource packs", i_packs) }
-          if len(plugins) > 0 { Entry("plugins", "Plugins", i_plugins) }
+          if len(profiles) > 0 { Entry("profile", "Profile", i_profile) }
+          if len(plugins) > 0 or safe { Entry("plugins", "Plugins", i_plugins) }
           if layout { Entry("layout", "HUD and menus", i_layout) }
           Entry("general", "General", i_general)
         }
@@ -567,6 +571,7 @@ part Window() {
             if page == "player" { Top("Player")  text { text: "Parts of your skin that other players see."  color: soft  margin: [0, 0, 8, 0] }  Group("player", "") }
             if page == "packs" { Packs() }
             if page == "plugins" { if plugin == "" { Plugins() } else { each p in plugins { if p.id == plugin { Plugin(p) } } } }
+            if page == "profile" { Profile() }
             if page == "layout" { Layout() }
             if page == "general" { General() }
           } }
@@ -779,7 +784,8 @@ part Quick() {
 // ---------- Plugins ----------
 part Plugins() {
   row { min_height: 40  align: center  margin: [0, 0, 4, 0]  Title("Plugins") }
-  text { text: "What you turn on shows at once, in this world and in the launcher."  color: soft  wrap: true }
+  if safe { text { text: "Plugins are off for this game. Play again from the launcher to use them. Your choices stay as they are."  color: soft  wrap: true } }
+  else { text { text: "What you turn on shows at once, in this world and in the launcher."  color: soft  wrap: true } }
   each p in plugins {
     if p.first { Heading(p.group) }
     row {
@@ -790,6 +796,21 @@ part Plugins() {
     }
     box { height: 1  fill: rule }
   }
+}
+part Profile() {
+  Top("Profile")
+  text { text: "Switching changes your settings, look, HUD, theme and plugins right away. An account changes when you start the game again."  color: soft  wrap: true  margin: [0, 0, 8, 0] }
+  each p in profiles {
+    row {
+      min_height: 54  gap: 14  padding: [6, 2]  align: center
+      Words(p.name, p.look + ", " + (p.plugins == 0 ? "no plugins on" : p.plugins == 1 ? "1 plugin on" : p.plugins + " plugins on") + (p.account == "" ? "" : ", plays as " + p.account), "")
+      if p.here { text { text: "In use"  size: 13  color: soft } }
+      else { row { radius: 8  label: "Use " + p.name  on click { profile_use(p.id) }  Small("Use", false) } }
+    }
+    box { height: 1  fill: rule }
+  }
+  row { margin: [16, 0, 12, 0]  row { radius: 10  on click { profile_backup() }  Btn("Back up this profile", true) } }
+  text { text: "Duplicate, rename, restore and delete are in the launcher."  size: 13  color: soft  wrap: true }
 }
 part Layout() {
   Top("HUD and menus")

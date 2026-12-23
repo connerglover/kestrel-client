@@ -89,7 +89,7 @@ const BASIC: &[&str] = &[
     "solid",
 ];
 /// Camera settings are the player's own. Every look shares them.
-const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
+pub const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
 const OWN_LOOKS: usize = 24;
 const FAVORITES: usize = 40;
 const RECENT: usize = 12;

@@ -459,6 +459,11 @@ impl Own {
             }
         }
     }
+    /// The launcher's part as it is on disk, without repairing anything.
+    pub fn peek(&self, id: u64) -> Option<Look> {
+        let bytes = read(&self.folder(id).join(LOOK)).ok()??;
+        serde_json::from_slice(&bytes).ok()
+    }
     pub fn set_look(&self, id: u64, look: &Look) -> Result<()> {
         let folder = self.folder(id);
         fs::create_dir_all(&folder)?;

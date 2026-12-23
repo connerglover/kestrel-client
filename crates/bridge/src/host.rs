@@ -2,6 +2,7 @@
 use crate::{
     arrange::{Arrange, Looks, Own, What, mods},
     block::Block,
+    profiles::Profiles,
     share::{FORMAT, Share},
     world::{Look, World},
 };
@@ -13,7 +14,7 @@ use kestrel_overlay::{
     menu::{self, chosen_theme},
 };
 use kestrel_plugins::{
-    Choices, Plugins, Row,
+    About, Choices, Plugins, Row,
     about::CHANGES,
     choices,
     live::{Game, SETTINGS, Wire},
@@ -58,6 +59,14 @@ pub struct Host {
     /// Whether the menu was open in the last frame.
     open: bool,
     looks: Looks,
+    /// The launcher's profiles, if it started this game.
+    profiles: Option<Profiles>,
+    /// All plugins, also when none of them run in this game.
+    known: Vec<About>,
+    /// Which options the list of profiles was made with.
+    listed: u64,
+    /// Where shader packs are.
+    shaders: PathBuf,
     /// The HUD or the menus, while the player changes them.
     arrange: Option<Arrange>,
     world: Option<World>,
@@ -166,7 +175,8 @@ impl Host {
         let looks = Looks::new(chosen_theme(), launch.own.as_deref().unwrap_or(home));
         let file = launch.own.as_deref().unwrap_or(game);
         let file = file.join("kestrel-options.json");
-        let (options, notice) = Options::open_with(&file, &game.join("shaders"), 70.)?;
+        let shaders = game.join("shaders");
+        let (options, notice) = Options::open_with(&file, &shaders, 70.)?;
         let mut notices: Vec<_> = notice.into_iter().collect();
         let (d, q) = (&share.device, &share.queue);
         let mut menu = Menu::new(d, q, FORMAT, looks.folder(menu::FILE), &options)?;
@@ -175,19 +185,20 @@ impl Host {
             notices.push(hud.problem.clone());
         }
         let (own, added) = (addon.join("plugins"), home.join("plugins"));
-        let found = if launch.safe {
-            Default::default()
-        } else {
-            kestrel_plugins::about::gather(&own, &added)
-        };
+        let found = kestrel_plugins::about::gather(&own, &added);
         notices.extend(found.problems);
         let (choices, problem) = Choices::open(&home.join(choices::FILE), launch.profile);
         notices.extend(problem);
-        let mut plugins = Plugins::new(found.all)?;
+        let known = found.all.iter().map(|p| p.0.clone()).collect();
+        let run = if launch.safe { Vec::new() } else { found.all };
+        let mut plugins = Plugins::new(run)?;
         notices.extend(plugins.choose(&choices));
         if !notices.is_empty() {
             menu.say(notices.join(" "));
         }
+        menu.fact("safe", launch.safe.into());
+        let started = launch.own.is_some();
+        let profiles = started.then(|| Profiles::open(home, game, launch.profile));
         Ok(Self {
             share,
             options,
@@ -201,6 +212,10 @@ impl Host {
             start: Instant::now(),
             open: false,
             looks,
+            profiles: profiles.flatten(),
+            known,
+            listed: 0,
+            shaders,
             arrange: None,
             world: None,
             look: None,
@@ -352,6 +367,16 @@ impl Host {
     /// News from the game for the menu.
     pub fn tell(&mut self, news: &[u8]) -> Result<i32, String> {
         let news = std::str::from_utf8(news).map_err(|e| e.to_string())?;
+        // The add-on saves the game's options before it passes these on.
+        if news.starts_with("{\"profile_") {
+            let asked: serde_json::Value = serde_json::from_str(news).map_err(|e| e.to_string())?;
+            if let Some(id) = asked["profile_use"].as_f64() {
+                self.switch(id as u64);
+            } else {
+                self.back_up();
+            }
+            return Ok(0);
+        }
         self.menu.tell(news, &mut self.options)?;
         if let Some(players) = self.menu.take_players() {
             self.shown.players = players;
@@ -364,6 +389,81 @@ impl Host {
         let problems = self.plugins.choose(&self.choices);
         if !problems.is_empty() {
             self.menu.say(problems.join(" "));
+        }
+    }
+    /// Read the profiles again and show them.
+    fn list_profiles(&mut self) {
+        if let Some(profiles) = &mut self.profiles {
+            profiles.look_around(&self.known, &self.choices);
+        }
+        self.show_profiles();
+    }
+    fn show_profiles(&mut self) {
+        self.listed = self.options.revision;
+        if let Some(p) = &self.profiles {
+            let here = [
+                ("id", (p.here as f64).into()),
+                ("name", Value::from(p.name())),
+            ];
+            self.menu.fact("profiles", p.list(&self.options.label()));
+            self.menu.fact("profile", Value::map(here));
+        }
+    }
+    /// Use another profile's settings, look, HUD, theme and plugins. Whatever
+    /// goes wrong is said in the menu, and the game goes on.
+    fn switch(&mut self, id: u64) {
+        let Some(profiles) = &mut self.profiles else {
+            return;
+        };
+        let saved = self.options.save();
+        if let Err(e) = saved.and_then(|()| profiles.switch(id)) {
+            self.menu.say(e);
+            return;
+        }
+        let mut notices = Vec::new();
+        self.looks = Looks::new(profiles.theme(), &profiles.folder());
+        let file = profiles.folder().join("kestrel-options.json");
+        match Options::open_with(&file, &self.shaders, 70.) {
+            Ok((mut options, notice)) => {
+                // Whoever watches the options has to see that they changed.
+                options.revision = self.options.revision + 1;
+                self.options = options;
+                notices.extend(notice);
+            }
+            Err(e) => notices.push(e),
+        }
+        match self.menu.reload(self.looks.folder(menu::FILE)) {
+            Ok(()) if self.menu.message().is_empty() => {}
+            Ok(()) => notices.push(self.menu.message().into()),
+            Err(e) => notices.push(e),
+        }
+        match self.hud.reload(self.looks.folder(hud::FILE)) {
+            Ok(()) if self.hud.problem.is_empty() => {}
+            Ok(()) => notices.push(self.hud.problem.clone()),
+            Err(e) => notices.push(e),
+        }
+        self.listening = None;
+        self.choices.refresh();
+        self.choices.profile(id);
+        notices.extend(self.plugins.choose(&self.choices));
+        self.list_plugins();
+        self.list_profiles();
+        let name = self.profiles.as_ref().map_or("", |p| p.name());
+        if notices.is_empty() {
+            self.menu.mention(format!("Now using {name}."));
+        } else {
+            self.menu.say(notices.join(" "));
+        }
+    }
+    fn back_up(&mut self) {
+        let Some(profiles) = &mut self.profiles else {
+            return;
+        };
+        self.choices.refresh();
+        let done = self.options.save();
+        match done.and_then(|()| profiles.back_up(&self.choices)) {
+            Ok(name) => self.menu.mention(format!("Backed up {name}.")),
+            Err(e) => self.menu.say(e),
         }
     }
     fn list_plugins(&mut self) {
@@ -507,6 +607,7 @@ impl Host {
         if touched {
             self.choose();
             self.list_plugins();
+            self.list_profiles();
         }
         if let Some(problem) = problem {
             self.menu.say(problem);
@@ -790,6 +891,9 @@ impl Host {
                 self.choose();
             }
             self.list_plugins();
+            self.list_profiles();
+        } else if open && self.listed != self.options.revision {
+            self.show_profiles();
         }
         if !open
             && self.open

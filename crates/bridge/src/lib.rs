@@ -11,6 +11,8 @@ mod gl;
 #[cfg(windows)]
 mod host;
 #[cfg(windows)]
+mod profiles;
+#[cfg(windows)]
 mod share;
 #[cfg(all(windows, any(test, feature = "record")))]
 mod tape;

@@ -896,28 +896,37 @@ fn other_ways_to_start_are_beside_play() {
     assert!(!w.sees("For this game only"));
 }
 
-/// Plays the original game off-screen, muted and with test data. It needs a build
-/// of the add-on with `--trial` in out/mod/addon and a folder that already has the
-/// game: `KESTREL_TRY=FOLDER cargo test -p kestrel-launcher --features unsigned
-/// real_games -- --ignored --nocapture`. Everything but `minecraft` in it is new.
-#[test]
-#[ignore = "starts the original game"]
+/// A folder with test data for the original game, and what happens in it.
 #[cfg(feature = "unsigned")]
-fn real_games_follow_their_profile() {
-    use crate::launch::Checked;
-    let root = std::path::PathBuf::from(std::env::var_os("KESTREL_TRY").unwrap());
-    let game = root.join("minecraft/game");
-    let own = std::env::var_os("LOCALAPPDATA").map(|l| Path::new(&l).join("Kestrel"));
-    assert!(own.is_none_or(|own| !root.starts_with(own)));
-    assert!(root.is_absolute() && !game.exists() && !root.join("profiles").exists());
-    // A player from before profiles had their own settings.
-    fs::create_dir_all(&game).unwrap();
-    let old = "soundCategory_master:0.0\nrenderDistance:7\nlang:en_US\nfov:0.25\n";
-    fs::write(game.join("options.txt"), old).unwrap();
-    let kestrel = r#"{"schema":1,"game":{"vsync":false},"preset":"original"}"#;
-    fs::write(game.join("kestrel-options.json"), kestrel).unwrap();
-
-    let act = |desk: &mut Desk, name: &str, args: &[Value]| {
+struct Real {
+    root: std::path::PathBuf,
+}
+#[cfg(feature = "unsigned")]
+impl Real {
+    /// `KESTREL_TRY` names a folder that already has the game's files.
+    fn new() -> Self {
+        let root = std::path::PathBuf::from(std::env::var_os("KESTREL_TRY").unwrap());
+        let own = std::env::var_os("LOCALAPPDATA").map(|l| Path::new(&l).join("Kestrel"));
+        assert!(own.is_none_or(|own| !root.starts_with(own)) && root.is_absolute());
+        // Everything but the game's own files starts over.
+        for file in fs::read_dir(&root).unwrap().flatten() {
+            if file.file_name() != "minecraft" && file.file_name() != "shots" {
+                let gone = if file.path().is_dir() {
+                    fs::remove_dir_all(file.path())
+                } else {
+                    fs::remove_file(file.path())
+                };
+                gone.unwrap();
+            }
+        }
+        let _ = fs::remove_dir_all(root.join("minecraft/game"));
+        fs::create_dir_all(root.join("minecraft/game")).unwrap();
+        Self { root }
+    }
+    fn game(&self) -> std::path::PathBuf {
+        self.root.join("minecraft/game")
+    }
+    fn act(&self, desk: &mut Desk, name: &str, args: &[Value]) -> Vec<Ask> {
         let command = kestrel_interface::Command {
             name: name.into(),
             args: args.into(),
@@ -926,9 +935,10 @@ fn real_games_follow_their_profile() {
         desk.act(&command, &mut asks).unwrap();
         desk.refresh();
         asks
-    };
-    let play = |desk: &mut Desk, how: &str, pictures: &str, steps: &str| {
-        let folder = root.join("shots").join(pictures);
+    }
+    /// Start the game, follow the steps in it and return how it ended.
+    fn play(&self, desk: &mut Desk, how: &str, pictures: &str, steps: &str) -> Option<i32> {
+        let folder = self.root.join("shots").join(pictures);
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("steps.txt"), steps).unwrap();
         let options = format!(
@@ -936,9 +946,9 @@ fn real_games_follow_their_profile() {
             folder.display(),
             folder.join("steps.txt").display()
         );
-        // SAFETY: this test runs alone.
+        // SAFETY: these tests run one after the other.
         unsafe { std::env::set_var("JAVA_TOOL_OPTIONS", options) };
-        let asks = act(desk, how, &[]);
+        let asks = self.act(desk, how, &[]);
         let Some(Ask::Get(place, _)) = asks.first() else {
             panic!("{asks:?}");
         };
@@ -952,31 +962,51 @@ fn real_games_follow_their_profile() {
                 assert!(held, "The add-on never locked game.lock");
                 return status.code();
             }
-            held |= crate::last::open(&root);
-            if start.elapsed().as_secs() > 120 {
+            held |= crate::last::open(&self.root);
+            if start.elapsed().as_secs() > 180 {
                 child.kill().unwrap();
                 child.wait().unwrap();
                 panic!("The game didn't close by itself.");
             }
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
-    };
-    let live = || {
-        let text = fs::read_to_string(game.join("options.txt")).unwrap();
+    }
+    fn live(&self) -> String {
+        let text = fs::read_to_string(self.game().join("options.txt")).unwrap();
         text.replace("\r\n", "\n")
-    };
-    let log = || {
-        let logs = fs::read_dir(root.join("logs")).unwrap().flatten();
+    }
+    fn log(&self) -> String {
+        let logs = fs::read_dir(self.root.join("logs")).unwrap().flatten();
         let file = logs.max_by_key(|f| f.metadata().unwrap().modified().unwrap());
         fs::read_to_string(file.unwrap().path()).unwrap_or_default()
-    };
+    }
+}
+
+/// Plays the original game off-screen, muted and with test data. It needs a build
+/// of the add-on with `--trial` in out/mod/addon and a folder that already has the
+/// game: `KESTREL_TRY=FOLDER cargo test -p kestrel-launcher --features unsigned
+/// real_games -- --ignored --nocapture --test-threads 1`. The tests empty that
+/// folder and only keep the game's own files.
+#[test]
+#[ignore = "starts the original game"]
+#[cfg(feature = "unsigned")]
+fn real_games_follow_their_profile() {
+    let real = Real::new();
+    let (root, game) = (real.root.clone(), real.game());
+    let live = || real.live();
+    let log = || real.log();
+    // A player from before profiles had their own settings.
+    let old = "soundCategory_master:0.0\nrenderDistance:7\nlang:en_US\nfov:0.25\n";
+    fs::write(game.join("options.txt"), old).unwrap();
+    let kestrel = r#"{"schema":1,"game":{"vsync":false},"preset":"original"}"#;
+    fs::write(game.join("kestrel-options.json"), kestrel).unwrap();
 
     let mut desk = Desk::open(&root).unwrap();
     assert!(desk.notice.contains("part of your profile"));
     let first = desk.library.data()["profiles"].list()[0].field("id");
-    act(&mut desk, "backup_make", std::slice::from_ref(&first));
+    real.act(&mut desk, "backup_make", std::slice::from_ref(&first));
     let backup = desk.library.data()["backups"].list()[0].field("id");
-    let code = play(
+    let code = real.play(
         &mut desk,
         "play",
         "first",
@@ -987,13 +1017,13 @@ fn real_games_follow_their_profile() {
     assert!(live().contains("renderDistance:9\n"), "{}", live());
 
     // Another profile starts the same and then goes its own way.
-    act(
+    real.act(
         &mut desk,
         "profile_duplicate",
         &[first.clone(), "Bed Wars".into()],
     );
     let steps = "wait 6\nshot title\ndistance 5\nwait 1";
-    let code = play(&mut desk, "play", "second", steps);
+    let code = real.play(&mut desk, "play", "second", steps);
     desk.finished(code);
     assert!(live().contains("renderDistance:5\n"));
     assert!(
@@ -1004,8 +1034,8 @@ fn real_games_follow_their_profile() {
     );
 
     // Back in the first one, without plugins, the game crashes.
-    act(&mut desk, "profile_use", std::slice::from_ref(&first));
-    let code = play(
+    real.act(&mut desk, "profile_use", std::slice::from_ref(&first));
+    let code = real.play(
         &mut desk,
         "play_safe",
         "safe",
@@ -1021,10 +1051,133 @@ fn real_games_follow_their_profile() {
     println!("{} {:?}", desk.notice, desk.library.data()["profile"]);
 
     // The backup from the beginning still has the old distance.
-    act(&mut desk, "backup_restore", &[backup, first]);
+    real.act(&mut desk, "backup_restore", &[backup, first]);
     assert!(live().contains("renderDistance:7\n"), "{}", live());
-    let code = play(&mut desk, "play", "restored", "wait 6\ntell");
+    let code = real.play(&mut desk, "play", "restored", "wait 6\ntell");
     desk.finished(code);
     assert!(log().contains("view 7"), "{}", log());
     assert_eq!(desk.library.last_game().0, crate::last::Now::Quiet);
+}
+
+/// Like the test above, in one game and one world.
+#[test]
+#[ignore = "starts the original game"]
+#[cfg(feature = "unsigned")]
+fn real_games_switch_profiles_while_open() {
+    let real = Real::new();
+    let old = "soundCategory_master:0.0\nrenderDistance:7\nlang:en_US\nfov:0.25\n";
+    fs::write(real.game().join("options.txt"), old).unwrap();
+    let mut desk = Desk::open(&real.root).unwrap();
+    let first = desk.library.data()["profiles"].list()[0].field("id");
+    real.act(
+        &mut desk,
+        "profile_duplicate",
+        &[first.clone(), "Bed Wars".into()],
+    );
+    // The second one is different in every way.
+    let own = desk.library.own_folder();
+    let pack = real.game().join("resourcepacks/Test");
+    fs::create_dir_all(&pack).unwrap();
+    let about = r#"{"pack":{"pack_format":1,"description":"For a test"}}"#;
+    fs::write(pack.join("pack.mcmeta"), about).unwrap();
+    let lines = [
+        "soundCategory_master:0.0",
+        "renderDistance:4",
+        "fov:1.0",
+        "key_key.jump:44",
+        "mipmapLevels:0",
+        "resourcePacks:[\"Test\"]\n",
+    ];
+    fs::write(own.join("options.txt"), lines.join("\n")).unwrap();
+    let kestrel = r#"{"schema":1,"preset":"balanced","shader":{"fov":110}}"#;
+    fs::write(own.join("kestrel-options.json"), kestrel).unwrap();
+    let theme = themes::copy(&real.root, "kestrel").unwrap();
+    let file = themes::location(&real.root, &theme).unwrap();
+    let look = include_str!("../../../themes/kestrel/game.kui");
+    let look = look.replace("let accent = #a9c8ee", "let accent = #ffb185");
+    fs::write(file.join("game.kui"), look).unwrap();
+    desk.use_theme(&theme).unwrap();
+    let plugins = real.root.join("plugins.json");
+    let choose = |id: &Value, list: &[(&str, bool)]| {
+        let id = id.num().unwrap() as u64;
+        let (mut choices, _) = kestrel_plugins::Choices::open(&plugins, id);
+        for (name, on) in list {
+            choices.switch(name, *on).unwrap();
+        }
+    };
+    let second = desk.library.data()["profile"].field("id");
+    choose(&second, &[("fps", false), ("keystrokes", false)]);
+    choose(&first, &[("fps", true), ("keystrokes", true)]);
+    real.act(&mut desk, "profile_use", std::slice::from_ref(&first));
+
+    // The profile page opens from the pause menu. The places are for this size.
+    let page = "pause\nwait 1\nclick 176 554\nwait 1\n";
+    let play = "key 1\nwait 1\nkey 1\nwait 3\n";
+    let steps = [
+        "wait 6\nfresh\nsize 1280 720\nstart try\nworld\nwait 5\ntell\nshot 1 first\n",
+        page,
+        "shot 2 page\nclick 1148 248\nwait 3\ntell\nshot 3 switched\n",
+        "click 391 312\nwait 1\nshot 4 backed up\n",
+        play,
+        "shot 5 second\ndistance 3\n",
+        page,
+        "click 1148 193\nwait 3\ntell\n",
+        play,
+        "shot 6 first again\n",
+        page,
+        "click 1148 248\nwait 3\n",
+        play,
+    ];
+    let code = real.play(&mut desk, "play", "live", &steps.concat());
+    let log = real.log();
+    assert_eq!(code, Some(0), "{log}");
+    let told: Vec<_> = log.lines().filter(|l| l.contains("Trial screen")).collect();
+    let is = |line: &str, all: [&str; 4]| all.iter().all(|w| line.contains(w));
+    let one = ["jump 57", "view 7", "fov 80.0", "packs []"];
+    let two = ["jump 44", "view 4", "fov 110.0", "packs [Test]"];
+    assert!(
+        is(told[0], one) && is(told[1], two) && is(told[2], one),
+        "{told:?}"
+    );
+    // The launcher follows, and each profile kept what was changed in it.
+    assert_eq!(desk.library.profile().1, "Default");
+    assert!(desk.finished(code), "Another theme shows");
+    assert_eq!(
+        (desk.library.profile().1, &*desk.theme),
+        ("Bed Wars", &*theme)
+    );
+    let lines = |id: &Value| {
+        let folder = real.root.join("profiles").join(id.text().as_ref());
+        fs::read_to_string(folder.join("options.txt")).unwrap()
+    };
+    assert!(
+        lines(&first).contains("renderDistance:7") && lines(&second).contains("renderDistance:3")
+    );
+    let data = desk.library.data();
+    let made = data["backups"].list().iter();
+    let made = made.filter(|b| *b.field("why").text() == *"made");
+    let names: Vec<_> = made.map(|b| b.field("name").text().to_string()).collect();
+    assert_eq!(names, ["Bed Wars"]);
+    // What Kestrel fills in is what the game writes for a new player.
+    let fresh = real.root.join("shots/live/fresh/options.txt");
+    let fresh = fs::read_to_string(fresh).unwrap();
+    let ours = include_str!("../../../crates/store/src/minecraft.txt");
+    let own = |l: &&str| !l.starts_with("key_Quick menu:") && !l.is_empty();
+    for line in ours.lines().filter(own) {
+        assert!(fresh.lines().any(|l| l.trim_end() == line), "{line}");
+    }
+
+    // Plugins stay off for one game and are back in the next.
+    real.act(&mut desk, "profile_use", &[first]);
+    let steps = [
+        "wait 6\nsize 1280 720\nstart safe\nworld\nwait 4\nshot 1 world\npause\nwait 1\nshot 2 pause\n",
+        "click 176 502\nwait 1\nclick 160 458\nwait 1\nshot 3 plugins\n",
+    ];
+    let code = real.play(&mut desk, "play_safe", "without", &steps.concat());
+    desk.finished(code);
+    assert_eq!(code, Some(0), "{}", real.log());
+    let steps = "wait 6\nsize 1280 720\nstart safe\nworld\nwait 4\nshot 1 world\n";
+    let code = real.play(&mut desk, "play", "with", steps);
+    desk.finished(code);
+    assert_eq!((code, desk.notice.as_str()), (Some(0), ""));
 }

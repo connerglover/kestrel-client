@@ -64,6 +64,7 @@ const PAGES: &[(&str, &str, &str)] = &[
     ("packs", "Resource packs", "textures texture pack"),
     ("general", "General", "language reset"),
     ("plugins", "Plugins", "mods addons modules hud overlay"),
+    ("profile", "Profile", "switch profiles backup account"),
 ];
 
 fn words(text: &str) -> Vec<String> {
@@ -93,6 +94,8 @@ pub struct Places<'a> {
     pub plugins: &'a Value,
     /// No world is open, so worlds and servers can be started.
     pub home: bool,
+    /// The launcher's profiles are here.
+    pub profiles: bool,
 }
 
 /// The page where a group of settings is, by the name the menu gives it.
@@ -179,6 +182,7 @@ pub fn find(query: &str, all: &Places) -> Value {
         let here = match *id {
             "worlds" | "servers" => all.home,
             "here" => !all.home,
+            "profile" => all.profiles,
             _ => true,
         };
         if here {
@@ -256,6 +260,7 @@ mod tests {
             keys: &none,
             plugins: &none,
             home: true,
+            profiles: false,
         };
         let titles = |all: &Places, q: &str| -> Vec<String> {
             let found = find(q, all);
@@ -269,6 +274,9 @@ mod tests {
         assert!(titles(&all, "the").is_empty() && titles(&all, "xyzzy").is_empty());
         all.home = false;
         assert!(titles(&all, "sky").is_empty());
+        assert!(titles(&all, "profile").is_empty());
+        all.profiles = true;
+        assert_eq!(titles(&all, "switch profile"), ["Profile"]);
 
         let named = |id: &str| Value::map([("id", id.into()), ("label", "Size".into())]);
         let page = Value::map([

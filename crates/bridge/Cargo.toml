@@ -17,6 +17,7 @@ kestrel-interface = { path = "../interface" }
 kestrel-overlay = { path = "../overlay" }
 kestrel-render = { path = "../render" }
 kestrel-plugins = { path = "../plugins" }
+kestrel-store = { path = "../store" }
 pollster = "0.4"
 serde_json = "1"
 wgpu = { version = "=30.0.2", default-features = false, features = ["std", "wgsl", "vulkan"] }

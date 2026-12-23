@@ -1151,6 +1151,7 @@ dependencies = [
  "kestrel-plugins",
  "kestrel-render",
  "kestrel-scene",
+ "kestrel-store",
  "pollster",
  "serde_json",
  "wgpu",
