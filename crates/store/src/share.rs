@@ -41,6 +41,8 @@ struct About {
     #[serde(default)]
     theme: String,
     #[serde(default)]
+    theme_name: String,
+    #[serde(default)]
     light: bool,
     #[serde(default)]
     plugins: BTreeMap<String, String>,
@@ -60,11 +62,22 @@ pub struct Shared {
     /// The theme's id. For one that is in the file, only its name counts.
     pub theme: Option<String>,
     pub light: bool,
+    /// What a theme in the file is called.
+    pub theme_name: String,
     pub theme_files: Files,
     /// Names of the plugins that are on, by id, and how they are set.
     pub plugins: Option<(BTreeMap<String, String>, Json)>,
 }
 impl Shared {
+    /// A theme by itself.
+    pub fn of_theme(name: &str, theme_files: Files) -> Self {
+        Self {
+            name: name.into(),
+            theme: Some(String::new()),
+            theme_files,
+            ..Self::default()
+        }
+    }
     pub fn parts(&self) -> Vec<Part> {
         let all = [
             (Part::Game, self.game),
@@ -137,6 +150,7 @@ pub fn write(shared: &Shared) -> Result<Vec<u8>> {
         name: shared.name.clone(),
         parts: parts.collect(),
         theme: shared.theme.clone().unwrap_or_default(),
+        theme_name: shared.theme_name.clone(),
         light: shared.light,
         plugins,
         choices,
@@ -242,6 +256,7 @@ pub fn read(path: &Path) -> Result<Shared> {
             about.theme
         }),
         light: about.light,
+        theme_name: about.theme_name,
         theme_files,
         plugins: (whole && has("plugins")).then_some((plugins, about.choices)),
     })

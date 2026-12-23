@@ -1208,6 +1208,7 @@ name = "kestrel-launcher"
 version = "0.1.0-dev.1"
 dependencies = [
  "arboard",
+ "flate2",
  "kestrel-account",
  "kestrel-editor",
  "kestrel-interface",
@@ -1228,6 +1229,7 @@ dependencies = [
  "windows-version",
  "winit",
  "winresource",
+ "zip",
 ]
 
 [[package]]

@@ -1,7 +1,10 @@
 //! The native window: input, presentation and processes.
 use crate::{
+    bring::Machine,
     desk::{Ask, Desk, Stop},
-    desktop, launch,
+    desktop,
+    files::{self, Work},
+    launch,
     library::{After, Result},
     sources, themes,
 };
@@ -29,6 +32,10 @@ use winit::{
 enum Event {
     Picked(PathBuf),
     PickedPlugin(PathBuf),
+    PickedFolder(PathBuf),
+    PickedShared(PathBuf),
+    Worked(files::Done),
+    Copying(kestrel_store::import::Step),
     Fetched(sources::Done),
     Finished(Option<i32>),
     Progress(u8),
@@ -46,6 +53,8 @@ struct Graphics {
     renderer: Renderer,
     stage: Option<Stage>,
     clear: bool,
+    /// What the graphics card is called, and whether it is one of its own.
+    card: (String, bool),
 }
 
 /// The number that Minecraft 1.8.9 has for a key. Unknown keys count as Escape.
@@ -210,6 +219,11 @@ impl Graphics {
         let mut config = surface
             .get_default_config(&adapter, 1, 1)
             .ok_or("This window cannot be drawn to.")?;
+        let info = adapter.get_info();
+        let card = (
+            info.name.trim().to_string(),
+            info.device_type == wgpu::DeviceType::DiscreteGpu,
+        );
         let able = surface.get_capabilities(&adapter);
         if let Some(plain) = able.formats.iter().find(|f| {
             use wgpu::TextureFormat as F;
@@ -234,6 +248,7 @@ impl Graphics {
             renderer,
             stage: None,
             clear,
+            card,
         })
     }
 }
@@ -315,6 +330,29 @@ fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Open the folder that a file is in, with the file selected where that works.
+fn show_path(path: &std::path::Path) -> std::io::Result<()> {
+    if !path.exists() {
+        return Err(std::io::ErrorKind::NotFound.into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer reads its own line, in which the quotes go around the path.
+        let line = format!("/select,\"{}\"", path.display());
+        let mut explorer = std::process::Command::new("explorer");
+        explorer.raw_arg(line).spawn().map(drop)
+    }
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("open")
+        .arg("-R")
+        .arg(path)
+        .spawn()
+        .map(drop);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    open_path(path.parent().unwrap_or(path))
+}
+
 fn open_link(link: &str) -> std::io::Result<()> {
     let mut command = if cfg!(windows) {
         let mut c = std::process::Command::new("rundll32");
@@ -345,6 +383,48 @@ impl App {
         );
         thread::spawn(move || {
             let _ = events.send_event(Event::News(kestrel_stock::news(&file)));
+        });
+    }
+    /// Do something that takes a while, and tell the desk when it is ready.
+    fn begin(&self, work: Work) {
+        let events = self.events.clone();
+        thread::spawn(move || {
+            let hear = events.clone();
+            let done = work.run(&mut |step| {
+                let _ = hear.send_event(Event::Copying(step.clone()));
+            });
+            let _ = events.send_event(Event::Worked(done));
+        });
+    }
+    /// Let the player pick something, and send it on.
+    fn pick(
+        &self,
+        picked: impl Future<Output = Option<rfd::FileHandle>> + Send + 'static,
+        event: impl FnOnce(PathBuf) -> Event + Send + 'static,
+    ) {
+        let events = self.events.clone();
+        thread::spawn(move || {
+            if let Some(file) = pollster::block_on(picked) {
+                let _ = events.send_event(event(file.path().into()));
+            }
+        });
+    }
+    /// What this computer can do, for the first setup.
+    fn measure(&mut self) {
+        let (Some(window), Some(gpu)) = (&self.window, &self.gpu) else {
+            return;
+        };
+        let Some(screen) = window.current_monitor() else {
+            return;
+        };
+        let size = screen.size();
+        let hz = screen.refresh_rate_millihertz().unwrap_or(60_000);
+        self.desk.bring.machine = Some(Machine {
+            gpu: gpu.card.0.clone(),
+            strong: gpu.card.1,
+            size: [size.width, size.height],
+            hz: (hz + 500) / 1000,
+            cores: thread::available_parallelism().map_or(4, usize::from),
         });
     }
     /// Take a new picture of what the window covers, if the theme shows it.
@@ -551,26 +631,56 @@ impl App {
                     if cfg!(windows) {
                         dialog = dialog.add_filter("Programs", &["exe"]);
                     }
-                    let picked = dialog.pick_file();
+                    self.pick(dialog.pick_file(), Event::Picked);
+                }
+                Ask::PickFolder => {
+                    let dialog = rfd::AsyncFileDialog::new()
+                        .set_parent(&window)
+                        .set_title("Choose a folder to import from");
+                    self.pick(dialog.pick_folder(), Event::PickedFolder);
+                }
+                Ask::PickShared => {
+                    let dialog = rfd::AsyncFileDialog::new()
+                        .set_parent(&window)
+                        .set_title("Choose a profile or theme")
+                        .add_filter("Kestrel profiles and themes", &["kprofile", "ktheme"]);
+                    self.pick(dialog.pick_file(), Event::PickedShared);
+                }
+                Ask::Save(name, bytes) => {
+                    let end = name.rsplit('.').next().unwrap_or_default().to_string();
+                    let kind = if end == "ktheme" {
+                        "Kestrel theme"
+                    } else {
+                        "Kestrel profile"
+                    };
+                    let dialog = rfd::AsyncFileDialog::new()
+                        .set_parent(&window)
+                        .set_title("Save a file to share")
+                        .add_filter(kind, &[end])
+                        .set_file_name(name);
                     let events = self.events.clone();
+                    let picked = dialog.save_file();
                     thread::spawn(move || {
                         if let Some(file) = pollster::block_on(picked) {
-                            let _ = events.send_event(Event::Picked(file.path().into()));
+                            let path = file.path().into();
+                            let done = Work::Write { path, bytes }.run(&mut |_| {});
+                            let _ = events.send_event(Event::Worked(done));
                         }
                     });
                 }
+                Ask::Do(work) => self.begin(work),
+                Ask::Show(path) => {
+                    if let Err(e) = show_path(&path) {
+                        self.desk.notice = format!("Could not show {}. {e}", path.display());
+                        self.desk.refresh();
+                    }
+                }
                 Ask::PickPlugin => {
-                    let picked = rfd::AsyncFileDialog::new()
+                    let dialog = rfd::AsyncFileDialog::new()
                         .set_parent(&window)
                         .set_title("Choose a plugin")
-                        .add_filter("Kestrel plugins", &["wasm"])
-                        .pick_file();
-                    let events = self.events.clone();
-                    thread::spawn(move || {
-                        if let Some(file) = pollster::block_on(picked) {
-                            let _ = events.send_event(Event::PickedPlugin(file.path().into()));
-                        }
-                    });
+                        .add_filter("Kestrel plugins", &["wasm"]);
+                    self.pick(dialog.pick_file(), Event::PickedPlugin);
                 }
                 Ask::Fetch(job) => {
                     let events = self.events.clone();
@@ -843,6 +953,7 @@ impl ApplicationHandler<Event> for App {
             Ok((window, gpu)) => {
                 self.gpu = Some(gpu);
                 self.window = Some(window);
+                self.measure();
                 self.dress();
                 self.look_behind();
                 self.read_news();
@@ -867,6 +978,19 @@ impl ApplicationHandler<Event> for App {
         match event {
             Event::Picked(program) => self.desk.add_build(&program),
             Event::PickedPlugin(file) => self.desk.add_plugin(&file),
+            Event::PickedFolder(folder) => {
+                let work = self.desk.picked_folder(&folder);
+                self.begin(work);
+            }
+            Event::PickedShared(file) => self.begin(Work::Read(file)),
+            Event::Copying(step) => self.desk.copying(step),
+            Event::Worked(done) => {
+                for ask in self.desk.worked(done) {
+                    if let Ask::Do(work) = ask {
+                        self.begin(work);
+                    }
+                }
+            }
             Event::Fetched(done) => self.desk.fetched(done),
             Event::ThemeEdited => {
                 self.desk.reload();
@@ -935,8 +1059,19 @@ impl ApplicationHandler<Event> for App {
                 if self.desk.come_back() {
                     self.new_theme();
                 }
+                for ask in self.desk.list_again() {
+                    if let Ask::Do(work) = ask {
+                        self.begin(work);
+                    }
+                }
                 self.look_behind();
                 self.read_news();
+            }
+            WindowEvent::DroppedFile(path) => {
+                if self.desk.editor.is_none() {
+                    let work = self.desk.dropped(&path);
+                    self.begin(work);
+                }
             }
             WindowEvent::Moved(_) => self.follow_desktop(),
             WindowEvent::CursorMoved { position, .. } => {

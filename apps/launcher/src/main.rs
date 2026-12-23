@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Kestrel's launcher. Its look comes entirely from a theme.
+mod bring;
 mod capture;
 mod desk;
 mod desktop;
+mod files;
 mod last;
 mod launch;
 mod library;

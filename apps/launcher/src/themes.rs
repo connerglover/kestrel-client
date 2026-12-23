@@ -2,6 +2,7 @@
 use crate::library::Result;
 use kestrel_interface::{Contract, Theme, Value, theme::ENTRY};
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     time::SystemTime,
@@ -45,6 +46,14 @@ pub const CONTRACT: Contract = Contract {
         "accounts",
         "damaged",
         "crash",
+        "setup",
+        "controls",
+        "launchers",
+        "import",
+        "files",
+        "file_kinds",
+        "share",
+        "shared",
     ],
     actions: &[
         ("play", 0),
@@ -102,6 +111,30 @@ pub const CONTRACT: Contract = Contract {
         ("theme_edit", 0),
         ("themes_open", 0),
         ("log_open", 0),
+        ("setup_look", 1),
+        ("setup_speed", 0),
+        ("setup_done", 0),
+        ("import_from", 1),
+        ("import_folder", 0),
+        ("import_place", 1),
+        ("import_copy", 0),
+        ("import_stop", 0),
+        ("import_clear", 0),
+        ("files_show", 1),
+        ("files_find", 1),
+        ("files_more", 0),
+        ("files_open", 0),
+        ("file_show", 1),
+        ("file_delete", 1),
+        ("file_restore", 1),
+        ("tick", 2),
+        ("profile_share", 1),
+        ("share_save", 0),
+        ("share_clear", 0),
+        ("theme_share", 1),
+        ("shared_add", 0),
+        ("shared_take", 0),
+        ("shared_clear", 0),
         ("link_open", 1),
         ("notice_clear", 0),
         ("window_minimize", 0),
@@ -163,6 +196,60 @@ pub fn load(root: &Path, id: &str) -> Result<Theme> {
     Ok(theme)
 }
 
+/// Names of the themes that come with Kestrel.
+pub fn shipped() -> impl Iterator<Item = &'static str> {
+    SHIPPED.iter().map(|t| t.1)
+}
+pub fn is_shipped(id: &str) -> bool {
+    SHIPPED.iter().any(|t| t.0 == id)
+}
+
+/// Whether the files of a theme that isn't in the themes folder work here.
+pub fn try_out(files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    let read = |name: &str| {
+        let file = files.get(name).cloned();
+        file.ok_or_else(|| io::ErrorKind::NotFound.into())
+    };
+    if Theme::load(read, CONTRACT)?.has_screen(SCREEN) {
+        Ok(())
+    } else {
+        Err(format!("It has no screen called {SCREEN}."))
+    }
+}
+/// Put a theme in the themes folder, under a name nothing else has, and return
+/// its id.
+pub fn install(root: &Path, name: &str, files: &BTreeMap<String, Vec<u8>>) -> Result<String> {
+    try_out(files)?;
+    let failed = |e: io::Error| format!("Could not add the theme. {e}");
+    let base = open_folder(root).map_err(failed)?;
+    let odd = |c: char| {
+        if c.is_alphanumeric() || " -_".contains(c) {
+            c
+        } else {
+            ' '
+        }
+    };
+    let plain: String = name.chars().map(odd).take(60).collect();
+    let plain = Some(plain.trim())
+        .filter(|n| !n.is_empty())
+        .unwrap_or("Theme");
+    let staged = tempfile::Builder::new()
+        .prefix(".new-")
+        .tempdir_in(&base)
+        .map_err(failed)?;
+    for (name, bytes) in files {
+        let to = staged.path().join(name);
+        fs::create_dir_all(to.parent().unwrap_or(&base)).map_err(failed)?;
+        fs::write(to, bytes).map_err(failed)?;
+    }
+    let place = kestrel_store::import::free_name(&base, plain);
+    fs::rename(staged.path(), &place).map_err(failed)?;
+    // It has moved, so there is nothing left to clean up.
+    let _ = staged.keep();
+    let name = place.file_name().unwrap_or_default().to_string_lossy();
+    Ok(format!("my/{name}"))
+}
+
 /// The file of the theme that a personal copy started from, if its name tells.
 pub fn origin(id: &str) -> Option<&'static str> {
     let name = id.strip_prefix("my/")?;
@@ -178,6 +265,7 @@ pub fn list(root: &Path, current: &str) -> Value {
             ("name", name.into()),
             ("note", note.into()),
             ("here", (id == current).into()),
+            ("own", id.starts_with("my/").into()),
         ])
     };
     let mut names: Vec<String> = fs::read_dir(folder(root))

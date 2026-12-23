@@ -51,7 +51,9 @@ pub fn save(
         let value = match value {
             "true" => true.into(),
             "false" => false.into(),
-            text => Value::from(text),
+            text => text
+                .parse::<f64>()
+                .map_or_else(|_| text.into(), Value::from),
         };
         if !desk.ui.set_state(name, value) {
             return Err(format!("This theme has no state called {name}."));

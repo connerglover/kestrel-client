@@ -1,5 +1,7 @@
 //! The launcher without a window: data, the current theme and what actions do.
 use crate::{
+    bring::Bring,
+    files::Work,
     last::Now,
     launch::{self, Checked, Running},
     library::{Library, Result},
@@ -37,6 +39,16 @@ impl PartialEq for Stop {
 pub enum Ask {
     PickBuild,
     PickPlugin,
+    /// A folder to import from, for `picked_folder`.
+    PickFolder,
+    /// A profile or theme that someone shared.
+    PickShared,
+    /// Something that takes a while. Then call `worked`.
+    Do(Work),
+    /// Ask where to put a file with this name, and write it there.
+    Save(String, Arc<Vec<u8>>),
+    /// Show a file in its folder.
+    Show(std::path::PathBuf),
     /// Download something from a source, then call `fetched`.
     Fetch(sources::Job),
     Started,
@@ -134,7 +146,8 @@ pub struct Desk {
     pub notice: String,
     /// A plugin's setting that takes the next key.
     listening: Option<String>,
-    log: Option<std::path::PathBuf>,
+    pub(crate) log: Option<std::path::PathBuf>,
+    pub(crate) bring: Bring,
     pub running: Option<Running>,
     getting: Option<Getting>,
     crash: Option<Crash>,
@@ -185,6 +198,7 @@ impl Desk {
             notice,
             listening: None,
             log: None,
+            bring: Bring::default(),
             running: None,
             getting: None,
             crash: None,
@@ -347,6 +361,9 @@ impl Desk {
             ("blur", self.blur.into()),
             ("maximized", self.maximized.into()),
         ] {
+            data.insert(k.into(), v);
+        }
+        for (k, v) in self.bring_data() {
             data.insert(k.into(), v);
         }
         self.ui.calm = self.library.saved.calm;
@@ -835,6 +852,14 @@ impl Desk {
             // Half-typed player names are normal. Only finished ones are saved.
             "player_set" => drop(self.library.apply(name, args)),
             _ => {
+                let theme = self.library.look.theme.clone();
+                if self.bring(name, args, asks)? {
+                    if self.library.look.theme != theme {
+                        asks.push(Ask::NewTheme);
+                        self.follow()?;
+                    }
+                    return Ok(());
+                }
                 let done = self.library.apply(name, args);
                 if self.library.look.theme != self.wanted {
                     asks.push(Ask::NewTheme);

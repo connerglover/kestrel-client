@@ -21,6 +21,10 @@ state plugin = ""        // The plugin whose options show
 state source = ""        // The address of the source that shows
 state typing = ""
 state typed = ""
+state step = 0           // Where the first setup is
+state advice = ""        // Whether to use the suggested settings: "yes", "no" or not chosen yet
+state file = ""          // The file that a dialog is about
+state look_for = ""      // The search on the Files page
 state new_name = ""
 state new_address = ""
 
@@ -55,6 +59,7 @@ let title = short ? 50 : clamp(width * 0.076, 50, 104)
 let i_home = "M4 11 12 4l8 7v8.500H14.500V14h-5v5.500H4Z"
 let i_plugins = "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM4 7.500l8 4.500 8-4.500M12 12v9"
 let i_sources = "M4 6.500q0-2.500 8-2.500t8 2.500-8 2.500-8-2.500M4 6.500v5.500q0 2.500 8 2.500t8-2.500V6.500M4 12v5.500q0 2.500 8 2.500t8-2.500V12"
+let i_files = "M3.500 6h6l2 2.500h9V19h-17Z"
 let i_settings = "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"
 let i_side = "M5 5h14q1.500 0 1.500 1.500v11q0 1.500-1.500 1.500H5q-1.500 0-1.500-1.500v-11Q3.500 5 5 5M9.500 5v14"
 let i_find = "M10.500 4.500a6 6 0 1 1 0 12 6 6 0 0 1 0-12M15 15l4.500 4.500"
@@ -66,15 +71,20 @@ let i_check = "m6.500 12.500 3.500 3.500 7.500-8"
 let i_drop = "M12 4.500v10M7.500 10.500 12 15l4.500-4.500M5 19.500h14"
 let i_mark = "M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"
 
-let pages = [["home", "Home", i_home], ["plugins", "Plugins", i_plugins], ["sources", "Sources", i_sources], ["settings", "Settings", i_settings]]
+let pages = [["home", "Home", i_home], ["plugins", "Plugins", i_plugins], ["sources", "Sources", i_sources], ["files", "Files", i_files], ["settings", "Settings", i_settings]]
 let open_id = shown == 0 ? profile.id : shown
-let page_at = page == "home" ? 0 : page == "plugins" ? 1 : page == "sources" ? 2 : 3
-let page_name = page == "home" ? profile.name : page == "profile" ? (shown == 0 ? profile.name : "Profile") : page == "plugins" ? "Plugins" : page == "sources" ? "Sources" : "Settings"
+let page_at = page == "home" ? 0 : page == "plugins" ? 1 : page == "sources" ? 2 : page == "files" ? 3 : 4
+// Something shared can arrive at any time, so it comes first.
+let dialog = shared ? "shared" : share ? "share" : asking
+let page_name = page == "home" ? profile.name : page == "profile" ? (shown == 0 ? profile.name : "Profile") : page == "plugins" ? "Plugins" : page == "sources" ? "Sources" : page == "files" ? "Files" : "Settings"
 
-key "ctrl+k" { set query = ""  set finding = not finding }
+key "ctrl+k" { if not setup.on { set query = ""  set finding = not finding } }
 key "ctrl+s" { set folded = not folded }
 key "escape" {
   if ways { set ways = false }
+  else if shared { shared_clear() }
+  else if share { share_clear() }
+  else if asking == "import" { import_clear()  set asking = "" }
   else if asking != "" { set asking = "" }
   else if finding { set finding = false }
   else if typing != "" { set typing = "" }
@@ -109,7 +119,7 @@ part NavRow(entry) {
     fill: hover and not here ? faint : clear
     color: here or hover ? ink : soft
     animate fill, color 140ms
-    on click { set plugin = ""  set source = ""  set page = pick(entry, 0) }
+    on click { set plugin = ""  set source = ""  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }
     Glyph(pick(entry, 2), 18)
     text { text: pick(entry, 1) }
   }
@@ -184,14 +194,14 @@ screen launcher {
       width: side  height: 38  padding: [0, 8, 0, 17]  gap: 9  align: center
       icon { path: i_mark  view: [44, 40]  width: 21  height: 19 }
       text { text: "Kestrel"  weight: 700  spacing: -0.02  grow: 1 }
-      row {
+      if not setup.on { row {
         label: folded ? "Show sidebar" : "Hide sidebar"
         width: 30  height: 28  radius: 7  align: center  justify: center
         fill: hover ? hovered : clear  color: hover ? ink : soft
         animate fill, color 120ms
         on click { set folded = not folded }
         Glyph(i_side, 18)
-      }
+      } }
     }
     box { grow: 1 }
     TitleButton("Minimize", "M6.500 12h11", false)
@@ -201,7 +211,7 @@ screen launcher {
     // Centered in the window, whatever else is in the bar.
     row {
       absolute: true  left: 0  right: 0  top: 5  justify: center
-      row {
+      if not setup.on { row {
         label: "Search"
         height: 28  max_width: 34%  padding: [0, 14]  gap: 8  radius: 7  align: center  size: 13
         fill: hover ? hovered : clear  color: hover ? ink : soft
@@ -209,7 +219,7 @@ screen launcher {
         on click { set query = ""  set finding = true }
         Glyph(i_find, 14)
         text { text: page_name }
-      }
+      } }
     }
   }
 
@@ -217,7 +227,8 @@ screen launcher {
     grow: 1  min_height: 0  padding: [0, edge, edge, 0]
 
     // Sidebar
-    box {
+    if setup.on { box { width: edge  shrink: 0 } }
+    else { box {
       width: folded ? edge : side
       clip: true  disabled: folded
       animate width 480ms out
@@ -309,7 +320,7 @@ screen launcher {
           }
         }
       }
-    }
+    } }
 
     // Page
     box {
@@ -317,19 +328,23 @@ screen launcher {
       fill: sheet
       shadow: 10  shadow_color: #00000040  shadow_y: 2
 
-      if page == "home" { Home() }
+      if setup.on { Setup() }
+      else if page == "home" { Home() }
+      if not setup.on {
       if page == "profile" { each p in profiles { if p.id == open_id { Profile(p) } } }
       if page == "plugins" { Plugins() }
       if page == "sources" { Sources() }
+      if page == "files" { Files() }
       if page == "settings" { Settings() }
+      }
     }
   }
 
   Notice()
   if finding { Search() }
-  if asking == "server" { AskServer() }
-  else if asking == "source" { AskSource() }
-  else if asking != "" { AskProfile() }
+  if dialog == "server" { AskServer() }
+  else if dialog == "source" { AskSource() }
+  else if dialog != "" { AskProfile() }
 }
 
 part Home() {
@@ -608,6 +623,11 @@ part Profile(p) {
 
       Heading("Profile")
       row { min_height: 60  gap: 8  align: center  padding: [8, 2]
+        Words("Share this profile", "Save a file with the parts you choose")
+        row { radius: 8  label: "Share this profile"  on click { profile_share(p.id) }  Button("Share", false) }
+      }
+      Rule()
+      row { min_height: 60  gap: 8  align: center  padding: [8, 2]
         Words("Delete this profile", others ? "Worlds, screenshots and packs stay" : "Kestrel needs at least one profile")
         row { radius: 8  label: "Delete this profile"  disabled: not others  opacity: others ? 1 : 0.45  on click { set keep = true  set asking = "delete" }  Button("Delete", false) }
       }
@@ -863,7 +883,7 @@ part Settings() {
           label: "Back up profiles by itself" + (settings.daily ? ", on" : ", off")
           min_height: 60  gap: 16  align: center  padding: [8, 2]
           on click { setting("daily", not settings.daily) }
-          Words("Back up profiles by itself", "Once a day, when something changed. The newest ten are kept")
+          Words("Back up profiles by itself", "Once a day, when something changed")
           Switch(settings.daily)
         }
         Rule()
@@ -873,6 +893,13 @@ part Settings() {
           on click { setting("offer", not settings.offer) }
           Words("After a crash", "Offer to start without plugins")
           Switch(settings.offer)
+        }
+        Rule()
+
+        row {
+          min_height: 60  gap: 16  align: center  padding: [8, 2]
+          Words("First setup", "Look, import, speed, controls and account")
+          row { radius: 8  label: "Go through the first setup again"  on click { set step = 0  set advice = "no"  set page = "home"  setting("setup", true) }  Button("Go through it again", false) }
         }
         Rule()
 
@@ -930,7 +957,9 @@ part Settings() {
         }
         row {
           margin: [12, 0, 0, 0]
+          gap: 8
           row { radius: 8  on click { set new_name = ""  set from = "This profile"  set asking = "profile" }  Button("New profile", true) }
+          row { radius: 8  label: "Add a profile from a file"  on click { shared_add() }  Button("Add from a file", false) }
         }
         if backups_gone > 0 {
           Heading("Backups of deleted profiles")
@@ -956,13 +985,15 @@ part Settings() {
             Words(t.name, t.note)
             if t.here { text { text: "In use"  color: soft  size: 13 } }
             else { row { radius: 8  label: "Use " + t.name  on click { theme_use(t.id) }  Button("Use", false) } }
+            if t.own { row { radius: 8  label: "Share " + t.name  on click { theme_share(t.id) }  Button("Share", false) } }
             row { radius: 8  label: "Copy " + t.name  on click { theme_copy(t.id) }  Button("Copy", false) }
           }
           Rule()
         }
         row {
-          gap: 8  margin: [10, 0, 8, 0]
+          gap: 8  wrap: true  margin: [10, 0, 8, 0]
           row { radius: 8  on click { theme_edit() }  Button("Edit this theme", true) }
+          row { radius: 8  label: "Add a theme from a file"  on click { shared_add() }  Button("Add from a file", false) }
           row { radius: 8  on click { themes_open() }  Button("Open themes folder", false) }
         }
       }
@@ -1087,7 +1118,7 @@ part Search() {
       }
       each entry in pages {
         if contains(pick(entry, 1), query) {
-          row { radius: 8  label: pick(entry, 1)  default: true  let lit = primed  on click { set finding = false  set page = pick(entry, 0) }  column { grow: 1  Hit(pick(entry, 1), "Page", lit) } }
+          row { radius: 8  label: pick(entry, 1)  default: true  let lit = primed  on click { set finding = false  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }  column { grow: 1  Hit(pick(entry, 1), "Page", lit) } }
         }
       }
       each p in plugins {
@@ -1098,6 +1129,27 @@ part Search() {
       if contains("Use light appearance dark", query) and len(query) {
         row { radius: 8  label: "Change appearance"  default: true  let lit = primed  on click { set finding = false  setting("tone", dark ? "light" : "dark") }  column { grow: 1  Hit(dark ? "Use light appearance" : "Use dark appearance", "Settings", lit) } }
       }
+    }
+  }
+}
+
+// The box of something to tick.
+part Box(on) {
+  row {
+    width: 20  height: 20  radius: 6  align: center  justify: center  shrink: 0
+    fill: on ? strong : faint  color: dark ? on_accent : #ffffff  border: on ? 0 : 1  border_color: rule
+    if on { icon { path: i_check  width: 16  height: 16  stroke: 2.4 } }
+  }
+}
+part Ticks(list, parts) {
+  each t in parts {
+    row {
+      label: t.name + (t.on ? ", on" : ", off")
+      gap: 14  align: center  min_height: 52  padding: [6, 10]  margin: [0, -10]  radius: 9  fill: hover ? faint : clear
+      animate fill 140ms
+      on click { tick(list, t.id) }
+      Box(t.on)
+      column { grow: 1  text { text: t.name  weight: 600 }  text { text: t.note  size: 12.5  color: soft  wrap: true } }
     }
   }
 }
@@ -1171,20 +1223,25 @@ part AskProfile() {
     fill: #06080f55
     enter 180ms { opacity: 0 }
     column {
-      width: 430  max_height: height - 40  scroll: true  padding: 22  radius: 14
+      width: dialog == "import" ? min(560, width - 40) : 430  max_height: height - 40  scroll: true  padding: 22  radius: 14
       glass: 44  fill: alpha(tint, 0.86)  fill2: alpha(tint2, 0.86)  border: 1  border_color: rule
       shadow: 46  shadow_color: #00000070  shadow_y: 18
       enter 300ms spring { scale: 0.96 }
-      if asking == "profile" { AskNew() }
-      each p in profiles { if p.id == open_id {
+      if dialog == "shared" { AskShared() }
+      if dialog == "share" { AskShare() }
+      if dialog == "import" { AskImport() }
+      if dialog == "file" { each f in files.rows { if f.id == file { AskFile(f) } } }
+      if dialog == "world" { each f in files.rows { if f.id == file { AskWorld(f) } } }
+      if dialog == "profile" { AskNew() }
+      if not shared and not share { each p in profiles { if p.id == open_id {
         if asking == "rename" { AskRename(p) }
         if asking == "duplicate" { AskDuplicate(p) }
         if asking == "delete" { AskDelete(p) }
         if asking == "copy" { AskCopy(p) }
         if asking == "hud" { AskHud(p) }
         if asking == "restore" { AskRestore(p) }
-      } }
-      if asking == "unsave" { each b in backups { if b.id == saving { AskUnsave(b) } } }
+      } } }
+      if dialog == "unsave" { each b in backups { if b.id == saving { AskUnsave(b) } } }
     }
   }
 }
@@ -1237,8 +1294,8 @@ part AskDelete(p) {
     label: "Keep a last backup" + (keep ? ", on" : ", off")
     gap: 14  align: center  padding: [4, 2]
     on click { set keep = not keep }
-    row { width: 20  height: 20  radius: 6  align: center  justify: center  shrink: 0  fill: keep ? strong : faint  color: dark ? on_accent : #ffffff  border: keep ? 0 : 1  border_color: rule  if keep { icon { path: i_check  width: 16  height: 16  stroke: 2.4 } } }
-    Words("Keep a last backup", "You can bring it back from Settings, under Profiles")
+    Box(keep)
+    Words("Keep a last backup", "You can bring it back from Files, under Backups")
   }
   row {
     gap: 8  justify: end  margin: [18, 0, 0, 0]
@@ -1309,5 +1366,371 @@ part AskUnsave(b) {
     gap: 8  justify: end
     Cancel()
     row { radius: 8  label: "Delete it"  on click { backup_remove(b.id)  set asking = "" }  Danger("Delete") }
+  }
+}
+
+// ---------- Files ----------
+part Files() {
+  column {
+    grow: 1  scroll: true  align: center  padding: clamp(width * 0.044, 22, 56)
+    column {
+      width: 100%  max_width: 720
+      enter 240ms { opacity: 0 }
+      row { align: center  gap: 8
+        text { text: "Files"  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+        row { radius: 8  on click { import_clear()  set asking = "import" }  Button("Import", false) }
+        row { radius: 8  on click { files_open() }  Button("Open folder", false) }
+      }
+      row {
+        radius: 8  padding: 3  gap: 2  wrap: true  fill: faint  self: "start"  margin: [16, 0, 0, 0]
+        each k in file_kinds { row { radius: 6  label: "Show " + lower(k.name)  on click { set look_for = ""  files_show(k.id) }  Choice(k.name, files.kind == k.id) } }
+      }
+      row { align: center  gap: 12  margin: [12, 0, 6, 0]
+        box { width: 220  height: 34  Field()  input { bind: look_for  label: "Search files"  placeholder: "Search"  height: 34  padding: [0, 11]  limit: 80  on change { files_find(look_for) } } }
+        box { grow: 1 }
+        Tag(files.total)
+      }
+      each f in files.rows {
+        row {
+          min_height: 56  gap: 8  align: center  padding: [6, 2]
+          column { grow: 1  min_width: 0  shrink: 1
+            text { text: f.name  weight: 600 }
+            text { text: f.note  size: 12.5  color: soft }
+          }
+          if f.backup != "" {
+            if f.gone { row { radius: 8  label: "Bring back " + f.name + ", " + f.note  on click { backup_add(f.backup)  set shown = 0  set page = "profile" }  Button("Bring back", false) } }
+            else { row { radius: 8  label: "Restore " + f.name + ", " + f.note  on click { backup_look(f.backup, f.profile)  set shown = f.profile == profile.id ? 0 : f.profile  set how = "Replace"  set saving = f.backup  set asking = "restore" }  Button("Restore", false) } }
+          }
+          if f.world { row { radius: 8  label: "Restore " + f.name + ", " + f.note  on click { set file = f.id  set asking = "world" }  Button("Restore", false) } }
+          if f.backup == "" and not f.world and not f.fixed { row { radius: 8  label: "Show " + f.name  on click { file_show(f.id) }  Button("Show", false) } }
+          if not f.fixed { row { radius: 8  label: "Delete " + f.name + (f.backup != "" or f.world ? ", " + f.note : "")  on click { set file = f.id  set asking = "file" }  Button("Delete", false) } }
+        }
+        Rule()
+      }
+      if files.more { row { justify: center  margin: [14, 0, 0, 0]  row { radius: 8  on click { files_more() }  Button("Show more", false) } } }
+      if files.looking { text { text: "Looking"  color: soft  margin: [18, 2] } }
+      if files.count == 0 and not files.looking {
+        column {
+          align: center  gap: 8  padding: [40, 24]  radius: 10  fill: faint  margin: [8, 0, 0, 0]
+          Glyph(i_files, 34)
+          text { text: look_for != "" ? "Nothing with that name" : files.kind == "worlds" ? "No worlds yet" : files.kind == "screenshots" ? "No screenshots yet" : files.kind == "packs" ? "No resource packs yet" : files.kind == "backups" ? "No backups yet" : "Nothing here yet"  size: 17  weight: 700  margin: [6, 0, 0, 0] }
+          text { text: look_for != "" ? "Try a shorter word." : files.kind == "backups" ? "Back up a profile on its page, and a world in the game." : files.kind == "logs" ? "The game writes them while you play." : "Drop files here, or import them from another launcher."  color: soft  wrap: true  text_align: "center"  max_width: 440 }
+          if look_for == "" and files.kind != "backups" and files.kind != "logs" { row { radius: 8  margin: [8, 0, 0, 0]  on click { import_clear()  set asking = "import" }  Button("Import from a launcher", true) } }
+        }
+      }
+      if files.kind == "backups" {
+        row {
+          min_height: 60  gap: 16  align: center  padding: [8, 2]  margin: [10, 0, 0, 0]
+          Words("Keep", "Older ones that Kestrel made by itself are deleted, for each profile")
+          row {
+            radius: 8  padding: 3  gap: 2  fill: faint  shrink: 0
+            each k in [["10", "10", 10], ["30", "30", 30], ["0", "All", 0]] { row { radius: 6  label: "Keep " + lower(pick(k, 1))  on click { setting("keep", pick(k, 0))  files_show("backups") }  Choice(pick(k, 1), settings.keep == pick(k, 2)) } }
+          }
+        }
+      }
+    }
+  }
+}
+part AskFile(f) {
+  if f.held != "" and (files.kind == "themes" or files.kind == "shaders") {
+    Dialog(f.name + " is in use")
+    Note("It belongs to " + f.held + ". Choose another one there first, then delete it.")
+    row { justify: end  row { radius: 8  default: true  on click { set asking = "" }  Button("OK", true) } }
+  } else {
+  Dialog("Delete " + (f.backup != "" or f.world ? "this backup" : f.name) + "?")
+  Note((f.backup != "" or f.world ? f.name + ", " + f.note + ". " : f.held != "" ? "It is in use by " + f.held + ". " : "") + "It moves to " + files.bin + ".")
+  row {
+    gap: 8  justify: end
+    Cancel()
+    row { radius: 8  label: "Delete it"  on click { file_delete(f.id)  set asking = "" }  Danger("Delete") }
+  }
+  }
+}
+part AskWorld(f) {
+  Dialog("Restore " + f.name + "?")
+  Note(f.note + ". It comes back as a world of its own, beside the ones you have.")
+  row {
+    gap: 8  justify: end
+    Cancel()
+    row { radius: 8  label: "Restore it"  default: true  on click { file_restore(f.id)  set asking = "" }  Button("Restore", true) }
+  }
+}
+
+// ---------- Import ----------
+part AskImport() {
+  Dialog("Import")
+  if import.state == "" { Note("Kestrel only looks in the launcher you pick. Nothing there is changed.") }
+  Bringing()
+  row { gap: 8  justify: end  margin: [18, 0, 0, 0]
+    row { radius: 8  label: "Close the import"  on click { import_clear()  set asking = "" }  Button(import.state == "copying" ? "Continue in the background" : import.state == "over" ? "Done" : "Close", import.state == "over") }
+  }
+}
+// The import itself, which the setup has too.
+part Bringing() {
+  if import.state == "nothing" {
+    column {
+      padding: [14, 16]  radius: 10  fill: faint  margin: [0, 0, 14, 0]
+      text { text: "Nothing to import was found there"  weight: 700 }
+      text { text: import.note  size: 13  color: soft  wrap: true  margin: [3, 0, 12, 0] }
+      row { row { radius: 8  on click { import_folder() }  Button("Choose a folder", true) } }
+    }
+  }
+  if import.state == "" or import.state == "nothing" {
+    row {
+      wrap: true  gap: 8
+      each l in launchers {
+        row {
+          label: "Import from " + l.name
+          width: short ? 150 : 210  grow: 1  padding: [short ? 7 : 11, 14]  radius: 10  fill: hover ? hovered : faint
+          animate fill 140ms
+          on click { import_from(l.id) }
+          Words(l.name, l.note)
+        }
+      }
+      if import.state == "" {
+        row {
+          label: "Choose another folder"
+          width: short ? 150 : 210  grow: 1  padding: [short ? 7 : 11, 14]  radius: 10  fill: hover ? hovered : faint
+          animate fill 140ms
+          on click { import_folder() }
+          Words("Another folder", "Anywhere on this computer")
+        }
+      }
+    }
+  }
+  if import.state == "looking" { text { text: "Looking in " + import.from  color: soft  margin: [10, 0] } }
+  if import.state == "choose" {
+    text { text: import.from == "that folder" ? "Which of these?" : "Which one in " + import.from + "?"  weight: 700  margin: [0, 0, 6, 0] }
+    column {
+      scroll: true  max_height: max(150, height - 330)
+      each p in import.places {
+        row {
+          label: "Import " + p.name
+          min_height: 50  padding: [6, 10]  radius: 9  align: center  shrink: 0  fill: hover ? hovered : clear
+          animate fill 140ms
+          on click { import_place(p.id) }
+          Words(p.name, p.note)
+          Glyph(i_next, 16)
+        }
+      }
+    }
+    row { margin: [12, 0, 0, 0]  row { radius: 8  on click { import_clear() }  Button("Pick another", false) } }
+  }
+  if import.state == "found" {
+    text { text: "Found in " + import.from  weight: 700  margin: [0, 0, 6, 0] }
+    column { scroll: true  max_height: max(120, height - 350)  margin: [0, -10]  padding: [0, 10]  Ticks("import", import.parts) }
+    text { text: import.note  size: 12.5  color: soft  wrap: true  margin: [12, 0, 14, 0] }
+    row { gap: 8
+      row { radius: 8  default: true  on click { import_copy() }  Button("Copy these", true) }
+      row { radius: 8  on click { import_clear() }  Button("Pick another", false) }
+    }
+  }
+  if import.state == "copying" {
+    column {
+      padding: 16  radius: 10  fill: faint
+      text { text: import.title  weight: 700 }
+      text { text: import.name  size: 12.5  color: soft  margin: [2, 0, 0, 0] }
+      box { height: 6  radius: 3  fill: #7d84a55a  margin: [12, 0, 14, 0]  clip: true
+        box { height: 6  radius: 3  fill: strong  width: 100% * import.at  animate width 200ms }
+      }
+      row { row { radius: 8  label: "Stop copying"  on click { import_stop() }  Button("Stop", false) } }
+    }
+  }
+  if import.state == "over" {
+    row {
+      padding: 16  gap: 14  radius: 10  fill: faint  align: center
+      Glyph(i_check, 22)
+      text { text: import.note  wrap: true  grow: 1  shrink: 1  min_width: 0 }
+      row { radius: 8  on click { import_clear() }  Button("Import more", false) }
+    }
+  }
+}
+
+// ---------- Sharing ----------
+part AskShare() {
+  Dialog("Share " + share.name)
+  Note("Choose what goes in the file. Accounts, server addresses and folders on this computer never do.")
+  Ticks("share", share.parts)
+  row {
+    gap: 8  justify: end  margin: [18, 0, 0, 0]
+    row { radius: 8  on click { share_clear() }  Button("Cancel", false) }
+    row { radius: 8  default: true  on click { share_save() }  Button("Save file", true) }
+  }
+}
+part AskShared() {
+  if shared.problem != "" {
+    Dialog("This file can't be added")
+    Note(shared.problem)
+    row { justify: end  row { radius: 8  default: true  on click { shared_clear() }  Button("OK", true) } }
+  } else if shared.profile {
+    Dialog("Add " + shared.name + "?")
+    Note("From a file on this computer. It holds settings only and can't run anything.")
+    Ticks("shared", shared.parts)
+    if shared.missing > 0 {
+      column {
+        padding: [12, 14]  radius: 10  fill: faint  margin: [10, 0, 0, 0]
+        text { text: shared.missing == 1 ? "1 plugin is missing" : shared.missing + " plugins are missing"  weight: 700 }
+        text { text: shared.missing_names + ". The profile works without " + (shared.missing == 1 ? "it" : "them") + ". You can get " + (shared.missing == 1 ? "it" : "them") + " from a source you trust."  size: 12.5  color: soft  wrap: true  margin: [2, 0, 0, 0] }
+      }
+    }
+    row {
+      gap: 8  justify: end  margin: [18, 0, 0, 0]
+      row { radius: 8  on click { shared_clear() }  Button("Cancel", false) }
+      row { radius: 8  default: true  on click { shared_take()  set shown = 0  set asking = ""  set page = "profile" }  Button("Add as a new profile", true) }
+    }
+  } else {
+    Dialog("Add the " + shared.name + " theme?")
+    Note("From a file on this computer, " + shared.size + ". It changes how Kestrel looks and can't run anything.")
+    row {
+      gap: 8  justify: end
+      row { radius: 8  on click { shared_clear() }  Button("Cancel", false) }
+      row { radius: 8  default: true  on click { shared_take()  set asking = ""  set tab = "Theme"  set page = "settings" }  Button("Add theme", true) }
+    }
+  }
+}
+
+// ---------- The first setup ----------
+let steps = ["Look", "Import", "Speed", "Controls", "Account"]
+let use_advice = advice == "" ? not setup.imported : advice == "yes"
+part SetupTitle(name, note) {
+  text { text: name  size: short ? 28 : 34  weight: 770  spacing: -0.06  line: 1.1  wrap: true }
+  text { text: note  color: soft  wrap: true  margin: [8, 0, short ? 12 : 22, 0] }
+}
+part Setup() {
+  column {
+    grow: 1  min_height: 0
+    column {
+      grow: 1  min_height: 0  scroll: true  align: center  padding: [short ? 18 : clamp(height * 0.06, 24, 60), clamp(width * 0.044, 22, 56), 20, clamp(width * 0.044, 22, 56)]
+      column {
+        width: 100%  max_width: 720
+        row {
+          align: center  gap: 4  margin: [0, 0, short ? 14 : 28, -10]
+          each name in steps {
+            row { radius: 7  label: "Go to " + lower(name)  on click { import_clear()  set step = index }  Choice(name, step == index) }
+          }
+          box { grow: 1 }
+          row { radius: 8  on click { import_clear()  setup_done()  set step = 0  set page = "home" }  Button("Skip setup", false) }
+        }
+        if step == 0 { SetupLook() }
+        if step == 1 { column { enter 240ms { opacity: 0 }  SetupTitle("Bring your things along?", "Kestrel only looks in the launcher you pick. Nothing there is changed.")  Bringing() } }
+        if step == 2 { SetupSpeed() }
+        if step == 3 { SetupControls() }
+        if step == 4 { SetupAccount() }
+      }
+    }
+    Rule()
+    row {
+      align: center  justify: center  padding: [12, clamp(width * 0.044, 22, 56)]
+      row {
+        width: 100%  max_width: 720  gap: 8  justify: end
+        if step > 0 { row { radius: 8  on click { import_clear()  set typing = ""  set step = step - 1 }  Button("Back", false) } }
+        row {
+          radius: 8  default: true
+          on click {
+            import_clear()  set typing = ""
+            if step == 2 and use_advice { setup_speed() }
+            if step == 4 { setup_done()  set step = 0  set page = "home" } else { set step = step + 1 }
+          }
+          Button(step == 4 ? "Finish" : "Continue", true)
+        }
+      }
+    }
+  }
+}
+part SetupLook() {
+  column {
+    enter 240ms { opacity: 0 }
+    SetupTitle("How should it look?", "You can change this at any time.")
+    row {
+      gap: 12  wrap: true
+      each c in [["familiar", "Familiar", "Minecraft's own menus and world"], ["kestrel", "Kestrel", "New menus and HUD, familiar world"], ["cinematic", "Cinematic", "New menus, HUD, light and water"]] {
+        column {
+          let here = setup.look == pick(c, 0)
+          label: pick(c, 1) + (here ? ", chosen" : "")
+          width: 200  grow: 1  padding: 6  radius: 13  fill: here ? chosen : hover ? hovered : faint  border: 2  border_color: here ? strong : clear
+          animate fill 140ms
+          on click { setup_look(pick(c, 0)) }
+          SetupPicture(pick(c, 0))
+          column { padding: [10, 8, 8, 8]  text { text: pick(c, 1)  weight: 700 }  text { text: pick(c, 2)  size: 12.5  color: soft  wrap: true } }
+        }
+      }
+    }
+  }
+}
+// A small idea of each look.
+part SetupPicture(kind) {
+  box {
+    height: short ? 90 : 130  radius: 8  clip: true
+    image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  source: "valley.jpg"  zoom: 1.1 }
+    if kind == "familiar" {
+      column {
+        absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  gap: 5  fill: #00000040
+        box { width: 74  height: 12  fill: #e8e8e8  margin: [0, 0, 6, 0] }
+        each n in [1, 2, 3] { box { width: 104  height: 12  fill: #7f7f7f  border: 1  border_color: #000000 } }
+      }
+    }
+    if kind == "cinematic" { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #ff9a3c66  fill2: #1b2a6699  angle: 150 } }
+    if kind != "familiar" {
+      column {
+        absolute: true  left: 10  top: 10  bottom: 10  width: 62  padding: 8  gap: 6  radius: 7
+        glass: 20  fill: #1f242eaa  border: 1  border_color: #ffffff24
+        each n in [38, 28, 34, 24] { box { width: n  height: 5  radius: 2.5  fill: index == 0 ? #ffffff : #ffffff8c } }
+      }
+    }
+  }
+}
+part SetupSpeed() {
+  column {
+    enter 240ms { opacity: 0 }
+    SetupTitle("Settings for this computer", "Chosen from your graphics card and display. Nothing is sent anywhere.")
+    if setup.machine {
+      let m = setup.machine
+      column { padding: [14, 16]  radius: 10  fill: faint  margin: [0, 0, 8, 0]
+        text { text: m.name  weight: 700  wrap: true }
+        text { text: m.note  size: 12.5  color: soft  wrap: true }
+      }
+      row { min_height: 60  gap: 16  align: center  padding: [8, 2]
+        Words("Look", setup.look == "cinematic" and not m.strong ? "May run slowly on this computer" : "From the first step")
+        Tag(setup.look == "familiar" ? "Familiar" : setup.look == "cinematic" ? "Cinematic" : "Kestrel")
+      }
+      Rule()
+      row {
+        label: "Use the suggested settings" + (use_advice ? ", on" : ", off")
+        min_height: 60  gap: 16  align: center  padding: [8, 2]
+        on click { set advice = use_advice ? "no" : "yes" }
+        Words("Use the suggested settings", use_advice ? "They are saved when you continue" : setup.imported ? "The ones you imported stay" : "Your settings stay as they are")
+        Switch(use_advice)
+      }
+      Rule()
+      column {
+        opacity: use_advice ? 1 : 0.45
+        animate opacity 160ms
+        row { min_height: 60  gap: 16  align: center  padding: [8, 2]  Words("Render distance", "How far the world shows")  Tag(m.chunks + " chunks") }
+        Rule()
+        row { min_height: 60  gap: 16  align: center  padding: [8, 2]  Words("Frame rate limit", m.frames_note)  Tag(m.frames) }
+      }
+    } else { text { text: "Kestrel couldn't read what this computer has, so everything stays as it is."  color: soft  wrap: true } }
+  }
+}
+part SetupControls() {
+  column {
+    enter 240ms { opacity: 0 }
+    SetupTitle("Check your controls", "These are the ones players change most.")
+    each c in controls { Control(c)  Rule() }
+    row {
+      label: "Reduce motion" + (calm ? ", on" : ", off")
+      min_height: 60  gap: 16  align: center  padding: [8, 2]
+      on click { setting("calm", not calm) }
+      Words("Reduce motion", "Skip slides, springs and zooms")
+      Switch(calm)
+    }
+  }
+}
+part SetupAccount() {
+  column {
+    enter 240ms { opacity: 0 }
+    SetupTitle("Sign in to play online", "Sign-in happens on Microsoft's page in your browser. Kestrel never sees your password, has no accounts of its own and sends nothing about you to anyone.")
+    Account()
+    if account.state != "in" and not account.needed { Rule()  Player() }
   }
 }

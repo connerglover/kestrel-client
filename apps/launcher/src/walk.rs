@@ -10,6 +10,8 @@ use kestrel_interface::{
 };
 use std::{fs, path::Path};
 
+mod bring;
+
 struct Walk {
     desk: Desk,
     now: f64,
@@ -17,6 +19,16 @@ struct Walk {
 }
 impl Walk {
     fn new(root: &Path, theme: &str) -> Self {
+        let mut walk = Self::first(root, theme);
+        // Most tests are about what comes after the first setup.
+        walk.desk.library.saved.setup = false;
+        walk.desk.library.save().unwrap();
+        walk.desk.refresh();
+        walk.wait();
+        walk
+    }
+    /// Kestrel as it is on a computer that never had it.
+    fn first(root: &Path, theme: &str) -> Self {
         for (id, name) in [("fps", "FPS counter"), ("zoom", "Zoom")] {
             crate::library::plugin(root, "own", id, name);
         }
@@ -290,6 +302,7 @@ fn every_page_fits_at_each_size() {
             ("profile", ""),
             ("plugins", ""),
             ("sources", ""),
+            ("files", ""),
             ("settings", "General"),
             ("settings", "Accounts"),
             ("settings", "Profiles"),

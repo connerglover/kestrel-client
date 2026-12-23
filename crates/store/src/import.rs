@@ -228,7 +228,7 @@ pub struct Item {
     pub files: usize,
 }
 /// What a place has to offer.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
     /// Lines for the profile, without and with the keys.
     settings: Vec<(String, String)>,
@@ -688,6 +688,18 @@ fn copy_item(
     Ok(Some(all.len()))
 }
 
+/// Remove what an import left behind that was interrupted a day or more ago.
+pub fn tidy(game: &Path) {
+    for entry in fs::read_dir(game).into_iter().flatten().flatten() {
+        let ours = name(&entry.path()).starts_with(STAGE) && folder(&entry.path());
+        let age = entry.metadata().and_then(|m| m.modified()).ok();
+        let age = age.and_then(|t| t.elapsed().ok()).unwrap_or_default();
+        if ours && age > Duration::from_secs(24 * 60 * 60) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// Unpack a world backup beside the worlds and return its folder.
 pub fn unpack_world(zip: &Path, saves: &Path) -> Result<PathBuf> {
     const DAMAGED: Error = Error::Invalid("This world backup can't be read.");
@@ -695,6 +707,15 @@ pub fn unpack_world(zip: &Path, saves: &Path) -> Result<PathBuf> {
     let mut zip = zip::ZipArchive::new(file).map_err(|_| DAMAGED)?;
     if zip.len() > FILES {
         return Err(Error::TooLarge);
+    }
+    let is_world = |n: &str| n.replace('\\', "/").split('/').next_back() == Some("level.dat");
+    let mut found = false;
+    for i in 0..zip.len() {
+        let entry = zip.by_index(i).map_err(|_| DAMAGED)?;
+        found |= entry.name().is_ok_and(|n| is_world(&n));
+    }
+    if !found {
+        return Err(DAMAGED);
     }
     fs::create_dir_all(saves)?;
     let game = saves.parent().unwrap_or(saves);

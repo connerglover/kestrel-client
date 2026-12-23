@@ -1,5 +1,6 @@
 //! Everything the launcher remembers. Themes see it as data and change it through actions.
 use crate::{
+    files::{self, Listing},
     last::{self, Last, Now},
     sources::{self, Offer, Sources},
     themes,
@@ -15,6 +16,7 @@ pub use kestrel_store::write_whole;
 use kestrel_store::{
     Store,
     own::{self, Backup, Checked, Facts, Look, Own, Part, Player, Why},
+    share::Shared,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -27,6 +29,9 @@ pub type Result<T> = std::result::Result<T, String>;
 const FILE: &str = "launcher.json";
 const LIMIT: u64 = 1 << 20;
 const MOST: usize = 64;
+/// Settings of the game itself, by the names that themes use for them.
+const SENSITIVITY: &str = "game.sensitivity";
+const QUICK_KEY: &str = "game.quick";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Build {
@@ -72,6 +77,11 @@ pub struct Saved {
     daily: bool,
     /// Offer to start without plugins after a crash.
     offer: bool,
+    /// How many backups Kestrel keeps that nobody asked for. 0 is all of them.
+    keep: usize,
+    /// The first setup isn't finished yet.
+    #[serde(default)]
+    pub setup: bool,
     theme: String,
     pub builds: Vec<Build>,
     pub build: Option<u64>,
@@ -92,6 +102,8 @@ impl Default for Saved {
             after: After::Hide,
             daily: true,
             offer: true,
+            keep: own::AUTOMATIC,
+            setup: false,
             theme: crate::themes::DEFAULT.into(),
             builds: Vec::new(),
             build: None,
@@ -172,7 +184,14 @@ impl Library {
         let mut notice = None;
         let mut damage = None;
         let saved = match fs::metadata(&path) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Saved::default(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                // Whoever has none of these has never used Kestrel.
+                let mut old = ["profiles.json", own::FOLDER, "minecraft/game/options.txt"].iter();
+                Saved {
+                    setup: !old.any(|n| root.join(n).exists()),
+                    ..Saved::default()
+                }
+            }
             Err(e) => return Err(format!("Could not read {FILE}. {e}")),
             Ok(meta) => {
                 let bytes = if meta.len() > LIMIT {
@@ -251,6 +270,8 @@ impl Library {
             preview: Value::Null,
         };
         library.add_official();
+        library.keep_backups();
+        kestrel_store::import::tidy(&library.play_folder());
         let problems = library.find_plugins();
         library.keep_old_choices()?;
         let unsettled = library.settle().err();
@@ -331,9 +352,12 @@ impl Library {
     }
     /// Whether a setting's name in the theme belongs to a plugin's key.
     pub fn takes_key(&self, id: &str) -> bool {
-        panel::named(&self.plugins.iter().collect::<Vec<_>>(), id).is_some()
+        id == QUICK_KEY || panel::named(&self.plugins.iter().collect::<Vec<_>>(), id).is_some()
     }
     pub fn set_key(&mut self, id: &str, code: i32) -> Result<()> {
+        if id == QUICK_KEY {
+            return self.set_game(&[("key_Quick menu".into(), code.to_string())]);
+        }
         let all: Vec<_> = self.plugins.iter().collect();
         panel::key(&all, &mut self.choices, id, code)
     }
@@ -537,6 +561,15 @@ impl Library {
         }
         Ok(name)
     }
+    /// This name, or one with a number if another profile has it.
+    fn spare_name(&self, name: &str) -> Result<String> {
+        let base: String = name.chars().take(36).collect();
+        let mut names = (2..100).map(|n| format!("{base} {n}"));
+        self.free_name(name, None).or_else(|_| {
+            let free = names.find(|n| self.free_name(n, None).is_ok());
+            free.ok_or("Rename a profile first.".into())
+        })
+    }
     /// Make a profile and switch to it. `fill` gives it its files and choices.
     fn add_profile(
         &mut self,
@@ -736,18 +769,322 @@ impl Library {
     }
     fn restore_as_new(&mut self, backup: &str) -> Result<()> {
         let checked = self.own.check(backup).map_err(stored)?;
-        let base: String = checked.name().chars().take(36).collect();
-        let mut names = (2..100).map(|n| format!("{base} {n}"));
-        let name = match self.free_name(checked.name(), None) {
-            Ok(name) => name,
-            Err(_) => names
-                .find(|n| self.free_name(n, None).is_ok())
-                .ok_or("Rename a profile first.")?,
-        };
+        let name = self.spare_name(checked.name())?;
         self.add_profile(&name, |lib, id| {
             lib.own.restore(&checked, id).map_err(stored)?;
             lib.choices.import(id, checked.plugins())
         })
+    }
+
+    fn keep_backups(&mut self) {
+        self.own.keep = match self.saved.keep {
+            0 => usize::MAX,
+            n => n,
+        };
+        for p in self.profiles.profiles() {
+            self.own.thin(p.id);
+        }
+    }
+
+    /// Change Minecraft's settings of the profile in use.
+    pub fn set_game(&mut self, lines: &[(String, String)]) -> Result<()> {
+        let id = self.profile().0;
+        self.idle(id)?;
+        self.settle()?;
+        self.own.set_game(id, lines).map_err(stored)?;
+        self.look_around();
+        Ok(())
+    }
+    /// The same for settings from another launcher, after a backup.
+    pub fn bring_settings(&mut self, lines: &[(String, String)]) -> Result<()> {
+        let id = self.profile().0;
+        self.idle(id)?;
+        // There is nothing to keep of a profile that is brand new.
+        if !self.saved.setup {
+            self.back_up(id, Why::Restore)?;
+        }
+        self.set_game(lines)
+    }
+    /// How new players want Kestrel to look: `familiar`, `kestrel` or `cinematic`.
+    pub fn style(&self) -> &'static str {
+        let all = self.own.kestrel(self.profile().0);
+        let familiar = all.get("game").is_some_and(|g| g["mc_menus"] == true);
+        match all.get("preset").and_then(|p| p.as_str()) {
+            _ if familiar => "familiar",
+            Some("cinematic") => "cinematic",
+            _ => "kestrel",
+        }
+    }
+    pub fn set_style(&mut self, style: &str) -> Result<()> {
+        let (familiar, preset) = match style {
+            "familiar" => (true, "original"),
+            "kestrel" => (false, "original"),
+            "cinematic" => (false, "cinematic"),
+            _ => return Err(format!("There is no look called {style}.")),
+        };
+        let id = self.profile().0;
+        self.idle(id)?;
+        let done = self.own.set_kestrel(id, |all| {
+            let game = all.entry("game").or_insert_with(|| serde_json::json!({}));
+            if !game.is_object() {
+                *game = serde_json::json!({});
+            }
+            game["mc_menus"] = familiar.into();
+            all.insert("preset".into(), preset.into());
+        });
+        done.map_err(stored)?;
+        self.look_around();
+        Ok(())
+    }
+    /// The controls that players change most, in the form of a plugin's settings.
+    pub fn controls(&self) -> Value {
+        let game = self.own.game(self.profile().0).unwrap_or_default();
+        let number = |key: &str| game.get(key).and_then(|v| v.parse::<f64>().ok());
+        let one = |id: &str, label: &str, note: &str, kind: &str, text: &str, at: f64| {
+            Value::map([
+                ("id", id.into()),
+                ("label", label.into()),
+                ("note", note.into()),
+                ("kind", kind.into()),
+                ("text", text.into()),
+                ("at", at.into()),
+                ("step", 0.005.into()),
+                ("on", false.into()),
+                ("choices", Value::from_iter([])),
+                ("changed", false.into()),
+            ])
+        };
+        let at = number("mouseSensitivity").unwrap_or(0.5).clamp(0., 1.);
+        let percent = format!("{:.0}%", at * 200.);
+        let quick = panel::key_name(number("key_Quick menu").unwrap_or(54.) as i32);
+        let note = "Opens beside the running game";
+        let mut all = vec![
+            one(SENSITIVITY, "Mouse sensitivity", "", "slider", &percent, at),
+            one(QUICK_KEY, "Quick menu", note, "key", &quick, 0.),
+        ];
+        if let Some(zoom) = self.plugins.iter().find(|p| p.id == "zoom")
+            && let Some(key) = zoom.settings.iter().find(|s| s.id == "key")
+        {
+            let code = self.choices.value(zoom, &key.id).as_i64().unwrap_or(0) as i32;
+            let note = if self.choices.on(zoom) {
+                "Look closer while you hold it"
+            } else {
+                "Turn on Zoom under Plugins to use it"
+            };
+            let name = panel::key_name(code);
+            all.push(one("plugin.zoom.key", "Zoom", note, "key", &name, 0.));
+        }
+        all.into_iter().collect()
+    }
+    fn set_sensitivity(&mut self, action: &str, args: &[Value]) -> Result<()> {
+        let at = match action {
+            "option_slide" => args.get(1).and_then(Value::num),
+            "option_type" => {
+                let typed = args.get(1).map(|a| a.text().replace(',', "."));
+                let typed = typed.unwrap_or_default();
+                let digits = typed.trim().trim_end_matches('%').trim();
+                digits.parse::<f64>().ok().map(|n| n / 200.)
+            }
+            _ => Some(0.5),
+        };
+        let Some(at) = at.filter(|n| n.is_finite()) else {
+            return Ok(());
+        };
+        let at = (at.clamp(0., 1.) * 200.).round() / 200.;
+        self.set_game(&[("mouseSensitivity".into(), at.to_string())])
+    }
+
+    /// Where a kind of files is.
+    pub fn folder_of(&self, kind: &str) -> PathBuf {
+        let play = self.play_folder();
+        match kind {
+            "worlds" => play.join("saves"),
+            "screenshots" => play.join("screenshots"),
+            "packs" => play.join("resourcepacks"),
+            "shaders" => play.join("shaders"),
+            "themes" => self.root.join("themes"),
+            "logs" => play.join("logs"),
+            _ => self.root.join(own::BACKUPS),
+        }
+    }
+    /// Everything that is needed to list a kind of files.
+    pub fn listing(&self, kind: &str) -> Listing {
+        let mut uses: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for p in self.profiles.profiles() {
+            let used: Vec<String> = match kind {
+                "packs" => {
+                    let game = self.own.game(p.id).unwrap_or_default();
+                    let packs = game.get("resourcePacks").map_or("", |s| s);
+                    serde_json::from_str(packs).unwrap_or_default()
+                }
+                "shaders" => {
+                    let all = self.own.kestrel(p.id);
+                    let pack = all.get("pack").and_then(|v| v.as_str());
+                    pack.map(Into::into).into_iter().collect()
+                }
+                "themes" => {
+                    let look = self.facts.get(&p.id).map(|f| f.1.theme.clone());
+                    look.into_iter().collect()
+                }
+                _ => Vec::new(),
+            };
+            for name in used {
+                uses.entry(name).or_default().push(p.name.clone());
+            }
+        }
+        let backups = self.backups.iter().filter(|_| kind == "backups").map(|b| {
+            let why = match b.why {
+                Why::Made => "Made by you",
+                Why::Update => "Before the update to profiles",
+                Why::Restore => "Before a change",
+                Why::Delete => "Before it was deleted",
+                Why::Daily => "Made once a day",
+            };
+            let age = ago("", own::now().saturating_sub(b.made));
+            let note = format!("{why},{age}, {}", files::size(b.bytes));
+            let path = self.root.join(own::BACKUPS).join(&b.id);
+            let gone = self.profile_name(b.profile).is_none();
+            files::backup(path, b.profile, gone, &b.name, note, b.made)
+        });
+        Listing {
+            kind: kind.into(),
+            root: self.root.clone(),
+            play: self.play_folder(),
+            uses,
+            backups: backups.collect(),
+        }
+    }
+    /// Whether a file can go right now.
+    pub fn may_delete(&self, kind: &str, row: &files::Row) -> Result<()> {
+        let name = row.told();
+        if row.stays() {
+            return Err(format!("{name} comes with Kestrel, so it stays."));
+        }
+        if ["worlds", "packs", "shaders"].contains(&kind) && last::open(&self.root) {
+            return Err("Minecraft is open and may be using it. Close the game first.".into());
+        }
+        if ["themes", "shaders"].contains(&kind) && !row.held.is_empty() {
+            return Err(format!(
+                "{name} is in use by {}. Choose another one there first.",
+                row.held
+            ));
+        }
+        Ok(())
+    }
+
+    /// What to say about a profile before it is shared: its facts, its theme and
+    /// how many plugins are on.
+    pub fn sharing(&self, id: u64) -> Result<(Facts, String, usize)> {
+        let (facts, look) = self
+            .facts
+            .get(&id)
+            .ok_or("That profile is no longer there.")?;
+        let theme = themes::name(&look.theme).to_string();
+        Ok((facts.clone(), theme, self.on_in(id).len()))
+    }
+    /// The chosen parts of a profile, for other people.
+    pub fn share(&self, id: u64, on: &dyn Fn(&str) -> bool) -> Result<Shared> {
+        self.settle()?;
+        let name = self
+            .profile_name(id)
+            .ok_or("That profile is no longer there.")?;
+        let parts = [
+            ("game", Part::Game),
+            ("look", Part::Look),
+            ("hud", Part::Hud),
+        ];
+        let parts: Vec<_> = parts.iter().filter(|p| on(p.0)).map(|p| p.1).collect();
+        let mut shared = self.own.share(id, &parts).map_err(stored)?;
+        shared.name = name.into();
+        if on("theme") {
+            let look = self.own.peek(id).unwrap_or(self.look.clone());
+            shared.light = look.light;
+            match themes::location(&self.root, &look.theme) {
+                Some(folder) => {
+                    shared.theme = Some(String::new());
+                    shared.theme_files =
+                        kestrel_store::share::theme_files(&folder).map_err(stored)?;
+                    shared.theme_name = themes::name(&look.theme).into();
+                }
+                None => shared.theme = Some(look.theme),
+            }
+        }
+        if on("plugins") {
+            let on = self.on_in(id);
+            let all = self.plugins.iter().filter(|p| on.contains(&p.id));
+            let names = all.map(|p| (p.id.clone(), p.name.clone())).collect();
+            shared.plugins = Some((names, self.known_choices(self.choices.export(id))));
+        }
+        Ok(shared)
+    }
+    /// Plugin choices without those for plugins that aren't here.
+    fn known_choices(&self, mut choices: serde_json::Value) -> serde_json::Value {
+        for part in ["on", "set"] {
+            if let Some(all) = choices.get_mut(part).and_then(|v| v.as_object_mut()) {
+                all.retain(|id, _| self.plugins.iter().any(|p| p.id == *id));
+            }
+        }
+        choices
+    }
+    /// Names of the plugins that a shared profile uses and that aren't here.
+    pub fn missing(&self, shared: &Shared) -> Vec<String> {
+        let all = shared.plugins.iter().flat_map(|p| &p.0);
+        let gone = all.filter(|(id, _)| !self.plugins.iter().any(|p| p.id == **id));
+        gone.map(|(_, name)| name.clone()).collect()
+    }
+    /// Add a profile or theme that someone shared. Returns what to say.
+    pub fn take_shared(&mut self, shared: &Shared, on: &dyn Fn(&str) -> bool) -> Result<String> {
+        if !shared.whole {
+            let id = themes::install(&self.root, &shared.name, &shared.theme_files)?;
+            return Ok(format!("{} is in your themes.", themes::name(&id)));
+        }
+        let name = self.spare_name(&shared.name)?;
+        let mut theme = themes::DEFAULT.to_string();
+        let mut added = None;
+        if let Some(wanted) = shared.theme.as_ref().filter(|_| on("theme")) {
+            if !shared.theme_files.is_empty() {
+                let called = if shared.theme_name.is_empty() {
+                    &shared.name
+                } else {
+                    &shared.theme_name
+                };
+                theme = themes::install(&self.root, called, &shared.theme_files)?;
+                added = themes::location(&self.root, &theme);
+            } else if themes::is_shipped(wanted) {
+                theme.clone_from(wanted);
+            }
+        }
+        let light = shared.light && on("theme");
+        let done = self.add_profile(&name, |lib, id| {
+            lib.own
+                .fresh(id, &Look::new(&theme, light))
+                .map_err(stored)?;
+            let parts = shared.parts().into_iter().filter(|p| {
+                on(match p {
+                    Part::Game => "game",
+                    Part::Look => "look",
+                    Part::Hud => "hud",
+                })
+            });
+            let parts: Vec<_> = parts.collect();
+            lib.own.take_shared(id, shared, &parts).map_err(stored)?;
+            match &shared.plugins {
+                Some((_, choices)) if on("plugins") => {
+                    let known = lib.known_choices(choices.clone());
+                    lib.choices.import(id, &known)
+                }
+                _ => Ok(()),
+            }
+        });
+        if let Err(e) = done {
+            // The theme came only for this profile.
+            if let Some(folder) = added {
+                let _ = fs::remove_dir_all(folder);
+            }
+            return Err(e);
+        }
+        self.look_around();
+        Ok(format!("{name} is added and in use."))
     }
 
     pub fn save(&self) -> Result<()> {
@@ -884,6 +1221,9 @@ impl Library {
         done
     }
     fn change(&mut self, name: &str, args: &[Value]) -> Result<()> {
+        if args.first().is_some_and(|a| *a.text() == *SENSITIVITY) {
+            return self.set_sensitivity(name, args);
+        }
         let all: Vec<_> = self.plugins.iter().collect();
         if let Some(done) = panel::act(&all, &mut self.choices, name, args) {
             return done;
@@ -1022,6 +1362,11 @@ impl Library {
                 ("daily", _) => self.saved.daily = args[1].truthy(),
                 ("offer", _) => self.saved.offer = args[1].truthy(),
                 ("calm", _) => self.saved.calm = args[1].truthy(),
+                ("setup", _) => self.saved.setup = args[1].truthy(),
+                ("keep", count @ ("10" | "30" | "0")) => {
+                    self.saved.keep = count.parse().unwrap_or(own::AUTOMATIC);
+                    self.keep_backups();
+                }
                 (name, value) => return Err(format!("There is no setting {name} = {value}.")),
             },
             _ => return Ok(()),
@@ -1153,6 +1498,7 @@ impl Library {
                     ("after", after.into()),
                     ("daily", s.daily.into()),
                     ("offer", s.offer.into()),
+                    ("keep", (s.keep as f64).into()),
                 ]),
             ),
             ("backups", {
@@ -1176,7 +1522,7 @@ impl Library {
     }
 }
 
-fn plain_game(facts: &Facts) -> String {
+pub fn plain_game(facts: &Facts) -> String {
     let keys = match facts.keys {
         0 => String::new(),
         1 => ", 1 own key".into(),
@@ -1205,7 +1551,7 @@ fn age(program: &Path) -> String {
     };
     ago("Built", time.elapsed().map_or(0, |d| d.as_secs()))
 }
-fn ago(what: &str, seconds: u64) -> String {
+pub fn ago(what: &str, seconds: u64) -> String {
     let minutes = seconds / 60;
     let count =
         |n: u64, unit: &str| format!("{what} {n} {unit}{} ago", if n == 1 { "" } else { "s" });
