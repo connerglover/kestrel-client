@@ -585,7 +585,10 @@ pub fn advice(sum: &Sum, options: &Options) -> Advice {
     let much = sum.ms * 0.08;
     let whole = sum.card_whole();
     let worked = sum.busy().max(whole.unwrap_or(sum.busy())).max(0.01);
-    if sum.limit() > much {
+    // Quick frames wait for the limit even when slow ones miss it. It only holds
+    // the game back if the game really gets there.
+    let most = options.num("max_fps");
+    if sum.limit() > much && 1000. / sum.ms > most * 0.94 {
         return Advice {
             title: "The frame rate limit holds it back",
             note: format!(
@@ -780,30 +783,31 @@ pub fn ladder(look: &Values, may: &str) -> Vec<Values> {
         }
     };
     let least = |now: &Values, id: &str, to: f64| (number(now, id) > to).then(|| to.into());
-    if look.get("shadows") == Some(&true.into()) {
-        for _ in 0..2 {
+    // Only what makes the same picture coarser. Turning off reflections, clouds
+    // or light in the air would make it another look while playing.
+    let effects = may != "Shadows only";
+    let bounce = |now: &Values| {
+        let to = below(now, "bounce", &BOUNCE).filter(|v| *v != "Off");
+        ("bounce", to.filter(|_| effects))
+    };
+    let shadows = look.get("shadows") == Some(&true.into());
+    for _ in 0..3 {
+        let new = vec![bounce(&now)];
+        rung(&mut now, new);
+        if shadows && !is(&now, "shadow_detail", "2048") {
             let to = below(&now, "shadow_detail", &DETAIL);
             rung(&mut now, vec![("shadow_detail", to)]);
         }
+    }
+    if shadows {
+        let to = below(&now, "shadow_detail", &DETAIL);
+        rung(&mut now, vec![("shadow_detail", to)]);
         let to = least(&now, "shadow_range", 48.);
         rung(&mut now, vec![("shadow_range", to)]);
     }
-    if may != "Shadows only" {
-        for _ in 0..3 {
-            let to = below(&now, "bounce", &BOUNCE).filter(|v| *v != "Off");
-            rung(&mut now, vec![("bounce", to)]);
-        }
-        let mirrors = is(&now, "reflections", "Everything").then(|| "Water".into());
-        rung(&mut now, vec![("reflections", mirrors)]);
-        let clouds = is(&now, "clouds", "Volumetric").then(|| "Flat".into());
-        let shafts = least(&now, "shafts", 0.);
-        rung(&mut now, vec![("clouds", clouds), ("shafts", shafts)]);
-        let bounce = below(&now, "bounce", &BOUNCE);
-        rung(&mut now, vec![("bounce", bounce)]);
-    }
     if may == "Resolution too" {
         let whole = number(look, "scale");
-        for part in [0.85, 0.7, 0.55] {
+        for part in [0.85, 0.7, 0.6] {
             let to = ((whole * part * 20.).round() / 20.).max(0.25);
             let to = least(&now, "scale", to);
             rung(&mut now, vec![("scale", to)]);
@@ -1041,7 +1045,11 @@ mod tests {
             all.windows(2)
                 .all(|w| w[0] != w[1] && w[0].len() <= w[1].len())
         );
-        assert_eq!(all.last().unwrap()["scale"], 0.55);
+        assert_eq!(all.last().unwrap()["scale"], 0.6);
+        // The look stays the same one.
+        let kept = ["reflections", "clouds", "shafts"];
+        assert!(all.iter().all(|v| kept.iter().all(|k| !v.contains_key(*k))));
+        assert!(all.iter().all(|v| v.get("bounce") != Some(&"Off".into())));
         // What is already as low as it gets isn't a step.
         let low = options(|o| o.preset("potato"));
         assert!(ladder(low.look(), "Effects").is_empty());
@@ -1050,6 +1058,7 @@ mod tests {
     #[test]
     fn quality_follows_the_card_and_comes_back() {
         let mut o = options(|o| {
+            o.preset("photoreal");
             o.press("adaptive");
             o.set("adaptive_fps", 200.into());
         });
@@ -1066,8 +1075,8 @@ mod tests {
         }
         assert_eq!(levels, [1, 2, 3]);
         // The settings stay as the player chose them.
-        assert_eq!(o.plain_look()["shadow_detail"], "2048");
-        assert_eq!(o.look()["shadow_detail"], "1024");
+        assert_eq!(o.plain_look()["bounce"], "Ultra");
+        assert_eq!(o.look()["bounce"], "Medium");
         assert!(s.panel(at, &o) == Value::Null);
         o.press("speed_panel");
         let said = s.panel(at, &o);
