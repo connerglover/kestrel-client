@@ -15,14 +15,15 @@ struct Frame {
   size: vec4f,          // picture size in pixels, and one pixel
   info: vec4f,          // x: frame number, y: 1 if the last frame is usable, z: near, w: far
   origin: vec4f,        // position of this part of the world, w: seconds since the last frame
-  side: vec4f, up: vec4f, // camera axes in world space, side.w: how hard it rains
+  side: vec4f, up: vec4f, // camera axes in world space, side.w: how closed the rain clouds are, up.w: how far clouds drifted
   leafy: array<vec4u, 8>, // two bits per tile: 1 plant, 2 leaves
   mood: vec4f,            // x: 0 Overworld, 1 Nether, 2 End, y: how far a blinded player sees or 0, z: night vision, w: 1 if tiles have maps
   cracks: array<vec4i, 8>, // blocks being broken, w: tile with the cracks plus one
   held: array<vec4f, 2>,  // the held item: roughness, reflection or metal, glow, which pixels the second is for
-  more: vec4f,            // x: how many lights, y: 1 if rain falls and is drawn here, w: how much of a thunderstorm it is
+  more: vec4f,            // x: how many lights, y: how much rain falls, if it is drawn here, w: how much of a thunderstorm it is
   lights: array<vec4f, 72>, // three for each light: place and reach, color, direction or nothing
   flash: vec4f,           // middle of the brightest lightning, w: its strength
+  burns: vec4f,           // x: how high flames burn in front of the eyes
 }
 struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, light.a: power, more: rough, metal
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -166,6 +167,18 @@ fn sunlit(p: vec3f, level: f32) -> f32 {
   if frame.mood.x == 2. && (opt.shadows == 0. || any(s.xy <= vec2f(0.)) || any(s.xy >= vec2f(1.))) { return 1.; }
   if opt.shadows == 0. || any(s.xy <= vec2f(0.)) || any(s.xy >= vec2f(1.)) { return smoothstep(0.85, 1., level); }
   return textureSampleCompareLevel(sun_map, sun_compare, s.xy, s.z - 0.0004);
+}
+
+// The color that glass leaves in sunlight, from a map seen by the sun.
+fn colored(stains: texture_2d<f32>, s: vec3f, turn: f32) -> vec3f {
+  let size = vec2f(textureDimensions(stains));
+  if size.x < 2. || any(s.xy <= vec2f(0.)) || any(s.xy >= vec2f(1.)) { return vec3f(1.); }
+  var sum = vec3f(0.);
+  for (var i = 0; i < 4; i++) {
+    let c = textureLoad(stains, vec2i(s.xy * size + ring(i, 4, turn) * 1.5), 0);
+    sum += select(vec3f(1.), c.rgb, s.z > c.a + 0.0006);
+  }
+  return sum / 4.;
 }
 
 struct Hit { found: bool, id: u32, distance: f32, normal: vec3f }
@@ -319,9 +332,11 @@ fn stain(texel: vec4f, id: u32) -> vec3f {
 fn ore(id: u32) -> bool {
   return id == 14u || id == 15u || id == 16u || id == 21u || id == 56u || id == 73u || id == 74u || id == 129u || id == 153u;
 }
+// How much rain comes down. It only starts once clouds are there.
+fn falling() -> f32 { return frame.more.y * smoothstep(0.35, 0.95, frame.side.w); }
 // Rings where raindrops hit still water, as a slope.
 fn ripples(q: vec2f) -> vec2f {
-  if frame.more.y < 0.5 { return vec2f(0.); }
+  if frame.more.y <= 0. { return vec2f(0.); }
   var sum = vec2f(0.);
   for (var i = 0; i < 3; i++) {
     let at = q * (1.6 + f32(i) * 0.7) + f32(i) * 17.3;
@@ -334,7 +349,7 @@ fn ripples(q: vec2f) -> vec2f {
     let wave = sin((far - edge) * 55.) * smoothstep(0.09, 0., abs(far - edge)) * (1. - age) * smoothstep(0.5, 0.4, far);
     sum += away / max(far, 0.001) * wave;
   }
-  return sum * frame.side.w;
+  return sum * falling() * mix(0.55, 1., frame.more.w);
 }
 fn ring(i: i32, count: i32, turn: f32) -> vec2f { // evenly spread points in a circle
   let r = sqrt((f32(i) + 0.5) / f32(count));

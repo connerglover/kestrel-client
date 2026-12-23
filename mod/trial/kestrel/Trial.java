@@ -482,6 +482,54 @@ public final class Trial implements Runnable {
         return false;
     }
 
+    private boolean walking;
+    private int acted;
+    private double began;
+
+    /**
+     * What happens in a view: lines of "view|seconds|command" in the file
+     * kestrel.acts. "!run" and "!stop" move the player, "!eye 2" looks at them, "!shot NAME" saves a picture.
+     */
+    private boolean acting(MinecraftClient client, String view, double seconds) {
+        String file = System.getProperty("kestrel.acts");
+        if (file == null) {
+            return false;
+        }
+        if (acted == 0) {
+            began = seconds;
+        }
+        try {
+            int at = 0;
+            for (String line : java.nio.file.Files.readAllLines(new File(file).toPath(),
+                    java.nio.charset.StandardCharsets.UTF_8)) {
+                String[] part = line.split("\\|", 3);
+                if (!part[0].equals(view) || at++ < acted) {
+                    continue;
+                }
+                if (seconds - began < Double.parseDouble(part[1])) {
+                    return true;
+                }
+                acted++;
+                if (part[2].startsWith("!shot ")) {
+                    picture(client, part[2].substring(6));
+                } else if (part[2].startsWith("!eye ")) {
+                    client.options.perspective = Integer.parseInt(part[2].substring(5));
+                } else if (part[2].startsWith("!")) {
+                    walking = part[2].equals("!run");
+                    KeyBinding.setKeyPressed(client.options.forwardKey.getCode(), walking);
+                    KeyBinding.setKeyPressed(client.options.sprintKey.getCode(), walking);
+                } else {
+                    client.player.sendChatMessage(part[2]);
+                }
+                return true;
+            }
+        } catch (java.io.IOException e) {
+            Hooks.say("Trial could not act. " + e);
+        }
+        acted = 0;
+        return false;
+    }
+
     private void views(MinecraftClient client, double seconds) {
         String[] all = System.getProperty("kestrel.views").split(";");
         int at = (step - 1000) / 2;
@@ -492,7 +540,7 @@ public final class Trial implements Runnable {
         }
         String[] view = all[at].split(",");
         client.player.abilities.allowFlying = true;
-        client.player.abilities.flying = true;
+        client.player.abilities.flying = !walking;
         client.player.yaw = client.player.prevYaw = Float.parseFloat(view[4]);
         client.player.pitch = client.player.prevPitch = Float.parseFloat(view[5]);
         if (step % 2 == 0) {
@@ -534,6 +582,9 @@ public final class Trial implements Runnable {
             settled = true;
             count = 0;
         } else if (seconds > (at == 0 ? 11 : 8)) {
+            if (acting(client, view[0], seconds)) {
+                return;
+            }
             String now = System.getProperty("kestrel.just");
             if (now != null && !struck) {
                 struck = true;

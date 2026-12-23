@@ -11,17 +11,6 @@
 @group(1) @binding(9) var cast_map: texture_depth_2d; // shadows of creatures alone
 @group(1) @binding(10) var stains: texture_2d<f32>; // color of sunlight behind glass, a: where the glass is
 
-// The color that glass leaves in sunlight, from a map seen by the sun.
-fn colored(s: vec3f, turn: f32) -> vec3f {
-  let size = vec2f(textureDimensions(stains));
-  if size.x < 2. { return vec3f(1.); }
-  var sum = vec3f(0.);
-  for (var i = 0; i < 4; i++) {
-    let c = textureLoad(stains, vec2i(s.xy * size + ring(i, 4, turn) * 1.5), 0);
-    sum += select(vec3f(1.), c.rgb, s.z > c.a + 0.0006);
-  }
-  return sum / 4.;
-}
 // Shadows of creatures. Rays only find blocks.
 fn creatures(p: vec3f, n: vec3f, turn: f32) -> f32 {
   let size = f32(textureDimensions(cast_map).x);
@@ -65,7 +54,7 @@ fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f, still: bool) -> vec3f {
   if opt.shadows == 0. || rim <= 0. { return open; }
   let size = f32(textureDimensions(sun_map).x);
   let bias = 0.00012;
-  if opt.shadow_softness == 0. { return colored(s, 0.) * textureSampleCompareLevel(sun_map, sun_compare, s.xy, s.z - bias); }
+  if opt.shadow_softness == 0. { return colored(stains, s, 0.) * textureSampleCompareLevel(sun_map, sun_compare, s.xy, s.z - bias); }
   // The farther a shadow falls, the blurrier it gets.
   let turn = spread_out(pixel) * 2. * PI;
   let reach = 0.35 * opt.shadow_softness / (texel * size);
@@ -74,14 +63,14 @@ fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f, still: bool) -> vec3f {
     let z = textureLoad(sun_map, vec2i((s.xy + ring(i, 8, turn) * reach) * size), 0);
     if z < s.z - bias { near += z; found += 1.; }
   }
-  if found == 0. { return colored(s, turn); }
+  if found == 0. { return colored(stains, s, turn); }
   let drop = (s.z - near / found) * 400.; // the map is 400 blocks deep
   let wide = clamp(drop * 0.03 * opt.shadow_softness, texel * 0.8, 1.2) / (texel * size);
   var sum = 0.;
   for (var i = 0; i < 14; i++) {
     sum += textureSampleCompareLevel(sun_map, sun_compare, s.xy + ring(i, 14, turn) * wide, s.z - bias);
   }
-  return mix(open, sum / 14. * colored(s, turn), smoothstep(0., 0.05, rim));
+  return mix(open, sum / 14. * colored(stains, s, turn), smoothstep(0., 0.05, rim));
 }
 // Light of glowing creatures and the like.
 fn small_lights(p: vec3f, m: Matter, v: vec3f, pixel: vec2f) -> vec3f {
@@ -123,11 +112,16 @@ fn crease(p: vec3f, n: vec3f, pixel: vec2f) -> f32 {
   }
   return saturate(1. - sum / 10. * 1.9);
 }
+// One field for all weather: rain lets more of it turn into cloud, so clouds
+// grow where they already are until they close.
+fn cloud_field(p: vec3f, detail: i32) -> f32 {
+  let q = (p + frame.origin.xyz) * vec3f(0.013, 0.03, 0.013) + vec3f(frame.up.w * 0.012, 0., 0.);
+  let f = noise(q) * 0.55 + noise(q * 2.3 + 7.) * 0.28;
+  if detail > 0 { return f + noise(q * 5.1 + 3.) * 0.17; }
+  return f + 0.085;
+}
 fn cloud(p: vec3f, detail: i32) -> f32 {
-  let q = (p + frame.origin.xyz) * vec3f(0.013, 0.03, 0.013) + vec3f(frame.eye.w * 0.012, 0., 0.);
-  var f = noise(q) * 0.55 + noise(q * 2.3 + 7.) * 0.28;
-  if detail > 0 { f += noise(q * 5.1 + 3.) * 0.17; } else { f += 0.085; }
-  return saturate((f - (0.84 - 0.5 * opt.cover - 0.35 * frame.side.w)) * 5.);
+  return saturate((cloud_field(p, detail) - (0.84 - 0.5 * opt.cover - 0.35 * frame.side.w)) * 5.);
 }
 fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
   if opt.clouds == 0. || abs(d.y) < 0.01 { return behind; }
@@ -164,17 +158,19 @@ fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
   }
   return mix(behind, behind * left + sum, fade);
 }
-// The closed cover of a rainy day: lumps of thick and thin cloud that drift by.
-// In a storm they hang lower, darker and move faster.
+// The underside of rain clouds: lumps of thick and thin cloud. They spread out
+// from the clouds that are already there, at the same height and with the same
+// wind, and a storm only makes them thicker and darker.
 fn cover(d: vec3f, behind: vec3f) -> vec3f {
   let rain = frame.side.w; let storm = frame.more.w;
-  let high = mix(190., 150., storm) - min(frame.eye.y, 120.);
   if rain <= 0.01 || d.y < 0.01 || opt.clouds == 0. { return behind; }
-  let far = high / d.y;
+  let far = max(196. - frame.eye.y, 40.) / d.y;
   let at = frame.eye.xyz + d * far;
-  let wind = frame.eye.w * vec2f(2.6, 1.1) * (1. + 1.8 * storm);
-  let q = (at.xz + frame.origin.xz + wind) * 0.0052;
-  let t = frame.eye.w * 0.012 * (1. + storm);
+  let edge = cloud_field(vec3f(at.x, 206., at.z), 1) - (0.84 - 0.5 * opt.cover - 1.1 * rain);
+  let there = smoothstep(0., 0.30, edge) * smoothstep(0., 0.25, rain);
+  if there <= 0. { return behind; }
+  let q = (at.xz + frame.origin.xz + vec2f(frame.up.w * 0.923, 0.)) * 0.0052;
+  let t = frame.up.w * 0.009;
   let bend = vec2f(noise(vec3f(q * 0.8, t)), noise(vec3f(q * 0.8 + 19., t))) * 1.7;
   var thick = 0.; var sum = 0.; var size = 1.; var r = q + bend;
   let detail = i32(clamp(6. - log2(max(far / 300., 1.)) * 1.2, 2., 6.));
@@ -186,16 +182,18 @@ fn cover(d: vec3f, behind: vec3f) -> vec3f {
   }
   thick = smoothstep(0.18, 0.78, thick / sum);
   let light = sky(vec3f(0., 1., 0.)) - LIGHTNING * frame.flash.w * 0.02;
-  let thin = mix(vec3f(1.75, 1.75, 1.72), vec3f(1.5, 1.6, 1.66), storm);
-  let dense = mix(vec3f(0.52, 0.56, 0.62), vec3f(0.215, 0.235, 0.255), storm);
-  var c = max(light, vec3f(0.)) * mix(thin, dense, thick);
+  let thin = mix(vec3f(1.32, 1.32, 1.30), vec3f(1.28, 1.36, 1.41), storm);
+  let dense = mix(vec3f(0.48, 0.51, 0.56), vec3f(0.215, 0.235, 0.255), storm);
+  // Cloud is gray however blue the sky still is behind it.
+  let gray = mix(vec3f(0.93, 0.97, 1.03), vec3f(0.88, 0.96, 1.02), storm) * luma(max(light, vec3f(0.)));
+  var c = gray * mix(thin, dense, thick);
   if frame.flash.w > 0.001 {
     // The bolt lights the cloud that it comes from, and thin parts most of all.
     let away = distance(at.xz, frame.flash.xz);
     c += LIGHTNING * frame.flash.w * (0.03 + 2.2 * exp(-away / 38.) + 0.30 * exp(-away / 170.)) * mix(1.25, 0.18, thick);
   }
   let seen = smoothstep(0.01, 0.08, d.y) * exp(-far * 0.00022);
-  return mix(behind, c, seen * smoothstep(0., 0.6, rain));
+  return mix(behind, c, seen * there);
 }
 // Light of a lightning bolt on something.
 fn flashed(p: vec3f, m: Matter, v: vec3f, level: vec2f) -> vec3f {

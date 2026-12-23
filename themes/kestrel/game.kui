@@ -188,7 +188,7 @@ part Words(name, note, warning) {
   column {
     grow: 1  min_width: 0
     text { text: name  line: 1.35 }
-    if warning != "" { text { text: warning  size: 12.5  color: warn_ink  line: 1.35 } }
+    if warning != "" { text { text: warning  size: 12.5  color: warn_ink  wrap: true  line: 1.35 } }
     else if note != "" { text { text: note  size: 12.5  color: soft  wrap: true  line: 1.35 } }
   }
 }

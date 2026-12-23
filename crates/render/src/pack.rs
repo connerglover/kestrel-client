@@ -30,6 +30,7 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "flow.wgsl",
     "fire.wgsl",
     "storm.wgsl",
+    "particles.wgsl",
     "bounce.wgsl",
     "mirror.wgsl",
     "air.wgsl",

@@ -118,6 +118,10 @@ public final class World {
     private static Object marker;
     private static final Map<Sprite, Integer> frames = new IdentityHashMap<Sprite, Integer>();
     private static int[] light;
+    private static int splashes;
+    /** Fire looks real, and how high it burns in front of the eyes. */
+    private static boolean flames;
+    private static float burning;
     /** Kestrel draws the falling rain. */
     private static boolean rain;
     /** Blocks on their way, one buffer for each of the game's layers. */
@@ -143,6 +147,7 @@ public final class World {
     static void stop() {
         wanted = false;
         open = false;
+        Particles.on = false;
         if (drawing) {
             drawing = false;
             relight(false);
@@ -152,7 +157,7 @@ public final class World {
     }
 
     /** Fields are found by type, since their names differ in the finished game. */
-    private static Field field(Class<?> owner, Class<?> type) {
+    static Field field(Class<?> owner, Class<?> type) {
         for (Field f : owner.getDeclaredFields()) {
             if (f.getType() == type && !Modifier.isStatic(f.getModifiers())) {
                 f.setAccessible(true);
@@ -178,6 +183,7 @@ public final class World {
         drawing = false;
         if (!wanted) {
             open = false;
+            Particles.on = false;
             return;
         }
         MinecraftClient client = MinecraftClient.getInstance();
@@ -218,6 +224,9 @@ public final class World {
             boolean shadows = lens.getFloat() > 0;
             range = lens.getFloat();
             rain = lens.getFloat() > 0 && client.world.getRainGradient(part) > 0 && rainy(client.world, eye);
+            Particles.on = lens.getFloat() > 0;
+            flames = lens.getFloat() > 0;
+            burning = 0;
             drawing = true;
             // Real shadows replace the round ones wherever there is a sun.
             client.getEntityRenderManager().setRenderShadows(
@@ -247,6 +256,15 @@ public final class World {
     /** Whether Kestrel draws the sky, clouds and other things the game should skip. */
     public static boolean skip() {
         return drawing;
+    }
+
+    /** The game shows flames in front of eyes that burn. Kestrel has real ones. */
+    public static boolean burns() {
+        if (!drawing || !flames) {
+            return false;
+        }
+        burning = Plugins.flames();
+        return true;
     }
 
     /** Kestrel adds its own fog. */
@@ -468,6 +486,7 @@ public final class World {
             lights(client, eye, part, b);
             b.putFloat(client.world.getThunderGradient(part));
             bolts(client, b);
+            Particles.tell(client, eye, b);
             // Clearing depth only works while it can be written.
             GlStateManager.depthMask(true);
             if (Native.keep() > 0) {
@@ -495,7 +514,7 @@ public final class World {
         try {
             GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
             Native.begin().putFloat(PROJECTION.get(0)).putFloat(PROJECTION.get(5))
-                    .putFloat(PROJECTION.get(10)).putFloat(PROJECTION.get(14));
+                    .putFloat(PROJECTION.get(10)).putFloat(PROJECTION.get(14)).putFloat(burning);
             Native.world();
         } catch (Throwable problem) {
             Hooks.stop(problem);
@@ -517,7 +536,9 @@ public final class World {
     /** Rain on the ground. Kestrel shows it as rings and shine. */
     public static void splash(Object world, Object type, double x, double y, double z,
             double a, double b, double c, int[] more) {
-        if (!(wanted && rain && type == ParticleType.WATER_DROP)) {
+        boolean hidden = wanted && rain && type == ParticleType.WATER_DROP;
+        // A few of them still splash, if drops look real.
+        if (!hidden || Particles.on && ++splashes % 4 == 0) {
             ((ClientWorld) world).addParticle((ParticleType) type, x, y, z, a, b, c, more);
         }
     }

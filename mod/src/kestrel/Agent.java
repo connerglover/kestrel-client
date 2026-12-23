@@ -55,13 +55,13 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
-        CALLS.put(HELD_ITEM, 9);
+        CALLS.put(HELD_ITEM, 11);
         CALLS.put(ENTITY, 1);
         CALLS.put(LIVING, 7);
         CALLS.put(HUD, 16);
         CALLS.put(CHAT, 7);
         CALLS.put(PLAYER_LIST, 2);
-        CALLS.put(PARTICLES, 1);
+        CALLS.put(PARTICLES, 3);
         CALLS.put(PLAYER, 1);
         CALLS.put(INTERACTION, 1);
         CALLS.put(KEYS, 1);
@@ -76,6 +76,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String HOOKS = "kestrel/Hooks";
     private static final String WORLD = "kestrel/World";
     private static final String PLUGINS = "kestrel/Plugins";
+    private static final String SHOWN = "kestrel/Particles";
     private static final String NEAR = "kestrel/Near";
     private static final String HELD = "[Ljava/lang/Object;";
 
@@ -213,7 +214,11 @@ public final class Agent implements ClassFileTransformer {
                 case "bfk.a(FJ)V": // render
                     call(PLUGINS, "start", "()V");
                     break;
+                case "bfn.e(F)V": // renderUnderwaterOverlay
+                    leave("skip", "()Z");
+                    break;
                 case "bfn.f(F)V": // renderFireOverlay
+                    leave("burns", "()Z");
                     super.visitInsn(Opcodes.ICONST_1);
                     call(PLUGINS, "fire", "(Z)V");
                     break;
@@ -254,6 +259,14 @@ public final class Agent implements ClassFileTransformer {
                     }
                     super.visitVarInsn(Opcodes.ALOAD, 4);
                     leave(PLUGINS, "ping", "(IIILjava/lang/Object;)Z");
+                    break;
+                case "bec.a(IDDDDDD[I)Lbeb;": // addParticle, by kind
+                    super.visitVarInsn(Opcodes.ILOAD, 1);
+                    call(SHOWN, "kind", "(I)V");
+                    break;
+                case "bec.a(Lbeb;)V": // addParticle
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    leave(SHOWN, "take", "(Ljava/lang/Object;)Z");
                     break;
                 case "bec.a(Lpk;Lcy;)V": // addEmitter
                     for (int i = 0; i <= 2; i++) {

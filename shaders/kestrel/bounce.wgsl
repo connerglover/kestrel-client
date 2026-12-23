@@ -27,7 +27,11 @@ struct Out { @location(0) light: vec4f, @location(1) guide: vec4f }
     let turn = r.y * 2. * PI; let out = sqrt(r.x);
     let d = normalize(side * cos(turn) * out + up * sin(turn) * out + n * sqrt(1. - r.x));
     // Rare very bright rays would sparkle, so hold them back a little.
-    sum += min(gather_ray(base, d, steps, own).light, vec3f(8.));
+    let seen = gather_ray(base, d, steps, own);
+    var light = min(seen.light, vec3f(8.));
+    // Light from behind stained glass has its color.
+    if HARDWARE && opt.rays > 0. { light *= ray_stain(base, d, min(seen.far, 60.)); }
+    sum += light;
   }
   var light = sum / f32(max(rays, 1));
   var count = 1.;

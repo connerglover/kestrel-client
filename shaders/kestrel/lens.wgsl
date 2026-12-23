@@ -111,19 +111,25 @@ fn natural(x: vec3f) -> vec3f {
   return mix(kept * roll(vec3f(peak)), roll(x), smoothstep(0.8, 3.5, peak));
 }
 fn roll(x: vec3f) -> vec3f { return select(1. - 0.3 * exp(-(x - 0.7) / 0.3), x, x < vec3f(0.7)); }
-// Falling drops, in rings around the eye. They pass too quickly to be blended
-// over time, so they come after that.
+// Falling drops, in rings around the eye. A drop is only a few millimeters
+// wide and falls about nine blocks in a second, so it is a thin, faint streak
+// that shows up in front of dark things. Farther ones melt into the haze. They
+// pass too quickly to be blended over time, so they come after that.
 fn rained(color: vec3f, uv: vec2f, z: f32) -> vec3f {
-  if frame.more.y < 0.5 || frame.fluid.w > 0. { return color; }
+  let rain = falling() * opt.downpour;
+  if rain <= 0. || frame.fluid.w > 0. { return color; }
+  let storm = frame.more.w;
   let end = place(uv, min(z, 0.99999));
   let far = distance(end, frame.eye.xyz);
   let d = (end - frame.eye.xyz) / max(far, 0.001);
   let flat_ = length(d.xz);
   if flat_ < 0.05 { return color; }
   let turn = atan2(d.z, d.x);
+  let up = length(vec3f(frame.still[0].y, frame.still[1].y, frame.still[2].y));
+  let often = min(mix(0.24, 0.40, storm) * rain, 0.6);
   var out = color;
-  for (var i = 0; i < 6; i++) {
-    let r = 2.6 * pow(1.65, f32(i));
+  for (var i = 0; i < 7; i++) {
+    let r = 2.9 * pow(1.55, f32(i));
     let t = r / flat_;
     if t > far { break; }
     let p = frame.eye.xyz + d * t;
@@ -132,21 +138,49 @@ fn rained(color: vec3f, uv: vec2f, z: f32) -> vec3f {
     let level = light_at(p);
     let open = smoothstep(0.93, 1., level.x);
     if open <= 0. { continue; }
-    let count = floor(2. * PI * r * (9. - f32(i)));
-    let across = (turn / (2. * PI) + 0.5) * count;
+    let count = floor(2. * PI * r * (14. - 1.2 * f32(i)));
+    // Wind makes it slant.
+    let slant = p.y * mix(0.03, 0.13, storm) * sin(turn - 0.6) / (2. * PI * r);
+    let across = (turn / (2. * PI) + 0.5 + slant) * count;
     let column = floor(across);
     let own = point_noise(vec3f(column, f32(i) * 31., 4.));
-    let long = 1.1 + own * 0.9;
-    let fall = (p.y + frame.origin.y) / long + frame.eye.w * (9. + own * 3.) / long + own * 57.;
-    let drop = point_noise(vec3f(column, floor(fall), f32(i)));
-    if drop > 0.30 + 0.35 * frame.side.w { continue; }
-    let edge = abs(fract(across) - 0.5) * 2.;
-    let thin = 0.05 + 0.055 * f32(i);
-    let mark = smoothstep(thin * 2.2, thin * 0.4, edge) * smoothstep(0., 0.15, fract(fall)) * smoothstep(0.62, 0.3, fract(fall));
-    let light = sky_around(vec3f(0., 1., 0.)) * 1.5 + lamps(level.y) * 0.5;
-    out = mix(out, light, mark * open * (0.15 + 0.035 * f32(i)) * frame.side.w);
+    let cell = 2.1 + own * 1.3;
+    let fall = (p.y + frame.origin.y + frame.eye.w * (8.2 + own * 2.4)) / cell + own * 57.;
+    let drop = scramble(vec3u(vec3i(vec3f(column, floor(fall), f32(i))) + 100000));
+    let odds = vec3f(drop >> vec3u(8u)) / 16777216.;
+    if odds.x > often { continue; }
+    // Blocks from the middle of the streak, and how much of a pixel it fills.
+    let pixel = t * 2. / (frame.size.y * up);
+    let half_ = 0.0011 + 0.0012 * odds.y;
+    let shown = max(half_, pixel * 0.55);
+    let aside = abs(fract(across) - 0.2 - 0.6 * odds.z) * 2. * PI * r / count;
+    let long = (0.20 + 0.16 * odds.y) / cell;
+    let along = fract(fall) / long;
+    if along > 1. { continue; }
+    let mark = smoothstep(shown * 1.5, shown * 0.3, aside) * smoothstep(0., 0.35, along) * smoothstep(1., 0.5, along);
+    let light = sky_around(vec3f(0., 1., 0.)) * 1.35 + lamps(level.y) * 0.35;
+    out = mix(out, light, mark * open * 0.50 * sqrt(half_ / shown) * min(0.5 + 0.5 * rain, 1.));
   }
   return out;
+}
+// Flames that lick up in front of the eyes of someone who burns.
+fn burning(color: vec3f, uv: vec2f) -> vec3f {
+  let high = frame.burns.x;
+  if high <= 0. { return color; }
+  let y = 1. - uv.y; let x = (uv.x - 0.5) * frame.size.x * frame.size.w; let t = frame.eye.w;
+  // They are higher at the sides, so the middle stays clear.
+  let top = high * (0.24 + 0.34 * smoothstep(0.12, 0.55, abs(uv.x - 0.5)));
+  if y > top * 1.6 { return color; }
+  let bend = (noise(vec3f(x * 2.1, y * 1.8 - t * 1.5, t * 0.4)) - 0.5) * 0.45 * saturate(y / top + 0.2);
+  let q = x + bend;
+  let gas = noise(vec3f(q * 3.6, y * 2.0 - t * 1.9, t * 0.5)) * 0.56
+          + noise(vec3f(q * 8.5, y * 4.2 - t * 3.4, t * 0.9)) * 0.29
+          + noise(vec3f(q * 19., y * 8.5 - t * 5.8, t * 1.4)) * 0.15;
+  let hot = 0.62 + (gas - 0.5) * 2.4 - y / top * 0.85;
+  if hot <= 0. { return color; }
+  let thick = smoothstep(0., 0.6, hot);
+  let used = select(1., 0.4, frame.mood.x > 0.);
+  return color * (1. - thick * 0.6) + fire_color(min(hot, 1.05) * 0.92) * (0.5 + 2.4 * hot * hot) * thick * opt.glow * used;
 }
 @fragment fn finish(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let uv = at.xy * frame.size.zw;
@@ -189,6 +223,7 @@ fn rained(color: vec3f, uv: vec2f, z: f32) -> vec3f {
   }
   if opt.bloom > 0. { color = mix(color, textureSampleLevel(bloom, soft, uv, 0.).rgb, opt.bloom * 0.14); }
   if world { color = rained(color, uv, z); }
+  color = burning(color, uv);
   // Eyes see little color in the dark.
   let dim = luma(color);
   color = mix(color, dim * vec3f(0.72, 0.92, 1.3), 0.6 * smoothstep(0.03, 0.001, dim) * (1. - opt.fullbright) * (1. - 0.75 * frame.side.w));

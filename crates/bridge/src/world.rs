@@ -6,8 +6,8 @@ use crate::{
 };
 use kestrel_overlay::Options;
 use kestrel_render::{
-    Bolt, Camera, Cell, Eye, Fluid, Given, Id, LIGHTS, Light, Mesh, Pack, Place, Quad, Reached,
-    Renderer, Scene, Surface, Tracer,
+    Birth, Bolt, Camera, Cell, Event, Eye, Fluid, Given, Id, LIGHTS, Light, Mesh, Pack, Place,
+    Quad, Reached, Renderer, Scene, Stuff, Surface, Tracer,
     camera::{moved, times},
     matter,
 };
@@ -76,6 +76,101 @@ pub struct Look {
     /// How much of a thunderstorm it is, from 0 to 1.
     storm: f32,
     bolts: Vec<([i32; 3], Bolt)>,
+    /// What happened since the last frame.
+    births: Vec<Born>,
+    /// Torches that burn.
+    wicks: Vec<([i32; 3], [f32; 3])>,
+}
+/// Something that happened in the game, for `kestrel_render::particles`.
+#[derive(Clone, Copy)]
+struct Born {
+    birth: Birth,
+    cell: [i32; 3],
+    /// A place on the sheet of pictures.
+    picture: Option<[f32; 2]>,
+}
+/// By the game's own numbers, then some that only Kestrel has.
+fn event(number: i32) -> Option<Event> {
+    Some(match number {
+        0 => Event::Poof,
+        1 => Event::Blast,
+        2 => Event::GreatBlast,
+        3 => Event::FireworkStar,
+        4 => Event::Bubble,
+        5 => Event::Splash,
+        6 => Event::Wake,
+        7 | 8 | 22 => Event::Speck,
+        9 => Event::Hit,
+        10 => Event::MagicHit,
+        11 => Event::Smoke,
+        12 => Event::LargeSmoke,
+        13 | 14 => Event::Potion,
+        15 | 16 => Event::Effect,
+        17 => Event::Witch,
+        18 => Event::WaterDrip,
+        19 => Event::LavaDrip,
+        20 => Event::Anger,
+        21 => Event::Joy,
+        24 => Event::Portal,
+        25 => Event::Enchanting,
+        26 => Event::Flame,
+        27 => Event::LavaPop,
+        29 => Event::Steam,
+        30 => Event::Redstone,
+        31 | 32 => Event::Snow,
+        33 => Event::Slime,
+        36..=38 => Event::Crumb,
+        39 => Event::RainDrop,
+        100 => Event::FireworkFlash,
+        101 => Event::Footstep,
+        102 => Event::Wade,
+        _ => return None,
+    })
+}
+fn stuff(number: i32) -> Stuff {
+    let all = [
+        Stuff::Stone,
+        Stuff::Earth,
+        Stuff::Sand,
+        Stuff::Snow,
+        Stuff::Wood,
+        Stuff::Metal,
+        Stuff::Glass,
+        Stuff::Plant,
+        Stuff::Cloth,
+        Stuff::Water,
+    ];
+    let place = usize::try_from(number).ok();
+    place.and_then(|i| all.get(i)).copied().unwrap_or_default()
+}
+fn births(block: &mut Block) -> Result<Vec<Born>, String> {
+    let mut all = Vec::new();
+    for _ in 0..block.int().unwrap_or(0).clamp(0, 1024) {
+        let (kind, of) = (block.int()?, block.int()?);
+        let cell = [block.int()?, block.int()?, block.int()?];
+        let mut three = || Ok::<_, String>([block.num()?, block.num()?, block.num()?]);
+        let (at, speed, color) = (three()?, three()?, three()?);
+        let picture = [block.num()?, block.num()?];
+        let Some(event) = event(kind) else { continue };
+        let fine = at.iter().chain(&speed).chain(&color).all(|n| n.is_finite());
+        if !fine {
+            continue;
+        }
+        all.push(Born {
+            birth: Birth {
+                event,
+                stuff: stuff(of),
+                at,
+                speed: speed.map(|n| n.clamp(-100., 100.)),
+                // The game counts in the numbers that a screen gets.
+                color: color.map(|n| n.clamp(0., 1.).powf(2.2)),
+                tile: None,
+            },
+            cell,
+            picture: (picture[0] >= 0.).then_some(picture),
+        });
+    }
+    Ok(all)
 }
 impl Look {
     pub fn read(block: &mut Block) -> Result<Self, String> {
@@ -129,6 +224,13 @@ impl Look {
                     Ok((cell, Bolt { at, age, seed }))
                 })
                 .collect::<Result<_, String>>()?,
+            births: births(block)?,
+            wicks: (0..block.int().unwrap_or(0).clamp(0, 256))
+                .map(|_| {
+                    let cell = [block.int()?, block.int()?, block.int()?];
+                    Ok((cell, [block.num()?, block.num()?, block.num()?]))
+                })
+                .collect::<Result<_, String>>()?,
         })
     }
     /// Try other weather than was recorded: rain, thunder, and the age of a bolt
@@ -145,6 +247,48 @@ impl Look {
             };
             self.bolts = vec![([self.feet[0], 64, self.feet[2]], bolt)];
         }
+    }
+    /// Nothing new happened, as in every frame but the one it was told in.
+    #[cfg(test)]
+    pub fn quiet(&mut self) {
+        self.births.clear();
+    }
+    /// Let something happen in front of the eye: the game's number for it, what
+    /// breaks, how far ahead, to the right and up, its speed, and its color.
+    #[cfg(test)]
+    pub fn happen(&mut self, n: &[f32], picture: Option<[f32; 2]>) {
+        let v = &self.view;
+        let (side, up, back) = ([v[0], v[4], v[8]], [v[1], v[5], v[9]], [v[2], v[6], v[10]]);
+        // The view starts at the feet.
+        let eye: [f32; 3] =
+            std::array::from_fn(|i| -(side[i] * v[12] + up[i] * v[13] + back[i] * v[14]));
+        let flat = back[0].hypot(back[2]).max(0.01);
+        let ahead = [-back[0] / flat, 0., -back[2] / flat];
+        let at = std::array::from_fn(|i| {
+            // The last number says how far they are apart.
+            let seed = (self.births.len() * 3 + i) as f32 * 12.9898 + n[2];
+            let apart = (seed.sin() * 43758.547).fract() * n.get(11).unwrap_or(&0.);
+            self.rest[i] + eye[i] + ahead[i] * n[2] + side[i] * n[3] + [0., n[4], 0.][i] + apart
+        });
+        let Some(event) = event(n[0] as i32) else {
+            return;
+        };
+        if event == Event::Flame && n[5..8] == [0.; 3] {
+            self.wicks.push((self.feet, at));
+            return;
+        }
+        self.births.push(Born {
+            birth: Birth {
+                event,
+                stuff: stuff(n[1] as i32),
+                at,
+                speed: [n[5], n[6], n[7]],
+                color: [n[8], n[9], n[10]],
+                tile: None,
+            },
+            cell: self.feet,
+            picture,
+        });
     }
     /// What turns the game's depth into blocks.
     pub fn depth(&self) -> [f32; 2] {
@@ -612,6 +756,12 @@ impl World {
         self.revision = None;
     }
 
+    /// The middle of a picture on the sheet.
+    #[cfg(test)]
+    pub fn picture(&self, name: &str) -> Option<[f32; 2]> {
+        self.tiles.middle(name)
+    }
+
     /// Take in a list of changes to the world.
     pub fn feed(&mut self, block: &mut Block) -> Result<(), String> {
         loop {
@@ -785,6 +935,10 @@ impl World {
         Some((m, texels.min(4096)))
     }
 
+    /// How high flames burn in front of the eyes, where 1 is usual.
+    pub fn burns(&mut self, high: f32) {
+        self.renderer.burns(high);
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -805,6 +959,20 @@ impl World {
         given.hand = Some((things.hand, hand));
         given.casts = things.casts;
         self.renderer.given(given);
+        let corner = [self.origin[0], 0, self.origin[1]];
+        let place =
+            |cell: [i32; 3], at: [f32; 3]| [0, 1, 2].map(|i| (cell[i] - corner[i]) as f32 + at[i]);
+        let births: Vec<_> = look
+            .births
+            .iter()
+            .map(|b| Birth {
+                at: place(b.cell, b.birth.at),
+                tile: b.picture.map(|uv| self.tiles.find(uv).layer),
+                ..b.birth
+            })
+            .collect();
+        let wicks = look.wicks.iter().map(|&(cell, at)| place(cell, at));
+        self.renderer.happened(&births, wicks.collect());
         let reach = f32::from(u8::from(self.lens("shadows") > 0.)) * self.lens("shadow_range");
         let mut shown: Vec<(f32, [f32; 3], &Part)> = Vec::new();
         let still = self.sections.iter().flat_map(|(at, parts)| {
@@ -924,6 +1092,8 @@ mod tests {
             lights: Vec::new(),
             storm: 0.,
             bolts: Vec::new(),
+            births: Vec::new(),
+            wicks: Vec::new(),
         };
         let c = look.camera([1_000_000, -128]);
         assert_eq!(c.at, [40.5, 70., 98.25]);

@@ -261,6 +261,8 @@ impl Host {
             "shadows",
             "shadow_range",
             "rainfall",
+            "particles",
+            "lava",
         ] {
             block.put_num(world.lens(id));
         }
@@ -303,6 +305,7 @@ impl Host {
     pub fn world(&mut self, block: &mut Block) -> Result<i32, String> {
         let hand = [block.num()?, block.num()?];
         let depth = [block.num()?, block.num()?];
+        let burns = block.num()?;
         let seconds = self.start.elapsed().as_secs_f64();
         let (look, size) = self.look.take().ok_or("The hand came before the world.")?;
         let world = self
@@ -314,6 +317,7 @@ impl Host {
         self.share.around(depth, |things, output| {
             #[cfg(feature = "record")]
             crate::tape::things(&device, &queue, &things, hand);
+            world.burns(burns);
             world.draw(&look, seconds, size, things, hand, output);
         })?;
         Ok(0)
@@ -337,6 +341,21 @@ impl Host {
         }
     }
     fn list_plugins(&mut self) {
+        // Say so beside the settings that a plugin leaves without an effect.
+        let hides = |a: &&kestrel_plugins::About| {
+            a.changes.iter().any(|c| c == "rain") && self.choices.on(a)
+        };
+        self.options.blocked = match self.plugins.all().find(hides) {
+            Some(a) => ["rainfall", "downpour", "soak"]
+                .map(|id| {
+                    (
+                        id,
+                        format!("The {} plugin is on, so nothing falls.", a.name),
+                    )
+                })
+                .into(),
+            None => Default::default(),
+        };
         let list = panel::data(self.plugins.all(), &self.choices, &|id| {
             self.added.contains(id)
         });

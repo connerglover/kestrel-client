@@ -74,6 +74,8 @@ pub struct Options {
     changed: Values,
     /// Why the last typed value came out different.
     limit: Option<(String, String)>,
+    /// What keeps settings from doing anything, by setting.
+    pub blocked: std::collections::BTreeMap<&'static str, String>,
 }
 
 /// These work without the game's help, so they are always shown.
@@ -160,6 +162,7 @@ impl Options {
             known: BTreeSet::new(),
             changed: Values::new(),
             limit: None,
+            blocked: Default::default(),
         };
         options.resolve();
         Ok((options, notice))
@@ -603,6 +606,8 @@ impl Options {
                     _ => value == first,
                 };
                 let limit = self.limit.as_ref().filter(|l| l.0 == c.id);
+                let blocked = self.blocked.get(&*c.id).filter(|_| shader);
+                let warn = limit.map(|l| &l.1).or(blocked).map_or("", |t| t);
                 let n = value.as_f64().unwrap_or(0.);
                 let (min, max) = (c.min.unwrap_or(0.), c.max.unwrap_or(1.));
                 let kind = match c.kind {
@@ -615,7 +620,7 @@ impl Options {
                     ("id", c.id.as_str().into()),
                     ("label", c.label.as_str().into()),
                     ("note", c.note.as_deref().unwrap_or_default().into()),
-                    ("warn", limit.map_or("", |l| &l.1).into()),
+                    ("warn", warn.into()),
                     ("changed", (!same).into()),
                     ("find", also(&c.id).into()),
                     ("kind", kind.into()),
@@ -812,6 +817,24 @@ mod tests {
         assert_eq!((o.recent().len(), &*o.recent()[0]), (RECENT, "vsync"));
     }
 
+    #[test]
+    fn a_setting_says_what_keeps_it_from_working() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut o, _) = Options::open(&dir.path().join("o.json"), 70.).unwrap();
+        o.preset("balanced");
+        let warns = |o: &Options| {
+            let [_, (_, shader), _] = o.data();
+            let pages = shader.field("pages").list().to_vec();
+            let all = pages
+                .iter()
+                .flat_map(|p| p.field("controls").list().to_vec());
+            let mut said = all.map(|c| (c.field("id").text(), c.field("warn").text()));
+            said.find(|(id, _)| **id == *"soak").map(|(_, warn)| warn)
+        };
+        assert_eq!(warns(&o).as_deref(), Some(""));
+        o.blocked = [("soak", "A plugin hides the rain.".into())].into();
+        assert_eq!(warns(&o).as_deref(), Some("A plugin hides the rain."));
+    }
     #[test]
     fn the_game_and_the_menu_share_settings() {
         let dir = tempfile::tempdir().unwrap();

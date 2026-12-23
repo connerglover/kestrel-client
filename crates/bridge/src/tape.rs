@@ -106,6 +106,11 @@ pub use keep::{look, things, write};
 ///   always ends where it was recorded
 /// - `WEATHER`: rain, thunder, and the age of a bolt that far away in x and z,
 ///   such as `1,1,0.05,40,-60`
+/// - `HAPPEN`: a file with one event on each line: the frame it happens in, how
+///   often, and up to which frame. Then the name of a picture or `-`, and the
+///   numbers that `Look::happen` takes
+/// - `BURNS`: how high the player burns, where 1 is usual
+/// - `FILM`: which frames to save as well, such as `10,20`
 /// - `LIMITS=low`: no more than what old cards offer
 #[cfg(test)]
 mod replay {
@@ -280,8 +285,26 @@ mod replay {
             .split(',')
             .filter_map(|n| n.parse().ok())
             .collect();
-        let target = kestrel_scene::readback::Target::new(device, FORMAT, moment.size).unwrap();
+        let fresh = || kestrel_scene::readback::Target::new(device, FORMAT, moment.size).unwrap();
+        let mut target = fresh();
         world.sun_view(&look);
+        let text = std::env::var("HAPPEN").ok();
+        let text = text
+            .map(|f| fs::read_to_string(f).unwrap())
+            .unwrap_or_default();
+        let film: Vec<u32> = std::env::var("FILM")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|n| n.parse().ok())
+            .collect();
+        let save = |target: kestrel_scene::readback::Target, to: &Path| {
+            let encoder = device.create_command_encoder(&Default::default());
+            let pixels = target.read(queue, encoder).unwrap();
+            let [w, h] = moment.size;
+            image::save_buffer(to, &pixels, w, h, image::ColorType::Rgba8).unwrap();
+        };
+        let burns = std::env::var("BURNS").ok().and_then(|n| n.parse().ok());
+        world.burns(burns.unwrap_or(0.));
         let mut start = Instant::now();
         const FRAMES: u32 = 48;
         const WARM: u32 = 16;
@@ -310,6 +333,17 @@ mod replay {
             if weather.len() == 5 {
                 look.weather(std::array::from_fn(|i| weather[i]));
             }
+            look.quiet();
+            for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                let words: Vec<_> = line.split_whitespace().collect();
+                let number = |i: usize| words[i].parse::<f32>().unwrap();
+                let (from, often, to) = (number(0) as u32, number(1) as i32, number(2) as u32);
+                if (from..=to).contains(&i) {
+                    let picture = world.picture(words[3]);
+                    let numbers: Vec<f32> = (4..words.len()).map(number).collect();
+                    (0..often).for_each(|_| look.happen(&numbers, picture));
+                }
+            }
             let seconds = 20. + f64::from(i) / 60.;
             world.draw(
                 &look,
@@ -319,13 +353,14 @@ mod replay {
                 moment.hand,
                 target.view(),
             );
+            if film.contains(&i) {
+                let done = std::mem::replace(&mut target, fresh());
+                save(done, &to.with_extension(format!("{i}.png")));
+            }
         }
         device.poll(g::PollType::wait_indefinitely()).unwrap();
         let ms = start.elapsed().as_secs_f64() * 1000. / f64::from(FRAMES);
-        let encoder = device.create_command_encoder(&Default::default());
-        let pixels = target.read(queue, encoder).unwrap();
-        let [w, h] = moment.size;
-        image::save_buffer(to, &pixels, w, h, image::ColorType::Rgba8).unwrap();
+        save(target, to);
         ms
     }
 }

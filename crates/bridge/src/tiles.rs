@@ -355,6 +355,14 @@ impl Tiles {
         }
     }
 
+    /// The middle of a picture on the sheet.
+    #[cfg(test)]
+    pub fn middle(&self, name: &str) -> Option<[f32; 2]> {
+        let sprite = &self.sprites.iter().find(|s| s.0.name.ends_with(name))?.0;
+        let place =
+            |i: usize| (sprite.at[i] as f32 + sprite.size[i] as f32 / 2.) / self.sheet[i] as f32;
+        Some([place(0), place(1)])
+    }
     /// Where a sprite is in the list of images.
     pub fn number(&self, name: &str) -> Option<u32> {
         self.sprites.iter().find(|s| s.0.name == name).map(|s| s.2)

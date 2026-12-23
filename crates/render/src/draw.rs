@@ -2,6 +2,7 @@ use crate::{
     camera::{self, Camera, Lens, Matrix, invert, moved, times, unit},
     flow::{Flow, Stages, Wanted},
     pack::{After, Pack, Step, value},
+    particles::{Birth, Ground, Particles, Piece, Taste, clouds},
     rays::Rays,
     storm,
 };
@@ -78,6 +79,7 @@ pub const LIGHTS: usize = 24;
 /// last can hold the height of the surface there and its flow, see
 /// `fluids.wgsl`. Everything else uses 40 bytes: position, texture position,
 /// tile, color, and light or hurt tint.
+#[derive(Clone, Copy)]
 pub struct Mesh<'a> {
     pub surface: Surface,
     pub vertices: &'a g::Buffer,
@@ -193,6 +195,7 @@ struct Frame {
     more: [f32; 4],
     lights: [[[f32; 4]; 3]; LIGHTS],
     flash: [f32; 4],
+    burns: [f32; 4],
 }
 
 struct Screen {
@@ -257,6 +260,8 @@ struct Passes {
     fire: Stage,
     blaze: Stage,
     strike: Stage,
+    puff: Stage,
+    sharp: Stage,
     flow: Stages,
     hand: Stage,
     settle: Stage,
@@ -311,6 +316,17 @@ pub struct Renderer {
     screen: Option<Screen>,
     world: [u32; 3],
     given: Given,
+    /// Rain and thunder as the sky shows them. Clouds need longer to form than
+    /// the game takes to change its weather.
+    weather: Option<[f32; 2]>,
+    /// How far the clouds have drifted, in seconds of calm wind.
+    drift: f32,
+    /// How high the player burns.
+    burns: f32,
+    particles: Particles,
+    ground: RefCell<Ground>,
+    /// The shape of smoke, made when the first puff needs it.
+    heaps: Option<g::TextureView>,
     flow: Flow,
     /// An empty picture, for when there is no hand.
     nothing: g::TextureView,
@@ -318,7 +334,9 @@ pub struct Renderer {
     last: Option<(Matrix, [i32; 2], f64)>,
 }
 
-const READ: [&str; 24] = [
+const READ: [&str; 26] = [
+    "particles",
+    "particle_amount",
     "lava",
     "water",
     "fov",
@@ -349,6 +367,8 @@ const FLUID: [g::VertexAttribute; 5] =
     g::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Uint32, 3 => Unorm8x4, 4 => Uint32];
 /// Where `fluids.wgsl` starts in the first group. Rays may come before it.
 const FLUIDS: u32 = 13;
+const BITS: [g::VertexAttribute; 4] =
+    g::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
 const OFFSET: [g::VertexAttribute; 1] = g::vertex_attr_array![5 => Float32x3];
 
 fn texture(
@@ -430,6 +450,8 @@ enum Shape {
     Cover(g::CompareFunction),
     Mesh(&'static str, Depth),
     Fluid(Depth),
+    /// Six corners for each particle.
+    Bits,
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Depth {
@@ -495,6 +517,11 @@ impl Builder<'_> {
             Shape::Fluid(_) => (32, &FLUID),
             _ => (40, &MESH),
         };
+        let bits = [Some(g::VertexBufferLayout {
+            array_stride: size_of::<Piece>() as u64,
+            step_mode: g::VertexStepMode::Instance,
+            attributes: &BITS,
+        })];
         let buffers = [
             Some(g::VertexBufferLayout {
                 array_stride: stride,
@@ -511,7 +538,7 @@ impl Builder<'_> {
             Shape::Mesh(_, Depth::None) => None,
             Shape::Mesh(_, d) | Shape::Fluid(d) => Some(d),
             Shape::Cover(_) => Some(Depth::Write),
-            Shape::Screen => None,
+            Shape::Screen | Shape::Bits => None,
         };
         let one = g::BlendComponent {
             src_factor: g::BlendFactor::One,
@@ -563,12 +590,13 @@ impl Builder<'_> {
                         Shape::Screen | Shape::Cover(_) => "full",
                         Shape::Mesh(name, _) => name,
                         Shape::Fluid(_) => "fluid",
+                        Shape::Bits => "bit",
                     }),
                     compilation_options: Default::default(),
-                    buffers: if matches!(shape, Shape::Mesh(..) | Shape::Fluid(_)) {
-                        &buffers
-                    } else {
-                        &[]
+                    buffers: match shape {
+                        Shape::Mesh(..) | Shape::Fluid(_) => &buffers,
+                        Shape::Bits => &bits,
+                        _ => &[],
                     },
                 },
                 primitive: g::PrimitiveState {
@@ -641,6 +669,7 @@ impl Builder<'_> {
         let game = self.module("game.wgsl");
         let shadow = self.module("shadow.wgsl");
         let mirror = self.module("mirror.wgsl");
+        let bits = self.module("particles.wgsl");
         let made = [COLOR, FINE, PLAIN, PLAIN];
         let has = |file: &str, entry: &str| self.pack.has(file, entry);
         let layers = has("water.wgsl", "tinted");
@@ -729,6 +758,8 @@ impl Builder<'_> {
                 &[LIGHT],
                 Mix::Add,
             ),
+            puff: self.pass(&bits, "puff", "adfv", Shape::Bits, &[LIGHT], Mix::Over),
+            sharp: self.pass(&bits, "sharp", "adfv", Shape::Bits, &[LIGHT], Mix::Over),
             flow: Stages::new(self.device, &self.module("flow.wgsl").0),
             block: self.pass(&surface, "block", "aaa", solid, &made, Mix::Put),
             model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
@@ -752,7 +783,7 @@ impl Builder<'_> {
             bounce: screen(&bounce, "bounce", "dffff", &[LIGHT, LIGHT]),
             smooth: ["smooth1", "smooth2", "smooth4"]
                 .map(|entry| screen(&bounce, entry, "ff", &[LIGHT])),
-            air: screen(&self.module("air.wgsl"), "air", "d", &[LIGHT]),
+            air: screen(&self.module("air.wgsl"), "air", "df", &[LIGHT]),
             light: screen(&self.module("light.wgsl"), "light", "dffffffffdf", &[LIGHT]),
             water: self.pass(
                 &water,
@@ -965,7 +996,15 @@ impl Renderer {
         let (near, linear) = (g::FilterMode::Nearest, g::FilterMode::Linear);
         let no_sun = view(&flat(device, [1; 2], DEPTH));
         let meter = || view(&flat(device, [1; 2], LIGHT));
+        let mut ground = Ground::new(world);
+        ground.full(&colors.iter().map(|c| c.1).collect::<Vec<_>>());
         let mut r = Self {
+            weather: None,
+            drift: 0.,
+            burns: 0.,
+            particles: Particles::default(),
+            ground: RefCell::new(ground),
+            heaps: None,
             settings: buffer(4096),
             frame: buffer(size_of::<Frame>() as u64),
             blocks: buffer(256 * 48),
@@ -1086,15 +1125,62 @@ impl Renderer {
     pub fn given(&mut self, given: Given) {
         self.given = given;
     }
+    /// What happened since the last frame, and where small flames burn. Does
+    /// nothing unless the look asks for realistic particles.
+    pub fn happened(&mut self, births: &[Birth], wicks: Vec<[f32; 3]>) {
+        if self.value("particles") < 0.5 {
+            self.particles.clear();
+            return;
+        }
+        let taste = self.taste();
+        for birth in births {
+            self.particles.born(birth, taste);
+        }
+        self.particles.wicks(wicks);
+    }
+    /// Flames in front of the eyes, where 1 is their usual height and 0 is none.
+    pub fn burns(&mut self, high: f32) {
+        self.burns = high;
+    }
+    fn taste(&self) -> Taste {
+        Taste {
+            amount: self.value("particle_amount"),
+            rain: self.weather().iter().sum::<f32>() / 2.,
+        }
+    }
+    /// Rain and thunder as the sky shows them right now, from 0 to 1.
+    fn weather(&self) -> [f32; 2] {
+        let given = [self.given.rain, self.given.storm].map(|v| v.clamp(0., 1.));
+        self.weather.unwrap_or(given)
+    }
+    fn change_weather(&mut self, seconds: f64, passed: Option<f32>) {
+        /// Seconds that clouds take to form or to clear up.
+        const FORMS: f32 = 16.;
+        let given = [self.given.rain, self.given.storm].map(|v| v.clamp(0., 1.));
+        self.weather = match (self.weather, passed) {
+            (Some(old), Some(passed)) => Some([0, 1].map(|i| {
+                let by = passed / FORMS;
+                old[i] + (given[i] - old[i]).clamp(-by, by)
+            })),
+            _ => Some(given),
+        };
+        // Wind picks up in a storm. Adding it up keeps the clouds from jumping.
+        self.drift = match passed {
+            Some(passed) => self.drift + passed * (1. + 1.6 * self.weather()[1]),
+            None => (seconds % 3600.) as f32,
+        } % 36000.;
+    }
     fn sunlight(&self, sun: [f32; 3], at: [f32; 3]) -> Sunlight {
         let sun = unit(sun);
         let (toward, power, tint) = lamp(sun);
         let strength = if sun[1] >= 0. { "sunlight" } else { "night" };
-        let rain = self.given.rain.clamp(0., 1.);
+        // The clouds close before the rain is at its strongest.
+        let closed = ((self.weather()[0] - 0.05) / 0.8).clamp(0., 1.);
+        let closed = closed * closed * (3. - 2. * closed);
         let (toward, power, tint) = match self.given.place {
             Place::Overworld => (
                 toward,
-                power * self.value(strength) * (1. - 0.98 * rain),
+                power * self.value(strength) * (1. - 0.98 * closed),
                 tint,
             ),
             Place::Nether => (toward, 0., tint),
@@ -1142,6 +1228,8 @@ impl Renderer {
     /// Move the loaded part of the world. What stays inside is kept, and the
     /// rest is dark air until it is described.
     pub fn shift(&mut self, by: [i32; 2]) {
+        self.particles.shift([by[0] as f32, 0., by[1] as f32]);
+        self.ground.borrow_mut().shift(by);
         let moves = [by[0], 0, by[1]];
         let old = [&self.cells, &self.levels];
         let new = old.map(|t| volume(&self.device, self.world, t.format()));
@@ -1182,6 +1270,9 @@ impl Renderer {
         if x + 16 > w || y + 16 > h || z + 16 > d {
             return;
         }
+        self.ground
+            .borrow_mut()
+            .put(corner, &cells.each_ref().map(|c| c.id));
         // Textures store rows of x, then y, then z.
         let order = |i: usize| cells[(i % 16) + 16 * (i / 256) + 256 * (i / 16 % 16)];
         let ids: Vec<u8> = (0..4096).map(|i| order(i).id).collect();
@@ -1324,7 +1415,7 @@ impl Renderer {
             let size = [2048; 2];
             self.cast_map = Some(view(&flat(&self.device, size, DEPTH)));
         }
-        if !rays && self.stain_map.is_none() && self.value("shadows") > 0. {
+        if self.stain_map.is_none() && self.value("shadows") > 0. {
             self.stain_map = Some(view(&flat(&self.device, [2048; 2], LIGHT)));
         }
         let [w, h] = size.map(|v| v as f32);
@@ -1362,6 +1453,47 @@ impl Renderer {
             }
             None => (still, 0.),
         };
+        // Unlike the rest, the sky makes up for a long pause.
+        let since = old.map(|(.., at)| (scene.seconds - at).max(0.) as f32);
+        self.change_weather(scene.seconds, since);
+        let [rain, storm] = self.weather();
+        let taste = self.taste();
+        self.particles.step(passed, &self.ground.borrow(), taste);
+        let forward = {
+            let ([a, b, c], [x, y, z]) = (camera.up, camera.side);
+            [b * z - c * y, c * x - a * z, a * y - b * x]
+        };
+        let shapes = self
+            .particles
+            .shapes(camera.at, forward, temporal, &self.ground.borrow());
+        if !(shapes.beyond.is_empty() && shapes.soft.is_empty() && shapes.sharp.is_empty()) {
+            let (device, queue) = (&self.device, &self.queue);
+            self.heaps.get_or_insert_with(|| clouds(device, queue));
+        }
+        let filled = |label, contents: &[u8]| {
+            let usage = g::BufferUsages::VERTEX;
+            (!contents.is_empty()).then(|| {
+                self.device
+                    .create_buffer_init(&g::util::BufferInitDescriptor {
+                        label: Some(label),
+                        contents,
+                        usage,
+                    })
+            })
+        };
+        let pieces = filled("pieces", bytemuck::cast_slice(&shapes.solid));
+        let bits: [_; 3] = [&shapes.beyond, &shapes.soft, &shapes.sharp].map(|list| {
+            let buffer = filled("particles", bytemuck::cast_slice(list))?;
+            Some((buffer, list.len() as u32))
+        });
+        let mut meshes = scene.meshes.to_vec();
+        meshes.extend(pieces.as_ref().map(|vertices| Mesh {
+            surface: Surface::Model,
+            vertices,
+            indices: None,
+            count: shapes.solid.len() as u32,
+            offset: [0.; 3],
+        }));
         let sun = unit(scene.sun);
         let Sunlight {
             toward,
@@ -1383,10 +1515,13 @@ impl Renderer {
         for (place, ([x, y, z], tile)) in cracks.iter_mut().zip(&self.given.cracks) {
             *place = [*x, *y, *z, *tile as i32 + 1];
         }
-        let lights = &self.given.lights;
+        // Flashes are short but strong, so they come before faint lights.
+        let mut lights = self.particles.lights();
+        lights.truncate(6);
+        lights.extend(&self.given.lights);
         let count = lights.len().min(LIGHTS);
         let mut lit = [[[0.; 4]; 3]; LIGHTS];
-        for (to, l) in lit.iter_mut().zip(lights) {
+        for (to, l) in lit.iter_mut().zip(&lights) {
             *to = [
                 with(l.at, l.reach.max(0.1)),
                 with(l.color, 0.),
@@ -1407,11 +1542,16 @@ impl Renderer {
         let frame = Frame {
             more: [
                 count as f32,
-                f32::from(u8::from(self.given.drops)),
+                if self.given.drops {
+                    self.given.rain.clamp(0., 1.)
+                } else {
+                    0.
+                },
                 self.given.casts.is_some().into(),
-                self.given.storm.clamp(0., 1.),
+                storm,
             ],
             flash,
+            burns: [self.burns, 0., 0., 0.],
             lights: lit,
             to_clip,
             to_world: invert(to_clip),
@@ -1438,8 +1578,8 @@ impl Renderer {
                 scene.origin[1].rem_euclid(65536) as f32,
                 passed,
             ],
-            side: with(camera.side, self.given.rain.clamp(0., 1.)),
-            up: with(camera.up, 0.),
+            side: with(camera.side, rain),
+            up: with(camera.up, self.drift),
             leafy: self.leafy,
             mood: [
                 self.given.place as u8 as f32,
@@ -1454,7 +1594,7 @@ impl Renderer {
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
 
         let any = |kind| {
-            let mut all = scene.meshes.iter();
+            let mut all = meshes.iter();
             all.any(|m| m.surface == kind && m.count > 0)
         };
         let blazing = self.value("lava") > 0.5 && any(Surface::Flames);
@@ -1470,7 +1610,7 @@ impl Renderer {
         let screen = self.screen.as_ref().unwrap();
         let world = self.globals(&self.sun_map);
         let sunless = self.globals(&self.no_sun);
-        let mut offsets: Vec<[f32; 3]> = scene.meshes.iter().map(|m| m.offset).collect();
+        let mut offsets: Vec<[f32; 3]> = meshes.iter().map(|m| m.offset).collect();
         offsets.push([0.; 3]);
         let offsets = self
             .device
@@ -1491,7 +1631,7 @@ impl Renderer {
             let mut pass = pass(encoder, &[], Some((&self.sun_map, true)));
             let casts = [Surface::Block, Surface::Model];
             for kind in casts {
-                run.meshes(&mut pass, &p.shadow, &sunless, scene.meshes, kind, &[]);
+                run.meshes(&mut pass, &p.shadow, &sunless, &meshes, kind, &[]);
             }
             if let Some(casts) = &self.given.casts {
                 run.fill(&mut pass, &p.others, &sunless, &[casts]);
@@ -1505,11 +1645,11 @@ impl Renderer {
                 run.fill(&mut pass, &p.alone, &sunless, &[casts]);
             }
         }
-        let stain = p.stain.as_ref().filter(|_| shadows && !rays);
+        let stain = p.stain.as_ref().filter(|_| shadows);
         if let (Some(stage), Some(map)) = (stain, &self.stain_map) {
             let mut pass = white_pass(encoder, map);
             for kind in [Surface::Ice, Surface::Glass] {
-                run.meshes(&mut pass, stage, &sunless, scene.meshes, kind, &[]);
+                run.meshes(&mut pass, stage, &sunless, &meshes, kind, &[]);
             }
         }
         let stained = self.stain_map.as_ref().filter(|_| stain.is_some());
@@ -1534,7 +1674,7 @@ impl Renderer {
                 }
                 let mapped = matches!(kind, Surface::Block | Surface::Glass | Surface::Fire);
                 let reads: &[_] = if mapped { &maps } else { &[] };
-                run.meshes(&mut pass, pipeline, &sunless, scene.meshes, kind, reads);
+                run.meshes(&mut pass, pipeline, &sunless, &meshes, kind, reads);
             }
         }
         if let Some([color, reach]) = &self.given.things {
@@ -1589,7 +1729,8 @@ impl Renderer {
             run.screen(encoder, &p.polish, &world, &[&mirror[now]], &reads);
         }
         if self.value("shafts") > 0. {
-            run.screen(encoder, &p.air, &world, &[&screen.air], &[&screen.depth]);
+            let reads = [&screen.depth, stained.unwrap_or(&self.no_stain)];
+            run.screen(encoder, &p.air, &world, &[&screen.air], &reads);
         }
         run.screen(
             encoder,
@@ -1614,7 +1755,7 @@ impl Renderer {
             let mut pass = pass(encoder, &[(&screen.lit_view, false)], None);
             let kind = Surface::Flames;
             let reads = [&screen.depth, self.flow.gas()];
-            run.meshes(&mut pass, &p.blaze, &world, scene.meshes, kind, &reads);
+            run.meshes(&mut pass, &p.blaze, &world, &meshes, kind, &reads);
         }
         let bolts = storm::shapes(&self.given.bolts);
         if !bolts.is_empty() {
@@ -1630,10 +1771,28 @@ impl Renderer {
             run.start(&mut pass, &p.strike, &world, &[&self.tiles[0]]);
             pass.set_vertex_buffer(0, vertices.slice(..));
             pass.set_vertex_buffer(1, offsets.slice(..));
-            let place = scene.meshes.len() as u32;
+            let place = meshes.len() as u32;
             pass.draw(0..bolts.len() as u32, place..place + 1);
         }
         run.own(encoder, After::Light, &world, [now, was]);
+        let bit = |encoder: &mut g::CommandEncoder, which: usize, stages: &[&Stage]| {
+            let (Some((buffer, count)), Some(heaps)) = (&bits[which], &self.heaps) else {
+                return;
+            };
+            // Drops show what is behind them.
+            if stages.iter().any(|s| std::ptr::eq(*s, &p.sharp)) {
+                copy(encoder, &screen.lit, &screen.behind);
+            }
+            let to = [(&screen.lit_view, false)];
+            let mut pass = pass(encoder, &to, None);
+            let reads = [&self.tiles[0], &screen.depth, &screen.behind_view, heaps];
+            for stage in stages {
+                run.start(&mut pass, stage, &world, &reads);
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw(0..6, 0..*count);
+            }
+        };
+        bit(encoder, 0, &[&p.puff, &p.sharp]);
         let (wet, icy) = (any(Surface::Water), any(Surface::Ice));
         if let Some([nearest, back, tinted, front]) = &p.glass {
             // Water behind the nearest glass, then all glass, then water in
@@ -1649,27 +1808,27 @@ impl Renderer {
                 let kind = Surface::Ice;
                 {
                     let mut pass = begin(encoder, &[], Some(kept_depth(clear)));
-                    run.meshes(&mut pass, nearest, &world, scene.meshes, kind, &reads);
+                    run.meshes(&mut pass, nearest, &world, &meshes, kind, &reads);
                 }
                 if wet {
                     copy(encoder, &screen.lit, &screen.behind);
                     let mut pass = read_depth_pass(encoder, &to, solid);
                     let kind = Surface::Water;
-                    run.meshes(&mut pass, back, &world, scene.meshes, kind, &all);
+                    run.meshes(&mut pass, back, &world, &meshes, kind, &all);
                 }
                 {
                     let mut pass = read_depth_pass(encoder, &to, solid);
-                    run.meshes(&mut pass, tinted, &world, scene.meshes, kind, &reads);
+                    run.meshes(&mut pass, tinted, &world, &meshes, kind, &reads);
                 }
                 copy(encoder, &screen.lit, &screen.behind);
                 let mut pass = begin(encoder, &to, Some(kept_depth(clear)));
-                run.meshes(&mut pass, &p.ice, &world, scene.meshes, kind, &reads);
+                run.meshes(&mut pass, &p.ice, &world, &meshes, kind, &reads);
             }
             if wet {
                 copy(encoder, &screen.lit, &screen.behind);
                 let mut pass = read_depth_pass(encoder, &to, solid);
                 let kind = Surface::Water;
-                run.meshes(&mut pass, front, &world, scene.meshes, kind, &all);
+                run.meshes(&mut pass, front, &world, &meshes, kind, &all);
             }
         } else if wet || icy {
             for (kind, pipeline) in [(Surface::Ice, &p.ice), (Surface::Water, &p.water)] {
@@ -1677,8 +1836,12 @@ impl Renderer {
                 let to = [(&screen.lit_view, false)];
                 let mut pass = read_depth_pass(encoder, &to, &screen.depth);
                 let reads = [&screen.depth, &screen.behind_view];
-                run.meshes(&mut pass, pipeline, &world, scene.meshes, kind, &reads);
+                run.meshes(&mut pass, pipeline, &world, &meshes, kind, &reads);
             }
+        }
+        bit(encoder, 1, &[&p.puff, &p.sharp]);
+        if !temporal {
+            bit(encoder, 2, &[&p.sharp]);
         }
         run.own(encoder, After::Water, &world, [now, was]);
         run.screen(
@@ -1689,6 +1852,10 @@ impl Renderer {
             &[&screen.lit_view, &screen.history_view[was], &screen.depth],
         );
         copy(encoder, &screen.history[now], &screen.lit);
+        // These move too quickly to be put together from several frames.
+        if temporal {
+            bit(encoder, 2, &[&p.sharp]);
+        }
         run.own(encoder, After::Settle, &world, [now, was]);
         run.screen(
             encoder,

@@ -12,16 +12,16 @@ pub const LASTS: f32 = 1.2;
 /// The first, faint channel takes this long to feel its way to the ground.
 const LEADER: f32 = 0.04;
 
-struct Dice(u32);
+pub(crate) struct Dice(pub u32);
 impl Dice {
     /// From 0 to 1.
-    fn roll(&mut self) -> f32 {
+    pub fn roll(&mut self) -> f32 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let mixed = (self.0 ^ self.0 >> 15).wrapping_mul(0x2c1b_3c6d);
         (mixed ^ mixed >> 13) as f32 / u32::MAX as f32
     }
     /// From -1 to 1.
-    fn both(&mut self) -> f32 {
+    pub fn both(&mut self) -> f32 {
         self.roll() * 2. - 1.
     }
 }

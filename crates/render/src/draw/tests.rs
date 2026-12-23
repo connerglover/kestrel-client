@@ -337,12 +337,16 @@ fn rain_grays_the_sky_and_hides_the_sun() {
         rain: 1.,
         ..Default::default()
     });
+    let start = yard.picture("balanced", sun);
+    yard.r.weather = None;
     let wet = yard.picture("balanced", sun);
     let blue = |p: &[u8]| {
         let k = (10 * 320 + 20) * 4;
         i32::from(p[k + 2]) - i32::from(p[k])
     };
     assert!(blue(&wet) < blue(&dry) / 2, "{} {}", blue(&wet), blue(&dry));
+    // Clouds take their time to form.
+    assert!(blue(&start) > blue(&dry) * 3 / 4, "{}", blue(&start));
     // Without the sun, the pillar's shadow is as bright as the rest.
     let (left, right) = (at(&wet, 0.34, 0.56), at(&wet, 0.66, 0.56));
     assert!(left > right * 0.85, "{left} {right}");

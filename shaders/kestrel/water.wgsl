@@ -74,6 +74,40 @@ fn covered(p: vec3f) -> bool {
   let id = block_at(p + vec3f(0., 0.4, 0.));
   return id != 0u && id != 8u && id != 9u;
 }
+// The surface seen from inside. Straight up it is a window to the sky. Farther
+// off it mirrors what is below, as real water does.
+fn from_below(p: vec3f, d: vec3f, n: vec3f, below: vec3f, z: f32, v: Point) -> vec3f {
+  // Against glass or ice there is no air, so nothing bends or mirrors.
+  let beyond_ = block_at(p - n * 0.4);
+  if beyond_ != 0u && !same_fluid(beyond_, false) { return below; }
+  let c = max(dot(n, -d), 0.);
+  let k = 1. - 1.77 * (1. - c * c);
+  let deep = frame.fluid.rgb * (sky_around(vec3f(0., 1., 0.)) * glow(light_at(frame.eye.xyz).x) + 0.02);
+  let far = distance(p, frame.eye.xyz) * frame.fluid.w;
+  let left = exp(-min(far, 60. * frame.fluid.w) * vec3f(1.6, 0.8, 0.6));
+  let out = normalize(d * 1.33 + n * (1.33 * c - sqrt(max(k, 0.))));
+  var above = below;
+  if z >= 1. {
+    let sun = pow(saturate(dot(out, frame.lamp.xyz)), 400.) * 12. + pow(saturate(dot(out, frame.lamp.xyz)), 24.) * 0.5;
+    above = mix(deep, (sky(vec3f(out.x, max(out.y, 0.02), out.z)) + frame.lamp_color.rgb * frame.lamp.w * sun) * glow(v.level.x), left);
+  }
+  var seen = deep;
+  let r = reflect(d, n);
+  if opt.reflections > 0. {
+    // Past the rim of the picture, a blur of what is close to it has to do.
+    let there = to_uv(frame.to_clip * vec4f(p + r * 6., 1.));
+    let past = max(abs(there.x - 0.5), abs(there.y - 0.5)) - 0.5;
+    var near_by = vec3f(0.);
+    for (var i = 0; i < 8; i++) {
+      let q = there + ring(i, 8, random(v.clip.xy, 4u).x * 2. * PI) * (0.02 + 0.3 * saturate(past));
+      near_by += textureSampleLevel(behind, soft, clamp(q, vec2f(0.03), vec2f(0.97)), 0.).rgb / 8.;
+    }
+    seen = mix(near_by, deep, smoothstep(0., 0.7, past));
+    let hit = find(depth, p + n * 0.05, r, 28, random(v.clip.xy, 3u).x);
+    if hit.z > 0. { seen = mix(seen, textureSampleLevel(behind, soft, hit.xy, 0.).rgb, hit.z); }
+  }
+  return mix(mix(deep, seen, left), above, smoothstep(0., 0.16, k) * 0.98);
+}
 fn clear_look(v: Point, flat_normal: vec3f, wide: f32, bend: f32, tint: vec3f, fade: vec3f) -> vec3f {
   let p = v.world;
   let d = normalize(p - frame.eye.xyz);
@@ -99,11 +133,12 @@ fn clear_look(v: Point, flat_normal: vec3f, wide: f32, bend: f32, tint: vec3f, f
   if far_of(z) < near { uv = here; z = textureLoad(depth, vec2i(v.clip.xy), 0); }
   let below = textureSampleLevel(behind, soft, uv, 0.).rgb;
   let under = frame.fluid.w > 0.;
-  let thick = select(min(distance(place(uv, min(z, 0.99999)), p), 60.), 0.3, under);
+  let thick = min(distance(place(uv, min(z, 0.99999)), p), 60.);
+  if under { return from_below(p, d, n, below, z, v); }
   let light = around(v.level, vec3f(0., 1., 0.)) + frame.lamp_color.rgb * frame.lamp.w * 0.25 * smoothstep(0.7, 1., v.level.x);
   let through = exp(-thick * fade);
   var body = below * through + tint * light * (1. - through);
-  if !under && !under_ice {
+  if !under_ice {
     // The sun shines through the crests from behind.
     let toward = pow(saturate(dot(normalize(d.xz + vec2f(1e-4)), normalize(frame.lamp.xz + vec2f(1e-4)))), 3.);
     let thin = smoothstep(0.02, 0.12, wave.high) * (1. - abs(d.y)) * smoothstep(0.6, 1., v.level.x);
@@ -114,7 +149,7 @@ fn clear_look(v: Point, flat_normal: vec3f, wide: f32, bend: f32, tint: vec3f, f
   var r = reflect(d, n);
   if dot(r, flat_normal) < 0.02 { r = normalize(r + flat_normal * (0.04 - dot(r, flat_normal))); }
   var seen = sky(r) * glow(v.level.x);
-  if opt.reflections > 0. && !under {
+  if opt.reflections > 0. {
     if opt.reflections > 1.5 { seen = gather_ray(p + flat_normal * 0.05, r, 48, v.level).light; }
     let hit = find(depth, p + n * 0.05, r, 36, random(v.clip.xy, 3u).x);
     if hit.z > 0. { seen = mix(seen, textureSampleLevel(behind, soft, hit.xy, 0.).rgb, hit.z); }
@@ -141,13 +176,11 @@ fn wet(from_: Point) -> vec4f {
     let below = textureLoad(behind, vec2i(v.clip.xy), 0).rgb;
     return vec4f(hazy(mix(below, linear(texel.rgb * v.color.rgb) * light, texel.a * v.color.a), v.world), 1.);
   }
-  if frame.fluid.w <= 0. {
-    // Water holds together less than lava, so its edges are tighter.
-    let away = v.world - frame.eye.xyz;
-    let body = land_on(v.world, normalize(away), n, v.body, false, 0.2);
-    if !body.hit { discard; }
-    v.world = body.p; n = body.n;
-  }
+  // Water holds together less than lava, so its edges are tighter.
+  let away = v.world - frame.eye.xyz;
+  let body = land_from(v.world, normalize(away), n, v.body, false, 0.2);
+  if !body.hit { discard; }
+  v.world = body.p; n = body.n;
   let c = clear_look(v, n, wide, opt.waves, vec3f(0.020, 0.046, 0.048), vec3f(0.26, 0.085, 0.080) / opt.clarity);
   return vec4f(hazy(c, v.world), 1.);
 }

@@ -7,6 +7,7 @@ mod draw;
 mod flow;
 pub mod matter;
 pub mod pack;
+mod particles;
 mod rays;
 mod storm;
 
@@ -17,4 +18,5 @@ pub use draw::{
     WORLD,
 };
 pub use pack::Pack;
+pub use particles::{Birth, Event, Stuff};
 pub use rays::{Id, Kind as Reached, Quad, Rays, Tracer};

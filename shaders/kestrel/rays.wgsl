@@ -59,7 +59,8 @@ fn ray_light(base: vec3f, d: vec3f, own: vec2f) -> Seen {
   let level = unpack4x8unorm(hit.quad.level).xy;
   let texel = hit.texel;
   let albedo = pow(texel.rgb / max(texel.a, 0.5) * unpack4x8unorm(hit.quad.color).rgb, vec3f(2.2));
-  let sun = max(dot(n, frame.lamp.xyz), 0.) * sunlit(p + n * 0.06, level.x);
+  var sun = vec3f(max(dot(n, frame.lamp.xyz), 0.) * sunlit(p + n * 0.06, level.x));
+  if sun.x > 0. { sun *= ray_stain(p + n * 0.02, frame.lamp.xyz, 60.); }
   var shines = f32(hit.quad.tile >> 24u) / 255. * 16.;
   if frame.mood.w > 0. && shines < 8. {
     // A blurry look, so small glowing spots light their surroundings evenly.

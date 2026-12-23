@@ -84,7 +84,7 @@ fn land_on(start: vec3f, d: vec3f, n: vec3f, body: vec3f, lava: bool, wide: f32)
   if !same_fluid(block_at(first), lava) {
     // The game draws every side a second time, facing in. Those show up where
     // a corner in front of them is rounded off, and must not fill it again.
-    let inner = frame.fluid.w <= 0. && same_fluid(block_at(start + n * 0.01), lava);
+    let inner = same_fluid(block_at(start + n * 0.01), lava);
     return Landed(!inner, start, n);
   }
   let level = floor(first.y);
@@ -128,6 +128,15 @@ fn land_on(start: vec3f, d: vec3f, n: vec3f, body: vec3f, lava: bool, wide: f32)
   let round = select(n, away / max(long, 1e-6), long > 1e-5);
   // A side that lies against glass stays flat.
   return Landed(true, p, normalize(mix(round, n, smoothstep(0.06, 0.12, begun)) + n * 1e-3));
+}
+// The same, from an eye that may be inside a fluid: then the view leaves the body
+// before it gets to the flat side, so look back from there. n faces the eye.
+fn land_from(start: vec3f, d: vec3f, n: vec3f, body: vec3f, lava: bool, wide: f32) -> Landed {
+  if frame.fluid.w <= 0. || !same_fluid(block_at(start + n * 0.01), lava) { return land_on(start, d, n, body, lava, wide); }
+  var out = land_on(start, -d, -n, body, lava, wide);
+  out.hit = out.hit && distance(out.p, start) < distance(start, frame.eye.xyz) - 0.02;
+  out.n = -out.n;
+  return out;
 }
 // A sheet that drifts with the flow. It fades between two copies that start
 // over in turn, so it never gets pulled out of shape.

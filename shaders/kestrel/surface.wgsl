@@ -195,7 +195,7 @@ fn climb(from_: vec2f, depth: f32, way: vec2f, s: Steps) -> f32 {
   if made.a > 0. && ore(block_at(v.world - n * 0.02)) { made.a *= opt.ores; }
   // Rain and wet ground. Porous blocks drink it and turn dark, others get a film.
   let under_sky = smoothstep(0.9, 1., v.level.x);
-  let damp = max(opt.wet, frame.side.w * opt.soak) * under_sky * smoothstep(-0.4, 0.3, n.y);
+  let damp = max(opt.wet, smoothstep(0.5, 1., frame.side.w) * opt.soak) * under_sky * smoothstep(-0.4, 0.3, n.y);
   let pool = damp * smoothstep(0.6, 1., n.y) * smoothstep(0.35, 0.65, noise((v.world + frame.origin.xyz) * vec3f(0.4, 0., 0.4)));
   let drinks = select(0., min(made.b * 255. / 64., 1.), made.b < 64.5 / 255.) * (1. - metal_of(made.g));
   var rough = 1. - made.r;
@@ -263,7 +263,7 @@ fn crust_at(p: vec3f, n: vec3f, flow: vec2f, level: f32) -> Crust {
   }
   let away = distance(v.world, frame.eye.xyz);
   let d = (v.world - frame.eye.xyz) / away;
-  let body = land_on(v.world, d, n, v.body, true, 0.4);
+  let body = land_from(v.world, d, n, v.body, true, 0.4);
   if !body.hit { discard; }
   let level = sheet_level(wide);
   // The view slides over the surface until it meets a plate or falls in a tear.

@@ -637,6 +637,11 @@ public final class Plugins {
         return color;
     }
 
+    /** How high the flames in front of burning eyes are. 1 is usual. */
+    static float flames() {
+        return Math.max(0, get(fire, 1));
+    }
+
     public static void fire(boolean before) {
         float down = 1 - get(fire, 1);
         if (before) {

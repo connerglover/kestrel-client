@@ -30,7 +30,7 @@ Every look and shader setting works in the Overworld, the Nether and the End. **
 
 With any other look, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.
 
-Minecraft still draws creatures, particles, chests, rain and the block outline, onto an empty picture without light. Kestrel gets that picture and how far away each point is. Solid parts join the world before it is lit. See-through parts go over the result. The hand comes as a second picture of the same kind, since it has its own lens.
+Minecraft still draws creatures, chests and the block outline, and also rain and particles in looks where those are Simple, onto an empty picture without light. Kestrel gets that picture and how far away each point is. Solid parts join the world before it is lit. See-through parts go over the result. The hand comes as a second picture of the same kind, since it has its own lens.
 
 While the sun or moon casts shadows, Minecraft draws creatures and chests once more from the direction of that light. Kestrel adds the result to its own shadow map and Minecraft's round shadows stay off. Kestrel also draws the cracks in blocks, blindness and night vision, and tells the game which camera settings to use.
 
