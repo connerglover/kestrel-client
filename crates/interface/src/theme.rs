@@ -92,6 +92,33 @@ pub fn decode(bytes: &[u8]) -> std::result::Result<Picture, image::ImageError> {
     })
 }
 
+/// A picture made to fit, for showing many large files at once.
+pub fn decode_small(
+    bytes: &[u8],
+    most: [u32; 2],
+) -> std::result::Result<Picture, image::ImageError> {
+    let picture = decode(bytes)?;
+    let (w, h) = (picture.width, picture.height);
+    let by = |size: u32, most: u32| f64::from(most) / f64::from(size.max(1));
+    let by = by(w, most[0]).min(by(h, most[1]));
+    let Some(rgba) = image::RgbaImage::from_raw(w, h, picture.rgba) else {
+        return Err(image::ImageError::Limits(
+            image::error::LimitError::from_kind(image::error::LimitErrorKind::DimensionError),
+        ));
+    };
+    let rgba = if by < 1. {
+        let size = |n: u32| ((f64::from(n) * by).round() as u32).max(1);
+        image::imageops::thumbnail(&rgba, size(w), size(h))
+    } else {
+        rgba
+    };
+    Ok(Picture {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    })
+}
+
 fn is_picture(name: &str) -> bool {
     [".png", ".jpg", ".jpeg"].iter().any(|e| name.ends_with(e))
 }

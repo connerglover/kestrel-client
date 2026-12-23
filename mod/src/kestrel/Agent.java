@@ -263,11 +263,19 @@ public final class Agent implements ClassFileTransformer {
                 case "avo.j()V": // renderBossBar
                     piece(4);
                     break;
-                case "avt.a(Leu;I)V": // addMessage: text = Plugins.message(text)
+                case "avt.a(Leu;I)V": // addMessage: text = Plugins.message(text, id), and nothing without one
                     super.visitVarInsn(Opcodes.ALOAD, 1);
-                    call(PLUGINS, "message", "(Ljava/lang/Object;)Ljava/lang/Object;");
+                    super.visitVarInsn(Opcodes.ILOAD, 2);
+                    call(PLUGINS, "message", "(Ljava/lang/Object;I)Ljava/lang/Object;");
                     super.visitTypeInsn(Opcodes.CHECKCAST, "eu");
                     super.visitVarInsn(Opcodes.ASTORE, 1);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    Label some = new Label();
+                    super.visitJumpInsn(Opcodes.IFNONNULL, some);
+                    super.visitInsn(Opcodes.RETURN);
+                    super.visitLabel(some);
+                    super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+                    super.visitInsn(Opcodes.NOP);
                     break;
                 case "awh.a(IIILbdc;)V": // renderLatencyIcon
                     for (int i = 1; i <= 3; i++) {

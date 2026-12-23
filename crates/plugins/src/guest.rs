@@ -14,7 +14,8 @@ use wasmparser::{Parser, Payload};
 const MEMORY: usize = 8 << 20;
 /// Instructions for one update. A slower plugin is stopped.
 const FUEL: u64 = 400_000;
-const ROWS: usize = 32;
+const ROWS: usize = 64;
+const BARS: usize = 120;
 
 /// Refuse anything unusual before compiling it. Wasmi checks every instruction after this.
 fn inspect(bytes: &[u8]) -> Result<()> {
@@ -125,6 +126,11 @@ impl Guest {
                 "world" => seen.world = game.world,
                 "server" => seen.server = game.server,
                 "fight" => seen.fight = game.fight,
+                "aim" => seen.aim = game.aim,
+                "frames" => seen.frames = game.frames,
+                "card" => seen.card = game.card,
+                "places" => seen.places = game.places,
+                "news" => seen.news = game.news,
                 _ => {}
             }
         }
@@ -191,6 +197,28 @@ impl Guest {
                         name: words(name),
                         value: words(value),
                     }
+                }
+                ["slot", id, kind, count] => {
+                    let (Ok(id), Ok(kind), Ok(count)) = (id.parse(), kind.parse(), count.parse())
+                    else {
+                        continue;
+                    };
+                    Row::Slot { id, kind, count }
+                }
+                ["mark", at, kind, name] => {
+                    let Some(at) = num(at) else { continue };
+                    Row::Mark {
+                        at: at.clamp(0., 1.),
+                        kind: words(kind),
+                        name: words(name),
+                    }
+                }
+                ["bars", all] => {
+                    let one = |b: &str| {
+                        let high = num(b.trim_end_matches('!'))? / 100.;
+                        Some((high.clamp(0., 1.), b.ends_with('!')))
+                    };
+                    Row::Bars(all.split(',').filter_map(one).take(BARS).collect())
                 }
                 ["set", what, value] => {
                     let known = CHANGES.iter().find(|c| c.0 == what);

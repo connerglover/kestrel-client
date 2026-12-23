@@ -1,0 +1,359 @@
+//! What Kestrel keeps for the player while they play: notes, stats, chat
+//! filters, screenshots and the rules that pick a profile.
+use crate::{
+    chat::Chat,
+    notes::{Here, Notes},
+    shots::Shots,
+    stats::{Seen, Stats},
+};
+use kestrel_interface::Value;
+use kestrel_plugins::live::{Aim, Game, News, Text};
+use kestrel_store::{Kept, rules, rules::Rules};
+use serde_json::Value as Json;
+use std::{collections::VecDeque, path::Path};
+
+/// Servers whose rules leave no room for a crosshair that reacts to players.
+/// Hypixel says that what doesn't clearly fit its allowed kinds is not allowed:
+/// https://support.hypixel.net/hc/en-us/articles/6472550754962
+const NO_AIM: &[&str] = &["hypixel.net"];
+/// Seconds between two saves, and between two messages for the plugins.
+const SAVE: f64 = 2.;
+const NEXT: f64 = 0.3;
+/// How long a message of Kestrel's own stays over the game.
+const STAY: f64 = 6.;
+pub const MATCH: i32 = 1;
+pub const PLUGIN: i32 = 2;
+
+pub struct Book {
+    notes: Notes,
+    stats: Stats,
+    chat: Chat,
+    pub shots: Shots,
+    rules: Kept<Rules>,
+    pub here: Option<Here>,
+    /// Year, month and day where the player is.
+    today: [i32; 3],
+    at: [i32; 3],
+    dimension: i32,
+    waiting: VecDeque<(i32, String)>,
+    news: News,
+    told: f64,
+    saved: f64,
+    /// Over the game, and until when.
+    message: (String, f64),
+}
+
+/// Something the theme asked for that `Host` has to carry out.
+pub enum Then {
+    Say(String),
+    /// Pass it on to the game.
+    Ask(&'static str, Vec<Json>),
+    /// Load a large picture of a screenshot.
+    Large(String),
+    Nothing,
+}
+/// Every action that `act` knows.
+const ACTIONS: &[&str] = &[
+    "note_write",
+    "note_mark",
+    "note_unmark",
+    "stats_clear",
+    "chat_find",
+    "chat_hide",
+    "chat_unhide",
+    "shots_more",
+    "shot_show",
+    "shot_copy",
+    "shot_delete",
+    "rules_use",
+];
+pub fn knows(action: &str) -> bool {
+    ACTIONS.contains(&action)
+}
+
+fn forbids(address: &str) -> bool {
+    let address = rules::plain(address);
+    NO_AIM.iter().any(|s| {
+        let under = address.strip_suffix(s);
+        under.is_some_and(|u| u.is_empty() || u.ends_with('.'))
+    })
+}
+
+impl Book {
+    pub fn open(home: &Path, game: &Path, problems: &mut Vec<String>) -> Self {
+        let mut take = |p: Option<String>| problems.extend(p);
+        let (notes, p) = Notes::open(home);
+        take(p);
+        let (stats, p) = Stats::open(home);
+        take(p);
+        let (chat, p) = Chat::open(home);
+        take(p);
+        let (shots, p) = Shots::open(home, game);
+        take(p);
+        let (rules, p) = Rules::open(home);
+        take(p);
+        Self {
+            notes,
+            stats,
+            chat,
+            shots,
+            rules,
+            here: None,
+            today: [2000, 1, 1],
+            at: [0; 3],
+            dimension: 0,
+            waiting: VecDeque::new(),
+            news: News::default(),
+            told: 0.,
+            saved: 0.,
+            message: Default::default(),
+        }
+    }
+    fn day(&self) -> String {
+        let [y, m, d] = self.today;
+        format!("{y:04}-{m:02}-{d:02}")
+    }
+
+    /// Save what changed, but not with every letter.
+    pub fn save(&mut self, now: f64, all: bool) -> Vec<String> {
+        if !all && now - self.saved < SAVE {
+            return Vec::new();
+        }
+        self.saved = now;
+        let done = [
+            self.notes.save(),
+            self.stats.save(),
+            self.chat.save(),
+            self.shots.save(),
+        ];
+        done.into_iter().filter_map(|d| d.err()).collect()
+    }
+
+    /// A short message for the plugins that show them.
+    pub fn announce(&mut self, kind: i32, text: String) {
+        if self.waiting.len() < 8 {
+            self.waiting.push_back((kind, text));
+        }
+    }
+    pub fn over(&mut self, now: f64, text: String) {
+        self.message = (text, now + STAY);
+    }
+    pub fn message(&self, now: f64) -> &str {
+        if now < self.message.1 {
+            &self.message.0
+        } else {
+            ""
+        }
+    }
+
+    /// The game as it is now. Fills in what only Kestrel knows.
+    pub fn see(&mut self, now: f64, game: &mut Game, seen: Seen) {
+        let a = &game.always;
+        self.today = [a.year, a.month, a.day];
+        let p = &game.player;
+        self.at = [p.x, p.y, p.z].map(|n| n.floor() as i32);
+        self.dimension = p.dimension;
+        if let Some(here) = &self.here {
+            self.stats.see(seen, self.today, here);
+            game.places = self.notes.near(here, self.at, self.dimension);
+            if here.server.as_deref().is_some_and(forbids) {
+                game.aim = Aim { player: 0, off: 1 };
+            }
+        }
+        if now - self.told > NEXT
+            && let Some((kind, text)) = self.waiting.pop_front()
+        {
+            self.told = now;
+            self.news = News {
+                count: self.news.count + 1,
+                kind,
+                text: Text::new(&text),
+            };
+        }
+        game.news = self.news;
+    }
+
+    pub fn today(&mut self, date: &str) {
+        if let Some(day) = crate::stats::date(date) {
+            self.today = day;
+        }
+    }
+    /// The player entered a world. Answers with the profile that a rule asks for.
+    pub fn joined(&mut self, about: &Json, known: impl Fn(u64) -> bool) -> Option<u64> {
+        let word = |name: &str| about[name].as_str().unwrap_or_default().to_string();
+        let server = about["server"].as_str().map(rules::plain);
+        let key = match &server {
+            Some(address) => format!("server/{address}"),
+            None => format!("world/{}", word("world")),
+        };
+        let name = word("name");
+        let here = Here { key, name, server };
+        if self.here.as_ref() != Some(&here) {
+            self.chat.moved();
+        }
+        self.stats.moved();
+        self.rules.refresh();
+        let wanted = self.rules.value.pick(here.server.as_deref(), known);
+        self.here = Some(here);
+        wanted
+    }
+    pub fn left(&mut self) {
+        self.here = None;
+        self.stats.moved();
+    }
+    pub fn title(&mut self, title: &str) {
+        if let Some(here) = &self.here
+            && let Some(said) = self.stats.title(title, self.today, here)
+        {
+            self.announce(MATCH, said);
+        }
+    }
+    pub fn shot(&mut self, file: &str) {
+        if let Some(here) = &self.here {
+            self.shots.made(file, &here.name);
+        }
+        self.shots.look();
+    }
+    /// Answers whether to leave the message out of the game's chat.
+    pub fn chat(&mut self, message: &Json) -> bool {
+        let me = message["me"].as_str().unwrap_or_default();
+        let day = self.day();
+        self.chat.take(message, me, &day)
+    }
+
+    /// The menu opened.
+    pub fn look(&mut self) {
+        self.rules.refresh();
+        self.shots.first();
+        self.shots.look();
+        self.chat.look_for("", "All");
+    }
+    pub fn chat_data(&mut self) -> Option<Value> {
+        let day = self.day();
+        self.chat.stale.then(|| self.chat.data(&day))
+    }
+    pub fn data(&self, names: &[(u64, String)]) -> [(&'static str, Value); 4] {
+        let rule = |r: &rules::Rule| {
+            let name = names.iter().find(|n| n.0 == r.profile);
+            Value::map([
+                ("server", r.server.as_str().into()),
+                ("profile", name.map_or("", |n| &n.1).into()),
+            ])
+        };
+        let rules = &self.rules.value;
+        let rules = Value::map([
+            ("on", rules.on.into()),
+            ("list", rules.list.iter().map(rule).collect()),
+        ]);
+        [
+            ("notes", self.notes.data(self.here.as_ref())),
+            ("stats", self.stats.data(self.today)),
+            ("shots", self.shots.data(self.today)),
+            ("rules", rules),
+        ]
+    }
+
+    pub fn act(&mut self, action: &str, args: &[Value]) -> Result<Then, String> {
+        let word = |i: usize| args.get(i).map(|a| a.text().to_string());
+        let word = |i: usize| word(i).unwrap_or_default();
+        let which = args.get(1).and_then(Value::num).unwrap_or(-1.);
+        let here = self.here.as_ref();
+        Ok(match action {
+            "note_write" => {
+                self.notes.write(&word(0), &word(1), here);
+                Then::Nothing
+            }
+            "note_mark" => {
+                let here = here.ok_or("Open a world first.")?;
+                let name = word(0);
+                Then::Say(self.notes.mark(&name, self.at, self.dimension, here)?)
+            }
+            "note_unmark" if which >= 0. => {
+                self.notes.unmark(&word(0), which as usize);
+                Then::Nothing
+            }
+            "stats_clear" => {
+                self.stats.clear();
+                self.stats.save()?;
+                Then::Say("Your stats are deleted.".into())
+            }
+            "chat_find" => {
+                self.chat.look_for(&word(0), &word(1));
+                Then::Nothing
+            }
+            "chat_hide" => Then::Say(self.chat.hide(&word(0), &word(1))?),
+            "chat_unhide" => {
+                self.chat.show(&word(0), &word(1));
+                Then::Nothing
+            }
+            "shots_more" => {
+                self.shots.more();
+                Then::Nothing
+            }
+            "shot_show" => match self.shots.path(&word(0)) {
+                Some(path) => Then::Large(path.to_string_lossy().into()),
+                None => Then::Nothing,
+            },
+            "shot_copy" => {
+                let path = self.shots.path(&word(0)).ok_or("It is no longer there.")?;
+                Then::Ask("shot_copy", vec![path.to_string_lossy().into()])
+            }
+            "shot_delete" => {
+                let path = self.shots.path(&word(0)).ok_or("It is no longer there.")?;
+                kestrel_store::recycle(&path)
+                    .map_err(|e| format!("Could not delete the screenshot. {e}"))?;
+                self.shots.gone(&word(0));
+                Then::Say("It is in the Recycle Bin.".into())
+            }
+            "rules_use" => {
+                self.rules.refresh();
+                self.rules.value.on = args.first().is_some_and(Value::truthy);
+                self.rules.changed = true;
+                self.rules.save()?;
+                Then::Nothing
+            }
+            _ => Then::Nothing,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_rule_picks_the_profile_and_messages_wait_their_turn() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut rules, _) = Rules::open(dir.path());
+        rules.value.put(0, Some("summit.example"), 7).unwrap();
+        rules.changed = true;
+        let mut book = Book::open(dir.path(), dir.path(), &mut Vec::new());
+        // The launcher saves the rule while the game runs.
+        rules.save().unwrap();
+        let summit = json!({"server": "bed.summit.example:25565", "name": "Summit"});
+        assert_eq!(book.joined(&summit, |_| true), Some(7));
+        assert_eq!(book.joined(&summit, |_| false), None);
+        let own = json!({"world": "Valley", "name": "Valley"});
+        assert_eq!(book.joined(&own, |_| true), None);
+
+        let mut game = Game::default();
+        game.aim.player = 1;
+        book.announce(MATCH, "One".into());
+        book.announce(PLUGIN, "Two".into());
+        book.see(1., &mut game, Seen::default());
+        assert_eq!((game.news.count, game.news.text.str()), (1, "One"));
+        book.see(1.1, &mut game, Seen::default());
+        assert_eq!(game.news.count, 1);
+        book.see(1.5, &mut game, Seen::default());
+        assert_eq!((game.news.kind, game.aim.player), (PLUGIN, 1));
+
+        let strict = json!({"server": "mc.hypixel.net", "name": "Hypixel"});
+        book.joined(&strict, |_| true);
+        book.see(2., &mut game, Seen::default());
+        assert_eq!((game.aim.player, game.aim.off), (0, 1));
+        assert!(!forbids("nothypixel.net"));
+        assert!(ACTIONS.iter().all(|a| knows(a)));
+        assert!(book.act("shot_delete", &["../rules.json".into()]).is_err());
+    }
+}

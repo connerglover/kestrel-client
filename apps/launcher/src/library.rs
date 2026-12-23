@@ -14,8 +14,9 @@ use kestrel_plugins::{
 };
 pub use kestrel_store::write_whole;
 use kestrel_store::{
-    Store,
+    Kept, Store,
     own::{self, Backup, Checked, Facts, Look, Own, Part, Player, Why},
+    rules::Rules,
     share::Shared,
 };
 use serde::{Deserialize, Serialize};
@@ -124,6 +125,8 @@ pub struct Library {
     /// Plugins the player added.
     added: BTreeSet<String>,
     choices: Choices,
+    /// Which profile the game uses for which server or world.
+    rules: Kept<Rules>,
     pub sources: Sources,
     own: Own,
     /// The selected profile's theme, tone and account.
@@ -249,8 +252,10 @@ impl Library {
             .look(selected, &Look::new(crate::themes::DEFAULT, false))
             .map_err(stored)?;
         let (backups, broken) = own.backups();
+        let (rules, unread) = Rules::open(root);
         let damage = damage
             .or(damaged.map(|say| (say, root.into())))
+            .or(unread.map(|say| (say, root.into())))
             .or(odd.map(|say| (say, own.folder(selected))));
         let mut library = Self {
             root: root.into(),
@@ -260,6 +265,7 @@ impl Library {
             plugins: Vec::new(),
             added: BTreeSet::new(),
             choices,
+            rules,
             sources: Sources::open(root),
             own,
             look,
@@ -363,6 +369,7 @@ impl Library {
     }
     /// Take over what the game changed.
     pub fn catch_up(&mut self) {
+        self.rules.refresh();
         self.choices.refresh();
     }
     /// Someone may have used the game meanwhile, which can switch profiles and
@@ -625,6 +632,14 @@ impl Library {
         done.map(drop)
             .map_err(|e| format!("Could not back up {name}. {e}"))
     }
+    fn change_rules(&mut self, change: impl FnOnce(&mut Rules) -> Result<()>) -> Result<()> {
+        // The game can switch them on and off.
+        self.rules.refresh();
+        let before = self.rules.value.clone();
+        change(&mut self.rules.value)?;
+        self.rules.changed = self.rules.value != before;
+        self.rules.save().inspect_err(|_| self.rules.value = before)
+    }
     fn delete_profile(&mut self, id: u64, keep: bool) -> Result<()> {
         self.idle(id)?;
         let mut others = self.profiles.profiles().iter().filter(|p| p.id != id);
@@ -638,6 +653,10 @@ impl Library {
         }
         self.edit(|p| p.remove_profile(id))?;
         self.choices.forget(id)?;
+        self.change_rules(|r| {
+            r.list.retain(|r| r.profile != id);
+            Ok(())
+        })?;
         self.own.remove(id).map_err(stored)
     }
     /// Give a profile what a backup has. How it is now is backed up first.
@@ -1253,6 +1272,22 @@ impl Library {
                 let name = self.free_name(&text(1), Some(id(0)))?;
                 self.edit(|p| p.rename(id(0), &name))?;
             }
+            "rules_use" => self.change_rules(|r| {
+                r.on = args[0].truthy();
+                Ok(())
+            })?,
+            "rule_set" => {
+                let (which, address, profile) = (id(0), text(1), id(2));
+                if self.profile_name(profile).is_none() {
+                    return Err("Choose a profile first.".into());
+                }
+                let server = Some(&*address).filter(|a| !a.is_empty());
+                self.change_rules(|r| r.put(which, server, profile))?;
+            }
+            "rule_remove" => self.change_rules(|r| {
+                r.remove(id(0));
+                Ok(())
+            })?,
             "profile_remove" => self.delete_profile(id(0), true)?,
             "profile_erase" => self.delete_profile(id(0), false)?,
             "profile_account" => {
@@ -1465,6 +1500,18 @@ impl Library {
                 ("address", s.address.as_str().into()),
             ])
         });
+        let rule = |r: &kestrel_store::rules::Rule| {
+            Value::map([
+                ("id", (r.id as f64).into()),
+                ("server", r.server.as_str().into()),
+                (
+                    "profile",
+                    self.profile_name(r.profile).unwrap_or_default().into(),
+                ),
+                ("profile_id", (r.profile as f64).into()),
+            ])
+        };
+        let rules = &self.rules.value;
         let accounts = self
             .account
             .iter()
@@ -1489,6 +1536,13 @@ impl Library {
             ("sources", self.sources.data(&have)),
             ("sources_busy", self.sources.busy().into()),
             ("servers", servers.collect()),
+            (
+                "rules",
+                Value::map([
+                    ("on", rules.on.into()),
+                    ("list", rules.list.iter().map(rule).collect()),
+                ]),
+            ),
             ("client", self.client().into()),
             ("build", self.build().map(build).unwrap_or_default()),
             ("builds", s.builds.iter().map(build).collect()),

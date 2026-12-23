@@ -861,6 +861,13 @@ impl Desk {
                     return Ok(());
                 }
                 let done = self.library.apply(name, args);
+                if done.is_ok() {
+                    match &**name {
+                        "rule_set" => self.notice = "The rule is saved.".into(),
+                        "rule_remove" => self.notice = "The rule is removed.".into(),
+                        _ => {}
+                    }
+                }
                 if self.library.look.theme != self.wanted {
                     asks.push(Ask::NewTheme);
                     return done.and(self.follow());

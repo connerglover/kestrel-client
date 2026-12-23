@@ -92,6 +92,8 @@ macro_rules! groups {
 
 /// The most settings one plugin can have.
 pub const SETTINGS: usize = 24;
+/// How many frames a plugin can look back.
+pub const FRAMES: usize = 120;
 
 groups! {
     /// Always there.
@@ -175,6 +177,41 @@ groups! {
         /// How far your last hit reached, in blocks.
         reach: f32,
     }
+    /// `aim`: only whether you aim at a player you can see and reach.
+    Aim {
+        player: u8,
+        /// The server you are on is known to forbid showing this.
+        off: u8,
+    }
+    /// `frames`
+    Frames {
+        /// Frames since the game started. The last one is at `(count - 1) % 120`.
+        count: i32,
+        /// How long each of the last frames took, in milliseconds.
+        times: [f32; FRAMES],
+    }
+    /// `card`: the graphics card. What its driver doesn't say is -1.
+    Card {
+        /// From 0 to 100.
+        load: f32,
+        /// In degrees Celsius.
+        heat: f32,
+        /// In gigabytes.
+        used: f32, whole: f32,
+        name: Text<48>,
+    }
+    /// A place the player marked. It has no name when there is none.
+    Place { x: i32, y: i32, z: i32, name: Text<24>, }
+    /// `places`: the ones in this dimension, nearest first.
+    Places { list: [Place; 16], }
+    /// `news`: short messages from Kestrel itself.
+    News {
+        /// Goes up with each message.
+        count: i32,
+        /// 1 is about a match and 2 about a plugin.
+        kind: i32,
+        text: Text<120>,
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -186,6 +223,11 @@ groups! {
         world: World,
         server: Server,
         fight: Fight,
+        aim: Aim,
+        frames: Frames,
+        card: Card,
+        places: Places,
+        news: News,
     }
 }
 
@@ -287,6 +329,29 @@ impl Out {
     /// An effect such as Speed, with its picture.
     pub fn effect(&mut self, id: i32, name: impl fmt::Display, value: impl fmt::Display) {
         self.add(format_args!("effect\t{id}\t{name}\t{value}"));
+    }
+    /// A stack of items in a grid. An `id` of 0 is an empty place.
+    pub fn slot(&mut self, id: i32, kind: i32, count: i32) {
+        self.add(format_args!("slot\t{id}\t{kind}\t{count}"));
+    }
+    /// A word or picture on a line, such as a compass. `at` runs from 0 to 1.
+    /// `kind` is up to the plugin and the theme.
+    pub fn mark(&mut self, at: f32, kind: &str, name: impl fmt::Display) {
+        let at = Fixed(at.into(), 4);
+        self.add(format_args!("mark\t{at}\t{kind}\t{name}"));
+    }
+    /// A row of bars from 0 to 1. The second value marks a bar.
+    pub fn bars(&mut self, all: impl Iterator<Item = (f32, bool)>) {
+        let start = self.used;
+        let mut done = self.write_str("bars\t");
+        for (high, marked) in all {
+            let high = (high.clamp(0., 1.) * 100.) as i32;
+            let end = if marked { "!," } else { "," };
+            done = done.and_then(|()| write!(self, "{high}{end}"));
+        }
+        if done.and_then(|()| self.write_str("\n")).is_err() {
+            self.used = start;
+        }
     }
     /// Ask for one of the changes in the plugin's description. It lasts until
     /// an answer that leaves it out.

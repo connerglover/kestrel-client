@@ -57,7 +57,8 @@ public final class Plugins {
     // Looked up once, since they are asked for all the time.
     private static int zoom, steady, bright, time, rain, around, sprint, sneak, swing, shake, hurtColor, hurtStrength,
             fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
-            boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong;
+            boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong,
+            handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark;
 
     private static int[] watched = {};
     private static long sampled;
@@ -70,6 +71,11 @@ public final class Plugins {
     private static float aimed;
     private static long struck;
     private static int targetHurt;
+    // Only against other players, for the player's own stats.
+    private static int won;
+    private static int swings;
+    private static int landed;
+    private static float reaches;
     private static int ownHurt;
 
     private Plugins() {}
@@ -113,6 +119,14 @@ public final class Plugins {
         chatTimes = place("chat_times");
         chatClear = place("chat_clear");
         chatLong = place("chat_long");
+        handX = place("hand_x");
+        handY = place("hand_y");
+        handSize = place("hand_size");
+        handSwords = place("hand_swords");
+        crossTint = place("crosshair_tint");
+        crossGrow = place("crosshair_grow");
+        crossSpread = place("crosshair_spread");
+        crossMark = place("crosshair_mark");
     }
 
     private static int place(String name) {
@@ -319,6 +333,22 @@ public final class Plugins {
 
         fight(p);
         b.putInt(hits).putInt(hurts).putFloat(reach);
+        flag(b, aims(client));
+        flag(b, false);
+        // Kestrel counts these itself. Plugins never see them.
+        b.putInt(won).putInt(swings).putInt(landed).putFloat(reaches);
+    }
+
+    /** Another player that the server lists, and not one of its own figures. */
+    private static boolean rival(MinecraftClient client, Object who) {
+        return who instanceof PlayerEntity && who != client.player && client.player != null
+                && client.player.networkHandler.getPlayerListEntry(((PlayerEntity) who).getUuid()) != null;
+    }
+
+    /** Whether the crosshair is on a player who can be seen and reached. Nothing else about them. */
+    private static boolean aims(MinecraftClient client) {
+        return client.result != null && client.result.type == net.minecraft.util.hit.BlockHitResult.Type.ENTITY
+                && rival(client, client.result.entity) && !client.result.entity.isInvisible();
     }
 
     private static void item(ByteBuffer b, ItemStack stack) {
@@ -336,6 +366,10 @@ public final class Plugins {
             if (target.hurtTime > targetHurt && System.nanoTime() - struck < 1000000000L) {
                 hits++;
                 reach = aimed;
+                if (rival(client(), target)) {
+                    won++;
+                    reaches += aimed;
+                }
                 struck = 0;
             }
             targetHurt = target.hurtTime;
@@ -357,6 +391,7 @@ public final class Plugins {
             targetHurt = target.hurtTime;
         }
         struck = System.nanoTime();
+        landed += rival(client, what) ? 1 : 0;
         if (client.result != null && client.result.pos != null && client.player != null) {
             PlayerEntity p = client.player;
             double x = client.result.pos.x - p.x;
@@ -373,6 +408,14 @@ public final class Plugins {
             return;
         }
         attacks += code == options.attackKey.getCode() ? 1 : 0;
+        if (code == options.attackKey.getCode() && client().world != null && client().currentScreen == null) {
+            for (Object each : client().world.playerEntities) {
+                if (rival(client(), each) && client().player.distanceTo((Entity) each) < 8) {
+                    swings++;
+                    break;
+                }
+            }
+        }
         uses += code == options.useKey.getCode() ? 1 : 0;
     }
 
@@ -426,7 +469,13 @@ public final class Plugins {
                 client.getTextureManager().bindTexture(INVENTORY);
                 client.inGameHud.drawTexture(0, 0, icon % 8 * 18, 198 + icon / 8 * 18, 18, 18);
                 GlStateManager.enableLighting();
-            } else if (what > 1) {
+            } else if (what == 8 && Item.byRawId(id) != null) {
+                GlStateManager.scale(at[2] / 16, at[2] / 16, 1);
+                ItemStack stack = new ItemStack(Item.byRawId(id), Math.round(left), kind);
+                GlStateManager.enableDepthTest();
+                client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
+                client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, null);
+            } else if (what > 1 && what < 8) {
                 if (menu) {
                     Views.place(what, id, at, clip);
                 }
@@ -620,6 +669,20 @@ public final class Plugins {
             p.handSwinging = true;
             p.handSwingTicks = -1;
         }
+        float size = get(handSize, 1);
+        float x = get(handX, 0) / 100;
+        float y = get(handY, 0) / 100;
+        if (p == null || size == 1 && x == 0 && y == 0) {
+            return;
+        }
+        ItemStack held = p.getMainHandStack();
+        if (on(handSwords) && (held == null || !(held.getItem() instanceof net.minecraft.item.SwordItem))) {
+            return;
+        }
+        // Around where the hand rests. The game forgets this again once the hand is drawn.
+        GlStateManager.translate(0.56f + x, -0.52f + y, -0.72f);
+        GlStateManager.scale(size, size, size);
+        GlStateManager.translate(-0.56f, 0.52f, 0.72f);
     }
 
     public static float tilt(float usual) {
@@ -781,7 +844,18 @@ public final class Plugins {
 
     // Chat
 
-    public static Object message(Object text) {
+    /** Answers with the text to show, or nothing. Lists of suggestions have an id. */
+    public static Object message(Object text, int id) {
+        MinecraftClient client = client();
+        if (Hooks.ready && id == 0 && text != null && client.isOnThread()) {
+            try {
+                if (Book.chat(client, (Text) text)) {
+                    return null;
+                }
+            } catch (Throwable problem) {
+                Hooks.stop(problem);
+            }
+        }
         if (!on(chatTimes) || text == null) {
             return text;
         }
@@ -804,19 +878,25 @@ public final class Plugins {
 
     public static boolean crosshair(boolean usual) {
         int shape = Math.round(get(cross, 0));
-        if (!usual || shape == 0) {
+        float tint = get(crossTint, NONE);
+        float grow = get(crossGrow, 1);
+        float spread = get(crossSpread, 0);
+        float mark = get(crossMark, 0);
+        boolean plain = shape == 0 && tint != tint && grow == 1 && spread == 0;
+        if (!usual || plain && mark <= 0) {
             return usual;
         }
         MinecraftClient client = client();
         if (shape == 6 || client.options.perspective != 0) {
-            return false;
+            return shape == 0;
         }
         Window window = new Window(client);
         float unit = window.getScaleFactor();
-        int color = (int) get(crossColor, 0xFFFFFF);
-        float size = get(crossSize, 5);
-        float gap = get(crossGap, 2);
-        float wide = get(crossWidth, 1);
+        int color = (int) (tint == tint ? tint : get(crossColor, 0xFFFFFF));
+        // Without a crosshair of its own, this one looks like Minecraft's.
+        float size = (shape == 0 ? 4.5f : get(crossSize, 5)) * grow;
+        float gap = (shape == 0 ? 0 : get(crossGap, 2)) + spread;
+        float wide = shape == 0 ? 1 : get(crossWidth, 1);
         GlStateManager.pushMatrix();
         // Whole pixels around the exact middle of the window.
         GlStateManager.scale(1 / unit, 1 / unit, 1);
@@ -827,7 +907,9 @@ public final class Plugins {
         GlStateManager.blendFuncSeparate(770, 771, 1, 0);
         GlStateManager.color((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, 1);
         float half = wide / 2;
-        if (shape == 1) {
+        if (plain) {
+            // Minecraft draws its own as usual.
+        } else if (shape <= 1) {
             bar(-half, -gap - size, half, -gap);
             bar(-half, gap, half, gap + size);
             bar(-gap - size, -half, -gap, half);
@@ -852,10 +934,19 @@ public final class Plugins {
             GL11.glVertex2f(size - wide * 1.6f, low);
             GL11.glEnd();
         }
+        if (mark > 0) {
+            GlStateManager.color(1, 1, 1, Math.min(1, mark));
+            for (int i = 0; i < 4; i++) {
+                GlStateManager.pushMatrix();
+                GlStateManager.rotate(45 + i * 90, 0, 0, 1);
+                bar(6 + spread, -0.5f, 10 + spread, 0.5f);
+                GlStateManager.popMatrix();
+            }
+        }
         GlStateManager.enableTexture();
         GlStateManager.color(1, 1, 1, 1);
         GlStateManager.popMatrix();
-        return false;
+        return plain;
     }
 
     /** Both faces, since the game hides faces that point away. */

@@ -6,14 +6,20 @@
 #[cfg(windows)]
 mod arrange;
 mod block;
+mod book;
+mod card;
+mod chat;
 #[cfg(windows)]
 mod gl;
 #[cfg(windows)]
 mod host;
+mod notes;
 #[cfg(windows)]
 mod profiles;
 #[cfg(windows)]
 mod share;
+mod shots;
+mod stats;
 #[cfg(all(windows, any(test, feature = "record")))]
 mod tape;
 #[cfg(windows)]
@@ -133,7 +139,9 @@ mod entry {
         from: i64,
         bytes: i32,
     ) -> i32 {
-        call(at, size, |_| with(|host| host.tell(data(from, bytes))))
+        call(at, size, |block| {
+            with(|host| host.tell(block, data(from, bytes)))
+        })
     }
 
     /// Pictures and meshes stay in the game's own memory during the call.

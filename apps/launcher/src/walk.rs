@@ -838,6 +838,59 @@ fn parts_of_a_profile_are_copied_and_reset_on_screen() {
 }
 
 #[test]
+fn rules_pick_a_profile_for_a_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut desk = Desk::open(dir.path()).unwrap();
+    let act = |desk: &mut Desk, name: &str, args: &[Value]| {
+        let command = kestrel_interface::Command {
+            name: name.into(),
+            args: args.into(),
+        };
+        desk.act(&command, &mut Vec::new())
+    };
+    act(&mut desk, "profile_add", &["Bed Wars".into()]).unwrap();
+    drop(desk);
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Plugins");
+    w.click("Options for Profile switching");
+    w.click("Add a rule");
+    w.click("Address");
+    w.write("Bed.Summit.example:25565");
+    w.click("Pick Bed Wars, chosen");
+    w.click("Save");
+    assert!(w.sees("The rule is saved."));
+    assert!(w.sees("When I join bed.summit.example") && w.sees("Use Bed Wars"));
+    w.click("Add a rule");
+    w.click("Open a world");
+    w.click("Pick Default");
+    w.click("Save");
+    assert!(w.sees("When I open any world of my own"));
+    w.click("Edit: When I join bed.summit.example");
+    w.click("Pick Default");
+    w.click("Save");
+    w.click("Remove: When I open any world of my own");
+    assert!(w.sees("The rule is removed."));
+    assert!(!w.sees("any world of my own"));
+    w.click("Profile switching, on");
+    let (rules, _) = kestrel_store::rules::Rules::open(dir.path());
+    let first = desk_profile(dir.path(), "Default");
+    assert!(!rules.value.on);
+    assert_eq!(rules.value.list.len(), 1);
+    assert_eq!(rules.value.list[0].profile, first);
+    // The rules of a profile go with it.
+    let mut desk = Desk::open(dir.path()).unwrap();
+    act(&mut desk, "profile_erase", &[(first as f64).into()]).unwrap();
+    assert!(desk.library.data()["rules"].field("list").list().is_empty());
+}
+fn desk_profile(root: &Path, name: &str) -> u64 {
+    let desk = Desk::open(root).unwrap();
+    let data = desk.library.data();
+    let mut all = data["profiles"].list().iter();
+    let found = all.find(|p| *p.field("name").text() == *name).unwrap();
+    found.field("id").num().unwrap() as u64
+}
+
+#[test]
 fn a_crash_and_a_damaged_file_are_explained_on_screen() {
     let dir = tempfile::tempdir().unwrap();
     drop(Desk::open(dir.path()).unwrap());
@@ -1250,4 +1303,50 @@ fn real_games_start_after_the_setup() {
         assert!(told.contains(part), "{part} in {told}");
     }
     assert!(real.live().contains("maxFps:150\n"), "{}", real.live());
+}
+
+/// The plugins for PvP, and what Kestrel keeps while someone plays.
+#[test]
+#[ignore = "starts the original game"]
+#[cfg(feature = "unsigned")]
+fn real_games_keep_notes_and_stats() {
+    let real = Real::new();
+    let old =
+        "soundCategory_master:0.0\nrenderDistance:7\nlang:en_US\nfov:0.25\nfancyGraphics:true\n";
+    fs::write(real.game().join("options.txt"), old).unwrap();
+    let mut desk = Desk::open(&real.root).unwrap();
+    let first = desk.library.data()["profiles"].list()[0].field("id");
+    real.act(
+        &mut desk,
+        "profile_duplicate",
+        &[first.clone(), "Bed Wars".into()],
+    );
+    let second = desk.library.data()["profile"].field("id");
+    real.act(&mut desk, "profile_use", std::slice::from_ref(&first));
+    let number = |id: &Value| id.num().unwrap() as u64;
+    let (mut rules, _) = kestrel_store::rules::Rules::open(&real.root);
+    let rule = rules.value.put(0, Some("summit.example"), number(&second));
+    rule.unwrap();
+    rules.changed = true;
+    rules.save().unwrap();
+    let plugins = real.root.join("plugins.json");
+    let (mut choices, _) = kestrel_plugins::Choices::open(&plugins, number(&first));
+    let all = serde_json::json!({
+        "frame_graph": true, "compass": true, "inventory": true, "graphics_card": true,
+        "notifications": true, "hand": true, "reactive_crosshair": true,
+    });
+    let one = serde_json::json!({"on": all, "set": {"compass": {"places": true}}});
+    choices.import(number(&first), &one).unwrap();
+    let two = serde_json::json!({"on": all, "set": {
+        "compass": {"degrees": false, "width": 500.0},
+        "hand": {"x": -20.0, "y": 10.0, "size": 60.0},
+        "inventory": {},
+        "reactive_crosshair": {"moving": "Spread"},
+    }});
+    choices.import(number(&second), &two).unwrap();
+    let steps = include_str!("walk_pvp.txt");
+    let code = real.play(&mut desk, "play", "pvp", steps);
+    let log = real.log();
+    assert_eq!(code, Some(0), "{log}");
+    assert!(!log.contains("failed"), "{log}");
 }

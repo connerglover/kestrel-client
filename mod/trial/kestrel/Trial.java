@@ -352,6 +352,42 @@ public final class Trial implements Runnable {
                         break;
                     }
                 }
+            } else if (words[0].equals("rival")) {
+                // Another player that only this game knows, some blocks ahead.
+                net.minecraft.entity.player.OtherClientPlayerEntity rival =
+                        new net.minecraft.entity.player.OtherClientPlayerEntity(client.world,
+                                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Robin"));
+                double way = Math.toRadians(client.player.yaw);
+                double far = Double.parseDouble(words[1]);
+                rival.updatePositionAndAngles(client.player.x - Math.sin(way) * far, client.player.y,
+                        client.player.z + Math.cos(way) * far, client.player.yaw + 180, 0);
+                client.world.addEntity(-77, rival);
+                java.util.Map<java.util.UUID, Object> list = Reach.get(client.player.networkHandler,
+                        net.minecraft.client.network.ClientPlayNetworkHandler.class, "i");
+                list.put(rival.getUuid(), new net.minecraft.client.network.PlayerListEntry(rival.getGameProfile()));
+            } else if (words[0].equals("hurt")) {
+                // What a server says after a hit.
+                client.world.getEntityById(-77).handleStatus((byte) 2);
+            } else if (words[0].equals("away")) {
+                client.world.removeEntity(-77);
+            } else if (words[0].equals("title")) {
+                client.inGameHud.setTitles(rest, null, 5, 20, 5);
+            } else if (words[0].equals("visit")) {
+                Book.enter(null, words[1], words[2]);
+            } else if (words[0].equals("snap")) {
+                client.inGameHud.getChatHud().addMessage(net.minecraft.client.util.ScreenshotUtils.saveScreenshot(
+                        client.runDirectory, client.width, client.height, client.getFramebuffer()));
+            } else if (words[0].equals("message")) {
+                client.inGameHud.getChatHud().addMessage(new net.minecraft.text.LiteralText(rest));
+            } else if (words[0].equals("measure")) {
+                if (seconds < Double.parseDouble(words[1])) {
+                    return;
+                }
+                measure(words[2]);
+            } else if (words[0].equals("free")) {
+                // As many frames as it can.
+                client.options.maxFramerate = 260;
+                org.lwjgl.opengl.Display.setVSyncEnabled(false);
             } else if (words[0].equals("names")) {
                 for (Object one : client.world.loadedEntities) {
                     net.minecraft.entity.Entity e = (net.minecraft.entity.Entity) one;

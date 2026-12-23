@@ -1,6 +1,9 @@
 //! Pictures that both the game's OpenGL and Kestrel's Vulkan device can use
 //! without passing through the processor.
-use crate::gl::{Gl, Kind, Picture};
+use crate::{
+    card::Which,
+    gl::{Gl, Kind, Picture},
+};
 use ash::{khr, vk};
 use std::{cell::RefCell, collections::VecDeque, ffi::c_void, time::Duration};
 use wgpu::hal::{self, vulkan::Api};
@@ -43,6 +46,7 @@ pub struct Share {
     casts: Option<(u32, Side)>,
     /// Whether `casts` belongs to this frame.
     cast: bool,
+    pub card: Option<Which>,
     /// Work the card may not have finished, oldest first.
     sent: RefCell<VecDeque<wgpu::SubmissionIndex>>,
 }
@@ -106,6 +110,34 @@ fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
     }
 }
 
+/// Which card this is, for asking Windows about it.
+fn which(device: &wgpu::Device) -> Option<Which> {
+    // SAFETY: only reads what the card is, into complete descriptions.
+    unsafe {
+        let hal = device.as_hal::<Api>()?;
+        let raw = hal.shared_instance().raw_instance();
+        let card = hal.raw_physical_device();
+        let mut id = vk::PhysicalDeviceIDProperties::default();
+        let mut all = vk::PhysicalDeviceProperties2::default().push_next(&mut id);
+        raw.get_physical_device_properties2(card, &mut all);
+        let name = all.properties.device_name_as_c_str().ok()?;
+        let name = name.to_string_lossy().into_owned();
+        if id.device_luid_valid == 0 {
+            return None;
+        }
+        let part = |i: usize| u32::from_le_bytes(std::array::from_fn(|n| id.device_luid[i + n]));
+        let memory = raw.get_physical_device_memory_properties(card);
+        let own = |h: &&vk::MemoryHeap| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL);
+        let whole = memory.memory_heaps_as_slice().iter().filter(own);
+        let whole = whole.map(|h| h.size).max().unwrap_or(0);
+        Some(Which {
+            name,
+            luid: [part(0), part(4)],
+            whole: whole as f32 / (1u32 << 30) as f32,
+        })
+    }
+}
+
 impl Share {
     /// Needs the game's OpenGL context on this thread.
     pub fn open() -> Result<Self, String> {
@@ -117,6 +149,7 @@ impl Share {
             Self::semaphore(&gl, &device)?,
         ];
         Ok(Self {
+            card: which(&device),
             gl,
             device,
             queue,

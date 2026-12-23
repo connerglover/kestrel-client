@@ -2,8 +2,11 @@
 use crate::{
     arrange::{Arrange, Looks, Own, What, mods},
     block::Block,
+    book::{self, Book, Then},
+    card,
     profiles::Profiles,
     share::{FORMAT, Share},
+    stats::Seen,
     world::{Look, World},
 };
 use kestrel_editor::Stage;
@@ -17,7 +20,7 @@ use kestrel_plugins::{
     About, Choices, Plugins, Row,
     about::CHANGES,
     choices,
-    live::{Game, SETTINGS, Wire},
+    live::{Card, FRAMES, Frames, Game, News, Places, SETTINGS, Wire},
     panel,
 };
 use serde_json::json;
@@ -43,6 +46,9 @@ const EDITING: i32 = 128;
 const VIEWS: i32 = 256;
 /// The player wants Minecraft's own menus.
 const FAMILIAR: i32 = 512;
+// What `tell` answers.
+const HIDE: i32 = 1;
+const USE: i32 = 2;
 const FAMILIAR_SETTING: &str = "mc_menus";
 
 pub struct Host {
@@ -75,6 +81,12 @@ pub struct Host {
     world: Option<World>,
     /// The world the game just drew, until the hand is there too.
     look: Option<(Look, [u32; 2])>,
+    book: Book,
+    card: card::Watch,
+    /// When the last frame came, how many there were and how long each took.
+    last: Option<Instant>,
+    frames: i32,
+    times: [f32; FRAMES],
 }
 
 /// What the launcher passed on.
@@ -100,14 +112,20 @@ fn launcher() -> Option<Launch> {
     })
 }
 
-/// The game as the add-on wrote it down. Settings are filled in for each plugin.
-fn game(block: &mut Block) -> Result<Game, String> {
+fn long<T: Wire>() -> usize {
     let mut length = 0;
-    let mut count = |b: &[u8]| length += b.len();
-    Game::EMPTY.put(&mut count);
+    T::EMPTY.put(&mut |b| length += b.len());
+    length
+}
+/// The game as the add-on wrote it down. Settings are filled in for each plugin,
+/// and Kestrel itself knows everything after `aim`.
+fn game(block: &mut Block) -> Result<Game, String> {
     let own = SETTINGS * 5;
+    let later = long::<Frames>() + long::<Card>() + long::<Places>() + long::<News>();
+    let whole = long::<Game>();
     let mut bytes = vec![0; own];
-    bytes.extend_from_slice(block.bytes(length - own)?);
+    bytes.extend_from_slice(block.bytes(whole - own - later)?);
+    bytes.resize(whole, 0);
     Ok(Game::take(&mut &bytes[..]))
 }
 
@@ -202,8 +220,13 @@ impl Host {
         }
         menu.fact("safe", launch.safe.into());
         let started = launch.own.is_some();
+        let mut problems = Vec::new();
+        let book = Book::open(home, game, &mut problems);
+        if !problems.is_empty() {
+            menu.say(problems.join(" "));
+        }
         let profiles = started.then(|| Profiles::open(home, game, launch.profile));
-        Ok(Self {
+        let mut host = Self {
             share,
             options,
             menu,
@@ -223,7 +246,20 @@ impl Host {
             arrange: None,
             world: None,
             look: None,
-        })
+            book,
+            card: card::Watch::default(),
+            last: None,
+            frames: 0,
+            times: [0.; FRAMES],
+        };
+        host.watch_card();
+        Ok(host)
+    }
+    /// Ask about the graphics card only while a plugin shows it.
+    fn watch_card(&mut self) {
+        let reads = |a: &About| a.reads.iter().any(|r| r == "card") && self.choices.on(a);
+        let wanted = self.plugins.all().any(reads);
+        self.card.want(wanted, || self.share.card.clone());
     }
 
     /// Every change a plugin can ask for, in the order that `hud` counts them.
@@ -376,8 +412,12 @@ impl Host {
     }
 
     /// News from the game for the menu.
-    pub fn tell(&mut self, news: &[u8]) -> Result<i32, String> {
+    pub fn tell(&mut self, block: &mut Block, news: &[u8]) -> Result<i32, String> {
         let news = std::str::from_utf8(news).map_err(|e| e.to_string())?;
+        if news.starts_with("{\"book\"") {
+            let all: serde_json::Value = serde_json::from_str(news).map_err(|e| e.to_string())?;
+            return Ok(self.keep_news(&all, block));
+        }
         // The add-on saves the game's options before it passes these on.
         if news.starts_with("{\"profile_") {
             let asked: serde_json::Value = serde_json::from_str(news).map_err(|e| e.to_string())?;
@@ -395,9 +435,93 @@ impl Host {
         Ok(0)
     }
 
+    /// Something that happened in the game and that the player's book is about.
+    /// Answers `HIDE` for a message to leave out, or `USE` with the profile to
+    /// change to in the block.
+    fn keep_news(&mut self, all: &serde_json::Value, block: &mut Block) -> i32 {
+        let word = |name: &str| all[name].as_str().unwrap_or_default();
+        self.book.today(word("today"));
+        match word("book") {
+            "joined" => {
+                let known = |id| self.profiles.as_ref().is_some_and(|p| p.knows(id));
+                let wanted = self.book.joined(all, known);
+                self.show_book();
+                let here = self.profiles.as_ref().map(|p| p.here);
+                if let Some(id) = wanted.filter(|id| here != Some(*id)) {
+                    block.rewind();
+                    block.put_text(&id.to_string());
+                    return USE;
+                }
+            }
+            "switched" => {
+                let here = self.profiles.as_ref().map(|p| p.here as f64);
+                if here != all["id"].as_f64() {
+                    // The menu says what went wrong.
+                    return 0;
+                }
+                let place = self.book.here.as_ref().map_or("", |h| &h.name);
+                let profile = self.profiles.as_ref().map_or("", |p| p.name());
+                let said = format!("Joined {place}. {profile} is in use.");
+                self.book.over(self.start.elapsed().as_secs_f64(), said);
+            }
+            "left" => {
+                self.book.left();
+                self.show_book();
+            }
+            "title" => self.book.title(word("text")),
+            "shot" => {
+                self.book.shot(word("file"));
+                self.show_book();
+            }
+            "chat" => return if self.book.chat(all) { HIDE } else { 0 },
+            _ => {}
+        }
+        0
+    }
+    /// Show the menu what the book has now.
+    fn show_book(&mut self) {
+        let names = self.profiles.as_ref().map_or_else(Vec::new, |p| p.names());
+        for (name, value) in self.book.data(&names) {
+            self.menu.fact(name, value);
+        }
+        self.menu.shots(self.book.shots.pictures());
+    }
+    /// What the graphics card's driver answers, once it had time to.
+    fn show_card(&mut self) {
+        let card = self.card.now().filter(|c| c.load >= 0. || c.used >= 0.);
+        let card = card.map(|c| Value::map([("heat", (c.heat >= 0.).into())]));
+        self.menu.fact("card", card.unwrap_or_default());
+    }
+    /// Carry out what the player did with their notes, chat or screenshots.
+    fn book_work(&mut self, all: Vec<(String, Vec<Value>)>) {
+        for (action, args) in all {
+            match self.book.act(&action, &args) {
+                Ok(Then::Say(said)) => self.menu.mention(said),
+                Ok(Then::Ask(name, args)) => self.menu.request(name, args),
+                Ok(Then::Large(path)) => {
+                    let picture = self.menu.large(&path);
+                    self.menu.fact("shot_large", picture.as_str().into());
+                }
+                Ok(Then::Nothing) => {}
+                Err(e) => self.menu.say(e),
+            }
+            // Chat has its own list, which follows each message.
+            if !action.starts_with("chat_") {
+                self.show_book();
+            }
+        }
+    }
+    fn save_book(&mut self, all: bool) {
+        let now = self.start.elapsed().as_secs_f64();
+        for problem in self.book.save(now, all) {
+            self.menu.say(problem);
+        }
+    }
+
     /// Let the plugins follow the player's choices.
     fn choose(&mut self) {
         let problems = self.plugins.choose(&self.choices);
+        self.watch_card();
         if !problems.is_empty() {
             self.menu.say(problems.join(" "));
         }
@@ -458,6 +582,7 @@ impl Host {
         self.choices.refresh();
         self.choices.profile(id);
         notices.extend(self.plugins.choose(&self.choices));
+        self.watch_card();
         self.list_plugins();
         self.list_profiles();
         let name = self.profiles.as_ref().map_or("", |p| p.name());
@@ -590,7 +715,12 @@ impl Host {
         let all: Vec<_> = self.plugins.all().collect();
         let (choices, listening) = (&mut self.choices, &mut self.listening);
         let (mut touched, mut problem, mut layout) = (false, None, None);
+        let mut noted = Vec::new();
         let asks = self.menu.work_with(&mut self.options, &mut |name, args| {
+            if book::knows(name) {
+                noted.push((name.to_string(), args.to_vec()));
+                return true;
+            }
             layout = match name {
                 "hud_arrange" => Some((What::Hud, true)),
                 "hud_original" => Some((What::Hud, false)),
@@ -616,6 +746,7 @@ impl Host {
             }
             done.is_some()
         });
+        self.book_work(noted);
         if touched {
             self.choose();
             self.list_plugins();
@@ -756,8 +887,21 @@ impl Host {
         Ok(0)
     }
 
+    /// Remember how long this frame took.
+    fn time(&mut self) {
+        let now = Instant::now();
+        if let Some(last) = self.last.replace(now) {
+            let took = now.duration_since(last).as_secs_f32();
+            // Longer than that, a menu or loading was in between.
+            if took < 1. {
+                self.times[self.frames as usize % FRAMES] = took * 1000.;
+                self.frames = (self.frames + 1) & i32::MAX;
+            }
+        }
+    }
     /// The game drew its own HUD. Show it to the plugins and draw theirs.
     pub fn hud(&mut self, block: &mut Block) -> Result<i32, String> {
+        self.time();
         let size = [block.int()?, block.int()?].map(|n| n.clamp(0, 16384) as u32);
         let dpi = block.num()?.clamp(0.5, 8.);
         // One of the game's own pixels, first in the window's and then in ours.
@@ -792,7 +936,22 @@ impl Host {
         if block.on()? {
             let count = block.int()?.clamp(0, 512);
             let held: Vec<_> = (0..count).map(|_| block.int()).collect::<Result<_, _>>()?;
-            let game = game(block)?;
+            let mut game = game(block)?;
+            let seen = Seen {
+                hurts: game.fight.hurts,
+                hits: block.int()?,
+                swings: block.int()?,
+                struck: block.int()?,
+                reach: block.num()?,
+            };
+            game.frames = Frames {
+                count: self.frames,
+                times: self.times,
+            };
+            game.card = self.card.now().unwrap_or_default();
+            let now = self.start.elapsed().as_secs_f64();
+            self.book.see(now, &mut game, seen);
+            self.save_book(false);
             let p = &game.player;
             self.shown.place = [p.x, p.y, p.z].map(|n| n.floor() as i32);
             self.shown.facing = facing(p.yaw);
@@ -806,6 +965,7 @@ impl Host {
             self.plugins.submit(game, &held);
         }
         for problem in self.plugins.problems() {
+            self.book.announce(book::PLUGIN, problem.clone());
             self.menu.say(problem);
         }
         let (all, fresh) = self.plugins.shown();
@@ -838,6 +998,8 @@ impl Host {
             });
         }
         self.shown.calm = self.options.on("calm");
+        let now = self.start.elapsed().as_secs_f64();
+        self.shown.message = self.book.message(now).into();
         if !size.contains(&0) {
             let now = self.start.elapsed().as_secs_f64();
             let logical = size.map(|n| n as f32 / dpi);
@@ -910,6 +1072,8 @@ impl Host {
             }
             self.list_plugins();
             self.list_profiles();
+            self.book.look();
+            self.show_book();
         } else if open && self.listed != self.options.revision {
             self.show_profiles();
         }
@@ -920,6 +1084,13 @@ impl Host {
             self.menu.say(e);
         }
         self.open = open;
+        self.save_book(!open);
+        if open {
+            self.show_card();
+        }
+        if open && let Some(chat) = self.book.chat_data() {
+            self.menu.fact("chat_log", chat);
+        }
         if !open {
             self.edited();
         }
@@ -961,7 +1132,11 @@ impl Host {
             }
             let options = self.options.take_changed();
             let options = options.into_iter().map(|(id, v)| json!(["option", id, v]));
-            let asked = self.menu.take_requests().into_iter().map(|r| {
+            let asked = self.menu.take_requests();
+            if asked.iter().any(|r| r.name == "exit") {
+                self.save_book(true);
+            }
+            let asked = asked.into_iter().map(|r| {
                 let name = std::iter::once(json!(r.name));
                 name.chain(r.args).collect::<serde_json::Value>()
             });

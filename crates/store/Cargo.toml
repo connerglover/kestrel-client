@@ -14,3 +14,6 @@ sha2 = "0.10.9"
 tempfile = "3"
 # ZipIterable checks the entry count before indexing. Its API requires an exact pin.
 zip = { version = "=9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_Shell"] }

@@ -99,7 +99,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 - `enter 300ms { opacity: 0 y: 10 }` sets where a new element starts.
 - `width`, `height` and `time` are the window size and a running clock. Using `time` keeps the launcher drawing.
 - `bind: name` on a scrolling element keeps its place, from 0 to 1, in a state. Setting the state scrolls. A state called `name_size` gets the share that fits, for drawing a scrollbar.
-- Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `abs` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick`.
+- Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `abs` `number` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick`.
 
 ## What the launcher provides
 
@@ -115,6 +115,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `sources_busy` | True while sources are being read |
 | `listening` | The setting that waits for a key |
 | `servers` | `id` `name` `address` |
+| `rules` | Which profile the game picks: `on` and `list`, each with `id` `server` (empty for the player's own worlds) `profile` `profile_id` |
 | `client` | `"java"` for the official game with Kestrel added, `"rust"` for any other build |
 | `build` `builds` | `id` `name` `note` `options` `terminal` `ready` `official`. The official game is downloaded from Mojang |
 | `download` | `on` and `percent` while the official game is being prepared. `running` is true then too |
@@ -139,7 +140,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `crash` | Empty, or `profile` `safe` `minutes` `plugins` `names` (the plugins in one text) when the last game crashed. `plugins` were turned on since a game last closed normally |
 | `running` `notice` `notice_log` `blur` `maximized` | Current situation. Show `notice` somewhere, since errors arrive there |
 
-Actions: `play()` `play_safe()` (without plugins) `join(server)` `sign_in()` `sign_cancel()` `sign_out()` `profile_use(id)` `profile_step(n)` `profile_add(name)` (a copy of the one in use) `profile_new(name)` (Kestrel's defaults) `profile_duplicate(id, name)` `profile_rename(id, name)` `profile_remove(id)` (keeps a last backup) `profile_erase(id)` (keeps none) `profile_account(id, account)` (`""` for whoever is signed in) `profile_copy(part, from, to)` (`"game"`, `"look"` or `"hud"`, and backs up first) `hud_reset(id)` `backup_make(profile)` `backup_look(backup, profile)` (fills `restore`) `backup_restore(backup, profile)` `backup_add(backup)` (as a new profile) `backup_remove(backup)` `backups_open()` `damaged_open()` `damaged_clear()` `crash_clear()` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `source_add(address)` `source_remove(address)` `source_refresh()` `source_get(address, id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `theme_share(id)` `profile_share(id)` (fills `share`) `share_save()` `share_clear()` `shared_add()` (asks for a file and fills `shared`) `shared_take()` `shared_clear()` `tick(list, id)` (a part of `"import"`, `"share"` or `"shared"`) `import_from(id)` `import_folder()` `import_place(id)` `import_copy()` `import_stop()` `import_clear()` (copying goes on) `files_show(kind)` `files_find(text)` `files_more()` `files_open()` `file_show(id)` `file_delete(id)` `file_restore(id)` (a world backup) `setup_look(name)` `setup_speed()` `setup_done()` `log_open()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
+Actions: `play()` `play_safe()` (without plugins) `join(server)` `sign_in()` `sign_cancel()` `sign_out()` `profile_use(id)` `profile_step(n)` `profile_add(name)` (a copy of the one in use) `profile_new(name)` (Kestrel's defaults) `profile_duplicate(id, name)` `profile_rename(id, name)` `profile_remove(id)` (keeps a last backup) `profile_erase(id)` (keeps none) `profile_account(id, account)` (`""` for whoever is signed in) `profile_copy(part, from, to)` (`"game"`, `"look"` or `"hud"`, and backs up first) `hud_reset(id)` `rules_use(on)` `rule_set(id, server, profile)` (0 for a new one) `rule_remove(id)` `backup_make(profile)` `backup_look(backup, profile)` (fills `restore`) `backup_restore(backup, profile)` `backup_add(backup)` (as a new profile) `backup_remove(backup)` `backups_open()` `damaged_open()` `damaged_clear()` `crash_clear()` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `source_add(address)` `source_remove(address)` `source_refresh()` `source_get(address, id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `theme_share(id)` `profile_share(id)` (fills `share`) `share_save()` `share_clear()` `shared_add()` (asks for a file and fills `shared`) `shared_take()` `shared_clear()` `tick(list, id)` (a part of `"import"`, `"share"` or `"shared"`) `import_from(id)` `import_folder()` `import_place(id)` `import_copy()` `import_stop()` `import_clear()` (copying goes on) `files_show(kind)` `files_find(text)` `files_more()` `files_open()` `file_show(id)` `file_delete(id)` `file_restore(id)` (a world backup) `setup_look(name)` `setup_speed()` `setup_done()` `log_open()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
 
 ## In-game menus
 
@@ -169,6 +170,13 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `profiles` | `id` `index` `name` `here` (in use) `look` `plugins` (how many are on) `account`. Empty when the game can't switch |
 | `profile` | `id` and `name` of the one in use |
 | `safe` | This game was started without plugins |
+| `rules` | `on` and `list`, each with `server` and `profile`. The launcher changes them |
+| `shots` | `more` (how many aren't listed) and `list`: `id` `name` (the world or server) `day` `picture` |
+| `shot_large` | A large picture after `shot_show(id)` |
+| `notes` | `here` (the open place, or empty) and `places`: `id` `name` `text` `marks`, each with `index` `name` `at` |
+| `stats` | `any`, and `today` `week` `all`, each with `any` `hits` `swings` `reach` `combo` `record` `servers` (`name` `matches` `won` `hits`) |
+| `chat_log` | What `chat_find` found: `lines` (`time` `text` `by` `mention`), and `words` `players` `hidden` for hidden messages |
+| `card` | Empty until a plugin asks about the graphics card. `heat` is false when its driver doesn't say |
 | `calm` | Reduced motion |
 | `looks` | Kestrel draws the world, so shader choices have an effect |
 
@@ -176,7 +184,7 @@ A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `not
 
 Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`.
 
-Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`. Profiles: `profile_use(id)`, `profile_backup`.
+Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`. Profiles: `profile_use(id)`, `profile_backup`, `rules_use(on)`. Notes: `note_write(place, text)`, `note_mark(name)`, `note_unmark(place, index)`. Screenshots: `shot_show(id)`, `shot_copy(id)`, `shot_delete(id)`, `shots_more`, `shots_folder`. Chat: `chat_find(text, kind)` with `All`, `Players`, `Server` or `Mentions`, `chat_hide(kind, text)` and `chat_unhide(kind, text)` with `word` or `player`. Stats: `stats_clear`.
 
 ## The quick menu
 
@@ -216,6 +224,7 @@ Every screen with items also has `bag` and `hot`, the player's own slots. A slot
 | `window` | Marks the panel. A click outside every such box drops the held item |
 | `icon 2` | An item that isn't in a slot, such as a tab's or an offer's |
 | `item 1 0 1` | An item by number, variant and how much use it has left |
+| `stack 1 0 64` | An item by number and variant, with how many there are |
 | `figure 0` | The player, or the horse with `figure 1` |
 | `head 0` | A player's face, by place in the player list |
 | `effect 1` | A status effect |
@@ -249,11 +258,12 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `place` | `x`, `y`, `z`, `facing` |
 | `server` | `on`, `address`, `ping` |
 | `calm` | Reduced motion |
+| `message` | What Kestrel says for a moment, such as which profile is in use now |
 | `players` | Empty unless the player holds the key for the list: `count`, `all` with `name` (pieces of text) `ping` `score` `own` `away`, and the server's lines `above` and `below`. A theme that doesn't use it leaves the list to Minecraft |
 | `shown` | Names of the plugins that show something now |
 | `plugins` | By name, such as `plugins.armor` or `pick(plugins, name)` |
 
-A plugin has `on`, `rows`, `keys` (held or not, by name) and `has` (which keys it shows). A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`) or `effect` (`picture` `name` `value`). The game draws an item or effect wherever a box has its picture as `piece`:
+A plugin has `on`, `rows`, `keys` (held or not, by name) and `has` (which keys it shows). A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
 
 ```
 each r in plugins.armor.rows { box { piece: r.picture  width: 20  height: 20 } }

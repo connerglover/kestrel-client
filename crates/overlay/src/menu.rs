@@ -6,8 +6,8 @@ use crate::{
 };
 use kestrel_interface::{
     Contract, Theme, Ui, Value,
-    gpu::Renderer,
-    theme::{Picture, decode, read_from},
+    gpu::{LIVE, Renderer},
+    theme::{Picture, decode_small, read_from},
     ui::{Pointer, Press},
 };
 use std::{
@@ -66,6 +66,14 @@ pub const CONTRACT: Contract = Contract {
         "pointer",
         "progress",
         "maker",
+        // What Kestrel keeps for the player.
+        "notes",
+        "stats",
+        "shots",
+        "shot_large",
+        "chat_log",
+        "rules",
+        "card",
     ],
     actions: &[
         ("resume", 0),
@@ -141,6 +149,19 @@ pub const CONTRACT: Contract = Contract {
         ("maker_flip", 1),
         ("maker_reset", 1),
         ("maker_random", 0),
+        ("note_write", 2),
+        ("note_mark", 1),
+        ("note_unmark", 2),
+        ("stats_clear", 0),
+        ("chat_find", 2),
+        ("chat_hide", 2),
+        ("chat_unhide", 2),
+        ("shots_more", 0),
+        ("shots_folder", 0),
+        ("shot_show", 1),
+        ("shot_copy", 1),
+        ("shot_delete", 1),
+        ("rules_use", 1),
     ],
 };
 /// What the game can tell the menu. Anything else in its message is ignored.
@@ -163,7 +184,11 @@ const FACTS: &[&str] = &[
     "maker",
 ];
 const MESSAGE_SECONDS: f64 = 9.;
-const PICTURE_LIMIT: u64 = 8 << 20;
+/// Screenshots of a large screen can take this much.
+const PICTURE_LIMIT: u64 = 64 << 20;
+/// Pictures of worlds are shown as large as the window.
+const WHOLE: [u32; 2] = [2560, 1600];
+const SMALL: [u32; 2] = [480, 300];
 pub(crate) const SHIPPED: &[(&str, &[u8])] = &[
     ("hud.kui", include_bytes!("../../../themes/kestrel/hud.kui")),
     (FILE, include_bytes!("../../../themes/kestrel/game.kui")),
@@ -235,6 +260,8 @@ pub struct Menu {
     requests: Vec<Request>,
     pictures: (mpsc::Sender<Loaded>, mpsc::Receiver<Loaded>),
     asked: BTreeSet<String>,
+    /// How many large pictures were asked for.
+    larges: u32,
     /// The setting whose slider is being dragged.
     holding: String,
     down: bool,
@@ -283,11 +310,11 @@ fn json(value: &Value) -> serde_json::Value {
     }
 }
 
-fn load_picture(path: &str) -> Option<Picture> {
+fn load_picture(path: &str, most: [u32; 2]) -> Option<Picture> {
     let mut bytes = Vec::new();
     let file = std::fs::File::open(path).ok()?;
     file.take(PICTURE_LIMIT).read_to_end(&mut bytes).ok()?;
-    decode(&bytes).ok()
+    decode_small(&bytes, most).ok()
 }
 
 fn read_shipped(name: &str) -> io::Result<Vec<u8>> {
@@ -413,6 +440,7 @@ impl Menu {
             requests: Vec::new(),
             pictures: mpsc::channel(),
             asked: BTreeSet::new(),
+            larges: 0,
             holding: String::new(),
             down: false,
             now: 0.,
@@ -498,12 +526,25 @@ impl Menu {
         let worlds = self.facts.get("worlds").cloned().unwrap_or_default();
         let named = worlds.list().iter().map(|w| w.field("picture").text());
         let first = self.facts.get("backdrop").map(Value::text);
-        let mut new = Vec::new();
-        for name in first.into_iter().chain(named) {
-            if !name.is_empty() && self.asked.insert(name.to_string()) {
-                new.push(name.to_string());
-            }
-        }
+        let all: Vec<_> = first.into_iter().chain(named).collect();
+        let all = all.iter().map(|n| n.to_string()).collect();
+        self.load(all, WHOLE);
+    }
+    /// Small pictures of screenshots, each a path, a | and its time.
+    pub fn shots(&mut self, all: Vec<String>) {
+        self.load(all, SMALL);
+    }
+    /// One screenshot as large as it gets, under a name for the theme.
+    pub fn large(&mut self, path: &str) -> String {
+        self.larges += 1;
+        let name = format!("{LIVE}shot {}", self.larges);
+        let (send, path, to) = (self.pictures.0.clone(), path.to_string(), name.clone());
+        std::thread::spawn(move || send.send((to, load_picture(&path, WHOLE))));
+        name
+    }
+    fn load(&mut self, all: Vec<String>, most: [u32; 2]) {
+        let mut new = all;
+        new.retain(|name| !name.is_empty() && self.asked.insert(name.clone()));
         if new.is_empty() {
             return;
         }
@@ -512,7 +553,7 @@ impl Menu {
             for name in new {
                 // The part after | tells an old picture from a new one.
                 let path = name.split('|').next().unwrap_or_default();
-                let picture = load_picture(path);
+                let picture = load_picture(path, most);
                 if send.send((name, picture)).is_err() {
                     return;
                 }
@@ -1079,6 +1120,88 @@ mod tests {
         w.click("Look");
         w.click("Profile");
         assert!(sees(&w, "Switching changes your settings"));
+    }
+
+    #[test]
+    fn notes_stats_and_screenshots_have_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let span = |hits: u32| {
+            serde_json::json!({
+                "any": hits > 0, "hits": hits, "swings": "52%", "reach": "2.94", "combo": 7, "record": "3 and 1",
+                "servers": [{"name": "Summit", "matches": 4, "won": 3, "hits": hits}],
+            })
+        };
+        let facts = serde_json::json!({
+            "notes": {"here": "world:Valley", "places": [
+                {"id": "world:Valley", "name": "Valley", "text": "Old", "marks": [{"index": 0, "name": "Home", "at": "1, 64, 2"}]},
+                {"id": "server:summit.example", "name": "Summit", "text": "Ask Robin", "marks": []}]},
+            "stats": {"any": true, "today": span(0), "week": span(40), "all": span(900)},
+            "shots": {"list": [{"id": "a.png", "name": "Valley", "day": "Today, 14:02", "picture": ""}], "more": 3},
+            "shot_large": "",
+        });
+        let facts = facts.as_object().unwrap().iter();
+        w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+        w.wait();
+        let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
+        w.click("Settings");
+        w.click("Notes");
+        assert!(sees(&w, "1, 64, 2"));
+        assert_eq!(w.ui.state("note_text").text().as_ref(), "Old");
+        w.click("Note for Valley");
+        w.ui.insert(" oak");
+        assert_eq!(w.done(), ["note_write"]);
+        assert_eq!(w.click("Remove Home"), ["note_unmark"]);
+        w.click("Name of the place");
+        w.ui.insert("Mine");
+        w.ui.press(Press::Enter);
+        assert_eq!(w.done(), ["note_mark"]);
+        w.click("Notes for Summit");
+        assert_eq!(w.ui.state("note_text").text().as_ref(), "Ask Robin");
+        assert!(!sees(&w, "Mark where I stand"));
+        w.click("PvP stats");
+        w.click("Today");
+        assert!(sees(&w, "Nothing counted yet"));
+        w.click("All");
+        assert!(sees(&w, "900") && sees(&w, "Summit"));
+        w.click("Delete all PvP stats");
+        assert_eq!(w.click("Delete"), ["stats_clear"]);
+        w.click("Screenshots");
+        assert_eq!(w.click("Show more"), ["shots_more"]);
+        assert_eq!(w.click("Valley, Today, 14:02"), ["shot_show"]);
+        assert_eq!(w.click("Copy"), ["shot_copy"]);
+        assert_eq!(w.click("Delete"), ["shot_delete"]);
+        assert_eq!(w.ui.state("shot").text().as_ref(), "");
+    }
+
+    #[test]
+    fn chat_can_be_searched_and_hidden() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let view = serde_json::json!({"kind": "chat", "text": "", "ideas": [], "more": 0});
+        let log = serde_json::json!({
+            "lines": [{"time": "14:02", "text": "<Robin> gg", "by": "Robin", "mention": false}],
+            "words": ["lucky"], "players": [], "hidden": 2,
+        });
+        w.info.status = Status::View;
+        w.facts = [
+            ("view".to_string(), value(&view)),
+            ("chat_log".into(), value(&log)),
+        ]
+        .into();
+        w.wait();
+        w.click("Search chat");
+        assert!(w.ui.typing());
+        w.ui.insert("gg");
+        assert_eq!(w.done(), ["chat_find"]);
+        assert_eq!(w.click("Players"), ["chat_find"]);
+        assert_eq!(w.click("Copy <Robin> gg"), ["copy"]);
+        w.click("Hide messages like these");
+        assert_eq!(w.ui.state("hide_text").text().as_ref(), "gg");
+        assert_eq!(w.click("Hide"), ["chat_hide"]);
+        assert_eq!(w.click("Show messages with lucky again"), ["chat_unhide"]);
+        w.click("Close the search");
+        assert!(!w.ui.controls().iter().any(|c| c.0 == "Players"));
     }
 
     #[test]

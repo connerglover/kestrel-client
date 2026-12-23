@@ -15,6 +15,11 @@ pub const READS: &[(&str, &str)] = &[
     ("world", "the time, weather and place you are in"),
     ("server", "the server's address and your ping"),
     ("fight", "your own hits"),
+    ("aim", "whether you aim at a player in reach"),
+    ("frames", "how long frames take"),
+    ("card", "how busy your graphics card is"),
+    ("places", "the places you marked in your notes"),
+    ("news", "short messages from Kestrel"),
 ];
 /// Everything a plugin can change, and the lowest and highest value.
 /// Nothing here moves, aims or acts for the player beyond holding the sprint
@@ -52,6 +57,14 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("chat_times", 0., 1.),
     ("chat_clear", 0., 1.),
     ("chat_long", 0., 1.),
+    ("hand_x", -50., 50.),
+    ("hand_y", -50., 50.),
+    ("hand_size", 0.4, 1.5),
+    ("hand_swords", 0., 1.),
+    ("crosshair_tint", 0., 16777215.),
+    ("crosshair_grow", 1., 2.),
+    ("crosshair_spread", 0., 12.),
+    ("crosshair_mark", 0., 1.),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -103,6 +116,9 @@ pub struct About {
     /// Whether it is on until the player decides.
     #[serde(default)]
     pub on: bool,
+    /// Runs as often as plugins that use keys, for things that move with the view.
+    #[serde(default)]
+    pub quick: bool,
 }
 
 pub fn plain(text: &str, most: usize) -> bool {

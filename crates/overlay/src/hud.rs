@@ -8,7 +8,7 @@ pub const FILE: &str = "hud.kui";
 const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
-        "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players",
+        "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players", "message",
     ],
     actions: &[],
 };
@@ -38,6 +38,8 @@ pub struct Shown {
     pub plugins: BTreeMap<String, Vec<Row>>,
     /// Everyone on the server while the player holds the key for it.
     pub players: Value,
+    /// What Kestrel says for a moment, such as which profile is in use now.
+    pub message: String,
 }
 
 /// A picture that the game draws itself, where the theme leaves room for it.
@@ -71,6 +73,12 @@ pub enum Picture {
         left: f32,
     },
     Effect(i32),
+    /// Items with their number.
+    Stack {
+        id: i32,
+        kind: i32,
+        count: i32,
+    },
     /// A place for items in the open window, such as a chest.
     Slot(i32),
     /// One of the pictures the game offers together with a menu.
@@ -96,6 +104,7 @@ impl Picture {
             Self::Figure(id) => ([5, id, 0], 0.),
             Self::Chat => ([6, 0, 0], 0.),
             Self::Window => ([7, 0, 0], 0.),
+            Self::Stack { id, kind, count } => ([8, id, kind], count as f32),
         }
     }
     /// From the name that themes pass on as an element's `piece`.
@@ -112,6 +121,11 @@ impl Picture {
                 id,
                 kind: words.next()?.parse().ok()?,
                 left: words.next()?.parse().ok()?,
+            }),
+            "stack" => Some(Self::Stack {
+                id,
+                kind: words.next()?.parse().ok()?,
+                count: words.next()?.parse().ok()?,
             }),
             "effect" => Some(Self::Effect(id)),
             "slot" => Some(Self::Slot(id)),
@@ -155,6 +169,36 @@ fn row(row: &Row) -> Value {
             ("name", name.as_str().into()),
             ("value", value.as_str().into()),
         ]),
+        Row::Slot { id, kind, count } => {
+            let picture = if *id > 0 {
+                format!("stack {id} {kind} {count}")
+            } else {
+                String::new()
+            };
+            Value::map([
+                ("kind", "slot".into()),
+                ("picture", picture.as_str().into()),
+                ("count", f64::from(*count).into()),
+            ])
+        }
+        Row::Mark { at, kind, name } => Value::map([
+            ("kind", "mark".into()),
+            ("at", f64::from(*at).into()),
+            ("mark", kind.as_str().into()),
+            ("name", name.as_str().into()),
+        ]),
+        Row::Bars(all) => {
+            let bar = |(high, marked): &(f32, bool)| {
+                Value::map([
+                    ("high", f64::from(*high).into()),
+                    ("marked", (*marked).into()),
+                ])
+            };
+            Value::map([
+                ("kind", "bars".into()),
+                ("bars", all.iter().map(bar).collect()),
+            ])
+        }
     }
 }
 /// `keys` tells whether a key is held and `has` whether the plugin shows it.
@@ -248,6 +292,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
         ),
         ("calm", s.calm.into()),
         ("players", s.players.clone()),
+        ("message", s.message.as_str().into()),
         ("gui", gui.data()),
         (
             "plugins",
@@ -434,5 +479,61 @@ mod tests {
         ui.set_data(data(&shown, &Gui::default()));
         ui.update(5.01, [1280., 720.]);
         assert!(ui.moving(), "A pressed key lights up");
+    }
+
+    #[test]
+    fn the_pvp_parts_show_what_the_plugins_send() {
+        let (theme, _) = load(None, "hud.kui", SCREEN, CONTRACT).unwrap();
+        let stack = Row::Slot {
+            id: 1,
+            kind: 0,
+            count: 64,
+        };
+        let empty = Row::Slot {
+            id: 0,
+            kind: 0,
+            count: 0,
+        };
+        let told = Row::Text {
+            label: String::new(),
+            value: "Your helmet is at 9%".into(),
+        };
+        let mark = |at: f32, name: &str| Row::Mark {
+            at,
+            kind: "way".into(),
+            name: name.into(),
+        };
+        let bars = (0..120).map(|i| (i as f32 / 120., i == 60)).collect();
+        let mut shown = Shown {
+            plugins: [
+                ("inventory", vec![stack, empty]),
+                ("notifications", vec![told]),
+                ("compass", vec![mark(0.5, "N"), mark(0.9, "E")]),
+                ("frame_graph", vec![Row::Bars(bars)]),
+            ]
+            .map(|(k, v)| (k.to_string(), v))
+            .into(),
+            ..Default::default()
+        };
+        shown.message = "Bed Wars is in use.".into();
+        let mut ui = Ui::new(
+            Rc::new(theme),
+            SCREEN,
+            data(&shown, &Gui::default()),
+            &Default::default(),
+        );
+        for i in 0..5 {
+            ui.update(f64::from(i), [1280., 720.]);
+        }
+        let text = ui.shown_text();
+        for part in ["Your helmet is at 9%", "N", "E", "Bed Wars is in use."] {
+            assert!(text.iter().any(|t| *t == *part), "{part} in {text:?}");
+        }
+        let pieces = ui.pieces();
+        assert_eq!(pieces.len(), 1);
+        assert!(matches!(
+            Picture::read(&pieces[0].0),
+            Some(Picture::Stack { id: 1, .. })
+        ));
     }
 }

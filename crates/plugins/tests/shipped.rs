@@ -1,7 +1,7 @@
 //! Runs the built client plugins. Build them first with tools/build-client-plugins.py.
 use kestrel_plugins::{
     Guest, Row, Shown, folder,
-    live::{Effect, Game, Item, Slot, Text},
+    live::{Effect, Game, Item, News, Place, Slot, Text},
 };
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
@@ -37,7 +37,8 @@ fn texts(shown: &Shown) -> Vec<&str> {
     let text = |r| match r {
         &Row::Text { ref value, .. } | &Row::Item { ref value, .. } => value.as_str(),
         Row::Effect { value, .. } => value,
-        Row::Key { name, .. } => name,
+        Row::Key { name, .. } | Row::Mark { name, .. } => name,
+        Row::Slot { .. } | Row::Bars(_) => "",
     };
     shown.rows.iter().map(text).collect()
 }
@@ -208,6 +209,141 @@ fn readouts_say_what_happened() {
     assert!(run(&mut all, "ping", &game).rows.is_empty());
     (game.server.on, game.server.ping) = (1, 43);
     assert_eq!(texts(&run(&mut all, "ping", &game)), ["43 ms"]);
+}
+
+#[test]
+fn a_graph_shows_slow_frames() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    assert!(run(&mut all, "frame_graph", &game).rows.is_empty());
+    game.always.fps = 200;
+    // Five milliseconds each, and one slow frame in the third second.
+    for i in 0..800 {
+        game.always.now = i * 5;
+        let time = if i == 500 { 24. } else { 5. };
+        game.frames.times[game.frames.count as usize % game.frames.times.len()] = time;
+        game.frames.count += 1;
+        run(&mut all, "frame_graph", &game);
+    }
+    let shown = run(&mut all, "frame_graph", &game);
+    assert_eq!(texts(&shown), ["", "200", "24"]);
+    let Row::Bars(bars) = &shown.rows[0] else {
+        panic!("no bars");
+    };
+    let slow: Vec<_> = bars.iter().filter(|b| b.1).collect();
+    assert_eq!((bars.len(), slow.len()), (60, 1));
+    assert_eq!(slow[0].0, 1.);
+}
+
+#[test]
+fn a_compass_points_to_places() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    // The game counts from south, and this looks a little west of north.
+    game.player.yaw = 172.;
+    let shown = run(&mut all, "compass", &game);
+    let marks = |shown: &Shown| -> Vec<_> {
+        let mark = |r: &Row| match r {
+            Row::Mark { at, kind, name } => Some((format!("{kind} {name}"), *at)),
+            _ => None,
+        };
+        shown.rows.iter().filter_map(mark).collect()
+    };
+    let all_marks = marks(&shown);
+    assert!(all_marks.contains(&("here N 352".into(), 0.5)));
+    let at = |name: &str| all_marks.iter().find(|m| m.0 == name).map(|m| m.1);
+    assert!(at("way NE").unwrap() > 0.5 && at("way NW").unwrap() < 0.5);
+    assert!(at("way S").is_none());
+
+    let guest = all.get_mut("compass").unwrap();
+    defaults(guest, &mut game);
+    game.settings[2] = 1.;
+    game.places.list[0] = Place {
+        x: 100,
+        y: 64,
+        z: -100,
+        name: Text::new("Village"),
+    };
+    let shown = guest.update(&game).unwrap();
+    // Northeast is 45 degrees, 53 to the right of here.
+    let place = marks(&shown).pop().unwrap();
+    assert_eq!(place.0, "place Village");
+    assert!((place.1 - (0.5 + 53. / 150.)).abs() < 0.01, "{}", place.1);
+}
+
+#[test]
+fn the_bag_the_card_and_messages_show_what_there_is() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    game.items.slots[9] = Slot {
+        id: 262,
+        kind: 0,
+        count: 64,
+    };
+    let bag = run(&mut all, "inventory", &game).rows;
+    assert_eq!(bag.len(), 27);
+    let arrows = Row::Slot {
+        id: 262,
+        kind: 0,
+        count: 64,
+    };
+    assert_eq!(bag[0], arrows);
+
+    assert!(run(&mut all, "graphics_card", &game).rows.is_empty());
+    game.card.name = Text::new("RTX 5070 Ti");
+    (game.card.load, game.card.heat) = (41.4, -1.);
+    let card = run(&mut all, "graphics_card", &game);
+    assert_eq!(texts(&card), ["RTX 5070 Ti", "41%"]);
+    game.card.heat = 63.;
+    let card = run(&mut all, "graphics_card", &game);
+    assert_eq!(texts(&card), ["RTX 5070 Ti", "41%", "63 °C"]);
+
+    game.items.armor[1] = Item {
+        id: 311,
+        kind: 0,
+        count: 1,
+        left: 100,
+        whole: 528,
+        name: Text::new(""),
+    };
+    game.always.now = 1000;
+    assert!(run(&mut all, "notifications", &game).rows.is_empty());
+    game.items.armor[1].left = 74;
+    let low = run(&mut all, "notifications", &game);
+    assert_eq!(texts(&low), ["Your chestplate is at 14%"]);
+    game.always.now += 1000;
+    game.news = News {
+        count: 1,
+        kind: 1,
+        text: Text::new("Match won. 4 hits, longest combo 3"),
+    };
+    assert_eq!(texts(&run(&mut all, "notifications", &game)).len(), 2);
+    game.always.now += 3500;
+    let later = run(&mut all, "notifications", &game);
+    assert_eq!(texts(&later), ["Match won. 4 hits, longest combo 3"]);
+    game.always.now += 1000;
+    assert!(run(&mut all, "notifications", &game).rows.is_empty());
+}
+
+#[test]
+fn a_crosshair_reacts_only_where_it_may() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    let mut names = |game: &Game| -> Vec<_> {
+        let shown = run(&mut all, "reactive_crosshair", game);
+        shown.changes.into_keys().collect()
+    };
+    assert!(names(&game).is_empty());
+    game.aim.player = 1;
+    assert_eq!(names(&game), ["crosshair_grow", "crosshair_tint"]);
+    game.aim.player = 0;
+    game.fight.hits += 1;
+    assert_eq!(names(&game), ["crosshair_mark"]);
+    game.always.now += 300;
+    assert!(names(&game).is_empty());
+    game.fight.hits += 1;
+    (game.aim.player, game.aim.off) = (1, 1);
+    assert!(names(&game).is_empty());
 }
 
 #[test]

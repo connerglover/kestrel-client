@@ -315,3 +315,45 @@ pub(super) fn publish_bytes(
     }
     Ok(())
 }
+
+/// Move a file or folder to the Recycle Bin.
+#[cfg(windows)]
+pub fn recycle(path: &Path) -> std::result::Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_WANTNUKEWARNING,
+        SHFILEOPSTRUCTW, SHFileOperationW,
+    };
+    if !path.is_absolute() || !path.exists() {
+        return Err("It is no longer there.".into());
+    }
+    // The list of files ends with an empty one.
+    let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
+    from.extend([0, 0]);
+    // Windows still asks when something is too large for the bin.
+    let flags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_WANTNUKEWARNING;
+    let mut what = SHFILEOPSTRUCTW {
+        hwnd: std::ptr::null_mut(),
+        wFunc: FO_DELETE,
+        pFrom: from.as_ptr(),
+        pTo: std::ptr::null(),
+        fFlags: flags as u16,
+        fAnyOperationsAborted: 0,
+        hNameMappings: std::ptr::null_mut(),
+        lpszProgressTitle: std::ptr::null(),
+    };
+    // SAFETY: the names stay alive during the call and end the way it expects.
+    let failed = unsafe { SHFileOperationW(&mut what) };
+    if what.fAnyOperationsAborted != 0 {
+        return Err("You chose to keep it.".into());
+    }
+    if failed != 0 || path.exists() {
+        return Err("Another program may be using it.".into());
+    }
+    Ok(())
+}
+/// Other systems have no bin that every desktop shares.
+#[cfg(not(windows))]
+pub fn recycle(_: &Path) -> std::result::Result<(), String> {
+    Err("Delete it in your file manager instead.".into())
+}

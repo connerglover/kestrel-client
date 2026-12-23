@@ -55,6 +55,18 @@ state line1 = ""
 state line2 = ""
 state line3 = ""
 state sign_at = 0
+state searching = false  // The messages show with their search
+state chat_find = ""
+state chat_kind = "All"
+state chat_at = 1
+state hiding = false     // Choosing what to hide
+state hide_text = ""
+state hide_kind = "word"
+state note_place = ""    // The world or server whose notes show
+state note_text = ""
+state mark_name = ""
+state span = "Today"     // Which days the stats are about
+state shot = ""          // The screenshot that shows large
 
 let accent = #a9c8ee
 let on_accent = #0d1a2b
@@ -102,6 +114,9 @@ let i_plugins = "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM4 7.500l8 4.500 8-4.500M12 1
 let i_layout = "M4 5h16v14H4z M4 10h16 M10 10v9"
 let i_profile = "M7 4.500h10V20l-5-3.500L7 20Z"
 let i_progress = "M7 4.500h10v5a5 5 0 0 1-10 0ZM7 6H4v1.500A3 3 0 0 0 7 10.500M17 6h3v1.500a3 3 0 0 1-3 3M12 14.500v3M8.500 19.500h7"
+let i_shots = "M4 7.500h4l1.500-2h5l1.500 2h4v11H4ZM12 9.700a3.200 3.200 0 1 1 0 6.400 3.200 3.200 0 0 1 0-6.400"
+let i_notes = "M6 4.500h12v15H6ZM9 9h6M9 12.300h6M9 15.600h3.500"
+let i_stats = "M5 19.500h14M7 16v-4.500M12 16V6M17 16V9"
 let i_general = "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"
 
 let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Kestrel"
@@ -123,7 +138,9 @@ let flats = [
 let begun = c_name != "New world" or c_mode != "Survival" or c_type != "default" or c_seed != "" or c_level != "Normal" or c_cheats or c_chest or not c_built
 
 key "escape" {
-  if status == "view" { view_close() }
+  if status == "view" and searching { set searching = false }
+  else if status == "view" { view_close() }
+  else if shot != "" { set shot = "" }
   else if asking != "" { set asking = "" }
   else if typing != "" { set typing = "" }
   else if renaming != "" { set renaming = "" }
@@ -505,7 +522,8 @@ part Entry(id, name, shape) {
     fill: on ? chosen : hover ? faint : clear
     color: on or hover ? ink : soft
     animate fill, color 140ms
-    on click { set query = ""  set typing = ""  set plugin = ""  set page = id  if id == "servers" { servers_check() }  if id == "progress" { progress_check() } }
+    on click { set query = ""  set typing = ""  set plugin = ""  set page = id  if id == "servers" { servers_check() }  if id == "progress" { progress_check() }
+      if id == "notes" { set note_place = pick(notes.places, 0).id  set note_text = pick(notes.places, 0).text } }
     Glyph(shape, 20)
     if not slim { text { text: name } }
   }
@@ -543,7 +561,8 @@ part Window() {
           width: slim ? 56 : 214  padding: [4, 8, 8, 8]  gap: short ? 0 : 2  shrink: 0  scroll: true  opacity: away ? 0 : 1
           if home { Entry("worlds", "Worlds", i_worlds)  Entry("servers", "Servers", i_servers) }
           else if here { Entry("here", here.server ? "Server" : "This world", i_here)  Entry("progress", "Progress", i_progress) }
-          if home or here { box { height: 1  fill: rule  margin: [short ? 3 : 7, 2]  shrink: 0 } }
+          if shots { Entry("shots", "Screenshots", i_shots)  Entry("notes", "Notes", i_notes)  Entry("stats", "PvP stats", i_stats) }
+          if home or here or shots { box { height: 1  fill: rule  margin: [short ? 3 : 7, 2]  shrink: 0 } }
           Entry("look", looks ? "Look" : "View", i_look)
           Entry("display", "Display", i_display)
           Entry("controls", "Controls", i_controls)
@@ -563,6 +582,9 @@ part Window() {
             if page == "servers" { Servers() }
             if page == "here" { Here() }
             if page == "progress" { Progress() }
+            if page == "shots" { Shots() }
+            if page == "notes" { Notes() }
+            if page == "stats" { Stats() }
             if page == "look" { Look() }
             if page == "display" { Top("Display")  Group("display", "")  Group("display_old", "Only with the Original look") }
             if page == "controls" { Controls() }
@@ -811,6 +833,15 @@ part Profile() {
   }
   row { margin: [16, 0, 12, 0]  row { radius: 10  on click { profile_backup() }  Btn("Back up this profile", true) } }
   text { text: "Duplicate, rename, restore and delete are in the launcher."  size: 13  color: soft  wrap: true }
+  if len(rules.list) {
+    Heading("Profile switching")
+    row { radius: 8  label: "Switch by server or world" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Flip("Switch by server or world", "Rules are added and changed in the launcher, under Plugins", rules.on) }
+    box { height: 1  fill: rule }
+    each r in rules.list {
+      row { min_height: 50  gap: 14  align: center  opacity: rules.on ? 1 : 0.5  Words(r.server == "" ? "When I open any world of my own" : "When I join " + r.server, r.profile == "" ? "Its profile is gone, so nothing changes" : "Use " + r.profile, "") }
+      box { height: 1  fill: rule }
+    }
+  }
 }
 part Layout() {
   Top("HUD and menus")
@@ -851,6 +882,116 @@ part Plugin(p) {
   }
   text { text: p.note + (p.sees == "" ? "" : " " + p.sees)  color: soft  wrap: true  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1 }
   each c in p.settings { Control(c, "") }
+  if p.id == "graphics_card" and card and not card.heat { text { text: "Heat isn't available on this card's driver, so it is left out."  size: 13  color: warn_ink  wrap: true  margin: [12, 0, 0, 0] } }
+}
+
+// ---------- What Kestrel keeps for the player ----------
+
+part Nothing(name, about) {
+  column { grow: 1  min_height: 220  align: center  justify: center  gap: 10  Title2(name)  text { text: about  color: soft  wrap: true  text_align: center  max_width: 420 } }
+}
+part Shots() {
+  row { min_height: 40  align: center  margin: [0, 0, 12, 0]  Title("Screenshots")  row { radius: 8  on click { shots_folder() }  Small("Open folder", false) } }
+  if len(shots.list) == 0 { Nothing("No screenshots yet", "Press F2 while you play. They show up here with the world or server they are from.") }
+  row {
+    wrap: true  gap: 12
+    each s in shots.list {
+      column {
+        width: narrow ? 100% : 31.8%  radius: 10  clip: true  shrink: 0  fill: hover ? hovered : faint  label: s.name + ", " + s.day
+        scale: pressed ? 0.98 : 1
+        animate fill 140ms
+        animate scale 260ms spring
+        on click { shot_show(s.id)  set shot = s.id }
+        box { width: 100%  aspect: 1.778  fill: #3a506f  fill2: #7f9bb8  angle: 180  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 200ms { opacity: 0 } } }
+        column { padding: [8, 12, 10, 12]  text { text: s.name  weight: 700 }  text { text: s.day  size: 12.5  color: soft } }
+      }
+    }
+  }
+  if shots.more > 0 { row { margin: [16, 0, 0, 0]  row { radius: 10  on click { shots_more() }  Btn("Show more", false) } } }
+}
+part Shot(s) {
+  box {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0a0d14b3
+    modal: true  on outside { set shot = "" }
+    enter 150ms { opacity: 0 }
+    let wide = min(min(width - 48, (height - 170) * 1.778), 1100)
+    column {
+      width: wide + 32  padding: 16  gap: 14  radius: 14  fill: #1f242e  border: 1  border_color: rule
+      shadow: 50  shadow_color: #00000080  shadow_y: 18
+      box {
+        width: wide  height: wide / 1.778  radius: 9  clip: true  fill: #11151d
+        image { source: s.picture  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
+        image { source: shot_large  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
+      }
+      row {
+        gap: 10  align: center  wrap: true
+        Words(s.name, s.day, "")
+        row { radius: 10  on click { shot_copy(s.id) }  Btn("Copy", false) }
+        row { radius: 10  on click { set shot = ""  shot_delete(s.id) }  Btn("Delete", false) }
+        row { radius: 10  autofocus: true  on click { set shot = "" }  Btn("Close", true) }
+      }
+      if message != "" { text { text: message  size: 13  color: soft } }
+    }
+  }
+}
+part Notes() {
+  Top("Notes")
+  text { text: "Kept on this computer, for each world or server."  color: soft  wrap: true  margin: [0, 0, 12, 0] }
+  if len(notes.places) == 0 { Nothing("No notes yet", "Open a world or join a server, and write down what you want to remember about it.") }
+  if len(notes.places) > 1 {
+    row {
+      self: start  wrap: true  radius: 9  padding: 3  gap: 2  fill: faint  margin: [0, 0, 12, 0]
+      each p in notes.places { row { radius: 7  label: "Notes for " + p.name  on click { set note_place = p.id  set note_text = p.text }  Pill(p.name, note_place == p.id) } }
+    }
+  }
+  each p in notes.places {
+    if p.id == note_place {
+      if len(notes.places) == 1 { text { text: p.name  weight: 700  margin: [0, 0, 8, 0] } }
+      box {
+        height: 170  shrink: 0  Field()
+        input { bind: note_text  lines: true  caret: "end"  limit: 4000  height: 170  padding: [10, 12]  line: 1.45  label: "Note for " + p.name  placeholder: "Write something to remember"  on change { note_write(p.id, note_text) } }
+      }
+      Heading("Places")
+      if len(p.marks) == 0 { text { text: "No places yet."  color: soft } }
+      each m in p.marks {
+        row { min_height: 50  gap: 14  align: center  Words(m.name, m.at, "")  row { radius: 8  label: "Remove " + m.name  on click { note_unmark(p.id, m.index) }  Small("Remove", false) } }
+        box { height: 1  fill: rule }
+      }
+      if p.id == notes.here {
+        row {
+          gap: 10  margin: [14, 0, 0, 0]  align: center
+          box { width: 220  height: 40  shrink: 0  Field()  input { bind: mark_name  label: "Name of the place"  placeholder: "Name, if you like"  height: 40  padding: [0, 12]  limit: 24  on submit { note_mark(mark_name)  set mark_name = "" } } }
+          row { radius: 10  on click { note_mark(mark_name)  set mark_name = "" }  Btn("Mark where I stand", true) }
+        }
+      }
+    }
+  }
+}
+part Count(value, name) {
+  column { width: narrow ? 48% : 18.9%  min_width: 116  padding: [12, 14]  radius: 10  fill: faint  text { text: value  size: 24  weight: 760  spacing: -0.03 }  text { text: name  size: 12.5  color: soft  wrap: true } }
+}
+part Cells(a, b, c, d, head) {
+  row {
+    min_height: 38  gap: 12  align: center  color: head ? soft : ink  size: head ? 12.5 : 14
+    text { text: a  grow: 1  min_width: 0 }
+    each n in [b, c, d] { row { width: 72  justify: end  text { text: n } } }
+  }
+  box { height: 1  fill: rule }
+}
+part Stats() {
+  let now = span == "Today" ? stats.today : span == "This week" ? stats.week : stats.all
+  row { min_height: 40  align: center  margin: [0, 0, 12, 0]  Title("PvP stats")  if stats.any { row { radius: 8  label: "Delete all PvP stats"  on click { set asking = "stats" }  Small("Delete all", true) } } }
+  text { text: "Counted on this computer from what your game sees. Never sent anywhere."  color: soft  wrap: true  margin: [0, 0, 12, 0] }
+  if not stats.any { Nothing("Nothing counted yet", "Play a match and come back.") }
+  else {
+    row { self: start  radius: 9  padding: 3  gap: 2  fill: faint  each n in ["Today", "This week", "All"] { row { radius: 7  label: n  on click { set span = n }  Pill(n, span == n) } } }
+    if not now.any { Nothing("Nothing counted yet", "Play a match and come back.") }
+    else {
+      row { wrap: true  gap: 10  margin: [14, 0]  Count(now.hits, "Hits")  Count(now.swings, "Swings that hit")  Count(now.reach, "Usual reach in blocks")  Count(now.combo, "Longest combo")  Count(now.record, "Wins and losses") }
+      Cells("Server", "Matches", "Won", "Hits", true)
+      each s in now.servers { Cells(s.name, s.matches, s.won, s.hits, false) }
+    }
+  }
 }
 
 part Fact(name, value) {
@@ -1291,7 +1432,7 @@ part Ask(name, about, go) {
       row {
         gap: 10  justify: end  margin: [6, 0, 0, 0]
         row { radius: 10  on click { set asking = "" }  Btn("Cancel", false) }
-        row { radius: 10  autofocus: true  on click { if asking == "exit" { exit() } else if asking == "delete" { here_delete() } else { options_reset() }  set asking = "" }  row { height: 40  padding: [0, 16]  radius: 10  align: center  fill: hover ? #e4475f : bad  weight: 740  text { text: go } } }
+        row { radius: 10  autofocus: true  on click { if asking == "exit" { exit() } else if asking == "delete" { here_delete() } else if asking == "stats" { stats_clear() } else { options_reset() }  set asking = "" }  row { height: 40  padding: [0, 16]  radius: 10  align: center  fill: hover ? #e4475f : bad  weight: 740  text { text: go } } }
       }
     }
   }
@@ -1553,9 +1694,65 @@ part Boxes() {
 
 // ---------- Chat, signs and commands ----------
 
+// The messages of this session with a search. It covers the ones Minecraft shows.
+part Messages() {
+  column {
+    padding: 12  gap: 10  radius: 12  glass: blur  fill: solid ? deep : #161a22eb  border: 1  border_color: rule  piece: "window"
+    enter 160ms out { y: 8  opacity: 0 }
+    row {
+      gap: 8  align: center  wrap: true
+      box {
+        grow: 1  min_width: 150  height: 34  Field()
+        row { height: 34  padding: [0, 0, 0, 10]  align: center  color: soft  Glyph(i_find, 16)  input { bind: chat_find  ring: clear  autofocus: true  label: "Search chat"  placeholder: "Search chat"  grow: 1  height: 34  padding: [0, 8]  limit: 60  color: ink  on change { set chat_at = 1  chat_find(chat_find, chat_kind) } } }
+      }
+      row { radius: 9  padding: 3  gap: 2  fill: faint  shrink: 0  each n in ["All", "Players", "Server", "Mentions"] { row { radius: 7  label: n  on click { set chat_kind = n  set chat_at = 1  chat_find(chat_find, n) }  Pill(n, chat_kind == n) } } }
+      row { radius: 8  label: "Close the search"  on click { set searching = false }  Square(i_cross) }
+    }
+    column {
+      height: clamp(height - (hiding ? 330 : 220), 90, 300)  scroll: true  bind: chat_at
+      if len(chat_log.lines) == 0 { text { text: "Nothing matches. Try another word or show all messages."  color: soft  wrap: true  margin: [8, 0] } }
+      each l in chat_log.lines {
+        row {
+          let over = hover
+          min_height: 30  gap: 10  padding: [3, 4, 3, 6]  radius: 7  align: center  shrink: 0  fill: l.mention ? #a9c8ee24 : hover ? faint : clear
+          text { text: l.time  size: 12  color: soft  width: 34  shrink: 0 }
+          text { text: l.text  wrap: true  grow: 1  min_width: 0  line: 1.35 }
+          row { radius: 7  label: "Copy " + l.text  opacity: over or focus ? 1 : 0.55  on click { copy(l.text, "Copied.") }  row { height: 24  padding: [0, 8]  radius: 7  align: center  size: 12  weight: 640  fill: hover ? hovered : faint  text { text: "Copy" } } }
+        }
+      }
+    }
+    if hiding {
+      column {
+        gap: 8
+        box { height: 1  fill: rule }
+        text { text: "Choose words or players to hide."  color: soft }
+        row {
+          gap: 8  align: center
+          row { radius: 9  padding: 3  gap: 2  fill: faint  shrink: 0  each n in ["word", "player"] { row { radius: 7  label: n == "word" ? "Word" : "Player"  on click { set hide_kind = n }  Pill(n == "word" ? "Word" : "Player", hide_kind == n) } } }
+          box { grow: 1  height: 34  Field()  input { bind: hide_text  label: hide_kind == "word" ? "Word to hide" : "Player to hide"  placeholder: hide_kind == "word" ? "Word" : "Player name"  height: 34  padding: [0, 11]  limit: 60  on submit { chat_hide(hide_kind, hide_text)  set hide_text = "" } } }
+          row { radius: 8  disabled: hide_text == ""  opacity: hide_text == "" ? 0.5 : 1  on click { chat_hide(hide_kind, hide_text)  set hide_text = "" }  Small("Hide", false) }
+        }
+        if len(chat_log.words) or len(chat_log.players) {
+          row {
+            gap: 6  wrap: true
+            each w in chat_log.words { row { radius: 7  label: "Show messages with " + w + " again"  on click { chat_unhide("word", w) }  Hidden(w) } }
+            each w in chat_log.players { row { radius: 7  label: "Show messages from " + w + " again"  on click { chat_unhide("player", w) }  Hidden("From " + w) } }
+          }
+        }
+      }
+    }
+    row {
+      gap: 12  align: center
+      row { radius: 8  on click { if not hiding and chat_find != "" { set hide_text = chat_find  set hide_kind = "word" }  set hiding = not hiding }  Small(hiding ? "Done" : "Hide messages like these", false) }
+      text { text: message != "" ? message : chat_log.hidden > 0 ? chat_log.hidden + " hidden today" : ""  size: 13  color: soft  grow: 1  min_width: 0 }
+    }
+  }
+}
+part Hidden(name) { row { height: 28  padding: [0, 6, 0, 10]  gap: 4  radius: 7  align: center  size: 13  fill: hover ? hovered : faint  text { text: name }  Glyph(i_cross, 14) } }
 part Say() {
   column {
     absolute: true  left: 12  bottom: 12  width: min(width - 24, 560)  gap: 6
+    if searching and chat_log { Messages() }
     if len(view.ideas) {
       column {
         padding: 5  radius: 12  glass: blur  fill: deep  border: 1  border_color: rule  piece: "window"
@@ -1574,8 +1771,9 @@ part Say() {
       gap: 8
       row {
         height: 42  padding: [0, 14]  radius: 12  align: center  grow: 1  glass: blur  fill: deep  border: 1  border_color: rule  piece: "window"
-        input { bind: said  ring: clear  autofocus: true  caret: "end"  limit: 100  grow: 1  label: "Message"  placeholder: "Message everyone, or type / for commands"  on change { view_text("said", said) }  on submit { view_send(said) } }
+        input { bind: said  ring: clear  autofocus: true  caret: "end"  limit: 100  grow: 1  label: "Message"  placeholder: "Message everyone, or type / for commands"  on change { view_text("said", said) }  on submit { set searching = false  view_send(said) } }
       }
+      if chat_log { row { radius: 12  label: "Search chat"  piece: "window"  on click { set chat_find = ""  set chat_kind = "All"  set chat_at = 1  set hiding = false  set searching = not searching  chat_find("", "All") }  row { width: 42  height: 42  radius: 12  align: center  justify: center  glass: blur  fill: searching ? chosen : hover ? hovered : deep  border: 1  border_color: rule  Glyph(i_find, 18) } } }
       if view.sleeping { row { radius: 10  on click { view_close() }  piece: "window"  Btn("Leave bed", true) } }
     }
   }
@@ -1782,6 +1980,8 @@ screen game {
   else if status == "quick" { Quick() }
   else if status != "closed" { Pause() }
   if asking == "exit" { Ask("Quit Minecraft?", "", "Quit") }
+  if shot != "" { each s in shots.list { if s.id == shot { Shot(s) } } }
+  if asking == "stats" { Ask("Delete all PvP stats?", "This can't be undone.", "Delete") }
   if asking == "delete" { Ask("Delete this world?", "It moves to your deleted worlds. You can restore it from there.", "Delete") }
   if asking == "reset" { Ask("Reset every setting?", full ? "Your worlds, servers and packs stay." : "", "Reset") }
 }

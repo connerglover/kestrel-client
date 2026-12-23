@@ -32,6 +32,20 @@ pub enum Row {
         name: String,
         value: String,
     },
+    /// A place in a grid. `id` is 0 when it is empty.
+    Slot {
+        id: i32,
+        kind: i32,
+        count: i32,
+    },
+    /// Something on a line, from 0 to 1.
+    Mark {
+        at: f32,
+        kind: String,
+        name: String,
+    },
+    /// Bars from 0 to 1, and whether each stands out.
+    Bars(Vec<(f32, bool)>),
 }
 /// A plugin's latest answer.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -116,8 +130,9 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
                 return true;
             }
             let about = &w.guest.about;
-            let keys =
-                w.asked.keys.iter().any(|k| *k != 0) || about.reads.iter().any(|r| r == "keys");
+            let keys = about.quick
+                || w.asked.keys.iter().any(|k| *k != 0)
+                || about.reads.iter().any(|r| r == "keys");
             w.next = now + Duration::from_secs(1) / if keys { QUICK } else { CALM };
             let mut game = game;
             game.settings = w.asked.settings;

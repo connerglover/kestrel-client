@@ -502,7 +502,7 @@ final class Views {
             Boxes.mouse((HandledScreen) screen, x, y, button, down, wheel);
         } else if (screen instanceof ChatScreen) {
             ChatHud chat = client.inGameHud.getChatHud();
-            if (wheel != 0) {
+            if (wheel != 0 && over(WINDOW, x, y) < 0) {
                 chat.scroll((wheel > 0 ? 1 : -1) * (Screen.hasShiftDown() ? 1 : 7));
             }
             if (button == 0 && down && over(WINDOW, x, y) < 0) {

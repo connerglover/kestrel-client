@@ -299,6 +299,7 @@ public final class Hooks {
         if (client.world != null) {
             Requests.entered(client);
         }
+        Book.look(client);
         while (quick.wasPressed()) {
             if (client.currentScreen == null && client.player != null) {
                 client.setScreen(new MenuScreen(MenuScreen.QUICK));

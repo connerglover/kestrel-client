@@ -12,7 +12,7 @@ If any part fails, Kestrel turns itself off, writes the reason to the log and th
 
 ## What works
 
-Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 40 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
+Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 47 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
 
 Minecraft's own screen stays open underneath for the ones that need its rules. `Views.java` and `Boxes.java` tell the theme what it holds and pass clicks and keys on, so items move exactly as they do in Minecraft. `Plugins.java` tells plugins about the game and carries out what they change.
 
@@ -70,6 +70,21 @@ It takes settings and keys that 1.8.9 knows, worlds, resource packs and screensh
 The Files page lists worlds, screenshots, resource packs, shaders, themes, backups and logs. Deleted files go to the Recycle Bin on Windows, and to `deleted files` in Kestrel's folder on other systems. Worlds, resource packs, profiles and themes can also be dropped on the window.
 
 A shared profile is a `.kprofile` file and a theme a `.ktheme` file. Both are zip files with a checked list of contents. They never hold accounts, server addresses, folders or plugins, only the names of the plugins that are on. `crates/store/src/share.rs` reads them and refuses anything it doesn't expect. A theme has to work before it can be added.
+
+## PvP plugins, notes and chat
+
+Seven plugins are new: frame graph, compass, inventory, graphics card, notifications, hand and items, and reactive crosshair. The rest is part of Kestrel:
+
+- The pause menu has pages for screenshots, notes and PvP stats. Notes belong to a world or server and can mark places, which the compass can show.
+- The button beside the chat field searches what arrived since the game started, copies messages and hides them by word or player. Nothing hidden is lost. Messages are not saved, only the words and names to hide.
+- Stats count hits on other players, swings near them, reach, combos and results that a server shows as a title. They stay in `stats.json` on this computer.
+- Rules pick a profile when you join a server or open a world. They are on the launcher's Plugins page. A switch by hand wins until you leave.
+
+Kestrel keeps these in `notes.json`, `stats.json`, `chat.json`, `screenshots.json` and `rules.json` in its data folder. A damaged file is set aside and never overwritten. Deleted screenshots go to the Recycle Bin.
+
+On Hypixel the reactive crosshair doesn't react to players. See [what plugins can see](plugins.md#what-it-can-see).
+
+Tried in the real game with a stand-in for another player and pretended servers. Not tried: real servers and their titles, a graphics card that isn't from NVIDIA, and long chats on a busy server.
 
 ## How the world is drawn
 

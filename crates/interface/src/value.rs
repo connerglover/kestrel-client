@@ -102,6 +102,7 @@ pub const FUNCTIONS: &[(&str, usize, usize)] = &[
     ("round", 1, 1),
     ("floor", 1, 1),
     ("abs", 1, 1),
+    ("number", 1, 1),
     ("sin", 1, 1),
     ("mod", 2, 2),
     ("len", 1, 1),
@@ -131,6 +132,10 @@ pub fn call(name: &str, args: &[Value]) -> Value {
         "round" => n(0).round().into(),
         "floor" => n(0).floor().into(),
         "abs" => n(0).abs().into(),
+        "number" => {
+            let typed = args[0].text().trim().parse().ok();
+            typed.filter(|n: &f64| n.is_finite()).unwrap_or(0.).into()
+        }
         "sin" => n(0).sin().into(),
         "mod" if n(1) != 0. => n(0).rem_euclid(n(1)).into(),
         "len" => match &args[0] {

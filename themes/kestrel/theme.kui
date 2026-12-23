@@ -27,6 +27,9 @@ state file = ""          // The file that a dialog is about
 state look_for = ""      // The search on the Files page
 state new_name = ""
 state new_address = ""
+state rule_id = 0         // The rule that is being changed. 0 is a new one
+state rule_own = false   // The rule is for the player's own worlds
+state rule_for = 0       // The profile it picks
 
 // Color
 let accents = [#a9c8ee, #ffb185, #e6e9ee, #a5d9b8, #d3b8f0, #f0d98a]
@@ -649,6 +652,14 @@ part Plugins() {
           row { radius: 8  on click { plugin_add() }  Button("Add a plugin", false) }
         }
         text { text: "For the " + profile.name + " profile. Changes also show in a game that is open once you pause it."  color: soft  wrap: true  margin: [8, 0, 0, 0] }
+        Heading("Every profile")
+        row {
+          min_height: 60  gap: 14  align: center  padding: [8, 2]
+          Words("Profile switching", "Picks a profile by server or world")
+          row { radius: 8  label: "Options for Profile switching"  on click { set plugin = "profile switching" }  Button("Options", false) }
+          row { radius: 10  label: "Profile switching" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Switch(rules.on) }
+        }
+        Rule()
         each p in plugins {
           if p.first { Heading(p.group) }
           row {
@@ -661,9 +672,33 @@ part Plugins() {
         }
         if len(plugins) == 0 { text { text: "There are no plugins here. Install Kestrel again to get its own, or add one."  color: soft  wrap: true  margin: [18, 0] } }
       }
-    } else {
+    } else if plugin == "profile switching" { Switching() }
+    else {
       each p in plugins { if p.id == plugin { Plugin(p) } }
     }
+  }
+}
+part Switching() {
+  column {
+    width: 100%  max_width: 720
+    enter 240ms { opacity: 0 }
+    row { align: center  gap: 12
+      row { radius: 8  label: "Back to plugins"  on click { set plugin = "" }  row { width: 32  height: 32  radius: 8  align: center  justify: center  fill: hover ? hovered : clear  Glyph("m14 6-6 6 6 6", 20) } }
+      text { text: "Profile switching"  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+      row { radius: 10  label: "Profile switching" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Switch(rules.on) }
+    }
+    text { text: "Picks a profile by server or world"  color: soft  wrap: true  margin: [8, 0, 14, 0] }
+    each r in rules.list {
+      let when = r.server == "" ? "When I open any world of my own" : "When I join " + r.server
+      row {
+        min_height: 60  gap: 8  align: center  padding: [8, 2]
+        Words(when, "Use " + r.profile)
+        row { radius: 8  label: "Edit: " + when  on click { set rule_id = r.id  set rule_own = r.server == ""  set new_address = r.server  set rule_for = r.profile_id  set asking = "rule" }  Button("Edit", false) }
+        row { radius: 8  label: "Remove: " + when  on click { rule_remove(r.id) }  Button("Remove", false) }
+      }
+      Rule()
+    }
+    row { margin: [16, 0, 0, 0]  row { radius: 8  on click { set rule_id = 0  set rule_own = false  set new_address = ""  set rule_for = profile.id  set asking = "rule" }  Button("Add a rule", true) } }
   }
 }
 part Plugin(p) {
@@ -1233,6 +1268,7 @@ part AskProfile() {
       if dialog == "file" { each f in files.rows { if f.id == file { AskFile(f) } } }
       if dialog == "world" { each f in files.rows { if f.id == file { AskWorld(f) } } }
       if dialog == "profile" { AskNew() }
+      if dialog == "rule" { AskRule() }
       if not shared and not share { each p in profiles { if p.id == open_id {
         if asking == "rename" { AskRename(p) }
         if asking == "duplicate" { AskDuplicate(p) }
@@ -1262,6 +1298,35 @@ part AskNew() {
     gap: 8  justify: end  margin: [18, 0, 0, 0]
     Cancel()
     row { radius: 8  default: true  disabled: not fine  opacity: fine ? 1 : 0.5  on click { if from == "This profile" { profile_add(new_name) } else { profile_new(new_name) } set shown = 0  set page = "profile"  set asking = "" }  Button("Create", true) }
+  }
+}
+part AskRule() {
+  let fine = rule_own or (new_address != "" and not contains(new_address, " "))
+  Dialog("Rule")
+  row {
+    align: center  margin: [0, 0, 10, 0]
+    text { text: "When I"  grow: 1 }
+    row {
+      radius: 8  padding: 3  gap: 2  fill: faint
+      each own in [false, true] { let name = own ? "Open a world" : "Join a server"  row { radius: 6  label: name  on click { set rule_own = own }  Choice(name, rule_own == own) } }
+    }
+  }
+  if not rule_own { box { height: 38  margin: [0, 0, 8, 0]  Field()  input { bind: new_address  label: "Address"  placeholder: "summit.example"  autofocus: true  height: 38  padding: [0, 12]  limit: 200 } } }
+  each p in profiles {
+    row {
+      label: "Pick " + p.name + (rule_for == p.id ? ", chosen" : "")
+      gap: 12  min_height: 40  padding: [4, 8]  margin: [0, -8]  radius: 9  align: center  fill: hover ? hovered : clear
+      animate fill 140ms
+      on click { set rule_for = p.id }
+      Box(rule_for == p.id)
+      text { text: p.name  grow: 1 }
+    }
+  }
+  text { text: "If two rules fit, the first one counts. Switching by hand always wins until you leave."  size: 12.5  color: soft  wrap: true  margin: [10, 0, 0, 0] }
+  row {
+    gap: 8  justify: end  margin: [18, 0, 0, 0]
+    Cancel()
+    row { radius: 8  default: true  disabled: not fine  opacity: fine ? 1 : 0.5  on click { rule_set(rule_id, rule_own ? "" : new_address, rule_for)  set asking = "" }  Button("Save", true) }
   }
 }
 part AskRename(p) {

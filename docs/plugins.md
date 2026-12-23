@@ -2,7 +2,7 @@
 
 A plugin adds one thing to the game, such as a click counter, a zoom key or another crosshair. Kestrel's own are in [plugins/client](../plugins/client), and yours work the same way.
 
-A plugin sees the parts of the game that its description names and answers with lines to show and values to change. It can't open files, use the network, run programs, read chat or move, aim or click for you. The theme decides what its lines look like.
+A plugin sees the parts of the game that its description names and answers with lines to show and values to change. It can't open files, use the network, run programs, read chat or move, aim or click for you. Chat search, notes, screenshots, PvP stats and profile switching belong to Kestrel itself and are not plugins. The theme decides what its lines look like.
 
 # Install one
 
@@ -81,6 +81,7 @@ Without `--source` the command builds all of Kestrel's own.
 | `changes` | What it can change. Other changes are ignored |
 | `settings` | Up to 24, in the order the code counts them |
 | `on` | `true` when it starts turned on |
+| `quick` | `true` to run 120 times a second, for lines that move with the view |
 
 A setting has an `id`, `label`, `kind`, `default` and an optional `note`.
 
@@ -105,8 +106,15 @@ A setting has an `id`, `label`, `kind`, `default` and an optional `note`.
 | `world` | `g.world` | Time, weather, light, biome, resource pack |
 | `server` | `g.server` | Address, ping, player count |
 | `fight` | `g.fight` | Your hits, hits on you, and the reach of your last hit |
+| `aim` | `g.aim` | Whether you aim at a player you can see and reach |
+| `frames` | `g.frames` | How long each of the last 120 frames took |
+| `card` | `g.card` | Name, load, heat and memory of the graphics card. What its driver doesn't say is -1 |
+| `places` | `g.places` | Up to 16 places you marked in your notes, nearest first |
+| `news` | `g.news` | The last short message from Kestrel, such as the totals after a match |
 
-It never sees other players or where anything else is.
+It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.
+
+On Hypixel `aim` is always no and `g.aim.off` is set. Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962) forbid what they don't clearly allow, and a crosshair that reacts to players is not on the list. The servers are in `NO_AIM` in [book.rs](../crates/bridge/src/book.rs).
 
 # What it can show and change
 
@@ -116,6 +124,9 @@ It never sees other players or where anything else is.
 | `out.key(name, down)` | A key that lights up |
 | `out.item(id, kind, left, value)` | An item with a text beside it. `left` is its remaining use, from 0 to 1 |
 | `out.effect(id, name, value)` | An effect with its icon |
+| `out.slot(id, kind, count)` | A stack in a grid. An `id` of 0 is an empty place |
+| `out.mark(at, kind, name)` | A word on a line, such as on a compass. `at` runs from 0 to 1 |
+| `out.bars(values)` | Bars from 0 to 1, each with whether it stands out |
 | `out.set(change, value)` | Nothing. It changes the game while the plugin keeps saying so |
 
 `Fixed(number, decimals)` and `Clock(seconds)` write numbers as `3.06` and `1:27`.
@@ -124,6 +135,6 @@ It never sees other players or where anything else is.
 
 # Limits
 
-A plugin is one file of up to 512 KB that uses up to 8 MB of memory and shows up to 32 lines. It runs 20 times a second, or 120 times when it uses keys. One that takes too long or fails is turned off with a message, and the game goes on.
+A plugin is one file of up to 512 KB that uses up to 8 MB of memory and shows up to 64 lines. It runs 20 times a second, or 120 times when it uses keys or is `quick`. One that takes too long or fails is turned off with a message, and the game goes on.
 
 Some servers don't allow freelook and similar features. Check the rules where you play.

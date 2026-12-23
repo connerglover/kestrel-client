@@ -1,0 +1,83 @@
+wait 6
+size 1280 720
+start Valley
+world
+wait 3
+turn -140 0
+cheat gamerule sendCommandFeedback false
+cheat give @p diamond_sword 1
+cheat give @p stone 64
+cheat give @p wool 48 14
+cheat give @p golden_apple 5
+cheat give @p diamond_pickaxe 1 900
+cheat replaceitem entity @p slot.inventory.3 ender_pearl 16
+cheat replaceitem entity @p slot.inventory.12 arrow 32
+cheat replaceitem entity @p slot.inventory.20 bow 1 200
+cheat replaceitem entity @p slot.inventory.26 bed 1
+cheat replaceitem entity @p slot.armor.head diamond_helmet 1 335
+cheat replaceitem entity @p slot.armor.chest iron_chestplate 1
+wait 1
+pause
+wait 1
+click 176 502
+wait 1
+click 152 188
+wait 1
+shot 0 empty
+click 600 230
+type Bring the bed home and check the chest behind the house before night. Robin has the second key, and Mika knows where the mine under the hill begins. Bring 32 torches, a water bucket and two stacks of oak.
+click 400 460
+type Mine
+key 28
+wait 1
+shot 1 notes
+key 1
+wait 1
+key 1
+wait 11
+shot 2 hud
+rival 2.5
+wait 0.5
+shot 3 aimed
+attack
+hurt
+wait 0.1
+shot 4 hit
+wait 1
+attack
+hurt
+wait 1
+away
+message <Robin> good game everyone
+message Summit: the map changes in 30 seconds
+message <Mika> hey Player, nice bridge
+snap
+turn 60 0
+wait 1
+snap
+title VICTORY!
+wait 1
+shot 5 victory
+wait 1
+pause
+wait 1
+click 176 502
+wait 1
+click 152 152
+wait 1
+shot 6 screenshots
+click 360 250
+wait 2
+shot 7 large
+key 1
+wait 1
+click 152 225
+wait 1
+shot 8 stats
+key 1
+wait 1
+key 1
+wait 1
+visit bed.summit.example Summit
+wait 2
+shot 9 switched

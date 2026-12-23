@@ -94,13 +94,13 @@ final class Native {
         check(input(AT, BLOCK.capacity()));
     }
 
-    /** News for the menu, as JSON. */
-    static void tell(String news) {
+    /** News as JSON. Messages for `Book` have an answer. */
+    static int tell(String news) {
         byte[] bytes = news.getBytes(StandardCharsets.UTF_8);
         ByteBuffer text = ByteBuffer.allocateDirect(bytes.length);
         text.put(bytes).clear();
         begin();
-        check(tell(AT, BLOCK.capacity(), MemoryUtil.getAddress0(text), bytes.length));
+        return check(tell(AT, BLOCK.capacity(), MemoryUtil.getAddress0(text), bytes.length));
     }
 
     /** The text that Kestrel left at the block's current place. */

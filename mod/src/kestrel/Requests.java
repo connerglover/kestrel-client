@@ -195,6 +195,10 @@ final class Requests {
                     later();
                 }
             }
+        } else if (name.equals("shots_folder")) {
+            open(new File(client.runDirectory, "screenshots"));
+        } else if (name.equals("shot_copy")) {
+            copyPicture(client, new File(first));
         } else if (name.startsWith("profile_")) {
             profile(client, name, args);
         } else if (name.startsWith("view_")) {
@@ -217,7 +221,67 @@ final class Requests {
         }
     }
 
+    /** Put a picture where other programs can paste it from. */
+    private static void copyPicture(final MinecraftClient client, final File file) {
+        away(new Runnable() {
+            @Override
+            public void run() {
+                String said;
+                try {
+                    BufferedImage from = ImageIO.read(file);
+                    // Without transparency, which some programs show as black.
+                    final BufferedImage to = new BufferedImage(from.getWidth(), from.getHeight(), BufferedImage.TYPE_INT_RGB);
+                    Graphics2D g = to.createGraphics();
+                    g.drawImage(from, 0, 0, null);
+                    g.dispose();
+                    clipboard(to);
+                    said = "The picture is copied.";
+                } catch (Exception problem) {
+                    Hooks.say("Could not copy a picture. " + problem);
+                    said = "The picture couldn't be copied. Try again.";
+                }
+                final String done = said;
+                client.submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        News.say(done);
+                    }
+                });
+            }
+        });
+    }
+
+    private static void clipboard(final BufferedImage picture) {
+        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.Transferable() {
+            @Override
+            public java.awt.datatransfer.DataFlavor[] getTransferDataFlavors() {
+                return new java.awt.datatransfer.DataFlavor[] {java.awt.datatransfer.DataFlavor.imageFlavor};
+            }
+
+            @Override
+            public boolean isDataFlavorSupported(java.awt.datatransfer.DataFlavor kind) {
+                return java.awt.datatransfer.DataFlavor.imageFlavor.equals(kind);
+            }
+
+            @Override
+            public Object getTransferData(java.awt.datatransfer.DataFlavor kind) {
+                return picture;
+            }
+        }, null);
+    }
+
     // ---------- Profiles ----------
+
+    /** Change to a profile while no menu is open to finish what takes longer. */
+    static void use(MinecraftClient client, double id) {
+        JsonArray args = new JsonArray();
+        args.add(new com.google.gson.JsonPrimitive("profile_use"));
+        args.add(new com.google.gson.JsonPrimitive(id));
+        profile(client, "profile_use", args);
+        if (reload != 0) {
+            reload(client);
+        }
+    }
 
     /** Kestrel exchanges the options file in between, so the game has to read it again. */
     private static void profile(MinecraftClient client, String name, JsonArray args) {

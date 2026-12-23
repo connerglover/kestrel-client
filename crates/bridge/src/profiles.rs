@@ -83,6 +83,14 @@ impl Profiles {
         let here = self.all.iter().find(|p| p.id == self.here);
         here.map_or("", |p| &p.name)
     }
+    pub fn names(&self) -> Vec<(u64, String)> {
+        self.all.iter().map(|p| (p.id, p.name.clone())).collect()
+    }
+    /// Whether a profile still exists.
+    pub fn knows(&self, id: u64) -> bool {
+        self.store()
+            .is_ok_and(|s| s.profiles().iter().any(|p| p.id == id))
+    }
     pub fn folder(&self) -> PathBuf {
         self.own.folder(self.here)
     }
