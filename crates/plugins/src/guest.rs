@@ -171,9 +171,10 @@ impl Guest {
                     label: words(label),
                     value: words(value),
                 },
-                ["key", name, down] => Row::Key {
+                ["key", name, down] | ["key", name, down, _] => Row::Key {
                     name: words(name),
                     down: down == "1",
+                    note: parts.get(3).map_or_else(String::new, |n| words(n)),
                 },
                 ["item", which, left, value] => {
                     let Some((id, kind)) = which.split_once(':') else {

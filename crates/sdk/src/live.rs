@@ -321,6 +321,10 @@ impl Out {
     pub fn key(&mut self, name: &str, down: bool) {
         self.add(format_args!("key\t{name}\t{}", u8::from(down)));
     }
+    /// A key with text below its name, such as how fast it is clicked.
+    pub fn key_note(&mut self, name: &str, down: bool, note: impl fmt::Display) {
+        self.add(format_args!("key\t{name}\t{}\t{note}", u8::from(down)));
+    }
     /// A picture of an item, with text beside it. `left` runs from 0 to 1.
     pub fn item(&mut self, id: i32, kind: i32, left: f32, value: impl fmt::Display) {
         let left = Fixed(left.into(), 3);
@@ -403,4 +407,40 @@ macro_rules! plugin {
             ((bytes.as_ptr() as i64) << 32) | bytes.len() as i64
         }
     };
+}
+
+/// Counts the clicks of both mouse buttons in the last second.
+pub struct Clicks {
+    /// When the latest clicks of each button came.
+    times: [[i32; 32]; 2],
+    next: [usize; 2],
+    last: [i32; 2],
+    begun: bool,
+}
+impl Clicks {
+    #[allow(clippy::new_without_default)]
+    pub const fn new() -> Self {
+        Self {
+            times: [[0; 32]; 2],
+            next: [0; 2],
+            last: [0; 2],
+            begun: false,
+        }
+    }
+    /// Take in how many clicks each button had since the game started. `now`
+    /// is in milliseconds. Answers with the clicks of the last second.
+    pub fn count(&mut self, totals: [i32; 2], now: i32) -> [usize; 2] {
+        for (side, total) in totals.iter().enumerate() {
+            let new = (*total - self.last[side]).clamp(0, 8);
+            self.last[side] = *total;
+            for _ in 0..if self.begun { new } else { 0 } {
+                self.times[side][self.next[side]] = now;
+                self.next[side] = (self.next[side] + 1) % 32;
+            }
+        }
+        self.begun = true;
+        self.times
+            .each_ref()
+            .map(|all| all.iter().filter(|t| **t != 0 && now - **t < 1000).count())
+    }
 }

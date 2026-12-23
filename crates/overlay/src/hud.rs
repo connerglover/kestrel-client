@@ -149,8 +149,9 @@ fn row(row: &Row) -> Value {
             ("label", label.as_str().into()),
             ("value", value.as_str().into()),
         ]),
-        Row::Key { name, down } => Value::map([
+        Row::Key { name, down, note } => Value::map([
             ("kind", "key".into()),
+            ("note", note.as_str().into()),
             ("name", name.as_str().into()),
             ("on", (*down).into()),
         ]),
@@ -210,16 +211,21 @@ fn row(row: &Row) -> Value {
 fn plugin(rows: &[Row]) -> Value {
     let keys = |held: bool| {
         let keys = rows.iter().filter_map(|r| match r {
-            Row::Key { name, down } => Some((name.clone(), (*down || !held).into())),
+            Row::Key { name, down, .. } => Some((name.clone(), (*down || !held).into())),
             _ => None,
         });
         Value::Map(Rc::new(keys.collect()))
     };
+    let notes = rows.iter().filter_map(|r| match r {
+        Row::Key { name, note, .. } => Some((name.clone(), note.as_str().into())),
+        _ => None,
+    });
     Value::map([
         ("on", (!rows.is_empty()).into()),
         ("rows", rows.iter().map(row).collect()),
         ("keys", keys(true)),
         ("has", keys(false)),
+        ("notes", Value::Map(Rc::new(notes.collect()))),
     ])
 }
 
@@ -442,6 +448,7 @@ mod tests {
             let key = |name: &str, down| Row::Key {
                 name: name.into(),
                 down,
+                note: String::new(),
             };
             vec![key("forward", down), key("jump", false)]
         };

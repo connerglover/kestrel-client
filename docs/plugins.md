@@ -122,6 +122,7 @@ On Hypixel `aim` is always no and `g.aim.off` is set. Its [rules](https://suppor
 | --- | --- |
 | `out.row(label, value)` | A line of text |
 | `out.key(name, down)` | A key that lights up |
+| `out.key_note(name, down, note)` | The same, with text below its name |
 | `out.item(id, kind, left, value)` | An item with a text beside it. `left` is its remaining use, from 0 to 1 |
 | `out.effect(id, name, value)` | An effect with its icon |
 | `out.slot(id, kind, count)` | A stack in a grid. An `id` of 0 is an empty place |

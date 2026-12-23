@@ -250,7 +250,7 @@ fn a_compass_points_to_places() {
         shown.rows.iter().filter_map(mark).collect()
     };
     let all_marks = marks(&shown);
-    assert!(all_marks.contains(&("here N 352".into(), 0.5)));
+    assert!(all_marks.contains(&("here 352°".into(), 0.5)));
     let at = |name: &str| all_marks.iter().find(|m| m.0 == name).map(|m| m.1);
     assert!(at("way NE").unwrap() > 0.5 && at("way NW").unwrap() < 0.5);
     assert!(at("way S").is_none());
@@ -392,4 +392,29 @@ fn switches_follow_presses_and_not_holding() {
         watch,
         ["0:00.0", "0:00.0", "0:03.5", "0:05.0", "0:05.0", "0:00.0"]
     );
+}
+
+#[test]
+fn keystrokes_count_clicks_below_the_buttons() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    game.always.now = 5000;
+    run(&mut all, "keystrokes", &game);
+    (game.keys.attacks, game.keys.uses) = (3, 1);
+    let guest = all.get_mut("keystrokes").unwrap();
+    defaults(guest, &mut game);
+    let mut notes = |game: &Game| -> Vec<_> {
+        let rows = guest.update(game).unwrap().rows;
+        let note = |r: &Row| match r {
+            Row::Key { name, note, .. } if name == "attack" || name == "use" => Some(note.clone()),
+            _ => None,
+        };
+        rows.iter().filter_map(note).collect()
+    };
+    assert_eq!(notes(&game), ["3 CPS", "1 CPS"]);
+    // Only the left one, without the word, and nothing while it is 0.
+    (game.settings[1], game.settings[2], game.settings[3]) = (1., 0., 0.);
+    assert_eq!(notes(&game), ["3", ""]);
+    game.always.now = 6500;
+    assert_eq!(notes(&game), ["", ""]);
 }

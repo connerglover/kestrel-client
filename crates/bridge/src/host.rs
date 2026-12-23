@@ -1352,7 +1352,8 @@ impl Host {
                 });
             self.shown.keys = self.shown.plugins.get("keystrokes").map(|rows| {
                 let held = |key: &str| {
-                    let is = |r: &Row| matches!(r, Row::Key { name, down: true } if name == key);
+                    let is =
+                        |r: &Row| matches!(r, Row::Key { name, down: true, .. } if name == key);
                     rows.iter().any(is)
                 };
                 Keys {

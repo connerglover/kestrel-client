@@ -51,13 +51,29 @@ part Plate(p, across) {
     }
   }
 }
+// A mouse button, with how fast it is clicked below its name. The first row
+// says how large that is, or 0 without it.
+part Button(name, on, note, p) {
+  let small = number(pick(p.rows, 0).value)
+  if small == 0 { Key(name, on, 40.5) }
+  else {
+    column {
+      width: 40.5  height: 23 + small * 1.4  radius: 6  align: center  justify: center
+      fill: on ? lit : plate
+      color: on ? dark_ink : ink
+      animate fill, color 90ms
+      text { text: name  size: 12  weight: 720  line: 1.25 }
+      if note != "" { text { text: note  size: small  weight: 640  line: 1.25  opacity: 0.8 } }
+    }
+  }
+}
 part Keys(p) {
   let k = p.keys
   column {
     gap: 3  align: center
     Key("W", k.forward, 26)
     row { gap: 3  Key("A", k.left, 26)  Key("S", k.back, 26)  Key("D", k.right, 26) }
-    if p.has.attack { row { gap: 3  Key("Left", k.attack, 40.5)  Key("Right", k.use, 40.5) } }
+    if p.has.attack { row { gap: 3  Button("Left", k.attack, p.notes.attack, p)  Button("Right", k.use, p.notes.use, p) } }
     if p.has.jump { Key("Space", k.jump, 84) }
     if p.has.sneak { Key("Sneak", k.sneak, 84) }
   }
@@ -242,7 +258,7 @@ screen hud {
   }
   // Plugins that this theme doesn't know yet.
   column {
-    label: "Other plugins"  absolute: true  left: 12  top: y17 + (plugins.keystrokes.on ? 180 : 0)  gap: 4  align: start
+    label: "Other plugins"  absolute: true  left: 12  top: y17 + (plugins.keystrokes.on ? 200 : 0)  gap: 4  align: start
     each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
   }
 

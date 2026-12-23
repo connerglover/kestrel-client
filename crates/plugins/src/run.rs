@@ -20,6 +20,8 @@ pub enum Row {
     Key {
         name: String,
         down: bool,
+        /// What it says below its name.
+        note: String,
     },
     Item {
         id: i32,
