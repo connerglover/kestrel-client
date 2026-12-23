@@ -38,20 +38,40 @@ impl Walk {
         }
         assert!(!self.desk.ui.moving(), "The interface never settles");
     }
+    /// Where a control is, after scrolling to it when it is out of sight.
     fn point(&mut self, name: &str) {
+        let mut left = 2;
+        loop {
+            let list = self.desk.ui.controls();
+            let Some(found) = list.iter().find(|c| c.0 == name) else {
+                panic!("No {name:?} in {:?}", self.controls())
+            };
+            let a = found.2;
+            let [x, y] = [a.x + a.w / 2., a.y + a.h / 2.];
+            let [width, height] = self.size;
+            if left == 0 || (40. ..height - 20.).contains(&y) {
+                self.desk.ui.pointer_moved(Some([x, y]));
+                return;
+            }
+            left -= 1;
+            let middle = [width * 0.6, height / 2.];
+            self.desk.ui.pointer_moved(Some(middle));
+            self.desk.ui.wheel(0., y - middle[1]);
+            self.wait();
+        }
+    }
+    fn controls(&self) -> Vec<String> {
         let list = self.desk.ui.controls();
-        let found = list.iter().find(|c| c.0 == name);
-        let a = found
-            .unwrap_or_else(|| {
-                panic!(
-                    "No {name:?} in {:?}",
-                    list.iter().map(|c| &c.0).collect::<Vec<_>>()
-                )
-            })
-            .2;
-        self.desk
-            .ui
-            .pointer_moved(Some([a.x + a.w / 2., a.y + a.h / 2.]));
+        list.into_iter().map(|c| c.0).collect()
+    }
+    fn has(&self, name: &str) -> bool {
+        self.controls().iter().any(|c| c == name)
+    }
+    /// Replace what the focused field says.
+    fn write(&mut self, text: &str) {
+        self.desk.ui.press(Press::SelectAll);
+        self.desk.ui.insert(text);
+        self.wait();
     }
     fn click(&mut self, name: &str) -> Vec<Ask> {
         self.point(name);
@@ -66,6 +86,7 @@ impl Walk {
     }
     fn sign_in(&mut self) -> Vec<Ask> {
         self.click("Settings");
+        self.click("Accounts settings");
         self.click("Sign in")
     }
     fn sees(&self, text: &str) -> bool {
@@ -123,17 +144,24 @@ fn the_default_theme_works_with_a_pointer() {
 fn signing_in_can_be_started_stopped_and_undone() {
     use kestrel_account::Problem;
     for (theme, page, start, stop) in [
-        ("kestrel", "Settings", "Sign in", "Cancel signing in"),
+        (
+            "kestrel",
+            &["Settings", "Accounts settings"][..],
+            "Sign in",
+            "Cancel signing in",
+        ),
         (
             "classic",
-            "Options",
+            &["Options"],
             "Sign in with Microsoft",
             "Cancel signing in",
         ),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let mut w = Walk::new(dir.path(), theme);
-        w.click(page);
+        for name in page {
+            w.click(name);
+        }
         let [Ask::SignIn(first)] = &w.click(start)[..] else {
             panic!("The browser doesn't open")
         };
@@ -257,8 +285,18 @@ fn every_page_fits_at_each_size() {
     let mut w = Walk::new(dir.path(), "kestrel");
     for size in [[1920., 1080.], [1260., 790.], [720., 480.]] {
         w.size = size;
-        for page in ["home", "plugins", "sources", "settings"] {
+        for (page, tab) in [
+            ("home", ""),
+            ("profile", ""),
+            ("plugins", ""),
+            ("sources", ""),
+            ("settings", "General"),
+            ("settings", "Accounts"),
+            ("settings", "Profiles"),
+            ("settings", "Theme"),
+        ] {
             w.desk.ui.set_state("page", Value::from(page));
+            w.desk.ui.set_state("tab", Value::from(tab));
             w.wait();
             for (name, _, a) in w.desk.ui.controls() {
                 assert!(
@@ -482,9 +520,7 @@ fn a_theme_can_be_edited_on_screen() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
     w.click("Settings");
-    w.desk.ui.pointer_moved(Some([800., 500.]));
-    w.desk.ui.wheel(0., 5000.);
-    w.wait();
+    w.click("Theme settings");
     assert_eq!(w.click("Edit this theme"), [Ask::NewTheme]);
     // The theme that ships with Kestrel stays as it is.
     assert_eq!(w.desk.theme, "my/kestrel copy");
@@ -590,9 +626,274 @@ fn a_profile_brings_its_theme_and_a_crash_is_told_later() {
     let mut desk = Desk::open(dir.path()).unwrap();
     let crash = desk.ui.lookup_data("crash");
     assert_eq!(&*crash.field("profile").text(), "Old");
-    assert!(desk.notice.contains("closed unexpectedly"));
     act(&mut desk, "crash_clear", &[]);
-    assert!(Desk::open(dir.path()).unwrap().notice.is_empty());
+    let desk = Desk::open(dir.path()).unwrap();
+    assert!(!desk.ui.lookup_data("crash").truthy());
+}
+
+/// The names of all profiles, and a star at the one in use.
+fn profiles(w: &Walk) -> Vec<String> {
+    let data = w.desk.library.data();
+    let here = data["profile"].field("id");
+    let name = |p: &Value| {
+        let star = if p.field("id") == here { "*" } else { "" };
+        format!("{}{star}", p.field("name").text())
+    };
+    data["profiles"].list().iter().map(name).collect()
+}
+fn backups(w: &Walk) -> Vec<String> {
+    let data = w.desk.library.data();
+    let why = |b: &Value| b.field("why").text().to_string();
+    data["backups"].list().iter().map(why).collect()
+}
+
+#[test]
+fn profiles_are_made_renamed_and_duplicated_on_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Settings");
+    w.click("Profiles settings");
+    w.click("New profile");
+    // Without a name, or with one that is taken, nothing happens.
+    assert!(!w.has("Create"));
+    w.write("dEfault");
+    assert!(w.sees("Another profile already has this name."));
+    assert!(!w.has("Create"));
+    w.desk.ui.press(Press::Enter);
+    w.done();
+    assert_eq!(profiles(&w), ["Default*"]);
+    w.write("Bed Wars");
+    assert!(!w.sees("Another profile"));
+    w.click("Start from Kestrel's defaults");
+    w.click("Create");
+    assert_eq!(profiles(&w), ["Default", "Bed Wars*"]);
+    assert!(w.sees("Everything below belongs to this profile") && w.sees("In use"));
+
+    // Part of another name is not the same name.
+    w.click("Rename");
+    w.write("Bed");
+    assert!(!w.sees("Another profile"));
+    w.click("Rename it");
+    w.click("Duplicate");
+    assert_eq!(w.desk.ui.state("new_name"), Value::from("Bed 2"));
+    w.click("Duplicate it");
+    assert_eq!(profiles(&w), ["Default", "Bed", "Bed 2*"]);
+
+    // Another profile can be looked at without using it.
+    w.click("Settings");
+    w.click("Open Default");
+    assert!(w.has("Use this profile"));
+    w.click("Rename");
+    w.write("Main");
+    w.desk.ui.press(Press::Enter);
+    w.done();
+    assert_eq!(profiles(&w), ["Main", "Bed", "Bed 2*"]);
+    w.click("Use this profile");
+    assert_eq!(profiles(&w), ["Main*", "Bed", "Bed 2"]);
+    assert!(!w.has("Use this profile"));
+}
+
+#[test]
+fn backups_are_restored_and_deleted_on_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Open the Default profile");
+    assert!(w.sees("No backups yet"));
+    w.click("Back up now");
+    assert_eq!(backups(&w), ["made"]);
+    let row = |w: &Walk, start: &str| {
+        let list = w.controls();
+        let found = list.iter().find(|c| c.starts_with(start));
+        found.unwrap_or_else(|| panic!("{list:?}")).clone()
+    };
+    w.click("Plugins");
+    w.click("FPS counter, off");
+    w.click("Open the Default profile");
+
+    // Look first, then change your mind.
+    let restore = row(&w, "Restore, ");
+    w.click(&restore);
+    assert!(w.sees("These parts are different now") && w.sees("Plugins"));
+    w.click("Cancel");
+    assert_eq!(w.desk.library.active_plugins(), ["fps"]);
+    w.click(&restore);
+    w.click("Add as a new profile");
+    w.click("Restore it");
+    assert_eq!(profiles(&w).len(), 2);
+    assert!(w.desk.library.active_plugins().is_empty());
+    w.click("Use Default");
+    assert_eq!(w.desk.library.active_plugins(), ["fps"]);
+    let restore = row(&w, "Restore, ");
+    w.click(&restore);
+    w.click("Restore it");
+    assert!(w.desk.library.active_plugins().is_empty());
+    // How it was before is kept too.
+    assert_eq!(backups(&w), ["restore", "made"]);
+
+    // A backup that changed on disk is refused.
+    let made = fs::read_dir(dir.path().join("backups")).unwrap().flatten();
+    for file in made.map(|f| f.path().join("profile.json")) {
+        fs::write(file, "{}").unwrap();
+    }
+    let restore = row(&w, "Restore, ");
+    w.click(&restore);
+    assert!(w.sees("This backup can't be used"));
+    assert!(matches!(&w.click("Show the file")[..], [Ask::Open(_)]));
+    w.click("OK");
+    for left in [1, 0] {
+        let delete = row(&w, "Delete backup, ");
+        w.click(&delete);
+        w.click("Delete it");
+        assert_eq!(backups(&w).len(), left);
+    }
+    assert!(w.sees("No backups yet"));
+}
+
+#[test]
+fn a_deleted_profile_comes_back_on_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Open the Default profile");
+    assert!(!w.has("Delete this profile"), "The last one can't go");
+    let make = |w: &mut Walk, name: &str| {
+        w.click("Open the Default profile");
+        w.click("Duplicate");
+        w.write(name);
+        w.click("Duplicate it");
+    };
+    make(&mut w, "Practice");
+    w.click("Delete this profile");
+    w.click("Cancel");
+    assert_eq!(profiles(&w), ["Default", "Practice*"]);
+    w.click("Delete this profile");
+    w.click("Delete it");
+    assert_eq!(profiles(&w), ["Default*"]);
+    assert!(w.sees("Backups of deleted profiles"));
+    let back = w.controls();
+    let back = back.iter().find(|c| c.starts_with("Bring back Practice"));
+    w.click(back.unwrap());
+    assert_eq!(profiles(&w), ["Default", "Practice*"]);
+
+    let kept = backups(&w).len();
+    w.click("Delete this profile");
+    w.click("Keep a last backup, on");
+    w.click("Delete it");
+    assert_eq!((profiles(&w).len(), backups(&w).len()), (1, kept));
+}
+
+#[test]
+fn parts_of_a_profile_are_copied_and_reset_on_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let own = w.desk.library.own_folder();
+    fs::write(own.join("hud.kui"), "// Mine").unwrap();
+    w.desk
+        .library
+        .apply("profile_new", &["Other".into()])
+        .unwrap();
+    w.desk.reload();
+    w.wait();
+    w.click("Open the Other profile");
+    assert!(!w.has("Reset HUD and menus"));
+    w.click("Copy HUD and menus from another profile");
+    w.click("Copy from Default");
+    let copy = w.desk.library.own_folder().join("hud.kui");
+    assert_eq!(fs::read_to_string(&copy).unwrap(), "// Mine");
+    w.click("Reset HUD and menus");
+    w.click("Cancel");
+    assert!(copy.is_file());
+    w.click("Reset HUD and menus");
+    w.click("Go back");
+    assert!(!copy.exists() && own.join("hud.kui").is_file());
+    assert!(!backups(&w).is_empty());
+    for (what, dialog) in [
+        (
+            "Copy game settings from another profile",
+            "Copy game settings from",
+        ),
+        ("Copy the look from another profile", "Copy the look from"),
+    ] {
+        w.click(what);
+        assert!(w.sees(dialog));
+        w.click("Copy from Default");
+        assert!(
+            !w.sees(dialog) && w.desk.notice.is_empty(),
+            "{}",
+            w.desk.notice
+        );
+    }
+}
+
+#[test]
+fn a_crash_and_a_damaged_file_are_explained_on_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(Desk::open(dir.path()).unwrap());
+    let crash = |safe| {
+        crate::last::Last::begin(dir.path(), 1, 1, safe).unwrap();
+        fs::write(dir.path().join("game.lock"), "open").unwrap();
+    };
+    crash(false);
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let desk = Desk::open(dir.path()).unwrap();
+    assert_eq!(desk.library.profile().0, 1);
+    assert!(w.sees("Minecraft closed unexpectedly") && w.has("Start without plugins"));
+    assert!(matches!(&w.click("Open log")[..], [Ask::Open(_)]));
+    if crate::launch::GUESTS {
+        let asks = w.click("Start without plugins");
+        assert!(matches!(&asks[..], [Ask::Get(..)]), "{asks:?}");
+        w.desk.got(Checked::Same, Err("Stopped.".into()));
+        w.wait();
+        w.click("Dismiss");
+    }
+    w.click("Plugins");
+    w.click("See what happened");
+    w.click("Dismiss the crash");
+    assert!(!w.sees("Minecraft closed unexpectedly"));
+
+    // Without plugins, they aren't the reason, so that isn't offered again.
+    crash(true);
+    let w = Walk::new(dir.path(), "kestrel");
+    assert!(w.sees("so they aren't the reason") && !w.has("Start without plugins"));
+    // The simple theme says so as well.
+    crash(false);
+    let mut w = Walk::new(dir.path(), "classic");
+    assert!(w.sees("unexpectedly"));
+    w.click("Dismiss");
+    assert!(!w.sees("unexpectedly"));
+
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let file = w.desk.library.own_folder().join("profile.json");
+    drop(w);
+    fs::write(&file, "{oops").unwrap();
+    w = Walk {
+        desk: Desk::open(dir.path()).unwrap(),
+        now: 0.,
+        size: [1260., 790.],
+    };
+    w.wait();
+    assert!(w.sees("One file could not be read"));
+    assert!(matches!(&w.click("Show the file")[..], [Ask::Open(_)]));
+    w.click("See your backups");
+    assert!(w.sees("Everything below belongs to this profile"));
+    w.click("Home");
+    w.click("Dismiss the damaged file");
+    assert!(!w.sees("One file could not be read"));
+}
+
+#[test]
+#[cfg(feature = "unsigned")]
+fn other_ways_to_start_are_beside_play() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Other ways to start");
+    assert!(w.sees("For this game only"));
+    w.desk.ui.shortcut("escape");
+    w.wait();
+    assert!(!w.sees("For this game only"));
+    w.click("Other ways to start");
+    let asks = w.click("Start without plugins");
+    assert!(matches!(&asks[..], [Ask::Get(..)]), "{asks:?}");
+    assert!(!w.sees("For this game only"));
 }
 
 /// Plays the original game off-screen, muted and with test data. It needs a build

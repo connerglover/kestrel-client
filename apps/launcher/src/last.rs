@@ -92,6 +92,13 @@ impl Last {
             _ => Now::Crashed,
         }
     }
+    /// How long it ran, going by when it last wrote in its log.
+    pub fn minutes(&self, log: &Path) -> u64 {
+        let wrote = fs::metadata(log).and_then(|m| m.modified()).ok();
+        let wrote = wrote.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        let seconds = wrote.map_or(0, |t| t.as_secs().saturating_sub(self.started));
+        seconds / 60
+    }
     /// The game is over. After a normal end, its plugins count as working.
     pub fn end(&mut self, root: &Path, plugins: Option<Vec<String>>) -> Result<()> {
         self.ended = true;

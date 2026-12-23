@@ -43,6 +43,16 @@ screen launcher {
   }
   column {
     grow: 1  min_height: 0  scroll: true  margin: [0, 8]  padding: 24  fill: #3d3d3d  gap: 10
+    if crash {
+      text { text: "Minecraft closed unexpectedly"  weight: 700 }
+      if crash.names != "" { text { text: "Turned on since it last closed normally: " + crash.names  color: #bdbdbd  wrap: true } }
+      row {
+        gap: 8
+        if not crash.safe { row { on click { play_safe() }  Block("Start without plugins", 180) } }
+        row { on click { log_open() }  Block("Open log", 100) }
+        row { on click { crash_clear() }  Block("Dismiss", 100) }
+      }
+    }
     if tab == "News" {
       text { text: "Welcome back, " + player  size: 26  weight: 700 }
       text { text: "Pick a build, choose a profile, then press Play."  color: #bdbdbd }

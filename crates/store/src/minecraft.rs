@@ -1,6 +1,8 @@
 //! Splits Minecraft's `options.txt` between the profile and the computer.
 //! The game writes it in the system's own encoding, so lines stay bytes.
 
+use std::collections::BTreeMap;
+
 /// These stay the same in every profile. All others belong to the profile.
 const SHARED: [&str; 11] = [
     // The person's own.
@@ -18,6 +20,10 @@ const SHARED: [&str; 11] = [
     // The game never reads it back, but keeps writing it.
     "streamPreferredServer",
 ];
+
+/// What Minecraft 1.8.9 starts with. A profile that never set something gets this,
+/// so a running game doesn't keep the value of the profile before it.
+const FRESH: &str = include_str!("minecraft.txt");
 
 fn shared(key: &[u8]) -> bool {
     SHARED.iter().any(|s| s.as_bytes() == key) || key.starts_with(b"stream")
@@ -60,10 +66,18 @@ pub fn take(old: &[u8], live: &[u8]) -> Vec<u8> {
 }
 /// What the game should read: its shared lines and the profile's own.
 pub fn give(live: &[u8], own: &[u8]) -> Vec<u8> {
+    let fresh = lines(FRESH.as_bytes());
     merge(
-        lines(live).filter(|l| shared(l.0)),
+        lines(live).filter(|l| shared(l.0)).chain(fresh),
         lines(own).filter(|l| !shared(l.0)),
     )
+}
+/// A profile's lines by name, for showing and comparing them.
+pub fn own(text: &[u8]) -> BTreeMap<String, String> {
+    let word = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    let all = lines(FRESH.as_bytes()).chain(lines(text));
+    all.map(|(k, l)| (word(k), word(&l[k.len() + 1..])))
+        .collect()
 }
 
 #[test]
@@ -71,8 +85,10 @@ fn lines_go_where_they_belong() {
     let live = b"fov:0.5\r\nlang:de_DE\nlastServer:\nkey_key.use:-99\nnew:a:b\nstreamFps:1\nhalf:";
     let own = take(b"fov:0.1\nguiScale:2\n", live);
     assert_eq!(own, b"fov:0.5\nguiScale:2\nkey_key.use:-99\nnew:a:b\n");
-    assert_eq!(
-        give(live, b"fov:0.9\nlang:xx\n"),
-        b"lang:de_DE\nlastServer:\nstreamFps:1\nfov:0.9\n"
-    );
+    let given = give(live, b"fov:0.9\nlang:xx\n");
+    assert!(given.starts_with(b"lang:de_DE\nlastServer:\nstreamFps:1\nfov:0.9\n"));
+    // Whatever the profile never set is there with its first value.
+    let all = self::own(&given);
+    assert_eq!((&*all["guiScale"], &*all["key_key.use"]), ("0", "-99"));
+    assert!(lines(FRESH.as_bytes()).all(|l| !shared(l.0)));
 }

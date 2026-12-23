@@ -2,6 +2,7 @@
 use crate::{
     last::{self, Last, Now},
     sources::{self, Offer, Sources},
+    themes,
 };
 use kestrel_account::Account;
 use kestrel_interface::Value;
@@ -13,7 +14,7 @@ use kestrel_plugins::{
 pub use kestrel_store::write_whole;
 use kestrel_store::{
     Store,
-    own::{self, Backup, Look, Own, Player, Why},
+    own::{self, Backup, Checked, Facts, Look, Own, Part, Player, Why},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -67,6 +68,10 @@ pub struct Saved {
     light: bool,
     pub calm: bool,
     pub after: After,
+    /// Back up profiles once a day.
+    daily: bool,
+    /// Offer to start without plugins after a crash.
+    offer: bool,
     theme: String,
     pub builds: Vec<Build>,
     pub build: Option<u64>,
@@ -85,6 +90,8 @@ impl Default for Saved {
             light: false,
             calm: false,
             after: After::Hide,
+            daily: true,
+            offer: true,
             theme: crate::themes::DEFAULT.into(),
             builds: Vec::new(),
             build: None,
@@ -110,8 +117,20 @@ pub struct Library {
     /// The selected profile's theme, tone and account.
     pub look: Look,
     backups: Vec<Backup>,
+    /// How many backups can't be read.
+    broken: usize,
+    /// What to show about each profile.
+    facts: BTreeMap<u64, (Facts, Look)>,
+    /// A file that could not be read when the launcher opened, and what was done.
+    pub damaged: Option<(String, PathBuf)>,
+    /// What restoring the backup that the player looks at would change.
+    preview: Value,
 }
 
+fn file_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
 fn stored(e: kestrel_store::Error) -> String {
     e.to_string()
 }
@@ -151,6 +170,7 @@ impl Library {
         fs::create_dir_all(root).map_err(|e| format!("Could not open the data folder. {e}"))?;
         let path = root.join(FILE);
         let mut notice = None;
+        let mut damage = None;
         let saved = match fs::metadata(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Saved::default(),
             Err(e) => return Err(format!("Could not read {FILE}. {e}")),
@@ -167,10 +187,11 @@ impl Library {
                         // Keep the damaged file so nothing is lost.
                         let aside = own::set_aside(&path)
                             .map_err(|e| format!("Could not set aside {FILE}. {e}"))?;
-                        notice = Some(format!(
-                            "Your launcher settings were damaged, so they were reset. The old file is {}.",
-                            aside.display()
-                        ));
+                        let say = format!(
+                            "Your launcher settings were damaged, so they were reset. The old file is now called {}.",
+                            file_name(&aside)
+                        );
+                        damage = Some((say, aside));
                         Saved::default()
                     }
                 }
@@ -180,10 +201,11 @@ impl Library {
         let profiles = match Store::open(root) {
             Err(kestrel_store::Error::Invalid(_)) => {
                 let aside = own::set_aside(&root.join("profiles.json")).map_err(failed)?;
-                notice = Some(format!(
-                    "The list of your profiles was damaged, so there is a new one. The old file is {}. The backups still have your profiles.",
-                    aside.display()
-                ));
+                let say = format!(
+                    "The list of your profiles was damaged, so there is a new one. The old file is now called {}. The backups still have your profiles.",
+                    file_name(&aside)
+                );
+                damage = Some((say, aside));
                 Store::open(root)
             }
             opened => opened,
@@ -207,7 +229,10 @@ impl Library {
         let (look, odd) = own
             .look(selected, &Look::new(crate::themes::DEFAULT, false))
             .map_err(stored)?;
-        let backups = own.backups().0;
+        let (backups, broken) = own.backups();
+        let damage = damage
+            .or(damaged.map(|say| (say, root.into())))
+            .or(odd.map(|say| (say, own.folder(selected))));
         let mut library = Self {
             root: root.into(),
             saved,
@@ -220,12 +245,19 @@ impl Library {
             own,
             look,
             backups,
+            broken,
+            facts: BTreeMap::new(),
+            damaged: damage,
+            preview: Value::Null,
         };
         library.add_official();
         let problems = library.find_plugins();
         library.keep_old_choices()?;
         let unsettled = library.settle().err();
-        let notice = notice.or(damaged).or(odd).or(unsettled).or(problems);
+        library.keep_daily();
+        library.look_around();
+        let damage = library.damaged.as_ref().map(|d| d.0.clone());
+        let notice = damage.or(notice).or(unsettled).or(problems);
         Ok((library, notice))
     }
 
@@ -308,6 +340,57 @@ impl Library {
     /// Take over what the game changed.
     pub fn catch_up(&mut self) {
         self.choices.refresh();
+    }
+    /// Someone may have used the game meanwhile, which can switch profiles and
+    /// make backups too.
+    pub fn come_back(&mut self) -> Result<()> {
+        self.catch_up();
+        let _ = self.settle();
+        let done = self.reread();
+        self.keep_daily();
+        self.look_around();
+        done
+    }
+    /// Back up whatever changed since yesterday. Nobody asked for this, so it
+    /// stays quiet if it can't be done.
+    fn keep_daily(&mut self) {
+        if !self.saved.daily || last::open(&self.root) {
+            return;
+        }
+        let all: Vec<_> = self.profiles.profiles().iter().map(|p| p.id).collect();
+        for id in all {
+            if self.own.due(id, &self.choices.export(id)).unwrap_or(false) {
+                let _ = self.back_up(id, Why::Daily);
+            }
+        }
+    }
+    /// Read the list of profiles again if the game changed it.
+    fn reread(&mut self) -> Result<()> {
+        if !self.profiles.stale() {
+            return Ok(());
+        }
+        let before = self.profiles.selected().id;
+        self.profiles = Store::open(&self.root).map_err(stored)?;
+        let now = self.profiles.selected().id;
+        if now != before {
+            return self.shown(now);
+        }
+        Ok(())
+    }
+    /// Work out what to show about the profiles and their backups.
+    pub fn look_around(&mut self) {
+        (self.backups, self.broken) = self.own.backups();
+        let plain = Look::new(crate::themes::DEFAULT, false);
+        self.facts.clear();
+        for p in self.profiles.profiles() {
+            let (look, odd) = self.own.look(p.id, &plain).unwrap_or((plain.clone(), None));
+            if let Some(odd) = odd {
+                let say = format!("{}: {odd}", p.name);
+                self.damaged.get_or_insert((say, self.own.folder(p.id)));
+            }
+            let facts = self.own.facts(p.id).unwrap_or_default();
+            self.facts.insert(p.id, (facts, look));
+        }
     }
 
     /// Every launcher has the original game, next to any builds the player added.
@@ -398,9 +481,19 @@ impl Library {
         }
         Ok(())
     }
+    /// The last game, with the profile it switched to.
+    fn last(&self) -> Last {
+        let mut last = Last::read(&self.root);
+        if !last.ended
+            && let Some(id) = self.own.live()
+        {
+            last.profile = id;
+        }
+        last
+    }
     /// How the last game is doing. A normal end is noted on the way.
     pub fn last_game(&self) -> (Now, Last) {
-        let mut last = Last::read(&self.root);
+        let mut last = self.last();
         let now = last.now(&self.root);
         if now == Now::Closed {
             let _ = last.end(&self.root, Some(self.on_in(last.profile)));
@@ -410,7 +503,7 @@ impl Library {
     /// The game is over. `well` tells whether it closed the normal way. Returns
     /// the names of plugins that were turned on since the last time it did.
     pub fn game_over(&self, well: bool) -> Result<Vec<String>> {
-        let mut last = Last::read(&self.root);
+        let mut last = self.last();
         let on = self.on_in(last.profile);
         let good = last.good.clone();
         last.end(&self.root, well.then(|| on.clone()))?;
@@ -474,6 +567,10 @@ impl Library {
     }
     fn use_profile(&mut self, id: u64) -> Result<()> {
         self.edit(|p| p.select(id))?;
+        self.shown(id)
+    }
+    /// Take over the look and choices of the profile that is selected now.
+    fn shown(&mut self, id: u64) -> Result<()> {
         self.choices.profile(id);
         let (look, odd) = self
             .own
@@ -492,7 +589,6 @@ impl Library {
         self.settle()?;
         self.choices.refresh();
         let done = self.own.backup(id, &name, why, self.choices.export(id));
-        self.backups = self.own.backups().0;
         done.map(drop)
             .map_err(|e| format!("Could not back up {name}. {e}"))
     }
@@ -519,6 +615,124 @@ impl Library {
         self.own.restore(&checked, id).map_err(stored)?;
         self.choices.import(id, checked.plugins())?;
         self.use_profile(self.profile().0)
+    }
+    /// Give a profile a part of another one, or Kestrel's own HUD without one.
+    /// How it is now is backed up first.
+    fn take_part(&mut self, part: &str, from: Option<u64>, to: u64) -> Result<()> {
+        self.idle(to)?;
+        let part = match part {
+            "game" => Part::Game,
+            "look" => Part::Look,
+            "hud" => Part::Hud,
+            _ => return Err(format!("A profile has no part called {part}.")),
+        };
+        if from.is_some_and(|id| self.profile_name(id).is_none()) {
+            return Err("That profile is no longer there.".into());
+        }
+        self.back_up(to, Why::Restore)?;
+        match from {
+            Some(from) => self.own.copy_part(from, to, part),
+            None => self.own.plain_hud(to),
+        }
+        .map_err(stored)
+    }
+    /// What restoring a backup would change about a profile.
+    fn compare(&mut self, backup: &str, id: u64) -> Result<()> {
+        self.settle()?;
+        let about = self.backups.iter().find(|b| b.id == backup);
+        let about = about.ok_or("That backup is no longer there.")?.clone();
+        let checked = self.own.check(backup);
+        let changes = match &checked {
+            Ok(checked) => self.changes(checked, id)?,
+            Err(_) => Vec::new(),
+        };
+        let part = |(name, note): (&str, String)| {
+            Value::map([("name", name.into()), ("note", note.as_str().into())])
+        };
+        let mut shown = vec![
+            ("damaged", checked.is_err().into()),
+            ("to", (id as f64).into()),
+            ("changes", changes.into_iter().map(part).collect()),
+        ];
+        shown.push(("backup", self.told(&about)));
+        self.preview = Value::map(shown);
+        Ok(())
+    }
+    fn changes(&self, backup: &Checked, id: u64) -> Result<Vec<(&'static str, String)>> {
+        let (now, then) = (self.own.facts(id).map_err(stored)?, backup.facts());
+        let mut out = Vec::new();
+        for part in self.own.differs(backup, id).map_err(stored)? {
+            let other = |a: &str, b: &str, few: &str| {
+                if a == b {
+                    few.to_string()
+                } else {
+                    format!("{a} becomes {b}")
+                }
+            };
+            out.push(match part {
+                Part::Game => {
+                    let (a, b) = (plain_game(&now), plain_game(&then));
+                    let few = "Some of the settings change";
+                    ("Game settings", other(&a, &b, few))
+                }
+                Part::Look => {
+                    let few = "Some of its settings change";
+                    ("Look", other(&now.look, &then.look, few))
+                }
+                Part::Hud => {
+                    let to = if then.hud || then.menu {
+                        "Your arrangement from then"
+                    } else {
+                        "Kestrel's own"
+                    };
+                    ("HUD and menus", to.into())
+                }
+            });
+        }
+        let look = &self
+            .facts
+            .get(&id)
+            .ok_or("That profile is no longer there.")?
+            .1;
+        if let Some(old) = backup.look() {
+            let (a, b) = (themes::name(&look.theme), themes::name(&old.theme));
+            if a != b {
+                out.push(("Theme", format!("{a} becomes {b}")));
+            } else if look.light != old.light {
+                let tone = if old.light { "light" } else { "dark" };
+                out.push(("Theme", format!("{b} in its {tone} colors")));
+            }
+            if look.account != old.account {
+                let who = old
+                    .account
+                    .map_or("whoever is signed in".into(), |a| a.name);
+                out.push(("Account", format!("Plays as {who}")));
+            }
+        }
+        // Try the choices out on a copy that is never saved.
+        let mut old = self.choices.clone();
+        old.preview(id, backup.plugins())?;
+        let on = self.on_in(id);
+        let mut turns = Vec::new();
+        for p in &self.plugins {
+            match (on.contains(&p.id), old.on(p)) {
+                (true, false) => turns.push(format!("{} turns off", p.name)),
+                (false, true) => turns.push(format!("{} turns on", p.name)),
+                _ => {}
+            }
+        }
+        let more = turns.len().saturating_sub(4);
+        turns.truncate(4);
+        if more > 0 {
+            turns.push(format!("{more} more change"));
+        }
+        if turns.is_empty() && old.export(id) != self.choices.export(id) {
+            turns.push("Some of their options change".into());
+        }
+        if !turns.is_empty() {
+            out.push(("Plugins", turns.join(", ")));
+        }
+        Ok(out)
     }
     fn restore_as_new(&mut self, backup: &str) -> Result<()> {
         let checked = self.own.check(backup).map_err(stored)?;
@@ -661,6 +875,15 @@ impl Library {
 
     /// Handle an action that only changes saved data.
     pub fn apply(&mut self, name: &str, args: &[Value]) -> Result<()> {
+        // The game may have switched profiles since.
+        self.reread()?;
+        let done = self.change(name, args);
+        if name.starts_with("profile_") || name.starts_with("backup_") || name == "setting" {
+            self.look_around();
+        }
+        done
+    }
+    fn change(&mut self, name: &str, args: &[Value]) -> Result<()> {
         let all: Vec<_> = self.plugins.iter().collect();
         if let Some(done) = panel::act(&all, &mut self.choices, name, args) {
             return done;
@@ -693,9 +916,9 @@ impl Library {
             "profile_remove" => self.delete_profile(id(0), true)?,
             "profile_erase" => self.delete_profile(id(0), false)?,
             "profile_account" => {
-                let wanted = text(0);
+                let (id, wanted) = (id(0), text(1));
                 let signed = self.account.as_ref().filter(|a| a.id() == wanted);
-                self.look.account = match signed {
+                let account = match signed {
                     Some(a) => Some(Player {
                         id: a.id().into(),
                         name: a.name().into(),
@@ -703,14 +926,24 @@ impl Library {
                     None if wanted.is_empty() => None,
                     None => return Err("That account isn't signed in.".into()),
                 };
-                self.save_look()?;
+                if id == self.profile().0 {
+                    self.look.account = account;
+                    self.save_look()?;
+                } else {
+                    let known = self.facts.get(&id);
+                    let mut look = known.ok_or("That profile is no longer there.")?.1.clone();
+                    look.account = account;
+                    self.own.set_look(id, &look).map_err(stored)?;
+                }
             }
+            "profile_copy" => self.take_part(&text(0), Some(id(1)), id(2))?,
+            "hud_reset" => self.take_part("hud", None, id(0))?,
+            "backup_look" => self.compare(&text(0), id(1))?,
             "backup_make" => self.back_up(id(0), Why::Made)?,
             "backup_restore" => self.restore(&text(0), id(1))?,
             "backup_add" => self.restore_as_new(&text(0))?,
             "backup_remove" => {
                 self.own.remove_backup(&text(0)).map_err(stored)?;
-                self.backups = self.own.backups().0;
             }
             "plugin_remove" => {
                 let plugin = text(0);
@@ -786,6 +1019,8 @@ impl Library {
                 ("after", "hide") => self.saved.after = After::Hide,
                 ("after", "stay") => self.saved.after = After::Stay,
                 ("after", "close") => self.saved.after = After::Close,
+                ("daily", _) => self.saved.daily = args[1].truthy(),
+                ("offer", _) => self.saved.offer = args[1].truthy(),
                 ("calm", _) => self.saved.calm = args[1].truthy(),
                 (name, value) => return Err(format!("There is no setting {name} = {value}.")),
             },
@@ -802,6 +1037,27 @@ impl Library {
         self.profiles.save_changes(f).map_err(|e| e.to_string())
     }
 
+    /// A backup as themes see it.
+    fn told(&self, b: &Backup) -> Value {
+        let why = match b.why {
+            Why::Made => "made",
+            Why::Update => "update",
+            Why::Restore => "restore",
+            Why::Delete => "delete",
+            Why::Daily => "daily",
+        };
+        let age = ago("Made", own::now().saturating_sub(b.made));
+        let size = format!("{} KB", b.bytes.div_ceil(1024));
+        Value::map([
+            ("id", b.id.as_str().into()),
+            ("profile", (b.profile as f64).into()),
+            ("gone", self.profile_name(b.profile).is_none().into()),
+            ("name", b.name.as_str().into()),
+            ("why", why.into()),
+            ("age", age.as_str().into()),
+            ("size", size.as_str().into()),
+        ])
+    }
     /// The library's part of the data that themes read.
     pub fn data(&self) -> BTreeMap<String, Value> {
         let selected = self.profiles.selected().id;
@@ -810,11 +1066,27 @@ impl Library {
             let mut choices = self.choices.clone();
             choices.profile(p.id);
             let names = self.plugins.iter().filter(|q| choices.on(q));
+            let none = Default::default();
+            let (facts, look) = self
+                .facts
+                .get(&p.id)
+                .map_or((&none, &self.look), |f| (&f.0, &f.1));
+            let look = if p.id == selected { &self.look } else { look };
+            let who = look.account.as_ref();
+            let saves = self.backups.iter().filter(|b| b.profile == p.id).count();
             Value::map([
                 ("id", (p.id as f64).into()),
                 ("index", (index as f64).into()),
                 ("name", p.name.as_str().into()),
                 ("plugins", names.map(|q| Value::from(&*q.name)).collect()),
+                ("game", plain_game(facts).as_str().into()),
+                ("look", facts.look.as_str().into()),
+                ("look_changed", facts.changed.into()),
+                ("backups", (saves as f64).into()),
+                ("hud", (facts.hud || facts.menu).into()),
+                ("theme", themes::name(&look.theme).into()),
+                ("account", who.map_or("", |a| &a.name).into()),
+                ("account_id", who.map_or("", |a| &a.id).into()),
             ])
         };
         let current = list.iter().enumerate().find(|(_, p)| p.id == selected);
@@ -848,30 +1120,12 @@ impl Library {
                 ("address", s.address.as_str().into()),
             ])
         });
-        let backup = |b: &Backup| {
-            let why = match b.why {
-                Why::Made => "made",
-                Why::Update => "update",
-                Why::Restore => "restore",
-                Why::Delete => "delete",
-            };
-            Value::map([
-                ("id", b.id.as_str().into()),
-                ("profile", (b.profile as f64).into()),
-                ("name", b.name.as_str().into()),
-                ("why", why.into()),
-                (
-                    "age",
-                    ago("Made", own::now().saturating_sub(b.made))
-                        .as_str()
-                        .into(),
-                ),
-                (
-                    "size",
-                    format!("{} KB", b.bytes.div_ceil(1024)).as_str().into(),
-                ),
-            ])
-        };
+        let accounts = self
+            .account
+            .iter()
+            .map(|a| Value::map([("id", a.id().into()), ("name", a.name().into())]));
+        let names = list.iter().map(|p| Value::from(&*p.name.to_lowercase()));
+        let damaged = self.damaged.as_ref().map(|d| Value::from(&*d.0));
         let have = |id: &str| {
             let plugin = self.plugins.iter().find(|p| p.id == id)?;
             Some(self.choices.on(plugin))
@@ -893,13 +1147,42 @@ impl Library {
             ("client", self.client().into()),
             ("build", self.build().map(build).unwrap_or_default()),
             ("builds", s.builds.iter().map(build).collect()),
-            ("settings", Value::map([("after", after.into())])),
-            ("backups", self.backups.iter().map(backup).collect()),
+            (
+                "settings",
+                Value::map([
+                    ("after", after.into()),
+                    ("daily", s.daily.into()),
+                    ("offer", s.offer.into()),
+                ]),
+            ),
+            ("backups", {
+                let all = self.backups.iter();
+                all.map(|b| self.told(b)).collect()
+            }),
+            ("backups_gone", {
+                let gone = self.backups.iter();
+                let gone = gone.filter(|b| self.profile_name(b.profile).is_none());
+                (gone.count() as f64).into()
+            }),
+            ("backups_broken", (self.broken as f64).into()),
+            ("restore", self.preview.clone()),
+            ("profile_names", names.collect()),
+            ("accounts", accounts.collect()),
+            ("damaged", damaged.unwrap_or_default()),
         ]
         .into_iter()
         .map(|(k, v)| (k.into(), v))
         .collect()
     }
+}
+
+fn plain_game(facts: &Facts) -> String {
+    let keys = match facts.keys {
+        0 => String::new(),
+        1 => ", 1 own key".into(),
+        n => format!(", {n} own keys"),
+    };
+    format!("FOV {}, {} chunks{keys}", facts.fov, facts.chunks)
 }
 
 pub fn check_program(program: &Path) -> Result<()> {

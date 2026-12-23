@@ -38,6 +38,12 @@ pub const CONTRACT: Contract = Contract {
         "blur",
         "maximized",
         "backups",
+        "backups_broken",
+        "backups_gone",
+        "restore",
+        "profile_names",
+        "accounts",
+        "damaged",
         "crash",
     ],
     actions: &[
@@ -52,11 +58,17 @@ pub const CONTRACT: Contract = Contract {
         ("profile_rename", 2),
         ("profile_remove", 1),
         ("profile_erase", 1),
-        ("profile_account", 1),
+        ("profile_account", 2),
+        ("profile_copy", 3),
+        ("hud_reset", 1),
         ("backup_make", 1),
         ("backup_restore", 2),
         ("backup_add", 1),
         ("backup_remove", 1),
+        ("backup_look", 2),
+        ("backups_open", 0),
+        ("damaged_open", 0),
+        ("damaged_clear", 0),
         ("crash_clear", 0),
         ("plugin_set", 2),
         ("plugin_reset", 1),
@@ -122,15 +134,12 @@ const SHIPPED: &[(&str, &str, Files)] = &[
 fn folder(root: &Path) -> PathBuf {
     root.join("themes")
 }
-fn simple(id: &str) -> bool {
-    let allowed = |c: char| c.is_alphanumeric() || " -_".contains(c);
-    !id.is_empty() && id.len() <= 80 && id.trim() == id && id.chars().all(allowed)
-}
+pub use kestrel_store::own::theme_folder as location;
 
-/// The folder of a personal theme. Shipped themes have none.
-pub fn location(root: &Path, id: &str) -> Option<PathBuf> {
-    let name = id.strip_prefix("my/").filter(|n| simple(n))?;
-    Some(folder(root).join(name))
+/// What players call a theme.
+pub fn name(id: &str) -> &str {
+    let shipped = SHIPPED.iter().find(|t| t.0 == id);
+    shipped.map_or(id.strip_prefix("my/").unwrap_or(id), |t| t.1)
 }
 
 pub fn load(root: &Path, id: &str) -> Result<Theme> {
@@ -177,7 +186,7 @@ pub fn list(root: &Path, current: &str) -> Value {
         .flatten()
         .filter(|f| f.path().join(ENTRY).is_file())
         .filter_map(|f| f.file_name().into_string().ok())
-        .filter(|n| simple(n))
+        .filter(|n| location(root, &format!("my/{n}")).is_some())
         .collect();
     names.sort_by_key(|n| n.to_lowercase());
     names.truncate(100);

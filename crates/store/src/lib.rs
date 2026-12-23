@@ -498,6 +498,11 @@ impl Store {
         }
         Ok(store)
     }
+    /// Whether someone else saved the profiles since this was read.
+    pub fn stale(&self) -> bool {
+        let now = disk::snapshot(&self.root);
+        now.is_ok_and(|now| now != self.snapshot)
+    }
     /// True only for an initially absent profile file until the first successful save.
     /// Use this snapshot instead of checking the filesystem again when seeding defaults.
     pub fn is_new(&self) -> bool {

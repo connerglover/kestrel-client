@@ -9,6 +9,7 @@
 //! ```
 use crate::{Error, Result, disk, minecraft};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -29,6 +30,7 @@ const MARK: &str = "kestrel-profile";
 const LIMIT: usize = 8 << 20;
 /// How many backups Kestrel keeps that it made by itself, for each profile.
 const AUTOMATIC: usize = 10;
+const DAY: u64 = 24 * 60 * 60;
 
 /// Who a profile plays as. This only names the account. It holds no sign-in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +72,8 @@ pub enum Why {
     Restore,
     /// Before the profile was deleted.
     Delete,
+    /// Once a day, when something changed.
+    Daily,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -103,12 +107,178 @@ pub struct Checked {
     about: About,
     files: BTreeMap<String, Vec<u8>>,
 }
+/// Camera settings. They are the player's own, so they go with the game settings
+/// and not with the look they are saved beside.
+pub const CAMERA: [&str; 6] = ["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
+/// What Kestrel's options hold about the look, and about the game.
+const LOOKS: [&str; 5] = ["pack", "preset", "shader", "looks", "own"];
+const GAME: [&str; 3] = ["game", "favorites", "recent"];
+
+/// A part of a profile that another one can take over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Game,
+    Look,
+    Hud,
+}
+type Files = BTreeMap<String, Vec<u8>>;
+
+/// What to show about a profile.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Facts {
+    pub fov: f64,
+    pub chunks: u32,
+    /// How many keys aren't the ones Minecraft starts with.
+    pub keys: usize,
+    /// The name of its look, and whether the player changed it.
+    pub look: String,
+    pub changed: bool,
+    /// Whether the player changed the HUD, and the menus.
+    pub hud: bool,
+    pub menu: bool,
+}
+
+fn kestrel(files: &Files) -> Option<Map<String, Json>> {
+    serde_json::from_slice(files.get(KESTREL)?).ok()
+}
+fn facts(files: &Files) -> Facts {
+    let game = minecraft::own(files.get(MINECRAFT).map_or(&[], |b| b));
+    let number = |key: &str| game.get(key).and_then(|v| v.parse::<f64>().ok());
+    let kestrel = kestrel(files).unwrap_or_default();
+    let text = |v: Option<&Json>| v.and_then(Json::as_str).unwrap_or_default().to_string();
+    let preset = text(kestrel.get("preset"));
+    let own = kestrel.get("own").and_then(Json::as_array);
+    let own = own.into_iter().flatten().find(|o| o["id"] == *preset);
+    let mut letters = preset.chars();
+    let first = letters.next().map(|c| c.to_uppercase().to_string());
+    let look = match own {
+        Some(own) => text(own.get("label")),
+        None => first.map_or("Original".into(), |c| c + letters.as_str()),
+    };
+    let fresh = minecraft::own(&[]);
+    let keys = game.iter().filter(|(k, v)| {
+        let first = fresh.get(*k);
+        k.starts_with("key_") && first.is_some_and(|f| f != *v)
+    });
+    let shader = kestrel.get("shader").and_then(Json::as_object);
+    let mut edits = shader.into_iter().flatten();
+    Facts {
+        keys: keys.count(),
+        changed: look != "Original" && edits.any(|e| !CAMERA.contains(&&**e.0)),
+        // Minecraft keeps the angle as a place on its slider.
+        fov: (number("fov").unwrap_or(0.) * 40. + 70.).round(),
+        chunks: number("renderDistance").unwrap_or(12.) as u32,
+        look,
+        hud: files.contains_key("hud.kui"),
+        menu: files.contains_key("game.kui"),
+    }
+}
+/// Everything a part consists of, to see whether two are the same.
+fn contents(files: &Files, part: Part) -> Json {
+    let all = kestrel(files).unwrap_or_default();
+    let camera = |inside: bool| -> Map<String, Json> {
+        let shader = all.get("shader").and_then(Json::as_object);
+        let wanted = shader
+            .into_iter()
+            .flatten()
+            .filter(|s| CAMERA.contains(&&**s.0) == inside);
+        wanted.map(|(k, v)| (k.clone(), v.clone())).collect()
+    };
+    match part {
+        // What was used last says nothing about the settings.
+        Part::Game => json!([
+            minecraft::own(files.get(MINECRAFT).map_or(&[], |b| b)),
+            all.get("game"),
+            camera(true)
+        ]),
+        Part::Look => {
+            let rest = LOOKS.iter().filter(|k| **k != "shader");
+            let rest: Vec<_> = rest.map(|k| all.get(*k)).collect();
+            json!([rest, camera(false)])
+        }
+        Part::Hud => json!([files.get("hud.kui"), files.get("game.kui")]),
+    }
+}
+fn move_part(from: &Files, to: &mut Files, part: Part) -> Result<()> {
+    let mut whole: Vec<&str> = Vec::new();
+    match part {
+        Part::Hud => whole.extend(["hud.kui", "game.kui"]),
+        Part::Game => whole.push(MINECRAFT),
+        Part::Look => {}
+    }
+    for name in whole {
+        match from.get(name) {
+            Some(bytes) => to.insert(name.into(), bytes.clone()),
+            None => to.remove(name),
+        };
+    }
+    let keys = match part {
+        Part::Hud => return Ok(()),
+        Part::Game => &GAME[..],
+        Part::Look => &LOOKS[..],
+    };
+    let read = |files: &Files| match files.get(KESTREL) {
+        None => Ok(Map::from_iter([("schema".into(), 1.into())])),
+        Some(_) => kestrel(files).ok_or(Error::Invalid(
+            "The options of one of the profiles are damaged, so nothing was changed.",
+        )),
+    };
+    let (theirs, mut mine) = (read(from)?, read(to)?);
+    let shader = |all: &Map<String, Json>| {
+        let found = all.get("shader").and_then(Json::as_object);
+        found.cloned().unwrap_or_default()
+    };
+    // The camera sits among the look's values, but goes with the game.
+    let taken = |id: &str| CAMERA.contains(&id) == (part == Part::Game);
+    let mut values = shader(&mine);
+    values.retain(|id, _| !taken(id));
+    values.extend(shader(&theirs).into_iter().filter(|(id, _)| taken(id)));
+    for key in keys {
+        match theirs.get(*key) {
+            Some(value) => mine.insert((*key).into(), value.clone()),
+            None => mine.remove(*key),
+        };
+    }
+    mine.insert("shader".into(), values.into());
+    let text = serde_json::to_vec_pretty(&mine)
+        .map_err(|_| Error::Invalid("Could not write the options."))?;
+    to.insert(KESTREL.into(), text);
+    Ok(())
+}
+/// The folder of a personal theme in the themes folder. Shipped ones have none.
+pub fn theme_folder(root: &Path, id: &str) -> Option<PathBuf> {
+    let allowed = |c: char| c.is_alphanumeric() || " -_".contains(c);
+    let simple =
+        |id: &&str| !id.is_empty() && id.len() <= 80 && id.trim() == *id && id.chars().all(allowed);
+    let name = id.strip_prefix("my/").filter(simple)?;
+    Some(root.join("themes").join(name))
+}
+
 impl Checked {
+    pub fn facts(&self) -> Facts {
+        facts(&self.files)
+    }
+    /// The theme, tone and account it has.
+    pub fn look(&self) -> Option<Look> {
+        serde_json::from_slice(self.files.get(LOOK)?).ok()
+    }
     pub fn name(&self) -> &str {
         &self.about.name
     }
     pub fn plugins(&self) -> &serde_json::Value {
         &self.about.plugins
+    }
+    /// Whether a profile still has everything the way it is in here.
+    fn same(&self, files: &Files) -> bool {
+        let look = |f: &Files| {
+            f.get(LOOK)
+                .and_then(|b| serde_json::from_slice::<Look>(b).ok())
+        };
+        let parts = [Part::Game, Part::Look, Part::Hud];
+        look(files) == look(&self.files)
+            && parts
+                .iter()
+                .all(|p| contents(files, *p) == contents(&self.files, *p))
     }
 }
 
@@ -282,8 +452,8 @@ impl Own {
             Err(_) => {
                 let aside = set_aside(&path)?;
                 let say = format!(
-                    "This profile's theme and account choice were damaged, so they were reset. The old file is {}.",
-                    aside.display()
+                    "This profile's theme and account choice were damaged, so they were reset. The old file is now called {}.",
+                    aside.file_name().unwrap_or_default().to_string_lossy()
                 );
                 Ok((fallback.clone(), Some(say)))
             }
@@ -304,6 +474,56 @@ impl Own {
     pub fn copy(&self, from: u64, to: u64) -> Result<()> {
         self.settle()?;
         self.replace(to, &self.files(from)?)
+    }
+    /// Profiles that were already moved here. The game uses this, because only the
+    /// launcher moves old settings.
+    pub fn at(root: &Path, game: &Path) -> Option<Self> {
+        let (root, game) = (root.to_path_buf(), game.to_path_buf());
+        root.join(FOLDER).is_dir().then_some(Self { root, game })
+    }
+    pub fn facts(&self, id: u64) -> Result<Facts> {
+        Ok(facts(&self.files(id)?))
+    }
+    /// Which parts of a profile a backup would change.
+    pub fn differs(&self, backup: &Checked, id: u64) -> Result<Vec<Part>> {
+        let now = self.files(id)?;
+        let all = [Part::Game, Part::Look, Part::Hud].into_iter();
+        let other = |p: &Part| contents(&now, *p) != contents(&backup.files, *p);
+        Ok(all.filter(other).collect())
+    }
+    /// Whether a day went by since the last backup and something is different.
+    pub fn due(&self, id: u64, plugins: &Json) -> Result<bool> {
+        let (all, _) = self.backups();
+        let Some(last) = all.iter().find(|b| b.profile == id) else {
+            // A profile that nobody changed yet needs none.
+            let files = self.files(id)?;
+            return Ok(!plugins.is_null() || files.keys().any(|f| f != LOOK));
+        };
+        if now().saturating_sub(last.made) < DAY {
+            return Ok(false);
+        }
+        let same = |b: Checked| Ok(b.plugins() == plugins && b.same(&self.files(id)?));
+        // A damaged one doesn't count.
+        self.check(&last.id)
+            .map_or(Ok(false), same)
+            .map(|same| !same)
+    }
+    /// Give a profile one part of another.
+    pub fn copy_part(&self, from: u64, to: u64, part: Part) -> Result<()> {
+        self.change(to, |files| move_part(&self.files(from)?, files, part))
+    }
+    /// Go back to Kestrel's own HUD and menus.
+    pub fn plain_hud(&self, id: u64) -> Result<()> {
+        self.change(id, |files| move_part(&Files::new(), files, Part::Hud))
+    }
+    fn change(&self, id: u64, edit: impl FnOnce(&mut Files) -> Result<()>) -> Result<()> {
+        let mut files = self.files(id)?;
+        edit(&mut files)?;
+        self.replace(id, &files)?;
+        if self.live() == Some(id) {
+            self.put_live(id)?;
+        }
+        Ok(())
     }
     pub fn remove(&self, id: u64) -> Result<()> {
         Ok(clear(&self.folder(id))?)
@@ -442,8 +662,11 @@ impl Own {
     fn thin(&self, id: u64) {
         let (all, _) = self.backups();
         let own = all.iter().filter(|b| b.profile == id);
-        for old in own.filter(|b| b.why == Why::Restore).skip(AUTOMATIC) {
-            let _ = clear(&self.root.join(BACKUPS).join(&old.id));
+        let own: Vec<_> = own.collect();
+        for why in [Why::Restore, Why::Daily] {
+            for old in own.iter().filter(|b| b.why == why).skip(AUTOMATIC) {
+                let _ = clear(&self.root.join(BACKUPS).join(&old.id));
+            }
         }
     }
     /// All backups, newest first, and how many folders there can't be read.
@@ -530,7 +753,6 @@ fn about(folder: &Path) -> Result<About> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     const OPTIONS: &[u8] =
         b"fov:0.5\nlang:de_DE\nkey_key.jump:57\nresourcePacks:[\"Caf\xe9.zip\"]\n";
@@ -631,7 +853,10 @@ mod tests {
         // Nothing of the last profile stays in one that starts from scratch.
         own.fresh(3, &Look::new("kestrel", false)).unwrap();
         own.check_out(3).unwrap();
-        assert_eq!(live(), "lang:fr_FR\n");
+        // Nothing of the profile before it stays.
+        assert!(
+            live().starts_with("lang:fr_FR\nfov:0.0\n") && live().contains("key_key.jump:57\n")
+        );
         // Half a file, from a crash while saving, doesn't take settings away.
         own.check_out(2).unwrap();
         fs::write(game.join(MINECRAFT), "fov:0.2\nkey_key.ju").unwrap();
@@ -674,6 +899,55 @@ mod tests {
     }
 
     #[test]
+    fn parts_move_on_their_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = old_player(dir.path());
+        let (own, _) = open(dir.path(), &game);
+        let put = |id: u64, name: &str, text: &str| {
+            fs::write(own.folder(id).join(name), text).unwrap();
+        };
+        put(
+            2,
+            KESTREL,
+            r#"{"schema":1,"game":{"calm":true},"preset":"mine","shader":{"fov":90,"rays":true},
+            "own":[{"id":"mine","label":"Evening","from":"balanced","values":{}}]}"#,
+        );
+        put(2, MINECRAFT, "fov:0.5\nrenderDistance:16\n");
+        put(2, "hud.kui", "tidy");
+        let first = own.facts(1).unwrap();
+        assert_eq!(
+            (first.fov, first.chunks, &*first.look),
+            (90., 12, "Original")
+        );
+        assert!(first.hud && !first.menu);
+        let backup = own.backup(1, "Default", Why::Made, json!({})).unwrap();
+        own.copy_part(2, 1, Part::Look).unwrap();
+        let options = || kestrel(&own.files(1).unwrap()).unwrap();
+        assert_eq!(own.facts(1).unwrap().look, "Evening");
+        assert_eq!(options()["shader"], json!({"rays": true}));
+        assert!(!options().contains_key("game"));
+        let checked = own.check(&backup).unwrap();
+        assert_eq!(own.differs(&checked, 1).unwrap(), [Part::Look]);
+        own.copy_part(2, 1, Part::Game).unwrap();
+        assert_eq!(options()["shader"], json!({"rays": true, "fov": 90}));
+        assert_eq!(options()["game"]["calm"], true);
+        // It is the one in the game, which reads its own file.
+        let live = fs::read_to_string(game.join(MINECRAFT)).unwrap_or_default();
+        assert!(live.contains("renderDistance:16\n") && live.contains("lang:de_DE\n"));
+        own.copy_part(2, 1, Part::Hud).unwrap();
+        assert_eq!(fs::read(own.folder(1).join("hud.kui")).unwrap(), b"tidy");
+        let all = [Part::Game, Part::Look, Part::Hud];
+        assert_eq!(own.differs(&checked, 1).unwrap(), all);
+        own.plain_hud(1).unwrap();
+        assert!(!own.facts(1).unwrap().hud && own.facts(2).unwrap().hud);
+        own.restore(&checked, 1).unwrap();
+        assert!(own.differs(&checked, 1).unwrap().is_empty());
+        put(2, KESTREL, "{oops");
+        assert!(own.copy_part(2, 1, Part::Look).is_err());
+        assert!(own.differs(&checked, 1).unwrap().is_empty());
+    }
+
+    #[test]
     fn only_backups_nobody_asked_for_go_away() {
         let dir = tempfile::tempdir().unwrap();
         let (own, had) = open(dir.path(), &dir.path().join("game"));
@@ -686,6 +960,30 @@ mod tests {
         let count = |why| all.iter().filter(|b| b.why == why).count();
         assert_eq!(count(Why::Restore), AUTOMATIC);
         assert_eq!(count(Why::Made), AUTOMATIC + 3);
+    }
+
+    #[test]
+    fn a_day_later_a_change_is_worth_a_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = old_player(dir.path());
+        let (own, _) = open(dir.path(), &game);
+        let none = json!(null);
+        own.fresh(3, &Look::new("kestrel", false)).unwrap();
+        assert!(!own.due(3, &none).unwrap());
+        fs::write(own.folder(3).join("hud.kui"), "mine").unwrap();
+        assert!(own.due(3, &none).unwrap());
+        let id = own.backup(3, "New", Why::Daily, none.clone()).unwrap();
+        fs::write(own.folder(3).join("hud.kui"), "newer").unwrap();
+        assert!(!own.due(3, &none).unwrap());
+        // Make it a day old.
+        let about = dir.path().join(BACKUPS).join(&id).join(ABOUT);
+        let mut old: Json = serde_json::from_slice(&fs::read(&about).unwrap()).unwrap();
+        old["made"] = (now() - DAY).into();
+        fs::write(&about, old.to_string()).unwrap();
+        assert!(own.due(3, &none).unwrap());
+        fs::write(own.folder(3).join("hud.kui"), "mine").unwrap();
+        assert!(!own.due(3, &none).unwrap());
+        assert!(own.due(3, &json!({"on": {"zoom": true}})).unwrap());
     }
 
     #[test]

@@ -509,6 +509,14 @@ impl App {
         window.request_redraw();
     }
 
+    /// Another theme is on screen.
+    fn new_theme(&mut self) {
+        if let Some(gpu) = &mut self.gpu {
+            gpu.renderer.reset();
+        }
+        self.desk.ui.pointer_moved(self.pointer);
+        self.dress();
+    }
     fn work(&mut self, events: &ActiveEventLoop) {
         let light = self.desk.library.look.light;
         for ask in self.desk.work() {
@@ -520,11 +528,7 @@ impl App {
                 Ask::Maximize => window.set_maximized(!window.is_maximized()),
                 Ask::Close => events.exit(),
                 Ask::NewTheme => {
-                    if let Some(gpu) = &mut self.gpu {
-                        gpu.renderer.reset();
-                    }
-                    self.desk.ui.pointer_moved(self.pointer);
-                    self.dress();
+                    self.new_theme();
                     self.look_behind();
                     self.read_news();
                 }
@@ -895,7 +899,9 @@ impl ApplicationHandler<Event> for App {
                 }
             }
             Event::Finished(code) => {
-                self.desk.finished(code);
+                if self.desk.finished(code) {
+                    self.new_theme();
+                }
                 if let Some(window) = &self.window {
                     window.set_visible(true);
                     window.focus_window();
@@ -926,7 +932,9 @@ impl ApplicationHandler<Event> for App {
             }
             // Build ages and theme folders may have changed meanwhile.
             WindowEvent::Focused(true) => {
-                self.desk.refresh();
+                if self.desk.come_back() {
+                    self.new_theme();
+                }
                 self.look_behind();
                 self.read_news();
             }

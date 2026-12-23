@@ -62,10 +62,18 @@ pub fn save(
     for step in 0..4 {
         update(desk, f64::from(step) * 11., logical);
     }
-    if let (Some(at), Some(editor)) = (click, &mut desk.editor) {
-        editor.pointer_moved(&mut desk.ui, Some(at));
-        let _: Grab = editor.pointer_down(&mut desk.ui, Default::default());
-        editor.pointer_up(&mut desk.ui);
+    if let Some(at) = click {
+        if let Some(editor) = &mut desk.editor {
+            editor.pointer_moved(&mut desk.ui, Some(at));
+            let _: Grab = editor.pointer_down(&mut desk.ui, Default::default());
+            editor.pointer_up(&mut desk.ui);
+        } else {
+            desk.ui.pointer_moved(Some(at));
+            desk.ui.pointer_down();
+            desk.ui.pointer_up();
+            // Nothing here opens a window or starts a game.
+            desk.work();
+        }
         for step in 4..8 {
             update(desk, f64::from(step) * 11., logical);
         }

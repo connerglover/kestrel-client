@@ -115,6 +115,10 @@ struct Getting {
 struct Crash {
     profile: u64,
     safe: bool,
+    minutes: u64,
+    log: std::path::PathBuf,
+    /// What themes without a place for crashes show.
+    notice: String,
     /// Plugins turned on since a game last closed the normal way.
     plugins: Vec<String>,
 }
@@ -125,6 +129,8 @@ pub struct Desk {
     pub window: WindowSpec,
     /// The theme on screen. It differs from the saved choice when that one is broken.
     pub theme: String,
+    /// The profile's choice that `theme` comes from.
+    wanted: String,
     pub notice: String,
     /// A plugin's setting that takes the next key.
     listening: Option<String>,
@@ -152,7 +158,8 @@ pub struct Desk {
 impl Desk {
     pub fn open(root: &Path) -> Result<Self> {
         let (library, notice) = Library::open(root)?;
-        let mut notice = notice.unwrap_or_default();
+        let damaged = library.damaged.as_ref().map(|d| &d.0);
+        let mut notice = notice.filter(|n| Some(n) != damaged).unwrap_or_default();
         let mut id = library.look.theme.clone();
         let theme = themes::load(root, &id).or_else(|e| {
             notice = format!("Your theme could not be used, so this is the default one. {e}");
@@ -174,6 +181,7 @@ impl Desk {
             },
             library,
             theme: id.clone(),
+            wanted: String::new(),
             notice,
             listening: None,
             log: None,
@@ -191,6 +199,7 @@ impl Desk {
             editor: None,
             wrote: None,
         };
+        desk.wanted = desk.library.look.theme.clone();
         desk.show(&id)?;
         desk.look_back();
         desk.refresh();
@@ -242,13 +251,16 @@ impl Desk {
         self.remember();
         self.show(id)?;
         self.library.look.theme = id.into();
+        self.wanted = id.into();
         self.library.save_look()?;
+        self.library.look_around();
         self.library.save()
     }
     /// Another profile is in use, so show its theme.
     fn follow(&mut self) -> Result<()> {
         self.remember();
         let id = self.library.look.theme.clone();
+        self.wanted = id.clone();
         self.show(&id).or_else(|e| {
             self.show(themes::DEFAULT)?;
             Err(format!(
@@ -280,6 +292,17 @@ impl Desk {
         self.library.catch_up();
         let mut data = self.library.data();
         let list = themes::list(&self.library.root, &self.theme);
+        // Crashes and damaged files show as a message where a theme has no
+        // place of their own for them.
+        let has = |name: &str| self.ui.theme().uses(name);
+        let crash = self.crash.as_ref().filter(|_| !has("crash"));
+        let damaged = self.library.damaged.as_ref().filter(|_| !has("damaged"));
+        let (notice, log) = match (&*self.notice, crash, damaged) {
+            ("", Some(crash), _) => (&*crash.notice, true),
+            ("", None, Some(damaged)) => (&*damaged.0, false),
+            (notice, ..) => (notice, self.log.is_some()),
+        };
+        let (notice, log) = (notice.to_string(), log);
         for (k, v) in [
             ("themes", list),
             (
@@ -301,8 +324,8 @@ impl Desk {
                 self.listening.as_deref().unwrap_or_default().into(),
             ),
             ("account", self.library.who(self.signing.is_some())),
-            ("notice", self.notice.as_str().into()),
-            ("notice_log", self.log.is_some().into()),
+            ("notice", notice.as_str().into()),
+            ("notice_log", log.into()),
             ("crash", self.crash_data()),
             (
                 "news",
@@ -493,30 +516,51 @@ impl Desk {
             launch::start_official(&self.library, build, &game, g.server, g.safe)
         });
         match started {
-            Ok(run) => self.running = Some(run),
+            Ok(run) => {
+                self.running = Some(run);
+                self.crash = None;
+            }
             Err(e) => self.notice = e,
         }
         self.refresh();
         self.running.is_some()
     }
 
-    pub fn finished(&mut self, code: Option<i32>) {
+    /// The game is over. Returns whether another theme shows, like `come_back`.
+    pub fn finished(&mut self, code: Option<i32>) -> bool {
         let Some(run) = self.running.take() else {
-            return;
+            return false;
         };
-        if code != Some(0) {
-            let how = code.map_or("unexpectedly".into(), |c| format!("with code {c}"));
-            self.notice = format!("{} closed {how}.", run.name);
+        let how = code.map_or("unexpectedly".into(), |c| format!("with code {c}"));
+        let say = format!("{} closed {how}.", run.name);
+        // The game may have switched to another profile.
+        let other = self.come_back();
+        if run.official {
+            self.over(code == Some(0), say, run.log);
+        } else if code != Some(0) {
+            self.notice = say;
             self.log = Some(run.log);
         }
-        if run.official {
-            self.over(code == Some(0));
+        self.refresh();
+        other
+    }
+    /// The player is back in the launcher. Returns whether another theme shows.
+    pub fn come_back(&mut self) -> bool {
+        if self.editor.is_some() {
+            return false;
+        }
+        if let Err(e) = self.library.come_back() {
+            self.notice = e;
+        }
+        let other = self.library.look.theme != self.wanted;
+        if other && let Err(e) = self.follow() {
+            self.notice = e;
         }
         self.refresh();
+        other
     }
     /// Take note of how the original game ended.
-    fn over(&mut self, well: bool) {
-        self.library.catch_up();
+    fn over(&mut self, well: bool, notice: String, log: std::path::PathBuf) {
         let last = self.library.last_game().1;
         let plugins = self.library.game_over(well).unwrap_or_else(|e| {
             self.notice = e;
@@ -525,6 +569,9 @@ impl Desk {
         self.crash = (!well).then_some(Crash {
             profile: last.profile,
             safe: last.safe,
+            minutes: last.minutes(&log),
+            log,
+            notice,
             plugins,
         });
     }
@@ -532,23 +579,29 @@ impl Desk {
     fn look_back(&mut self) {
         let (now, last) = self.library.last_game();
         if self.running.is_none() && now == Now::Crashed {
-            self.over(false);
-            self.log = Some(launch::log(&self.library, last.build)).filter(|l| l.is_file());
-            if self.notice.is_empty() {
-                self.notice = "Minecraft closed unexpectedly the last time.".into();
-            }
+            let log = launch::log(&self.library, last.build);
+            let say = "Minecraft closed unexpectedly the last time.";
+            self.over(false, say.into(), log);
         }
     }
     fn crash_data(&self) -> Value {
-        let Some(crash) = &self.crash else {
+        // It is out of the way while another game starts, and back if that fails.
+        let Some(crash) = self.crash.as_ref().filter(|_| self.getting.is_none()) else {
             return Value::Null;
         };
         let name = self.library.profile_name(crash.profile);
         let plugins = crash.plugins.iter().map(|p| Value::from(p.as_str()));
+        let names = match crash.plugins.split_last() {
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => String::new(),
+        };
         Value::map([
             ("profile", name.unwrap_or_default().into()),
             ("safe", crash.safe.into()),
+            ("minutes", (crash.minutes as f64).into()),
             ("plugins", plugins.collect()),
+            ("names", names.as_str().into()),
         ])
     }
 
@@ -682,16 +735,22 @@ impl Desk {
                     asks.push(Ask::Get(self.library.game_folder(), account));
                 } else {
                     self.running = Some(launch::start(&self.library, server, safe)?);
+                    self.crash = None;
                     asks.push(Ask::Started);
                 }
                 self.notice.clear();
                 self.log = None;
-                self.crash = None;
             }
-            "crash_clear" => {
-                self.crash = None;
-                self.notice.clear();
-                self.log = None;
+            "crash_clear" => self.crash = None,
+            "damaged_open" => {
+                let place = self.library.damaged.as_ref().map(|d| d.1.clone());
+                asks.extend(place.map(Ask::Open));
+            }
+            "damaged_clear" => self.library.damaged = None,
+            "backups_open" => {
+                let path = self.library.root.join(kestrel_store::own::BACKUPS);
+                fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+                asks.push(Ask::Open(path));
             }
             "sign_in" => {
                 self.stop_signing();
@@ -752,8 +811,21 @@ impl Desk {
                 }
                 asks.push(Ask::Link(link));
             }
-            "log_open" => asks.extend(self.log.clone().map(Ask::Open)),
+            "log_open" => {
+                let crash = self.crash.as_ref().map(|c| c.log.clone());
+                asks.extend(self.log.clone().or(crash).map(Ask::Open));
+            }
             "notice_clear" => {
+                // What shows is the message, or else what stands in for one.
+                if self.notice.is_empty() {
+                    let has = |name: &str| self.ui.theme().uses(name);
+                    let (crash, damaged) = (has("crash"), has("damaged"));
+                    if !crash && self.crash.is_some() {
+                        self.crash = None;
+                    } else if !damaged {
+                        self.library.damaged = None;
+                    }
+                }
                 self.notice.clear();
                 self.log = None;
             }
@@ -763,9 +835,8 @@ impl Desk {
             // Half-typed player names are normal. Only finished ones are saved.
             "player_set" => drop(self.library.apply(name, args)),
             _ => {
-                let before = self.library.look.theme.clone();
                 let done = self.library.apply(name, args);
-                if self.library.look.theme != before {
+                if self.library.look.theme != self.wanted {
                     asks.push(Ask::NewTheme);
                     return done.and(self.follow());
                 }

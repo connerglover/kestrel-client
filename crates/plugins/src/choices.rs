@@ -33,6 +33,11 @@ pub struct Choices {
     saved: Saved,
 }
 
+fn from_backup(choices: &Value) -> Result<One> {
+    serde_json::from_value(choices.clone())
+        .map_err(|_| "The plugin choices in this backup are damaged.".into())
+}
+
 impl Choices {
     pub fn open(path: &Path, profile: u64) -> (Self, Option<String>) {
         let (saved, problem) = match read(path) {
@@ -149,11 +154,20 @@ impl Choices {
         if choices.is_null() {
             return self.forget(id);
         }
-        let one: One = serde_json::from_value(choices.clone())
-            .map_err(|_| "The plugin choices in this backup are damaged.")?;
+        let one = from_backup(choices)?;
         self.refresh();
         self.saved.profiles.insert(id, one);
         self.write()
+    }
+    /// The same without saving, to look at what a backup has.
+    pub fn preview(&mut self, id: u64, choices: &Value) -> Result<()> {
+        self.profile = id;
+        if choices.is_null() {
+            self.saved.profiles.remove(&id);
+        } else {
+            self.saved.profiles.insert(id, from_backup(choices)?);
+        }
+        Ok(())
     }
     /// Remove a profile's choices, so plugins are how they came.
     pub fn forget(&mut self, id: u64) -> Result<()> {
