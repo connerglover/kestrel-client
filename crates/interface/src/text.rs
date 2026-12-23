@@ -1,7 +1,7 @@
 //! Shaping, measuring and caching text.
 use cosmic_text::{
     Align, Attrs, Buffer, Color, Cursor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem,
-    Metrics, Shaping, Weight, Wrap, fontdb,
+    Metrics, Shaping, Style as Slant, Weight, Wrap, fontdb,
 };
 use std::{collections::HashMap, rc::Rc};
 
@@ -27,6 +27,7 @@ pub struct Run {
     pub bold: bool,
     pub struck: bool,
     pub under: bool,
+    pub slanted: bool,
 }
 impl Style {
     /// Each run with where it starts.
@@ -44,6 +45,8 @@ pub struct Shaped {
 pub struct Texts {
     pub fonts: FontSystem,
     pub family: Rc<str>,
+    /// Fonts from outside the theme, whose letters are made of pixels.
+    pub offered: Vec<Rc<str>>,
     cache: HashMap<(Style, Option<u32>), (Rc<Shaped>, u64)>,
     frame: u64,
 }
@@ -73,9 +76,24 @@ impl Texts {
         Self {
             fonts,
             family,
+            offered: Vec::new(),
             cache: HashMap::new(),
             frame: 0,
         }
+    }
+
+    /// Take in a font from outside the theme, instead of one with this name.
+    pub fn offer(&mut self, family: &str, files: &[Vec<u8>]) {
+        let db = self.fonts.db_mut();
+        let same = |f: &&fontdb::FaceInfo| f.families.iter().any(|n| n.0 == family);
+        let old: Vec<_> = db.faces().filter(same).map(|f| f.id).collect();
+        old.into_iter().for_each(|id| db.remove_face(id));
+        for file in files {
+            let source = fontdb::Source::Binary(std::sync::Arc::new(file.clone()));
+            db.load_font_source(source);
+        }
+        self.offered.push(family.into());
+        self.cache.clear();
     }
 
     /// Drop text that has not been drawn for a while.
@@ -125,6 +143,9 @@ impl Texts {
                 let mut look = attrs.clone();
                 if let Some([r, g, b, a]) = run.color {
                     look = look.color(Color::rgba(r, g, b, a));
+                }
+                if run.slanted {
+                    look = look.style(Slant::Italic);
                 }
                 if run.bold {
                     look = look.weight(Weight(style.weight.max(760)));

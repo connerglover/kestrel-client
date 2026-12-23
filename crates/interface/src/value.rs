@@ -101,6 +101,8 @@ pub const FUNCTIONS: &[(&str, usize, usize)] = &[
     ("clamp", 3, 3),
     ("round", 1, 1),
     ("floor", 1, 1),
+    ("ceil", 1, 1),
+    ("range", 1, 1),
     ("abs", 1, 1),
     ("number", 1, 1),
     ("sin", 1, 1),
@@ -131,6 +133,11 @@ pub fn call(name: &str, args: &[Value]) -> Value {
         "clamp" => n(0).min(n(2)).max(n(1)).into(),
         "round" => n(0).round().into(),
         "floor" => n(0).floor().into(),
+        "ceil" => n(0).ceil().into(),
+        // The numbers from 0 up to this one.
+        "range" => (0..n(0).clamp(0., 200.) as u32)
+            .map(|i| Value::from(f64::from(i)))
+            .collect(),
         "abs" => n(0).abs().into(),
         "number" => {
             let typed = args[0].text().trim().parse().ok();

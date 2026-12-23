@@ -223,6 +223,7 @@ public final class Hooks {
     /** The game drew its own HUD, below any open screen. */
     public static void hud() {
         MinecraftClient client = MinecraftClient.getInstance();
+        Parts.end(client);
         if (ready && client.world != null && client.player != null) {
             try {
                 Plugins.hud(client, scale);

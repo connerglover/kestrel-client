@@ -80,9 +80,9 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Surface | `fill` `fill2` `angle` `radius` `border` `border_color` `shadow` `shadow_color` `shadow_y` `opacity` |
 | Glass | `glass` is the blur strength. It blurs whatever is behind the element. `saturate` adjusts its color. `bend` makes it a pane with a round edge that refracts what is behind: `bend` is its thickness, `bevel` the width of the round edge, `shine` the highlight and `fringe` the color split |
 | Movement | `x` `y` `scale`. A percentage in `x` or `y` is of the element's own size, so `left: 50%  x: -50%` centers it |
-| Text | `text` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` |
+| Text | `text` or `runs` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` `shadow`. `runs` is a list of pieces, each with `text` `color` and, if needed, `bold` `slanted` `under` `struck`. `shadow` is how far down and right a copy lies, in `shadow_color`. With `shadow_tint: 0.25` the copy has each piece's own color, that much as bright |
 | Icon | `path` (SVG path data) `view` `stroke`. A stroke of 0 fills the shape |
-| Image | `source` `fit` `zoom` `focus_x` `focus_y` |
+| Image | `source` `fit` `zoom` `focus_x` `focus_y`. `cut: [x, y, width, height]` shows a part of the picture, measured as if the whole were `cut_of` wide (256 without it). `crisp: true` keeps its pixels sharp |
 | Input | `bind` (a state) `placeholder` `limit` `autofocus` `text_align`. `lines: true` takes several lines. `caret: "end"` starts after the text instead of selecting it |
 | Use | `hidden` `piece` (a name the program looks for) `label` `disabled` `drag` `modal` `default` `ring` `ring_width` |
 
@@ -98,9 +98,9 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 - `animate fill, x 200ms spring` eases those properties whenever they change. Choices are `smooth`, `out`, `linear` and `spring`.
 - `enter 300ms { opacity: 0 y: 10 }` sets where a new element starts.
 - `width`, `height` and `time` are the window size and a running clock. Using `time` keeps the launcher drawing.
-- `scroll: end` keeps showing the end while more is added, unless the player scrolled up.
+- `scroll: end` keeps showing the end while more is added, unless the player scrolled up. With `default: true` it also takes the wheel and the page keys while the pointer is elsewhere.
 - `bind: name` on a scrolling element keeps its place, from 0 to 1, in a state. Setting the state scrolls. A state called `name_size` gets the share that fits, for drawing a scrollbar.
-- Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `abs` `number` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick`.
+- Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `ceil` `abs` `number` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick`. `range(n)` is the list from 0 up to n, for at most 200.
 
 ## What the launcher provides
 
@@ -121,6 +121,8 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `build` `builds` | `id` `name` `note` `options` `terminal` `ready` `official`. The official game is downloaded from Mojang |
 | `download` | `on` and `percent` while the official game is being prepared. `running` is true then too |
 | `themes` | `id` `name` `note` `here` `own` (in the player's themes folder, so it can be shared) |
+| `settings.menus` `settings.accent` `settings.color` | Menus of the game, `"familiar"` or `"kestrel"`, and the colors chosen in its Theme and HUD page |
+| `dropping` | Files are held over the window |
 | `settings.after` | `"hide"`, `"stay"` or `"close"` when the game starts |
 | `settings.daily` `settings.offer` | Back up the profile in use once a day, offer to start without plugins after a crash |
 | `settings.keep` | How many automatic backups to keep for each profile: 10, 30, or 0 for all |
@@ -168,15 +170,18 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `progress` | After `progress_check()`: `done` `total` `achievements` `stats` |
 | `maker` | After `maker_open(kind, code)`: `layers` `blocks` `height` for a flat world, or `groups` of controls for a customized one |
 | `solid` | The player prefers a plain background over glass |
+| `familiar` | The player wants the menus arranged like Minecraft's |
+| `style` | What the player chose: `accent` `base` `deep` (colors) `creative` (`Items`, `Split` or `Inventory`) `classic` (the HUD looks like Minecraft's) |
 | `profiles` | `id` `index` `name` `here` (in use) `look` `plugins` (how many are on) `account`. Empty when the game can't switch |
 | `profile` | `id` and `name` of the one in use |
+| `backups` `themes` | Backups of profiles, as in the launcher, and the themes the profile can use: `id` `name` `note` `here` |
 | `safe` | This game was started without plugins |
 | `rules` | `on` and `list`, each with `server` and `profile`. The launcher changes them |
 | `shots` | `more` (how many aren't listed) and `list`: `id` `name` (the world or server) `day` `picture` |
 | `shot_large` | A large picture after `shot_show(id)` |
 | `notes` | `here` (the open place, or empty) and `places`: `id` `name` `text` `marks`, each with `index` `name` `at` |
 | `stats` | `any`, and `today` `week` `all`, each with `any` `hits` `swings` `reach` `combo` `record` `servers` (`name` `matches` `won` `hits`) |
-| `chat_log` | What `chat_find` found: `lines` (`time` `text` `by` `mention`), and `words` `players` `hidden` for hidden messages |
+| `chat_log` | What `chat_find` found: `lines` (`id` `time` `text` `runs` `by` `mention`), `older` (there are more, for `chat_older()`), and `words` `players` `hidden` for hidden messages |
 | `card` | Empty until a plugin asks about the graphics card. `heat` is false when its driver doesn't say |
 | `speed` | Where the time goes: `ready` (enough was measured) `recording` `kept` (a recording can be saved) `fps` `ms` `low` `lowest` (the slowest 1% and 0.1%) `bars` (`high` from 0 to 1 and `slow`) `title` `note` `lower` (what the button would lower, or empty) `rows` (`name` `processor` `card`) `counts` `knows_card` |
 | `advice` | Settings for this computer: `name` `note` `same` `saved` (a backup comes first) and `rows`: `name` `note` `value` `new` |
@@ -187,7 +192,7 @@ A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `not
 
 Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`.
 
-Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`. Profiles: `profile_use(id)`, `profile_backup`, `rules_use(on)`. Notes: `note_write(place, text)`, `note_mark(name)`, `note_unmark(place, index)`. Screenshots: `shot_show(id)`, `shot_copy(id)`, `shot_delete(id)`, `shots_more`, `shots_folder`. Chat: `chat_find(text, kind)` with `All`, `Players`, `Server` or `Mentions`, `chat_hide(kind, text)` and `chat_unhide(kind, text)` with `word` or `player`. Stats: `stats_clear`. Speed: `speed_lower`, `speed_use`, `speed_record` (starts or stops), `speed_save`.
+Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`. Profiles: `profile_use(id)`, `profile_new(name)`, `profile_duplicate(id, name)`, `profile_rename(id, name)`, `profile_remove(id)` (keeps a last backup), `profile_backup`, `profile_restore(backup)`, `profile_unsave(backup)`, `profile_theme(id)`, `rules_use(on)`, `rule_here(profile)`, `rule_remove(id)`. Notes: `note_write(place, text)`, `note_mark(name)`, `note_unmark(place, index)`. Screenshots: `shot_show(id)`, `shot_copy(id)`, `shot_delete(id)`, `shots_more`, `shots_folder`. Chat: `chat_older`, `chat_find(text, kind)` with `All`, `Players`, `Server` or `Mentions`, `chat_hide(kind, text)` and `chat_unhide(kind, text)` with `word` or `player`. Stats: `stats_clear`. Speed: `speed_lower`, `speed_use`, `speed_record` (starts or stops), `speed_save`.
 
 ## The quick menu
 
@@ -202,7 +207,7 @@ With `screen over` in `game.kui`, the theme also shows inventories, chat, signs,
 | `view.kind` | Contents |
 | --- | --- |
 | `inventory` | `wear` `craft` `result` `effects` |
-| `creative` | `tabs` `slots` `at` `size` `searching` `empty`. The inventory tab has `wear` and `bin` instead of `slots` |
+| `creative` | `title` `searching` `tabs` (`id` `name` `icon` `on` `search`) `goods` (the items to choose from, each with the `id` of its `icon`) `wear` `bin`, all at once |
 | `crafting` | `craft` `result` |
 | `furnace` | `slots` `burn` `at` `left` |
 | `brewing` | `slots` `at` `left` |
@@ -231,7 +236,8 @@ Every screen with items also has `bag` and `hot`, the player's own slots. A slot
 | `figure 0` | The player, or the horse with `figure 1` |
 | `head 0` | A player's face, by place in the player list |
 | `effect 1` | A status effect |
-| `messages` | The chat |
+| `line 7` | A message, by its `id`, whose links can be clicked |
+| `messages` | The chat, drawn by Minecraft. A theme that uses the [`messages`](#hud) data draws it itself instead |
 
 Actions: `view_press(name)`, `view_text(field, text)`, `view_send(text)`, `view_scroll(at)` and `view_close`. See how [Kestrel's own theme](../themes/kestrel/game.kui) uses them.
 
@@ -260,20 +266,41 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `keys` | `on`, `forward`, `left`, `back`, `right`, `jump` |
 | `place` | `x`, `y`, `z`, `facing` |
 | `server` | `on`, `address`, `ping` |
-| `calm` | Reduced motion |
+| `calm` `style` | Reduced motion, and the same `style` as in the menus |
+| `messages` | The chat: `lines` (`id` `time` `runs` `mention` `left`, which fades from 1 to 0), and what the player chose: `size` `width` `closed` `open` `opacity` `times` `clear`, or `scale` `wide` `rows` in the game's own pixels |
+| `game` | [What Minecraft's own HUD would show](#minecrafts-own-parts) |
 | `message` | What Kestrel says for a moment, such as which profile is in use now |
 | `speed` | Empty unless the player shows speed while playing: `fps` `ms` `bars` `rows` (`name` `time`) `lowered` (what adaptive quality does, or empty) `recording` |
 | `players` | Empty unless the player holds the key for the list: `count`, `all` with `name` (pieces of text) `ping` `score` `own` `away`, and the server's lines `above` and `below`. A theme that doesn't use it leaves the list to Minecraft |
 | `shown` | Names of the plugins that show something now |
 | `plugins` | By name, such as `plugins.armor` or `pick(plugins, name)` |
 
-A plugin has `on`, `rows`, `keys` (held or not, by name) and `has` (which keys it shows). A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
+A plugin has `on`, `rows`, `keys` (held or not, by name), `notes` (a line below a key, by name), `has` (which keys it shows) and `set` (the values of its text rows by label, such as `plugins.hotbar.set.size`). A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
 
 ```
 each r in plugins.armor.rows { box { piece: r.picture  width: 20  height: 20 } }
 ```
 
-Minecraft's own parts of the HUD work the same way. A box whose `piece` is `hotbar`, `vitals`, `chat`, `scoreboard` or `boss` says where the game draws that part and how large. Add `hidden: true` to leave it out. Without such a box the part stays as it is. `gui.unit` is the size of one of the game's pixels, `gui.chat` has `w` and `h`, and `gui.board` has `w`, `h` and `top` while there is a scoreboard.
+## Minecraft's own parts
+
+A theme whose `hud.kui` uses `game` draws the whole HUD, and Minecraft leaves its own out. Each part has a plugin in the group Game HUD, which says whether it shows and with which settings. Kestrel's theme draws all of them in two looks. With `style.classic` they match Minecraft's, pixel by pixel.
+
+| `game` | Contents |
+| --- | --- |
+| `hotbar` | `slot`. A box with the `piece` `hot 0` to `hot 8` gets the item |
+| `health` | `value` `extra` `state` (`poison`, `wither` or empty) `blink` `icons` |
+| `armor` `food` `mount` `air` | `value` and `icons`. Food also has `hungry` |
+| `experience` `jump` `boss` | `part` from 0 to 1, `fill` in the game's pixels, `level` or `runs` |
+| `item_name` `action` | `runs` `wide` `left` (from 1 to 0 as it fades) |
+| `title` | `title` and `below`, each with `runs` and `wide`, and `left` |
+| `board` | `runs` and `rows`, each with `runs` and `points`. `full` and `thin` are its width with and without points |
+| `debug` | `left` and `right`, the lines of the F3 screen |
+
+An icon has `x` and `y` in the game's pixels, `has` (0 empty, 1 half, 2 full), `kind` (`extra` for absorption) and `parts`, where its pictures are in Minecraft's `icons.png`. A part that has nothing to show is missing.
+
+`gui.unit` is the size of one of the game's pixels, `gui.w` and `gui.h` the size of the window in them, and `gui.right` and `gui.down` how far the last ones reach over its edge. The pictures `minecraft icons` and `minecraft widgets` work as the `source` of an `image`, and the font `Minecraft` has the game's letters. All three come from the player's game and resource pack while it runs.
+
+In a theme that doesn't use `game`, Minecraft draws its parts. A box whose `piece` is `hotbar`, `vitals`, `chat`, `scoreboard` or `boss` then says where and how large. Add `hidden: true` to leave it out. Without such a box the part stays as it is. `gui.unit` is the size of one of the game's pixels, `gui.chat` has `w` and `h`, and `gui.board` has `w`, `h` and `top` while there is a scoreboard.
 
 Give every element at the top level of the screen a `label`, since **Arrange** shows it as the part's name.
 

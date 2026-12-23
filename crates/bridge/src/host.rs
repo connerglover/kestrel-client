@@ -16,6 +16,7 @@ use kestrel_interface::Value;
 use kestrel_overlay::{
     Ask, Hud, Info, Keys, Menu, Options, Shown, Status,
     hud::{self, Drawn, Gui},
+    letters::Letters,
     menu::{self, chosen_theme},
 };
 use kestrel_plugins::{
@@ -31,6 +32,7 @@ use serde_json::json;
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::mpsc,
     time::Instant,
 };
@@ -68,6 +70,11 @@ const FAMILIAR_SETTING: &str = "mc_menus";
 pub struct Host {
     share: Share,
     options: Options,
+    /// The game runs without plugins, so it also draws its own HUD.
+    safe: bool,
+    letters: Letters,
+    /// Whether the HUD has the font made of `letters`.
+    spelled: bool,
     menu: Menu,
     /// Whether something of the game's is open, such as a chest or the chat.
     viewing: bool,
@@ -203,6 +210,68 @@ fn letter_name(code: i32) -> Option<&'static str> {
 }
 
 /// Tell the add-on what to draw into the picture. Each takes twelve numbers.
+/// Stand-ins for parts of the HUD that have nothing to show right now, so that
+/// the player can move them too.
+fn sample(game: &Value) -> Value {
+    let Value::Map(now) = game else {
+        return game.clone();
+    };
+    let words = |text: &str, wide: u32| json!({"runs": [{"text": text, "color": "#ffffff"}], "wide": wide, "left": 1, "part": 0.6, "fill": 110});
+    let mut board = words("Scoreboard", 60);
+    board["full"] = 80.into();
+    board["thin"] = 60.into();
+    board["rows"] = (1..=3)
+        .rev()
+        .map(|n| {
+            let mut row = words(&format!("Line {n}"), 32);
+            row["points"] = n.to_string().into();
+            row
+        })
+        .collect();
+    // Ten full signs, from either side, with where they are in the game's picture.
+    let signs = |from: i32, by: i32, y: i32, parts: &[i32]| -> Vec<_> {
+        let one = |i| json!({"x": from + i * by, "y": y, "has": 2, "kind": "", "parts": parts});
+        (0..10).map(one).collect()
+    };
+    let all = [
+        ("item_name", words("Name of the item", 86)),
+        ("action", words("Message above the hotbar", 126)),
+        ("boss", words("Boss", 24)),
+        (
+            "title",
+            json!({"title": words("Title", 26), "below": words("Subtitle", 40), "left": 1}),
+        ),
+        ("board", board),
+        ("hotbar", json!({"slot": 0})),
+        (
+            "health",
+            json!({"value": 20, "extra": 0, "state": "", "down": 0, "blink": false, "icons": signs(0, 8, 0, &[16, 52])}),
+        ),
+        (
+            "armor",
+            json!({"value": 20, "icons": signs(0, 8, -10, &[34])}),
+        ),
+        (
+            "food",
+            json!({"value": 20, "hungry": false, "icons": signs(173, -8, 0, &[16, 52])}),
+        ),
+        (
+            "air",
+            json!({"value": 1, "icons": signs(173, -8, -10, &[16])}),
+        ),
+        (
+            "experience",
+            json!({"level": 7, "part": 0.6, "fill": 110, "wide": 6}),
+        ),
+    ];
+    let mut map = (**now).clone();
+    for (name, stand_in) in all {
+        map.entry(name.to_string())
+            .or_insert_with(|| menu::value(&stand_in));
+    }
+    Value::Map(Rc::new(map))
+}
+
 fn put_pictures(block: &mut Block, all: &[Drawn]) {
     let room = block.left().saturating_sub(4) / 48;
     block.put_int(all.len().min(room) as i32);
@@ -233,6 +302,7 @@ impl Host {
         let shaders = game.join("shaders");
         let (mut options, notice) = Options::open_with(&file, &shaders, 70.)?;
         options.knows(FAMILIAR_SETTING);
+        options.knows("hud_look");
         let mut notices: Vec<_> = notice.into_iter().collect();
         notices.extend(refresh(&looks));
         let (d, q) = (&share.device, &share.queue);
@@ -264,6 +334,9 @@ impl Host {
         let mut host = Self {
             share,
             options,
+            safe: launch.safe,
+            letters: Letters::default(),
+            spelled: true,
             menu,
             viewing: false,
             hud,
@@ -642,10 +715,21 @@ impl Host {
 
     /// News from the game for the menu.
     pub fn tell(&mut self, block: &mut Block, news: &[u8]) -> Result<i32, String> {
+        if let Some(art) = news.strip_prefix(b"art ") {
+            let end = art.iter().position(|b| *b == b'\n').unwrap_or(art.len());
+            let name = std::str::from_utf8(&art[..end]).map_err(|e| e.to_string())?;
+            self.art(name, art.get(end + 1..).unwrap_or_default());
+            return Ok(0);
+        }
         let news = std::str::from_utf8(news).map_err(|e| e.to_string())?;
         if news.starts_with("{\"book\"") {
             let all: serde_json::Value = serde_json::from_str(news).map_err(|e| e.to_string())?;
             return Ok(self.keep_news(&all, block));
+        }
+        if news.starts_with("{\"game\"") {
+            let all: serde_json::Value = serde_json::from_str(news).map_err(|e| e.to_string())?;
+            self.shown.game = menu::value(&all["game"]);
+            return Ok(0);
         }
         // The add-on saves the game's options before it passes these on.
         if news.starts_with("{\"profile_") {
@@ -658,6 +742,32 @@ impl Host {
             self.shown.players = players;
         }
         Ok(0)
+    }
+
+    /// One of the game's own pictures, for themes that look like it.
+    fn art(&mut self, name: &str, file: &[u8]) {
+        let picture = |file| kestrel_interface::theme::decode(file).ok();
+        match name.split_once(' ') {
+            None if name == "sizes" => self.letters.sizes = file.into(),
+            None if name == "letters" => {
+                self.letters.first = picture(file);
+                self.letters.pages.clear();
+            }
+            None if name == "plain" => self.letters.plain = file == [1],
+            Some(("page", page)) => {
+                if let (Ok(page), Some(picture)) = (page.parse(), picture(file)) {
+                    self.letters.pages.insert(page, picture);
+                }
+            }
+            _ => {
+                if let Some(picture) = picture(file) {
+                    self.hud
+                        .picture(&format!("minecraft {name}"), Rc::new(picture));
+                }
+                return;
+            }
+        }
+        self.spelled = false;
     }
 
     /// Something that happened in the game and that the player's book is about.
@@ -910,6 +1020,7 @@ impl Host {
                 options.revision = self.options.revision + 1;
                 self.speed.adapt = Default::default();
                 options.knows(FAMILIAR_SETTING);
+                options.knows("hud_look");
                 self.options = options;
                 notices.extend(notice);
             }
@@ -1304,7 +1415,12 @@ impl Host {
             chat: own.chat.map(|n| n * unit),
             board: own.board.map(|n| n * unit),
             board_top: own.board_top * unit,
+            screen: own.screen,
+            window: size.map(|n| n as f32 / dpi),
         });
+        if !std::mem::replace(&mut self.spelled, true) {
+            self.hud.letters(self.letters.fonts());
+        }
         if block.on()? {
             let count = block.int()?.clamp(0, 512);
             let held: Vec<_> = (0..count).map(|_| block.int()).collect::<Result<_, _>>()?;
@@ -1383,7 +1499,11 @@ impl Host {
         self.book.see_chat(look);
         // The open chat has them all.
         let talking = self.viewing && self.menu.talking();
-        self.shown.messages = self.book.messages((!talking).then_some(now));
+        self.shown.messages = if self.safe {
+            Value::Null
+        } else {
+            self.book.messages((!talking).then_some(now))
+        };
         self.menu.fact("messages", self.book.messages(None));
         if !size.contains(&0) {
             let now = self.start.elapsed().as_secs_f64();
@@ -1392,6 +1512,7 @@ impl Host {
                 // The editor draws it later, with the names of parts that have
                 // nothing to show right now.
                 let mut shown = self.shown.clone();
+                shown.game = sample(&shown.game);
                 for id in quiet {
                     let mut plugins = self.plugins.all();
                     if let Some(p) = plugins.find(|p| p.id == id && p.group == "HUD") {
@@ -1411,20 +1532,19 @@ impl Host {
 
         block.rewind();
         // Without a place for them, the game's own parts stay where they are.
-        let familiar = self.familiar() && self.arrange.is_none();
-        let pieces = if familiar {
+        let pieces = if self.safe {
             Vec::new()
         } else {
             self.hud.pieces()
         };
         for name in Own::NAMES {
             let (mut how, place) = own.place(name, unit, &pieces);
-            if name == "chat" && !familiar {
+            if name == "chat" {
                 how = match talking {
                     true if self.menu.talks() => 2,
                     // Clicks expect it where the game draws it.
                     true => 0,
-                    false if self.hud.talks() => 2,
+                    false if !self.safe && self.hud.talks() => 2,
                     false => how,
                 };
             }
@@ -1442,7 +1562,13 @@ impl Host {
             }
         }
         put_pictures(block, &self.hud.pictures(dpi));
-        Ok((!familiar && self.hud.lists_players()).into())
+        let flags = [
+            !self.safe && self.hud.lists_players(),
+            !self.safe && self.hud.draws_all(),
+            self.options.classic(),
+        ];
+        let bits = flags.iter().enumerate().map(|(i, on)| i32::from(*on) << i);
+        Ok(bits.sum())
     }
 
     pub fn frame(&mut self, block: &mut Block) -> Result<i32, String> {

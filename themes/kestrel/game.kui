@@ -1067,10 +1067,11 @@ part Layout() {
   }
   if len(plugins) > 0 {
     Heading("On the HUD")
-    each p in plugins { if p.group == "HUD" {
+    each p in plugins { if p.group == "HUD" or p.group == "Game HUD" {
       row {
         min_height: 46  gap: 14  align: center
         text { text: p.name  grow: 1 }
+        if len(p.settings) > 0 { row { radius: 8  label: "Options for " + p.name  on click { set page = "plugins"  set plugin = p.id }  Small("Options", false) } }
         row { radius: 11  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
       }
     } }

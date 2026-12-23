@@ -1,6 +1,6 @@
 //! What shows over the game while playing. Its look comes from a theme's hud.kui.
-use crate::{menu::load, options::Result};
-use kestrel_interface::{Contract, Ui, Value, gpu::Renderer, ui::Area};
+use crate::{letters::FAMILY, menu::load, options::Result};
+use kestrel_interface::{Contract, Ui, Value, gpu::Renderer, theme, ui::Area};
 use kestrel_plugins::Row;
 use std::{collections::BTreeMap, path::Path, rc::Rc};
 
@@ -9,7 +9,7 @@ pub(crate) const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players", "message",
-        "speed", "style", "messages",
+        "speed", "style", "messages", "game",
     ],
     actions: &[],
 };
@@ -45,6 +45,8 @@ pub struct Shown {
     pub speed: Value,
     /// The colors that the player chose. See `Options::style`.
     pub style: Value,
+    /// What the game's own HUD would show, as the add-on describes it.
+    pub game: Value,
     /// The newest messages and how the player wants to see them.
     pub messages: Value,
 }
@@ -98,6 +100,8 @@ pub enum Picture {
     Line(i32, i32),
     /// The window around the items. A click outside of it drops what is held.
     Window,
+    /// A place in the hotbar, with what is in it.
+    Hot(i32),
 }
 impl Picture {
     /// Its number and up to three more for the add-on.
@@ -112,6 +116,7 @@ impl Picture {
             Self::Line(id, run) => ([6, id, run], 0.),
             Self::Window => ([7, 0, 0], 0.),
             Self::Stack { id, kind, count } => ([8, id, kind], count as f32),
+            Self::Hot(id) => ([9, id, 0], 0.),
         }
     }
     /// From the name that themes pass on as an element's `piece`.
@@ -137,6 +142,7 @@ impl Picture {
             "icon" => Some(Self::Icon(id)),
             "head" => Some(Self::Head(id)),
             "figure" => Some(Self::Figure(id)),
+            "hot" => Some(Self::Hot(id)),
             _ => None,
         }
     }
@@ -220,8 +226,17 @@ fn plugin(rows: &[Row]) -> Value {
         Row::Key { name, note, .. } => Some((name.clone(), note.as_str().into())),
         _ => None,
     });
+    let set = rows.iter().filter_map(|r| match r {
+        Row::Text { label, value } if !label.is_empty() => {
+            let number = value.parse::<f64>().ok().filter(|n| n.is_finite());
+            let value = number.map_or_else(|| value.as_str().into(), Value::from);
+            Some((label.clone(), value))
+        }
+        _ => None,
+    });
     Value::map([
         ("on", (!rows.is_empty()).into()),
+        ("set", Value::Map(Rc::new(set.collect()))),
         ("rows", rows.iter().map(row).collect()),
         ("keys", keys(true)),
         ("has", keys(false)),
@@ -238,6 +253,10 @@ pub struct Gui {
     pub board: [f32; 2],
     /// How far down the scoreboard starts.
     pub board_top: f32,
+    /// The size of the window in the game's pixels, which it rounds up.
+    pub screen: [f32; 2],
+    /// The same size exactly, in logical pixels.
+    pub window: [f32; 2],
 }
 impl Gui {
     fn data(&self) -> Value {
@@ -250,6 +269,14 @@ impl Gui {
         let board = Value::map([("w", n(w)), ("h", n(h)), ("top", n(self.board_top))]);
         Value::map([
             ("unit", n(self.unit)),
+            ("w", n(self.screen[0])),
+            ("h", n(self.screen[1])),
+            // How far the game's middle and bottom are from the window's.
+            (
+                "right",
+                n((self.screen[0] / 2.).floor() * self.unit - self.window[0] / 2.),
+            ),
+            ("down", n(self.screen[1] * self.unit - self.window[1])),
             ("chat", size(self.chat)),
             ("board", if w > 0. { board } else { Value::Null }),
         ])
@@ -304,6 +331,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
         ("calm", s.calm.into()),
         ("style", s.style.clone()),
         ("messages", s.messages.clone()),
+        ("game", s.game.clone()),
         ("players", s.players.clone()),
         ("message", s.message.as_str().into()),
         ("speed", s.speed.clone()),
@@ -343,15 +371,13 @@ impl Hud {
         output: wgpu::TextureFormat,
         folder: Option<&Path>,
     ) -> Result<Self> {
-        let (theme, problem) = load(folder, FILE, SCREEN, CONTRACT)?;
+        let (look, problem) = load(folder, FILE, SCREEN, CONTRACT)?;
         let (shown, gui) = (Shown::default(), Gui::default());
+        let first = data(&shown, &gui);
+        let mut ui = Ui::new(Rc::new(look), SCREEN, first, &Default::default());
+        ui.exact = true;
         Ok(Self {
-            ui: Ui::new(
-                Rc::new(theme),
-                SCREEN,
-                data(&shown, &gui),
-                &Default::default(),
-            ),
+            ui,
             renderer: Renderer::new(device, queue, output),
             shown,
             gui,
@@ -385,6 +411,20 @@ impl Hud {
     pub fn lists_players(&self) -> bool {
         self.ui.theme().uses("players")
     }
+    /// Whether the theme draws the hotbar, health and everything else that the
+    /// game has in its HUD. Otherwise the game does.
+    pub fn draws_all(&self) -> bool {
+        self.ui.theme().uses("game")
+    }
+    /// Take in one of the game's pictures, for themes that look like it.
+    pub fn picture(&mut self, name: &str, picture: Rc<theme::Picture>) {
+        self.ui.set_picture(name, picture);
+        self.stale = true;
+    }
+    pub fn letters(&mut self, files: Vec<Vec<u8>>) {
+        self.ui.set_font(FAMILY, files);
+        self.stale = true;
+    }
     /// Whether the theme shows the messages. Otherwise the game does.
     pub fn talks(&self) -> bool {
         self.ui.theme().uses("messages")
@@ -415,8 +455,8 @@ impl Hud {
     }
     /// Load the look again, from another folder or a changed file.
     pub fn reload(&mut self, folder: Option<&Path>) -> Result<()> {
-        let (theme, problem) = load(folder, FILE, SCREEN, CONTRACT)?;
-        self.ui.change_theme(Rc::new(theme));
+        let (look, problem) = load(folder, FILE, SCREEN, CONTRACT)?;
+        self.ui.change_theme(Rc::new(look));
         (self.problem, self.stale) = (problem, true);
         Ok(())
     }
@@ -498,6 +538,68 @@ mod tests {
         ui.set_data(data(&shown, &Gui::default()));
         ui.update(5.01, [1280., 720.]);
         assert!(ui.moving(), "A pressed key lights up");
+    }
+
+    #[test]
+    fn the_games_own_parts_show_in_both_looks() {
+        let (theme, _) = load(None, "hud.kui", SCREEN, CONTRACT).unwrap();
+        let theme = Rc::new(theme);
+        let sign = |has: i32, kind: &str| serde_json::json!({"x": 0, "y": 0, "has": has, "kind": kind, "parts": [16, 52]});
+        let signs = [sign(2, ""), sign(1, ""), sign(0, ""), sign(2, "extra")];
+        let game = serde_json::json!({
+            "hotbar": {"slot": 3},
+            "health": {"value": 3, "extra": 2, "state": "", "blink": true, "down": 0, "icons": signs},
+            "armor": {"value": 3, "icons": signs},
+            "food": {"value": 3, "hungry": true, "icons": signs},
+            "air": {"value": 0.4, "icons": signs},
+            "experience": {"level": 7, "part": 0.6, "fill": 110, "wide": 6},
+        });
+        let gui = Gui {
+            unit: 3.,
+            screen: [427., 240.],
+            window: [1280., 720.],
+            ..Gui::default()
+        };
+        let row = |label: &str, value: &str| Row::Text {
+            label: label.into(),
+            value: value.into(),
+        };
+        let plugin = |icons| vec![row("size", "1"), row("number", "1"), row("icons", icons)];
+        let hotbar = vec![row("size", "1"), row("keys", "0")];
+        for (classic, icons) in [(false, "0"), (false, "1"), (true, "0")] {
+            let mut shown = Shown {
+                game: crate::menu::value(&game),
+                style: Value::map([("classic", classic.into())]),
+                ..Default::default()
+            };
+            shown.plugins = [
+                ("hotbar", hotbar.clone()),
+                ("health", plugin(icons)),
+                ("hunger", plugin(icons)),
+                ("experience", vec![row("size", "1"), row("level", "1")]),
+            ]
+            .map(|(k, v)| (k.to_string(), v))
+            .into();
+            let mut ui = Ui::new(
+                theme.clone(),
+                SCREEN,
+                data(&shown, &gui),
+                &Default::default(),
+            );
+            ui.update(0., [1280., 720.]);
+            assert_eq!(ui.take_problem(), None);
+            // Nine items in a row, each sixteen of the game's pixels.
+            let pieces = ui.pieces();
+            let hot: Vec<_> = pieces
+                .iter()
+                .filter_map(|(what, at, ..)| match Picture::read(what) {
+                    Some(Picture::Hot(n)) => Some((n, at.w)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(hot.len(), 9, "classic {classic}");
+            assert!(hot.iter().all(|h| h.1 == 48.));
+        }
     }
 
     #[test]

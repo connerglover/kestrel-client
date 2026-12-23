@@ -298,7 +298,16 @@ impl Options {
             ("base", color(SHADES, shade)),
             ("deep", color(DEEP, shade)),
             ("creative", self.text("creative_view").into()),
+            ("classic", self.classic().into()),
         ])
+    }
+    /// Whether the HUD looks like Minecraft's.
+    pub fn classic(&self) -> bool {
+        match self.text("hud_look") {
+            "Minecraft" => true,
+            "Kestrel" => false,
+            _ => self.on("mc_menus"),
+        }
     }
     pub fn on(&self, id: &str) -> bool {
         self.values(false).get(id).and_then(|v| v.as_bool()) == Some(true)
@@ -806,6 +815,7 @@ fn also(id: &str) -> &'static str {
         "scale" => "render lag slow fps",
         "max_fps" => "cap framerate max fps lag",
         "mc_menus" => "vanilla original minecraft classic default style theme hud",
+        "hud_look" => "hotbar hearts health food vanilla original minecraft classic theme style",
         "vsync" => "vsync tearing fps lag",
         "adaptive" | "adaptive_fps" | "adaptive_may" => "dynamic resolution fps lag slow",
         "skip_hidden" => "culling occlusion fps lag",

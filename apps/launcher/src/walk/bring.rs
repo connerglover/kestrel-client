@@ -239,7 +239,7 @@ fn the_setup_brings_another_launchers_game() {
     assert!(w.sees("The originals are untouched."), "{:?}", w.controls());
     assert!(w.play().join("saves/Valley/level.dat").is_file());
     assert!(w.play().join("resourcepacks/Soft/pack.mcmeta").is_file());
-    assert!(w.play().join("resourcepacks/Later").is_dir());
+    assert!(!w.play().join("resourcepacks/Later").exists());
     assert!(!w.play().join("screenshots/a.png").exists());
     let options = w.options();
     assert!(options.contains("renderDistance:6\n") && options.contains("key_key.jump:44\n"));

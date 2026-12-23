@@ -2,6 +2,7 @@
 //! It knows nothing about the game beyond what the host hands over.
 mod find;
 pub mod hud;
+pub mod letters;
 pub mod menu;
 pub mod merge;
 pub mod options;

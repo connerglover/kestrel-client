@@ -2,12 +2,12 @@
 use crate::{
     syntax::Name,
     theme::Picture,
-    ui::{Area, Mark, Paint, Ui},
+    ui::{Area, Mark, Paint, Shade, Ui},
     value::Rgba,
 };
 use bytemuck::{Pod, Zeroable};
 use cosmic_text::{CacheKey, SwashCache, SwashContent};
-use std::{collections::HashMap, num::NonZeroU64};
+use std::{collections::HashMap, num::NonZeroU64, rc::Rc};
 use wgpu::{self as gpu, util::DeviceExt};
 
 /// Colors blend in display space, as designers expect from other tools.
@@ -94,7 +94,7 @@ pub struct Renderer {
     pass_stride: u64,
     atlas: gpu::Texture,
     empty: gpu::BindGroup,
-    pictures: HashMap<Name, gpu::BindGroup>,
+    pictures: HashMap<Name, (Rc<Picture>, gpu::BindGroup)>,
     screen: Option<Screen>,
     glyphs: HashMap<Glyph, Option<Slot>>,
     shelf: [u32; 3],
@@ -500,7 +500,9 @@ impl Renderer {
                 while let Some(Step::Draw { source, from, to }) = steps.get(at) {
                     let texture = match source {
                         Source::None => &self.empty,
-                        Source::Picture(name) => self.pictures.get(name).unwrap_or(&self.empty),
+                        Source::Picture(name) => {
+                            self.pictures.get(name).map_or(&self.empty, |p| &p.1)
+                        }
                         Source::Behind => &screen.soft[0].1,
                         Source::Lens => screen.clear.as_ref().map_or(&self.empty, |c| &c[0].1),
                     };
@@ -669,17 +671,24 @@ impl Renderer {
                     }
                     quads.push(quad);
                 }
-                Paint::Picture { name, picture, uv } => {
-                    if !self.pictures.contains_key(name) {
+                Paint::Picture {
+                    name,
+                    picture,
+                    uv,
+                    crisp,
+                } => {
+                    let same = |p: &(Rc<Picture>, _)| Rc::ptr_eq(&p.0, picture);
+                    if !self.pictures.get(name).is_some_and(same) {
                         if name.starts_with(LIVE) {
                             self.pictures.retain(|n, _| !n.starts_with(LIVE));
                         }
                         let group =
                             upload(&self.device, &self.queue, &self.texture_layout, picture);
-                        self.pictures.insert(name.clone(), group);
+                        self.pictures.insert(name.clone(), (picture.clone(), group));
                     }
                     quad.uv = *uv;
                     quad.more[0] = 3.;
+                    quad.more[3] = f32::from(u8::from(*crisp));
                     source = Some(Source::Picture(name.clone()));
                     quads.push(quad);
                 }
@@ -687,7 +696,7 @@ impl Renderer {
                     shaped,
                     color,
                     scale,
-                    flat,
+                    shade,
                 } => {
                     quad.more[0] = 2.;
                     quad.shape[0] = 0.;
@@ -700,10 +709,12 @@ impl Renderer {
                             let Some(slot) = self.glyph(key, ui) else {
                                 continue;
                             };
-                            quad.a = match own.filter(|_| !flat) {
-                                Some(c) => c.as_rgba().map(|n| f32::from(n) / 255.),
-                                None => *color,
-                            };
+                            let own = own.filter(|_| *shade != Shade::Flat);
+                            quad.a =
+                                own.map_or(*color, |c| c.as_rgba().map(|n| f32::from(n) / 255.));
+                            if let Shade::Darker(by) = shade {
+                                quad.a[..3].iter_mut().for_each(|c| *c *= by);
+                            }
                             quads.push(place(quad, slot, [glyph.x, glyph.y]));
                         }
                     }

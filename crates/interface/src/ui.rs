@@ -96,13 +96,14 @@ pub enum Paint {
         name: Name,
         picture: Rc<Picture>,
         uv: [f32; 4],
+        /// Keep the edges of its pixels sharp.
+        crisp: bool,
     },
     Text {
         shaped: Rc<Shaped>,
         color: Rgba,
         scale: f32,
-        /// Without the colors of its runs, such as for a shadow.
-        flat: bool,
+        shade: Shade,
     },
     Icon {
         path: Name,
@@ -110,6 +111,15 @@ pub enum Paint {
         stroke: f32,
         color: Rgba,
     },
+}
+/// How text uses the colors of its runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shade {
+    Own,
+    /// All in the color of the text, such as for a shadow.
+    Flat,
+    /// Each color made darker, which is another kind of shadow.
+    Darker(f32),
 }
 #[derive(Clone)]
 pub struct Mark {
@@ -317,11 +327,15 @@ pub struct Ui {
     /// The caret moved, so a long field has to scroll to it.
     follow: bool,
     pub calm: bool,
+    /// Keep parts of a pixel in the layout, to follow another program's.
+    pub exact: bool,
     moving: bool,
     timed: bool,
     commands: Vec<Command>,
     problem: Option<String>,
     pictures: HashMap<Name, Rc<Picture>>,
+    /// Fonts from outside the theme.
+    fonts: Vec<(Name, Vec<Vec<u8>>)>,
     /// Remember where each property was set, for an editor.
     pub watched: bool,
     /// Draw this element as if the pointer were over it.
@@ -366,12 +380,14 @@ impl Ui {
             caret: 0,
             follow: false,
             anchor: 0,
+            exact: false,
             calm: false,
             moving: false,
             timed: false,
             commands: Vec::new(),
             problem: None,
             pictures: HashMap::new(),
+            fonts: Vec::new(),
             watched: false,
             posed: None,
             reveal: false,
@@ -400,6 +416,9 @@ impl Ui {
         let fonts = !Rc::ptr_eq(&theme.fonts, &self.theme.fonts);
         if fonts {
             self.texts = Texts::new(&theme.fonts);
+            for (family, files) in &self.fonts {
+                self.texts.offer(family, files);
+            }
         }
         self.theme = theme.clone();
         for state in &theme.file.states {
@@ -581,6 +600,13 @@ impl Ui {
                 .retain(|n, _| !n.starts_with(crate::gpu::LIVE));
         }
         self.pictures.insert(name.into(), picture);
+    }
+    /// Offer a font that isn't part of the theme, in files for its weights.
+    /// It takes the place of one with the same name.
+    pub fn set_font(&mut self, family: &str, files: Vec<Vec<u8>>) {
+        self.texts.offer(family, &files);
+        self.fonts.retain(|f| *f.0 != *family);
+        self.fonts.push((family.into(), files));
     }
     pub fn has_picture(&self, name: &str) -> bool {
         self.pictures.contains_key(name)
@@ -801,6 +827,9 @@ impl Ui {
 
     fn layout(&mut self) {
         let mut tree: TaffyTree<usize> = TaffyTree::with_capacity(self.nodes.len());
+        if self.exact {
+            tree.disable_rounding();
+        }
         let mut ids: Vec<NodeId> = Vec::with_capacity(self.nodes.len());
         for i in 0..self.nodes.len() {
             let look = match self.nodes[i].parent {
@@ -1742,6 +1771,11 @@ impl Ui {
                     && area.h > 0.
                 {
                     let (iw, ih) = (picture.width as f32, picture.height as f32);
+                    // Only a part of it: left, top, width and height.
+                    let of = node.num("cut_of", 256.).max(1.);
+                    let cut = node.get("cut").list();
+                    let cut = (cut.len() == 4)
+                        .then(|| [0, 1, 2, 3].map(|i| cut[i].num().unwrap_or(0.) as f32 / of));
                     let zoom = node.num("zoom", 1.).max(0.05);
                     let contain = &*node.get("fit").text() == "contain";
                     let (sx, sy) = (area.w / iw, area.h / ih);
@@ -1755,7 +1789,8 @@ impl Ui {
                         Paint::Picture {
                             name,
                             picture: picture.clone(),
-                            uv: [x, y, w, h],
+                            uv: cut.unwrap_or([x, y, w, h]),
+                            crisp: node.get("crisp").truthy(),
                         },
                     );
                 }
@@ -1788,6 +1823,9 @@ impl Ui {
             inner.y += p[0];
             inner.w -= p[1] + p[3];
             inner.h -= p[0] + p[2];
+            if self.texts.offered.contains(&style.family) {
+                (inner.x, inner.y) = (inner.x.round(), inner.y.round());
+            }
             if node.kind == "text" {
                 // Layout rounds widths up. Keep fitting text on one line.
                 let width = (inner.w / scale + 0.5).max(1.);
@@ -1825,6 +1863,7 @@ impl Ui {
                 if shadow > 0. {
                     let by = shadow.round().max(1.);
                     let shade = node.get("shadow_color").color();
+                    let tint = node.num("shadow_tint", 0.).clamp(0., 1.);
                     let behind = Area {
                         x: inner.x + by,
                         y: inner.y + by,
@@ -1832,9 +1871,17 @@ impl Ui {
                     };
                     let paint = Paint::Text {
                         shaped: shaped.clone(),
-                        color: shade.unwrap_or([0., 0., 0., 0.65]),
+                        color: if tint > 0. {
+                            color
+                        } else {
+                            shade.unwrap_or([0., 0., 0., 0.65])
+                        },
                         scale,
-                        flat: true,
+                        shade: if tint > 0. {
+                            Shade::Darker(tint)
+                        } else {
+                            Shade::Flat
+                        },
                     };
                     push(behind, 0., paint);
                 }
@@ -1845,7 +1892,7 @@ impl Ui {
                         shaped,
                         color,
                         scale,
-                        flat: false,
+                        shade: Shade::Own,
                     },
                 );
             } else {
@@ -1978,7 +2025,7 @@ impl Ui {
                 ..inner
             },
             Paint::Text {
-                flat: false,
+                shade: Shade::Own,
                 shaped: shaped.clone(),
                 color: if empty { faint } else { color },
                 scale,
@@ -2269,6 +2316,7 @@ fn runs(all: &Value, text: &str) -> Rc<[Run]> {
             bold: r.field("bold").truthy(),
             struck: r.field("struck").truthy(),
             under: r.field("under").truthy(),
+            slanted: r.field("slanted").truthy(),
         }
     };
     all.list().iter().map(run).collect()

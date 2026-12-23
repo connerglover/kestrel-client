@@ -160,10 +160,11 @@ public final class Plugins {
 
     /** The game drew its own HUD. Kestrel's comes on top, below any open screen. */
     static void hud(MinecraftClient client, float scale) {
-        if (client.options.debugEnabled) {
+        if (client.options.debugEnabled && !Parts.on) {
             return;
         }
         Players.tell();
+        Parts.tell(client);
         ByteBuffer b = Native.begin();
         b.putInt(client.width).putInt(client.height).putFloat(scale);
         long now = System.nanoTime();
@@ -180,7 +181,10 @@ public final class Plugins {
             held(b, client);
             look(b, client, now);
         }
-        Players.on = Native.hud() != 0;
+        int draws = Native.hud();
+        Players.on = (draws & 1) != 0;
+        Parts.on = (draws & 2) != 0;
+        Parts.classic = (draws & 4) != 0;
         b = Native.block();
         for (int i = 0; i < how.length; i++) {
             how[i] = b.getInt();
@@ -428,10 +432,11 @@ public final class Plugins {
         }
         double unit = new Window(client).getScaleFactor();
         GlStateManager.pushMatrix();
+        // Before the scale, which would turn the light too.
+        DiffuseLighting.enable();
         // From the window's pixels to the game's own units.
         GlStateManager.scale(1 / unit, 1 / unit, 1);
         GlStateManager.enableRescaleNormal();
-        DiffuseLighting.enable();
         float[] at = new float[4];
         float[] clip = new float[4];
         for (; count > 0; count--) {
@@ -476,6 +481,8 @@ public final class Plugins {
                 GlStateManager.enableDepthTest();
                 client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
                 client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, null);
+            } else if (what == 9 && id >= 0 && id < 9 && client.getCameraEntity() instanceof PlayerEntity) {
+                hotbar(client, (PlayerEntity) client.getCameraEntity(), id, at[2] / 16);
             } else if (what == Talk.LINE) {
                 Talk.over(id, kind);
             } else if (what > 1 && what < 8) {
@@ -497,6 +504,29 @@ public final class Plugins {
         GlStateManager.disableDepthTest();
         GlStateManager.popMatrix();
         GlStateManager.color(1, 1, 1, 1);
+    }
+
+    /** An item of the hotbar the way the game draws it, which jumps when it is picked up. */
+    private static void hotbar(MinecraftClient client, PlayerEntity p, int slot, float size) {
+        ItemStack stack = p.inventory.main[slot];
+        if (stack == null) {
+            return;
+        }
+        GlStateManager.scale(size, size, 1);
+        GlStateManager.enableDepthTest();
+        float left = stack.pickupTick - part;
+        if (left > 0) {
+            GlStateManager.pushMatrix();
+            float tall = 1 + left / 5;
+            GlStateManager.translate(8, 12, 0);
+            GlStateManager.scale(1 / tall, (tall + 1) / 2, 1);
+            GlStateManager.translate(-8, -12, 0);
+        }
+        client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
+        if (left > 0) {
+            GlStateManager.popMatrix();
+        }
+        client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0);
     }
 
     // Changes that last
@@ -787,7 +817,7 @@ public final class Plugins {
     }
 
     public static boolean board(Object objective) {
-        if (on(boardHidden)) {
+        if (Parts.on && Hooks.ready || on(boardHidden)) {
             return true;
         }
         boardWide = MinecraftClient.getInstance().textRenderer
@@ -813,6 +843,15 @@ public final class Plugins {
         if (!Hooks.ready) {
             return false;
         }
+        if (which == 2 && Parts.chats(client)) {
+            return false;
+        }
+        if (Parts.on && which != 2) {
+            if (which == 4) {
+                Parts.drawn();
+            }
+            return true;
+        }
         if (how[which] == 1) {
             float[] to = places[which];
             // The game has already moved down to the first line of the chat.
@@ -823,6 +862,11 @@ public final class Plugins {
             moved = true;
         }
         return how[which] == 2;
+    }
+
+    /** The game is about to show what F3 does. */
+    public static boolean debug(Object hud) {
+        return Parts.debug(hud);
     }
 
     public static void placed() {
@@ -988,6 +1032,7 @@ public final class Plugins {
     /** Lay the last frame over this one, then keep the result for the next. */
     public static void blur() {
         MinecraftClient client = client();
+        Parts.begin(client);
         float amount = get(blur, 0);
         if (amount <= 0 || client.currentScreen != null) {
             blurred = 0;

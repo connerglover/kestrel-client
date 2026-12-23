@@ -1417,7 +1417,8 @@ fn real_games_try_anything() {
     let mut desk = Desk::open(&real.root).unwrap();
     let steps = fs::read_to_string(std::env::var_os("STEPS").unwrap()).unwrap();
     let shots = std::env::var("SHOTS").unwrap_or("any".into());
-    let code = real.play(&mut desk, "play", &shots, &steps);
+    let how = std::env::var("HOW").unwrap_or("play".into());
+    let code = real.play(&mut desk, &how, &shots, &steps);
     let log = real.log();
     assert_eq!(code, Some(0), "{log}");
     assert!(!log.contains("failed"), "{log}");

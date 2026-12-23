@@ -8,7 +8,7 @@ const GAP: usize = 3;
 const WIDTH: usize = 4;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "crosshair", "name": "Crosshair", "note": "Replace the crosshair with your own.", "group": "Looks", "changes": ["crosshair", "crosshair_color", "crosshair_size", "crosshair_gap", "crosshair_width"], "settings": [
+    r##"{"id": "crosshair", "name": "Crosshair", "note": "Replace the crosshair with your own.", "group": "Game HUD", "changes": ["crosshair", "crosshair_color", "crosshair_size", "crosshair_gap", "crosshair_width"], "settings": [
     {"id": "shape", "label": "Shape", "kind": "choice", "default": "Cross", "choices": ["Cross", "Dot", "Circle", "Square", "Arrow", "None"]},
     {"id": "color", "label": "Color", "kind": "color", "default": "#ffffff"},
     {"id": "size", "label": "Size", "kind": "slider", "default": 5.0, "min": 1, "max": 20, "step": 1, "unit": ""},

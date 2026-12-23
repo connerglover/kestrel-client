@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! The theme draws it. This says whether it shows and how.
+#![no_std]
+
+kestrel_sdk::plugin!(
+    r##"{"id": "experience", "name": "Experience", "note": "Your level and how close the next one is, or how high a horse will jump.", "group": "Game HUD", "on": true, "settings": [
+    {"id": "size", "label": "Size", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "unit": "x"},
+    {"id": "level", "label": "Show the level", "kind": "toggle", "default": true}
+]}"##,
+    () = (),
+    |_, g, out| {
+        out.row("size", g.num(0));
+        out.row("level", u8::from(g.on(1)));
+    }
+);

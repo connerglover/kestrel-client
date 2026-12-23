@@ -13,7 +13,7 @@ struct Quad {
   @location(5) edge: vec4f,
   // radius, border width, clip radius, shadow blur or saturation
   @location(6) shape: vec4f,
-  // kind, gradient angle in radians, opacity, unused
+  // kind, gradient angle in radians, opacity, whether pixels stay sharp
   @location(7) more: vec4f,
 }
 struct Corner {
@@ -125,7 +125,9 @@ fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32) -> 
   } else if (kind == 3.0) {
     let uv = in.uv.xy + u * in.uv.zw;
     let edge = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-    c = solid(seen) * inside * edge;
+    let size = textureDimensions(picture);
+    let sharp = textureLoad(picture, min(vec2u(max(uv, vec2f(0)) * vec2f(size)), size - 1u), 0);
+    c = solid(select(seen, sharp, in.more.w > 0.5)) * inside * edge;
   } else if (kind == 4.0) {
     var rgb = behind.rgb / max(behind.a, 0.01);
     rgb = mix(vec3f(dot(rgb, vec3f(0.3, 0.59, 0.11))), rgb, in.shape.w);

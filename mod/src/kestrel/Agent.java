@@ -30,6 +30,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String ENTITY = "biv"; // EntityRenderer
     private static final String LIVING = "bjl"; // LivingEntityRenderer
     private static final String HUD = "avo"; // InGameHud
+    private static final String DEBUG = "avv"; // DebugHud
     private static final String CHAT = "avt"; // ChatHud
     private static final String PLAYER_LIST = "awh"; // PlayerListHud
     private static final String PARTICLES = "bec"; // ParticleManager
@@ -63,6 +64,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
         CALLS.put(HUD, 17);
+        CALLS.put(DEBUG, 1);
         CALLS.put(CHAT, 8);
         CALLS.put(PLAYER_LIST, 2);
         CALLS.put(PARTICLES, 3);
@@ -277,6 +279,10 @@ public final class Agent implements ClassFileTransformer {
                     break;
                 case "avo.j()V": // renderBossBar
                     piece(4);
+                    break;
+                case "avv.a(Lavr;)V": // DebugHud.render
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    leave(PLUGINS, "debug", "(Ljava/lang/Object;)Z");
                     break;
                 case "avt.a()V": // ChatHud.clear
                     call(PLUGINS, "cleared", "()V");

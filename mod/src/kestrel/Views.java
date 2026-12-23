@@ -111,12 +111,22 @@ final class Views {
     private static final int[] COLORS = {0x5f6675, 0x6f8fff, 0x55c46a, 0x45b8b8, 0xe05a5a, 0xc070dd, 0xffb84d,
         0xb9bfcc, 0x8d95a5, 0x8a9bff, 0x7be08a, 0x7fe3e3, 0xff8585, 0xff9bf0, 0xffee7d, 0xffffff};
 
+    /** The game's own. */
+    private static final int[] CLASSIC = {0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xffaa00,
+        0xaaaaaa, 0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
+    /** Letters of one width, for text that nobody can read. */
+    private static final String MAGIC = "ABCDEFGHJKLMNOPQRSTUVWXYZabcdeghjmnopqrsuvwxyz0123456789";
+
     /** Lines of text with the game's color codes, as pieces of one color each. */
     static JsonArray spans(String text, int usual) {
         JsonArray list = new JsonArray();
         int color = usual;
         boolean bold = false;
         boolean struck = false;
+        boolean under = false;
+        boolean slanted = false;
+        boolean magic = false;
+        int[] colors = Parts.classic ? CLASSIC : COLORS;
         StringBuilder now = new StringBuilder();
         for (int i = 0; i <= text.length(); i++) {
             boolean code = i < text.length() - 1 && text.charAt(i) == '\u00a7';
@@ -127,6 +137,12 @@ final class Views {
                     one.addProperty("color", String.format("#%06x", color));
                     one.addProperty("bold", bold);
                     one.addProperty("struck", struck);
+                    if (under) {
+                        one.addProperty("under", true);
+                    }
+                    if (slanted) {
+                        one.addProperty("slanted", true);
+                    }
                     list.add(one);
                     now.setLength(0);
                 }
@@ -136,14 +152,21 @@ final class Views {
                 char c = Character.toLowerCase(text.charAt(++i));
                 int which = "0123456789abcdef".indexOf(c);
                 if (which >= 0 || c == 'r') {
-                    color = which < 0 ? usual : COLORS[which];
-                    bold = struck = false;
+                    color = which < 0 ? usual : colors[which];
+                    bold = struck = under = slanted = magic = false;
                 } else {
                     bold |= c == 'l';
                     struck |= c == 'm';
+                    under |= c == 'n';
+                    slanted |= c == 'o';
+                    magic |= c == 'k';
                 }
             } else {
-                now.append(text.charAt(i));
+                char c = text.charAt(i);
+                if (c > 126) {
+                    Parts.letter(c);
+                }
+                now.append(magic && c > ' ' ? MAGIC.charAt((int) (Math.random() * MAGIC.length())) : c);
             }
         }
         return list;

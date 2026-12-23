@@ -144,7 +144,7 @@ impl Chat {
     }
     /// What a theme needs to show messages the way the player chose. The
     /// theme's letters are smaller than the game's, so more of them fit.
-    pub fn look(&self) -> [(&'static str, Value); 7] {
+    pub fn look(&self) -> [(&'static str, Value); 10] {
         let l = &self.look;
         let n = |n: f32| Value::from(f64::from(n));
         [
@@ -153,6 +153,10 @@ impl Chat {
             ("closed", n(l.closed * 2.)),
             ("open", n(l.open * 2.)),
             ("opacity", n(l.opacity)),
+            // The same in the game's own pixels, for a chat that looks like its.
+            ("scale", n(l.scale)),
+            ("wide", n(l.width.floor())),
+            ("rows", n((l.closed / 9.).floor())),
             ("times", l.times.into()),
             ("clear", l.clear.into()),
         ]

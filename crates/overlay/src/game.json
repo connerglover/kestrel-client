@@ -71,7 +71,8 @@
       {"id": "menu_accent", "label": "Highlight color", "kind": "choice", "choices": ["Blue", "Teal", "Green", "Yellow", "Orange", "Pink", "Purple", "White"], "default": "Blue"},
       {"id": "menu_color", "label": "Background color", "kind": "choice", "choices": ["Slate", "Black", "Navy", "Forest", "Plum", "Wine"], "default": "Slate"},
       {"id": "solid", "label": "Solid menus", "kind": "toggle", "default": false, "note": "Replaces the glass with a plain background that's easier to read."},
-      {"id": "mc_menus", "label": "Familiar menus", "kind": "toggle", "default": false, "note": "Arranged like Minecraft's, with its own HUD and inventory. Every setting stays."}
+      {"id": "mc_menus", "label": "Familiar menus", "kind": "toggle", "default": false, "note": "Arranged like Minecraft's, with its own inventory. Every setting stays."},
+      {"id": "hud_look", "label": "Look of the HUD", "kind": "choice", "choices": ["Like the menus", "Kestrel", "Minecraft"], "default": "Like the menus", "note": "Minecraft's look uses the pictures and letters of your resource pack."}
     ]},
     {"id": "general_game", "label": "Game", "controls": [
       {"id": "debug_less", "label": "Shorter F3 screen", "kind": "toggle", "default": false, "note": "Hides coordinates, for streaming and recording."},

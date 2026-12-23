@@ -18,6 +18,20 @@ const LIMIT: u64 = 1 << 20;
 struct One {
     on: BTreeMap<String, bool>,
     set: BTreeMap<String, BTreeMap<String, Value>>,
+    /// Which of Kestrel's plugins existed when this was saved. See `settle`.
+    age: u32,
+}
+/// These changed how the game draws something before they drew it themselves.
+/// Off meant that the game's own version shows, and now it would show nothing.
+const GREW: [&str; 3] = ["chat", "scoreboard", "tablist"];
+impl One {
+    fn settle(mut self) -> Self {
+        if self.age == 0 {
+            self.on.retain(|id, on| *on || !GREW.contains(&id.as_str()));
+        }
+        self.age = 1;
+        self
+    }
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -35,6 +49,7 @@ pub struct Choices {
 
 fn from_backup(choices: &Value) -> Result<One> {
     serde_json::from_value(choices.clone())
+        .map(One::settle)
         .map_err(|_| "The plugin choices in this backup are damaged.".into())
 }
 
@@ -97,7 +112,8 @@ impl Choices {
 
     fn change(&mut self, edit: impl FnOnce(&mut One)) -> Result<()> {
         self.refresh();
-        edit(self.saved.profiles.entry(self.profile).or_default());
+        let one = self.saved.profiles.entry(self.profile);
+        edit(one.or_insert_with(|| One::default().settle()));
         self.write()
     }
     fn write(&mut self) -> Result<()> {
@@ -196,7 +212,28 @@ fn read(path: &Path) -> Result<Saved> {
     };
     let mut bytes = Vec::new();
     let _ = file.take(LIMIT).read_to_end(&mut bytes);
-    serde_json::from_slice(&bytes).map_err(|_| {
-        "Your plugin choices were damaged, so plugins are back to their defaults.".into()
-    })
+    let mut saved: Saved = serde_json::from_slice(&bytes).map_err(|_| {
+        String::from("Your plugin choices were damaged, so plugins are back to their defaults.")
+    })?;
+    for one in saved.profiles.values_mut() {
+        *one = std::mem::take(one).settle();
+    }
+    Ok(saved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_that_grew_come_back_once() {
+        let old = r#"{"on": {"chat": false, "tablist": false, "scoreboard": true, "fps": false}}"#;
+        let one = serde_json::from_str::<One>(old).unwrap().settle();
+        let left: Vec<_> = one.on.iter().map(|(id, on)| (id.as_str(), *on)).collect();
+        assert_eq!(left, [("fps", false), ("scoreboard", true)]);
+        // Turning one off afterwards stays that way.
+        let mut one = one;
+        one.on.insert("chat".into(), false);
+        assert_eq!(one.settle().on.get("chat"), Some(&false));
+    }
 }

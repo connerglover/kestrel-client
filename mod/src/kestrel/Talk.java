@@ -83,6 +83,7 @@ final class Talk {
     static void look(ByteBuffer b, GameOptions o) {
         b.putFloat(o.chatWidth * 280 + 40).putFloat(o.chatHeightUnfocused * 160 + 20)
                 .putFloat(o.chatHeightFocused * 160 + 20).putFloat(o.chatScale).putFloat(o.chatOpacity * 0.9f + 0.1f);
-        Native.on(o.chatVisibilityType == PlayerEntity.ChatVisibilityType.HIDDEN);
+        Native.on(o.chatVisibilityType == PlayerEntity.ChatVisibilityType.HIDDEN
+                || Parts.chats(MinecraftClient.getInstance()));
     }
 }

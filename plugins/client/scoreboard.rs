@@ -3,17 +3,22 @@
 
 const NUMBERS: usize = 0;
 const HIDE: usize = 1;
+const SIZE: usize = 2;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "scoreboard", "name": "Scoreboard", "note": "Hide the list at the side, or only its red numbers.", "group": "Looks", "changes": ["board_hidden", "board_numbers"], "settings": [
-    {"id": "numbers", "label": "Show the red numbers", "kind": "toggle", "default": false},
-    {"id": "hide", "label": "Hide all of it", "kind": "toggle", "default": false}
+    r##"{"id": "scoreboard", "name": "Scoreboard", "note": "The list at the side that servers use.", "group": "Game HUD", "on": true, "changes": ["board_hidden", "board_numbers"], "settings": [
+    {"id": "numbers", "label": "Show the red numbers", "kind": "toggle", "default": true},
+    {"id": "hide", "label": "Hide all of it", "kind": "toggle", "default": false},
+    {"id": "size", "label": "Size", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "unit": "x"}
 ]}"##,
     () = (),
     |_, g, out| {
         if g.on(HIDE) {
             out.set("board_hidden", 1.);
         }
+        out.row("size", g.num(SIZE));
+        out.row("number", u8::from(g.on(NUMBERS)));
+        out.row("hide", u8::from(g.on(HIDE)));
         out.set("board_numbers", f32::from(u8::from(g.on(NUMBERS))));
     }
 );

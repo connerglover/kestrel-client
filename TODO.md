@@ -17,23 +17,29 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 
 ### The owner's first test of stages 1 to 4 (2026-12-23)
 
-Everything not listed here passed.
+Everything not listed here passed. All of it is built. The owner's second look is open.
 
-- [ ] A HUD that the player changed misses everything added to Kestrel's HUD later: frame graph, compass, inventory, notifications and speed panel.
-- [ ] The compass should look like Lunar's.
-- [ ] Nobody can tell what "Hand and items" does.
-- [ ] The whole chat should be Kestrel's, not only the field to type in.
-- [ ] Creative inventory: separate ways to the items and to the survival inventory, side by side, as in newer Minecraft versions.
-- [ ] Manage profiles in the game: duplicate, rename, delete, back up and restore. The launcher's way to do it is hard to find too.
-- [ ] Choose the theme of the game, not only the launcher's.
-- [ ] Profile switching is listed as a plugin, also when starting without plugins.
-- [ ] Familiar loses too many settings. It only has to be navigated like Minecraft's menus. Add a setting to change between both.
-- [ ] Files can't be dropped on the window.
-- [ ] Photoreal looks strange with resource packs.
-- [ ] Adaptive quality changes the light too much.
-- [ ] 214 FPS on an RTX 5070 Ti with Competitive, and wrong advice about the limit.
-- [ ] Materials and light don't work on held items.
-- [ ] Remove the Classic theme.
+- [x] A HUD that the player changed misses everything added to Kestrel's HUD later: frame graph, compass, inventory, notifications and speed panel.
+- [x] The compass should look like Lunar's.
+- [x] Nobody can tell what "Hand and items" does.
+- [x] The whole chat should be Kestrel's, not only the field to type in.
+- [x] Creative inventory: separate ways to the items and to the survival inventory, side by side, as in newer Minecraft versions.
+- [x] Manage profiles in the game: duplicate, rename, delete, back up and restore. The launcher's way to do it is hard to find too.
+- [x] Choose the theme of the game, not only the launcher's.
+- [x] Profile switching is listed as a plugin, also when starting without plugins.
+- [x] Familiar loses too many settings. It only has to be navigated like Minecraft's menus. Add a setting to change between both.
+- [x] Files can't be dropped on the window.
+- [x] Photoreal looks strange with resource packs.
+- [x] Adaptive quality changes the light too much.
+- [x] 214 FPS on an RTX 5070 Ti with Competitive, and wrong advice about the limit.
+- [x] Materials and light don't work on held items.
+- [x] Remove the Classic theme.
+- [x] Clicks per second below the mouse buttons of the keystrokes.
+- [x] The light of a slime changed with its distance.
+- [x] A torch in the hand gave no light.
+- [x] Every part of Minecraft's HUD is a plugin that Kestrel draws, with a look that matches Minecraft's. [Evidence and gaps](docs/real-game.md#what-works).
+- [x] Hearts, food, armor and bubbles of Kestrel's look are pixel icons, closer to Minecraft.
+- [ ] Skies that a resource pack brings for OptiFine aren't supported.
 - Later: the comparison with Lunar.
 
 Later, once the Rust port is good enough to ship: [make its Minecraft files on the player's computer](docs/prepare.md). Designed, not started.

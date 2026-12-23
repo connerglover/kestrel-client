@@ -419,6 +419,11 @@ public final class Trial implements Runnable {
                 client.inGameHud.setTitles(rest, null, 5, 20, 5);
             } else if (words[0].equals("visit")) {
                 Book.enter(null, words[1], words[2]);
+            } else if (words[0].equals("original")) {
+                // Leave everything to the game for a moment, to compare.
+                Hooks.ready = !words[1].equals("1");
+            } else if (words[0].equals("f3")) {
+                client.options.debugEnabled = words[1].equals("1");
             } else if (words[0].equals("snap")) {
                 client.inGameHud.getChatHud().addMessage(net.minecraft.client.util.ScreenshotUtils.saveScreenshot(
                         client.runDirectory, client.width, client.height, client.getFramebuffer()));

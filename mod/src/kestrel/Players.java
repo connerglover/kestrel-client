@@ -9,6 +9,8 @@ import java.util.List;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.PlayerListHud;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.util.Window;
+import net.minecraft.scoreboard.ScoreboardCriterion;
 import net.minecraft.scoreboard.ScoreboardObjective;
 import net.minecraft.text.Text;
 import net.minecraft.world.level.LevelInfo;
@@ -41,29 +43,43 @@ final class Players {
         all = now.subList(0, Math.min(MOST, count));
         ScoreboardObjective objective = (ScoreboardObjective) scores;
         JsonArray entries = new JsonArray();
+        boolean hearts = objective != null
+                && objective.getRenderType() == ScoreboardCriterion.RenderType.HEARTS;
+        int wide = 0;
+        int points = 0;
         for (PlayerListEntry each : all) {
             JsonObject one = new JsonObject();
             boolean away = each.getGameMode() == LevelInfo.GameMode.SPECTATOR;
-            one.add("name", Views.spans(((PlayerListHud) list).getPlayerName(each), 0xf5f6f9));
+            one.add("name", Views.spans(((PlayerListHud) list).getPlayerName(each), Parts.classic ? 0xffffff : 0xf5f6f9));
             one.addProperty("ping", each.getLatency());
             one.addProperty("away", away);
             one.addProperty("own", each.getProfile().getId().equals(client.player.getUuid()));
             one.addProperty("score", objective == null || away ? "" : String.valueOf(objective.getScoreboard()
                     .getPlayerScore(each.getProfile().getName(), objective).getScore()));
             entries.add(one);
+            String name = ((PlayerListHud) list).getPlayerName(each);
+            wide = Math.max(wide, client.textRenderer.getStringWidth(name));
+            points = Math.max(points, client.textRenderer.getStringWidth(" " + one.get("score").getAsString()));
         }
         next = new JsonObject();
         next.addProperty("count", count);
         next.add("all", entries);
-        next.add("above", lines(Reach.<Text>get(list, PlayerListHud.class, "i")));
-        next.add("below", lines(Reach.<Text>get(list, PlayerListHud.class, "h")));
+        // How the game itself lays the list out, in its own pixels.
+        next.addProperty("wide", wide);
+        next.addProperty("points", objective == null ? 0 : hearts ? 90 : points);
+        next.addProperty("hearts", hearts);
+        next.addProperty("heads", client.isIntegratedServerRunning()
+                || client.getNetworkHandler().getClientConnection().isEncrypted());
+        next.add("above", lines(client, Reach.<Text>get(list, PlayerListHud.class, "i")));
+        next.add("below", lines(client, Reach.<Text>get(list, PlayerListHud.class, "h")));
     }
 
-    private static JsonArray lines(Text text) {
+    private static JsonArray lines(MinecraftClient client, Text text) {
         JsonArray all = new JsonArray();
         if (text != null && !text.asUnformattedString().trim().isEmpty()) {
-            for (String line : text.asFormattedString().split("\n")) {
-                all.add(Views.spans(line, 0xf5f6f9));
+            int room = new Window(client).getWidth() - 50;
+            for (Object line : client.textRenderer.wrapLines(text.asFormattedString(), room)) {
+                all.add(Views.spans((String) line, Parts.classic ? 0xffffff : 0xf5f6f9));
             }
         }
         return all;

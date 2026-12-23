@@ -123,6 +123,15 @@ final class Native {
         return check(tell(AT, BLOCK.capacity(), MemoryUtil.getAddress0(text), bytes.length));
     }
 
+    /** One of the game's own pictures, as the file that the resource pack in use has. */
+    static void art(String name, byte[] file) {
+        byte[] first = ("art " + name + "\n").getBytes(StandardCharsets.UTF_8);
+        ByteBuffer all = ByteBuffer.allocateDirect(first.length + file.length);
+        all.put(first).put(file).clear();
+        begin();
+        check(tell(AT, BLOCK.capacity(), MemoryUtil.getAddress0(all), all.capacity()));
+    }
+
     /** The text that Kestrel left at the block's current place. */
     static String read() {
         byte[] text = new byte[Math.max(0, Math.min(BLOCK.getInt(), BLOCK.remaining()))];

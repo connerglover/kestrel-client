@@ -266,10 +266,11 @@ pub fn made(rule: &Rule, edge: u32, pixels: &[u8]) -> Maps {
                 if holes { 255 } else { byte(h).max(1) },
             ]);
             let mut m = matter(rule.base(), bright[i]);
-            if let Some(s) = &rule.spots {
-                if spotted(s, i) && !(framed && rim(i)) {
-                    m = matter(s.matter, bright[i]);
-                }
+            if let Some(s) = &rule.spots
+                && spotted(s, i)
+                && !(framed && rim(i))
+            {
+                m = matter(s.matter, bright[i]);
             }
             made.extend(m);
         }

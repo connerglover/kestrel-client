@@ -12,13 +12,19 @@ If any part fails, Kestrel turns itself off, writes the reason to the log and th
 
 ## What works
 
-Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 47 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
+Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 55 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
 
 Minecraft's own screen stays open underneath for the ones that need its rules. `Views.java` and `Boxes.java` tell the theme what it holds and pass clicks and keys on, so items move exactly as they do in Minecraft. `Plugins.java` tells plugins about the game and carries out what they change.
 
 `mod/src/kestrel/News.java` tells the menu about the game as JSON. The menu answers with requests, which `Requests.java` carries out with the game's own calls. The menu itself is in `crates/overlay` and `themes/kestrel/game.kui`.
 
-**HUD and menus** in the settings opens the HUD arranger and the interface editor, and Ctrl+E edits the page that is open. Changes are saved as `hud.kui` and `game.kui` in the theme's folder if it has those files, and otherwise in the [profile's folder](#profiles). An open chat always stays where Minecraft puts it, so that links in it can be clicked.
+**HUD and menus** in the settings opens the HUD arranger and the interface editor, and Ctrl+E edits the page that is open. Changes are saved as `hud.kui` and `game.kui` in the theme's folder if it has those files, and otherwise in the [profile's folder](#profiles). A changed HUD or menu keeps working when Kestrel's own changes: what is new in it is added to the player's copy (`crates/overlay/src/merge.rs`).
+
+Kestrel draws the whole HUD: hotbar, hearts, armor, food, air, experience, item names, titles, boss health, scoreboard, chat, player list and the F3 screen. Each is a plugin in the group Game HUD, so it can be turned off, resized, moved and restyled. `Parts.java` tells the theme what Minecraft would show. **Look of the HUD** chooses between Kestrel's look and Minecraft's, which uses the pictures and letters of the resource pack. Minecraft still draws the pumpkin, portal and sleep overlays, the spectator menu, the frame time graph and the pie chart of F3, and its crosshair unless the crosshair plugin is on.
+
+At 854 x 480 and 1005 x 667 the Minecraft look had the same pixels as Minecraft's own HUD, apart from things that move in between, for the hotbar, hearts, absorption, armor, food, air, experience, boss bar, titles, scoreboard, a list of 24 players and chat. Not compared: the health of a mount, a horse's jump, the message above the hotbar, hearts in the player list and unusual resource packs. The second line of a long chat message lacks Minecraft's one space at its start. In one scene there were about 640 frames per second with the hotbar alone and about 600 with everything in survival.
+
+The creative inventory shows items and the player's own slots beside each other, only the items, or only the inventory. Resource packs and worlds can be dropped on the game's window.
 
 Deleting a world moves it to `deleted worlds` in the game's folder. Backups are zip files in `backups`. A picture of a world is saved in its folder as `kestrel.jpg` when the pause menu opens.
 
@@ -45,13 +51,13 @@ Minecraft only reads `minecraft/game/options.txt`. Before a game starts, the lau
 
 While the game runs, `Life.java` keeps `game.lock` locked, and it writes there when the game closes the normal way. A launcher that was closed meanwhile can then tell a crash. `last-game.json` has the profile and the plugins that last worked. Starting without plugins passes `safe` in `launch.json` and leaves the player's choices alone.
 
-The launcher's profile page and Settings, Profiles have everything that can be done with a profile. In the game, Profile in the pause menu switches and backs up. Switching there saves Minecraft's options, puts in the other profile's lines and has the game read them again. The look, HUD, theme and plugins follow at once. The account follows the next time the game starts.
+The launcher's profile page and Settings, Profiles have everything that can be done with a profile. In the game, Profiles in the pause menu switches, adds, renames, deletes, backs up and restores. Switching there saves Minecraft's options, puts in the other profile's lines and has the game read them again. The look, HUD, theme and plugins follow at once. The account follows the next time the game starts.
 
 A theme that brings its own `hud.kui` or `game.kui` keeps the changes to them, so profiles with that theme share those.
 
 ## First setup, import and files
 
-A new player gets a setup with five steps: look, import, speed, controls and account. It shows when Kestrel's folder has no settings from before. Settings, General has a button to go through it again. **Familiar** turns on "Minecraft's own menus" in the game's General settings, which leaves the menus, HUD and boxes to Minecraft. Plugins and the quick menu still work.
+A new player gets a setup with five steps: look, import, speed, controls and account. It shows when Kestrel's folder has no settings from before. Settings, General has a button to go through it again. **Familiar** arranges the menus like Minecraft's and leaves the inventories and the open chat to Minecraft. Every setting of Kestrel is still there, and the HUD gets Minecraft's look. Theme and HUD in the game's settings and Settings in the launcher change between both.
 
 The suggested speed settings come from the graphics card, display and processor cores and stay on the computer. They set the render distance, frame rate limit and VSync, and are off when an import brought settings.
 
@@ -95,7 +101,7 @@ On the test computer all seven plugins together added 0 to 0.1 ms to a frame of 
 - Every fourth frame is measured on the graphics card, which cost about 0.12 ms for that frame. Times of Minecraft's own part include moments in which the card waits, so only Kestrel's part decides whether the card is the limit.
 - While the game still builds terrain, for half a minute or more after joining a world, the page says so and gives no advice.
 - **Skip terrain you can't see** leaves out ground hidden behind other ground, with the same idea as Minecraft: from the eye through the sides of each section that are open to each other. For shadows it does the same from the sun. Inside a solid block nothing is left out.
-- **Adaptive quality** is off at first. It lowers shadows, then effects, and only if allowed the resolution, while the graphics card is too slow for the chosen frame rate. It comes back one step at a time. The settings stay as they were chosen.
+- **Adaptive quality** is off at first. It lowers the detail of shadows, then effects, without changing how bright the world is, and only if allowed the resolution, while the graphics card is too slow for the chosen frame rate. It comes back one step at a time. The settings stay as they were chosen.
 - **Recommended for this computer** is in the game and in the launcher, and shows what would change. It makes a backup of the profile first. It never changes the original look. A look that was measured to be fast enough stays.
 
 `crates/render/src/clock.rs` times the parts, `crates/bridge/src/speed.rs` gives the advice, `hide.rs` finds hidden terrain and `crates/store/src/machine.rs` has the recommendations.
@@ -111,6 +117,8 @@ With any other look, `mod/src/kestrel/World.java` passes on the game's finished 
 Minecraft still draws creatures, chests and the block outline, and also rain and particles in looks where those are Simple, onto an empty picture without light. Kestrel gets that picture and how far away each point is. Solid parts join the world before it is lit. See-through parts go over the result. The hand comes as a second picture of the same kind, since it has its own lens.
 
 While the sun or moon casts shadows, Minecraft draws creatures and chests once more from the direction of that light. Kestrel adds the result to its own shadow map and Minecraft's round shadows stay off. Kestrel also draws the cracks in blocks, blindness and night vision, and tells the game which camera settings to use.
+
+Items in the hand get the same materials and light as blocks. Torches and other lights shine in the hand and on the ground, unless **Light from held and dropped torches** is off.
 
 Light is traced through the 256 × 256 blocks around the player. Terrain beyond that is drawn with the game's own light levels.
 
