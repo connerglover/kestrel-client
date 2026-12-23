@@ -100,19 +100,25 @@ The game looks for a file in this order, first match wins:
 - **Profiles, themes and `plugins.json`** are shared by both clients, so switching between Java and Rust keeps them.
 - **Forge and other Java mods** don't work in the Rust game. They need Java.
 
-## The part this doesn't solve
+## The port's own code
 
-Horizon's method covers assets and data. It doesn't cover the port's code. Much of `rust-port` is a line-by-line translation of decompiled Minecraft. Building textures on the player's computer doesn't change what that code is, and the project's rules forbid shipping it. Horizon's own code raises a similar question, so its existence doesn't settle ours.
+Horizon's method covers assets and data. It doesn't cover the port's code. Much of `rust-port` is a line-by-line translation of decompiled Minecraft, and building textures on the player's computer doesn't change that.
 
-Ways forward, to decide before any release:
+On 2026-12-23 the owner decided to ship the translation, and to consult an attorney before any of it is published. Until the owner says that has happened and approves publishing, the port stays in ignored `rust-port`, out of Git and out of every package. Pushing it to GitHub counts as publishing, even to a branch.
 
-1. **Rewrite the translated parts.** Describe what each part does and test it against recordings from the real game. Someone who hasn't seen the decompiled code then writes it from the description. The oracle's recordings make this practical, because they judge the result without the source. Recommended.
-2. **Translate on the player's computer.** Ship a tool that turns the player's own jar into native code. This is the only literal "build it from the game you bought". It is a compiler project of its own, the result behaves like Java code, and the hand-written port would mostly go unused.
-3. **Ship the translation.** Needs advice from a lawyer and a change to the project's rules first.
+Useful to bring to the attorney:
 
-Until then the Java client is the one that can ship. It already meets the goal: Mojang's files come from Mojang, and the add-on that changes them in memory contains nothing of theirs.
+- What was translated, from which source, and by whom. `rust-port/PORT_TRACKER.md` lists the parts, and file headers name the Java classes.
+- Which parts were written another way, such as Kestrel's renderer, menus and plugins.
+- What the player's computer makes and what the download contains.
+- The [Minecraft EULA](https://www.minecraft.net/en-us/eula) and how sign-in checks ownership.
+- The license Kestrel would put on the port.
 
-Don't publish finished tables or a prepared folder, and don't ship the port encrypted with the jar as the key. Both still hand out the same material.
+If the answer is no, the fallback is to rewrite the translated parts. Someone who hasn't seen the decompiled code writes them from descriptions, and the oracle's recordings judge the result.
+
+The Java client doesn't depend on this. Mojang's files come from Mojang, and the add-on that changes them in memory contains nothing of theirs.
+
+Never publish finished tables or a prepared folder. Players make their own.
 
 ## When to start
 
@@ -120,7 +126,7 @@ Start when all of these are true:
 
 - A survival world can be played from start to finish in the port without invented behavior. Mob AI and drops are invented today.
 - The parts players notice match the oracle, including recordings that the authors never saw.
-- The owner has chosen one of the three ways above.
+- The owner has consulted an attorney. This is needed to publish, not to build and test privately.
 
 One piece is worth doing earlier, whenever a table is touched anyway: read it through one `Prepared` type instead of compiling it in. That keeps the later change small.
 
