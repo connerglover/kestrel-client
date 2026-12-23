@@ -28,8 +28,9 @@ const ABOUT: &str = "backup.json";
 /// Names the profile whose settings are in the game's folder.
 const MARK: &str = "kestrel-profile";
 const LIMIT: usize = 8 << 20;
-/// How many backups Kestrel keeps that it made by itself, for each profile.
-const AUTOMATIC: usize = 10;
+/// How many backups Kestrel keeps that it made by itself, for each profile,
+/// unless the player wants more.
+pub const AUTOMATIC: usize = 10;
 const DAY: u64 = 24 * 60 * 60;
 
 /// Who a profile plays as. This only names the account. It holds no sign-in.
@@ -121,7 +122,7 @@ pub enum Part {
     Look,
     Hud,
 }
-type Files = BTreeMap<String, Vec<u8>>;
+pub(crate) type Files = BTreeMap<String, Vec<u8>>;
 
 /// What to show about a profile.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -141,7 +142,7 @@ pub struct Facts {
 fn kestrel(files: &Files) -> Option<Map<String, Json>> {
     serde_json::from_slice(files.get(KESTREL)?).ok()
 }
-fn facts(files: &Files) -> Facts {
+pub(crate) fn facts(files: &Files) -> Facts {
     let game = minecraft::own(files.get(MINECRAFT).map_or(&[], |b| b));
     let number = |key: &str| game.get(key).and_then(|v| v.parse::<f64>().ok());
     let kestrel = kestrel(files).unwrap_or_default();
@@ -245,6 +246,31 @@ fn move_part(from: &Files, to: &mut Files, part: Part) -> Result<()> {
     to.insert(KESTREL.into(), text);
     Ok(())
 }
+/// What a file for other people can have.
+pub(crate) const SHARED_FILES: [&str; 4] = [KESTREL, MINECRAFT, "hud.kui", "game.kui"];
+/// Take out everything that says something about the player or their computer, or
+/// that Kestrel doesn't know.
+pub(crate) fn clean(files: &mut Files) -> Result<()> {
+    files.retain(|name, _| SHARED_FILES.contains(&&**name));
+    if let Some(lines) = files.get_mut(MINECRAFT) {
+        *lines = minecraft::known(lines);
+    }
+    if files.contains_key(KESTREL) {
+        let mut all = kestrel(files).ok_or(Error::Invalid("These options are damaged."))?;
+        let known = |k: &str| k != "recent" && (GAME.contains(&k) || LOOKS.contains(&k));
+        all.retain(|k, _| k == "schema" || known(k));
+        let text = serde_json::to_vec_pretty(&all)
+            .map_err(|_| Error::Invalid("Could not write the options."))?;
+        files.insert(KESTREL.into(), text);
+    }
+    Ok(())
+}
+/// The folder of the shader pack that a look uses. Empty for Kestrel's.
+pub(crate) fn pack_of(files: &Files) -> String {
+    let all = kestrel(files).unwrap_or_default();
+    let pack = all.get("pack").and_then(Json::as_str);
+    pack.unwrap_or_default().into()
+}
 /// The folder of a personal theme in the themes folder. Shipped ones have none.
 pub fn theme_folder(root: &Path, id: &str) -> Option<PathBuf> {
     let allowed = |c: char| c.is_alphanumeric() || " -_".contains(c);
@@ -285,6 +311,8 @@ impl Checked {
 pub struct Own {
     root: PathBuf,
     game: PathBuf,
+    /// How many of its own backups Kestrel keeps for a profile.
+    pub keep: usize,
 }
 
 pub fn now() -> u64 {
@@ -347,6 +375,7 @@ impl Own {
         let own = Self {
             root: root.into(),
             game: game.into(),
+            keep: AUTOMATIC,
         };
         let all = root.join(FOLDER);
         if all.is_dir() {
@@ -484,7 +513,10 @@ impl Own {
     /// launcher moves old settings.
     pub fn at(root: &Path, game: &Path) -> Option<Self> {
         let (root, game) = (root.to_path_buf(), game.to_path_buf());
-        root.join(FOLDER).is_dir().then_some(Self { root, game })
+        let keep = AUTOMATIC;
+        root.join(FOLDER)
+            .is_dir()
+            .then_some(Self { root, game, keep })
     }
     pub fn facts(&self, id: u64) -> Result<Facts> {
         Ok(facts(&self.files(id)?))
@@ -516,6 +548,70 @@ impl Own {
     /// Give a profile one part of another.
     pub fn copy_part(&self, from: u64, to: u64, part: Part) -> Result<()> {
         self.change(to, |files| move_part(&self.files(from)?, files, part))
+    }
+    /// Parts of a profile for other people, without anything private.
+    pub fn share(&self, id: u64, parts: &[Part]) -> Result<crate::share::Shared> {
+        let all = self.files(id)?;
+        let mut files = Files::new();
+        for part in parts {
+            move_part(&all, &mut files, *part)?;
+        }
+        clean(&mut files)?;
+        Ok(crate::share::Shared {
+            whole: true,
+            game: parts.contains(&Part::Game),
+            look: parts.contains(&Part::Look),
+            hud: parts.contains(&Part::Hud),
+            files,
+            ..Default::default()
+        })
+    }
+    /// Give a profile parts that someone shared.
+    pub fn take_shared(
+        &self,
+        to: u64,
+        shared: &crate::share::Shared,
+        parts: &[Part],
+    ) -> Result<()> {
+        self.change(to, |files| {
+            let mut parts = parts.iter();
+            parts.try_for_each(|p| move_part(&shared.files, files, *p))
+        })
+    }
+    /// Change some of Minecraft's settings. Not while the game uses the profile.
+    pub fn set_game(&self, id: u64, lines: &[(String, String)]) -> Result<()> {
+        self.change(id, |files| {
+            let old = files.get(MINECRAFT).map_or(&[][..], |b| b);
+            let new = minecraft::with(old, lines);
+            files.insert(MINECRAFT.into(), new);
+            Ok(())
+        })
+    }
+    /// A profile's settings of Minecraft by name.
+    pub fn game(&self, id: u64) -> Result<BTreeMap<String, String>> {
+        let own = read(&self.folder(id).join(MINECRAFT))?;
+        Ok(minecraft::own(&own.unwrap_or_default()))
+    }
+    /// Change Kestrel's options of a profile.
+    pub fn set_kestrel(&self, id: u64, edit: impl FnOnce(&mut Map<String, Json>)) -> Result<()> {
+        self.change(id, |files| {
+            let mut all = match files.get(KESTREL) {
+                None => Map::from_iter([("schema".into(), 1.into())]),
+                Some(_) => kestrel(files).ok_or(Error::Invalid(
+                    "This profile's options are damaged, so nothing was changed.",
+                ))?,
+            };
+            edit(&mut all);
+            let text = serde_json::to_vec_pretty(&all)
+                .map_err(|_| Error::Invalid("Could not write the options."))?;
+            files.insert(KESTREL.into(), text);
+            Ok(())
+        })
+    }
+    /// Kestrel's options of a profile.
+    pub fn kestrel(&self, id: u64) -> Map<String, Json> {
+        let files = self.files(id).unwrap_or_default();
+        kestrel(&files).unwrap_or_default()
     }
     /// Go back to Kestrel's own HUD and menus.
     pub fn plain_hud(&self, id: u64) -> Result<()> {
@@ -664,12 +760,12 @@ impl Own {
             .into())
     }
     /// Let go of the oldest backups that nobody asked for.
-    fn thin(&self, id: u64) {
+    pub fn thin(&self, id: u64) {
         let (all, _) = self.backups();
         let own = all.iter().filter(|b| b.profile == id);
         let own: Vec<_> = own.collect();
         for why in [Why::Restore, Why::Daily] {
-            for old in own.iter().filter(|b| b.why == why).skip(AUTOMATIC) {
+            for old in own.iter().filter(|b| b.why == why).skip(self.keep) {
                 let _ = clear(&self.root.join(BACKUPS).join(&old.id));
             }
         }

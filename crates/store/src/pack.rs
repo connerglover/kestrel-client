@@ -17,7 +17,7 @@ const MAX_ARCHIVES: u64 = 128 << 20;
 const MAX_METADATA: usize = 64 << 10;
 const MAX_TEXTURE: usize = 4 << 20;
 
-fn valid_path(name: &str) -> bool {
+pub(crate) fn valid_path(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 512
         && name.split('/').count() <= 24

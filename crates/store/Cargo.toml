@@ -6,6 +6,8 @@ license.workspace = true
 description = "Local profiles, safe profile exchange and explicit personal settings import"
 
 [dependencies]
+# Already part of zip. Worlds describe themselves in this format.
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10.9"

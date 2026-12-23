@@ -6,6 +6,7 @@ mod backup;
 mod catalog;
 mod disk;
 mod exchange;
+pub mod import;
 mod lockdown;
 mod minecraft;
 mod offline;
@@ -14,6 +15,7 @@ pub mod own;
 pub mod pack;
 mod preview;
 mod shader;
+pub mod share;
 
 pub use backup::ProfileBackup;
 pub use catalog::CatalogFile;
