@@ -127,7 +127,10 @@ fn a_new_player_goes_through_the_setup() {
     w.click("Kestrel");
     w.click("Continue");
     assert!(w.sees("Bring your things along?"));
-    w.click("Continue");
+    // A second click works without moving the pointer.
+    w.desk.ui.pointer_down();
+    w.desk.ui.pointer_up();
+    w.done();
     assert!(w.sees("Test card, 2560 x 1440 at 144 Hz") && w.sees("16 chunks"));
     w.click("Continue");
     let options = w.options();
@@ -204,6 +207,7 @@ fn the_setup_brings_another_launchers_game() {
     w.go("Import from Prism");
     assert!(w.sees("1 world") && w.sees("Valley") && w.sees("1 resource pack"));
     assert!(w.sees("Left out"));
+    assert!(w.has("Continue without these") && !w.has("Continue"));
     let tick = w.like("1 world, on");
     w.click(&tick);
     w.click("1 world, off");
@@ -249,6 +253,15 @@ fn an_import_can_be_stopped_or_left_alone() {
     w.run(asks);
     assert!(w.desk.notice.contains("copied"), "{}", w.desk.notice);
     assert!(w.has("Show Valley"));
+    // The same world once more is a second one, told apart by its folder.
+    w.click("Import");
+    let work = w.desk.picked_folder(other.path());
+    w.run(vec![Ask::Do(work)]);
+    assert!(w.sees("the Default profile, which is backed up first"));
+    w.go("Copy these");
+    w.click("Close the import");
+    assert!(w.has("Show Valley in Valley") && !w.has("Show Valley"));
+    assert_eq!(fs::read_dir(w.play().join("saves")).unwrap().count(), 2);
 }
 
 #[test]

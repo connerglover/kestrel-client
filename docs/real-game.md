@@ -49,6 +49,28 @@ The launcher's profile page and Settings, Profiles have everything that can be d
 
 A theme that brings its own `hud.kui` or `game.kui` keeps the changes to them, so profiles with that theme share those.
 
+## First setup, import and files
+
+A new player gets a setup with five steps: look, import, speed, controls and account. It shows when Kestrel's folder has no settings from before. Settings, General has a button to go through it again. **Familiar** turns on "Minecraft's own menus" in the game's General settings, which leaves the menus, HUD and boxes to Minecraft. Plugins and the quick menu still work.
+
+The suggested speed settings come from the graphics card, display and processor cores and stay on the computer. They set the render distance, frame rate limit and VSync, and are off when an import brought settings.
+
+Import looks only in the launcher or folder that the player picks, and never writes there:
+
+| Launcher | Folder it looks in |
+| --- | --- |
+| Minecraft, Badlion, Feather | `.minecraft` |
+| Lunar | `.minecraft`, and `profiles` and `offline` in `.lunarclient` |
+| Prism | `PrismLauncher/instances` |
+| Modrinth | `ModrinthApp/profiles` or `com.modrinth.theseus/profiles` |
+| MultiMC | The player chooses the folder |
+
+It takes settings and keys that 1.8.9 knows, worlds, resource packs and screenshots. Accounts, mods, server lists, worlds from newer versions and resource packs for other versions are left out. Resource packs are copied but not turned on. Nothing is replaced: a second world or pack with the same name gets a number. Files are copied to a temporary folder first, so stopping leaves no half world. Settings go to the profile in use, after a backup.
+
+The Files page lists worlds, screenshots, resource packs, shaders, themes, backups and logs. Deleted files go to the Recycle Bin on Windows, and to `deleted files` in Kestrel's folder on other systems. Worlds, resource packs, profiles and themes can also be dropped on the window.
+
+A shared profile is a `.kprofile` file and a theme a `.ktheme` file. Both are zip files with a checked list of contents. They never hold accounts, server addresses, folders or plugins, only the names of the plugins that are on. `crates/store/src/share.rs` reads them and refuses anything it doesn't expect. A theme has to work before it can be added.
+
 ## How the world is drawn
 
 With any other look, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.

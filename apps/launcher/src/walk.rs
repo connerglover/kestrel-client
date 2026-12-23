@@ -1194,3 +1194,60 @@ fn real_games_switch_profiles_while_open() {
     desk.finished(code);
     assert_eq!((code, desk.notice.as_str()), (Some(0), ""));
 }
+
+/// The first setup and an import, and the game that follows from them. `KESTREL_FROM`
+/// is a folder of another launcher, with a world called Valley.
+#[test]
+#[ignore = "starts the original game"]
+#[cfg(feature = "unsigned")]
+fn real_games_start_after_the_setup() {
+    let real = Real::new();
+    fs::remove_dir_all(real.game()).unwrap();
+    let from = std::path::PathBuf::from(std::env::var_os("KESTREL_FROM").unwrap());
+    let mut desk = Desk::open(&real.root).unwrap();
+    assert!(desk.library.saved.setup);
+    let run = |desk: &mut Desk, mut left: Vec<Ask>| {
+        while let Some(ask) = left.pop() {
+            let Ask::Do(work) = ask else {
+                panic!("{ask:?}")
+            };
+            let done = work.run(&mut |_| ());
+            left.extend(desk.worked(done));
+        }
+    };
+    real.act(&mut desk, "setup_look", &["familiar".into()]);
+    let work = desk.picked_folder(&from);
+    run(&mut desk, vec![Ask::Do(work)]);
+    let asks = real.act(&mut desk, "import_copy", &[]);
+    run(&mut desk, asks);
+    real.act(&mut desk, "setup_done", &[]);
+    let steps = "wait 6\nsize 1280 720\nshot 1 title\nstart Valley\nworld\nwait 4\ntell\nshot 2 world\ntap 54\nwait 2\nshot 5 quick\nkey 1\nwait 1\npause\nwait 1\nshot 3 pause\ninventory\nwait 1\nshot 4 inventory\n";
+    let code = real.play(&mut desk, "play", "familiar", steps);
+    desk.finished(code);
+    let log = real.log();
+    assert_eq!((code, desk.notice.as_str()), (Some(0), ""), "{log}");
+    // The settings, keys and world from the other launcher.
+    let told = log.lines().find(|l| l.contains("Trial screen")).unwrap();
+    for part in ["jump 44", "view 6", "fov 90.0", "Valley"] {
+        assert!(told.contains(part), "{part} in {told}");
+    }
+    real.act(&mut desk, "setup_look", &["cinematic".into()]);
+    desk.bring.machine = Some(crate::bring::Machine {
+        gpu: "Test".into(),
+        strong: true,
+        size: [2560, 1440],
+        hz: 144,
+        cores: 12,
+    });
+    real.act(&mut desk, "setup_speed", &[]);
+    let steps = "wait 6\nsize 1280 720\nshot 1 title\nstart Valley\nworld\nwait 6\ntell\nshot 2 world\npause\nwait 1\nshot 3 pause\n";
+    let code = real.play(&mut desk, "play", "cinematic", steps);
+    desk.finished(code);
+    let log = real.log();
+    assert_eq!((code, desk.notice.as_str()), (Some(0), ""), "{log}");
+    let told = log.lines().find(|l| l.contains("Trial screen")).unwrap();
+    for part in ["jump 44", "view 16", "fov 90.0"] {
+        assert!(told.contains(part), "{part} in {told}");
+    }
+    assert!(real.live().contains("maxFps:150\n"), "{}", real.live());
+}

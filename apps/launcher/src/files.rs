@@ -377,6 +377,16 @@ fn list(l: &Listing) -> Vec<Row> {
         let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
         row.note = parts.join(", ");
     }
+    // Worlds can have the same name. Their folders never do.
+    if l.kind == "worlds" {
+        let mut count = BTreeMap::new();
+        for row in &rows {
+            *count.entry(row.name.clone()).or_insert(0) += 1;
+        }
+        for row in rows.iter_mut().filter(|r| count[&r.name] > 1) {
+            row.name = format!("{} in {}", row.name, file_name(&row.path));
+        }
+    }
     rows.extend(l.backups.iter().filter(|_| l.kind == "backups").cloned());
     // Packs and themes have names to look for. What piles up is newest first.
     if ["packs", "shaders", "themes"].contains(&&*l.kind) {

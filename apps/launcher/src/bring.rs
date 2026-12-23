@@ -162,7 +162,8 @@ impl Bring {
             &self.from
         }
     }
-    fn import_data(&self) -> Value {
+    /// `profile` gets the settings. It is nothing for one that is brand new.
+    fn import_data(&self, profile: Option<&str>) -> Value {
         let (mut state, mut note) = ("", String::new());
         let (mut places, mut parts) = (Value::from_iter([]), Value::from_iter([]));
         let (mut title, mut name, mut at) = (String::new(), String::new(), 0.);
@@ -231,6 +232,13 @@ impl Bring {
                 note = format!(
                     "Left out: {left}accounts, mods and anything Kestrel doesn't know. A world with a name you already have is added as a second one."
                 );
+                if let Some(name) = profile
+                    && (found.has_settings() || found.has_keys())
+                {
+                    note = format!(
+                        "Settings and keys go to the {name} profile, which is backed up first. {note}"
+                    );
+                }
             }
             Import::Copying(stop, step, _) => {
                 state = "copying";
@@ -337,6 +345,7 @@ impl Desk {
                 ])
             }
         });
+        let profile = (!self.library.saved.setup).then(|| self.library.profile().1);
         let setup = Value::map([
             ("on", self.library.saved.setup.into()),
             ("look", self.library.style().into()),
@@ -348,7 +357,7 @@ impl Desk {
         ]);
         vec![
             ("launchers", LAUNCHERS.iter().map(two).collect()),
-            ("import", b.import_data()),
+            ("import", b.import_data(profile)),
             ("files", b.files.data()),
             ("file_kinds", KINDS.iter().map(two).collect()),
             ("share", share.unwrap_or_default()),

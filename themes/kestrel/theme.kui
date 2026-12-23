@@ -1414,7 +1414,7 @@ part Files() {
           align: center  gap: 8  padding: [40, 24]  radius: 10  fill: faint  margin: [8, 0, 0, 0]
           Glyph(i_files, 34)
           text { text: look_for != "" ? "Nothing with that name" : files.kind == "worlds" ? "No worlds yet" : files.kind == "screenshots" ? "No screenshots yet" : files.kind == "packs" ? "No resource packs yet" : files.kind == "backups" ? "No backups yet" : "Nothing here yet"  size: 17  weight: 700  margin: [6, 0, 0, 0] }
-          text { text: look_for != "" ? "Try a shorter word." : files.kind == "backups" ? "Back up a profile on its page, and a world in the game." : files.kind == "logs" ? "The game writes them while you play." : "Drop files here, or import them from another launcher."  color: soft  wrap: true  text_align: "center"  max_width: 440 }
+          text { text: look_for != "" ? "Try a shorter word." : files.kind == "backups" ? "Back up a profile on its page, and a world in the game." : files.kind == "logs" ? "The game writes them while you play." : files.kind == "screenshots" ? "Take one with F2 in the game, or import them from another launcher." : "Drop files here, or import them from another launcher."  color: soft  wrap: true  text_align: "center"  max_width: 440 }
           if look_for == "" and files.kind != "backups" and files.kind != "logs" { row { radius: 8  margin: [8, 0, 0, 0]  on click { import_clear()  set asking = "import" }  Button("Import from a launcher", true) } }
         }
       }
@@ -1624,14 +1624,16 @@ part Setup() {
       row {
         width: 100%  max_width: 720  gap: 8  justify: end
         if step > 0 { row { radius: 8  on click { import_clear()  set typing = ""  set step = step - 1 }  Button("Back", false) } }
+        // While something waits to be copied, that comes first.
+        let waits = step == 1 and import.state == "found"
         row {
-          radius: 8  default: true
+          radius: 8  default: not waits
           on click {
             import_clear()  set typing = ""
             if step == 2 and use_advice { setup_speed() }
             if step == 4 { setup_done()  set step = 0  set page = "home" } else { set step = step + 1 }
           }
-          Button(step == 4 ? "Finish" : "Continue", true)
+          Button(step == 4 ? "Finish" : waits ? "Continue without these" : "Continue", not waits)
         }
       }
     }
@@ -1669,7 +1671,7 @@ part SetupPicture(kind) {
         each n in [1, 2, 3] { box { width: 104  height: 12  fill: #7f7f7f  border: 1  border_color: #000000 } }
       }
     }
-    if kind == "cinematic" { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #ff9a3c66  fill2: #1b2a6699  angle: 150 } }
+    if kind == "cinematic" { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #ffb05a30  fill2: #0b1030a8  angle: 180 } }
     if kind != "familiar" {
       column {
         absolute: true  left: 10  top: 10  bottom: 10  width: 62  padding: 8  gap: 6  radius: 7
