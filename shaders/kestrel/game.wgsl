@@ -57,7 +57,7 @@ fn slope(c: vec2i, step: vec2i, p: vec3f) -> vec3f {
   let color = pow(texel.rgb, vec3f(2.2));
   let made = made_of(texel.a, max(texel.r, max(texel.g, texel.b)));
   out.color = vec4f(color, made.z);
-  out.normal = vec4f(n * 0.5 + 0.5, 0.);
+  out.normal = vec4f(n * 0.5 + 0.5, 1.);
   out.level = vec4f(light_at(frame.eye.xyz + p + n * 0.2), 1., made.x);
   out.matter = vec4f(made.y, 0., 1., 0.);
   out.depth = depth_of(textureLoad(reach, c, 0).r);
@@ -75,8 +75,8 @@ fn slope(c: vec2i, step: vec2i, p: vec3f) -> vec3f {
   return vec4f(texel.rgb * even(here), texel.a) * sight(far);
 }
 fn even(level: vec2f) -> f32 {
-  let least = max(max(select(0.12, 0.5, frame.mood.x > 0.), opt.fullbright), frame.mood.z * 0.8);
-  return max(max(level.x * max(frame.sun.w, 0.3), level.y), least);
+  let least = max(max(select(0.06, 0.5, frame.mood.x > 0.), opt.fullbright), frame.mood.z * 0.8);
+  return max(max(level.x * max(frame.sun.w, 0.18), level.y), least);
 }
 
 // The hand and what it holds. Its lens differs from the world's.

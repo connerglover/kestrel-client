@@ -30,14 +30,17 @@
       {"id": "relief", "label": "Bumps", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0.3},
       {"id": "depth", "label": "Raised textures", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0},
       {"id": "glow", "label": "Glowing surfaces", "kind": "slider", "min": 0, "max": 3, "step": 0.05, "default": 1},
+      {"id": "ores", "label": "Glowing ores", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 0.6},
       {"id": "gloss", "label": "Shine", "kind": "slider", "min": 0, "max": 1.5, "step": 0.05, "default": 0.8},
       {"id": "reflections", "label": "Reflections", "kind": "choice", "choices": ["Off", "Water", "Everything"], "default": "Water"},
       {"id": "wet", "label": "Wet ground", "kind": "slider", "min": 0, "max": 1, "step": 0.05, "default": 0},
       {"id": "soak", "label": "Rain wets surfaces", "kind": "toggle", "default": true},
+      {"id": "rainfall", "label": "Rain", "kind": "choice", "choices": ["Simple", "Realistic"], "default": "Realistic"},
       {"id": "sway", "label": "Plants move in the wind", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.7},
       {"id": "water", "label": "Water", "kind": "choice", "choices": ["Simple", "Realistic"], "default": "Realistic"},
       {"id": "waves", "label": "Waves", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.7, "when": {"id": "water", "equals": "Realistic"}},
-      {"id": "clarity", "label": "Water clarity", "kind": "slider", "min": 0.1, "max": 3, "step": 0.1, "default": 1, "when": {"id": "water", "equals": "Realistic"}}
+      {"id": "clarity", "label": "Water clarity", "kind": "slider", "min": 0.1, "max": 3, "step": 0.1, "default": 1, "when": {"id": "water", "equals": "Realistic"}},
+      {"id": "lava", "label": "Lava and fire", "kind": "choice", "choices": ["Simple", "Realistic"], "default": "Realistic"}
     ]},
     {"id": "air", "label": "Sky and air", "controls": [
       {"id": "clouds", "label": "Clouds", "kind": "choice", "choices": ["Off", "Flat", "Volumetric"], "default": "Flat"},
@@ -62,10 +65,10 @@
     ]}
   ],
   "presets": [
-    {"id": "potato", "label": "Potato", "values": {"scale": 0.6, "smoothing": "Off", "shadows": false, "bounce": "Off", "contact": 0, "relief": 0, "gloss": 0, "soak": false, "reflections": "Off", "sway": 0, "water": "Simple", "clouds": "Off", "fog": 0.3, "shafts": 0, "adapt": 0, "bloom": 0, "sharpness": 0.5}},
-    {"id": "competitive", "label": "Competitive", "values": {"fov": 90, "bobbing": 0, "smoothing": "Fast", "fullbright": 1, "shadows": false, "bounce": "Off", "contact": 0, "relief": 0, "gloss": 0, "soak": false, "reflections": "Off", "sway": 0, "water": "Simple", "clouds": "Off", "fog": 0, "shafts": 0, "tone": "Plain", "adapt": 0, "bloom": 0, "saturation": 1.1, "sharpness": 0.4}},
+    {"id": "potato", "label": "Potato", "values": {"scale": 0.6, "smoothing": "Off", "shadows": false, "bounce": "Off", "contact": 0, "relief": 0, "gloss": 0, "soak": false, "reflections": "Off", "ores": 0, "rainfall": "Simple", "lava": "Simple", "sway": 0, "water": "Simple", "clouds": "Off", "fog": 0.3, "shafts": 0, "adapt": 0, "bloom": 0, "sharpness": 0.5}},
+    {"id": "competitive", "label": "Competitive", "values": {"fov": 90, "bobbing": 0, "smoothing": "Fast", "fullbright": 1, "shadows": false, "bounce": "Off", "contact": 0, "relief": 0, "gloss": 0, "soak": false, "reflections": "Off", "ores": 0, "rainfall": "Simple", "lava": "Simple", "sway": 0, "water": "Simple", "clouds": "Off", "fog": 0, "shafts": 0, "tone": "Plain", "adapt": 0, "bloom": 0, "saturation": 1.1, "sharpness": 0.4}},
     {"id": "balanced", "label": "Balanced", "values": {}},
     {"id": "cinematic", "label": "Cinematic", "values": {"shadow_detail": "4096", "shadow_softness": 1.5, "bounce": "Medium", "rays": true, "relief": 0.5, "depth": 0.3, "gloss": 1, "reflections": "Everything", "clouds": "Volumetric", "fog": 0.6, "shafts": 0.8, "tone": "Filmic", "adapt": 0.7, "contrast": 1.1, "saturation": 1.15, "bloom": 0.35, "vignette": 0.25}},
-    {"id": "photoreal", "label": "Photoreal", "values": {"shadow_detail": "8192", "shadow_softness": 1.5, "bounce": "Ultra", "contact": 1, "rays": true, "relief": 0.6, "depth": 0.5, "gloss": 1, "reflections": "Everything", "wet": 0.35, "sway": 1, "waves": 1, "clouds": "Volumetric", "cover": 0.5, "fog": 0.6, "shafts": 1, "tone": "Filmic", "adapt": 0.9, "contrast": 1.1, "saturation": 1.1, "bloom": 0.4, "blur": 0.25, "fringe": 0.15, "grain": 0.15, "vignette": 0.3}}
+    {"id": "photoreal", "label": "Photoreal", "values": {"shadow_detail": "8192", "shadow_softness": 1.5, "bounce": "Ultra", "contact": 1, "rays": true, "relief": 0.6, "depth": 0.5, "gloss": 1, "reflections": "Everything", "ores": 1, "sway": 1, "waves": 1, "clouds": "Volumetric", "cover": 0.5, "fog": 0.6, "shafts": 1, "tone": "Filmic", "adapt": 0.9, "contrast": 1.1, "saturation": 1.1, "bloom": 0.4, "blur": 0.25, "fringe": 0.15, "grain": 0.15, "vignette": 0.3}}
   ]
 }

@@ -90,20 +90,24 @@ fn land(start: vec2f, way: vec2f, s: Steps) -> Landing {
   }
   return Landing(clamp(start + way * depth, cell + 0.02, cell + 0.98), depth, wall);
 }
-// Whether light still reaches the bottom.
+// How much light still reaches the bottom. Edges get softer the farther they
+// are from what casts them.
 fn climb(from_: vec2f, depth: f32, way: vec2f, s: Steps) -> f32 {
   var cell = floor(from_);
   let go = select(vec2f(-1.), vec2f(1.), way >= vec2f(0.));
   let grow = 1. / max(abs(way), vec2f(1e-5));
   var next = grow * select(from_ - cell, 1. - (from_ - cell), way >= vec2f(0.));
+  var left = 1.;
   for (var i = 0; i < 24; i++) {
     let up = min(next.x, next.y);
-    if up >= depth { return 1.; }
+    if up >= depth { break; }
     let across = select(vec2f(0., 1.), vec2f(1., 0.), next.x < next.y);
     cell += go * across; next += grow * across;
-    if low_at(cell, s) < depth - up - 0.002 { return 0.; }
+    let over = depth - up - low_at(cell, s);
+    left = min(left, 1. - smoothstep(0., 0.006 + up * 0.5, over));
+    if left <= 0. { break; }
   }
-  return 1.;
+  return left;
 }
 
 @fragment fn block(v: Point) -> Surface {
@@ -122,7 +126,9 @@ fn climb(from_: vec2f, depth: f32, way: vec2f, s: Steps) -> f32 {
   var uv = v.uv;
   var own = 1.;
   var wall = vec3f(0.);
-  let sunk = opt.depth * (1. - smoothstep(12., 24., away));
+  // Pictures with holes, such as ladders, have no inside to look into.
+  let whole = textureSampleLevel(tiles, soft, vec2f(0.5), v.tile, 99.).a > 0.98;
+  let sunk = select(0., 1., whole) * opt.depth * (1. - smoothstep(12., 24., away));
   if mapped && sunk > 0. && all(uv >= vec2f(0.)) && all(uv <= vec2f(1.)) {
     let wide = i32(textureDimensions(bumps).x);
     let level = max(firstLeadingBit(wide) - 6, 0);
@@ -185,17 +191,21 @@ fn climb(from_: vec2f, depth: f32, way: vec2f, s: Steps) -> f32 {
     made = vec4f(1. - rough, select(0.04, 1., kind.more.y > 0.5), 0.08,
                  smoothstep(0.35, 0.75, bright) * max(kind.light.a, 0.) / 16.);
   }
+  if made.a > 0. && ore(block_at(v.world - n * 0.02)) { made.a *= opt.ores; }
   // Rain and wet ground. Porous blocks drink it and turn dark, others get a film.
   let under_sky = smoothstep(0.9, 1., v.level.x);
   let damp = max(opt.wet, frame.side.w * opt.soak) * under_sky * smoothstep(-0.4, 0.3, n.y);
   let pool = damp * smoothstep(0.6, 1., n.y) * smoothstep(0.35, 0.65, noise((v.world + frame.origin.xyz) * vec3f(0.4, 0., 0.4)));
   let drinks = select(0., min(made.b * 255. / 64., 1.), made.b < 64.5 / 255.) * (1. - metal_of(made.g));
   var rough = 1. - made.r;
-  rough = mix(mix(rough, rough * 0.55, damp * (1. - drinks * 0.6)), 0.06, pool);
+  rough = mix(mix(rough, rough * 0.42, damp * (1. - drinks * 0.5)), 0.06, pool);
   let tint = select(tone, vec3f(1.), gray);
   var out: Surface;
-  out.color = vec4f(linear(color * tint) * cracked(v.world, n) * (1. - damp * drinks * 0.45) * (1. - 0.2 * pool), made.a);
-  out.normal = vec4f(normalize(mix(normal, n, pool)) * 0.5 + 0.5, 0.);
+  out.color = vec4f(linear(color * tint) * cracked(v.world, n) * (1. - damp * drinks * 0.55) * (1. - 0.25 * pool), made.a);
+  let hit = ripples((v.world + frame.origin.xyz).xz) * 0.35 * pool / (1. + away * 0.06);
+  // The last part tells light.wgsl what sways: thirds for plants and leaves.
+  let moves = select(0u, sways(v.tile), opt.sway > 0.);
+  out.normal = vec4f(normalize(mix(normal, n, pool) + vec3f(hit.x, 0., hit.y)) * 0.5 + 0.5, f32(moves) / 3.);
   out.level = vec4f(v.level, open, rough);
   out.matter = vec4f(made.g, made.b, own, side_of(n));
   return out;
@@ -206,13 +216,73 @@ fn thing(v: Point, light: f32) -> Surface {
   if texel.a < 0.1 { discard; }
   let level = select(light_at(v.world + n * 0.2), v.level, v.level.x >= 0.);
   let color = linear(texel.rgb * v.color) + vec3f(v.hurt * 0.6, 0., 0.);
-  return Surface(vec4f(color, light), vec4f(n * 0.5 + 0.5, 0.), vec4f(level, 1., 0.8), vec4f(0.04, 0., 1., 0.));
+  return Surface(vec4f(color, light), vec4f(n * 0.5 + 0.5, 1.), vec4f(level, 1., 0.8), vec4f(0.04, 0., 1., 0.));
 }
 @fragment fn model(v: Point) -> Surface { return thing(v, 0.); }
 @fragment fn glowing(v: Point) -> Surface { return thing(v, 0.12); }
+// How bright something this hot is, and in which color.
+fn heat(t: f32) -> vec3f {
+  return vec3f(1., 0.17, 0.012) * smoothstep(0., 0.5, t) + vec3f(0.2, 0.36, 0.03) * smoothstep(0.4, 0.95, t)
+       + vec3f(0.2, 0.25, 0.14) * smoothstep(0.85, 1.25, t);
+}
+fn layers(p: vec3f) -> f32 {
+  return noise(p) * 0.52 + noise(p * 2.13 + 5.1) * 0.27 + noise(p * 4.4 + 9.7) * 0.14 + noise(p * 9.1 + 2.3) * 0.07;
+}
+// A cooling skin that drifts and tears open over the melt.
+fn melt(q: vec2f, t: f32) -> vec2f {
+  let drift = vec2f(noise(vec3f(q * 0.35, t * 0.05)), noise(vec3f(q * 0.35 + 31., t * 0.05))) * 2.6;
+  let plates = layers(vec3f(q * 0.75 + drift, t * 0.06));
+  let tears = 1. - abs(2. * layers(vec3f(q * 1.3 - drift * 0.6 + 13., t * 0.09)) - 1.);
+  let skin = smoothstep(0.40, 0.62, plates) * (1. - smoothstep(0.80, 0.95, tears));
+  return vec2f(skin, 0.45 + 0.65 * tears * (1. - skin * 0.6) + 0.15 * (0.5 - plates));
+}
 @fragment fn lava(v: Point) -> Surface {
   let texel = textureSample(tiles, crisp, v.uv, v.tile);
   let n = facing(v.world);
-  return Surface(vec4f(linear(texel.rgb), (0.5 + 0.5 * luma(texel.rgb)) * 9. / 16.), vec4f(n * 0.5 + 0.5, 0.),
-                 vec4f(v.level, 1., 0.7), vec4f(0.04, 0., 1., 0.));
+  if opt.lava < 0.5 {
+    return Surface(vec4f(linear(texel.rgb), (0.5 + 0.5 * luma(texel.rgb)) * 9. / 16.), vec4f(n * 0.5 + 0.5, 0.),
+                   vec4f(v.level, 1., 0.7), vec4f(0.04, 0., 1., 0.));
+  }
+  let p = v.world + frame.origin.xyz; let t = frame.eye.w;
+  var q = p.xz; var x = vec3f(1., 0., 0.); var y = vec3f(0., 0., 1.);
+  if abs(n.y) < 0.5 {
+    // Falls stretch and run down.
+    x = normalize(cross(vec3f(0., 1., 0.), n)); y = vec3f(0., 1., 0.);
+    q = vec2f(dot(p, x) * 1.5, p.y * 0.45 + t * 0.35);
+  }
+  let here = melt(q, t); let e = 0.05;
+  let slope = vec2f(melt(q + vec2f(e, 0.), t).x - here.x, melt(q + vec2f(0., e), t).x - here.x) / e;
+  let bumps_ = layers(vec3f(q * 7., 1.)) * here.x;
+  let hot = here.y * (1. - 0.93 * here.x) + 0.05 * here.x * (0.5 + bumps_);
+  let shines = heat(hot * 1.15);
+  let peak = max(shines.r, max(shines.g, shines.b));
+  let away = distance(v.world, frame.eye.xyz);
+  let normal = normalize(n - (x * slope.x + y * slope.y) * 0.09 / (1. + away * 0.05));
+  let power = (0.02 + 0.98 * hot * hot) * 4.5;
+  return Surface(vec4f(mix(shines / max(peak, 0.01), vec3f(0.05, 0.035, 0.03), here.x * 0.55 * step(hot, 0.2)), saturate(power * peak / 16.)),
+                 vec4f(normal * 0.5 + 0.5, 0.), vec4f(v.level, 1., mix(0.35, 0.75, here.x)), vec4f(0.04, 0., 1., 0.));
+}
+@fragment fn fire(v: Point) -> Surface {
+  let n = facing(v.world);
+  let texel = textureSample(tiles, crisp, v.uv, v.tile);
+  if opt.lava < 0.5 {
+    if texel.a < 0.5 { discard; }
+    return Surface(vec4f(linear(texel.rgb), smoothstep(0.2, 0.9, luma(texel.rgb)) * 12. / 16.), vec4f(n * 0.5 + 0.5, 0.),
+                   vec4f(v.level, 1., 1.), vec4f(0., 0., 1., 0.));
+  }
+  let p = v.world + frame.origin.xyz; let t = frame.eye.w;
+  let up = 1. - v.uv.y;
+  // Hot gas rises, so its shape runs upward and thins out into tongues.
+  let lean = (noise(vec3f(p.x * 1.7, up * 1.6 - t * 1.8, p.z * 1.7)) - 0.5) * 0.45 * up;
+  let q = vec3f((p.x + lean) * 4.2, up * 2.1 - t * 3.1, (p.z + lean) * 4.2);
+  let body = noise(q) * 0.55 + noise(q * 2.2 + 3.7) * 0.3 + noise(q * 4.6 + 8.) * 0.15;
+  let across = abs(v.uv.x + lean - 0.5) * 2.;
+  let shape = body * 1.25 + 0.42 - up * 1.05 - across * across * (0.25 + 0.55 * up);
+  // Thin parts let some of what is behind them through.
+  if shape < 0.03 + 0.22 * spread_out(v.clip.xy) { discard; }
+  let hot = saturate(shape * 1.5) * (1. - 0.25 * up) + 0.12;
+  let shines = heat(hot);
+  let peak = max(shines.r, max(shines.g, shines.b));
+  return Surface(vec4f(shines / max(peak, 0.01), (0.9 + 3.6 * hot * hot) / 16.), vec4f(n * 0.5 + 0.5, 0.),
+                 vec4f(v.level, 1., 1.), vec4f(0., 0., 1., 0.));
 }

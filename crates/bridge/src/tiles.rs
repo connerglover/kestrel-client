@@ -15,6 +15,8 @@ pub enum Kind {
     Leaves,
     Water,
     Lava,
+    Glass,
+    Fire,
 }
 impl Kind {
     pub fn of(name: &str) -> Self {
@@ -35,6 +37,10 @@ impl Kind {
             Self::Water
         } else if name.starts_with("lava_") {
             Self::Lava
+        } else if name.starts_with("glass") {
+            Self::Glass
+        } else if name.starts_with("fire_layer_") {
+            Self::Fire
         } else if plants.iter().any(|p| name.starts_with(p))
             || (name.starts_with("flower_") && name != "flower_pot")
         {
@@ -444,6 +450,8 @@ mod tests {
         assert_eq!(kind("leaves_oak"), Kind::Leaves);
         assert_eq!(kind("water_flow"), Kind::Water);
         assert_eq!(kind("lava_still"), Kind::Lava);
+        assert_eq!(kind("glass_pane_top"), Kind::Glass);
+        assert_eq!(kind("fire_layer_0"), Kind::Fire);
         assert_eq!(kind("flower_rose"), Kind::Plant);
         assert_eq!(kind("flower_pot"), Kind::Plain);
         assert_eq!(Kind::of("minecraft:items/lava_bucket"), Kind::Plain);

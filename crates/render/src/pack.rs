@@ -45,6 +45,8 @@ const WITHOUT: &str = "
 const HARDWARE = false;
 fn ray_light(base: vec3f, d: vec3f, own: vec2f) -> Seen { return Seen(vec3f(0.), 0.); }
 fn ray_clear(p: vec3f, d: vec3f, far: f32) -> f32 { return 1.; }
+fn ray_through(p: vec3f, d: vec3f, far: f32, still: bool) -> vec3f { return vec3f(1.); }
+fn ray_stain(p: vec3f, d: vec3f, far: f32) -> vec3f { return vec3f(1.); }
 ";
 
 /// How a block looks to light rays.
@@ -394,6 +396,11 @@ impl Pack {
     }
     /// The WGSL of one pass. Settings come first, as numbers. `rays` is for
     /// graphics cards that trace rays themselves.
+    /// Whether a file has a shader of this name.
+    pub fn has(&self, name: &str, entry: &str) -> bool {
+        let start = format!("fn {entry}(");
+        self.files.get(name).is_some_and(|f| f.contains(&start))
+    }
     pub fn source(&self, name: &str, rays: bool) -> String {
         let mut text = if rays {
             "enable wgpu_ray_query;\n".to_string()

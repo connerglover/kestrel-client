@@ -102,6 +102,8 @@ pub use keep::{look, things, write};
 /// - `LOOKS`: looks such as `photoreal,balanced+shadows=false`
 /// - `SHOTS`: which moments, such as `0,3`. All of them if left out
 /// - `CARD`: part of a graphics card's name, for trying another one
+/// - `MOVE`: how far the camera moves for each picture, such as `0.05,0,0`. It
+///   always ends where it was recorded
 /// - `LIMITS=low`: no more than what old cards offer
 #[cfg(test)]
 mod replay {
@@ -265,7 +267,12 @@ mod replay {
         };
         let views: Vec<_> = (0..4).map(picture).collect();
         let mut bytes = moment.look.to_vec();
-        let look = Look::read(&mut Block::new(&mut bytes)).unwrap();
+        let mut look = Look::read(&mut Block::new(&mut bytes)).unwrap();
+        let step: Vec<f32> = std::env::var("MOVE")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|n| n.parse().ok())
+            .collect();
         let target = kestrel_scene::readback::Target::new(device, FORMAT, moment.size).unwrap();
         world.sun_view(&look);
         let mut start = Instant::now();
@@ -281,6 +288,18 @@ mod replay {
                 hand: [views[2].clone(), views[3].clone()],
                 casts: None,
             };
+            if step.len() == 3 {
+                // Behind two matrices and the cell that the eye is in.
+                const AT: usize = 2 * 64 + 12;
+                let mut bytes = moment.look.to_vec();
+                for (k, by) in step.iter().enumerate() {
+                    let to = AT + k * 4..AT + k * 4 + 4;
+                    let old = f32::from_ne_bytes(bytes[to.clone()].try_into().unwrap());
+                    let left = (WARM + FRAMES - 1 - i) as f32;
+                    bytes[to].copy_from_slice(&(old - by * left).to_ne_bytes());
+                }
+                look = Look::read(&mut Block::new(&mut bytes)).unwrap();
+            }
             let seconds = 20. + f64::from(i) / 60.;
             world.draw(
                 &look,

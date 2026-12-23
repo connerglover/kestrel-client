@@ -92,6 +92,43 @@ fn natural(x: vec3f) -> vec3f {
   return mix(kept * roll(vec3f(peak)), roll(x), smoothstep(0.8, 3.5, peak));
 }
 fn roll(x: vec3f) -> vec3f { return select(1. - 0.3 * exp(-(x - 0.7) / 0.3), x, x < vec3f(0.7)); }
+// Falling drops, in rings around the eye. They pass too quickly to be blended
+// over time, so they come after that.
+fn rained(color: vec3f, uv: vec2f, z: f32) -> vec3f {
+  if frame.more.y < 0.5 || frame.fluid.w > 0. { return color; }
+  let end = place(uv, min(z, 0.99999));
+  let far = distance(end, frame.eye.xyz);
+  let d = (end - frame.eye.xyz) / max(far, 0.001);
+  let flat_ = length(d.xz);
+  if flat_ < 0.05 { return color; }
+  let turn = atan2(d.z, d.x);
+  var out = color;
+  for (var i = 0; i < 6; i++) {
+    let r = 2.6 * pow(1.65, f32(i));
+    let t = r / flat_;
+    if t > far { break; }
+    let p = frame.eye.xyz + d * t;
+    // Only under open sky.
+    if block_at(p) != 0u { continue; }
+    let level = light_at(p);
+    let open = smoothstep(0.93, 1., level.x);
+    if open <= 0. { continue; }
+    let count = floor(2. * PI * r * (9. - f32(i)));
+    let across = (turn / (2. * PI) + 0.5) * count;
+    let column = floor(across);
+    let own = point_noise(vec3f(column, f32(i) * 31., 4.));
+    let long = 1.1 + own * 0.9;
+    let fall = (p.y + frame.origin.y) / long + frame.eye.w * (9. + own * 3.) / long + own * 57.;
+    let drop = point_noise(vec3f(column, floor(fall), f32(i)));
+    if drop > 0.30 + 0.35 * frame.side.w { continue; }
+    let edge = abs(fract(across) - 0.5) * 2.;
+    let thin = 0.05 + 0.055 * f32(i);
+    let mark = smoothstep(thin * 2.2, thin * 0.4, edge) * smoothstep(0., 0.15, fract(fall)) * smoothstep(0.62, 0.3, fract(fall));
+    let light = sky_around(vec3f(0., 1., 0.)) * 1.5 + lamps(level.y) * 0.5;
+    out = mix(out, light, mark * open * (0.15 + 0.035 * f32(i)) * frame.side.w);
+  }
+  return out;
+}
 @fragment fn finish(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let uv = at.xy * frame.size.zw;
   let c = vec2i(at.xy);
@@ -132,8 +169,14 @@ fn roll(x: vec3f) -> vec3f { return select(1. - 0.3 * exp(-(x - 0.7) / 0.3), x, 
     color = sum / weight;
   }
   if opt.bloom > 0. { color = mix(color, textureSampleLevel(bloom, soft, uv, 0.).rgb, opt.bloom * 0.14); }
+  if world { color = rained(color, uv, z); }
+  // Eyes see little color in the dark.
+  let dim = luma(color);
+  color = mix(color, dim * vec3f(0.72, 0.92, 1.3), 0.6 * smoothstep(0.03, 0.001, dim) * (1. - opt.fullbright));
   let seen = textureLoad(last, vec2i(0), 0).r;
-  let wanted = exp2(clamp((-2.75 - seen) * 0.75, -2.5, 1.8));
+  // The eye gets used to the dark, but night still looks like night.
+  let most = array(1.0, 1.2, 0.7)[i32(frame.mood.x)];
+  let wanted = exp2(clamp((-2.75 - seen) * 0.75, -2.5, most));
   color *= mix(1., wanted, opt.adapt) * exp2(opt.exposure);
   color *= vec3f(1. + 0.18 * opt.warmth, 1., 1. - 0.18 * opt.warmth);
   if opt.tone > 1.5 { color = filmic(color * 0.85); } else if opt.tone > 0.5 { color = natural(color); }

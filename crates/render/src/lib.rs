@@ -10,6 +10,8 @@ mod rays;
 
 pub use camera::{Camera, Eye, Step, View};
 pub use card::{RAYS, wants};
-pub use draw::{Cell, Extras, Fluid, Given, Mesh, Place, Renderer, Scene, Surface, Tiles, WORLD};
+pub use draw::{
+    Cell, Extras, Fluid, Given, LIGHTS, Light, Mesh, Place, Renderer, Scene, Surface, Tiles, WORLD,
+};
 pub use pack::Pack;
-pub use rays::{Id, Quad, Rays, Tracer};
+pub use rays::{Id, Kind as Reached, Quad, Rays, Tracer};

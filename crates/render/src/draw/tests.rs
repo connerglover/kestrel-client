@@ -374,7 +374,7 @@ fn things_the_game_drew_cast_shadows() {
             place,
             ..Default::default()
         });
-        assert_eq!(yard.r.sun_view(sun).is_some(), place == Place::Overworld);
+        assert_eq!(yard.r.sun_view(sun).is_some(), place != Place::Nether);
         at(&yard.picture("balanced", sun), 0.66, 0.6)
     };
     let open = show(None, Place::Overworld);
@@ -540,6 +540,35 @@ struct Out { @location(0) c: vec4f }
 }
 
 #[test]
+fn small_lights_shine_where_they_point() {
+    let mut yard = Yard::new();
+    let mut show = |lights| {
+        yard.r.given(Given {
+            lights,
+            ..Default::default()
+        });
+        let p = yard.picture("balanced", [0.3, -0.9, 0.]);
+        let k = (150 * 320 + 160) * 4;
+        i32::from(p[k]) - i32::from(p[k + 2])
+    };
+    let light = |toward| Light {
+        at: [51., 65.5, 44.],
+        reach: 10.,
+        color: [6., 0.2, 0.2],
+        toward,
+    };
+    let dark = show(Vec::new());
+    let around = show(vec![light([0.; 3])]);
+    let down = show(vec![light([0., -1., 0.])]);
+    let up = show(vec![light([0., 1., 0.])]);
+    assert!(around > dark + 30, "{around} {dark}");
+    assert!(down > dark + 30, "{down} {dark}");
+    assert!((up - dark).abs() < 6, "{up} {dark}");
+    // More than there is room for does no harm.
+    show(vec![light([0.; 3]); LIGHTS + 5]);
+}
+
+#[test]
 fn hardware_rays_find_the_same_world() {
     let (device, queue) = gpu(true);
     let Some(mut tracer) = crate::Tracer::new(&device, &queue) else {
@@ -568,7 +597,8 @@ fn hardware_rays_find_the_same_world() {
         .flat_map(|q| [0, 1, 2, 0, 2, 3].map(|i| q * 4 + i))
         .collect();
     let indices = buffer(bytemuck::cast_slice(&order), g::BufferUsages::INDEX);
-    let list = vec![quad; sides.len()];
+    let count = sides.len();
+    let list = vec![quad; count];
     let sun = unit([-0.75, 0.6, 0.]);
     let seen = |yard: &mut Yard, tracer: &mut crate::Tracer| {
         let mut encoder = yard.device.create_command_encoder(&Default::default());
@@ -584,9 +614,23 @@ fn hardware_rays_find_the_same_world() {
     // Without shapes there is nothing to throw a shadow.
     let (left, right) = seen(&mut yard, &mut tracer);
     assert!(left > right * 0.8, "{left} {right}");
-    let id = tracer.add([0; 3], &vertices, 40, &list, false).unwrap();
+    let id = tracer
+        .add([0; 3], &vertices, 40, &list, false, crate::Reached::Solid)
+        .unwrap();
+    let (solid, right) = seen(&mut yard, &mut tracer);
+    assert!(right > 40. && solid < right * 0.75, "{solid} {right}");
+    tracer.remove(id);
+    // Glass takes some of the light, and fire none.
+    let list = vec![quad.clear(); count];
+    let kind = crate::Reached::Clear;
+    let id = tracer
+        .add([0; 3], &vertices, 40, &list, true, kind)
+        .unwrap();
     let (left, right) = seen(&mut yard, &mut tracer);
-    assert!(right > 40. && left < right * 0.75, "{left} {right}");
+    assert!(
+        left > solid * 1.1 && left < right * 0.95,
+        "{solid} {left} {right}"
+    );
     tracer.remove(id);
     let (left, right) = seen(&mut yard, &mut tracer);
     assert!(left > right * 0.8, "{left} {right}");

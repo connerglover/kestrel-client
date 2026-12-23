@@ -13,6 +13,19 @@ pub struct Quad {
     pub corners: [u32; 4],
 }
 impl Quad {
+    /// `sway` is 0 for what stands still, 1 for plants and 2 for leaves. It is
+    /// negative where the picture runs against the side.
+    #[must_use]
+    pub fn swaying(mut self, sway: i32) -> Self {
+        self.normal |= (sway as i8 as u8 as u32) << 24;
+        self
+    }
+    /// Light goes through and takes on the color.
+    #[must_use]
+    pub fn clear(mut self) -> Self {
+        self.normal |= 0x40 << 24;
+        self
+    }
     /// `glow` as in `materials.json`. Places on the tile go from 0 to 1.
     pub fn new(
         tile: u32,
@@ -68,6 +81,16 @@ struct Shape {
     stride: u64,
     pages: [u32; 2],
     built: bool,
+    kind: Kind,
+}
+/// Which rays can hit a shape. `rays.wgsl` has the same numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Solid = 1,
+    /// Glass and ice, which only color the light.
+    Clear = 2,
+    /// Bright, but without a shadow.
+    Fire = 4,
 }
 pub struct Tracer {
     device: g::Device,
@@ -166,6 +189,7 @@ impl Tracer {
         stride: u64,
         list: &[Quad],
         holes: bool,
+        kind: Kind,
     ) -> Option<Id> {
         if list.is_empty() {
             return None;
@@ -181,8 +205,8 @@ impl Tracer {
             vertex_count: count * 4,
             index_format: Some(g::IndexFormat::Uint32),
             index_count: Some(count * 6),
-            flags: if holes {
-                g::AccelerationStructureGeometryFlags::empty()
+            flags: if holes || kind != Kind::Solid {
+                g::AccelerationStructureGeometryFlags::NO_DUPLICATE_ANY_HIT_INVOCATION
             } else {
                 g::AccelerationStructureGeometryFlags::OPAQUE
             },
@@ -204,6 +228,7 @@ impl Tracer {
             stride,
             pages: [first, pages],
             built: false,
+            kind,
         };
         self.last = None;
         let empty = self.shapes.iter().position(Option::is_none);
@@ -272,7 +297,7 @@ impl Tracer {
             let mut list = built().map(|(at, shape)| {
                 let [x, y, z] = [at[0] - origin[0], at[1], at[2] - origin[1]].map(|v| v as f32);
                 let place = [1., 0., 0., x, 0., 1., 0., y, 0., 0., 1., z];
-                g::TlasInstance::new(&shape.blas, place, shape.pages[0], 1)
+                g::TlasInstance::new(&shape.blas, place, shape.pages[0], shape.kind as u8)
             });
             for i in 0..self.room as usize {
                 // Ask for a place only if it changes from or to something.

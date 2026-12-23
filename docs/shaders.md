@@ -17,7 +17,7 @@ Edited files take effect within a second while the game runs. If a shader doesn'
 
 Each control is available to every shader as a number with the same name, such as `opt.fog`. Toggles are 0 or 1. Choices are their position in the list.
 
-The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections` and `gloss`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
+The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections`, `gloss` and `rainfall`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
 
 ## Files
 
@@ -32,7 +32,7 @@ The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance
 | `mirror.wgsl` | Reflections on smooth surfaces and metals |
 | `air.wgsl` | Light shafts and haze |
 | `light.wgsl` | Combines all light, and draws sky, clouds, stars and fog |
-| `water.wgsl` | Water and ice |
+| `water.wgsl` | Water, colored glass and ice |
 | `game.wgsl` | Adds what a game drew itself, such as creatures and the hand in the original game |
 | `hand.wgsl` | Held item |
 | `lens.wgsl` | Smoothing over time, exposure, bloom, tone, blur and sharpening |
@@ -82,7 +82,7 @@ A key that is a block number describes the block to light rays: `light`, `power`
 
 ## Hardware ray tracing
 
-The Hardware ray tracing setting follows rays through the real shapes and textures of all loaded blocks, for bounce light, reflections and sun shadows. It needs a card with Vulkan ray queries. Others follow rays through the block grid instead, with the same settings. Creatures cast shadows but don't show up in reflections unless they are also in the picture.
+The Hardware ray tracing setting follows rays through the real shapes and textures of all loaded blocks, for bounce light, reflections and sun shadows. It needs a card with Vulkan ray queries. Others follow rays through the block grid instead, with the same settings. Colored glass tints the light that passes through it either way, and fire casts no shadow. Creatures cast shadows but don't show up in reflections unless they are also in the picture.
 
 ## What the game provides
 
@@ -91,6 +91,8 @@ The Hardware ray tracing setting follows rays through the real shapes and textur
 - Triangles for terrain, creatures, items, fluids and the held item, with their tiles
 - Direction of the sun, world position, time, any fluid around the eye, and how hard it rains
 - Whether this is the Overworld, the Nether or the End, how far a blinded player sees, the strength of night vision, and blocks being broken. Shaders read these from `frame.mood` and `frame.cracks`
+- Up to 24 small lights with their place, reach, color and, for eyes, direction, in `frame.lights`. `frame.more.x` is how many there are. The original game sends glowing and burning creatures, fireballs, end crystals and experience orbs
+- Whether rain falls, in `frame.more.y`. The Rainfall and Lava and fire settings choose between the game's own look and Kestrel's
 
 [crates/render](../crates/render/src/draw.rs) defines this as `Scene`, and as `Given` for a game that shares the drawing. Any game that fills it in can use the renderer.
 

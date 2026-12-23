@@ -6,7 +6,8 @@ use crate::{
 };
 use kestrel_overlay::Options;
 use kestrel_render::{
-    Camera, Cell, Eye, Fluid, Given, Id, Mesh, Pack, Place, Quad, Renderer, Scene, Surface, Tracer,
+    Camera, Cell, Eye, Fluid, Given, Id, LIGHTS, Light, Mesh, Pack, Place, Quad, Reached, Renderer,
+    Scene, Surface, Tracer,
     camera::{moved, times},
     matter,
 };
@@ -37,6 +38,8 @@ pub struct World {
     tiles: Tiles,
     /// Meshes by section, for each of the game's four kinds of block mesh.
     sections: HashMap<[i32; 3], [Vec<Part>; 4]>,
+    /// Blocks on their way, such as those a piston pushes, for one frame.
+    moving: Vec<([i32; 3], Vec<Part>)>,
     /// Two triangles for every four corners, shared by all meshes.
     corners: g::Buffer,
     most: u32,
@@ -66,6 +69,10 @@ pub struct Look {
     cracks: Vec<([i32; 3], i32)>,
     /// Picture of the held item.
     held: String,
+    /// Whether Kestrel draws the falling rain.
+    drops: bool,
+    /// Glowing creatures and the like, in whole blocks and the rest.
+    lights: Vec<([i32; 3], Light)>,
 }
 impl Look {
     pub fn read(block: &mut Block) -> Result<Self, String> {
@@ -92,6 +99,24 @@ impl Look {
                 .map(|_| Ok(([block.int()?, block.int()?, block.int()?], block.int()?)))
                 .collect::<Result<_, String>>()?,
             held: block.text().unwrap_or_default(),
+            // Older recordings end here.
+            drops: block.on().unwrap_or(false),
+            lights: (0..block.int().unwrap_or(0).clamp(0, LIGHTS as i32))
+                .map(|_| {
+                    let cell = [block.int()?, block.int()?, block.int()?];
+                    let at = [block.num()?, block.num()?, block.num()?];
+                    let reach = block.num()?;
+                    let color = [block.num()?, block.num()?, block.num()?];
+                    let toward = [block.num()?, block.num()?, block.num()?];
+                    let light = Light {
+                        at,
+                        reach,
+                        color,
+                        toward,
+                    };
+                    Ok((cell, light))
+                })
+                .collect::<Result<_, String>>()?,
         })
     }
     /// What turns the game's depth into blocks.
@@ -165,6 +190,25 @@ fn traced(
     Quad::new(tile, glow, tint, n, level, uv)
 }
 
+/// Whether a picture runs with the horizontal direction that `rays.wgsl` works
+/// out for its side, or against it.
+fn along(at: [[f32; 3]; 4], uv: [[f32; 2]; 4]) -> i32 {
+    let from = |i: usize| [0, 1, 2].map(|a| at[i][a] - at[0][a]);
+    let (a, b) = (from(1), from(2));
+    let n = [a[1] * b[2] - a[2] * b[1], 0., a[0] * b[1] - a[1] * b[0]];
+    // Straight up times the direction that the side faces.
+    let side = [n[2], -n[0]];
+    let mid = [0, 1, 2].map(|k| (0..4).map(|i| at[i][k]).sum::<f32>() / 4.);
+    let half = (0..4).map(|i| uv[i][0]).sum::<f32>() / 4.;
+    let sum: f32 = (0..4)
+        .map(|i| {
+            let along = side[0] * (at[i][0] - mid[0]) + side[1] * (at[i][2] - mid[2]);
+            along * (uv[i][0] - half)
+        })
+        .sum();
+    if sum < 0. { -1 } else { 1 }
+}
+
 /// Turn one of the game's block meshes into the renderer's, by surface.
 fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
     let mut made: Vec<Made> = Vec::new();
@@ -177,9 +221,12 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
         let mid = [0, 1].map(|i| (0..4).map(|c| uv(c)[i]).sum::<f32>() / 4.);
         let tile = tiles.find(mid);
         let surface = match (layer, tile.kind) {
-            (3, Kind::Water) => Surface::Water,
+            // Also what is in a cauldron.
+            (_, Kind::Water) => Surface::Water,
             (3, _) => Surface::Ice,
             (_, Kind::Lava) => Surface::Lava,
+            (_, Kind::Fire) => Surface::Fire,
+            (_, Kind::Glass) => Surface::Glass,
             _ => Surface::Block,
         };
         let at = made.iter().position(|m| m.surface == surface);
@@ -194,7 +241,7 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
         });
         let part = &mut made[at];
         part.quads += 1;
-        if rays && matches!(surface, Surface::Block | Surface::Lava) {
+        if rays && surface != Surface::Water {
             let shorts = |c: usize, at: usize| {
                 let i = c * CORNER + at;
                 f32::from(u16::from_ne_bytes([quad[i], quad[i + 1]])).min(240.) / 240.
@@ -206,6 +253,12 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
             let lava = surface == Surface::Lava;
             let glow = if lava { 9. } else { tiles.glow(tile.layer) };
             let quad = traced(tile.layer, glow, at, color, level, place);
+            let quad = match (surface, tile.kind) {
+                (Surface::Ice | Surface::Glass, _) => quad.clear(),
+                (_, Kind::Plant) => quad.swaying(along(at, place)),
+                (_, Kind::Leaves) => quad.swaying(2 * along(at, place)),
+                _ => quad,
+            };
             part.list.push(quad);
         }
         let out = &mut part.bytes;
@@ -296,6 +349,11 @@ fn shape(tracer: &mut Option<Tracer>, at: [i32; 3], part: &mut Part) {
             STRIDE[usize::from(part.surface == Surface::Lava)],
             &part.list,
             part.holes,
+            match part.surface {
+                Surface::Ice | Surface::Glass => Reached::Clear,
+                Surface::Fire => Reached::Fire,
+                _ => Reached::Solid,
+            },
         );
     }
 }
@@ -348,6 +406,7 @@ impl World {
             renderer,
             tiles,
             sections: HashMap::new(),
+            moving: Vec::new(),
             most,
             origin: [0; 2],
             pack,
@@ -377,6 +436,9 @@ impl World {
             self.tracer = None;
             if wanted {
                 self.tracer = Tracer::new(&self.device, &self.queue);
+            }
+            for (_, mut parts) in self.moving.drain(..) {
+                forget(&mut None, &mut parts);
             }
             for (at, parts) in &mut self.sections {
                 for part in parts.iter_mut().flatten() {
@@ -471,12 +533,19 @@ impl World {
                     let pixels = block.bytes(length as usize)?;
                     self.tiles.give(&self.queue, &name, shine, size, pixels);
                 }
+                9 => {
+                    for (_, mut parts) in self.moving.drain(..) {
+                        forget(&mut self.tracer, &mut parts);
+                    }
+                }
                 other => return Err(format!("Unknown change {other}.")),
             }
         }
     }
 
+    /// `layer` is one of the game's four, plus four for blocks on their way.
     pub fn mesh(&mut self, at: [i32; 3], layer: usize, data: &[u8]) {
+        let (moves, layer) = (layer > 3, layer % 4);
         let made = convert(&self.tiles, layer, data, self.renderer.traces());
         let traceable = traceable(&self.device);
         let mut parts: Vec<_> = made
@@ -505,6 +574,10 @@ impl World {
         for part in &mut parts {
             shape(&mut self.tracer, at, part);
         }
+        if moves {
+            self.moving.push((at, parts));
+            return;
+        }
         let section = self.sections.entry(at).or_default();
         if let Some(place) = section.get_mut(layer) {
             forget(&mut self.tracer, place);
@@ -518,7 +591,14 @@ impl World {
             let cell = [x - self.origin[0], y, z - self.origin[1]];
             Some((cell, self.tiles.number(&name)?))
         });
+        let lights = look.lights.iter().map(|(cell, light)| {
+            let corner = [self.origin[0], 0, self.origin[1]];
+            let at = [0, 1, 2].map(|i| (cell[i] - corner[i]) as f32 + light.at[i]);
+            Light { at, ..*light }
+        });
         Given {
+            drops: look.drops,
+            lights: lights.collect(),
             camera: Some(look.camera(self.origin)),
             place: look.place,
             rain: look.rain,
@@ -564,7 +644,15 @@ impl World {
         self.renderer.given(given);
         let reach = f32::from(u8::from(self.lens("shadows") > 0.)) * self.lens("shadow_range");
         let mut shown: Vec<(f32, [f32; 3], &Part)> = Vec::new();
-        for (at, parts) in &self.sections {
+        let still = self.sections.iter().flat_map(|(at, parts)| {
+            let parts = parts.iter().flatten();
+            parts.map(move |p| (at, p))
+        });
+        let moving = self.moving.iter().flat_map(|(at, parts)| {
+            let parts = parts.iter();
+            parts.map(move |p| (at, p))
+        });
+        for (at, part) in still.chain(moving) {
             let corner = [
                 (at[0] * 16 - self.origin[0]) as f32,
                 (at[1] * 16) as f32,
@@ -578,7 +666,7 @@ impl World {
             let high = corner.map(|n| n + 17.);
             if flat < reach * 1.5 + 16. || seen(&camera.to_clip, low, high) {
                 let far = flat.hypot(away[1]);
-                shown.extend(parts.iter().flatten().map(|p| (far, corner, p)));
+                shown.push((far, corner, part));
             }
         }
         // Nearest first saves work. Clear surfaces need the opposite.
@@ -669,6 +757,8 @@ mod tests {
             night_sight: 0.,
             cracks: Vec::new(),
             held: String::new(),
+            drops: false,
+            lights: Vec::new(),
         };
         let c = look.camera([1_000_000, -128]);
         assert_eq!(c.at, [40.5, 70., 98.25]);

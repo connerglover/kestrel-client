@@ -9,14 +9,40 @@
 @group(1) @binding(7) var matters: texture_2d<f32>;
 @group(1) @binding(8) var mirrored: texture_2d<f32>; // a: less than 0 where nothing is reflected
 @group(1) @binding(9) var cast_map: texture_depth_2d; // shadows of creatures alone
+@group(1) @binding(10) var stains: texture_2d<f32>; // color of sunlight behind glass, a: where the glass is
 
-fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f) -> f32 {
-  if frame.lamp.w <= 0. { return 0.; }
+// The color that glass leaves in sunlight, from a map seen by the sun.
+fn colored(s: vec3f, turn: f32) -> vec3f {
+  let size = vec2f(textureDimensions(stains));
+  if size.x < 2. { return vec3f(1.); }
+  var sum = vec3f(0.);
+  for (var i = 0; i < 4; i++) {
+    let c = textureLoad(stains, vec2i(s.xy * size + ring(i, 4, turn) * 1.5), 0);
+    sum += select(vec3f(1.), c.rgb, s.z > c.a + 0.0006);
+  }
+  return sum / 4.;
+}
+// Shadows of creatures. Rays only find blocks.
+fn creatures(p: vec3f, n: vec3f, turn: f32) -> f32 {
+  let size = f32(textureDimensions(cast_map).x);
+  if size < 2. { return 1.; }
+  let texel = frame.lamp_color.w * f32(textureDimensions(sun_map).x) / size;
+  let s = in_sun(p + n * (0.02 + texel * 1.5));
+  if any(s.xy <= vec2f(0.)) || any(s.xy >= vec2f(1.)) { return 1.; }
+  var sum = 0.;
+  for (var i = 0; i < 8; i++) {
+    sum += textureSampleCompareLevel(cast_map, sun_compare, s.xy + ring(i, 8, turn) * (0.8 + opt.shadow_softness * 0.5) / size, s.z - 0.00016);
+  }
+  return sum / 8.;
+}
+// `still`: p is where a plant would be without wind.
+fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f, still: bool) -> vec3f {
+  if frame.lamp.w <= 0. { return vec3f(0.); }
   let texel = frame.lamp_color.w;
   let slope = 1. - max(dot(n, frame.lamp.xyz), 0.);
   let s = in_sun(p + n * (0.02 + texel * (1. + 2. * slope)));
   let rim = min(min(s.x, 1. - s.x), min(s.y, 1. - s.y));
-  let open = smoothstep(0.85, 1., level);
+  let open = vec3f(select(smoothstep(0.85, 1., level), 1., frame.mood.x == 2.));
   if HARDWARE && opt.rays > 0. && opt.ray_shadows > 0. {
     if opt.shadows == 0. { return open; }
     let turn = spread_out(pixel) * 2. * PI;
@@ -24,22 +50,22 @@ fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f) -> f32 {
     let side = normalize(cross(frame.lamp.xyz, vec3f(0., 0.3, 1.)));
     let up = cross(frame.lamp.xyz, side);
     let base = p + n * (0.012 + distance(p, frame.eye.xyz) * 0.0008);
-    var clear = 0.;
+    var clear = vec3f(0.);
     let most = select(16, 1, wide == 0.);
     // The first six are spread over the whole sun. If they agree, there is no edge here.
     for (var i = 0; i < most; i++) {
-      if i == 6 && (clear == 0. || clear == 6.) { clear /= 6.; break; }
+      if i == 6 && (all(clear == vec3f(0.)) || all(clear == vec3f(6.))) { clear /= 6.; break; }
       let o = ring((i * 7 + 15) % most, most, turn) * wide;
-      clear += ray_clear(base, normalize(frame.lamp.xyz + side * o.x + up * o.y), 400.);
+      clear += ray_through(base, normalize(frame.lamp.xyz + side * o.x + up * o.y), 400., still);
       if i == most - 1 { clear /= f32(most); }
     }
-    if clear <= 0. || rim <= 0. { return clear; }
-    return clear * textureSampleCompareLevel(cast_map, sun_compare, s.xy, s.z - 0.00012);
+    if all(clear <= vec3f(0.)) || rim <= 0. { return clear; }
+    return clear * creatures(p, n, turn);
   }
   if opt.shadows == 0. || rim <= 0. { return open; }
   let size = f32(textureDimensions(sun_map).x);
   let bias = 0.00012;
-  if opt.shadow_softness == 0. { return textureSampleCompareLevel(sun_map, sun_compare, s.xy, s.z - bias); }
+  if opt.shadow_softness == 0. { return colored(s, 0.) * textureSampleCompareLevel(sun_map, sun_compare, s.xy, s.z - bias); }
   // The farther a shadow falls, the blurrier it gets.
   let turn = spread_out(pixel) * 2. * PI;
   let reach = 0.35 * opt.shadow_softness / (texel * size);
@@ -48,14 +74,38 @@ fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f) -> f32 {
     let z = textureLoad(sun_map, vec2i((s.xy + ring(i, 8, turn) * reach) * size), 0);
     if z < s.z - bias { near += z; found += 1.; }
   }
-  if found == 0. { return 1.; }
+  if found == 0. { return colored(s, turn); }
   let drop = (s.z - near / found) * 400.; // the map is 400 blocks deep
   let wide = clamp(drop * 0.03 * opt.shadow_softness, texel * 0.8, 1.2) / (texel * size);
   var sum = 0.;
   for (var i = 0; i < 14; i++) {
     sum += textureSampleCompareLevel(sun_map, sun_compare, s.xy + ring(i, 14, turn) * wide, s.z - bias);
   }
-  return mix(open, sum / 14., smoothstep(0., 0.05, rim));
+  return mix(open, sum / 14. * colored(s, turn), smoothstep(0., 0.05, rim));
+}
+// Light of glowing creatures and the like.
+fn small_lights(p: vec3f, m: Matter, v: vec3f, pixel: vec2f) -> vec3f {
+  var sum = vec3f(0.);
+  for (var i = 0; i < i32(frame.more.x); i++) {
+    let spot = frame.lights[i * 3];
+    let color = frame.lights[i * 3 + 1].rgb;
+    let toward = frame.lights[i * 3 + 2].xyz;
+    let way = spot.xyz - p; let far = length(way);
+    if far >= spot.w { continue; }
+    let l = way / max(far, 0.01);
+    let fall = pow(1. - pow(far / spot.w, 2.), 2.) / (0.35 + far * far);
+    var facing = saturate(dot(m.n, l)) + m.soft * 0.3;
+    if dot(toward, toward) > 0. { facing *= smoothstep(0.1, 0.75, dot(-l, toward)); }
+    if facing * fall * max(color.r, max(color.g, color.b)) < 0.0005 { continue; }
+    // The light has some size, so its shadows have soft edges.
+    let aim = way + (random(pixel, 20u + u32(i)) - 0.5) * 0.25;
+    let long = length(aim); let d = aim / long; let base = p + m.face * 0.02;
+    var open = 1.;
+    if HARDWARE && opt.rays > 0. { open = luma(ray_through(base, d, max(long - 0.45, 0.01), false)); }
+    else { let hit = trace(base, d, 14); open = select(1., 0., hit.found && hit.distance < long - 0.45); }
+    sum += color * fall * open * (m.albedo * (1. - m.metal) * facing + shine(m.n, v, l, max(m.rough, 0.15), m.f0) * opt.gloss);
+  }
+  return sum * opt.lamps;
 }
 // Darken creases by looking for nearby surfaces in front of this one.
 fn crease(p: vec3f, n: vec3f, pixel: vec2f) -> f32 {
@@ -188,8 +238,12 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
     let back = gleam(m.f0, m.rough, nv) * min(opt.gloss, 1.);
     let kept = (1. - m.metal * min(opt.gloss, 1.)) * (1. - back);
     // Light passes through leaves, so they look for the sun inside themselves.
-    let from_ = select(p, p + frame.lamp.xyz * 0.45, m.soft > 0.3 && dot(m.face, frame.lamp.xyz) < 0.2);
-    let sun = frame.lamp_color.rgb * frame.lamp.w * shadow(from_, m.face, level.x, at.xy);
+    var root = p;
+    let moves = u32(textureLoad(normals, c, 0).a * 3. + 0.5);
+    let sways = HARDWARE && opt.rays > 0. && opt.ray_shadows > 0. && (moves == 1u || moves == 2u);
+    if sways { root -= gust_at(p, moves) * select(1., fract(p.y + 0.001), moves == 1u); }
+    let from_ = select(root, root + frame.lamp.xyz * 0.45, m.soft > 0.3 && dot(m.face, frame.lamp.xyz) < 0.2);
+    let sun = frame.lamp_color.rgb * frame.lamp.w * shadow(from_, m.face, level.x, at.xy, sways);
     let front = smoothstep(0., 0.08, dot(m.face, frame.lamp.xyz)) * m.lit;
     let facing = max(dot(m.n, frame.lamp.xyz), 0.) * front;
     color = m.albedo * kept * (ambient + sun * facing);
@@ -197,6 +251,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
       let through = m.soft * (0.22 + 0.9 * pow(saturate(dot(d, frame.lamp.xyz)), 5.)) * (1. - facing);
       color += m.albedo * sqrt(m.albedo + 0.02) * sun * through;
     }
+    color += small_lights(p, m, v, at.xy);
     if opt.gloss > 0. {
       color += shine(m.n, v, frame.lamp.xyz, max(m.rough, 0.06), m.f0) * sun * front * opt.gloss;
       // Rough surfaces reflect the light around them, others an actual view.

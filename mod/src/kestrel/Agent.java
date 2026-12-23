@@ -35,6 +35,8 @@ public final class Agent implements ClassFileTransformer {
     private static final String PLAYER = "bet"; // AbstractClientPlayerEntity
     private static final String INTERACTION = "bda"; // ClientPlayerInteractionManager
     private static final String KEYS = "avb"; // KeyBinding
+    private static final String PISTON = "bhi"; // PistonBlockEntityRenderer
+    private static final String FALLING = "bix"; // FallingBlockEntityRenderer
     private static final String LOADING = "avi"; // LoadingScreenRenderer
     private static final String CHAT_SCREEN = "awv"; // ChatScreen
     private static final String ARMOR = "bkn"; // ArmorFeatureRenderer
@@ -47,7 +49,7 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put(ARMOR, 5);
         CALLS.put(CLIENT, 5);
-        CALLS.put(GAME_RENDERER, 24);
+        CALLS.put(GAME_RENDERER, 27);
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
@@ -63,6 +65,8 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(KEYS, 1);
         CALLS.put(CHAT_SCREEN, 1);
         CALLS.put(LOADING, 1);
+        CALLS.put(PISTON, 1);
+        CALLS.put(FALLING, 1);
     }
 
     private static final String HOOKS = "kestrel/Hooks";
@@ -168,7 +172,8 @@ public final class Agent implements ClassFileTransformer {
                     call(HOOKS, "suggested", "(Ljava/lang/Object;)V");
                     break;
                 case "bfk.a(IFJ)V": // renderWorld
-                    call(WORLD, "begin", "()V");
+                    super.visitVarInsn(Opcodes.FLOAD, 2);
+                    call(WORLD, "begin", "(F)V");
                     break;
                 case "bfk.e(F)V": // bobView
                     super.visitInsn(Opcodes.ICONST_1);
@@ -248,6 +253,11 @@ public final class Agent implements ClassFileTransformer {
                     super.visitInsn(Opcodes.ICONST_1);
                     call(WORLD, "glint", "(Z)V");
                     break;
+                case "bfk.c(F)V": // renderWeather
+                    leave("rained", "()Z");
+                    break;
+                case "bhi.a(Lalu;DDDFI)V": // PistonBlockEntityRenderer.render
+                case "bix.a(Luy;DDDFF)V": // FallingBlockEntityRenderer.render
                 case "bfr.a(FI)V": // renderSky
                 case "bfk.a(Lbfr;FI)V": // renderClouds
                 case "bfr.a(Lbfx;Lbfd;Lpk;F)V": // drawBlockDamage
@@ -319,6 +329,10 @@ public final class Agent implements ClassFileTransformer {
             if (id.startsWith("ave.") && owner.equals("org/lwjgl/opengl/Display")
                     && (name.equals("update") || name.equals("setFullscreen"))) {
                 call(HOOKS, name, type);
+                return;
+            }
+            if (id.equals("bfk.o()V") && owner.equals("bdb") && type.equals("(Lcy;DDDDDD[I)V")) { // addParticle
+                call(WORLD, "splash", "(Ljava/lang/Object;Ljava/lang/Object;DDDDDD[I)V");
                 return;
             }
             if (id.equals("bfk.a(FJ)V") && to.equals("bew.c(FF)V")) { // increaseTransforms

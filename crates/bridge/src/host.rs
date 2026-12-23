@@ -231,7 +231,7 @@ impl Host {
     }
     pub fn mesh(&mut self, block: &mut Block, data: &[u8]) -> Result<i32, String> {
         let at = [block.int()?, block.int()?, block.int()?];
-        let layer = block.int()?.clamp(0, 3) as usize;
+        let layer = block.int()?.clamp(0, 7) as usize;
         #[cfg(feature = "record")]
         crate::tape::write(
             b'M',
@@ -257,6 +257,7 @@ impl Host {
             "hand_fov",
             "shadows",
             "shadow_range",
+            "rainfall",
         ] {
             block.put_num(world.lens(id));
         }

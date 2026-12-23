@@ -20,6 +20,8 @@ struct Frame {
   mood: vec4f,            // x: 0 Overworld, 1 Nether, 2 End, y: how far a blinded player sees or 0, z: night vision, w: 1 if tiles have maps
   cracks: array<vec4i, 8>, // blocks being broken, w: tile with the cracks plus one
   held: array<vec4f, 2>,  // the held item: roughness, reflection or metal, glow, which pixels the second is for
+  more: vec4f,            // x: how many lights, y: 1 if rain falls and is drawn here
+  lights: array<vec4f, 72>, // three for each light: place and reach, color, direction or nothing
 }
 struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, light.a: power, more: rough, metal
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -96,12 +98,12 @@ fn sky(d: vec3f) -> vec3f {
   var c = mix(vec3f(0.09, 0.22, 0.6), vec3f(0.42, 0.62, 0.95), pow(edge, 4.)) * 1.15 * day;
   c = mix(c, vec3f(1.35, 0.5, 0.16) * (0.15 + 0.85 * pow(near, 3.)), dusk * pow(edge, 4.) * 0.85);
   c += frame.lamp_color.rgb * pow(near, 48.) * 0.5 * day;
-  c += vec3f(0.010, 0.016, 0.034) * (0.5 + 0.8 * pow(edge, 2.)) * opt.night * (1. - day);
-  c = mix(c, vec3f(0.85, 0.95, 1.05) * luma(c) * 0.6, frame.side.w * 0.9);
+  c += vec3f(0.006, 0.0095, 0.021) * (0.5 + 0.8 * pow(edge, 2.)) * opt.night * (1. - day);
+  c = mix(c, vec3f(0.85, 0.95, 1.05) * luma(c) * 0.42, frame.side.w * 0.92);
   return c * (1. + 0.55 * min(d.y, 0.)) * opt.skylight;
 }
 // How quickly the distance fades into the sky.
-fn haze() -> f32 { return array(0.0105, 0.022, 0.007)[i32(frame.mood.x)]; }
+fn haze() -> f32 { return array(0.0105, 0.016, 0.007)[i32(frame.mood.x)] * (1. + 1.6 * frame.side.w); }
 fn sky_around(n: vec3f) -> vec3f {
   // Light from below and the horizon softens the blue of the open sky.
   let c = sky(normalize(vec3f(n.x * 0.6, 0.55 + 0.45 * n.y, n.z * 0.6)));
@@ -121,8 +123,8 @@ fn surroundings(d: vec3f, level: vec2f) -> vec3f {
 // Light that is everywhere: the glow of the Nether and End, and night vision.
 fn everywhere() -> vec3f {
   var c = vec3f(0.4, 0.42, 0.5) * frame.mood.z;
-  if frame.mood.x == 1. { c += vec3f(0.10, 0.058, 0.045); }
-  if frame.mood.x == 2. { c += vec3f(0.085, 0.078, 0.105); }
+  if frame.mood.x == 1. { c += vec3f(0.050, 0.026, 0.020); }
+  if frame.mood.x == 2. { c += vec3f(0.018, 0.016, 0.026); }
   return c;
 }
 // How well a blinded player still sees something this far away.
@@ -150,6 +152,7 @@ fn in_sun(p: vec3f) -> vec3f {
 fn sunlit(p: vec3f, level: f32) -> f32 {
   if frame.lamp.w <= 0. { return 0.; }
   let s = in_sun(p);
+  if frame.mood.x == 2. && (opt.shadows == 0. || any(s.xy <= vec2f(0.)) || any(s.xy >= vec2f(1.))) { return 1.; }
   if opt.shadows == 0. || any(s.xy <= vec2f(0.)) || any(s.xy >= vec2f(1.)) { return smoothstep(0.85, 1., level); }
   return textureSampleCompareLevel(sun_map, sun_compare, s.xy, s.z - 0.0004);
 }
@@ -282,17 +285,54 @@ fn gleam(f0: vec3f, rough: f32, nv: f32) -> vec3f {
   let once = f0 * ab.x + ab.y;
   return once * (1. + f0 * (1. / max(ab.x + ab.y, 0.1) - 1.));
 }
+// What is left of light after one side of a glass block. `id` is the block.
+fn stain(texel: vec4f, id: u32) -> vec3f {
+  let c = pow(texel.rgb, vec3f(2.2));
+  let peak = max(max(c.r, max(c.g, c.b)), 0.001);
+  // Ice is only slightly blue. Clear glass has a thin frame.
+  let much = select(select(1.25, 0.25, id == 20u || id == 102u), 0.35, id == 79u);
+  return mix(vec3f(0.97), c / peak * mix(0.35, 1., peak), saturate(texel.a * much));
+}
+// Blocks whose colored spots can glow.
+fn ore(id: u32) -> bool {
+  return id == 14u || id == 15u || id == 16u || id == 21u || id == 56u || id == 73u || id == 74u || id == 129u || id == 153u;
+}
+// Rings where raindrops hit still water, as a slope.
+fn ripples(q: vec2f) -> vec2f {
+  if frame.more.y < 0.5 { return vec2f(0.); }
+  var sum = vec2f(0.);
+  for (var i = 0; i < 3; i++) {
+    let at = q * (1.6 + f32(i) * 0.7) + f32(i) * 17.3;
+    let cell = floor(at);
+    let when = frame.eye.w * 1.4 + point_noise(vec3f(cell, f32(i)));
+    let r = scramble(vec3u(vec3i(vec3f(cell, floor(when))) + 100000));
+    let spot = vec2f(vec2u(r.x, r.y) >> vec2u(8u)) / 16777216. * 0.5 + 0.25;
+    let away = at - cell - spot; let far = length(away);
+    let age = fract(when); let edge = age * 0.42;
+    let wave = sin((far - edge) * 55.) * smoothstep(0.09, 0., abs(far - edge)) * (1. - age) * smoothstep(0.5, 0.4, far);
+    sum += away / max(far, 0.001) * wave;
+  }
+  return sum * frame.side.w;
+}
 fn ring(i: i32, count: i32, turn: f32) -> vec2f { // evenly spread points in a circle
   let r = sqrt((f32(i) + 0.5) / f32(count));
   let a = f32(i) * 2.399963 + turn;
   return r * vec2f(cos(a), sin(a));
 }
+// 1 for plants and 2 for leaves.
+fn sways(tile: u32) -> u32 {
+  if tile >= 512u { return 0u; }
+  return (frame.leafy[tile / 64u][(tile / 16u) % 4u] >> ((tile % 16u) * 2u)) & 3u;
+}
 fn wind(p: vec3f, tile: u32, top: bool) -> vec3f {
-  if opt.sway == 0. || tile >= 512u { return p; }
-  let kind = (frame.leafy[tile / 64u][(tile / 16u) % 4u] >> ((tile % 16u) * 2u)) & 3u;
-  if kind == 0u || (kind == 1u && !top) { return p; }
+  let kind = sways(tile);
+  if opt.sway == 0. || kind == 0u || (kind == 1u && !top) { return p; }
+  return p + gust_at(p, kind);
+}
+// How far the wind pushes a plant's top, or leaves.
+fn gust_at(p: vec3f, kind: u32) -> vec3f {
   let q = p + frame.origin.xyz; let t = frame.eye.w;
   let gust = 0.6 + 0.4 * sin(t * 0.7 + (q.x + q.z) * 0.12);
   let amount = select(0.035, 0.09, kind == 1u) * opt.sway * gust;
-  return p + amount * vec3f(sin(t * 1.9 + q.x * 1.3 + q.y), 0.35 * sin(t * 2.3 + q.z * 1.7), cos(t * 1.6 + q.z * 1.1 + q.y));
+  return amount * vec3f(sin(t * 1.9 + q.x * 1.3 + q.y), 0.35 * sin(t * 2.3 + q.z * 1.7), cos(t * 1.6 + q.z * 1.1 + q.y));
 }

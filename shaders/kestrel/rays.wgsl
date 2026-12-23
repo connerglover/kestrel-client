@@ -5,14 +5,18 @@ const HARDWARE = true;
 @group(0) @binding(9) var shapes: acceleration_structure;
 @group(0) @binding(10) var<storage, read> quads: array<Quad>;
 @group(0) @binding(11) var pictures: texture_2d_array<f32>;
+@group(0) @binding(12) var makeup: texture_2d_array<f32>; // a: glow of each texture pixel
 struct Quad {
   tile: u32,              // of `pictures`, plus glow in the top byte
   color: u32,
-  normal: u32,
+  normal: u32,            // the top byte: 64 for glass, or 1 and 2 for plants and leaves
   level: u32,             // sky light and block light
   corners: array<u32, 4>, // place on the tile
 }
-const SHAPE = 1u; // everything but water and glass
+// Kinds of shapes. Water is not among them.
+const SHAPE = 1u;
+const CLEAR = 2u; // glass and ice
+const FLAME = 4u;
 fn spot_on(q: Quad, triangle: u32, b: vec2f) -> vec2f {
   // Every four corners make the triangles 0 1 2 and 0 2 3.
   let one = unpack2x16unorm(q.corners[0]);
@@ -20,10 +24,10 @@ fn spot_on(q: Quad, triangle: u32, b: vec2f) -> vec2f {
   let three = unpack2x16unorm(q.corners[2u + (triangle & 1u)]);
   return one * (1. - b.x - b.y) + two * b.x + three * b.y;
 }
-struct Struck { found: bool, far: f32, quad: Quad, texel: vec4f }
+struct Struck { found: bool, far: f32, quad: Quad, texel: vec4f, spot: vec2f }
 fn strike(base: vec3f, d: vec3f, far: f32, detail: f32) -> Struck {
   var q: ray_query;
-  rayQueryInitialize(&q, shapes, RayDesc(0u, SHAPE, 0.002, far, base, d));
+  rayQueryInitialize(&q, shapes, RayDesc(0u, SHAPE | FLAME, 0.002, far, base, d));
   // Holes in leaves and grass let rays through.
   for (var i = 0; i < 24 && rayQueryProceed(&q); i++) {
     let maybe = rayQueryGetCandidateIntersection(&q);
@@ -38,9 +42,8 @@ fn strike(base: vec3f, d: vec3f, far: f32, detail: f32) -> Struck {
   if !out.found { return out; }
   out.far = hit.t;
   out.quad = quads[hit.instance_custom_data * 64u + hit.primitive_index / 2u];
-  if detail >= 0. {
-    out.texel = textureSampleLevel(pictures, crisp, spot_on(out.quad, hit.primitive_index, hit.barycentrics), out.quad.tile & 0xffffffu, detail);
-  }
+  out.spot = spot_on(out.quad, hit.primitive_index, hit.barycentrics);
+  out.texel = textureSampleLevel(pictures, crisp, out.spot, out.quad.tile & 0xffffffu, detail);
   return out;
 }
 fn ray_light(base: vec3f, d: vec3f, own: vec2f) -> Seen {
@@ -57,7 +60,64 @@ fn ray_light(base: vec3f, d: vec3f, own: vec2f) -> Seen {
   let texel = hit.texel;
   let albedo = pow(texel.rgb / max(texel.a, 0.5) * unpack4x8unorm(hit.quad.color).rgb, vec3f(2.2));
   let sun = max(dot(n, frame.lamp.xyz), 0.) * sunlit(p + n * 0.06, level.x);
-  let shines = f32(hit.quad.tile >> 24u) / 255. * 16.;
+  var shines = f32(hit.quad.tile >> 24u) / 255. * 16.;
+  if frame.mood.w > 0. && shines < 8. {
+    // A blurry look, so small glowing spots light their surroundings evenly.
+    let level = log2(f32(textureDimensions(makeup).x)) - 2.;
+    shines = textureSampleLevel(makeup, crisp, hit.spot, hit.quad.tile & 0xffffffu, level).a * 16.;
+    if shines > 0. && ore(block_at(p - n * 0.02)) { shines *= opt.ores; }
+  }
   return Seen(albedo * (around(level, n) + frame.lamp_color.rgb * frame.lamp.w * sun + shines * opt.lamps * 0.7), hit.far);
 }
-fn ray_clear(p: vec3f, d: vec3f, far: f32) -> f32 { return select(1., 0., strike(p, d, far, -1.).found); }
+// Where the wind has moved the picture on a side of a plant.
+fn swayed(q: Quad, spot: vec2f, at: vec3f) -> vec2f {
+  let code = i32(q.normal) >> 24u;
+  let kind = u32(abs(code));
+  if opt.sway == 0. || kind == 0u || kind > 2u { return spot; }
+  let n = unpack4x8snorm(q.normal).xyz;
+  var w = gust_at(at, kind);
+  if kind == 1u { w *= 1. - spot.y; }
+  if abs(n.y) > 0.9 { return spot - vec2f(w.x, w.z * sign(n.y)); }
+  let along = normalize(vec2f(n.z, -n.x)) * f32(sign(code));
+  return spot - vec2f(dot(w.xz, along), -w.y);
+}
+// What is left of light on its way from p. Glass colors it and anything else
+// stops it. `still` is for rays from a plant as it would stand without wind.
+fn ray_through(p: vec3f, d: vec3f, far: f32, still: bool) -> vec3f {
+  var q: ray_query;
+  rayQueryInitialize(&q, shapes, RayDesc(0u, SHAPE | CLEAR, 0.002, far, p, d));
+  var left = vec3f(1.);
+  for (var i = 0; i < 48 && rayQueryProceed(&q); i++) {
+    let maybe = rayQueryGetCandidateIntersection(&q);
+    if maybe.kind != RAY_QUERY_INTERSECTION_TRIANGLE { continue; }
+    let quad = quads[maybe.instance_custom_data * 64u + maybe.primitive_index / 2u];
+    var spot = spot_on(quad, maybe.primitive_index, maybe.barycentrics);
+    if (quad.normal >> 24u) == 64u {
+      let at = p + d * maybe.t - unpack4x8snorm(quad.normal).xyz * 0.02;
+      left *= stain(textureSampleLevel(pictures, crisp, spot, quad.tile & 0xffffffu, 0.), block_at(at));
+      continue;
+    }
+    if !still {
+      spot = swayed(quad, spot, p + d * maybe.t);
+      if any(spot < vec2f(0.)) || any(spot > vec2f(1.)) { continue; }
+    }
+    if textureSampleLevel(pictures, crisp, spot, quad.tile & 0xffffffu, 0.).a > 0.5 { rayQueryConfirmIntersection(&q); }
+  }
+  if rayQueryGetCommittedIntersection(&q).kind != RAY_QUERY_INTERSECTION_NONE { return vec3f(0.); }
+  return left;
+}
+// How glass colors what a ray sees, up to a distance.
+fn ray_stain(p: vec3f, d: vec3f, far: f32) -> vec3f {
+  var q: ray_query;
+  rayQueryInitialize(&q, shapes, RayDesc(0u, CLEAR, 0.002, far, p, d));
+  var left = vec3f(1.);
+  for (var i = 0; i < 24 && rayQueryProceed(&q); i++) {
+    let maybe = rayQueryGetCandidateIntersection(&q);
+    if maybe.kind != RAY_QUERY_INTERSECTION_TRIANGLE { continue; }
+    let quad = quads[maybe.instance_custom_data * 64u + maybe.primitive_index / 2u];
+    let at = p + d * maybe.t - unpack4x8snorm(quad.normal).xyz * 0.02;
+    let spot = spot_on(quad, maybe.primitive_index, maybe.barycentrics);
+    left *= stain(textureSampleLevel(pictures, crisp, spot, quad.tile & 0xffffffu, 0.), block_at(at));
+  }
+  return left;
+}

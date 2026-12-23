@@ -469,6 +469,9 @@ public final class Trial implements Runnable {
             client.player.sendChatMessage("/time set " + view[6]);
             client.player.sendChatMessage("/tp @p " + view[1] + " " + view[2] + " " + view[3]);
             settled = false;
+            if (view[0].equals("nether") || view[0].equals("end")) {
+                special(client, new String[] {"world", view[0].equals("end") ? "1" : "-1"});
+            }
             if (view[0].startsWith("full")) {
                 Hooks.corner = -4000;
                 client.toggleFullscreen();

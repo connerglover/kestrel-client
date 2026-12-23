@@ -15,19 +15,27 @@ import java.util.Map;
 import java.util.Set;
 import javax.imageio.ImageIO;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.block.LeavesBlock;
+import net.minecraft.block.PistonBlock;
+import net.minecraft.block.PistonHeadBlock;
 import net.minecraft.block.entity.BeaconBlockEntity;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.EndPortalBlockEntity;
+import net.minecraft.block.entity.PistonBlockEntity;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.particle.ParticleType;
 import net.minecraft.client.render.BlockBreakingInfo;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.BuiltChunkStorage;
 import net.minecraft.client.render.Camera;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.render.WorldRenderer;
+import net.minecraft.client.render.block.BlockRenderManager;
 import net.minecraft.client.render.block.entity.BlockEntityRenderDispatcher;
 import net.minecraft.client.render.model.BakedModel;
 import net.minecraft.client.render.entity.EntityRenderDispatcher;
@@ -38,16 +46,27 @@ import net.minecraft.client.texture.SpriteAtlasTexture;
 import net.minecraft.client.world.BuiltChunk;
 import net.minecraft.client.world.ChunkAssemblyHelper;
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.EndCrystalEntity;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.ExperienceOrbEntity;
+import net.minecraft.entity.FallingBlockEntity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.boss.dragon.EnderDragonEntity;
 import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.mob.BlazeEntity;
+import net.minecraft.entity.mob.EndermanEntity;
+import net.minecraft.entity.mob.MagmaCubeEntity;
+import net.minecraft.entity.mob.SpiderEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.FireballEntity;
+import net.minecraft.entity.projectile.SmallFireballEntity;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkSection;
 import org.lwjgl.BufferUtils;
@@ -98,6 +117,16 @@ public final class World {
     private static Object marker;
     private static final Map<Sprite, Integer> frames = new IdentityHashMap<Sprite, Integer>();
     private static int[] light;
+    /** Kestrel draws the falling rain. */
+    private static boolean rain;
+    /** Blocks on their way, one buffer for each of the game's layers. */
+    private static final BufferBuilder[] MOVING = new BufferBuilder[4];
+    private static boolean moves;
+    /** As many as `common.wgsl` has room for. */
+    private static final int LIGHTS = 24;
+    private static final float[][] lights = new float[LIGHTS][];
+    private static final double[] lightsFar = new double[LIGHTS];
+    private static int lightCount;
 
     private static ClientWorld world;
     private static BuiltChunkStorage storage;
@@ -144,7 +173,7 @@ public final class World {
     }
 
     /** The game is about to draw its world. */
-    public static void begin() {
+    public static void begin(float part) {
         drawing = false;
         if (!wanted) {
             open = false;
@@ -178,6 +207,7 @@ public final class World {
                 client.worldRenderer.reload();
             }
             changes(client, eye);
+            moving(client, eye, part);
             ByteBuffer lens = Native.lens();
             distance = lens.getFloat();
             shoulder = lens.getFloat();
@@ -186,10 +216,11 @@ public final class World {
             handFov = lens.getFloat();
             boolean shadows = lens.getFloat() > 0;
             range = lens.getFloat();
+            rain = lens.getFloat() > 0 && client.world.getRainGradient(part) > 0 && rainy(client.world, eye);
             drawing = true;
             // Real shadows replace the round ones wherever there is a sun.
             client.getEntityRenderManager().setRenderShadows(
-                    !shadows || client.world.dimension.getType() != 0);
+                    !shadows || client.world.dimension.getType() == -1);
             relight(true);
         } catch (Throwable problem) {
             Hooks.stop(problem);
@@ -432,6 +463,8 @@ public final class World {
             b.putFloat(blind(client, eye)).putFloat(Plugins.seeing(nightSight(eye, part)));
             cracks(client, b);
             Native.text(held(client, eye));
+            b.putInt(rain ? 1 : 0);
+            lights(client, eye, part, b);
             // Clearing depth only works while it can be written.
             GlStateManager.depthMask(true);
             if (Native.keep() > 0) {
@@ -464,6 +497,207 @@ public final class World {
         } catch (Throwable problem) {
             Hooks.stop(problem);
         }
+    }
+
+    /** Warm biomes stay dry and cold ones get snow, which the game draws itself. */
+    private static boolean rainy(ClientWorld world, Entity eye) {
+        BlockPos at = new BlockPos(eye);
+        Biome biome = world.getBiome(at);
+        return biome.getRainfall() > 0 && biome.getTemperature(at) >= 0.15f;
+    }
+
+    /** Whether Kestrel draws the rain, so the game should not. */
+    public static boolean rained() {
+        return drawing && rain;
+    }
+
+    /** Rain on the ground. Kestrel shows it as rings and shine. */
+    public static void splash(Object world, Object type, double x, double y, double z,
+            double a, double b, double c, int[] more) {
+        if (!(wanted && rain && type == ParticleType.WATER_DROP)) {
+            ((ClientWorld) world).addParticle((ParticleType) type, x, y, z, a, b, c, more);
+        }
+    }
+
+    /**
+     * Blocks that a piston pushes or that fall belong to no section. Kestrel
+     * gets their shapes anew for each picture, so they look like all others.
+     */
+    private static void moving(MinecraftClient client, Entity eye, float part) {
+        if (moves) {
+            room(4);
+            feed.putInt(9);
+            moves = false;
+        }
+        int[] corner = {(int) Math.floor(eye.x) >> 4, Math.max(0, Math.min(15, (int) eye.y >> 4)),
+            (int) Math.floor(eye.z) >> 4};
+        for (BlockEntity each : client.world.blockEntities) {
+            if (!(each instanceof PistonBlockEntity)) {
+                continue;
+            }
+            PistonBlockEntity piston = (PistonBlockEntity) each;
+            BlockPos at = piston.getPos();
+            BlockState state = piston.getPushedBlock();
+            Block block = state.getBlock();
+            float way = piston.getAmountExtended(part);
+            if (block.getMaterial() == Material.AIR || way >= 1 || far(eye, at.getX(), at.getY(), at.getZ()) > 128 * 128) {
+                continue;
+            }
+            double x = piston.getRenderOffsetX(part);
+            double y = piston.getRenderOffsetY(part);
+            double z = piston.getRenderOffsetZ(part);
+            if (block == Blocks.PISTON_HEAD && way < 0.5f) {
+                carry(client, corner, state.with(PistonHeadBlock.SHORT, true), at, x, y, z, true);
+            } else if (piston.isSource() && !piston.isExtending()) {
+                PistonHeadBlock.PistonHeadType kind = block == Blocks.STICKY_PISTON
+                        ? PistonHeadBlock.PistonHeadType.STICKY : PistonHeadBlock.PistonHeadType.DEFAULT;
+                carry(client, corner, Blocks.PISTON_HEAD.getDefaultState()
+                        .with(PistonHeadBlock.TYPE, kind)
+                        .with(PistonHeadBlock.FACING, state.get(PistonBlock.DIRECTION))
+                        .with(PistonHeadBlock.SHORT, way >= 0.5f), at, x, y, z, true);
+                carry(client, corner, state.with(PistonBlock.EXTENDED, true), at, 0, 0, 0, true);
+            } else {
+                carry(client, corner, state, at, x, y, z, false);
+            }
+        }
+        for (Entity each : client.world.loadedEntities) {
+            if (!(each instanceof FallingBlockEntity) || each.squaredDistanceTo(eye) > 128 * 128) {
+                continue;
+            }
+            BlockState state = ((FallingBlockEntity) each).getBlockState();
+            BlockPos at = new BlockPos(each);
+            // The block may still be in its old place.
+            if (state == null || state.getBlock().getBlockType() != 3 || state == client.world.getBlockState(at)) {
+                continue;
+            }
+            carry(client, corner, state, at,
+                    each.prevTickX + (each.x - each.prevTickX) * part - 0.5 - at.getX(),
+                    each.prevTickY + (each.y - each.prevTickY) * part - at.getY(),
+                    each.prevTickZ + (each.z - each.prevTickZ) * part - 0.5 - at.getZ(), false);
+        }
+        if (!moves) {
+            return;
+        }
+        send();
+        for (int i = 0; i < 4; i++) {
+            BufferBuilder corners = MOVING[i];
+            if (corners == null || corners.getVertexCount() == 0) {
+                continue;
+            }
+            corners.offset(0, 0, 0);
+            corners.end();
+            Native.mesh(corner[0], corner[1], corner[2], 4 + i, corners.getByteBuffer(),
+                    corners.getVertexCount() * corners.getFormat().getVertexSize());
+            corners.reset();
+        }
+    }
+
+    private static double far(Entity eye, double x, double y, double z) {
+        return eye.squaredDistanceTo(x, y, z);
+    }
+
+    private static void carry(MinecraftClient client, int[] corner, BlockState state, BlockPos at,
+            double x, double y, double z, boolean cull) {
+        if (state.getBlock().getBlockType() != 3) {
+            return;
+        }
+        int layer = state.getBlock().getRenderLayerType().ordinal();
+        BufferBuilder to = MOVING[layer];
+        if (to == null) {
+            to = MOVING[layer] = new BufferBuilder(1 << 16);
+        }
+        if (to.getVertexCount() == 0) {
+            to.begin(GL11.GL_QUADS, VertexFormats.BLOCK);
+        }
+        to.offset(x - corner[0] * 16, y - corner[1] * 16, z - corner[2] * 16);
+        BlockRenderManager all = client.getBlockRenderManager();
+        all.getModelRenderer().render(client.world, all.getModel(state, client.world, at), state, at, to, cull);
+        moves = true;
+    }
+
+    /** Creatures and other things that light up what is around them, nearest first. */
+    private static void lights(MinecraftClient client, Entity eye, float part, ByteBuffer b) {
+        lightCount = 0;
+        for (Entity each : client.world.loadedEntities) {
+            double away = each.squaredDistanceTo(eye);
+            if (away > 64 * 64 || each.isInvisible()) {
+                continue;
+            }
+            float middle = each.height / 2;
+            // Reach, then color.
+            if (each instanceof BlazeEntity) {
+                shine(each, part, away, middle, false, 13, 5, 2.6f, 0.7f);
+            } else if (each instanceof MagmaCubeEntity) {
+                float size = each.width;
+                shine(each, part, away, middle, false, 5 + 2 * size, 1.4f * size, 0.45f * size, 0.08f * size);
+            } else if (each instanceof FireballEntity || each instanceof SmallFireballEntity || each.isOnFire()) {
+                shine(each, part, away, middle, false, 11, 4, 1.7f, 0.4f);
+            } else if (each instanceof EndCrystalEntity) {
+                shine(each, part, away, 1, false, 12, 3, 1.2f, 2.8f);
+            } else if (each instanceof EndermanEntity) {
+                shine(each, part, away, 2.55f, true, 8, 1.5f, 0.45f, 2.2f);
+            } else if (each instanceof SpiderEntity) {
+                shine(each, part, away, each.height * 0.6f, true, 7, 2.2f, 0.12f, 0.08f);
+            } else if (each instanceof EnderDragonEntity) {
+                shine(each, part, away, middle, false, 16, 2.4f, 0.8f, 3);
+            } else if (each instanceof ExperienceOrbEntity) {
+                shine(each, part, away, middle, false, 3, 0.25f, 0.5f, 0.05f);
+            }
+        }
+        b.putInt(lightCount);
+        for (int i = 0; i < lightCount; i++) {
+            float[] l = lights[i];
+            for (int k = 0; k < 3; k++) {
+                b.putInt((int) l[k]);
+            }
+            for (int k = 3; k < 13; k++) {
+                b.putFloat(l[k]);
+            }
+        }
+    }
+
+    private static void shine(Entity from, float part, double away, float up, boolean eyes,
+            float reach, float red, float green, float blue) {
+        if (lightCount == LIGHTS && away >= lightsFar[LIGHTS - 1]) {
+            return;
+        }
+        double[] at = {
+            from.prevTickX + (from.x - from.prevTickX) * part,
+            from.prevTickY + (from.y - from.prevTickY) * part + up,
+            from.prevTickZ + (from.z - from.prevTickZ) * part,
+        };
+        double[] toward = {0, 0, 0};
+        if (eyes) {
+            LivingEntity head = (LivingEntity) from;
+            double yaw = Math.toRadians(head.prevHeadYaw + (head.headYaw - head.prevHeadYaw) * part);
+            double pitch = Math.toRadians(from.prevPitch + (from.pitch - from.prevPitch) * part);
+            toward[0] = -Math.sin(yaw) * Math.cos(pitch);
+            toward[1] = -Math.sin(pitch);
+            toward[2] = Math.cos(yaw) * Math.cos(pitch);
+            // A spider's eyes are farther out than an enderman's.
+            double out = from instanceof SpiderEntity ? from.width * 0.7 : 0.3;
+            for (int i = 0; i < 3; i++) {
+                at[i] += toward[i] * out;
+            }
+        }
+        float[] made = new float[13];
+        for (int i = 0; i < 3; i++) {
+            made[i] = (float) Math.floor(at[i]);
+            made[3 + i] = (float) (at[i] - Math.floor(at[i]));
+            made[10 + i] = (float) toward[i];
+        }
+        made[6] = reach;
+        made[7] = red;
+        made[8] = green;
+        made[9] = blue;
+        int place = Math.min(lightCount, LIGHTS - 1);
+        for (; place > 0 && lightsFar[place - 1] > away; place--) {
+            lights[place] = lights[place - 1];
+            lightsFar[place] = lightsFar[place - 1];
+        }
+        lights[place] = made;
+        lightsFar[place] = away;
+        lightCount = Math.min(lightCount + 1, LIGHTS);
     }
 
     private static float blind(MinecraftClient client, Entity eye) {

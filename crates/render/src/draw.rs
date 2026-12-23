@@ -39,8 +39,25 @@ pub enum Surface {
     Glowing,
     Lava,
     Water,
+    /// Colored glass, ice and other blocks that light passes through.
     Ice,
+    /// A block that lets light through its holes and its frame alike.
+    Glass,
+    Fire,
 }
+/// Something small that lights up what is around it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Light {
+    /// From the loaded corner of the world.
+    pub at: [f32; 3],
+    /// How many blocks it reaches.
+    pub reach: f32,
+    pub color: [f32; 3],
+    /// Where it points, or nothing if it shines all around.
+    pub toward: [f32; 3],
+}
+/// Most lights at a time. `common.wgsl` has room for as many.
+pub const LIGHTS: usize = 24;
 /// Triangles. Water and lava use a fluid vertex of 32 bytes: position, texture
 /// position, tile, color as four bytes, light level. Everything else uses 40
 /// bytes: position, texture position, tile, color, and light or hurt tint.
@@ -96,6 +113,10 @@ pub struct Given {
     pub place: Place,
     /// How hard it rains, from 0 to 1. Rain covers the sun and grays the sky.
     pub rain: f32,
+    /// Whether the renderer should draw the falling drops.
+    pub drops: bool,
+    /// Up to [`LIGHTS`] of them, nearest first.
+    pub lights: Vec<Light>,
     /// Strength of night vision, from 0 to 1.
     pub night_sight: f32,
     /// How many blocks a blinded player can see, or 0.
@@ -149,6 +170,8 @@ struct Frame {
     mood: [f32; 4],
     cracks: [[i32; 4]; 8],
     held: [[f32; 4]; 2],
+    more: [f32; 4],
+    lights: [[[f32; 4]; 3]; LIGHTS],
 }
 
 struct Screen {
@@ -159,6 +182,8 @@ struct Screen {
     matter: g::TextureView,
     depth: g::TextureView,
     hand_depth: g::TextureView,
+    /// Depth of the world with the nearest glass in it.
+    clear_depth: g::TextureView,
     lit: g::Texture,
     lit_view: g::TextureView,
     behind: g::Texture,
@@ -204,6 +229,11 @@ struct Passes {
     light: Stage,
     water: Stage,
     ice: Stage,
+    /// Older packs do without these.
+    glass: Option<[Stage; 4]>,
+    stain: Option<Stage>,
+    alone: Stage,
+    fire: Stage,
     hand: Stage,
     settle: Stage,
     meter: Stage,
@@ -243,6 +273,10 @@ pub struct Renderer {
     hard: bool,
     /// Shadows of creatures alone, for when rays find the others.
     cast_map: Option<g::TextureView>,
+    /// Color and depth of the glass that the sun shines through.
+    stain_map: Option<g::TextureView>,
+    /// A picture that leaves light as it is.
+    no_stain: g::TextureView,
     cells: g::Texture,
     levels: g::Texture,
     samplers: [g::Sampler; 3],
@@ -259,7 +293,7 @@ pub struct Renderer {
     last: Option<(Matrix, [i32; 2], f64)>,
 }
 
-const READ: [&str; 20] = [
+const READ: [&str; 21] = [
     "fov",
     "hand_fov",
     "hand",
@@ -280,6 +314,7 @@ const READ: [&str; 20] = [
     "ray_shadows",
     "reflections",
     "gloss",
+    "rainfall",
 ];
 const MESH: [g::VertexAttribute; 5] = g::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Uint32, 3 => Float32x3, 4 => Float32];
 const FLUID: [g::VertexAttribute; 5] =
@@ -309,7 +344,7 @@ fn texture(
     })
 }
 fn flat(device: &g::Device, size: [u32; 2], format: g::TextureFormat) -> g::Texture {
-    let copy = if format == LIGHT {
+    let copy = if matches!(format, LIGHT | DEPTH) {
         g::TextureUsages::COPY_SRC | g::TextureUsages::COPY_DST
     } else {
         g::TextureUsages::empty()
@@ -368,6 +403,7 @@ enum Shape {
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Depth {
+    None,
     Write,
     Test,
     Sun,
@@ -378,6 +414,8 @@ enum Mix {
     Put,
     Add,
     Over,
+    /// Colors multiply, and the smallest alpha stays.
+    Tint,
 }
 impl Builder<'_> {
     fn module(&self, file: &str) -> (g::ShaderModule, Vec<usize>) {
@@ -440,6 +478,7 @@ impl Builder<'_> {
             }),
         ];
         let depth = match shape {
+            Shape::Mesh(_, Depth::None) => None,
             Shape::Mesh(_, d) | Shape::Fluid(d) => Some(d),
             Shape::Cover(_) => Some(Depth::Write),
             Shape::Screen => None,
@@ -453,15 +492,31 @@ impl Builder<'_> {
             },
             operation: g::BlendOperation::Add,
         };
+        let state = if mix == Mix::Tint {
+            g::BlendState {
+                color: g::BlendComponent {
+                    src_factor: g::BlendFactor::Dst,
+                    dst_factor: g::BlendFactor::Zero,
+                    operation: g::BlendOperation::Add,
+                },
+                alpha: g::BlendComponent {
+                    src_factor: g::BlendFactor::One,
+                    dst_factor: g::BlendFactor::One,
+                    operation: g::BlendOperation::Min,
+                },
+            }
+        } else {
+            g::BlendState {
+                color: one,
+                alpha: one,
+            }
+        };
         let targets: Vec<_> = writes
             .iter()
             .map(|&format| {
                 Some(g::ColorTargetState {
                     format,
-                    blend: (mix != Mix::Put).then_some(g::BlendState {
-                        color: one,
-                        alpha: one,
-                    }),
+                    blend: (mix != Mix::Put).then_some(state),
                     write_mask: g::ColorWrites::ALL,
                 })
             })
@@ -543,6 +598,12 @@ impl Builder<'_> {
         let shadow = self.module("shadow.wgsl");
         let mirror = self.module("mirror.wgsl");
         let made = [COLOR, FINE, PLAIN, PLAIN];
+        let has = |file: &str, entry: &str| self.pack.has(file, entry);
+        let layers = has("water.wgsl", "tinted");
+        let over = |entry| {
+            let shape = Shape::Cover(g::CompareFunction::LessEqual);
+            self.pass(&shadow, entry, "n", shape, &[], Mix::Put)
+        };
         let solid = Shape::Mesh("vs", Depth::Write);
         let screen = |m, entry, reads, to: &[g::TextureFormat]| {
             self.pass(m, entry, reads, Shape::Screen, to, Mix::Put)
@@ -567,14 +628,47 @@ impl Builder<'_> {
                 &[output],
                 Mix::Over,
             ),
-            others: self.pass(
-                &shadow,
-                "others_too",
-                "n",
-                Shape::Cover(g::CompareFunction::LessEqual),
-                &[],
-                Mix::Put,
-            ),
+            others: over("others_too"),
+            alone: over(if has("shadow.wgsl", "others_alone") {
+                "others_alone"
+            } else {
+                "others_too"
+            }),
+            stain: has("shadow.wgsl", "stained").then(|| {
+                let shape = Shape::Mesh("vs", Depth::None);
+                self.pass(&shadow, "stained", "a", shape, &[LIGHT], Mix::Tint)
+            }),
+            glass: layers.then(|| {
+                let fluid = |entry| {
+                    let shape = Shape::Fluid(Depth::Test);
+                    self.pass(&water, entry, "adfd", shape, &[LIGHT], Mix::Put)
+                };
+                [
+                    self.pass(
+                        &water,
+                        "nearest",
+                        "adf",
+                        Shape::Mesh("vs", Depth::Write),
+                        &[],
+                        Mix::Put,
+                    ),
+                    fluid("water_behind"),
+                    self.pass(
+                        &water,
+                        "tinted",
+                        "adf",
+                        Shape::Mesh("vs", Depth::Test),
+                        &[LIGHT],
+                        Mix::Tint,
+                    ),
+                    fluid("water_over"),
+                ]
+            }),
+            fire: if has("surface.wgsl", "fire") {
+                self.pass(&surface, "fire", "aaa", solid, &made, Mix::Put)
+            } else {
+                self.pass(&surface, "block", "aaa", solid, &made, Mix::Put)
+            },
             block: self.pass(&surface, "block", "aaa", solid, &made, Mix::Put),
             model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
             glowing: self.pass(&surface, "glowing", "a", solid, &made, Mix::Put),
@@ -598,7 +692,7 @@ impl Builder<'_> {
             smooth: ["smooth1", "smooth2", "smooth4"]
                 .map(|entry| screen(&bounce, entry, "ff", &[LIGHT])),
             air: screen(&self.module("air.wgsl"), "air", "d", &[LIGHT]),
-            light: screen(&self.module("light.wgsl"), "light", "dffffffffd", &[LIGHT]),
+            light: screen(&self.module("light.wgsl"), "light", "dffffffffdf", &[LIGHT]),
             water: self.pass(
                 &water,
                 "water",
@@ -611,9 +705,9 @@ impl Builder<'_> {
                 &water,
                 "ice",
                 "adf",
-                Shape::Mesh("vs", Depth::Test),
+                Shape::Mesh("vs", if layers { Depth::Write } else { Depth::Test }),
                 &[LIGHT],
-                Mix::Put,
+                if layers { Mix::Over } else { Mix::Put },
             ),
             hand: self.pass(
                 &self.module("hand.wgsl"),
@@ -685,7 +779,7 @@ fn lamp(sun: [f32; 3]) -> ([f32; 3], f32, [f32; 3]) {
         let mix = |low: f32, noon: f32| low + (noon - low) * high;
         (sun, rise * 3.6, [1., mix(0.48, 0.93), mix(0.16, 0.8)])
     } else {
-        (sun.map(|v| -v), rise * 0.16, [0.5, 0.65, 1.])
+        (sun.map(|v| -v), rise * 0.075, [0.5, 0.65, 1.])
     }
 }
 fn halton(mut i: u32, base: u32) -> f32 {
@@ -763,6 +857,7 @@ impl Renderer {
                     min_binding_size: None,
                 },
                 image(float, g::TextureViewDimension::D2Array),
+                image(float, g::TextureViewDimension::D2Array),
             ]);
         }
         let entries: Vec<_> = (0..)
@@ -839,6 +934,8 @@ impl Renderer {
             rays,
             hard,
             cast_map: None,
+            stain_map: None,
+            no_stain: white(device, queue),
             screen: None,
             world,
             given: Given::default(),
@@ -926,9 +1023,18 @@ impl Renderer {
         let sun = unit(sun);
         let (toward, power, tint) = lamp(sun);
         let strength = if sun[1] >= 0. { "sunlight" } else { "night" };
-        let open = f32::from(u8::from(self.given.place == Place::Overworld));
         let rain = self.given.rain.clamp(0., 1.);
-        let power = power * self.value(strength) * (1. - 0.98 * rain) * open;
+        let (toward, power, tint) = match self.given.place {
+            Place::Overworld => (
+                toward,
+                power * self.value(strength) * (1. - 0.98 * rain),
+                tint,
+            ),
+            Place::Nether => (toward, 0., tint),
+            // A pale light from far out in the void, so things have a bright
+            // and a dark side.
+            Place::End => (unit([0.48, 0.62, 0.36]), 0.15, [0.78, 0.66, 1.]),
+        };
         let limit = self.device.limits().max_texture_dimension_2d;
         let texels = if self.value("shadows") > 0. && power > 0. {
             (1024 << self.value("shadow_detail") as u32).min(limit)
@@ -1065,6 +1171,7 @@ impl Renderer {
             matter: view(&flat(d, size, PLAIN)),
             depth: view(&flat(d, size, DEPTH)),
             hand_depth: view(&flat(d, size, DEPTH)),
+            clear_depth: view(&flat(d, size, DEPTH)),
             lit_view: view(&lit),
             behind_view: view(&behind),
             history_view: [view(&history[0]), view(&history[1])],
@@ -1117,6 +1224,8 @@ impl Renderer {
             resources.push(rays.shapes.as_binding());
             resources.push(rays.quads.as_entire_binding());
             resources.push(image(&self.tiles[0]));
+            let matter = self.maps.as_ref().map_or(&self.no_maps, |m| &m[1]);
+            resources.push(image(matter));
         }
         bind(&self.device, &self.layout, resources)
     }
@@ -1141,8 +1250,12 @@ impl Renderer {
         }
         let rays = self.hard && self.value("ray_shadows") > 0.;
         if rays && self.cast_map.is_none() {
-            let size = [2048.min(limit); 2];
+            // `shadow.wgsl` knows this size.
+            let size = [2048; 2];
             self.cast_map = Some(view(&flat(&self.device, size, DEPTH)));
+        }
+        if !rays && self.stain_map.is_none() && self.value("shadows") > 0. {
+            self.stain_map = Some(view(&flat(&self.device, [2048; 2], LIGHT)));
         }
         let [w, h] = size.map(|v| v as f32);
         let lens = Lens {
@@ -1200,7 +1313,24 @@ impl Renderer {
         for (place, ([x, y, z], tile)) in cracks.iter_mut().zip(&self.given.cracks) {
             *place = [*x, *y, *z, *tile as i32 + 1];
         }
+        let lights = &self.given.lights;
+        let count = lights.len().min(LIGHTS);
+        let mut lit = [[[0.; 4]; 3]; LIGHTS];
+        for (to, l) in lit.iter_mut().zip(lights) {
+            *to = [
+                with(l.at, l.reach.max(0.1)),
+                with(l.color, 0.),
+                with(l.toward, 0.),
+            ];
+        }
         let frame = Frame {
+            more: [
+                count as f32,
+                f32::from(u8::from(self.given.drops)),
+                self.given.casts.is_some().into(),
+                0.,
+            ],
+            lights: lit,
             to_clip,
             to_world: invert(to_clip),
             still,
@@ -1276,15 +1406,25 @@ impl Renderer {
             // Rays only find blocks, so creatures get a map of their own.
             let mut pass = pass(encoder, &[], Some((map, true)));
             if let Some(casts) = self.given.casts.as_ref().filter(|_| shadows) {
-                run.fill(&mut pass, &p.others, &sunless, &[casts]);
+                run.fill(&mut pass, &p.alone, &sunless, &[casts]);
             }
         }
+        let stain = p.stain.as_ref().filter(|_| shadows && !rays);
+        if let (Some(stage), Some(map)) = (stain, &self.stain_map) {
+            let mut pass = white_pass(encoder, map);
+            for kind in [Surface::Ice, Surface::Glass] {
+                run.meshes(&mut pass, stage, &sunless, scene.meshes, kind, &[]);
+            }
+        }
+        let stained = self.stain_map.as_ref().filter(|_| stain.is_some());
         let surface = [&screen.color, &screen.normal, &screen.level, &screen.matter];
         {
             let to = surface.map(|v| (v, true));
             let mut pass = pass(encoder, &to, Some((&screen.depth, true)));
             for (kind, pipeline) in [
                 (Surface::Block, &p.block),
+                (Surface::Glass, &p.block),
+                (Surface::Fire, &p.fire),
                 (Surface::Model, &p.model),
                 (Surface::Glowing, &p.glowing),
                 (Surface::Lava, &p.lava),
@@ -1293,21 +1433,14 @@ impl Renderer {
                     Some([bumps, matter]) => [bumps, matter],
                     None => [&self.no_maps; 2],
                 };
-                let reads: &[_] = if kind == Surface::Block { &maps } else { &[] };
+                let mapped = matches!(kind, Surface::Block | Surface::Glass | Surface::Fire);
+                let reads: &[_] = if mapped { &maps } else { &[] };
                 run.meshes(&mut pass, pipeline, &sunless, scene.meshes, kind, reads);
             }
         }
         if let Some([color, reach]) = &self.given.things {
             let to = surface.map(|v| (v, false));
-            let depth = g::RenderPassDepthStencilAttachment {
-                view: &screen.depth,
-                depth_ops: Some(g::Operations {
-                    load: g::LoadOp::Load,
-                    store: g::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            };
-            let mut pass = begin(encoder, &to, Some(depth));
+            let mut pass = begin(encoder, &to, Some(kept_depth(&screen.depth)));
             run.fill(&mut pass, &p.things, &world, &[color, reach]);
         }
         run.own(encoder, After::Surface, &world, [now, was]);
@@ -1343,6 +1476,7 @@ impl Renderer {
         }
         let mirror = screen.mirror.as_ref().filter(|_| mirrors);
         if let Some(mirror) = mirror {
+            // This frame's rays first, then what earlier frames add to them.
             let mut reads = vec![
                 &screen.depth,
                 &screen.normal,
@@ -1351,9 +1485,9 @@ impl Renderer {
                 &screen.history_view[was],
                 &mirror[was],
             ];
-            run.screen(encoder, &p.mirror, &world, &[&mirror[now]], &reads);
-            reads.push(&mirror[now]);
-            run.screen(encoder, &p.polish, &world, &[&mirror[2]], &reads);
+            run.screen(encoder, &p.mirror, &world, &[&mirror[2]], &reads);
+            reads.push(&mirror[2]);
+            run.screen(encoder, &p.polish, &world, &[&mirror[now]], &reads);
         }
         if self.value("shafts") > 0. {
             run.screen(encoder, &p.air, &world, &[&screen.air], &[&screen.depth]);
@@ -1372,13 +1506,54 @@ impl Renderer {
                 &screen.guide[now],
                 &screen.air,
                 &screen.matter,
-                mirror.map_or(&self.nothing, |m| &m[2]),
+                mirror.map_or(&self.nothing, |m| &m[now]),
                 cast_map.unwrap_or(&self.no_sun),
+                stained.unwrap_or(&self.no_stain),
             ],
         );
         run.own(encoder, After::Light, &world, [now, was]);
-        let clear = |m: &&Mesh<'_>| matches!(m.surface, Surface::Water | Surface::Ice);
-        if scene.meshes.iter().filter(clear).any(|m| m.count > 0) {
+        let any = |kind| {
+            let mut all = scene.meshes.iter();
+            all.any(|m| m.surface == kind && m.count > 0)
+        };
+        let (wet, icy) = (any(Surface::Water), any(Surface::Ice));
+        if let Some([nearest, back, tinted, front]) = &p.glass {
+            // Water behind the nearest glass, then all glass, then water in
+            // front of it.
+            let to = [(&screen.lit_view, false)];
+            let reads = [&screen.depth, &screen.behind_view];
+            let all = [&screen.depth, &screen.behind_view, &screen.clear_depth];
+            let (solid, clear) = (&screen.depth, &screen.clear_depth);
+            if wet || icy {
+                copy(encoder, solid.texture(), clear.texture());
+            }
+            if icy {
+                let kind = Surface::Ice;
+                {
+                    let mut pass = begin(encoder, &[], Some(kept_depth(clear)));
+                    run.meshes(&mut pass, nearest, &world, scene.meshes, kind, &reads);
+                }
+                if wet {
+                    copy(encoder, &screen.lit, &screen.behind);
+                    let mut pass = read_depth_pass(encoder, &to, solid);
+                    let kind = Surface::Water;
+                    run.meshes(&mut pass, back, &world, scene.meshes, kind, &all);
+                }
+                {
+                    let mut pass = read_depth_pass(encoder, &to, solid);
+                    run.meshes(&mut pass, tinted, &world, scene.meshes, kind, &reads);
+                }
+                copy(encoder, &screen.lit, &screen.behind);
+                let mut pass = begin(encoder, &to, Some(kept_depth(clear)));
+                run.meshes(&mut pass, &p.ice, &world, scene.meshes, kind, &reads);
+            }
+            if wet {
+                copy(encoder, &screen.lit, &screen.behind);
+                let mut pass = read_depth_pass(encoder, &to, solid);
+                let kind = Surface::Water;
+                run.meshes(&mut pass, front, &world, scene.meshes, kind, &all);
+            }
+        } else if wet || icy {
             for (kind, pipeline) in [(Surface::Ice, &p.ice), (Surface::Water, &p.water)] {
                 copy(encoder, &screen.lit, &screen.behind);
                 let to = [(&screen.lit_view, false)];
@@ -1567,6 +1742,38 @@ fn pass<'a>(
     });
     begin(encoder, to, depth)
 }
+fn kept_depth(view: &g::TextureView) -> g::RenderPassDepthStencilAttachment<'_> {
+    g::RenderPassDepthStencilAttachment {
+        view,
+        depth_ops: Some(g::Operations {
+            load: g::LoadOp::Load,
+            store: g::StoreOp::Store,
+        }),
+        stencil_ops: None,
+    }
+}
+fn white_pass<'a>(encoder: &'a mut g::CommandEncoder, to: &g::TextureView) -> g::RenderPass<'a> {
+    encoder.begin_render_pass(&g::RenderPassDescriptor {
+        label: Some("Kestrel"),
+        color_attachments: &[Some(g::RenderPassColorAttachment {
+            view: to,
+            depth_slice: None,
+            resolve_target: None,
+            ops: g::Operations {
+                load: g::LoadOp::Clear(g::Color::WHITE),
+                store: g::StoreOp::Store,
+            },
+        })],
+        ..Default::default()
+    })
+}
+fn white(device: &g::Device, queue: &g::Queue) -> g::TextureView {
+    let new = view(&flat(device, [1; 2], LIGHT));
+    let mut encoder = device.create_command_encoder(&Default::default());
+    drop(white_pass(&mut encoder, &new));
+    queue.submit([encoder.finish()]);
+    new
+}
 /// Test against depth that the pass also reads.
 fn read_depth_pass<'a>(
     encoder: &'a mut g::CommandEncoder,
@@ -1724,7 +1931,7 @@ impl Run<'_> {
         reads: &[&g::TextureView],
     ) {
         let tiles = match kind {
-            Surface::Block | Surface::Ice => Tiles::Blocks,
+            Surface::Block | Surface::Ice | Surface::Glass | Surface::Fire => Tiles::Blocks,
             Surface::Model | Surface::Glowing => Tiles::Models,
             Surface::Lava | Surface::Water => Tiles::Fluids,
         };

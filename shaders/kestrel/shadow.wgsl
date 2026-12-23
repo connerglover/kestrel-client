@@ -18,6 +18,16 @@ struct Point { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location
   if z >= 1. { discard; }
   return z;
 }
+// The same, but in a map of its own.
+@fragment fn others_alone(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
+  let z = textureLoad(others, vec2i(at.xy / 2048. * vec2f(textureDimensions(others))), 0).r;
+  if z >= 1. { discard; }
+  return z;
+}
+// Color of sunlight behind glass, and how far away the glass is.
+@fragment fn stained(v: Point) -> @location(0) vec4f {
+  return vec4f(stain(textureSampleLevel(tiles, crisp, v.uv, v.tile, 0.), 0u), v.clip.z);
+}
 @fragment fn fs(v: Point) {
   if textureSampleLevel(tiles, crisp, v.uv, v.tile, 0.).a < 0.5 { discard; }
 }
