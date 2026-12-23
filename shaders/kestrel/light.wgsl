@@ -24,6 +24,21 @@ fn creatures(p: vec3f, n: vec3f, turn: f32) -> f32 {
   }
   return sum / 8.;
 }
+// Whether the shadow of a creature is here, or was a few frames ago.
+fn darkened(p: vec3f, n: vec3f) -> bool {
+  let size = f32(textureDimensions(cast_map).x);
+  if size < 2. || frame.lamp.w <= 0. || opt.shadows == 0. { return false; }
+  let s = in_sun(p + n * 0.05);
+  if any(s.xy <= vec2f(0.)) || any(s.xy >= vec2f(1.)) { return false; }
+  let block = 1. / (frame.lamp_color.w * f32(textureDimensions(sun_map).x));
+  var least = textureSampleCompareLevel(cast_map, sun_compare, s.xy, s.z - 0.0003);
+  for (var i = 0; i < 12; i++) {
+    let far = select(0.25, 0.6, i > 4);
+    // What rises beside it is no shadow, so allow for a slope that far away.
+    least = min(least, textureSampleCompareLevel(cast_map, sun_compare, s.xy + ring(i, 12, 0.4) * far * block, s.z - 0.0003 - far / 400.));
+  }
+  return least < 0.5;
+}
 // `still`: p is where a plant would be without wind.
 fn shadow(p: vec3f, n: vec3f, level: f32, pixel: vec2f, still: bool) -> vec3f {
   if frame.lamp.w <= 0. { return vec3f(0.); }
@@ -335,5 +350,5 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
   }
   // Mobs and other things the game draws may be elsewhere in the next frame.
   let stays = z >= 1. || textureLoad(normals, c, 0).a < 0.9;
-  return vec4f(min(max(color, vec3f(0.)), vec3f(500.)), select(THING, 1., stays));
+  return vec4f(min(max(color, vec3f(0.)), vec3f(500.)), select(THING, select(1., SHADED, stays && z < 1. && darkened(p, normalize(textureLoad(normals, c, 0).xyz * 2. - 1.))), stays));
 }

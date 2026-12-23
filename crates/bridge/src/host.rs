@@ -347,6 +347,7 @@ impl Host {
         let hand = [block.num()?, block.num()?];
         let depth = [block.num()?, block.num()?];
         let burns = block.num()?;
+        let torch = crate::world::ends(block)?.first().copied();
         let seconds = self.start.elapsed().as_secs_f64();
         let (look, size) = self.look.take().ok_or("The hand came before the world.")?;
         let world = self
@@ -359,6 +360,7 @@ impl Host {
             #[cfg(feature = "record")]
             crate::tape::things(&device, &queue, &things, hand);
             world.burns(burns);
+            world.torch(torch);
             world.draw(&look, seconds, size, things, hand, output);
         })?;
         Ok(0)

@@ -18,5 +18,5 @@ pub use draw::{
     WORLD,
 };
 pub use pack::Pack;
-pub use particles::{Birth, Event, Stuff};
+pub use particles::{Birth, Event, Stuff, Wick};
 pub use rays::{Id, Kind as Reached, Quad, Rays, Tracer};

@@ -19,13 +19,15 @@ fn shown(c: vec2i) -> vec3f {
   // The last number is above 0.5 for the world. What it has above 1 is how much
   // a pixel keeps flickering, and 1 more if it was getting brighter.
   if frame.info.y < 0.5 || opt.smoothing < 1.5 { return vec4f(now, 1.); }
-  var thing = false; var near_ = 1.;
+  var thing = false; var shaded = false; var solid_ = false; var near_ = 1.;
   var low = now; var high = now; var mean = vec3f(0.); var square = vec3f(0.);
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
     let q = clamp(c + vec2i(x, y), vec2i(0), limit);
     let s = calm(shown(q));
     let kind = textureLoad(scene, q, 0).a;
     thing = thing || (kind > 0.6 && kind < 0.9);
+    shaded = shaded || (kind > 0.6 && kind < 0.7);
+    solid_ = solid_ || (kind >= 0.7 && kind < 0.9);
     mean += s; square += s * s;
     near_ = min(near_, textureLoad(front, q, 0));
   } }
@@ -60,9 +62,21 @@ fn shown(c: vec2i) -> vec3f {
   // that goes out, and must not leave a ghost.
   let change = luma(calm(now)) - luma(was);
   let rises = select(rose, change > 0., abs(change) > 0.004);
+  var quick = 0.28;
+  if shaded && !solid_ {
+    // Where a shadow came or went, all of the pixels around change alike. The
+    // pattern of the ground alone only changes single ones.
+    var before = vec3f(0.);
+    for (var i = 0; i < 4; i++) {
+      let o = (vec2f(f32(i & 1), f32(i >> 1)) * 2. - 1.) * frame.size.zw;
+      before += calm(textureSampleLevel(last, soft, old + o, 0.).rgb) * 0.25;
+    }
+    let news = abs(luma(mean) - luma(before)) / max(max(luma(mean), luma(before)), 0.01);
+    quick = mix(0.09, 0.55, smoothstep(0.05, 0.22, news));
+  }
   var next = restless * 0.94;
   if rises != rose && !thing { next = mix(restless, min(abs(change), 0.4), 0.16); }
-  return vec4f(wake(mix(kept, calm(now), select(mix(0.07, 0.2, saturate(moved / 24.)), 0.28, thing))), 1. + min(next, 0.9) + select(0., 1., rises));
+  return vec4f(wake(mix(kept, calm(now), select(mix(0.07, 0.2, saturate(moved / 24.)), quick, thing))), 1. + min(next, 0.9) + select(0., 1., rises));
 }
 // Very bright pixels would otherwise win every average.
 fn calm(c: vec3f) -> vec3f { return c / (1. + luma(c)); }

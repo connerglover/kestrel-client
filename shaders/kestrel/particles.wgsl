@@ -35,7 +35,7 @@ fn lit_by_small(p: vec3f) -> vec3f {
   let up = length(vec3f(frame.still[0].y, frame.still[1].y, frame.still[2].y));
   let pixel = away * 2. / (frame.size.y * up);
   // Small things stay about a pixel wide, and get dimmer instead.
-  let least = select(0.55, 0., kind == PUFF) * pixel;
+  let least = select(0.55, 0., kind == PUFF || kind == TORCH) * pixel;
   let size = max(a.w, least);
   let fills = a.w / size;
   var wide = 1.; // how many sizes the glow around it takes
@@ -59,8 +59,8 @@ fn lit_by_small(p: vec3f) -> vec3f {
     high = cross(right, way);
     high *= select(-1., 1., high.y >= 0.);
     let tall = (TORCH_HIGH + TORCH_LOW) * 0.5;
-    p += vec3f(0., (TORCH_HIGH - TORCH_LOW) * 0.5, 0.) - way * 0.1;
-    p += right * corner.x * 0.32 + high * corner.y * (tall * abs(high.y) + 0.30 * abs(way.y) + 0.04);
+    p += (vec3f(0., (TORCH_HIGH - TORCH_LOW) * 0.5, 0.) - way * 0.1) * size;
+    p += (right * corner.x * 0.32 + high * corner.y * (tall * abs(high.y) + 0.30 * abs(way.y) + 0.04)) * size;
   } else if long > size * 0.5 && kind != PUFF && kind != BUBBLE && kind != MOTE {
     let line = b.xyz / long;
     let across = normalize(cross(line, at - eye) + vec3f(1e-6, 0., 1e-6));
@@ -163,7 +163,7 @@ fn puff_at(v: Bit) -> vec4f {
 // starts on the wood, runs up all sides of it and closes above it, and tongues
 // tear off at the top. How hot it is at a point, seen from the end of the stick.
 const TORCH_LOW = 0.26; const TORCH_HIGH = 0.66;
-fn torch_heat(q: vec3f, axis: vec3f, seed: vec3f) -> f32 {
+fn torch_heat(q: vec3f, axis: vec3f, seed: vec3f, wrapped_: f32) -> f32 {
   let t = frame.eye.w; let y = q.y;
   if y < -TORCH_LOW || y > TORCH_HIGH { return 0.; }
   let up = saturate((y + TORCH_LOW) / (TORCH_LOW + TORCH_HIGH));
@@ -175,50 +175,76 @@ fn torch_heat(q: vec3f, axis: vec3f, seed: vec3f) -> f32 {
   let big = textureSampleLevel(heaps, again, seed + vec3f(r.x, r.y * 0.6 - t * 0.62, r.z) * 1.05, 0.);
   r += vec3f(gust.x, 0., gust.y) * 0.34 * up * up + (big.gba - 0.5) * vec3f(1., 0.4, 1.) * (0.03 + 0.19 * up);
   let fine = textureSampleLevel(heaps, again, seed.zxy + vec3f(r.x, r.y * 0.26 - t * 0.42, r.z) * 1.7, 0.).r;
-  let wide = 0.145 * smoothstep(0., 0.30, up + 0.10) * pow(saturate(1.04 - pow(up, 1.7)), 0.85) + 0.004;
+  let wide = mix(0.235, 0.145, wrapped_) * smoothstep(0., 0.30, up + 0.10) * pow(saturate(1.04 - pow(up, 1.7)), 0.85) + 0.004;
   let inside = 1. - length(r.xz) / wide;
-  return inside * 0.9 + (fine - 0.5) * (0.7 + 1.1 * up) + 0.03 - 0.2 * up * up + 0.16 * smoothstep(0.1, -0.06, y);
+  return inside * 0.9 + (fine - 0.5) * (0.7 + 1.1 * up) + 0.03 - mix(0.02, 0.2, wrapped_) * up * up + 0.22 * wrapped_ * smoothstep(0.14, 0.02, y);
 }
-fn torch_at(v: Bit) -> vec4f {
-  let eye = frame.eye.xyz; let d = normalize(v.world - eye);
-  let at = v.around; let axis = normalize(v.sun);
-  let seed = fract(v.made.w * vec3f(17.3, 41.7, 73.1));
-  // Only what is inside a cylinder around it, and in front of anything solid.
-  let o = eye - at;
+// Seen from the end of the stick `o`, along `d` for `most` blocks.
+fn torch_fire(o: vec3f, d: vec3f, most: f32, axis: vec3f, seed: vec3f, wrapped_: f32) -> vec4f {
+  // Only what is inside a cylinder around it.
   let a = max(dot(d.xz, d.xz), 1e-6); let b = dot(o.xz, d.xz);
   let inner = b * b - a * (dot(o.xz, o.xz) - 0.09);
   if inner <= 0. { return vec4f(0.); }
   var from_ = (-b - sqrt(inner)) / a; var to = (-b + sqrt(inner)) / a;
   let dy = select(d.y, 1e-5, abs(d.y) < 1e-5);
   let one = (-TORCH_LOW - o.y) / dy; let two = (TORCH_HIGH - o.y) / dy;
-  from_ = max(max(from_, min(one, two)), 0.05); to = min(to, max(one, two));
-  let z = textureLoad(depth, vec2i(v.clip.xy), 0);
-  if z < 1. { to = min(to, far_of(z) / max(dot(d, cross(frame.up.xyz, frame.side.xyz)), 0.1)); }
+  from_ = max(max(from_, min(one, two)), 0.05); to = min(min(to, max(one, two)), most);
   if to <= from_ { return vec4f(0.); }
-  let count = i32(clamp(30. - from_, 8., 28.));
+  let count = i32(clamp(34. - from_, 8., 32.));
   let stride = (to - from_) / f32(count);
   // The same places in every pixel: this never holds still long enough to
   // smooth noise away.
   var t = from_ + stride * 0.5;
-  var left = 1.; var sum = vec3f(0.);
-  for (var i = 0; i < count && left > 0.03; i++) {
+  var left = 1.; var sum = vec3f(0.); var solid = 0.;
+  for (var i = 0; i < count && left > 0.02; i++) {
     let q = o + d * t;
-    let hot = torch_heat(q, axis, seed);
+    let hot = torch_heat(q, axis, seed, wrapped_);
     if hot > 0. {
       let thick = smoothstep(0., 0.8, hot);
-      let part = exp(-thick * stride * mix(10., 17., smoothstep(0.08, -0.04, q.y)) * (1. - smoothstep(0.30, TORCH_HIGH, q.y)));
-      let heat = saturate(hot * 1.25);
-      var c = mix(vec3f(1., 0.20, 0.02), vec3f(1., 0.52, 0.12), smoothstep(0.08, 0.6, heat))
-            + vec3f(0., 0.16, 0.13) * smoothstep(0.55, 1., heat);
-      c *= 0.75 + 1.6 * heat * heat;
+      // So dense around the end of the stick that it hides that, and ever
+      // thinner toward the tips.
+      let wrap = wrapped_ * smoothstep(0.17, 0.05, q.y) * smoothstep(-0.23, -0.11, q.y);
+      let high = smoothstep(0.02, TORCH_HIGH * 0.95, q.y) * mix(0.6, 1., wrapped_);
+      let part = exp(-thick * stride * mix(12. * (1. - high) * (1. - high) + 0.8 * (1. - high), 130., wrap));
+      let heat = saturate(hot * 1.25 + 0.25 * wrap);
+      var c = flame_color(heat);
       // The gas that leaves the wood burns blue.
       let low = smoothstep(-0.08, -TORCH_LOW, q.y);
       c = mix(c, vec3f(0.10, 0.22, 1.) * 0.9, low * 0.75 * (1. - smoothstep(0.1, 0.6, heat)));
-      sum += c * left * (1. - part); left *= part;
+      let taken = left * (1. - part);
+      sum += c * taken; solid += taken * mix(mix(0.8, 0.3, high), 1., wrap);
+      left *= part;
     }
     t += stride;
   }
-  return vec4f(sum, (1. - left) * 0.8);
+  return vec4f(sum, solid);
+}
+fn torch_at(v: Bit) -> vec4f {
+  let eye = frame.eye.xyz; let d = normalize(v.world - eye); let size = v.size.x;
+  let z = textureLoad(depth, vec2i(v.clip.xy), 0);
+  var most = 1e6;
+  if z < 1. { most = far_of(z) / max(dot(d, cross(frame.up.xyz, frame.side.xyz)), 0.1); }
+  return torch_fire((eye - v.around) / size, d, most / size, normalize(v.sun), fract(v.made.w * vec3f(17.3, 41.7, 73.1)), 1. - v.made.z);
+}
+// The same for a torch in the hand, which has a lens of its own.
+@fragment fn torchlit(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  // Held items are thinner than their blocks, and this close a smaller fire will
+  // do. It burns a little higher too, so that some of the wood shows.
+  let size = frame.torch[0].w * 0.78; let axis = frame.torch[1].xyz;
+  let screen = at.xy * frame.size.zw * 2. - 1.;
+  let ray = vec3f(screen.x / frame.hand[0].x, -screen.y / frame.hand[1].y, -1.);
+  var far = textureLoad(behind, vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(behind))), 0).r;
+  // The painted flame isn't there, so it hides nothing.
+  if dot(ray * far - frame.torch[0].xyz, axis) > 0. { far = 1e3; }
+  let upright = vec3f(frame.side.y, frame.up.y, -cross(frame.up.xyz, frame.side.xyz).y);
+  // It rises, but not into the eye of someone who looks down.
+  let high = normalize(upright + axis);
+  let side = normalize(cross(high, select(vec3f(0., 0., 1.), vec3f(1., 0., 0.), abs(high.z) > 0.9)));
+  let turn = transpose(mat3x3f(side, high, cross(side, high)));
+  let c = torch_fire(turn * (-frame.torch[0].xyz / size - axis * 0.11), turn * normalize(ray), far * length(ray) / size, turn * axis, vec3f(0.31, 0.62, 0.17), 1.);
+  if c.a <= 0. { discard; }
+  let used = select(1., 0.5, frame.mood.x > 0.);
+  return vec4f(c.rgb * opt.glow * used * mix(1., 0.35, opt.fullbright), c.a);
 }
 // A small open flame. Tongues tear off at the top and rise.
 fn flame_at(v: Bit) -> vec4f {

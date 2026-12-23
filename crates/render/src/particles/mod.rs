@@ -74,6 +74,16 @@ pub enum Stuff {
     Water,
 }
 #[derive(Clone, Copy, Debug)]
+pub struct Wick {
+    pub at: V,
+    /// Which way it points, as long as its fire is large. A torch in the world
+    /// has a length of 1.
+    pub up: V,
+    /// A fire around a creature, which should still be seen through it.
+    pub around: bool,
+}
+/// Something that happened.
+#[derive(Clone, Copy, Debug)]
 pub struct Birth {
     pub event: Event,
     pub stuff: Stuff,
@@ -197,9 +207,8 @@ const OTHERS: usize = 9000;
 pub(crate) struct Particles {
     all: Vec<Bit>,
     flashes: Vec<Flash>,
-    /// Burning ends of sticks and which way those point. They burn for as long
-    /// as the host lists them.
-    wicks: Vec<[V; 2]>,
+    /// They burn for as long as the host lists them.
+    wicks: Vec<Wick>,
     dice: Dice,
     seconds: f32,
 }
@@ -232,7 +241,7 @@ impl Particles {
         self.flashes.clear();
         self.wicks.clear();
     }
-    pub fn wicks(&mut self, wicks: Vec<[V; 2]>) {
+    pub fn wicks(&mut self, wicks: Vec<Wick>) {
         self.wicks = wicks;
     }
     /// The loaded part of the world moved.
@@ -245,7 +254,7 @@ impl Particles {
             f.light.at = plus(f.light.at, by, -1.);
         }
         for w in &mut self.wicks {
-            w[0] = plus(w[0], by, -1.);
+            w.at = plus(w.at, by, -1.);
         }
     }
     fn add(&mut self, mut bit: Bit) {

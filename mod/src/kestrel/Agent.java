@@ -26,6 +26,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String CHUNK_BUILDER = "bho"; // ChunkBuilder
     private static final String SPRITE = "bmi"; // Sprite
     private static final String HELD_ITEM = "bfn"; // HeldItemRenderer
+    private static final String ITEMS = "bjh"; // ItemRenderer
     private static final String ENTITY = "biv"; // EntityRenderer
     private static final String LIVING = "bjl"; // LivingEntityRenderer
     private static final String HUD = "avo"; // InGameHud
@@ -57,7 +58,8 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
         CALLS.put(HELD_ITEM, 11);
-        CALLS.put(ENTITY, 1);
+        CALLS.put(ITEMS, 1);
+        CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
         CALLS.put(HUD, 16);
         CALLS.put(CHAT, 7);
@@ -190,6 +192,17 @@ public final class Agent implements ClassFileTransformer {
                     super.visitVarInsn(Opcodes.ALOAD, 0);
                     super.visitVarInsn(Opcodes.ILOAD, 1);
                     leave(HOOKS, "progress", "(Ljava/lang/Object;I)Z");
+                    break;
+                case "biv.a(Lpk;DDDF)V": // EntityRenderer.renderFire
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.DLOAD, 2);
+                    super.visitVarInsn(Opcodes.DLOAD, 4);
+                    super.visitVarInsn(Opcodes.DLOAD, 6);
+                    leave("burns", "(Ljava/lang/Object;DDD)Z");
+                    break;
+                case "bjh.a(Lboq;Lzx;)V": // renderBakedItemModel
+                    super.visitVarInsn(Opcodes.ALOAD, 2);
+                    call(WORLD, "item", "(Ljava/lang/Object;)V");
                     break;
                 case "awh.a(ILauo;Lauk;)V": // PlayerListHud.render
                     super.visitVarInsn(Opcodes.ALOAD, 0);

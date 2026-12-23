@@ -63,6 +63,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FireballEntity;
 import net.minecraft.entity.projectile.SmallFireballEntity;
 import net.minecraft.item.ArmorItem;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
@@ -229,6 +230,9 @@ public final class World {
             flames = lens.getFloat() > 0;
             burning = 0;
             drawing = true;
+            stage = 0;
+            ends = 0;
+            fires = 0;
             // Real shadows replace the round ones wherever there is a sun.
             client.getEntityRenderManager().setRenderShadows(
                     !shadows || client.world.dimension.getType() == -1);
@@ -378,6 +382,69 @@ public final class World {
         }
     }
 
+    /** Burning ends of torches that are items: where they are, then where they point. */
+    private static final int TORCHES = 32;
+    private static final float[] ENDS = new float[TORCHES * 6];
+    private static int ends;
+    /** What is being drawn: 0 the world, 1 its shadows, 2 the hand. */
+    private static int stage;
+    private static final FloatBuffer MODEL = BufferUtils.createFloatBuffer(16);
+
+    /** The game draws an item with the matrix that is set now. */
+    public static void item(Object stack) {
+        if (!drawing || stage == 1 || ends >= TORCHES || stack == null
+                || ((ItemStack) stack).getItem() != Item.fromBlock(Blocks.TORCH)) {
+            return;
+        }
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MODEL);
+        int at = ends++ * 6;
+        for (int row = 0; row < 3; row++) {
+            // The wood ends in the middle of the item's picture.
+            ENDS[at + row] = (MODEL.get(row) + MODEL.get(4 + row) + MODEL.get(8 + row)) / 2 + MODEL.get(12 + row);
+            ENDS[at + 3 + row] = MODEL.get(4 + row);
+        }
+    }
+
+    /** Fires around creatures: place seen from the player's feet, and size. */
+    private static final int FIRES = 128;
+    private static final float[] BURNING = new float[FIRES * 4];
+    private static int fires;
+
+    /** A creature burns here. Answers whether Kestrel draws that instead of the game. */
+    public static boolean burns(Object creature, double x, double y, double z) {
+        if (!drawing || !Particles.on || stage == 2) {
+            return false;
+        }
+        Entity each = (Entity) creature;
+        // One fire is about a third as wide as it is tall. Wide creatures take a few.
+        float size = Math.min(each.width * 4.2f, each.height * 1.5f);
+        boolean wide = each.width * 4.2f > size * 1.3f;
+        for (int i = 0; stage == 0 && i < (wide ? 5 : 1) && fires < FIRES; i++) {
+            float side = i == 0 ? 0 : each.width * 0.36f;
+            int at = fires++ * 4;
+            BURNING[at] = (float) x + (i % 2 == 0 ? side : -side);
+            BURNING[at + 1] = (float) y + size * 0.24f;
+            BURNING[at + 2] = (float) z + (i < 3 ? side : -side);
+            BURNING[at + 3] = size;
+        }
+        return true;
+    }
+
+    /** Tell where they are, seen from the player's feet or from the hand's eye, and start over. */
+    private static void ends(ByteBuffer b, boolean world) {
+        b.putInt(ends);
+        for (int i = 0; i < ends * 6; i += 3) {
+            for (int axis = 0; axis < 3; axis++) {
+                float sum = world ? 0 : ENDS[i + axis];
+                for (int row = 0; world && row < 3; row++) {
+                    sum += VIEW.get(axis * 4 + row) * (ENDS[i + row] - (i % 6 == 0 ? VIEW.get(12 + row) : 0));
+                }
+                b.putFloat(sum);
+            }
+        }
+        ends = 0;
+    }
+
     /** Eyes that shine in the dark keep their mark. */
     public static void eyes(int from, int to) {
         if (drawing && from == GL11.GL_ONE && to == GL11.GL_ONE) {
@@ -509,6 +576,13 @@ public final class World {
             b.putFloat(client.world.getThunderGradient(part));
             bolts(client, b);
             Particles.tell(client, eye, b);
+            ends(b, true);
+            b.putInt(fires);
+            for (int i = 0; i < fires * 4; i++) {
+                b.putFloat(BURNING[i]);
+            }
+            fires = 0;
+            stage = 1;
             // Clearing depth only works while it can be written.
             GlStateManager.depthMask(true);
             if (Native.keep() > 0) {
@@ -520,6 +594,7 @@ public final class World {
             }
             GlStateManager.clearColor(0, 0, 0, 0);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            stage = 2;
         } catch (Throwable problem) {
             Hooks.stop(problem);
         }
@@ -535,8 +610,10 @@ public final class World {
         MinecraftClient.getInstance().getEntityRenderManager().setRenderShadows(true);
         try {
             GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
-            Native.begin().putFloat(PROJECTION.get(0)).putFloat(PROJECTION.get(5))
+            ByteBuffer b = Native.begin();
+            b.putFloat(PROJECTION.get(0)).putFloat(PROJECTION.get(5))
                     .putFloat(PROJECTION.get(10)).putFloat(PROJECTION.get(14)).putFloat(burning);
+            ends(b, false);
             Native.world();
         } catch (Throwable problem) {
             Hooks.stop(problem);

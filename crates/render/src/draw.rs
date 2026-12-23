@@ -2,7 +2,7 @@ use crate::{
     camera::{self, Camera, Lens, Matrix, invert, moved, times, unit},
     flow::{Flow, Stages, Wanted},
     pack::{After, Pack, Step, value},
-    particles::{Birth, Ground, Particles, Piece, Taste, clouds},
+    particles::{Birth, Ground, Particles, Piece, Taste, Wick, clouds},
     rays::Rays,
     storm,
 };
@@ -196,6 +196,7 @@ struct Frame {
     lights: [[[f32; 4]; 3]; LIGHTS],
     flash: [f32; 4],
     burns: [f32; 4],
+    torch: [[f32; 4]; 2],
 }
 
 struct Screen {
@@ -268,6 +269,8 @@ struct Passes {
     sharp: Stage,
     /// What smoke hides, and see-through things drawn before that smoke.
     veil: Option<[Stage; 2]>,
+    /// The flame of a torch in the hand.
+    carried: Option<Stage>,
     flow: Stages,
     hand: Stage,
     settle: Stage,
@@ -329,6 +332,7 @@ pub struct Renderer {
     drift: f32,
     /// How high the player burns.
     burns: f32,
+    torch: Option<[[f32; 3]; 2]>,
     particles: Particles,
     ground: RefCell<Ground>,
     /// The shape of smoke, made when the first puff needs it.
@@ -772,6 +776,16 @@ impl Builder<'_> {
                     self.pass(&game, "smoky", "fnff", Shape::Screen, &[LIGHT], Mix::Over),
                 ]
             }),
+            carried: has("particles.wgsl", "torchlit").then(|| {
+                self.pass(
+                    &bits,
+                    "torchlit",
+                    "adnv",
+                    Shape::Screen,
+                    &[LIGHT],
+                    Mix::Over,
+                )
+            }),
             flow: Stages::new(self.device, &self.module("flow.wgsl").0),
             block: self.pass(&surface, "block", "aaa", solid, &made, Mix::Put),
             model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
@@ -1014,6 +1028,7 @@ impl Renderer {
             weather: None,
             drift: 0.,
             burns: 0.,
+            torch: None,
             particles: Particles::default(),
             ground: RefCell::new(ground),
             heaps: None,
@@ -1139,7 +1154,7 @@ impl Renderer {
     }
     /// What happened since the last frame, and where small flames burn. Does
     /// nothing unless the look asks for realistic particles.
-    pub fn happened(&mut self, births: &[Birth], wicks: Vec<[[f32; 3]; 2]>) {
+    pub fn happened(&mut self, births: &[Birth], wicks: Vec<Wick>) {
         if self.value("particles") < 0.5 {
             self.particles.clear();
             return;
@@ -1153,6 +1168,11 @@ impl Renderer {
     /// Flames in front of the eyes, where 1 is their usual height and 0 is none.
     pub fn burns(&mut self, high: f32) {
         self.burns = high;
+    }
+    /// The burning end of a torch in the hand, seen from the eye, and which way
+    /// that points times how large the torch is.
+    pub fn torch(&mut self, end: Option<[[f32; 3]; 2]>) {
+        self.torch = end;
     }
     fn taste(&self) -> Taste {
         Taste {
@@ -1508,6 +1528,11 @@ impl Renderer {
             count: shapes.solid.len() as u32,
             offset: [0.; 3],
         }));
+        let torch = self.torch.filter(|_| self.value("particles") > 0.5);
+        let torch = torch.map(|[at, up]| {
+            let size = up.iter().map(|n| n * n).sum::<f32>().sqrt().max(1e-3);
+            (at, up.map(|n| n / size), size)
+        });
         let sun = unit(scene.sun);
         let Sunlight {
             toward,
@@ -1566,6 +1591,9 @@ impl Renderer {
             ],
             flash,
             burns: [self.burns, 0., 0., 0.],
+            torch: torch.map_or([[0.; 4]; 2], |([x, y, z], up, size)| {
+                [[x, y, z, size], with(up, 0.)]
+            }),
             lights: lit,
             to_clip,
             to_world: invert(to_clip),
@@ -1928,6 +1956,10 @@ impl Renderer {
             let to = [(&screen.lit_view, false)];
             let mut pass = pass(encoder, &to, None);
             run.fill(&mut pass, &p.hold, &world, &[color, reach]);
+            if let (Some(stage), Some(heaps), true) = (&p.carried, &self.heaps, torch.is_some()) {
+                let reads = [&self.tiles[0], &screen.depth, reach, heaps];
+                run.fill(&mut pass, stage, &world, &reads);
+            }
         }
         if self.value("bloom") > 0. {
             let mut read = &screen.lit_view;

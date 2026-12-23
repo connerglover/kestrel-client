@@ -7,7 +7,7 @@ use crate::{
 use kestrel_overlay::Options;
 use kestrel_render::{
     Birth, Bolt, Camera, Cell, Event, Eye, Fluid, Given, Id, LIGHTS, Light, Mesh, Pack, Place,
-    Quad, Reached, Renderer, Scene, Stuff, Surface, Tracer,
+    Quad, Reached, Renderer, Scene, Stuff, Surface, Tracer, Wick,
     camera::{moved, times},
     matter,
 };
@@ -80,6 +80,10 @@ pub struct Look {
     bolts: Vec<([i32; 3], Bolt)>,
     /// What happened since the last frame.
     births: Vec<Born>,
+    /// Burning ends of torches that are items, from the feet.
+    torches: Vec<[[f32; 3]; 2]>,
+    /// Burning creatures: where their fires are, from the feet, and how large.
+    burning: Vec<([f32; 3], f32)>,
     /// Flames that a test adds.
     #[cfg(test)]
     wicks: Vec<([i32; 3], [f32; 3])>,
@@ -145,6 +149,15 @@ fn stuff(number: i32) -> Stuff {
     ];
     let place = usize::try_from(number).ok();
     place.and_then(|i| all.get(i)).copied().unwrap_or_default()
+}
+/// Burning ends of torches: where they are, and where they point times their size.
+pub fn ends(block: &mut Block) -> Result<Vec<[[f32; 3]; 2]>, String> {
+    let mut all = Vec::new();
+    for _ in 0..block.int().unwrap_or(0).clamp(0, 32) {
+        let mut three = || Ok::<_, String>([block.num()?, block.num()?, block.num()?]);
+        all.push([three()?, three()?]);
+    }
+    Ok(all)
 }
 fn births(block: &mut Block) -> Result<Vec<Born>, String> {
     let mut all = Vec::new();
@@ -228,6 +241,13 @@ impl Look {
                 })
                 .collect::<Result<_, String>>()?,
             births: births(block)?,
+            torches: ends(block)?,
+            burning: (0..block.int().unwrap_or(0).clamp(0, 128))
+                .map(|_| {
+                    let at = [block.num()?, block.num()?, block.num()?];
+                    Ok((at, block.num()?.clamp(0.1, 20.)))
+                })
+                .collect::<Result<_, String>>()?,
             #[cfg(test)]
             wicks: Vec::new(),
         })
@@ -1060,6 +1080,9 @@ impl World {
     pub fn burns(&mut self, high: f32) {
         self.renderer.burns(high);
     }
+    pub fn torch(&mut self, end: Option<[[f32; 3]; 2]>) {
+        self.renderer.torch(end);
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -1121,16 +1144,35 @@ impl World {
         }
         let burning = shown.iter().flat_map(|(_, corner, part)| {
             let wicks = part.wicks.iter();
-            wicks.map(move |[w, up]| [[0, 1, 2].map(|i| corner[i] + w[i]), *up])
+            wicks.map(move |&[w, up]| Wick {
+                at: [0, 1, 2].map(|i| corner[i] + w[i]),
+                up,
+                around: false,
+            })
         });
-        #[allow(unused_mut)]
         let mut wicks: Vec<_> = burning.collect();
+        wicks.extend(look.torches.iter().map(|&[at, up]| {
+            let at = [0, 1, 2].map(|i| look.rest[i] + at[i]);
+            Wick {
+                at: place(look.feet, at),
+                up,
+                around: false,
+            }
+        }));
+        wicks.extend(look.burning.iter().map(|&(at, size)| {
+            let at = [0, 1, 2].map(|i| look.rest[i] + at[i]);
+            Wick {
+                at: place(look.feet, at),
+                up: [0., size, 0.],
+                around: true,
+            }
+        }));
         #[cfg(test)]
-        wicks.extend(
-            look.wicks
-                .iter()
-                .map(|&(cell, at)| [place(cell, at), [0., 1., 0.]]),
-        );
+        wicks.extend(look.wicks.iter().map(|&(cell, at)| Wick {
+            at: place(cell, at),
+            up: [0., 1., 0.],
+            around: false,
+        }));
         self.renderer.happened(&births, wicks);
         // Nearest first saves work. Clear surfaces need the opposite.
         let clear = |s| matches!(s, Surface::Water | Surface::Ice | Surface::Flames);
@@ -1225,6 +1267,8 @@ mod tests {
             storm: 0.,
             bolts: Vec::new(),
             births: Vec::new(),
+            torches: Vec::new(),
+            burning: Vec::new(),
             wicks: Vec::new(),
         };
         let c = look.camera([1_000_000, -128]);

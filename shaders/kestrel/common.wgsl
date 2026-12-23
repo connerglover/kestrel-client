@@ -24,6 +24,7 @@ struct Frame {
   lights: array<vec4f, 72>, // three for each light: place and reach, color, direction or nothing
   flash: vec4f,           // middle of the brightest lightning, w: its strength
   burns: vec4f,           // x: how high flames burn in front of the eyes
+  torch: array<vec4f, 2>, // where a torch in the hand burns, seen from the eye, w: its size or 0, and which way it points
 }
 struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, light.a: power, more: rough, metal
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -37,6 +38,7 @@ struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, ligh
 @group(0) @binding(8) var crisp: sampler;             // keeps texture pixels square
 
 const PI = 3.14159265;
+const SHADED = 0.65; // the same for ground that the shadow of a mob is on or was just on
 const THING = 0.75; // the last number of a lit pixel that belongs to a mob or a particle
 // WORLD, the size of the loaded blocks, is added in front of this file.
 
@@ -374,4 +376,10 @@ fn gust_at(p: vec3f, kind: u32) -> vec3f {
   let gust = 0.6 + 0.4 * sin(t * 0.7 + (q.x + q.z) * 0.12);
   let amount = select(0.035, 0.09, kind == 1u) * opt.sway * gust;
   return amount * vec3f(sin(t * 1.9 + q.x * 1.3 + q.y), 0.35 * sin(t * 2.3 + q.z * 1.7), cos(t * 1.6 + q.z * 1.1 + q.y));
+}
+// The light of burning gas, from its dim edges to its core.
+fn flame_color(heat: f32) -> vec3f {
+  let c = mix(vec3f(1., 0.20, 0.02), vec3f(1., 0.52, 0.12), smoothstep(0.08, 0.6, heat))
+        + vec3f(0., 0.16, 0.13) * smoothstep(0.55, 1., heat);
+  return c * (0.75 + 1.6 * heat * heat);
 }

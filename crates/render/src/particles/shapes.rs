@@ -1,5 +1,5 @@
 //! From particles to what the graphics card draws.
-use super::{Bit, Form, Ground, Particles, V, plus};
+use super::{Bit, Form, Ground, Particles, V, Wick, plus};
 use crate::storm::Dice;
 use wgpu::{self as g, util::DeviceExt};
 
@@ -148,21 +148,23 @@ impl Particles {
                 });
             }
         }
-        for &[at, up] in self.wicks.iter().filter(|w| ahead(w[0], 1.)) {
-            let seed = (at[0] * 12.9898 + at[1] * 4.17 + at[2] * 78.233)
-                .sin()
-                .abs();
+        for &Wick { at, up, around } in self.wicks.iter().filter(|w| ahead(w.at, 2.)) {
+            let size = up.iter().map(|n| n * n).sum::<f32>().sqrt();
+            // Torches in the world keep their size and place. Others move.
+            let still = (size - 1.).abs() < 1e-3;
+            let place = at[0] * 12.9898 + at[1] * 4.17 + at[2] * 78.233;
+            let seed = if still { place.sin().abs() } else { 0.37 };
             // The middle of its life, for as long as it burns.
             out.soft.push(Piece {
                 at,
-                size: 1.,
+                size,
                 streak: up,
                 seed,
                 color: [1.; 3],
                 power: 1.,
                 kind: 6. + late,
                 age: 0.4,
-                heat: 0.,
+                heat: f32::from(u8::from(around)),
                 tile: 0.,
             });
         }

@@ -118,6 +118,9 @@ fn held_slope(c: vec2i, step: vec2i, p: vec3f) -> vec3f {
   let texel = textureLoad(made, c, 0);
   if texel.a < SOLID { discard; }
   let p = held(c);
+  // A real flame takes the place of the painted end of a torch.
+  let end = p - frame.torch[0].xyz;
+  if frame.torch[0].w > 0. && dot(end, frame.torch[1].xyz) > 0. && length(end) < frame.torch[0].w * 0.3 { discard; }
   var n = cross(held_slope(c, vec2i(0, 1), p), held_slope(c, vec2i(1, 0), p));
   n = select(vec3f(0., 0., 1.), normalize(n), dot(n, n) > 1e-16);
   n = select(n, -n, dot(n, p) > 0.);
