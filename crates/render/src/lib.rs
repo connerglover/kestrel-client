@@ -3,6 +3,7 @@
 //! How it looks, camera included, comes from a shader pack.
 pub mod camera;
 mod card;
+pub mod clock;
 mod draw;
 mod flow;
 pub mod matter;
@@ -13,9 +14,10 @@ mod storm;
 
 pub use camera::{Camera, Eye, Step, View};
 pub use card::{RAYS, wants};
+pub use clock::{Clock, Part};
 pub use draw::{
-    Bolt, Cell, Extras, Fluid, Given, LIGHTS, Light, Mesh, Place, Renderer, Scene, Surface, Tiles,
-    WORLD,
+    Bolt, Cell, Drawn, Extras, Fluid, Given, LIGHTS, Light, Mesh, Place, Renderer, Scene, Surface,
+    Tiles, WORLD,
 };
 pub use pack::Pack;
 pub use particles::{Birth, Event, Stuff, Wick};

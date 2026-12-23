@@ -1,6 +1,14 @@
 //! The few OpenGL calls needed to pass pictures to and from the game's window.
 #![allow(clippy::too_many_arguments)]
-use std::ffi::{CStr, c_char, c_void};
+use kestrel_render::{
+    Part,
+    clock::{Times, between},
+};
+use std::{
+    cell::RefCell,
+    collections::VecDeque,
+    ffi::{CStr, c_char, c_void},
+};
 
 #[link(name = "opengl32")]
 unsafe extern "system" {
@@ -72,6 +80,9 @@ const DEPTH_FORMAT: u32 = 0x1902;
 const UNSIGNED: u32 = 0x1405;
 const DEPTH_BIT: u32 = 0x100;
 const DEPTH_PART: u32 = 0x8D00;
+const TIMESTAMP: u32 = 0x8E28;
+const ANSWER: u32 = 0x8866;
+const ANSWERED: u32 = 0x8867;
 const EVERYTHING: u32 = 0x000F_FFFF;
 const TRIANGLES: u32 = 4;
 const PROGRAM: u32 = 0x8B8D;
@@ -86,11 +97,11 @@ pub const TO_READ: u32 = 0x9591;
 
 macro_rules! calls {
     ($($field:ident $name:literal ($($arg:ty),*) $(-> $out:ty)?;)*) => {
-        pub struct Gl { meter: std::cell::RefCell<Option<Meter>>, sun: std::cell::RefCell<Option<Sun>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
+        pub struct Gl { meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
         impl Gl {
             /// Needs the game's OpenGL context on this thread.
             pub fn load() -> Result<Self, String> {
-                Ok(Self { meter: None.into(), sun: None.into(), $($field: {
+                Ok(Self { meter: None.into(), sun: None.into(), stamps: Stamps::load().into(), $($field: {
                     let p = find($name)?;
                     // SAFETY: the types are the ones the extension documents.
                     unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn($($arg),*) $(-> $out)?>(p) }
@@ -139,6 +150,66 @@ calls! {
     program_number c"glGetProgramiv" (u32, u32, *mut i32);
     uniform c"glGetUniformLocation" (u32, *const c_char) -> i32;
     set_two c"glUniform2f" (i32, f32, f32);
+}
+
+/// Most marks in one frame.
+const STAMPS: usize = 64;
+/// How long the card took for the game's own work. Kestrel runs without it too.
+struct Stamps {
+    stamp: unsafe extern "system" fn(u32, u32),
+    number: unsafe extern "system" fn(u32, u32, *mut i32),
+    long: unsafe extern "system" fn(u32, u32, *mut u64),
+    free: Vec<Vec<u32>>,
+    /// Frames whose times the card hasn't answered yet, oldest first.
+    sent: VecDeque<Batch>,
+    here: Option<Batch>,
+}
+struct Batch {
+    frame: u64,
+    names: Vec<u32>,
+    marks: Vec<Option<Part>>,
+}
+impl Stamps {
+    fn load() -> Option<Self> {
+        type Gen = unsafe extern "system" fn(i32, *mut u32);
+        // SAFETY: the types are the ones OpenGL 3.3 documents.
+        let mut all = unsafe {
+            let gen_queries: Gen = std::mem::transmute(find(c"glGenQueries").ok()?);
+            let new = || {
+                let mut names = vec![0; STAMPS];
+                gen_queries(STAMPS as i32, names.as_mut_ptr());
+                names
+            };
+            Self {
+                free: (0..5).map(|_| new()).collect(),
+                stamp: std::mem::transmute::<*const c_void, unsafe extern "system" fn(u32, u32)>(
+                    find(c"glQueryCounter").ok()?,
+                ),
+                number: std::mem::transmute::<
+                    *const c_void,
+                    unsafe extern "system" fn(u32, u32, *mut i32),
+                >(find(c"glGetQueryObjectiv").ok()?),
+                long: std::mem::transmute::<
+                    *const c_void,
+                    unsafe extern "system" fn(u32, u32, *mut u64),
+                >(find(c"glGetQueryObjectui64v").ok()?),
+                sent: VecDeque::new(),
+                here: None,
+            }
+        };
+        all.free.retain(|names| !names.contains(&0));
+        (!all.free.is_empty()).then_some(all)
+    }
+    fn mark(&mut self, part: Option<Part>) {
+        if let Some(b) = &mut self.here
+            && b.marks.len() < STAMPS
+            && b.marks.last() != Some(&part)
+        {
+            // SAFETY: the name was made for this and has no answer waiting.
+            unsafe { (self.stamp)(b.names[b.marks.len()], TIMESTAMP) };
+            b.marks.push(part);
+        }
+    }
 }
 
 /// Where the game draws its things as the sun sees them.
@@ -471,10 +542,68 @@ impl Gl {
     pub fn keep(&self, to: &Picture) {
         self.copy(get(DRAW_BINDING), to.frame, to.size);
     }
+    /// From here on the card works on this part of the game, or on something else.
+    pub fn mark(&self, part: Option<Part>) {
+        if let Some(s) = &mut *self.stamps.borrow_mut() {
+            s.mark(part);
+        }
+    }
+    pub fn knows_times(&self) -> bool {
+        self.stamps.borrow().is_some()
+    }
+    /// A frame is over. `next` is the number of the one that starts, if it should
+    /// be measured.
+    pub fn frame(&self, next: Option<u64>) {
+        let Some(s) = &mut *self.stamps.borrow_mut() else {
+            return;
+        };
+        s.mark(None);
+        s.sent.extend(s.here.take());
+        if let (Some(frame), true) = (next, s.sent.len() < 5)
+            && let Some(names) = s.free.pop()
+        {
+            let marks = Vec::new();
+            s.here = Some(Batch {
+                frame,
+                names,
+                marks,
+            });
+        }
+    }
+    /// What the card spent on earlier frames, by their numbers.
+    pub fn answers(&self) -> Vec<(u64, Times)> {
+        let mut all = Vec::new();
+        let Some(s) = &mut *self.stamps.borrow_mut() else {
+            return all;
+        };
+        while let Some(b) = s.sent.front() {
+            let count = b.marks.len();
+            let mut there = 1;
+            // SAFETY: these names were all used, and asking doesn't wait.
+            unsafe {
+                if count > 0 {
+                    (s.number)(b.names[count - 1], ANSWERED, &mut there);
+                }
+                if there == 0 {
+                    break;
+                }
+                let read = |i: usize| {
+                    let mut at = 0;
+                    (s.long)(b.names[i], ANSWER, &mut at);
+                    (b.marks[i], at)
+                };
+                let marks: Vec<_> = (0..count).map(read).collect();
+                all.push((b.frame, between(&marks, 1.)));
+            }
+            s.free.extend(s.sent.pop_front().map(|b| b.names));
+        }
+        all
+    }
     /// Signal when everything written to these pictures so far is ready.
     pub fn hand_over(&self, to: &[&Picture], ready: u32) {
         let names: Vec<u32> = to.iter().map(|p| p.texture).collect();
         let layouts = vec![TO_READ; to.len()];
+        self.mark(None);
         // SAFETY: as many layouts as textures.
         unsafe {
             (self.signal)(
@@ -489,9 +618,11 @@ impl Gl {
         }
     }
     /// Wait for the finished picture and put it where the game is drawing.
-    pub fn take_back(&self, from: &Picture, done: u32) {
+    /// That is work for `part`.
+    pub fn take_back(&self, from: &Picture, done: u32, part: Part) {
         // SAFETY: one texture and one layout.
         unsafe { (self.wait)(done, 0, std::ptr::null(), 1, &from.texture, &TO_DRAW) };
+        self.mark(Some(part));
         self.copy(from.frame, get(DRAW_BINDING), from.size);
     }
     pub fn finish(&self) {

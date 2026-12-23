@@ -88,6 +88,22 @@ Tried in the real game with a stand-in for another player and pretended servers.
 
 On the test computer all seven plugins together added 0 to 0.1 ms to a frame of about 1 ms. In one of about 40 test games the picture froze shortly after a hit and stayed frozen. It did not happen again, so the cause is unknown.
 
+## Speed
+
+**Speed** in the game's settings shows where the time of each frame goes: the frame rate, the slowest 1% and 0.1%, what holds the game back and one step that would help. **Detailed** lists the processor and the graphics card for each part. **Show while playing** puts a small panel in the corner. **Record 60 seconds** keeps every frame, which can be saved as a table in `recordings`. Nothing leaves the computer.
+
+- Every fourth frame is measured on the graphics card, which cost about 0.12 ms for that frame. Times of Minecraft's own part include moments in which the card waits, so only Kestrel's part decides whether the card is the limit.
+- While the game still builds terrain, for half a minute or more after joining a world, the page says so and gives no advice.
+- **Skip terrain you can't see** leaves out ground hidden behind other ground, with the same idea as Minecraft: from the eye through the sides of each section that are open to each other. For shadows it does the same from the sun. Inside a solid block nothing is left out.
+- **Adaptive quality** is off at first. It lowers shadows, then effects, and only if allowed the resolution, while the graphics card is too slow for the chosen frame rate. It comes back one step at a time. The settings stay as they were chosen.
+- **Recommended for this computer** is in the game and in the launcher, and shows what would change. It makes a backup of the profile first. It never changes the original look. A look that was measured to be fast enough stays.
+
+`crates/render/src/clock.rs` times the parts, `crates/bridge/src/speed.rs` gives the advice, `hide.rs` finds hidden terrain and `crates/store/src/machine.rs` has the recommendations.
+
+Tried in the real game on an RTX 5070 Ti. In 28 recorded moments with the cinematic look (caves, a lava room, under water, hills, dusk) pictures with and without hidden terrain were the same, with a largest difference of 7 of 255. In the 18 moments with more than 40 hidden sections it drew 42% fewer triangles, and the middle frame time was 8% lower. Single moments ranged from 32% lower to 11% higher, which is noise as well as gain. At 2560 x 1440 adaptive quality held 136 FPS with an aim of 120 in the photoreal look, and full quality came back at 1280 x 720.
+
+Not tried: a side-by-side session with Lunar, other graphics cards, a card built into the processor and a display with another refresh rate. The refresh rate is that of the main display. Nothing is measured while the HUD is hidden with F1.
+
 ## How the world is drawn
 
 With any other look, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.

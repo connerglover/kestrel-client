@@ -8,7 +8,7 @@ state seek = false     // Put the cursor in the search field
 state query = ""       // What the search looks for. The game answers in `results`.
 state tab = "camera"
 state folded = false
-state asking = ""      // An open question: "exit" or "reset"
+state asking = ""      // An open question, such as "exit" or "reset"
 
 state picked = ""      // The chosen world
 state renaming = ""     // The world whose name is being typed
@@ -66,6 +66,7 @@ state note_place = ""    // The world or server whose notes show
 state note_text = ""
 state mark_name = ""
 state span = "Today"     // Which days the stats are about
+state measured = "Simple" // How much the page about speed says
 state shot = ""          // The screenshot that shows large
 
 let accent = #a9c8ee
@@ -104,6 +105,7 @@ let i_worlds = "M3.500 17.500 9 8l3.500 6 2-3 6 6.500ZM16.500 5.500a1.800 1.800 
 let i_servers = "M5 5h14v5.500H5ZM5 13.500h14V19H5ZM8 7.750h.1M8 16.250h.1"
 let i_here = "M12 20.500s6.500-6 6.500-10.500a6.500 6.500 0 0 0-13 0c0 4.500 6.500 10.500 6.500 10.500M12 7.700a2.300 2.300 0 1 1 0 4.600 2.300 2.300 0 0 1 0-4.600"
 let i_look = "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6M12 9.300a2.700 2.700 0 1 1 0 5.400 2.700 2.700 0 0 1 0-5.400"
+let i_speed = "M13 3.500 6 13.500h5L10.500 20.500 18 10h-5.500Z"
 let i_display = "M4 5.500h16v10.500H4ZM9 19.500h6M12 16v3.500"
 let i_controls = "M3.500 7.500h17v9h-17ZM7 10.500h.1M10.300 10.500h.1M13.600 10.500h.1M17 10.500h.1M8.500 13.500h7"
 let i_sound = "M5 10v4h3l4 3.500v-11L8 10ZM15.500 9.500a3.500 3.500 0 0 1 0 5M17.800 7a7 7 0 0 1 0 10"
@@ -564,6 +566,7 @@ part Window() {
           if shots { Entry("shots", "Screenshots", i_shots)  Entry("notes", "Notes", i_notes)  Entry("stats", "PvP stats", i_stats) }
           if home or here or shots { box { height: 1  fill: rule  margin: [short ? 3 : 7, 2]  shrink: 0 } }
           Entry("look", looks ? "Look" : "View", i_look)
+          if speed { Entry("speed", "Speed", i_speed) }
           Entry("display", "Display", i_display)
           Entry("controls", "Controls", i_controls)
           if full { Entry("sound", "Sound", i_sound)  Entry("chat", "Chat", i_chat)  Entry("player", "Player", i_player)  Entry("packs", "Resource packs", i_packs) }
@@ -586,6 +589,7 @@ part Window() {
             if page == "notes" { Notes() }
             if page == "stats" { Stats() }
             if page == "look" { Look() }
+            if page == "speed" { Speed() }
             if page == "display" { Top("Display")  Group("display", "")  Group("display_old", "Only with the Original look") }
             if page == "controls" { Controls() }
             if page == "sound" { Top("Sound")  Group("sound", "")  Group("sound_mix", "Mix") }
@@ -1351,6 +1355,93 @@ part Look() {
   each p in shader.pages { if p.id == tab or not looks { each c in p.controls { if looks or c.id == "fov" { Control(c, "") } } } }
 }
 
+// How long the last frames took. Slow ones stand out.
+part Bars(list, high) {
+  row {
+    height: high  gap: 2  align: end
+    each b in list { box { grow: 1  width: 0  height: max(2, high * b.high)  radius: 1.5  fill: b.slow ? #ffb185 : accent } }
+  }
+}
+part Times(name, processor, card, head) {
+  row {
+    min_height: 38  gap: 12  align: center  color: head ? soft : ink  size: head ? 12.5 : 14
+    text { text: name  grow: 1  min_width: 0 }
+    each n in [processor, card] { row { width: 104  justify: end  text { text: n } } }
+  }
+  box { height: 1  fill: rule }
+}
+part Tell(name, note) {
+  column { grow: 1  min_width: 0  gap: 2  text { text: name  weight: 720  wrap: true }  if note != "" { text { text: note  size: 13  color: soft  wrap: true  line: 1.4 } } }
+}
+part Speed() {
+  row {
+    min_height: 40  align: center  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1  Title("Speed")
+    each p in options { if p.id == "speed_show" { each c in p.controls { row { radius: 8  on click { option_press(c.id) }  Small(c.on ? "Hide while playing" : "Show while playing", false) } } } }
+  }
+  text { text: "Where the time of each frame goes. Measured on this computer and kept here."  color: soft  wrap: true  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1 }
+  if not speed.ready { Nothing("Nothing measured yet", "Play for a few seconds, then come back.") }
+  else {
+    column {
+      opacity: away ? 0 : 1
+      row { self: start  radius: 9  padding: 3  gap: 2  fill: faint  each n in ["Simple", "Detailed"] { row { radius: 7  label: n  on click { set measured = n }  Pill(n, measured == n) } } }
+      column {
+        padding: 16  radius: 10  fill: faint  margin: [14, 0]  gap: 12
+        Bars(speed.bars, 70)
+        row {
+          gap: 20  wrap: true  align: center
+          text { text: speed.fps  size: 20  weight: 760  spacing: -0.03 }
+          if speed.low != "" { text { text: "Slowest 1%, " + speed.low  size: 13  color: soft } }
+          if speed.lowest != "" { text { text: "Slowest 0.1%, " + speed.lowest  size: 13  color: soft } }
+        }
+      }
+      if measured == "Simple" {
+        row {
+          padding: [14, 16]  gap: 16  radius: 10  align: center  fill: faint
+          Tell(speed.title, speed.note)
+          if speed.lower != "" { row { radius: 8  on click { speed_lower() }  Small(speed.lower, false) } }
+        }
+      } else {
+        Times("Part", "Processor", speed.knows_card ? "Graphics card" : "", true)
+        each r in speed.rows { Times(r.name, r.processor, speed.knows_card ? r.card : "", false) }
+        if speed.counts != "" { text { text: speed.counts  size: 12.5  color: soft  wrap: true  margin: [10, 0, 0, 0] } }
+        if not speed.knows_card { text { text: "This graphics driver doesn't say how long its work takes."  size: 12.5  color: soft  wrap: true  margin: [6, 0, 0, 0] } }
+      }
+    }
+  }
+  Heading("Settings")
+  row { min_height: 50  gap: 14  padding: [6, 2]  align: center  opacity: away ? 0 : 1  Words("Recommended for this computer", advice.same ? "Your settings already match" : "See what would change first", "")  row { radius: 8  on click { set asking = "advice" }  Small("Look at them", false) } }
+  box { height: 1  fill: away ? clear : rule }
+  Group("speed", "")
+  row {
+    gap: 10  wrap: true  margin: [16, 0, 0, 0]  opacity: away ? 0 : 1
+    row { radius: 10  on click { speed_record() }  Btn(speed.recording ? "Stop recording" : "Record 60 seconds", not speed.recording) }
+    if speed.kept { row { radius: 10  on click { speed_save() }  Btn("Save the last recording", false) } }
+  }
+}
+part Advice() {
+  box {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0a0d1466
+    modal: true  on outside { set asking = "" }
+    enter 150ms { opacity: 0 }
+    column {
+      width: min(520, width - 32)  max_height: height - 32  scroll: true  padding: 22  radius: 14  fill: #1f242e  border: 1  border_color: rule
+      shadow: 50  shadow_color: #00000080  shadow_y: 18
+      Title2("Recommended settings")
+      column { padding: [12, 16]  radius: 10  fill: faint  margin: [14, 0, 6, 0]  shrink: 0  text { text: advice.name  weight: 700  wrap: true }  text { text: advice.note  size: 12.5  color: soft  wrap: true } }
+      each r in advice.rows {
+        row { min_height: 50  gap: 14  padding: [6, 2]  align: center  shrink: 0  opacity: r.new ? 1 : 0.6  Words(r.name, r.note, "")  text { text: r.value  weight: 680 } }
+        box { height: 1  fill: rule  shrink: 0 }
+      }
+      text { text: advice.same ? "Nothing would change." : advice.saved ? "Only this profile changes. It is backed up first." : "You can change each of them back at any time."  size: 13  color: soft  wrap: true  margin: [12, 0, 0, 0] }
+      row {
+        gap: 10  justify: end  margin: [16, 0, 0, 0]  shrink: 0
+        row { radius: 10  on click { set asking = "" }  Btn(advice.same ? "Close" : "Keep mine", advice.same) }
+        if not advice.same { row { radius: 10  autofocus: true  on click { speed_use()  set asking = "" }  Btn("Use these", true) } }
+      }
+    }
+  }
+}
+
 part Controls() {
   row { min_height: 40  align: center  Title("Controls")  if keys_changed { row { radius: 8  on click { keys_reset() }  Small("Reset keys", false) } } }
   Group("controls", "Mouse")
@@ -1981,6 +2072,7 @@ screen game {
   else if status != "closed" { Pause() }
   if asking == "exit" { Ask("Quit Minecraft?", "", "Quit") }
   if shot != "" { each s in shots.list { if s.id == shot { Shot(s) } } }
+  if asking == "advice" { Advice() }
   if asking == "stats" { Ask("Delete all PvP stats?", "This can't be undone.", "Delete") }
   if asking == "delete" { Ask("Delete this world?", "It moves to your deleted worlds. You can restore it from there.", "Delete") }
   if asking == "reset" { Ask("Reset every setting?", full ? "Your worlds, servers and packs stay." : "", "Reset") }

@@ -53,6 +53,11 @@ const PAGES: &[(&str, &str, &str)] = &[
         "freezing freezes freeze stutter graphics shaders slow lag laggy performance fps faster preset",
     ),
     ("display", "Display", "video graphics"),
+    (
+        "speed",
+        "Speed",
+        "measure performance fps lag laggy slow faster stutter frames recommended",
+    ),
     ("controls", "Controls", "keys keybinds bindings mouse"),
     (
         "sound",

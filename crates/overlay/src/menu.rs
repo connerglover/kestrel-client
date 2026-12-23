@@ -74,6 +74,9 @@ pub const CONTRACT: Contract = Contract {
         "chat_log",
         "rules",
         "card",
+        // Where the time goes, and which settings suit this computer.
+        "speed",
+        "advice",
     ],
     actions: &[
         ("resume", 0),
@@ -162,6 +165,10 @@ pub const CONTRACT: Contract = Contract {
         ("shot_copy", 1),
         ("shot_delete", 1),
         ("rules_use", 1),
+        ("speed_lower", 0),
+        ("speed_use", 0),
+        ("speed_record", 0),
+        ("speed_save", 0),
     ],
 };
 /// What the game can tell the menu. Anything else in its message is ignored.
@@ -1187,6 +1194,58 @@ mod tests {
         assert_eq!(w.click("Copy"), ["shot_copy"]);
         assert_eq!(w.click("Delete"), ["shot_delete"]);
         assert_eq!(w.ui.state("shot").text().as_ref(), "");
+    }
+
+    #[test]
+    fn the_speed_page_says_what_holds_the_game_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let show = |w: &mut Walk, speed: serde_json::Value, same: bool| {
+            let facts = serde_json::json!({
+                "speed": speed,
+                "advice": {"name": "Test card, 2560 x 1440 at 240 Hz", "note": "16 GB", "same": same, "saved": true,
+                    "rows": [{"name": "Render distance", "note": "Now 32 chunks", "value": "16 chunks", "new": !same}]},
+            });
+            let facts = facts.as_object().unwrap().iter();
+            w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+            w.wait();
+        };
+        let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
+        let nothing = serde_json::json!({"ready": false, "recording": false, "kept": false});
+        show(&mut w, nothing, true);
+        w.click("Settings");
+        w.click("Speed");
+        assert!(sees(&w, "Nothing measured yet") && sees(&w, "already match"));
+        w.click("Look at them");
+        assert!(sees(&w, "Nothing would change") && !sees(&w, "Use these"));
+        w.click("Close");
+        let all = serde_json::json!({
+            "ready": true, "recording": false, "kept": true, "fps": "248 FPS", "low": "171 FPS", "lowest": "",
+            "bars": [{"high": 0.4, "slow": false}, {"high": 1, "slow": true}],
+            "title": "Your graphics card is the limit", "note": "Shadows take the most time.", "lower": "Lower shadows",
+            "rows": [{"name": "Terrain", "processor": "0.40 ms", "card": "1.10 ms"}],
+            "counts": "412 draws.", "knows_card": true,
+        });
+        show(&mut w, all, false);
+        assert!(sees(&w, "Slowest 1%, 171 FPS") && !sees(&w, "Slowest 0.1%"));
+        assert_eq!(w.click("Lower shadows"), ["speed_lower"]);
+        w.click("Detailed");
+        assert!(sees(&w, "1.10 ms") && sees(&w, "412 draws") && !sees(&w, "Lower shadows"));
+        w.click("Look at them");
+        assert_eq!(w.click("Use these"), ["speed_use"]);
+        assert!(!sees(&w, "Recommended settings"));
+        w.click("Show while playing");
+        assert!(w.options.on("speed_panel") && sees(&w, "Hide while playing"));
+        assert!(!sees(&w, "Aim for"));
+        w.click("Adaptive quality, off");
+        assert!(sees(&w, "Aim for") && sees(&w, "Resolution too"));
+        w.point("Look at them", 0.5);
+        w.ui.wheel(0., 2000.);
+        w.wait();
+        w.click("Skip terrain you can't see, on");
+        assert!(!w.options.on("skip_hidden"));
+        assert_eq!(w.click("Record 60 seconds"), ["speed_record"]);
+        assert_eq!(w.click("Save the last recording"), ["speed_save"]);
     }
 
     #[test]

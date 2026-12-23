@@ -12,6 +12,9 @@ pub fn wants(adapter: &g::Adapter, full: bool) -> g::DeviceDescriptor<'static> {
     // Every block picture is a layer of its own.
     limits.max_texture_array_layers = has.max_texture_array_layers;
     let mut features = g::Features::empty();
+    if full {
+        features |= crate::clock::features(adapter.features());
+    }
     let mut experimental = g::ExperimentalFeatures::disabled();
     if full && adapter.features().contains(RAYS) && has.max_storage_buffer_binding_size >= 512 << 20
     {

@@ -1,13 +1,14 @@
 //! Keeps what the game says about its world and has Kestrel's renderer draw it.
 use crate::{
     block::Block,
+    hide::{OPEN, Walk},
     share::{FORMAT, Things},
     tiles::{Kind, Sprite, Tiles, short},
 };
 use kestrel_overlay::Options;
 use kestrel_render::{
-    Birth, Bolt, Camera, Cell, Event, Eye, Fluid, Given, Id, LIGHTS, Light, Mesh, Pack, Place,
-    Quad, Reached, Renderer, Scene, Stuff, Surface, Tracer, Wick,
+    Birth, Bolt, Camera, Cell, Clock, Drawn, Event, Eye, Fluid, Given, Id, LIGHTS, Light, Mesh,
+    Pack, Part as Work, Place, Quad, Reached, Renderer, Scene, Stuff, Surface, Tracer, Wick,
     camera::{moved, times},
     matter,
 };
@@ -33,6 +34,17 @@ struct Part {
     /// Where torches burn, from the corner of the section.
     wicks: Vec<[[f32; 3]; 2]>,
 }
+impl Part {
+    fn mesh<'a>(&'a self, corners: &'a g::Buffer, offset: [f32; 3]) -> Mesh<'a> {
+        Mesh {
+            surface: self.surface,
+            vertices: &self.vertices,
+            indices: Some(corners),
+            count: self.quads * 6,
+            offset,
+        }
+    }
+}
 pub struct World {
     device: g::Device,
     queue: g::Queue,
@@ -50,6 +62,15 @@ pub struct World {
     revision: Option<u64>,
     /// Shapes for the card's own ray tracing, while a look asks for them.
     tracer: Option<Tracer>,
+    /// Which sides of a section can be seen from each other through it.
+    sides: HashMap<[i32; 3], u64>,
+    /// What the eye and the sun reach.
+    walks: [Walk; 2],
+    /// Leave out what other terrain hides.
+    hides: bool,
+    /// Sections drawn and sections that others hid in the last frame.
+    counts: [u32; 2],
+    clock: Clock,
 }
 /// How the game sees its world in this frame.
 pub struct Look {
@@ -60,6 +81,7 @@ pub struct Look {
     rest: [f32; 3],
     /// How far the sun has turned since noon, from 0 to 1.
     sun: f32,
+    /// What the eye is in: 1 for water, 2 for lava and 3 for a solid block.
     fluid: i32,
     /// How hard it rains, from 0 to 1.
     rain: f32,
@@ -759,6 +781,21 @@ fn forget(tracer: &mut Option<Tracer>, parts: &mut Vec<Part>) {
     }
 }
 
+/// Whether any of a box could be in the sun's picture, where all lines are parallel.
+fn casts(to_sun: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
+    [(-1., 1.), (-1., 1.), (0., 1.)]
+        .iter()
+        .enumerate()
+        .all(|(r, (from, to))| {
+            let (mut least, mut most) = (to_sun[3][r], to_sun[3][r]);
+            for c in 0..3 {
+                let (a, b) = (to_sun[c][r] * low[c], to_sun[c][r] * high[c]);
+                least += a.min(b);
+                most += a.max(b);
+            }
+            most >= *from && least <= *to
+        })
+}
 /// Whether any of a box could be in the picture.
 fn seen(to_clip: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
     let mut out = [true; 5];
@@ -772,6 +809,11 @@ fn seen(to_clip: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
         }
     }
     !out.contains(&true)
+}
+
+/// The room that a section takes. Plants and fluids reach slightly past it.
+fn around(corner: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    (corner.map(|n| n - 1.), corner.map(|n| n + 17.))
 }
 
 fn count(n: i32) -> Result<u32, String> {
@@ -824,6 +866,7 @@ impl World {
         options: &Options,
         block: &mut Block,
         pixels: &[u8],
+        clock: Clock,
     ) -> Result<Self, String> {
         let mut colors = Vec::with_capacity(256);
         for _ in 0..256 {
@@ -838,6 +881,7 @@ impl World {
         let mut renderer =
             Renderer::sized(device, queue, FORMAT, own, views, colors, tiles.leafy, SIZE)?;
         renderer.set_maps(Some(tiles.maps()));
+        renderer.time(clock.clone());
         let most = 4096;
         Ok(Self {
             corners: corners(device, most),
@@ -852,6 +896,11 @@ impl World {
             pack,
             revision: None,
             tracer: None,
+            sides: HashMap::new(),
+            walks: Default::default(),
+            hides: true,
+            counts: [0; 2],
+            clock,
         })
     }
 
@@ -861,6 +910,7 @@ impl World {
             return None;
         }
         self.revision = Some(options.revision);
+        self.hides = options.on("skip_hidden");
         let mut problem = None;
         if self.pack != *options.pack() {
             let rules = &options.pack().rules;
@@ -894,6 +944,12 @@ impl World {
     #[cfg(test)]
     pub fn again(&mut self) {
         self.revision = None;
+        self.renderer.forget();
+    }
+
+    /// Sections drawn and hidden, and how much was drawn, in the last frame.
+    pub fn counts(&self) -> ([u32; 2], Drawn) {
+        (self.counts, self.renderer.drawn())
     }
 
     /// The middle of a picture on the sheet.
@@ -946,6 +1002,7 @@ impl World {
                     for mut parts in self.sections.remove(&at).into_iter().flatten() {
                         forget(&mut self.tracer, &mut parts);
                     }
+                    self.sides.remove(&at);
                 }
                 5 => {
                     let at = [block.int()?, block.int()?, block.int()?];
@@ -959,6 +1016,7 @@ impl World {
                     }
                 }
                 6 => {
+                    self.sides.clear();
                     for mut parts in self.sections.drain().flat_map(|s| s.1) {
                         forget(&mut self.tracer, &mut parts);
                     }
@@ -983,6 +1041,13 @@ impl World {
                     for (_, mut parts) in self.moving.drain(..) {
                         forget(&mut self.tracer, &mut parts);
                     }
+                }
+                // Older recordings don't have this one.
+                10 => {
+                    let at = [block.int()?, block.int()?, block.int()?];
+                    let (low, high) = (block.int()? as u32, block.int()? as u32);
+                    let sides = u64::from(high) << 32 | u64::from(low);
+                    self.sides.insert(at, sides & OPEN);
                 }
                 other => return Err(format!("Unknown change {other}.")),
             }
@@ -1024,6 +1089,11 @@ impl World {
         if moves {
             self.moving.push((at, parts));
             return;
+        }
+        // Until the game says what the new blocks hide, they hide nothing. Water
+        // is also sorted again without any change.
+        if layer < 3 {
+            self.sides.remove(&at);
         }
         let section = self.sections.entry(at).or_default();
         if let Some(place) = section.get_mut(layer) {
@@ -1095,6 +1165,7 @@ impl World {
     ) {
         let camera = look.camera(self.origin);
         let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.clock.mark(&mut encoder, Work::Light);
         let mut given = self.given(look);
         if let Some(tracer) = &mut self.tracer {
             given.rays = Some(tracer.ready(&mut encoder, &self.corners, self.origin));
@@ -1103,6 +1174,7 @@ impl World {
         given.hand = Some((things.hand, hand));
         given.casts = things.casts;
         self.renderer.given(given);
+        self.clock.mark(&mut encoder, Work::Terrain);
         let corner = [self.origin[0], 0, self.origin[1]];
         let place =
             |cell: [i32; 3], at: [f32; 3]| [0, 1, 2].map(|i| (cell[i] - corner[i]) as f32 + at[i]);
@@ -1115,42 +1187,68 @@ impl World {
                 ..b.birth
             })
             .collect();
-        let reach = f32::from(u8::from(self.lens("shadows") > 0.)) * self.lens("shadow_range");
-        let mut shown: Vec<(f32, [f32; 3], &Part)> = Vec::new();
-        let still = self.sections.iter().flat_map(|(at, parts)| {
-            let parts = parts.iter().flatten();
-            parts.map(move |p| (at, p))
-        });
-        let moving = self.moving.iter().flat_map(|(at, parts)| {
-            let parts = parts.iter();
-            parts.map(move |p| (at, p))
-        });
-        for (at, part) in still.chain(moving) {
-            let corner = [
-                (at[0] * 16 - self.origin[0]) as f32,
+        let from_sun = self.renderer.sun_view(look.toward_sun()).map(|s| s.0);
+        self.walk(&camera, from_sun, look.fluid == 3);
+        let (sections, [eyes, sun]) = (&self.sections, &self.walks);
+        let origin = self.origin;
+        let corner = |at: &[i32; 3]| {
+            [
+                (at[0] * 16 - origin[0]) as f32,
                 (at[1] * 16) as f32,
-                (at[2] * 16 - self.origin[1]) as f32,
-            ];
-            let away = [0, 1, 2].map(|i| corner[i] + 8. - camera.at[i]);
-            let flat = away[0].hypot(away[2]);
-            // Shapes behind the player can still throw a shadow into view.
-            // Plants and fluids reach slightly past their section.
-            let low = corner.map(|n| n - 1.);
-            let high = corner.map(|n| n + 17.);
-            if flat < reach * 1.5 + 16. || seen(&camera.to_clip, low, high) {
-                let far = flat.hypot(away[1]);
-                shown.push((far, corner, part));
+                (at[2] * 16 - origin[1]) as f32,
+            ]
+        };
+        let away = |corner: &[f32; 3]| [0, 1, 2].map(|i| corner[i] + 8. - camera.at[i]);
+        let far = |corner: &[f32; 3]| {
+            let [x, y, z] = away(corner);
+            x.hypot(z).hypot(y)
+        };
+        let mut shown: Vec<(f32, [f32; 3], &Part)> = Vec::new();
+        let mut casters: Vec<Mesh<'_>> = Vec::new();
+        let corners = &self.corners;
+        let shades =
+            |p: &&Part| matches!(p.surface, Surface::Block | Surface::Ice | Surface::Glass);
+        // Flames burn near the player even where they can't be seen, since their
+        // smoke and light may be.
+        let reach = f32::from(u8::from(self.lens("shadows") > 0.)) * self.lens("shadow_range");
+        let mut burning: Vec<Wick> = Vec::new();
+        for (at, parts) in sections {
+            let all = || parts.iter().flatten();
+            let corner = corner(at);
+            let (low, high) = around(corner);
+            let mut wicks = all().flat_map(|p| &p.wicks).peekable();
+            if wicks.peek().is_some() {
+                let [x, _, z] = away(&corner);
+                if x.hypot(z) < reach * 1.5 + 16. || seen(&camera.to_clip, low, high) {
+                    burning.extend(wicks.map(|&[w, up]| Wick {
+                        at: [0, 1, 2].map(|i| corner[i] + w[i]),
+                        up,
+                        around: false,
+                    }));
+                }
+            }
+            if from_sun.is_some() && sun.reached(*at) {
+                casters.extend(all().filter(shades).map(|p| p.mesh(corners, corner)));
+            }
+            if eyes.reached(*at) {
+                shown.extend(all().map(|p| (far(&corner), corner, p)));
+            } else if eyes.reached([at[0], at[1] + 1, at[2]]) {
+                // Flames are taller than their block.
+                let tall = |p: &&Part| matches!(p.surface, Surface::Fire | Surface::Flames);
+                shown.extend(all().filter(tall).map(|p| (far(&corner), corner, p)));
             }
         }
-        let burning = shown.iter().flat_map(|(_, corner, part)| {
-            let wicks = part.wicks.iter();
-            wicks.map(move |&[w, up]| Wick {
-                at: [0, 1, 2].map(|i| corner[i] + w[i]),
-                up,
-                around: false,
-            })
-        });
-        let mut wicks: Vec<_> = burning.collect();
+        for (at, parts) in &self.moving {
+            let corner = corner(at);
+            let (low, high) = around(corner);
+            if from_sun.is_some_and(|m| casts(&m, low, high)) {
+                casters.extend(parts.iter().filter(shades).map(|p| p.mesh(corners, corner)));
+            }
+            if seen(&camera.to_clip, low, high) {
+                shown.extend(parts.iter().map(|p| (far(&corner), corner, p)));
+            }
+        }
+        let mut wicks = burning;
         wicks.extend(look.torches.iter().map(|&[at, up]| {
             let at = [0, 1, 2].map(|i| look.rest[i] + at[i]);
             Wick {
@@ -1182,13 +1280,7 @@ impl World {
         });
         let meshes: Vec<_> = shown
             .iter()
-            .map(|(_, offset, part)| Mesh {
-                surface: part.surface,
-                vertices: &part.vertices,
-                indices: Some(&self.corners),
-                count: part.quads * 6,
-                offset: *offset,
-            })
+            .map(|(_, offset, part)| part.mesh(corners, *offset))
             .collect();
         let scene = Scene {
             eye: Eye {
@@ -1213,9 +1305,77 @@ impl World {
             hand: None,
             solid: &|_| false,
         };
-        self.renderer.draw(&mut encoder, &scene, size);
+        let casters = from_sun.map(|_| &casters[..]);
+        self.renderer.draw_with(&mut encoder, &scene, casters, size);
         self.renderer.present(&mut encoder, output);
+        // The driver works through every draw here, and nearly all are terrain.
+        self.clock.turn(Work::Terrain);
         self.queue.submit([encoder.finish()]);
+        self.clock.turn(Work::Light);
+    }
+    /// Find what the eye and the sun can reach. Without that, it is everything in
+    /// their pictures. An eye that is `buried` sees through everything.
+    fn walk(&mut self, camera: &Camera, from_sun: Option<[[f32; 4]; 4]>, buried: bool) {
+        let origin = self.origin;
+        let bounds = |at: [i32; 3]| {
+            around([
+                (at[0] * 16 - origin[0]) as f32,
+                (at[1] * 16) as f32,
+                (at[2] * 16 - origin[1]) as f32,
+            ])
+        };
+        // One more section on every side for lines that come from outside.
+        let ends = |keep: &dyn Fn([i32; 3]) -> bool| {
+            let mut ends: Option<[[i32; 3]; 2]> = None;
+            for at in self.sections.keys().filter(|at| keep(**at)) {
+                let [low, high] = ends.unwrap_or([*at; 2]);
+                ends = Some([
+                    [0, 1, 2].map(|i| low[i].min(at[i])),
+                    [0, 1, 2].map(|i| high[i].max(at[i])),
+                ]);
+            }
+            ends.map(|[low, high]| [low.map(|n| n - 1), high.map(|n| n + 1)])
+        };
+        let nothing = [[0; 3], [-1; 3]];
+        let [eyes, sun] = &mut self.walks;
+        let [x, y, z] = camera.at.map(|n| (n / 16.).floor() as i32);
+        let eye = [x + origin[0] / 16, y, z + origin[1] / 16];
+        let looks = |at: [i32; 3]| {
+            let (low, high) = bounds(at);
+            seen(&camera.to_clip, low, high)
+        };
+        let whole = ends(&|_| true).unwrap_or(nothing);
+        if self.hides && !buried {
+            eyes.look(whole, eye, &self.sides, looks);
+        } else {
+            eyes.all(whole, looks);
+        }
+        self.counts = [0; 2];
+        for at in self
+            .sections
+            .iter()
+            .filter(|s| s.1.iter().any(|p| !p.is_empty()))
+        {
+            if eyes.reached(*at.0) {
+                self.counts[0] += 1;
+            } else if looks(*at.0) {
+                self.counts[1] += 1;
+            }
+        }
+        if let Some(m) = from_sun {
+            let toward = [0, 1, 2].map(|c| -m[c][2]);
+            let size = toward.iter().map(|n| n * n).sum::<f32>().sqrt();
+            let inside = |at: [i32; 3]| {
+                let (low, high) = bounds(at);
+                casts(&m, low, high)
+            };
+            let ends = ends(&inside).unwrap_or(nothing);
+            if self.hides {
+                sun.shine(ends, toward.map(|n| n / size), &self.sides, inside);
+            } else {
+                sun.all(ends, inside);
+            }
+        }
     }
     pub fn lens(&self, id: &str) -> f32 {
         self.renderer.setting(id)

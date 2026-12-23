@@ -11,6 +11,7 @@ mod card;
 mod chat;
 #[cfg(windows)]
 mod gl;
+mod hide;
 #[cfg(windows)]
 mod host;
 mod notes;
@@ -19,6 +20,8 @@ mod profiles;
 #[cfg(windows)]
 mod share;
 mod shots;
+#[cfg(windows)]
+mod speed;
 mod stats;
 #[cfg(all(windows, any(test, feature = "record")))]
 mod tape;
@@ -30,6 +33,7 @@ mod world;
 #[cfg(windows)]
 mod entry {
     use crate::{block::Block, host::Host};
+    use kestrel_render::Part;
     use std::{
         cell::RefCell,
         ffi::c_void,
@@ -72,6 +76,24 @@ mod entry {
             None => Err("Kestrel isn't running.".into()),
         })
     }
+    /// The same, and the time counts as this part of the frame.
+    fn under(
+        part: Part,
+        work: impl FnOnce(&mut Host) -> Result<i32, String>,
+    ) -> Result<i32, String> {
+        with(|host| host.under(part, work))
+    }
+
+    /// What the game does next. Never answers, since nothing depends on it.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_mark(_: *mut c_void, _: *mut c_void, part: i32) {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            with(|host| {
+                host.mark(part);
+                Ok(0)
+            })
+        }));
+    }
 
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_open(
@@ -97,7 +119,7 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| host.frame(block)))
+        call(at, size, |block| under(Part::Hud, |host| host.frame(block)))
     }
 
     #[unsafe(no_mangle)]
@@ -107,7 +129,7 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| host.hud(block)))
+        call(at, size, |block| under(Part::Hud, |host| host.hud(block)))
     }
 
     #[unsafe(no_mangle)]
@@ -117,7 +139,7 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| host.above(block)))
+        call(at, size, |block| under(Part::Hud, |host| host.above(block)))
     }
 
     #[unsafe(no_mangle)]
@@ -127,7 +149,7 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| host.input(block)))
+        call(at, size, |block| under(Part::Hud, |host| host.input(block)))
     }
 
     #[unsafe(no_mangle)]
@@ -140,7 +162,7 @@ mod entry {
         bytes: i32,
     ) -> i32 {
         call(at, size, |block| {
-            with(|host| host.tell(block, data(from, bytes)))
+            under(Part::Hud, |host| host.tell(block, data(from, bytes)))
         })
     }
 
@@ -178,7 +200,7 @@ mod entry {
         bytes: i32,
     ) -> i32 {
         call(at, size, |block| {
-            with(|host| host.mesh(block, data(from, bytes)))
+            under(Part::Terrain, |host| host.mesh(block, data(from, bytes)))
         })
     }
 
@@ -189,7 +211,9 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| host.feed(block)))
+        call(at, size, |block| {
+            under(Part::Terrain, |host| host.feed(block))
+        })
     }
 
     #[unsafe(no_mangle)]
@@ -199,7 +223,9 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| host.world(block)))
+        call(at, size, |block| {
+            under(Part::Terrain, |host| host.world(block))
+        })
     }
 
     #[unsafe(no_mangle)]
@@ -209,7 +235,9 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| host.lens(block)))
+        call(at, size, |block| {
+            under(Part::Terrain, |host| host.lens(block))
+        })
     }
 
     #[unsafe(no_mangle)]
@@ -219,7 +247,9 @@ mod entry {
         at: i64,
         size: i32,
     ) -> i32 {
-        call(at, size, |block| with(|host| host.keep(block)))
+        call(at, size, |block| {
+            under(Part::Light, |host| host.keep(block))
+        })
     }
 
     #[unsafe(no_mangle)]

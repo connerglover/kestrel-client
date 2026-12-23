@@ -165,7 +165,7 @@ screen hud {
   }
 
   // Readouts, one below the other until you move them.
-  let y0 = 12
+  let y0 = speed ? 26 + 100 + 22 * len(speed.rows) + (speed.recording ? 22 : 0) + (speed.lowered != "" ? 24 : 0) : 12
   if plugins.fps.on { box { label: "Frames per second"  absolute: true  left: 12  top: y0  Plate(plugins.fps, true) } }
   let y1 = y0 + (plugins.fps.on ? 30 : 0)
   if plugins.cps.on { box { label: "Clicks per second"  absolute: true  left: 12  top: y1  Plate(plugins.cps, true) } }
@@ -201,6 +201,17 @@ screen hud {
   if plugins.frame_graph.on { box { label: "Frame graph"  absolute: true  left: 12  top: y16  Graph(plugins.frame_graph) } }
   let y17 = y16 + (plugins.frame_graph.on ? 72 : 0)
   if plugins.keystrokes.on { box { label: "Keystrokes"  absolute: true  left: 12  top: y17 + 4  Keys(plugins.keystrokes) } }
+  // Where the time goes, from the page about speed. It moves the rest down.
+  if speed {
+    column {
+      label: "Speed of the game"  absolute: true  left: 12  top: 12  width: 330  padding: [10, 12]  gap: 6  radius: 8  fill: plate  size: 13  weight: 640
+      row { align: center  text { text: speed.fps + " FPS"  grow: 1  size: 15  weight: 760 }  text { text: speed.ms  color: soft } }
+      row { height: 48  gap: 1.5  align: end  each b in speed.bars { box { grow: 1  width: 0  height: max(1.5, 48 * b.high)  fill: b.slow ? #ffb185 : #a9c8ee } } }
+      each r in speed.rows { row { text { text: r.name  grow: 1  color: soft }  text { text: r.time } } }
+      if speed.recording { text { text: "Recording" } }
+      if speed.lowered != "" { text { text: speed.lowered  color: #ffd2b0  wrap: true } }
+    }
+  }
   // Plugins that this theme doesn't know yet.
   column {
     label: "Other plugins"  absolute: true  left: 12  top: y17 + (plugins.keystrokes.on ? 180 : 0)  gap: 4  align: start

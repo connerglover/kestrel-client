@@ -62,6 +62,8 @@ public final class Hooks {
             Native.begin();
             Native.text(Agent.folder.getPath());
             Native.text(MinecraftClient.getInstance().runDirectory.getAbsolutePath());
+            org.lwjgl.opengl.DisplayMode screen = Display.getDesktopDisplayMode();
+            Native.block().putInt(screen.getWidth()).putInt(screen.getHeight()).putInt(screen.getFrequency());
             int todo = Native.open();
             World.wanted = (todo & WORLD) != 0;
             Views.on = (todo & VIEWS) != 0;
@@ -138,7 +140,12 @@ public final class Hooks {
      * before the game answers again.
      */
     public static void update() {
+        Speed.over();
         Display.update();
+        // Drivers hold the game back in the first question after a picture, not in
+        // the call above. The game asks one anyway.
+        org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MATRIX_MODE);
+        Speed.mark(Speed.GAME);
         boolean hidden = Display.isCreated() && !Display.isVisible();
         MinecraftClient.getInstance().skipGameRender = hidden;
         if (hidden) {

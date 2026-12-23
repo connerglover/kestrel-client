@@ -9,6 +9,7 @@ mod exchange;
 pub mod import;
 mod kept;
 mod lockdown;
+pub mod machine;
 mod minecraft;
 mod offline;
 mod options;

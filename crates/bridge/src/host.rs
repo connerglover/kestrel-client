@@ -6,6 +6,7 @@ use crate::{
     card,
     profiles::Profiles,
     share::{FORMAT, Share},
+    speed::{From, Speed},
     stats::Seen,
     world::{Look, World},
 };
@@ -23,6 +24,8 @@ use kestrel_plugins::{
     live::{Card, FRAMES, Frames, Game, News, Places, SETTINGS, Wire},
     panel,
 };
+use kestrel_render::Part;
+use kestrel_store::machine::{Line, Machine, Mine};
 use serde_json::json;
 use std::{
     collections::BTreeSet,
@@ -46,6 +49,8 @@ const EDITING: i32 = 128;
 const VIEWS: i32 = 256;
 /// The player wants Minecraft's own menus.
 const FAMILIAR: i32 = 512;
+/// What `mark` gets when a frame is over.
+const OVER: i32 = 100;
 // What `tell` answers.
 const HIDE: i32 = 1;
 const USE: i32 = 2;
@@ -87,6 +92,15 @@ pub struct Host {
     last: Option<Instant>,
     frames: i32,
     times: [f32; FRAMES],
+    speed: Speed,
+    /// The options that the measured times belong to.
+    timed: u64,
+    /// The display's size and how often it shows a picture.
+    screen: [u32; 3],
+    /// The game's window.
+    size: [u32; 2],
+    /// Where recordings go.
+    home: PathBuf,
 }
 
 /// What the launcher passed on.
@@ -185,6 +199,7 @@ impl Host {
     pub fn open(block: &mut Block) -> Result<Self, String> {
         let (addon, game) = (block.text()?, block.text()?);
         let (addon, game) = (Path::new(&addon), Path::new(&game));
+        let screen = [block.int()?, block.int()?, block.int()?].map(|n| n.clamp(0, 32768) as u32);
         let share = Share::open()?;
         let launch = launcher().unwrap_or_else(|| Launch {
             home: game.into(),
@@ -251,7 +266,13 @@ impl Host {
             last: None,
             frames: 0,
             times: [0.; FRAMES],
+            speed: Speed::default(),
+            timed: 0,
+            screen,
+            size: [0; 2],
+            home: home.clone(),
         };
+        host.timed = host.options.revision;
         host.watch_card();
         Ok(host)
     }
@@ -266,6 +287,158 @@ impl Host {
     pub fn change_names(&self) -> String {
         let names: Vec<_> = CHANGES.iter().map(|c| c.0).collect();
         names.join(",")
+    }
+    /// Do some work of Kestrel's that counts as this part of the frame.
+    pub fn under<T>(&mut self, part: Part, work: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.share.mark(part);
+        let done = work(self);
+        self.share.mark(before);
+        done
+    }
+    /// The game says what it does next, or that a frame is over.
+    pub fn mark(&mut self, what: i32) {
+        if let Some(part) = Part::read(what) {
+            self.share.mark(part);
+        } else if what == OVER {
+            self.over();
+        }
+    }
+    fn over(&mut self) {
+        // Every few frames are enough for the card.
+        let next = self.frames % 4 == 0;
+        let (frame, times) = self.share.frame(next);
+        let now = self.start.elapsed().as_secs_f64();
+        // After a change, what was measured before says nothing.
+        if self.timed != self.options.revision && !self.open {
+            self.options.ease(Default::default());
+            self.timed = self.options.revision;
+            self.speed.forget();
+        }
+        self.speed.stale = self.timed != self.options.revision;
+        if self.open {
+            self.speed.stops();
+        }
+        if let Some(world) = &self.world {
+            self.speed.drew(world.counts());
+        }
+        if let Some(said) = self.speed.over(now, frame, times) {
+            self.book.over(now, said);
+        }
+        let [game, own] = self.share.answers();
+        for (from, all) in [(From::Game, game), (From::Kestrel, own)] {
+            for (frame, times) in all {
+                self.speed.card(frame, from, times);
+            }
+        }
+        if !self.open
+            && let Some(new) = self.speed.adapt(now, &self.options)
+        {
+            self.options.ease(new);
+            self.timed = self.options.revision;
+        }
+    }
+    fn machine(&self) -> Machine {
+        let card = self.share.card.as_ref();
+        let [w, h, hz] = self.screen;
+        let threads = std::thread::available_parallelism();
+        Machine {
+            gpu: card.map_or("Your graphics card".into(), |c| c.name.clone()),
+            strong: self.share.strong,
+            memory: card.map_or(0., |c| c.whole),
+            size: [w, h],
+            hz,
+            threads: threads.map_or(4, usize::from),
+        }
+    }
+    /// What the settings that matter for speed are now.
+    fn speeds(&self) -> Mine {
+        let o = &self.options;
+        Mine {
+            look: (o.look_id().into(), o.label()),
+            chunks: o.num("view") as u32,
+            frames: o.num("max_fps") as u32,
+            wait: o.on("vsync"),
+            adaptive: o.on("adaptive"),
+            fast: self.speed.fits(self.screen[2], o),
+            busy: self.speed.busy(self.screen[2]),
+        }
+    }
+    /// Show the menu where the time goes and what would suit this computer.
+    fn show_speed(&mut self) {
+        self.speed.stale = self.timed != self.options.revision;
+        let machine = self.machine();
+        let line = |l: Line| {
+            Value::map([
+                ("name", l.name.into()),
+                ("note", l.note.as_str().into()),
+                ("value", l.value.as_str().into()),
+                ("new", l.new.into()),
+            ])
+        };
+        let lines = machine.lines(&self.speeds());
+        let advice = Value::map([
+            ("name", machine.name().as_str().into()),
+            ("note", machine.note().as_str().into()),
+            ("same", (!lines.iter().any(|l| l.new)).into()),
+            ("saved", self.profiles.is_some().into()),
+            ("rows", lines.into_iter().map(line).collect()),
+        ]);
+        self.menu.fact("speed", self.speed.data(&self.options));
+        self.menu.fact("advice", advice);
+    }
+    /// Carry out what the player did on the page about speed.
+    fn speed_work(&mut self, action: &str) {
+        match action {
+            "speed_lower" => {
+                if let Some(step) = self.speed.step(&self.options)
+                    && self.options.set(step.id, step.to)
+                {
+                    self.menu.mention(step.done);
+                }
+            }
+            "speed_use" => {
+                if self.profiles.is_some() && !self.back_up() {
+                    return;
+                }
+                let (machine, mine) = (self.machine(), self.speeds());
+                if let Some(look) = machine.look(&mine) {
+                    self.options.preset(look);
+                }
+                let (frames, wait) = machine.frames();
+                self.options.set("view", machine.chunks_for(&mine).into());
+                self.options.set("max_fps", frames.into());
+                self.options.set("vsync", wait.into());
+                if self.options.shaders() {
+                    self.options.set("adaptive", true.into());
+                    self.options.set("adaptive_fps", machine.aim().into());
+                }
+                match self.options.save() {
+                    Ok(()) => self.menu.mention("The recommended settings are in use."),
+                    Err(e) => self.menu.say(e),
+                }
+            }
+            "speed_record" => {
+                let [w, h] = self.size;
+                let about = format!("{}, {w} x {h}", self.options.label());
+                self.speed.record(about);
+                self.menu.mention(if self.speed.recording() {
+                    "Recording starts when you close the menu."
+                } else {
+                    "The recording stopped."
+                });
+            }
+            "speed_save" => {
+                let folder = self.home.join("recordings");
+                match self.speed.save(&folder, "Speed recording") {
+                    Ok(path) => self
+                        .menu
+                        .say(format!("The file is saved as {}.", path.display())),
+                    Err(e) => self.menu.say(e),
+                }
+            }
+            _ => {}
+        }
+        self.show_speed();
     }
     /// Whether the game shows its own menus, screens and HUD.
     fn familiar(&self) -> bool {
@@ -300,7 +473,14 @@ impl Host {
         self.world = None;
         #[cfg(feature = "record")]
         let start = block.place();
-        self.world = Some(World::open(d, q, &self.options, block, pixels)?);
+        self.world = Some(World::open(
+            d,
+            q,
+            &self.options,
+            block,
+            pixels,
+            self.share.clock.clone(),
+        )?);
         #[cfg(feature = "record")]
         crate::tape::write(b'A', &[block.since(start), pixels]);
         Ok(0)
@@ -332,6 +512,10 @@ impl Host {
             ],
         );
         self.drawn()?.mesh(at, layer, data);
+        // Water is also sorted again without any change.
+        if layer < 3 {
+            self.speed.builds();
+        }
         Ok(0)
     }
     /// Camera settings that the game applies itself.
@@ -562,6 +746,7 @@ impl Host {
             Ok((mut options, notice)) => {
                 // Whoever watches the options has to see that they changed.
                 options.revision = self.options.revision + 1;
+                self.speed.adapt = Default::default();
                 options.knows(FAMILIAR_SETTING);
                 self.options = options;
                 notices.extend(notice);
@@ -592,15 +777,22 @@ impl Host {
             self.menu.say(notices.join(" "));
         }
     }
-    fn back_up(&mut self) {
+    /// Answers whether that worked.
+    fn back_up(&mut self) -> bool {
         let Some(profiles) = &mut self.profiles else {
-            return;
+            return false;
         };
         self.choices.refresh();
         let done = self.options.save();
         match done.and_then(|()| profiles.back_up(&self.choices)) {
-            Ok(name) => self.menu.mention(format!("Backed up {name}.")),
-            Err(e) => self.menu.say(e),
+            Ok(name) => {
+                self.menu.mention(format!("Backed up {name}."));
+                true
+            }
+            Err(e) => {
+                self.menu.say(e);
+                false
+            }
         }
     }
     fn list_plugins(&mut self) {
@@ -715,10 +907,14 @@ impl Host {
         let all: Vec<_> = self.plugins.all().collect();
         let (choices, listening) = (&mut self.choices, &mut self.listening);
         let (mut touched, mut problem, mut layout) = (false, None, None);
-        let mut noted = Vec::new();
+        let (mut noted, mut speed) = (Vec::new(), None);
         let asks = self.menu.work_with(&mut self.options, &mut |name, args| {
             if book::knows(name) {
                 noted.push((name.to_string(), args.to_vec()));
+                return true;
+            }
+            if name.starts_with("speed_") {
+                speed = Some(name.to_string());
                 return true;
             }
             layout = match name {
@@ -747,6 +943,9 @@ impl Host {
             done.is_some()
         });
         self.book_work(noted);
+        if let Some(action) = speed {
+            self.speed_work(&action);
+        }
         if touched {
             self.choose();
             self.list_plugins();
@@ -902,6 +1101,9 @@ impl Host {
     /// The game drew its own HUD. Show it to the plugins and draw theirs.
     pub fn hud(&mut self, block: &mut Block) -> Result<i32, String> {
         self.time();
+        if !self.open {
+            self.speed.plays();
+        }
         let size = [block.int()?, block.int()?].map(|n| n.clamp(0, 16384) as u32);
         let dpi = block.num()?.clamp(0.5, 8.);
         // One of the game's own pixels, first in the window's and then in ours.
@@ -999,6 +1201,7 @@ impl Host {
         }
         self.shown.calm = self.options.on("calm");
         let now = self.start.elapsed().as_secs_f64();
+        self.shown.speed = self.speed.panel(now, &self.options);
         self.shown.message = self.book.message(now).into();
         if !size.contains(&0) {
             let now = self.start.elapsed().as_secs_f64();
@@ -1061,6 +1264,7 @@ impl Host {
         if size.contains(&0) {
             return Ok(self.wants());
         }
+        self.size = size;
         let now = self.start.elapsed().as_secs_f64();
         let logical = size.map(|n| n as f32 / dpi);
 
@@ -1074,8 +1278,10 @@ impl Host {
             self.list_profiles();
             self.book.look();
             self.show_book();
+            self.show_speed();
         } else if open && self.listed != self.options.revision {
             self.show_profiles();
+            self.show_speed();
         }
         if !open
             && self.open

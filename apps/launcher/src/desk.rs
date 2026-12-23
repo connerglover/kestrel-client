@@ -737,6 +737,7 @@ impl Desk {
                 if self.running.is_some() {
                     return Err("The game is already running.".into());
                 }
+                self.library.list_profiles()?;
                 let safe = &**name == "play_safe";
                 let server = args.first().and_then(Value::num).map(|n| n as u64);
                 let official = self.library.build().filter(|b| b.official).map(|b| b.id);

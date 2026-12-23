@@ -37,6 +37,45 @@ public final class Trial implements Runnable {
         }
     }
 
+    /** Every two seconds, write what the game's thread was doing most often. */
+    private static void watch(final Thread game, final File to) {
+        Thread watcher = new Thread("Trial watch") {
+            @Override
+            public void run() {
+                try (java.io.PrintWriter out = new java.io.PrintWriter(to, "UTF-8")) {
+                    for (int round = 0;; round++) {
+                        java.util.Map<String, Integer> seen = new java.util.HashMap<String, Integer>();
+                        for (int i = 0; i < 400; i++) {
+                            Thread.sleep(5);
+                            StringBuilder line = new StringBuilder();
+                            StackTraceElement[] calls = game.getStackTrace();
+                            for (int c = 0; c < Math.min(6, calls.length); c++) {
+                                String owner = calls[c].getClassName();
+                                line.append(owner.substring(owner.lastIndexOf('.') + 1)).append('.')
+                                        .append(calls[c].getMethodName()).append(':')
+                                        .append(calls[c].getLineNumber()).append("  ");
+                            }
+                            Integer had = seen.get(line.toString());
+                            seen.put(line.toString(), had == null ? 1 : had + 1);
+                        }
+                        out.println("Round " + round + ", " + MinecraftClient.getCurrentFps() + " FPS");
+                        java.util.List<java.util.Map.Entry<String, Integer>> list =
+                                new java.util.ArrayList<java.util.Map.Entry<String, Integer>>(seen.entrySet());
+                        java.util.Collections.sort(list, (a, b) -> b.getValue() - a.getValue());
+                        for (int i = 0; i < Math.min(9, list.size()); i++) {
+                            out.println("  " + list.get(i).getValue() + "  " + list.get(i).getKey());
+                        }
+                        out.flush();
+                    }
+                } catch (Exception stopped) {
+                    Hooks.say("Trial watch stopped. " + stopped);
+                }
+            }
+        };
+        watcher.setDaemon(true);
+        watcher.start();
+    }
+
     private void next() {
         step++;
         count = 0;
@@ -243,9 +282,15 @@ public final class Trial implements Runnable {
                 if (seconds < Double.parseDouble(words[1])) {
                     return;
                 }
+            } else if (words[0].equals("watch")) {
+                watch(Thread.currentThread(), new File(folder, "stacks.txt"));
             } else if (words[0].equals("start")) {
                 client.startIntegratedServer(rest, rest, new LevelInfo(12345, LevelInfo.GameMode.CREATIVE, false, false,
                         LevelGeneratorType.getTypeFromName("flat")).enableCommands());
+            } else if (words[0].equals("land")) {
+                // Hills, trees and caves instead of a plain.
+                client.startIntegratedServer(rest, rest, new LevelInfo(Long.parseLong(rest), LevelInfo.GameMode.CREATIVE,
+                        true, false, LevelGeneratorType.DEFAULT).enableCommands());
             } else if (words[0].equals("world")) {
                 // Until a world is open and shown.
                 if (client.player == null || client.currentScreen != null) {

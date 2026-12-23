@@ -1,0 +1,111 @@
+wait 6
+size 1280 720
+land 12345
+world
+wait 3
+cheat gamerule doDaylightCycle false
+cheat time set 3000
+pause
+wait 1
+click 176 502
+wait 1
+click 132 314
+wait 1
+shot 0 early
+click 1104 106
+wait 1
+key 1
+wait 1
+key 1
+wait 25
+free
+wait 12
+shot 1 panel
+pause
+wait 1
+click 176 502
+wait 1
+click 132 314
+wait 1
+shot 2 simple
+click 418 187
+wait 1
+wheel -30
+wait 1
+shot 3 detailed
+wheel 30
+click 344 187
+wait 1
+click 1094 520
+wait 1
+shot 4 advice
+click 1000 40
+wait 1
+click 1155 571
+wait 1
+shot 5 adaptive
+wheel -30
+wait 1
+shot 6 lower
+click 390 644
+wait 1
+shot 7 recording
+key 1
+wait 1
+key 1
+wait 8
+shot 8 lowered
+wait 60
+shot 9 done
+pause
+wait 1
+click 176 502
+wait 1
+click 132 314
+wait 1
+shot 10 adapted
+move 700 400
+wait 0.2
+wheel -30
+wait 1
+shot 11 kept
+click 600 644
+wait 1
+shot 12 saved
+click 132 278
+wait 1
+click 1108 118
+wait 1
+shot 13 look
+click 132 314
+wait 1
+move 700 400
+wait 0.2
+wheel -30
+wait 1
+click 988 434
+wait 1
+shot 14 aim
+size 2560 1440
+wait 1
+key 1
+wait 1
+key 1
+free
+wait 14
+shot 15 lowered
+size 1280 720
+wait 40
+shot 16 back
+pause
+wait 1
+click 176 502
+wait 1
+click 132 314
+wait 1
+click 1094 520
+wait 1
+shot 17 advice
+click 827 569
+wait 2
+shot 18 used

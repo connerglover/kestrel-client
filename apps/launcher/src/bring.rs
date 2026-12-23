@@ -9,6 +9,7 @@ use crate::{
 use kestrel_interface::Value;
 use kestrel_store::{
     import::{Found, LAUNCHERS, Place, Step, Wanted},
+    machine::{Line, Machine, Mine, limit},
     own::Part,
     share::{self, Shared},
 };
@@ -62,81 +63,38 @@ enum Import {
     /// It is over. Says how it went.
     Over(String),
 }
-/// What a computer can do.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Machine {
-    pub gpu: String,
-    /// It has a graphics card of its own.
-    pub strong: bool,
-    pub size: [u32; 2],
-    pub hz: u32,
-    pub cores: usize,
-}
-impl Machine {
-    fn chunks(&self) -> u32 {
-        match (self.strong, self.cores) {
-            (true, 8..) => 16,
-            (true, _) => 12,
-            _ => 8,
-        }
-    }
-    /// The frame rate limit, where 260 is none, and whether to wait for the display.
-    fn frames(&self) -> (u32, bool) {
-        if self.strong {
-            (((self.hz / 10 + 1) * 10).clamp(60, 260), false)
-        } else {
-            ((self.hz.div_ceil(10) * 10).clamp(30, 260), true)
-        }
-    }
-    fn lines(&self) -> Vec<(String, String)> {
-        let (frames, wait) = self.frames();
-        [
-            ("renderDistance", self.chunks().to_string()),
-            ("maxFps", frames.to_string()),
-            ("enableVsync", wait.to_string()),
-        ]
-        .map(|(k, v)| (k.into(), v))
-        .into()
-    }
-    fn data(&self) -> Value {
-        let (frames, wait) = self.frames();
-        let [w, h] = self.size;
-        let at = if self.hz > 0 {
-            format!(" at {} Hz", self.hz)
-        } else {
-            String::new()
-        };
-        let kind = if self.strong {
-            "Its own graphics card"
-        } else {
-            "Graphics built into the processor"
-        };
-        let limit = match frames {
-            260 => "No limit".to_string(),
-            n => format!("{n} FPS"),
-        };
-        let why = if wait {
-            "The same as your display, which saves power"
-        } else {
-            "Just above your display, for the least delay"
-        };
+/// What the theme shows about the computer. `mine` is what the profile uses now.
+fn advice(m: &Machine, mine: &Mine) -> Value {
+    let line = |l: Line| {
         Value::map([
-            (
-                "name",
-                format!("{}, {w} x {h}{at}", self.gpu).as_str().into(),
-            ),
-            (
-                "note",
-                format!("{kind}, {} processor cores", self.cores)
-                    .as_str()
-                    .into(),
-            ),
-            ("strong", self.strong.into()),
-            ("chunks", f64::from(self.chunks()).into()),
-            ("frames", limit.as_str().into()),
-            ("frames_note", why.into()),
+            ("name", l.name.into()),
+            ("note", l.note.as_str().into()),
+            ("value", l.value.as_str().into()),
+            ("new", l.new.into()),
         ])
-    }
+    };
+    let lines = m.lines(mine);
+    Value::map([
+        ("name", m.name().as_str().into()),
+        ("note", m.note().as_str().into()),
+        ("strong", m.strong.into()),
+        ("chunks", f64::from(m.chunks()).into()),
+        ("frames", limit(m.frames().0).as_str().into()),
+        ("frames_note", m.frames_note().into()),
+        ("same", (!lines.iter().any(|l| l.new)).into()),
+        ("rows", lines.into_iter().map(line).collect()),
+    ])
+}
+/// The same in the form of Minecraft's own settings.
+fn lines(m: &Machine) -> Vec<(String, String)> {
+    let (frames, wait) = m.frames();
+    [
+        ("renderDistance", m.chunks().to_string()),
+        ("maxFps", frames.to_string()),
+        ("enableVsync", wait.to_string()),
+    ]
+    .map(|(k, v)| (k.into(), v))
+    .into()
 }
 
 #[derive(Default)]
@@ -352,7 +310,10 @@ impl Desk {
             ("imported", b.settings.into()),
             (
                 "machine",
-                b.machine.as_ref().map(Machine::data).unwrap_or_default(),
+                b.machine
+                    .as_ref()
+                    .map(|m| advice(m, &self.library.speed()))
+                    .unwrap_or_default(),
             ),
         ]);
         vec![
@@ -496,8 +457,16 @@ impl Desk {
             "setup_look" => self.library.set_style(&text(0))?,
             "setup_speed" => {
                 if let Some(machine) = &self.bring.machine {
-                    self.library.set_game(&machine.lines())?;
+                    self.library.set_game(&lines(machine))?;
                 }
+            }
+            "speed_use" => {
+                let Some(m) = &self.bring.machine else {
+                    return Ok(true);
+                };
+                let look = m.look(&self.library.speed());
+                self.library.set_speed(&lines(m), look, m.aim())?;
+                self.notice = "These settings are in use. The old ones are in Backups.".into();
             }
             "setup_done" => {
                 self.library.saved.setup = false;
@@ -764,21 +733,4 @@ impl Desk {
         }
         all
     }
-}
-
-#[test]
-fn advice_fits_the_computer() {
-    let machine = |strong, hz, cores| Machine {
-        gpu: "Card".into(),
-        strong,
-        size: [2560, 1440],
-        hz,
-        cores,
-    };
-    assert_eq!(machine(true, 240, 12).frames(), (250, false));
-    assert_eq!(machine(true, 144, 12).chunks(), 16);
-    assert_eq!(machine(true, 144, 4).chunks(), 12);
-    assert_eq!(machine(true, 360, 12).frames(), (260, false));
-    assert_eq!(machine(false, 60, 8).frames(), (60, true));
-    assert_eq!(machine(false, 60, 8).chunks(), 8);
 }

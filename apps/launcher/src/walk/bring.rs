@@ -1,10 +1,7 @@
 //! The first setup, imports, the Files page and sharing, the way a person uses them.
 use super::*;
-use crate::{
-    bring::Machine,
-    files::{Done, Work, tests::BASES},
-};
-use kestrel_store::import::Bases;
+use crate::files::{Done, Work, tests::BASES};
+use kestrel_store::{import::Bases, machine::Machine};
 use std::{io::Write, path::PathBuf};
 
 fn put(path: &Path, bytes: impl AsRef<[u8]>) {
@@ -108,8 +105,35 @@ fn machine(strong: bool) -> Machine {
         strong,
         size: [2560, 1440],
         hz: 144,
-        cores: 12,
+        memory: 0.,
+        threads: 12,
     }
+}
+
+#[test]
+fn recommended_settings_are_shown_before_they_change_anything() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.desk.bring.machine = Some(machine(true));
+    w.desk.library.set_style("cinematic").unwrap();
+    w.desk.refresh();
+    w.wait();
+    w.click("Settings");
+    w.click("General settings");
+    let before = w.desk.library.speed();
+    w.click("Look at them");
+    assert!(w.sees("Test card, 2560 x 1440 at 144 Hz") && w.sees("Balanced"));
+    w.click("Keep mine");
+    assert_eq!(w.desk.library.speed(), before);
+    w.click("Look at them");
+    w.click("Use these");
+    let now = w.desk.library.speed();
+    assert_eq!((now.look.0.as_str(), now.chunks), ("balanced", 16));
+    assert_eq!((now.frames, now.wait, now.adaptive), (150, false, true));
+    assert!(w.desk.notice.contains("Backups"));
+    // Now there is nothing left to change.
+    w.wait();
+    assert!(w.sees("Your settings already match"));
 }
 
 #[test]

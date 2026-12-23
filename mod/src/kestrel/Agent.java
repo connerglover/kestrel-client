@@ -52,8 +52,8 @@ public final class Agent implements ClassFileTransformer {
             CALLS.put(eyes, 1);
         }
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 5);
-        CALLS.put(GAME_RENDERER, 27);
+        CALLS.put(CLIENT, 6);
+        CALLS.put(GAME_RENDERER, 37);
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
@@ -61,7 +61,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(ITEMS, 1);
         CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
-        CALLS.put(HUD, 16);
+        CALLS.put(HUD, 17);
         CALLS.put(CHAT, 7);
         CALLS.put(PLAYER_LIST, 2);
         CALLS.put(PARTICLES, 3);
@@ -82,6 +82,18 @@ public final class Agent implements ClassFileTransformer {
     private static final String PLUGINS = "kestrel/Plugins";
     private static final String SHOWN = "kestrel/Particles";
     private static final String NEAR = "kestrel/Near";
+    private static final String SPEED = "kestrel/Speed";
+    /** Steps that the game times itself while it draws the world, and what they are for. See clock.rs. */
+    private static final Map<String, Integer> STEPS = new HashMap<String, Integer>();
+
+    static {
+        String[] names = {"sky", "prepareterrain", "entities", "outline", "litParticles", "weather", "translucent",
+            "aboveClouds", "hand"};
+        int[] parts = {4, 1, 3, 0, 4, 4, 5, 4, 0};
+        for (int i = 0; i < names.length; i++) {
+            STEPS.put(names[i], parts[i]);
+        }
+    }
     private static final String HELD = "[Ljava/lang/Object;";
 
     static File folder;
@@ -242,6 +254,8 @@ public final class Agent implements ClassFileTransformer {
                     leave(PLUGINS, "dry", "()Z");
                     break;
                 case "avo.a(F)V": // InGameHud.render
+                    super.visitIntInsn(Opcodes.BIPUSH, Speed.HUD);
+                    call(SPEED, "mark", "(I)V");
                     call(PLUGINS, "blur", "()V");
                     break;
                 case "avo.a(Lauk;Lavr;)V": // renderScoreboardObjective
@@ -364,6 +378,11 @@ public final class Agent implements ClassFileTransformer {
         public void visitLdcInsn(Object value) {
             // Names of the steps that the game times while it draws the world.
             if (id.equals("bfk.a(IFJ)V")) {
+                Integer part = STEPS.get(value);
+                if (part != null) {
+                    super.visitIntInsn(Opcodes.BIPUSH, part);
+                    call(SPEED, "mark", "(I)V");
+                }
                 if ("camera".equals(value)) {
                     call(WORLD, "clear", "()V");
                 } else if ("frustum".equals(value)) {
@@ -405,6 +424,10 @@ public final class Agent implements ClassFileTransformer {
             if (id.startsWith("ave.") && owner.equals("org/lwjgl/opengl/Display")
                     && (name.equals("update") || name.equals("setFullscreen"))) {
                 call(HOOKS, name, type);
+                return;
+            }
+            if (id.startsWith("ave.") && to.equals("org/lwjgl/opengl/Display.sync(I)V")) {
+                call(SPEED, "sync", type);
                 return;
             }
             if (id.equals("bfk.o()V") && owner.equals("bdb") && type.equals("(Lcy;DDDDDD[I)V")) { // addParticle

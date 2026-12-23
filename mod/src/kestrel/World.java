@@ -68,6 +68,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.biome.Biome;
 import net.minecraft.world.chunk.Chunk;
@@ -137,6 +138,7 @@ public final class World {
 
     private static ClientWorld world;
     private static BuiltChunkStorage storage;
+    private static final Direction[] SIDES = Direction.values();
     private static ChunkAssemblyHelper[] built;
     private static long[] places;
     private static int west;
@@ -564,8 +566,10 @@ public final class World {
                 b.putFloat((float) (n - Math.floor(n)));
             }
             b.putFloat(client.world.getSkyAngle(part));
-            Material inside = Camera.getSubmergedBlock(client.world, eye, part).getMaterial();
-            b.putInt(inside == Material.WATER ? 1 : inside == Material.LAVA ? 2 : 0);
+            Block around = Camera.getSubmergedBlock(client.world, eye, part);
+            Material inside = around.getMaterial();
+            // Spectators can be inside of solid blocks and see through all of them.
+            b.putInt(inside == Material.WATER ? 1 : inside == Material.LAVA ? 2 : around.hasTransparency() ? 3 : 0);
             b.putFloat(client.world.getRainGradient(part));
             b.putInt(client.world.dimension.getType());
             b.putFloat(blind(client, eye)).putFloat(Plugins.seeing(nightSight(eye, part)));
@@ -586,10 +590,12 @@ public final class World {
             // Clearing depth only works while it can be written.
             GlStateManager.depthMask(true);
             if (Native.keep() > 0) {
+                Speed.mark(Speed.SHADOWS);
                 try {
                     shadows(client, eye, part, Native.block());
                 } finally {
                     Native.leave();
+                    Speed.mark(Speed.GAME);
                 }
             }
             GlStateManager.clearColor(0, 0, 0, 0);
@@ -1175,9 +1181,20 @@ public final class World {
                     for (RenderLayer layer : RenderLayer.values()) {
                         used |= now.method_10149(layer) ? 0 : 1 << layer.ordinal();
                     }
-                    room(20);
+                    room(44);
                     feed.putInt(5).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4)
                             .putInt(used);
+                    // Which sides can be seen from each other through it, six bits for each side.
+                    long through = 0;
+                    for (Direction from : SIDES) {
+                        for (Direction to : SIDES) {
+                            if (now.isVisibleThrough(from, to)) {
+                                through |= 1L << from.getId() * 6 + to.getId();
+                            }
+                        }
+                    }
+                    feed.putInt(10).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4)
+                            .putInt((int) through).putInt((int) (through >>> 32));
                 }
             }
         }

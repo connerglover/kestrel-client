@@ -1029,7 +1029,7 @@ impl Real {
                 return status.code();
             }
             held |= crate::last::open(&self.root);
-            if start.elapsed().as_secs() > 180 {
+            if start.elapsed().as_secs() > 300 {
                 child.kill().unwrap();
                 child.wait().unwrap();
                 panic!("The game didn't close by itself.");
@@ -1285,12 +1285,13 @@ fn real_games_start_after_the_setup() {
         assert!(told.contains(part), "{part} in {told}");
     }
     real.act(&mut desk, "setup_look", &["cinematic".into()]);
-    desk.bring.machine = Some(crate::bring::Machine {
+    desk.bring.machine = Some(kestrel_store::machine::Machine {
         gpu: "Test".into(),
         strong: true,
         size: [2560, 1440],
         hz: 144,
-        cores: 12,
+        memory: 0.,
+        threads: 12,
     });
     real.act(&mut desk, "setup_speed", &[]);
     let steps = "wait 6\nsize 1280 720\nshot 1 title\nstart Valley\nworld\nwait 6\ntell\nshot 2 world\npause\nwait 1\nshot 3 pause\n";
@@ -1349,4 +1350,35 @@ fn real_games_keep_notes_and_stats() {
     let log = real.log();
     assert_eq!(code, Some(0), "{log}");
     assert!(!log.contains("failed"), "{log}");
+}
+
+/// `KESTREL_RECORD=FILE` also keeps moments for `replay` in `kestrel-bridge`.
+#[test]
+#[ignore = "starts the original game"]
+#[cfg(feature = "unsigned")]
+fn real_games_show_where_the_time_goes() {
+    let real = Real::new();
+    let old = "soundCategory_master:0.0\nrenderDistance:12\nmaxFps:260\nenableVsync:false\nlang:en_US\nfancyGraphics:true\n";
+    fs::write(real.game().join("options.txt"), old).unwrap();
+    let mut desk = Desk::open(&real.root).unwrap();
+    real.act(&mut desk, "setup_look", &["cinematic".into()]);
+    let file = std::env::var_os("STEPS").map(|f| fs::read_to_string(f).unwrap());
+    let steps = file.as_deref().unwrap_or(include_str!("walk_speed.txt"));
+    let code = real.play(&mut desk, "play", "speed", steps);
+    let log = real.log();
+    assert_eq!(code, Some(0), "{log}");
+    assert!(!log.contains("failed"), "{log}");
+    if file.is_none() {
+        // The recommended settings came after a backup.
+        let made = |f: &fs::DirEntry| {
+            let about = fs::read_to_string(f.path().join("backup.json"));
+            about.is_ok_and(|a| a.contains(r#""why": "made""#))
+        };
+        let all = fs::read_dir(real.root.join("backups")).unwrap();
+        assert_eq!(all.flatten().filter(made).count(), 1);
+        let options = real.root.join("profiles/1/kestrel-options.json");
+        let options = fs::read_to_string(options).unwrap();
+        assert!(options.contains(r#""adaptive": true"#), "{options}");
+        assert!(!options.contains(r#""max_fps": 260"#), "{options}");
+    }
 }

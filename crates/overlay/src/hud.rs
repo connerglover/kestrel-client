@@ -9,6 +9,7 @@ const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players", "message",
+        "speed",
     ],
     actions: &[],
 };
@@ -40,6 +41,8 @@ pub struct Shown {
     pub players: Value,
     /// What Kestrel says for a moment, such as which profile is in use now.
     pub message: String,
+    /// How fast the game runs, if the player wants to see that.
+    pub speed: Value,
 }
 
 /// A picture that the game draws itself, where the theme leaves room for it.
@@ -293,6 +296,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
         ("calm", s.calm.into()),
         ("players", s.players.clone()),
         ("message", s.message.as_str().into()),
+        ("speed", s.speed.clone()),
         ("gui", gui.data()),
         (
             "plugins",
@@ -516,6 +520,22 @@ mod tests {
             ..Default::default()
         };
         shown.message = "Bed Wars is in use.".into();
+        let map =
+            |all: &[(&'static str, &str)]| Value::map(all.iter().map(|(k, v)| (*k, (*v).into())));
+        shown.speed = Value::map([
+            ("fps", "248".into()),
+            ("ms", "4.03 ms".into()),
+            (
+                "rows",
+                [map(&[("name", "Shadows"), ("time", "1.40 ms")])]
+                    .into_iter()
+                    .collect(),
+            ),
+            (
+                "lowered",
+                "Quality is lowered right now, 240 FPS wanted".into(),
+            ),
+        ]);
         let mut ui = Ui::new(
             Rc::new(theme),
             SCREEN,
@@ -526,7 +546,15 @@ mod tests {
             ui.update(f64::from(i), [1280., 720.]);
         }
         let text = ui.shown_text();
-        for part in ["Your helmet is at 9%", "N", "E", "Bed Wars is in use."] {
+        for part in [
+            "Your helmet is at 9%",
+            "N",
+            "E",
+            "Bed Wars is in use.",
+            "248 FPS",
+            "1.40 ms",
+            "Quality is lowered right now, 240 FPS wanted",
+        ] {
             assert!(text.iter().any(|t| *t == *part), "{part} in {text:?}");
         }
         let pieces = ui.pieces();

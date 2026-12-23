@@ -15,11 +15,13 @@ use kestrel_plugins::{
 pub use kestrel_store::write_whole;
 use kestrel_store::{
     Kept, Store,
+    machine::Mine,
     own::{self, Backup, Checked, Facts, Look, Own, Part, Player, Why},
     rules::Rules,
     share::Shared,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Map;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
@@ -33,6 +35,8 @@ const MOST: usize = 64;
 /// Settings of the game itself, by the names that themes use for them.
 const SENSITIVITY: &str = "game.sensitivity";
 const QUICK_KEY: &str = "game.quick";
+/// Values that belong to the player and stay when the look changes.
+const CAMERA: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Build {
@@ -394,6 +398,14 @@ impl Library {
                 let _ = self.back_up(id, Why::Daily);
             }
         }
+    }
+    /// The game reads the list of profiles, such as for a backup, so it has to exist
+    /// even if the player never changed it.
+    pub fn list_profiles(&mut self) -> Result<()> {
+        if self.profiles.is_new() {
+            self.profiles.save().map_err(stored)?;
+        }
+        Ok(())
     }
     /// Read the list of profiles again if the game changed it.
     fn reread(&mut self) -> Result<()> {
@@ -850,6 +862,83 @@ impl Library {
             }
             game["mc_menus"] = familiar.into();
             all.insert("preset".into(), preset.into());
+        });
+        done.map_err(stored)?;
+        self.look_around();
+        Ok(())
+    }
+    /// What the profile uses of the settings that matter for speed.
+    pub fn speed(&self) -> Mine {
+        let id = self.profile().0;
+        let game = self.own.game(id).unwrap_or_default();
+        let number = |key: &str, usual: u32| {
+            let found = game.get(key).and_then(|v| v.parse::<f64>().ok());
+            found.map_or(usual, |v| v as u32)
+        };
+        let all = self.own.kestrel(id);
+        let look = all.get("preset").and_then(|p| p.as_str());
+        let look = look.unwrap_or("original").to_string();
+        let own = all.get("own").and_then(|o| o.as_array());
+        let own = own.into_iter().flatten().find(|o| o["id"] == *look);
+        let label = own.and_then(|o| o["label"].as_str()).map(String::from);
+        let label = label.unwrap_or_else(|| {
+            let mut letters = look.chars();
+            let first = letters.next().map(|c| c.to_uppercase().to_string());
+            first.unwrap_or_default() + letters.as_str()
+        });
+        Mine {
+            look: (look, label),
+            chunks: number("renderDistance", 12),
+            frames: number("maxFps", 120),
+            wait: game.get("enableVsync").is_none_or(|v| v == "true"),
+            adaptive: all.get("game").is_some_and(|g| g["adaptive"] == true),
+            fast: None,
+            busy: None,
+        }
+    }
+    /// Use the settings that suit this computer, after a backup.
+    pub fn set_speed(
+        &mut self,
+        lines: &[(String, String)],
+        look: Option<&str>,
+        aim: u32,
+    ) -> Result<()> {
+        let id = self.profile().0;
+        self.idle(id)?;
+        self.back_up(id, Why::Restore)?;
+        self.set_game(lines)?;
+        let kestrels = self.speed().look.0 != "original";
+        let done = self.own.set_kestrel(id, |all| {
+            let before = all.get("preset").and_then(|p| p.as_str());
+            let before = before.unwrap_or_default().to_string();
+            if let Some(look) = look.filter(|l| *l != before) {
+                all.insert("preset".into(), look.into());
+                // What the player changed about the old look waits for its return.
+                let edits = all.get_mut("shader").and_then(|s| s.as_object_mut());
+                let edits = edits.map(std::mem::take).unwrap_or_default();
+                let yours = |id: &String| CAMERA.contains(&&**id);
+                let (own, edits): (Map<_, _>, Map<_, _>) =
+                    edits.into_iter().partition(|(id, _)| yours(id));
+                let looks = all.entry("looks").or_insert_with(|| Map::new().into());
+                let mut own = own;
+                if let Some(looks) = looks.as_object_mut() {
+                    if !edits.is_empty() {
+                        looks.insert(before, edits.into());
+                    }
+                    if let Some(serde_json::Value::Object(earlier)) = looks.remove(look) {
+                        own.extend(earlier);
+                    }
+                }
+                all.insert("shader".into(), own.into());
+            }
+            if kestrels {
+                let game = all.entry("game").or_insert_with(|| serde_json::json!({}));
+                if !game.is_object() {
+                    *game = serde_json::json!({});
+                }
+                game["adaptive"] = true.into();
+                game["adaptive_fps"] = aim.into();
+            }
         });
         done.map_err(stored)?;
         self.look_around();

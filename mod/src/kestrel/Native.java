@@ -38,6 +38,9 @@ final class Native {
 
     private static native int leave(long at, int size);
 
+    /** What the game works on from here on. See `Speed`. */
+    static native void mark(int part);
+
     static ByteBuffer begin() {
         BLOCK.clear();
         return BLOCK;

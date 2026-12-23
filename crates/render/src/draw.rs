@@ -1,4 +1,5 @@
 use crate::{
+    Clock, Part,
     camera::{self, Camera, Lens, Matrix, invert, moved, times, unit},
     flow::{Flow, Stages, Wanted},
     pack::{After, Pack, Step, value},
@@ -7,7 +8,7 @@ use crate::{
     storm,
 };
 use kestrel_scene::shader::settings::Values;
-use std::cell::RefCell;
+use std::cell::{Cell as Slot, RefCell};
 use std::collections::BTreeMap;
 use wgpu::{self as g, util::DeviceExt};
 
@@ -199,6 +200,13 @@ struct Frame {
     torch: [[f32; 4]; 2],
 }
 
+/// How much Kestrel drew in a frame, shadows included.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Drawn {
+    pub draws: u32,
+    pub triangles: u32,
+}
+
 struct Screen {
     size: [u32; 2],
     color: g::TextureView,
@@ -342,6 +350,9 @@ pub struct Renderer {
     nothing: g::TextureView,
     count: u32,
     last: Option<(Matrix, [i32; 2], f64)>,
+    /// Told which part of the frame comes next, if anyone wants to know.
+    clock: Option<Clock>,
+    drawn: Slot<Drawn>,
 }
 
 const READ: [&str; 26] = [
@@ -1075,6 +1086,8 @@ impl Renderer {
             nothing: view(&flat(device, [1; 2], PLAIN)),
             count: 0,
             last: None,
+            clock: None,
+            drawn: Slot::default(),
         };
         r.settle();
         Ok(r)
@@ -1425,11 +1438,37 @@ impl Renderer {
         bind(&self.device, &self.layout, all)
     }
 
+    /// Measure how long each part takes.
+    pub fn time(&mut self, clock: Clock) {
+        self.clock = Some(clock);
+    }
+    /// How much the last picture took.
+    pub fn drawn(&self) -> Drawn {
+        self.drawn.get()
+    }
+    /// Start over as after opening, so that two pictures can be compared.
+    pub fn forget(&mut self) {
+        self.count = 0;
+        self.last = None;
+        self.screen = None;
+        self.weather = None;
+        self.exposure = [(); 2].map(|()| view(&flat(&self.device, [1; 2], LIGHT)));
+    }
     /// Draw the world. The host may add extras to the result before `present`.
     pub fn draw(
         &mut self,
         encoder: &mut g::CommandEncoder,
         scene: &Scene<'_>,
+        size: [u32; 2],
+    ) -> Extras {
+        self.draw_with(encoder, scene, None, size)
+    }
+    /// The same with a list of its own for what can throw a shadow into view.
+    pub fn draw_with(
+        &mut self,
+        encoder: &mut g::CommandEncoder,
+        scene: &Scene<'_>,
+        casters: Option<&[Mesh<'_>]>,
         size: [u32; 2],
     ) -> Extras {
         let limit = self.device.limits().max_texture_dimension_2d;
@@ -1520,14 +1559,21 @@ impl Renderer {
             let buffer = filled("particles", bytemuck::cast_slice(list))?;
             Some((buffer, list.len() as u32))
         });
-        let mut meshes = scene.meshes.to_vec();
-        meshes.extend(pieces.as_ref().map(|vertices| Mesh {
+        let pieces = pieces.as_ref().map(|vertices| Mesh {
             surface: Surface::Model,
             vertices,
             indices: None,
             count: shapes.solid.len() as u32,
             offset: [0.; 3],
-        }));
+        });
+        // What is in view comes first, then what throws shadows.
+        let mut meshes = scene.meshes.to_vec();
+        meshes.extend(pieces);
+        let shown = meshes.len();
+        if let Some(casters) = casters {
+            meshes.extend(casters);
+            meshes.extend(pieces);
+        }
         let torch = self.torch.filter(|_| self.value("particles") > 0.5);
         let torch = torch.map(|[at, up]| {
             let size = up.iter().map(|n| n * n).sum::<f32>().sqrt().max(1e-3);
@@ -1636,7 +1682,7 @@ impl Renderer {
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&frame));
 
         let any = |kind| {
-            let mut all = meshes.iter();
+            let mut all = meshes[..shown].iter();
             all.any(|m| m.surface == kind && m.count > 0)
         };
         let blazing = self.value("lava") > 0.5 && any(Surface::Flames);
@@ -1646,6 +1692,13 @@ impl Renderer {
             water: self.value("water") > 0.5 && any(Surface::Water),
         };
         let buffers = [&self.frame, &self.settings];
+        self.drawn.set(Drawn::default());
+        let mark = |encoder: &mut g::CommandEncoder, part| {
+            if let Some(clock) = &self.clock {
+                clock.mark(encoder, part);
+            }
+        };
+        mark(encoder, Part::Water);
         self.flow
             .run(encoder, &self.passes.flow, buffers, wanted, passed);
 
@@ -1669,11 +1722,20 @@ impl Renderer {
         let p = &self.passes;
         let (now, was) = ((self.count % 2) as usize, (self.count as usize + 1) % 2);
 
+        let offset = meshes.len() as u32;
+        let (meshes, casters) = match casters {
+            Some(_) => {
+                let (meshes, casters) = meshes.split_at(shown);
+                (meshes, (casters, shown as u32))
+            }
+            None => (&meshes[..], (&meshes[..], 0)),
+        };
+        mark(encoder, Part::Shadows);
         if shadows {
             let mut pass = pass(encoder, &[], Some((&self.sun_map, true)));
             let casts = [Surface::Block, Surface::Model];
             for kind in casts {
-                run.meshes(&mut pass, &p.shadow, &sunless, &meshes, kind, &[]);
+                run.meshes_from(&mut pass, &p.shadow, &sunless, casters, kind, &[]);
             }
             if let Some(casts) = &self.given.casts {
                 run.fill(&mut pass, &p.others, &sunless, &[casts]);
@@ -1691,10 +1753,11 @@ impl Renderer {
         if let (Some(stage), Some(map)) = (stain, &self.stain_map) {
             let mut pass = white_pass(encoder, map);
             for kind in [Surface::Ice, Surface::Glass] {
-                run.meshes(&mut pass, stage, &sunless, &meshes, kind, &[]);
+                run.meshes_from(&mut pass, stage, &sunless, casters, kind, &[]);
             }
         }
         let stained = self.stain_map.as_ref().filter(|_| stain.is_some());
+        mark(encoder, Part::Terrain);
         let surface = [&screen.color, &screen.normal, &screen.level, &screen.matter];
         {
             let to = surface.map(|v| (v, true));
@@ -1716,14 +1779,16 @@ impl Renderer {
                 }
                 let mapped = matches!(kind, Surface::Block | Surface::Glass | Surface::Fire);
                 let reads: &[_] = if mapped { &maps } else { &[] };
-                run.meshes(&mut pass, pipeline, &sunless, &meshes, kind, reads);
+                run.meshes(&mut pass, pipeline, &sunless, meshes, kind, reads);
             }
         }
+        mark(encoder, Part::Creatures);
         if let Some([color, reach]) = &self.given.things {
             let to = surface.map(|v| (v, false));
             let mut pass = begin(encoder, &to, Some(kept_depth(&screen.depth)));
             run.fill(&mut pass, &p.things, &world, &[color, reach]);
         }
+        mark(encoder, Part::Light);
         run.own(encoder, After::Surface, &world, [now, was]);
         let bounces = self.value("bounce") > 0.;
         if bounces {
@@ -1797,7 +1862,7 @@ impl Renderer {
             let mut pass = pass(encoder, &[(&screen.lit_view, false)], None);
             let kind = Surface::Flames;
             let reads = [&screen.depth, self.flow.gas()];
-            run.meshes(&mut pass, &p.blaze, &world, &meshes, kind, &reads);
+            run.meshes(&mut pass, &p.blaze, &world, meshes, kind, &reads);
         }
         let bolts = storm::shapes(&self.given.bolts);
         if !bolts.is_empty() {
@@ -1813,7 +1878,7 @@ impl Renderer {
             run.start(&mut pass, &p.strike, &world, &[&self.tiles[0]]);
             pass.set_vertex_buffer(0, vertices.slice(..));
             pass.set_vertex_buffer(1, offsets.slice(..));
-            let place = meshes.len() as u32;
+            let place = offset;
             pass.draw(0..bolts.len() as u32, place..place + 1);
         }
         run.own(encoder, After::Light, &world, [now, was]);
@@ -1857,6 +1922,7 @@ impl Renderer {
             let reads = [color, reach, &self.nothing, &screen.veil];
             run.fill(&mut pass(encoder, &to, None), smoky, &world, &reads);
         };
+        mark(encoder, Part::Water);
         let (wet, icy) = (any(Surface::Water), any(Surface::Ice));
         if let Some([nearest, back, tinted, front]) = &p.glass {
             // Water behind the nearest glass, then all glass, then water in
@@ -1872,27 +1938,27 @@ impl Renderer {
                 let kind = Surface::Ice;
                 {
                     let mut pass = begin(encoder, &[], Some(kept_depth(clear)));
-                    run.meshes(&mut pass, nearest, &world, &meshes, kind, &reads);
+                    run.meshes(&mut pass, nearest, &world, meshes, kind, &reads);
                 }
                 if wet {
                     copy(encoder, &screen.lit, &screen.behind);
                     let mut pass = read_depth_pass(encoder, &to, solid);
                     let kind = Surface::Water;
-                    run.meshes(&mut pass, back, &world, &meshes, kind, &all);
+                    run.meshes(&mut pass, back, &world, meshes, kind, &all);
                 }
                 {
                     let mut pass = read_depth_pass(encoder, &to, solid);
-                    run.meshes(&mut pass, tinted, &world, &meshes, kind, &reads);
+                    run.meshes(&mut pass, tinted, &world, meshes, kind, &reads);
                 }
                 copy(encoder, &screen.lit, &screen.behind);
                 let mut pass = begin(encoder, &to, Some(kept_depth(clear)));
-                run.meshes(&mut pass, &p.ice, &world, &meshes, kind, &reads);
+                run.meshes(&mut pass, &p.ice, &world, meshes, kind, &reads);
             }
             if wet {
                 copy(encoder, &screen.lit, &screen.behind);
                 let mut pass = read_depth_pass(encoder, &to, solid);
                 let kind = Surface::Water;
-                run.meshes(&mut pass, front, &world, &meshes, kind, &all);
+                run.meshes(&mut pass, front, &world, meshes, kind, &all);
             }
         } else if wet || icy {
             for (kind, pipeline) in [(Surface::Ice, &p.ice), (Surface::Water, &p.water)] {
@@ -1900,9 +1966,10 @@ impl Renderer {
                 let to = [(&screen.lit_view, false)];
                 let mut pass = read_depth_pass(encoder, &to, &screen.depth);
                 let reads = [&screen.depth, &screen.behind_view];
-                run.meshes(&mut pass, pipeline, &world, &meshes, kind, &reads);
+                run.meshes(&mut pass, pipeline, &world, meshes, kind, &reads);
             }
         }
+        mark(encoder, Part::Light);
         if !temporal {
             smoky(encoder);
             bit(encoder, 1, &[&p.puff, &p.sharp]);
@@ -2000,6 +2067,10 @@ impl Renderer {
             run.fill(&mut pass, &p.hold_thin, &world, &[color, reach]);
         }
         run.own(encoder, After::Finish, &world, [now, was]);
+        // Whatever comes next belongs to someone else.
+        if let Some(clock) = &self.clock {
+            clock.rest(encoder);
+        }
         Extras {
             color: screen.picture.clone(),
             depth: screen.depth.clone(),
@@ -2017,6 +2088,9 @@ impl Renderer {
             offsets: &self.frame,
             ran: RefCell::new(vec![true; self.pack.steps.len()]),
         };
+        if let Some(clock) = &self.clock {
+            clock.mark(encoder, Part::Light);
+        }
         run.screen(
             encoder,
             &self.passes.show,
@@ -2024,6 +2098,9 @@ impl Renderer {
             &[output],
             &[&screen.picture],
         );
+        if let Some(clock) = &self.clock {
+            clock.rest(encoder);
+        }
     }
 }
 
@@ -2279,6 +2356,7 @@ impl Run<'_> {
     ) {
         self.start(pass, pipeline, world, reads);
         pass.draw(0..3, 0..1);
+        self.count(1);
     }
     fn screen(
         &self,
@@ -2291,12 +2369,31 @@ impl Run<'_> {
         let to: Vec<_> = to.iter().map(|&v| (v, true)).collect();
         self.fill(&mut pass(encoder, &to, None), pipeline, world, reads);
     }
+    fn count(&self, triangles: u32) {
+        let old = self.r.drawn.get();
+        self.r.drawn.set(Drawn {
+            draws: old.draws + 1,
+            triangles: old.triangles + triangles,
+        });
+    }
     fn meshes(
         &self,
         pass: &mut g::RenderPass<'_>,
         pipeline: &Stage,
         world: &g::BindGroup,
         meshes: &[Mesh<'_>],
+        kind: Surface,
+        reads: &[&g::TextureView],
+    ) {
+        self.meshes_from(pass, pipeline, world, (meshes, 0), kind, reads);
+    }
+    /// `first` is where the first mesh has its offset.
+    fn meshes_from(
+        &self,
+        pass: &mut g::RenderPass<'_>,
+        pipeline: &Stage,
+        world: &g::BindGroup,
+        (meshes, first): (&[Mesh<'_>], u32),
         kind: Surface,
         reads: &[&g::TextureView],
     ) {
@@ -2311,10 +2408,11 @@ impl Run<'_> {
         all.extend(reads);
         self.start(pass, pipeline, world, &all);
         pass.set_vertex_buffer(1, self.offsets.slice(..));
-        for (i, mesh) in (0..).zip(meshes) {
+        for (i, mesh) in (first..).zip(meshes) {
             if mesh.surface != kind || mesh.count == 0 {
                 continue;
             }
+            self.count(mesh.count / 3);
             pass.set_vertex_buffer(0, mesh.vertices.slice(..));
             if let Some(indices) = mesh.indices {
                 pass.set_index_buffer(indices.slice(..), g::IndexFormat::Uint32);

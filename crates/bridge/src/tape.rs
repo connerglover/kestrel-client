@@ -99,7 +99,8 @@ pub use keep::{look, things, write};
 ///
 /// - `TAPE`: the recording
 /// - `OUT`: folder for the pictures
-/// - `LOOKS`: looks such as `photoreal,balanced+shadows=false`
+/// - `LOOKS`: looks such as `photoreal,balanced+shadows=false`. With
+///   `+skip_hidden=true` hidden terrain is left out
 /// - `SHOTS`: which moments, such as `0,3`. All of them if left out
 /// - `CARD`: part of a graphics card's name, for trying another one
 /// - `MOVE`: how far the camera moves for each picture, such as `0.05,0,0`. It
@@ -146,8 +147,11 @@ mod replay {
     fn options(folder: &Path, look: &str) -> Options {
         let mut words = look.split('+');
         let preset = words.next().unwrap();
+        let words: Vec<_> = words.filter_map(|w| w.split_once('=')).collect();
+        let hidden = words.contains(&("skip_hidden", "true"));
         let changes: Vec<_> = words
-            .filter_map(|w| w.split_once('='))
+            .into_iter()
+            .filter(|w| w.0 != "skip_hidden")
             .map(|(k, v)| {
                 let plain = v.parse::<f64>().is_ok() || v == "true" || v == "false";
                 format!("{k:?}:{}", if plain { v.into() } else { format!("{v:?}") })
@@ -155,7 +159,7 @@ mod replay {
             .collect();
         let pack = std::env::var("PACK").unwrap_or_default();
         let text = format!(
-            r#"{{"schema":1,"game":{{}},"pack":{pack:?},"preset":{preset:?},"shader":{{{}}}}}"#,
+            r#"{{"schema":1,"game":{{"skip_hidden":{hidden}}},"pack":{pack:?},"preset":{preset:?},"shader":{{{}}}}}"#,
             changes.join(",")
         );
         fs::write(folder.join("options.json"), text).unwrap();
@@ -188,6 +192,7 @@ mod replay {
             .ok()
             .map(|s| s.split(',').filter_map(|n| n.parse().ok()).collect());
         let (device, queue) = open();
+        let clock = kestrel_render::Clock::new(&device, &queue);
         let dir = Path::new(&out);
         let mut world: Option<World> = None;
         let (mut at, mut shot) = (0, 0);
@@ -201,8 +206,10 @@ mod replay {
                     let mut bytes = list[0].to_vec();
                     let mut block = Block::new(&mut bytes);
                     let first = options(dir, looks.split(',').next().unwrap());
-                    world =
-                        Some(World::open(&device, &queue, &first, &mut block, list[1]).unwrap());
+                    world = Some(
+                        World::open(&device, &queue, &first, &mut block, list[1], clock.clone())
+                            .unwrap(),
+                    );
                 }
                 b'F' => {
                     let mut bytes = list[0].to_vec();
@@ -237,7 +244,10 @@ mod replay {
                         }
                         let name = format!("{here}-{i}.png");
                         let ms = draw(&device, &queue, world, &moment, &dir.join(&name));
-                        println!("{name} {look}: {ms:.2} ms");
+                        let ([shown, left], drawn) = world.counts();
+                        println!(
+                            "{name} {look}: {ms:.2} ms, {shown} sections, {left} hidden, {drawn:?}"
+                        );
                     }
                 }
                 _ => panic!("Not a recording."),

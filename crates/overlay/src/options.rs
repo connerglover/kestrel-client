@@ -66,6 +66,8 @@ pub struct Options {
     packs: Vec<Pack>,
     /// Resolved values, kept ready because the game reads them constantly.
     now: [Values; 2],
+    /// What adaptive quality changes for a while, and the look with that.
+    eased: (Values, Values),
     /// Goes up with every change.
     pub revision: u64,
     /// Settings that belong to the game this runs in.
@@ -87,6 +89,11 @@ const BASIC: &[&str] = &[
     "calm",
     "menu_size",
     "solid",
+    "adaptive",
+    "adaptive_fps",
+    "adaptive_may",
+    "skip_hidden",
+    "speed_panel",
 ];
 /// Camera settings are the player's own. Every look shares them.
 pub const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
@@ -162,6 +169,7 @@ impl Options {
             game,
             packs,
             now: Default::default(),
+            eased: Default::default(),
             revision: 0,
             known: BTreeSet::new(),
             changed: Values::new(),
@@ -210,6 +218,8 @@ impl Options {
     }
     fn resolve(&mut self) {
         self.now = [self.resolved(false), self.resolved(true)];
+        self.eased.1 = self.now[1].clone();
+        self.eased.1.extend(self.eased.0.clone());
     }
     fn mine(&self) -> Option<&Own> {
         self.saved.own.iter().find(|o| o.id == self.saved.preset)
@@ -257,8 +267,39 @@ impl Options {
     pub fn shaders(&self) -> bool {
         self.saved.preset != ORIGINAL
     }
+    /// The look as it is drawn right now.
     pub fn look(&self) -> &Values {
+        &self.eased.1
+    }
+    /// The look as the player chose it.
+    pub fn plain_look(&self) -> &Values {
         self.values(true)
+    }
+    /// Draw with other values for a while. They are never saved or shown.
+    pub fn ease(&mut self, values: Values) {
+        if self.eased.0 != values {
+            self.eased.0 = values;
+            self.revision += 1;
+            self.resolve();
+        }
+    }
+    /// Change a setting to a value it can have. Answers whether that worked.
+    pub fn set(&mut self, id: &str, value: serde_json::Value) -> bool {
+        let Some((shader, _)) = self.find(id) else {
+            return false;
+        };
+        let settings = if shader {
+            &self.pack().settings
+        } else {
+            &self.game
+        };
+        let mut one = Values::from([(id.to_string(), value)]);
+        accept(settings, &mut one);
+        let Some((_, value)) = one.pop_first() else {
+            return false;
+        };
+        self.put(shader, id, value);
+        true
     }
     /// One of the pack's settings as a number.
     pub fn lens(&self, id: &str) -> f32 {
@@ -529,6 +570,10 @@ impl Options {
         self.revision += 1;
         self.resolve();
     }
+    /// The id of the look in use.
+    pub fn look_id(&self) -> &str {
+        &self.saved.preset
+    }
     /// The name of the look in use.
     pub fn label(&self) -> String {
         let presets = &self.pack().settings.presets;
@@ -717,6 +762,9 @@ fn also(id: &str) -> &'static str {
         "max_fps" => "cap framerate max fps lag",
         "mc_menus" => "vanilla original familiar classic default hud",
         "vsync" => "vsync tearing fps lag",
+        "adaptive" | "adaptive_fps" | "adaptive_may" => "dynamic resolution fps lag slow",
+        "skip_hidden" => "culling occlusion fps lag",
+        "speed_panel" => "measure frame time fps graph",
         "gui" => "gui scale",
         "s_master" => "master volume mute",
         "bright" => "gamma dark darker brighter",
@@ -855,7 +903,8 @@ mod tests {
                 .map(|p| p.field("controls").list().len())
                 .sum::<usize>()
         };
-        assert_eq!(count(&o), BASIC.len());
+        // Two only show once adaptive quality is on.
+        assert_eq!(count(&o), BASIC.len() - 2);
         let from_game = serde_json::json!({
             "view": 11.6, "particles": "Fewer", "s_music": 900, "gui": "Nonsense",
             "fov": 90, "unknown": 1, "chat_links": false
@@ -863,7 +912,7 @@ mod tests {
         o.adopt(from_game.as_object().unwrap());
         assert_eq!((o.num("view"), o.lens("fov")), (12., 90.));
         assert_eq!((o.text("particles"), o.text("gui")), ("Fewer", "Auto"));
-        assert_eq!(count(&o), BASIC.len() + 5);
+        assert_eq!(count(&o), BASIC.len() + 3);
         assert!(o.take_changed().is_empty());
         o.type_in("view", "99 chunks");
         assert_eq!(o.limit.as_ref().unwrap().1, "The most is 32 chunks");

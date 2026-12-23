@@ -117,6 +117,7 @@ pub const CONTRACT: Contract = Contract {
         ("log_open", 0),
         ("setup_look", 1),
         ("setup_speed", 0),
+        ("speed_use", 0),
         ("setup_done", 0),
         ("import_from", 1),
         ("import_folder", 0),

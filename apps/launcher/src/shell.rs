@@ -1,6 +1,5 @@
 //! The native window: input, presentation and processes.
 use crate::{
-    bring::Machine,
     desk::{Ask, Desk, Stop},
     desktop,
     files::{self, Work},
@@ -14,6 +13,7 @@ use kestrel_interface::{
     gpu::Renderer,
     ui::{Grab, Pointer, Press},
 };
+use kestrel_store::machine::Machine;
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -424,7 +424,8 @@ impl App {
             strong: gpu.card.1,
             size: [size.width, size.height],
             hz: (hz + 500) / 1000,
-            cores: thread::available_parallelism().map_or(4, usize::from),
+            memory: 0.,
+            threads: thread::available_parallelism().map_or(4, usize::from),
         });
     }
     /// Take a new picture of what the window covers, if the theme shows it.

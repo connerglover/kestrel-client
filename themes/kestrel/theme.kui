@@ -931,6 +931,14 @@ part Settings() {
         }
         Rule()
 
+        if setup.machine {
+          row {
+            min_height: 60  gap: 16  align: center  padding: [8, 2]
+            Words("Recommended for this computer", setup.machine.same ? "Your settings already match" : "See what would change first")
+            row { radius: 8  on click { set asking = "advice" }  Button("Look at them", false) }
+          }
+          Rule()
+        }
         row {
           min_height: 60  gap: 16  align: center  padding: [8, 2]
           Words("First setup", "Look, import, speed, controls and account")
@@ -1269,6 +1277,7 @@ part AskProfile() {
       if dialog == "world" { each f in files.rows { if f.id == file { AskWorld(f) } } }
       if dialog == "profile" { AskNew() }
       if dialog == "rule" { AskRule() }
+      if dialog == "advice" { AskAdvice(setup.machine) }
       if not shared and not share { each p in profiles { if p.id == open_id {
         if asking == "rename" { AskRename(p) }
         if asking == "duplicate" { AskDuplicate(p) }
@@ -1279,6 +1288,23 @@ part AskProfile() {
       } } }
       if dialog == "unsave" { each b in backups { if b.id == saving { AskUnsave(b) } } }
     }
+  }
+}
+part AskAdvice(m) {
+  Dialog("Recommended settings")
+  column { padding: [12, 16]  radius: 10  fill: faint  margin: [0, 0, 6, 0]
+    text { text: m.name  weight: 700  wrap: true }
+    text { text: m.note  size: 12.5  color: soft  wrap: true }
+  }
+  each r in m.rows {
+    row { min_height: 52  gap: 16  align: center  padding: [6, 2]  opacity: r.new ? 1 : 0.6  Words(r.name, r.note)  Tag(r.value) }
+    Rule()
+  }
+  text { text: m.same ? "Nothing would change." : "Only this profile changes. It is backed up first."  size: 13  color: soft  wrap: true  margin: [12, 0, 0, 0] }
+  row {
+    gap: 8  justify: end  margin: [18, 0, 0, 0]
+    row { radius: 8  on click { set asking = "" }  Button(m.same ? "Close" : "Keep mine", m.same) }
+    if not m.same { row { radius: 8  default: true  on click { speed_use()  set asking = "" }  Button("Use these", true) } }
   }
 }
 part AskNew() {

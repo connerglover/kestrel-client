@@ -5,6 +5,7 @@ use crate::{
     gl::{Gl, Kind, Picture},
 };
 use ash::{khr, vk};
+use kestrel_render::{Clock, Part, clock::Times};
 use std::{cell::RefCell, collections::VecDeque, ffi::c_void, time::Duration};
 use wgpu::hal::{self, vulkan::Api};
 
@@ -47,6 +48,10 @@ pub struct Share {
     /// Whether `casts` belongs to this frame.
     cast: bool,
     pub card: Option<Which>,
+    /// Where the time goes.
+    pub clock: Clock,
+    /// Whether the card has memory of its own.
+    pub strong: bool,
     /// Work the card may not have finished, oldest first.
     sent: RefCell<VecDeque<wgpu::SubmissionIndex>>,
 }
@@ -148,8 +153,11 @@ impl Share {
             Self::semaphore(&gl, &device)?,
             Self::semaphore(&gl, &device)?,
         ];
+        let strong = device.adapter_info().device_type == wgpu::DeviceType::DiscreteGpu;
         Ok(Self {
             card: which(&device),
+            clock: Clock::new(&device, &queue),
+            strong,
             gl,
             device,
             queue,
@@ -160,6 +168,24 @@ impl Share {
             cast: false,
             sent: RefCell::default(),
         })
+    }
+
+    /// From here on the time belongs to this part. Answers what it was before.
+    pub fn mark(&self, part: Part) -> Part {
+        self.gl.mark(Some(part));
+        self.clock.turn(part)
+    }
+    /// A frame is over. Answers its number and what the processor spent on it.
+    /// `next` says whether to measure the card in the one that starts.
+    pub fn frame(&self, next: bool) -> (u64, Times) {
+        let next = next && self.clock.knows_card() && self.gl.knows_times();
+        let (over, times) = self.clock.frame(next);
+        self.gl.frame(self.clock.samples().then_some(over + 1));
+        (over, times)
+    }
+    /// What the card spent on earlier frames: the game's part, then Kestrel's.
+    pub fn answers(&self) -> [Vec<(u64, Times)>; 2] {
+        [self.gl.answers(), self.clock.answers()]
     }
 
     fn semaphore(gl: &Gl, device: &wgpu::Device) -> Result<(vk::Semaphore, u32), String> {
@@ -385,6 +411,7 @@ impl Share {
         let casts = self.casts.as_ref().filter(|_| self.cast).map(|c| &c.1);
         let mut all = vec![&pair.game.gl, &distance.gl, &hand.gl, &hand_distance.gl];
         all.extend(casts.map(|c| &c.gl));
+        let part = self.clock.part();
         self.gl.hand_over(&all, self.ready.1);
         self.turn(|| {
             let things = Things {
@@ -394,7 +421,8 @@ impl Share {
             };
             draw(things, &pair.done.view);
         })?;
-        self.gl.take_back(&pair.done.gl, self.done.1);
+        self.clock.turn(part);
+        self.gl.take_back(&pair.done.gl, self.done.1, part);
         Ok(())
     }
 
@@ -419,7 +447,10 @@ impl Share {
                 submission_index: sent.pop_front(),
                 timeout: Some(Duration::from_secs(1)),
             };
-            match self.device.poll(wait) {
+            let part = self.clock.turn(Part::Card);
+            let waited = self.device.poll(wait);
+            self.clock.turn(part);
+            match waited {
                 Ok(_) | Err(wgpu::PollError::Timeout) => {}
                 Err(e) => return Err(text(e)),
             }
@@ -440,8 +471,13 @@ impl Share {
         };
         self.gl.keep(&pair.game.gl);
         self.gl.hand_over(&[&pair.game.gl], self.ready.1);
-        self.turn(|| draw(&pair.game.view, &pair.done.view))?;
-        self.gl.take_back(&pair.done.gl, self.done.1);
+        let part = self.clock.part();
+        self.turn(|| {
+            self.clock.alone(Some(part));
+            draw(&pair.game.view, &pair.done.view);
+            self.clock.alone(None);
+        })?;
+        self.gl.take_back(&pair.done.gl, self.done.1, part);
         Ok(())
     }
 }
