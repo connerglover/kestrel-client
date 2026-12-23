@@ -18,13 +18,34 @@ Minecraft's own screen stays open underneath for the ones that need its rules. `
 
 `mod/src/kestrel/News.java` tells the menu about the game as JSON. The menu answers with requests, which `Requests.java` carries out with the game's own calls. The menu itself is in `crates/overlay` and `themes/kestrel/game.kui`.
 
-**HUD and menus** in the settings opens the HUD arranger and the interface editor, and Ctrl+E edits the page that is open. Changes are saved as `hud.kui` and `game.kui` in the theme's folder if it has those files, and otherwise in Kestrel's data folder. An open chat always stays where Minecraft puts it, so that links in it can be clicked.
+**HUD and menus** in the settings opens the HUD arranger and the interface editor, and Ctrl+E edits the page that is open. Changes are saved as `hud.kui` and `game.kui` in the theme's folder if it has those files, and otherwise in the [profile's folder](#profiles). An open chat always stays where Minecraft puts it, so that links in it can be clicked.
 
 Deleting a world moves it to `deleted worlds` in the game's folder. Backups are zip files in `backups`. A picture of a world is saved in its folder as `kestrel.jpg` when the pause menu opens.
 
 Not tried yet in these menus: joining a real server, checking whether servers answer, opening a world to the network and the buttons that open folders. Only Windows can share pictures so far.
 
 Every look and shader setting works in the Overworld, the Nether and the End. **Original** leaves all drawing to Minecraft.
+
+## Profiles
+
+Each profile has a folder, `profiles/<id>` in Kestrel's data folder:
+
+| File | Holds |
+| --- | --- |
+| `profile.json` | The launcher's theme and tone, and which account the profile plays as. Never a sign-in |
+| `kestrel-options.json` | Kestrel's settings and look |
+| `options.txt` | The profile's lines of Minecraft's options |
+| `hud.kui` `game.kui` | The HUD and menus, once the player changed them |
+
+Plugin choices for all profiles are in `plugins.json`. Worlds, packs, screenshots and servers are shared.
+
+Minecraft only reads `minecraft/game/options.txt`. Before a game starts, the launcher takes the last profile's lines out of it and puts in those of the profile that starts. `kestrel-profile` beside it names the profile it holds. Everything belongs to the profile except the language, last server, difficulty for new worlds, window size overrides, buffer and network switches, snooper, Realms and stream settings. The list is in `crates/store/src/minecraft.rs`.
+
+`backups` has a folder for each backup, with a checksum for every file. Restoring checks them all first and backs up how the profile is now. The first start with profiles copies the old files to `backups/before-profiles-<time>` before it changes anything. The old `hud.kui`, `game.kui` and `minecraft/game/kestrel-options.json` stay where they were, but are no longer read.
+
+While the game runs, `Life.java` keeps `game.lock` locked, and it writes there when the game closes the normal way. A launcher that was closed meanwhile can then tell a crash. `last-game.json` has the profile and the plugins that last worked. Starting without plugins passes `safe` in `launch.json` and leaves the player's choices alone.
+
+A theme that brings its own `hud.kui` or `game.kui` keeps the changes to them, so profiles with that theme share those.
 
 ## How the world is drawn
 
@@ -66,4 +87,6 @@ python -B mod/build.py --game FOLDER --release
 cargo run --release -p kestrel-launcher --features unsigned
 ```
 
-Add `--trial` to the first command for a build that tests itself. Start the game with `-Dkestrel.trial=FOLDER`. It makes a world off-screen, saves pictures of the HUD and menu, prints frame times and quits. The starter plays in a folder called `test`. Give it another name after the add-on to run several at once. With `-Dkestrel.scenes=all` it visits different times of day, weather, water, the Nether, the End and window sizes instead. Name some of them, such as `day,rain`, to visit only those. With `-Dkestrel.menus=FILE` it follows the clicks, keys and pictures listed in a file, one on each line. The steps are in `mod/trial/kestrel/Trial.java`.
+To try profiles, backups and a crash with the launcher and the game together, build the add-on with `--trial` and run `real_games_follow_their_profile` as its comment in `apps/launcher/src/walk.rs` says.
+
+Add `--trial` to the `mod/build.py` command for a build that tests itself. Start the game with `-Dkestrel.trial=FOLDER`. It makes a world off-screen, saves pictures of the HUD and menu, prints frame times and quits. The starter plays in a folder called `test`. Give it another name after the add-on to run several at once. With `-Dkestrel.scenes=all` it visits different times of day, weather, water, the Nether, the End and window sizes instead. Name some of them, such as `day,rain`, to visit only those. With `-Dkestrel.menus=FILE` it follows the clicks, keys and pictures listed in a file, one on each line. The steps are in `mod/trial/kestrel/Trial.java`.

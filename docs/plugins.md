@@ -8,7 +8,7 @@ A plugin sees the parts of the game that its description names and answers with 
 
 In the launcher, open Plugins and choose Add a plugin. The file is checked, copied to the `plugins` folder in Kestrel's data folder and turned on. A game that is open shows it after a restart. Its page has a Remove button.
 
-Every profile has its own choices. They are kept in `plugins.json`, which the launcher and the game share.
+Every profile has its own choices. They are kept in `plugins.json`, which the launcher and the game share. A game started without plugins ignores them all and changes none of these choices.
 
 # Sources
 

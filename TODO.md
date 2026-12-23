@@ -6,7 +6,7 @@ Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance l
 
 The owner asked for this plan on 2026-12-22. New screens start as one clickable HTML preview for the owner's approval.
 
-1. [ ] Profiles and recovery. Each profile keeps its game settings, look, HUD, theme and account choice. Duplicate, back up, restore, and Start without plugins, also offered after a crash.
+1. [ ] Profiles and recovery. Each profile keeps its game settings, look, HUD, theme and account choice. Duplicate, back up, restore, and Start without plugins, also offered after a crash. Storage, moving old settings, backups and crash detection work and were [tried in the real game](docs/real-game.md#profiles). The [preview of all eight stages](prototypes/stages/build.py) waits for the owner's approval, and the native screens come after it. Until then only the old screens exist, so a crash shows as a message.
 2. [ ] First-run setup, import from other launchers with a preview, one page for files, and profiles and themes shared as files.
 3. [ ] PvP plugins. Frame graph, compass, inventory, graphics card, notifications, hand and item position, reactive crosshair, chat search, filters and copy, screenshot browser, notes, PvP stats and automatic profile switching.
 4. [ ] Speed. A profiler first, then terrain hidden behind other terrain, recommended settings and adaptive quality. `World::draw` already leaves out sections outside the view, except those that may cast shadows into it.

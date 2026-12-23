@@ -594,3 +594,136 @@ fn a_profile_brings_its_theme_and_a_crash_is_told_later() {
     act(&mut desk, "crash_clear", &[]);
     assert!(Desk::open(dir.path()).unwrap().notice.is_empty());
 }
+
+/// Plays the original game off-screen, muted and with test data. It needs a build
+/// of the add-on with `--trial` in out/mod/addon and a folder that already has the
+/// game: `KESTREL_TRY=FOLDER cargo test -p kestrel-launcher --features unsigned
+/// real_games -- --ignored --nocapture`. Everything but `minecraft` in it is new.
+#[test]
+#[ignore = "starts the original game"]
+#[cfg(feature = "unsigned")]
+fn real_games_follow_their_profile() {
+    use crate::launch::Checked;
+    let root = std::path::PathBuf::from(std::env::var_os("KESTREL_TRY").unwrap());
+    let game = root.join("minecraft/game");
+    let own = std::env::var_os("LOCALAPPDATA").map(|l| Path::new(&l).join("Kestrel"));
+    assert!(own.is_none_or(|own| !root.starts_with(own)));
+    assert!(root.is_absolute() && !game.exists() && !root.join("profiles").exists());
+    // A player from before profiles had their own settings.
+    fs::create_dir_all(&game).unwrap();
+    let old = "soundCategory_master:0.0\nrenderDistance:7\nlang:en_US\nfov:0.25\n";
+    fs::write(game.join("options.txt"), old).unwrap();
+    let kestrel = r#"{"schema":1,"game":{"vsync":false},"preset":"original"}"#;
+    fs::write(game.join("kestrel-options.json"), kestrel).unwrap();
+
+    let act = |desk: &mut Desk, name: &str, args: &[Value]| {
+        let command = kestrel_interface::Command {
+            name: name.into(),
+            args: args.into(),
+        };
+        let mut asks = Vec::new();
+        desk.act(&command, &mut asks).unwrap();
+        desk.refresh();
+        asks
+    };
+    let play = |desk: &mut Desk, how: &str, pictures: &str, steps: &str| {
+        let folder = root.join("shots").join(pictures);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("steps.txt"), steps).unwrap();
+        let options = format!(
+            "-Dkestrel.trial={} -Dkestrel.menus={}",
+            folder.display(),
+            folder.join("steps.txt").display()
+        );
+        // SAFETY: this test runs alone.
+        unsafe { std::env::set_var("JAVA_TOOL_OPTIONS", options) };
+        let asks = act(desk, how, &[]);
+        let Some(Ask::Get(place, _)) = asks.first() else {
+            panic!("{asks:?}");
+        };
+        let ready = kestrel_stock::install(place, &|_| ());
+        assert!(desk.got(Checked::Same, ready), "{}", desk.notice);
+        let mut child = desk.running.as_mut().unwrap().child.take().unwrap();
+        let start = std::time::Instant::now();
+        let mut held = false;
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(held, "The add-on never locked game.lock");
+                return status.code();
+            }
+            held |= crate::last::open(&root);
+            if start.elapsed().as_secs() > 120 {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("The game didn't close by itself.");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    };
+    let live = || {
+        let text = fs::read_to_string(game.join("options.txt")).unwrap();
+        text.replace("\r\n", "\n")
+    };
+    let log = || {
+        let logs = fs::read_dir(root.join("logs")).unwrap().flatten();
+        let file = logs.max_by_key(|f| f.metadata().unwrap().modified().unwrap());
+        fs::read_to_string(file.unwrap().path()).unwrap_or_default()
+    };
+
+    let mut desk = Desk::open(&root).unwrap();
+    assert!(desk.notice.contains("part of your profile"));
+    let first = desk.library.data()["profiles"].list()[0].field("id");
+    act(&mut desk, "backup_make", std::slice::from_ref(&first));
+    let backup = desk.library.data()["backups"].list()[0].field("id");
+    let code = play(
+        &mut desk,
+        "play",
+        "first",
+        "wait 6\nshot title\ndistance 9\nwait 1",
+    );
+    desk.finished(code);
+    assert_eq!((code, desk.notice.as_str()), (Some(0), ""), "{}", log());
+    assert!(live().contains("renderDistance:9\n"), "{}", live());
+
+    // Another profile starts the same and then goes its own way.
+    act(
+        &mut desk,
+        "profile_duplicate",
+        &[first.clone(), "Bed Wars".into()],
+    );
+    let steps = "wait 6\nshot title\ndistance 5\nwait 1";
+    let code = play(&mut desk, "play", "second", steps);
+    desk.finished(code);
+    assert!(live().contains("renderDistance:5\n"));
+    assert!(
+        desk.library
+            .own_folder()
+            .join("kestrel-options.json")
+            .is_file()
+    );
+
+    // Back in the first one, without plugins, the game crashes.
+    act(&mut desk, "profile_use", std::slice::from_ref(&first));
+    let code = play(
+        &mut desk,
+        "play_safe",
+        "safe",
+        "wait 6\nshot title\ntell\ncrash\nwait 60",
+    );
+    assert!(log().contains("view 9"), "{}", log());
+    // This launcher closed before it could notice.
+    drop(desk);
+    assert!(code != Some(0));
+    let mut desk = Desk::open(&root).unwrap();
+    let crash = desk.ui.lookup_data("crash");
+    assert!(crash.field("safe").truthy(), "{crash:?}");
+    println!("{} {:?}", desk.notice, desk.library.data()["profile"]);
+
+    // The backup from the beginning still has the old distance.
+    act(&mut desk, "backup_restore", &[backup, first]);
+    assert!(live().contains("renderDistance:7\n"), "{}", live());
+    let code = play(&mut desk, "play", "restored", "wait 6\ntell");
+    desk.finished(code);
+    assert!(log().contains("view 7"), "{}", log());
+    assert_eq!(desk.library.last_game().0, crate::last::Now::Quiet);
+}

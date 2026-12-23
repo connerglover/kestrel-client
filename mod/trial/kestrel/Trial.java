@@ -376,6 +376,13 @@ public final class Trial implements Runnable {
                                 .damage(net.minecraft.entity.damage.DamageSource.OUT_OF_WORLD, 1000);
                     }
                 });
+            } else if (words[0].equals("crash")) {
+                // The way the game does it when a server or a renderer fails.
+                client.crash(new net.minecraft.util.crash.CrashReport("Trial", new Throwable("On purpose")));
+            } else if (words[0].equals("distance")) {
+                // Something only Minecraft's own options hold.
+                client.options.viewDistance = Integer.parseInt(words[1]);
+                client.options.save();
             } else if (words[0].equals("chunks")) {
                 chunks(client);
             } else if (words[0].equals("pause")) {
