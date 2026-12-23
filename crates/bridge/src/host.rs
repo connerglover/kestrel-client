@@ -739,7 +739,7 @@ impl Host {
         let logical = size.map(|n| n as f32 / dpi);
 
         if open && !self.open {
-            self.menu.rewind(&self.options);
+            self.menu.rewind();
             // The launcher may have changed plugins too.
             if self.choices.refresh() {
                 self.choose();

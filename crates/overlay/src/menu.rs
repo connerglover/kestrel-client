@@ -515,7 +515,7 @@ impl Menu {
     }
 
     /// Go back to the first page, for the next time the menu opens.
-    pub fn rewind(&mut self, options: &Options) {
+    pub fn rewind(&mut self) {
         self.holding.clear();
         self.down = false;
         self.recent = None;
@@ -523,9 +523,7 @@ impl Menu {
         self.ui.set_state("page", "".into());
         self.ui.pointer_moved(None);
         // Everything goes, so the menu starts at its top with its own focus.
-        let mut gone = data(&Info::default(), "", options);
-        gone.insert("status".into(), "closed".into());
-        self.ui.set_data(gone);
+        self.ui.set_datum("status", "closed".into());
         self.ui.update(self.now, [1280., 720.]);
     }
 
