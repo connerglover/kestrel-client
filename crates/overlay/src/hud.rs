@@ -9,7 +9,7 @@ pub(crate) const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players", "message",
-        "speed", "style",
+        "speed", "style", "messages",
     ],
     actions: &[],
 };
@@ -45,6 +45,8 @@ pub struct Shown {
     pub speed: Value,
     /// The colors that the player chose. See `Options::style`.
     pub style: Value,
+    /// The newest messages and how the player wants to see them.
+    pub messages: Value,
 }
 
 /// A picture that the game draws itself, where the theme leaves room for it.
@@ -92,8 +94,8 @@ pub enum Picture {
     Head(i32),
     /// The player, or the animal whose window is open.
     Figure(i32),
-    /// The messages, while someone types.
-    Chat,
+    /// The part of a message below the pointer: which message and which part.
+    Line(i32, i32),
     /// The window around the items. A click outside of it drops what is held.
     Window,
 }
@@ -107,17 +109,15 @@ impl Picture {
             Self::Icon(id) => ([3, id, 0], 0.),
             Self::Head(id) => ([4, id, 0], 0.),
             Self::Figure(id) => ([5, id, 0], 0.),
-            Self::Chat => ([6, 0, 0], 0.),
+            Self::Line(id, run) => ([6, id, run], 0.),
             Self::Window => ([7, 0, 0], 0.),
             Self::Stack { id, kind, count } => ([8, id, kind], count as f32),
         }
     }
     /// From the name that themes pass on as an element's `piece`.
     fn read(name: &str) -> Option<Self> {
-        match name {
-            "messages" => return Some(Self::Chat),
-            "window" => return Some(Self::Window),
-            _ => {}
+        if name == "window" {
+            return Some(Self::Window);
         }
         let mut words = name.split(' ');
         let (what, id) = (words.next()?, words.next()?.parse().ok()?);
@@ -297,6 +297,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
         ),
         ("calm", s.calm.into()),
         ("style", s.style.clone()),
+        ("messages", s.messages.clone()),
         ("players", s.players.clone()),
         ("message", s.message.as_str().into()),
         ("speed", s.speed.clone()),
@@ -377,6 +378,10 @@ impl Hud {
     /// Whether the theme shows the player list. Otherwise the game does.
     pub fn lists_players(&self) -> bool {
         self.ui.theme().uses("players")
+    }
+    /// Whether the theme shows the messages. Otherwise the game does.
+    pub fn talks(&self) -> bool {
+        self.ui.theme().uses("messages")
     }
     /// Say how large the game's own parts are.
     pub fn measure(&mut self, gui: Gui) {

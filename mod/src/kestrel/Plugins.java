@@ -171,6 +171,7 @@ public final class Plugins {
         boolean board = now - boardSeen < 1000000000L && boardRows > 0;
         b.putFloat(new Window(client).getScaleFactor());
         b.putFloat(chat.getWidth() + 6).putFloat(chat.getHeight());
+        Talk.look(b, client.options);
         b.putFloat(board ? boardWide + 4 : 0).putFloat(board ? boardRows : 0);
         boolean due = now - sampled >= 7000000;
         Native.on(due);
@@ -475,6 +476,8 @@ public final class Plugins {
                 GlStateManager.enableDepthTest();
                 client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
                 client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, null);
+            } else if (what == Talk.LINE) {
+                Talk.over(id, kind);
             } else if (what > 1 && what < 8) {
                 if (menu) {
                     Views.place(what, id, at, clip);
@@ -807,8 +810,7 @@ public final class Plugins {
     public static boolean piece(int which) {
         moved = false;
         MinecraftClient client = MinecraftClient.getInstance();
-        // An open chat stays where clicks on links expect it.
-        if (!Hooks.ready || which == 2 && client.inGameHud.getChatHud().isChatFocused()) {
+        if (!Hooks.ready) {
             return false;
         }
         if (how[which] == 1) {
@@ -862,6 +864,13 @@ public final class Plugins {
         Calendar c = Calendar.getInstance();
         Text before = new LiteralText(String.format("§7%d:%02d§r ", c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)));
         return before.append((Text) text);
+    }
+
+    /** The game emptied its chat, such as with F3 and D. */
+    public static void cleared() {
+        if (Hooks.ready) {
+            Talk.clear();
+        }
     }
 
     public static int history(int usual) {

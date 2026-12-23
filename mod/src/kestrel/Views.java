@@ -385,7 +385,7 @@ final class Views {
                 return name == null ? about(client, stack) : Collections.singletonList(name);
             }
         } else if (screen instanceof ChatScreen) {
-            Text text = over(WINDOW, mouseX, mouseY) >= 0 ? null : messageAt(client);
+            Text text = Talk.pointed();
             HoverEvent event = text == null ? null : text.getStyle().getHoverEvent();
             if (event != null) {
                 return about(client, event);
@@ -432,6 +432,7 @@ final class Views {
 
     static void start() {
         PLACES.clear();
+        Talk.over(-1, 0);
     }
 
     /** Draw into a place that the theme left. One unit is one of the window's pixels. */
@@ -501,12 +502,8 @@ final class Views {
         if (screen instanceof HandledScreen) {
             Boxes.mouse((HandledScreen) screen, x, y, button, down, wheel);
         } else if (screen instanceof ChatScreen) {
-            ChatHud chat = client.inGameHud.getChatHud();
-            if (wheel != 0 && over(WINDOW, x, y) < 0) {
-                chat.scroll((wheel > 0 ? 1 : -1) * (Screen.hasShiftDown() ? 1 : 7));
-            }
-            if (button == 0 && down && over(WINDOW, x, y) < 0) {
-                Text text = messageAt(client);
+            if (button == 0 && down) {
+                Text text = Talk.pointed();
                 if (text != null) {
                     TextFieldWidget field = field(screen);
                     field.setText(said);
@@ -531,7 +528,7 @@ final class Views {
             return !typing && code != Keyboard.KEY_ESCAPE && Boxes.key(client, (HandledScreen) screen, code);
         }
         if (screen instanceof ChatScreen && (code == Keyboard.KEY_TAB || code == Keyboard.KEY_UP
-                || code == Keyboard.KEY_DOWN || code == Keyboard.KEY_PRIOR || code == Keyboard.KEY_NEXT)) {
+                || code == Keyboard.KEY_DOWN)) {
             // After the letters before it.
             KEYS.add(code);
             return true;
@@ -551,19 +548,16 @@ final class Views {
             if (code == Keyboard.KEY_ESCAPE) {
                 leave(client, screen);
             } else if (screen instanceof ChatScreen) {
-                ChatHud chat = client.inGameHud.getChatHud();
                 if (code == Keyboard.KEY_TAB) {
                     complete(client);
-                } else if (code == Keyboard.KEY_UP || code == Keyboard.KEY_DOWN) {
+                } else {
                     int way = code == Keyboard.KEY_UP ? -1 : 1;
                     if (ideas.size() > 1) {
                         idea = (idea + way + (idea < 0 && way < 0 ? 1 : 0) + ideas.size()) % ideas.size();
                         use(idea);
                     } else {
-                        history(chat, way);
+                        history(client.inGameHud.getChatHud(), way);
                     }
-                } else {
-                    chat.scroll((code == Keyboard.KEY_PRIOR ? 1 : -1) * (chat.getVisibleLineCount() - 1));
                 }
             }
         }
@@ -687,7 +681,6 @@ final class Views {
                 said = "";
                 quiet();
                 set("said", "");
-                client.inGameHud.getChatHud().resetScroll();
             } else if (client.currentScreen == screen) {
                 client.setScreen(null);
             }
@@ -716,11 +709,6 @@ final class Views {
         ideas = new ArrayList<String>();
         idea = -1;
         waiting = false;
-    }
-
-    private static Text messageAt(MinecraftClient client) {
-        // The game counts from the bottom of the window.
-        return client.inGameHud.getChatHud().getTextAt(mouseX, client.height - 1 - mouseY);
     }
 
     private static void history(ChatHud chat, int way) {

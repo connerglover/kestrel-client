@@ -76,6 +76,7 @@ pub const CONTRACT: Contract = Contract {
         "shots",
         "shot_large",
         "chat_log",
+        "messages",
         "rules",
         "card",
         // Where the time goes, and which settings suit this computer.
@@ -168,6 +169,7 @@ pub const CONTRACT: Contract = Contract {
         ("note_unmark", 2),
         ("stats_clear", 0),
         ("chat_find", 2),
+        ("chat_older", 0),
         ("chat_hide", 2),
         ("chat_unhide", 2),
         ("shots_more", 0),
@@ -296,7 +298,7 @@ pub struct Menu {
 type Loaded = (String, Option<Picture>);
 
 /// Game messages are JSON. Themes see them as ordinary values.
-fn value(json: &serde_json::Value) -> Value {
+pub fn value(json: &serde_json::Value) -> Value {
     use serde_json::Value as Json;
     match json {
         Json::Null => Value::Null,
@@ -695,8 +697,25 @@ impl Menu {
         self.above.is_some()
     }
     /// What the game draws into the menu, in the window's pixels.
-    pub fn pictures(&self, dpi: f32) -> Vec<Drawn> {
-        pictures(&self.ui, dpi * self.zoom)
+    pub fn pictures(&mut self, dpi: f32) -> Vec<Drawn> {
+        let mut all = pictures(&self.ui, dpi * self.zoom);
+        if let Some((name, run)) = self.ui.run_at_pointer()
+            && let Some(Ok(id)) = name.strip_prefix("line ").map(str::parse)
+        {
+            let what = crate::hud::Picture::Line(id, run as i32);
+            let (at, clip) = ([0.; 4], [0.; 4]);
+            all.push(Drawn { what, at, clip });
+        }
+        all
+    }
+    /// Whether what the game opened last is the chat.
+    pub fn talking(&self) -> bool {
+        let view = self.facts.get("view").map(|v| v.field("kind").text());
+        view.is_some_and(|k| *k == *"chat")
+    }
+    /// Whether the theme shows the messages while someone types.
+    pub fn talks(&self) -> bool {
+        self.ui.theme().uses("messages")
     }
     /// Draw what belongs above the game's items.
     pub fn draw_above(
@@ -762,6 +781,8 @@ impl Menu {
             "tab" => Press::Tab { back: shift },
             "arrowup" => Press::Up,
             "arrowdown" => Press::Down,
+            "pageup" => Press::PageUp,
+            "pagedown" => Press::PageDown,
             "arrowleft" => Press::Left { select: shift },
             "arrowright" => Press::Right { select: shift },
             "home" => Press::Home { select: shift },
@@ -1362,16 +1383,32 @@ mod tests {
         let mut w = Walk::new(dir.path());
         let view = serde_json::json!({"kind": "chat", "text": "", "ideas": [], "more": 0});
         let log = serde_json::json!({
-            "lines": [{"time": "14:02", "text": "<Robin> gg", "by": "Robin", "mention": false}],
-            "words": ["lucky"], "players": [], "hidden": 2,
+            "lines": [{
+                "id": 4, "time": "14:02", "text": "<Robin> gg", "by": "Robin", "mention": false,
+                "runs": [{"text": "<Robin> ", "color": "#ffffff"}, {"text": "gg", "color": "#7be08a", "under": true}],
+            }],
+            "older": true, "words": ["lucky"], "players": [], "hidden": 2,
+        });
+        let looks = serde_json::json!({
+            "size": 14, "width": 480, "closed": 180, "open": 360, "opacity": 1,
+            "times": true, "clear": false,
         });
         w.info.status = Status::View;
         w.facts = [
             ("view".to_string(), value(&view)),
             ("chat_log".into(), value(&log)),
+            ("messages".into(), value(&looks)),
         ]
         .into();
         w.wait();
+        // The game hears which part of a message the pointer is over.
+        let all = w.ui.seen();
+        let line = all.iter().find(|p| p.0 == "line 4").unwrap().1;
+        for (x, run) in [(4., 0), (74., 1)] {
+            w.ui.pointer_moved(Some([line.x + x, line.y + line.h / 2.]));
+            assert_eq!(w.ui.run_at_pointer(), Some(("line 4".into(), run)));
+        }
+        assert_eq!(w.click("Show older messages"), ["chat_older"]);
         w.click("Search chat");
         assert!(w.ui.typing());
         w.ui.insert("gg");

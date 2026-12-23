@@ -687,17 +687,22 @@ impl Renderer {
                     shaped,
                     color,
                     scale,
+                    flat,
                 } => {
-                    quad.a = *color;
                     quad.more[0] = 2.;
                     quad.shape[0] = 0.;
                     for run in shaped.buffer.layout_runs() {
                         let origin = (mark.area.x, mark.area.y + run.line_y * scale);
                         for glyph in run.glyphs {
+                            let own = glyph.color_opt;
                             let glyph = glyph.physical(origin, *scale);
                             let key = Glyph::Letter(glyph.cache_key);
                             let Some(slot) = self.glyph(key, ui) else {
                                 continue;
+                            };
+                            quad.a = match own.filter(|_| !flat) {
+                                Some(c) => c.as_rgba().map(|n| f32::from(n) / 255.),
+                                None => *color,
                             };
                             quads.push(place(quad, slot, [glyph.x, glyph.y]));
                         }

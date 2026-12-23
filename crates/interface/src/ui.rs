@@ -2,7 +2,7 @@
 //! The tree is rebuilt for each frame. Anything that lasts is kept by element key.
 use crate::{
     syntax::{self, Action, Ease, Element, Expr, Item, Name, Timing},
-    text::{Shaped, Style as TextStyle, Texts},
+    text::{Run, Shaped, Style as TextStyle, Texts},
     theme::{Picture, Theme},
     value::{self, Rgba, Value},
 };
@@ -101,6 +101,8 @@ pub enum Paint {
         shaped: Rc<Shaped>,
         color: Rgba,
         scale: f32,
+        /// Without the colors of its runs, such as for a shadow.
+        flat: bool,
     },
     Icon {
         path: Name,
@@ -273,6 +275,8 @@ pub enum Press {
     Backspace,
     Delete,
     SelectAll,
+    PageUp,
+    PageDown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -535,6 +539,29 @@ impl Ui {
             .collect()
     }
     /// Whether something here would take a click at this point.
+    /// The run of a text below the pointer, with the text's `piece`.
+    pub fn run_at_pointer(&mut self) -> Option<(String, usize)> {
+        let at = self.pointer?;
+        let i = self.hit(at).filter(|i| self.nodes[*i].yes("runs"))?;
+        let node = &self.nodes[i];
+        let (style, scale) = (node.text.clone()?, node.scale.max(0.01));
+        let p = pad(node);
+        let inside = [
+            (at[0] - node.area.x) / scale - p[3],
+            (at[1] - node.area.y) / scale - p[0],
+        ];
+        let wide = node.area.w / scale - p[1] - p[3] + 0.5;
+        let name = node.get("piece").text().to_string();
+        let shaped = self.texts.shape(&style, Some(wide.max(1.)));
+        let line = f32::from_bits(style.line);
+        let on = |(from, run): (usize, &Run)| {
+            let all = shaped.covered(&style.text, from, run.end);
+            all.iter().any(|[x, y, w]| {
+                (*x..x + w).contains(&inside[0]) && (*y..y + line).contains(&inside[1])
+            })
+        };
+        Some((name, style.pieces().position(on)?))
+    }
     pub fn covers(&self, at: [f32; 2]) -> bool {
         self.hit(at).is_some() || self.modal().is_some()
     }
@@ -798,6 +825,7 @@ impl Ui {
                 ring: node.get("ring").color().unwrap_or(look.ring),
             };
             node.text = match node.kind {
+                "text" if node.yes("runs") => Some(joined(node.get("runs"))),
                 "text" => Some(node.get("text").text()),
                 "input" => {
                     let value = node.bind.as_ref().and_then(|b| self.states.get(b));
@@ -814,8 +842,13 @@ impl Ui {
             }
             .map(|text| {
                 let spacing = node.num("spacing", 0.) * 1000.;
+                let text = &text[..text.floor_char_boundary(TEXT_LIMIT)];
                 TextStyle {
-                    text: text[..text.floor_char_boundary(TEXT_LIMIT)].into(),
+                    text: text.into(),
+                    runs: match node.kind {
+                        "text" => runs(node.get("runs"), text),
+                        _ => Rc::default(),
+                    },
                     family: node.look.font.clone(),
                     size: node.look.size.to_bits(),
                     line: (node.look.size * node.num("line", 1.45)).max(1.).to_bits(),
@@ -1086,11 +1119,21 @@ impl Ui {
             if let Some(i) = self.climb(hit, |n| n.handles(event)) {
                 self.fire(i, event);
             }
-        } else if let Some(i) = self.climb(hit, |n| n.yes("scroll"))
+        } else if let Some(i) = self
+            .climb(hit, |n| n.yes("scroll"))
+            .or_else(|| self.main_scroll())
             && let Some(keep) = self.keep.get_mut(&self.nodes[i].key)
         {
             keep.scroll += y;
         }
+    }
+    /// What the wheel moves while the pointer is somewhere else.
+    fn main_scroll(&self) -> Option<usize> {
+        let mut all = 0..self.nodes.len();
+        all.find(|i| {
+            let n = &self.nodes[*i];
+            n.shown && n.yes("scroll") && n.yes("default")
+        })
     }
 
     fn set_focus(&mut self, key: Option<Key>) {
@@ -1229,6 +1272,17 @@ impl Ui {
     }
 
     pub fn press(&mut self, press: Press) {
+        if let Press::PageUp | Press::PageDown = press {
+            let focus = self.focus.and_then(|k| self.index(k));
+            let near = self.climb(focus, |n| n.yes("scroll"));
+            if let Some(i) = near.or_else(|| self.main_scroll()) {
+                let by = self.nodes[i].area.h / self.nodes[i].scale.max(0.01) * 0.85;
+                if let Some(keep) = self.keep.get_mut(&self.nodes[i].key) {
+                    keep.scroll += if press == Press::PageUp { -by } else { by };
+                }
+            }
+            return;
+        }
         if let Some(i) = self.focused_input() {
             self.follow = true;
             match press {
@@ -1618,7 +1672,7 @@ impl Ui {
             });
         };
         let shadow = node.num("shadow", 0.) * scale;
-        if shadow > 0. {
+        if shadow > 0. && node.kind != "text" {
             let color = node
                 .get("shadow_color")
                 .color()
@@ -1738,6 +1792,52 @@ impl Ui {
                 // Layout rounds widths up. Keep fitting text on one line.
                 let width = (inner.w / scale + 0.5).max(1.);
                 let shaped = self.texts.shape(&style, Some(width));
+                // Lines below and through what is shown that way.
+                for (from, run) in style.pieces().filter(|(_, r)| r.struck || r.under) {
+                    let size = f32::from_bits(style.size);
+                    let paint = run.color.map_or(color, |c| c.map(|n| f32::from(n) / 255.));
+                    let down = f32::from_bits(style.line) / 2. + size * 0.1;
+                    for [x, y, w] in shaped.covered(&style.text, from, run.end) {
+                        for by in [
+                            run.struck.then_some(down - size * 0.02),
+                            run.under.then_some(down + size * 0.36),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        {
+                            let line = Area {
+                                x: inner.x + x * scale,
+                                y: (inner.y + (y + by) * scale).round(),
+                                w: w * scale,
+                                h: (size * 0.07 * scale).round().max(1.),
+                            };
+                            let fill = Paint::Fill {
+                                a: paint,
+                                b: paint,
+                                angle: 0.,
+                                border: 0.,
+                                border_color: [0.; 4],
+                            };
+                            push(line, 0., fill);
+                        }
+                    }
+                }
+                if shadow > 0. {
+                    let by = shadow.round().max(1.);
+                    let shade = node.get("shadow_color").color();
+                    let behind = Area {
+                        x: inner.x + by,
+                        y: inner.y + by,
+                        ..inner
+                    };
+                    let paint = Paint::Text {
+                        shaped: shaped.clone(),
+                        color: shade.unwrap_or([0., 0., 0., 0.65]),
+                        scale,
+                        flat: true,
+                    };
+                    push(behind, 0., paint);
+                }
                 push(
                     inner,
                     0.,
@@ -1745,6 +1845,7 @@ impl Ui {
                         shaped,
                         color,
                         scale,
+                        flat: false,
                     },
                 );
             } else {
@@ -1877,6 +1978,7 @@ impl Ui {
                 ..inner
             },
             Paint::Text {
+                flat: false,
                 shaped: shaped.clone(),
                 color: if empty { faint } else { color },
                 scale,
@@ -2144,6 +2246,34 @@ impl Build<'_> {
 type Change = (&'static str, Timing, Option<Value>);
 
 /// Top, right, bottom and left, from one, two or four numbers.
+/// The words of a list of runs.
+fn joined(all: &Value) -> Name {
+    let words: String = all
+        .list()
+        .iter()
+        .map(|r| r.field("text").text().to_string())
+        .collect();
+    words.into()
+}
+/// How the runs of a text look, up to where the text was cut.
+fn runs(all: &Value, text: &str) -> Rc<[Run]> {
+    let mut end = 0;
+    let run = |r: &Value| {
+        end = (end + r.field("text").text().len()).min(text.len());
+        Run {
+            end,
+            color: r
+                .field("color")
+                .color()
+                .map(|c| c.map(|n| (n * 255.).round() as u8)),
+            bold: r.field("bold").truthy(),
+            struck: r.field("struck").truthy(),
+            under: r.field("under").truthy(),
+        }
+    };
+    all.list().iter().map(run).collect()
+}
+
 fn sides(v: &Value) -> [f32; 4] {
     let n = |v: &Value| v.num().unwrap_or(0.) as f32;
     match v.list() {

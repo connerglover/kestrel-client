@@ -1,7 +1,7 @@
 //! What Kestrel keeps for the player while they play: notes, stats, chat
 //! filters, screenshots and the rules that pick a profile.
 use crate::{
-    chat::Chat,
+    chat::{Chat, Look},
     notes::{Here, Notes},
     shots::Shots,
     stats::{Seen, Stats},
@@ -59,6 +59,7 @@ const ACTIONS: &[&str] = &[
     "note_unmark",
     "stats_clear",
     "chat_find",
+    "chat_older",
     "chat_hide",
     "chat_unhide",
     "shots_more",
@@ -216,11 +217,11 @@ impl Book {
         }
         self.shots.look();
     }
-    /// Answers whether to leave the message out of the game's chat.
-    pub fn chat(&mut self, message: &Json) -> bool {
+    /// Answers whether the player hides messages like this one.
+    pub fn chat(&mut self, message: &Json, now: f64) -> bool {
         let me = message["me"].as_str().unwrap_or_default();
         let day = self.day();
-        self.chat.take(message, me, &day)
+        self.chat.take(message, me, &day, now)
     }
 
     /// The menu opened.
@@ -229,6 +230,17 @@ impl Book {
         self.shots.first();
         self.shots.look();
         self.chat.look_for("", "All");
+    }
+    pub fn forget_chat(&mut self) {
+        self.chat.moved();
+    }
+    pub fn see_chat(&mut self, look: Look) {
+        self.chat.look = look;
+    }
+    /// How messages look, with the newest ones for the HUD.
+    pub fn messages(&self, now: Option<f64>) -> Value {
+        let lines = now.map(|now| ("lines", self.chat.new_lines(now)));
+        Value::map(self.chat.look().into_iter().chain(lines))
     }
     pub fn chat_data(&mut self) -> Option<Value> {
         let day = self.day();
@@ -289,6 +301,10 @@ impl Book {
             }
             "chat_find" => {
                 self.chat.look_for(&word(0), &word(1));
+                Then::Nothing
+            }
+            "chat_older" => {
+                self.chat.older();
                 Then::Nothing
             }
             "chat_hide" => Then::Say(self.chat.hide(&word(0), &word(1))?),

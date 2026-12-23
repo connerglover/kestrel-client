@@ -1,6 +1,7 @@
-//! The messages of this session, for searching and copying, and the words and
+//! The messages of this session, as Kestrel shows them, and the words and
 //! players whose messages the player doesn't want to see.
 use kestrel_interface::Value;
+use kestrel_overlay::menu::value;
 use kestrel_store::Kept;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
@@ -8,7 +9,12 @@ use std::{collections::VecDeque, path::Path};
 
 const FILE: &str = "chat.json";
 const MOST: usize = 1000;
-const SHOWN: usize = 80;
+/// With the setting that keeps far more.
+const LONG: usize = 5000;
+const SHOWN: usize = 100;
+/// How many show while playing, and for how many seconds.
+const NEW: usize = 24;
+const STAYS: f64 = 10.;
 const FILTERS: usize = 200;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -21,10 +27,27 @@ struct Hide {
     day: String,
 }
 struct Line {
+    id: f64,
     time: String,
     text: String,
     by: String,
     mention: bool,
+    /// Its parts with their colors, ready for the theme.
+    runs: Value,
+    came: f64,
+}
+/// How the player wants to see messages. The sizes are the game's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Look {
+    pub width: f32,
+    pub closed: f32,
+    pub open: f32,
+    pub scale: f32,
+    pub opacity: f32,
+    pub hidden: bool,
+    pub times: bool,
+    pub clear: bool,
+    pub long: bool,
 }
 pub struct Chat {
     kept: Kept<Hide>,
@@ -32,6 +55,9 @@ pub struct Chat {
     /// What the player looks for, and in which messages.
     find: String,
     kind: String,
+    /// How many the player went back to.
+    shown: usize,
+    pub look: Look,
     /// Whether the list for the theme is out of date.
     pub stale: bool,
 }
@@ -56,6 +82,8 @@ impl Chat {
             lines: VecDeque::new(),
             find: String::new(),
             kind: "All".into(),
+            shown: SHOWN,
+            look: Look::default(),
             stale: true,
         };
         (chat, problem)
@@ -75,7 +103,7 @@ impl Chat {
             || hide.players.iter().any(|p| p.eq_ignore_ascii_case(by))
     }
     /// A message arrived. Answers whether to leave it out of the game's chat.
-    pub fn take(&mut self, message: &Json, me: &str, today: &str) -> bool {
+    pub fn take(&mut self, message: &Json, me: &str, today: &str, now: f64) -> bool {
         let word = |name: &str| message[name].as_str().unwrap_or_default().to_string();
         let (text, by) = (word("text"), word("by"));
         // What the player wrote and what the game itself says always shows.
@@ -92,12 +120,15 @@ impl Chat {
         }
         let mention = !own && !by.is_empty() && names(&text, me);
         self.lines.push_back(Line {
+            id: message["id"].as_f64().unwrap_or(0.),
             time: word("time"),
             mention,
             text,
             by,
+            runs: value(&message["runs"]),
+            came: now,
         });
-        while self.lines.len() > MOST {
+        while self.lines.len() > if self.look.long { LONG } else { MOST } {
             self.lines.pop_front();
         }
         self.stale = true;
@@ -105,7 +136,46 @@ impl Chat {
     }
     pub fn look_for(&mut self, find: &str, kind: &str) {
         (self.find, self.kind) = (find.into(), kind.into());
+        (self.shown, self.stale) = (SHOWN, true);
+    }
+    pub fn older(&mut self) {
+        self.shown += SHOWN;
         self.stale = true;
+    }
+    /// What a theme needs to show messages the way the player chose. The
+    /// theme's letters are smaller than the game's, so more of them fit.
+    pub fn look(&self) -> [(&'static str, Value); 7] {
+        let l = &self.look;
+        let n = |n: f32| Value::from(f64::from(n));
+        [
+            ("size", n((14. * l.scale).max(6.))),
+            ("width", n(l.width * l.scale * 1.5)),
+            ("closed", n(l.closed * 2.)),
+            ("open", n(l.open * 2.)),
+            ("opacity", n(l.opacity)),
+            ("times", l.times.into()),
+            ("clear", l.clear.into()),
+        ]
+    }
+    /// The newest messages, which fade before they go.
+    pub fn new_lines(&self, now: f64) -> Value {
+        if self.look.hidden {
+            return Value::Null;
+        }
+        let new = self.lines.iter().rev().take(NEW);
+        let new: Vec<_> = new.take_while(|l| now - l.came < STAYS).collect();
+        let line = |l: &Line| {
+            // Steps, so that the HUD rests in between.
+            let left = ((STAYS - now + l.came).clamp(0., 1.) * 20.).ceil() / 20.;
+            Value::map([
+                ("id", l.id.into()),
+                ("time", l.time.as_str().into()),
+                ("runs", l.runs.clone()),
+                ("mention", l.mention.into()),
+                ("left", (left * left).into()),
+            ])
+        };
+        new.into_iter().rev().map(line).collect()
     }
     pub fn hide(&mut self, kind: &str, what: &str) -> Result<String, String> {
         let what = what.trim();
@@ -156,9 +226,13 @@ impl Chat {
             };
             kind && l.text.to_lowercase().contains(&find)
         };
-        let all: Vec<_> = self.lines.iter().rev().filter(fits).take(SHOWN).collect();
-        let lines = all.into_iter().rev().map(|l| {
+        let mut all = self.lines.iter().rev().filter(fits);
+        let shown: Vec<_> = all.by_ref().take(self.shown).collect();
+        let older = all.next().is_some();
+        let lines = shown.into_iter().rev().map(|l| {
             Value::map([
+                ("id", l.id.into()),
+                ("runs", l.runs.clone()),
                 ("time", l.time.as_str().into()),
                 ("text", l.text.as_str().into()),
                 ("by", l.by.as_str().into()),
@@ -171,6 +245,7 @@ impl Chat {
         let hidden = if hide.day == today { hide.count } else { 0 };
         Value::map([
             ("lines", lines),
+            ("older", older.into()),
             ("words", list(&hide.words)),
             ("players", list(&hide.players)),
             ("hidden", f64::from(hidden).into()),
@@ -189,8 +264,9 @@ mod tests {
         let (mut c, _) = Chat::open(dir.path());
         let day = "2026-12-23";
         let say = |c: &mut Chat, by: &str, text: &str| {
-            let m = json!({"time": "14:01", "by": by, "text": text});
-            c.take(&m, "Robin", day)
+            let runs = json!([{"text": text, "color": "#ff0000"}]);
+            let m = json!({"time": "14:01", "by": by, "text": text, "runs": runs});
+            c.take(&m, "Robin", day, 100.)
         };
         say(&mut c, "", "The game starts in 10 seconds");
         say(&mut c, "Alex", "Alex: Robin, bed is open");
@@ -205,6 +281,14 @@ mod tests {
         assert_eq!(count(&mut c, "", "Server"), 1);
         assert_eq!(count(&mut c, "", "Mentions"), 1);
         assert_eq!(count(&mut c, "BED", "All"), 1);
+        let left = |now: f64| {
+            let new = c.new_lines(now);
+            let left = new.list().iter().map(|l| l.field("left").num().unwrap());
+            left.collect::<Vec<_>>()
+        };
+        assert_eq!(left(101.), [1.; 4]);
+        assert!(left(109.5).iter().all(|l| *l > 0. && *l < 0.5));
+        assert!(left(110.).is_empty());
 
         assert!(c.hide("word", "x").is_err());
         c.hide("word", "Free Gems").unwrap();

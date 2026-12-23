@@ -133,6 +133,22 @@ part Told(p) {
   }
 }
 
+// The newest messages. Each fades after a while, and the open chat has them all.
+part Chat() {
+  column {
+    width: 100%  height: 100%  justify: end  align: start  gap: 2  clip: true
+    each l in messages.lines {
+      row {
+        max_width: 100%  padding: [2, 9]  gap: 8  radius: 6  shrink: 0  opacity: l.left
+        fill: alpha(l.mention ? mix(style.deep, accent, 0.4) : style.deep, messages.clear ? 0 : 0.6 * messages.opacity)
+        size: messages.size
+        if messages.times { text { text: l.time  size: messages.size * 0.86  line: 1.57  color: soft  shrink: 0 } }
+        text { runs: l.runs  wrap: true  min_width: 0  line: 1.35  weight: 620  shadow: 1 }
+      }
+    }
+  }
+}
+
 // Everyone who is playing, while the key for it is held.
 let bars = ["M0 10h3v4H0Z", "M0 10h3v4H0ZM5 7.500h3V14H5Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3ZM20 0h3v14h-3Z"]
 part Player(p, at) {
@@ -171,7 +187,7 @@ screen hud {
   if gui {
     box { label: "Hotbar"  piece: "hotbar"  absolute: true  left: 50%  x: -50%  bottom: 0  width: 182 * gui.unit  height: 22 * gui.unit }
     box { label: "Health, food and experience"  piece: "vitals"  absolute: true  left: 50%  x: -50%  bottom: 24 * gui.unit  width: 182 * gui.unit  height: 25 * gui.unit }
-    box { label: "Chat"  piece: "chat"  absolute: true  left: 0  bottom: 28 * gui.unit  width: gui.chat.w  height: gui.chat.h }
+    if messages.width { box { label: "Chat"  absolute: true  left: 12  bottom: 28 * gui.unit  width: min(messages.width, width - 24)  height: messages.closed  Chat() } }
     if gui.board { box { label: "Scoreboard"  piece: "scoreboard"  absolute: true  right: gui.unit  top: gui.board.top  width: gui.board.w  height: gui.board.h } }
     box { label: "Boss health"  piece: "boss"  absolute: true  left: 50%  x: -50%  top: plugins.compass.on ? 72 : 2 * gui.unit  width: 182 * gui.unit  height: 15 * gui.unit }
   }

@@ -22,7 +22,7 @@ final class Book {
 
     private Book() {}
 
-    private static JsonObject about(String what) {
+    static JsonObject about(String what) {
         JsonObject news = new JsonObject();
         // The library knows these messages by their first name.
         news.addProperty("book", what);
@@ -120,6 +120,7 @@ final class Book {
         news.addProperty("by", by);
         news.addProperty("own", key.startsWith("screenshot."));
         news.addProperty("me", client.getSession().getUsername());
+        Talk.add(client, news, text);
         return Native.tell(news.toString()) == HIDE;
     }
 

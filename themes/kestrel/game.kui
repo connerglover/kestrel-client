@@ -1980,65 +1980,71 @@ part Boxes() {
 
 // ---------- Chat, signs and commands ----------
 
-// The messages of this session with a search. It covers the ones Minecraft shows.
+// Every message since you came here. Searching and hiding are one button away.
 part Messages() {
+  let high = clamp(height - (searching ? hiding ? 330 : 220 : 90), 90, searching ? max(messages.open, 240) : messages.open)
   column {
-    padding: 12  gap: 10  radius: 12  glass: blur  fill: solid ? deep : alpha(style.deep, 0.92)  border: 1  border_color: rule  piece: "window"
-    enter 160ms out { y: 8  opacity: 0 }
-    row {
-      gap: 8  align: center  wrap: true
-      box {
-        grow: 1  min_width: 150  height: 34  Field()
-        row { height: 34  padding: [0, 0, 0, 10]  align: center  color: soft  Glyph(i_find, 16)  input { bind: chat_find  ring: clear  autofocus: true  label: "Search chat"  placeholder: "Search chat"  grow: 1  height: 34  padding: [0, 8]  limit: 60  color: ink  on change { set chat_at = 1  chat_find(chat_find, chat_kind) } } }
+    padding: searching ? 12 : 6  gap: 10  radius: 12  glass: blur  fill: solid ? deep : alpha(style.deep, searching ? 0.92 : messages.clear ? 0 : 0.35 + 0.5 * messages.opacity)  border: messages.clear and not searching ? 0 : 1  border_color: rule  piece: "window"
+    enter 140ms out { y: 6  opacity: 0 }
+    if searching {
+      row {
+        gap: 8  align: center  wrap: true
+        box {
+          grow: 1  min_width: 150  height: 34  Field()
+          row { height: 34  padding: [0, 0, 0, 10]  align: center  color: soft  Glyph(i_find, 16)  input { bind: chat_find  ring: clear  autofocus: true  label: "Search chat"  placeholder: "Search chat"  grow: 1  height: 34  padding: [0, 8]  limit: 60  color: ink  on change { set chat_at = 1  chat_find(chat_find, chat_kind) } } }
+        }
+        row { radius: 9  padding: 3  gap: 2  fill: faint  shrink: 0  each n in ["All", "Players", "Server", "Mentions"] { row { radius: 7  label: n  on click { set chat_kind = n  set chat_at = 1  chat_find(chat_find, n) }  Pill(n, chat_kind == n) } } }
+        row { radius: 8  label: "Close the search"  on click { set searching = false }  Square(i_cross) }
       }
-      row { radius: 9  padding: 3  gap: 2  fill: faint  shrink: 0  each n in ["All", "Players", "Server", "Mentions"] { row { radius: 7  label: n  on click { set chat_kind = n  set chat_at = 1  chat_find(chat_find, n) }  Pill(n, chat_kind == n) } } }
-      row { radius: 8  label: "Close the search"  on click { set searching = false }  Square(i_cross) }
     }
     column {
-      height: clamp(height - (hiding ? 330 : 220), 90, 300)  scroll: end  bind: chat_at
-      if len(chat_log.lines) == 0 { text { text: "Nothing matches. Try another word or show all messages."  color: soft  wrap: true  margin: [8, 0] } }
+      max_height: high  scroll: end  bind: chat_at  default: true
+      if len(chat_log.lines) == 0 { text { text: "Nothing matches. Try another word or show all messages."  color: soft  wrap: true  margin: [8, 6] } }
+      if chat_log.older { row { radius: 8  self: center  margin: [2, 0, 6, 0]  on click { chat_older() }  Small("Show older messages", false) } }
       each l in chat_log.lines {
         row {
           let over = hover
-          min_height: 30  gap: 10  padding: [3, 4, 3, 6]  radius: 7  align: center  shrink: 0  fill: l.mention ? #a9c8ee24 : hover ? faint : clear
-          text { text: l.time  size: 12  color: soft  width: 34  shrink: 0 }
-          text { text: l.text  wrap: true  grow: 1  min_width: 0  line: 1.35 }
-          row { radius: 7  label: "Copy " + l.text  opacity: over or focus ? 1 : 0.55  on click { copy(l.text, "Copied.") }  row { height: 24  padding: [0, 8]  radius: 7  align: center  size: 12  weight: 640  fill: hover ? hovered : faint  text { text: "Copy" } } }
+          gap: 9  padding: [2, 8]  radius: 7  shrink: 0  fill: l.mention ? alpha(accent, 0.2) : hover ? faint : clear  size: messages.size
+          if messages.times or searching { text { text: l.time  size: messages.size * 0.86  line: 1.57  color: soft  shrink: 0 } }
+          text { runs: l.runs  piece: "line " + l.id  wrap: true  grow: 1  min_width: 0  line: 1.35  weight: 600  shadow: messages.clear and not searching ? 1 : 0 }
+          if over or searching { row { absolute: not searching  right: 3  top: 1  radius: 7  shrink: 0  opacity: over or focus ? 1 : 0.55  label: "Copy " + l.text  on click { copy(l.text, "Copied.") }  row { height: 21  padding: [0, 8]  radius: 7  align: center  size: 12  weight: 640  fill: hover ? hovered : deep  border: 1  border_color: rule  text { text: "Copy" } } } }
         }
       }
     }
-    if hiding {
-      column {
-        gap: 8
-        box { height: 1  fill: rule }
-        text { text: "Choose words or players to hide."  color: soft }
-        row {
-          gap: 8  align: center
-          row { radius: 9  padding: 3  gap: 2  fill: faint  shrink: 0  each n in ["word", "player"] { row { radius: 7  label: n == "word" ? "Word" : "Player"  on click { set hide_kind = n }  Pill(n == "word" ? "Word" : "Player", hide_kind == n) } } }
-          box { grow: 1  height: 34  Field()  input { bind: hide_text  autofocus: true  label: hide_kind == "word" ? "Word to hide" : "Player to hide"  placeholder: hide_kind == "word" ? "Word" : "Player name"  height: 34  padding: [0, 11]  limit: 60  on submit { chat_hide(hide_kind, hide_text)  set hide_text = "" } } }
-          row { radius: 8  disabled: hide_text == ""  opacity: hide_text == "" ? 0.5 : 1  on click { chat_hide(hide_kind, hide_text)  set hide_text = "" }  Small("Hide", false) }
-        }
-        if len(chat_log.words) or len(chat_log.players) {
+    if searching {
+      if hiding {
+        column {
+          gap: 8
+          box { height: 1  fill: rule }
+          text { text: "Choose words or players to hide."  color: soft }
           row {
-            gap: 6  wrap: true
-            each w in chat_log.words { row { radius: 7  label: "Show messages with " + w + " again"  on click { chat_unhide("word", w) }  Hidden(w) } }
-            each w in chat_log.players { row { radius: 7  label: "Show messages from " + w + " again"  on click { chat_unhide("player", w) }  Hidden("From " + w) } }
+            gap: 8  align: center
+            row { radius: 9  padding: 3  gap: 2  fill: faint  shrink: 0  each n in ["word", "player"] { row { radius: 7  label: n == "word" ? "Word" : "Player"  on click { set hide_kind = n }  Pill(n == "word" ? "Word" : "Player", hide_kind == n) } } }
+            box { grow: 1  height: 34  Field()  input { bind: hide_text  autofocus: true  label: hide_kind == "word" ? "Word to hide" : "Player to hide"  placeholder: hide_kind == "word" ? "Word" : "Player name"  height: 34  padding: [0, 11]  limit: 60  on submit { chat_hide(hide_kind, hide_text)  set hide_text = "" } } }
+            row { radius: 8  disabled: hide_text == ""  opacity: hide_text == "" ? 0.5 : 1  on click { chat_hide(hide_kind, hide_text)  set hide_text = "" }  Small("Hide", false) }
+          }
+          if len(chat_log.words) or len(chat_log.players) {
+            row {
+              gap: 6  wrap: true
+              each w in chat_log.words { row { radius: 7  label: "Show messages with " + w + " again"  on click { chat_unhide("word", w) }  Hidden(w) } }
+              each w in chat_log.players { row { radius: 7  label: "Show messages from " + w + " again"  on click { chat_unhide("player", w) }  Hidden("From " + w) } }
+            }
           }
         }
       }
-    }
-    row {
-      gap: 12  align: center
-      row { radius: 8  on click { if not hiding and chat_find != "" { set hide_text = chat_find  set hide_kind = "word" }  set hiding = not hiding }  Small(hiding ? "Done" : "Hide messages like these", false) }
-      text { text: message != "" ? message : chat_log.hidden > 0 ? chat_log.hidden + " hidden today" : ""  size: 13  color: soft  grow: 1  min_width: 0 }
+      row {
+        gap: 12  align: center
+        row { radius: 8  on click { if not hiding and chat_find != "" { set hide_text = chat_find  set hide_kind = "word" }  set hiding = not hiding }  Small(hiding ? "Done" : "Hide messages like these", false) }
+        text { text: message != "" ? message : chat_log.hidden > 0 ? chat_log.hidden + " hidden today" : ""  size: 13  color: soft  grow: 1  min_width: 0 }
+      }
     }
   }
 }
 part Hidden(name) { row { height: 28  padding: [0, 6, 0, 10]  gap: 4  radius: 7  align: center  size: 13  fill: hover ? hovered : faint  text { text: name }  Glyph(i_cross, 14) } }
 part Say() {
   column {
-    absolute: true  left: 12  bottom: 12  width: min(width - 24, 560)  gap: 6
-    if searching and chat_log { Messages() }
+    absolute: true  left: 12  bottom: 12  width: min(width - 24, searching ? max(560, messages.width) : max(420, messages.width))  gap: 6
+    if chat_log and messages and (searching or len(chat_log.lines)) { Messages() }
     if len(view.ideas) {
       column {
         padding: 5  radius: 12  glass: blur  fill: deep  border: 1  border_color: rule  piece: "window"

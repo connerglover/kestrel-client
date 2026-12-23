@@ -1,7 +1,7 @@
 //! Shaping, measuring and caching text.
 use cosmic_text::{
-    Align, Attrs, Buffer, Cursor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics,
-    Shaping, Weight, Wrap, fontdb,
+    Align, Attrs, Buffer, Color, Cursor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem,
+    Metrics, Shaping, Weight, Wrap, fontdb,
 };
 use std::{collections::HashMap, rc::Rc};
 
@@ -15,6 +15,25 @@ pub struct Style {
     pub spacing: i32,
     pub wrap: bool,
     pub align: u8,
+    /// Pieces of the text with a look of their own, one after the other.
+    pub runs: Rc<[Run]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Run {
+    /// The byte after its last letter.
+    pub end: usize,
+    pub color: Option<[u8; 4]>,
+    pub bold: bool,
+    pub struck: bool,
+    pub under: bool,
+}
+impl Style {
+    /// Each run with where it starts.
+    pub fn pieces(&self) -> impl Iterator<Item = (usize, &Run)> {
+        let starts = std::iter::once(0).chain(self.runs.iter().map(|r| r.end));
+        starts.zip(self.runs.iter())
+    }
 }
 
 pub struct Shaped {
@@ -99,7 +118,21 @@ impl Texts {
             2 => Some(Align::Right),
             _ => None,
         };
-        buffer.set_text(&style.text, &attrs, Shaping::Advanced, align);
+        if style.runs.is_empty() {
+            buffer.set_text(&style.text, &attrs, Shaping::Advanced, align);
+        } else {
+            let runs = style.pieces().map(|(start, run)| {
+                let mut look = attrs.clone();
+                if let Some([r, g, b, a]) = run.color {
+                    look = look.color(Color::rgba(r, g, b, a));
+                }
+                if run.bold {
+                    look = look.weight(Weight(style.weight.max(760)));
+                }
+                (&style.text[start..run.end], look)
+            });
+            buffer.set_rich_text(runs, &attrs, Shaping::Advanced, align);
+        }
         buffer.shape_until_scroll(&mut self.fonts, false);
         let (mut w, mut h) = (0_f32, 0_f32);
         for run in buffer.layout_runs() {

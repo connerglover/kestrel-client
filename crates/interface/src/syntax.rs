@@ -228,6 +228,7 @@ pub const PROPS: &[&str] = &[
     "focus_y",
     "fit",
     "text",
+    "runs",
     "size",
     "weight",
     "color",

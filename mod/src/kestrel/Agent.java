@@ -62,7 +62,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
         CALLS.put(HUD, 17);
-        CALLS.put(CHAT, 7);
+        CALLS.put(CHAT, 8);
         CALLS.put(PLAYER_LIST, 2);
         CALLS.put(PARTICLES, 3);
         CALLS.put(PLAYER, 1);
@@ -276,6 +276,9 @@ public final class Agent implements ClassFileTransformer {
                     break;
                 case "avo.j()V": // renderBossBar
                     piece(4);
+                    break;
+                case "avt.a()V": // ChatHud.clear
+                    call(PLUGINS, "cleared", "()V");
                     break;
                 case "avt.a(Leu;I)V": // addMessage: text = Plugins.message(text, id), and nothing without one
                     super.visitVarInsn(Opcodes.ALOAD, 1);

@@ -4,6 +4,7 @@ use crate::{
     block::Block,
     book::{self, Book, Then},
     card,
+    chat::Look as Said,
     profiles::Profiles,
     share::{FORMAT, Share},
     speed::{From, Speed},
@@ -68,6 +69,8 @@ pub struct Host {
     share: Share,
     options: Options,
     menu: Menu,
+    /// Whether something of the game's is open, such as a chest or the chat.
+    viewing: bool,
     hud: Hud,
     plugins: Plugins,
     choices: Choices,
@@ -178,6 +181,8 @@ fn key_name(code: i32) -> Option<&'static str> {
         205 => "arrowright",
         207 => "end",
         208 => "arrowdown",
+        201 => "pageup",
+        209 => "pagedown",
         211 => "delete",
         _ => return None,
     })
@@ -260,6 +265,7 @@ impl Host {
             share,
             options,
             menu,
+            viewing: false,
             hud,
             plugins,
             choices,
@@ -687,7 +693,11 @@ impl Host {
                 self.book.shot(word("file"));
                 self.show_book();
             }
-            "chat" => return if self.book.chat(all) { HIDE } else { 0 },
+            "chat" => {
+                let now = self.start.elapsed().as_secs_f64();
+                return if self.book.chat(all, now) { HIDE } else { 0 };
+            }
+            "chat_cleared" => self.book.forget_chat(),
             _ => {}
         }
         0
@@ -1256,6 +1266,15 @@ impl Host {
         let pixel = block.num()?.clamp(0.25, 64.);
         let unit = pixel / dpi;
         let chat = [block.num()?, block.num()?];
+        let mut look = Said {
+            width: block.num()?,
+            closed: block.num()?,
+            open: block.num()?,
+            scale: block.num()?,
+            opacity: block.num()?,
+            hidden: block.on()?,
+            ..Said::default()
+        };
         let (wide, rows) = (block.num()?, block.num()?);
         let own = Own {
             screen: size.map(|n| (n as f32 / pixel).ceil()),
@@ -1350,6 +1369,16 @@ impl Host {
         let now = self.start.elapsed().as_secs_f64();
         self.shown.speed = self.speed.panel(now, &self.options);
         self.shown.message = self.book.message(now).into();
+        let changes = self.plugins.changes();
+        let on = |name: &str| changes.get(name).is_some_and(|v| *v > 0.);
+        look.times = on("chat_times");
+        look.clear = on("chat_clear");
+        look.long = on("chat_long");
+        self.book.see_chat(look);
+        // The open chat has them all.
+        let talking = self.viewing && self.menu.talking();
+        self.shown.messages = self.book.messages((!talking).then_some(now));
+        self.menu.fact("messages", self.book.messages(None));
         if !size.contains(&0) {
             let now = self.start.elapsed().as_secs_f64();
             let logical = size.map(|n| n as f32 / dpi);
@@ -1383,14 +1412,22 @@ impl Host {
             self.hud.pieces()
         };
         for name in Own::NAMES {
-            let (how, place) = own.place(name, unit, &pieces);
+            let (mut how, place) = own.place(name, unit, &pieces);
+            if name == "chat" && !familiar {
+                how = match talking {
+                    true if self.menu.talks() => 2,
+                    // Clicks expect it where the game draws it.
+                    true => 0,
+                    false if self.hud.talks() => 2,
+                    false => how,
+                };
+            }
             block.put_int(how);
             place.iter().for_each(|n| block.put_num(*n));
         }
         let watched = self.plugins.watched();
         block.put_int(watched.len() as i32);
         watched.iter().for_each(|key| block.put_int(*key));
-        let changes = self.plugins.changes();
         block.put_int(changes.len() as i32);
         for (i, change) in CHANGES.iter().enumerate() {
             if let Some(value) = changes.get(change.0) {
@@ -1437,6 +1474,7 @@ impl Host {
             self.menu.say(e);
         }
         self.open = open;
+        self.viewing = kind == 4;
         self.take_drops(now);
         self.save_book(!open);
         if open {
