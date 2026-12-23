@@ -1,6 +1,6 @@
 # Kestrel
 
-**Local play.** The private offline game lives under ignored `rust-port` on the owner's machine. Its [scope and verification](docs/matrix.md#source-based-offline-play) are separate from the public workspace. The independent client is a read-only diagnostic observer. Studio scenes, shader studies and the HTML walkthrough are previews.
+**Local play.** The private offline game lives outside this repository, in `../minecraft-1.8.9-rust/rust-port` on the owner's machine. Its [scope and verification](docs/matrix.md#source-based-offline-play) are separate from the public workspace. The independent client is a read-only diagnostic observer. Studio scenes, shader studies and the HTML walkthrough are previews.
 
 | Folder | Contents |
 | --- | --- |
@@ -8,7 +8,6 @@
 | `crates/` | Theme engine, in-game menus, [renderer](docs/shaders.md), plugin system and shared parts |
 | `mod/` | The add-on that puts Kestrel into the [original game](docs/real-game.md) |
 | `themes/`, `shaders/`, `plugins/` | What ships with Kestrel |
-| `rust-port/` | The private game build. Git ignores it |
 | `docs/`, `tools/` | Guides, checks and review tools |
 | `archive/` | Earlier client viewer, Studio, networking, HTML drafts and [offline tools](archive/offline/README.md) |
 | `out/` | Temporary results. Git ignores it |

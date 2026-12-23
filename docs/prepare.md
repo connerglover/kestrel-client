@@ -27,7 +27,7 @@ Its authors measured about a minute for a fresh run. They also have a way to pub
 - **No compiler.** Mojang's Java 8 can only run programs, so the exporters ship compiled.
 - **It never changes.** 1.8.9 is finished, so its hashes stay fixed. Files are only rebuilt when Kestrel's exporters change.
 
-`rust-port/oracle` already proves the central idea. It runs Mojang's classes without a window and writes `block/table.rs`, `gen_tables.rs` and `states.rs`. Today those are compiled into the port. They have to become files that are made on the player's computer.
+`rust-port/oracle` in the separate `minecraft-1.8.9-rust` folder already proves the central idea. It runs Mojang's classes without a window and writes `block/table.rs`, `gen_tables.rs` and `states.rs`. Today those are compiled into the port. They have to become files that are made on the player's computer.
 
 ## The design
 
@@ -104,7 +104,7 @@ The game looks for a file in this order, first match wins:
 
 Horizon's method covers assets and data. It doesn't cover the port's code. Much of `rust-port` is a line-by-line translation of decompiled Minecraft, and building textures on the player's computer doesn't change that.
 
-On 2026-12-23 the owner decided to ship the translation, and to consult an attorney before any of it is published. Until the owner says that has happened and approves publishing, the port stays in ignored `rust-port`, out of Git and out of every package. Pushing it to GitHub counts as publishing, even to a branch.
+On 2026-12-23 the owner decided to ship the translation, and to consult an attorney before any of it is published. Until the owner says that has happened and approves publishing, the port stays in ignored `minecraft-1.8.9-rust/rust-port`, out of Git and out of every package. Pushing it to GitHub counts as publishing, even to a branch.
 
 Useful to bring to the attorney:
 

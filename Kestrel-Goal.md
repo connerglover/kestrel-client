@@ -4,6 +4,8 @@
 
 **Owner amendment · 2026-12-23.** The translated Rust port is planned for release as part of Kestrel. This replaces the rules below, and in the 2026-12-18 amendment, that forbid translating the game's code or distributing that translation. The owner will consult an attorney before any of the port is published. Until the owner reports that and approves publishing, the port stays in ignored `rust-port`, out of Git and out of every package. Minecraft's own files, its assets and tables exported from it are never distributed. The player's computer makes them from the official game, as [docs/prepare.md](docs/prepare.md) describes. Sign-in, ownership and server rules are unchanged.
 
+**Owner amendment · 2026-12-23, later.** The private port moved out of this folder to `../minecraft-1.8.9-rust/rust-port`. Where the amendments above say `rust-port`, they mean that folder. Git ignores it there too.
+
 **To the operator** — Attach this entire file in a fresh workspace and send the following instruction. If the agent has a persistent goal feature, use it. Otherwise give it the same text as its task.
 
 ```text
