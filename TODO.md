@@ -15,6 +15,8 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 7. [ ] Accessibility and accounts. Screen reader, color blindness, controllers and several accounts.
 8. [ ] Shipping. Installer, portable build, updater with rollback, automated builds, privacy and Philosophy pages, and the last KSS code moved to `archive`.
 
+Later, once the Rust port is good enough to ship: [make its Minecraft files on the player's computer](docs/prepare.md). Designed, not started.
+
 Left out for now: Expert Mode, a plugin network, building plugins from source, cosmetics, music controls, far-distance detail, skew, a timeline, movable editor panels and Kestrel's renderer on macOS.
 
 Needed from the owner: a side-by-side session with Lunar for step 4, Mojang's approval and a real sign-in for step 7, and a place for updates, a certificate decision and a Linux machine for step 8.
