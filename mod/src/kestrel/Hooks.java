@@ -142,9 +142,12 @@ public final class Hooks {
     public static void update() {
         Speed.over();
         Display.update();
-        // Drivers hold the game back in the first question after a picture, not in
-        // the call above. The game asks one anyway.
-        org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MATRIX_MODE);
+        // While the screen sets the pace, drivers hold the game back in the first
+        // question after a picture, not in the call above. Otherwise a question
+        // would only keep the game from working while the driver does.
+        if (MinecraftClient.getInstance().options.vsync) {
+            org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MATRIX_MODE);
+        }
         Speed.mark(Speed.GAME);
         boolean hidden = Display.isCreated() && !Display.isVisible();
         MinecraftClient.getInstance().skipGameRender = hidden;

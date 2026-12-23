@@ -52,6 +52,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.ExperienceOrbEntity;
 import net.minecraft.entity.FallingBlockEntity;
 import net.minecraft.entity.LightningBoltEntity;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.boss.dragon.EnderDragonEntity;
 import net.minecraft.entity.effect.StatusEffect;
@@ -66,6 +67,7 @@ import net.minecraft.client.render.item.HeldItemRenderer;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -121,11 +123,16 @@ public final class World {
     private static boolean moved;
     private static Object marker;
     private static final Map<Sprite, Integer> frames = new IdentityHashMap<Sprite, Integer>();
-    private static int[] light;
+    private static NativeImageBackedTexture none;
+    /** What OpenGL calls the game's own light while `none` replaces it. */
+    private static int light = -1;
+    private static Field nameField;
     private static int splashes;
     /** Fire looks real, and how high it burns in front of the eyes. */
     private static boolean flames;
     private static float burning;
+    /** Torches and the like shine while somebody holds them or they lie around. */
+    private static boolean carried;
     /** Kestrel draws the falling rain. */
     private static boolean rain;
     /** Blocks on their way, one buffer for each of the game's layers. */
@@ -205,6 +212,12 @@ public final class World {
                 cracksField = WorldRenderer.class.getDeclaredField("x"); // blockBreakingInfos
                 cracksField.setAccessible(true);
                 lightField = field(GameRenderer.class, NativeImageBackedTexture.class);
+                nameField = field(net.minecraft.client.texture.AbstractTexture.class, int.class);
+                // The game asks for errors several times a frame, only to write them to
+                // its log. Each time it waits until the driver has done everything.
+                Field errors = MinecraftClient.class.getDeclaredField("U"); // glErrors
+                errors.setAccessible(true);
+                errors.setBoolean(client, false);
                 feed = ByteBuffer.allocateDirect(1 << 20).order(ByteOrder.nativeOrder());
                 thread = Thread.currentThread();
             }
@@ -232,6 +245,7 @@ public final class World {
             Particles.on = lens.getFloat() > 0;
             flames = lens.getFloat() > 0;
             parts = lens.getFloat() > 0;
+            carried = lens.getFloat() > 0;
             burning = 0;
             drawing = true;
             stage = 0;
@@ -307,20 +321,28 @@ public final class World {
      */
     private static void relight(boolean plain) {
         try {
-            NativeImageBackedTexture map = (NativeImageBackedTexture) lightField
-                    .get(MinecraftClient.getInstance().gameRenderer);
-            int[] pixels = map.getPixels();
+            Object map = lightField.get(MinecraftClient.getInstance().gameRenderer);
+            // Another picture takes the place of the game's own. Changing that one
+            // twice a frame would wait for the graphics driver each time.
             if (plain) {
-                light = pixels.clone();
-                for (int i = 0; i < pixels.length; i++) {
-                    // Things that light themselves are marked, since Kestrel
-                    // can't see the light they were drawn with.
-                    pixels[i] = i % 16 == 15 ? GLOWING : -1;
+                if (none == null) {
+                    none = new NativeImageBackedTexture(16, 16);
+                    int[] pixels = none.getPixels();
+                    for (int i = 0; i < pixels.length; i++) {
+                        // Things that light themselves are marked, since Kestrel
+                        // can't see the light they were drawn with.
+                        pixels[i] = i % 16 == 15 ? GLOWING : -1;
+                    }
+                    none.upload();
                 }
-            } else if (light != null) {
-                System.arraycopy(light, 0, pixels, 0, pixels.length);
+                if (light < 0) {
+                    light = ((NativeImageBackedTexture) map).getGlId();
+                }
+                nameField.setInt(map, none.getGlId());
+            } else if (light >= 0) {
+                nameField.setInt(map, light);
+                light = -1;
             }
-            map.upload();
         } catch (IllegalAccessException impossible) {
             throw new IllegalStateException(impossible);
         }
@@ -487,6 +509,18 @@ public final class World {
         }
     }
 
+    /**
+     * The shell of a slime. What is seen through it stays solid, so Kestrel lights
+     * slimes like everything else.
+     */
+    public static void shell(int from, int to) {
+        if (drawing) {
+            GlStateManager.blendFuncSeparate(from, to, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        } else {
+            GlStateManager.blendFunc(from, to);
+        }
+    }
+
     /** Walking moves the camera as much as the look wants. */
     public static void bob(boolean start) {
         Entity eye = MinecraftClient.getInstance().getCameraEntity();
@@ -637,6 +671,19 @@ public final class World {
         }
     }
 
+    /** How the game's lens shapes the hand. Asking OpenGL for it would wait for the driver. */
+    private static final float[] LENS = new float[4];
+
+    /** The game sets the lens for the hand. */
+    public static void lens(float fov, float aspect, float near, float far) {
+        org.lwjgl.util.glu.Project.gluPerspective(fov, aspect, near, far);
+        double wide = 1 / Math.tan(Math.toRadians(fov / 2));
+        LENS[0] = (float) (wide / aspect);
+        LENS[1] = (float) wide;
+        LENS[2] = (near + far) / (near - far);
+        LENS[3] = 2 * near * far / (near - far);
+    }
+
     /** The hand is drawn too, so Kestrel can put everything together. */
     public static void finish() {
         if (!drawing) {
@@ -646,10 +693,11 @@ public final class World {
         relight(false);
         MinecraftClient.getInstance().getEntityRenderManager().setRenderShadows(true);
         try {
-            GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
             ByteBuffer b = Native.begin();
-            b.putFloat(PROJECTION.get(0)).putFloat(PROJECTION.get(5))
-                    .putFloat(PROJECTION.get(10)).putFloat(PROJECTION.get(14)).putFloat(burning);
+            for (float n : LENS) {
+                b.putFloat(n);
+            }
+            b.putFloat(burning);
             ends(b, false);
             Native.world();
         } catch (Throwable problem) {
@@ -844,6 +892,26 @@ public final class World {
                 shine(each, part, away, middle, false, 16, 2.4f, 0.8f, 3);
             } else if (each instanceof ExperienceOrbEntity) {
                 shine(each, part, away, middle, false, 3, 0.25f, 0.5f, 0.05f);
+            } else if (carried && each instanceof ItemEntity) {
+                float[] l = glow(((ItemEntity) each).getItemStack());
+                if (l != null) {
+                    shine(each, part, away, 0.4f, false, l[0], l[1], l[2], l[3]);
+                }
+            }
+            if (carried && each instanceof LivingEntity) {
+                float[] l = glow(((LivingEntity) each).getStackInHand());
+                if (l != null) {
+                    boolean own = each == eye && client.options.perspective == 0;
+                    double[] at = place(each, part, own ? each.getEyeHeight() - 0.2f : each.height * 0.65f);
+                    // Nearer than the hand looks, or the light would end up behind a
+                    // wall that the player stands at.
+                    double ahead = own ? 0.15 : 0.45;
+                    double aside = own ? 0.2 : 0.4;
+                    double yaw = Math.toRadians(each.prevYaw + (each.yaw - each.prevYaw) * part);
+                    at[0] -= Math.sin(yaw) * ahead + Math.cos(yaw) * aside;
+                    at[2] += Math.cos(yaw) * ahead - Math.sin(yaw) * aside;
+                    add(at, new double[3], away, l[0], l[1], l[2], l[3]);
+                }
             }
         }
         b.putInt(lightCount);
@@ -858,16 +926,51 @@ public final class World {
         }
     }
 
-    private static void shine(Entity from, float part, double away, float up, boolean eyes,
-            float reach, float red, float green, float blue) {
-        if (lightCount == LIGHTS && away >= lightsFar[LIGHTS - 1]) {
-            return;
+    /** How far an item lights up its surroundings, and its color, or null. */
+    private static float[] glow(ItemStack stack) {
+        if (stack == null) {
+            return null;
         }
-        double[] at = {
+        Item item = stack.getItem();
+        if (item == Items.LAVA_BUCKET) {
+            return new float[] {14, 8, 3, 0.6f};
+        }
+        if (item == Items.BLAZE_ROD) {
+            return new float[] {8, 3, 1.5f, 0.4f};
+        }
+        if (item == Items.NETHER_STAR) {
+            return new float[] {9, 2, 2.3f, 2.6f};
+        }
+        Block block = Block.getBlockFromItem(item);
+        if (block == null || block == Blocks.AIR) {
+            return null;
+        }
+        if (block == Blocks.TORCH) {
+            return new float[] {15, 6.5f, 3.7f, 1.45f};
+        }
+        if (block == Blocks.REDSTONE_TORCH) {
+            return new float[] {8, 4, 0.4f, 0.2f};
+        }
+        if (block == Blocks.SEA_LANTERN || block == Blocks.BEACON) {
+            return new float[] {15, 5, 7, 7.4f};
+        }
+        // Brown mushrooms and the like glow too faintly to light up a room.
+        int level = block.getLightLevel();
+        return level < 7 ? null : new float[] {level, level * 0.55f, level * 0.36f, level * 0.16f};
+    }
+
+    /** A point this far above somebody's feet, as they are drawn now. */
+    private static double[] place(Entity from, float part, float up) {
+        return new double[] {
             from.prevTickX + (from.x - from.prevTickX) * part,
             from.prevTickY + (from.y - from.prevTickY) * part + up,
             from.prevTickZ + (from.z - from.prevTickZ) * part,
         };
+    }
+
+    private static void shine(Entity from, float part, double away, float up, boolean eyes,
+            float reach, float red, float green, float blue) {
+        double[] at = place(from, part, up);
         double[] toward = {0, 0, 0};
         if (eyes) {
             LivingEntity head = (LivingEntity) from;
@@ -881,6 +984,13 @@ public final class World {
             for (int i = 0; i < 3; i++) {
                 at[i] += toward[i] * out;
             }
+        }
+        add(at, toward, away, reach, red, green, blue);
+    }
+
+    private static void add(double[] at, double[] toward, double away, float reach, float red, float green, float blue) {
+        if (lightCount == LIGHTS && away >= lightsFar[LIGHTS - 1]) {
+            return;
         }
         float[] made = new float[13];
         for (int i = 0; i < 3; i++) {

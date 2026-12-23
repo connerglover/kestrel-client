@@ -26,6 +26,7 @@
       {"id": "sunlight", "label": "Sun strength", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 1},
       {"id": "skylight", "label": "Sky strength", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 1},
       {"id": "lamps", "label": "Torch and lamp strength", "kind": "slider", "min": 0, "max": 3, "step": 0.05, "default": 1},
+      {"id": "held_light", "label": "Light from held and dropped torches", "kind": "toggle", "default": true},
       {"id": "night", "label": "Night brightness", "kind": "slider", "min": 0, "max": 2, "step": 0.05, "default": 1}
     ]},
     {"id": "surface", "label": "Surfaces", "controls": [

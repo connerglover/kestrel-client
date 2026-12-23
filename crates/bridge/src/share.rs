@@ -182,6 +182,10 @@ impl Share {
         self.gl.mark(Some(part));
         self.clock.turn(part)
     }
+    /// See `Gl::draws_into`.
+    pub fn draws_into(&self, frame: Option<u32>) {
+        self.gl.draws_into(frame);
+    }
     /// A frame is over. Answers its number and what the processor spent on it.
     /// `next` says whether to measure the card in the one that starts.
     pub fn frame(&self, next: bool) -> (u64, Times) {
@@ -430,7 +434,6 @@ impl Share {
             let side = self.side([size; 2], Kind::Distance, wgpu::TextureUses::RESOURCE)?;
             self.casts = Some((size, side));
         }
-        self.gl.forget_errors();
         self.gl.enter_sun(size as i32)
     }
     pub fn leave_sun(&mut self) -> Result<(), String> {

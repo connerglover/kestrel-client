@@ -318,6 +318,10 @@ impl Host {
         self.share.mark(before);
         done
     }
+    /// The game says which picture it draws into, or -1 if that could be any.
+    pub fn target(&mut self, frame: i32) {
+        self.share.draws_into(u32::try_from(frame).ok());
+    }
     /// The game says what it does next, or that a frame is over.
     pub fn mark(&mut self, what: i32) {
         if let Some(part) = Part::read(what) {
@@ -568,6 +572,7 @@ impl Host {
         }
         // Without any light on it, what the hand is made of doesn't matter.
         block.put_num(f32::from(u8::from(world.lens("fullbright") < 1.)));
+        block.put_num(world.lens("held_light"));
         Ok(0)
     }
     /// The game drew its world. Answers how wide a picture from the sun should

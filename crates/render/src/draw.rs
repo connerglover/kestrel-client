@@ -365,7 +365,7 @@ pub struct Renderer {
     drawn: Slot<Drawn>,
 }
 
-const READ: [&str; 26] = [
+const READ: [&str; 27] = [
     "particles",
     "particle_amount",
     "lava",
@@ -385,6 +385,7 @@ const READ: [&str; 26] = [
     "shafts",
     "bloom",
     "flashes",
+    "held_light",
     "sunlight",
     "night",
     "rays",
@@ -1930,8 +1931,8 @@ impl Renderer {
             }
         };
         bit(encoder, 0, &[&p.puff, &p.sharp]);
-        // Smoke goes over a slime behind it, although the rest of the slime goes
-        // over the finished picture.
+        // Smoke goes over a see-through thing behind it, although the rest of that
+        // goes over the finished picture.
         let veiled = std::cell::Cell::new(&self.nothing);
         let smoky = |encoder: &mut g::CommandEncoder| {
             let (Some([color, reach]), Some([veil, smoky])) = (&self.given.things, &p.veil) else {

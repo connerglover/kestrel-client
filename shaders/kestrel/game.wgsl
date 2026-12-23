@@ -15,6 +15,9 @@ struct Made {
 // Things are solid from here on. The last few steps say what they are made of,
 // because the game's picture has room for nothing else.
 const SOLID = 0.92;
+// Things that hide this much, such as the edge of a slime, are lit like solid
+// ones. Over the finished picture they would shine from far away.
+const THICK = 0.6;
 // Roughness, reflection or metal, and glow.
 fn made_of(alpha: f32, bright: f32) -> vec3f {
   let code = i32(alpha * 255. + 0.5);
@@ -54,15 +57,16 @@ fn nearest(a: vec3f, b: vec3f, p: vec3f, flat_: vec3f) -> vec3f {
 @fragment fn things(@builtin(position) at: vec4f) -> Made {
   let c = vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(made)));
   let texel = textureLoad(made, c, 0);
-  if texel.a < SOLID { discard; }
+  if texel.a < THICK { discard; }
+  let whole = texel.a >= SOLID;
   let p = spot(c);
   var n = cross(slope(c, vec2i(0, 1), p), slope(c, vec2i(1, 0), p));
   let way = -p;
   n = select(normalize(way), normalize(n), dot(n, n) > 1e-14);
   n = select(n, -n, dot(n, way) < 0.);
   var out: Made;
-  let color = pow(texel.rgb, vec3f(2.2));
-  let made = made_of(texel.a, max(texel.r, max(texel.g, texel.b)));
+  let color = pow(texel.rgb / select(texel.a, 1., whole), vec3f(2.2));
+  let made = made_of(select(1., texel.a, whole), max(texel.r, max(texel.g, texel.b)));
   out.color = vec4f(color, made.z);
   out.normal = vec4f(n * 0.5 + 0.5, 1.);
   out.level = vec4f(light_at(frame.eye.xyz + p + n * 0.2), 1., made.x);
@@ -74,7 +78,7 @@ fn nearest(a: vec3f, b: vec3f, p: vec3f, flat_: vec3f) -> vec3f {
   let c = vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(made)));
   let texel = textureLoad(made, c, 0);
   let hand = textureLoad(front, vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(front))), 0).a;
-  if texel.a >= SOLID || texel.a == 0. || hand >= SOLID { discard; }
+  if texel.a >= THICK || texel.a == 0. || hand >= SOLID { discard; }
   // Outlines and rain may float in the open, so far ones use the eye's light.
   let far = textureLoad(reach, c, 0).r;
   let here = light_at(frame.eye.xyz + select(vec3f(0.), spot(c), far < 48.));
@@ -91,7 +95,7 @@ fn smoked(at: vec2f) -> f32 {
   let c = vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(made)));
   let texel = textureLoad(made, c, 0);
   let part = smoked(at.xy);
-  if texel.a >= SOLID || texel.a == 0. || part == 0. { discard; }
+  if texel.a >= THICK || texel.a == 0. || part == 0. { discard; }
   let far = textureLoad(reach, c, 0).r;
   let p = frame.eye.xyz + select(vec3f(0.), spot(c), far < 48.);
   let level = light_at(p);

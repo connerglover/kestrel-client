@@ -97,6 +97,16 @@ mod entry {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_target(_: *mut c_void, _: *mut c_void, frame: i32) {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            with(|host| {
+                host.target(frame);
+                Ok(0)
+            })
+        }));
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_open(
         _: *mut c_void,
         _: *mut c_void,

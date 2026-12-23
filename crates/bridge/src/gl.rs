@@ -5,7 +5,7 @@ use kestrel_render::{
     clock::{Times, between},
 };
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::VecDeque,
     ffi::{CStr, c_char, c_void},
 };
@@ -14,8 +14,6 @@ use std::{
 unsafe extern "system" {
     fn wglGetProcAddress(name: *const c_char) -> *const c_void;
     fn glGetIntegerv(name: u32, out: *mut i32);
-    fn glIsEnabled(what: u32) -> u8;
-    fn glEnable(what: u32);
     fn glDisable(what: u32);
     fn glGenTextures(count: i32, out: *mut u32);
     fn glDeleteTextures(count: i32, names: *const u32);
@@ -140,7 +138,6 @@ const R32F: u32 = 0x822E;
 const RGBA32F: u32 = 0x8814;
 const CLOCKWISE: u32 = 0x900;
 const COUNTER: u32 = 0x901;
-const DEPTH_MASK: u32 = 0x0B72;
 const DEPTH_24: u32 = 0x81A6;
 const DEPTH_FORMAT: u32 = 0x1902;
 const UNSIGNED: u32 = 0x1405;
@@ -149,9 +146,10 @@ const DEPTH_PART: u32 = 0x8D00;
 const TIMESTAMP: u32 = 0x8E28;
 const ANSWER: u32 = 0x8866;
 const ANSWERED: u32 = 0x8867;
+const DEPTH_BUFFER_BIT: u32 = 0x100;
+const SCISSOR_BIT: u32 = 0x0008_0000;
 const EVERYTHING: u32 = 0x000F_FFFF;
 const TRIANGLES: u32 = 4;
-const PROGRAM: u32 = 0x8B8D;
 const TEXTURE_0: u32 = 0x84C0;
 const DEDICATED: u32 = 0x9581;
 const OPAQUE_WIN32: u32 = 0x9587;
@@ -163,11 +161,11 @@ pub const TO_READ: u32 = 0x9591;
 
 macro_rules! calls {
     ($($field:ident $name:literal ($($arg:ty),*) $(-> $out:ty)?;)*) => {
-        pub struct Gl { meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
+        pub struct Gl { known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
         impl Gl {
             /// Needs the game's OpenGL context on this thread.
             pub fn load() -> Result<Self, String> {
-                Ok(Self { meter: None.into(), sun: None.into(), hand: None.into(), stamps: Stamps::load().into(), $($field: {
+                Ok(Self { known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), stamps: Stamps::load().into(), $($field: {
                     let p = find($name)?;
                     // SAFETY: the types are the ones the extension documents.
                     unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn($($arg),*) $(-> $out)?>(p) }
@@ -289,7 +287,7 @@ struct Sun {
     frame: u32,
     size: i32,
     /// What to go back to: both frames and the part being drawn to.
-    before: Option<(u32, u32, [i32; 4])>,
+    before: Option<(u32, [i32; 2])>,
 }
 /// Where the game draws the hand once more, to say what it is made of.
 struct Hand {
@@ -298,7 +296,7 @@ struct Hand {
     shimmer: i32,
     frame: u32,
     /// What to go back to: both frames and the program.
-    before: Option<[u32; 3]>,
+    before: Option<u32>,
 }
 /// Reads the game's depth, which can't be shared directly.
 struct Meter {
@@ -384,7 +382,7 @@ impl Gl {
         let Some(hand) = &mut *slot else {
             return Ok(());
         };
-        hand.before = Some([get(READ_BINDING), get(DRAW_BINDING), get(PROGRAM)]);
+        hand.before = Some(self.target());
         // SAFETY: only our own pictures are written, and `leave_hand` puts
         // everything back.
         unsafe {
@@ -394,17 +392,13 @@ impl Gl {
             }
             (self.attach)(DRAW, DEPTH_PART, TEXTURE_2D, depth.texture, 0);
             (self.draw_to)(2, [COLOR_0, COLOR_0 + 1].as_ptr());
-            let writes = get(DEPTH_MASK) != 0;
-            if !writes {
-                glDepthMask(1);
-            }
+            glPushAttrib(DEPTH_BUFFER_BIT);
+            glDepthMask(1);
             for i in 0..2 {
                 (self.clear_one)(0x1800, i, [0.; 4].as_ptr());
             }
             (self.clear_one)(0x1801, 0, &1.);
-            if !writes {
-                glDepthMask(0);
-            }
+            glPopAttrib();
             glFrontFace(CLOCKWISE);
             (self.use_program)(hand.program);
             (self.set_wholes)(hand.sheet, sheet[0] as i32, sheet[1] as i32);
@@ -428,14 +422,14 @@ impl Gl {
     }
     pub fn leave_hand(&self) {
         let mut slot = self.hand.borrow_mut();
-        let Some([read, draw, program]) = slot.as_mut().and_then(|h| h.before.take()) else {
+        let Some(game) = slot.as_mut().and_then(|h| h.before.take()) else {
             return;
         };
         // SAFETY: back to what `enter_hand` found.
         unsafe {
-            (self.bind_frame)(READ, read);
-            (self.bind_frame)(DRAW, draw);
-            (self.use_program)(program);
+            (self.bind_frame)(READ, game);
+            (self.bind_frame)(DRAW, game);
+            (self.use_program)(0);
             glFrontFace(COUNTER);
         }
     }
@@ -474,7 +468,7 @@ impl Gl {
         let Some(m) = &mut *slot else { return Ok(()) };
         m.size = to.size;
         let [w, h] = m.size;
-        let (read, draw) = (get(READ_BINDING), get(DRAW_BINDING));
+        let game = self.target();
         // SAFETY: only our own names are written, and every setting is put back.
         unsafe {
             glPushAttrib(EVERYTHING);
@@ -488,12 +482,12 @@ impl Gl {
                 (self.attach)(DRAW, DEPTH_PART, TEXTURE_2D, m.texture, 0);
             }
             glDisable(SCISSOR);
-            (self.bind_frame)(READ, draw);
+            (self.bind_frame)(READ, game);
             (self.bind_frame)(DRAW, m.frame);
             (self.blit)(0, 0, w, h, 0, 0, w, h, DEPTH_BIT, NEAREST);
             self.convert(m, to, shape);
-            (self.bind_frame)(READ, read);
-            (self.bind_frame)(DRAW, draw);
+            (self.bind_frame)(READ, game);
+            (self.bind_frame)(DRAW, game);
             glPopAttrib();
         }
         if new {
@@ -506,7 +500,6 @@ impl Gl {
     /// # Safety
     /// The caller puts attributes and frames back afterwards.
     unsafe fn convert(&self, m: &Meter, to: &Picture, shape: [f32; 2]) {
-        let program = get(PROGRAM);
         // SAFETY: only `to` is written.
         unsafe {
             // Scissor, depth, alpha, blending, face, stencil and logic tests.
@@ -521,7 +514,7 @@ impl Gl {
             (self.use_program)(m.program);
             (self.set_two)(m.shape, shape[0], shape[1]);
             glDrawArrays(TRIANGLES, 0, 3);
-            (self.use_program)(program);
+            (self.use_program)(0);
         }
     }
     /// From here on the game draws into an empty depth picture of the sun's,
@@ -529,12 +522,12 @@ impl Gl {
     pub fn enter_sun(&self, size: i32) -> Result<(), String> {
         let mut slot = self.sun.borrow_mut();
         let new = slot.as_ref().is_none_or(|s| s.size != size);
-        let bound = get(TEXTURE_BINDING);
-        let mut port = [0; 4];
         // SAFETY: names are made before use, and bindings are put back here or
         // in `leave_sun`.
         unsafe {
             if new {
+                self.forget_errors();
+                let bound = get(TEXTURE_BINDING);
                 let (mut texture, mut frame) = (0, 0);
                 if let Some(old) = &*slot {
                     (texture, frame) = (old.texture, old.frame);
@@ -567,10 +560,10 @@ impl Gl {
                     before: None,
                 });
             }
-            glGetIntegerv(0x0BA2, port.as_mut_ptr());
         }
         let Some(sun) = &mut *slot else { return Ok(()) };
-        sun.before = Some((get(READ_BINDING), get(DRAW_BINDING), port));
+        let whole = self.meter.borrow().as_ref().map_or([0; 2], |m| m.size);
+        sun.before = Some((self.target(), whole));
         // SAFETY: as above.
         let status = unsafe {
             for kind in [READ, DRAW] {
@@ -598,7 +591,7 @@ impl Gl {
     pub fn leave_sun(&self, to: Option<&Picture>) -> Result<(), String> {
         let mut slot = self.sun.borrow_mut();
         let Some(sun) = &mut *slot else { return Ok(()) };
-        let Some((read, draw, [x, y, w, h])) = sun.before.take() else {
+        let Some((game, [w, h])) = sun.before.take() else {
             return Ok(());
         };
         // SAFETY: every setting is put back.
@@ -610,9 +603,9 @@ impl Gl {
                 self.convert(m, to, [0.; 2]);
                 glPopAttrib();
             }
-            (self.bind_frame)(READ, read);
-            (self.bind_frame)(DRAW, draw);
-            glViewport(x, y, w, h);
+            (self.bind_frame)(READ, game);
+            (self.bind_frame)(DRAW, game);
+            glViewport(0, 0, w, h);
         }
         Ok(())
     }
@@ -699,26 +692,31 @@ impl Gl {
     /// Copy between the game's current picture and a shared one. OpenGL counts
     /// rows from the bottom, so the copy is turned over.
     fn copy(&self, from: u32, to: u32, [w, h]: [i32; 2]) {
-        let (read, draw) = (get(READ_BINDING), get(DRAW_BINDING));
+        let game = self.target();
         // SAFETY: both frames are at least this size, and everything is put back.
         unsafe {
-            let scissor = glIsEnabled(SCISSOR) != 0;
-            if scissor {
-                glDisable(SCISSOR);
-            }
+            glPushAttrib(SCISSOR_BIT);
+            glDisable(SCISSOR);
             (self.bind_frame)(READ, from);
             (self.bind_frame)(DRAW, to);
             (self.blit)(0, 0, w, h, 0, h, w, 0, COLOR_BIT, NEAREST);
-            (self.bind_frame)(READ, read);
-            (self.bind_frame)(DRAW, draw);
-            if scissor {
-                glEnable(SCISSOR);
-            }
+            (self.bind_frame)(READ, game);
+            (self.bind_frame)(DRAW, game);
+            glPopAttrib();
         }
+    }
+    /// The game says which picture it draws into, or `None` if that could be any.
+    /// Asking OpenGL makes the game wait until its driver has done everything it
+    /// was told so far, which takes longer than all of Kestrel's own work.
+    pub fn draws_into(&self, frame: Option<u32>) {
+        self.known.set(frame);
+    }
+    fn target(&self) -> u32 {
+        self.known.get().unwrap_or_else(|| get(DRAW_BINDING))
     }
     /// Keep a copy of what the game has drawn.
     pub fn keep(&self, to: &Picture) {
-        self.copy(get(DRAW_BINDING), to.frame, to.size);
+        self.copy(self.target(), to.frame, to.size);
     }
     /// From here on the card works on this part of the game, or on something else.
     pub fn mark(&self, part: Option<Part>) {
@@ -801,7 +799,7 @@ impl Gl {
         // SAFETY: one texture and one layout.
         unsafe { (self.wait)(done, 0, std::ptr::null(), 1, &from.texture, &TO_DRAW) };
         self.mark(Some(part));
-        self.copy(from.frame, get(DRAW_BINDING), from.size);
+        self.copy(from.frame, self.target(), from.size);
     }
     pub fn finish(&self) {
         // SAFETY: no conditions.

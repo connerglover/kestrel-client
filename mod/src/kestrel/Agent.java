@@ -51,9 +51,10 @@ public final class Agent implements ClassFileTransformer {
         for (String eyes : EYES) {
             CALLS.put(eyes, 1);
         }
+        CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put(ARMOR, 5);
         CALLS.put(CLIENT, 6);
-        CALLS.put(GAME_RENDERER, 37);
+        CALLS.put(GAME_RENDERER, 38);
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
@@ -440,6 +441,10 @@ public final class Agent implements ClassFileTransformer {
                 call(WORLD, "splash", "(Ljava/lang/Object;Ljava/lang/Object;DDDDDD[I)V");
                 return;
             }
+            if (id.equals("bfk.b(FI)V") && to.equals("org/lwjgl/util/glu/Project.gluPerspective(FFFF)V")) { // renderHand
+                call(WORLD, "lens", type);
+                return;
+            }
             if (id.equals("bfk.a(FJ)V") && to.equals("bew.c(FF)V")) { // increaseTransforms
                 call(PLUGINS, "turn", "(Ljava/lang/Object;FF)V");
                 return;
@@ -464,6 +469,10 @@ public final class Agent implements ClassFileTransformer {
             }
             if (to.equals("bfl.b(II)V") && Arrays.asList(EYES).contains(id.substring(0, 3))) { // blendFunc
                 call(WORLD, "eyes", type);
+                return;
+            }
+            if (id.startsWith("bld.a(") && to.equals("bfl.b(II)V")) { // SlimeFeatureRenderer: blendFunc
+                call(WORLD, "shell", type);
                 return;
             }
             if (id.startsWith("bkz.a(") && to.equals("bfl.e(I)V")) { // render: cullFace

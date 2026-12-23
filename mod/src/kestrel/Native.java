@@ -1,8 +1,11 @@
 package kestrel;
 
+import com.mojang.blaze3d.platform.GLX;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gl.Framebuffer;
 import org.lwjgl.MemoryUtil;
 
 /** Calls into Kestrel's own library. Values travel in one shared buffer, in order. */
@@ -42,6 +45,15 @@ final class Native {
 
     /** What the game works on from here on. See `Speed`. */
     static native void mark(int part);
+
+    /** What OpenGL calls the picture that the game draws into, or -1 if that could be any. */
+    private static native void target(int frame);
+
+    /** While the world and the HUD are drawn, the game uses the picture of its window. */
+    private static void known(boolean known) {
+        Framebuffer all = MinecraftClient.getInstance().getFramebuffer();
+        target(!known || all == null ? -1 : GLX.supportsFbo() ? all.fbo : 0);
+    }
 
     static ByteBuffer begin() {
         BLOCK.clear();
@@ -87,7 +99,10 @@ final class Native {
 
     /** The library answers with keys to watch, changes and pictures to draw. */
     static int hud() {
-        return check(hud(AT, BLOCK.capacity()));
+        known(true);
+        int answer = hud(AT, BLOCK.capacity());
+        known(false);
+        return check(answer);
     }
 
     /** Draw what the theme puts above the items in a menu. */
@@ -131,7 +146,9 @@ final class Native {
     }
 
     static void world() {
-        check(world(AT, BLOCK.capacity()));
+        int answer = world(AT, BLOCK.capacity());
+        known(false);
+        check(answer);
     }
 
     /** The camera settings, in the order that `World` reads them. */
@@ -140,8 +157,12 @@ final class Native {
         return BLOCK;
     }
 
-    /** Answers how wide the sun's picture is, or 0. Its matrix is in the block. */
+    /**
+     * Answers how wide the sun's picture is, or 0. Its matrix is in the block.
+     * `world` follows, still for the same picture.
+     */
     static int keep() {
+        known(true);
         return check(keep(AT, BLOCK.capacity()));
     }
 
