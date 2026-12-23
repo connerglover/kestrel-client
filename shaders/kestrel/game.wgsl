@@ -79,8 +79,25 @@ fn nearest(a: vec3f, b: vec3f, p: vec3f, flat_: vec3f) -> vec3f {
   let far = textureLoad(reach, c, 0).r;
   let here = light_at(frame.eye.xyz + select(vec3f(0.), spot(c), far < 48.));
   // The picture is already as the screen shows it, where levels look even.
-  let smoke = textureLoad(veiled, vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(veiled))), 0).a;
-  return vec4f(texel.rgb * even(here), texel.a) * sight(far) * (1. - smoke);
+  return vec4f(texel.rgb * even(here), texel.a) * sight(far) * (1. - smoked(at.xy));
+}
+// How much of a see-through thing `smoky` draws, because smoke is in front.
+fn smoked(at: vec2f) -> f32 {
+  let smoke = textureLoad(veiled, vec2i(at * frame.size.zw * vec2f(textureDimensions(veiled))), 0).a;
+  return smoothstep(0.01, 0.22, smoke);
+}
+// Those parts of see-through things, lit like the world. Smoke goes over them.
+@fragment fn smoky(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let c = vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(made)));
+  let texel = textureLoad(made, c, 0);
+  let part = smoked(at.xy);
+  if texel.a >= SOLID || texel.a == 0. || part == 0. { discard; }
+  let far = textureLoad(reach, c, 0).r;
+  let p = frame.eye.xyz + select(vec3f(0.), spot(c), far < 48.);
+  let level = light_at(p);
+  var light = around(level, vec3f(0., 0.4, 0.)) + frame.lamp_color.rgb * frame.lamp.w * sunlit(p, level.x) * 0.45;
+  light = mix(light, vec3f(1.), opt.fullbright);
+  return vec4f(pow(texel.rgb / texel.a, vec3f(2.2)) * light, 1.) * texel.a * sight(far) * part;
 }
 fn even(level: vec2f) -> f32 {
   let least = max(max(select(0.06, 0.5, frame.mood.x > 0.), opt.fullbright), frame.mood.z * 0.8);

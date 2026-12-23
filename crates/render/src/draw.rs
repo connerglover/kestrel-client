@@ -266,7 +266,8 @@ struct Passes {
     strike: Stage,
     puff: Stage,
     sharp: Stage,
-    veil: Option<Stage>,
+    /// What smoke hides, and see-through things drawn before that smoke.
+    veil: Option<[Stage; 2]>,
     flow: Stages,
     hand: Stage,
     settle: Stage,
@@ -765,8 +766,12 @@ impl Builder<'_> {
             ),
             puff: self.pass(&bits, "puff", "adfv", Shape::Bits, &[LIGHT], Mix::Over),
             sharp: self.pass(&bits, "sharp", "adfv", Shape::Bits, &[LIGHT], Mix::Over),
-            veil: has("particles.wgsl", "veil")
-                .then(|| self.pass(&bits, "veil", "adnv", Shape::Bits, &[PLAIN], Mix::Over)),
+            veil: (has("particles.wgsl", "veil") && has("game.wgsl", "smoky")).then(|| {
+                [
+                    self.pass(&bits, "veil", "adnv", Shape::Bits, &[PLAIN], Mix::Over),
+                    self.pass(&game, "smoky", "fnff", Shape::Screen, &[LIGHT], Mix::Over),
+                ]
+            }),
             flow: Stages::new(self.device, &self.module("flow.wgsl").0),
             block: self.pass(&surface, "block", "aaa", solid, &made, Mix::Put),
             model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
@@ -1134,7 +1139,7 @@ impl Renderer {
     }
     /// What happened since the last frame, and where small flames burn. Does
     /// nothing unless the look asks for realistic particles.
-    pub fn happened(&mut self, births: &[Birth], wicks: Vec<[f32; 3]>) {
+    pub fn happened(&mut self, births: &[Birth], wicks: Vec<[[f32; 3]; 2]>) {
         if self.value("particles") < 0.5 {
             self.particles.clear();
             return;
@@ -1802,6 +1807,28 @@ impl Renderer {
             }
         };
         bit(encoder, 0, &[&p.puff, &p.sharp]);
+        // Smoke goes over a slime behind it, although the rest of the slime goes
+        // over the finished picture.
+        let veiled = std::cell::Cell::new(&self.nothing);
+        let smoky = |encoder: &mut g::CommandEncoder| {
+            let (Some([color, reach]), Some([veil, smoky])) = (&self.given.things, &p.veil) else {
+                return;
+            };
+            let (Some((buffer, count)), Some(heaps)) = (&bits[1], &self.heaps) else {
+                return;
+            };
+            veiled.set(&screen.veil);
+            {
+                let mut pass = pass(encoder, &[(&screen.veil, true)], None);
+                let reads = [&self.tiles[0], &screen.depth, reach, heaps];
+                run.start(&mut pass, veil, &world, &reads);
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw(0..6, 0..*count);
+            }
+            let to = [(&screen.lit_view, false)];
+            let reads = [color, reach, &self.nothing, &screen.veil];
+            run.fill(&mut pass(encoder, &to, None), smoky, &world, &reads);
+        };
         let (wet, icy) = (any(Surface::Water), any(Surface::Ice));
         if let Some([nearest, back, tinted, front]) = &p.glass {
             // Water behind the nearest glass, then all glass, then water in
@@ -1849,6 +1876,7 @@ impl Renderer {
             }
         }
         if !temporal {
+            smoky(encoder);
             bit(encoder, 1, &[&p.puff, &p.sharp]);
             bit(encoder, 2, &[&p.sharp]);
         }
@@ -1877,6 +1905,7 @@ impl Renderer {
         copy(encoder, &screen.history[now], &screen.lit);
         // These move by themselves. Several frames of them would leave ghosts.
         if temporal {
+            smoky(encoder);
             bit(encoder, 1, &[&p.puff, &p.sharp]);
             bit(encoder, 2, &[&p.sharp]);
         }
@@ -1925,26 +1954,12 @@ impl Renderer {
             ],
         );
         if let Some([color, reach]) = &self.given.things {
-            // Smoke in front of a slime is already in the picture that the slime
-            // goes over.
-            let smoke = bits[..2].iter().flatten().next().is_some();
-            let mut veil = &self.nothing;
-            if let (true, Some(stage), Some(heaps)) = (smoke, &p.veil, &self.heaps) {
-                veil = &screen.veil;
-                let mut pass = pass(encoder, &[(veil, true)], None);
-                let reads = [&self.tiles[0], &screen.depth, reach, heaps];
-                run.start(&mut pass, stage, &world, &reads);
-                for (buffer, count) in bits[..2].iter().flatten() {
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw(0..6, 0..*count);
-                }
-            }
             let to = [(&screen.picture, false)];
             run.fill(
                 &mut pass(encoder, &to, None),
                 &p.thin,
                 &world,
-                &[color, reach, front.unwrap_or(&self.nothing), veil],
+                &[color, reach, front.unwrap_or(&self.nothing), veiled.get()],
             );
         }
         if let Some(([color, reach], _)) = &self.given.hand {

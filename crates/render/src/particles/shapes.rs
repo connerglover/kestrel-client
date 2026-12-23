@@ -14,7 +14,8 @@ pub(crate) struct Piece {
     seed: f32,
     color: V,
     power: f32,
-    /// 0 puff, 1 drop, 2 bubble, 3 spark, 4 mote, 5 flame, and 16 more if it is
+    /// 0 puff, 1 drop, 2 bubble, 3 spark, 4 mote, 5 flame, 6 the fire around
+    /// the end of a stick, whose streak is the way that points, and 16 more if it is
     /// drawn over a picture that no longer shakes.
     kind: f32,
     age: f32,
@@ -147,19 +148,19 @@ impl Particles {
                 });
             }
         }
-        for &at in self.wicks.iter().filter(|w| ahead(**w, 1.)) {
+        for &[at, up] in self.wicks.iter().filter(|w| ahead(w[0], 1.)) {
             let seed = (at[0] * 12.9898 + at[1] * 4.17 + at[2] * 78.233)
                 .sin()
                 .abs();
             // The middle of its life, for as long as it burns.
             out.soft.push(Piece {
                 at,
-                size: 0.12,
-                streak: [0.; 3],
+                size: 1.,
+                streak: up,
                 seed,
                 color: [1.; 3],
                 power: 1.,
-                kind: 5. + late,
+                kind: 6. + late,
                 age: 0.4,
                 heat: 0.,
                 tile: 0.,

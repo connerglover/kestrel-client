@@ -197,8 +197,9 @@ const OTHERS: usize = 9000;
 pub(crate) struct Particles {
     all: Vec<Bit>,
     flashes: Vec<Flash>,
-    /// Flames that burn for as long as the host lists them.
-    wicks: Vec<V>,
+    /// Burning ends of sticks and which way those point. They burn for as long
+    /// as the host lists them.
+    wicks: Vec<[V; 2]>,
     dice: Dice,
     seconds: f32,
 }
@@ -231,7 +232,7 @@ impl Particles {
         self.flashes.clear();
         self.wicks.clear();
     }
-    pub fn wicks(&mut self, wicks: Vec<V>) {
+    pub fn wicks(&mut self, wicks: Vec<[V; 2]>) {
         self.wicks = wicks;
     }
     /// The loaded part of the world moved.
@@ -244,7 +245,7 @@ impl Particles {
             f.light.at = plus(f.light.at, by, -1.);
         }
         for w in &mut self.wicks {
-            *w = plus(*w, by, -1.);
+            w[0] = plus(w[0], by, -1.);
         }
     }
     fn add(&mut self, mut bit: Bit) {

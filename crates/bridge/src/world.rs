@@ -31,7 +31,7 @@ struct Part {
     holes: bool,
     shape: Option<Id>,
     /// Where torches burn, from the corner of the section.
-    wicks: Vec<[f32; 3]>,
+    wicks: Vec<[[f32; 3]; 2]>,
 }
 pub struct World {
     device: g::Device,
@@ -343,7 +343,7 @@ struct Made {
     bytes: Vec<u8>,
     quads: u32,
     list: Vec<Quad>,
-    wicks: Vec<[f32; 3]>,
+    wicks: Vec<[[f32; 3]; 2]>,
 }
 /// The same corners for rays.
 fn traced(
@@ -529,7 +529,7 @@ const BURNT: u32 = 1 << 31;
 /// how tall it is.
 const FLAME_ENDS: f32 = 8. / 16.;
 const FLAME: f32 = 2. / 16.;
-type Piece = ([u8; CORNER * 4], u32, Option<[f32; 3]>);
+type Piece = ([u8; CORNER * 4], u32, Option<[[f32; 3]; 2]>);
 /// Split the painted flame off a torch, so that a real one can take its place.
 fn head(tiles: &Tiles, quad: &[u8; CORNER * 4]) -> Vec<Piece> {
     let (at, uv) = (corners_of(quad), corners_uv(quad));
@@ -587,7 +587,8 @@ fn head(tiles: &Tiles, quad: &[u8; CORNER * 4]) -> Vec<Piece> {
         a[0] * b[1] - a[1] * b[0],
     ];
     let long = n.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-9);
-    let down = n.map(|v| -v / long * n[1].signum() * FLAME);
+    let up = n.map(|v| v / long * n[1].signum());
+    let down = up.map(|v| -v * FLAME);
     let lower = at.map(|p| [0, 1, 2].map(|i| p[i] + down[i]));
     let size = (high - low).max(1e-6);
     let top = uv.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
@@ -595,7 +596,7 @@ fn head(tiles: &Tiles, quad: &[u8; CORNER * 4]) -> Vec<Piece> {
     let wood = uv.map(|p| [p[0], p[1] + tall * FLAME / size]);
     vec![
         (*quad, PAINTED, None),
-        (with(lower, wood), BURNT, Some(middle(&lower))),
+        (with(lower, wood), BURNT, Some([middle(&lower), up])),
     ]
 }
 
@@ -1120,12 +1121,16 @@ impl World {
         }
         let burning = shown.iter().flat_map(|(_, corner, part)| {
             let wicks = part.wicks.iter();
-            wicks.map(move |w| [0, 1, 2].map(|i| corner[i] + w[i]))
+            wicks.map(move |[w, up]| [[0, 1, 2].map(|i| corner[i] + w[i]), *up])
         });
         #[allow(unused_mut)]
         let mut wicks: Vec<_> = burning.collect();
         #[cfg(test)]
-        wicks.extend(look.wicks.iter().map(|&(cell, at)| place(cell, at)));
+        wicks.extend(
+            look.wicks
+                .iter()
+                .map(|&(cell, at)| [place(cell, at), [0., 1., 0.]]),
+        );
         self.renderer.happened(&births, wicks);
         // Nearest first saves work. Clear surfaces need the opposite.
         let clear = |s| matches!(s, Surface::Water | Surface::Ice | Surface::Flames);
