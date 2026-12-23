@@ -57,7 +57,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
-        CALLS.put(HELD_ITEM, 11);
+        CALLS.put(HELD_ITEM, 12);
         CALLS.put(ITEMS, 1);
         CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
@@ -321,6 +321,9 @@ public final class Agent implements ClassFileTransformer {
                     call(PLUGINS, "click", "(I)V");
                     break;
                 case "bfn.a(F)V": // renderArmHoldingItem
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.FLOAD, 1);
+                    call(WORLD, "arm", "(Ljava/lang/Object;F)V");
                     super.visitVarInsn(Opcodes.FLOAD, 1);
                     call(PLUGINS, "arm", "(F)V");
                     leave("handless", "()Z");

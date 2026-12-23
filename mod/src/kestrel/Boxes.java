@@ -72,7 +72,7 @@ final class Boxes {
     private Boxes() {}
 
     static boolean owns(Object screen) {
-        Class<?> c = screen.getClass();
+        Class<?> c = screen == null ? null : screen.getClass();
         return c == SurvivalInventoryScreen.class || c == CreativeInventoryScreen.class
                 || c == CraftingTableScreen.class || c == ChestScreen.class || c == DispenserScreen.class
                 || c == HopperScreen.class || c == FurnaceScreen.class || c == BrewingStandScreen.class

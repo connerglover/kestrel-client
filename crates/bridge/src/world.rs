@@ -881,6 +881,7 @@ impl World {
         let mut renderer =
             Renderer::sized(device, queue, FORMAT, own, views, colors, tiles.leafy, SIZE)?;
         renderer.set_maps(Some(tiles.maps()));
+        renderer.set_sheet(tiles.cells(device, queue));
         renderer.time(clock.clone());
         let most = 4096;
         Ok(Self {
@@ -1133,6 +1134,10 @@ impl World {
             ..Default::default()
         }
     }
+    /// How large the game's sheet of block pictures is.
+    pub fn sheet(&self) -> [u32; 2] {
+        self.tiles.sheet()
+    }
     /// How the sun sees the game's things, for OpenGL and around the point the
     /// game draws from. Also how wide that picture should be.
     pub fn sun_view(&mut self, look: &Look) -> Option<([[f32; 4]; 4], u32)> {
@@ -1172,6 +1177,7 @@ impl World {
         }
         given.things = Some(things.world);
         given.hand = Some((things.hand, hand));
+        given.parts = things.parts;
         given.casts = things.casts;
         self.renderer.given(given);
         self.clock.mark(&mut encoder, Work::Terrain);

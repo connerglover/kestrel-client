@@ -355,7 +355,8 @@ pub fn check(file: &str, text: &str) -> Result<()> {
     };
     let theme = Theme::load_file(file, read, contract)?;
     let fine = theme.has_screen(screen);
-    fine.then_some(()).ok_or_else(|| format!("{file} needs a screen called {screen}."))
+    fine.then_some(())
+        .ok_or_else(|| format!("{file} needs a screen called {screen}."))
 }
 
 fn shipped(file: &str, contract: Contract) -> Result<Theme> {

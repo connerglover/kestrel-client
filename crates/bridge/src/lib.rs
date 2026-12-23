@@ -252,6 +252,19 @@ mod entry {
         })
     }
 
+    /// 1 before the game draws what its hand is made of and 0 after that. In
+    /// between, 2 and 3 are around the shimmer of enchanted things.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_hand(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+        step: i32,
+    ) -> i32 {
+        call(at, size, |_| under(Part::Game, |host| host.hand(step)))
+    }
+
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_leave(
         _: *mut c_void,

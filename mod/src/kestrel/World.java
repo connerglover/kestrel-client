@@ -62,6 +62,7 @@ import net.minecraft.entity.mob.SpiderEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.FireballEntity;
 import net.minecraft.entity.projectile.SmallFireballEntity;
+import net.minecraft.client.render.item.HeldItemRenderer;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -230,6 +231,7 @@ public final class World {
             rain = lens.getFloat() > 0 && client.world.getRainGradient(part) > 0 && rainy(client.world, eye);
             Particles.on = lens.getFloat() > 0;
             flames = lens.getFloat() > 0;
+            parts = lens.getFloat() > 0;
             burning = 0;
             drawing = true;
             stage = 0;
@@ -379,7 +381,9 @@ public final class World {
 
     /** The shimmer of enchanted armor must not hide what it is made of. */
     public static void glint(boolean start) {
-        if (drawing) {
+        if (again) {
+            Native.hand(start ? 2 : 3);
+        } else if (drawing) {
             GlStateManager.colorMask(true, true, true, !start);
         }
     }
@@ -392,9 +396,36 @@ public final class World {
     private static int stage;
     private static final FloatBuffer MODEL = BufferUtils.createFloatBuffer(16);
 
+    /** The hand is being drawn once more, to know what it is made of. */
+    private static boolean again;
+    /** Whether the look needs to know that. */
+    private static boolean parts;
+
+    /** The game is about to draw the hand. */
+    public static void arm(Object holder, float part) {
+        if (!drawing || stage != 2 || again || !parts || !hand) {
+            return;
+        }
+        again = true;
+        GlStateManager.pushMatrix();
+        try {
+            Native.hand(1);
+            try {
+                ((HeldItemRenderer) holder).renderArmHoldingItem(part);
+            } finally {
+                Native.hand(0);
+            }
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        } finally {
+            GlStateManager.popMatrix();
+            again = false;
+        }
+    }
+
     /** The game draws an item with the matrix that is set now. */
     public static void item(Object stack) {
-        if (!drawing || stage == 1 || ends >= TORCHES || stack == null
+        if (!drawing || stage == 1 || again || ends >= TORCHES || stack == null
                 || ((ItemStack) stack).getItem() != Item.fromBlock(Blocks.TORCH)) {
             return;
         }
@@ -1099,7 +1130,7 @@ public final class World {
         feed.clear();
         Native.atlas(about, pixels);
         for (Sprite s : all.values()) {
-            if (s.getName().contains("blocks/")) {
+            if (s.getName().contains("blocks/") || s.getName().contains("items/")) {
                 map(client, s, "_n", 0);
                 map(client, s, "_s", 1);
             }

@@ -57,7 +57,9 @@ const USE: i32 = 2;
 /// Bring changed looks up to date. Answers what went wrong.
 fn refresh(looks: &Looks) -> Vec<String> {
     let all = [hud::FILE, menu::FILE];
-    all.into_iter().filter_map(|f| looks.update(f).err()).collect()
+    all.into_iter()
+        .filter_map(|f| looks.update(f).err())
+        .collect()
 }
 const FAMILIAR_SETTING: &str = "mc_menus";
 
@@ -542,6 +544,8 @@ impl Host {
         ] {
             block.put_num(world.lens(id));
         }
+        // Without any light on it, what the hand is made of doesn't matter.
+        block.put_num(f32::from(u8::from(world.lens("fullbright") < 1.)));
         Ok(0)
     }
     /// The game drew its world. Answers how wide a picture from the sun should
@@ -575,6 +579,14 @@ impl Host {
     }
     pub fn leave_sun(&mut self) -> Result<i32, String> {
         self.share.leave_sun()?;
+        Ok(0)
+    }
+    pub fn hand(&mut self, step: i32) -> Result<i32, String> {
+        match (step, &self.world) {
+            (1, Some(world)) => self.share.enter_hand(world.sheet())?,
+            (2 | 3, _) => self.share.shimmer(step == 2),
+            _ => self.share.leave_hand(),
+        }
         Ok(0)
     }
     /// The game drew the hand. Draw the world around everything it drew.

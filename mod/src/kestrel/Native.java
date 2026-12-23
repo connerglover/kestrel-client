@@ -38,6 +38,8 @@ final class Native {
 
     private static native int leave(long at, int size);
 
+    private static native int hand(long at, int size, int step);
+
     /** What the game works on from here on. See `Speed`. */
     static native void mark(int part);
 
@@ -145,6 +147,11 @@ final class Native {
 
     static ByteBuffer block() {
         return BLOCK;
+    }
+
+    /** 1 before the hand is drawn to know what it is made of, 2 and 3 around shimmer, then 0. */
+    static void hand(int step) {
+        check(hand(AT, BLOCK.capacity(), step));
     }
 
     static void leave() {

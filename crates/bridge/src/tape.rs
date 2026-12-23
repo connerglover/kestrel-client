@@ -333,6 +333,7 @@ mod replay {
             let things = Things {
                 world: [views[0].clone(), views[1].clone()],
                 hand: [views[2].clone(), views[3].clone()],
+                parts: None,
                 casts: None,
             };
             if step.len() == 3 {

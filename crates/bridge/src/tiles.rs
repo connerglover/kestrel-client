@@ -68,8 +68,8 @@ pub struct Tiles {
     texture: g::Texture,
     pub view: g::TextureView,
     pub leafy: [[u32; 4]; 8],
-    /// How many of the tiles are blocks.
-    blocks: usize,
+    /// How many of the tiles have maps.
+    mapped: usize,
     /// Their pixels, to work out what they are made of.
     pixels: Vec<u8>,
     rules: Rules,
@@ -211,9 +211,8 @@ impl Tiles {
             })
         };
         let texture = array("tiles", most);
-        let block = |s: &(Sprite, Kind, u32)| s.0.name.contains("blocks/");
-        let blocks = sprites[..most].iter().filter(|s| block(s)).count();
-        let maps = ["bumps", "matter"].map(|n| array(n, blocks.max(1)));
+        // Everything can be in the player's hand, not only blocks.
+        let maps = ["bumps", "matter"].map(|n| array(n, most));
         for (level, bytes) in (0..).zip(&together) {
             write(queue, &texture, level, 0, most as u32, bytes);
         }
@@ -238,15 +237,14 @@ impl Tiles {
             let i = layer as usize;
             leafy[i / 64][i / 16 % 4] |= bits << (i % 16 * 2);
         }
-        let mut pixels = together.swap_remove(0);
-        pixels.truncate(blocks * (edge * edge * 4) as usize);
+        let pixels = together.swap_remove(0);
         Ok(Self {
-            blocks,
+            mapped: most,
             pixels,
             rules: Rules::default(),
             given: HashMap::new(),
             maps,
-            glow: vec![0.; blocks],
+            glow: vec![0.; most],
             sheet,
             sprites,
             grid,
@@ -258,7 +256,52 @@ impl Tiles {
         })
     }
 
-    /// Bumps and materials of the block tiles.
+    pub fn sheet(&self) -> [u32; 2] {
+        self.sheet
+    }
+    /// For each small square of the sheet: where its picture starts, how large
+    /// that is, its tile with the size of a square, and the size of the sheet.
+    pub fn cells(&self, device: &g::Device, queue: &g::Queue) -> g::TextureView {
+        let two = |v: [u32; 2]| v[0] | v[1] << 16;
+        let bytes: Vec<u8> = self
+            .grid
+            .iter()
+            .flat_map(|&i| {
+                let (s, _, layer) = &self.sprites[i as usize];
+                [
+                    two(s.at),
+                    two(s.size),
+                    two([*layer, self.cell]),
+                    two(self.sheet),
+                ]
+            })
+            .flat_map(u32::to_ne_bytes)
+            .collect();
+        let size = self.sheet.map(|n| n.div_ceil(self.cell));
+        let texture = device.create_texture(&g::TextureDescriptor {
+            label: Some("cells of the sheet"),
+            size: g::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: g::TextureDimension::D2,
+            format: g::TextureFormat::Rgba32Uint,
+            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let row = g::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(size[0] * 16),
+            rows_per_image: None,
+        };
+        queue.write_texture(texture.as_image_copy(), &bytes, row, texture.size());
+        texture.create_view(&Default::default())
+    }
+
+    /// Bumps and materials of the tiles.
     pub fn maps(&self) -> [g::TextureView; 2] {
         self.maps.each_ref().map(whole)
     }
@@ -270,13 +313,13 @@ impl Tiles {
     pub fn dress(&mut self, queue: &g::Queue, rules: &Rules) {
         self.rules = rules.clone();
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
-        let share = self.blocks.div_ceil(threads).max(1);
+        let share = self.mapped.div_ceil(threads).max(1);
         let this = &*self;
         let made: Vec<Vec<Dressed>> = std::thread::scope(|scope| {
-            let parts: Vec<_> = (0..this.blocks)
+            let parts: Vec<_> = (0..this.mapped)
                 .step_by(share)
                 .map(|start| {
-                    let end = (start + share).min(this.blocks);
+                    let end = (start + share).min(this.mapped);
                     scope.spawn(move || (start..end).map(|i| this.dressed(i)).collect())
                 })
                 .collect();
@@ -315,7 +358,7 @@ impl Tiles {
         self.glow[layer] = one.glow;
     }
     fn block(&self, name: &str) -> Option<usize> {
-        let blocks = self.sprites.iter().take(self.blocks);
+        let blocks = self.sprites.iter().take(self.mapped);
         blocks.into_iter().position(|s| s.0.name == name)
     }
     /// Take a map from a resource pack. Pixels are 0xAARRGGBB.

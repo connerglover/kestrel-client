@@ -138,7 +138,10 @@ mod tests {
     #[test]
     fn changes_and_news_come_together() {
         let base = "a\nb\nc\nd\n";
-        assert_eq!(merge(base, "a\nB\nc\nd\n", "a\nb\nc\nnew\nd\n"), "a\nB\nc\nnew\nd\n");
+        assert_eq!(
+            merge(base, "a\nB\nc\nd\n", "a\nb\nc\nnew\nd\n"),
+            "a\nB\nc\nnew\nd\n"
+        );
         assert_eq!(merge(base, "a\nc\nd\n", "a\nb\nc\nd\ne\n"), "a\nc\nd\ne\n");
         assert_eq!(merge(base, base, "x\n"), "x\n");
         assert_eq!(merge(base, "x\n", base), "x\n");
@@ -153,13 +156,21 @@ mod tests {
         let now = menu::original(hud::FILE);
         for past in PAST {
             let past = past.replace('\r', "");
-            let line = past.lines().find(|l| l.contains("label: \"Keystrokes\"")).unwrap();
+            let line = past
+                .lines()
+                .find(|l| l.contains("label: \"Keystrokes\""))
+                .unwrap();
             let moved = line.replace("top: y", "y: -50%  top: height / 2 - 158 + 0 * y");
             assert_ne!(line, moved);
             let mine = past.replace(line, &moved);
             assert_eq!(guess(hud::FILE, &mine), past);
             let all = merge(&past, &mine, now);
-            for part in ["y: -50%  top: height / 2 - 158", "Graph(plugins.frame_graph)", "Compass(plugins.compass)", "speed.lowered"] {
+            for part in [
+                "y: -50%  top: height / 2 - 158",
+                "Graph(plugins.frame_graph)",
+                "Compass(plugins.compass)",
+                "speed.lowered",
+            ] {
                 assert!(all.contains(part), "{part}\n{all}");
             }
             menu::check(hud::FILE, &all).unwrap();

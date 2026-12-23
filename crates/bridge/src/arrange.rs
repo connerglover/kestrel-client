@@ -267,7 +267,10 @@ mod tests {
         let looks = Looks::new(None, &home);
         assert_eq!(looks.update(hud::FILE), Ok(false));
         let old = include_str!("../../../themes/kestrel/past/hud-2.kui").replace('\r', "");
-        let mine = old.replace("bottom: 12  Plate(plugins.sprint", "bottom: 99  Plate(plugins.sprint");
+        let mine = old.replace(
+            "bottom: 12  Plate(plugins.sprint",
+            "bottom: 99  Plate(plugins.sprint",
+        );
         assert_ne!(old, mine);
         fs::write(home.join(hud::FILE), &mine).unwrap();
         assert_eq!(looks.update(hud::FILE), Ok(true));

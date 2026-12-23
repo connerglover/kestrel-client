@@ -29,6 +29,8 @@ unsafe extern "system" {
     fn glClear(what: u32);
     fn glDrawArrays(kind: u32, first: i32, count: i32);
     fn glColorMask(r: u8, g: u8, b: u8, a: u8);
+    fn glFrontFace(way: u32);
+    fn glDepthMask(write: u8);
     fn glTexParameteri(kind: u32, name: u32, value: i32);
     fn glTexImage2D(
         kind: u32,
@@ -62,6 +64,66 @@ void main() {
   far = vec4(shape.y == 0.0 ? d : shape.y / (d * 2.0 - 1.0 + shape.x));
 }";
 
+/// Draws the hand once more, to know what each of its pixels shows: which way it
+/// faces and where on the sheet of block pictures it is. `game.wgsl` reads this.
+const HAND_VERTEX: &CStr = c"#version 130
+out vec3 place;
+out vec4 tint;
+out vec2 on;
+void main() {
+  vec4 v = gl_ModelViewMatrix * gl_Vertex;
+  place = v.xyz;
+  tint = gl_Color;
+  on = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
+  gl_Position = gl_ProjectionMatrix * v;
+  // The first row is on top for Kestrel.
+  gl_Position.y = -gl_Position.y;
+}";
+const HAND_FRAGMENT: &CStr = c"#version 130
+uniform sampler2D pic;
+uniform ivec2 sheet;
+uniform int shimmer;
+in vec3 place;
+in vec4 tint;
+in vec2 on;
+float whole(float v, float most) { return floor(clamp(v, 0.0, 1.0) * most + 0.5); }
+void main() {
+  vec4 texel = texture2D(pic, on) * tint;
+  vec2 du = dFdx(on); vec2 dv = dFdy(on);
+  vec3 px = dFdx(place); vec3 py = dFdy(place);
+  if (shimmer == 0 && texel.a < 0.92) discard;
+  gl_FragData[1] = vec4(texel.rgb, shimmer == 0 ? 1.0 : texel.a);
+  vec3 n = cross(px, py);
+  n = dot(n, n) > 0.0 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+  if (dot(n, place) > 0.0) n = -n;
+  // Folded into a square, in 12 bits each.
+  vec2 o = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+  if (n.z < 0.0) o = (1.0 - abs(o.yx)) * vec2(o.x < 0.0 ? -1.0 : 1.0, o.y < 0.0 ? -1.0 : 1.0);
+  vec2 q = vec2(whole(o.x * 0.5 + 0.5, 4095.0), whole(o.y * 0.5 + 0.5, 4095.0));
+  // The same steps as `held_frame` in the shader, so that both agree.
+  o = q / 4095.0 * 2.0 - 1.0;
+  vec3 m = vec3(o, 1.0 - abs(o.x) - abs(o.y));
+  if (m.z < 0.0) m.xy = (1.0 - abs(m.yx)) * vec2(m.x < 0.0 ? -1.0 : 1.0, m.y < 0.0 ? -1.0 : 1.0);
+  m = normalize(m);
+  vec3 side = normalize(cross(m, abs(m.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
+  vec3 up = cross(side, m);
+  float det = du.x * dv.y - du.y * dv.x;
+  float way = det < 0.0 ? -1.0 : 1.0;
+  vec3 across = (px * dv.y - py * du.y) * way;
+  vec3 down = (py * du.x - px * dv.x) * way;
+  float turn = atan(dot(across, up), dot(across, side)) / 6.2831853 + 0.5;
+  float mirrored = dot(cross(m, across), down) > 0.0 ? 1.0 : 0.0;
+  ivec2 size = textureSize(pic, 0);
+  float fine = 0.0;
+  if (size == sheet) {
+    float wide = max(length(du * vec2(size)), length(dv * vec2(size)));
+    fine = 1.0 + floor(clamp(log2(max(wide, 1.0)), 0.0, 15.0) * 16.0);
+  }
+  gl_FragData[0] = vec4(q.x * 4096.0 + q.y,
+                        whole(on.x, 65535.0) * 256.0 + mod(floor(turn * 128.0), 128.0) * 2.0 + mirrored,
+                        whole(on.y, 65535.0) * 256.0 + fine, 1.0);
+}";
+
 const TEXTURE_2D: u32 = 0x0DE1;
 const TEXTURE_BINDING: u32 = 0x8069;
 const SCISSOR: u32 = 0x0C11;
@@ -75,6 +137,10 @@ const COLOR_BIT: u32 = 0x4000;
 const NEAREST: u32 = 0x2600;
 const RGBA8: u32 = 0x8058;
 const R32F: u32 = 0x822E;
+const RGBA32F: u32 = 0x8814;
+const CLOCKWISE: u32 = 0x900;
+const COUNTER: u32 = 0x901;
+const DEPTH_MASK: u32 = 0x0B72;
 const DEPTH_24: u32 = 0x81A6;
 const DEPTH_FORMAT: u32 = 0x1902;
 const UNSIGNED: u32 = 0x1405;
@@ -97,11 +163,11 @@ pub const TO_READ: u32 = 0x9591;
 
 macro_rules! calls {
     ($($field:ident $name:literal ($($arg:ty),*) $(-> $out:ty)?;)*) => {
-        pub struct Gl { meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
+        pub struct Gl { meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
         impl Gl {
             /// Needs the game's OpenGL context on this thread.
             pub fn load() -> Result<Self, String> {
-                Ok(Self { meter: None.into(), sun: None.into(), stamps: Stamps::load().into(), $($field: {
+                Ok(Self { meter: None.into(), sun: None.into(), hand: None.into(), stamps: Stamps::load().into(), $($field: {
                     let p = find($name)?;
                     // SAFETY: the types are the ones the extension documents.
                     unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn($($arg),*) $(-> $out)?>(p) }
@@ -150,6 +216,11 @@ calls! {
     program_number c"glGetProgramiv" (u32, u32, *mut i32);
     uniform c"glGetUniformLocation" (u32, *const c_char) -> i32;
     set_two c"glUniform2f" (i32, f32, f32);
+    set_whole c"glUniform1i" (i32, i32);
+    set_wholes c"glUniform2i" (i32, i32, i32);
+    draw_to c"glDrawBuffers" (i32, *const u32);
+    clear_one c"glClearBufferfv" (u32, i32, *const f32);
+    mask_one c"glColorMaski" (u32, u8, u8, u8, u8);
 }
 
 /// Most marks in one frame.
@@ -220,6 +291,15 @@ struct Sun {
     /// What to go back to: both frames and the part being drawn to.
     before: Option<(u32, u32, [i32; 4])>,
 }
+/// Where the game draws the hand once more, to say what it is made of.
+struct Hand {
+    program: u32,
+    sheet: i32,
+    shimmer: i32,
+    frame: u32,
+    /// What to go back to: both frames and the program.
+    before: Option<[u32; 3]>,
+}
 /// Reads the game's depth, which can't be shared directly.
 struct Meter {
     program: u32,
@@ -232,6 +312,8 @@ struct Meter {
 pub enum Kind {
     Color,
     Distance,
+    /// Four exact numbers.
+    Numbers,
 }
 /// A picture that lives in memory from the other graphics device.
 pub struct Picture {
@@ -256,13 +338,12 @@ fn check(what: &str) -> Result<(), String> {
 }
 
 impl Gl {
-    fn meter(&self, size: [i32; 2]) -> Result<Meter, String> {
-        let (mut texture, mut frame, mut linked) = (0, 0, 0);
-        let bound = get(TEXTURE_BINDING);
-        // SAFETY: the texts end with a zero, and only new names are changed.
-        unsafe {
+    fn program(&self, vertex: &CStr, fragment: &CStr) -> Option<u32> {
+        let mut linked = 0;
+        // SAFETY: the texts end with a zero.
+        let program = unsafe {
             let program = (self.create_program)();
-            for (kind, text) in [(0x8B31, VERTEX), (0x8B30, FRAGMENT)] {
+            for (kind, text) in [(0x8B31, vertex), (0x8B30, fragment)] {
                 let shader = (self.create_shader)(kind);
                 (self.source)(shader, 1, &text.as_ptr(), std::ptr::null());
                 (self.compile)(shader);
@@ -270,9 +351,102 @@ impl Gl {
             }
             (self.link)(program);
             (self.program_number)(program, 0x8B82, &mut linked);
-            if linked == 0 {
-                return Err("This graphics driver can't measure the game's depth.".into());
+            program
+        };
+        (linked != 0).then_some(program)
+    }
+    /// From here on the game draws what its hand is made of, until `leave_hand`.
+    /// `measure` ran before with the same size. `sheet` is that of the block
+    /// pictures.
+    pub fn enter_hand(&self, to: [&Picture; 2], sheet: [u32; 2]) -> Result<(), String> {
+        let meter = self.meter.borrow();
+        let Some(depth) = meter.as_ref().filter(|m| m.size == to[0].size) else {
+            return Err("The hand came before the world.".into());
+        };
+        let mut slot = self.hand.borrow_mut();
+        if slot.is_none() {
+            let program = self
+                .program(HAND_VERTEX, HAND_FRAGMENT)
+                .ok_or("This graphics driver can't look at the held item.")?;
+            let mut frame = 0;
+            // SAFETY: a new name, and names that end with a zero.
+            *slot = Some(unsafe {
+                (self.gen_frames)(1, &mut frame);
+                Hand {
+                    program,
+                    sheet: (self.uniform)(program, c"sheet".as_ptr()),
+                    shimmer: (self.uniform)(program, c"shimmer".as_ptr()),
+                    frame,
+                    before: None,
+                }
+            });
+        }
+        let Some(hand) = &mut *slot else {
+            return Ok(());
+        };
+        hand.before = Some([get(READ_BINDING), get(DRAW_BINDING), get(PROGRAM)]);
+        // SAFETY: only our own pictures are written, and `leave_hand` puts
+        // everything back.
+        unsafe {
+            (self.bind_frame)(DRAW, hand.frame);
+            for (i, p) in (0..).zip(to) {
+                (self.attach)(DRAW, COLOR_0 + i, TEXTURE_2D, p.texture, 0);
             }
+            (self.attach)(DRAW, DEPTH_PART, TEXTURE_2D, depth.texture, 0);
+            (self.draw_to)(2, [COLOR_0, COLOR_0 + 1].as_ptr());
+            let writes = get(DEPTH_MASK) != 0;
+            if !writes {
+                glDepthMask(1);
+            }
+            for i in 0..2 {
+                (self.clear_one)(0x1800, i, [0.; 4].as_ptr());
+            }
+            (self.clear_one)(0x1801, 0, &1.);
+            if !writes {
+                glDepthMask(0);
+            }
+            glFrontFace(CLOCKWISE);
+            (self.use_program)(hand.program);
+            (self.set_wholes)(hand.sheet, sheet[0] as i32, sheet[1] as i32);
+            (self.set_whole)(hand.shimmer, 0);
+        }
+        Ok(())
+    }
+    /// The shimmer of enchanted things only adds to the color.
+    pub fn shimmer(&self, on: bool) {
+        let slot = self.hand.borrow();
+        let Some(hand) = slot.as_ref().filter(|h| h.before.is_some()) else {
+            return;
+        };
+        let write = u8::from(!on);
+        // SAFETY: our program is in use between `enter_hand` and `leave_hand`.
+        unsafe {
+            (self.mask_one)(0, write, write, write, write);
+            (self.mask_one)(1, 1, 1, 1, write);
+            (self.set_whole)(hand.shimmer, i32::from(on));
+        }
+    }
+    pub fn leave_hand(&self) {
+        let mut slot = self.hand.borrow_mut();
+        let Some([read, draw, program]) = slot.as_mut().and_then(|h| h.before.take()) else {
+            return;
+        };
+        // SAFETY: back to what `enter_hand` found.
+        unsafe {
+            (self.bind_frame)(READ, read);
+            (self.bind_frame)(DRAW, draw);
+            (self.use_program)(program);
+            glFrontFace(COUNTER);
+        }
+    }
+    fn meter(&self, size: [i32; 2]) -> Result<Meter, String> {
+        let (mut texture, mut frame) = (0, 0);
+        let bound = get(TEXTURE_BINDING);
+        let program = self
+            .program(VERTEX, FRAGMENT)
+            .ok_or("This graphics driver can't measure the game's depth.")?;
+        // SAFETY: only new names are changed.
+        unsafe {
             glGenTextures(1, &mut texture);
             (self.gen_frames)(1, &mut frame);
             glBindTexture(TEXTURE_2D, texture);
@@ -476,7 +650,11 @@ impl Gl {
         size: [u32; 2],
         kind: Kind,
     ) -> Result<Picture, String> {
-        let inside = if kind == Kind::Color { RGBA8 } else { R32F };
+        let inside = match kind {
+            Kind::Color => RGBA8,
+            Kind::Distance => R32F,
+            Kind::Numbers => RGBA32F,
+        };
         let size = size.map(|n| n as i32);
         let (mut memory, mut texture, mut frame) = (0, 0, 0);
         let (bound, read) = (get(TEXTURE_BINDING), get(READ_BINDING));

@@ -128,6 +128,9 @@ pub struct Given {
     pub things: Option<[g::TextureView; 2]>,
     /// The hand, and how much its lens magnifies width and height.
     pub hand: Option<([g::TextureView; 2], [f32; 2])>,
+    /// Which way each pixel of the hand faces and where on the sheet it is, as
+    /// `held_part` in `game.wgsl` reads it, and its color without light.
+    pub parts: Option<[g::TextureView; 2]>,
     /// Depth of its things as [`Renderer::sun_view`] sees them.
     pub casts: Option<g::TextureView>,
     pub place: Place,
@@ -254,6 +257,7 @@ struct Passes {
     thin: Stage,
     hold: Stage,
     hold_thin: Stage,
+    palm: Option<Stage>,
     others: Stage,
     block: Stage,
     model: Stage,
@@ -330,6 +334,10 @@ pub struct Renderer {
     sun_size: u32,
     no_sun: g::TextureView,
     exposure: [g::TextureView; 2],
+    /// Light on the hand from each side and from the sun, now and before.
+    palm: [g::TextureView; 2],
+    /// Which tile is where on the game's sheet, see `game.wgsl`.
+    sheet: g::TextureView,
     screen: Option<Screen>,
     world: [u32; 3],
     given: Given,
@@ -440,7 +448,7 @@ struct Builder<'a> {
     hard: bool,
 }
 /// What a pass reads: `f` a picture, `n` plain numbers, `d` a depth picture,
-/// `a` a list of tiles, `v` a volume.
+/// `a` a list of tiles, `v` a volume, `u` whole numbers.
 fn inputs(kinds: &str) -> Vec<g::BindGroupLayoutEntry> {
     let entry = |(i, kind)| g::BindGroupLayoutEntry {
         binding: i as u32,
@@ -448,6 +456,8 @@ fn inputs(kinds: &str) -> Vec<g::BindGroupLayoutEntry> {
         ty: g::BindingType::Texture {
             sample_type: if kind == 'd' {
                 g::TextureSampleType::Depth
+            } else if kind == 'u' {
+                g::TextureSampleType::Uint
             } else {
                 g::TextureSampleType::Float {
                     filterable: kind != 'n',
@@ -713,7 +723,8 @@ impl Builder<'_> {
                 Mix::Put,
             ),
             thin: self.pass(&game, "thin", "fnff", Shape::Screen, &[output], Mix::Over),
-            hold: screen(&game, "hold", "fn", &[LIGHT]),
+            hold: screen(&game, "hold", "fnfnfuaaf", &[LIGHT]),
+            palm: has("game.wgsl", "palm").then(|| screen(&game, "palm", "f", &[LIGHT])),
             hold_thin: self.pass(
                 &game,
                 "hold_thin",
@@ -1057,6 +1068,8 @@ impl Renderer {
             sun_size: 1,
             no_sun,
             exposure: [meter(), meter()],
+            palm: [(); 2].map(|()| view(&flat(device, [7, 1], LIGHT))),
+            sheet: view(&flat(device, [1; 2], g::TextureFormat::Rgba32Uint)),
             device: device.clone(),
             queue: queue.clone(),
             output,
@@ -1263,6 +1276,12 @@ impl Renderer {
     }
     /// Bumps and materials for the block tiles, as in [`crate::matter::Maps`].
     /// Both have as many tiles as the picture.
+    /// For every small square of the game's sheet of pictures: where its picture
+    /// starts, how large that is, its tile with the size of a square, and the
+    /// size of the sheet. Two numbers share each.
+    pub fn set_sheet(&mut self, sheet: g::TextureView) {
+        self.sheet = sheet;
+    }
     pub fn set_maps(&mut self, maps: Option<[g::TextureView; 2]>) {
         self.maps = maps;
     }
@@ -1453,6 +1472,7 @@ impl Renderer {
         self.screen = None;
         self.weather = None;
         self.exposure = [(); 2].map(|()| view(&flat(&self.device, [1; 2], LIGHT)));
+        self.palm = [(); 2].map(|()| view(&flat(&self.device, [7, 1], LIGHT)));
     }
     /// Draw the world. The host may add extras to the result before `present`.
     pub fn draw(
@@ -2020,9 +2040,30 @@ impl Renderer {
         }
         let front = self.given.hand.as_ref().map(|([color, _], _)| color);
         if let Some(([color, reach], _)) = &self.given.hand {
+            if let Some(palm) = &p.palm {
+                let to = [&self.palm[now]];
+                run.screen(encoder, palm, &world, &to, &[&self.palm[was]]);
+            }
+            let none = [&self.nothing, &self.nothing];
+            let parts = self.given.parts.as_ref().map_or(none, |p| [&p[0], &p[1]]);
+            let maps = match &self.maps {
+                Some([bumps, matter]) => [bumps, matter],
+                None => [&self.no_maps; 2],
+            };
             let to = [(&screen.lit_view, false)];
             let mut pass = pass(encoder, &to, None);
-            run.fill(&mut pass, &p.hold, &world, &[color, reach]);
+            let reads = [
+                color,
+                reach,
+                &self.palm[now],
+                parts[0],
+                parts[1],
+                &self.sheet,
+                maps[0],
+                maps[1],
+                &self.exposure[now],
+            ];
+            run.fill(&mut pass, &p.hold, &world, &reads);
             if let (Some(stage), Some(heaps), true) = (&p.carried, &self.heaps, torch.is_some()) {
                 let reads = [&self.tiles[0], &screen.depth, reach, heaps];
                 run.fill(&mut pass, stage, &world, &reads);

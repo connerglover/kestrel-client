@@ -27,12 +27,16 @@ struct Pair {
     /// How far away the game's own things are, then the hand and how far away
     /// that is. Made when first needed.
     layers: Option<[Side; 3]>,
+    /// What the hand is made of, and its color without light.
+    parts: Option<[Side; 2]>,
 }
 /// What the game drew itself, before Kestrel adds the world. Each has a color
 /// and a distance.
 pub struct Things {
     pub world: [wgpu::TextureView; 2],
     pub hand: [wgpu::TextureView; 2],
+    /// What the hand is made of and its color without light, if the game said.
+    pub parts: Option<[wgpu::TextureView; 2]>,
     /// Depth as seen from the sun, if the game drew that.
     pub casts: Option<wgpu::TextureView>,
 }
@@ -43,6 +47,8 @@ pub struct Share {
     ready: (vk::Semaphore, u32),
     done: (vk::Semaphore, u32),
     pair: Option<Pair>,
+    /// Whether the game said what this frame's hand is made of.
+    handed: bool,
     /// The game's things seen from the sun, and how wide that picture is.
     casts: Option<(u32, Side)>,
     /// Whether `casts` belongs to this frame.
@@ -166,6 +172,7 @@ impl Share {
             pair: None,
             casts: None,
             cast: false,
+            handed: false,
             sent: RefCell::default(),
         })
     }
@@ -215,6 +222,10 @@ impl Share {
         let (format, raw_format) = match what {
             Kind::Color => (FORMAT, vk::Format::R8G8B8A8_UNORM),
             Kind::Distance => (wgpu::TextureFormat::R32Float, vk::Format::R32_SFLOAT),
+            Kind::Numbers => (
+                wgpu::TextureFormat::Rgba32Float,
+                vk::Format::R32G32B32A32_SFLOAT,
+            ),
         };
         let kind = vk::ExternalMemoryHandleTypeFlags::OPAQUE_WIN32;
         let extent = wgpu::Extent3d {
@@ -332,6 +343,9 @@ impl Share {
                 for old in old.layers.into_iter().flatten() {
                     self.gl.delete(&old.gl);
                 }
+                for old in old.parts.into_iter().flatten() {
+                    self.gl.delete(&old.gl);
+                }
             }
             self.gl.forget_errors();
             self.pair = Some(Pair {
@@ -339,6 +353,7 @@ impl Share {
                 game: self.side(size, Kind::Color, wgpu::TextureUses::RESOURCE)?,
                 done: self.side(size, Kind::Color, wgpu::TextureUses::UNINITIALIZED)?,
                 layers: None,
+                parts: None,
             });
         }
         Ok(())
@@ -348,6 +363,7 @@ impl Share {
     /// the game's projection that shape its depth.
     pub fn keep(&mut self, size: [u32; 2], depth: [f32; 2]) -> Result<(), String> {
         self.cast = false;
+        self.handed = false;
         self.fit(size)?;
         if self.pair.as_ref().is_some_and(|p| p.layers.is_none()) {
             self.gl.forget_errors();
@@ -368,6 +384,36 @@ impl Share {
             self.gl.keep(&pair.game.gl);
         }
         Ok(())
+    }
+
+    /// The game draws what its hand is made of until `leave_hand`. `sheet` is the
+    /// size of the block pictures.
+    pub fn enter_hand(&mut self, sheet: [u32; 2]) -> Result<(), String> {
+        let Some(size) = self.pair.as_ref().map(|p| p.size) else {
+            return Err("The hand came before the world.".into());
+        };
+        if self.pair.as_ref().is_some_and(|p| p.parts.is_none()) {
+            self.gl.forget_errors();
+            let first = wgpu::TextureUses::RESOURCE;
+            let parts = [
+                self.side(size, Kind::Numbers, first)?,
+                self.side(size, Kind::Color, first)?,
+            ];
+            if let Some(pair) = &mut self.pair {
+                pair.parts = Some(parts);
+            }
+        }
+        if let Some([parts, bare]) = self.pair.as_ref().and_then(|p| p.parts.as_ref()) {
+            self.gl.enter_hand([&parts.gl, &bare.gl], sheet)?;
+            self.handed = true;
+        }
+        Ok(())
+    }
+    pub fn shimmer(&self, on: bool) {
+        self.gl.shimmer(on);
+    }
+    pub fn leave_hand(&self) {
+        self.gl.leave_hand();
     }
 
     /// The game draws as the sun sees it until `leave_sun`.
@@ -411,12 +457,15 @@ impl Share {
         let casts = self.casts.as_ref().filter(|_| self.cast).map(|c| &c.1);
         let mut all = vec![&pair.game.gl, &distance.gl, &hand.gl, &hand_distance.gl];
         all.extend(casts.map(|c| &c.gl));
+        let parts = pair.parts.as_ref().filter(|_| self.handed);
+        all.extend(parts.iter().flat_map(|p| p.iter().map(|s| &s.gl)));
         let part = self.clock.part();
         self.gl.hand_over(&all, self.ready.1);
         self.turn(|| {
             let things = Things {
                 world: [pair.game.view.clone(), distance.view.clone()],
                 hand: [hand.view.clone(), hand_distance.view.clone()],
+                parts: parts.map(|p| p.each_ref().map(|s| s.view.clone())),
                 casts: casts.map(|c| c.view.clone()),
             };
             draw(things, &pair.done.view);
