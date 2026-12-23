@@ -1,4 +1,5 @@
 //! Everything the launcher remembers. Themes see it as data and change it through actions.
+use crate::sources::{self, Offer, Sources};
 use kestrel_interface::Value;
 use kestrel_plugins::{
     About, Choices,
@@ -95,6 +96,7 @@ pub struct Library {
     /// Plugins the player added.
     added: BTreeSet<String>,
     choices: Choices,
+    pub sources: Sources,
 }
 
 /// Kestrel's own plugins. They sit in the add-on, which the game reads too.
@@ -181,6 +183,7 @@ impl Library {
             plugins: Vec::new(),
             added: BTreeSet::new(),
             choices,
+            sources: Sources::open(root),
         };
         library.add_official();
         let problems = library.find_plugins();
@@ -223,8 +226,39 @@ impl Library {
         let about = about::add(file, &own, &self.root.join("plugins"))
             .map_err(|e| format!("That plugin can't be added. {e}"))?;
         self.find_plugins();
+        self.sources.forget(&about.id)?;
         self.choices.switch(&about.id, true)?;
         Ok(about.name)
+    }
+    /// Add or update a plugin that a source offered. Returns what to tell the player.
+    pub fn install(&mut self, source: &str, offer: &Offer, bytes: &[u8]) -> Result<String> {
+        let about = sources::check(offer, bytes)?;
+        let old = self.plugins.iter().find(|p| p.id == about.id).cloned();
+        if old.is_some() && self.sources.origin(&about.id) != Some(source) {
+            return Err("You already have another plugin with its id.".into());
+        }
+        let own = self.plugins.iter().filter(|p| !self.added.contains(&p.id));
+        let own: Vec<_> = own.collect();
+        about::put(bytes, &own, &self.root.join("plugins"))?;
+        self.sources.keep(source, offer)?;
+        self.find_plugins();
+        let (name, id) = (&about.name, &about.id);
+        let Some(old) = old else {
+            self.choices.rest(id)?;
+            return Ok(format!(
+                "{name} is added. Turn it on when you want to use it."
+            ));
+        };
+        let more = |new: &[String], old: &[String]| new.iter().any(|n| !old.contains(n));
+        if more(&about.reads, &old.reads) || more(&about.changes, &old.changes) {
+            self.choices.rest(id)?;
+            return Ok(format!(
+                "{name} is updated. It can do more than before, so it is off until you turn it on again."
+            ));
+        }
+        Ok(format!(
+            "{name} is updated. A game that is open uses it after a restart."
+        ))
     }
     /// Whether a setting's name in the theme belongs to a plugin's key.
     pub fn takes_key(&self, id: &str) -> bool {
@@ -427,6 +461,7 @@ impl Library {
                     return Err("Only plugins you added can be removed.".into());
                 }
                 about::remove(&plugin, &self.root.join("plugins"))?;
+                self.sources.forget(&plugin)?;
                 self.find_plugins();
             }
             "server_add" => {
@@ -442,6 +477,7 @@ impl Library {
                 let id = self.id();
                 self.saved.servers.push(Server { id, name, address });
             }
+            "source_remove" => self.sources.remove(&text(0))?,
             "server_remove" => self.saved.servers.retain(|s| s.id != id(0)),
             "build_use" if self.saved.builds.iter().any(|b| b.id == id(0)) => {
                 self.choose(Some(id(0)));
@@ -553,6 +589,10 @@ impl Library {
                 ("address", s.address.as_str().into()),
             ])
         });
+        let have = |id: &str| {
+            let plugin = self.plugins.iter().find(|p| p.id == id)?;
+            Some(self.choices.on(plugin))
+        };
         let added = |id: &str| self.added.contains(id);
         let plugins = panel::data(self.plugins.iter(), &self.choices, &added);
         [
@@ -562,6 +602,8 @@ impl Library {
             ("profile", current.map(profile).unwrap_or_default()),
             ("profiles", list.iter().enumerate().map(profile).collect()),
             ("plugins", plugins),
+            ("sources", self.sources.data(&have)),
+            ("sources_busy", self.sources.busy().into()),
             ("servers", servers.collect()),
             ("client", self.client().into()),
             ("build", self.build().map(build).unwrap_or_default()),

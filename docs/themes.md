@@ -108,6 +108,8 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `player` `dark` `calm` | Player name, dark appearance, reduced motion |
 | `profile` `profiles` | `id` `index` `name` `plugins` |
 | `plugins` | See [plugins in menus](#plugins-in-menus) |
+| `sources` | `address` `name` `note` `updates` (how many) `plugins`. Those have `id` `name` `note` `author` `version` `sees` `on` `coming` (being downloaded) and `state`: `get`, `have`, `update`, or `other` when a plugin from elsewhere has its id |
+| `sources_busy` | True while sources are being read |
 | `listening` | The setting that waits for a key |
 | `servers` | `id` `name` `address` |
 | `client` | `"java"` for the official game with Kestrel added, `"rust"` for any other build |
@@ -119,7 +121,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `desktop` | With `behind: true` on Windows: `picture` for an image's `source`, `x` `y` `w` `h` to place it, and `light`, the brightness behind the title bar from 0 to 1. The picture is taken when the window opens, gets focus or is dragged. It stays in memory and is never saved or sent |
 | `running` `notice` `notice_log` `blur` `maximized` | Current situation. Show `notice` somewhere, since errors arrive there |
 
-Actions: `play()` `join(server)` `profile_use(id)` `profile_step(n)` `profile_add(name)` `profile_remove(id)` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `log_open()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
+Actions: `play()` `join(server)` `profile_use(id)` `profile_step(n)` `profile_add(name)` `profile_remove(id)` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `source_add(address)` `source_remove(address)` `source_refresh()` `source_get(address, id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `log_open()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
 
 ## In-game menus
 

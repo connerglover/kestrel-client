@@ -105,7 +105,7 @@ pub struct About {
     pub on: bool,
 }
 
-fn plain(text: &str, most: usize) -> bool {
+pub fn plain(text: &str, most: usize) -> bool {
     !text.trim().is_empty() && text.len() <= most && !text.chars().any(char::is_control)
 }
 fn name(text: &str) -> bool {
@@ -186,6 +186,53 @@ impl Setting {
     }
 }
 
+/// Check the parts of a description that a list of plugins repeats.
+pub fn listed(
+    id: &str,
+    title: &str,
+    note: &str,
+    reads: &[String],
+    changes: &[String],
+) -> Result<()> {
+    if !name(id) || !plain(title, 32) || !plain(note, 160) {
+        return Err("It needs an id, a name and a note.".into());
+    }
+    if let Some(what) = reads.iter().find(|r| !READS.iter().any(|k| k.0 == **r)) {
+        return Err(format!("It wants to see {what}, which doesn't exist."));
+    }
+    if let Some(what) = changes.iter().find(|c| !CHANGES.iter().any(|k| k.0 == **c)) {
+        return Err(format!("It wants to change {what}, which doesn't exist."));
+    }
+    Ok(())
+}
+/// What a plugin can see and do, in a sentence for the player.
+pub fn sees(reads: &[String], changes: &[String]) -> String {
+    let join = |all: &[&str]| match all.split_last() {
+        Some((last, [])) => last.to_string(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    };
+    let known = READS.iter().filter(|r| reads.iter().any(|a| a == r.0));
+    let seen = join(&known.map(|r| r.1).collect::<Vec<_>>());
+    let holds = |c: &String| c == "sprint" || c == "sneak";
+    let mut does = Vec::new();
+    if changes.iter().any(|c| !holds(c)) {
+        does.push("change how the game looks");
+    }
+    if changes.iter().any(holds) {
+        does.push("hold sprint or sneak for you");
+    }
+    let mut out = String::new();
+    if !seen.is_empty() {
+        out = format!("It can see {seen}.");
+    }
+    if !does.is_empty() {
+        let gap = if out.is_empty() { "" } else { " " };
+        out = format!("{out}{gap}It can {}.", join(&does));
+    }
+    out
+}
+
 impl About {
     pub fn read(bytes: &[u8]) -> Result<Self> {
         let broken = |_| "This isn't a WebAssembly plugin.".to_string();
@@ -208,26 +255,9 @@ impl About {
         Ok(about)
     }
     fn check(&self) -> Result<()> {
-        if !name(&self.id)
-            || !plain(&self.name, 32)
-            || !plain(&self.note, 160)
-            || !plain(&self.group, 24)
-        {
-            return Err("It needs an id, a name, a note and a group.".into());
-        }
-        if let Some(what) = self
-            .reads
-            .iter()
-            .find(|r| !READS.iter().any(|k| k.0 == **r))
-        {
-            return Err(format!("It wants to see {what}, which doesn't exist."));
-        }
-        if let Some(what) = self
-            .changes
-            .iter()
-            .find(|c| !CHANGES.iter().any(|k| k.0 == **c))
-        {
-            return Err(format!("It wants to change {what}, which doesn't exist."));
+        listed(&self.id, &self.name, &self.note, &self.reads, &self.changes)?;
+        if !plain(&self.group, 24) {
+            return Err("It needs a group.".into());
         }
         let ids: BTreeSet<_> = self.settings.iter().map(|s| &s.id).collect();
         if self.settings.len() > SETTINGS || ids.len() != self.settings.len() {
@@ -288,11 +318,17 @@ pub struct Found {
 }
 pub fn gather(own: &Path, added: &Path) -> Found {
     let (first, _) = folder(&[own]);
-    let (all, problems) = folder(&[own, added]);
-    let ids = all.iter().map(|p| p.0.id.clone());
-    let added = ids.filter(|id| first.iter().all(|p| p.0.id != *id));
+    let (mut all, problems) = folder(&[own, added]);
+    let mut added = BTreeSet::new();
+    for (about, _) in &mut all {
+        if first.iter().all(|p| p.0.id != about.id) {
+            // Only the player turns on what someone else made.
+            about.on = false;
+            added.insert(about.id.clone());
+        }
+    }
     Found {
-        added: added.collect(),
+        added,
         all,
         problems,
     }
@@ -300,12 +336,15 @@ pub fn gather(own: &Path, added: &Path) -> Found {
 
 /// Copy a plugin into the player's own folder, once it is known to work.
 pub fn add(file: &Path, own: &[&About], folder: &Path) -> Result<About> {
-    let bytes = load(file)?;
-    let about = About::read(&bytes)?;
+    put(&load(file)?, own, folder)
+}
+/// The same for a plugin that isn't a file yet.
+pub fn put(bytes: &[u8], own: &[&About], folder: &Path) -> Result<About> {
+    let about = About::read(bytes)?;
     if own.iter().any(|a| a.id == about.id) {
         return Err(format!("{} already comes with Kestrel.", about.name));
     }
-    crate::Guest::new(about.clone(), &bytes)?;
+    crate::Guest::new(about.clone(), bytes)?;
     let failed = |e: std::io::Error| format!("It could not be saved. {e}");
     fs::create_dir_all(folder).map_err(failed)?;
     remove(&about.id, folder)?;

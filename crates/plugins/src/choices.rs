@@ -92,8 +92,11 @@ impl Choices {
 
     fn change(&mut self, edit: impl FnOnce(&mut One)) -> Result<()> {
         self.refresh();
-        self.saved.schema = 1;
         edit(self.saved.profiles.entry(self.profile).or_default());
+        self.write()
+    }
+    fn write(&mut self) -> Result<()> {
+        self.saved.schema = 1;
         let failed = |e: &dyn std::fmt::Display| format!("Could not save your plugins. {e}");
         let bytes = serde_json::to_vec_pretty(&self.saved).map_err(|e| failed(&e))?;
         let next = self
@@ -127,6 +130,14 @@ impl Choices {
         self.change(|o| {
             o.set.remove(id);
         })
+    }
+    /// Leave a plugin off in every profile until the player decides again.
+    pub fn rest(&mut self, id: &str) -> Result<()> {
+        self.refresh();
+        for one in self.saved.profiles.values_mut() {
+            one.on.remove(id);
+        }
+        self.write()
     }
     /// Give a new profile the choices of another.
     pub fn copy(&mut self, from: u64, to: u64) -> Result<()> {

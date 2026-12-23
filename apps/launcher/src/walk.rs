@@ -115,6 +115,45 @@ fn the_default_theme_works_with_a_pointer() {
 }
 
 #[test]
+fn plugins_come_from_a_source_you_add() {
+    let dir = tempfile::tempdir().unwrap();
+    let place = crate::sources::sample(&dir.path().join("online"), "1.0.0", r#""player""#);
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let fetch = |w: &mut Walk, asks: Vec<Ask>| {
+        let [Ask::Fetch(job)] = &asks[..] else {
+            panic!("{asks:?}")
+        };
+        let done = job.clone().run();
+        w.desk.fetched(done);
+        w.wait();
+    };
+    w.click("Sources");
+    assert!(w.sees("No sources yet"));
+    w.click("Add a source");
+    w.desk.ui.insert("nonsense");
+    w.click("Add");
+    assert!(w.sees("Enter an address"));
+    w.click("Add a source");
+    w.desk.ui.insert(&place);
+    let asks = w.click("Add");
+    fetch(&mut w, asks);
+    assert!(w.sees("Test source") && w.sees("1 plugin"));
+    w.click("Open Test source");
+    assert!(w.sees("Version 1.0.0 by Robin") && w.sees("your position"));
+    let asks = w.click("Download Glow");
+    fetch(&mut w, asks);
+    assert!(w.sees("Glow is added"));
+    w.click("Glow, off");
+    assert_eq!(w.desk.library.active_plugins(), ["glow"]);
+    w.click("Back to sources");
+    w.click("Open Test source");
+    w.click("Remove Test source");
+    assert!(w.sees("No sources yet"));
+    w.click("Plugins");
+    assert!(w.sees("Glow"));
+}
+
+#[test]
 fn the_default_theme_works_with_a_keyboard() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
@@ -178,7 +217,7 @@ fn every_page_fits_at_each_size() {
     let mut w = Walk::new(dir.path(), "kestrel");
     for size in [[1920., 1080.], [1260., 790.], [720., 480.]] {
         w.size = size;
-        for page in ["home", "plugins", "settings"] {
+        for page in ["home", "plugins", "sources", "settings"] {
             w.desk.ui.set_state("page", Value::from(page));
             w.wait();
             for (name, _, a) in w.desk.ui.controls() {

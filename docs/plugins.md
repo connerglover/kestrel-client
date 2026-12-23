@@ -10,6 +10,37 @@ In the launcher, open Plugins and choose Add a plugin. The file is checked, copi
 
 Every profile has its own choices. They are kept in `plugins.json`, which the launcher and the game share.
 
+# Sources
+
+A source is a JSON file that lists plugins. Anyone can put one online. Kestrel comes with none and doesn't review them.
+
+In the launcher, open Sources, choose Add a source and enter its address. Its page lists its plugins with Download buttons. A downloaded plugin stays off until you turn it on. Removing a source keeps the plugins you got from it.
+
+Kestrel contacts a source only when you add it, choose Check for updates or download something. A download has to match the size limit, SHA-256, id and access that the source lists. That shows it is the file the source meant, not that it is safe. An update that can see or change more than before is turned off until you turn it on again.
+
+To make one, put your built plugins in a folder and run:
+
+```
+python tools/plugin-source.py FOLDER --name "My plugins" --note "What they are for." --author You
+```
+
+Put the folder online with the `source.json` it wrote, such as in a GitHub repository, and share the address of `source.json`. To try it first, enter the file's full path as the address. After building a plugin again, run the same command. The version of each changed plugin goes up.
+
+```json
+{
+  "kestrel": 1,
+  "name": "My plugins",
+  "note": "What they are for.",
+  "plugins": [{
+    "id": "low_health", "name": "Low health", "note": "Warns you when your health is low.",
+    "author": "You", "version": "1.0.0", "file": "low_health.wasm",
+    "sha256": "…", "reads": ["player"], "changes": []
+  }]
+}
+```
+
+`file` is a file beside the source or an `https://` address. The plugins in [`plugins/extra`](../plugins/extra) are examples that don't come with Kestrel.
+
 # Write one
 
 ```rust

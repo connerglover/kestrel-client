@@ -2,7 +2,7 @@
 use crate::{
     launch::{self, Running},
     library::{Library, Result},
-    themes,
+    sources, themes,
 };
 use kestrel_editor::{Editor, Out, Setup};
 use kestrel_interface::{
@@ -16,6 +16,8 @@ use std::{collections::BTreeMap, fs, io::Write, path::Path, rc::Rc};
 pub enum Ask {
     PickBuild,
     PickPlugin,
+    /// Download something from a source, then call `fetched`.
+    Fetch(sources::Job),
     Started,
     /// Download and check the original game, then call `got`.
     Get(std::path::PathBuf),
@@ -336,6 +338,26 @@ impl Desk {
         self.log = None;
         self.refresh();
     }
+    /// A source or a plugin from one arrived, or didn't.
+    pub fn fetched(&mut self, done: sources::Done) {
+        self.notice = match done {
+            sources::Done::Lists(all) => self.library.sources.listed(all),
+            sources::Done::Plugin {
+                source,
+                offer,
+                bytes,
+            } => {
+                self.library.sources.arrived(&source, &offer.id);
+                let name = &offer.name;
+                match bytes.and_then(|b| self.library.install(&source, &offer, &b)) {
+                    Ok(say) => say,
+                    Err(e) => format!("{name} can't be added. {e}"),
+                }
+            }
+        };
+        self.log = None;
+        self.refresh();
+    }
     /// Whether the next key goes to a plugin's setting.
     pub fn listening(&self) -> bool {
         self.listening.is_some()
@@ -526,6 +548,18 @@ impl Desk {
             }
             "build_add" => asks.push(Ask::PickBuild),
             "plugin_add" => asks.push(Ask::PickPlugin),
+            "source_add" => {
+                let job = self.library.sources.add(&args[0].text())?;
+                asks.push(Ask::Fetch(job));
+            }
+            "source_refresh" => asks.extend(self.library.sources.refresh().map(Ask::Fetch)),
+            "source_get" => {
+                let job = self
+                    .library
+                    .sources
+                    .order(&args[0].text(), &args[1].text())?;
+                asks.extend(job.map(Ask::Fetch));
+            }
             "key_listen" => {
                 let id = args[0].text().to_string();
                 self.listening = self.library.takes_key(&id).then_some(id);

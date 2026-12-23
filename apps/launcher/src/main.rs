@@ -6,6 +6,7 @@ mod desktop;
 mod launch;
 mod library;
 mod shell;
+mod sources;
 mod themes;
 #[cfg(test)]
 mod walk;

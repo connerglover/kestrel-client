@@ -3,7 +3,7 @@ use crate::{
     desk::{Ask, Desk},
     desktop,
     library::{After, Result},
-    themes,
+    sources, themes,
 };
 use kestrel_editor::{Hand, Mods, Stage};
 use kestrel_interface::{
@@ -28,6 +28,7 @@ use winit::{
 enum Event {
     Picked(PathBuf),
     PickedPlugin(PathBuf),
+    Fetched(sources::Done),
     Finished(Option<i32>),
     Progress(u8),
     Got(Result<kestrel_stock::Game>),
@@ -565,6 +566,12 @@ impl App {
                         }
                     });
                 }
+                Ask::Fetch(job) => {
+                    let events = self.events.clone();
+                    thread::spawn(move || {
+                        let _ = events.send_event(Event::Fetched(job.run()));
+                    });
+                }
                 Ask::Copy(text) => {
                     if let Some(c) = self.clipboard() {
                         let _ = c.set_text(text);
@@ -846,6 +853,7 @@ impl ApplicationHandler<Event> for App {
         match event {
             Event::Picked(program) => self.desk.add_build(&program),
             Event::PickedPlugin(file) => self.desk.add_plugin(&file),
+            Event::Fetched(done) => self.desk.fetched(done),
             Event::ThemeEdited => {
                 self.desk.reload();
                 if let Some(gpu) = &mut self.gpu {

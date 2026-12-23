@@ -8,8 +8,9 @@ saved state folded = false
 state page = "home"
 state finding = false
 state query = ""
-state asking = ""        // The open dialog: "", "server" or "profile"
+state asking = ""        // The open dialog: "", "server", "profile" or "source"
 state plugin = ""        // The plugin whose options show
+state source = ""        // The address of the source that shows
 state typing = ""
 state typed = ""
 state new_name = ""
@@ -41,6 +42,7 @@ let edge = maximized ? 0 : 8
 
 let i_home = "M4 11 12 4l8 7v8.500H14.500V14h-5v5.500H4Z"
 let i_plugins = "m12 3 8 4.500v9L12 21l-8-4.500v-9ZM4 7.500l8 4.500 8-4.500M12 12v9"
+let i_sources = "M4 6.500q0-2.500 8-2.500t8 2.500-8 2.500-8-2.500M4 6.500v5.500q0 2.500 8 2.500t8-2.500V6.500M4 12v5.500q0 2.500 8 2.500t8-2.500V12"
 let i_settings = "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"
 let i_side = "M5 5h14q1.500 0 1.500 1.500v11q0 1.500-1.500 1.500H5q-1.500 0-1.500-1.500v-11Q3.500 5 5 5M9.500 5v14"
 let i_find = "M10.500 4.500a6 6 0 1 1 0 12 6 6 0 0 1 0-12M15 15l4.500 4.500"
@@ -48,9 +50,9 @@ let i_plus = "M12 6v12M6 12h12"
 let i_cross = "m7 7 10 10M17 7 7 17"
 let i_mark = "M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"
 
-let pages = [["home", "Home", i_home], ["plugins", "Plugins", i_plugins], ["settings", "Settings", i_settings]]
-let page_at = page == "home" ? 0 : page == "plugins" ? 1 : 2
-let page_name = page == "home" ? profile.name : page == "plugins" ? "Plugins" : "Settings"
+let pages = [["home", "Home", i_home], ["plugins", "Plugins", i_plugins], ["sources", "Sources", i_sources], ["settings", "Settings", i_settings]]
+let page_at = page == "home" ? 0 : page == "plugins" ? 1 : page == "sources" ? 2 : 3
+let page_name = page == "home" ? profile.name : page == "plugins" ? "Plugins" : page == "sources" ? "Sources" : "Settings"
 
 key "ctrl+k" { set query = ""  set finding = not finding }
 key "ctrl+s" { set folded = not folded }
@@ -59,6 +61,7 @@ key "escape" {
   else if finding { set finding = false }
   else if typing != "" { set typing = "" }
   else if plugin != "" { set plugin = "" }
+  else if source != "" { set source = "" }
   else if page != "home" { set page = "home" }
 }
 
@@ -87,7 +90,7 @@ part NavRow(entry) {
     fill: hover and not here ? faint : clear
     color: here or hover ? ink : soft
     animate fill, color 140ms
-    on click { set plugin = ""  set page = pick(entry, 0) }
+    on click { set plugin = ""  set source = ""  set page = pick(entry, 0) }
     Glyph(pick(entry, 2), 18)
     text { text: pick(entry, 1) }
   }
@@ -288,6 +291,7 @@ screen launcher {
 
       if page == "home" { Home() }
       if page == "plugins" { Plugins() }
+      if page == "sources" { Sources() }
       if page == "settings" { Settings() }
     }
   }
@@ -296,6 +300,7 @@ screen launcher {
   if finding { Search() }
   if asking == "server" { AskServer() }
   if asking == "profile" { AskProfile() }
+  if asking == "source" { AskSource() }
 }
 
 part Home() {
@@ -523,6 +528,83 @@ part Typed(c) {
       on click { set typed = c.text  set typing = c.id }
       text { text: c.text }
     }
+  }
+}
+
+// Plugins that others put online.
+part Sources() {
+  column {
+    grow: 1  scroll: true  align: center  padding: clamp(width * 0.044, 22, 56)
+    if source == "" {
+      column {
+        width: 100%  max_width: 720
+        enter 240ms { opacity: 0 }
+        row { align: center  gap: 12
+          text { text: "Sources"  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+          if len(sources) > 0 { row { radius: 8  disabled: sources_busy  on click { source_refresh() }  Button(sources_busy ? "Checking" : "Check for updates", false) } }
+          if len(sources) > 0 { row { radius: 8  on click { set new_address = ""  set asking = "source" }  Button("Add a source", false) } }
+        }
+        text { text: "A source is a list of plugins that someone put online. Add its address to download plugins from it."  color: soft  wrap: true  margin: [8, 0, 14, 0] }
+        each s in sources {
+          row {
+            label: "Open " + s.name
+            min_height: 60  gap: 14  align: center  padding: [8, 10]  radius: 8  fill: hover ? faint : clear
+            animate fill 140ms
+            on click { set source = s.address }
+            Words(s.name, s.note)
+            text { text: s.updates > 0 ? s.updates + (s.updates == 1 ? " update" : " updates") : len(s.plugins) + (len(s.plugins) == 1 ? " plugin" : " plugins")  size: 13  color: s.updates > 0 ? strong : soft  shrink: 0 }
+            Glyph("m10 6 6 6-6 6", 18)
+          }
+          Rule()
+        }
+        if len(sources) == 0 {
+          column {
+            align: center  gap: 14  padding: [44, 20]  radius: 10  fill: faint
+            Glyph(i_sources, 34)
+            text { text: "No sources yet"  size: 17  weight: 700 }
+            row { radius: 8  on click { set new_address = ""  set asking = "source" }  Button("Add a source", true) }
+          }
+        }
+      }
+    } else {
+      each s in sources { if s.address == source { Source(s) } }
+    }
+  }
+}
+part Source(s) {
+  column {
+    width: 100%  max_width: 720
+    enter 240ms { opacity: 0 }
+    row { align: center  gap: 12
+      row { radius: 8  label: "Back to sources"  on click { set source = "" }  row { width: 32  height: 32  radius: 8  align: center  justify: center  fill: hover ? hovered : clear  Glyph("m14 6-6 6 6 6", 20) } }
+      text { text: s.name  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+      row { radius: 8  label: "Remove " + s.name  on click { source_remove(s.address)  set source = "" }  Button("Remove", false) }
+    }
+    if s.note != "" { text { text: s.note  color: soft  wrap: true  margin: [8, 0, 0, 0] } }
+    text { text: s.address  size: 12.5  color: soft  wrap: true  margin: [6, 0, 14, 0] }
+    each p in s.plugins {
+      row {
+        gap: 14  align: center  padding: [12, 2]
+        column {
+          grow: 1  gap: 2
+          row { gap: 8  align: center
+            text { text: p.name  weight: 600 }
+            text { text: "Version " + p.version + (p.author == "" ? "" : " by " + p.author)  size: 12.5  color: soft }
+          }
+          text { text: p.note  size: 12.5  color: soft  wrap: true }
+          if p.sees != "" { text { text: p.sees  size: 12.5  color: soft  wrap: true } }
+          if p.state == "other" { text { text: "You already have another plugin with its id."  size: 12.5  color: soft  wrap: true } }
+        }
+        if p.state == "get" or p.state == "update" {
+          row { radius: 8  disabled: p.coming  label: (p.state == "get" ? "Download " : "Update ") + p.name  on click { source_get(s.address, p.id) }  Button(p.coming ? "Downloading" : p.state == "get" ? "Download" : "Update", true) }
+        }
+        if p.state == "have" or p.state == "update" {
+          row { radius: 10  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+        }
+      }
+      Rule()
+    }
+    if len(s.plugins) == 0 { text { text: "This source has no plugins right now."  color: soft  margin: [18, 0] } }
   }
 }
 
@@ -756,6 +838,28 @@ part AskServer() {
         gap: 8  justify: end  margin: [18, 0, 0, 0]
         row { radius: 8  on click { set asking = "" }  Button("Cancel", false) }
         row { radius: 8  default: true  on click { server_add(new_name, new_address)  set asking = "" }  Button("Add", true) }
+      }
+    }
+  }
+}
+
+part AskSource() {
+  column {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
+    fill: #06080f55
+    enter 180ms { opacity: 0 }
+    column {
+      width: 420  padding: 22  radius: 14
+      glass: 44  fill: alpha(tint, 0.82)  fill2: alpha(tint2, 0.82)  border: 1  border_color: rule
+      shadow: 46  shadow_color: #00000070  shadow_y: 18
+      enter 300ms spring { scale: 0.96 }
+      Dialog("Add a source")
+      box { height: 38  Field()  input { bind: new_address  label: "Address"  placeholder: "https://example.com/source.json"  autofocus: true  height: 38  padding: [0, 12]  limit: 400 } }
+      text { text: "Anyone can make a source, and Kestrel doesn't review them. Plugins can't open files or use the network, and each one says what it can see."  size: 12.5  color: soft  wrap: true  margin: [12, 0, 0, 0] }
+      row {
+        gap: 8  justify: end  margin: [18, 0, 0, 0]
+        row { radius: 8  on click { set asking = "" }  Button("Cancel", false) }
+        row { radius: 8  default: true  on click { source_add(new_address)  set asking = "" }  Button("Add", true) }
       }
     }
   }

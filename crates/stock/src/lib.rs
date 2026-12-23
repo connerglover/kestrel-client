@@ -7,6 +7,7 @@ mod fetch;
 mod news;
 mod run;
 
+pub use fetch::page;
 pub use news::{Story, news, old_news};
 pub use run::{Launch, Session};
 

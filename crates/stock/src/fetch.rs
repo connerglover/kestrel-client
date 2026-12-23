@@ -1,4 +1,4 @@
-//! Checked downloads from Mojang's servers only.
+//! Checked downloads from Mojang's servers, and pages the player asked for.
 use crate::{Download, Progress, Result};
 use sha1::{Digest, Sha1};
 use std::{
@@ -92,6 +92,37 @@ pub fn get(url: &str, most: u64) -> Result<Vec<u8>> {
         .map_err(|e| failed(e.to_string()))?;
     if bytes.len() as u64 > most {
         return Err("A download was larger than expected.".into());
+    }
+    Ok(bytes)
+}
+
+/// Read a page from an address that the player chose.
+pub fn page(url: &str, most: u64) -> Result<Vec<u8>> {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    let agent = AGENT.get_or_init(|| {
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::NativeTls)
+            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+            .build();
+        ureq::Agent::config_builder()
+            .tls_config(tls)
+            .https_only(true)
+            .max_redirects(4)
+            .user_agent("kestrel-launcher")
+            .timeout_global(Some(Duration::from_secs(30)))
+            .build()
+            .into()
+    });
+    let host = url.split('/').nth(2).unwrap_or(url);
+    let failed = |e: String| format!("{host} didn't answer as expected. {e}.");
+    let mut answer = agent.get(url).call().map_err(|e| failed(e.to_string()))?;
+    let mut bytes = Vec::new();
+    let body = answer.body_mut().as_reader();
+    body.take(most + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| failed(e.to_string()))?;
+    if bytes.len() as u64 > most {
+        return Err(format!("What {host} sent is too large."));
     }
     Ok(bytes)
 }

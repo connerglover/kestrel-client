@@ -2,7 +2,7 @@
 //! the game's menu share it, so both show and change the same things.
 use crate::{
     About, Choices, Kind, Result, Setting,
-    about::{READS, color},
+    about::{self, color},
 };
 use kestrel_interface::Value;
 use serde_json::Value as Json;
@@ -143,15 +143,7 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool) -> Value {
             ])
         })
         .collect();
-    let sees = READS
-        .iter()
-        .filter(|r| about.reads.iter().any(|a| a == r.0));
-    let sees: Vec<_> = sees.map(|r| r.1).collect();
-    let sees = match sees.split_last() {
-        Some((last, [])) => format!("It can see {last}."),
-        Some((last, rest)) => format!("It can see {} and {last}.", rest.join(", ")),
-        None => String::new(),
-    };
+    let sees = about::sees(&about.reads, &about.changes);
     Value::map([
         ("id", about.id.as_str().into()),
         ("name", about.name.as_str().into()),
