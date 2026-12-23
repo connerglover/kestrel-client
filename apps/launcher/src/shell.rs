@@ -18,11 +18,11 @@ use std::{
 };
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalSize},
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey},
-    window::{CursorIcon, ResizeDirection, Window, WindowId},
+    window::{CursorIcon, Icon, ResizeDirection, Window, WindowId},
 };
 
 enum Event {
@@ -798,8 +798,14 @@ impl ApplicationHandler<Event> for App {
             .with_min_inner_size(LogicalSize::new(spec.least[0], spec.least[1]));
         #[cfg(windows)]
         {
-            use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
+            use winit::platform::windows::{
+                CornerPreference, IconExtWindows, WindowAttributesExtWindows,
+            };
+            // The program's own icon, from build.rs.
+            let icon = |size| Icon::from_resource(1, Some(PhysicalSize::new(size, size))).ok();
             look = look
+                .with_window_icon(icon(32))
+                .with_taskbar_icon(icon(256))
                 .with_no_redirection_bitmap(true)
                 .with_undecorated_shadow(true)
                 .with_corner_preference(CornerPreference::Round);
