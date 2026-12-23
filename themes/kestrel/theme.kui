@@ -344,6 +344,18 @@ screen launcher {
     }
   }
 
+  if dropping {
+    column {
+      absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  padding: 24  fill: #06080f8c
+      enter 140ms { opacity: 0 }
+      column {
+        align: center  gap: 6  padding: [34, 44]  radius: 14  fill: sheet  border: 2  border_color: strong
+        Glyph(i_drop, 34)
+        text { text: "Drop it to add it"  size: 19  weight: 740  margin: [6, 0, 0, 0] }
+        text { text: "Worlds, resource packs, profiles and themes"  color: soft }
+      }
+    }
+  }
   Notice()
   if finding { Search() }
   if dialog == "server" { AskServer() }
@@ -1064,7 +1076,7 @@ part Colors(name, id, now, all) {
   row {
     min_height: 60  gap: 16  align: center  padding: [8, 2]  wrap: true
     Words(name, now)
-    row { gap: 7  each c in all { row { radius: 13  label: name + ", " + pick(c, 0)  on click { setting(id, pick(c, 0)) }  box { width: 26  height: 26  radius: 13  fill: pick(c, 1)  border: now == pick(c, 0) ? 3 : 1  border_color: now == pick(c, 0) ? strong : rule } } } }
+    row { gap: 7  each c in all { row { radius: 13  label: name + ", " + pick(c, 0)  on click { setting(id, pick(c, 0)) }  box { width: 26  height: 26  radius: 13  fill: pick(c, 1)  border: now == pick(c, 0) ? 3 : 1  border_color: now == pick(c, 0) ? ink : rule } } } }
   }
   Rule()
 }

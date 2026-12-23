@@ -155,6 +155,8 @@ pub struct Desk {
     signing: Option<Stop>,
     pub blur: bool,
     pub maximized: bool,
+    /// Someone holds a file over the window.
+    pub dropping: bool,
     pub news: Vec<kestrel_stock::Story>,
     /// `loading`, `offline` or empty.
     pub news_state: &'static str,
@@ -205,6 +207,7 @@ impl Desk {
             signing: None,
             blur: false,
             maximized: false,
+            dropping: false,
             news: kestrel_stock::old_news(&root.join("news.json")),
             news_state: "",
             desktop: Value::Null,
@@ -360,6 +363,7 @@ impl Desk {
             ("desktop", self.desktop.clone()),
             ("blur", self.blur.into()),
             ("maximized", self.maximized.into()),
+            ("dropping", self.dropping.into()),
         ] {
             data.insert(k.into(), v);
         }

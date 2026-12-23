@@ -38,6 +38,7 @@ pub const CONTRACT: Contract = Contract {
         "notice_log",
         "blur",
         "maximized",
+        "dropping",
         "backups",
         "backups_broken",
         "backups_gone",

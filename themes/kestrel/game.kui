@@ -1660,7 +1660,7 @@ part Packs() {
   text { text: "The top pack wins when two change the same thing."  color: soft  margin: [0, 0, 10, 0] }
   each p in packs { if p.on { Pack(p) } }
   Heading("Not in use")
-  text { text: "Drop files into the folder to add more."  color: soft  margin: [0, 0, 10, 0] }
+  text { text: "Drop packs on this window to add them, or put them in the folder."  color: soft  margin: [0, 0, 10, 0] }
   each p in packs { if not p.on { Pack(p) } }
 }
 

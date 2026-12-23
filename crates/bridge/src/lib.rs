@@ -10,6 +10,7 @@ mod book;
 mod card;
 mod chat;
 #[cfg(windows)]
+mod drops;
 mod gl;
 mod hide;
 #[cfg(windows)]

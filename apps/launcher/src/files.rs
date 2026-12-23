@@ -7,7 +7,7 @@ use crate::{
 };
 use kestrel_interface::Value;
 use kestrel_store::{
-    import::{self, Copied, Found, Item, Place, Step, Wanted},
+    import::{self, Copied, Found, Place, Step, Wanted},
     share::{self, Shared},
 };
 use std::{
@@ -529,58 +529,14 @@ fn read_shared(path: &Path) -> Result<Shared> {
 /// Someone dropped a file on the window. Returns what to say and what changed.
 fn take(path: &Path, root: &Path, play: &Path) -> Result<(String, &'static str)> {
     let name = file_name(path);
-    let copied = |found: Found, wanted: Wanted| -> Result<()> {
-        let done = import::copy(&found, wanted, play, &mut |_| true);
-        let done = done.map_err(|e| format!("{name} could not be added. {e}"))?;
-        if done.failed.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("{name} could not be read."))
+    if let Some(done) = import::take(path, play) {
+        let (mut say, kind) = done?;
+        if kind == "packs" {
+            say.push_str(" Turn it on in the game, under Resource packs.");
         }
-    };
-    let item = || Item {
-        name: name.clone(),
-        path: path.into(),
-        bytes: weigh(path).0,
-        files: 1,
-    };
-    if let Some(format) = import::pack(path) {
-        if format != 1 {
-            return Err(format!("{name} is made for another version of Minecraft."));
-        }
-        let mut found = Found::default();
-        found.packs.push(item());
-        let packs = Wanted {
-            packs: true,
-            ..Wanted::default()
-        };
-        copied(found, packs)?;
-        let say = format!("{name} is in your resource packs. Turn it on in the game's settings.");
-        return Ok((say, "packs"));
-    }
-    if let Some(world) = import::world(path) {
-        if world.newer {
-            return Err(format!(
-                "{} was made by a newer Minecraft, which 1.8.9 can't open.",
-                world.name
-            ));
-        }
-        let mut found = Found::default();
-        found.worlds.push(item());
-        let worlds = Wanted {
-            worlds: true,
-            ..Wanted::default()
-        };
-        copied(found, worlds)?;
-        return Ok((format!("{} is in your worlds.", world.name), "worlds"));
+        return Ok((say, kind));
     }
     let end = path.extension().unwrap_or_default().to_string_lossy();
-    if end.eq_ignore_ascii_case("zip")
-        && let Ok(folder) = import::unpack_world(path, &play.join("saves"))
-    {
-        let world = import::world(&folder).unwrap_or_default();
-        return Ok((format!("{} is in your worlds.", world.name), "worlds"));
-    }
     if path.join(kestrel_interface::theme::ENTRY).is_file() {
         let files = share::theme_files(path).map_err(|e| e.to_string())?;
         let id = themes::install(root, &name, &files)?;

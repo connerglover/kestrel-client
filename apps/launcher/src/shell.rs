@@ -1068,7 +1068,23 @@ impl ApplicationHandler<Event> for App {
                 self.look_behind();
                 self.read_news();
             }
+            WindowEvent::HoveredFile(_) => {
+                self.desk.dropping = self.desk.editor.is_none();
+                self.desk.refresh();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            WindowEvent::HoveredFileCancelled => {
+                self.desk.dropping = false;
+                self.desk.refresh();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
             WindowEvent::DroppedFile(path) => {
+                self.desk.dropping = false;
+                self.desk.refresh();
                 if self.desk.editor.is_none() {
                     let work = self.desk.dropped(&path);
                     self.begin(work);

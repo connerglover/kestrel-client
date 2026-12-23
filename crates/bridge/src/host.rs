@@ -30,6 +30,7 @@ use serde_json::json;
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
+    sync::mpsc,
     time::Instant,
 };
 
@@ -100,6 +101,10 @@ pub struct Host {
     frames: i32,
     times: [f32; FRAMES],
     speed: Speed,
+    /// The folder the game plays in.
+    game: PathBuf,
+    /// What became of the files that were dropped on the window.
+    dropped: (mpsc::Sender<Added>, mpsc::Receiver<Added>),
     /// The options that the measured times belong to.
     timed: u64,
     /// The display's size and how often it shows a picture.
@@ -111,6 +116,8 @@ pub struct Host {
 }
 
 /// What the launcher passed on.
+/// What to say about a dropped file, and which kind it was.
+type Added = Result<(String, &'static str), String>;
 struct Launch {
     /// Where it keeps plugins and choices.
     home: PathBuf,
@@ -275,6 +282,8 @@ impl Host {
             frames: 0,
             times: [0.; FRAMES],
             speed: Speed::default(),
+            game: game.into(),
+            dropped: mpsc::channel(),
             timed: 0,
             screen,
             size: [0; 2],
@@ -729,6 +738,34 @@ impl Host {
         self.watch_card();
         if !problems.is_empty() {
             self.menu.say(problems.join(" "));
+        }
+    }
+    /// Add what someone dropped on the window. Copying can take a while.
+    fn take_drops(&mut self, now: f64) {
+        crate::drops::watch();
+        let new = crate::drops::taken();
+        if !new.is_empty() {
+            let (send, game) = (self.dropped.0.clone(), self.game.clone());
+            std::thread::spawn(move || {
+                for path in new {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    let done = kestrel_store::import::take(&path, &game).unwrap_or_else(|| {
+                        Err(format!("{name} is neither a resource pack nor a world."))
+                    });
+                    let _ = send.send(done);
+                }
+            });
+        }
+        while let Ok(done) = self.dropped.1.try_recv() {
+            let (said, kind) = done.unwrap_or_else(|e| (e, ""));
+            if !kind.is_empty() {
+                self.menu.request("dropped", vec![kind.into()]);
+            }
+            if self.open {
+                self.menu.mention(said);
+            } else {
+                self.book.over(now, said);
+            }
         }
     }
     /// Read the profiles again and show them.
@@ -1400,6 +1437,7 @@ impl Host {
             self.menu.say(e);
         }
         self.open = open;
+        self.take_drops(now);
         self.save_book(!open);
         if open {
             self.show_card();

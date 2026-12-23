@@ -25,7 +25,7 @@ wgpu = { version = "=30.0.2", default-features = false, features = ["std", "wgsl
 
 [target.'cfg(windows)'.dependencies]
 ash = { version = "0.38", default-features = false }
-windows-sys = { version = "0.61.2", features = ["Wdk_Graphics_Direct3D", "Win32_Foundation", "Win32_System_Performance"] }
+windows-sys = { version = "0.61.2", features = ["Wdk_Graphics_Direct3D", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_OpenGL", "Win32_System_Performance", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile = "3"

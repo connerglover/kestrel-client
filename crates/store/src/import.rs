@@ -688,6 +688,67 @@ fn copy_item(
     Ok(Some(all.len()))
 }
 
+/// Add a resource pack or a world that someone dropped on a window. Answers with
+/// what to say and which kind it was, or nothing if it is neither.
+pub fn take(
+    path: &Path,
+    game: &Path,
+) -> Option<std::result::Result<(String, &'static str), String>> {
+    let called = name(path);
+    let copied = |found: Found, wanted: Wanted| {
+        let done = copy(&found, wanted, game, &mut |_| true);
+        let done = done.map_err(|e| format!("{called} could not be added. {e}"))?;
+        let whole = done.failed.is_empty();
+        whole
+            .then_some(())
+            .ok_or_else(|| format!("{called} could not be read."))
+    };
+    let item = || Item {
+        name: called.clone(),
+        path: path.into(),
+        bytes: fs::metadata(path).map_or(0, |m| if m.is_file() { m.len() } else { 0 }),
+        files: 1,
+    };
+    if let Some(format) = pack(path) {
+        let mut found = Found::default();
+        found.packs.push(item());
+        let packs = Wanted {
+            packs: true,
+            ..Wanted::default()
+        };
+        let more = match format {
+            1 => "",
+            _ => " It is made for another version of Minecraft, so some of it may not show.",
+        };
+        let say = format!("{called} is in your resource packs.{more}");
+        return Some(copied(found, packs).map(|()| (say, "packs")));
+    }
+    if let Some(world) = world(path) {
+        if world.newer {
+            return Some(Err(format!(
+                "{} was made by a newer Minecraft, which 1.8.9 can't open.",
+                world.name
+            )));
+        }
+        let mut found = Found::default();
+        found.worlds.push(item());
+        let worlds = Wanted {
+            worlds: true,
+            ..Wanted::default()
+        };
+        let say = format!("{} is in your worlds.", world.name);
+        return Some(copied(found, worlds).map(|()| (say, "worlds")));
+    }
+    let end = path.extension().unwrap_or_default();
+    if end.eq_ignore_ascii_case("zip")
+        && let Ok(folder) = unpack_world(path, &game.join("saves"))
+    {
+        let world = world(&folder).unwrap_or_default();
+        return Some(Ok((format!("{} is in your worlds.", world.name), "worlds")));
+    }
+    None
+}
+
 /// Remove what an import left behind that was interrupted a day or more ago.
 pub fn tidy(game: &Path) {
     for entry in fs::read_dir(game).into_iter().flatten().flatten() {

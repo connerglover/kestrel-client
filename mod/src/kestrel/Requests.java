@@ -195,6 +195,13 @@ final class Requests {
                     later();
                 }
             }
+        } else if (name.equals("dropped")) {
+            // Someone dropped a file on the window, and Kestrel put it where it belongs.
+            if (first.equals("packs")) {
+                News.packs(client);
+            } else {
+                News.stale = true;
+            }
         } else if (name.equals("shots_folder")) {
             open(new File(client.runDirectory, "screenshots"));
         } else if (name.equals("shot_copy")) {
