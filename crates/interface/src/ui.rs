@@ -252,6 +252,8 @@ fn blends(a: &Value, b: &Value) -> bool {
 struct Keep {
     motions: HashMap<&'static str, Motion>,
     scroll: f32,
+    /// How far it could scroll last.
+    most: f32,
     /// What the bound state said last, to notice when someone sets it.
     told: f64,
     frame: u64,
@@ -308,6 +310,8 @@ pub struct Ui {
     primed: Option<Key>,
     caret: usize,
     anchor: usize,
+    /// The caret moved, so a long field has to scroll to it.
+    follow: bool,
     pub calm: bool,
     moving: bool,
     timed: bool,
@@ -356,6 +360,7 @@ impl Ui {
             keyboard: false,
             primed: None,
             caret: 0,
+            follow: false,
             anchor: 0,
             calm: false,
             moving: false,
@@ -748,6 +753,23 @@ impl Ui {
         let frame = self.frame;
         self.keep.retain(|_, k| k.frame == frame);
         self.layout();
+        if std::mem::take(&mut self.follow) && self.show_caret() {
+            self.layout();
+        }
+    }
+    /// Scroll to the line with the caret. Returns whether anything moved.
+    fn show_caret(&mut self) -> bool {
+        let Some(i) = self.focused_input() else {
+            return false;
+        };
+        let Some(shaped) = self.page(i) else {
+            return false;
+        };
+        let text = self.content(i);
+        let caret = text.floor_char_boundary(self.caret.min(text.len()));
+        let (node, line) = (&self.nodes[i], shaped.buffer.metrics().line_height);
+        let top = node.area.y + (pad(node)[0] + shaped.place(&text, caret)[1]) * node.scale;
+        self.bring(i, top, line * node.scale, 10.)
     }
 
     fn layout(&mut self) {
@@ -903,6 +925,12 @@ impl Ui {
                 let Some(keep) = self.keep.get_mut(&node.key) else {
                     continue;
                 };
+                let end = matches!(node.get("scroll"), Value::Text(t) if **t == *"end");
+                if end && keep.scroll >= keep.most - 1. && most > keep.most {
+                    keep.scroll = most;
+                    self.moving = true;
+                }
+                keep.most = most;
                 let bound = node.bind.as_ref().and_then(|b| self.states.get(b));
                 if let Some(to) = bound.and_then(Value::num)
                     && to != keep.told
@@ -1182,21 +1210,27 @@ impl Ui {
     }
     /// Scroll the focused element into view.
     fn reveal(&mut self, i: usize) {
+        let area = self.nodes[i].area;
+        self.bring(i, area.y, area.h, 24.);
+    }
+    /// Scroll what holds an element until this height of it shows.
+    fn bring(&mut self, i: usize, top: f32, high: f32, margin: f32) -> bool {
         let Some(s) = self.climb(self.nodes[i].parent, |n| n.yes("scroll")) else {
-            return;
+            return false;
         };
-        let (view, area, scale) = (self.nodes[s].area, self.nodes[i].area, self.nodes[s].scale);
-        let margin = 24.;
-        let above = area.y - margin - view.y;
-        let below = area.y + area.h + margin - (view.y + view.h);
+        let (view, scale) = (self.nodes[s].area, self.nodes[s].scale);
+        let above = top - margin - view.y;
+        let below = top + high + margin - (view.y + view.h);
         let by = if above < 0. { above } else { below.max(0.) };
         if let Some(keep) = self.keep.get_mut(&self.nodes[s].key) {
             keep.scroll += by / scale.max(0.01);
         }
+        by != 0.
     }
 
     pub fn press(&mut self, press: Press) {
         if let Some(i) = self.focused_input() {
+            self.follow = true;
             match press {
                 Press::Enter if self.nodes[i].yes("lines") => return self.insert("\n"),
                 Press::Up | Press::Down if self.nodes[i].yes("lines") => {
@@ -1362,6 +1396,7 @@ impl Ui {
         text.replace_range(a..b, &add);
         self.caret = a + add.len();
         self.anchor = self.caret;
+        self.follow = true;
         self.store(i, text);
     }
     fn store(&mut self, i: usize, text: String) {

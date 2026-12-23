@@ -948,8 +948,8 @@ part Notes() {
     if p.id == note_place {
       if len(notes.places) == 1 { text { text: p.name  weight: 700  margin: [0, 0, 8, 0] } }
       box {
-        height: 170  shrink: 0  Field()
-        input { bind: note_text  lines: true  caret: "end"  limit: 4000  height: 170  padding: [10, 12]  line: 1.45  label: "Note for " + p.name  placeholder: "Write something to remember"  on change { note_write(p.id, note_text) } }
+        height: 170  shrink: 0  scroll: true  Field()
+        input { bind: note_text  lines: true  caret: "end"  limit: 4000  min_height: 168  shrink: 0  padding: [10, 12]  line: 1.45  label: "Note for " + p.name  placeholder: "Write something to remember"  on change { note_write(p.id, note_text) } }
       }
       Heading("Places")
       if len(p.marks) == 0 { text { text: "No places yet."  color: soft } }
@@ -1709,7 +1709,7 @@ part Messages() {
       row { radius: 8  label: "Close the search"  on click { set searching = false }  Square(i_cross) }
     }
     column {
-      height: clamp(height - (hiding ? 330 : 220), 90, 300)  scroll: true  bind: chat_at
+      height: clamp(height - (hiding ? 330 : 220), 90, 300)  scroll: end  bind: chat_at
       if len(chat_log.lines) == 0 { text { text: "Nothing matches. Try another word or show all messages."  color: soft  wrap: true  margin: [8, 0] } }
       each l in chat_log.lines {
         row {
@@ -1729,7 +1729,7 @@ part Messages() {
         row {
           gap: 8  align: center
           row { radius: 9  padding: 3  gap: 2  fill: faint  shrink: 0  each n in ["word", "player"] { row { radius: 7  label: n == "word" ? "Word" : "Player"  on click { set hide_kind = n }  Pill(n == "word" ? "Word" : "Player", hide_kind == n) } } }
-          box { grow: 1  height: 34  Field()  input { bind: hide_text  label: hide_kind == "word" ? "Word to hide" : "Player to hide"  placeholder: hide_kind == "word" ? "Word" : "Player name"  height: 34  padding: [0, 11]  limit: 60  on submit { chat_hide(hide_kind, hide_text)  set hide_text = "" } } }
+          box { grow: 1  height: 34  Field()  input { bind: hide_text  autofocus: true  label: hide_kind == "word" ? "Word to hide" : "Player to hide"  placeholder: hide_kind == "word" ? "Word" : "Player name"  height: 34  padding: [0, 11]  limit: 60  on submit { chat_hide(hide_kind, hide_text)  set hide_text = "" } } }
           row { radius: 8  disabled: hide_text == ""  opacity: hide_text == "" ? 0.5 : 1  on click { chat_hide(hide_kind, hide_text)  set hide_text = "" }  Small("Hide", false) }
         }
         if len(chat_log.words) or len(chat_log.players) {

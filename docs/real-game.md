@@ -76,7 +76,7 @@ A shared profile is a `.kprofile` file and a theme a `.ktheme` file. Both are zi
 Seven plugins are new: frame graph, compass, inventory, graphics card, notifications, hand and items, and reactive crosshair. The rest is part of Kestrel:
 
 - The pause menu has pages for screenshots, notes and PvP stats. Notes belong to a world or server and can mark places, which the compass can show.
-- The button beside the chat field searches what arrived since the game started, copies messages and hides them by word or player. Nothing hidden is lost. Messages are not saved, only the words and names to hide.
+- The button beside the chat field searches what arrived since the game started, copies messages and hides them by word or player. Hidden messages are left out of the search too. Messages are not saved, only the words and names to hide.
 - Stats count hits on other players, swings near them, reach, combos and results that a server shows as a title. They stay in `stats.json` on this computer.
 - Rules pick a profile when you join a server or open a world. They are on the launcher's Plugins page. A switch by hand wins until you leave.
 
@@ -85,6 +85,8 @@ Kestrel keeps these in `notes.json`, `stats.json`, `chat.json`, `screenshots.jso
 On Hypixel the reactive crosshair doesn't react to players. See [what plugins can see](plugins.md#what-it-can-see).
 
 Tried in the real game with a stand-in for another player and pretended servers. Not tried: real servers and their titles, a graphics card that isn't from NVIDIA, and long chats on a busy server.
+
+On the test computer all seven plugins together added 0 to 0.1 ms to a frame of about 1 ms. In one of about 40 test games the picture froze shortly after a hit and stayed frozen. It did not happen again, so the cause is unknown.
 
 ## How the world is drawn
 

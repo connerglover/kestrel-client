@@ -98,6 +98,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 - `animate fill, x 200ms spring` eases those properties whenever they change. Choices are `smooth`, `out`, `linear` and `spring`.
 - `enter 300ms { opacity: 0 y: 10 }` sets where a new element starts.
 - `width`, `height` and `time` are the window size and a running clock. Using `time` keeps the launcher drawing.
+- `scroll: end` keeps showing the end while more is added, unless the player scrolled up.
 - `bind: name` on a scrolling element keeps its place, from 0 to 1, in a state. Setting the state scrolls. A state called `name_size` gets the share that fits, for drawing a scrollbar.
 - Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `abs` `number` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick`.
 

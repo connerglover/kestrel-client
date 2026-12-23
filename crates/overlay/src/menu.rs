@@ -1151,6 +1151,21 @@ mod tests {
         w.click("Note for Valley");
         w.ui.insert(" oak");
         assert_eq!(w.done(), ["note_write"]);
+        // A long note scrolls inside its field to where the player writes.
+        let top = |w: &Walk| {
+            let list = w.ui.controls();
+            let field = list.iter().find(|c| c.0 == "Note for Valley").unwrap();
+            field.2.y
+        };
+        let before = top(&w);
+        w.ui.insert(&" where the boats are".repeat(150));
+        w.done();
+        assert!(top(&w) < before - 100.);
+        for _ in 0..60 {
+            w.ui.press(Press::Up);
+            w.wait();
+        }
+        assert!((top(&w) - before).abs() < 1.);
         assert_eq!(w.click("Remove Home"), ["note_unmark"]);
         w.click("Name of the place");
         w.ui.insert("Mine");
