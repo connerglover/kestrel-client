@@ -882,6 +882,7 @@ impl World {
             Renderer::sized(device, queue, FORMAT, own, views, colors, tiles.leafy, SIZE)?;
         renderer.set_maps(Some(tiles.maps()));
         renderer.set_sheet(tiles.cells(device, queue));
+        renderer.fire(tiles.fire());
         renderer.time(clock.clone());
         let most = 4096;
         Ok(Self {

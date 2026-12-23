@@ -256,6 +256,21 @@ impl Tiles {
         })
     }
 
+    /// The color of a resource pack's fire, unless it is yellow or red as usual.
+    pub fn fire(&self) -> Option<[f32; 3]> {
+        let (_, _, layer) = self.sprites.iter().find(|s| s.1 == Kind::Fire)?;
+        let size = (self.edge * self.edge * 4) as usize;
+        let pixels = self.pixels.get(*layer as usize * size..)?.get(..size)?;
+        let mut sum = [0_f32; 3];
+        for p in pixels.as_chunks::<4>().0.iter().filter(|p| p[3] > 128) {
+            for (s, c) in sum.iter_mut().zip(p) {
+                *s += (f32::from(*c) / 255.).powf(2.2);
+            }
+        }
+        let [r, g, b] = sum;
+        let bright = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        (bright > 0. && !(r >= g && b < r * 0.5)).then(|| sum.map(|c| c / bright))
+    }
     pub fn sheet(&self) -> [u32; 2] {
         self.sheet
     }

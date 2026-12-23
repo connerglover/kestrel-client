@@ -348,6 +348,8 @@ pub struct Renderer {
     drift: f32,
     /// How high the player burns.
     burns: f32,
+    /// Color of flames, or nothing for the usual one.
+    fire: [f32; 3],
     torch: Option<[[f32; 3]; 2]>,
     particles: Particles,
     ground: RefCell<Ground>,
@@ -1050,6 +1052,7 @@ impl Renderer {
             weather: None,
             drift: 0.,
             burns: 0.,
+            fire: [0.; 3],
             torch: None,
             particles: Particles::default(),
             ground: RefCell::new(ground),
@@ -1192,6 +1195,10 @@ impl Renderer {
         self.particles.wicks(wicks);
     }
     /// Flames in front of the eyes, where 1 is their usual height and 0 is none.
+    /// Flames of another color, with a brightness of 1.
+    pub fn fire(&mut self, color: Option<[f32; 3]>) {
+        self.fire = color.unwrap_or_default();
+    }
     pub fn burns(&mut self, high: f32) {
         self.burns = high;
     }
@@ -1656,7 +1663,10 @@ impl Renderer {
                 storm,
             ],
             flash,
-            burns: [self.burns, 0., 0., 0.],
+            burns: {
+                let [r, g, b] = self.fire;
+                [self.burns, r, g, b]
+            },
             torch: torch.map_or([[0.; 4]; 2], |([x, y, z], up, size)| {
                 [[x, y, z, size], with(up, 0.)]
             }),

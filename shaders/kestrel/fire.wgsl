@@ -101,7 +101,7 @@ fn heat_at(p: vec3f, v: Point, around_: array<f32, 9>) -> f32 {
       let dense = select(2.6, 1., (v.sides & 1u) != 0u);
       let part = exp(-thick * stride * mix(9., 2.6, high) * dense);
       let taken = left * (1. - part);
-      sum += flame_color(saturate(hot * 1.05)) * taken;
+      sum += burnt(flame_color(saturate(hot * 1.05))) * taken;
       solid += taken * mix(0.95, 0.35, high);
       left *= part;
     }

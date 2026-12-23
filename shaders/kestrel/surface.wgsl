@@ -321,7 +321,7 @@ fn crust_at(p: vec3f, n: vec3f, flow: vec2f, still: f32, level: f32) -> Crust {
   // Thin parts let some of what is behind them through.
   if shape < 0.03 + 0.22 * spread_out(v.clip.xy) { discard; }
   let hot = saturate(shape * 1.5) * (1. - 0.25 * up) + 0.12;
-  let shines = heat(hot);
+  let shines = burnt(heat(hot));
   let peak = max(shines.r, max(shines.g, shines.b));
   return Surface(vec4f(shines / max(peak, 0.01), (0.9 + 3.6 * hot * hot) / 16.), vec4f(n * 0.5 + 0.5, 0.),
                  vec4f(v.level, 1., 1.), vec4f(0., 0., 1., 0.));

@@ -230,6 +230,22 @@ pub fn made(rule: &Rule, edge: u32, pixels: &[u8]) -> Maps {
         })
         .collect();
     let at = |x: usize, y: usize| height[y % n * n + x % n];
+    // Some resource packs draw a bright line around ores. That isn't a gem.
+    let rim = |i: usize| [i % n, i / n].iter().any(|&v| v == 0 || v == n - 1);
+    let spotted = |s: &Spots, i: usize| picked(s.pick, s.over, color(i)) > 0.5;
+    let framed = n > 4
+        && rule.spots.as_ref().is_some_and(|s| {
+            let share = |on_rim: bool| {
+                let all = (0..n * n).filter(|&i| rim(i) == on_rim);
+                let (mut some, mut whole) = (0, 0);
+                for i in all {
+                    whole += 1;
+                    some += usize::from(spotted(s, i));
+                }
+                some as f32 / whole as f32
+            };
+            share(true) > 0.8 && share(false) < 0.6
+        });
     let (mut bumps, mut made) = (Vec::new(), Vec::new());
     // The same slope looks as steep on a finer picture.
     let fine = n as f32 / 16.;
@@ -251,8 +267,7 @@ pub fn made(rule: &Rule, edge: u32, pixels: &[u8]) -> Maps {
             ]);
             let mut m = matter(rule.base(), bright[i]);
             if let Some(s) = &rule.spots {
-                let share = picked(s.pick, s.over, color(i));
-                if share > 0.5 {
+                if spotted(s, i) && !(framed && rim(i)) {
                     m = matter(s.matter, bright[i]);
                 }
             }
@@ -380,6 +395,37 @@ mod tests {
         assert_eq!(of("dirt"), 0.4);
         assert_eq!(Rules::default().of("dirt"), Rule::default());
         assert!(fits("a*b*c", "axxbc") && !fits("a*b*c", "axxcb"));
+    }
+
+    #[test]
+    fn a_line_around_an_ore_is_no_gem() {
+        let rule = Rule {
+            spots: Some(Spots {
+                pick: Pick::Vivid,
+                over: 0.3,
+                matter: Matter {
+                    glow: 4.,
+                    ..Default::default()
+                },
+            }),
+            ..Default::default()
+        };
+        let glows = |pixel: &dyn Fn(usize, usize) -> bool| -> Vec<u8> {
+            let pixels: Vec<u8> = (0..256)
+                .flat_map(|i| match pixel(i % 16, i / 16) {
+                    true => [20, 220, 230, 255],
+                    false => [120, 120, 120, 255],
+                })
+                .collect();
+            let maps = made(&rule, 16, &pixels);
+            maps.matter.iter().skip(3).step_by(4).copied().collect()
+        };
+        let gem = |x: usize, y: usize| (6..9).contains(&x) && (6..9).contains(&y);
+        let line = |x: usize, y: usize| [x, y].iter().any(|v| [0, 15].contains(v));
+        let framed = glows(&|x, y| gem(x, y) || line(x, y));
+        assert_eq!((framed[0], framed[7 * 16 + 7] > 0), (0, true));
+        // A block of gems glows to its edges.
+        assert!(glows(&|_, _| true).iter().all(|g| *g > 0));
     }
 
     #[test]

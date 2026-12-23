@@ -23,7 +23,7 @@ struct Frame {
   more: vec4f,            // x: how many lights, y: how much rain falls, if it is drawn here, w: how much of a thunderstorm it is
   lights: array<vec4f, 72>, // three for each light: place and reach, color, direction or nothing
   flash: vec4f,           // middle of the brightest lightning, w: its strength
-  burns: vec4f,           // x: how high flames burn in front of the eyes
+  burns: vec4f,           // x: how high flames burn in front of the eyes, yzw: color of fire in the resource pack, if it isn't the usual one
   torch: array<vec4f, 2>, // where a torch in the hand burns, seen from the eye, w: its size or 0, and which way it points
 }
 struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, light.a: power, more: rough, metal
@@ -376,6 +376,12 @@ fn gust_at(p: vec3f, kind: u32) -> vec3f {
   let gust = 0.6 + 0.4 * sin(t * 0.7 + (q.x + q.z) * 0.12);
   let amount = select(0.035, 0.09, kind == 1u) * opt.sway * gust;
   return amount * vec3f(sin(t * 1.9 + q.x * 1.3 + q.y), 0.35 * sin(t * 2.3 + q.z * 1.7), cos(t * 1.6 + q.z * 1.1 + q.y));
+}
+// Fire in the color that the resource pack gives it. The hottest parts stay whiter.
+fn burnt(c: vec3f) -> vec3f {
+  if frame.burns.y + frame.burns.z + frame.burns.w == 0. { return c; }
+  let bright = luma(c);
+  return mix(frame.burns.yzw, vec3f(1.), 0.55 * smoothstep(0.7, 2.2, bright)) * bright;
 }
 // The light of burning gas, from its dim edges to its core.
 fn flame_color(heat: f32) -> vec3f {

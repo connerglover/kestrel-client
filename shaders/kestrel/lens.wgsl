@@ -212,7 +212,7 @@ fn burning(color: vec3f, uv: vec2f) -> vec3f {
   if hot <= 0. { return color; }
   let thick = smoothstep(0., 0.6, hot);
   let used = select(1., 0.4, frame.mood.x > 0.);
-  return color * (1. - thick * 0.6) + fire_color(min(hot, 1.05) * 0.92) * (0.5 + 2.4 * hot * hot) * thick * opt.glow * used;
+  return color * (1. - thick * 0.6) + burnt(fire_color(min(hot, 1.05) * 0.92)) * (0.5 + 2.4 * hot * hot) * thick * opt.glow * used;
 }
 @fragment fn finish(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let uv = at.xy * frame.size.zw;
