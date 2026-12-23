@@ -396,6 +396,10 @@ impl Options {
         }
         self.resolve();
     }
+    /// The game this runs in can do what a setting says.
+    pub fn knows(&mut self, id: &str) {
+        self.known.insert(id.into());
+    }
     /// Settings the game has to apply, since the last call.
     pub fn take_changed(&mut self) -> Values {
         std::mem::take(&mut self.changed)
@@ -711,6 +715,7 @@ fn also(id: &str) -> &'static str {
         "fov" => "fov zoom",
         "scale" => "render lag slow fps",
         "max_fps" => "cap framerate max fps lag",
+        "mc_menus" => "vanilla original familiar classic default hud",
         "vsync" => "vsync tearing fps lag",
         "gui" => "gui scale",
         "s_master" => "master volume mute",

@@ -31,6 +31,8 @@ public final class Hooks {
     private static final int TYPING = 64;
     private static final int EDITING = 128;
     private static final int VIEWS = 256;
+    /** The player wants Minecraft's own menus. */
+    private static final int FAMILIAR = 512;
     /** Marks the quick menu's own key for the native half. */
     private static final int QUICK = 1 << 20;
 
@@ -40,6 +42,7 @@ public final class Hooks {
     private static boolean tried;
     static boolean ready;
     private static boolean original;
+    static boolean familiar;
     private static float scale = 1;
     private static int waiting;
     /** Left side of the fullscreen window. Tests put it beside the screens. */
@@ -62,6 +65,7 @@ public final class Hooks {
             int todo = Native.open();
             World.wanted = (todo & WORLD) != 0;
             Views.on = (todo & VIEWS) != 0;
+            familiar = (todo & FAMILIAR) != 0;
             Plugins.names(Native.read());
             quick = quickKey(MinecraftClient.getInstance().options);
             ready = true;
@@ -178,7 +182,7 @@ public final class Hooks {
                     + (Display.isActive() ? ", window active" : ""));
         }
         MinecraftClient client = MinecraftClient.getInstance();
-        if (!ready || original) {
+        if (!ready || original || familiar) {
             return next;
         }
         if (next == null && client.world == null || next instanceof TitleScreen) {
@@ -345,6 +349,7 @@ public final class Hooks {
         }
         World.wanted = (todo & WORLD) != 0;
         Views.on = (todo & VIEWS) != 0;
+        familiar = (todo & FAMILIAR) != 0;
         Views.typing = (todo & TYPING) != 0;
         Views.editing = (todo & EDITING) != 0;
         waiting |= todo;

@@ -41,6 +41,9 @@ const TYPING: i32 = 64;
 const EDITING: i32 = 128;
 /// The theme has a look for what opens while playing.
 const VIEWS: i32 = 256;
+/// The player wants Minecraft's own menus.
+const FAMILIAR: i32 = 512;
+const FAMILIAR_SETTING: &str = "mc_menus";
 
 pub struct Host {
     share: Share,
@@ -176,7 +179,8 @@ impl Host {
         let file = launch.own.as_deref().unwrap_or(game);
         let file = file.join("kestrel-options.json");
         let shaders = game.join("shaders");
-        let (options, notice) = Options::open_with(&file, &shaders, 70.)?;
+        let (mut options, notice) = Options::open_with(&file, &shaders, 70.)?;
+        options.knows(FAMILIAR_SETTING);
         let mut notices: Vec<_> = notice.into_iter().collect();
         let (d, q) = (&share.device, &share.queue);
         let mut menu = Menu::new(d, q, FORMAT, looks.folder(menu::FILE), &options)?;
@@ -227,11 +231,16 @@ impl Host {
         let names: Vec<_> = CHANGES.iter().map(|c| c.0).collect();
         names.join(",")
     }
+    /// Whether the game shows its own menus, screens and HUD.
+    fn familiar(&self) -> bool {
+        self.options.on(FAMILIAR_SETTING)
+    }
     /// Whether Kestrel should draw the world.
     pub fn wants(&self) -> i32 {
         [
             (self.options.shaders(), WORLD),
-            (self.menu.views(), VIEWS),
+            (self.menu.views() && !self.familiar(), VIEWS),
+            (self.familiar(), FAMILIAR),
             (self.menu.typing(), TYPING),
             (self.arrange.is_some(), EDITING),
         ]
@@ -429,6 +438,7 @@ impl Host {
             Ok((mut options, notice)) => {
                 // Whoever watches the options has to see that they changed.
                 options.revision = self.options.revision + 1;
+                options.knows(FAMILIAR_SETTING);
                 self.options = options;
                 notices.extend(notice);
             }
@@ -853,7 +863,13 @@ impl Host {
         }
 
         block.rewind();
-        let pieces = self.hud.pieces();
+        // Without a place for them, the game's own parts stay where they are.
+        let familiar = self.familiar() && self.arrange.is_none();
+        let pieces = if familiar {
+            Vec::new()
+        } else {
+            self.hud.pieces()
+        };
         for name in Own::NAMES {
             let (how, place) = own.place(name, unit, &pieces);
             block.put_int(how);
@@ -871,7 +887,7 @@ impl Host {
             }
         }
         put_pictures(block, &self.hud.pictures(dpi));
-        Ok(self.hud.lists_players().into())
+        Ok((!familiar && self.hud.lists_players()).into())
     }
 
     pub fn frame(&mut self, block: &mut Block) -> Result<i32, String> {
