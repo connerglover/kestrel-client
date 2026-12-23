@@ -107,7 +107,9 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 |---|---|
 | `player` `dark` `calm` | Name of the player who is signed in, or else the chosen one, dark appearance, reduced motion |
 | `account` | `state` (`out`, `waiting` while the browser is open, or `in`) `name` `guest` (the name used while signed out) `needed` (Play needs a sign-in first). Themes never see anything secret |
-| `profile` `profiles` | `id` `index` `name` `plugins` |
+| `profile` `profiles` | `id` `index` `name` `plugins` `game` (its game settings in short) `look` `look_changed` `hud` (true once the player changed the HUD or menus) `theme` `account` `account_id` (both empty when it plays as whoever is signed in) `backups` (how many) |
+| `profile_names` | Every profile's name in lower case, to tell that a name is taken |
+| `accounts` | Accounts a profile can choose: `id` `name` |
 | `plugins` | See [plugins in menus](#plugins-in-menus) |
 | `sources` | `address` `name` `note` `updates` (how many) `plugins`. Those have `id` `name` `note` `author` `version` `sees` `on` `coming` (being downloaded) and `state`: `get`, `have`, `update`, or `other` when a plugin from elsewhere has its id |
 | `sources_busy` | True while sources are being read |
@@ -118,13 +120,17 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `download` | `on` and `percent` while the official game is being prepared. `running` is true then too |
 | `themes` | `id` `name` `note` `here` |
 | `settings.after` | `"hide"`, `"stay"` or `"close"` when the game starts |
+| `settings.daily` `settings.offer` | Back up the profile in use once a day, offer to start without plugins after a crash |
 | `news` `news_state` | Mojang's latest Java Edition news: `title` `date` `kind` (`release`, `snapshot` or `news`) `text` (paragraphs) `link`. The state is `loading`, `offline` or empty. The launcher only asks Mojang when the theme uses `news` |
 | `desktop` | With `behind: true` on Windows: `picture` for an image's `source`, `x` `y` `w` `h` to place it, and `light`, the brightness behind the title bar from 0 to 1. The picture is taken when the window opens, gets focus or is dragged. It stays in memory and is never saved or sent |
-| `backups` | `id` `profile` `name` `why` (`made`, `update`, `restore`, `delete`) `age` `size`, newest first |
-| `crash` | Empty, or `profile` `safe` `plugins` when the last game crashed. `plugins` were turned on since a game last closed normally |
+| `backups` | `id` `profile` `gone` (its profile was deleted) `name` `why` (`made`, `update`, `restore`, `delete`, `daily`) `age` `size`, newest first |
+| `backups_gone` `backups_broken` | How many backups belong to deleted profiles, and how many can't be read |
+| `restore` | After `backup_look`: `backup` `to` (the profile) `damaged` `changes`, each with `name` and `note` |
+| `damaged` | Empty, or what couldn't be read and was set aside |
+| `crash` | Empty, or `profile` `safe` `minutes` `plugins` `names` (the plugins in one text) when the last game crashed. `plugins` were turned on since a game last closed normally |
 | `running` `notice` `notice_log` `blur` `maximized` | Current situation. Show `notice` somewhere, since errors arrive there |
 
-Actions: `play()` `play_safe()` (without plugins) `join(server)` `sign_in()` `sign_cancel()` `sign_out()` `profile_use(id)` `profile_step(n)` `profile_add(name)` (a copy of the one in use) `profile_new(name)` (Kestrel's defaults) `profile_duplicate(id, name)` `profile_rename(id, name)` `profile_remove(id)` (keeps a last backup) `profile_erase(id)` (keeps none) `profile_account(id)` (empty for whoever is signed in) `backup_make(profile)` `backup_restore(backup, profile)` `backup_add(backup)` (as a new profile) `backup_remove(backup)` `crash_clear()` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `source_add(address)` `source_remove(address)` `source_refresh()` `source_get(address, id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `log_open()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
+Actions: `play()` `play_safe()` (without plugins) `join(server)` `sign_in()` `sign_cancel()` `sign_out()` `profile_use(id)` `profile_step(n)` `profile_add(name)` (a copy of the one in use) `profile_new(name)` (Kestrel's defaults) `profile_duplicate(id, name)` `profile_rename(id, name)` `profile_remove(id)` (keeps a last backup) `profile_erase(id)` (keeps none) `profile_account(id, account)` (`""` for whoever is signed in) `profile_copy(part, from, to)` (`"game"`, `"look"` or `"hud"`, and backs up first) `hud_reset(id)` `backup_make(profile)` `backup_look(backup, profile)` (fills `restore`) `backup_restore(backup, profile)` `backup_add(backup)` (as a new profile) `backup_remove(backup)` `backups_open()` `damaged_open()` `damaged_clear()` `crash_clear()` `plugin_set(id, on)` `plugin_reset(id)` `plugin_add()` `plugin_remove(id)` `source_add(address)` `source_remove(address)` `source_refresh()` `source_get(address, id)` `option_press(id)` `option_choose(id, choice)` `option_slide(id, at)` `option_type(id, text)` `option_reset(id)` `key_listen(id)` `server_add(name, address)` `server_remove(id)` `client_use("java" or "rust")` `build_add()` `build_use(id)` `build_remove(id)` `build_options(id, text)` `build_terminal(id, on)` `player_set(name)` `setting(name, value)` `theme_use(id)` `theme_copy(id)` `theme_edit()` `themes_open()` `log_open()` `link_open(address)` (Minecraft's own and well-known community sites only) `notice_clear()` `window_minimize()` `window_maximize()` `window_close()`.
 
 ## In-game menus
 
@@ -151,6 +157,9 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `progress` | After `progress_check()`: `done` `total` `achievements` `stats` |
 | `maker` | After `maker_open(kind, code)`: `layers` `blocks` `height` for a flat world, or `groups` of controls for a customized one |
 | `solid` | The player prefers a plain background over glass |
+| `profiles` | `id` `index` `name` `here` (in use) `look` `plugins` (how many are on) `account`. Empty when the game can't switch |
+| `profile` | `id` and `name` of the one in use |
+| `safe` | This game was started without plugins |
 | `calm` | Reduced motion |
 | `looks` | Kestrel draws the world, so shader choices have an effect |
 
@@ -158,7 +167,7 @@ A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `not
 
 Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`.
 
-Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`.
+Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`. Profiles: `profile_use(id)`, `profile_backup`.
 
 ## The quick menu
 

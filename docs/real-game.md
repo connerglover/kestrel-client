@@ -45,6 +45,8 @@ Minecraft only reads `minecraft/game/options.txt`. Before a game starts, the lau
 
 While the game runs, `Life.java` keeps `game.lock` locked, and it writes there when the game closes the normal way. A launcher that was closed meanwhile can then tell a crash. `last-game.json` has the profile and the plugins that last worked. Starting without plugins passes `safe` in `launch.json` and leaves the player's choices alone.
 
+The launcher's profile page and Settings, Profiles have everything that can be done with a profile. In the game, Profile in the pause menu switches and backs up. Switching there saves Minecraft's options, puts in the other profile's lines and has the game read them again. The look, HUD, theme and plugins follow at once. The account follows the next time the game starts.
+
 A theme that brings its own `hud.kui` or `game.kui` keeps the changes to them, so profiles with that theme share those.
 
 ## How the world is drawn
@@ -87,6 +89,6 @@ python -B mod/build.py --game FOLDER --release
 cargo run --release -p kestrel-launcher --features unsigned
 ```
 
-To try profiles, backups and a crash with the launcher and the game together, build the add-on with `--trial` and run `real_games_follow_their_profile` as its comment in `apps/launcher/src/walk.rs` says.
+To try profiles, backups and a crash with the launcher and the game together, build the add-on with `--trial` and run the tests whose names start with `real_games`, as the comment above them in `apps/launcher/src/walk.rs` says. One plays several games with different profiles and crashes one. The other switches back and forth inside an open world.
 
 Add `--trial` to the `mod/build.py` command for a build that tests itself. Start the game with `-Dkestrel.trial=FOLDER`. It makes a world off-screen, saves pictures of the HUD and menu, prints frame times and quits. The starter plays in a folder called `test`. Give it another name after the add-on to run several at once. With `-Dkestrel.scenes=all` it visits different times of day, weather, water, the Nether, the End and window sizes instead. Name some of them, such as `day,rain`, to visit only those. With `-Dkestrel.menus=FILE` it follows the clicks, keys and pictures listed in a file, one on each line. The steps are in `mod/trial/kestrel/Trial.java`.
