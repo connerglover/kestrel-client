@@ -87,7 +87,8 @@ fn room(v: Bit) -> f32 { // blocks until something solid
   return far_of(textureLoad(depth, vec2i(v.clip.xy), 0)) - v.far;
 }
 // Clouds of any size: each is a ball that heaps of smoke eat into.
-@fragment fn puff(v: Bit) -> @location(0) vec4f {
+@fragment fn puff(v: Bit) -> @location(0) vec4f { return puff_at(v); }
+fn puff_at(v: Bit) -> vec4f {
   if v.made.x > 0.5 { discard; }
   let r2 = dot(v.spot, v.spot);
   if r2 >= 1. { discard; }
@@ -146,27 +147,40 @@ fn room(v: Bit) -> f32 { // blocks until something solid
   let clear = clear_to(v.far);
   return vec4f(c, 1.) * alpha * clear;
 }
+// A small open fire that wraps around the head of a torch. Tongues tear off at
+// the top and rise.
 fn flame_at(v: Bit) -> vec4f {
-  // A flame leans and stretches, but never leaves its wick.
   let t = frame.eye.w; let seed = v.made.w * 40.;
   var x = v.spot.x * 1.6; let y = v.spot.y * 1.9 + 1.1;
-  let gust = noise(vec3f(t * 2.1 + seed, seed, 0.)) - 0.5;
-  let quick = noise(vec3f(t * 7. + seed, y * 1.4 - t * 5., 3.)) - 0.5;
-  let rise = max(y + 0.15, 0.);
-  x += (gust * 0.55 + quick * 0.35) * rise * rise * 0.30;
-  let tall = 2.35 + 0.5 * gust + 0.35 * quick;
-  let h = y / tall;
-  if h < -0.12 || h > 1. { return vec4f(0.); }
-  let wide = 0.62 * pow(saturate(h + 0.12), 0.45) * pow(1. - h, 0.72) * 1.45;
-  let inside = 1. - abs(x) / max(wide, 0.001);
-  if inside <= 0. { return vec4f(0.); }
-  let edge = smoothstep(0., 0.45, inside);
-  // Clear and blue at the bottom, dark around the wick, brightest in the middle.
-  let blue = vec3f(0.10, 0.22, 0.95) * smoothstep(0.30, 0., h) * edge * 0.8;
-  let wick = 1. - 0.65 * smoothstep(0.35, 0., length(vec2f(x * 1.6, y - 0.25)));
-  let hot = smoothstep(0.02, 0.38, h) * edge * wick;
-  let c = mix(vec3f(1., 0.36, 0.06), vec3f(1., 0.72, 0.34), smoothstep(0.1, 0.7, inside)) * hot * 7.5 + blue;
-  return vec4f(c, hot * 0.75);
+  let h = (y + 0.55) / 3.4;
+  if h < 0. || h > 1. { return vec4f(0.); }
+  // It sways as a whole, and curls travel up through it.
+  let gust = noise(vec3f(t * 1.7 + seed, seed, 0.)) - 0.5;
+  let curl = noise(vec3f(x * 0.7 + seed, y * 1.1 - t * 4.2, t * 0.8)) - 0.5;
+  let fine = noise(vec3f(x * 2.1 + seed, y * 2.3 - t * 7.5, t * 1.7 + 9.)) - 0.5;
+  x += (gust * 0.9 + curl * 1.5 + fine * 0.5) * h * h * 1.1 + curl * 0.22 * h;
+  // Where it meets the wood, it is as wide as the torch from corner to corner.
+  let wide = 0.82 * pow(saturate(h * 7.), 0.5) * pow(1. - saturate((h - 0.17) / 0.83), 0.9) + 0.02;
+  let inside = 1. - abs(x) / wide;
+  let gas = noise(vec3f(x * 1.9 + seed, y * 1.3 - t * 5.2, t * 1.1 + 4.)) * 0.62
+          + noise(vec3f(x * 4.3, y * 2.9 - t * 8.4, t * 1.9 + seed)) * 0.38;
+  let hot = inside * 0.95 + (gas - 0.5) * (0.5 + 1.5 * h) - 0.42 * h * h;
+  if hot <= 0. { return vec4f(0.); }
+  let thick = smoothstep(0., 0.34, hot) * smoothstep(0., 0.10, h);
+  // Orange where it is thin and high up, nearly white low in the middle.
+  let heat = saturate(hot * 1.15) * (1. - 0.35 * h);
+  let c = mix(vec3f(1., 0.22, 0.02), vec3f(1., 0.62, 0.20), smoothstep(0.08, 0.55, heat))
+        + vec3f(0., 0.14, 0.24) * smoothstep(0.55, 0.95, heat);
+  let blue = vec3f(0.06, 0.14, 0.6) * smoothstep(0.16, 0.02, h) * smoothstep(0., 0.3, inside) * 0.5;
+  return vec4f(c * (0.9 + 5.2 * heat * heat) * thick + blue, thick * 0.82);
+}
+// How much smoke and flames hide of what the game draws over the picture, such as
+// a slime. Here `behind` is how far away that is.
+@fragment fn veil(v: Bit) -> @location(0) vec4f {
+  let c = vec2i(v.clip.xy * frame.size.zw * vec2f(textureDimensions(behind)));
+  if v.far > textureLoad(behind, c, 0).r { discard; }
+  if u32(v.made.x) == CANDLE { return vec4f(flame_at(v).a * clear_to(v.far)); }
+  return vec4f(puff_at(v).a);
 }
 @fragment fn sharp(v: Bit) -> @location(0) vec4f {
   if v.made.x < 0.5 { discard; }

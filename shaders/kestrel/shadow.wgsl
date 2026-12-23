@@ -6,7 +6,7 @@ struct Point { @builtin(position) clip: vec4f, @location(0) uv: vec2f, @location
   let number = tile & 0x3fffffffu;
   var p = pos + offset;
   if code < 0. { p = wind(p, number, uv.y < 0.5); }
-  return Point(frame.to_sun * vec4f(p, 1.), uv, number);
+  return Point(select(frame.to_sun * vec4f(p, 1.), vec4f(0.), hidden(tile)), uv, number);
 }
 // Things the game drew itself, already seen from the sun.
 @group(1) @binding(0) var others: texture_2d<f32>;

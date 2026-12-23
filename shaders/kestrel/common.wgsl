@@ -361,6 +361,8 @@ fn sways(tile: u32) -> u32 {
   if tile >= 512u { return 0u; }
   return (frame.leafy[tile / 64u][(tile / 16u) % 4u] >> ((tile % 16u) * 2u)) & 3u;
 }
+// Parts of a torch come twice: with its painted flame, and burnt for a real one.
+fn hidden(tile: u32) -> bool { return ((tile >> select(31u, 30u, opt.particles > 0.5)) & 1u) == 1u; }
 fn wind(p: vec3f, tile: u32, top: bool) -> vec3f {
   let kind = sways(tile);
   if opt.sway == 0. || kind == 0u || (kind == 1u && !top) { return p; }

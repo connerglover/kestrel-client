@@ -37,6 +37,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String KEYS = "avb"; // KeyBinding
     private static final String PISTON = "bhi"; // PistonBlockEntityRenderer
     private static final String FALLING = "bix"; // FallingBlockEntityRenderer
+    private static final String MUSHROOMS = "bkz"; // MooshroomMushroomFeatureRenderer
     private static final String CHUNKS = "bcz"; // ClientChunkProvider
     private static final String LIGHTNING = "bjk"; // LightningEntityRenderer
     private static final String LOADING = "avi"; // LoadingScreenRenderer
@@ -69,6 +70,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(LOADING, 1);
         CALLS.put(PISTON, 1);
         CALLS.put(FALLING, 1);
+        CALLS.put(MUSHROOMS, 2);
         CALLS.put(CHUNKS, 5);
         CALLS.put(LIGHTNING, 1);
     }
@@ -412,6 +414,10 @@ public final class Agent implements ClassFileTransformer {
             }
             if (to.equals("bfl.b(II)V") && Arrays.asList(EYES).contains(id.substring(0, 3))) { // blendFunc
                 call(WORLD, "eyes", type);
+                return;
+            }
+            if (id.startsWith("bkz.a(") && to.equals("bfl.e(I)V")) { // render: cullFace
+                call(WORLD, "mushrooms", type);
                 return;
             }
             if (id.equals("bkn.a(Lpr;FFFFFFFI)V") && to.equals("bfl.c(FFFF)V")) { // renderFeature: color

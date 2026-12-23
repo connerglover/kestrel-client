@@ -87,6 +87,7 @@ impl Particles {
     /// drawn after the frames were put together.
     pub fn shapes(&self, eye: V, look: V, shakes: bool, ground: &Ground) -> Shapes {
         let mut out = Shapes::default();
+        let late = if shakes { 16. } else { 0. };
         let swims = ground.wet(eye);
         let ahead = |at: V, by: f32| (0..3).map(|i| (at[i] - eye[i]) * look[i]).sum::<f32>() > -by;
         for bit in &self.all {
@@ -135,9 +136,11 @@ impl Particles {
             if ground.wet(bit.at) != swims {
                 out.beyond.push(piece);
             } else if soft {
-                out.soft.push(piece);
+                out.soft.push(Piece {
+                    kind: kind + late,
+                    ..piece
+                });
             } else {
-                let late = if shakes { 16. } else { 0. };
                 out.sharp.push(Piece {
                     kind: kind + late,
                     ..piece
@@ -151,12 +154,12 @@ impl Particles {
             // The middle of its life, for as long as it burns.
             out.soft.push(Piece {
                 at,
-                size: 0.058,
+                size: 0.12,
                 streak: [0.; 3],
                 seed,
                 color: [1.; 3],
                 power: 1.,
-                kind: 5.,
+                kind: 5. + late,
                 age: 0.4,
                 heat: 0.,
                 tile: 0.,

@@ -192,8 +192,12 @@ fn cover(d: vec3f, behind: vec3f) -> vec3f {
     let away = distance(at.xz, frame.flash.xz);
     c += LIGHTNING * frame.flash.w * (0.03 + 2.2 * exp(-away / 38.) + 0.30 * exp(-away / 170.)) * mix(1.25, 0.18, thick);
   }
+  // The sun is behind the clouds. They hide it, and glow around where it is.
+  let near = saturate(dot(d, frame.sun.xyz)) * smoothstep(-0.1, 0.05, frame.sun.y);
+  c += frame.lamp_color.rgb * luma(max(light, vec3f(0.))) * (0.9 * pow(near, 10.) + 1.1 * pow(near, 90.)) * mix(1., 0.55, thick) * mix(1., 0.6, storm);
   let seen = smoothstep(0.01, 0.08, d.y) * exp(-far * 0.00022);
-  return mix(behind, c, seen * there);
+  let dimmed = mix(behind, sky(d), smoothstep(0.35, 0.95, there));
+  return mix(dimmed, c, seen * there);
 }
 // Light of a lightning bolt on something.
 fn flashed(p: vec3f, m: Matter, v: vec3f, level: vec2f) -> vec3f {

@@ -2,6 +2,9 @@
 @group(1) @binding(0) var scene: texture_2d<f32>;
 @group(1) @binding(1) var last: texture_2d<f32>;
 @group(1) @binding(2) var depth: texture_depth_2d;
+// With the nearest glass in them, now and in the last frame.
+@group(1) @binding(3) var front: texture_depth_2d;
+@group(1) @binding(4) var old_front: texture_depth_2d;
 
 // A blinded player only sees what is close.
 fn shown(c: vec2i) -> vec3f {
@@ -16,26 +19,37 @@ fn shown(c: vec2i) -> vec3f {
   // The last number is above 0.5 for the world. What it has above 1 is how much
   // a pixel keeps flickering, and 1 more if it was getting brighter.
   if frame.info.y < 0.5 || opt.smoothing < 1.5 { return vec4f(now, 1.); }
-  var thing = false;
-  var low = now; var high = now; var z = 1.; var mean = vec3f(0.); var square = vec3f(0.);
+  var thing = false; var near_ = 1.;
+  var low = now; var high = now; var mean = vec3f(0.); var square = vec3f(0.);
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
     let q = clamp(c + vec2i(x, y), vec2i(0), limit);
     let s = calm(shown(q));
     let kind = textureLoad(scene, q, 0).a;
     thing = thing || (kind > 0.6 && kind < 0.9);
     mean += s; square += s * s;
-    z = min(z, textureLoad(depth, q, 0));
+    near_ = min(near_, textureLoad(front, q, 0));
   } }
   mean /= 9.;
   let spread = sqrt(max(square / 9. - mean * mean, vec3f(0.)));
   low = mean - spread * 1.4; high = mean + spread * 1.4;
   let uv = at.xy * frame.size.zw;
-  let old = to_uv(frame.before * vec4f(place(uv, z), 1.));
+  // Glass moves with its own distance, not with what is behind it.
+  let old = to_uv(frame.before * vec4f(place(uv, near_), 1.));
   if any(old < vec2f(0.)) || any(old > vec2f(1.)) { return vec4f(now, 1.); }
+  // Something in front hid this until now, so the last frame shows that instead.
+  let far = (frame.before * vec4f(place(uv, near_), 1.)).w * 0.93 - 0.05;
+  let there = vec2i(old * frame.size.xy);
+  var hid = 0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+    hid += select(0, 1, far_of(textureLoad(old_front, clamp(there + vec2i(x, y), vec2i(0), limit), 0)) < far);
+  } }
+  // Thin things come and go by themselves while nothing moves.
+  let enough = select(9, 3, length((old - uv) * frame.size.xy) > 0.5);
+  if hid >= enough { return vec4f(wake(mix(calm(now), mean, 0.5)), 1.); }
   let moved = length((old - uv) * frame.size.xy);
   // Thin lines fall between the pixels in some frames and not in others. What
   // comes and goes like that keeps its average, instead of following each frame.
-  let was = calm(sharp_sample(old));
+  let was = sharp_sample(old);
   let kept_ = max(textureLoad(last, vec2i(old * frame.size.xy), 0).a - 1., 0.);
   let rose = kept_ >= 1.;
   // A mob changes a pixel by moving. Its old place must not stay in the picture.
@@ -53,17 +67,21 @@ fn shown(c: vec2i) -> vec3f {
 // Very bright pixels would otherwise win every average.
 fn calm(c: vec3f) -> vec3f { return c / (1. + luma(c)); }
 fn wake(c: vec3f) -> vec3f { return c / max(1. - luma(c), 0.002); }
-fn sharp_sample(uv: vec2f) -> vec3f { // a Catmull-Rom filter in five reads
+// A Catmull-Rom filter in five reads, of calm colors. It overshoots beside
+// bright things, which would leave black rims around the sun and flames.
+fn sharp_sample(uv: vec2f) -> vec3f {
   let p = uv * frame.size.xy; let mid = floor(p - 0.5) + 0.5; let f = p - mid;
   let w0 = f * (-0.5 + f * (1. - 0.5 * f)); let w1 = 1. + f * f * (-2.5 + 1.5 * f);
   let w2 = f * (0.5 + f * (2. - 1.5 * f)); let w3 = f * f * (-0.5 + 0.5 * f);
   let w = w1 + w2; let a = (mid - 1.) * frame.size.zw; let b = (mid + w2 / w) * frame.size.zw; let e = (mid + 2.) * frame.size.zw;
-  let sum = textureSampleLevel(last, soft, vec2f(b.x, a.y), 0.).rgb * w.x * w0.y
-          + textureSampleLevel(last, soft, vec2f(a.x, b.y), 0.).rgb * w0.x * w.y
-          + textureSampleLevel(last, soft, b, 0.).rgb * w.x * w.y
-          + textureSampleLevel(last, soft, vec2f(e.x, b.y), 0.).rgb * w3.x * w.y
-          + textureSampleLevel(last, soft, vec2f(b.x, e.y), 0.).rgb * w.x * w3.y;
-  return max(sum / (w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y), vec3f(0.));
+  let c = calm(textureSampleLevel(last, soft, b, 0.).rgb);
+  let n = calm(textureSampleLevel(last, soft, vec2f(b.x, a.y), 0.).rgb);
+  let s = calm(textureSampleLevel(last, soft, vec2f(b.x, e.y), 0.).rgb);
+  let l = calm(textureSampleLevel(last, soft, vec2f(a.x, b.y), 0.).rgb);
+  let r = calm(textureSampleLevel(last, soft, vec2f(e.x, b.y), 0.).rgb);
+  let sum = c * w.x * w.y + n * w.x * w0.y + s * w.x * w3.y + l * w0.x * w.y + r * w3.x * w.y;
+  let whole = w.x * w0.y + w0.x * w.y + w.x * w.y + w3.x * w.y + w.x * w3.y;
+  return clamp(sum / whole, min(c, min(min(n, s), min(l, r))), max(c, max(max(n, s), max(l, r))));
 }
 
 // Average brightness, followed slowly like an eye would.

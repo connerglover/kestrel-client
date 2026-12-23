@@ -4,14 +4,11 @@ import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
-import net.minecraft.block.TorchBlock;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.particle.BlockDustParticle;
@@ -22,7 +19,6 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
 
 /**
  * Tells Kestrel what the game wants to show as particles, so that it can show
@@ -37,11 +33,6 @@ public final class Particles {
 
     /** So many fit into one description of the world. */
     private static final int MOST = 600;
-    private static final int WICKS = 128;
-    private static final int FAR = 64;
-    /** Blocks around the player where torches are looked for. */
-    private static final int ACROSS = 40;
-    private static final int LAYERS = 24;
 
     /** Kestrel shows them right now. */
     static boolean on;
@@ -52,9 +43,7 @@ public final class Particles {
     private static final List<Integer> KINDS = new ArrayList<Integer>();
     /** Where everyone last left a mark, by entity. */
     private static Map<Integer, double[]> marks = new HashMap<Integer, double[]>();
-    private static final Map<BlockPos, float[]> TORCHES = new LinkedHashMap<BlockPos, float[]>();
     private static Object world;
-    private static int layer;
     private static boolean left;
 
     private Particles() {
@@ -107,7 +96,6 @@ public final class Particles {
     static void clear() {
         BORN.clear();
         KINDS.clear();
-        TORCHES.clear();
         marks.clear();
     }
 
@@ -160,7 +148,7 @@ public final class Particles {
         b.putFloat(sprite == null ? -1 : (sprite.getMinV() + sprite.getMaxV()) / 2);
     }
 
-    /** Describe everything that happened since the last frame, and all flames of torches. */
+    /** Describe everything that happened since the last frame. */
     static void tell(MinecraftClient client, Entity eye, ByteBuffer b) throws IllegalAccessException {
         if (world != client.world) {
             world = client.world;
@@ -168,7 +156,7 @@ public final class Particles {
         }
         if (!on) {
             clear();
-            b.putInt(0).putInt(0);
+            b.putInt(0);
             return;
         }
         if (spriteField == null) {
@@ -185,15 +173,6 @@ public final class Particles {
         KINDS.clear();
         count += steps(client.world, eye, b);
         b.putInt(place, count);
-        torches(client.world, eye);
-        b.putInt(TORCHES.size());
-        for (Map.Entry<BlockPos, float[]> torch : TORCHES.entrySet()) {
-            BlockPos at = torch.getKey();
-            b.putInt(at.getX()).putInt(at.getY()).putInt(at.getZ());
-            for (float n : torch.getValue()) {
-                b.putFloat(n);
-            }
-        }
     }
 
     private static boolean born(ClientWorld world, Entity eye, Particle p, int id, ByteBuffer b)
@@ -225,7 +204,7 @@ public final class Particles {
             stuff = 8;
         } else if (id == 26) {
             BlockPos cell = new BlockPos(at[0], at[1], at[2]);
-            if (light(world, cell)) {
+            if (world.getBlockState(cell).getBlock() == Blocks.TORCH) {
                 return false; // It burns all the time.
             }
         }
@@ -306,52 +285,5 @@ public final class Particles {
         }
         marks = now;
         return count;
-    }
-
-    /** Remember the torch in this cell, if there is one. */
-    private static boolean light(ClientWorld world, BlockPos at) {
-        BlockState state = world.getBlockState(at);
-        if (state.getBlock() != Blocks.TORCH) {
-            return false;
-        }
-        if (TORCHES.size() < WICKS && !TORCHES.containsKey(at)) {
-            Direction way = (Direction) state.get(TorchBlock.FACING);
-            // As in the game, a bit lower: that is where its flame starts.
-            float[] wick = {0.5f, 0.64f, 0.5f};
-            if (way.getAxis().isHorizontal()) {
-                wick[0] -= 0.27f * way.getOffsetX();
-                wick[1] += 0.19f;
-                wick[2] -= 0.27f * way.getOffsetZ();
-            }
-            TORCHES.put(at, wick);
-        }
-        return true;
-    }
-
-    private static void torches(ClientWorld world, Entity eye) {
-        for (Iterator<BlockPos> all = TORCHES.keySet().iterator(); all.hasNext();) {
-            BlockPos at = all.next();
-            if (eye.squaredDistanceTo(at.getX(), at.getY(), at.getZ()) > FAR * FAR
-                    || world.getBlockState(at).getBlock() != Blocks.TORCH) {
-                all.remove();
-            }
-        }
-        // The rest shows up one layer after the other, from the middle.
-        layer = (layer + 1) % (LAYERS * 2);
-        int y = (int) Math.floor(eye.y) + (layer % 2 == 0 ? layer / 2 : -(layer + 1) / 2);
-        if (y < 0 || y > 255) {
-            return;
-        }
-        int cx = (int) Math.floor(eye.x);
-        int cz = (int) Math.floor(eye.z);
-        BlockPos.Mutable at = new BlockPos.Mutable();
-        for (int x = -ACROSS; x <= ACROSS; x++) {
-            for (int z = -ACROSS; z <= ACROSS; z++) {
-                at.setPosition(cx + x, y, cz + z);
-                if (world.getBlockState(at).getBlock() == Blocks.TORCH) {
-                    light(world, new BlockPos(cx + x, y, cz + z));
-                }
-            }
-        }
     }
 }

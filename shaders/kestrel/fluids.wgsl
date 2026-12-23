@@ -6,6 +6,19 @@ const LAVA = 0;  // height, heat, slope
 const WATER = 1; // height, slope, curve
 fn sheet(kind: i32, q: vec2f, level: f32) -> vec4f { return textureSampleLevel(sheets, again, q / 16., kind, level); }
 
+// The same without the corners of its pixels, for things right in front of the eye.
+fn smooth_sheet(kind: i32, q: vec2f, level: f32) -> vec4f {
+  if level > 0.5 { return sheet(kind, q, level); }
+  let n = f32(textureDimensions(sheets).x); let p = q / 16. * n - 0.5;
+  let i = floor(p); let f = p - i; let g = 1. - f;
+  let w0 = g * g * g / 6.; let w1 = 2. / 3. - f * f * (2. - f) * 0.5;
+  let w3 = f * f * f / 6.; let w2 = 1. - w0 - w1 - w3;
+  let a = (i - 0.5 + w1 / (w0 + w1)) / n; let b = (i + 1.5 + w3 / (w2 + w3)) / n;
+  let x = w2.x + w3.x; let y = w2.y + w3.y;
+  return mix(mix(textureSampleLevel(sheets, again, a, kind, 0.), textureSampleLevel(sheets, again, vec2f(b.x, a.y), kind, 0.), x),
+             mix(textureSampleLevel(sheets, again, vec2f(a.x, b.y), kind, 0.), textureSampleLevel(sheets, again, b, kind, 0.), x), y);
+}
+
 // The color of something this hot, and how bright it is.
 fn fire_color(t: f32) -> vec3f {
   return vec3f(1., 0.13, 0.008) * smoothstep(0.05, 0.6, t) + vec3f(0.35, 0.42, 0.025) * smoothstep(0.4, 0.95, t)
@@ -138,14 +151,39 @@ fn land_from(start: vec3f, d: vec3f, n: vec3f, body: vec3f, lava: bool, wide: f3
   out.n = -out.n;
   return out;
 }
+// Where a fall lands, its side and the surface around it both lean halfway to
+// each other, so what covers them goes on from one to the other. The last number
+// says how close that place is.
+fn landing(p: vec3f, n: vec3f, lava: bool) -> vec4f {
+  let reach_ = 0.45;
+  let top = floor(p.y + 0.3); // the layer above the surface, or the one a fall is in
+  let c = vec2i(floor(p.xz - 0.5));
+  let w = saturate((p.xz - vec2f(c) - 1.) / (2. * reach_) + 0.5);
+  var there: vec4f; var under = false;
+  for (var i = 0; i < 4; i++) {
+    let q = vec3f(f32(c.x + (i & 1)) + 0.5, top + 0.5, f32(c.y + (i >> 1u)) + 0.5);
+    there[i] = select(0., 1., same_fluid(block_at(q), lava));
+    under = under || (there[i] < 0.5 && same_fluid(block_at(q - vec3f(0., 1., 0.)), lava));
+  }
+  if !under { return vec4f(n, 0.); }
+  let share = mix(mix(there.x, there.y, w.x), mix(there.z, there.w, w.x), w.y);
+  let away = -vec2f(mix(there.y - there.x, there.w - there.z, w.y), mix(there.z - there.x, there.w - there.y, w.x));
+  if dot(away, away) < 1e-4 { return vec4f(n, 0.); }
+  let up = p.y - top;
+  let near = smoothstep(0., 0.42, share) * (1. - smoothstep(0.14, reach_ + 0.1, abs(up)));
+  let side = normalize(vec3f(away.x, 0., away.y));
+  // Halfway between both where they meet.
+  let both = normalize(side + vec3f(0., 1., 0.));
+  return vec4f(normalize(mix(n, both, near)), near);
+}
 // A sheet that drifts with the flow. It fades between two copies that start
 // over in turn, so it never gets pulled out of shape.
 fn carried(kind: i32, q: vec2f, flow: vec2f, level: f32) -> vec4f {
-  if dot(flow, flow) < 1e-4 { return sheet(kind, q, level); }
+  if dot(flow, flow) < 1e-4 { return smooth_sheet(kind, q, level); }
   let turn = frame.eye.w / 2.4;
   let a = fract(turn); let b = fract(turn + 0.5);
-  let one = sheet(kind, q - flow * 2.4 * (a - 0.5) + floor(turn) * vec2f(5.9, 9.8), level);
-  let two = sheet(kind, q - flow * 2.4 * (b - 0.5) + floor(turn + 0.5) * vec2f(8.5, 4.6), level);
+  let one = smooth_sheet(kind, q - flow * 2.4 * (a - 0.5) + floor(turn) * vec2f(5.9, 9.8), level);
+  let two = smooth_sheet(kind, q - flow * 2.4 * (b - 0.5) + floor(turn + 0.5) * vec2f(8.5, 4.6), level);
   return mix(one, two, abs(2. * a - 1.));
 }
 // Which size of a sheet fits a pixel that covers this much of the world.

@@ -30,6 +30,8 @@ struct Part {
     list: Vec<Quad>,
     holes: bool,
     shape: Option<Id>,
+    /// Where torches burn, from the corner of the section.
+    wicks: Vec<[f32; 3]>,
 }
 pub struct World {
     device: g::Device,
@@ -78,7 +80,8 @@ pub struct Look {
     bolts: Vec<([i32; 3], Bolt)>,
     /// What happened since the last frame.
     births: Vec<Born>,
-    /// Torches that burn.
+    /// Flames that a test adds.
+    #[cfg(test)]
     wicks: Vec<([i32; 3], [f32; 3])>,
 }
 /// Something that happened in the game, for `kestrel_render::particles`.
@@ -225,12 +228,8 @@ impl Look {
                 })
                 .collect::<Result<_, String>>()?,
             births: births(block)?,
-            wicks: (0..block.int().unwrap_or(0).clamp(0, 256))
-                .map(|_| {
-                    let cell = [block.int()?, block.int()?, block.int()?];
-                    Ok((cell, [block.num()?, block.num()?, block.num()?]))
-                })
-                .collect::<Result<_, String>>()?,
+            #[cfg(test)]
+            wicks: Vec::new(),
         })
     }
     /// Try other weather than was recorded: rain, thunder, and the age of a bolt
@@ -247,6 +246,22 @@ impl Look {
             };
             self.bolts = vec![([self.feet[0], 64, self.feet[2]], bolt)];
         }
+    }
+    /// Look another way, in degrees, with the sun that far around since noon.
+    #[cfg(test)]
+    pub fn turn(&mut self, yaw: f32, pitch: f32, sun: f32) {
+        let v = &self.view;
+        let eye: [f32; 3] =
+            std::array::from_fn(|i| -(0..3).map(|r| v[i * 4 + r] * v[12 + r]).sum::<f32>());
+        let ((a, b), (c, d)) = (yaw.to_radians().sin_cos(), pitch.to_radians().sin_cos());
+        let rows = [[-b, 0., -a], [-a * c, d, b * c], [a * d, c, -b * d]];
+        for (r, row) in rows.iter().enumerate() {
+            for (i, v) in row.iter().enumerate() {
+                self.view[i * 4 + r] = *v;
+            }
+            self.view[12 + r] = -(0..3).map(|i| row[i] * eye[i]).sum::<f32>();
+        }
+        self.sun = sun;
     }
     /// Nothing new happened, as in every frame but the one it was told in.
     #[cfg(test)]
@@ -328,6 +343,7 @@ struct Made {
     bytes: Vec<u8>,
     quads: u32,
     list: Vec<Quad>,
+    wicks: Vec<[f32; 3]>,
 }
 /// The same corners for rays.
 fn traced(
@@ -493,7 +509,94 @@ fn flames(quads: &[Corners], light: f32) -> Option<Made> {
         bytes,
         quads: cells.len() as u32 * 6,
         list: Vec::new(),
+        wicks: Vec::new(),
     })
+}
+
+fn corners_uv(quad: &[u8; CORNER * 4]) -> [[f32; 2]; 4] {
+    std::array::from_fn(|c| {
+        [16, 20].map(|i| {
+            let i = c * CORNER + i;
+            f32::from_ne_bytes([quad[i], quad[i + 1], quad[i + 2], quad[i + 3]])
+        })
+    })
+}
+/// Only for looks without realistic flames, and only for those with them.
+/// `common.wgsl` has the same numbers.
+const PAINTED: u32 = 1 << 30;
+const BURNT: u32 = 1 << 31;
+/// Where the painted flame of a torch ends on its picture, from the top, and
+/// how tall it is.
+const FLAME_ENDS: f32 = 8. / 16.;
+const FLAME: f32 = 2. / 16.;
+type Piece = ([u8; CORNER * 4], u32, Option<[f32; 3]>);
+/// Split the painted flame off a torch, so that a real one can take its place.
+fn head(tiles: &Tiles, quad: &[u8; CORNER * 4]) -> Vec<Piece> {
+    let (at, uv) = (corners_of(quad), corners_uv(quad));
+    let mid = [0, 1].map(|i| uv.iter().map(|p| p[i]).sum::<f32>() / 4.);
+    let tile = tiles.find(mid);
+    let on = uv.map(|p| tile.place(p));
+    let with = |at: Corners, uv: [[f32; 2]; 4]| {
+        let mut out = *quad;
+        for c in 0..4 {
+            let start = c * CORNER;
+            for (i, n) in at[c].into_iter().enumerate() {
+                out[start + i * 4..][..4].copy_from_slice(&n.to_ne_bytes());
+            }
+            for (i, n) in uv[c].into_iter().enumerate() {
+                out[start + 16 + i * 4..][..4].copy_from_slice(&n.to_ne_bytes());
+            }
+        }
+        out
+    };
+    let (low, high) = on
+        .iter()
+        .fold((1_f32, 0_f32), |(l, h), p| (l.min(p[1]), h.max(p[1])));
+    if low > FLAME_ENDS - 0.01 {
+        return vec![(*quad, 0, None)]; // the bottom
+    }
+    if high > FLAME_ENDS + 0.01 {
+        // A side. Its corners come in pairs, one above the other.
+        let cut = |top: bool| {
+            let (mut to, mut picture) = (at, uv);
+            for c in 0..4 {
+                if (on[c][1] < FLAME_ENDS) == top {
+                    continue;
+                }
+                let other = [(c + 1) % 4, (c + 3) % 4]
+                    .into_iter()
+                    .max_by(|a, b| {
+                        let far = |i: usize| (on[i][1] - on[c][1]).abs();
+                        far(*a).total_cmp(&far(*b))
+                    })
+                    .unwrap_or(c);
+                let t = (FLAME_ENDS - on[c][1]) / (on[other][1] - on[c][1]);
+                to[c] = [0, 1, 2].map(|i| at[c][i] + (at[other][i] - at[c][i]) * t);
+                picture[c] = [0, 1].map(|i| uv[c][i] + (uv[other][i] - uv[c][i]) * t);
+            }
+            with(to, picture)
+        };
+        return vec![(cut(false), 0, None), (cut(true), PAINTED, None)];
+    }
+    // The top. Without the flame it is the wood below.
+    let from = |i: usize| [0, 1, 2].map(|a| at[i][a] - at[0][a]);
+    let (a, b) = (from(1), from(2));
+    let n = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
+    let long = n.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-9);
+    let down = n.map(|v| -v / long * n[1].signum() * FLAME);
+    let lower = at.map(|p| [0, 1, 2].map(|i| p[i] + down[i]));
+    let size = (high - low).max(1e-6);
+    let top = uv.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+    let tall = uv.iter().map(|p| p[1]).fold(f32::MIN, f32::max) - top;
+    let wood = uv.map(|p| [p[0], p[1] + tall * FLAME / size]);
+    vec![
+        (*quad, PAINTED, None),
+        (with(lower, wood), BURNT, Some(middle(&lower))),
+    ]
 }
 
 /// Turn one of the game's block meshes into the renderer's, by surface.
@@ -512,7 +615,21 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
     };
     let slopes = slopes(&of(&[Kind::Water, Kind::Lava]));
     made.extend(flames(&of(&[Kind::Fire]), packed(240., 0.)));
-    for quad in quads {
+    let torch = tiles.number("minecraft:blocks/torch_on");
+    let pieces = quads.iter().flat_map(|quad| {
+        let burns = torch.is_some_and(|t| {
+            let uv = corners_uv(quad);
+            let mid = [0, 1].map(|i| uv.iter().map(|p| p[i]).sum::<f32>() / 4.);
+            tiles.find(mid).layer == t
+        });
+        if burns {
+            head(tiles, quad)
+        } else {
+            vec![(*quad, 0, None)]
+        }
+    });
+    for (quad, when, wick) in pieces {
+        let quad = &quad;
         let num = |corner: usize, at: usize| {
             let i = corner * CORNER + at;
             f32::from_ne_bytes([quad[i], quad[i + 1], quad[i + 2], quad[i + 3]])
@@ -536,11 +653,13 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
                 bytes: Vec::with_capacity(data.len() * 3 / 2),
                 quads: 0,
                 list: Vec::new(),
+                wicks: Vec::new(),
             });
             made.len() - 1
         });
         let part = &mut made[at];
         part.quads += 1;
+        part.wicks.extend(wick);
         if rays && surface != Surface::Water {
             let shorts = |c: usize, at: usize| {
                 let i = c * CORNER + at;
@@ -575,7 +694,7 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
             for n in tile.place(uv(c)) {
                 out.extend(n.to_ne_bytes());
             }
-            out.extend(tile.layer.to_ne_bytes());
+            out.extend((tile.layer | when).to_ne_bytes());
             if matches!(surface, Surface::Water | Surface::Lava) {
                 out.extend([color[0], color[1], color[2], 255]);
                 let level = (sky / 16.).round() as u32 * 16 + (lamp / 16.).round() as u32;
@@ -867,6 +986,7 @@ impl World {
                     }),
                 quads: m.quads,
                 list: m.list,
+                wicks: m.wicks,
                 // The first kind of mesh is whole blocks.
                 holes: layer > 0,
                 shape: None,
@@ -971,8 +1091,6 @@ impl World {
                 ..b.birth
             })
             .collect();
-        let wicks = look.wicks.iter().map(|&(cell, at)| place(cell, at));
-        self.renderer.happened(&births, wicks.collect());
         let reach = f32::from(u8::from(self.lens("shadows") > 0.)) * self.lens("shadow_range");
         let mut shown: Vec<(f32, [f32; 3], &Part)> = Vec::new();
         let still = self.sections.iter().flat_map(|(at, parts)| {
@@ -1000,6 +1118,15 @@ impl World {
                 shown.push((far, corner, part));
             }
         }
+        let burning = shown.iter().flat_map(|(_, corner, part)| {
+            let wicks = part.wicks.iter();
+            wicks.map(move |w| [0, 1, 2].map(|i| corner[i] + w[i]))
+        });
+        #[allow(unused_mut)]
+        let mut wicks: Vec<_> = burning.collect();
+        #[cfg(test)]
+        wicks.extend(look.wicks.iter().map(|&(cell, at)| place(cell, at)));
+        self.renderer.happened(&births, wicks);
         // Nearest first saves work. Clear surfaces need the opposite.
         let clear = |s| matches!(s, Surface::Water | Surface::Ice | Surface::Flames);
         shown.sort_by(|a, b| {

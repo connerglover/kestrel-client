@@ -43,6 +43,7 @@ import net.minecraft.client.resource.AnimationMetadata;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.texture.SpriteAtlasTexture;
+import net.minecraft.client.texture.Texture;
 import net.minecraft.client.world.BuiltChunk;
 import net.minecraft.client.world.ChunkAssemblyHelper;
 import net.minecraft.client.world.ClientWorld;
@@ -348,6 +349,27 @@ public final class World {
     public static void armor(float r, float g, float b, float a) {
         GlStateManager.color(r, g, b, drawing ? a * metal : a);
     }
+
+    /**
+     * Mushrooms on a mooshroom. Smaller copies of their picture for far away have
+     * half transparent rims, which would not count as solid things.
+     */
+    public static void mushrooms(int face) {
+        GlStateManager.cullFace(face);
+        Texture blocks = MinecraftClient.getInstance().getTextureManager()
+                .getTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEX);
+        if (face == GL11.GL_FRONT) {
+            plainMushrooms = drawing;
+            if (drawing) {
+                blocks.pushFilter(false, false);
+            }
+        } else if (plainMushrooms) {
+            plainMushrooms = false;
+            blocks.pop();
+        }
+    }
+
+    private static boolean plainMushrooms;
 
     /** The shimmer of enchanted armor must not hide what it is made of. */
     public static void glint(boolean start) {

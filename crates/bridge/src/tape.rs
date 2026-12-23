@@ -104,6 +104,8 @@ pub use keep::{look, things, write};
 /// - `CARD`: part of a graphics card's name, for trying another one
 /// - `MOVE`: how far the camera moves for each picture, such as `0.05,0,0`. It
 ///   always ends where it was recorded
+/// - `TURN`: yaw and pitch in degrees, how far they turn for each picture, and
+///   how far the sun is around since noon, such as `90,-60,0.5,0,0.08`
 /// - `WEATHER`: rain, thunder, and the age of a bolt that far away in x and z,
 ///   such as `1,1,0.05,40,-60`
 /// - `HAPPEN`: a file with one event on each line: the frame it happens in, how
@@ -280,6 +282,11 @@ mod replay {
             .split(',')
             .filter_map(|n| n.parse().ok())
             .collect();
+        let turn: Vec<f32> = std::env::var("TURN")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|n| n.parse().ok())
+            .collect();
         let weather: Vec<f32> = std::env::var("WEATHER")
             .unwrap_or_default()
             .split(',')
@@ -329,6 +336,10 @@ mod replay {
                     bytes[to].copy_from_slice(&(old - by * left).to_ne_bytes());
                 }
                 look = Look::read(&mut Block::new(&mut bytes)).unwrap();
+            }
+            if turn.len() == 5 {
+                let left = (WARM + FRAMES - 1 - i) as f32;
+                look.turn(turn[0] - turn[2] * left, turn[1] - turn[3] * left, turn[4]);
             }
             if weather.len() == 5 {
                 look.weather(std::array::from_fn(|i| weather[i]));

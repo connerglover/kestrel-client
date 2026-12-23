@@ -29,7 +29,8 @@ struct Surface {
     level = vec2f(v - block * 16., block / 16.) / 15.;
     p = wind(p, number, uv.y < 0.5);
   }
-  return Point(frame.to_clip * vec4f(p, 1.), p, uv, number, color, level, max(code, 0.), vec3f(-1., 0., 0.));
+  let clip = select(frame.to_clip * vec4f(p, 1.), vec4f(0.), hidden(tile));
+  return Point(clip, p, uv, number, color, level, max(code, 0.), vec3f(-1., 0., 0.));
 }
 @vertex fn fluid(@location(0) pos: vec3f, @location(1) uv: vec2f, @location(2) tile: u32,
                  @location(3) color: vec4f, @location(4) level: u32, @location(5) offset: vec3f) -> Point {
@@ -235,20 +236,21 @@ struct Deep {
 }
 struct Crust { high: f32, hot: f32, slope: vec3f }
 // The sheet of lava on whichever sides a point faces.
-fn crust_at(p: vec3f, n: vec3f, flow: vec2f, level: f32) -> Crust {
+fn crust_at(p: vec3f, n: vec3f, flow: vec2f, still: f32, level: f32) -> Crust {
   let q = p + frame.origin.xyz; let fall = q.y * 0.55 + frame.eye.w * 0.42;
   var w = n * n; w.y = smoothstep(0.12, 0.6, w.y); w /= w.x + w.y + w.z;
   var out = Crust(0., 0., vec3f(0.));
   if w.y > 0.01 {
-    let s = carried(LAVA, q.xz, flow * 0.9, level);
+    var s = carried(LAVA, q.xz, flow * 0.9, level);
+    if still > 0. { s = mix(s, smooth_sheet(LAVA, q.xz, level), still); }
     out.high += s.x * w.y; out.hot += s.y * w.y; out.slope += vec3f(s.z, 0., s.w) * w.y;
   }
   if w.x > 0.01 {
-    let s = sheet(LAVA, vec2f(q.z, fall), level);
+    let s = smooth_sheet(LAVA, vec2f(q.z, fall), level);
     out.high += s.x * w.x; out.hot += s.y * w.x; out.slope += vec3f(0., s.w * 0.55, s.z) * w.x;
   }
   if w.z > 0.01 {
-    let s = sheet(LAVA, vec2f(q.x + 5., fall), level);
+    let s = smooth_sheet(LAVA, vec2f(q.x + 5., fall), level);
     out.high += s.x * w.z; out.hot += s.y * w.z; out.slope += vec3f(s.z, s.w * 0.55, 0.) * w.z;
   }
   return out;
@@ -266,14 +268,15 @@ fn crust_at(p: vec3f, n: vec3f, flow: vec2f, level: f32) -> Crust {
   let body = land_from(v.world, d, n, v.body, true, 0.4);
   if !body.hit { discard; }
   let level = sheet_level(wide);
+  let lies = landing(body.p, body.n, true);
   // The view slides over the surface until it meets a plate or falls in a tear.
   let near = 1. - smoothstep(14., 34., away);
-  let deep = 0.11 * near;
-  var p = body.p; var here = crust_at(p, body.n, v.body.yz, level);
+  let deep = 0.11 * near * (1. - lies.w);
+  var p = body.p; var here = crust_at(p, lies.xyz, v.body.yz, lies.w, level);
   for (var i = 0; i < 4 && near > 0.; i++) {
     let low = deep * (1. - min(here.high, 1.)) / max(-dot(d, body.n), 0.3);
     p = mix(p, body.p + d * low, 0.75);
-    here = crust_at(p, body.n, v.body.yz, level);
+    here = crust_at(p, lies.xyz, v.body.yz, lies.w, level);
   }
   // Seen from close by, the skin has fine wrinkles that follow its shape.
   let q = p + frame.origin.xyz;
@@ -287,7 +290,7 @@ fn crust_at(p: vec3f, n: vec3f, flow: vec2f, level: f32) -> Crust {
   let normal = normalize(body.n - lean);
   // Tears show the melt. Plates only glow where they are thin or next to one,
   // and more so on the slopes that face it.
-  let around_ = crust_at(p, body.n, v.body.yz, level + 3.2).hot;
+  let around_ = crust_at(p, lies.xyz, v.body.yz, lies.w, level + 3.2).hot;
   let hot = here.hot * (0.80 + 0.40 * noise(q * 0.09));
   var shines = fire_color(hot) * (0.06 + 2.3 * hot * hot);
   shines += vec3f(1., 0.16, 0.015) * around_ * around_ * (1.25 - min(here.high, 1.)) * 0.9;

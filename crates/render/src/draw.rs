@@ -208,10 +208,14 @@ struct Screen {
     hand_depth: g::TextureView,
     /// Depth of the world with the nearest glass in it.
     clear_depth: g::TextureView,
+    /// Depth of the last frame, with the nearest glass in it.
+    old_depth: g::TextureView,
     lit: g::Texture,
     lit_view: g::TextureView,
     behind: g::Texture,
     behind_view: g::TextureView,
+    /// How much smoke hides.
+    veil: g::TextureView,
     history: [g::Texture; 2],
     history_view: [g::TextureView; 2],
     bounce: [g::TextureView; 2],
@@ -262,6 +266,7 @@ struct Passes {
     strike: Stage,
     puff: Stage,
     sharp: Stage,
+    veil: Option<Stage>,
     flow: Stages,
     hand: Stage,
     settle: Stage,
@@ -691,7 +696,7 @@ impl Builder<'_> {
                 &made,
                 Mix::Put,
             ),
-            thin: self.pass(&game, "thin", "fnf", Shape::Screen, &[output], Mix::Over),
+            thin: self.pass(&game, "thin", "fnff", Shape::Screen, &[output], Mix::Over),
             hold: screen(&game, "hold", "fn", &[LIGHT]),
             hold_thin: self.pass(
                 &game,
@@ -760,6 +765,8 @@ impl Builder<'_> {
             ),
             puff: self.pass(&bits, "puff", "adfv", Shape::Bits, &[LIGHT], Mix::Over),
             sharp: self.pass(&bits, "sharp", "adfv", Shape::Bits, &[LIGHT], Mix::Over),
+            veil: has("particles.wgsl", "veil")
+                .then(|| self.pass(&bits, "veil", "adnv", Shape::Bits, &[PLAIN], Mix::Over)),
             flow: Stages::new(self.device, &self.module("flow.wgsl").0),
             block: self.pass(&surface, "block", "aaa", solid, &made, Mix::Put),
             model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
@@ -809,7 +816,7 @@ impl Builder<'_> {
                 &[LIGHT],
                 Mix::Put,
             ),
-            settle: screen(&lens, "settle", "ffd", &[LIGHT]),
+            settle: screen(&lens, "settle", "ffddd", &[LIGHT]),
             meter: screen(&lens, "meter", "ff", &[LIGHT]),
             shrink: screen(&lens, "shrink", "f", &[LIGHT]),
             spread: self.pass(&lens, "spread", "f", Shape::Screen, &[LIGHT], Mix::Add),
@@ -1330,8 +1337,10 @@ impl Renderer {
             depth: view(&flat(d, size, DEPTH)),
             hand_depth: view(&flat(d, size, DEPTH)),
             clear_depth: view(&flat(d, size, DEPTH)),
+            old_depth: view(&flat(d, size, DEPTH)),
             lit_view: view(&lit),
             behind_view: view(&behind),
+            veil: view(&flat(d, size, PLAIN)),
             history_view: [view(&history[0]), view(&history[1])],
             lit,
             behind,
@@ -1839,21 +1848,36 @@ impl Renderer {
                 run.meshes(&mut pass, pipeline, &world, &meshes, kind, &reads);
             }
         }
-        bit(encoder, 1, &[&p.puff, &p.sharp]);
         if !temporal {
+            bit(encoder, 1, &[&p.puff, &p.sharp]);
             bit(encoder, 2, &[&p.sharp]);
         }
         run.own(encoder, After::Water, &world, [now, was]);
+        let front = if p.glass.is_some() && (wet || icy) {
+            &screen.clear_depth
+        } else {
+            &screen.depth
+        };
         run.screen(
             encoder,
             &p.settle,
             &world,
             &[&screen.history_view[now]],
-            &[&screen.lit_view, &screen.history_view[was], &screen.depth],
+            &[
+                &screen.lit_view,
+                &screen.history_view[was],
+                &screen.depth,
+                front,
+                &screen.old_depth,
+            ],
         );
-        copy(encoder, &screen.history[now], &screen.lit);
-        // These move too quickly to be put together from several frames.
         if temporal {
+            copy(encoder, front.texture(), screen.old_depth.texture());
+        }
+        copy(encoder, &screen.history[now], &screen.lit);
+        // These move by themselves. Several frames of them would leave ghosts.
+        if temporal {
+            bit(encoder, 1, &[&p.puff, &p.sharp]);
             bit(encoder, 2, &[&p.sharp]);
         }
         run.own(encoder, After::Settle, &world, [now, was]);
@@ -1901,12 +1925,26 @@ impl Renderer {
             ],
         );
         if let Some([color, reach]) = &self.given.things {
+            // Smoke in front of a slime is already in the picture that the slime
+            // goes over.
+            let smoke = bits[..2].iter().flatten().next().is_some();
+            let mut veil = &self.nothing;
+            if let (true, Some(stage), Some(heaps)) = (smoke, &p.veil, &self.heaps) {
+                veil = &screen.veil;
+                let mut pass = pass(encoder, &[(veil, true)], None);
+                let reads = [&self.tiles[0], &screen.depth, reach, heaps];
+                run.start(&mut pass, stage, &world, &reads);
+                for (buffer, count) in bits[..2].iter().flatten() {
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.draw(0..6, 0..*count);
+                }
+            }
             let to = [(&screen.picture, false)];
             run.fill(
                 &mut pass(encoder, &to, None),
                 &p.thin,
                 &world,
-                &[color, reach, front.unwrap_or(&self.nothing)],
+                &[color, reach, front.unwrap_or(&self.nothing), veil],
             );
         }
         if let Some(([color, reach], _)) = &self.given.hand {

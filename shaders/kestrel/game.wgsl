@@ -4,6 +4,7 @@
 @group(1) @binding(0) var made: texture_2d<f32>;  // color times alpha, and alpha
 @group(1) @binding(1) var reach: texture_2d<f32>; // blocks in front of the eye
 @group(1) @binding(2) var front: texture_2d<f32>; // the hand, like `made`
+@group(1) @binding(3) var veiled: texture_2d<f32>; // what smoke hides, in the last number
 struct Made {
   @location(0) color: vec4f,
   @location(1) normal: vec4f,
@@ -30,19 +31,25 @@ fn depth_of(z: f32) -> f32 {
 }
 // Measured from the eye. Small numbers keep neighboring points exact, which
 // their slope depends on.
-fn spot(c: vec2i) -> vec3f {
+fn spot(c: vec2i) -> vec3f { return toward(c) * textureLoad(reach, inside(c), 0).r; }
+fn inside(c: vec2i) -> vec2i { return clamp(c, vec2i(0), vec2i(textureDimensions(reach)) - 1); }
+fn toward(c: vec2i) -> vec3f { // one block deep
   let size = vec2i(textureDimensions(reach));
-  let q = clamp(c, vec2i(0), size - 1);
-  let at = (vec2f(q) + 0.5) / vec2f(size) * 2. - 1.;
+  let at = (vec2f(inside(c)) + 0.5) / vec2f(size) * 2. - 1.;
   let m = frame.still;
   let x = vec3f(m[0].x, m[1].x, m[2].x); let y = vec3f(m[0].y, m[1].y, m[2].y);
-  let ray = cross(frame.up.xyz, frame.side.xyz) + x / dot(x, x) * at.x - y / dot(y, y) * at.y;
-  return ray * textureLoad(reach, q, 0).r;
+  return cross(frame.up.xyz, frame.side.xyz) + x / dot(x, x) * at.x - y / dot(y, y) * at.y;
 }
 // The slope toward whichever neighbor belongs to the same surface.
 fn slope(c: vec2i, step: vec2i, p: vec3f) -> vec3f {
-  let a = spot(c + step) - p; let b = p - spot(c - step);
-  return select(b, a, dot(a, a) < dot(b, b));
+  return nearest(spot(c + step) - p, p - spot(c - step), p, (toward(c + step) - toward(c)) * textureLoad(reach, inside(c), 0).r);
+}
+// Something a single pixel wide has no neighbor of its own. It faces the eye,
+// as the far background would give it no slope at all and leave a black dot.
+fn nearest(a: vec3f, b: vec3f, p: vec3f, flat_: vec3f) -> vec3f {
+  let one = dot(a, a); let two = dot(b, b);
+  if !(min(one, two) < dot(p, p) * 0.02) { return flat_; }
+  return select(b, a, one < two);
 }
 @fragment fn things(@builtin(position) at: vec4f) -> Made {
   let c = vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(made)));
@@ -72,7 +79,8 @@ fn slope(c: vec2i, step: vec2i, p: vec3f) -> vec3f {
   let far = textureLoad(reach, c, 0).r;
   let here = light_at(frame.eye.xyz + select(vec3f(0.), spot(c), far < 48.));
   // The picture is already as the screen shows it, where levels look even.
-  return vec4f(texel.rgb * even(here), texel.a) * sight(far);
+  let smoke = textureLoad(veiled, vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(veiled))), 0).a;
+  return vec4f(texel.rgb * even(here), texel.a) * sight(far) * (1. - smoke);
 }
 fn even(level: vec2f) -> f32 {
   let least = max(max(select(0.06, 0.5, frame.mood.x > 0.), opt.fullbright), frame.mood.z * 0.8);
@@ -80,15 +88,13 @@ fn even(level: vec2f) -> f32 {
 }
 
 // The hand and what it holds. Its lens differs from the world's.
-fn held(c: vec2i) -> vec3f {
-  let size = vec2i(textureDimensions(reach));
-  let q = clamp(c, vec2i(0), size - 1);
-  let at = (vec2f(q) + 0.5) / vec2f(size) * 2. - 1.;
-  return vec3f(at.x / frame.hand[0].x, -at.y / frame.hand[1].y, -1.) * textureLoad(reach, q, 0).r;
+fn held(c: vec2i) -> vec3f { return held_toward(c) * textureLoad(reach, inside(c), 0).r; }
+fn held_toward(c: vec2i) -> vec3f {
+  let at = (vec2f(inside(c)) + 0.5) / vec2f(textureDimensions(reach)) * 2. - 1.;
+  return vec3f(at.x / frame.hand[0].x, -at.y / frame.hand[1].y, -1.);
 }
 fn held_slope(c: vec2i, step: vec2i, p: vec3f) -> vec3f {
-  let a = held(c + step) - p; let b = p - held(c - step);
-  return select(b, a, dot(a, a) < dot(b, b));
+  return nearest(held(c + step) - p, p - held(c - step), p, (held_toward(c + step) - held_toward(c)) * textureLoad(reach, inside(c), 0).r);
 }
 @fragment fn hold(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let c = vec2i(at.xy * frame.size.zw * vec2f(textureDimensions(made)));
