@@ -38,11 +38,22 @@ Light is traced through the 256 × 256 blocks around the player. Terrain beyond 
 
 Not tried yet: other graphics cards, other resource packs and long sessions.
 
+## Signing in
+
+`crates/account` opens Microsoft's page in the player's own browser, with PKCE and a new secret each time. The browser comes back to `http://localhost` on this computer. Kestrel never sees the password. The code then becomes a Minecraft session through the servers listed at the top of `crates/account/src/web.rs`.
+
+- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. Other systems don't keep it yet.
+- A session is renewed before playing when it has under six hours left. Without a connection, single player still works.
+- The game gets the session on its command line, as with Mojang's launcher. Minecraft 1.8.9 writes it to its log, so `crates/stock` adds a rule to the log settings that leaves that line out. Never print or log a session.
+- Kestrel's registration belongs to the owner. Mojang has to approve it before Minecraft accepts it, and answers with 403 until then.
+
+Not tried yet: a real account all the way into a server. One account at a time.
+
 ## Rules
 
 - Never commit or ship anything from Minecraft, including renamed or decompiled classes. `mod/build.py` keeps those in ignored `out/mod/tools`. The finished add-on holds Kestrel's classes and [ASM](../mod/ASM-LICENSE.txt).
 - The download only connects to the Mojang hosts listed at the top of `crates/stock/src/fetch.rs`.
-- Releases can't start the game until Microsoft sign-in exists. The `unsigned` feature starts it as a local player for development. Signed-in servers refuse such a player.
+- Releases only start the game for someone who signed in and owns it. The `unsigned` feature also starts it as a local player, for development. Signed-in servers refuse such a player.
 - The game's folder is `minecraft/game`. Kestrel doesn't change worlds or settings of other launchers.
 
 ## Build it

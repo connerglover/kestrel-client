@@ -1,10 +1,11 @@
 //! The native window: input, presentation and processes.
 use crate::{
-    desk::{Ask, Desk},
-    desktop,
+    desk::{Ask, Desk, Stop},
+    desktop, launch,
     library::{After, Result},
     sources, themes,
 };
+use kestrel_account::{Account, Online};
 use kestrel_editor::{Hand, Mods, Stage};
 use kestrel_interface::{
     gpu::Renderer,
@@ -31,7 +32,8 @@ enum Event {
     Fetched(sources::Done),
     Finished(Option<i32>),
     Progress(u8),
-    Got(Result<kestrel_stock::Game>),
+    Got(launch::Checked, Result<kestrel_stock::Game>),
+    Signed(Stop, kestrel_account::Result<Account>),
     ThemeEdited,
     News(Result<Vec<kestrel_stock::Story>>),
 }
@@ -585,7 +587,14 @@ impl App {
                     }
                 }
                 Ask::Started => self.started(events, &window),
-                Ask::Get(folder) => self.get(folder),
+                Ask::Get(folder, account) => self.get(folder, account),
+                Ask::SignIn(stop) => {
+                    let events = self.events.clone();
+                    thread::spawn(move || {
+                        let done = Account::sign_in(&Online, open_link, &stop.0);
+                        let _ = events.send_event(Event::Signed(stop, done));
+                    });
+                }
             }
         }
         if light != self.desk.library.saved.light {
@@ -642,9 +651,10 @@ impl App {
         }
     }
 
-    fn get(&self, folder: PathBuf) {
+    fn get(&self, folder: PathBuf, account: Option<Account>) {
         let events = self.events.clone();
         thread::spawn(move || {
+            let checked = launch::check(account.as_ref());
             let shown = Mutex::new((0, events.clone()));
             let game = kestrel_stock::install(&folder, &|p| {
                 let percent = (p.done * 100 / p.total.max(1)).min(100) as u8;
@@ -655,7 +665,7 @@ impl App {
                     let _ = shown.1.send_event(Event::Progress(percent));
                 }
             });
-            let _ = events.send_event(Event::Got(game));
+            let _ = events.send_event(Event::Got(checked, game));
         });
     }
 
@@ -869,8 +879,16 @@ impl ApplicationHandler<Event> for App {
                 self.desk.refresh();
             }
             Event::Progress(percent) => self.desk.progress(percent),
-            Event::Got(game) => {
-                if self.desk.got(game)
+            Event::Signed(stop, done) => {
+                if self.desk.signed(&stop, done)
+                    && let Some(window) = &self.window
+                {
+                    // The browser is in front of it.
+                    window.focus_window();
+                }
+            }
+            Event::Got(checked, game) => {
+                if self.desk.got(checked, game)
                     && let Some(window) = self.window.clone()
                 {
                     self.started(events, &window);

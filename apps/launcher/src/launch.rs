@@ -3,6 +3,7 @@
 //! Every build gets a small JSON file, named by the KESTREL_LAUNCH variable, with
 //! the player, profile, plugins and server. Builds that don't read it still start.
 use crate::library::{Build, Library, Result, check_program, write_whole};
+use kestrel_account::{Account, Online, Problem};
 use kestrel_stock::{Game, Launch, Session};
 use std::{
     fs,
@@ -48,17 +49,40 @@ pub fn split(options: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
+/// Whether the original game starts without an account. Only while developing.
+pub const GUESTS: bool = cfg!(feature = "unsigned");
+
 /// Who plays the original game.
 pub fn session(library: &Library) -> Result<Session> {
+    if let Some(a) = &library.account {
+        return Ok(Session::signed(a.name(), a.id(), a.session()));
+    }
     #[cfg(feature = "unsigned")]
     return Ok(Session::unsigned(&library.saved.player));
     #[cfg(not(feature = "unsigned"))]
-    {
-        let _ = library;
-        Err(
-            "Playing Minecraft 1.8.9 needs a Microsoft sign-in, which Kestrel doesn't have yet."
-                .into(),
-        )
+    Err("Sign in with Microsoft to play Minecraft 1.8.9.".into())
+}
+
+/// What became of the saved sign-in just before playing.
+pub enum Checked {
+    /// It is fine, or there is none.
+    Same,
+    Renewed(Account),
+    /// Microsoft can't be reached. Single player still works.
+    Offline,
+    /// The player has to sign in again.
+    Ended(String),
+    Failed(String),
+}
+pub fn check(account: Option<&Account>) -> Checked {
+    let Some(account) = account.filter(|a| a.stale()) else {
+        return Checked::Same;
+    };
+    match account.renew(&Online) {
+        Ok(new) => Checked::Renewed(new),
+        Err(Problem::Offline(_)) => Checked::Offline,
+        Err(Problem::Ended(e)) => Checked::Ended(e),
+        Err(e) => Checked::Failed(e.to_string()),
     }
 }
 
@@ -110,7 +134,7 @@ pub fn start(library: &Library, server: Option<u64>) -> Result<Running> {
     let address = server.and_then(|id| library.server(id));
     let address = address.map_or("", |s| &s.address);
     let args = split(&build.options)?.into_iter().map(|a| {
-        a.replace("{player}", &library.saved.player)
+        a.replace("{player}", library.player())
             .replace("{profile}", library.profile().1)
             .replace("{server}", address)
     });
@@ -133,7 +157,7 @@ fn begin(
         None => None,
     };
     let (profile_id, profile) = library.profile();
-    let player = &library.saved.player;
+    let player = library.player();
     let details = serde_json::json!({
         "schema": 1,
         "player": player,

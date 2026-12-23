@@ -262,6 +262,7 @@ pub fn install(root: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Game
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&java, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
     }
+    let logging = quiet(&logging, root)?;
     Ok(Game {
         java,
         classpath,
@@ -270,6 +271,25 @@ pub fn install(root: &Path, progress: &(dyn Fn(Progress) + Sync)) -> Result<Game
         index: index.id.clone(),
         logging,
     })
+}
+
+/// This version writes the player's session to its log, where anyone who gets the
+/// log could use it. Leave that line out.
+fn quiet(mojang: &Path, root: &Path) -> Result<PathBuf> {
+    let failed = |e: std::io::Error| format!("Could not prepare the game's log. {e}");
+    let text = fs::read_to_string(mojang).map_err(failed)?;
+    let own = root.join("log.xml");
+    fetch::store(&own, without_session(&text)?.as_bytes())?;
+    Ok(own)
+}
+fn without_session(text: &str) -> Result<String> {
+    const LIST: &str = "<filters>";
+    if text.matches(LIST).count() != 1 {
+        return Err("Mojang changed how the game writes its log.".into());
+    }
+    let rule =
+        r#"<RegexFilter regex="(?s).*Session ID is.*" onMatch="DENY" onMismatch="NEUTRAL"/>"#;
+    Ok(text.replace(LIST, &format!("{LIST}\n                {rule}")))
 }
 
 /// Folders of other launchers that keep the same files in the same places.
@@ -363,6 +383,15 @@ mod tests {
         for bad in ["", "../b", "/b", "a/../../b", "C:/b", "."] {
             assert!(inside(root, bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_log_leaves_the_session_out() {
+        let mojang = "<filters>\n<MarkerFilter/>\n</filters>";
+        let text = without_session(mojang).unwrap();
+        assert!(text.contains("Session ID is") && text.contains("<MarkerFilter/>"));
+        assert!(text.find("Session ID").unwrap() < text.find("<MarkerFilter").unwrap());
+        assert!(without_session("<Root/>").is_err());
     }
 
     #[test]

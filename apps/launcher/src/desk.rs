@@ -1,15 +1,35 @@
 //! The launcher without a window: data, the current theme and what actions do.
 use crate::{
-    launch::{self, Running},
+    launch::{self, Checked, Running},
     library::{Library, Result},
     sources, themes,
 };
+use kestrel_account::{Account, Problem};
 use kestrel_editor::{Editor, Out, Setup};
 use kestrel_interface::{
     Command, Ui, Value,
     theme::{Picture, WindowSpec},
 };
-use std::{collections::BTreeMap, fs, io::Write, path::Path, rc::Rc};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    path::Path,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+/// Set to stop waiting for the browser.
+#[derive(Clone, Debug, Default)]
+pub struct Stop(pub Arc<AtomicBool>);
+impl PartialEq for Stop {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
 
 /// Work that only the window can do.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,8 +39,10 @@ pub enum Ask {
     /// Download something from a source, then call `fetched`.
     Fetch(sources::Job),
     Started,
-    /// Download and check the original game, then call `got`.
-    Get(std::path::PathBuf),
+    /// Check the sign-in and the original game's files, then call `got`.
+    Get(std::path::PathBuf, Option<Account>),
+    /// Sign in with the browser, then call `signed`.
+    SignIn(Stop),
     Open(std::path::PathBuf),
     /// A web page on one of the sites in `LINKS`.
     Link(String),
@@ -98,6 +120,8 @@ pub struct Desk {
     log: Option<std::path::PathBuf>,
     pub running: Option<Running>,
     getting: Option<Getting>,
+    /// The browser is open for signing in.
+    signing: Option<Stop>,
     pub blur: bool,
     pub maximized: bool,
     pub news: Vec<kestrel_stock::Story>,
@@ -143,6 +167,7 @@ impl Desk {
             log: None,
             running: None,
             getting: None,
+            signing: None,
             blur: false,
             maximized: false,
             news: kestrel_stock::old_news(&root.join("news.json")),
@@ -248,6 +273,7 @@ impl Desk {
                 "listening",
                 self.listening.as_deref().unwrap_or_default().into(),
             ),
+            ("account", self.library.who(self.signing.is_some())),
             ("notice", self.notice.as_str().into()),
             ("notice_log", self.log.is_some().into()),
             (
@@ -377,6 +403,30 @@ impl Desk {
         self.refresh();
     }
 
+    fn stop_signing(&mut self) {
+        if let Some(stop) = self.signing.take() {
+            stop.0.store(true, Ordering::Relaxed);
+        }
+    }
+    /// The browser came back. Answers to an attempt that was stopped don't count.
+    pub fn signed(&mut self, from: &Stop, done: kestrel_account::Result<Account>) -> bool {
+        if self.signing.as_ref() != Some(from) {
+            return false;
+        }
+        self.signing = None;
+        self.log = None;
+        self.notice = match done {
+            Ok(account) => {
+                let hello = format!("You're signed in as {}.", account.name());
+                self.library.sign_in(account).err().unwrap_or(hello)
+            }
+            Err(Problem::Cancelled) => String::new(),
+            Err(e) => e.to_string(),
+        };
+        self.refresh();
+        true
+    }
+
     pub fn progress(&mut self, percent: u8) {
         if let Some(g) = &mut self.getting {
             g.percent = percent;
@@ -384,9 +434,29 @@ impl Desk {
         }
     }
     /// The original game is ready, or could not be prepared. Returns whether it started.
-    pub fn got(&mut self, game: Result<kestrel_stock::Game>) -> bool {
+    pub fn got(&mut self, checked: Checked, game: Result<kestrel_stock::Game>) -> bool {
         let Some(g) = self.getting.take() else {
             return false;
+        };
+        let game = match checked {
+            // Signing out meanwhile wins.
+            Checked::Renewed(_) if self.library.account.is_none() => game,
+            Checked::Renewed(account) => {
+                self.notice = self.library.sign_in(account).err().unwrap_or_default();
+                game
+            }
+            Checked::Ended(e) => {
+                let gone = self.library.sign_out();
+                gone.and(Err(e))
+            }
+            Checked::Failed(e) => Err(e),
+            Checked::Offline => {
+                self.notice =
+                    "Microsoft can't be reached. Single player works, but servers may refuse you."
+                        .into();
+                game
+            }
+            Checked::Same => game,
         };
         let started = game.and_then(|game| {
             let list = &self.library.saved.builds;
@@ -538,13 +608,26 @@ impl Desk {
                         server,
                         percent: 0,
                     });
-                    asks.push(Ask::Get(self.library.game_folder()));
+                    let account = self.library.account.clone();
+                    asks.push(Ask::Get(self.library.game_folder(), account));
                 } else {
                     self.running = Some(launch::start(&self.library, server)?);
                     asks.push(Ask::Started);
                 }
                 self.notice.clear();
                 self.log = None;
+            }
+            "sign_in" => {
+                self.stop_signing();
+                let stop = Stop::default();
+                self.signing = Some(stop.clone());
+                self.notice.clear();
+                asks.push(Ask::SignIn(stop));
+            }
+            "sign_cancel" => self.stop_signing(),
+            "sign_out" => {
+                self.stop_signing();
+                self.library.sign_out()?;
             }
             "build_add" => asks.push(Ask::PickBuild),
             "plugin_add" => asks.push(Ask::PickPlugin),

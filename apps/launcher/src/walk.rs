@@ -1,6 +1,7 @@
 //! Uses the shipped themes the way a person would, without a window.
 use crate::{
     desk::{Ask, Desk},
+    launch::Checked,
     themes,
 };
 use kestrel_interface::{
@@ -63,6 +64,10 @@ impl Walk {
         self.wait();
         asks
     }
+    fn sign_in(&mut self) -> Vec<Ask> {
+        self.click("Settings");
+        self.click("Sign in")
+    }
     fn sees(&self, text: &str) -> bool {
         self.desk.ui.shown_text().iter().any(|t| t.contains(text))
     }
@@ -112,6 +117,41 @@ fn the_default_theme_works_with_a_pointer() {
     // The empty part of the title bar moves the window.
     w.desk.ui.pointer_moved(Some([500., 12.]));
     assert_eq!(w.desk.ui.pointer_down(), Grab::Window);
+}
+
+#[test]
+fn signing_in_can_be_started_stopped_and_undone() {
+    use kestrel_account::Problem;
+    for (theme, page, start, stop) in [
+        ("kestrel", "Settings", "Sign in", "Cancel signing in"),
+        (
+            "classic",
+            "Options",
+            "Sign in with Microsoft",
+            "Cancel signing in",
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path(), theme);
+        w.click(page);
+        let [Ask::SignIn(first)] = &w.click(start)[..] else {
+            panic!("The browser doesn't open")
+        };
+        w.click(stop);
+        assert!(first.0.load(std::sync::atomic::Ordering::Relaxed));
+        let [Ask::SignIn(second)] = &w.click(start)[..] else {
+            panic!("The browser doesn't open again")
+        };
+        // The stopped attempt ends late and changes nothing.
+        assert!(!w.desk.signed(first, Err(Problem::Other("Late.".into()))));
+        assert!(!w.sees("Late."));
+        assert!(
+            w.desk
+                .signed(second, Err(Problem::Other("Not approved.".into())))
+        );
+        w.wait();
+        assert!(w.sees("Not approved.") && w.sees(start));
+    }
 }
 
 #[test]
@@ -377,24 +417,64 @@ fn the_original_game_comes_with_every_launcher() {
     let again = Desk::open(dir.path()).unwrap();
     assert_eq!(again.library.saved.builds.len(), 1);
 
-    let asks = w.click("Play");
-    if cfg!(feature = "unsigned") {
-        assert_eq!(asks, [Ask::Get(dir.path().join("minecraft"))]);
-        w.desk.progress(43);
-        w.wait();
-        assert!(w.sees("Getting ready, 43%"));
-        assert!(!w.desk.got(Err("Mojang could not be reached.".into())));
-    } else {
-        assert!(asks.is_empty());
+    if !crate::launch::GUESTS {
+        assert!(matches!(&w.click("Sign in to play")[..], [Ask::SignIn(_)]));
+        assert!(w.sees("Waiting for your browser"));
+        w.click("Waiting for your browser");
+        assert!(w.sees("Sign in to play"));
+        return;
     }
+    let asks = w.click("Play");
+    assert_eq!(asks, [Ask::Get(dir.path().join("minecraft"), None)]);
+    w.desk.progress(43);
+    w.wait();
+    assert!(w.sees("Getting ready, 43%"));
+    let failed = Err("Mojang could not be reached.".into());
+    assert!(!w.desk.got(Checked::Same, failed));
     w.wait();
     assert!(w.sees("Play") && !w.sees("Getting ready"));
-    let why = if cfg!(feature = "unsigned") {
-        "Mojang could not be reached."
-    } else {
-        "needs a Microsoft sign-in"
+    assert!(w.sees("Mojang could not be reached."));
+}
+
+/// Someone whose session ended long ago.
+fn robin() -> kestrel_account::Account {
+    serde_json::from_value(serde_json::json!({
+        "name": "Robin_1", "id": "0".repeat(32), "session": "s", "until": 1, "refresh": "r",
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_signed_in_player_plays_until_the_sign_in_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let [Ask::SignIn(stop)] = &w.sign_in()[..] else {
+        panic!("The browser doesn't open")
     };
-    assert!(w.sees(why));
+    assert!(w.desk.signed(stop, Ok(robin())));
+    w.wait();
+    assert!(w.sees("signed in as Robin_1") && w.sees("Sign out"));
+    assert!(!w.sees("Player name"));
+    w.click("Home");
+    let folder = dir.path().join("minecraft");
+    let play = [Ask::Get(folder, Some(robin()))];
+    let stopped = || Err("No files.".to_string());
+
+    assert_eq!(w.click("Play"), play);
+    assert!(!w.desk.got(Checked::Renewed(robin()), stopped()));
+    w.wait();
+    assert!(w.desk.library.account.is_some());
+    // The next start still knows the player, where that can be kept safely.
+    let again = Desk::open(dir.path()).unwrap();
+    assert_eq!(again.library.account.is_some(), cfg!(windows));
+
+    assert_eq!(w.click("Play"), play);
+    let ended = Checked::Ended("Sign in again to play.".into());
+    assert!(!w.desk.got(ended, stopped()));
+    w.wait();
+    assert!(w.sees("Sign in again to play.") && w.desk.library.account.is_none());
+    let again = Desk::open(dir.path()).unwrap();
+    assert!(again.library.account.is_none());
 }
 
 #[test]

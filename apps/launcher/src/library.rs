@@ -1,5 +1,6 @@
 //! Everything the launcher remembers. Themes see it as data and change it through actions.
 use crate::sources::{self, Offer, Sources};
+use kestrel_account::Account;
 use kestrel_interface::Value;
 use kestrel_plugins::{
     About, Choices,
@@ -91,6 +92,8 @@ impl Default for Saved {
 pub struct Library {
     pub root: PathBuf,
     pub saved: Saved,
+    /// Who is signed in.
+    pub account: Option<Account>,
     profiles: Store,
     plugins: Vec<About>,
     /// Plugins the player added.
@@ -179,6 +182,7 @@ impl Library {
         let mut library = Self {
             root: root.into(),
             saved,
+            account: Account::load(root),
             profiles,
             plugins: Vec::new(),
             added: BTreeSet::new(),
@@ -291,6 +295,40 @@ impl Library {
             official: true,
         });
         self.saved.build.get_or_insert(id);
+    }
+    /// The name to play with.
+    pub fn player(&self) -> &str {
+        self.account
+            .as_ref()
+            .map_or(&self.saved.player, |a| a.name())
+    }
+    /// The sign-in as themes see it. `waiting` is true while the browser is open.
+    pub fn who(&self, waiting: bool) -> Value {
+        let state = match &self.account {
+            _ if waiting => "waiting",
+            Some(_) => "in",
+            None => "out",
+        };
+        let official = self.build().is_some_and(|b| b.official);
+        let needed = official && self.account.is_none() && !crate::launch::GUESTS;
+        Value::map([
+            ("state", state.into()),
+            (
+                "name",
+                self.account.as_ref().map_or("", Account::name).into(),
+            ),
+            ("guest", self.saved.player.as_str().into()),
+            ("needed", needed.into()),
+        ])
+    }
+    pub fn sign_in(&mut self, account: Account) -> Result<()> {
+        let saved = account.save(&self.root);
+        self.account = Some(account);
+        saved.map_err(|e| format!("You're signed in until Kestrel closes. {e}"))
+    }
+    pub fn sign_out(&mut self) -> Result<()> {
+        self.account = None;
+        Account::forget(&self.root).map_err(|e| format!("Could not remove the saved sign-in. {e}"))
     }
     /// Where the downloaded game lives.
     pub fn game_folder(&self) -> PathBuf {
@@ -598,7 +636,9 @@ impl Library {
         [
             ("dark", (!s.light).into()),
             ("calm", s.calm.into()),
-            ("player", s.player.as_str().into()),
+            ("player", self.player().into()),
+            // States can start from this, so it is here from the first moment.
+            ("account", self.who(false)),
             ("profile", current.map(profile).unwrap_or_default()),
             ("profiles", list.iter().enumerate().map(profile).collect()),
             ("plugins", plugins),
@@ -718,6 +758,10 @@ mod tests {
             .unwrap();
         lib.apply("player_set", &["Robin_1".into()]).unwrap();
         let (lib, _) = Library::open(dir.path()).unwrap();
+        assert_eq!(
+            lib.data()["account"].field("guest").text().as_ref(),
+            "Robin_1"
+        );
         assert_eq!(lib.profile().1, "Bed Wars");
         assert_eq!(lib.active_plugins(), ["fps"]);
         assert_eq!(lib.saved.servers[0].name, "play.example.com:25565");

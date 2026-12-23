@@ -67,6 +67,10 @@ screen launcher {
       row { on click { build_add() }  Block("Add a build", 260) }
     }
     if tab == "Options" {
+      text { text: "Account"  weight: 700 }
+      if account.state == "in" { row { on click { sign_out() }  Block("Sign out " + account.name, 260) } }
+      if account.state == "out" { row { on click { sign_in() }  Block("Sign in with Microsoft", 260) } }
+      if account.state == "waiting" { row { on click { sign_cancel() }  Block("Cancel signing in", 260) } }
       text { text: "Theme"  weight: 700 }
       row { on click { theme_edit() }  Block("Edit this theme", 260) }
       each t in themes { row { on click { theme_use(t.id) }  Block(t.name + (t.here ? " (in use)" : ""), 260) } }
@@ -90,8 +94,8 @@ screen launcher {
       disabled: running
       width: 260  height: 54  align: center  justify: center
       fill: running ? #555555 : pressed ? #2f7033 : hover ? #45a049 : green  border: 2  border_color: line
-      on click { if build.ready { play() } else { build_add() } }
-      text { text: download.on ? "Preparing " + download.percent + "%" : running ? "Playing" : build.ready ? "Play" : "Add a build"  size: 22  weight: 700  color: #ffffff }
+      on click { if account.needed { sign_in() } else { if build.ready { play() } else { build_add() } } }
+      text { text: download.on ? "Preparing " + download.percent + "%" : running ? "Playing" : account.needed ? "Sign in" : build.ready ? "Play" : "Add a build"  size: 22  weight: 700  color: #ffffff }
     }
     box { width: 60 }
     text { text: player }

@@ -326,15 +326,17 @@ part Home() {
       gap: 10  wrap: true
       row {
         let ready = build.ready
+        let first = account.needed  // Sign in before playing
+        let waiting = first and account.state == "waiting"
         disabled: running
         height: 56  padding: [0, 34, 0, 26]  gap: 10  radius: 13  align: center
         fill: accent  color: on_accent  size: 18  weight: 740
         scale: running ? 1 : pressed ? 0.98 : hover ? 1.03 : 1
         animate scale 340ms spring
         animate fill 500ms
-        on click { if ready { play() } else { build_add() } }
-        icon { path: ready ? "M8 5.500v13l10.500-6.500Z" : i_plus  stroke: ready ? 0 : 2  width: 18  height: 18 }
-        text { text: download.on ? "Getting ready, " + download.percent + "%" : running ? "Playing" : ready ? "Play" : "Add a game build" }
+        on click { if waiting { sign_cancel() } else { if first { sign_in() } else { if ready { play() } else { build_add() } } } }
+        icon { path: waiting ? i_cross : ready ? "M8 5.500v13l10.500-6.500Z" : i_plus  stroke: ready and not waiting ? 0 : 2  width: 18  height: 18 }
+        text { text: waiting ? "Waiting for your browser" : first ? "Sign in to play" : download.on ? "Getting ready, " + download.percent + "%" : running ? "Playing" : ready ? "Play" : "Add a game build" }
       }
       // Which client Play starts.
       row {
@@ -616,8 +618,9 @@ part Settings() {
       enter 240ms { opacity: 0 }
       text { text: "Settings"  size: 34  weight: 770  spacing: -0.06  line: 1.1  margin: [0, 0, 12, 0] }
 
-      Player()
+      Account()
       Rule()
+      if account.state != "in" and not account.needed { Player()  Rule() }
       row {
         min_height: 60  gap: 16  align: center  padding: [8, 2]
         Words("Appearance", "Color of the launcher")
@@ -716,10 +719,28 @@ part Settings() {
   }
 }
 
+part Account() {
+  row {
+    min_height: 60  gap: 8  align: center  padding: [8, 2]
+    if account.state == "in" {
+      Words(account.name, "Signed in with Microsoft")
+      row { radius: 8  on click { sign_out() }  Button("Sign out", false) }
+    }
+    if account.state == "waiting" {
+      Words("Waiting for your browser", "Sign in on Microsoft's page, then come back here")
+      row { radius: 8  label: "Cancel signing in"  on click { sign_cancel() }  Button("Cancel", false) }
+    }
+    if account.state == "out" {
+      Words("Microsoft account", "Needed to join servers. Kestrel never sees your password")
+      row { radius: 8  on click { sign_in() }  Button("Sign in", true) }
+    }
+  }
+}
+
 part Player() {
   row {
     min_height: 60  gap: 16  align: center  padding: [8, 2]
-    Words("Player name", "Used for offline play")
+    Words("Player name", "Used while you aren't signed in")
     box {
       width: 200  height: 34
       Field()
@@ -727,7 +748,7 @@ part Player() {
     }
   }
 }
-state player_name = player
+state player_name = account.guest
 
 part Options() {
   row {
@@ -793,7 +814,7 @@ part Search() {
       enter 260ms spring { opacity: 0  scale: 0.97 }
       input { bind: query  placeholder: "Search Kestrel"  autofocus: true  height: 46  padding: [0, 12]  size: 17 }
       if contains("Play", query) {
-        row { radius: 8  label: "Play"  default: true  let lit = primed  on click { set finding = false  if build.ready { play() } else { build_add() } }  column { grow: 1  Hit("Play", "Start the game", lit) } }
+        row { radius: 8  label: "Play"  default: true  let lit = primed  on click { set finding = false  if account.needed { sign_in() } else { if build.ready { play() } else { build_add() } } }  column { grow: 1  Hit("Play", "Start the game", lit) } }
       }
       each p in profiles {
         if contains(p.name, query) and index < 6 {
