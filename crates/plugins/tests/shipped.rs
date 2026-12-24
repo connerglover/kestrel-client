@@ -38,7 +38,7 @@ fn texts(shown: &Shown) -> Vec<&str> {
         &Row::Text { ref value, .. } | &Row::Item { ref value, .. } => value.as_str(),
         Row::Effect { value, .. } => value,
         Row::Key { name, .. } | Row::Mark { name, .. } => name,
-        Row::Slot { .. } | Row::Bars(_) => "",
+        Row::Slot { .. } | Row::Bars(_) | Row::Button(_) => "",
     };
     shown.rows.iter().map(text).collect()
 }

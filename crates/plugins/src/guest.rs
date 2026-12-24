@@ -116,6 +116,7 @@ impl Guest {
             settings: game.settings,
             held: game.held,
             always: game.always,
+            pressed: game.pressed,
             ..Default::default()
         };
         for part in &self.about.reads {
@@ -228,6 +229,7 @@ impl Guest {
                     };
                     Row::Bars(all.split(',').filter_map(one).take(BARS).collect())
                 }
+                ["button", name] if !name.is_empty() => Row::Button(words(name)),
                 ["set", what, value] => {
                     let known = CHANGES.iter().find(|c| c.0 == what);
                     let asked = self.about.changes.iter().any(|c| c == what);

@@ -82,6 +82,7 @@ Without `--source` the command builds all of Kestrel's own.
 | `settings` | Up to 24, in the order the code counts them |
 | `look` | Which look settings it has. See below |
 | `on` | `true` when it starts turned on |
+| `sizes` | For the pause menu: `small`, `wide` and `large`, its usual one first |
 | `quick` | `true` to run 120 times a second, for lines that move with the view |
 
 A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under` puts a heading above it.
@@ -136,11 +137,18 @@ On Hypixel `aim` is always no and `g.aim.off` is set. Its [rules](https://suppor
 | `out.slot(id, kind, count)` | A stack in a grid. An `id` of 0 is an empty place |
 | `out.mark(at, kind, name)` | A word on a line, such as on a compass. `at` runs from 0 to 1 |
 | `out.bars(values)` | Bars from 0 to 1, each with whether it stands out |
+| `out.button(name)` | A button, in the pause menu only |
 | `out.set(change, value)` | Nothing. It changes the game while the plugin keeps saying so |
 
 `Fixed(number, decimals)` and `Clock(seconds)` write numbers as `3.06` and `1:27`. `grade(value, steps)` gives a color from green to red.
 
 [about.rs](../crates/plugins/src/about.rs) has every change with its lowest and highest value. A value outside them is moved to the nearest one.
+
+# Widgets for the pause menu
+
+A plugin in the group `Pause menu` shows there instead of on the HUD. The player adds it with Edit widgets. `g.clicked("Add")` is true once after that button was used. [counter.rs](../plugins/extra/counter.rs) is a whole one, and the game shows it under Edit widgets, Make your own.
+
+What plays on the computer isn't given to plugins.
 
 # Limits
 

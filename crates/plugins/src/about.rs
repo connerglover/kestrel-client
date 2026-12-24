@@ -134,6 +134,9 @@ pub struct About {
     /// Which of the settings in `LOOK` it has. All of them unless it says so.
     #[serde(default)]
     pub look: Option<Vec<String>>,
+    /// How large it can be in the pause menu, its usual size first.
+    #[serde(default)]
+    pub sizes: Vec<String>,
     /// Whether it is on until the player decides.
     #[serde(default)]
     pub on: bool,
@@ -151,6 +154,10 @@ const LOOK: &str = r##"[
     {"id": "look_shadow", "label": "Text shadow", "kind": "toggle", "default": false},
     {"id": "look_word", "label": "Its word", "note": "Such as FPS or Ping.", "kind": "choice", "default": "After", "choices": ["Before", "After", "Hidden"]}
 ]"##;
+/// The group of plugins that show in the pause menu instead of on the HUD.
+pub const PAUSE: &str = "Pause menu";
+/// Sizes there: small, two beside each other, and two by two.
+pub const SIZES: [&str; 3] = ["small", "wide", "large"];
 const LOOKING: [&str; 2] = ["HUD", "Movement"];
 pub(crate) fn look() -> Vec<Setting> {
     serde_json::from_str(LOOK).unwrap_or_default()
@@ -324,6 +331,9 @@ impl About {
             return Err(format!(
                 "It wants a look setting {what}, which doesn't exist."
             ));
+        }
+        if let Some(size) = self.sizes.iter().find(|s| !SIZES.contains(&&***s)) {
+            return Err(format!("It wants the size {size}, which doesn't exist."));
         }
         self.settings.iter().try_for_each(Setting::check)
     }

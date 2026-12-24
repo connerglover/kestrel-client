@@ -31,6 +31,8 @@ struct Saved {
     own: Vec<Own>,
     /// What the quick menu shows first, by id.
     favorites: Vec<String>,
+    /// What is in the pause menu, in order: each id and its size.
+    widgets: Vec<(String, String)>,
     /// What the player changed last, newest first.
     recent: Vec<String>,
 }
@@ -54,6 +56,14 @@ impl Default for Saved {
             looks: BTreeMap::new(),
             own: Vec::new(),
             favorites: ["fov", "view", "s_master"].map(Into::into).into(),
+            widgets: [
+                ("media", "large"),
+                ("clock", "small"),
+                ("session", "small"),
+                ("computer", "small"),
+            ]
+            .map(|(id, size)| (id.into(), size.into()))
+            .into(),
             recent: Vec::new(),
         }
     }
@@ -212,6 +222,13 @@ impl Options {
 
     pub fn favorites(&self) -> &[String] {
         &self.saved.favorites
+    }
+    pub fn widgets(&self) -> &Vec<(String, String)> {
+        &self.saved.widgets
+    }
+    /// The same to change them. They are saved with everything else.
+    pub fn widgets_mut(&mut self) -> &mut Vec<(String, String)> {
+        &mut self.saved.widgets
     }
     pub fn recent(&self) -> &[String] {
         &self.saved.recent

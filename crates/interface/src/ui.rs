@@ -19,6 +19,8 @@ use taffy::prelude::{
 const NODES: usize = 4000;
 const DEPTH: usize = 64;
 const TEXT_LIMIT: usize = 4096;
+/// How far the pointer goes before what it carries changes places again.
+const CARRY: f32 = 24.;
 
 pub type Key = u64;
 type Env = Vec<(Name, Value)>;
@@ -349,7 +351,7 @@ impl Node {
     fn focusable(&self) -> bool {
         self.shown
             && !self.disabled
-            && (self.kind == "input" || self.handles("click") || self.handles("slide"))
+            && (self.kind == "input" || ["click", "slide", "carry"].iter().any(|e| self.handles(e)))
     }
 }
 
@@ -454,6 +456,8 @@ pub struct Ui {
     pointer: Option<[f32; 2]>,
     over: Vec<Key>,
     pressed: Option<Key>,
+    /// Where the pointer was when what it carries last changed places.
+    carried: Option<[f32; 2]>,
     focus: Option<Key>,
     earlier: Vec<Key>,
     keyboard: bool,
@@ -512,6 +516,7 @@ impl Ui {
             pointer: None,
             over: Vec::new(),
             pressed: None,
+            carried: None,
             focus: None,
             earlier: Vec::new(),
             keyboard: false,
@@ -746,9 +751,9 @@ impl Ui {
     /// Offer a picture that isn't part of the theme. Names must not be reused
     /// for a different picture, since the renderer keeps what it uploaded.
     pub fn set_picture(&mut self, name: &str, picture: Rc<Picture>) {
-        if name.starts_with(crate::gpu::LIVE) {
+        if let Some(kind) = crate::gpu::live(name) {
             self.pictures
-                .retain(|n, _| !n.starts_with(crate::gpu::LIVE));
+                .retain(|n, _| crate::gpu::live(n) != Some(kind));
         }
         self.pictures.insert(name.into(), picture);
     }
@@ -1277,6 +1282,30 @@ impl Ui {
             self.caret = self.index_in(i, [x, y]);
         }
         self.slide_to_pointer();
+        self.carry_to_pointer();
+    }
+    /// Everything from the same list that can change places with this.
+    fn places(&self, i: usize) -> Vec<usize> {
+        let same = |n: &Node| n.shown && n.at == self.nodes[i].at && n.handles("carry");
+        (0..self.nodes.len())
+            .filter(|n| same(&self.nodes[*n]))
+            .collect()
+    }
+    fn carry_to_pointer(&mut self) {
+        if let (Some(at), Some(key)) = (self.pointer, self.pressed)
+            && let Some(i) = self.index(key).filter(|i| self.nodes[*i].handles("carry"))
+        {
+            // Large and small things would swap back and forth without a distance.
+            let near = |p: [f32; 2]| (p[0] - at[0]).hypot(p[1] - at[1]) < CARRY;
+            let all = self.places(i);
+            let over = all.iter().position(|n| self.nodes[*n].holds(at));
+            if let Some(over) = over.filter(|o| all[*o] != i)
+                && !self.carried.is_some_and(near)
+            {
+                self.carried = Some(at);
+                self.fire_with(i, "carry", &[("over", (over as f64).into())]);
+            }
+        }
     }
     fn slide_to_pointer(&mut self) {
         if let (Some(at), Some(key)) = (self.pointer, self.pressed)
@@ -1313,6 +1342,7 @@ impl Ui {
         };
         let key = self.nodes[i].key;
         self.pressed = Some(key);
+        self.carried = None;
         self.set_focus(Some(key));
         if self.nodes[i].kind == "input" {
             self.caret = self.index_in(i, self.pointer.unwrap_or_default());
@@ -1553,6 +1583,24 @@ impl Ui {
             if let Some(to) = to {
                 self.keyboard = true;
                 return self.slide(i, to, 0.5);
+            }
+        }
+        if let Some(i) = self.focus.and_then(|k| self.index(k))
+            && self.nodes[i].handles("carry")
+        {
+            let all = self.places(i);
+            let now = all.iter().position(|n| *n == i).unwrap_or(0);
+            let to = match press {
+                Press::Left { .. } | Press::Up => now.saturating_sub(1),
+                Press::Right { .. } | Press::Down => (now + 1).min(all.len() - 1),
+                _ => usize::MAX,
+            };
+            if to < all.len() {
+                self.keyboard = true;
+                if to != now {
+                    self.fire_with(i, "carry", &[("over", (to as f64).into())]);
+                }
+                return;
             }
         }
         match press {
@@ -2367,9 +2415,13 @@ impl Build<'_> {
             self.ui.nodes[p].children.push(index);
         }
         let ui = &self.ui;
+        let carries = || el.items.iter().any(|i| matches!(i, Item::On("carry", _)));
         let local = [
             ("hover", ui.over.contains(&key) || ui.posed == Some(key)),
-            ("pressed", ui.pressed == Some(key) && ui.over.contains(&key)),
+            (
+                "pressed",
+                ui.pressed == Some(key) && (ui.over.contains(&key) || carries()),
+            ),
             (
                 "focus",
                 ui.focus == Some(key) && (ui.keyboard || el.kind == "input"),
@@ -2725,6 +2777,60 @@ fn layout_style(node: &Node, reveal: bool) -> taffy::Style {
         },
         ..Default::default()
     }
+}
+
+#[test]
+fn things_from_a_list_can_be_carried() {
+    let source = r##"theme { api: 1  name: "Carried" }
+state said = ""
+screen main {
+  each item in pack(things, 2) {
+    box { absolute: true  left: item.x * 100  top: item.y * 100  width: item.wide * 100  height: item.high * 100
+      label: item.id  on carry { set said = item.id + " to " + over } } }
+}"##;
+    let contract = syntax::Contract {
+        data: &["things"],
+        actions: &[],
+    };
+    let none = |_: &str| Err(std::io::ErrorKind::NotFound.into());
+    let theme = Theme::from_source(source, none, contract, None).unwrap();
+    let thing = |(id, wide, high): (&str, f64, f64)| {
+        Value::map([
+            ("id", id.into()),
+            ("wide", wide.into()),
+            ("high", high.into()),
+        ])
+    };
+    let things = [("a", 1., 1.), ("b", 2., 2.), ("c", 1., 1.)];
+    let things = things.into_iter().map(thing).collect();
+    let data = BTreeMap::from([("things".to_string(), things)]);
+    let mut ui = Ui::new(Rc::new(theme), "main", data, &BTreeMap::new());
+    ui.update(0., [400.; 2]);
+    // The small one fills the gap that the large one left.
+    let places: Vec<_> = { ui.controls().into_iter() }
+        .map(|c| (c.0, c.2.x, c.2.y))
+        .collect();
+    let at = |id: &str, x, y| (id.to_string(), x, y);
+    assert_eq!(
+        places,
+        [at("a", 0., 0.), at("b", 0., 100.), at("c", 100., 0.)]
+    );
+    ui.pointer_moved(Some([50., 50.]));
+    ui.pointer_down();
+    ui.pointer_moved(Some([60., 50.]));
+    assert_eq!(&*ui.state("said").text(), "");
+    ui.pointer_moved(Some([150., 50.]));
+    assert_eq!(&*ui.state("said").text(), "a to 2");
+    // Not again until the pointer went further.
+    ui.pointer_moved(Some([150., 60.]));
+    ui.pointer_moved(Some([150., 120.]));
+    assert_eq!(&*ui.state("said").text(), "a to 1");
+    ui.pointer_up();
+    ui.press(Press::Left { select: false });
+    assert_eq!(&*ui.state("said").text(), "a to 1");
+    ui.press(Press::Tab { back: false });
+    ui.press(Press::Left { select: false });
+    assert_eq!(&*ui.state("said").text(), "b to 0");
 }
 
 #[test]

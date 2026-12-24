@@ -217,6 +217,11 @@ groups! {
         /// Steps the mouse wheel turned away from the player since the game started.
         turned: i32,
     }
+    /// For plugins in the pause menu.
+    Pressed {
+        /// The button the player just pressed. Empty in every other update.
+        button: Text<32>,
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -234,6 +239,7 @@ groups! {
         places: Places,
         news: News,
         wheel: Wheel,
+        pressed: Pressed,
     }
 }
 
@@ -266,6 +272,10 @@ impl Game {
     }
     pub fn held(&self, at: usize) -> bool {
         self.held.get(at).is_some_and(|h| *h != 0)
+    }
+    /// Whether the player just pressed this button. True once for each time.
+    pub fn clicked(&self, button: &str) -> bool {
+        !button.is_empty() && self.pressed.button == Text::new(button)
     }
 }
 
@@ -394,6 +404,10 @@ impl Out {
         if done.and_then(|()| self.write_str("\n")).is_err() {
             self.used = start;
         }
+    }
+    /// A button, in the pause menu. See [`Game::clicked`]. Names have up to 32 letters.
+    pub fn button(&mut self, name: &str) {
+        self.add(format_args!("button\t{name}"));
     }
     /// Ask for one of the changes in the plugin's description. It lasts until
     /// an answer that leaves it out.

@@ -1,7 +1,7 @@
 //! Runs every plugin that is on, away from the thread that draws the game.
 use crate::{
     About, Choices, Guest,
-    live::{Game, SETTINGS},
+    live::{Game, Pressed, SETTINGS, Text},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -43,6 +43,8 @@ pub enum Row {
     Mark { at: f32, kind: String, name: String },
     /// Bars from 0 to 1, and whether each stands out.
     Bars(Vec<(f32, bool)>),
+    /// Something to press, in the pause menu.
+    Button(String),
 }
 /// A plugin's latest answer.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -51,6 +53,8 @@ pub struct Shown {
     pub changes: BTreeMap<&'static str, f32>,
 }
 
+/// Presses that can wait. A plugin takes one with each update.
+const PRESSES: usize = 32;
 /// Updates in a second, for plugins that follow the controls and for the others.
 const QUICK: u32 = 120;
 const CALM: u32 = 20;
@@ -72,6 +76,8 @@ struct Desk {
     /// Plugins to run from now on. One without a guest is running already.
     list: Option<Vec<(String, Option<Guest>, Asked)>>,
     shown: BTreeMap<String, Shown>,
+    /// Buttons the player pressed: the plugin and the button, oldest first.
+    pressed: Vec<(String, String)>,
     problems: Vec<String>,
     fresh: bool,
     closed: bool,
@@ -91,7 +97,7 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
     let (lock, bell) = desk;
     let mut list = Vec::<Work>::new();
     loop {
-        let (game, held) = {
+        let (game, held, mut pressed) = {
             let Ok(mut d) = lock.lock() else { return };
             loop {
                 if d.closed {
@@ -111,8 +117,8 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
                         .retain(|id, _| list.iter().any(|w| w.guest.about.id == *id));
                     d.fresh = true;
                 }
-                if let Some(game) = d.game.take() {
-                    break game;
+                if let Some((game, held)) = d.game.take() {
+                    break (game, held, std::mem::take(&mut d.pressed));
                 }
                 d = match bell.wait(d) {
                     Ok(d) => d,
@@ -136,12 +142,21 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
             for (place, key) in w.asked.keys.iter().enumerate() {
                 game.held[place] = u8::from(*key != 0 && held.contains(key));
             }
+            let press = pressed.iter().position(|p| p.0 == w.guest.about.id);
+            let press = press.map(|i| pressed.remove(i).1);
+            game.pressed = Pressed {
+                button: Text::new(press.as_deref().unwrap_or_default()),
+            };
             let answer = w.guest.update(&game);
             let fine = answer.is_ok();
             answers.push((w.guest.about.id.clone(), w.guest.about.name.clone(), answer));
             fine
         });
         let Ok(mut d) = lock.lock() else { return };
+        // The rest waits for the plugin's next turn, before newer ones.
+        pressed.append(&mut d.pressed);
+        pressed.retain(|p| list.iter().any(|w| w.guest.about.id == p.0));
+        d.pressed = pressed;
         if d.list.is_some() {
             // These answers belong to plugins or settings that changed meanwhile.
             continue;
@@ -240,6 +255,14 @@ impl Plugins {
         }
         self.desk.1.notify_one();
     }
+    /// The player pressed one of a plugin's buttons.
+    pub fn press(&self, id: &str, button: &str) {
+        if let Ok(mut d) = self.desk.0.lock()
+            && d.pressed.len() < PRESSES
+        {
+            d.pressed.push((id.into(), button.into()));
+        }
+    }
     /// What each plugin shows now, and whether that changed since the last call.
     pub fn shown(&mut self) -> (&BTreeMap<String, Shown>, bool) {
         let mut fresh = false;
@@ -250,6 +273,10 @@ impl Plugins {
             }
         }
         (&self.shown, fresh)
+    }
+    /// The same without looking for something newer.
+    pub fn latest(&self) -> &BTreeMap<String, Shown> {
+        &self.shown
     }
     /// Everything the plugins want changed.
     pub fn changes(&self) -> BTreeMap<&'static str, f32> {
@@ -337,6 +364,61 @@ mod tests {
         choices.switch("probe", false).unwrap();
         plugins.choose(&choices);
         wait(&mut plugins, |s| s.is_empty());
+    }
+
+    #[test]
+    fn a_button_reaches_its_plugin_once() {
+        // Shows how many updates came with a button that begins with an A.
+        const PRESSED: &str = "(i32.store8 (i32.const 9106) (i32.add (i32.load8_u (i32.const 9106)) (i32.eq (i32.load8_u (global.get $button)) (i32.const 65)))) (i64.const 39084202393618)";
+        let mut start = 0;
+        let game = Game {
+            pressed: Pressed {
+                button: Text::new("Add"),
+            },
+            ..Default::default()
+        };
+        let mut bytes = Vec::new();
+        crate::live::Wire::put(&game, &mut |b| bytes.extend_from_slice(b));
+        while !bytes[start..].starts_with(b"Add") {
+            start += 1;
+        }
+        let text = format!(
+            r#"(module (memory (export "memory") 1 4) (global $button i32 (i32.const {start}))
+              (data (i32.const 9100) "row\tA\t0\nbutton\tAdd")
+              (func (export "kestrel_input_v2") (result i32) i32.const 0)
+              (func (export "kestrel_update_v2") (param i32) (result i64) {PRESSED}))"#
+        );
+        let about: About = serde_json::from_str(
+            r#"{"id":"counter","name":"Counter","note":"A test","group":"Pause menu","sizes":["small","wide"],"on":true}"#,
+        )
+        .unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let (choices, _) = Choices::open(&folder.path().join("plugins.json"), 1);
+        let mut plugins = Plugins::new(vec![(about, wat::parse_str(text).unwrap())]).unwrap();
+        assert!(plugins.choose(&choices).is_empty());
+        let shows = |n: &str| {
+            let value = n.to_string();
+            let label = "A".into();
+            let text = Row::Text {
+                label,
+                value,
+                tint: None,
+            };
+            vec![text, Row::Button("Add".into())]
+        };
+        wait(&mut plugins, |s| {
+            s.get("counter").is_some_and(|s| s.rows == shows("0"))
+        });
+        plugins.press("counter", "Add");
+        plugins.press("counter", "Add");
+        plugins.press("counter", "Other");
+        plugins.press("gone", "Add");
+        wait(&mut plugins, |s| s["counter"].rows == shows("2"));
+        for _ in 0..60 {
+            plugins.submit(Game::default(), &[]);
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(plugins.shown().0["counter"].rows, shows("2"));
     }
 
     #[test]

@@ -15,6 +15,8 @@ mod gl;
 mod hide;
 #[cfg(windows)]
 mod host;
+#[cfg(windows)]
+mod media;
 mod notes;
 #[cfg(windows)]
 mod profiles;
@@ -28,6 +30,8 @@ mod stats;
 mod tape;
 #[cfg(windows)]
 mod tiles;
+#[cfg(windows)]
+mod widgets;
 #[cfg(windows)]
 mod world;
 

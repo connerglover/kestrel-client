@@ -356,6 +356,7 @@ public final class Plugins {
         // Kestrel counts these itself. Plugins never see them.
         b.putInt(won).putInt(swings).putInt(landed).putFloat(reaches);
         b.putInt(wheel);
+        b.putInt(mined);
     }
 
     private static int chunks;
@@ -370,6 +371,13 @@ public final class Plugins {
             chunks = end < 3 ? 0 : Integer.parseInt(all.substring(3, end).trim());
         }
         return chunks;
+    }
+
+    private static int mined;
+
+    /** The player broke a block, or tried to in creative mode. */
+    public static void mine() {
+        mined++;
     }
 
     private static int wheel;

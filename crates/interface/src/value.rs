@@ -114,7 +114,51 @@ pub const FUNCTIONS: &[(&str, usize, usize)] = &[
     ("contains", 2, 2),
     ("filter", 3, 3),
     ("pick", 2, 2),
+    ("pack", 2, 2),
 ];
+
+/// Give each of a list its place in a grid, by how many cells `wide` and `high`
+/// it is. Later ones fill the gaps that larger ones left.
+fn pack(list: &[Value], across: f64) -> Value {
+    let across = across.clamp(1., 24.) as usize;
+    let size = |v: &Value, name: &str| v.field(name).num().unwrap_or(1.).clamp(1., 24.) as usize;
+    let mut rows = Vec::<Vec<bool>>::new();
+    let mut placed = Vec::new();
+    for item in list {
+        let (wide, high) = (size(item, "wide").min(across), size(item, "high"));
+        let free = |rows: &[Vec<bool>], x: usize, y: usize| {
+            let mut under = rows.iter().skip(y).take(high);
+            under.all(|r| !r[x..x + wide].contains(&true))
+        };
+        let mut spots = (0..).flat_map(|y| (0..=across - wide).map(move |x| (x, y)));
+        // An empty row at the latest has room.
+        let Some((x, y)) = spots.find(|(x, y)| free(&rows, *x, *y)) else {
+            break;
+        };
+        rows.resize(rows.len().max(y + high), vec![false; across]);
+        for row in &mut rows[y..y + high] {
+            row[x..x + wide].fill(true);
+        }
+        placed.push((item, [x, y, wide, high]));
+    }
+    let all = rows.len() as f64;
+    let one = |(item, at): (&Value, [usize; 4])| {
+        let mut map = match item {
+            Value::Map(m) => (**m).clone(),
+            _ => BTreeMap::new(),
+        };
+        let names = ["x", "y", "wide", "high"];
+        map.extend(
+            names
+                .into_iter()
+                .zip(at)
+                .map(|(k, n)| (k.into(), (n as f64).into())),
+        );
+        map.insert("lines".into(), all.into());
+        Value::Map(Rc::new(map))
+    };
+    placed.into_iter().map(one).collect()
+}
 
 pub fn call(name: &str, args: &[Value]) -> Value {
     let n = |i: usize| args[i].num().unwrap_or(0.);
@@ -173,6 +217,7 @@ pub fn call(name: &str, args: &[Value]) -> Value {
             let has = |v: &&Value| v.field(&name).text().to_lowercase().contains(&text);
             args[0].list().iter().filter(has).cloned().collect()
         }
+        "pack" => pack(args[0].list(), n(1)),
         "pick" if matches!(args[0], Value::Map(_)) => args[0].field(&args[1].text()),
         "pick" if !args[0].list().is_empty() => {
             let list = args[0].list();

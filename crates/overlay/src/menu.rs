@@ -86,6 +86,10 @@ pub const CONTRACT: Contract = Contract {
         // Where the time goes, and which settings suit this computer.
         "speed",
         "advice",
+        // The pause menu's widgets and what they show.
+        "widgets",
+        "session",
+        "media",
     ],
     actions: &[
         ("resume", 0),
@@ -198,6 +202,13 @@ pub const CONTRACT: Contract = Contract {
         ("speed_use", 0),
         ("speed_record", 0),
         ("speed_save", 0),
+        ("widget_add", 1),
+        ("widget_remove", 1),
+        ("widget_size", 1),
+        ("widget_move", 2),
+        ("widget_press", 2),
+        ("timer_add", 1),
+        ("media_do", 2),
     ],
 };
 /// What the game can tell the menu. Anything else in its message is ignored.
@@ -619,6 +630,10 @@ impl Menu {
         let (send, path, to) = (self.pictures.0.clone(), path.to_string(), name.clone());
         std::thread::spawn(move || send.send((to, load_picture(&path, WHOLE))));
         name
+    }
+    /// Show a picture that didn't come from a file.
+    pub fn show_picture(&mut self, name: &str, picture: std::sync::Arc<Picture>) {
+        self.ui.set_picture(name, Rc::new(Picture::clone(&picture)));
     }
     fn load(&mut self, all: Vec<String>, most: [u32; 2]) {
         let mut new = all;
@@ -1456,6 +1471,77 @@ mod tests {
         assert_eq!(w.click("Copy"), ["shot_copy"]);
         assert_eq!(w.click("Delete"), ["shot_delete"]);
         assert_eq!(w.ui.state("shot").text().as_ref(), "");
+    }
+
+    #[test]
+    fn the_pause_menu_has_widgets_to_use_and_arrange() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let one = |id: &str, name: &str, wide: u32, high: u32, sizes: u32| {
+            let size = ["small", "wide", "large"][(wide + high - 2) as usize];
+            serde_json::json!({"id": id, "name": name, "size": size,
+                "sizes": sizes, "wide": wide, "high": high, "plugin": id == "counter", "rows": [
+                {"kind": "text", "label": "", "value": "4"}, {"kind": "button", "name": "Add"}]})
+        };
+        let facts = serde_json::json!({
+            "widgets": {
+                "list": [one("media", "Media player", 2, 2, 2), one("clock", "Clock", 1, 1, 2), one("counter", "Counter", 1, 1, 1),
+                    one("timer", "Timer", 1, 1, 1), one("notes", "Notes for this world", 2, 1, 3), one("shots", "Latest screenshots", 2, 1, 2)],
+                "more": [{"id": "place", "name": "Where you are"}], "plugins": [{"id": "tasks", "name": "Tasks"}],
+                "example": [{"text": "out.button(\"Add\");", "deep": 8}], "code": "code",
+            },
+            "session": {"date": "Wednesday, December 23", "time": "9:38 PM", "played": "12 min", "timer": "4:59", "timing": true},
+            "media": {"apps": [{"id": "a", "name": "Music app", "on": true}, {"id": "b", "name": "Browser", "on": false}],
+                "title": "Pale lanterns", "artist": "Northfold", "picture": "", "playing": true, "at": 0.3, "now": "1:11", "whole": "3:34",
+                "volume": 0.6, "can_play": true, "can_next": true, "can_previous": false, "can_seek": true, "can_shuffle": true},
+            "notes": {"here": "world:Valley", "places": [{"id": "world:Valley", "name": "Valley", "text": "Old", "marks": []}]},
+            "shots": {"list": [{"id": "a.png", "name": "Valley", "day": "Today, 14:02", "picture": ""}], "more": 0},
+        });
+        let facts = facts.as_object().unwrap().iter();
+        w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+        w.wait();
+        let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
+        assert!(sees(&w, "9:38 PM") && sees(&w, "Pale lanterns") && sees(&w, "3:34"));
+        for name in [
+            "Pause the music",
+            "Next",
+            "Shuffle, off",
+            "Show Browser",
+            "Volume",
+            "Place in Pale lanterns",
+        ] {
+            assert_eq!(w.click(name), ["media_do"], "{name}");
+        }
+        assert_eq!(w.click("Add, Counter"), ["widget_press"]);
+        assert_eq!(w.click("Stop, timer"), ["timer_add"]);
+        assert_eq!(w.click("Screenshot, Valley, Today, 14:02"), ["shot_show"]);
+        w.ui.shortcut("escape");
+        w.wait();
+        w.click("Write a note for Valley");
+        w.ui.insert(" oak");
+        assert_eq!(w.done(), ["note_write"]);
+        assert_eq!(w.ui.state("note_text").text().as_ref(), "Old oak");
+        w.click("Edit widgets");
+        assert!(!w.ui.state("writing").truthy());
+        // What a widget does rests while it can be moved.
+        w.point("Move Counter", 0.5);
+        w.ui.pointer_down();
+        w.point("Move Media player", 0.5);
+        w.ui.pointer_up();
+        assert_eq!(w.done(), ["widget_move"]);
+        assert_eq!(w.click("Size of Clock, small"), ["widget_size"]);
+        assert_eq!(w.click("Remove Counter"), ["widget_remove"]);
+        assert_eq!(w.click("Add Where you are"), ["widget_add"]);
+        assert_eq!(w.click("Add Tasks"), ["widget_add"]);
+        w.click("Make your own");
+        assert!(sees(&w, "out.button"));
+        assert_eq!(w.click("Copy example"), ["copy"]);
+        for _ in 0..2 {
+            w.ui.shortcut("escape");
+            assert!(w.done().is_empty());
+        }
+        w.ui.shortcut("escape");
+        assert_eq!(w.done(), ["resume"]);
     }
 
     #[test]

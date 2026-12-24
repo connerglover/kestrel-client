@@ -71,7 +71,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(PLAYER_LIST, 2);
         CALLS.put(PARTICLES, 3);
         CALLS.put(PLAYER, 1);
-        CALLS.put(INTERACTION, 1);
+        CALLS.put(INTERACTION, 2);
         CALLS.put(KEYS, 1);
         CALLS.put(CHAT_SCREEN, 1);
         CALLS.put(LOADING, 1);
@@ -340,6 +340,9 @@ public final class Agent implements ClassFileTransformer {
                 case "bda.a(Lwn;Lpk;)V": // attackEntity
                     super.visitVarInsn(Opcodes.ALOAD, 2);
                     call(PLUGINS, "hit", "(Ljava/lang/Object;)V");
+                    break;
+                case "bda.a(Lcj;Lcq;)Z": // breakBlock
+                    call(PLUGINS, "mine", "()V");
                     break;
                 case "avb.a(I)V": // onKeyPressed
                     super.visitVarInsn(Opcodes.ILOAD, 0);

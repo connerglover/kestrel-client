@@ -5,10 +5,12 @@ use crate::{
     book::{self, Book, Then},
     card,
     chat::Look as Said,
+    media::Media,
     profiles::Profiles,
     share::{FORMAT, Share},
     speed::{From, Speed},
     stats::Seen,
+    widgets::{self, Extra, Session},
     world::{Look, World},
 };
 use kestrel_editor::Stage;
@@ -21,9 +23,9 @@ use kestrel_overlay::{
 };
 use kestrel_plugins::{
     About, Choices, Plugins, Row,
-    about::CHANGES,
+    about::{CHANGES, PAUSE},
     choices,
-    live::{Card, FRAMES, Frames, Game, News, Places, SETTINGS, Wheel, Wire},
+    live::{Card, FRAMES, Frames, Game, News, Places, Pressed, SETTINGS, Wheel, Wire},
     panel,
 };
 use kestrel_render::Part;
@@ -65,6 +67,8 @@ fn refresh(looks: &Looks) -> Vec<String> {
         .filter_map(|f| looks.update(f).err())
         .collect()
 }
+/// Shows players how to make a widget.
+const EXAMPLE: &str = include_str!("../../../plugins/extra/counter.rs");
 const FAMILIAR_SETTING: &str = "mc_menus";
 
 pub struct Host {
@@ -110,6 +114,12 @@ pub struct Host {
     look: Option<(Look, [u32; 2])>,
     book: Book,
     card: card::Watch,
+    media: Media,
+    session: Session,
+    /// The game as it was last seen.
+    seen: Game,
+    /// Whether the pause menu shows.
+    paused: bool,
     /// When the last frame came, how many there were and how long each took.
     last: Option<Instant>,
     frames: i32,
@@ -163,8 +173,12 @@ fn long<T: Wire>() -> usize {
 /// and Kestrel itself knows everything after `aim`.
 fn game(block: &mut Block) -> Result<Game, String> {
     let own = SETTINGS * 5;
-    let later =
-        long::<Frames>() + long::<Card>() + long::<Places>() + long::<News>() + long::<Wheel>();
+    let later = long::<Frames>()
+        + long::<Card>()
+        + long::<Places>()
+        + long::<News>()
+        + long::<Wheel>()
+        + long::<Pressed>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
     bytes.extend_from_slice(block.bytes(whole - own - later)?);
@@ -370,6 +384,10 @@ impl Host {
             look: None,
             book,
             card: card::Watch::default(),
+            media: Media::default(),
+            session: Session::default(),
+            seen: Game::default(),
+            paused: false,
             last: None,
             frames: 0,
             times: [0.; FRAMES],
@@ -385,10 +403,14 @@ impl Host {
         host.watch_card();
         Ok(host)
     }
-    /// Ask about the graphics card only while a plugin shows it.
+    /// Whether a widget is in the pause menu, and that menu shows.
+    fn shows(&self, widget: &str) -> bool {
+        self.paused && !self.familiar() && widgets::has(self.options.widgets(), widget)
+    }
+    /// Ask about the graphics card only while something shows it.
     fn watch_card(&mut self) {
         let reads = |a: &About| a.reads.iter().any(|r| r == "card") && self.choices.on(a);
-        let wanted = self.plugins.all().any(reads);
+        let wanted = self.plugins.all().any(reads) || self.shows("computer");
         self.card.want(wanted, || self.share.card.clone());
     }
 
@@ -845,6 +867,65 @@ impl Host {
         }
         self.menu.shots(self.book.shots.pictures());
     }
+    /// The plugins that are made for the pause menu.
+    fn extras(&self) -> Vec<Extra<'_>> {
+        let all = self.plugins.all().filter(|a| a.group == PAUSE);
+        let shown = self.plugins.latest();
+        all.map(|about| Extra {
+            about,
+            on: self.choices.on(about),
+            rows: shown
+                .get(&about.id)
+                .map_or(Value::Null, |s| hud::rows(&s.rows)),
+        })
+        .collect()
+    }
+    /// Show the pause menu its widgets.
+    fn show_widgets(&mut self, now: f64) {
+        self.watch_card();
+        self.media.want(self.shows("media"));
+        if !self.paused {
+            return;
+        }
+        if let Some((name, picture)) = self.media.picture() {
+            self.menu.show_picture(&name, picture);
+        }
+        let list = widgets::data(self.options.widgets(), &self.extras(), EXAMPLE);
+        self.menu.fact("widgets", list);
+        self.menu.fact("media", self.media.data());
+        self.seen.card = self.card.now().unwrap_or_default();
+        // Written the way the player set the clock on the HUD.
+        let clock = self.plugins.find("clock");
+        let half = clock.is_none_or(|c| self.choices.value(c, "half") != false);
+        let session = self.session.data(now, &self.seen, half, &self.times);
+        self.menu.fact("session", session);
+    }
+    /// Carry out what the player did with the widgets.
+    fn widget_work(&mut self, all: Vec<(String, Vec<Value>)>) {
+        for (action, args) in all {
+            let word = |i: usize| args.get(i).map(|a| a.text()).unwrap_or_default();
+            match &*action {
+                "widget_press" => self.plugins.press(&word(0), &word(1)),
+                "media_do" => self.media.act(&word(0), &args[1]),
+                "timer_add" => {
+                    let now = self.start.elapsed().as_secs_f64();
+                    self.session.time(now, args[0].num().unwrap_or(0.));
+                }
+                _ => {
+                    let mut list = self.options.widgets().clone();
+                    let switch = widgets::act(&mut list, &action, &args, &self.extras());
+                    *self.options.widgets_mut() = list;
+                    if let Some((id, on)) = switch {
+                        if let Err(e) = self.choices.switch(&id, on) {
+                            self.menu.say(e);
+                        }
+                        self.choose();
+                        self.list_plugins();
+                    }
+                }
+            }
+        }
+    }
     /// What the graphics card's driver answers, once it had time to.
     fn show_card(&mut self) {
         let card = self.card.now().filter(|c| c.load >= 0. || c.used >= 0.);
@@ -1240,10 +1321,14 @@ impl Host {
         let all: Vec<_> = self.plugins.all().collect();
         let (choices, listening) = (&mut self.choices, &mut self.listening);
         let (mut touched, mut problem, mut layout) = (false, None, None);
-        let (mut noted, mut speed) = (Vec::new(), None);
+        let (mut noted, mut speed, mut placed) = (Vec::new(), None, Vec::new());
         let asks = self.menu.work_with(&mut self.options, &mut |name, args| {
             if book::knows(name) {
                 noted.push((name.to_string(), args.to_vec()));
+                return true;
+            }
+            if name.starts_with("widget_") || matches!(name, "media_do" | "timer_add") {
+                placed.push((name.to_string(), args.to_vec()));
                 return true;
             }
             if name.starts_with("speed_") {
@@ -1276,6 +1361,7 @@ impl Host {
             done.is_some()
         });
         self.book_work(noted);
+        self.widget_work(placed);
         if let Some(action) = speed {
             self.speed_work(&action);
         }
@@ -1494,6 +1580,7 @@ impl Host {
                 reach: block.num()?,
             };
             game.wheel.turned = block.int()?;
+            let mined = block.int()?;
             game.frames = Frames {
                 count: self.frames,
                 times: self.times,
@@ -1501,6 +1588,8 @@ impl Host {
             game.card = self.card.now().unwrap_or_default();
             let now = self.start.elapsed().as_secs_f64();
             self.book.see(now, &mut game, seen);
+            self.session.see(now, &game, mined);
+            self.seen = game;
             self.save_book(false);
             let p = &game.player;
             self.shown.place = [p.x, p.y, p.z].map(|n| n.floor() as i32);
@@ -1518,11 +1607,23 @@ impl Host {
             self.book.announce(book::PLUGIN, problem.clone());
             self.menu.say(problem);
         }
+        let now = self.start.elapsed().as_secs_f64();
+        if self.session.rings(now) {
+            self.book.over(now, "Your timer is over.".into());
+            if self.open {
+                self.menu.mention("Your timer is over.");
+            }
+        }
+        let aside: BTreeSet<_> = { self.plugins.all() }
+            .filter(|a| a.group == PAUSE)
+            .map(|a| a.id.clone())
+            .collect();
         let (all, fresh) = self.plugins.shown();
         let quiet = all.iter().filter(|p| p.1.rows.is_empty());
         let quiet: Vec<_> = quiet.map(|p| p.0.clone()).collect();
         if fresh {
             let rows = all.iter().filter(|p| !p.1.rows.is_empty());
+            let rows = rows.filter(|p| !aside.contains(p.0));
             self.shown.plugins = rows.map(|(id, s)| (id.clone(), s.rows.clone())).collect();
             // Older themes know these two by their own names.
             self.shown.fps = self
@@ -1675,6 +1776,8 @@ impl Host {
         }
         self.open = open;
         self.viewing = kind == 4;
+        self.paused = kind == 2;
+        self.show_widgets(now);
         self.take_drops(now);
         self.save_book(!open);
         if open {

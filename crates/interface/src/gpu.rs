@@ -817,8 +817,8 @@ impl Renderer {
         if self.pictures.get(name).is_some_and(same) {
             return;
         }
-        if name.starts_with(LIVE) {
-            self.pictures.retain(|n, _| !n.starts_with(LIVE));
+        if let Some(kind) = live(name) {
+            self.pictures.retain(|n, _| live(n) != Some(kind));
         }
         let group = upload(&self.device, &self.queue, &self.texture_layout, picture);
         self.pictures.insert(name.clone(), (picture.clone(), group));
@@ -968,8 +968,13 @@ fn bind(
     })
 }
 
-/// Names of pictures that are replaced often, followed by a number.
+/// Names of pictures that are replaced often, followed by a kind and a number.
 pub const LIVE: &str = "live ";
+/// The kind of such a picture. A new one takes the place of the others of its kind.
+pub(crate) fn live(name: &str) -> Option<&str> {
+    let (kind, _) = name.strip_prefix(LIVE)?.rsplit_once(' ')?;
+    Some(kind)
+}
 
 /// Upload with smaller copies, so shrunken pictures stay smooth.
 fn upload(

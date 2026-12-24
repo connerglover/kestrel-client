@@ -21,6 +21,7 @@ const API: f64 = 1.;
 
 pub type Result<T> = std::result::Result<T, String>;
 
+#[derive(Clone)]
 pub struct Picture {
     pub width: u32,
     pub height: u32,

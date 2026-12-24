@@ -159,6 +159,10 @@ fn tinted(tint: Option<u32>) -> Value {
         Value::Color([part(n, 16), part(n, 8), part(n, 0), 1.])
     })
 }
+/// A plugin's rows as themes see them.
+pub fn rows(all: &[Row]) -> Value {
+    all.iter().map(row).collect()
+}
 fn row(row: &Row) -> Value {
     match row {
         Row::Text { label, value, tint } => Value::map([
@@ -217,6 +221,9 @@ fn row(row: &Row) -> Value {
             ("mark", kind.as_str().into()),
             ("name", name.as_str().into()),
         ]),
+        Row::Button(name) => {
+            Value::map([("kind", "button".into()), ("name", name.as_str().into())])
+        }
         Row::Bars(all) => {
             let bar = |(high, marked): &(f32, bool)| {
                 Value::map([
@@ -255,7 +262,7 @@ fn plugin(rows: &[Row], options: &Value) -> Value {
     Value::map([
         ("on", (!rows.is_empty()).into()),
         ("set", Value::Map(Rc::new(set.collect()))),
-        ("rows", rows.iter().map(row).collect()),
+        ("rows", self::rows(rows)),
         ("keys", keys(true)),
         ("has", keys(false)),
         ("notes", Value::Map(Rc::new(notes.collect()))),

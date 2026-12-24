@@ -78,6 +78,9 @@ state sure = ""        // The backup that is about to be used or deleted
 state more_backups = false
 state measured = "Simple" // How much the page about speed says
 state shot = ""          // The screenshot that shows large
+state arranging = false  // The widgets in the pause menu can be moved
+state making = false     // How to make a widget shows
+state writing = false    // The note in the pause menu is being written
 
 let accent = style.accent
 let lighter = mix(accent, #ffffff, 0.3)
@@ -137,6 +140,11 @@ let i_progress = "M7 4.500h10v5a5 5 0 0 1-10 0ZM7 6H4v1.500A3 3 0 0 0 7 10.500M1
 let i_shots = "M4 7.500h4l1.500-2h5l1.500 2h4v11H4ZM12 9.700a3.200 3.200 0 1 1 0 6.400 3.200 3.200 0 0 1 0-6.400"
 let i_notes = "M6 4.500h12v15H6ZM9 9h6M9 12.300h6M9 15.600h3.500"
 let i_stats = "M5 19.500h14M7 16v-4.500M12 16V6M17 16V9"
+let i_pause = "M7 5.500h3.500v13H7ZM13.500 5.500H17v13h-3.500Z"
+let i_next = "M6 6v12l8.500-6ZM16 6h2.500v12H16Z"
+let i_previous = "M18 6v12l-8.500-6ZM8 6H5.500v12H8Z"
+let i_shuffle = "M4 7h3l9 10h4M4 17h3l2.500-2.800M13.500 9.800 16 7h4M18 4.500 20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500"
+let i_repeat = "M5 11V9.500q0-3 3-3h11M16.500 4 19 6.500 16.500 9M19 13v1.500q0 3-3 3H5M7.500 20 5 17.500 7.500 15"
 let i_general = "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M6 17a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0"
 
 let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Kestrel"
@@ -172,6 +180,9 @@ key "escape" {
   else if page == "create" { set page = "worlds" }
   else if familiar and contains(options_pages, page) { set page = "options" }
   else if page != "" { set seek = false  set page = "" }
+  else if writing { set writing = false }
+  else if making { set making = false }
+  else if arranging { set arranging = false }
   else if status == "paused" or status == "ready" or status == "terminal" or status == "quick" { resume() }
 }
 // Right Shift, or the key the player chose instead.
@@ -592,9 +603,12 @@ part Loading() {
 }
 
 // ---------- The pause menu and the death screen ----------
+let widgeted = status == "paused" and widgets and width >= 620
+let pause_wide = widgeted ? clamp(width * 0.24, 200, 300) : min(width - 32, 320)
 part Pause() {
+  if widgeted { Widgets(width - pause_wide - 46) }
   column {
-    absolute: true  left: 16  top: 16  bottom: 16  width: min(width - 32, 320)
+    absolute: true  left: 16  top: 16  bottom: 16  width: pause_wide
     padding: short ? 18 : 24  gap: 8  radius: 14  scroll: true
     glass: blur  fill: tint  border: 1  border_color: rule
     shadow: 40  shadow_color: #00000059  shadow_y: 12
@@ -628,6 +642,201 @@ part Pause() {
       if not (status == "dead" and here and here.hard) { row { radius: 10  on click { quit() }  column { grow: 1  Big(here and here.server ? "Disconnect" : "Save and quit", false) } } }
     }
   }
+}
+
+// ---------- Widgets in the pause menu ----------
+let cell_high = 124
+let cell_gap = 12
+let size_names = [["small", "Small"], ["wide", "Wide"], ["large", "Large"]]
+part Widgets(room) {
+  let per_row = room >= 740 ? 4 : 2
+  let cell = floor((room - cell_gap * (per_row - 1)) / per_row)
+  let all = pack(widgets.list, per_row)
+  column {
+    absolute: true  right: 16  top: 16  bottom: 16  width: room  gap: 10
+    enter 320ms out { x: 28  opacity: 0 }
+    row {
+      min_height: 36  gap: 10  align: center  shrink: 0
+      text { text: arranging ? "Drag to move. The arrow keys work too." : ""  grow: 1  width: 0 }
+      row { radius: 10  label: arranging ? "Done" : "Edit widgets"  on click { set making = false  set arranging = not arranging }
+        row { height: 36  padding: [0, 14]  radius: 10  align: center  weight: 660  fill: arranging ? (hover ? lighter : accent) : hover ? plate_hot : plate  color: arranging ? on_accent : ink  animate fill 140ms  text { text: arranging ? "Done" : "Edit widgets" } } }
+    }
+    if len(all) == 0 {
+      column { grow: 1  align: center  justify: center  gap: 6  text { text: "No widgets"  size: 18  weight: 720 }  text { text: arranging ? "Add one below." : "Choose Edit widgets to add some."  color: soft } }
+    } else {
+      column {
+        grow: 1  height: 0  min_height: 0  scroll: true  radius: 16
+        box {
+          height: pick(all, 0).lines * (cell_high + cell_gap) - cell_gap  shrink: 0
+          each w in all {
+            let wide = w.wide * (cell + cell_gap) - cell_gap
+            let high = w.high * (cell_high + cell_gap) - cell_gap
+            box {
+              absolute: true  left: 0  top: 0  width: wide  height: high  radius: 16  clip: true
+              x: w.x * (cell + cell_gap)  y: w.y * (cell_high + cell_gap)
+              fill: alpha(base, solid ? 1 : 0.7)  border: 1  border_color: rule
+              animate x, y 320ms out
+              enter 200ms { opacity: 0 }
+              column { width: wide  height: high  padding: [13, 15]  disabled: arranging  Widget(w, wide, high) }
+              if arranging { Carry(w) }
+            }
+          }
+        }
+      }
+    }
+    if arranging { Tray() }
+  }
+}
+part Carry(w) {
+  let many = w.sizes > 1
+  box {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 16  label: "Move " + w.name
+    fill: pressed ? #ffffff2e : hover ? #ffffff14 : clear  border: pressed or hover ? 2 : 0  border_color: #ffffff90
+    on carry { widget_move(w.id, over) }
+  }
+  row {
+    absolute: true  right: 8  top: 8  gap: 5  size: 12  weight: 680
+    if many {
+      row { radius: 8  label: "Size of " + w.name + ", " + w.size  on click { widget_size(w.id) }
+        row { height: 28  padding: [0, 9]  radius: 8  align: center  fill: hover ? #3a3a3a : #111111e6  each s in size_names { if pick(s, 0) == w.size { text { text: pick(s, 1) } } } } }
+    }
+    row { radius: 8  label: "Remove " + w.name  on click { widget_remove(w.id) }
+      row { width: 28  height: 28  radius: 8  align: center  justify: center  fill: hover ? bad : #111111e6  Glyph(i_cross, 15) } }
+  }
+}
+part Adder(w) {
+  row { radius: 8  label: "Add " + w.name  on click { widget_add(w.id) }
+    row { height: 32  padding: [0, 11]  gap: 6  radius: 8  align: center  size: 13  weight: 640  fill: hover ? hovered : faint  animate fill 140ms  Glyph(i_plus, 15)  text { text: w.name } } }
+}
+part Tray() {
+  column {
+    shrink: 0  padding: [12, 14]  gap: 9  radius: 16  fill: alpha(base, solid ? 1 : 0.8)  border: 1  border_color: rule
+    enter 300ms out { opacity: 0  y: 20 }
+    if making {
+      row { align: center  text { text: "Make your own"  weight: 720  grow: 1 }  row { radius: 8  on click { copy(widgets.code, "The example is copied.") }  Small("Copy example", false) }  row { margin: [0, 0, 0, 8]  radius: 8  on click { set making = false }  Small("Back", false) } }
+      text { text: "A widget is a plugin in the group Pause menu. It shows text, bars, items and buttons, and it can't open files or use the network. The launcher adds it under Plugins, Add a plugin."  size: 12.5  color: soft  wrap: true }
+      column {
+        max_height: short ? 110 : 190  scroll: true  padding: [9, 12]  radius: 10  fill: #00000059  size: 12.5
+        each l in widgets.example { row { min_height: 17  shrink: 0  padding: [0, 0, 0, l.deep * 5]  text { text: l.text  line: 1.35 } } }
+      }
+    } else {
+      text { text: "Add a widget"  weight: 720 }
+      if len(widgets.more) == 0 { text { text: "All of them are in use."  size: 13  color: soft } }
+      else { row { wrap: true  gap: 7  each w in widgets.more { Adder(w) } } }
+      text { text: "From your plugins"  weight: 720 }
+      row { wrap: true  gap: 7  each w in widgets.plugins { Adder(w) }  row { radius: 8  on click { set making = true }  Small("Make your own", false) } }
+    }
+  }
+}
+part Sort(name) { text { text: name  size: 12.5  weight: 640  color: soft  shrink: 0 } }
+part Measure(value, name) {
+  column { grow: 1  width: 0  min_width: 0  text { text: value  size: 20  weight: 740  spacing: -0.03  line: 1.25 }  text { text: name  size: 12.5  color: soft } }
+}
+part Slim(name, value, what) {
+  box {
+    label: name  value: value  step: 0.05  height: 18  justify: center  radius: 6
+    on slide { media_do(what, at) }
+    let hot = hover or pressed or focus
+    box { height: 4  radius: 2  fill: #ffffff38 }
+    box { absolute: true  left: 0  top: 7  height: 4  radius: 2  fill: accent  width: 100% * value }
+    box { absolute: true  left: 100% * value  top: 3  width: 12  height: 12  radius: 6  margin: [0, 0, 0, -6]  fill: #ffffff  scale: hot ? 1.2 : 1  animate scale 220ms spring }
+  }
+}
+part Play(name, shape, what, can, on, full) {
+  row { radius: 10  label: name  disabled: not can  opacity: can ? 1 : 0.35  on click { media_do(what, 0) }
+    row { width: 34  height: 34  radius: 10  align: center  justify: center  color: on ? ink : #ffffff80  fill: hover ? hovered : clear  animate fill 140ms  icon { path: shape  width: 18  height: 18  stroke: full ? 0 : 1.7 } } }
+}
+part Keys(all) {
+  row {
+    align: center  gap: 4  shrink: 0
+    if all { Play(media.shuffle ? "Shuffle, on" : "Shuffle, off", i_shuffle, "shuffle", media.can_shuffle, media.shuffle, false) }
+    Play("Previous", i_previous, "previous", media.can_previous, true, true)
+    row { radius: 21  label: media.playing ? "Pause the music" : "Play the music"  disabled: not media.can_play  on click { media_do("play", 0) }
+      row { width: 42  height: 42  radius: 21  align: center  justify: center  fill: hover ? #ffffff : accent  color: on_accent  scale: pressed ? 0.95 : 1  animate scale 220ms spring  icon { path: media.playing ? i_pause : i_play  width: 18  height: 18  stroke: 0 } } }
+    Play("Next", i_next, "next", media.can_next, true, true)
+    if all { Play(media.repeat ? "Repeat, on" : "Repeat, off", i_repeat, "repeat", media.can_repeat, media.repeat, false) }
+  }
+}
+part Cover(size) {
+  box {
+    width: size  height: size  radius: 11  shrink: 0  fill: #ffffff14  align: center  justify: center  color: #ffffff66
+    Glyph(i_sound, size * 0.3)
+    if media.picture != "" { image { source: media.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  radius: 11 } }
+  }
+}
+part Player(w, wide, high) {
+  if not media { Sort(w.name)  column { grow: 1  justify: center  align: center  gap: 4  text { text: "Nothing is playing"  weight: 700 }  text { text: "Start music or a video in another app."  size: 12.5  color: soft  wrap: true  text_align: center } } }
+  else if w.size == "wide" {
+    row {
+      grow: 1  gap: 14  align: center
+      Cover(high - 28)
+      column { grow: 1  width: 0  min_width: 0  text { text: media.title  size: 16  weight: 740  spacing: -0.02 }  text { text: media.artist  size: 12.5  color: soft }
+        row { align: center  gap: 10  margin: [4, 0, 0, 0]  Keys(false)  if media.can_seek and wide > 330 { column { grow: 1  width: 0  Slim("Place in " + media.title, media.at, "seek") } } } }
+    }
+  } else {
+    row {
+      grow: 1  gap: 16  align: center
+      Cover(min(wide * 0.38, high - 30))
+      column {
+        grow: 1  width: 0  min_width: 0  height: high - 28
+        row { gap: 2  margin: [0, 0, 6, -4]  shrink: 0  size: 12  weight: 650
+          each a in media.apps { if index < 3 { row { radius: 7  label: "Show " + a.name  on click { media_do("app", a.id) }  row { height: 26  padding: [0, 9]  radius: 7  align: center  fill: a.on ? chosen : hover ? faint : clear  color: a.on ? ink : soft  text { text: a.name  max_width: 92 } } } } } }
+        text { text: media.title  size: 18  weight: 740  spacing: -0.02  shrink: 0 }
+        text { text: media.artist  size: 12.5  color: soft  shrink: 0 }
+        box { grow: 1 }
+        if media.whole != "" {
+          if media.can_seek { Slim("Place in " + media.title, media.at, "seek") }
+          else { box { height: 18  justify: center  box { height: 4  radius: 2  fill: #ffffff24 }  box { absolute: true  left: 0  top: 7  height: 4  radius: 2  fill: #ffffff80  width: 100% * media.at } } }
+          row { justify: between  size: 12  color: soft  shrink: 0  text { text: media.now }  text { text: media.whole } }
+        }
+        Keys(true)
+        if media.volume or media.volume == 0 { row { gap: 8  align: center  margin: [6, 0, 0, 0]  shrink: 0  Glyph(i_sound, 17)  column { grow: 1  width: 0  Slim("Volume", media.volume, "volume") } } }
+      }
+    }
+  }
+}
+part Rows(w) {
+  let rows = w.rows
+  Sort(w.name)
+  box { grow: 1 }
+  each r in rows {
+    if r.kind == "bars" { row { height: 30  gap: 1  align: end  each b in r.bars { box { grow: 1  height: max(1, b.high * 30)  fill: b.marked ? accent : #ffffff70 } } } }
+  }
+  row {
+    align: end  gap: 10  wrap: w.size == "large"
+    each r in rows {
+      if r.kind == "text" { column { grow: 1  text { text: r.value  size: r.label == "" ? 30 : 20  weight: 750  spacing: -0.035  line: 1.2  color: r.tint ? r.tint : ink }  if r.label != "" { text { text: r.label  size: 12.5  color: soft } } } }
+      if r.kind == "item" or r.kind == "effect" { row { align: center  gap: 6  box { width: 28  height: 28  piece: r.picture }  text { text: r.value  weight: 660 } } }
+      if r.kind == "slot" { box { width: 32  height: 32  radius: 6  fill: faint  align: center  justify: center  box { width: 28  height: 28  piece: r.picture } } }
+    }
+    each r in rows { if r.kind == "button" { row { radius: 8  label: r.name + ", " + w.name  on click { widget_press(w.id, r.name) }  Small(r.name, false) } } }
+  }
+}
+part Widget(w, wide, high) {
+  if w.plugin { Rows(w) }
+  else if w.id == "media" { Player(w, wide, high) }
+  else if session {
+    if w.id == "clock" { Sort(arranging ? w.name : session.date)  box { grow: 1 }  text { text: session.time  size: 33  weight: 760  spacing: -0.045  line: 1.15 }  text { text: "Playing for " + session.played  size: 12.5  color: soft } }
+    if w.id == "session" { Sort(w.name)  box { grow: 1 }  row { gap: 10  Measure(session.played, "Played")  Measure(session.went, "Travelled")  if w.size == "wide" { Measure(session.mined, "Blocks broken")  Measure(session.deaths, "Deaths") } } }
+    if w.id == "computer" { Sort(w.name)  box { grow: 1 }  row { gap: 10  Measure(session.fps, "FPS")  if session.card != "" { Measure(session.card, "Graphics card") } else { Measure(session.memory, "Memory") }  if w.size == "wide" { if session.card != "" { Measure(session.memory, "Memory") }  Measure(session.frame, "Per frame") } } }
+    if w.id == "place" { Sort(w.name)  box { grow: 1 }  Large(session.place, session.biome + ", day " + session.day) }
+    if w.id == "timer" { Sort(w.name)  box { grow: 1 }  text { text: session.timer  size: 30  weight: 760  spacing: -0.045  line: 1.15 }
+      row { gap: 6  margin: [4, 0, 0, 0]  size: 12  Tiny("Add 5 min", 300)  Tiny("1 min", 60)  if session.timing { Tiny("Stop", 0) } } }
+    if w.id == "shots" {
+      Sort(w.name)
+      if len(shots.list) == 0 { column { grow: 1  justify: center  text { text: "Press F2 while you play to take one."  size: 13  color: soft  wrap: true } } }
+      else { row { grow: 1  gap: 8  margin: [8, 0, 0, 0]  each s in shots.list { if index < 3 { box { grow: 1  width: 0  radius: 9  label: "Screenshot, " + s.name + ", " + s.day  on click { shot_show(s.id)  set shot = s.id }  fill: faint  scale: hover ? 1.03 : 1  animate scale 250ms out  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  radius: 9 } } } } } }
+    }
+    if w.id == "notes" and notes.here != "" { each p in notes.places { if p.id == notes.here {
+      Sort(w.name)
+      if writing { box { grow: 1  height: 0  margin: [4, 0, 0, 0]  scroll: true  input { bind: note_text  lines: true  autofocus: true  caret: "end"  limit: 4000  min_height: high - 52  shrink: 0  line: 1.45  label: "Note for " + p.name  on change { note_write(p.id, note_text) }  on leave { set writing = false } } } }
+      else { box { grow: 1  height: 0  margin: [4, 0, 0, 0]  clip: true  radius: 6  label: "Write a note for " + p.name  on click { set note_text = p.text  set writing = true }  text { text: p.text == "" ? "Click to write something down." : p.text  wrap: true  line: 1.45  color: p.text == "" ? soft : ink } } }
+    } } }
+  }
+}
+part Large(value, name) { text { text: value  size: 20  weight: 740  spacing: -0.03  line: 1.25 }  text { text: name  size: 12.5  color: soft } }
+part Tiny(name, seconds) {
+  row { radius: 7  label: name + ", timer"  on click { timer_add(seconds) }  row { height: 26  padding: [0, 9]  radius: 7  align: center  weight: 650  fill: hover ? hovered : faint  animate fill 140ms  text { text: name } } }
 }
 
 // ---------- The familiar menus, arranged like Minecraft's ----------

@@ -172,6 +172,7 @@ pub const KINDS: &[&str] = &["box", "row", "column", "text", "icon", "image", "i
 pub const EVENTS: &[&str] = &[
     "click",
     "slide",
+    "carry",
     "submit",
     "change",
     "swipe_left",
@@ -1083,6 +1084,8 @@ impl Check<'_> {
                     let n = self.names.len();
                     if *event == "slide" {
                         self.names.extend(["at".into(), "down".into()]);
+                    } else if *event == "carry" {
+                        self.names.push("over".into());
                     }
                     self.actions(actions)?;
                     self.names.truncate(n);
