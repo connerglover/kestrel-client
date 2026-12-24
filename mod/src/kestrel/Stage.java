@@ -10,6 +10,9 @@ import java.util.Calendar;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
@@ -30,6 +33,7 @@ import net.minecraft.stat.StatHandler;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.LevelGeneratorType;
@@ -135,6 +139,8 @@ final class Stage {
     private static Bird bird;
     private static ClientPlayerEntity eye;
     private static ClientPlayerInteractionManager hands;
+    /** How far up and aside of the figure the player was, if they were in the air. */
+    private static double[] lift = new double[3];
     /** The world the player just left. The game still has all of it. */
     private static Place left;
     private static ClientWorld leftWorld;
@@ -307,6 +313,7 @@ final class Stage {
         if (has == null) {
             client.worldRenderer.setWorld(next);
         }
+        land(next, place);
         closed = !next.hasDirectSunlight(new BlockPos(place.x, place.y + 1.6, place.z));
         face();
         stood = place.yaw + turned;
@@ -442,9 +449,77 @@ final class Stage {
     private static double[] eyes() {
         double yaw = Math.toRadians(at.yaw);
         double pitch = Math.toRadians(at.pitch);
-        double y = at.y + 1.62;
-        return new double[] {at.x, y, at.z, at.x - Math.sin(yaw) * Math.cos(pitch) * 10, y - Math.sin(pitch) * 10,
-            at.z + Math.cos(yaw) * Math.cos(pitch) * 10, MinecraftClient.getInstance().options.fov};
+        double x = at.x + lift[0];
+        double y = at.y + lift[1] + 1.62;
+        double z = at.z + lift[2];
+        return new double[] {x, y, z, x - Math.sin(yaw) * Math.cos(pitch) * 10, y - Math.sin(pitch) * 10,
+            z + Math.cos(yaw) * Math.cos(pitch) * 10, MinecraftClient.getInstance().options.fov};
+    }
+
+    /** Nobody hovers in the menu. Whoever left in the air stands on the nearest ground below. */
+    private static void land(ClientWorld world, Place place) {
+        lift = new double[3];
+        Block around = world.getBlockState(new BlockPos(place.x, place.y, place.z)).getBlock();
+        if (around.getMaterial().isFluid() || around == Blocks.LADDER || around == Blocks.VINE) {
+            return;
+        }
+        double[] best = null;
+        double nearest = Double.MAX_VALUE;
+        double sky = place.dimension == -1 ? place.y : 255;
+        // Over water or nothing at all, the shore is somewhere else.
+        for (int side = 0; side <= 48 && nearest > side * side; side += 4) {
+            for (int i = -side; i <= side; i += 4) {
+                for (int k = -side; k <= side; k += Math.abs(i) == side || side == 0 ? 4 : 2 * side) {
+                    double y = ground(world, place.x + i, side == 0 ? place.y : sky, place.z + k, false);
+                    if (y >= 0 && i * i + k * k < nearest) {
+                        nearest = i * i + k * k;
+                        best = new double[] {i, y, k};
+                    }
+                }
+            }
+        }
+        if (best == null) {
+            // Far out at sea they stand in the water.
+            best = new double[] {0, ground(world, place.x, place.y, place.z, true), 0};
+        }
+        if (best[1] < 0 || nearest == 0 && place.y - best[1] < 0.01) {
+            return;
+        }
+        lift = new double[] {-best[0], place.y - best[1], -best[2]};
+        place.x += best[0];
+        place.y = best[1];
+        place.z += best[2];
+    }
+
+    /** The top of the first thing below that carries a player, or -1 with nothing there. So is a liquid, unless `wet`. */
+    private static double ground(ClientWorld world, double x, double from, double z, boolean wet) {
+        for (int y = (int) Math.floor(Math.min(from, 255)); y >= 0; y--) {
+            double top = -1;
+            for (int corner = 0; corner < 5; corner++) {
+                BlockPos pos = new BlockPos(corner == 4 ? x : x + (corner % 2 - 0.5) * 0.58, y,
+                        corner == 4 ? z : z + (corner / 2 - 0.5) * 0.58);
+                BlockState state = world.getBlockState(pos);
+                if (state.getBlock().getMaterial().isFluid()) {
+                    return wet ? y : -1;
+                }
+                Box box = state.getBlock().getCollisionBox(world, pos, state);
+                if (box != null && box.maxY <= from + 0.05) {
+                    top = Math.max(top, box.maxY);
+                }
+            }
+            if (top > from - 0.1 && top >= 0) {
+                return top;
+            }
+            if (top >= 0 && open(world, new BlockPos(x, top + 0.5, z)) && open(world, new BlockPos(x, top + 1.5, z))) {
+                return top;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean open(ClientWorld world, BlockPos pos) {
+        BlockState state = world.getBlockState(pos);
+        return state.getBlock().getCollisionBox(world, pos, state) == null;
     }
 
     private static double[] perch() {
