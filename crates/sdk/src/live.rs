@@ -212,6 +212,11 @@ groups! {
         kind: i32,
         text: Text<120>,
     }
+    /// `wheel`
+    Wheel {
+        /// Steps the mouse wheel turned away from the player since the game started.
+        turned: i32,
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -228,7 +233,23 @@ groups! {
         card: Card,
         places: Places,
         news: News,
+        wheel: Wheel,
     }
+}
+
+/// Colors for values that are good, fair, low and bad.
+pub const GRADES: [i32; 4] = [0x9fdcb4, 0xffd98a, 0xffb185, 0xff8d7e];
+/// The color for a value, by where the grades below the best one begin.
+pub fn grade(value: i32, steps: [i32; 3]) -> i32 {
+    let rising = steps[0] < steps[2];
+    let past = |step: &&i32| {
+        if rising {
+            value >= **step
+        } else {
+            value <= **step
+        }
+    };
+    GRADES[steps.iter().take_while(past).count()]
 }
 
 impl Game {
@@ -317,6 +338,13 @@ impl Out {
     pub fn row(&mut self, label: &str, value: impl fmt::Display) {
         self.add(format_args!("row\t{label}\t{value}"));
     }
+    /// The same in a color, or in the theme's own.
+    pub fn row_in(&mut self, tint: Option<i32>, label: &str, value: impl fmt::Display) {
+        match tint {
+            Some(tint) => self.add(format_args!("row\t{label}\t{value}\t{tint}")),
+            None => self.row(label, value),
+        }
+    }
     /// A key, and whether it is held.
     pub fn key(&mut self, name: &str, down: bool) {
         self.add(format_args!("key\t{name}\t{}", u8::from(down)));
@@ -333,6 +361,16 @@ impl Out {
     /// An effect such as Speed, with its picture.
     pub fn effect(&mut self, id: i32, name: impl fmt::Display, value: impl fmt::Display) {
         self.add(format_args!("effect\t{id}\t{name}\t{value}"));
+    }
+    /// The same with its value in a color.
+    pub fn effect_in(
+        &mut self,
+        tint: i32,
+        id: i32,
+        name: impl fmt::Display,
+        value: impl fmt::Display,
+    ) {
+        self.add(format_args!("effect\t{id}\t{name}\t{value}\t{tint}"));
     }
     /// A stack of items in a grid. An `id` of 0 is an empty place.
     pub fn slot(&mut self, id: i32, kind: i32, count: i32) {

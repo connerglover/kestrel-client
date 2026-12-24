@@ -55,10 +55,11 @@ public final class Plugins {
     private static float[] values = {};
 
     // Looked up once, since they are asked for all the time.
-    private static int zoom, steady, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
+    private static int zoom, zoomSlow, zoomGlide, zoomWheel, steady, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
             fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
             boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong,
-            handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark;
+            handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossDot, crossOutline, crossStrength,
+            crossBlend, crossThird;
 
     private static int[] watched = {};
     private static long sampled;
@@ -88,6 +89,9 @@ public final class Plugins {
         values = new float[PLACES.size()];
         Arrays.fill(values, NONE);
         zoom = place("zoom");
+        zoomSlow = place("zoom_slow");
+        zoomGlide = place("zoom_glide");
+        zoomWheel = place("zoom_wheel");
         steady = place("fov_steady");
         bright = place("bright");
         time = place("time");
@@ -130,6 +134,11 @@ public final class Plugins {
         crossGrow = place("crosshair_grow");
         crossSpread = place("crosshair_spread");
         crossMark = place("crosshair_mark");
+        crossDot = place("crosshair_dot");
+        crossOutline = place("crosshair_outline");
+        crossStrength = place("crosshair_strength");
+        crossBlend = place("crosshair_blend");
+        crossThird = place("crosshair_third");
     }
 
     private static int place(String name) {
@@ -327,7 +336,7 @@ public final class Plugins {
         long day = changed == null ? world.getLevelProperties().getTimeOfDay() : realTime;
         b.putInt((int) day).putInt((int) Math.floorMod(day, 24000L));
         flag(b, changed == null ? world.isRaining() : realRain[1] > 0.2);
-        b.putInt(world.getLightLevel(here)).putInt(world.getLoadedEntities().size()).putInt(0);
+        b.putInt(world.getLightLevel(here)).putInt(world.getLoadedEntities().size()).putInt(chunks(client, nano));
         words(b, world.getBiome(here).name, 32);
         List<?> packs = client.getResourcePackLoader().getSelectedResourcePacks();
         words(b, packs.isEmpty() ? "Default"
@@ -346,6 +355,31 @@ public final class Plugins {
         flag(b, false);
         // Kestrel counts these itself. Plugins never see them.
         b.putInt(won).putInt(swings).putInt(landed).putFloat(reaches);
+        b.putInt(wheel);
+    }
+
+    private static int chunks;
+    private static long counted;
+
+    /** How many parts of the world the game draws, a few times a second. */
+    private static int chunks(MinecraftClient client, long now) {
+        if (now - counted > 250000000L) {
+            counted = now;
+            String all = client.worldRenderer.getChunksDebugString();
+            int end = all.indexOf('/');
+            chunks = end < 3 ? 0 : Integer.parseInt(all.substring(3, end).trim());
+        }
+        return chunks;
+    }
+
+    private static int wheel;
+
+    /** The mouse wheel turned while playing. */
+    public static void wheel(Object inventory, int by) {
+        wheel += Integer.signum(by);
+        if (!on(zoomWheel)) {
+            ((net.minecraft.entity.player.PlayerInventory) inventory).scrollInHotbar(by);
+        }
     }
 
     /** Another player that the server lists, and not one of its own figures. */
@@ -545,10 +579,19 @@ public final class Plugins {
     private static boolean sneaking;
     private static boolean boxed;
 
+    private static boolean gliding;
+    /** Whether the player had turned on the game's own smooth camera. */
+    private static boolean usual;
+
     private static void apply(MinecraftClient client) {
         GameOptions o = client.options;
         sprinting = hold(client, o.sprintKey, on(sprint), sprinting);
         sneaking = hold(client, o.sneakKey, on(sneak), sneaking);
+        if (on(zoomGlide) != gliding) {
+            gliding = !gliding;
+            usual = gliding ? o.smoothCameraEnabled : usual;
+            o.smoothCameraEnabled = gliding || usual;
+        }
         if (on(boxes) != boxed) {
             boxed = !boxed;
             client.getEntityRenderManager().setRenderHitboxes(boxed);
@@ -649,8 +692,9 @@ public final class Plugins {
     /** The mouse moved. The game passes how far to turn. */
     public static void turn(Object who, float x, float y) {
         Entity player = (Entity) who;
-        x /= zoom();
-        y /= zoom();
+        float slower = 1 + (zoom() - 1) * get(zoomSlow, 1);
+        x /= slower;
+        y /= slower;
         MinecraftClient client = client();
         boolean want = on(around) && client.currentScreen == null;
         if (want != looking) {
@@ -933,12 +977,16 @@ public final class Plugins {
         float grow = get(crossGrow, 1);
         float spread = get(crossSpread, 0);
         float mark = get(crossMark, 0);
-        boolean plain = shape == 0 && tint != tint && grow == 1 && spread == 0;
+        float outline = get(crossOutline, 0);
+        float strength = get(crossStrength, 1);
+        // Minecraft's own shape keeps Minecraft's own look until something changes it.
+        boolean plain = shape == 0 && tint != tint && grow == 1 && spread == 0 && !on(crossDot) && outline == 0
+                && strength == 1 && get(crossColor, 0xFFFFFF) == 0xFFFFFF && client().options.perspective == 0;
         if (!usual || plain && mark <= 0) {
             return usual;
         }
         MinecraftClient client = client();
-        if (shape == 6 || client.options.perspective != 0) {
+        if (shape == 6 || client.options.perspective != 0 && !on(crossThird)) {
             return shape == 0;
         }
         Window window = new Window(client);
@@ -956,35 +1004,22 @@ public final class Plugins {
         GlStateManager.disableTexture();
         GlStateManager.enableBlend();
         GlStateManager.blendFuncSeparate(770, 771, 1, 0);
-        GlStateManager.color((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, 1);
-        float half = wide / 2;
-        if (plain) {
-            // Minecraft draws its own as usual.
-        } else if (shape <= 1) {
-            bar(-half, -gap - size, half, -gap);
-            bar(-half, gap, half, gap + size);
-            bar(-gap - size, -half, -gap, half);
-            bar(gap, -half, gap + size, half);
-        } else if (shape == 2) {
-            ring(0, Math.max(1, size / 2));
-        } else if (shape == 3) {
-            ring(size, size + wide);
-        } else if (shape == 4) {
-            bar(-size - wide, -size - wide, size + wide, -size);
-            bar(-size - wide, size, size + wide, size + wide);
-            bar(-size - wide, -size, -size, size);
-            bar(size, -size, size + wide, size);
-        } else {
-            GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
-            float low = size * 1.2f;
-            GL11.glVertex2f(-size, low);
-            GL11.glVertex2f(-size + wide * 1.6f, low);
-            GL11.glVertex2f(0, 0);
-            GL11.glVertex2f(0, wide * 1.8f);
-            GL11.glVertex2f(size, low);
-            GL11.glVertex2f(size - wide * 1.6f, low);
-            GL11.glEnd();
+        if (!plain && outline > 0) {
+            GlStateManager.color(0, 0, 0, strength * 0.8f);
+            shape(shape, size, gap, wide, outline);
         }
+        // Inverting takes a color's brightness for its strength.
+        boolean invert = !plain && (on(crossBlend) || shape == 0 && tint != tint);
+        float by = invert ? strength : 1;
+        if (invert) {
+            GlStateManager.blendFuncSeparate(775, 769, 1, 0);
+        }
+        GlStateManager.color((color >> 16 & 255) / 255f * by, (color >> 8 & 255) / 255f * by, (color & 255) / 255f * by,
+                invert ? 1 : strength);
+        if (!plain) {
+            shape(shape, size, gap, wide, 0);
+        }
+        GlStateManager.blendFuncSeparate(770, 771, 1, 0);
         if (mark > 0) {
             GlStateManager.color(1, 1, 1, Math.min(1, mark));
             for (int i = 0; i < 4; i++) {
@@ -1000,6 +1035,49 @@ public final class Plugins {
         return plain;
     }
 
+    /** One of the shapes, each side of it moved outwards by `more`. */
+    private static void shape(int shape, float size, float gap, float wide, float more) {
+        float half = wide / 2;
+        if (shape == 0) {
+            // Without the middle twice, which would invert it back.
+            edge(-size, -half, size, half, more);
+            edge(-half, -size, half, -half, more);
+            edge(-half, half, half, size, more);
+        } else if (shape == 1) {
+            edge(-half, -gap - size, half, -gap, more);
+            edge(-half, gap, half, gap + size, more);
+            edge(-gap - size, -half, -gap, half, more);
+            edge(gap, -half, gap + size, half, more);
+        } else if (shape == 2) {
+            ring(0, Math.max(1, size / 2) + more);
+        } else if (shape == 3) {
+            ring(Math.max(0, size - more), size + wide + more);
+        } else if (shape == 4) {
+            edge(-size - wide, -size - wide, size + wide, -size, more);
+            edge(-size - wide, size, size + wide, size + wide, more);
+            edge(-size - wide, -size, -size, size, more);
+            edge(size, -size, size + wide, size, more);
+        } else {
+            float low = size * 1.2f + more;
+            float side = size + more;
+            GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+            GL11.glVertex2f(-side, low);
+            GL11.glVertex2f(-size + wide * 1.6f + more, low);
+            GL11.glVertex2f(0, -more * 1.5f);
+            GL11.glVertex2f(0, wide * 1.8f + more * 1.5f);
+            GL11.glVertex2f(side, low);
+            GL11.glVertex2f(size - wide * 1.6f - more, low);
+            GL11.glEnd();
+        }
+        if (on(crossDot) && shape != 0 && shape != 2) {
+            edge(-half, -half, half, half, more);
+        }
+    }
+
+    private static void edge(float left, float top, float right, float bottom, float more) {
+        bar(left - more, top - more, right + more, bottom + more);
+    }
+
     /** Both faces, since the game hides faces that point away. */
     private static void bar(float left, float top, float right, float bottom) {
         GL11.glBegin(GL11.GL_QUADS);
@@ -1013,7 +1091,7 @@ public final class Plugins {
     private static void ring(float inner, float outer) {
         GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
         for (int i = 0; i <= 48; i++) {
-            double turn = -i * Math.PI / 24;
+            double turn = i * Math.PI / 24;
             GL11.glVertex2d(Math.cos(turn) * outer, Math.sin(turn) * outer);
             GL11.glVertex2d(Math.cos(turn) * inner, Math.sin(turn) * inner);
         }

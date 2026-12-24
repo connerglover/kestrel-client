@@ -38,7 +38,7 @@ fn toward(x: f32, z: f32) -> f32 {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "compass", "name": "Compass", "note": "A strip with directions at the top.", "group": "HUD", "quick": true, "reads": ["player", "places"], "settings": [
+    r##"{"id": "compass", "name": "Compass", "note": "A strip with directions at the top.", "group": "HUD", "look": ["size", "color"], "quick": true, "reads": ["player", "places"], "settings": [
     {"id": "width", "label": "Width", "kind": "slider", "default": 340.0, "min": 160, "max": 600, "step": 10, "unit": " px"},
     {"id": "degrees", "label": "Show degrees", "kind": "toggle", "default": true},
     {"id": "places", "label": "Mark places from your notes", "kind": "toggle", "default": false}
@@ -65,7 +65,11 @@ kestrel_sdk::plugin!(
             }
         }
         if g.on(DEGREES) {
-            out.mark(0.5, "here", format_args!("{}°", (facing + 0.5) as i32 % 360));
+            out.mark(
+                0.5,
+                "here",
+                format_args!("{}°", (facing + 0.5) as i32 % 360),
+            );
         }
         if g.on(PLACES) {
             for place in g.places.list.iter().filter(|l| !l.name.str().is_empty()) {

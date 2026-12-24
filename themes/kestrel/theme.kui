@@ -764,7 +764,7 @@ part Plugin(p) {
       row { radius: 10  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
     }
     text { text: p.note + (p.sees == "" ? "" : " " + p.sees)  color: soft  wrap: true  margin: [8, 0, 14, 0] }
-    each c in p.settings { Control(c)  Rule() }
+    each c in p.settings { if c.under != "" { Heading(c.under) }  Control(c)  Rule() }
   }
 }
 // One setting of a plugin.

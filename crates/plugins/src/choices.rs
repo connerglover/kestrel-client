@@ -29,8 +29,31 @@ impl One {
         if self.age == 0 {
             self.on.retain(|id, on| *on || !GREW.contains(&id.as_str()));
         }
-        self.age = 1;
+        if self.age < 2 {
+            self.join_crosshairs();
+        }
+        self.age = 2;
         self
+    }
+    /// The crosshair and its reactions were two plugins.
+    fn join_crosshairs(&mut self) {
+        let old = self.set.remove("reactive_crosshair").unwrap_or_default();
+        if self.on.remove("reactive_crosshair") != Some(true) {
+            return;
+        }
+        let shown = self.on.insert("crosshair".into(), true) == Some(true);
+        let set = self.set.entry("crosshair".into()).or_default();
+        if !shown {
+            set.insert("shape".into(), "Minecraft".into());
+        }
+        for (was, id, usual) in [
+            ("player", "player", Value::from("Both")),
+            ("color", "tint", "#ff4d4d".into()),
+            ("moving", "moving", "Stay".into()),
+            ("hit", "hit", true.into()),
+        ] {
+            set.insert(id.into(), old.get(was).cloned().unwrap_or(usual));
+        }
     }
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -235,5 +258,30 @@ mod tests {
         let mut one = one;
         one.on.insert("chat".into(), false);
         assert_eq!(one.settle().on.get("chat"), Some(&false));
+    }
+
+    #[test]
+    fn the_two_crosshairs_become_one() {
+        let join = |old: &str| serde_json::from_str::<One>(old).unwrap().settle();
+        let alone = join(
+            r##"{"age": 1, "on": {"reactive_crosshair": true}, "set": {"reactive_crosshair": {"color": "#00ff00"}}}"##,
+        );
+        let set = &alone.set["crosshair"];
+        assert!(alone.on["crosshair"] && !alone.on.contains_key("reactive_crosshair"));
+        assert_eq!(
+            (&set["shape"], &set["tint"]),
+            (&"Minecraft".into(), &"#00ff00".into())
+        );
+        assert_eq!(
+            (&set["player"], &set["hit"]),
+            (&"Both".into(), &true.into())
+        );
+        // With a crosshair of one's own, its shape stays.
+        let both = join(
+            r#"{"age": 1, "on": {"reactive_crosshair": true, "crosshair": true}, "set": {"crosshair": {"shape": "Dot"}}}"#,
+        );
+        assert_eq!(both.set["crosshair"]["shape"], "Dot");
+        let off = join(r#"{"age": 1, "on": {"reactive_crosshair": false, "crosshair": true}}"#);
+        assert!(off.on["crosshair"] && off.set.is_empty());
     }
 }

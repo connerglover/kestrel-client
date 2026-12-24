@@ -99,7 +99,7 @@ A shared profile is a `.kprofile` file and a theme a `.ktheme` file. Both are zi
 
 ## PvP plugins, notes and chat
 
-Seven plugins are new: frame graph, compass, inventory, graphics card, notifications, held item position, and reactive crosshair. The rest is part of Kestrel:
+Seven plugins are new: frame graph, compass, inventory, graphics card, notifications, held item position, and a crosshair that reacts, which is part of the crosshair plugin now. The rest is part of Kestrel:
 
 - The pause menu has pages for screenshots, notes and PvP stats. Notes belong to a world or server and can mark places, which the compass can show.
 - The button beside the chat field searches what arrived since the game started, copies messages and hides them by word or player. Hidden messages are left out of the search too. Messages are not saved, only the words and names to hide.
@@ -108,7 +108,7 @@ Seven plugins are new: frame graph, compass, inventory, graphics card, notificat
 
 Kestrel keeps these in `notes.json`, `stats.json`, `chat.json`, `screenshots.json` and `rules.json` in its data folder. A damaged file is set aside and never overwritten. Deleted screenshots go to the Recycle Bin.
 
-On Hypixel the reactive crosshair doesn't react to players. See [what plugins can see](plugins.md#what-it-can-see).
+On Hypixel the crosshair doesn't react to players. See [what plugins can see](plugins.md#what-it-can-see).
 
 Tried in the real game with a stand-in for another player and pretended servers. Not tried: real servers and their titles, a graphics card that isn't from NVIDIA, and long chats on a busy server.
 

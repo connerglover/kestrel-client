@@ -23,7 +23,7 @@ use kestrel_plugins::{
     About, Choices, Plugins, Row,
     about::CHANGES,
     choices,
-    live::{Card, FRAMES, Frames, Game, News, Places, SETTINGS, Wire},
+    live::{Card, FRAMES, Frames, Game, News, Places, SETTINGS, Wheel, Wire},
     panel,
 };
 use kestrel_render::Part;
@@ -163,7 +163,8 @@ fn long<T: Wire>() -> usize {
 /// and Kestrel itself knows everything after `aim`.
 fn game(block: &mut Block) -> Result<Game, String> {
     let own = SETTINGS * 5;
-    let later = long::<Frames>() + long::<Card>() + long::<Places>() + long::<News>();
+    let later =
+        long::<Frames>() + long::<Card>() + long::<Places>() + long::<News>() + long::<Wheel>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
     bytes.extend_from_slice(block.bytes(whole - own - later)?);
@@ -876,6 +877,12 @@ impl Host {
         }
     }
 
+    /// Tell the HUD how the player wants to see each plugin.
+    fn set_options(&mut self) {
+        let all = self.plugins.all().filter(|a| self.choices.on(a));
+        let one = |a: &About| (a.id.clone(), panel::options(Some((a, &self.choices))));
+        self.shown.options = all.map(one).collect();
+    }
     /// Let the plugins follow the player's choices.
     fn choose(&mut self) {
         let problems = self.plugins.choose(&self.choices);
@@ -1121,6 +1128,7 @@ impl Host {
         }
     }
     fn list_plugins(&mut self) {
+        self.set_options();
         // Say so beside the settings that a plugin leaves without an effect.
         let hides = |a: &&kestrel_plugins::About| {
             a.changes.iter().any(|c| c == "rain") && self.choices.on(a)
@@ -1485,6 +1493,7 @@ impl Host {
                 struck: block.int()?,
                 reach: block.num()?,
             };
+            game.wheel.turned = block.int()?;
             game.frames = Frames {
                 count: self.frames,
                 times: self.times,
@@ -1570,7 +1579,11 @@ impl Host {
                     let mut plugins = self.plugins.all();
                     if let Some(p) = plugins.find(|p| p.id == id && p.group == "HUD") {
                         let (label, value) = (String::new(), p.name.clone());
-                        let row = Row::Text { label, value };
+                        let row = Row::Text {
+                            label,
+                            value,
+                            tint: None,
+                        };
                         shown.plugins.insert(id, vec![row]);
                     }
                 }

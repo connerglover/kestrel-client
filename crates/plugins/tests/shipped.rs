@@ -23,7 +23,7 @@ fn all() -> Option<BTreeMap<String, Guest>> {
     Some(found.into_iter().map(ready).collect())
 }
 fn defaults(guest: &Guest, game: &mut Game) {
-    for (i, s) in guest.about.settings.iter().enumerate() {
+    for (i, s) in guest.about.settings.iter().enumerate().take(24) {
         game.settings[i] = s.number(&s.default);
     }
 }
@@ -131,7 +131,7 @@ fn readouts_say_what_happened() {
     (game.player.x, game.player.y, game.player.z) = (-0.5, 64., 12.9);
     assert_eq!(
         texts(&run(&mut all, "coordinates", &game)),
-        ["-1", "64", "12"]
+        ["S", "", "+", "-1", "64", "12", ""]
     );
     for (yaw, way) in [
         (0., "South"),
@@ -203,6 +203,7 @@ fn readouts_say_what_happened() {
         id: 1,
         name: "Speed II".into(),
         value: "1:05".into(),
+        tint: None,
     };
     assert_eq!(run(&mut all, "effects", &game).rows, [effect]);
 
@@ -330,8 +331,17 @@ fn a_crosshair_reacts_only_where_it_may() {
     let Some(mut all) = all() else { return };
     let mut game = Game::default();
     let mut names = |game: &Game| -> Vec<_> {
-        let shown = run(&mut all, "reactive_crosshair", game);
-        shown.changes.into_keys().collect()
+        let on = [("player", 3.), ("hit", 1.)];
+        let shown = with(&mut all, "crosshair", game, &on);
+        let reactions = ["tint", "grow", "spread", "mark"];
+        let names = shown.changes.into_keys();
+        names
+            .filter(|n| {
+                reactions
+                    .iter()
+                    .any(|r| n.strip_prefix("crosshair_") == Some(*r))
+            })
+            .collect()
     };
     assert!(names(&game).is_empty());
     game.aim.player = 1;
@@ -392,6 +402,112 @@ fn switches_follow_presses_and_not_holding() {
         watch,
         ["0:00.0", "0:00.0", "0:03.5", "0:05.0", "0:05.0", "0:00.0"]
     );
+}
+
+/// With some of its settings changed, by their names.
+fn with(all: &mut BTreeMap<String, Guest>, id: &str, game: &Game, set: &[(&str, f32)]) -> Shown {
+    let guest = all.get_mut(id).unwrap();
+    let mut game = *game;
+    defaults(guest, &mut game);
+    for (name, value) in set {
+        let at = guest.about.settings.iter().position(|s| s.id == *name);
+        game.settings[at.unwrap()] = *value;
+    }
+    guest.update(&game).unwrap()
+}
+
+#[test]
+fn readouts_follow_their_settings() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    let tint = |shown: &Shown| match shown.rows.last() {
+        Some(Row::Text { tint, .. } | Row::Effect { tint, .. }) => *tint,
+        _ => None,
+    };
+    // Slow frames show in the lowest percent only.
+    (game.always.now, game.always.fps) = (600, 240);
+    game.frames.count = 100;
+    game.frames.times[..100].fill(4.);
+    game.frames.times[50..60].fill(20.);
+    let fps = with(&mut all, "fps", &game, &[("low", 1.), ("shades", 1.)]);
+    assert_eq!(texts(&fps), ["240", "50"]);
+    assert_eq!(tint(&fps), Some(0xffb185));
+
+    (game.server.on, game.server.ping) = (1, 320);
+    let ping = with(&mut all, "ping", &game, &[("shades", 1.), ("unit", 0.)]);
+    assert_eq!((texts(&ping), tint(&ping)), (vec!["320"], Some(0xff8d7e)));
+
+    (game.player.x, game.player.z, game.player.yaw) = (-17., 40.5, 180.);
+    game.world.biome = Text::new("Forest");
+    let place = [("nether", 1.), ("part", 1.), ("y", 0.)];
+    let place = with(&mut all, "coordinates", &game, &place);
+    let shown = ["N", "", "-", "-17", "40", "15 8", "-3 5", "Forest"];
+    assert_eq!(texts(&place), shown);
+    assert_eq!(tint(&place), Some(0x8fdc78));
+
+    game.world.time = 13500;
+    let day = with(&mut all, "day", &game, &[("time", 1.)]);
+    assert_eq!(texts(&day), ["1", "7:30 PM"]);
+
+    let effect = |id, level, seconds| Effect {
+        id,
+        level,
+        seconds,
+        name: Text::new("Speed"),
+    };
+    game.items.effects[0] = effect(1, 2, 3000);
+    game.items.effects[1] = effect(3, 12, 3);
+    let sorted = [("order", 1.), ("names", 0.)];
+    let effects = with(&mut all, "effects", &game, &sorted);
+    let names = effects.rows.iter().map(|r| match r {
+        Row::Effect { name, .. } => name.as_str(),
+        _ => "",
+    });
+    assert_eq!(names.collect::<Vec<_>>(), ["12", "II"]);
+    assert_eq!(texts(&effects), ["0:03", "Long"]);
+    let effects = with(&mut all, "effects", &game, &[("long", 0.)]);
+    assert_eq!(tint(&effects), Some(0xff8d7e));
+
+    game.items.hand = Item {
+        id: 261,
+        kind: 0,
+        count: 1,
+        left: 192,
+        whole: 384,
+        name: Text::new(""),
+    };
+    let arrows = Slot {
+        id: 262,
+        kind: 0,
+        count: 40,
+    };
+    (game.items.slots[3], game.items.slots[30]) = (arrows, arrows);
+    let armor = with(&mut all, "armor", &game, &[("wear", 2.)]);
+    assert_eq!(texts(&armor), ["192/384", "80"]);
+}
+
+#[test]
+fn the_wheel_changes_the_zoom_only_while_it_is_on() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    let mut zoom = |game: &mut Game| {
+        game.always.now += 100;
+        with(&mut all, "zoom", game, &[("smooth", 0.)]).changes
+    };
+    game.wheel.turned = 5;
+    assert!(zoom(&mut game).is_empty());
+    game.held[0] = 1;
+    let on = zoom(&mut game);
+    assert_eq!(
+        (on["zoom"], on["zoom_wheel"], on["zoom_slow"]),
+        (4., 1., 1.)
+    );
+    game.wheel.turned += 1;
+    assert!((zoom(&mut game)["zoom"] - 4.8).abs() < 0.01);
+    game.held[0] = 0;
+    assert!(zoom(&mut game).is_empty());
+    game.held[0] = 1;
+    assert_eq!(zoom(&mut game)["zoom"], 4.);
 }
 
 #[test]

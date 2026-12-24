@@ -6,6 +6,7 @@ use crate::{
 };
 use kestrel_interface::Value;
 use serde_json::Value as Json;
+use std::{collections::BTreeMap, rc::Rc};
 
 /// Settings are named plugin.ID.SETTING, next to a menu's other settings.
 const START: &str = "plugin.";
@@ -96,6 +97,30 @@ fn text(setting: &Setting, value: &Json) -> String {
         Kind::Key => key_name(value.as_i64().unwrap_or(0) as i32),
         _ => value.as_str().unwrap_or_default().into(),
     }
+}
+
+/// The value of each setting by its name, for the theme that draws the plugin.
+/// Without a plugin these are what a look starts as.
+pub fn options(about: Option<(&About, &Choices)>) -> Value {
+    let shade = |n: u32| {
+        let part = |by: u32| (n >> by & 255) as f32 / 255.;
+        Value::Color([part(16), part(8), part(0), 1.])
+    };
+    let look = about::look();
+    let mut all: BTreeMap<String, Value> = BTreeMap::new();
+    let own = about
+        .iter()
+        .flat_map(|(a, c)| a.settings.iter().map(|s| (s, c.value(a, &s.id))));
+    for (s, value) in look.iter().map(|s| (s, s.default.clone())).chain(own) {
+        let value = match s.kind {
+            Kind::Toggle => (value == true).into(),
+            Kind::Slider | Kind::Key => value.as_f64().unwrap_or(0.).into(),
+            Kind::Choice => value.as_str().unwrap_or_default().into(),
+            Kind::Color => shade(value.as_str().and_then(color).unwrap_or(0)),
+        };
+        all.insert(s.id.clone(), value);
+    }
+    Value::Map(Rc::new(all.into_iter().collect()))
 }
 
 /// One plugin. `added` says that the player added it, and `first` that it

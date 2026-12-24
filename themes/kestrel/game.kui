@@ -1172,7 +1172,7 @@ part Plugin(p) {
     row { radius: 11  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
   }
   text { text: p.note + (p.sees == "" ? "" : " " + p.sees)  color: soft  wrap: true  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1 }
-  each c in p.settings { Control(c, "") }
+  each c in p.settings { if c.under != "" { Heading(c.under) }  Control(c, "") }
   if p.id == "graphics_card" and card and not card.heat { text { text: "Heat isn't available on this card's driver, so it is left out."  size: 13  color: warn_ink  wrap: true  margin: [12, 0, 0, 0] } }
 }
 

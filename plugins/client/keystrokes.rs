@@ -8,16 +8,24 @@ const IDLE: usize = 3;
 const SIZE: usize = 4;
 const JUMP: usize = 5;
 const SNEAK: usize = 6;
+const SPRINT: usize = 7;
 
+// The theme reads the settings about keys itself.
 kestrel_sdk::plugin!(
-    r##"{"id": "keystrokes", "name": "Keystrokes", "note": "Your movement keys and mouse buttons as you press them.", "group": "HUD", "reads": ["keys"], "on": true, "settings": [
+    r##"{"id": "keystrokes", "name": "Keystrokes", "note": "Your movement keys and mouse buttons as you press them.", "group": "HUD", "reads": ["keys"], "on": true, "look": ["size", "back", "color"], "settings": [
     {"id": "mouse", "label": "Show the mouse buttons", "kind": "toggle", "default": true},
     {"id": "clicks", "label": "Clicks per second under", "kind": "choice", "default": "Both buttons", "choices": ["Both buttons", "Left", "Right", "Off"]},
     {"id": "word", "label": "Write CPS after the clicks", "kind": "toggle", "default": true},
     {"id": "idle", "label": "Show 0 while you don't click", "kind": "toggle", "default": true},
     {"id": "size", "label": "Size of the clicks", "kind": "slider", "default": 10.0, "min": 8, "max": 16, "step": 1},
     {"id": "jump", "label": "Show jump", "kind": "toggle", "default": true},
-    {"id": "sneak", "label": "Show sneak", "kind": "toggle", "default": false}
+    {"id": "sneak", "label": "Show sneak", "kind": "toggle", "default": false},
+    {"id": "sprint", "label": "Show sprint", "kind": "toggle", "default": false},
+    {"id": "arrows", "under": "Keys", "label": "Arrows instead of letters", "kind": "toggle", "default": false},
+    {"id": "gap", "label": "Space between keys", "kind": "slider", "default": 3.0, "min": 0, "max": 10, "step": 1},
+    {"id": "round", "label": "Round corners", "kind": "slider", "default": 6.0, "min": 0, "max": 13, "step": 1},
+    {"id": "pressed", "label": "Pressed key", "kind": "color", "default": "#ffffff"},
+    {"id": "pressed_text", "label": "Text of a pressed key", "kind": "color", "default": "#161616"}
 ]}"##,
     kestrel_sdk::live::Clicks = kestrel_sdk::live::Clicks::new(),
     |s, g, out| {
@@ -46,6 +54,9 @@ kestrel_sdk::plugin!(
         }
         if g.on(SNEAK) {
             out.key("sneak", k.sneak != 0);
+        }
+        if g.on(SPRINT) {
+            out.key("sprint", k.sprint != 0);
         }
     }
 );

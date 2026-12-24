@@ -16,7 +16,7 @@ struct Graph {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "frame_graph", "name": "Frame graph", "note": "Shows how even your frames are.", "group": "HUD", "reads": ["frames"], "settings": [
+    r##"{"id": "frame_graph", "name": "Frame graph", "note": "Shows how even your frames are.", "group": "HUD", "look": ["size", "back"], "reads": ["frames"], "settings": [
     {"id": "seconds", "label": "Time shown", "kind": "slider", "default": 5.0, "min": 2, "max": 20, "step": 1, "unit": " s"},
     {"id": "slow", "label": "Mark slow frames", "note": "Above twice the usual time", "kind": "toggle", "default": true}
 ]}"##,
@@ -60,6 +60,9 @@ kestrel_sdk::plugin!(
             (time / top, g.on(SLOW) && time > usual * 2.)
         }));
         out.row("FPS", g.always.fps);
-        out.row("ms at most", Fixed(slowest.into(), u32::from(slowest < 10.)));
+        out.row(
+            "ms at most",
+            Fixed(slowest.into(), u32::from(slowest < 10.)),
+        );
     }
 );

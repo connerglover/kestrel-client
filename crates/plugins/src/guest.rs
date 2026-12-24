@@ -131,6 +131,7 @@ impl Guest {
                 "card" => seen.card = game.card,
                 "places" => seen.places = game.places,
                 "news" => seen.news = game.news,
+                "wheel" => seen.wheel = game.wheel,
                 _ => {}
             }
         }
@@ -166,10 +167,15 @@ impl Guest {
                 let clean = s.chars().filter(|c| !c.is_control());
                 clean.take(80).collect::<String>()
             };
+            let tint = |at: usize| {
+                let tint = parts.get(at)?.parse::<u32>().ok();
+                tint.filter(|t| *t <= 0xff_ffff)
+            };
             let row = match parts[..] {
-                ["row", label, value] => Row::Text {
+                ["row", label, value] | ["row", label, value, _] => Row::Text {
                     label: words(label),
                     value: words(value),
+                    tint: tint(3),
                 },
                 ["key", name, down] | ["key", name, down, _] => Row::Key {
                     name: words(name),
@@ -191,12 +197,13 @@ impl Guest {
                         value: words(value),
                     }
                 }
-                ["effect", id, name, value] => {
+                ["effect", id, name, value] | ["effect", id, name, value, _] => {
                     let Ok(id) = id.parse() else { continue };
                     Row::Effect {
                         id,
                         name: words(name),
                         value: words(value),
+                        tint: tint(4),
                     }
                 }
                 ["slot", id, kind, count] => {

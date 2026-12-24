@@ -14,80 +14,132 @@ let dark_ink = #161616
 // Plugins with a place of their own below. Others go to the end of the list.
 let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
 
-part Key(name, on, w) {
+// How a player set a plugin is in its `opt`: the settings in its own list and
+// the ones about its look, which every plugin has.
+part Key(name, on, w, h, o) {
+  let z = o.look_size
   row {
-    width: w  height: 26  radius: 6  align: center  justify: center
-    fill: on ? lit : plate
-    color: on ? dark_ink : ink
-    size: 12  weight: 720
+    width: w * z  height: h * z  radius: (o.pressed ? o.round : 6) * z  align: center  justify: center
+    fill: on ? alpha(o.pressed ? o.pressed : lit, 0.85) : alpha(style.deep, o.look_back / 100)
+    color: on ? (o.pressed_text ? o.pressed_text : dark_ink) : o.look_color
+    size: 12 * z  weight: 720
     animate fill, color 90ms
-    text { text: name }
+    if o.arrows and contains(["W", "A", "S", "D"], name) {
+      icon { path: name == "W" ? "M1 7 5 2l4 5Z" : name == "S" ? "M1 3 5 8l4-5Z" : name == "A" ? "M7 1 2 5l5 4Z" : "M3 1l5 4-5 4Z"  view: 10  width: 11 * z  height: 11 * z  stroke: 0 }
+    } else { text { text: name } }
   }
 }
 
 // A line of text, an item or an effect, whichever the plugin sends.
-part Line(r) {
+part Line(r, o) {
+  let z = o.look_size
+  let shade = o.look_shadow ? 1 : 0
   if r.kind == "text" {
     row {
-      gap: 5  align: center  height: 20
-      if r.value != "" { text { text: r.value } }
-      if r.label != "" { text { text: r.label  size: 11  weight: 600  color: soft } }
+      gap: 5 * z  align: center  height: 20 * z
+      if r.label != "" and o.look_word == "Before" { text { text: r.label  size: 11 * z  weight: 600  opacity: 0.7  shadow: shade } }
+      if r.value != "" { text { text: r.value  color: r.tint ? r.tint : o.look_color  shadow: shade } }
+      if r.label != "" and o.look_word == "After" { text { text: r.label  size: 11 * z  weight: 600  opacity: 0.7  shadow: shade } }
     }
   } else if r.kind == "key" {
-    Key(r.name, r.on, 60)
+    Key(r.name, r.on, 60, 26, o)
   } else {
     row {
-      gap: 7  align: center  height: 24
-      box { piece: r.picture  width: 20  height: 20 }
-      if r.name { text { text: r.name  size: 12 } }
-      if r.value != "" { text { text: r.value  size: 12  color: r.kind == "item" and r.left < 0.15 ? #ff8d7e : soft } }
+      gap: 7 * z  align: center  height: 24 * z
+      if r.kind != "effect" or o.pictures { box { piece: r.picture  width: 20 * z  height: 20 * z } }
+      if r.name { text { text: r.name  size: 12 * z  shadow: shade } }
+      if r.value != "" {
+        let worn = r.kind == "item" and r.left < 0.15
+        let level = r.kind != "item" or not o.shades or r.left == 1 ? "" : r.left > 0.5 ? #9fdcb4 : r.left > 0.25 ? #ffd98a : r.left > 0.1 ? #ffb185 : #ff8d7e
+        text { text: r.value  size: 12 * z  shadow: shade  color: r.tint ? r.tint : level != "" ? level : worn ? #ff8d7e : alpha(o.look_color, r.name ? 0.7 : 0.9) }
+      }
     }
   }
 }
 part Plate(p, across) {
   if p.on {
+    let o = p.opt
+    let z = o.look_size
     box {
-      padding: [3, 10]  radius: 6  fill: plate  size: 13  weight: 720
-      if across { row { gap: 12  each r in p.rows { Line(r) } } } else { column { each r in p.rows { Line(r) } } }
+      padding: [3 * z, 10 * z]  radius: 6 * z  fill: alpha(style.deep, o.look_back / 100)  size: 13 * z  weight: 720  color: o.look_color
+      if across { row { gap: 12 * z  each r in p.rows { Line(r, o) } } } else { column { each r in p.rows { Line(r, o) } } }
+    }
+  }
+}
+// Where you are. The first three rows say which way you face, and whether X and
+// Z go up or down that way.
+part Where(p) {
+  let o = p.opt
+  let z = o.look_size
+  let shade = o.look_shadow ? 1 : 0
+  if len(p.rows) < 3 { Plate(p, false) }
+  else if o.across {
+    row {
+      padding: [3 * z, 10 * z]  gap: 10 * z  radius: 6 * z  align: center  fill: alpha(style.deep, o.look_back / 100)  size: 13 * z  weight: 720  color: o.look_color
+      each r in p.rows { if index > 2 { row { gap: 4 * z  height: 20 * z  align: center  text { text: r.label  weight: 600  opacity: 0.65  shadow: shade }  text { text: r.value  color: r.tint ? r.tint : o.look_color  shadow: shade } } } }
+      if o.way { text { text: p.set.way  shadow: shade } }
+    }
+  } else {
+    column {
+      padding: [5 * z, 10 * z]  min_width: 118 * z  radius: 6 * z  fill: alpha(style.deep, o.look_back / 100)  size: 13 * z  weight: 720  color: o.look_color
+      each r in p.rows {
+        if index > 2 {
+          row {
+            gap: 5 * z  height: 19 * z  align: center
+            text { text: r.label  weight: 600  opacity: 0.65  shadow: shade }
+            text { text: r.value  grow: 1  color: r.tint ? r.tint : o.look_color  shadow: shade }
+            if o.way and contains(["X", "Y", "Z"], r.label) {
+              row { width: 20 * z  justify: center  margin: [0, 0, 0, 8 * z]  text { text: r.label == "X" ? p.set.east : r.label == "Y" ? p.set.way : p.set.south  opacity: r.label == "Y" ? 1 : 0.65  shadow: shade } }
+            }
+          }
+        }
+      }
     }
   }
 }
 // A mouse button, with how fast it is clicked below its name. The first row
 // says how large that is, or 0 without it.
-part Button(name, on, note, p) {
+part Button(name, on, note, p, w) {
+  let o = p.opt
+  let z = o.look_size
   let small = number(pick(p.rows, 0).value)
-  if small == 0 { Key(name, on, 40.5) }
+  if small == 0 { Key(name, on, w, 26, o) }
   else {
     column {
-      width: 40.5  height: 23 + small * 1.4  radius: 6  align: center  justify: center
-      fill: on ? lit : plate
-      color: on ? dark_ink : ink
+      width: w * z  height: (23 + small * 1.4) * z  radius: o.round * z  align: center  justify: center
+      fill: on ? alpha(o.pressed, 0.85) : alpha(style.deep, o.look_back / 100)
+      color: on ? o.pressed_text : o.look_color
       animate fill, color 90ms
-      text { text: name  size: 12  weight: 720  line: 1.25 }
-      if note != "" { text { text: note  size: small  weight: 640  line: 1.25  opacity: 0.8 } }
+      text { text: name  size: 12 * z  weight: 720  line: 1.25 }
+      if note != "" { text { text: note  size: small * z  weight: 640  line: 1.25  opacity: 0.8 } }
     }
   }
 }
 part Keys(p) {
   let k = p.keys
+  let o = p.opt
+  let gap = o.gap * o.look_size
+  let wide = 78 + o.gap * 2
   column {
-    gap: 3  align: center
-    Key("W", k.forward, 26)
-    row { gap: 3  Key("A", k.left, 26)  Key("S", k.back, 26)  Key("D", k.right, 26) }
-    if p.has.attack { row { gap: 3  Button("Left", k.attack, p.notes.attack, p)  Button("Right", k.use, p.notes.use, p) } }
-    if p.has.jump { Key("Space", k.jump, 84) }
-    if p.has.sneak { Key("Sneak", k.sneak, 84) }
+    gap: gap  align: center
+    Key("W", k.forward, 26, 26, o)
+    row { gap: gap  Key("A", k.left, 26, 26, o)  Key("S", k.back, 26, 26, o)  Key("D", k.right, 26, 26, o) }
+    if p.has.attack { row { gap: gap  Button("Left", k.attack, p.notes.attack, p, (wide - o.gap) / 2)  Button("Right", k.use, p.notes.use, p, (wide - o.gap) / 2) } }
+    if p.has.jump { Key("Space", k.jump, wide, 26, o) }
+    if p.has.sneak { Key("Sneak", k.sneak, wide, 26, o) }
+    if p.has.sprint { Key("Sprint", k.sprint, wide, 26, o) }
   }
 }
 
 
 // How long the last frames took. The first row has the bars.
 part Graph(p) {
+  let z = p.opt.look_size
   column {
-    padding: [8, 10, 5, 10]  radius: 6  fill: plate  gap: 3  size: 13  weight: 720
+    padding: [8 * z, 10 * z, 5 * z, 10 * z]  radius: 6 * z  fill: alpha(style.deep, p.opt.look_back / 100)  gap: 3 * z  size: 13 * z  weight: 720
     row {
-      height: 34  gap: 1  align: end
-      each b in pick(p.rows, 0).bars { box { width: 2  height: max(1.5, 34 * b.high)  fill: b.marked ? #ffb185 : accent } }
+      height: 34 * z  gap: z  align: end
+      each b in pick(p.rows, 0).bars { box { width: 2 * z  height: max(1.5, 34 * b.high) * z  fill: b.marked ? #ffb185 : accent } }
     }
     text { text: pick(p.rows, 1).value + " FPS, slowest " + pick(p.rows, 2).value + " ms" }
   }
@@ -102,51 +154,55 @@ part Clear(t, s, w, c) {
 }
 // Directions that turn past a pointer. The first row says how wide it is.
 part Compass(p) {
-  let wide = number(pick(p.rows, 0).value)
+  let z = p.opt.look_size
+  let tone = p.opt.look_color
+  let wide = number(pick(p.rows, 0).value) * z
   box {
-    width: wide  height: 54
+    width: wide  height: 54 * z
     each m in p.rows {
       if m.kind == "mark" and m.mark != "place" and m.mark != "here" {
         column {
-          absolute: true  left: m.at * wide  top: 8  x: -50%  align: center  gap: 1
+          absolute: true  left: m.at * wide  top: 8 * z  x: -50%  align: center  gap: z
           opacity: clamp(min(m.at, 1 - m.at) * 6, 0, 1)
-          box { width: m.mark == "way" ? 2 : 1.5  height: m.mark == "way" ? 9 : m.mark == "number" ? 7 : 5  fill: m.mark == "way" ? ink : #ffffffb0  shadow: 2  shadow_color: #00000099 }
-          if m.mark == "way" { Clear(m.name, len(m.name) == 1 ? 17 : 13, 780, ink) }
-          if m.mark == "number" { box { padding: [3, 0, 0, 0]  Clear(m.name, 10, 660, #ffffffcc) } }
+          box { width: (m.mark == "way" ? 2 : 1.5) * z  height: (m.mark == "way" ? 9 : m.mark == "number" ? 7 : 5) * z  fill: m.mark == "way" ? tone : alpha(tone, 0.7)  shadow: 2  shadow_color: #00000099 }
+          if m.mark == "way" { Clear(m.name, (len(m.name) == 1 ? 17 : 13) * z, 780, tone) }
+          if m.mark == "number" { box { padding: [3, 0, 0, 0]  Clear(m.name, 10 * z, 660, alpha(tone, 0.8)) } }
         }
       }
-      if m.mark == "here" { box { absolute: true  left: 50%  x: -50%  top: 39  Clear(m.name, 12, 740, ink) } }
+      if m.mark == "here" { box { absolute: true  left: 50%  x: -50%  top: 39 * z  Clear(m.name, 12 * z, 740, tone) } }
     }
-    icon { absolute: true  left: 50%  x: -50%  top: 0  path: "M0 0h10L5 6Z"  view: [10, 6]  width: 10  height: 6  stroke: 0  color: #ff6b5e }
+    icon { absolute: true  left: 50%  x: -50%  top: 0  path: "M0 0h10L5 6Z"  view: [10, 6]  width: 10 * z  height: 6 * z  stroke: 0  color: #ff6b5e }
     each m in p.rows {
       if m.kind == "mark" and m.mark == "place" {
         column {
-          absolute: true  left: m.at * wide  top: 37  x: -50%  align: center
-          box { width: 7  height: 7  radius: 3.5  fill: #ffd98a  border: 1  border_color: #161616 }
-          Clear(m.name, 11, 700, #ffd98a)
+          absolute: true  left: m.at * wide  top: 37 * z  x: -50%  align: center
+          box { width: 7 * z  height: 7 * z  radius: 3.5 * z  fill: #ffd98a  border: 1  border_color: #161616 }
+          Clear(m.name, 11 * z, 700, #ffd98a)
         }
       }
     }
   }
 }
 part Bag(p) {
+  let z = p.opt.look_size
   let rows = floor((len(p.rows) + 8) / 9)
   column {
-    padding: 6  radius: 8  fill: plate  gap: 2
+    padding: 6 * z  radius: 8 * z  fill: alpha(style.deep, p.opt.look_back / 100)  gap: 2 * z
     each n in [0, 1, 2, 3] {
       if n < rows {
         row {
-          gap: 2
-          each s in p.rows { if floor(index / 9) == n { row { width: 26  height: 26  radius: 4  align: center  justify: center  fill: #ffffff14  if s.picture != "" { box { width: 20  height: 20  piece: s.picture } } } } }
+          gap: 2 * z
+          each s in p.rows { if floor(index / 9) == n { row { width: 26 * z  height: 26 * z  radius: 4 * z  align: center  justify: center  fill: #ffffff14  if s.picture != "" { box { width: 20 * z  height: 20 * z  piece: s.picture } } } } }
         }
       }
     }
   }
 }
 part Told(p) {
+  let z = p.opt.look_size
   column {
     gap: 6  align: end
-    each r in p.rows { row { min_height: 30  max_width: 340  padding: [5, 12]  radius: 6  align: center  fill: plate  size: 13  weight: 680  enter 200ms out { x: 16  opacity: 0 }  text { text: r.value  wrap: true } } }
+    each r in p.rows { row { min_height: 30 * z  max_width: 340 * z  padding: [5 * z, 12 * z]  radius: 6 * z  align: center  fill: alpha(style.deep, p.opt.look_back / 100)  size: 13 * z  weight: 680  color: p.opt.look_color  enter 200ms out { x: 16  opacity: 0 }  text { text: r.value  wrap: true  shadow: p.opt.look_shadow ? 1 : 0 } } }
   }
 }
 
@@ -519,39 +575,39 @@ screen hud {
   // Readouts, one below the other until you move them.
   let y0 = speed ? 26 + 100 + 22 * len(speed.rows) + (speed.recording ? 22 : 0) + (speed.lowered != "" ? 24 : 0) : 12
   if plugins.fps.on { box { label: "Frames per second"  absolute: true  left: 12  top: y0  Plate(plugins.fps, true) } }
-  let y1 = y0 + (plugins.fps.on ? 30 : 0)
+  let y1 = y0 + (plugins.fps.on ? 4 + 26 * plugins.fps.opt.look_size : 0)
   if plugins.cps.on { box { label: "Clicks per second"  absolute: true  left: 12  top: y1  Plate(plugins.cps, true) } }
-  let y2 = y1 + (plugins.cps.on ? 30 : 0)
+  let y2 = y1 + (plugins.cps.on ? 4 + 26 * plugins.cps.opt.look_size : 0)
   if plugins.ping.on { box { label: "Ping"  absolute: true  left: 12  top: y2  Plate(plugins.ping, true) } }
-  let y3 = y2 + (plugins.ping.on ? 30 : 0)
-  if plugins.coordinates.on { box { label: "Coordinates"  absolute: true  left: 12  top: y3  Plate(plugins.coordinates, false) } }
-  let y4 = y3 + (plugins.coordinates.on ? 10 + 20 * len(plugins.coordinates.rows) : 0)
+  let y3 = y2 + (plugins.ping.on ? 4 + 26 * plugins.ping.opt.look_size : 0)
+  if plugins.coordinates.on { box { label: "Coordinates"  absolute: true  left: 12  top: y3  Where(plugins.coordinates) } }
+  let y4 = y3 + (plugins.coordinates.on ? 4 + (plugins.coordinates.opt.across ? 26 : 10 + 19 * max(1, len(plugins.coordinates.rows) - 3)) * plugins.coordinates.opt.look_size : 0)
   if plugins.direction.on { box { label: "Direction"  absolute: true  left: 12  top: y4  Plate(plugins.direction, true) } }
-  let y5 = y4 + (plugins.direction.on ? 30 : 0)
+  let y5 = y4 + (plugins.direction.on ? 4 + 26 * plugins.direction.opt.look_size : 0)
   if plugins.clock.on { box { label: "Clock"  absolute: true  left: 12  top: y5  Plate(plugins.clock, true) } }
-  let y6 = y5 + (plugins.clock.on ? 30 : 0)
+  let y6 = y5 + (plugins.clock.on ? 4 + 26 * plugins.clock.opt.look_size : 0)
   if plugins.speed.on { box { label: "Speed"  absolute: true  left: 12  top: y6  Plate(plugins.speed, true) } }
-  let y7 = y6 + (plugins.speed.on ? 30 : 0)
+  let y7 = y6 + (plugins.speed.on ? 4 + 26 * plugins.speed.opt.look_size : 0)
   if plugins.reach.on { box { label: "Reach"  absolute: true  left: 12  top: y7  Plate(plugins.reach, true) } }
-  let y8 = y7 + (plugins.reach.on ? 30 : 0)
+  let y8 = y7 + (plugins.reach.on ? 4 + 26 * plugins.reach.opt.look_size : 0)
   if plugins.combo.on { box { label: "Combo"  absolute: true  left: 12  top: y8  Plate(plugins.combo, true) } }
-  let y9 = y8 + (plugins.combo.on ? 30 : 0)
+  let y9 = y8 + (plugins.combo.on ? 4 + 26 * plugins.combo.opt.look_size : 0)
   if plugins.food.on { box { label: "Food"  absolute: true  left: 12  top: y9  Plate(plugins.food, true) } }
-  let y10 = y9 + (plugins.food.on ? 30 : 0)
+  let y10 = y9 + (plugins.food.on ? 4 + 26 * plugins.food.opt.look_size : 0)
   if plugins.day.on { box { label: "Day"  absolute: true  left: 12  top: y10  Plate(plugins.day, true) } }
-  let y11 = y10 + (plugins.day.on ? 30 : 0)
+  let y11 = y10 + (plugins.day.on ? 4 + 26 * plugins.day.opt.look_size : 0)
   if plugins.memory.on { box { label: "Memory"  absolute: true  left: 12  top: y11  Plate(plugins.memory, true) } }
-  let y12 = y11 + (plugins.memory.on ? 30 : 0)
+  let y12 = y11 + (plugins.memory.on ? 4 + 26 * plugins.memory.opt.look_size : 0)
   if plugins.address.on { box { label: "Server address"  absolute: true  left: 12  top: y12  Plate(plugins.address, true) } }
-  let y13 = y12 + (plugins.address.on ? 30 : 0)
+  let y13 = y12 + (plugins.address.on ? 4 + 26 * plugins.address.opt.look_size : 0)
   if plugins.pack.on { box { label: "Resource pack"  absolute: true  left: 12  top: y13  Plate(plugins.pack, true) } }
-  let y14 = y13 + (plugins.pack.on ? 30 : 0)
+  let y14 = y13 + (plugins.pack.on ? 4 + 26 * plugins.pack.opt.look_size : 0)
   if plugins.stopwatch.on { box { label: "Stopwatch"  absolute: true  left: 12  top: y14  Plate(plugins.stopwatch, true) } }
-  let y15 = y14 + (plugins.stopwatch.on ? 30 : 0)
+  let y15 = y14 + (plugins.stopwatch.on ? 4 + 26 * plugins.stopwatch.opt.look_size : 0)
   if plugins.graphics_card.on { box { label: "Graphics card"  absolute: true  left: 12  top: y15  Plate(plugins.graphics_card, true) } }
-  let y16 = y15 + (plugins.graphics_card.on ? 30 : 0)
+  let y16 = y15 + (plugins.graphics_card.on ? 4 + 26 * plugins.graphics_card.opt.look_size : 0)
   if plugins.frame_graph.on { box { label: "Frame graph"  absolute: true  left: 12  top: y16  Graph(plugins.frame_graph) } }
-  let y17 = y16 + (plugins.frame_graph.on ? 72 : 0)
+  let y17 = y16 + (plugins.frame_graph.on ? 4 + 68 * plugins.frame_graph.opt.look_size : 0)
   if plugins.keystrokes.on { box { label: "Keystrokes"  absolute: true  left: 12  top: y17 + 4  Keys(plugins.keystrokes) } }
   // Where the time goes, from the page about speed. It moves the rest down.
   if speed {
@@ -566,20 +622,20 @@ screen hud {
   }
   // Plugins that this theme doesn't know yet.
   column {
-    label: "Other plugins"  absolute: true  left: 12  top: y17 + (plugins.keystrokes.on ? 200 : 0)  gap: 4  align: start
+    label: "Other plugins"  absolute: true  left: 12  top: y17 + (plugins.keystrokes.on ? 200 * plugins.keystrokes.opt.look_size : 0)  gap: 4  align: start
     each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
   }
 
   if plugins.effects.on { box { label: "Effects"  absolute: true  right: 12  top: 12  Plate(plugins.effects, false) } }
   if plugins.compass.on { box { label: "Compass"  absolute: true  left: 50%  x: -50%  top: 12  Compass(plugins.compass) } }
-  let effects = plugins.effects.on ? 10 + 24 * len(plugins.effects.rows) : 0
+  let effects = plugins.effects.on ? 4 + (6 + 24 * len(plugins.effects.rows)) * plugins.effects.opt.look_size : 0
   if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 12  top: 12 + effects  Told(plugins.notifications) } }
-  let worn = max(plugins.armor.on ? 14 + 24 * len(plugins.armor.rows) : 0, plugins.supplies.on ? 14 + 24 * len(plugins.supplies.rows) : 0)
+  let worn = max(plugins.armor.on ? 8 + (6 + 24 * (plugins.armor.opt.across ? 1 : len(plugins.armor.rows))) * plugins.armor.opt.look_size : 0, plugins.supplies.on ? 8 + (6 + 24 * len(plugins.supplies.rows)) * plugins.supplies.opt.look_size : 0)
   if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 12  bottom: 12 + worn  Bag(plugins.inventory) } }
-  if plugins.armor.on { box { label: "Armor"  absolute: true  right: 12  bottom: 12  Plate(plugins.armor, false) } }
-  if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on ? 96 : 12  bottom: 12  Plate(plugins.supplies, false) } }
+  if plugins.armor.on { box { label: "Armor"  absolute: true  right: 12  bottom: 12  Plate(plugins.armor, plugins.armor.opt.across) } }
+  if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on and not plugins.armor.opt.across ? 20 + (plugins.armor.opt.wear == "Left of all" ? 100 : 76) * plugins.armor.opt.look_size : 12  bottom: plugins.armor.on and plugins.armor.opt.across ? 16 + 30 * plugins.armor.opt.look_size : 12  Plate(plugins.supplies, false) } }
   if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 12  bottom: 12  Plate(plugins.sprint, true) } }
-  if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: plugins.sprint.on ? 150 : 12  bottom: 12  Plate(plugins.sneak, true) } }
+  if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: plugins.sprint.on ? 12 + (plugins.sprint.opt.how ? 170 : 138) * plugins.sprint.opt.look_size : 12  bottom: 12  Plate(plugins.sneak, true) } }
 
   }
 

@@ -5,7 +5,7 @@ const ROWS: usize = 0;
 const HIDE: usize = 1;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "inventory", "name": "Inventory", "note": "Your bag while you play.", "group": "HUD", "reads": ["items"], "settings": [
+    r##"{"id": "inventory", "name": "Inventory", "note": "Your bag while you play.", "group": "HUD", "look": ["size", "back"], "reads": ["items"], "settings": [
     {"id": "rows", "label": "Rows", "kind": "choice", "default": "Bag", "choices": ["Bag", "Bag and hotbar"]},
     {"id": "hide", "label": "Hide empty slots", "kind": "toggle", "default": false}
 ]}"##,

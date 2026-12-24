@@ -9,7 +9,7 @@ const PEARLS: usize = 4;
 const BLOCKS: usize = 5;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "supplies", "name": "Supplies", "note": "How many arrows, potions, soups, apples and pearls you carry.", "group": "HUD", "reads": ["items"], "settings": [
+    r##"{"id": "supplies", "name": "Supplies", "note": "How many arrows, potions, soups, apples and pearls you carry.", "group": "HUD", "look": ["size", "back", "color", "shadow"], "reads": ["items"], "settings": [
     {"id": "arrows", "label": "Arrows", "kind": "toggle", "default": true},
     {"id": "potions", "label": "Healing potions", "kind": "toggle", "default": true},
     {"id": "soup", "label": "Mushroom stew", "kind": "toggle", "default": true},

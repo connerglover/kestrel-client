@@ -80,10 +80,11 @@ Without `--source` the command builds all of Kestrel's own.
 | `reads` | What it needs to see. The rest stays 0 |
 | `changes` | What it can change. Other changes are ignored |
 | `settings` | Up to 24, in the order the code counts them |
+| `look` | Which look settings it has. See below |
 | `on` | `true` when it starts turned on |
 | `quick` | `true` to run 120 times a second, for lines that move with the view |
 
-A setting has an `id`, `label`, `kind`, `default` and an optional `note`.
+A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under` puts a heading above it.
 
 | Kind | Needs | In code |
 | --- | --- | --- |
@@ -92,6 +93,10 @@ A setting has an `id`, `label`, `kind`, `default` and an optional `note`.
 | `choice` | `choices` | `g.choice(n)`, counted from 0 |
 | `color` | A default such as `"#ff4d4d"` | `g.num(n)` |
 | `key` | A [key number](../crates/plugins/src/panel.rs), or 0 for none | `g.held(n)` |
+
+Every plugin in the groups HUD and Movement gets settings for its size, background, text color, text shadow and word after its own. Kestrel adds them and the theme follows them, so the plugin does nothing for it. `"look": ["size", "back"]` keeps only some of `size` `back` `color` `shadow` `word`, for a plugin that has no text.
+
+A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.keystrokes.opt.gap`. A setting that is only about drawing needs no code in the plugin.
 
 # What it can see
 
@@ -110,6 +115,7 @@ A setting has an `id`, `label`, `kind`, `default` and an optional `note`.
 | `frames` | `g.frames` | How long each of the last 120 frames took |
 | `card` | `g.card` | Name, load, heat and memory of the graphics card. What its driver doesn't say is -1 |
 | `places` | `g.places` | Up to 16 places you marked in your notes, nearest first |
+| `wheel` | `g.wheel` | How far the mouse wheel turned |
 | `news` | `g.news` | The last short message from Kestrel, such as the totals after a match |
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.
@@ -121,16 +127,18 @@ On Hypixel `aim` is always no and `g.aim.off` is set. Its [rules](https://suppor
 | Call | Shows |
 | --- | --- |
 | `out.row(label, value)` | A line of text |
+| `out.row_in(tint, label, value)` | The same in a color, or in the theme's with `None` |
 | `out.key(name, down)` | A key that lights up |
 | `out.key_note(name, down, note)` | The same, with text below its name |
 | `out.item(id, kind, left, value)` | An item with a text beside it. `left` is its remaining use, from 0 to 1 |
 | `out.effect(id, name, value)` | An effect with its icon |
+| `out.effect_in(tint, id, name, value)` | The same with its value in a color |
 | `out.slot(id, kind, count)` | A stack in a grid. An `id` of 0 is an empty place |
 | `out.mark(at, kind, name)` | A word on a line, such as on a compass. `at` runs from 0 to 1 |
 | `out.bars(values)` | Bars from 0 to 1, each with whether it stands out |
 | `out.set(change, value)` | Nothing. It changes the game while the plugin keeps saying so |
 
-`Fixed(number, decimals)` and `Clock(seconds)` write numbers as `3.06` and `1:27`.
+`Fixed(number, decimals)` and `Clock(seconds)` write numbers as `3.06` and `1:27`. `grade(value, steps)` gives a color from green to red.
 
 [about.rs](../crates/plugins/src/about.rs) has every change with its lowest and highest value. A value outside them is moved to the nearest one.
 

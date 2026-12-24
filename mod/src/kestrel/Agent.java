@@ -55,7 +55,7 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 10);
+        CALLS.put(CLIENT, 11);
         CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 38);
         CALLS.put(WORLD_RENDERER, 6);
@@ -461,6 +461,10 @@ public final class Agent implements ClassFileTransformer {
             }
             if (id.startsWith("ave.") && to.equals("org/lwjgl/opengl/Display.sync(I)V")) {
                 call(SPEED, "sync", type);
+                return;
+            }
+            if (id.startsWith("ave.") && to.equals("wm.d(I)V")) { // tick: scrollInHotbar
+                call(PLUGINS, "wheel", "(Ljava/lang/Object;I)V");
                 return;
             }
             if (id.equals("ave.ax()V") && to.equals("bda.m()Z")) { // doUse: isBreakingBlock

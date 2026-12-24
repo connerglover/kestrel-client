@@ -16,6 +16,8 @@ pub enum Row {
     Text {
         label: String,
         value: String,
+        /// Its color, unless the theme decides.
+        tint: Option<u32>,
     },
     Key {
         name: String,
@@ -33,19 +35,12 @@ pub enum Row {
         id: i32,
         name: String,
         value: String,
+        tint: Option<u32>,
     },
     /// A place in a grid. `id` is 0 when it is empty.
-    Slot {
-        id: i32,
-        kind: i32,
-        count: i32,
-    },
+    Slot { id: i32, kind: i32, count: i32 },
     /// Something on a line, from 0 to 1.
-    Mark {
-        at: f32,
-        kind: String,
-        name: String,
-    },
+    Mark { at: f32, kind: String, name: String },
     /// Bars from 0 to 1, and whether each stands out.
     Bars(Vec<(f32, bool)>),
 }
@@ -207,7 +202,9 @@ impl Plugins {
                 }
             };
             let (mut settings, mut keys) = ([0.; SETTINGS], [0; SETTINGS]);
-            for (i, n) in choices.numbers(about).into_iter().enumerate() {
+            // The look comes after a plugin's own settings and is only for the theme.
+            let numbers = choices.numbers(about).into_iter();
+            for (i, n) in numbers.take(SETTINGS).enumerate() {
                 settings[i] = n;
                 if about.settings[i].kind == crate::Kind::Key {
                     keys[i] = n as i32;
@@ -324,7 +321,7 @@ mod tests {
         assert_eq!(plugins.watched(), [46]);
         wait(&mut plugins, |s| s.contains_key("probe"));
         // It asked for too much zoom, and for brightness without saying so.
-        assert_eq!(plugins.changes(), BTreeMap::from([("zoom", 20.)]));
+        assert_eq!(plugins.changes(), BTreeMap::from([("zoom", 50.)]));
 
         let count = |s: &BTreeMap<String, Shown>| match s.get("probe")?.rows.first()? {
             Row::Text { value, .. } => value.parse::<i32>().ok(),

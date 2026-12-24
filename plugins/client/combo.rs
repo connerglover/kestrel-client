@@ -2,6 +2,8 @@
 #![no_std]
 
 const REST: usize = 0;
+const SECONDS: usize = 1;
+const LEAST: usize = 2;
 struct Combo {
     hits: i32,
     hurts: i32,
@@ -12,7 +14,9 @@ struct Combo {
 
 kestrel_sdk::plugin!(
     r##"{"id": "combo", "name": "Combo", "note": "Hits you landed in a row without being hit.", "group": "HUD", "reads": ["fight"], "settings": [
-    {"id": "rest", "label": "Stay visible at 0", "kind": "toggle", "default": true}
+    {"id": "rest", "label": "Stay visible at 0", "kind": "toggle", "default": true},
+    {"id": "seconds", "label": "Ends without a hit for", "kind": "slider", "default": 3.0, "min": 1, "max": 10, "step": 1, "unit": " s"},
+    {"id": "least", "label": "Show it from", "kind": "slider", "default": 1.0, "min": 1, "max": 10, "step": 1, "unit": " hits"}
 ]}"##,
     Combo = Combo {
         hits: 0,
@@ -23,7 +27,7 @@ kestrel_sdk::plugin!(
     },
     |s, g, out| {
         let f = &g.fight;
-        if f.hurts != s.hurts || g.always.now - s.when > 3000 {
+        if f.hurts != s.hurts || g.always.now - s.when > g.num(SECONDS) as i32 * 1000 {
             s.count = 0;
         }
         if f.hits != s.hits && s.begun {
@@ -31,8 +35,10 @@ kestrel_sdk::plugin!(
             s.when = g.always.now;
         }
         (s.hits, s.hurts, s.begun) = (f.hits, f.hurts, true);
-        if s.count > 0 || g.on(REST) {
+        if s.count >= g.num(LEAST) as i32 {
             out.row("Combo", s.count);
+        } else if g.on(REST) {
+            out.row("Combo", 0);
         }
     }
 );

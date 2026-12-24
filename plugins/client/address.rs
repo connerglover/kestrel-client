@@ -4,7 +4,7 @@
 const PLAYERS: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "address", "name": "Server address", "note": "The server you are playing on.", "group": "HUD", "reads": ["server"], "settings": [
+    r##"{"id": "address", "name": "Server address", "note": "The server you are playing on.", "group": "HUD", "look": ["size", "back", "color", "shadow"], "reads": ["server"], "settings": [
     {"id": "players", "label": "Show how many are online", "kind": "toggle", "default": false}
 ]}"##,
     () = (),

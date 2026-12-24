@@ -288,7 +288,7 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `shown` | Names of the plugins that show something now |
 | `plugins` | By name, such as `plugins.armor` or `pick(plugins, name)` |
 
-A plugin has `on`, `rows`, `keys` (held or not, by name), `notes` (a line below a key, by name), `has` (which keys it shows) and `set` (the values of its text rows by label, such as `plugins.hotbar.set.size`). A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
+A plugin has `on`, `rows`, `keys` (held or not, by name), `notes` (a line below a key, by name), `has` (which keys it shows) and `set` (the values of its text rows by label, such as `plugins.hotbar.set.size`), and `opt` (every setting by its id, such as `plugins.armor.opt.look_size`). A text row or an effect has a `tint` when the plugin colors it. A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
 
 ```
 each r in plugins.armor.rows { box { piece: r.picture  width: 20  height: 20 } }

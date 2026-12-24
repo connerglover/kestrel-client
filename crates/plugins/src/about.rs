@@ -20,12 +20,18 @@ pub const READS: &[(&str, &str)] = &[
     ("card", "how busy your graphics card is"),
     ("places", "the places you marked in your notes"),
     ("news", "short messages from Kestrel"),
+    ("wheel", "when you turn the mouse wheel"),
 ];
 /// Everything a plugin can change, and the lowest and highest value.
 /// Nothing here moves, aims or acts for the player beyond holding the sprint
 /// or sneak key, which the player switches themselves.
 pub const CHANGES: &[(&str, f32, f32)] = &[
-    ("zoom", 1., 20.),
+    ("zoom", 1., 50.),
+    // How much slower the mouse gets with it, 1 being as much as the zoom.
+    ("zoom_slow", 0., 1.),
+    ("zoom_glide", 0., 1.),
+    // The wheel is for the zoom, and not for the hotbar.
+    ("zoom_wheel", 0., 1.),
     ("fov_steady", 0., 1.),
     ("bright", 0., 1.),
     ("time", 0., 24000.),
@@ -51,6 +57,11 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("crosshair_size", 1., 20.),
     ("crosshair_gap", 0., 12.),
     ("crosshair_width", 1., 6.),
+    ("crosshair_dot", 0., 1.),
+    ("crosshair_outline", 0., 3.),
+    ("crosshair_strength", 0., 1.),
+    ("crosshair_blend", 0., 1.),
+    ("crosshair_third", 0., 1.),
     ("particles", 0., 10.),
     ("hitboxes", 0., 1.),
     ("own_name", 0., 1.),
@@ -120,12 +131,29 @@ pub struct About {
     pub changes: Vec<String>,
     #[serde(default)]
     pub settings: Vec<Setting>,
+    /// Which of the settings in `LOOK` it has. All of them unless it says so.
+    #[serde(default)]
+    pub look: Option<Vec<String>>,
     /// Whether it is on until the player decides.
     #[serde(default)]
     pub on: bool,
     /// Runs as often as plugins that use keys, for things that move with the view.
     #[serde(default)]
     pub quick: bool,
+}
+
+/// What every plugin on the HUD has after its own settings. Kestrel adds them and
+/// hands them to the theme, and the plugin itself doesn't know about them.
+const LOOK: &str = r##"[
+    {"id": "look_size", "under": "Look", "label": "Size", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.5, "step": 0.05, "unit": "x"},
+    {"id": "look_back", "label": "Background", "kind": "slider", "default": 60.0, "min": 0, "max": 100, "step": 5, "unit": "%"},
+    {"id": "look_color", "label": "Text color", "kind": "color", "default": "#f6f6f6"},
+    {"id": "look_shadow", "label": "Text shadow", "kind": "toggle", "default": false},
+    {"id": "look_word", "label": "Its word", "note": "Such as FPS or Ping.", "kind": "choice", "default": "After", "choices": ["Before", "After", "Hidden"]}
+]"##;
+const LOOKING: [&str; 2] = ["HUD", "Movement"];
+pub(crate) fn look() -> Vec<Setting> {
+    serde_json::from_str(LOOK).unwrap_or_default()
 }
 
 pub fn plain(text: &str, most: usize) -> bool {
@@ -287,7 +315,31 @@ impl About {
         if self.settings.len() > SETTINGS || ids.len() != self.settings.len() {
             return Err("It has too many settings, or two with one id.".into());
         }
+        let known = look();
+        let named = self.look.iter().flatten();
+        if let Some(what) = named
+            .into_iter()
+            .find(|n| known.iter().all(|s| s.id[5..] != ***n))
+        {
+            return Err(format!(
+                "It wants a look setting {what}, which doesn't exist."
+            ));
+        }
         self.settings.iter().try_for_each(Setting::check)
+    }
+    fn dress(&mut self) {
+        if !LOOKING.contains(&&*self.group) {
+            return;
+        }
+        let mut all = look();
+        if let Some(some) = &self.look {
+            all.retain(|s| some.iter().any(|n| *n == s.id[5..]));
+        }
+        all.retain(|s| self.setting(&s.id).is_none());
+        if let Some(first) = all.first_mut() {
+            first.under = "Look".into();
+        }
+        self.settings.append(&mut all);
     }
     pub fn setting(&self, id: &str) -> Option<&Setting> {
         self.settings.iter().find(|s| s.id == id)
@@ -328,6 +380,7 @@ pub fn folder(folders: &[&Path]) -> (Vec<(About, Vec<u8>)>, Vec<String>) {
             }
         }
     }
+    found.iter_mut().for_each(|f| f.0.dress());
     found.sort_by(|a, b| (&a.0.group, &a.0.name).cmp(&(&b.0.group, &b.0.name)));
     (found, problems)
 }

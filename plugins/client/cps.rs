@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #![no_std]
 
-const RIGHT: usize = 0;
+const RIGHT: usize = 1;
+const LEFT: usize = 0;
+const BETWEEN: usize = 2;
+const IDLE: usize = 3;
 
 kestrel_sdk::plugin!(
     r##"{"id": "cps", "name": "Clicks per second", "note": "How fast you click with each button.", "group": "HUD", "reads": ["keys"], "settings": [
-    {"id": "right", "label": "Count the right button too", "kind": "toggle", "default": true}
+    {"id": "left", "label": "Left button", "kind": "toggle", "default": true},
+    {"id": "right", "label": "Right button", "kind": "toggle", "default": true},
+    {"id": "between", "label": "Between the two", "kind": "choice", "default": "|", "choices": ["|", "/", "-", ":"]},
+    {"id": "idle", "label": "Show 0 while you don't click", "kind": "toggle", "default": true}
 ]}"##,
     kestrel_sdk::live::Clicks = kestrel_sdk::live::Clicks::new(),
     |s, g, out| {
         let [left, right] = s.count([g.keys.attacks, g.keys.uses], g.always.now);
-        if g.on(RIGHT) {
-            out.row("CPS", format_args!("{left} | {right}"));
-        } else {
-            out.row("CPS", left);
+        let between = ["|", "/", "-", ":"][g.choice(BETWEEN).min(3)];
+        match (g.on(LEFT), g.on(RIGHT)) {
+            _ if left + right == 0 && !g.on(IDLE) => {}
+            (true, true) => out.row("CPS", format_args!("{left} {between} {right}")),
+            (false, true) => out.row("CPS", right),
+            _ => out.row("CPS", left),
         }
     }
 );

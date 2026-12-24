@@ -37,6 +37,8 @@ pub struct Shown {
     pub calm: bool,
     /// What each plugin that is on shows, by its id.
     pub plugins: BTreeMap<String, Vec<Row>>,
+    /// How the player set each of them, by its id. See `panel::options`.
+    pub options: BTreeMap<String, Value>,
     /// Everyone on the server while the player holds the key for it.
     pub players: Value,
     /// What Kestrel says for a moment, such as which profile is in use now.
@@ -151,9 +153,16 @@ impl Picture {
     }
 }
 
+fn tinted(tint: Option<u32>) -> Value {
+    let part = |n: u32, by: u32| (n >> by & 255) as f32 / 255.;
+    tint.map_or(Value::Null, |n| {
+        Value::Color([part(n, 16), part(n, 8), part(n, 0), 1.])
+    })
+}
 fn row(row: &Row) -> Value {
     match row {
-        Row::Text { label, value } => Value::map([
+        Row::Text { label, value, tint } => Value::map([
+            ("tint", tinted(*tint)),
             ("kind", "text".into()),
             ("label", label.as_str().into()),
             ("value", value.as_str().into()),
@@ -178,7 +187,13 @@ fn row(row: &Row) -> Value {
             ("left", f64::from(*left).into()),
             ("value", value.as_str().into()),
         ]),
-        Row::Effect { id, name, value } => Value::map([
+        Row::Effect {
+            id,
+            name,
+            value,
+            tint,
+        } => Value::map([
+            ("tint", tinted(*tint)),
             ("kind", "effect".into()),
             ("picture", format!("effect {id}").as_str().into()),
             ("name", name.as_str().into()),
@@ -217,7 +232,7 @@ fn row(row: &Row) -> Value {
     }
 }
 /// `keys` tells whether a key is held and `has` whether the plugin shows it.
-fn plugin(rows: &[Row]) -> Value {
+fn plugin(rows: &[Row], options: &Value) -> Value {
     let keys = |held: bool| {
         let keys = rows.iter().filter_map(|r| match r {
             Row::Key { name, down, .. } => Some((name.clone(), (*down || !held).into())),
@@ -230,7 +245,7 @@ fn plugin(rows: &[Row]) -> Value {
         _ => None,
     });
     let set = rows.iter().filter_map(|r| match r {
-        Row::Text { label, value } if !label.is_empty() => {
+        Row::Text { label, value, .. } if !label.is_empty() => {
             let number = value.parse::<f64>().ok().filter(|n| n.is_finite());
             let value = number.map_or_else(|| value.as_str().into(), Value::from);
             Some((label.clone(), value))
@@ -244,6 +259,7 @@ fn plugin(rows: &[Row]) -> Value {
         ("keys", keys(true)),
         ("has", keys(false)),
         ("notes", Value::Map(Rc::new(notes.collect()))),
+        ("opt", options.clone()),
     ])
 }
 
@@ -300,6 +316,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
     let keys = s.keys.unwrap_or_default();
     let [x, y, z] = s.place.map(|v| Value::from(f64::from(v)));
     let (address, ping) = s.server.clone().unwrap_or_default();
+    let usual = kestrel_plugins::panel::options(None);
     [
         (
             "fps",
@@ -344,7 +361,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
             Value::Map(Rc::new(
                 s.plugins
                     .iter()
-                    .map(|(k, v)| (k.clone(), plugin(v)))
+                    .map(|(k, v)| (k.clone(), plugin(v, s.options.get(k).unwrap_or(&usual))))
                     .collect(),
             )),
         ),
@@ -502,6 +519,7 @@ mod tests {
         let text = Row::Text {
             label: "FPS".into(),
             value: "240".into(),
+            tint: None,
         };
         let item = Row::Item {
             id: 310,
@@ -570,6 +588,7 @@ mod tests {
         let row = |label: &str, value: &str| Row::Text {
             label: label.into(),
             value: value.into(),
+            tint: None,
         };
         let plugin = |icons| vec![row("size", "1"), row("number", "1"), row("icons", icons)];
         let hotbar = vec![row("size", "1"), row("keys", "0")];
@@ -625,6 +644,7 @@ mod tests {
         let told = Row::Text {
             label: String::new(),
             value: "Your helmet is at 9%".into(),
+            tint: None,
         };
         let mark = |at: f32, name: &str| Row::Mark {
             at,

@@ -4,7 +4,7 @@
 const SHOW: usize = 0;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "sneak", "name": "Toggle sneak", "note": "Press the game's sneak key once instead of holding it.", "group": "Movement", "reads": ["keys"], "changes": ["sneak"], "settings": [
+    r##"{"id": "sneak", "name": "Toggle sneak", "note": "Press the game's sneak key once instead of holding it.", "group": "Movement", "look": ["size", "back", "color", "shadow"], "reads": ["keys"], "changes": ["sneak"], "settings": [
     {"id": "show", "label": "Show when it is on", "kind": "toggle", "default": true}
 ]}"##,
     (bool, bool) = (false, false),

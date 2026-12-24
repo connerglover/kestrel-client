@@ -1341,7 +1341,7 @@ fn real_games_keep_notes_and_stats() {
     let (mut choices, _) = kestrel_plugins::Choices::open(&plugins, number(&first));
     let all = serde_json::json!({
         "frame_graph": true, "compass": true, "inventory": true, "graphics_card": true,
-        "notifications": true, "hand": true, "reactive_crosshair": true,
+        "notifications": true, "hand": true, "crosshair": true,
     });
     let one = serde_json::json!({"on": all, "set": {"compass": {"places": true}}});
     choices.import(number(&first), &one).unwrap();
@@ -1349,7 +1349,7 @@ fn real_games_keep_notes_and_stats() {
         "compass": {"degrees": false, "width": 500.0},
         "hand": {"x": -20.0, "y": 10.0, "size": 60.0},
         "inventory": {},
-        "reactive_crosshair": {"moving": "Spread"},
+        "crosshair": {"moving": "Spread"},
     }});
     choices.import(number(&second), &two).unwrap();
     let steps = include_str!("walk_pvp.txt");
