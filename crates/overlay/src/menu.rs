@@ -158,6 +158,7 @@ pub const CONTRACT: Contract = Contract {
         ("language_use", 1),
         ("here_level", 1),
         ("here_rule", 2),
+        ("here_packs", 1),
         ("here_open", 0),
         ("plugin_set", 2),
         ("plugin_reset", 1),
@@ -222,6 +223,7 @@ pub const CONTRACT: Contract = Contract {
         ("speed_save", 0),
         ("widget_add", 1),
         ("widget_remove", 1),
+        ("widget_restore", 0),
         ("widget_size", 1),
         ("widget_move", 2),
         ("widget_press", 2),
@@ -587,6 +589,11 @@ impl Menu {
         self.undo.clear();
         self.until = Some(self.now + MESSAGE_SECONDS);
     }
+    /// The same, for something that `what` in the theme can undo.
+    pub fn undoable(&mut self, message: impl Into<String>, what: &str) {
+        self.mention(message);
+        self.undo = what.into();
+    }
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -693,6 +700,10 @@ impl Menu {
     /// Where the theme wants the camera of the main menu. It says so in `home_view`.
     pub fn home_view(&self) -> String {
         self.ui.named("home_view").text().to_string()
+    }
+    /// Whether the theme wants no HUD behind this menu. It says so in `hud_hidden`.
+    pub fn hides_hud(&self) -> bool {
+        self.ui.named("hud_hidden").truthy()
     }
     /// The game's own letters, for showing what the HUD looks like with them.
     pub fn letters(&mut self, files: Vec<Vec<u8>>) {
@@ -1297,6 +1308,35 @@ mod tests {
     }
 
     #[test]
+    fn the_death_screen_keeps_the_place_in_the_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let facts = serde_json::json!({
+            "here": {"name": "Valley", "mode": "Survival", "server": false, "hard": false, "port": "", "death":
+                {"cause": "You fell from a high place", "score": 137, "at": "-112, 64, 238", "things": "there"}},
+            "notes": {"here": "world:Valley", "places": []},
+        });
+        let facts = facts.as_object().unwrap().iter();
+        w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+        w.info.status = Status::Dead;
+        w.wait();
+        let text = w.ui.shown_text().join("\n");
+        for part in [
+            "You fell from a high place",
+            "Score 137",
+            "Your things are at -112, 64, 238.",
+        ] {
+            assert!(text.contains(part), "{text}");
+        }
+        assert_eq!(w.click("Keep the place in notes"), ["note_mark"]);
+        w.wait();
+        let left = w.ui.controls();
+        assert!(!left.iter().any(|c| c.0 == "Keep the place in notes"));
+        assert!(w.ui.named("hud_hidden").truthy());
+        assert_eq!(w.click("Respawn"), ["respawn"]);
+    }
+
+    #[test]
     fn escape_steps_back_and_then_returns_to_the_game() {
         let dir = tempfile::tempdir().unwrap();
         let mut w = Walk::new(dir.path());
@@ -1453,7 +1493,9 @@ mod tests {
         w.wait();
         let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
         assert!(sees(&w, "Plugins are off for this game"));
-        w.click("Profiles, Default");
+        w.click("Profile, Default");
+        assert!(names(&w).contains(&"Use Bed Wars".to_string()));
+        w.click("All profiles");
         assert!(sees(&w, "Balanced, 4 plugins on"));
         assert!(sees(&w, "Competitive, 1 plugin on, plays as Robin_1"));
         assert!(!names(&w).contains(&"Use Default".to_string()));

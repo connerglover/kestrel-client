@@ -111,6 +111,9 @@ final class Book {
         if (said.trim().isEmpty()) {
             return false;
         }
+        if (key.startsWith("death.") && with.length > 0 && with[0] instanceof Text) {
+            News.death(client, ((Text) with[0]).asUnformattedString().replaceAll("\u00a7.", ""), said);
+        }
         boolean person = key.startsWith("chat.type.") || key.equals("commands.message.display.incoming");
         String by = person && with.length > 0 && with[0] instanceof Text
                 ? ((Text) with[0]).asUnformattedString().replaceAll("\u00a7.", "") : writer(client, said);

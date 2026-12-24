@@ -65,11 +65,15 @@ Playing a world other than the one on show flies away from here first, and then 
 
 Tried on 2026-12-23 with two test games on one computer: joining from the page, moving to another world of that server, a server that doesn't answer, and 1280 x 720. Not tried: networks with several servers behind one address, a server's resource pack during the portal, and a server with an icon of its own.
 
-The pause menu blurs the game behind it. Settings leave it clear, so that changes can be seen.
+The pause menu blurs the game behind it, and the HUD stays away until it closes. Settings leave both clear, so that changes can be seen. This world, or Server, opens beside the menu, in the widgets' place.
+
+The death screen says what happened, the score and where the player's things are. One button keeps that place in the notes, where the compass can show it. In a Hardcore world it offers to leave or delete the world instead.
+
+Tried on 2026-12-24 in the test game with its approved layout: a world and a world of another test game as the server, This world, Server and its choice about resource packs, the profile list, every widget added, one removed and brought back, dying, keeping the place, respawning, dying in Hardcore and leaving, the quick menu, and the familiar menus with reduced motion. At 1280 x 720, the pause menu also at 854 x 480 and 2560 x 1440. Not tried: a server on a real network, a failed save, a world opened to the network, and deleting a Hardcore world from there.
 
 ## Widgets in the pause menu
 
-Media player, clock, this session and computer show at first. Edit widgets moves them, changes their size, removes them, and adds notes, a timer, the latest screenshots, where the player is and widgets from plugins. Each profile keeps its own.
+Media player, clock, this session and computer show at first. Edit widgets moves them, changes their size, removes them (with Undo), and adds notes, a timer, the latest screenshots, where the player is and widgets from plugins. Each profile keeps its own.
 
 The media player uses what Windows knows about the apps that play something: the title and picture, the place in the song, and the volume of that app alone. It looks only while the menu shows it. Nothing about it is saved.
 

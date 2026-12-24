@@ -62,7 +62,7 @@ impl Default for Saved {
                 ("media", "large"),
                 ("clock", "small"),
                 ("session", "small"),
-                ("computer", "small"),
+                ("computer", "wide"),
             ]
             .map(|(id, size)| (id.into(), size.into()))
             .into(),

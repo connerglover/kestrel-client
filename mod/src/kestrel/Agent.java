@@ -65,7 +65,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(ITEMS, 3);
         CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
-        CALLS.put(HUD, 17);
+        CALLS.put(HUD, 18);
         CALLS.put(DEBUG, 1);
         CALLS.put(CHAT, 8);
         CALLS.put(PLAYER_LIST, 2);
@@ -275,6 +275,7 @@ public final class Agent implements ClassFileTransformer {
                     super.visitIntInsn(Opcodes.BIPUSH, Speed.HUD);
                     call(SPEED, "mark", "(I)V");
                     call(PLUGINS, "blur", "()V");
+                    leave(HOOKS, "clear", "()Z");
                     break;
                 case "avo.a(Lauk;Lavr;)V": // renderScoreboardObjective
                     super.visitVarInsn(Opcodes.ALOAD, 1);

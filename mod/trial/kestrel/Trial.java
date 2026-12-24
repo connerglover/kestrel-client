@@ -291,9 +291,11 @@ public final class Trial implements Runnable {
                 client.startIntegratedServer(rest, rest, new LevelInfo(12345, LevelInfo.GameMode.CREATIVE, false, false,
                         LevelGeneratorType.getTypeFromName("flat")).enableCommands());
             } else if (words[0].equals("land")) {
-                // Hills, trees and caves instead of a plain.
-                client.startIntegratedServer(rest, rest, new LevelInfo(Long.parseLong(rest), LevelInfo.GameMode.CREATIVE,
-                        true, false, LevelGeneratorType.DEFAULT).enableCommands());
+                // Hills, trees and caves instead of a plain. "land SEED hard" gives a player one life.
+                boolean hard = words.length > 2;
+                client.startIntegratedServer(words[1], words[1], new LevelInfo(Long.parseLong(words[1]),
+                        hard ? LevelInfo.GameMode.SURVIVAL : LevelInfo.GameMode.CREATIVE,
+                        true, hard, LevelGeneratorType.DEFAULT).enableCommands());
             } else if (words[0].equals("world")) {
                 // Until a world is open and shown.
                 if (client.player == null || client.currentScreen != null) {

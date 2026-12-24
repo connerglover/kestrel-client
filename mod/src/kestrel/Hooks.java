@@ -33,6 +33,8 @@ public final class Hooks {
     private static final int VIEWS = 256;
     /** The player wants Minecraft's own menus. */
     private static final int FAMILIAR = 512;
+    /** Nothing of the HUD shows behind the menu. */
+    private static final int CLEAR = 1024;
     /** Marks the quick menu's own key for the native half. */
     private static final int QUICK = 1 << 20;
 
@@ -237,6 +239,19 @@ public final class Hooks {
         }
     }
 
+    private static boolean clear;
+
+    /** Whether the open menu wants no HUD behind it. Plugins and timers still go on. */
+    public static boolean clear() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!clear || !ready || !(client.currentScreen instanceof MenuScreen)) {
+            return false;
+        }
+        client.gameRenderer.setupHudMatrixMode();
+        hud();
+        return true;
+    }
+
     /** The game drew its own HUD, below any open screen. */
     public static void hud() {
         MinecraftClient client = MinecraftClient.getInstance();
@@ -394,6 +409,7 @@ public final class Hooks {
         World.wanted = (todo & WORLD) != 0;
         Views.on = (todo & VIEWS) != 0;
         familiar = (todo & FAMILIAR) != 0;
+        clear = (todo & CLEAR) != 0;
         Views.typing = (todo & TYPING) != 0;
         Views.editing = (todo & EDITING) != 0;
         waiting |= todo;

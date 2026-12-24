@@ -8,7 +8,7 @@ const OWN: &[(&str, &str, &[&str])] = &[
     ("media", "Media player", &["large", "wide"]),
     ("clock", "Clock", &["small", "wide"]),
     ("session", "This session", &["small", "wide"]),
-    ("computer", "Computer", &["small", "wide"]),
+    ("computer", "Computer", &["wide", "small"]),
     ("notes", "Notes for this world", &["wide", "large", "small"]),
     ("timer", "Timer", &["small"]),
     ("shots", "Latest screenshots", &["wide", "large"]),
@@ -20,7 +20,14 @@ pub struct Extra<'a> {
     pub on: bool,
     pub rows: Value,
 }
-type List = Vec<(String, String)>;
+pub type List = Vec<(String, String)>;
+
+pub fn name<'a>(id: &str, extras: &'a [Extra]) -> &'a str {
+    let own = OWN.iter().find(|o| o.0 == id).map(|o| o.1);
+    let extra = || extras.iter().find(|e| e.about.id == id);
+    own.or_else(|| Some(&*extra()?.about.name))
+        .unwrap_or_default()
+}
 
 fn sizes<'a>(id: &str, extras: &'a [Extra]) -> Vec<&'a str> {
     if let Some(own) = OWN.iter().find(|o| o.0 == id) {
@@ -103,12 +110,7 @@ pub fn act(
 
 /// What themes see. `example` is the plugin that shows how to make one.
 pub fn data(list: &List, extras: &[Extra], example: &str) -> Value {
-    let name = |id: &str| {
-        let own = OWN.iter().find(|o| o.0 == id).map(|o| o.1);
-        let extra = || extras.iter().find(|e| e.about.id == id);
-        own.or_else(|| Some(&*extra()?.about.name))
-            .unwrap_or_default()
-    };
+    let name = |id: &str| name(id, extras);
     let all = shown(list, extras);
     let one = |(id, size): &(String, String)| {
         let extra = extras.iter().find(|e| e.about.id == *id);

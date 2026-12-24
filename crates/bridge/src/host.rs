@@ -55,6 +55,8 @@ const EDITING: i32 = 128;
 const VIEWS: i32 = 256;
 /// The player wants Minecraft's own menus.
 const FAMILIAR: i32 = 512;
+/// Nothing of the HUD shows behind this menu.
+const CLEAR: i32 = 1024;
 /// What `mark` gets when a frame is over.
 const OVER: i32 = 100;
 // What `tell` answers.
@@ -120,6 +122,8 @@ pub struct Host {
     card: card::Watch,
     media: Media,
     session: Session,
+    /// The widgets before the last one went, and its plugin, for Undo.
+    removed: Option<(widgets::List, Option<String>)>,
     /// The game as it was last seen.
     seen: Game,
     /// Whether the pause menu shows.
@@ -430,6 +434,7 @@ impl Host {
             card: card::Watch::default(),
             media: Media::default(),
             session: Session::default(),
+            removed: None,
             seen: Game::default(),
             paused: false,
             last: None,
@@ -637,12 +642,16 @@ impl Host {
     fn familiar(&self) -> bool {
         self.options.on(FAMILIAR_SETTING)
     }
+    fn clear(&self) -> bool {
+        self.open && self.menu.hides_hud()
+    }
     /// Whether Kestrel should draw the world.
     pub fn wants(&self) -> i32 {
         [
             (self.options.shaders(), WORLD),
             (self.menu.views() && !self.familiar(), VIEWS),
             (self.familiar(), FAMILIAR),
+            (self.clear(), CLEAR),
             (self.menu.typing(), TYPING),
             (self.arrange.is_some(), EDITING),
         ]
@@ -964,7 +973,23 @@ impl Host {
                 }
                 _ => {
                     let mut list = self.options.widgets().clone();
-                    let switch = widgets::act(&mut list, &action, &args, &self.extras());
+                    let mut switch = None;
+                    if action == "widget_restore" {
+                        if let Some((before, plugin)) = self.removed.take() {
+                            list = before;
+                            switch = plugin.map(|id| (id, true));
+                        }
+                    } else {
+                        let before = list.clone();
+                        let extras = self.extras();
+                        switch = widgets::act(&mut list, &action, &args, &extras);
+                        if action == "widget_remove" {
+                            let gone = widgets::name(&word(0), &extras);
+                            let told = format!("{gone} is removed.");
+                            self.menu.undoable(told, "widget");
+                            self.removed = Some((before, switch.clone().map(|s| s.0)));
+                        }
+                    }
                     *self.options.widgets_mut() = list;
                     if let Some((id, on)) = switch {
                         if let Err(e) = self.choices.switch(&id, on) {
@@ -1832,9 +1857,11 @@ impl Host {
                 self.hud.feed(shown);
             } else {
                 self.hud.update(now, logical, self.shown.clone());
-                let hud = &mut self.hud;
-                self.share
-                    .over(size, |behind, output| hud.draw(dpi, size, behind, output))?;
+                if !self.clear() {
+                    let hud = &mut self.hud;
+                    self.share
+                        .over(size, |behind, output| hud.draw(dpi, size, behind, output))?;
+                }
             }
         }
 
@@ -1871,7 +1898,12 @@ impl Host {
         }
         let new = wanted(self.hud.look(), &mut self.asked);
         block.put_text(&new.join("\n"));
-        put_pictures(block, &self.hud.pictures(dpi));
+        let pictures = if self.clear() {
+            Vec::new()
+        } else {
+            self.hud.pictures(dpi)
+        };
+        put_pictures(block, &pictures);
         let flags = [
             !self.safe && self.hud.lists_players(),
             !self.safe && self.hud.draws_all(),

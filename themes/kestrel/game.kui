@@ -73,6 +73,7 @@ state hide_text = ""
 state hide_kind = "word"
 state note_place = ""    // The world or server whose notes show
 state note_text = ""
+state kept = ""           // Where the player died, once that is in the notes
 state mark_name = ""
 state span = "Today"     // Which days the stats are about
 state who = ""         // What is asked about a profile, such as "rename 2"
@@ -133,6 +134,7 @@ let i_plus = "M6 2h4v1h-4zM6 3h4v1h-4zM6 4h4v1h-4zM6 5h4v1h-4zM2 6h12v1h-12zM2 7
 let i_find = "M4 1h5v1h-5zM2 2h9v1h-9zM2 3h2v1h-2zM9 3h2v1h-2zM1 4h2v1h-2zM10 4h2v1h-2zM1 5h2v1h-2zM10 5h2v1h-2zM1 6h2v1h-2zM10 6h2v1h-2zM1 7h2v1h-2zM10 7h2v1h-2zM2 8h2v1h-2zM9 8h2v1h-2zM2 9h10v1h-10zM4 10h5v1h-5zM10 10h3v1h-3zM11 11h3v1h-3zM12 12h3v1h-3zM13 13h2v1h-2z"
 let i_star = "M7 2h2v1h-2zM7 3h2v1h-2zM6 4h4v1h-4zM6 5h4v1h-4zM1 6h14v1h-14zM2 7h12v1h-12zM3 8h10v1h-10zM4 9h8v1h-8zM4 10h8v1h-8zM3 11h4v1h-4zM9 11h4v1h-4zM3 12h2v1h-2zM11 12h2v1h-2z"
 let i_staroff = "M7 2h2v1h-2zM7 3h2v1h-2zM6 4h1v1h-1zM9 4h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM1 6h6v1h-6zM9 6h6v1h-6zM2 7h1v1h-1zM13 7h1v1h-1zM3 8h1v1h-1zM12 8h1v1h-1zM4 9h1v1h-1zM11 9h1v1h-1zM4 10h1v1h-1zM7 10h2v1h-2zM11 10h1v1h-1zM3 11h1v1h-1zM5 11h2v1h-2zM9 11h2v1h-2zM12 11h1v1h-1zM3 12h2v1h-2zM11 12h2v1h-2z"
+let i_heart = "M2 2h3v1h-3zM9 2h3v1h-3zM1 3h5v1h-5zM8 3h5v1h-5zM1 4h6v1h-6zM8 4h6v1h-6zM1 5h13v1h-13zM1 6h13v1h-13zM1 7h13v1h-13zM2 8h11v1h-11zM3 9h9v1h-9zM4 10h7v1h-7zM5 11h5v1h-5zM6 12h3v1h-3zM7 13h1v1h-1z"
 let i_undo = "M5 2h2v1h-2zM4 3h3v1h-3zM3 4h4v1h-4zM2 5h11v1h-11zM1 6h13v1h-13zM2 7h12v1h-12zM3 8h4v1h-4zM12 8h3v1h-3zM4 9h3v1h-3zM13 9h2v1h-2zM5 10h2v1h-2zM13 10h2v1h-2zM12 11h3v1h-3zM5 12h8v1h-8zM5 13h7v1h-7z"
 let i_back = "M6 3h2v1h-2zM5 4h3v1h-3zM4 5h3v1h-3zM3 6h3v1h-3zM2 7h13v1h-13zM2 8h13v1h-13zM3 9h3v1h-3zM4 10h3v1h-3zM5 11h3v1h-3zM6 12h2v1h-2z"
 let i_up = "M7 4h2v1h-2zM6 5h4v1h-4zM5 6h6v1h-6zM4 7h3v1h-3zM9 7h3v1h-3zM3 8h3v1h-3zM10 8h3v1h-3zM2 9h3v1h-3zM11 9h3v1h-3zM1 10h3v1h-3zM12 10h3v1h-3zM1 11h2v1h-2zM13 11h2v1h-2z"
@@ -575,18 +577,20 @@ part Stop(p) {
     text { text: p.day  size: 13  color: soft  line: 1.35 }
   }
 }
+part Logo() {
+  row {
+    gap: 12  align: center  shrink: 0
+    box {
+      width: 32  height: 22  shrink: 0
+      icon { absolute: true  left: 2  top: 2  path: i_mark  view: [16, 11]  width: 32  height: 22  color: night }
+      icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
+    }
+    Loud("Kestrel", 27)
+  }
+}
 part Main() {
   if not flying and not entering {
-    row {
-      absolute: true  left: edge  top: tiny ? 14 : 20  gap: 12  align: center
-      enter 320ms out { opacity: 0  y: -16 }
-      box {
-        width: 32  height: 22  shrink: 0
-        icon { absolute: true  left: 2  top: 2  path: i_mark  view: [16, 11]  width: 32  height: 22  color: night }
-        icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
-      }
-      Loud("Kestrel", 27)
-    }
+    row { absolute: true  left: edge  top: tiny ? 14 : 20  enter 320ms out { opacity: 0  y: -16 }  Logo() }
     row {
       absolute: true  right: tiny ? 12 : 24  top: tiny ? 10 : 16  padding: 4  gap: 2  radius: 4  fill: night
       enter 320ms out { opacity: 0  y: -16 }
@@ -701,11 +705,11 @@ part Loading() {
 part Toast() {
   if message != "" {
     row {
-      absolute: true  left: 50%  x: -50%  bottom: page == "" ? height - (tiny ? 112 : 64) : 20  min_height: 42  padding: [6, 6, 6, 14]  gap: 12  radius: 2  align: center  fill: accent  color: on_accent  max_width: width - 40
+      absolute: true  left: 50%  x: -50%  bottom: status == "home" and page == "" ? height - (tiny ? 112 : 64) : 20  min_height: 42  padding: [6, 6, 6, 14]  gap: 12  radius: 2  align: center  fill: accent  color: on_accent  max_width: width - 40
       enter 200ms out { y: 12  opacity: 0 }
       text { text: message  wrap: true  min_width: 0 }
       if undo != "" {
-        row { radius: 2  label: "Undo"  on click { if undo == "server" { server_restore() } else { world_restore(undo) }  message_clear() }
+        row { radius: 2  label: "Undo"  on click { if undo == "server" { server_restore() } else if undo == "widget" { widget_restore() } else { world_restore(undo) }  message_clear() }
           column { padding: [4, 4]  fill: hover ? lighter : clear  Name("Undo")  box { height: 2  fill: on_accent } } }
       }
       row { radius: 2  label: "Dismiss"  on click { message_clear() }  row { width: 28  height: 28  radius: 2  align: center  justify: center  fill: hover ? lighter : clear  Glyph(i_cross, 12) } }
@@ -715,64 +719,146 @@ part Toast() {
 
 // ---------- The pause menu and the death screen ----------
 let widgeted = status == "paused" and widgets and width >= 620
-let pause_wide = widgeted ? clamp(width * 0.24, 200, 300) : min(width - 32, 320)
+let pause_wide = min(width - 2 * edge, tiny ? 226 : 304)
+let pause_room = width - pause_wide - 3 * edge
+// The open world or server beside the menu, where the widgets are otherwise.
+let here_on = page == "here" and status == "paused" and here and not familiar and width >= 620
+// Nothing of the HUD shows behind the pause menu and the death screen.
+let hud_hidden = status == "dead" or status == "save_failed" or status == "paused" and not familiar and (page == "" or here_on)
 part Pause() {
-  if widgeted { Widgets(width - pause_wide - 46) }
-  column {
-    absolute: true  left: 16  top: 16  bottom: 16  width: pause_wide
-    padding: short ? 18 : 24  gap: 8  radius: 4  scroll: true
-    fill: tint
-    enter 320ms out { x: -28  opacity: 0 }
-    row {
-      gap: 10  align: center
-      icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
-      text { text: "Kestrel"  font: px  size: 18.667  weight: 400 }
-    }
-    box { grow: 1 }
-    text { text: title  size: short ? 26 : 34  font: big  weight: 400 }
-    text { text: about  color: soft  margin: [0, 0, short ? 6 : 14, 0] }
-    if message != "" { text { text: message  size: 13  color: warn_ink  wrap: true  margin: [0, 0, 8, 0] } }
-    if safe { column { padding: [10, 14]  radius: 2  fill: faint  shrink: 0  margin: [0, 0, 6, 0]  Words("Plugins are off for this game", "Play again from the launcher to use them", "") } }
-    if status == "dead" and here and here.hard { text { text: "This was a Hardcore world, so there's no coming back."  color: soft  wrap: true  margin: [0, 0, 8, 0] } }
-
-    if status == "save_failed" {
-      row { radius: 2  on click { save() }  column { grow: 1  Big("Try again", true) } }
-      row { radius: 2  on click { discard() }  column { grow: 1  Big("Quit without saving", false) } }
-    } else {
-      if status == "dead" and here and here.hard {
-        row { radius: 2  on click { quit() }  column { grow: 1  Big(here.server ? "Disconnect" : "Leave world", true) } }
-        if not here.server { row { radius: 2  on click { set asking = "delete" }  column { grow: 1  Big("Delete world", false) } } }
+  if status == "dead" or status == "save_failed" { Ended() }
+  else {
+    if here_on { Beside() } else if widgeted { Widgets(pause_room) }
+    column {
+      absolute: true  left: edge  top: tiny ? 14 : 20  bottom: edge  width: pause_wide
+      enter 320ms out { x: -28  opacity: 0 }
+      Logo()
+      box { grow: 1  min_height: 12 }
+      if safe { row { self: start  padding: [6, 10]  radius: 2  fill: night  shrink: 0  margin: [0, 0, 8, 0]  text { text: "Plugins are off for this game. Play again from the launcher to use them."  size: 13  wrap: true  max_width: pause_wide - 20 } } }
+      Said(not here ? about : here.server ? tiny ? "The game goes on" : "The game goes on while this is open" : here.port != "" ? "Not paused, others can join" : "Paused" + (session ? " on day " + session.day : "") + ", " + here.mode)
+      box { height: 8  shrink: 0 }
+      let name = here ? here.name : title
+      box { shrink: 0  Loud(name, len(name) > 20 ? 27 : len(name) > 13 ? 40.5 : len(name) > 8 ? (tiny ? 40.5 : 54) : tiny ? 54 : 81) }
+      column {
+        gap: 8  margin: [12, 0, 0, 0]  shrink: 0
+        row { radius: 4  autofocus: true  label: status == "ready" ? "Play" : "Resume"  on click { resume() }  column { grow: 1  Launch(status == "ready" ? "Play" : "Resume", i_play) } }
+        row {
+          gap: 8
+          if here { row { grow: 1  width: 0  radius: 2  label: here.server ? "Server" : "This world"  on click { set page = page == "here" ? "" : "here" }  Tall(here.server ? "Server" : "This world", here_on, "") } }
+          row { grow: 1  width: 0  radius: 2  on click { set page = "look" }  Tall("Settings", false, "") }
+        }
+        if here or len(profiles) > 0 {
+          row {
+            gap: 8
+            if here { row { grow: 1  width: 0  radius: 2  on click { set page = "progress"  progress_check() }  Tall("Progress", false, "") } }
+            if len(profiles) > 0 { row { grow: 1  width: 0  radius: 2  label: "Profile, " + profile.name  on click { set dropped = "profile" }  Tall("Profile", dropped == "profile", i_down) } }
+          }
+        }
+        row { radius: 2  on click { quit() }  Tall(here and here.server ? "Disconnect" : "Save and quit", false, "") }
       }
-      else if status == "dead" { row { radius: 2  on click { respawn() }  column { grow: 1  Big("Respawn", true) } } }
-      else { row { radius: 2  on click { resume() }  column { grow: 1  Big(status == "ready" ? "Play" : "Resume", true) } } }
-      if here and status != "dead" { row { radius: 2  on click { set page = "here" }  column { grow: 1  Big(here.server ? "Server" : "This world", false) } } }
-      if status != "dead" { row { radius: 2  on click { set page = "look" }  column { grow: 1  Big("Settings", false) } } }
-      if len(profiles) > 0 and status != "dead" { row { radius: 2  on click { set page = "profile" }  column { grow: 1  Big("Profiles, " + profile.name, false) } } }
-      if here and status != "dead" { row { radius: 2  on click { set page = "progress"  progress_check() }  column { grow: 1  Big("Progress", false) } } }
-      if not (status == "dead" and here and here.hard) { row { radius: 2  on click { quit() }  column { grow: 1  Big(here and here.server ? "Disconnect" : "Save and quit", false) } } }
     }
+    if dropped == "profile" {
+      box {
+        absolute: true  left: 0  top: 0  right: 0  bottom: 0  modal: true  on outside { set dropped = "" }
+        column {
+          absolute: true  left: edge + (pause_wide + 8) / 2  bottom: edge + (tiny ? 40 : 44) * 2 + 16  width: 220  max_height: height * 0.5  scroll: true  padding: 4  gap: 2  radius: 4  fill: night
+          enter 140ms { opacity: 0  y: 8 }
+          each p in profiles { row { radius: 2  autofocus: p.here  label: p.here ? p.name + ", in use" : "Use " + p.name  on click { if not p.here { profile_use(p.id) }  set dropped = "" }  column { grow: 1  Choice(p.name, p.here) } } }
+          box { height: 1  fill: rule  shrink: 0  margin: [2, 8, 2, 8] }
+          row { radius: 2  on click { set dropped = ""  set page = "profile" }  column { grow: 1  Choice("All profiles", false) } }
+        }
+      }
+    }
+  }
+}
+part Tall(name, on, shape) {
+  row {
+    let down = pressed or on
+    grow: 1  height: tiny ? 40 : 44  gap: 8  padding: down ? [4, 6, 0, 6] : [0, 6, 4, 6]  radius: 2  clip: true  align: center  justify: center
+    fill: hover or on ? hovered : faint
+    Edge(down, false)
+    Name(name)
+    if shape != "" { Glyph(shape, 12) }
+  }
+}
+part Beside() {
+  column {
+    absolute: true  right: edge  top: tiny ? 14 : 20  bottom: edge  width: min(620, pause_room)  padding: [18, 12, 0, 18]  radius: 4  fill: base
+    enter 320ms out { x: 28  opacity: 0 }
+    row { gap: 12  align: center  shrink: 0  margin: [0, 6, 8, 0]  Title(here.server ? "Server" : "This world")  row { radius: 2  label: "Close"  on click { set page = "" }  Icon(i_cross) } }
+    column { grow: 1  min_height: 0  scroll: true  padding: [0, 10, 18, 0]  Here() }
+  }
+}
+// When a life or a try to save ended.
+part Ended() {
+  let over = status == "dead" and here and here.hard
+  let death = status == "dead" and here ? here.death : ""
+  column {
+    absolute: true  left: edge  bottom: edge  width: min(560, width - 2 * edge)
+    enter 320ms out { x: -28  opacity: 0 }
+    Said(death and death.cause != "" ? death.cause : here ? here.name : about)
+    box { height: 10 }
+    Loud(status == "dead" ? "You died" : "Not saved", tiny ? 81 : 108)
+    column {
+      padding: [12, 14]  margin: [14, 0, 14, 0]  radius: 2  fill: night
+      if status == "save_failed" {
+        text { text: message == "" ? "Your world couldn't be saved." : message  wrap: true  line: 1.5 }
+        text { text: "It stays open until then."  size: 13  color: soft  wrap: true  line: 1.5 }
+      } else {
+        if death { text { text: "Score " + death.score  line: 1.5 } }
+        if over { text { text: "This was a Hardcore world, so there's no coming back."  size: 13  color: soft  wrap: true  line: 1.5 } }
+        else if death { text { text: death.things == "kept" ? "You kept your things." : death.things == "there" ? "Your things are at " + death.at + "." : "You died at " + death.at + "."  size: 13  color: soft  wrap: true  line: 1.5 } }
+        else { text { text: about  color: soft  wrap: true } }
+      }
+    }
+    row {
+      gap: 8  wrap: true  align: end
+      if status == "save_failed" {
+        row { radius: 4  label: "Try again"  on click { save() }  Launch("Try again", i_undo) }
+        row { radius: 2  on click { discard() }  Act("Quit without saving", "", true) }
+      } else if over {
+        row { radius: 4  on click { quit() }  Launch(here.server ? "Disconnect" : "Leave world", i_right) }
+        if not here.server { row { radius: 2  on click { set asking = "delete" }  Act("Delete world", i_trash, true) } }
+      } else {
+        row { radius: 4  on click { respawn() }  Launch("Respawn", i_heart) }
+        if death and notes and notes.here != "" {
+          if kept == death.at { row { radius: 2  disabled: true  opacity: 0.5  Act("In your notes", "", false) } }
+          else { row { radius: 2  on click { note_mark("Where I died")  set kept = death.at }  Act("Keep the place in notes", "", false) } }
+        }
+        row { radius: 2  on click { quit() }  Act(here and here.server ? "Disconnect" : "Save and quit", "", false) }
+      }
+    }
+  }
+}
+part Act(name, shape, danger) {
+  row {
+    let down = pressed
+    height: 48  gap: 10  padding: pressed ? [4, 14, 0, 14] : [0, 14, 4, 14]  radius: 2  clip: true  align: center  shrink: 0
+    fill: hover ? (danger ? bad : hovered) : faint  color: danger and not hover ? #ff8f80 : ink
+    Edge(down, false)
+    if shape != "" { Glyph(shape, 16) }
+    Name(name)
   }
 }
 
 // ---------- Widgets in the pause menu ----------
-let cell_high = 124
-let cell_gap = 12
+let cell_high = 128
+let cell_gap = 8
 let size_names = [["small", "Small"], ["wide", "Wide"], ["large", "Large"]]
 part Widgets(room) {
   let per_row = room >= 740 ? 4 : 2
-  let cell = floor((room - cell_gap * (per_row - 1)) / per_row)
+  let cell = min(260, floor((room - cell_gap * (per_row - 1)) / per_row))
   let all = pack(widgets.list, per_row)
   column {
-    absolute: true  right: 16  top: 16  bottom: 16  width: room  gap: 10
+    absolute: true  right: edge  top: tiny ? 14 : 20  bottom: edge  width: per_row * (cell + cell_gap) - cell_gap  gap: 8
     enter 320ms out { x: 28  opacity: 0 }
     row {
-      min_height: 36  gap: 10  align: center  shrink: 0
-      text { text: arranging ? "Drag to move. The arrow keys work too." : ""  grow: 1  width: 0 }
-      row { radius: 2  label: arranging ? "Done" : "Edit widgets"  on click { set making = false  set arranging = not arranging }
-        row { height: 36  padding: [0, 14]  radius: 2  align: center  font: px  size: 18.667  weight: 400  fill: arranging ? (hover ? lighter : accent) : hover ? plate_hot : plate  color: arranging ? on_accent : ink  animate fill 140ms  text { text: arranging ? "Done" : "Edit widgets" } } }
+      min_height: 40  gap: 12  align: center  justify: end  shrink: 0
+      if arranging { Said("Drag to move, or use the arrow keys") }
+      row { radius: 2  on click { set making = false  set arranging = not arranging }  Btn(arranging ? "Done" : "Edit widgets", arranging) }
     }
     if len(all) == 0 {
-      column { grow: 1  align: center  justify: center  gap: 6  text { text: "No widgets"  size: 18.667  font: px  weight: 400 }  text { text: arranging ? "Add one below." : "Choose Edit widgets to add some."  color: soft } }
+      column { grow: 1  align: end  if not arranging { Said("No widgets. Choose Edit widgets to add some.") } }
     } else {
       column {
         grow: 1  height: 0  min_height: 0  scroll: true  radius: 4
@@ -785,9 +871,9 @@ part Widgets(room) {
               absolute: true  left: 0  top: 0  width: wide  height: high  radius: 4  clip: true
               x: w.x * (cell + cell_gap)  y: w.y * (cell_high + cell_gap)
               fill: base
-              animate x, y 320ms out
+              animate x, y 220ms out
               enter 200ms { opacity: 0 }
-              column { width: wide  height: high  padding: [13, 15]  disabled: arranging  Widget(w, wide, high) }
+              column { width: wide  height: high  padding: [12, 14]  disabled: arranging  Widget(w, wide, high) }
               if arranging { Carry(w) }
             }
           }
@@ -801,104 +887,106 @@ part Carry(w) {
   let many = w.sizes > 1
   box {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 4  label: "Move " + w.name
-    fill: pressed ? lit : hover ? #ffffff14 : clear  border: pressed or hover ? 2 : 0  border_color: #ffffff90
+    fill: pressed ? #33415299 : hover ? #27323f99 : #1a222c99  border: 2  border_color: pressed or hover ? soft : lit
     on carry { widget_move(w.id, over) }
   }
   row {
-    absolute: true  right: 8  top: 8  gap: 5  size: 18.667  font: px  weight: 400
-    if many {
-      row { radius: 2  label: "Size of " + w.name + ", " + w.size  on click { widget_size(w.id) }
-        row { height: 28  padding: [0, 9]  radius: 2  align: center  fill: hover ? #334152 : night  each s in size_names { if pick(s, 0) == w.size { text { text: pick(s, 1) } } } } }
-    }
-    row { radius: 2  label: "Remove " + w.name  on click { widget_remove(w.id) }
-      row { width: 28  height: 28  radius: 2  align: center  justify: center  fill: hover ? bad : night  Glyph(i_cross, 16) } }
+    absolute: true  right: 8  top: 8  gap: 6
+    if many { row { radius: 2  label: "Size of " + w.name + ", " + w.size  on click { widget_size(w.id) }  each s in size_names { if pick(s, 0) == w.size { Small(pick(s, 1), false) } } } }
+    row { radius: 2  label: "Remove " + w.name  on click { widget_remove(w.id) }  Icon(i_cross) }
   }
 }
-part Adder(w) {
+part Adder(w, shape) {
   row { radius: 2  label: "Add " + w.name  on click { widget_add(w.id) }
-    row { height: 32  padding: [0, 11]  gap: 6  radius: 2  align: center  size: 18.667  font: px  weight: 400  fill: hover ? hovered : faint  animate fill 140ms  Glyph(i_plus, 16)  text { text: w.name } } }
+    row {
+      let down = pressed
+      height: 40  gap: 10  padding: pressed ? [4, 14, 0, 14] : [0, 14, 4, 14]  radius: 2  clip: true  align: center  fill: hover ? hovered : faint
+      Edge(down, false)  Glyph(shape, 16)  Name(w.name)
+    } }
 }
 part Tray() {
   column {
-    shrink: 0  padding: [12, 14]  gap: 9  radius: 4  fill: base
+    shrink: 0  padding: [12, 14, 14, 14]  gap: 8  radius: 4  fill: night
     enter 300ms out { opacity: 0  y: 20 }
     if making {
-      row { align: center  text { text: "Make your own"  font: px  size: 18.667  weight: 400  grow: 1 }  row { radius: 2  on click { copy(widgets.code, "The example is copied.") }  Small("Copy example", false) }  row { margin: [0, 0, 0, 8]  radius: 2  on click { set making = false }  Small("Back", false) } }
-      text { text: "A widget is a plugin in the group Pause menu. It shows text, bars, items and buttons, and it can't open files or use the network. The launcher adds it under Plugins, Add a plugin."  size: 12.5  color: soft  wrap: true }
+      row { gap: 8  align: center  row { grow: 1  Name("Make your own") }  row { radius: 2  on click { copy(widgets.code, "The example is copied.") }  Btn("Copy example", false) }  row { radius: 2  on click { set making = false }  Btn("Back", false) } }
+      text { text: "A widget is a plugin in the group Pause menu. It shows text, bars, items and buttons, and it can't open files or use the internet. The launcher adds it under Plugins, Get more."  size: 13  color: soft  wrap: true  line: 1.4 }
       column {
-        max_height: short ? 110 : 190  scroll: true  padding: [9, 12]  radius: 2  fill: #00000059  size: 12.5
+        max_height: short ? 110 : 150  scroll: true  padding: [10, 12]  radius: 2  fill: sunk  size: 12.5
         each l in widgets.example { row { min_height: 17  shrink: 0  padding: [0, 0, 0, l.deep * 5]  text { text: l.text  line: 1.35 } } }
       }
     } else {
-      text { text: "Add a widget"  font: px  size: 18.667  weight: 400 }
-      if len(widgets.more) == 0 { text { text: "All of them are in use."  size: 13  color: soft } }
-      else { row { wrap: true  gap: 7  each w in widgets.more { Adder(w) } } }
-      text { text: "From your plugins"  font: px  size: 18.667  weight: 400 }
-      row { wrap: true  gap: 7  each w in widgets.plugins { Adder(w) }  row { radius: 2  on click { set making = true }  Small("Make your own", false) } }
+      Name("Add a widget")
+      row { wrap: true  gap: 6  each w in widgets.more { Adder(w, i_plus) }  each w in widgets.plugins { Adder(w, i_plugins) }  row { radius: 2  on click { set making = true }  Btn("Make your own", false) } }
     }
   }
 }
-part Sort(name) { text { text: name  size: 18.667  font: px  weight: 400  color: soft  shrink: 0 } }
-part Measure(value, name) {
-  column { grow: 1  width: 0  min_width: 0  text { text: value  size: 27  font: big  weight: 400  line: 1.25 }  text { text: name  size: 12.5  color: soft } }
-}
+part Sort(name) { text { text: name  size: 13  color: soft  shrink: 0 } }
+part Measure(value, name) { column { grow: 1  width: 0  min_width: 0  Name(value)  text { text: name  size: 13  color: soft } } }
 part Slim(name, value, what) {
   box {
-    label: name  value: value  step: 0.05  height: 18  justify: center  radius: 2
+    label: name  value: value  step: 0.05  height: 20  justify: center  radius: 2
     on slide { media_do(what, at) }
     let hot = hover or pressed or focus
     Track(value, hot)
   }
 }
-part Play(name, shape, what, can, on, full) {
+part Play(name, shape, what, can, on, main) {
   row { radius: 2  label: name  disabled: not can  opacity: can ? 1 : 0.35  on click { media_do(what, 0) }
-    row { width: 34  height: 34  radius: 2  align: center  justify: center  color: on ? ink : #ffffff80  fill: hover ? hovered : clear  animate fill 140ms  Glyph(shape, 16) } }
+    row {
+      let down = pressed or on
+      width: 36  height: 36  padding: down ? [4, 0, 0, 0] : [0, 0, 4, 0]  radius: 2  clip: true  align: center  justify: center
+      fill: main or on ? (hover ? lighter : accent) : hover ? hovered : faint  color: main or on ? on_accent : ink
+      Edge(down, main or on)  Glyph(shape, 16)
+    } }
 }
 part Keys(all) {
   row {
-    align: center  gap: 4  shrink: 0
+    align: center  gap: 6  shrink: 0  justify: all ? "between" : "start"
     if all { Play(media.shuffle ? "Shuffle, on" : "Shuffle, off", i_shuffle, "shuffle", media.can_shuffle, media.shuffle, false) }
-    Play("Previous", i_previous, "previous", media.can_previous, true, true)
-    row { radius: 4  label: media.playing ? "Pause the music" : "Play the music"  disabled: not media.can_play  on click { media_do("play", 0) }
-      row { width: 42  height: 42  radius: 4  align: center  justify: center  fill: hover ? lighter : accent  color: on_accent  scale: pressed ? 0.95 : 1  animate scale 220ms spring  Glyph(media.playing ? i_pause : i_play, 16) } }
-    Play("Next", i_next, "next", media.can_next, true, true)
+    Play("Previous", i_previous, "previous", media.can_previous, false, false)
+    Play(media.playing ? "Pause the music" : "Play the music", media.playing ? i_pause : i_play, "play", media.can_play, false, true)
+    Play("Next", i_next, "next", media.can_next, false, false)
     if all { Play(media.repeat ? "Repeat, on" : "Repeat, off", i_repeat, "repeat", media.can_repeat, media.repeat, false) }
   }
 }
 part Cover(size) {
   box {
-    width: size  height: size  radius: 2  shrink: 0  fill: #ffffff14  align: center  justify: center  color: #ffffff66
-    Glyph(i_sound, size * 0.3)
-    if media.picture != "" { image { source: media.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  radius: 2 } }
+    width: size  height: size  shrink: 0  fill: faint  align: center  justify: center  color: #7f8f9d
+    Glyph(i_sound, 32)
+    if media.picture != "" { image { source: media.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover } }
   }
 }
 part Player(w, wide, high) {
-  if not media { Sort(w.name)  column { grow: 1  justify: center  align: center  gap: 4  text { text: "Nothing is playing"  font: px  size: 18.667  weight: 400 }  text { text: "Start music or a video in another app."  size: 12.5  color: soft  wrap: true  text_align: center } } }
+  if not media { Sort(w.name)  column { grow: 1  justify: center  align: center  gap: 4  Name("Nothing is playing")  text { text: "Start music or a video in another app."  size: 13  color: soft  wrap: true  text_align: center } } }
   else if w.size == "wide" {
     row {
       grow: 1  gap: 14  align: center
-      Cover(high - 28)
-      column { grow: 1  width: 0  min_width: 0  text { text: media.title  size: 18.667  font: px  weight: 400 }  text { text: media.artist  size: 12.5  color: soft }
-        row { align: center  gap: 10  margin: [4, 0, 0, 0]  Keys(false)  if media.can_seek and wide > 330 { column { grow: 1  width: 0  Slim("Place in " + media.title, media.at, "seek") } } } }
+      Cover(high - 24)
+      column { grow: 1  width: 0  min_width: 0  height: high - 24  Name(media.title)  text { text: media.artist  size: 13  color: soft }
+        box { grow: 1 }
+        row { align: center  gap: 10  Keys(false)  if media.can_seek and wide > 330 { column { grow: 1  width: 0  Slim("Place in " + media.title, media.at, "seek") } } } }
     }
   } else {
     row {
-      grow: 1  gap: 16  align: center
-      Cover(min(wide * 0.38, high - 30))
+      grow: 1  gap: 14  align: center
+      Cover(floor(min((wide - 28) * 0.42, high - 24)))
       column {
-        grow: 1  width: 0  min_width: 0  height: high - 28
-        row { gap: 2  margin: [0, 0, 6, -4]  shrink: 0  size: 18.667  font: px  weight: 400
-          each a in media.apps { if index < 3 { row { radius: 2  label: "Show " + a.name  on click { media_do("app", a.id) }  row { height: 26  padding: [0, 9]  radius: 2  align: center  fill: a.on ? chosen : hover ? faint : clear  color: a.on ? ink : soft  text { text: a.name  max_width: 92 } } } } } }
-        text { text: media.title  size: 18.667  font: px  weight: 400  shrink: 0 }
-        text { text: media.artist  size: 12.5  color: soft  shrink: 0 }
+        grow: 1  width: 0  min_width: 0  height: high - 24
+        if len(media.apps) > 1 {
+          row { self: start  padding: 2  gap: 2  margin: [0, 0, 8, 0]  radius: 2  fill: sunk  shrink: 0
+            each a in media.apps { if index < 3 { row { radius: 2  label: "Show " + a.name  on click { media_do("app", a.id) }  row { height: 26  padding: [0, 8]  align: center  max_width: 92  clip: true  fill: a.on ? accent : hover ? base : clear  color: a.on ? on_accent : hover ? ink : soft  Name(a.name) } } } } }
+        }
+        Name(media.title)
+        text { text: media.artist  size: 13  color: soft  shrink: 0 }
         box { grow: 1 }
         if media.whole != "" {
           if media.can_seek { Slim("Place in " + media.title, media.at, "seek") }
-          else { box { height: 18  justify: center  box { height: 4  radius: 0  fill: sunk }  box { absolute: true  left: 0  top: 7  height: 4  radius: 0  fill: #ffffff80  width: 100% * media.at } } }
-          row { justify: between  size: 12  color: soft  shrink: 0  text { text: media.now }  text { text: media.whole } }
+          else { box { height: 20  justify: center  box { height: 4  fill: sunk }  box { absolute: true  left: 0  top: 8  height: 4  fill: soft  width: 100% * media.at } } }
+          row { justify: between  size: 13  color: soft  shrink: 0  margin: [0, 0, 6, 0]  text { text: media.now }  text { text: media.whole } }
         }
         Keys(true)
-        if media.volume or media.volume == 0 { row { gap: 8  align: center  margin: [6, 0, 0, 0]  shrink: 0  Glyph(i_sound, 16)  column { grow: 1  width: 0  Slim("Volume", media.volume, "volume") } } }
+        if media.volume or media.volume == 0 { row { gap: 8  align: center  margin: [8, 0, 0, 0]  shrink: 0  Glyph(i_sound, 16)  column { grow: 1  width: 0  Slim("Volume", media.volume, "volume") } } }
       }
     }
   }
@@ -913,39 +1001,40 @@ part Rows(w) {
   row {
     align: end  gap: 10  wrap: w.size == "large"
     each r in rows {
-      if r.kind == "text" { column { grow: 1  text { text: r.value  size: r.label == "" ? 30 : 20  font: big  weight: 400  line: 1.2  color: r.tint ? r.tint : ink }  if r.label != "" { text { text: r.label  size: 12.5  color: soft } } } }
-      if r.kind == "item" or r.kind == "effect" { row { align: center  gap: 6  box { width: 28  height: 28  piece: r.picture }  text { text: r.value  font: px  size: 18.667  weight: 400 } } }
+      if r.kind == "text" { column { grow: 1  color: r.tint ? r.tint : ink  Name(r.value)  if r.label != "" { text { text: r.label  size: 13  color: soft } } } }
+      if r.kind == "item" or r.kind == "effect" { row { align: center  gap: 6  box { width: 28  height: 28  piece: r.picture }  Name(r.value) } }
       if r.kind == "slot" { box { width: 32  height: 32  radius: 2  fill: faint  align: center  justify: center  box { width: 28  height: 28  piece: r.picture } } }
     }
-    each r in rows { if r.kind == "button" { row { radius: 2  label: r.name + ", " + w.name  on click { widget_press(w.id, r.name) }  Small(r.name, false) } } }
   }
+  row { gap: 6  margin: [8, 0, 0, 0]  each r in rows { if r.kind == "button" { row { radius: 2  label: r.name + ", " + w.name  on click { widget_press(w.id, r.name) }  Small(r.name, false) } } } }
 }
 part Widget(w, wide, high) {
   if w.plugin { Rows(w) }
   else if w.id == "media" { Player(w, wide, high) }
   else if session {
-    if w.id == "clock" { Sort(arranging ? w.name : session.date)  box { grow: 1 }  text { text: session.time  size: 40.5  font: big  weight: 400  line: 1.15 }  text { text: "Playing for " + session.played  size: 12.5  color: soft } }
-    if w.id == "session" { Sort(w.name)  box { grow: 1 }  row { gap: 10  Measure(session.played, "Played")  Measure(session.went, "Travelled")  if w.size == "wide" { Measure(session.mined, "Blocks broken")  Measure(session.deaths, "Deaths") } } }
-    if w.id == "computer" { Sort(w.name)  box { grow: 1 }  row { gap: 10  Measure(session.fps, "FPS")  if session.card != "" { Measure(session.card, "Graphics card") } else { Measure(session.memory, "Memory") }  if w.size == "wide" { if session.card != "" { Measure(session.memory, "Memory") }  Measure(session.frame, "Per frame") } } }
-    if w.id == "place" { Sort(w.name)  box { grow: 1 }  Large(session.place, session.biome + ", day " + session.day) }
-    if w.id == "timer" { Sort(w.name)  box { grow: 1 }  text { text: session.timer  size: 40.5  font: big  weight: 400  line: 1.15 }
-      row { gap: 6  margin: [4, 0, 0, 0]  size: 12  Tiny("Add 5 min", 300)  Tiny("1 min", 60)  if session.timing { Tiny("Stop", 0) } } }
+    if w.id == "clock" { Sort(arranging ? w.name : session.date)  box { grow: 1 }  text { text: session.time  size: len(session.time) > 7 and w.size == "small" ? 40.5 : 54  font: big  weight: 400  line: 1 }  text { text: "Playing for " + session.played  size: 13  color: soft } }
+    if w.id == "session" { Sort(w.name)  box { grow: 1 }  row { gap: 12  Measure(session.played, "Played")  if w.size == "wide" { Measure(session.went, "Travelled")  Measure(session.mined, "Blocks broken")  Measure(session.deaths, "Deaths") } }  if w.size != "wide" { text { text: session.went + " travelled"  size: 13  color: soft  margin: [4, 0, 0, 0] } } }
+    if w.id == "computer" { Sort(w.name)  box { grow: 1 }  row { gap: 12  Measure(session.fps, "FPS")  if session.card != "" { Measure(session.card, "Graphics") } else { Measure(session.memory, "Memory") }  if w.size == "wide" { if session.card != "" { Measure(session.memory, "Memory") }  Measure(session.frame, "Per frame") } } }
+    if w.id == "place" { Sort(w.name)  box { grow: 1 }  Name(session.place)  text { text: session.biome + ", day " + session.day  size: 13  color: soft } }
+    if w.id == "timer" { Sort(w.name)  box { grow: 1 }  Name(session.timer)
+      row { gap: 6  margin: [8, 0, 0, 0]  Tiny("Add 5 min", 300)  if session.timing { Tiny("Stop", 0) } else { Tiny("1 min", 60) } } }
     if w.id == "shots" {
       Sort(w.name)
       if len(shots.list) == 0 { column { grow: 1  justify: center  text { text: "Press F2 while you play to take one."  size: 13  color: soft  wrap: true } } }
-      else { row { grow: 1  gap: 8  margin: [8, 0, 0, 0]  each s in shots.list { if index < 3 { box { grow: 1  width: 0  radius: 2  label: "Screenshot, " + s.name + ", " + s.day  on click { shot_show(s.id)  set shot = s.id }  fill: faint  scale: hover ? 1.03 : 1  animate scale 250ms out  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  radius: 2 } } } } } }
+      else { row { grow: 1  gap: 8  margin: [8, 0, 0, 0]  each s in shots.list { if index < 3 { box { grow: 1  width: 0  label: "Screenshot, " + s.name + ", " + s.day  on click { shot_show(s.id)  set shot = s.id }  fill: faint  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover }  if hover { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  border: 2  border_color: soft } } } } } } }
     }
     if w.id == "notes" and notes.here != "" { each p in notes.places { if p.id == notes.here {
-      Sort(w.name)
-      if writing { box { grow: 1  height: 0  margin: [4, 0, 0, 0]  scroll: true  input { bind: note_text  lines: true  autofocus: true  caret: "end"  limit: 4000  min_height: high - 52  shrink: 0  line: 1.45  label: "Note for " + p.name  on change { note_write(p.id, note_text) }  on leave { set writing = false } } } }
-      else { box { grow: 1  height: 0  margin: [4, 0, 0, 0]  clip: true  radius: 2  label: "Write a note for " + p.name  on click { set note_text = p.text  set writing = true }  text { text: p.text == "" ? "Click to write something down." : p.text  wrap: true  line: 1.45  color: p.text == "" ? soft : ink } } }
+      Sort("Notes for " + p.name)
+      box {
+        grow: 1  height: 0  margin: [8, 0, 0, 0]  clip: true
+        Field()
+        if writing { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  scroll: true  input { bind: note_text  lines: true  autofocus: true  caret: "end"  limit: 4000  min_height: high - 52  padding: [8, 10]  shrink: 0  size: 13  line: 1.5  label: "Note for " + p.name  on change { note_write(p.id, note_text) }  on leave { set writing = false } } } }
+        else { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  padding: [8, 10]  clip: true  label: "Write a note for " + p.name  on click { set note_text = p.text  set writing = true }  text { text: p.text == "" ? "Click to write something down." : p.text  wrap: true  size: 13  line: 1.5  color: p.text == "" ? soft : ink } } }
+      }
     } } }
   }
 }
-part Large(value, name) { text { text: value  size: 27  font: big  weight: 400  line: 1.25 }  text { text: name  size: 12.5  color: soft } }
-part Tiny(name, seconds) {
-  row { radius: 2  label: name + ", timer"  on click { timer_add(seconds) }  row { height: 26  padding: [0, 9]  radius: 2  align: center  font: px  size: 18.667  weight: 400  fill: hover ? hovered : faint  animate fill 140ms  text { text: name } } }
-}
+part Tiny(name, seconds) { row { radius: 2  label: name + ", timer"  on click { timer_add(seconds) }  Small(name, false) } }
 
 // ---------- The familiar menus, arranged like Minecraft's ----------
 part Slab(name) {
@@ -1113,7 +1202,7 @@ part Page() {
   // Each has a list of its own, so that it starts at the top.
   else { each p in ["here", "progress", "shots", "notes", "stats", "hud", "theme", "look", "world", "sound", "speed", "controls", "chat", "general", "plugins", "plugin", "profile", "packs", "player"] { if page == p { column {
     grow: 1  min_height: 0  scroll: true  padding: [14, 18, 24, 18]
-    if page == "here" { Here() }
+    if page == "here" { Top(here.name)  Here() }
     if page == "progress" { Progress() }
     if page == "shots" { Shots() }
     if page == "notes" { Notes() }
@@ -1141,7 +1230,7 @@ part Note() {
       min_height: 46  padding: [6, 10, 6, 24]  gap: 14  align: center  fill: raised  shrink: 0
       enter 200ms { opacity: 0 }
       text { text: message  grow: 1  wrap: true }
-      if undo != "" { row { radius: 2  on click { if undo == "server" { server_restore() } else { world_restore(undo) }  message_clear() }  Small("Undo", false) } }
+      if undo != "" { row { radius: 2  on click { if undo == "server" { server_restore() } else if undo == "widget" { widget_restore() } else { world_restore(undo) }  message_clear() }  Small("Undo", false) } }
       row { radius: 2  label: "Dismiss"  on click { message_clear() }  Square(i_cross) }
     }
   }
@@ -2480,9 +2569,21 @@ part General() {
 }
 
 part Here() {
-  Top(here.name)
   if here.server {
-    row { min_height: 50  gap: 14  align: center  Words(here.address, here.note, "")  row { radius: 2  on click { copy(here.address, "Copied the address.") }  Small("Copy address", false) } }
+    if here.address != "" {
+      row { min_height: 56  gap: 14  align: center  Words(here.address, "Address", "")  row { radius: 2  label: "Copy address"  on click { copy(here.address, "Copied the address.") }  Small("Copy", false) } }
+      box { height: 1  fill: rule }
+    }
+    row { min_height: 50  gap: 14  align: center  Words("Players", "", "")  Name(here.players) }
+    if here.ping != "" { box { height: 1  fill: rule }  row { min_height: 50  gap: 14  align: center  Words("Connection", "", "")  Name(here.ping) } }
+    if here.packs != "" {
+      box { height: 1  fill: rule }
+      row {
+        min_height: 50  gap: 14  align: center
+        Words("Resource packs from this server", "", "")
+        row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Ask", "Always", "Never"] { row { radius: 2  label: "Server resource packs, " + n  on click { here_packs(n) }  Pill(n, here.packs == n) } } }
+      }
+    }
   } else {
     row {
       min_height: 50  gap: 14  align: center
@@ -2491,7 +2592,7 @@ part Here() {
       else { row { radius: 2  padding: 2  gap: 2  fill: sunk  each n in levels { row { radius: 2  label: "Difficulty, " + n  on click { here_level(n) }  Pill(n, here.level == n) } } } }
     }
     box { height: 1  fill: rule }
-    row { min_height: 50  gap: 14  align: center  text { text: "Seed"  grow: 1 }  text { text: here.seed  color: soft }  row { radius: 2  label: "Copy seed"  on click { copy(here.seed, "Copied the seed.") }  Small("Copy", false) } }
+    row { min_height: 50  gap: 14  align: center  Words("Seed", "", "")  row { grow: 1 }  text { text: here.seed  color: soft }  row { radius: 2  label: "Copy seed"  on click { copy(here.seed, "Copied the seed.") }  Small("Copy", false) } }
     Heading("Play together")
     row {
       min_height: 50  gap: 14  align: center
@@ -3100,6 +3201,7 @@ screen game {
   else if loading { Loading() }
   else if page == "skin" { Skins() }
   else if page == "create" { Create() }
+  else if here_on { Pause() }
   else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }
   else if page != "" { Window() }
   else if status == "home" and familiar { OldMain() }
@@ -3107,12 +3209,12 @@ screen game {
   else if status == "quick" { Quick() }
   else if status != "closed" and familiar and status == "paused" { OldPause() }
   else if status != "closed" { Pause() }
-  if status == "home" and not entering and (page == "" or page == "worlds" or page == "servers" or page == "create") { Toast() }
+  if status == "home" and not entering and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
   if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
   if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", "You can restore it under Deleted.", "Delete") } } }
   if shot != "" { each s in shots.list { if s.id == shot { Shot(s) } } }
   if asking == "advice" { Advice() }
   if asking == "stats" { Ask("Delete all PvP stats?", "This can't be undone.", "Delete") }
-  if asking == "delete" { Ask("Delete this world?", "It moves to your deleted worlds. You can restore it from there.", "Delete") }
+  if asking == "delete" { Ask("Delete " + here.name + "?", "You can restore it under Deleted, in your worlds.", "Delete") }
   if asking == "reset" { Ask("Reset every setting?", full ? "Your worlds, servers and packs stay." : "", "Reset") }
 }

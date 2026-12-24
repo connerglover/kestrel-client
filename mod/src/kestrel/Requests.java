@@ -33,6 +33,7 @@ import net.minecraft.client.gui.screen.ConnectScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.network.ServerInfo;
+import net.minecraft.client.option.ServerList;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.resource.ResourcePackLoader;
@@ -863,10 +864,7 @@ final class Requests {
                     server.address = args.get(3).getAsString().trim();
                 }
             } else if (name.equals("server_packs")) {
-                String word = args.get(2).getAsString();
-                server.setResourcePackState(word.equals("Always") ? ServerInfo.ResourcePackState.ENABLED
-                        : word.equals("Never") ? ServerInfo.ResourcePackState.DISABLED
-                        : ServerInfo.ResourcePackState.PROMPT);
+                server.setResourcePackState(packs(args.get(2).getAsString()));
             } else if (name.equals("server_move")) {
                 int to = at + (int) args.get(2).getAsDouble();
                 if (to >= 0 && to < News.list().size()) {
@@ -876,6 +874,11 @@ final class Requests {
         }
         News.list().saveFile();
         News.servers();
+    }
+
+    private static ServerInfo.ResourcePackState packs(String word) {
+        return word.equals("Always") ? ServerInfo.ResourcePackState.ENABLED
+                : word.equals("Never") ? ServerInfo.ResourcePackState.DISABLED : ServerInfo.ResourcePackState.PROMPT;
     }
 
     // ---------- Packs and the open world ----------
@@ -922,6 +925,13 @@ final class Requests {
 
     private static void here(MinecraftClient client, String name, final String first, JsonArray args) {
         final IntegratedServer server = client.getServer();
+        if (name.equals("here_packs") && client.getCurrentServerEntry() != null) {
+            ServerInfo now = client.getCurrentServerEntry();
+            now.setResourcePackState(packs(first));
+            ServerList.updateServerListEntry(now);
+            News.here(client);
+            return;
+        }
         if (server == null || !client.isIntegratedServerRunning()) {
             return;
         }

@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.MultiplayerServerListPinger;
+import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.option.KeyBinding;
@@ -414,6 +415,12 @@ final class News {
         return known;
     }
 
+    /** What happens with a resource pack that the server offers. */
+    private static String taken(ServerInfo server) {
+        return server.getResourcePack() == ServerInfo.ResourcePackState.ENABLED ? "Always"
+                : server.getResourcePack() == ServerInfo.ResourcePackState.DISABLED ? "Never" : "Ask";
+    }
+
     static void servers() {
         JsonArray all = new JsonArray();
         for (int i = 0; i < list().size(); i++) {
@@ -446,8 +453,7 @@ final class News {
             one.addProperty("count", plain(server.playerCountLabel).split("/")[0]);
             one.addProperty("now", plain(server.playerCountLabel).replace("/", " of "));
             one.addProperty("ping", server.ping);
-            one.addProperty("packs", server.getResourcePack() == ServerInfo.ResourcePackState.ENABLED ? "Always"
-                    : server.getResourcePack() == ServerInfo.ResourcePackState.DISABLED ? "Never" : "Ask");
+            one.addProperty("packs", taken(server));
             all.add(one);
         }
         next.add("servers", all);
@@ -569,6 +575,26 @@ final class News {
     // ---------- The open world ----------
 
     static String port = "";
+    /** How the player died last, as the game told it, and when. */
+    private static String cause = "";
+    private static long died;
+
+    /** Somebody died. The message comes before the player's own health does. */
+    static void death(MinecraftClient client, String who, String said) {
+        if (client.player == null || !said.startsWith(who) || !who.contains(client.getSession().getUsername())) {
+            return;
+        }
+        cause = said;
+        if (client.options.language.startsWith("en")) {
+            // The game writes "Robin was slain by Zombie".
+            String rest = said.substring(who.length());
+            cause = "You" + (rest.startsWith(" was ") ? " were " + rest.substring(5) : rest);
+        }
+        died = System.nanoTime();
+        if (client.currentScreen instanceof MenuScreen && ((MenuScreen) client.currentScreen).kind == MenuScreen.DEAD) {
+            here(client);
+        }
+    }
 
     static void here(MinecraftClient client) {
         if (client.world == null || client.player == null) {
@@ -604,7 +630,25 @@ final class News {
             ServerInfo server = client.getCurrentServerEntry();
             one.addProperty("name", server == null ? "Server" : server.name);
             one.addProperty("address", server == null ? "" : server.address);
-            one.addProperty("note", client.player.networkHandler.getPlayerList().size() + " playing");
+            int now = client.player.networkHandler.getPlayerList().size();
+            int most = client.player.networkHandler.maxPlayers;
+            // Some servers count wrong on purpose, or not at all.
+            one.addProperty("players", most > now ? now + " of " + most : String.valueOf(now));
+            PlayerListEntry me = client.player.networkHandler.getPlayerListEntry(client.player.getUuid());
+            one.addProperty("ping", me == null || me.getLatency() <= 0 ? "" : me.getLatency() + " ms");
+            one.addProperty("packs", server == null ? "" : taken(server));
+        }
+        if (client.player.getHealth() <= 0) {
+            JsonObject death = new JsonObject();
+            death.addProperty("cause", System.nanoTime() - died < 5000000000L ? cause : "");
+            death.addProperty("score", client.player.getScore());
+            death.addProperty("at", (int) Math.floor(client.player.x) + ", " + (int) Math.floor(client.player.y) + ", "
+                    + (int) Math.floor(client.player.z));
+            // Only the player's own world says what happens to their things.
+            boolean keeps = own && client.getServer().getWorld().getGameRules().getBoolean("keepInventory");
+            boolean gone = client.player.y < 0 || client.player.isTouchingLava();
+            death.addProperty("things", keeps ? "kept" : own && !gone ? "there" : "");
+            one.add("death", death);
         }
         next.add("here", one);
     }
