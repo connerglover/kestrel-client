@@ -258,6 +258,9 @@ public final class Trial implements Runnable {
         Hooks.say("Trial chunks: " + same + " held of " + list.getUsedEntriesCount() + ", " + wrong + " wrong");
     }
 
+    private final StringBuilder swings = new StringBuilder();
+    private String swung;
+
     /** Follow the steps in a file, one on each line. */
     private void menus(MinecraftClient client, double seconds) {
         try {
@@ -370,6 +373,20 @@ public final class Trial implements Runnable {
                 }
             } else if (words[0].equals("say")) {
                 client.setScreen(new net.minecraft.client.gui.screen.ChatScreen(rest));
+            } else if (words[0].equals("swings")) {
+                // How the hand moves, for some seconds. Needs the window's focus, which this window hasn't.
+                client.focused = true;
+                String now = client.player.handSwingTicks + (client.player.getUsedItem() != null ? "u" : "")
+                        + (client.interactionManager.isBreakingBlock() ? "b" : "");
+                if (!now.equals(swung)) {
+                    swings.append(' ').append(now);
+                    swung = now;
+                }
+                if (seconds < Double.parseDouble(words[1])) {
+                    return;
+                }
+                Hooks.say("Trial swings:" + swings);
+                swings.setLength(0);
             } else if (words[0].equals("use")) {
                 // The block or animal in front of the player.
                 net.minecraft.util.hit.BlockHitResult hit = client.result;

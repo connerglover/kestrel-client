@@ -34,6 +34,10 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("sprint", 0., 1.),
     ("sneak", 0., 1.),
     ("old_swing", 0., 1.),
+    ("old_pose", 0., 1.),
+    ("old_third", 0., 1.),
+    // Which items those are about, one bit for each. See Old.java.
+    ("old_items", 0., 127.),
     ("hurt_shake", 0., 1.),
     ("hurt_color", 0., 16777215.),
     ("hurt_strength", 0., 1.),
@@ -85,6 +89,9 @@ pub struct Setting {
     pub label: String,
     pub kind: Kind,
     pub default: Value,
+    /// A heading above it, for the first setting of a part.
+    #[serde(default)]
+    pub under: String,
     #[serde(default)]
     pub note: String,
     #[serde(default)]
@@ -189,6 +196,7 @@ impl Setting {
             _ => true,
         };
         let text = plain(&self.label, 48)
+            && (self.under.is_empty() || plain(&self.under, 32))
             && (self.note.is_empty() || plain(&self.note, 160))
             && self.unit.len() <= 12;
         if !sound

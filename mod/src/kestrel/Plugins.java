@@ -55,7 +55,7 @@ public final class Plugins {
     private static float[] values = {};
 
     // Looked up once, since they are asked for all the time.
-    private static int zoom, steady, bright, time, rain, around, sprint, sneak, swing, shake, hurtColor, hurtStrength,
+    private static int zoom, steady, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
             fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
             boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong,
             handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark;
@@ -95,7 +95,10 @@ public final class Plugins {
         around = place("look_around");
         sprint = place("sprint");
         sneak = place("sneak");
-        swing = place("old_swing");
+        Old.swing = place("old_swing");
+        Old.pose = place("old_pose");
+        Old.third = place("old_third");
+        Old.items = place("old_items");
         shake = place("hurt_shake");
         hurtColor = place("hurt_color");
         hurtStrength = place("hurt_strength");
@@ -138,11 +141,11 @@ public final class Plugins {
     }
 
     /** What the plugins want for this, or `usual`. */
-    private static float get(int place, float usual) {
+    static float get(int place, float usual) {
         return place < values.length && values[place] == values[place] ? values[place] : usual;
     }
 
-    private static boolean on(int place) {
+    static boolean on(int place) {
         return get(place, 0) > 0;
     }
 
@@ -692,23 +695,11 @@ public final class Plugins {
 
     // Hands, hits and flames
 
-    /** In 1.7 the hand also swung while it blocked, ate or drew a bow. */
-    public static float swing(float usual) {
-        PlayerEntity p = client().player;
-        return usual == 0 && p != null && on(swing) ? p.getHandSwingProgress(part) : usual;
-    }
-
-    private static float part;
+    static float part;
 
     public static void arm(float now) {
         part = now;
         PlayerEntity p = client().player;
-        // Only a picture. Nothing tells the server that the hand moved.
-        if (on(swing) && p != null && p.getItemUseTicks() > 0 && client().options.attackKey.isPressed()
-                && client().result != null && client().result.getBlockPos() != null && !p.handSwinging) {
-            p.handSwinging = true;
-            p.handSwingTicks = -1;
-        }
         float size = get(handSize, 1);
         float x = get(handX, 0) / 100;
         float y = get(handY, 0) / 100;

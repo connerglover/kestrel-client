@@ -27,6 +27,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String SPRITE = "bmi"; // Sprite
     private static final String HELD_ITEM = "bfn"; // HeldItemRenderer
     private static final String ITEMS = "bjh"; // ItemRenderer
+    private static final String BIPED = "bbj"; // BiPedModel
     private static final String ENTITY = "biv"; // EntityRenderer
     private static final String LIVING = "bjl"; // LivingEntityRenderer
     private static final String HUD = "avo"; // InGameHud
@@ -54,13 +55,14 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 8);
+        CALLS.put(CLIENT, 10);
+        CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 38);
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
         CALLS.put(SPRITE, 1);
         CALLS.put(HELD_ITEM, 12);
-        CALLS.put(ITEMS, 1);
+        CALLS.put(ITEMS, 3);
         CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
         CALLS.put(HUD, 17);
@@ -86,6 +88,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String SHOWN = "kestrel/Particles";
     private static final String NEAR = "kestrel/Near";
     private static final String SPEED = "kestrel/Speed";
+    private static final String OLD = "kestrel/Old";
     /** Steps that the game times itself while it draws the world, and what they are for. See clock.rs. */
     private static final Map<String, Integer> STEPS = new HashMap<String, Integer>();
 
@@ -218,6 +221,14 @@ public final class Agent implements ClassFileTransformer {
                     super.visitVarInsn(Opcodes.DLOAD, 4);
                     super.visitVarInsn(Opcodes.DLOAD, 6);
                     leave("burns", "(Ljava/lang/Object;DDD)Z");
+                    break;
+                case "bjh.a(Lzx;Lpr;Lbgr$b;)V": // renderItem
+                    super.visitVarInsn(Opcodes.ALOAD, 2);
+                    call(OLD, "holder", "(Ljava/lang/Object;)V");
+                    break;
+                case "ave.b(Z)V": // handleBlockBreaking
+                    super.visitVarInsn(Opcodes.ILOAD, 1);
+                    call(OLD, "tick", "(Z)V");
                     break;
                 case "bjh.a(Lboq;Lzx;)V": // renderBakedItemModel
                     super.visitVarInsn(Opcodes.ALOAD, 2);
@@ -412,6 +423,8 @@ public final class Agent implements ClassFileTransformer {
             super.visitLdcInsn(value);
             if (id.equals("bfk.d(F)V") && Float.valueOf(14).equals(value)) { // bobViewWhenHurt
                 call(PLUGINS, "tilt", "(F)F");
+            } else if (id.startsWith("bbj.a(FFFFFF") && Float.valueOf(-0.5235988f).equals(value)) { // setAngles
+                call(OLD, "arm", "(F)F");
             } else if (id.equals("biv.a(Lpk;Ljava/lang/String;DDDI)V") && Float.valueOf(1.6f).equals(value)) {
                 call(PLUGINS, "name", "(F)F"); // renderLabelIfPresent
             }
@@ -448,6 +461,16 @@ public final class Agent implements ClassFileTransformer {
             }
             if (id.startsWith("ave.") && to.equals("org/lwjgl/opengl/Display.sync(I)V")) {
                 call(SPEED, "sync", type);
+                return;
+            }
+            if (id.equals("ave.ax()V") && to.equals("bda.m()Z")) { // doUse: isBreakingBlock
+                call(OLD, "digging", "(Ljava/lang/Object;)Z");
+                return;
+            }
+            if (id.equals("bjh.a(Lzx;Lboq;Lbgr$b;)V") && to.equals("bgr.a(Lbgr$b;)V")) { // ModelTransformation.apply
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                super.visitVarInsn(Opcodes.ALOAD, 2);
+                call(OLD, "pose", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V");
                 return;
             }
             if (id.equals("bfk.o()V") && owner.equals("bdb") && type.equals("(Lcy;DDDDDD[I)V")) { // addParticle
@@ -501,7 +524,7 @@ public final class Agent implements ClassFileTransformer {
                 return;
             }
             if (id.equals("bfn.a(F)V") && to.equals("bfn.b(FF)V")) { // applyEquipAndSwingOffset
-                call(PLUGINS, "swing", "(F)F");
+                call(OLD, "swing", "(F)F");
             } else if (id.equals("bjl.a(Lpr;FZ)Z") // The color over things that were hit
                     && to.equals("org/lwjgl/opengl/GL11.glTexEnv(IILjava/nio/FloatBuffer;)V")) {
                 call(PLUGINS, "hurt", "(Ljava/nio/FloatBuffer;)Ljava/nio/FloatBuffer;");

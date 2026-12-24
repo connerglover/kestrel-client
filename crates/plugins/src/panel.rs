@@ -125,6 +125,7 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool) -> Value {
                     "id",
                     format!("{START}{}.{}", about.id, s.id).as_str().into(),
                 ),
+                ("under", s.under.as_str().into()),
                 ("label", s.label.as_str().into()),
                 ("note", s.note.as_str().into()),
                 ("warn", "".into()),
