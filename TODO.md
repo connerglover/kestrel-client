@@ -15,6 +15,19 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 7. [ ] Accessibility and accounts. Screen reader, color blindness, controllers and several accounts.
 8. [ ] Shipping. Installer, portable build, updater with rollback, automated builds, privacy and Philosophy pages.
 
+### Before stage 7: the look and the HUD (asked for on 2026-12-24)
+
+- [x] The main menu shows where a server let the player in. [Tried with two games](docs/real-game.md#servers-in-the-main-menu), not on a real network.
+- [x] Emoji that Minecraft can't draw no longer show in the scoreboard.
+- [x] Words in the main menu turn dark over bright scenes.
+- [ ] Decide the brand direction together. Nothing below starts before the owner chose one.
+- [ ] Brand guidelines as a PDF with logos, colors, type, layout, icons, patterns and applications.
+- [ ] A new launcher background instead of the generated picture, and useful content in the empty space.
+- [ ] A start screen of Kestrel's own instead of Mojang's.
+- [ ] HUD at the usual size of other clients, with smaller corners.
+- [ ] One style for the whole HUD, set by the framework, with ready-made ones up to Minecraft's own boxes. A plugin can get a style of its own.
+- [ ] Editing the HUD and a plugin's settings in one place, easy to find for someone who comes from Lunar.
+
 ### The owner's first test of stages 1 to 4 (2026-12-23)
 
 Everything not listed here passed. All of it is built. The owner's second look is open.
