@@ -5,7 +5,7 @@ The built-in pack is [shaders/kestrel](../shaders/kestrel). It covers everything
 
 ## Make one
 
-1. Next to the game's saves, make a folder such as `players/shaders/mine`.
+1. In the game's folder, make a folder such as `minecraft/game/shaders/mine`.
 2. Copy `pack.json` from the built-in pack into it. Any other file is optional. Kestrel's own takes the place of missing ones.
 3. Choose the pack in Settings, Look.
 
@@ -14,6 +14,8 @@ Edited files take effect within a second while the game runs. If a shader doesn'
 ## Settings
 
 `pack.json` defines every settings page. A control is a `slider`, `toggle` or `choice`. `when` hides it until another control has a given value. Presets list the values that differ from the defaults.
+
+The launcher can arrange the pages for you. Under Plugins, open **Settings of a shader pack**, then choose a pack or make a new one. Drag settings into order, add, change and remove them and see the page as players will. Saving changes only the settings in `pack.json`. A change the game couldn't read is refused.
 
 Each control is available to every shader as a number with the same name, such as `opt.fog`. Toggles are 0 or 1. Choices are their position in the list.
 

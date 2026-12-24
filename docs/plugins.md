@@ -6,7 +6,11 @@ A plugin sees the parts of the game that its description names and answers with 
 
 # Install one
 
-In the launcher, open Plugins and choose Add a plugin. The file is checked, copied to the `plugins` folder in Kestrel's data folder and turned on. A game that is open shows it after a restart. Its page has a Remove button.
+Drop its `.wasm` file on the launcher, or open Plugins and choose Add a plugin. The launcher checks it, says what it can see and change, and asks before adding it. It is copied to the `plugins` folder in Kestrel's data folder. A game that is open takes it over within a second.
+
+You can also drop the file on the game's window. A new plugin stays off there until you turn it on under Plugins.
+
+The plugin's page in the launcher has a Remove button and lists up to five earlier versions. **Go back to this** uses one of them again and keeps the current one in its place. An update that can see or change more than before is off until you turn it on again.
 
 Every profile has its own choices. They are kept in `plugins.json`, which the launcher and the game share. Switching profiles inside the game switches the plugins too. The arrow beside Play starts the game without plugins, and the launcher offers that after a crash. Such a game ignores all choices and changes none of them.
 
@@ -71,12 +75,19 @@ python -B tools/build-client-plugins.py --source low_health.rs --out built
 
 Without `--source` the command builds all of Kestrel's own.
 
+## Try it while you write it
+
+In the launcher, open Plugins and choose a file under **Make your own**. It doesn't have to exist yet. The page loads each build as soon as it is there and shows what the plugin answers, its messages, and the time and memory it needs. Choose between playing, fighting and a lost server, and set the health and ping it sees.
+
+The plugin is also added and turned on, so an open game follows along. When a new build doesn't start, the last working one keeps running. What a plugin remembers starts over with each build.
+
 # Description
 
 | Field | Value |
 | --- | --- |
 | `id` | Up to 32 lowercase letters, digits and `_`. Kestrel's own names are taken |
 | `name` `note` `group` | Its name, one sentence about it and the heading it is listed under |
+| `version` `author` | Optional. Shown when adding it and in the list of earlier versions |
 | `reads` | What it needs to see. The rest stays 0 |
 | `changes` | What it can change. Other changes are ignored |
 | `settings` | Up to 24, in the order the code counts them |

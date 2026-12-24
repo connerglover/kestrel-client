@@ -47,8 +47,8 @@ final class Stage {
     private static final double[] YOU = {-0.75, 1.55, 3.5, -0.95, 1.22, 0, 40};
     private static final double[] ABOVE = {-9, 11.5, 19, -7, 1, 0, 44};
     private static final double[] BESIDE = {0, 2.6, 7.6, 0, 1.7, 0, 44};
-    /** The least room for the player beside a page, as a part of the picture. */
-    private static final double ROOM = 0.1;
+    /** The least room for the player beside a page, as a part of the picture's height. */
+    private static final double ROOM = 0.23;
     private static final double[] UP = {-3, 24, 26, 0, 27, -10, 58};
     private static final double[] DOWN = {4, 30, 34, 0, 7, -8, 56};
     private static final double[] SIDE = {-3.6, 2.3, 1.2, 0, 1.6, 0.2, 48};
@@ -426,7 +426,7 @@ final class Stage {
         double wide = client.width / (double) Math.max(1, client.height);
         double[] kind = BESIDE.clone();
         // Half a player beside a page looks wrong, so they leave the picture then.
-        double side = room < ROOM ? 1.3 : 1 - room;
+        double side = room * wide < ROOM ? 1.3 : 1 - room;
         double half = Math.tan(Math.toRadians(spot(kind)[6] / 2)) * wide * kind[2];
         kind[0] = kind[3] = -side * half;
         return kind;

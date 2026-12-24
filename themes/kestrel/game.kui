@@ -415,7 +415,9 @@ let entering = stage and (stage.state == "play" or stage.veil == "portal")
 // Where the camera stands: in front of the player, near them, above them, or so that they are
 // beside a page. That one says how much room there is, in thousandths of the picture.
 let page_wide = familiar ? (page == "" or page == "options" ? 652 : 960) : 1160
-let beside = "beside " + round(max(0, width - page_wide) / 2 / width * 1000)
+// A page moves to the left there when the player needs the room.
+let page_left = familiar or status != "home" ? max(0, width - page_wide) / 2 : max(16, min((width - page_wide) / 2, width - page_wide - 0.32 * height))
+let beside = "beside " + round(max(0, width - page_wide - page_left) / width * 1000)
 let home_view = page == "skin" ? "you" : page == "worlds" or page == "servers" ? "above" : page != "" or familiar ? beside : "home"
 part Home() {
   column {
@@ -946,6 +948,7 @@ part Window() { if familiar { Old() } else { Frame() } }
 part Frame() {
   box {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center
+    padding: [0, max(0, width - 2 * page_left - page_wide), 0, 0]
     modal: true  on outside { set seek = false  set query = ""  set typing = ""  set page = "" }
     column {
       width: min(width - 32, 1160)  height: min(height - 32, 740)  radius: 14  clip: true

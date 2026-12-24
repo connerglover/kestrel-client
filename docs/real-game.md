@@ -161,6 +161,14 @@ Limits:
 - The launcher has no resource pack, so it shows the theme's own picture.
 - Older versions of Kestrel refuse a shared profile that contains pictures.
 
+## Plugin tools
+
+Tried in the real game on 2026-12-23 with two builds of a test plugin. Replacing its file while playing showed the new build's text within two seconds, with a message. A second plugin dropped on the window was copied to the plugins folder and stayed off. The first try found that both only worked while a menu was open, which is fixed. The game pauses for a moment while it loads a build. The slowest frame around it took 251 ms.
+
+Settings opened from the main menu at 1366 × 768, 1500 × 900, 1600 × 900 and 1920 × 1080 leave the player in full view beside the page. At 1280 × 720 there is no room, so the player leaves the picture. The page moves to the left when that makes enough room.
+
+The launcher's pages for versions, making a plugin and shader settings were checked with tests and pictures. Nobody has used them by hand yet.
+
 ## How the world is drawn
 
 With any other look, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.

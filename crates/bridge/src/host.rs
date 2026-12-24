@@ -1621,6 +1621,10 @@ impl Host {
         self.time();
         if !self.open {
             self.speed.plays();
+            // `frame` does this while a menu is open, and isn't called without one.
+            let now = self.start.elapsed().as_secs_f64();
+            self.take_drops(now);
+            self.renew(now);
         }
         let size = [block.int()?, block.int()?].map(|n| n.clamp(0, 16384) as u32);
         let dpi = block.num()?.clamp(0.5, 8.);
