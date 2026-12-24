@@ -1415,8 +1415,9 @@ impl Host {
         let window = size.map(|n| n as f32 / dpi);
         let (ui, page, zoom) = match arrange.what {
             What::Hud => {
+                let zoom = self.hud.scale(size) / dpi;
                 let (ui, page) = self.hud.parts();
-                (ui, page, hud::scale(size) / dpi)
+                (ui, page, zoom)
             }
             What::Menu => self.menu.parts(),
         };
@@ -1652,11 +1653,11 @@ impl Host {
             self.renew(now);
         }
         let size = [block.int()?, block.int()?].map(|n| n.clamp(0, 16384) as u32);
-        // The HUD grows with the window and not with the desktop's scale.
+        // The HUD grows with the game's own and not with the desktop's scale.
         block.num()?;
-        let dpi = hud::scale(size);
         // One of the game's own pixels, first in the window's and then in ours.
         let pixel = block.num()?.clamp(0.25, 64.);
+        let dpi = hud::scale(pixel);
         let unit = pixel / dpi;
         let chat = [block.num()?, block.num()?];
         let mut look = Said {

@@ -304,30 +304,36 @@ fn sized(look: &Value, size: f64, gui: &Gui) -> Value {
         return look.clone();
     };
     let p = f64::from(gui.scale.max(1.));
-    let step = if look.field("whole").truthy() {
-        1. / p
-    } else {
-        0.05
-    };
     let scale = look.field("scale").num().unwrap_or(1.) * size;
-    let scale = (scale / step).round().max((0.5_f64 / step).ceil()) * step;
-    let dots = p * scale;
-    // The game's letters keep its own grid: 3 pixels at 1080p and 4 at 1440p.
-    let letter = if dots < 2. {
-        1.5 * dots
-    } else {
-        (1.5 * dots).floor()
-    } / p;
+    let scale = (scale / 0.05).round().max(10.) * 0.05;
     let mut all = (**all).clone();
-    let grown = if look.field("game").truthy() {
-        letter
-    } else {
-        scale
-    };
-    for id in ["size", "word_size"] {
-        let size = look.field(id).num().unwrap_or(12.) * grown;
-        all.insert(id.into(), size.into());
+    let dots = p * scale;
+    let letter = (1.5 * dots + 0.01).floor().max(1.) / p;
+    let (mut u, mut grown) = (scale, scale);
+    if look.field("game").truthy() {
+        grown = letter;
+    } else if look.field("whole").truthy() {
+        // The larger of the two pixel fonts is one and a half times as high.
+        let (small, large) = (dots.round().max(1.), (dots / 1.5).round().max(1.));
+        u = small / p;
+        grown = u;
+        if (large * 1.5 - dots).abs() < (small - dots).abs() {
+            u = large * 1.5 / p;
+            all.insert("font".into(), "Jersey 15".into());
+            grown = large * 27. / 18.667 / p;
+        }
     }
+    let word = look.field("word_size").num().unwrap_or(12.);
+    let word = word
+        * if look.field("game").truthy() {
+            letter
+        } else {
+            u
+        };
+    all.insert("word_size".into(), word.into());
+    let size = look.field("size").num().unwrap_or(12.) * grown;
+    all.insert("size".into(), size.into());
+    let scale = u;
     all.insert("u".into(), scale.into());
     all.insert("letter".into(), letter.into());
     // A box with one line in it, and the space to the next one.
@@ -336,10 +342,10 @@ fn sized(look: &Value, size: f64, gui: &Gui) -> Value {
     Value::Map(Rc::new(all))
 }
 
-/// How many of the window's pixels one of the HUD's takes. It is as large as in other
-/// clients, whatever the window's size is, and in whole pixels so that letters stay sharp.
-pub fn scale(window: [u32; 2]) -> f32 {
-    (window[1] as f32 / 540.).round().max(1.)
+/// How many of the window's pixels one of the HUD's takes, where one of the game's own
+/// takes `unit`. Letters are as high as the game's, and a box is as high as a hotbar slot.
+pub fn scale(unit: f32) -> f32 {
+    (unit * 0.75).max(1.)
 }
 
 /// How large the game draws its own HUD here, in logical pixels.
@@ -549,6 +555,15 @@ impl Hud {
             self.stale = true;
         }
     }
+    /// How many of the window's pixels one of the HUD's takes in this window. Before the
+    /// first world, that is what the game would choose by itself.
+    pub fn scale(&self, window: [u32; 2]) -> f32 {
+        if self.gui.scale > 0. {
+            return self.gui.scale;
+        }
+        let [w, h] = window.map(|n| n as f32);
+        scale((w / 320.).min(h / 240.).floor())
+    }
     /// Where the theme puts the parts that the game draws.
     pub fn pieces(&self) -> Vec<Piece> {
         let all = self.ui.pieces().into_iter();
@@ -658,6 +673,35 @@ mod tests {
         ui.set_data(data(&shown, &Gui::default()));
         ui.update(5.01, [1280., 720.]);
         assert!(ui.moving(), "A pressed key lights up");
+    }
+
+    /// At 1440p the letters were once more than three times as high as the game's.
+    #[test]
+    fn letters_are_as_high_as_the_games() {
+        for (whole, game, size, high) in [
+            (true, false, 18.667, 10. / 18.667),
+            (true, true, 8., 7. / 8.),
+            (false, false, 14.5, 0.72),
+        ] {
+            let look = Value::map([
+                ("size", size.into()),
+                ("whole", whole.into()),
+                ("game", game.into()),
+            ]);
+            for unit in 2..=8_u8 {
+                let gui = Gui {
+                    unit: 1.,
+                    scale: scale(unit.into()),
+                    ..Gui::default()
+                };
+                let look = sized(&look, 1., &gui);
+                let pixels = look.field("size").num().unwrap() * f64::from(gui.scale);
+                let large = &*look.field("font").text() == "Jersey 15";
+                let high = pixels * if large { 15. / 27. } else { high };
+                let part = high / (f64::from(unit) * 7.);
+                assert!((0.9..1.2).contains(&part), "{size} at {unit}: {part}");
+            }
+        }
     }
 
     #[test]

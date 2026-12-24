@@ -3,6 +3,7 @@
 theme { api: 1  name: "Kestrel"  author: "Kestrel" }
 font "Manrope.ttf"
 font "Jersey10-Regular.ttf"
+font "Jersey15-Regular.ttf"
 
 // A plugin only says what it shows. How it looks is in its `look`, which comes
 // from the HUD's theme, or from the plugin's own if the player made one. `look`
@@ -394,15 +395,15 @@ part Words(w, s, sharp) {
 part Title(t, s) {
   let wide = max(t.title.wide * 4, t.below.wide * 2) * s
   box {
-    width: classic ? wide : 300 * s  height: 66 * s  opacity: t.left  animate opacity 50ms
+    width: classic ? wide : min(width, wide * 1.5)  height: 66 * s  opacity: t.left  animate opacity 50ms
     if classic {
       box { absolute: true  left: wide / 2 - floor(t.title.wide / 2) * 4 * s  top: 0  x: gui.right  Old(t.title.runs, 4 * s) }
       box { absolute: true  left: wide / 2 - floor(t.below.wide / 2) * 2 * s  top: 50 * s  x: gui.right  Old(t.below.runs, 2 * s) }
     } else {
       column {
-        width: 300 * s  align: center  gap: 7 * s
-        Runs(t.title.runs, look, 3 * s / gui.unit)
-        Runs(t.below.runs, look, 1.5 * s / gui.unit)
+        width: 100%  align: center  gap: 3 * s
+        Runs(t.title.runs, look, 4 * s / gui.unit)
+        Runs(t.below.runs, look, 2 * s / gui.unit)
       }
     }
   }
@@ -427,9 +428,9 @@ part Board(p, s) {
   } else {
     let u = look.u * p.set.size
     column {
-      min_width: look.wide * u  padding: [(look.tall - 12) / 2 * u, (look.side + 3) * u]  gap: 3 * u  pixel: look.step * u  radius: look.corner * u  fill: look.back  border: look.line * u  border_color: look.line_color
-      row { justify: center  padding: [0, 0, 2 * u, 0]  Runs(b.runs, look, p.set.size) }
-      each r in b.rows { row { gap: 10 * u  align: center  Runs(r.runs, look, p.set.size)  box { grow: 1 }  if numbers { T(r.points, look, true, #ff7a6b, p.set.size) } } }
+      min_width: (wide + 20) * s  padding: [3 * u, (look.side + 1) * u, 5 * u, (look.side + 1) * u]  pixel: look.step * u  radius: look.corner * u  fill: look.back  border: look.line * u  border_color: look.line_color
+      row { height: 12 * s  align: start  justify: center  Runs(b.runs, look, p.set.size) }
+      each r in b.rows { row { height: 9 * s  gap: 10 * u  align: center  Runs(r.runs, look, p.set.size)  box { grow: 1 }  if numbers { T(r.points, look, true, #ff7a6b, p.set.size) } } }
     }
   }
 }
@@ -449,6 +450,7 @@ part Facts(lines, far, back, s) {
 // The newest messages. Each fades after a while, and the open chat has them all.
 part Chat() {
   let s = gui.unit * messages.scale
+  let f = 0.87  // Its sizes are for the open chat, which is in a menu
   column {
     width: 100%  height: 100%  justify: end  align: start  gap: classic ? 0 : 2  clip: true
     each l in messages.lines {
@@ -463,8 +465,8 @@ part Chat() {
         row {
           max_width: 100%  padding: [2, 9]  gap: 8  pixel: look.step  radius: look.corner  shrink: 0  opacity: l.left
           fill: alpha(l.mention ? mix(look.solid, look.text, 0.3) : look.solid, messages.clear ? 0 : 0.7 * messages.opacity)
-          font: look.word_font  size: messages.size  color: look.text
-          if messages.times { text { text: l.time  size: messages.size * 0.86  line: 1.57  color: soft  shrink: 0 } }
+          font: look.word_font  size: messages.size * f  color: look.text
+          if messages.times { text { text: l.time  size: messages.size * f * 0.86  line: 1.57  color: soft  shrink: 0 } }
           text { runs: l.runs  wrap: true  min_width: 0  line: 1.35  weight: 620  shadow: 1 }
         }
       }
@@ -476,9 +478,9 @@ part Chat() {
 let bars = ["M0 10h3v4H0Z", "M0 10h3v4H0ZM5 7.500h3V14H5Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3ZM20 0h3v14h-3Z"]
 part Player(p, at, numbers) {
   row {
-    height: len(players.all) > 60 ? 21 : 24  padding: [0, 8]  gap: 8  align: center  fill: alpha(look.text, p.own ? 0.17 : 0.07)  opacity: p.away ? 0.55 : 1
+    height: len(players.all) > 60 ? 17 : 20  padding: [0, 8]  gap: 8  align: center  fill: alpha(look.text, p.own ? 0.17 : 0.07)  opacity: p.away ? 0.55 : 1
     box { width: 16  height: 16  shrink: 0  piece: "head " + at }
-    row { grow: 1  min_width: 90  each w in p.name { text { text: w.text  color: w.color  font: look.game ? "Manrope" : look.font  size: look.whole and not look.game ? 18.667 : 14  line: 1  weight: look.whole and not look.game ? 400 : w.bold ? 760 : 620 } } }
+    row { grow: 1  min_width: 90  each w in p.name { text { text: w.text  color: w.color  font: look.game ? "Manrope" : look.font  size: look.whole and not look.game ? look.size : 13  line: 1  weight: look.whole and not look.game ? 400 : w.bold ? 760 : 620 } } }
     if p.score != "" { text { text: p.score  size: 13  weight: 700  color: #ffc46b } }
     let level = p.ping < 0 ? 0 : p.ping < 150 ? 4 : p.ping < 300 ? 3 : p.ping < 600 ? 2 : p.ping < 1000 ? 1 : 0
     if numbers { text { text: p.ping < 0 ? "?" : p.ping  size: 12  weight: 700  color: level > 2 ? #9fdcb4 : level > 1 ? #ffd98a : #ff9d8f } }
@@ -496,7 +498,7 @@ part Players(numbers) {
     row {
       gap: 5
       each c in [0, 1, 2, 3] {
-        if c < columns { column { gap: 3  min_width: columns == 1 ? 240 : 190  each p in players.all { if floor(index / deep) == c { Player(p, index, numbers) } } } }
+        if c < columns { column { gap: 1  min_width: columns == 1 ? 240 : 190  each p in players.all { if floor(index / deep) == c { Player(p, index, numbers) } } } }
       }
     }
     if len(players.below) { Lines(players.below) }
@@ -567,13 +569,13 @@ screen hud {
     if named.on and game.item_name { box { label: "Item name"  absolute: true  left: 50%  x: -50%  bottom: (game.item_name.low ? 37 : 51) * u  box { y: below  Words(game.item_name, u * named.set.size, true) } } }
     let large = plugins.titles
     if large.on and game.action { box { label: "Message above the hotbar"  absolute: true  left: 50%  x: -50%  bottom: 64 * u  box { y: below  Words(game.action, u * large.set.size, false) } } }
-    if large.on and game.title { box { label: "Titles"  absolute: true  left: 50%  x: -50%  top: 50%  y: -40 * u  box { y: classic ? floor(gui.h / 2) * u - height / 2 : 0  Title(game.title, u * large.set.size) } } }
+    if large.on and game.title { box { label: "Titles"  absolute: true  left: 50%  x: -50%  top: 50%  y: -40 * u  box { y: classic ? floor(gui.h / 2) * u - height / 2 : -11 * u * large.set.size  Title(game.title, u * large.set.size) } } }
     let boss = plugins.boss_bar
     if boss.on and game.boss { box { label: "Boss health"  absolute: true  left: 50%  x: -91 * u  top: plugins.compass.on ? 8 + 52 * plugins.compass.look.u : (classic ? 2 : 6) * u  box { x: aside  Boss(boss, u * boss.set.size) } } }
     let side = plugins.scoreboard
     if side.on and side.set.hide == 0 and game.board { box { label: "Scoreboard"  absolute: true  right: u  top: (floor(gui.h / 2) + floor(len(game.board.rows) * 3) - len(game.board.rows) * 9 - 10) * u  Board(side, u * side.set.size) } }
     // Above the hearts where long lines would cover them.
-    if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: (not classic and 12 + messages.width > width / 2 - 95 * u ? 54 : 28) * u  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width, width - 24)  height: classic ? messages.rows * 9 * u * messages.scale : messages.closed  y: below  Chat() } }
+    if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: (not classic and 12 + messages.width * 0.87 > width / 2 - 95 * u ? 54 : 28) * u  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width * 0.87, width - 24)  height: classic ? messages.rows * 9 * u * messages.scale : messages.closed  y: below  Chat() } }
     let facts = plugins.debug
     if facts.on and game.debug {
       box { label: "Debug screen, left"  absolute: true  left: u  top: u  Facts(game.debug.left, false, facts.set.back == 1, u * facts.set.size) }
