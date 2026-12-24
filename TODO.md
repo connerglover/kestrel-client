@@ -21,10 +21,10 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] Emoji that Minecraft can't draw no longer show in the scoreboard.
 - [x] Words in the main menu turn dark over bright scenes.
 - [x] Decide the brand direction together. Chosen on 2026-12-24: pixels everywhere, with smooth letters only for sentences, in the colors of the bird.
-- [ ] Brand guidelines as a PDF with logos, colors, type, layout, icons, patterns and applications. The [first draft](branding/README.md) is made and waits for the owner. Its screens are examples that no reviewer has seen, so each needs its own preview and reviews. Nothing below starts before the draft is approved.
+- [x] Brand guidelines as a PDF with logos, colors, type, layout, icons, patterns and applications. The owner approved the [first draft](branding/README.md) on 2026-12-24. Its screens are examples that no reviewer has seen, so each needs its own preview and reviews. The HUD comes first.
 - [ ] A new launcher background instead of the generated picture, and useful content in the empty space. The background is one long flight that follows the clock of the computer without jumps: sunrise, day, sunset, and a lantern at night. `branding/source/scene.js` is the model.
 - [ ] A start screen of Kestrel's own instead of Mojang's.
-- [ ] HUD at the usual size of other clients, with smaller corners.
+- [ ] HUD at the usual size of other clients, with smaller corners. Measured in the owner's own pictures: a box in Lunar is 5% of the screen's height, one of Kestrel's 1.6%, because Kestrel's HUD doesn't grow with the resolution.
 - [ ] One style for the whole HUD, set by the framework, with ready-made ones up to Minecraft's own boxes. A plugin can get a style of its own.
 - [ ] New players choose the HUD style when they first start. Kestrel's is chosen already and recommended.
 - [ ] Editing the HUD and a plugin's settings in one place, easy to find for someone who comes from Lunar.

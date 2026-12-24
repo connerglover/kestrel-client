@@ -1,6 +1,6 @@
 # Kestrel brand
 
-First draft of 2026-12-24. The owner chose the direction (pixels everywhere, with smooth letters for sentences). The details wait for the owner's look. Nothing here is built into Kestrel yet.
+Approved by the owner on 2026-12-24: pixels everywhere, with smooth letters for sentences. Nothing here is built into Kestrel yet.
 
 - `Kestrel-guidelines.pdf`: all the rules, 43 pages.
 - `logo/`: the bird in three pixel cuts, the full logo and the app icon. Enlarge them only in whole steps.
