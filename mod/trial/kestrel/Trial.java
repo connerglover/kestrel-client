@@ -362,6 +362,35 @@ public final class Trial implements Runnable {
                 client.setScreen(new net.minecraft.client.gui.screen.ConnectScreen(
                         new net.minecraft.client.gui.screen.TitleScreen(), client,
                         new net.minecraft.client.network.ServerInfo("Test server", words[1], false)));
+            } else if (words[0].equals("host")) {
+                // Let another test game on this computer in, and write down where.
+                client.getServer().setOnlineMode(false);
+                client.getServer().setMotd("\u00a7bTest hub \u00a7fis open\n\u00a7eDouble coins until Sunday");
+                String port = client.getServer().getPort(
+                        net.minecraft.world.level.LevelInfo.GameMode.byName("creative"), true);
+                try (java.io.FileWriter to = new java.io.FileWriter(words[1])) {
+                    to.write("localhost:" + port);
+                }
+            } else if (words[0].equals("guest")) {
+                // Keep that other game as a server.
+                News.list().add(new net.minecraft.client.network.ServerInfo("Test hub",
+                        new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(words[1])), "UTF-8"), false));
+                News.list().saveFile();
+                // Two players of one name would push each other out.
+                for (java.lang.reflect.Field field : client.getClass().getDeclaredFields()) {
+                    if (field.getType() == net.minecraft.client.util.Session.class) {
+                        field.setAccessible(true);
+                        field.set(client, new net.minecraft.client.util.Session("Guest1",
+                                "00000000000000000000000000000001", "0", "legacy"));
+                    }
+                }
+            } else if (words[0].equals("mark")) {
+                new java.io.File(words[1]).createNewFile();
+            } else if (words[0].equals("until")) {
+                // Another test game says when.
+                if (!new java.io.File(words[1]).exists()) {
+                    return;
+                }
             } else if (words[0].equals("riding")) {
                 client.player.openRidingInventory();
             } else if (words[0].equals("slot") || words[0].equals("over")) {

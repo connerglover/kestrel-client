@@ -41,6 +41,7 @@ The main menu is the place where the player stopped playing, drawn by the game's
 | `Stage.java` | Keeps a stand-in world for the menu, moves the camera and puts the game's real world, player and controls back after each picture |
 | `Place.java` | Reads a place from a world's saved files without opening the world, or from `kestrel places` for a server. Leaving a server saves what was around the player there, with a picture |
 | `Bird.java` | The kestrel |
+| `Portal.java` | A Nether portal over the window: on the way to a server, between a server's worlds, and through a portal or into the End anywhere. It holds until the next world can be seen, for at most 1.2 s after the game has loaded it |
 | `Sounds.java` | Makes every sound of the menu itself: clicks, wind, crickets, rain, caves and fire. There is no music |
 | `Skin.java` | Finds a skin by username and lets the player try it on. Skins come from Mojang only, and the well-known players' skins are kept for a week |
 
@@ -51,6 +52,16 @@ Tried in the real game with test worlds: leaving a world, starting the game with
 After quitting, the list of worlds and everything done to a world wait until Minecraft has finished saving. Until 2026-12-23 they started as the last save began, which could make Minecraft lose that save of `level.dat`. Minecraft itself can also lose a chunk when the player quits within seconds of pausing, because it closes the region files while it still writes. Its own quit button does the same.
 
 Not tried: wearing a skin with a signed-in account, choosing a skin file by hand, and real servers. The sounds were checked as waveforms, not by ear. OpenGL reports one error (1282) in a single frame when connecting or loading from this menu. Nothing wrong was visible, and the cause isn't known.
+
+## Worlds and servers
+
+One page has both. Each is a box with the picture of where the player stopped, and the chosen one opens beside them. The search on the servers' side also takes a whole address. A server's picture is made when the player pauses or leaves, so one that was never joined shows its icon.
+
+Playing a world other than the one on show flies away from here first, and then shows that world's own picture. Before 2026-12-23 the picture of the world played last could show while a server loaded.
+
+Tried on 2026-12-23 with two test games on one computer: joining from the page, moving to another world of that server, a server that doesn't answer, and 1280 x 720. Not tried: networks with several servers behind one address, a server's resource pack during the portal, and a server with an icon of its own.
+
+The pause menu blurs the game behind it. Settings leave it clear, so that changes can be seen.
 
 ## Profiles
 

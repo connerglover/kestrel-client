@@ -471,7 +471,7 @@ final class Skin {
         return out;
     }
 
-    private static String store(BufferedImage image, String name) {
+    static String store(BufferedImage image, String name) {
         File file = new File(folder(), name + ".png");
         try {
             FileUtils.forceMkdir(folder());

@@ -600,6 +600,8 @@ final class Requests {
                 loading = name;
                 News.say("");
                 News.next.addProperty("loading", name);
+                // While the game puts the world together, its own picture shows.
+                News.next.addProperty("backdrop", News.picture(folder));
                 client.startIntegratedServer(folder, name, info);
             }
         });
@@ -776,6 +778,10 @@ final class Requests {
 
     // ---------- Servers ----------
 
+    /** The server that was removed last, and where it was. */
+    private static ServerInfo gone;
+    private static int from;
+
     private static void server(MinecraftClient client, String name, String first, JsonArray args) {
         if (name.equals("servers_check")) {
             News.check();
@@ -802,7 +808,16 @@ final class Requests {
             });
             return;
         }
-        if (name.equals("server_add")) {
+        if (name.equals("server_restore")) {
+            if (gone == null) {
+                return;
+            }
+            News.list().add(gone);
+            for (int i = News.list().size() - 1; i > from; i--) {
+                News.list().swapEntries(i, i - 1);
+            }
+            gone = null;
+        } else if (name.equals("server_add")) {
             News.list().add(new ServerInfo(first.trim(), first.trim(), false));
             News.say("Saved " + first.trim() + ".");
         } else {
@@ -814,6 +829,9 @@ final class Requests {
             if (name.equals("server_remove")) {
                 News.list().remove(at);
                 News.say("Removed " + server.name + ".");
+                gone = server;
+                from = at;
+                News.next.addProperty("undo", "server");
             } else if (name.equals("server_edit")) {
                 if (!args.get(2).getAsString().trim().isEmpty()) {
                     server.name = args.get(2).getAsString().trim();

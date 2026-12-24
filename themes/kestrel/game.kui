@@ -18,8 +18,11 @@ state typed = ""
 state plugin = ""      // The plugin whose settings show
 state look_name = ""
 state skin_name = ""   // Whose skin to look for
-state address = ""
-state editing = -1     // The server being changed
+state server_at = -1    // The server that shows beside the others
+state server_form = ""  // "add" or "edit" while one is written down
+state server_pack = "Ask"
+state seeking = ""      // The search among worlds and servers
+state world_kind = "All"
 state server_name = ""
 state server_address = ""
 
@@ -161,6 +164,9 @@ key "escape" {
   else if asking != "" { set asking = "" }
   else if typing != "" { set typing = "" }
   else if renaming != "" { set renaming = "" }
+  else if page == "servers" and server_form != "" { set server_form = "" }
+  else if page == "servers" and server_on { set server_at = -1 }
+  else if page == "worlds" and picked != "" { set picked = "" }
   else if query != "" { set query = "" }
   else if plugin != "" { set plugin = "" }
   else if page == "create" { set page = "worlds" }
@@ -394,13 +400,14 @@ part Key(k, place) {
 // The spot where the player stopped playing. The game draws it, and the theme only shades it.
 let staged = stage and stage.on
 let flying = stage and stage.state == "fly"
-let entering = stage and stage.state == "play"
+let entering = stage and (stage.state == "play" or stage.veil == "portal")
 // Where the camera stands: in front of the player, near them, above or beside them.
 let home_view = page == "skin" ? "you" : page == "worlds" or page == "servers" or page == "create" ? "above" : page != "" or familiar ? "settings" : "home"
 part Home() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0
-    if not staged {
+    // The portal hides whatever would be here.
+    if not staged and not (stage and stage.veil == "portal") {
       column {
         absolute: true  left: 0  top: 0  right: 0  bottom: 0
         fill: #161616  fill2: #4d4d4d  angle: 180
@@ -413,6 +420,14 @@ part Home() {
     // Clouds or darkness on the way to another place.
     box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #e6e6e6  opacity: stage and stage.veil == "cloud" ? 1 : 0  animate opacity 620ms }
     box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #101010  opacity: stage and stage.veil == "dark" ? 1 : 0  animate opacity 620ms }
+    // The world that opens, if another one was on show.
+    if loading != "" and stage and (stage.veil == "cloud" or stage.veil == "dark") {
+      column {
+        absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #161616  fill2: #4d4d4d  angle: 180  enter 400ms { opacity: 0 }
+        if backdrop { image { source: backdrop  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover } }
+        box { absolute: true  left: 0  right: 0  bottom: 0  height: "44%"  fill: #0c0c0c00  fill2: #0c0c0cc4  angle: 180 }
+      }
+    }
   }
 }
 part Stop(p) {
@@ -489,8 +504,8 @@ part Main() {
       enter 460ms out { opacity: 0  y: 30 }
       row {
         padding: 4  gap: 4  radius: 13  glass: blur  fill: tint  border: 1  border_color: rule  shadow: 30  shadow_color: #00000040  shadow_y: 10
-        row { radius: 9  on click { set page = "worlds" }  Short("Singleplayer") }
-        row { radius: 9  on click { set page = "servers"  servers_check() }  Short("Multiplayer") }
+        row { radius: 9  on click { set picked = len(worlds) ? pick(worlds, 0).id : ""  set page = "worlds" }  Short("Singleplayer") }
+        row { radius: 9  on click { set server_at = -1  set page = "servers"  servers_check() }  Short("Multiplayer") }
         row { radius: 9  on click { set page = "create" }  Short("New world") }
       }
       if len(places) > 1 and width > 700 {
@@ -772,11 +787,9 @@ part Frame() {
 }
 part Page() {
   if query != "" { Found() }
-  else if page == "worlds" { Worlds() }
   else if page == "create" { Create() }
   else { column {
     grow: 1  min_height: 0  scroll: true  padding: [26, clamp(width * 0.03, 20, 36), 32, clamp(width * 0.03, 20, 36)]
-    if page == "servers" { Servers() }
     if page == "here" { Here() }
     if page == "progress" { Progress() }
     if page == "shots" { Shots() }
@@ -803,7 +816,7 @@ part Note() {
       min_height: 46  padding: [6, 10, 6, 24]  gap: 14  align: center  fill: raised  shrink: 0
       enter 200ms { opacity: 0 }
       text { text: message  grow: 1  wrap: true }
-      if undo != "" { row { radius: 8  on click { world_restore(undo)  message_clear() }  Small("Undo", false) } }
+      if undo != "" { row { radius: 8  on click { if undo == "server" { server_restore() } else { world_restore(undo) }  message_clear() }  Small("Undo", false) } }
       row { radius: 8  label: "Dismiss"  on click { message_clear() }  Square(i_cross) }
     }
   }
@@ -1285,109 +1298,332 @@ part Stats() {
   }
 }
 
-part Fact(name, value) {
-  if value != "" { column { min_width: 82  text { text: name  size: 12.5  color: soft }  text { text: value  weight: 640 } } }
-}
-part Worlds() {
+// ---------- Worlds and servers ----------
+// One page for both. Each is a box with a picture, and the chosen one opens beside them.
+let gutter = clamp(width * 0.02, 12, 26)
+let side = clamp(width * 0.25, 236, 340)
+let server_on = len(servers) > server_at and server_at >= 0
+let side_open = page == "worlds" ? picked != "" and picked != "deleted worlds" : server_on or server_form != ""
+let over_boxes = width < 640
+let room = width - 2 * gutter - (side_open and not over_boxes ? side + 14 : 0)
+let per_row = max(1, floor((room + 14) / (width < 1000 ? 206 : 250)))
+let card = (room - 14 * (per_row - 1)) / per_row - 0.1
+
+let shown_worlds = filter(filter(worlds, "name", seeking), "mode", world_kind == "All" ? "" : world_kind)
+let shown_servers = filter(servers, "find", seeking)
+// A whole address that isn't saved yet can be joined right away.
+let unknown = len(shown_servers) == 0 and contains(seeking, ".") and len(seeking) > 3 and not contains(seeking, " ")
+
+part Signal(ping) {
   row {
-    grow: 1  min_height: 0
-    column {
-      width: narrow ? 200 : 36%  padding: [14, 10]  gap: 3  scroll: true  shrink: 0
-      row { radius: 10  margin: [0, 4, 8, 4]  shrink: 0  on click { set page = "create" }  column { grow: 1  Btn("Create a world", len(worlds) == 0) } }
-      if begun {
-        row {
-          padding: 8  radius: 10  shrink: 0  fill: hover ? faint : clear  label: c_name + ", not created yet"
-          on click { set page = "create" }
-          Words(c_name == "" ? "New world" : c_name, "Not created yet", "")
-        }
-      }
-      each w in worlds {
-        row {
-          let on = picked == w.id or (picked == "" and index == 0)
-          label: w.name
-          padding: 8  gap: 12  align: center  radius: 10  shrink: 0
-          fill: on ? chosen : hover ? faint : clear
-          animate fill 140ms
-          on click { set picked = w.id }
-          if not narrow { box { width: 76  height: 46  radius: 7  clip: true  shrink: 0  fill: #4e4e4e  fill2: #979797  angle: 180  image { source: w.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 7 } } }
-          Words(w.name, w.day, "")
-        }
-      }
-      if len(trash) { row { radius: 8  margin: [10, 4]  shrink: 0  on click { set picked = "deleted worlds" }  Small("Deleted worlds (" + len(trash) + ")", false) } }
-    }
-    box { width: 1  fill: rule }
-    if picked == "deleted worlds" and len(trash) {
-      column {
-        grow: 1  min_width: 0  scroll: true  padding: 26
-        Top("Deleted worlds")
-        text { text: "They stay in Kestrel's folder until you delete the files there."  color: soft  wrap: true  margin: [0, 0, 12, 0] }
-        each t in trash {
-          row { min_height: 50  gap: 14  align: center  Words(t.name, t.size, "")  row { radius: 8  label: "Restore " + t.name  on click { world_restore(t.id) }  Small("Restore", false) } }
-          box { height: 1  fill: rule }
-        }
-        row { margin: [14, 0, 0, 0]  row { radius: 8  on click { trash_folder() }  Small("Open folder", false) } }
-      }
-    } else if len(worlds) == 0 {
-      column { grow: 1  align: center  justify: center  gap: 12  Title2("No worlds yet")  text { text: "Create one to start playing."  color: soft } }
-    } else {
-      each w in worlds { if picked == w.id or (index == 0 and (picked == "" or picked == "deleted worlds")) { World(w) } }
+    height: 11  gap: 1.5  align: end  shrink: 0
+    each tall in [4, 5.5, 7, 9, 11] { box { width: 3  height: tall  radius: 1  fill: ping >= 0 and index < (ping < 60 ? 5 : ping < 120 ? 4 : ping < 200 ? 3 : 2) ? (ping < 200 ? ink : #ffb185) : #ffffff40 } }
+  }
+}
+// The picture on top. A server without one shows its icon, large and dim.
+part View16(p, high) {
+  box {
+    height: high  clip: true  shrink: 0  fill: #2c2c2c  fill2: #474747  angle: 180
+    if p.picture { image { source: p.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  zoom: hover ? 1.045 : 1  animate zoom 500ms out  enter 300ms { opacity: 0 } } }
+    else if p.icon {
+      image { source: p.icon  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  zoom: 1.6 }
+      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #161616b0 }
     }
   }
 }
-part Title2(name) { text { text: name  size: 24  weight: 760  spacing: -0.035 } }
-part World(w) {
-  column {
-    grow: 1  min_width: 0  scroll: true
+part Logo(s) {
+  if s.icon { image { source: s.icon  width: 34  height: 34  radius: 8  shrink: 0 } }
+  else { Tile(s.name, 0) }
+}
+part Tag(words) {
+  row { absolute: true  left: 9  top: 9  height: 24  padding: [0, 9]  radius: 7  align: center  fill: #111111cc  size: 12  weight: 680  text { text: words } }
+}
+// On a box, to start it right away.
+part Dart(on) {
+  row {
+    width: 36  height: 36  radius: 10  align: center  justify: center
+    fill: hover or on ? accent : faint  color: hover or on ? on_accent : ink
+    scale: pressed ? 0.94 : 1
+    animate fill 140ms
+    animate scale 240ms spring
+    icon { path: i_play  width: 18  height: 18  stroke: 0 }
+  }
+}
+part Under(p, note, on) {
+  row {
+    height: 62  padding: [0, 54, 0, 12]  gap: 10  align: center
+    if p.address { Logo(p) }
     column {
-      grow: 1  min_height: short ? 96 : 200  shrink: 0  justify: end  padding: short ? 14 : 24
-      fill: #4e4e4e  fill2: #979797  angle: 180
-      image { source: w.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 300ms { opacity: 0 } }
-      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0f0f0f00  fill2: #0f0f0fd9  angle: 180 }
-      if renaming == w.id {
-        input {
-          bind: world_name  label: "World name"  autofocus: true  limit: 32
-          size: clamp(width * 0.036, 28, 44)  weight: 770  spacing: -0.045  height: 60  padding: [0, 6]  margin: [0, 0, 0, -6]  radius: 8  fill: #0f0f0f80
-          on submit { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
-          on leave { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
-        }
-      } else {
-        row {
-          label: "Rename " + w.name  height: 60  padding: [0, 6]  margin: [0, 0, 0, -6]  radius: 8  align: center  clip: true
-          fill: hover ? #ffffff1a : clear
-          on click { set world_name = w.name  set renaming = w.id }
-          text { text: w.name  size: clamp(width * 0.036, 28, 44)  weight: 770  spacing: -0.045 }
-        }
+      grow: 1  min_width: 0  gap: 1
+      text { text: p.name  size: 15  weight: 720  spacing: -0.01 }
+      row {
+        gap: 8  align: center  color: soft  size: 12.5
+        if p.address and p.state == "on" { Signal(p.ping) }
+        text { text: note  min_width: 0 }
       }
     }
+  }
+}
+part Around(on) { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 14  border: on ? 2.5 : 1  border_color: on ? accent : rule } }
+part WorldBox(w, newest) {
+  box {
+    let on = picked == w.id
+    width: card  radius: 14  mask: "rounded"  clip: true  shrink: 0  fill: hover ? #262626e0 : #161616d0  animate fill 160ms
     column {
-      padding: short ? [14, 24] : [18, 24, 22, 24]  gap: short ? 12 : 16
-      row {
-        gap: 10  wrap: true
-        row { radius: 10  label: "Play " + w.name  on click { world_play(w.id) }  Btn("Play", true) }
-        row { radius: 10  on click { world_copy(w.id) }  Btn("Copy", false) }
-        row { radius: 10  on click { world_backup(w.id) }  Btn("Back up", false) }
-        row { radius: 10  on click { world_folder(w.id) }  Btn("Open folder", false) }
-        row { radius: 10  label: "Delete " + w.name  on click { set picked = ""  world_delete(w.id) }  row { height: 40  padding: [0, 16]  radius: 10  align: center  fill: hover ? bad : faint  weight: 640  animate fill 140ms  text { text: "Delete" } } }
-      }
-      row { gap: 22  wrap: true  Fact("Mode", w.mode)  Fact("Difficulty", w.level)  Fact("Type", w.type)  Fact("Commands", w.cheats ? "Allowed" : "Off")  Fact("Last played", w.when)  Fact("Size", w.size)  Fact("Seed", w.seed) }
-      row {
-        gap: 8
+      radius: 14  label: w.name  on click { set renaming = ""  set picked = on ? "" : w.id }
+      View16(w, card * 0.5625)
+      Under(w, w.mode + ", " + (w.day == "Today" or w.day == "Yesterday" ? lower(w.day) : w.day), on)
+    }
+    if newest { Tag("Last played") }
+    row { absolute: true  right: 11  bottom: 13  radius: 10  label: "Play " + w.name  on click { set picked = w.id  world_play(w.id) }  Dart(on) }
+    Around(on)
+  }
+}
+part ServerBox(s) {
+  box {
+    let on = server_at == s.id and server_form != "add"
+    width: card  radius: 14  mask: "rounded"  clip: true  shrink: 0  fill: hover ? #262626e0 : #161616d0  animate fill 160ms
+    column {
+      radius: 14  label: s.name  on click { set server_form = ""  set server_at = on ? -1 : s.id }
+      View16(s, card * 0.5625)
+      Under(s, s.state == "off" ? "Can't reach it" : s.state == "wait" ? "Checking" : s.state == "on" and s.now != "" ? s.count + " playing" : s.address, on)
+    }
+    Tag(s.day == "" ? "Never joined" : s.day)
+    row { absolute: true  right: 11  bottom: 13  radius: 10  label: "Join " + s.name  on click { set server_at = s.id  server_join(s.address) }  Dart(on) }
+    Around(on)
+  }
+}
+part Fact(name, value) {
+  if value != "" { row { gap: 12  min_height: 24  text { text: name  color: soft  grow: 1 }  text { text: value  min_width: 0  text_align: end } } }
+}
+// One of two buttons beside each other.
+part Half(name, danger) {
+  row {
+    grow: 1  height: short ? 34 : 38  radius: 10  align: center  justify: center  weight: 660
+    fill: hover ? (danger ? bad : hovered) : faint  animate fill 140ms
+    text { text: name }
+  }
+}
+part Start(name, play) {
+  row {
+    grow: 1  height: short ? 40 : 46  radius: 10  gap: 8  align: center  justify: center
+    fill: hover ? #ffffff : accent  color: on_accent  size: 15.5  weight: 740
+    scale: pressed ? 0.98 : 1
+    animate fill 140ms
+    animate scale 260ms spring
+    if play { icon { path: i_play  width: 18  height: 18  stroke: 0 } }
+    text { text: name }
+  }
+}
+part Shut() {
+  row { absolute: true  right: 8  top: 8  radius: 10  label: "Close"  on click { set picked = ""  set server_at = -1  set server_form = "" }  row { width: 32  height: 32  radius: 10  align: center  justify: center  fill: hover ? #333333 : #111111cc  Glyph(i_cross, 18) } }
+}
+part WorldSide(w) {
+  View16(w, side * (short ? 0.38 : 0.5625))
+  column {
+    grow: 1  padding: 14  gap: 10
+    if renaming == w.id {
+      box { height: 38  shrink: 0  Field()  input {
+        bind: world_name  label: "World name"  autofocus: true  limit: 32  height: 38  padding: [0, 12]
+        on submit { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
+        on leave { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
+      } }
+    } else { text { text: w.name  size: 20  weight: 760  spacing: -0.03  line: 1.25  wrap: true } }
+    column {
+      shrink: 0
+      Fact("Game mode", w.mode)  Fact("Last played", w.when)  Fact("Difficulty", w.level)  Fact("World type", w.type)
+      Fact("Commands", w.cheats ? "Allowed" : "Off")  Fact("Size", w.size)
+      row { gap: 12  min_height: 24  text { text: "Seed"  color: soft  grow: 1 }  row { radius: 6  label: "Copy seed"  color: hover ? ink : soft  on click { copy(w.seed, "Copied seed " + w.seed + ".") }  text { text: w.seed  color: ink } } }
+    }
+    box { grow: 1 }
+    column {
+      gap: 7  shrink: 0
+      row { radius: 10  label: "Play " + w.name  on click { world_play(w.id) }  Start("Play", true) }
+      row { gap: 7
+        row { grow: 1  width: 0  radius: 10  label: "Rename " + w.name  on click { set world_name = w.name  set renaming = w.id }  Half("Rename", false) }
+        row { grow: 1  width: 0  radius: 10  on click { world_backup(w.id) }  Half("Back up", false) } }
+      row { gap: 7
+        row { grow: 1  width: 0  radius: 10  on click { world_copy(w.id) }  Half("Duplicate", false) }
         row {
-          radius: 8
+          grow: 1  width: 0  radius: 10
           on click {
             set c_name = w.name + " 2"  set c_mode = w.mode == "Adventure" or w.mode == "Spectator" ? "Survival" : w.mode  set c_level = w.level == "" ? "Normal" : w.level
             set c_type = w.kind == "flat" or w.kind == "largeBiomes" or w.kind == "amplified" ? w.kind : "default"
             if w.kind == "flat" and w.code != "" { set c_code = w.code }
             set c_seed = w.seed  set c_cheats = w.cheats  set page = "create"
           }
-          Small("New world like this", false)
+          Half("Recreate", false)
+        } }
+      row { gap: 7
+        row { grow: 1  width: 0  radius: 10  on click { world_folder(w.id) }  Half("Open folder", false) }
+        row { grow: 1  width: 0  radius: 10  label: "Delete " + w.name  on click { set picked = ""  world_delete(w.id) }  Half("Delete", true) } }
+    }
+  }
+  Shut()
+}
+part ServerSide(s) {
+  View16(s, side * (short ? 0.38 : 0.5625))
+  column {
+    grow: 1  padding: 14  gap: 10
+    row {
+      gap: 10  align: center  shrink: 0  Logo(s)
+      column { grow: 1  min_width: 0  text { text: s.name  size: 20  weight: 760  spacing: -0.03  line: 1.25  wrap: true }  row { radius: 6  label: "Copy address"  on click { copy(s.address, "Copied the address.") }  text { text: s.address  size: 12.5  color: hover ? ink : soft } } }
+    }
+    if s.state == "on" and s.note != "" { column { padding: [9, 11]  radius: 9  fill: #0000004d  shrink: 0  clip: true  each l in s.lines { text { runs: l  size: 12.5  line: 1.5  wrap: true } } } }
+    column {
+      shrink: 0
+      if s.state == "on" {
+        Fact("Players", s.now)
+        row { gap: 12  min_height: 24  align: center  text { text: "Connection"  color: soft  grow: 1 }  Signal(s.ping)  text { text: s.ping + " ms"  margin: [0, 0, 0, -6] } }
+      } else { Fact("Connection", s.state == "off" ? "Can't reach it" : s.state == "wait" ? "Checking" : "") }
+      Fact("Last joined", s.when == "" ? "Never" : s.when)
+      Fact("Resource packs", s.packs)
+    }
+    box { grow: 1 }
+    column {
+      gap: 7  shrink: 0
+      row { radius: 10  label: "Join " + s.name  on click { server_join(s.address) }  Start("Join", true) }
+      row { gap: 7
+        row { grow: 1  width: 0  radius: 10  label: "Edit " + s.name  on click { set server_name = s.name  set server_address = s.address  set server_pack = s.packs  set server_form = "edit" }  Half("Edit", false) }
+        row { grow: 1  width: 0  radius: 10  label: "Remove " + s.name  on click { set server_at = -1  server_remove(s.id) }  Half("Remove", true) } }
+    }
+  }
+  Shut()
+}
+part ServerForm() {
+  let adding = server_form == "add"
+  column {
+    grow: 1  padding: 14  gap: 12
+    text { text: adding ? "Add a server" : "Edit server"  size: 20  weight: 760  spacing: -0.03  shrink: 0 }
+    column { gap: 5  shrink: 0  text { text: "Name"  size: 12.5  color: soft }  box { height: 38  Field()  input { bind: server_name  label: "Server name"  autofocus: true  limit: 32  height: 38  padding: [0, 12]  on submit { if server_address != "" { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" } } } } }
+    column { gap: 5  shrink: 0  text { text: "Address"  size: 12.5  color: soft }  box { height: 38  Field()  input { bind: server_address  label: "Address"  placeholder: "play.example.net"  limit: 200  height: 38  padding: [0, 12]  on submit { if server_address != "" { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" } } } } }
+    column {
+      gap: 5  shrink: 0  text { text: "Resource packs from this server"  size: 12.5  color: soft }
+      row { radius: 9  padding: 3  gap: 2  self: start  fill: faint  each n in ["Ask", "Always", "Never"] { row { radius: 7  label: "Server resource packs, " + n  on click { set server_pack = n }  Pill(n, server_pack == n) } } }
+    }
+    if not adding {
+      row { gap: 7  shrink: 0
+        row { grow: 1  width: 0  radius: 10  disabled: server_at == 0  opacity: server_at == 0 ? 0.45 : 1  on click { server_move(server_at, -1)  set server_at = server_at - 1 }  Half("Move earlier", false) }
+        row { grow: 1  width: 0  radius: 10  disabled: server_at == len(servers) - 1  opacity: server_at == len(servers) - 1 ? 0.45 : 1  on click { server_move(server_at, 1)  set server_at = server_at + 1 }  Half("Move later", false) } }
+    }
+    box { grow: 1 }
+    row { gap: 7  shrink: 0
+      row { grow: 1  width: 0  radius: 10  on click { set server_form = "" }  Half("Cancel", false) }
+      row { grow: 1  width: 0  radius: 10  disabled: server_address == ""  opacity: server_address == "" ? 0.45 : 1  on click { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" }  Start(adding ? "Add" : "Save", false) } }
+  }
+}
+part Kind(name, on) { row { height: 32  padding: [0, narrow ? 9 : 12]  radius: 9  align: center  weight: 650  fill: on ? chosen : hover ? faint : clear  color: on ? ink : soft  animate fill, color 140ms  text { text: name } } }
+part Empty(name, note) { column { width: "100%"  padding: [short ? 24 : 60, 10]  gap: 8  align: center  text { text: name  size: 18  weight: 720 }  text { text: note  color: soft } } }
+part Places() {
+  let own = page == "worlds"
+  box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  glass: solid ? 0 : 14  fill: solid ? base : #0c0c0c8c  enter 260ms { opacity: 0 } }
+  row {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  padding: gutter  gap: 14
+    enter 320ms out { y: 12  opacity: 0 }
+    column {
+      grow: 1  min_width: 0  gap: 10
+      row {
+        padding: 8  gap: 8  radius: 15  align: center  shrink: 0  fill: alpha(base, solid ? 1 : 0.72)  border: 1  border_color: rule
+        row { radius: 10  label: "Back to the main menu"  on click { set page = "" }  row { width: 38  height: 38  radius: 10  align: center  justify: center  fill: hover ? hovered : clear  Glyph(i_back, 19) } }
+        row {
+          padding: 3  gap: 2  radius: 11  fill: faint  shrink: 0
+          each p in [["worlds", "Worlds"], ["servers", "Servers"]] {
+            row {
+              radius: 8  label: pick(p, 1)
+              on click { set seeking = ""  set server_form = ""  if page != pick(p, 0) and pick(p, 0) == "servers" { servers_check() }  set page = pick(p, 0) }
+              row { let on = page == pick(p, 0)  height: 32  padding: [0, 13]  radius: 8  align: center  weight: 680  fill: on ? accent : hover ? faint : clear  color: on ? on_accent : ink  animate fill 140ms  text { text: pick(p, 1) } }
+            }
+          }
         }
-        row { radius: 8  on click { copy(w.seed, "Copied seed " + w.seed + ".") }  Small("Copy seed", false) }
+        box {
+          grow: 1  min_width: 0  height: 38  Field()
+          row { height: 38  align: center  padding: [0, 0, 0, 11]  color: soft  Glyph(i_find, 17)
+            input {
+              bind: seeking  grow: 1  height: 38  padding: [0, 10]  color: ink  limit: 200  autofocus: seek  on leave { set seek = false }
+              label: own ? "Search worlds" : "Search servers or type an address"  placeholder: own ? "Search worlds" : width < 1000 ? "Search or address" : "Search, or type an address"
+              on submit { if not own and unknown { server_join(seeking) } }
+            } }
+        }
+        row {
+          radius: 10  label: own ? "Create a world" : "Add a server"
+          on click { if own { set page = "create" } else { set server_name = ""  set server_address = ""  set server_pack = "Ask"  set server_form = "add" } }
+          row { height: 38  padding: [0, narrow ? 10 : 14]  gap: 8  radius: 10  align: center  weight: 670  fill: hover ? hovered : faint  Glyph(i_plus, 18)  if not narrow { text { text: own ? "Create world" : "Add server" } } }
+        }
       }
+      row {
+        gap: 2  align: center  shrink: 0
+        if own {
+          each m in ["All", "Survival", "Creative", "Hardcore"] { row { radius: 9  label: m + " worlds"  on click { set world_kind = m  if picked == "deleted worlds" { set picked = "" } }  Kind(m, picked != "deleted worlds" and world_kind == m) } }
+          box { grow: 1 }
+          if len(trash) { row { radius: 9  label: "Deleted worlds (" + len(trash) + ")"  on click { set picked = "deleted worlds" }  Kind("Deleted (" + len(trash) + ")", picked == "deleted worlds") } }
+        } else {
+          Kind("Your servers", true)
+          box { grow: 1 }
+          row { radius: 9  on click { servers_check() }  Kind("Refresh", false) }
+        }
+      }
+      column {
+        grow: 1  min_height: 0  scroll: true
+        if own and picked == "deleted worlds" and len(trash) {
+          text { text: "They stay in Kestrel's folder until you delete the files there."  color: soft  wrap: true  margin: [2, 0, 12, 2]  shrink: 0 }
+          each t in trash {
+            row { min_height: 58  padding: [0, 14]  gap: 14  radius: 12  align: center  shrink: 0  margin: [0, 0, 8, 0]  fill: #161616d0  Words(t.name, t.size, "")  row { radius: 8  label: "Restore " + t.name  on click { world_restore(t.id) }  Small("Restore", false) } }
+          }
+          row { row { radius: 8  on click { trash_folder() }  Small("Open folder", false) } }
+        } else {
+          row {
+            wrap: true  gap: 14  shrink: 0
+            if own {
+              if begun and seeking == "" {
+                row {
+                  width: "100%"  padding: [8, 14]  radius: 12  gap: 12  align: center  fill: hover ? #262626e0 : #161616d0  label: c_name + ", not created yet"
+                  on click { set page = "create" }
+                  Words(c_name == "" ? "New world" : c_name, "Not created yet", "")
+                }
+              }
+              each w in shown_worlds { WorldBox(w, w.id == pick(worlds, 0).id) }
+              if len(shown_worlds) == 0 { Empty(len(worlds) ? "No worlds here" : "No worlds yet", len(worlds) ? "" : "Create one to start playing.") }
+            } else {
+              each s in shown_servers { ServerBox(s) }
+              if unknown {
+                column {
+                  width: "100%"  padding: [short ? 20 : 48, 10]  gap: 12  align: center
+                  text { text: seeking  size: 18  weight: 720 }
+                  text { text: "Not in your list yet."  color: soft }
+                  row { gap: 8
+                    row { radius: 10  label: "Join " + seeking  on click { server_join(seeking) }  Btn("Join", true) }
+                    row { radius: 10  on click { set server_name = ""  set server_address = seeking  set server_pack = "Ask"  set server_form = "add" }  Btn("Add to your servers", false) } }
+                }
+              }
+              else if len(shown_servers) == 0 { Empty(len(servers) ? "Nothing found" : "No servers yet", len(servers) ? "Type a whole address to join it." : "Add a server to keep it here.") }
+            }
+          }
+        }
+      }
+    }
+    if side_open {
+      column {
+        width: side  shrink: 0  radius: 16  mask: "rounded"  scroll: true  fill: alpha(base, solid or over_boxes ? 1 : 0.8)  border: 1  border_color: rule
+        absolute: over_boxes  right: over_boxes ? gutter : 0  top: over_boxes ? gutter : 0  bottom: over_boxes ? gutter : 0
+        enter 380ms out { x: 26  opacity: 0 }
+        if own { each w in worlds { if picked == w.id { WorldSide(w) } } }
+        else if server_form != "" { ServerForm() }
+        else { each s in servers { if server_at == s.id { ServerSide(s) } } }
+      }
+    }
+  }
+  if message != "" {
+    row {
+      absolute: true  left: 50%  x: -50%  bottom: 20  min_height: 46  padding: [6, 8, 6, 15]  gap: 12  radius: 13  align: center  fill: #202020f2  border: 1  border_color: rule  max_width: width - 40
+      enter 300ms out { y: 18  opacity: 0 }
+      text { text: message  wrap: true }
+      if undo != "" { row { radius: 8  on click { if undo == "server" { server_restore() } else { world_restore(undo) }  message_clear() }  Small("Undo", false) } }
+      row { radius: 8  label: "Dismiss"  on click { message_clear() }  Square(i_cross) }
     }
   }
 }
 
+part Title2(name) { text { text: name  size: 24  weight: 760  spacing: -0.035 } }
 part Card(name, note, on) {
   column {
     grow: 1  min_height: 66  padding: [12, 15]  radius: 11
@@ -1554,50 +1790,6 @@ part Create() {
       Btn("Create world", true)
     }
   }
-}
-
-part Servers() {
-  row { min_height: 40  align: center  margin: [0, 0, 14, 0]  Title("Servers")  row { radius: 10  on click { servers_check() }  Btn("Refresh", false) } }
-  row {
-    gap: 10  margin: [0, 0, 18, 0]
-    box { grow: 1  height: 40  Field()  input { bind: address  label: "Server address"  placeholder: "Join by address, such as play.example.net"  limit: 200  height: 40  padding: [0, 14]  on submit { if address != "" { server_join(address) } } } }
-    row { radius: 10  disabled: address == ""  opacity: address == "" ? 0.45 : 1  on click { server_join(address) }  Btn("Join", true) }
-    row { radius: 10  disabled: address == ""  opacity: address == "" ? 0.45 : 1  on click { server_add(address)  set address = "" }  Btn("Save", false) }
-  }
-  each s in servers {
-    row {
-      padding: 8  gap: 12  align: center  radius: 10  fill: hover ? faint : clear
-      Tile(s.name, index)
-      Words(s.name, s.note == "" ? s.address : s.note, s.state == "off" ? "Can't reach this server" : "")
-      if s.state == "wait" { text { text: "Checking"  size: 12.5  color: soft } }
-      if s.state == "on" and not narrow { text { text: s.now  size: 12.5  color: soft }  text { text: s.ping + " ms"  size: 12.5  color: s.ping < 150 ? #a5d9b8 : warn_ink } }
-      row { radius: 8  label: "Edit " + s.name  on click { set server_name = s.name  set server_address = s.address  set editing = editing == s.id ? -1 : s.id }  Small("Edit", false) }
-      row { radius: 8  label: "Join " + s.name  on click { server_join(s.address) }  Small("Join", false) }
-    }
-    if editing == s.id {
-      column {
-        padding: [8, 8, 18, 56]  gap: 8
-        row {
-          gap: 10
-          box { grow: 1  height: 40  Field()  input { bind: server_name  label: "Server name"  limit: 32  height: 40  padding: [0, 14]  on submit { server_edit(s.id, server_name, server_address) } } }
-          box { grow: 1  height: 40  Field()  input { bind: server_address  label: "Address"  limit: 200  height: 40  padding: [0, 14]  on submit { server_edit(s.id, server_name, server_address) } } }
-        }
-        row {
-          align: center  min_height: 44  text { text: "Server resource packs"  grow: 1 }
-          row { radius: 9  padding: 3  gap: 2  fill: faint  each n in ["Ask", "Always", "Never"] { row { radius: 7  label: "Server resource packs, " + n  on click { server_packs(s.id, n) }  Pill(n, s.packs == n) } } }
-        }
-        row {
-          gap: 8  align: center
-          row { radius: 8  label: "Move up"  on click { server_move(s.id, -1)  set editing = -1 }  Square(i_up) }
-          row { radius: 8  label: "Move down"  on click { server_move(s.id, 1)  set editing = -1 }  Square(i_down) }
-          box { grow: 1 }
-          row { radius: 8  label: "Remove " + s.name  on click { server_remove(s.id)  set editing = -1 }  Small("Remove", true) }
-          row { radius: 8  on click { server_edit(s.id, server_name, server_address)  set editing = -1 }  Small("Done", false) }
-        }
-      }
-    }
-  }
-  if len(servers) == 0 { text { text: "Save a server's address to keep it here."  color: soft } }
 }
 
 part Look() {
@@ -2387,9 +2579,14 @@ screen game {
   animate fill 260ms
   if status == "view" { View() }
   if status == "home" { Home() }
+  // Pages that change how the game looks leave it clear.
+  if (status == "paused" or status == "dead") and not solid and (page == "" or contains(["here", "progress", "profile", "shots", "notes", "stats"], page)) {
+    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  glass: 16  enter 260ms { opacity: 0 } }
+  }
   if status == "view" { }
   else if loading { Loading() }
   else if page == "skin" { Skins() }
+  else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }
   else if page != "" { Window() }
   else if status == "home" and familiar { OldMain() }
   else if status == "home" { Main() }

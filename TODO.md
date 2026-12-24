@@ -41,7 +41,10 @@ Everything not listed here passed. All of it is built. The owner's second look i
 - [x] Hearts, food, armor and bubbles of Kestrel's look are pixel icons, closer to Minecraft.
 - [x] Remade main menu: the place where the player stopped playing, with their character, a kestrel, sounds and a skin picker. The owner approved the [preview](prototypes/home) and asked for ambience without music. [Evidence and gaps](docs/real-game.md#the-main-menu). Still open: the owner's look at it in the game.
 - [x] Monochrome by default, and the new bird as the logo everywhere.
-- [ ] A new page for worlds and servers. The owner is collecting references. It starts as a clickable preview.
+- [x] One page for worlds and servers, from the approved [preview](prototypes/places). [Evidence and gaps](docs/real-game.md#worlds-and-servers). Still open: the owner's look at it in the game.
+- [x] A portal on the way to servers and between their worlds, and no picture of another world while loading.
+- [x] The pause menu blurs the game behind it.
+- [ ] Widgets in the pause menu, with a media player, a clock and widgets from plugins. Preview first.
 - [x] Old animations, sharing one look for all readouts, and more options for them. [Every mod of Lunar and OneClient](docs/mods.md) has its state there. Measured on 2026-12-23 in the original game: holding attack on a block no longer keeps blocking from starting, and the hand swings every four ticks. The mouse wheel for the zoom was only checked in tests.
 - [ ] The rest of the owner's list: a crosshair to draw, the block indicator, block highlights, waypoints in the world and an item counter. Previews first.
 - [ ] Skies that a resource pack brings for OptiFine aren't supported.

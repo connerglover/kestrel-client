@@ -671,7 +671,12 @@ final class Views {
             Reach.call(screen, Screen.class, "a", new Class<?>[] {ButtonWidget.class}, new ButtonWidget(0, 0, 0, ""));
         } else if (screen instanceof DisconnectedScreen) {
             if (what.equals("again") && server != null) {
-                client.setScreen(new ConnectScreen(new TitleScreen(), client, server));
+                Portal.enter(new Runnable() {
+                    @Override
+                    public void run() {
+                        client.setScreen(new ConnectScreen(new TitleScreen(), client, server));
+                    }
+                });
             } else {
                 client.setScreen(new TitleScreen());
                 if (what.equals("servers")) {

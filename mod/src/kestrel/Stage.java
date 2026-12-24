@@ -162,7 +162,7 @@ final class Stage {
 
     /** "", "fly" on the way to another place, or "play" on the way into the game. */
     private static String state = "";
-    /** What hides the scene: "", "cloud" or "dark". */
+    /** What hides the scene: "", "cloud", "dark" or "portal". */
     private static String veil = "";
     private static String spot = "home";
     /** Where the menu wants the camera, also while it is busy. */
@@ -201,6 +201,9 @@ final class Stage {
     /** The game changes worlds. Without a next one, the player is leaving. */
     static void change(MinecraftClient client, Object next) {
         if (next != null) {
+            if (client.world != null) {
+                Portal.change(client);
+            }
             drop(client);
         } else if (client.world != null && client.player != null) {
             left = null;
@@ -435,7 +438,7 @@ final class Stage {
             return;
         }
         way = Math.min(1, way + dt / seconds);
-        if (state.equals("fly") && ease == IN && way > 0.45) {
+        if (state.equals("fly") && ease == IN && way > 0.45 && !Portal.on()) {
             veil = closed || at.dimension != 0 ? "dark" : "cloud";
         }
         double t = ease == IN ? way * way : ease == OUT ? 1 - Math.pow(1 - way, 3)
@@ -462,7 +465,7 @@ final class Stage {
 
     /** Fly to another place, or show the first one. */
     static void travel(final String id) {
-        if (inside || state.equals("play") || id.equals(wanted) || wanted == null && on() && id.equals(where())) {
+        if (inside || Portal.busy() || state.equals("play") || id.equals(wanted) || wanted == null && on() && id.equals(where())) {
             return;
         }
         wanted = id;
@@ -479,6 +482,9 @@ final class Stage {
             waiting = true;
             waited = System.nanoTime();
             return;
+        }
+        if (server(id) || server(where())) {
+            Portal.fly();
         }
         Sounds.play("fly");
         Sounds.play("call");
@@ -556,6 +562,7 @@ final class Stage {
 
     private static void land() {
         veil = "";
+        Portal.land();
         spot = aim;
         go(1.65, OUT, new Runnable() {
             @Override
@@ -573,32 +580,61 @@ final class Stage {
         look(aim);
     }
 
-    private static boolean built(MinecraftClient client) {
+    static boolean built(MinecraftClient client) {
         Set<?> left = Reach.get(client.worldRenderer, WorldRenderer.class, "l"); // chunksToRebuild
         return left.size() < 8;
     }
 
     /** Into the player's eyes, and then into the game. */
     static void play(String id, final Runnable open) {
-        if (state.equals("play") && !inside) {
+        if (state.equals("play") && !inside || Portal.busy()) {
             // It is on its way already.
             return;
         }
-        if (!on() || inside || !state.isEmpty() || !id.equals(where())) {
-            open.run();
-            return;
-        }
-        state = "play";
-        spot = "home";
-        bird.mode(Bird.HOVER);
-        Sounds.play("dive");
-        go(2.15, BOTH, new Runnable() {
+        Runnable done = new Runnable() {
             @Override
             public void run() {
-                inside = true;
+                inside = on();
                 open.run();
             }
-        }, pose(SIDE), pose(BEHIND), eyes());
+        };
+        boolean here = on() && !inside && state.isEmpty();
+        if (server(id)) {
+            // The place on show is where the player left, not where they will be.
+            if (here) {
+                state = "play";
+                spot = "home";
+                bird.mode(Bird.HOVER);
+                go(1.7, IN, null, pose(SIDE));
+            }
+            Sounds.play("dive");
+            Portal.enter(done);
+        } else if (!here) {
+            open.run();
+        } else if (!id.equals(where())) {
+            // Away from here, since the next picture is of another world.
+            state = "play";
+            spot = "home";
+            bird.mode(Bird.LEAD);
+            Sounds.play("fly");
+            go(1.15, IN, done, closed ? pose(SETTINGS) : pose(UP));
+            // The name of the next world is readable on this one.
+            veil = "dark";
+        } else {
+            state = "play";
+            spot = "home";
+            bird.mode(Bird.HOVER);
+            Sounds.play("dive");
+            go(2.15, BOTH, done, pose(SIDE), pose(BEHIND), eyes());
+        }
+    }
+
+    private static boolean server(String id) {
+        return id.startsWith("server:");
+    }
+
+    static boolean calm() {
+        return calm;
     }
 
     /** Show the place somebody left last, once it is known. */
@@ -704,6 +740,7 @@ final class Stage {
             }
             now = eyes();
             state = "play";
+            veil = "";
             inside = false;
             figure.stand(at.x, at.y, at.z, at.yaw, at.yaw, at.pitch);
             stood = at.yaw;
@@ -775,6 +812,8 @@ final class Stage {
         eye.prevZ = eye.prevTickZ = eye.z;
         eye.yaw = eye.prevYaw = (float) Math.toDegrees(Math.atan2(-toward[0], toward[2]));
         eye.pitch = eye.prevPitch = (float) -Math.toDegrees(Math.asin(toward[1]));
+        // The game bends the view with this, as it does in a portal.
+        eye.timeInPortal = eye.lastTimeInPortal = calm ? 0 : (float) Portal.level() * 0.85f;
 
         // The head follows the mouse, as if it were on a pane a little in front of the camera.
         double tall = Math.tan(Math.toRadians(now[6] / 2));
@@ -947,12 +986,12 @@ final class Stage {
     }
 
     /** Let the menu know, once something is different. */
-    private static void tell() {
+    static void tell() {
         JsonObject one = new JsonObject();
         one.addProperty("on", on());
         one.addProperty("id", wanted != null ? wanted : where());
         one.addProperty("state", state);
-        one.addProperty("veil", veil);
+        one.addProperty("veil", Portal.on() ? "portal" : veil);
         String now = one.toString();
         if (!now.equals(told)) {
             told = now;

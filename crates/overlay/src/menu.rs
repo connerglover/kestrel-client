@@ -135,6 +135,7 @@ pub const CONTRACT: Contract = Contract {
         ("server_packs", 2),
         ("server_move", 2),
         ("server_remove", 1),
+        ("server_restore", 0),
         ("servers_check", 0),
         ("key_listen", 1),
         ("key_reset", 1),
@@ -590,6 +591,9 @@ impl Menu {
         let first = self.facts.get("backdrop").map(Value::text);
         let places = self.facts.get("places").cloned().unwrap_or_default();
         let places = places.list().iter().map(|p| p.field("picture").text());
+        let servers = self.facts.get("servers").cloned().unwrap_or_default();
+        let of = |s: &Value| [s.field("picture").text(), s.field("icon").text()];
+        let servers = servers.list().iter().flat_map(of);
         let skins = self.facts.get("skins").cloned().unwrap_or_default();
         let (skins, face) = (skins.field("all"), skins.field("face"));
         let skins = skins.list().iter().map(|s| s.field("picture").text());
@@ -597,6 +601,7 @@ impl Menu {
             .into_iter()
             .chain(named)
             .chain(places)
+            .chain(servers)
             .chain(skins)
             .chain([face.text()])
             .collect();
@@ -1226,13 +1231,36 @@ mod tests {
         w.click("Back");
         w.click("Multiplayer");
         assert_eq!(w.click("Join Summit"), ["server_join"]);
+        // The chosen one opens beside the others, and Escape closes that first.
+        w.click("Edit Summit");
+        assert_eq!(
+            w.ui.state("server_address").text().as_ref(),
+            "summit.example"
+        );
+        assert_eq!(w.click("Save"), ["server_edit", "server_packs"]);
+        assert_eq!(w.click("Remove Summit"), ["server_remove"]);
+        // An address that isn't in the list can be joined, or written down.
+        w.ui.set_state("seeking", "play.example.net".into());
+        w.wait();
+        assert_eq!(w.click("Join play.example.net"), ["server_join"]);
+        w.click("Add to your servers");
+        assert_eq!(
+            w.click("Add"),
+            ["server_add", "server_edit", "server_packs", "servers_check"]
+        );
         w.ui.shortcut("escape");
         w.wait();
         w.click("Singleplayer");
+        w.ui.set_state("seeking", "SKY".into());
+        w.wait();
+        assert!(!w.ui.controls().iter().any(|c| c.0 == "First light"));
+        w.ui.set_state("seeking", "".into());
+        w.wait();
         assert_eq!(w.click("Play First light"), ["world_play"]);
         w.click("Skyreach");
         assert_eq!(w.click("Delete Skyreach"), ["world_delete"]);
-        w.click("New world like this");
+        w.click("First light");
+        w.click("Recreate");
         assert_eq!(w.ui.state("c_code").text().as_ref(), "3;minecraft:sand;2;");
         w.ui.shortcut("escape");
         w.wait();

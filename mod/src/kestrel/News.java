@@ -240,9 +240,8 @@ final class News {
             ServerInfo server = list().get(i);
             File file = Place.file(server.address);
             if (file.isFile()) {
-                File shot = new File(file.getPath().replaceAll("dat$", "jpg"));
                 LAST.add(new Spot("server:" + server.address, server.name, server.address, file.lastModified(),
-                        shot.isFile() ? shot.getPath() + "|" + shot.lastModified() : ""));
+                        shot(file)));
             }
         }
         Collections.sort(LAST);
@@ -258,7 +257,13 @@ final class News {
         }
     }
 
-    private static String picture(String folder) {
+    /** The picture beside a server's place. */
+    private static String shot(File place) {
+        File file = new File(place.getPath().replaceAll("dat$", "jpg"));
+        return file.isFile() ? file.getPath() + "|" + file.lastModified() : "";
+    }
+
+    static String picture(String folder) {
         File file = new File(new File(saves(), folder), Requests.PICTURE);
         return file.isFile() ? file.getPath() + "|" + file.lastModified() : "";
     }
@@ -383,6 +388,30 @@ final class News {
         return text == null ? "" : text.replaceAll("\u00a7.", "").trim();
     }
 
+    private static final Map<String, String> ICONS = new java.util.HashMap<String, String>();
+
+    /** The server's own picture as a file. It comes from anyone, so only what reads as one is kept. */
+    private static String icon(String data) {
+        if (data == null || data.length() > 1 << 18) {
+            return "";
+        }
+        String known = ICONS.get(data);
+        if (known == null) {
+            known = "";
+            try {
+                java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(
+                        javax.xml.bind.DatatypeConverter.parseBase64Binary(data.replaceAll("\\s", ""))));
+                if (image != null && image.getWidth() == 64 && image.getHeight() == 64) {
+                    known = Skin.store(image, "icon-" + Integer.toHexString(data.hashCode()));
+                }
+            } catch (Exception problem) {
+                Hooks.say("A server's icon can't be shown. " + problem);
+            }
+            ICONS.put(data, known);
+        }
+        return known;
+    }
+
     static void servers() {
         JsonArray all = new JsonArray();
         for (int i = 0; i < list().size(); i++) {
@@ -400,6 +429,19 @@ final class News {
             one.addProperty("address", server.address);
             one.addProperty("state", state == null ? "" : state);
             one.addProperty("note", "on".equals(state) ? plain(server.label.split("\n")[0]) : "");
+            JsonArray lines = new JsonArray();
+            for (String line : "on".equals(state) ? server.label.split("\n") : new String[0]) {
+                lines.add(Views.spans(line.trim(), 0xdddddd));
+            }
+            one.add("lines", lines);
+            one.addProperty("icon", icon(server.getIcon()));
+            File place = Place.file(server.address);
+            one.addProperty("picture", shot(place));
+            String day = place.isFile() ? ago(place.lastModified()) : "";
+            one.addProperty("day", day.isEmpty() ? "" : Character.toUpperCase(day.charAt(0)) + day.substring(1));
+            one.addProperty("when", place.isFile() ? when(place.lastModified(), true) : "");
+            one.addProperty("find", server.name + " " + server.address);
+            one.addProperty("count", plain(server.playerCountLabel).split("/")[0]);
             one.addProperty("now", plain(server.playerCountLabel).replace("/", " of "));
             one.addProperty("ping", server.ping);
             one.addProperty("packs", server.getResourcePack() == ServerInfo.ResourcePackState.ENABLED ? "Always"

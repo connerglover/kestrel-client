@@ -112,6 +112,7 @@ pub const FUNCTIONS: &[(&str, usize, usize)] = &[
     ("upper", 1, 1),
     ("first", 1, 1),
     ("contains", 2, 2),
+    ("filter", 3, 3),
     ("pick", 2, 2),
 ];
 
@@ -165,6 +166,13 @@ pub fn call(name: &str, args: &[Value]) -> Value {
             .to_lowercase()
             .contains(&args[1].text().to_lowercase())
             .into(),
+        // Those of a list whose field has this text in it.
+        "filter" => {
+            let text = args[2].text().trim().to_lowercase();
+            let name = args[1].text();
+            let has = |v: &&Value| v.field(&name).text().to_lowercase().contains(&text);
+            args[0].list().iter().filter(has).cloned().collect()
+        }
         "pick" if matches!(args[0], Value::Map(_)) => args[0].field(&args[1].text()),
         "pick" if !args[0].list().is_empty() => {
             let list = args[0].list();

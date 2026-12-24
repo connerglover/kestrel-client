@@ -176,6 +176,7 @@ public final class Hooks {
         World.stop();
         Plugins.stop();
         Stage.drop(MinecraftClient.getInstance());
+        Portal.drop();
         say("Kestrel is off. " + (problem.getMessage() == null ? problem : problem.getMessage()));
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.currentScreen instanceof MenuScreen) {
@@ -283,6 +284,8 @@ public final class Hooks {
             if (client.world == null) {
                 Stage.draw(client, false);
             }
+            Portal.draw(client);
+            Stage.tell();
             show(client, MenuScreen.VIEW, true);
             if (after != null) {
                 opening = true;
@@ -338,6 +341,7 @@ public final class Hooks {
         }
         if (menu == 0 && wasOpen == 0) {
             // Kestrel hears once that its menu closed.
+            Portal.draw(client);
             return;
         }
         if (menu != 0) {
@@ -360,6 +364,8 @@ public final class Hooks {
         if (client.world == null && menu != 0) {
             Stage.draw(client, menu == MenuScreen.HOME);
         }
+        Portal.draw(client);
+        Stage.tell();
         show(client, menu, view);
     }
 
