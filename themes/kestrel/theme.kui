@@ -72,7 +72,7 @@ let i_next = "m10 6 6 6-6 6"
 let i_up = "m7 14 5-5 5 5"
 let i_check = "m6.500 12.500 3.500 3.500 7.500-8"
 let i_drop = "M12 4.500v10M7.500 10.500 12 15l4.500-4.500M5 19.500h14"
-let i_mark = "M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"
+let i_mark = "M1 6C7 6 10 8 13 12C16 8 19 6 25 6C22 12 19 15 15.5 16L13 24L10.5 16C7 15 4 12 1 6Z"
 
 let i_profile = "M7 4.500h10V20l-5-3.500L7 20Z"
 let pages = [["home", "Home", i_home], ["profiles", "Profiles", i_profile], ["plugins", "Plugins", i_plugins], ["sources", "Sources", i_sources], ["files", "Files", i_files], ["settings", "Settings", i_settings]]
@@ -196,7 +196,7 @@ screen launcher {
     height: 38  align: center  drag: true  gap: 2
     row {
       width: side  height: 38  padding: [0, 8, 0, 17]  gap: 9  align: center
-      icon { path: i_mark  view: [44, 40]  width: 21  height: 19 }
+      icon { path: i_mark  view: [26, 26]  width: 23  height: 23 }
       text { text: "Kestrel"  weight: 700  spacing: -0.02  grow: 1 }
       if not setup.on { row {
         label: folded ? "Show sidebar" : "Hide sidebar"

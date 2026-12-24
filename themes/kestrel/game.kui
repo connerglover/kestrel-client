@@ -101,7 +101,7 @@ let slim = folded or narrow
 let away = holding != ""      // A slider is being dragged, so show the world
 let full = len(keys) > 0      // The game shares its worlds, keys and packs
 
-let i_mark = "M1 3 27 9 40 16 43 22 33 20 27 24 22 37 9 23 21 26 12 17 24 20ZM25 13 30 17 34 16Z"
+let i_mark = "M1 6C7 6 10 8 13 12C16 8 19 6 25 6C22 12 19 15 15.5 16L13 24L10.5 16C7 15 4 12 1 6Z"
 let i_goods = "M5 5h5v5H5ZM14 5h5v5h-5ZM5 14h5v5H5ZM14 14h5v5h-5Z"
 let i_split = "M4 5h16v14H4ZM12 5v14M6.500 9h3M6.500 12h3M14.500 9h3M14.500 12h3"
 let i_chest = "M4 19V9q0-3.500 3.500-3.500h9Q20 5.500 20 9v10ZM4 12h16M12 10.500v3.500"
@@ -501,7 +501,7 @@ part Pause() {
     enter 320ms out { x: -28  opacity: 0 }
     row {
       gap: 10  align: center
-      icon { path: i_mark  view: [44, 40]  width: 22  height: 20 }
+      icon { path: i_mark  view: [26, 26]  width: 23  height: 23 }
       text { text: "Kestrel"  weight: 700  spacing: -0.02 }
     }
     box { grow: 1 }
@@ -644,7 +644,7 @@ part Frame() {
         height: 44  padding: [0, 8, 0, 18]  gap: 12  align: center  shrink: 0  opacity: away ? 0 : 1
         row {
           grow: 1  width: 0  gap: 10  align: center
-          icon { path: i_mark  view: [44, 40]  width: 22  height: 20 }
+          icon { path: i_mark  view: [26, 26]  width: 23  height: 23 }
           if not narrow {
             text { text: "Kestrel"  weight: 700  spacing: -0.02 }
             row { radius: 8  label: folded ? "Show page names" : "Hide page names"  on click { set folded = not folded }  Square(i_side) }

@@ -4,13 +4,21 @@ root after changing the mark."""
 import io, re, struct
 from PIL import Image, ImageDraw
 
-TILE, BIRD = "#a9c8ee", "#0d1a2b"
+TILE, BIRD = "#f2f2f2", "#181818"
 theme = open("themes/kestrel/theme.kui", encoding="utf-8").read()
 mark = re.search(r'let i_mark = "([^"]+)"', theme)[1]
-shapes = [
-    [tuple(map(float, p)) for p in re.findall(r"(\S+) (\S+)", part.strip("Z"))]
-    for part in mark.split("M")[1:]
-]
+points = []
+for kind, numbers in re.findall(r"([MLC])([^MLCZ]+)", mark):
+    n = [float(x) for x in numbers.split()]
+    step = list(zip(n[::2], n[1::2]))
+    if kind == "C":
+        a, b, c, d = points[-1], *step
+        step = [
+            tuple((1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * q + 3 * (1 - t) * t * t * r + t**3 * s
+                  for p, q, r, s in zip(a, b, c, d))
+            for t in (i / 32 for i in range(1, 33))
+        ]
+    points += step
 
 
 def draw(size):
@@ -20,10 +28,9 @@ def draw(size):
     # Small icons need every pixel, so their bird is larger.
     edge, width = (0, 0.86) if size <= 24 else (big * 0.04, 0.70)
     pen.rounded_rectangle((edge, edge, big - 1 - edge, big - 1 - edge), big * 0.22, TILE)
-    scale = big * width / 42
-    left, top = big / 2 - 22 * scale, big / 2 - 20 * scale
-    for points, color in zip(shapes, (BIRD, TILE)):
-        pen.polygon([(left + x * scale, top + y * scale) for x, y in points], color)
+    scale = big * width / 24
+    left, top = big / 2 - 13 * scale, big / 2 - 14.2 * scale
+    pen.polygon([(left + x * scale, top + y * scale) for x, y in points], BIRD)
     return out.resize((size, size), Image.Resampling.BOX)
 
 
