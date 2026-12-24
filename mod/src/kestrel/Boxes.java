@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.GlStateManager;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.block.entity.BeaconBlockEntity;
@@ -26,6 +27,7 @@ import net.minecraft.client.gui.screen.ingame.VillagerTradingScreen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.resource.language.I18n;
 import net.minecraft.enchantment.Enchantment;
+import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.data.Trader;
 import net.minecraft.entity.effect.StatusEffect;
@@ -35,6 +37,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.Inventory;
 import net.minecraft.inventory.slot.Slot;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.item.itemgroup.ItemGroup;
 import net.minecraft.network.packet.c2s.play.CustomPayloadC2SPacket;
 import net.minecraft.screen.AnvilScreenHandler;
@@ -66,6 +69,7 @@ final class Boxes {
 
     /** Pictures that the theme can ask for by number. */
     private static final List<ItemStack> ICONS = new ArrayList<ItemStack>();
+    private static final Set<Integer> FAINT = new HashSet<Integer>();
     private static int pressed = -1;
     private static long since;
 
@@ -81,6 +85,7 @@ final class Boxes {
     }
 
     static void opened() {
+        Recipes.opened();
         pressed = -1;
         took = false;
     }
@@ -103,8 +108,20 @@ final class Boxes {
     }
 
     private static int icon(ItemStack stack) {
+        return icon(stack, false);
+    }
+
+    /** `faint` for something that isn't there. */
+    static int icon(ItemStack stack, boolean faint) {
         ICONS.add(stack);
+        if (faint) {
+            FAINT.add(ICONS.size() - 1);
+        }
         return ICONS.size() - 1;
+    }
+
+    static boolean faint(int icon) {
+        return FAINT.contains(icon);
     }
 
     static ItemStack icon(int which) {
@@ -129,6 +146,7 @@ final class Boxes {
 
     static JsonObject tell(MinecraftClient client, HandledScreen screen) {
         ICONS.clear();
+        FAINT.clear();
         first = 0;
         lay(screen);
         List<Slot> all = screen.screenHandler.slots;
@@ -136,6 +154,9 @@ final class Boxes {
         JsonObject view = new JsonObject();
         view.addProperty("title", "");
         view.addProperty("levels", player.experienceLevel);
+        // Only there may one click move several things.
+        view.addProperty("own", client.isIntegratedServerRunning());
+        view.addProperty("said", Recipes.said());
         int own = all.size() - 36;
         if (screen instanceof CreativeInventoryScreen) {
             creative((CreativeInventoryScreen) screen, view);
@@ -156,6 +177,7 @@ final class Boxes {
             view.addProperty("title", I18n.translate("container.crafting"));
             view.add("craft", slots(all, 1, 10));
             view.add("result", slot(all, 0));
+            Recipes.crafting(all, view);
         } else if (screen instanceof EnchantingScreen) {
             enchanting(player, (EnchantingScreenHandler) screen.screenHandler, all, view);
         } else if (screen instanceof AnvilScreen) {
@@ -164,6 +186,7 @@ final class Boxes {
             trading(player, (VillagerTradingScreen) screen, all, view);
         } else if (screen instanceof HorseScreen) {
             horse((HorseScreen) screen, all, view);
+            view.addProperty("sorts", client.isIntegratedServerRunning() && all.size() > 38);
         } else {
             Inventory inside = all.get(0).inventory;
             view.addProperty("title", Formatting.strip(inside.getName().asUnformattedString()));
@@ -175,6 +198,7 @@ final class Boxes {
                 view.addProperty("kind", "brewing");
                 view.addProperty("at", left > 0 ? 1 - left / 400f : 0);
                 view.addProperty("left", left > 0 ? clock(left) : "");
+                Recipes.brewing(inside, all, view);
             } else if (screen instanceof BeaconScreen) {
                 beacon(inside, view);
             } else {
@@ -186,15 +210,19 @@ final class Boxes {
         return view;
     }
 
+    static String name(StatusEffectInstance effect) {
+        int level = effect.getAmplifier();
+        return I18n.translate(effect.getTranslationKey())
+                + (level > 0 && level < 4 ? " " + new String[] {"II", "III", "IV"}[level - 1] : "");
+    }
+
     private static void effects(PlayerEntity player, JsonObject view) {
         JsonArray list = new JsonArray();
         for (Object each : player.getStatusEffectInstances()) {
             StatusEffectInstance effect = (StatusEffectInstance) each;
             JsonObject one = new JsonObject();
             one.addProperty("id", effect.getEffectId());
-            int level = effect.getAmplifier();
-            one.addProperty("name", I18n.translate(effect.getTranslationKey())
-                    + (level > 0 && level < 4 ? " " + new String[] {"II", "III", "IV"}[level - 1] : ""));
+            one.addProperty("name", name(effect));
             one.addProperty("left", StatusEffect.getFormattedDuration(effect));
             list.add(one);
         }
@@ -212,6 +240,7 @@ final class Boxes {
         ItemStack in = all.get(0).getStack();
         view.addProperty("left", in != null && done > 0 && needed > 0
                 ? clock(needed - done + (in.count - 1) * needed) : "");
+        Recipes.furnace(inside, view);
     }
 
     private static void enchanting(PlayerEntity player, EnchantingScreenHandler handler, List<Slot> all,
@@ -241,9 +270,14 @@ final class Boxes {
             one.addProperty("open", why.isEmpty());
             one.addProperty("cost", cost);
             one.addProperty("level", level);
+            one.addProperty("icon", icon(new ItemStack(Items.DYE, cost, 4), !why.isEmpty()));
             offers.add(one);
         }
         view.add("offers", offers);
+        ItemStack in = all.get(0).getStack();
+        view.addProperty("note", in == null ? "Put in an item and lapis lazuli."
+                : in.hasEnchantments() || in.getItem() == Items.ENCHANTED_BOOK ? "This item is already enchanted."
+                : !in.isEnchantable() ? "This item can't be enchanted." : "");
         view.addProperty("full", all.get(0).hasStack());
     }
 
@@ -259,6 +293,13 @@ final class Boxes {
         view.addProperty("costly", costly);
         view.addProperty("open", all.get(2).hasStack() && all.get(2).canTakeItems(player));
         ItemStack in = all.get(0).getStack();
+        boolean short_of = cost > player.experienceLevel && !player.abilities.creativeMode;
+        boolean nothing = in != null && cost == 0;
+        view.addProperty("note", in == null ? "" : costly ? "Too expensive. An anvil takes 39 levels at most."
+                : nothing && all.get(1).hasStack() ? "These two don't go together."
+                : nothing ? "Type a new name, or add the same item, its material or an enchanted book."
+                : "Costs " + cost + (cost == 1 ? " level" : " levels"));
+        view.addProperty("warn", costly || nothing && all.get(1).hasStack() || short_of);
         if (in != named) {
             // A new item starts with the name it has, like in the game's own field.
             named = in;
@@ -295,21 +336,81 @@ final class Boxes {
                 JsonObject one = new JsonObject();
                 one.addProperty("id", effect.id);
                 one.addProperty("name", I18n.translate(effect.getTranslationKey()) + (i == 0 ? "" : " II"));
-                one.addProperty("on", effect.id == second);
+                one.addProperty("on", levels >= 4 && effect.id == second);
                 one.addProperty("open", levels >= 4 && first > 0);
                 more.add(one);
             }
         }
         view.add("more", more);
+        view.addProperty("note", levels < 1 ? "Build a pyramid below the beacon to give it power."
+                : first <= 0 ? "Choose a power."
+                : I18n.translate(StatusEffect.STATUS_EFFECTS[first].getTranslationKey())
+                        + (levels < 4 || second <= 0 ? "" : second == first ? " II"
+                        : " and " + I18n.translate(StatusEffect.STATUS_EFFECTS[second].getTranslationKey()))
+                        + " within " + (levels * 10 + 10) + " blocks");
         view.addProperty("open", inside.getInvStack(0) != null && first > 0);
     }
 
-    private static JsonObject goods(ItemStack stack) {
+    private static JsonObject goods(ItemStack stack, boolean faint) {
         JsonObject one = new JsonObject();
-        one.addProperty("icon", icon(stack));
+        one.addProperty("icon", icon(stack, faint));
         one.addProperty("name", name(stack));
         one.addProperty("count", stack.count);
         return one;
+    }
+
+    /** What an enchanted book is about. */
+    private static String enchantment(ItemStack stack) {
+        if (stack.getItem() == Items.ENCHANTED_BOOK) {
+            for (java.util.Map.Entry<Integer, Integer> one : EnchantmentHelper.get(stack).entrySet()) {
+                Enchantment known = Enchantment.byRawId(one.getKey());
+                if (known != null) {
+                    return known.getTranslatedName(one.getValue());
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean same(ItemStack a, ItemStack b) {
+        return a != null && b != null && a.getItem() == b.getItem() && a.getData() == b.getData();
+    }
+
+    /** How many of something lie in the trade and in the inventory. */
+    private static int has(List<Slot> all, ItemStack cost) {
+        int count = 0;
+        for (int i = 0; i < all.size(); i++) {
+            count += i != 2 && same(cost, all.get(i).getStack()) ? all.get(i).getStack().count : 0;
+        }
+        return count;
+    }
+
+    /** Bring back what lies in the trade, then put in as much as fits of what this one costs. */
+    private static void pay(MinecraftClient client, HandledScreen screen, TradeOffer offer) {
+        List<Slot> all = screen.screenHandler.slots;
+        if (client.player.inventory.getCursorStack() != null) {
+            return;
+        }
+        ItemStack[] costs = {offer.getFirstStack(), offer.getSecondStack()};
+        for (int to = 0; to < 2; to++) {
+            if (all.get(to).hasStack() && !same(costs[to], all.get(to).getStack())) {
+                click(client, screen, to, 1);
+            }
+        }
+        for (ItemStack cost : costs) {
+            if (cost != null && has(all, cost) < cost.count) {
+                return;
+            }
+        }
+        for (int to = 0; to < 2; to++) {
+            for (int from = 3; from < all.size(); from++) {
+                ItemStack there = all.get(to).getStack();
+                if (same(costs[to], all.get(from).getStack())
+                        && (there == null || fitting(there, all.get(from).getStack()) && there.count < there.getMaxCount())) {
+                    move(client, screen, from, to);
+                }
+            }
+        }
     }
 
     private static void trading(PlayerEntity player, VillagerTradingScreen screen, List<Slot> all, JsonObject view) {
@@ -328,11 +429,39 @@ final class Boxes {
             one.addProperty("id", i);
             one.addProperty("on", i == page);
             one.addProperty("open", !offer.isDisabled());
-            one.add("first", goods(offer.getFirstStack()));
-            if (offer.hasSecondStack()) {
-                one.add("second", goods(offer.getSecondStack()));
+            ItemStack[] costs = {offer.getFirstStack(), offer.getSecondStack()};
+            int left = Math.max(0, offer.getMaxUses() - offer.getUses());
+            int enough = left;
+            int within = left;
+            String note = "Sold out";
+            for (int c = 1; c >= 0; c--) {
+                if (costs[c] != null) {
+                    int has = has(all, costs[c]);
+                    int put = has(all.subList(0, 2), costs[c]);
+                    enough = Math.min(enough, has / costs[c].count);
+                    within = Math.min(within, put / costs[c].count);
+                    if (has < costs[c].count && left > 0) {
+                        note = "You have " + has + " of " + costs[c].count;
+                    }
+                }
             }
-            one.add("result", goods(offer.getResult()));
+            boolean faint = enough == 0;
+            one.addProperty("enough", !faint);
+            one.addProperty("note", faint ? note : "Enough for " + enough);
+            one.add("first", goods(costs[0], faint));
+            if (offer.hasSecondStack()) {
+                one.add("second", goods(costs[1], faint));
+            }
+            one.add("result", goods(offer.getResult(), faint));
+            String gives = enchantment(offer.getResult());
+            one.addProperty("name", gives == null ? name(offer.getResult()) : gives);
+            if (i == page) {
+                view.addProperty("note", left == 0 ? "Sold out. Other trades can open it again."
+                        : within > 0 ? "Take it. " + left + " more until it is sold out."
+                        : enough > 0 ? "Put in what it costs" + (MinecraftClient.getInstance().isIntegratedServerRunning()
+                                ? ", or choose it again." : ".")
+                        : "You don't have enough for this.");
+            }
             offers.add(one);
         }
         view.add("offers", offers);
@@ -570,7 +699,7 @@ final class Boxes {
     }
 
     /** The same click as with the mouse, or with Shift when `action` is 1. */
-    private static void click(MinecraftClient client, HandledScreen screen, int slot, int action) {
+    static void click(MinecraftClient client, HandledScreen screen, int slot, int action) {
         client.interactionManager.clickSlot(screen.screenHandler.syncId, slot, 0, action, client.player);
     }
 
@@ -596,10 +725,10 @@ final class Boxes {
     }
 
     /** Join stacks and put them in the order of their names, all with clicks of the game's own. */
-    private static void sort(MinecraftClient client, HandledScreen screen) {
+    private static void sort(MinecraftClient client, HandledScreen screen, int start) {
         List<Slot> all = screen.screenHandler.slots;
         int own = all.size() - 36;
-        for (int to = 0; to < own; to++) {
+        for (int to = start; to < own; to++) {
             for (int from = to + 1; from < own; from++) {
                 ItemStack there = all.get(to).getStack();
                 if (fitting(there, all.get(from).getStack()) && there.count < there.getMaxCount()) {
@@ -607,7 +736,7 @@ final class Boxes {
                 }
             }
         }
-        for (int to = 0; to < own; to++) {
+        for (int to = start; to < own; to++) {
             int best = to;
             for (int i = to + 1; i < own; i++) {
                 ItemStack one = all.get(i).getStack();
@@ -641,17 +770,26 @@ final class Boxes {
                 Views.set("find", "");
             }
         } else if ((what.equals("sort") || what.equals("all")) && client.isIntegratedServerRunning()
-                && (screen instanceof ChestScreen || screen instanceof DispenserScreen || screen instanceof HopperScreen)
-                && client.player.inventory.getCursorStack() == null) {
+                && (screen instanceof ChestScreen || screen instanceof DispenserScreen || screen instanceof HopperScreen
+                || screen instanceof HorseScreen) && client.player.inventory.getCursorStack() == null) {
+            // What an animal wears stays on it.
+            int start = screen instanceof HorseScreen ? 2 : 0;
             if (what.equals("sort")) {
-                sort(client, screen);
+                sort(client, screen, start);
             } else {
-                for (int i = 0; i < screen.screenHandler.slots.size() - 36; i++) {
+                for (int i = start; i < screen.screenHandler.slots.size() - 36; i++) {
                     if (screen.screenHandler.slots.get(i).hasStack()) {
                         click(client, screen, i, 1);
+                        if (screen.screenHandler.slots.get(i).hasStack()) {
+                            Recipes.say("Your inventory is full. The rest stays here.");
+                        }
                     }
                 }
             }
+        } else if (what.equals("lay") && screen instanceof CraftingTableScreen && client.isIntegratedServerRunning()) {
+            Recipes.lay(client, screen, which);
+        } else if (what.equals("steep") && screen instanceof BrewingStandScreen && client.isIntegratedServerRunning()) {
+            Recipes.steep(client, screen, which);
         } else if (what.equals("offer") && screen instanceof EnchantingScreen) {
             // The game checks the price again here and on the server.
             if (which < 3 && ((EnchantingScreenHandler) screen.screenHandler).onButtonClick(client.player, which)) {
@@ -665,12 +803,18 @@ final class Boxes {
                 PacketByteBuf letter = letter();
                 letter.writeInt(which);
                 send(client, "MC|TrSel", letter);
+                if (client.isIntegratedServerRunning()) {
+                    pay(client, screen, offers.get(which));
+                }
             }
         } else if (screen instanceof BeaconScreen) {
             Inventory inside = screen.screenHandler.slots.get(0).inventory;
             if (what.equals("power")) {
                 inside.setProperty(1, which);
-                inside.setProperty(2, which);
+                // Regeneration stays chosen beside another power.
+                if (inside.getProperty(2) != StatusEffect.REGENERATION.id) {
+                    inside.setProperty(2, which);
+                }
             } else if (what.equals("more")) {
                 inside.setProperty(2, which);
             } else if (what.equals("start") && inside.getInvStack(0) != null && inside.getProperty(1) > 0) {
@@ -713,6 +857,34 @@ final class Boxes {
         GlStateManager.scale(size, size, 1);
         GlStateManager.translate(-slot.x, -slot.y, 0);
         Reach.call(screen, HandledScreen.class, "a", new Class<?>[] {Slot.class}, slot);
+        ItemStack goes = slot.hasStack() ? null : example(screen, which);
+        if (goes != null) {
+            GlStateManager.translate(slot.x, slot.y, 0);
+            MinecraftClient.getInstance().getItemRenderer().renderInGuiWithOverrides(goes, 0, 0);
+            fade(0xb40c1016);
+        }
+    }
+
+    /** What belongs into a slot that takes only some things. */
+    private static ItemStack example(HandledScreen screen, int which) {
+        return screen instanceof FurnaceScreen ? which == 1 ? new ItemStack(Items.COAL) : null
+                : screen instanceof BrewingStandScreen ? which < 3 ? new ItemStack(Items.POTION)
+                        : which == 3 ? new ItemStack(Items.NETHER_WART) : null
+                : screen instanceof EnchantingScreen ? which == 1 ? new ItemStack(Items.DYE, 1, 4) : null
+                : screen instanceof BeaconScreen ? which == 0 ? new ItemStack(Items.DIAMOND) : null
+                : !(screen instanceof HorseScreen) ? null : which == 0 ? new ItemStack(Items.SADDLE)
+                : which == 1 ? new ItemStack(Items.IRON_HORSE_ARMOR) : null;
+    }
+
+    /** Cover the item that was just drawn with a color, but nothing around it. */
+    static void fade(int color) {
+        GlStateManager.disableLighting();
+        GlStateManager.enableDepthTest();
+        GlStateManager.depthFunc(org.lwjgl.opengl.GL11.GL_GREATER);
+        net.minecraft.client.gui.DrawableHelper.fill(0, 0, 16, 16, color);
+        GlStateManager.depthFunc(org.lwjgl.opengl.GL11.GL_LEQUAL);
+        GlStateManager.color(1, 1, 1, 1);
+        GlStateManager.enableLighting();
     }
 
     /** The item that the pointer carries. `size` is how large one of its pixels is. */

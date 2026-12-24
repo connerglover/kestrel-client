@@ -1060,9 +1060,10 @@ impl Ui {
                 TextStyle {
                     text: text.into(),
                     runs: match node.kind {
-                        "text" => runs(node.get("runs"), text),
+                        "text" => runs(node.get("runs"), text, node.get("name_color").color()),
                         _ => Rc::default(),
                     },
+                    names: node.get("name_font").text(),
                     family: node.look.font.clone(),
                     size: node.look.size.to_bits(),
                     line: (node.look.size * node.num("line", 1.45)).max(1.).to_bits(),
@@ -2655,16 +2656,16 @@ fn joined(all: &Value) -> Name {
     words.into()
 }
 /// How the runs of a text look, up to where the text was cut.
-fn runs(all: &Value, text: &str) -> Rc<[Run]> {
+fn runs(all: &Value, text: &str, names: Option<[f32; 4]>) -> Rc<[Run]> {
     let mut end = 0;
     let run = |r: &Value| {
         end = (end + r.field("text").text().len()).min(text.len());
+        let name = r.field("name").truthy();
+        let color = r.field("color").color().or(names.filter(|_| name));
         Run {
             end,
-            color: r
-                .field("color")
-                .color()
-                .map(|c| c.map(|n| (n * 255.).round() as u8)),
+            color: color.map(|c| c.map(|n| (n * 255.).round() as u8)),
+            name,
             bold: r.field("bold").truthy(),
             struck: r.field("struck").truthy(),
             under: r.field("under").truthy(),

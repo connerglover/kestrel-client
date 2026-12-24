@@ -243,6 +243,7 @@ final class Views {
             Boxes.opened();
             set("find", "");
             set("finding", false);
+            set("seeking_recipe", "");
         } else if (screen instanceof ChatScreen) {
             said = field(screen).getText();
             back = 0;
@@ -502,6 +503,9 @@ final class Views {
                 GlStateManager.scale(size, size, 1);
                 GlStateManager.enableDepthTest();
                 client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
+                if (Boxes.faint(id)) {
+                    Boxes.fade(0x801a222c);
+                }
                 client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, null);
             }
         } else if (what == HEAD) {
@@ -520,12 +524,14 @@ final class Views {
             if (screen instanceof HandledScreen && Boxes.animal((HandledScreen) screen) != null) {
                 who = Boxes.animal((HandledScreen) screen);
             }
-            float size = Math.min(at[3] / (who.height * 1.24f), at[2] / (who.width * 1.5f));
+            // A horse holds its head higher than the game says it is tall.
+            boolean horse = who instanceof net.minecraft.entity.passive.HorseBaseEntity;
+            float size = Math.min(at[3] / (who.height * (horse ? 1.75f : 1.24f)), at[2] / (who.width * 1.5f));
             GlStateManager.translate(0, 0, 100);
             GlStateManager.enableDepthTest();
             // The game expects the distance to the pointer at its own scale.
             float near = 30 / size;
-            SurvivalInventoryScreen.renderEntity((int) (at[2] / 2), (int) (at[3] / 2 + size * who.height * 0.52f),
+            SurvivalInventoryScreen.renderEntity((int) (at[2] / 2), (int) (at[3] / 2 + size * who.height * (horse ? 0.7f : 0.52f)),
                     (int) size, (at[0] + at[2] / 2 - mouseX) * near,
                     (at[1] + at[3] / 2 - size * who.height * 0.36f - mouseY) * near, who);
             GlStateManager.enableRescaleNormal();

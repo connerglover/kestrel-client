@@ -1792,6 +1792,42 @@ mod tests {
     }
 
     #[test]
+    fn recipes_move_items_only_where_the_game_allows_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        w.info.status = Status::View;
+        let slot = |id: i32| serde_json::json!({"id": id, "full": false});
+        let slots = |from: i32, to: i32| (from..to).map(slot).collect::<Vec<_>>();
+        for own in [true, false] {
+            for (kind, does) in [
+                ("crafting", "Lay out Stick, 2 Planks"),
+                ("brewing", "Put in 2 Planks"),
+            ] {
+                let view = serde_json::json!({
+                    "kind": kind, "title": "Place", "own": own, "levels": 3, "note": "", "with": "",
+                    "craft": slots(1, 10), "result": slot(0), "slots": slots(0, 4), "at": 0,
+                    "bag": slots(27, 54), "hot": slots(54, 63),
+                    "recipes": [{
+                        "id": 0, "icon": 0, "first": 1, "name": "Stick", "needs": "2 Planks",
+                        "effect": "", "open": true,
+                    }],
+                });
+                w.facts = [("view".to_string(), value(&view))].into();
+                w.wait();
+                if own && kind == "crafting" {
+                    w.click("Recipes");
+                    w.wait();
+                }
+                // On a server the list only shows what can be made.
+                assert_eq!(w.ui.controls().iter().any(|c| c.0 == does), own);
+                if own {
+                    assert_eq!(w.click(does), ["view_press"]);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn chat_can_be_searched_and_hidden() {
         let dir = tempfile::tempdir().unwrap();
         let mut w = Walk::new(dir.path());

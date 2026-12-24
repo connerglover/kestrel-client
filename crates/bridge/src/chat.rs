@@ -26,12 +26,52 @@ struct Hide {
     count: u32,
     day: String,
 }
+/// The runs of a message for a theme: the brackets around the name left out, and
+/// without the plain white, so that the theme can choose. Every run keeps its
+/// place, because the game finds links by it.
+fn dressed(l: &Line) -> Value {
+    let head = format!("<{}> ", l.by);
+    // Only where the name stands apart from the message.
+    let mut ends = 0;
+    let mut end = |r: &Value| {
+        ends += r.field("text").text().len();
+        ends
+    };
+    let split = !l.by.is_empty()
+        && l.text.starts_with(&head)
+        && l.runs.list().iter().any(|r| end(r) == head.len());
+    let mut at = 0;
+    let run = |r: &Value| {
+        let words = r.field("text").text();
+        let name = split && at < head.len();
+        at += words.len();
+        let words = if name {
+            words.replace('<', "").replace("> ", "  ")
+        } else {
+            words.to_string()
+        };
+        let color = r.field("color");
+        let plain = color.color() == Some([1.; 4]);
+        Value::map([
+            ("text", words.as_str().into()),
+            ("name", name.into()),
+            ("color", if plain { Value::Null } else { color }),
+            ("bold", r.field("bold")),
+            ("struck", r.field("struck")),
+            ("under", r.field("under")),
+            ("slanted", r.field("slanted")),
+        ])
+    };
+    l.runs.list().iter().map(run).collect()
+}
 struct Line {
     id: f64,
     time: String,
     text: String,
     by: String,
     mention: bool,
+    /// The player wrote it.
+    own: bool,
     /// Its parts with their colors, ready for the theme.
     runs: Value,
     came: f64,
@@ -123,6 +163,7 @@ impl Chat {
             id: message["id"].as_f64().unwrap_or(0.),
             time: word("time"),
             mention,
+            own: by.eq_ignore_ascii_case(me),
             text,
             by,
             runs: value(&message["runs"]),
@@ -236,10 +277,11 @@ impl Chat {
         let lines = shown.into_iter().rev().map(|l| {
             Value::map([
                 ("id", l.id.into()),
-                ("runs", l.runs.clone()),
+                ("runs", dressed(l)),
                 ("time", l.time.as_str().into()),
                 ("text", l.text.as_str().into()),
                 ("by", l.by.as_str().into()),
+                ("own", l.own.into()),
                 ("mention", l.mention.into()),
             ])
         });
@@ -300,6 +342,19 @@ mod tests {
         assert!(say(&mut c, "Alex", "Alex: free gems at..."));
         assert!(say(&mut c, "spammer", "spammer: hi"));
         assert!(!say(&mut c, "Robin", "Robin: no free gems please"));
+        let runs = json!([
+            {"text": "<", "color": "#ffffff"}, {"text": "Alex", "color": "#ffffff"},
+            {"text": "> ", "color": "#ffffff"}, {"text": "<3", "color": "#ff0000"},
+        ]);
+        let m = json!({"time": "14:01", "by": "Alex", "text": "<Alex> <3", "runs": runs});
+        c.take(&m, "Robin", day, 100.);
+        c.look_for("", "All");
+        let lines = c.data(day);
+        let last = lines.field("lines").list().last().unwrap().field("runs");
+        let words: Vec<_> = last.list().iter().map(|r| r.field("text").text()).collect();
+        let words: Vec<&str> = words.iter().map(|w| &**w).collect();
+        assert_eq!(words, ["", "Alex", "  ", "<3"]);
+
         c.save().unwrap();
         let (mut c, _) = Chat::open(dir.path());
         assert_eq!(c.data(day).field("hidden").num(), Some(2.));

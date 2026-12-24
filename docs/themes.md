@@ -86,7 +86,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Border picture | `border_picture` is a picture whose corners keep their size while the rest fits the element. `edge` is how much of the picture's sides the corners take, in its pixels (16 without it). `edges: "repeat"` repeats the sides instead of stretching them |
 | Glass | `glass` is the blur strength. It blurs whatever is behind the element. `saturate` adjusts its color. `bend` makes it a pane with a round edge that refracts what is behind: `bend` is its thickness, `bevel` the width of the round edge, `shine` the highlight and `fringe` the color split |
 | Movement | `x` `y` `scale`. A percentage in `x` or `y` is of the element's own size, so `left: 50%  x: -50%` centers it |
-| Text | `text` or `runs` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` `shadow`. `runs` is a list of pieces, each with `text` `color` and, if needed, `bold` `slanted` `under` `struck`. `shadow` is how far down and right a copy lies, in `shadow_color`. With `shadow_tint: 0.25` the copy has each piece's own color, that much as bright |
+| Text | `text` or `runs` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` `shadow`. `runs` is a list of pieces, each with `text` `color` and, if needed, `bold` `slanted` `under` `struck`. Pieces with `name: true` use `name_font`, a third larger, and `name_color`. `shadow` is how far down and right a copy lies, in `shadow_color`. With `shadow_tint: 0.25` the copy has each piece's own color, that much as bright |
 | Icon | `path` (SVG path data) `view` `stroke`. A stroke of 0 fills the shape |
 | Image | `source` `fit` `zoom` `focus_x` `focus_y`. `cut: [x, y, width, height]` shows a part of the picture, measured as if the whole were `cut_of` wide (256 without it). `crisp: true` keeps its pixels sharp. `pack: "gui/widgets"` takes that picture from the player's resource pack, or from Minecraft, and shows `source` or `border_picture` when neither has it. This works in the HUD and the menus in the game |
 | Input | `bind` (a state) `placeholder` `limit` `autofocus` `text_align`. `lines: true` takes several lines. `caret: "end"` starts after the text instead of selecting it |
@@ -226,7 +226,7 @@ A theme chooses where the camera of the main menu stands with `let home_view`: `
 
 ## The quick menu
 
-A theme that sets `let hud_hidden` to true has no HUD behind its menu, neither Kestrel's nor the game's. The Kestrel theme does that for the pause menu and the death screen. The HUD comes back when the menu closes.
+A theme that sets `let hud_hidden` to true has no HUD behind its menu, neither Kestrel's nor the game's. The Kestrel theme does that for the pause menu, the death screen, signs, books and the credits. The HUD comes back when the menu closes.
 
 Right Shift opens a menu beside the running game, and players can choose another key in Controls. `status` is then `quick`. A theme takes part by having the shortcut `key "quick" { }`, which gets that key while the menu is open and should call `resume()`. Without it, the pause menu opens instead.
 
@@ -240,23 +240,23 @@ With `screen over` in `game.kui`, the theme also shows inventories, chat, signs,
 | --- | --- |
 | `inventory` | `wear` `craft` `result` `effects` `guard` (armor points, 20 is the most) |
 | `creative` | `title` `searching` `tabs` (`id` `name` `icon` `on` `search`) `goods` (the items to choose from, each with the `id` of its `icon`) `wear` `guard` `bin`, all at once |
-| `crafting` | `craft` `result` |
-| `furnace` | `slots` `burn` `at` `left` |
-| `brewing` | `slots` `at` `left` |
+| `crafting` | `craft` `result` `recipes` (what the player's items make, each with `id` `name` `icon` `needs`). `view_press("lay " + r.id)` lays one out |
+| `furnace` | `slots` `burn` `at` `left` `note` `warn` |
+| `brewing` | `slots` `at` `left` `note` `warn` `with` (the bottle's name) `recipes` (ingredients that work now) `later` (ingredients for the step after). `view_press("steep " + r.id)` puts one in |
 | `dispenser` `chest` `hopper` | `slots` `sorts` (in the player's own worlds, where `view_press("sort")` and `view_press("all")` sort and take everything) |
-| `enchanting` | `item` `lapis` `offers` |
-| `anvil` | `slots` `result` `cost` `costly` `open`. The name is the state called `named` |
-| `beacon` | `levels` `powers` `more` `open` |
-| `trading` | `slots` `result` `offers` |
-| `horse` | `slots` `saddle` `armor` `facts` |
+| `enchanting` | `item` `lapis` `offers` `levels` `note` |
+| `anvil` | `slots` `result` `cost` `costly` `open` `note` `warn`. The name is the state called `named` |
+| `beacon` | `levels` `powers` `more` `open` `note` |
+| `trading` | `slots` `result` `offers` (each with `enough` and `note`) `note` |
+| `horse` | `slots` `saddle` `armor` `facts`, and `sorts` for an animal with a chest |
 | `chat` | `ideas` `more` `sleeping` |
 | `sign` `command` | States `line0` to `line3`, or `order` with `result` `keeps` |
-| `book` | `write` `signing` `page` `pages` `lines` |
+| `book` | `write` `signing` `page` `pages` `lines` `title` `by`. A line that leads to another page has that `page` |
 | `link` `ask` `note` | A question or message: `title` `note` and its answers |
 | `wait` `lost` | Loading or connecting with `at` from 0 to 1, or -1 when unknown. Why a connection ended, in `lines` |
-| `credits` | `lines` `at` |
+| `credits` | `lines` `at`. A line with `head` is a heading |
 
-Every screen with items also has `bag` and `hot`, the player's own slots. A slot has `id` and `full`. The game draws these wherever a box has them as `piece`:
+Every screen with items also has `bag` and `hot`, the player's own slots. `own` is true in the player's own worlds. Kestrel lays out recipes, puts in ingredients and pays for trades only there, so on a server a theme should only show the lists. `said` is a short message about the last press, empty after three seconds. A slot has `id` and `full`. The game draws these wherever a box has them as `piece`:
 
 | `piece` | What appears |
 | --- | --- |

@@ -343,6 +343,10 @@ public final class Trial implements Runnable {
                 client.player.inventory.selectedSlot = Integer.parseInt(words[1]);
             } else if (words[0].equals("credits")) {
                 client.setScreen(new net.minecraft.client.gui.screen.CreditsScreen());
+                if (words.length > 1) {
+                    Reach.set(client.currentScreen, net.minecraft.client.gui.screen.CreditsScreen.class, "h",
+                            Integer.parseInt(words[1]));
+                }
             } else if (words[0].equals("opening")) {
                 if (!Hooks.opening || News.next.has("view")) {
                     return;

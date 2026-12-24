@@ -115,8 +115,8 @@ final class Book {
             News.death(client, ((Text) with[0]).asUnformattedString().replaceAll("\u00a7.", ""), said);
         }
         boolean person = key.startsWith("chat.type.") || key.equals("commands.message.display.incoming");
-        String by = person && with.length > 0 && with[0] instanceof Text
-                ? ((Text) with[0]).asUnformattedString().replaceAll("\u00a7.", "") : writer(client, said);
+        String by = !person || with.length == 0 ? writer(client, said) : (with[0] instanceof Text
+                ? ((Text) with[0]).asUnformattedString() : String.valueOf(with[0])).replaceAll("\u00a7.", "");
         JsonObject news = about("chat");
         news.addProperty("time", new SimpleDateFormat("H:mm", Locale.ENGLISH).format(new Date()));
         news.addProperty("text", said);

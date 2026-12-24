@@ -17,6 +17,8 @@ pub struct Style {
     pub align: u8,
     /// Pieces of the text with a look of their own, one after the other.
     pub runs: Rc<[Run]>,
+    /// The font of the names among them, a third larger than the rest.
+    pub names: Rc<str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -28,6 +30,7 @@ pub struct Run {
     pub struck: bool,
     pub under: bool,
     pub slanted: bool,
+    pub name: bool,
 }
 impl Style {
     /// Each run with where it starts.
@@ -158,6 +161,11 @@ impl Texts {
                 }
                 if run.bold {
                     look = look.weight(Weight(style.weight.max(760)));
+                }
+                if run.name && !style.names.is_empty() {
+                    let family = Family::Name(&style.names);
+                    look = look.family(family).weight(Weight(400));
+                    look = look.metrics(Metrics::new(size * 4. / 3., line));
                 }
                 (&style.text[start..run.end], look)
             });

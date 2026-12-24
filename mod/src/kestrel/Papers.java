@@ -11,7 +11,10 @@ import net.minecraft.client.gui.screen.OutOfMemoryScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.BookEditScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtList;
+import net.minecraft.text.ClickEvent;
 import net.minecraft.text.LiteralText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -84,6 +87,9 @@ final class Papers {
         view.addProperty("signing", Papers.<Boolean>book(screen, "s"));
         view.addProperty("page", page + 1);
         view.addProperty("pages", Papers.<Integer>book(screen, "w"));
+        NbtCompound tag = write ? null : Papers.<ItemStack>book(screen, "h").getNbt();
+        view.addProperty("title", tag == null ? "" : Formatting.strip(tag.getString("title")));
+        view.addProperty("by", tag == null ? "" : Formatting.strip(tag.getString("author")));
         String now = pages == null || page >= pages.size() ? "" : pages.getString(page);
         if (write) {
             if (shown != page) {
@@ -112,7 +118,7 @@ final class Papers {
                 String[] rows = (part.getStyle().asString() + part.computeValue()).split("\n", -1);
                 for (int i = 0; i < rows.length; i++) {
                     if (i > 0) {
-                        lines.add(line);
+                        lines.add(entry(line));
                         line = new JsonArray();
                     }
                     for (com.google.gson.JsonElement piece : Views.spans(rows[i], 0)) {
@@ -124,7 +130,11 @@ final class Papers {
                             one.addProperty("text", word);
                             one.addProperty("color", ink(part.getStyle().getColor()));
                             one.addProperty("bold", span.get("bold").getAsBoolean());
-                            one.addProperty("link", part.getStyle().getClickEvent() != null);
+                            ClickEvent click = part.getStyle().getClickEvent();
+                            one.addProperty("link", click != null);
+                            if (click != null && click.getAction() == ClickEvent.Action.CHANGE_PAGE) {
+                                one.addProperty("page", click.getValue());
+                            }
                             WORDS.add(part);
                             line.add(one);
                         }
@@ -132,8 +142,33 @@ final class Papers {
                 }
             }
         }
-        lines.add(line);
+        lines.add(entry(line));
         return lines;
+    }
+
+    /** A line that only leads to another page becomes one piece, like in a table of contents. */
+    private static JsonArray entry(JsonArray line) {
+        StringBuilder all = new StringBuilder();
+        JsonObject first = null;
+        for (com.google.gson.JsonElement each : line) {
+            JsonObject one = each.getAsJsonObject();
+            String text = one.get("text").getAsString();
+            all.append(text);
+            if (!text.trim().isEmpty()) {
+                if (!one.has("page") || first != null && !one.get("page").equals(first.get("page"))) {
+                    return line;
+                }
+                first = first == null ? one : first;
+            }
+        }
+        if (first == null) {
+            return line;
+        }
+        first.addProperty("text", all.toString().trim());
+        first.addProperty("whole", true);
+        JsonArray single = new JsonArray();
+        single.add(first);
+        return single;
     }
 
     /** Colors that can be read on paper. */
@@ -158,14 +193,18 @@ final class Papers {
         JsonArray lines = new JsonArray();
         for (int i = Math.max(0, (int) at - LINES); all != null && i < Math.min(all.size(), (int) at + 1); i++) {
             String text = (String) all.get(i);
-            boolean center = text.startsWith("[C]");
+            boolean title = text.startsWith("[C]");
             if (text.isEmpty()) {
                 continue;
             }
+            text = title ? text.substring(3) : text;
+            // The credits are gray and white, the talk before them has other colors.
+            boolean center = title || text.startsWith("\u00a77") || text.startsWith("\u00a7f");
             JsonObject one = new JsonObject();
             one.addProperty("at", i);
             one.addProperty("center", center);
-            one.add("words", Views.spans(center ? text.substring(3) : text, 0xffffff));
+            one.addProperty("head", title || text.startsWith("\u00a77"));
+            one.add("words", Views.spans(text.replace("\t", ""), 0xffffff));
             lines.add(one);
         }
         view.add("lines", lines);

@@ -245,6 +245,8 @@ pub const PROPS: &[&str] = &[
     "crisp",
     "text",
     "runs",
+    "name_font",
+    "name_color",
     "size",
     "weight",
     "color",
