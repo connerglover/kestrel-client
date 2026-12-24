@@ -26,6 +26,10 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
   - The owner saw a preview of Home on 2026-12-24 and chose tabs on top instead of the sidebar, a list of what left this computer, and an account switcher. Reviews are open, nothing is built.
   - The list needs a log of every connection. The switcher needs several accounts to stay signed in, which step 7 also lists. Today there is one.
 - [ ] A start screen of Kestrel's own instead of Mojang's.
+  - The owner saw a preview on 2026-12-24 and wants it to play on every start.
+  - Drawing while the game loads works. A trial on 2026-12-24 drew from a second thread with a shared OpenGL context, in off-screen test games on one computer with an NVIDIA card. The code isn't in the tree. Pictures came every 16 to 17 ms. The longest standstill was about 0.11 s with all cores, and about 0.5 s limited to one or two cores. Fullscreen worked too.
+  - Loading took 0.8 s until the first menu exists and 1.3 to 1.6 s until it is drawn. Drawing added about 0.03 s to loading with all cores and 0.3 s with one or two. The preview's sequence is longer than that, so the game needs a shorter ending.
+  - Before it is built: answer Windows during the longest loading step, or a slow computer may show "Not responding". Try Intel and AMD graphics, a slow computer and large resource packs.
 - [ ] HUD at the usual size of other clients, with smaller corners. Measured in the owner's own pictures: a box in Lunar is 5% of the screen's height, one of Kestrel's 1.6%, because Kestrel's HUD doesn't grow with the resolution.
 - [ ] One style for the whole HUD, set by the framework, with ready-made ones up to Minecraft's own boxes. A plugin can get a style of its own.
 - [ ] New players choose the HUD style when they first start. Kestrel's is chosen already and recommended.
