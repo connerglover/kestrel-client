@@ -92,7 +92,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Input | `bind` (a state) `placeholder` `limit` `autofocus` `text_align`. `lines: true` takes several lines. `caret: "end"` starts after the text instead of selecting it |
 | Use | `hidden` `piece` (a name the program looks for) `label` `disabled` `drag` `modal` `default` `ring` `ring_width` `locked` (only for the editor) |
 
-`color`, `size`, `weight`, `font` and `ring` pass down to everything inside. `label` names a control for keyboard and assistive use. `modal` keeps focus inside a dialog. `default` is what Enter activates from a text field. `autofocus` moves the keyboard to an element when it appears or when the value turns true.
+`color`, `size`, `weight`, `font`, `ring` and `pixel` pass down to everything inside. With `pixel: 2`, corners go in steps of two pixels, as many as fit the `radius`. `label` names a control for keyboard and assistive use. `modal` keeps focus inside a dialog. `default` is what Enter activates from a text field. `autofocus` moves the keyboard to an element when it appears or when the value turns true.
 
 ## Rules
 

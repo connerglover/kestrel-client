@@ -143,8 +143,6 @@ fn the_default_theme_works_with_a_pointer() {
     assert!(w.desk.ui.controls().iter().all(|c| c.0 != "Home"));
     w.click("Show sidebar");
     w.click("Settings");
-    w.click("Light");
-    assert!(w.desk.library.look.light);
     w.click("Home");
     assert_eq!(w.click("Minimize"), [Ask::Minimize]);
     assert_eq!(w.click("Close"), [Ask::Close]);

@@ -42,8 +42,8 @@ Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) revis
 
 1.0 publication, website, 1.1 shader compatibility, visual graph and replay are deferred. No unapproved change to mandatory development gates.
 
-## Review threshold
+## Reviews
 
-Three independent reviewers use the same revision of one interface. Each scores it from 0 to 10. It needs a sum of at least 27, a spread of at most 1 and no open design complaint. Technical failures are tracked separately. Scores of different revisions are never combined.
+The owner dropped the agent reviews of the interface on 2026-12-24. The owner's approval of a preview and trying the built screen take their place.
 
 The evidence up to 2026-12-23, for the first client, Studio, the HTML walkthrough and the first Rust port, is in git: `git show 50265fe:docs/matrix.md`.

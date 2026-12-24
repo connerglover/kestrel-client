@@ -184,6 +184,9 @@ const SHIPPED: &[(&str, &str, Files)] = &[
             "kestrel",
             "theme.kui",
             "Manrope.ttf",
+            "Jersey10-Regular.ttf",
+            "Jersey15-Regular.ttf",
+            "Jersey-OFL.txt",
             "OFL.txt",
             "valley.jpg"
         ),
