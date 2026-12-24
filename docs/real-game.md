@@ -36,7 +36,7 @@ Every look and shader setting works in the Overworld, the Nether and the End. **
 
 ## The main menu
 
-The main menu is the place where the player stopped playing, drawn by the game's own renderer with the look they chose. Their character stands there, follows the pointer with their head and carries a kestrel. Continue flies into their eyes and opens the world. Cards and the arrow keys fly to the other places played last.
+The main menu is the place where the player stopped playing, drawn by the game's own renderer with the look they chose. Their character stands there, follows the pointer with their head and carries a kestrel. Continue flies into their eyes and opens the world. Cards and the arrow keys fly to the other places played last. Without any place yet, the launcher's flight is behind it.
 
 | File | Does |
 | --- | --- |
@@ -48,6 +48,8 @@ The main menu is the place where the player stopped playing, drawn by the game's
 | `Skin.java` | Finds a skin by username and lets the player try it on. Skins come from Mojang only, and the well-known players' skins are kept for a week |
 
 **Wear it** sends the skin to Mojang for a signed-in player, and otherwise keeps it for this menu. The settings page Main menu has the time of day, sounds, their volume and the kestrel. Reduced motion replaces flights with a fade.
+
+Tried on 2026-12-24 in the test game with its approved layout: a first start without worlds, two worlds and two servers, flying to another place, the worlds and servers pages, a deleted world and Undo, adding a server with a wrong address, editing one, an address that isn't in the list, an unreachable server, superflat and customized worlds up to the Create button, skins and the quit question, at 1280 x 720, 854 x 480 and 2560 x 1440. The familiar main menu and reduced motion too. Not tried: a server on a real network, and wearing a skin with an account.
 
 Tried in the real game with test worlds: leaving a world, starting the game with worlds already there, flights, day, night, rain, a cave, the Nether, a place saved as if from a server, a refused connection, Original, Competitive and Cinematic looks, 854 x 480, familiar menus, reduced motion, and finding, trying on and wearing a skin without an account. In one place the menu took 8.3 ms per frame, and 10.1 ms in the slowest 1%.
 
@@ -167,7 +169,7 @@ Limits:
 
 Tried on 2026-12-24 with two test games, one as a server. The menu shows where the server let the player in, also after the player was moved elsewhere before leaving. It is written down in the background about seven seconds after joining. Whoever leaves earlier gets the place they left. A network that moves players between servers, such as Hypixel, is untested.
 
-Letters that Minecraft 1.8.9 has no picture for, such as the emoji Hypixel hides in its scoreboard, are left out like in the original. Words in the main menu turn dark where the scene behind them is bright.
+Letters that Minecraft 1.8.9 has no picture for, such as the emoji Hypixel hides in its scoreboard, are left out like in the original. Words in the main menu stand on dark plates or have a hard shadow, so they can be read over any scene.
 
 ## Plugin tools
 

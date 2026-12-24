@@ -177,7 +177,9 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `favorites` `recent` | For the quick menu, in the same form as `results`. `favorite_ids` has only the ids |
 | `home` `loading` `backdrop` | No world is open, the name of the world being opened, a picture of the last one |
 | `stage` | The 3D place behind the main menu: `on` (the game draws it) `id` (the place shown or flown to) `state` (`fly` between places, `play` while going in, or empty) `veil` (`cloud` or `dark` while something has to be hidden, or empty) `light_top` `light_low` (the picture is bright at the top, or at the bottom left, so words there should be dark) |
-| `places` | Worlds and servers played last, newest first: `id` `name` `note` `picture` `when` |
+| `places` | Worlds and servers played last, newest first: `id` `name` `note` `picture` `when` (you left 3 hours ago) `day` (today) |
+| `flight` | The kestrel's flight through the hours of the day, as in the launcher: `picture` `w` `h`. For when there is no place to show |
+| `mist` | What closes over the main menu while something has to be hidden: `picture` `w` `h`. Empty while the view is clear |
 | `skins` | `all` (`name` `picture`), `worn` and `tried` (places in that list), `face`, `told` (a message), `busy`, `looking` (more are on the way). Empty until `skin_page()` |
 | `worlds` | `id` `name` `mode` `level` `type` `kind` `code` `cheats` `day` `when` `size` `seed` `picture` |
 | `trash` | Deleted worlds: `id` `name` `size` |

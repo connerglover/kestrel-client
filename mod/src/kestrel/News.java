@@ -95,6 +95,7 @@ final class News {
             worlds(client);
             servers();
             Stage.forget();
+            Skin.start(client);
             Skin.tell();
         }
         here(client);
@@ -249,6 +250,7 @@ final class News {
         for (Spot place : LAST) {
             // Now, since the menu can stay open for long.
             place.one.addProperty("when", "You left " + ago(place.time));
+            place.one.addProperty("day", when(place.time, false));
             all.add(place.one);
         }
         next.add("places", all);

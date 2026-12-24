@@ -6,7 +6,6 @@ mod designer;
 mod desk;
 mod desktop;
 mod files;
-mod flight;
 mod home;
 mod last;
 mod launch;
@@ -20,6 +19,7 @@ mod themes;
 mod walk;
 
 use desk::Desk;
+use kestrel_interface::flight;
 use library::Result;
 use std::path::PathBuf;
 

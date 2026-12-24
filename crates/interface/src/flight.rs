@@ -1,8 +1,9 @@
-//! The picture behind Home: one flight over the land that lasts as long as the day does.
+//! The picture behind the launcher's Home, and behind the main menu where no world shows:
+//! one flight over the land that lasts as long as the day does.
 //!
 //! The hour sets the light, the seconds move the bird, and the days since 1970 set the
 //! moon. It is the same scene as `branding/source/scene.js`, so change both together.
-use kestrel_interface::theme::Picture;
+use crate::theme::Picture;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 type Rgb = [f64; 3];
@@ -329,6 +330,32 @@ pub fn looks() -> [Picture; 3] {
 }
 
 /// The sun from 5 to 20 o'clock, then the moon.
+/// What hides the change to another place. It closes in cells, which are there or not.
+/// `closed` goes from 0 to 1.
+pub fn mist([w, h]: [u32; 2], closed: f64, dark: bool) -> Picture {
+    let color = if dark { 0x0f141b } else { 0xdfe9f2 };
+    let [r, g, b] = hex(color).map(|n| n as u8);
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let (across, down) = (f64::from(x) / f64::from(w), f64::from(y) / f64::from(h));
+            let edge = if dark {
+                closed * 1.5 - (across - 0.6).hypot((down - 0.42) * 0.7)
+            } else {
+                let puff = chance(f64::from(x >> 3), f64::from(y >> 2));
+                closed * 1.7 - 0.9 + (down + puff) * 0.3
+            };
+            let there = edge > dither(x as i32, y as i32) * 0.32;
+            rgba.extend([r, g, b, if there { 255 } else { 0 }]);
+        }
+    }
+    Picture {
+        width: w,
+        height: h,
+        rgba,
+    }
+}
+
 fn heavens(c: &mut Canvas, light: &Light, hour: f64, days: f64, sun: f64) {
     let horizon = (f64::from(c.h) * 0.7).round();
     let day = hour > 5. && hour < 20.;
@@ -513,4 +540,17 @@ fn the_flight_never_jumps() {
         assert!(far(&a, &b) < 4., "{hour}: {}", far(&a, &b));
     }
     assert!(far(&paint(0.5, 5e6), &paint(12., 5e6)) > 30.);
+}
+
+#[test]
+fn mist_hides_nothing_or_everything_at_its_ends() {
+    for dark in [false, true] {
+        let there = |closed| {
+            let picture = mist([64, 36], closed, dark);
+            let all = picture.rgba.iter().skip(3).step_by(4);
+            all.filter(|a| **a == 255).count()
+        };
+        assert_eq!((there(0.), there(1.)), (0, 64 * 36));
+        assert!(there(0.5) > 0 && there(0.5) < 64 * 36);
+    }
 }

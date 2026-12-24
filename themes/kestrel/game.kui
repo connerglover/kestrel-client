@@ -41,8 +41,6 @@ state c_seed = ""
 state c_built = true
 state c_chest = false
 state c_cheats = false
-state c_more = false
-state c_edit = false    // The terrain's own values show
 state show = "Achievements"  // The page about progress
 state r_keep = false
 state r_day = true
@@ -200,8 +198,8 @@ key "escape" {
   else if typing != "" { set typing = "" }
   else if renaming != "" { set renaming = "" }
   else if page == "servers" and server_form != "" { set server_form = "" }
-  else if page == "servers" and server_on { set server_at = -1 }
-  else if page == "worlds" and picked != "" { set picked = "" }
+  else if page == "servers" and server_on and over_boxes { set server_at = -1 }
+  else if page == "worlds" and picked != "" and over_boxes { set picked = "" }
   else if query != "" { set query = "" }
   else if dropped != "" { set dropped = "" }
   else if page == "plugin" { set plugin = ""  set page = "plugins" }
@@ -295,7 +293,7 @@ part Switch(on) {
 }
 part Pill(name, on) {
   row {
-    height: 30  padding: [0, 10]  radius: 0  align: center  justify: center
+    grow: 1  height: 30  padding: [0, 10]  radius: 0  align: center  justify: center
     fill: on ? accent : hover ? base : clear
     color: on ? on_accent : hover ? ink : soft
     Name(name)
@@ -494,197 +492,224 @@ let page_wide = familiar ? (page == "" or page == "options" ? 652 : 960) : 1160
 // A page moves to the left there when the player needs the room.
 let page_left = familiar or status != "home" ? max(0, width - page_wide) / 2 : max(16, min((width - page_wide) / 2, width - page_wide - 0.32 * height))
 let beside = "beside " + round(max(0, width - page_wide - page_left) / width * 1000)
-let home_view = page == "skin" ? "you" : page == "worlds" or page == "servers" ? "above" : page != "" or familiar ? beside : "home"
-// Words over the place are dark where the place is bright, and so is the shade behind them.
-let light_top = staged and stage.light_top
-let light_low = staged and stage.light_low
-let ink_top = light_top ? #101010 : ink
-let ink_low = light_low ? #101010 : ink
-let soft_low = light_low ? #101010d0 : soft
-let shade_top = light_top ? #f4f4f4 : #0f141b
-let shade_low = light_low ? #f4f4f4 : #0f141b
+let home_view = page == "skin" ? "you" : page == "worlds" or page == "servers" or page == "create" ? "above" : page != "" or familiar ? beside : "home"
+let tiny = width < 900         // Little room, so everything stands closer
+let edge = tiny ? 14 : 24
+// The place on show, or the last one while there is none.
+let spot = stage and stage.id != "" ? stage.id : len(places) ? pick(places, 0).id : ""
+let stops = min(tiny ? 3 : 4, len(places))
+let stop_gap = tiny ? 6 : 8
+let stop_room = tiny ? min(372, width * 0.52) : min(560, width * 0.46)
+let stop_wide = (stop_room - (tiny ? 16 : 24) - stop_gap * ((tiny ? 3 : 4) - 1)) / (tiny ? 3 : 4)
+
+// Words right on a picture have a hard shadow, so they read on snow too.
+part Loud(words, size) {
+  box {
+    text { absolute: true  left: size > 40 ? 3 : 2  right: size > 40 ? -3 : -2  top: size > 40 ? 3 : 2  text: words  font: big  size: size  weight: 400  line: 1  color: night  wrap: true }
+    text { text: words  font: big  size: size  weight: 400  line: 1  color: ink  wrap: true }
+  }
+}
+part Said(words) { row { self: start  min_height: 30  padding: [4, 10]  radius: 2  align: center  fill: night  shrink: 0  text { text: words  size: 14  color: ink  min_width: 0 } } }
+// Behind a page, and while something opens.
+part Dim() { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0b0e1299  enter 260ms { opacity: 0 } } }
 part Home() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0
     // The portal hides whatever would be here.
     if not staged and not (stage and stage.veil == "portal") {
       column {
-        absolute: true  left: 0  top: 0  right: 0  bottom: 0
-        fill: #0f141b  fill2: #334152  angle: 180
-        if backdrop { image { source: backdrop  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  enter 500ms { opacity: 0 } } }
+        absolute: true  left: 0  top: 0  right: 0  bottom: 0  clip: true  fill: night
+        if flight { image { absolute: true  left: 0  top: 0  width: flight.w  height: flight.h  source: flight.picture  crisp: true } }
+        each p in places { if p.id == spot and p.picture { image { source: p.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover } } }
       }
     }
-    box { absolute: true  left: 0  top: 0  right: 0  height: "20%"  fill: alpha(shade_top, 0.7)  fill2: alpha(shade_top, 0)  angle: 180  opacity: entering or flying ? 0.2 : 1  animate opacity, fill 600ms }
-    box { absolute: true  left: 0  right: 0  bottom: 0  height: "44%"  fill: alpha(shade_low, 0)  fill2: alpha(shade_low, 0.77)  angle: 180  opacity: entering or flying ? 0.2 : 1  animate opacity, fill 600ms }
-    box { absolute: true  left: 0  top: 0  bottom: 0  width: "46%"  fill: alpha(shade_low, 0.46)  fill2: alpha(shade_low, 0)  angle: 90  opacity: entering or flying ? 0.2 : 1  animate opacity, fill 600ms }
-    // Clouds or darkness on the way to another place.
-    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #e6e6e6  opacity: stage and stage.veil == "cloud" ? 1 : 0  animate opacity 620ms }
-    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #101010  opacity: stage and stage.veil == "dark" ? 1 : 0  animate opacity 620ms }
+    // It closes in pixels on the way to another place.
+    if mist { image { absolute: true  left: 0  top: 0  width: mist.w  height: mist.h  source: mist.picture  crisp: true } }
     // The world that opens, if another one was on show.
-    if loading != "" and stage and (stage.veil == "cloud" or stage.veil == "dark") {
-      column {
-        absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0f141b  fill2: #334152  angle: 180  enter 400ms { opacity: 0 }
-        if backdrop { image { source: backdrop  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover } }
-        box { absolute: true  left: 0  right: 0  bottom: 0  height: "44%"  fill: #0f141b00  fill2: #0f141bc4  angle: 180 }
-      }
+    if loading != "" and stage and (stage.veil == "cloud" or stage.veil == "dark") and backdrop {
+      image { source: backdrop  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  enter 400ms { opacity: 0 } }
     }
   }
 }
-part Stop(p) {
-  let here = stage and stage.id == p.id
-  column {
-    width: clamp(width * 0.098, 104, 164)  radius: 4  label: here ? p.name + ", shown" : "Fly to " + p.name
-    on click { home_go(p.id) }
-    y: hover ? -6 : 0  scale: pressed ? 0.97 : 1
-    animate y 320ms spring
-    animate scale 200ms spring
-    box {
-      height: clamp(width * 0.098, 104, 164) / 1.6  radius: 4  fill: #1a222c  clip: true
-      if p.picture { image { source: p.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  radius: 4 } }
-      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 4  border: here ? 3 : 1  border_color: here ? accent : lit }
+part Flat(name, shape) {
+  row {
+    height: 36  padding: [0, 12]  gap: 10  radius: 2  align: center  fill: hover ? faint : clear  color: hover ? ink : soft
+    if shape != "" { Glyph(shape, 16) }
+    Name(name)
+  }
+}
+// The main step of the whole screen.
+part Launch(name, shape) {
+  row {
+    let down = pressed
+    height: tiny ? 56 : 68  padding: pressed ? [6, tiny ? 20 : 30, 0, tiny ? 16 : 26] : [0, tiny ? 20 : 30, 6, tiny ? 16 : 26]  gap: 16  radius: 4  clip: true  align: center  shrink: 0
+    fill: hover ? lighter : accent  color: on_accent
+    if down { box { absolute: true  left: 0  right: 0  top: 0  height: 6  fill: worn } }
+    else {
+      box { absolute: true  left: 0  right: 0  top: 0  height: 2  fill: lighter }
+      box { absolute: true  left: 0  right: 0  bottom: 0  height: 6  fill: worn }
     }
-    text { text: p.name  font: px  size: 18.667  weight: 400  margin: [8, 0, 0, 0]  line: 1.3  color: ink_low }
-    text { text: p.note  size: 12.5  color: soft_low  line: 1.3 }
+    Glyph(shape, 32)
+    text { text: name  size: tiny ? 28 : 37.333  font: px  weight: 400  line: 1 }
+  }
+}
+// A place in small: its picture, a server's icon, or what kind of thing it is.
+part Small16(p, high, server) {
+  box {
+    height: high  clip: true  shrink: 0  align: center  justify: center  fill: faint  color: #7f8f9d
+    if p.picture { image { source: p.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover } }
+    else { Glyph(server ? i_servers : i_worlds, 32) }
+  }
+}
+part Stop(p) {
+  let on = spot == p.id
+  column {
+    width: stop_wide  shrink: 0  radius: 2  label: on ? p.name + ", shown" : "Fly to " + p.name
+    on click { home_go(p.id) }
+    box {
+      Small16(p, floor(stop_wide / 1.6), contains(p.id, "server:"))
+      if on or hover { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  border: 2  border_color: on ? accent : soft } }
+    }
+    box { height: 7 }
+    Name(p.name)
+    text { text: p.day  size: 13  color: soft  line: 1.35 }
   }
 }
 part Main() {
   if not flying and not entering {
     row {
-      absolute: true  left: 0  right: 0  top: 0  padding: [clamp(width * 0.014, 12, 26), clamp(width * 0.028, 20, 44)]  gap: 6  align: center  color: ink_top  animate color 300ms
+      absolute: true  left: edge  top: tiny ? 14 : 20  gap: 12  align: center
       enter 320ms out { opacity: 0  y: -16 }
-      row { grow: 1  gap: 9  align: center  icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }  text { text: "Kestrel"  size: 27  font: big  weight: 400 } }
-      row { radius: 2  on click { set page = "look" }  Quiet("Settings") }
+      box {
+        width: 32  height: 22  shrink: 0
+        icon { absolute: true  left: 2  top: 2  path: i_mark  view: [16, 11]  width: 32  height: 22  color: night }
+        icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
+      }
+      Loud("Kestrel", 27)
+    }
+    row {
+      absolute: true  right: tiny ? 12 : 24  top: tiny ? 10 : 16  padding: 4  gap: 2  radius: 4  fill: night
+      enter 320ms out { opacity: 0  y: -16 }
+      row { radius: 2  on click { set page = "look" }  Flat("Settings", i_general) }
       row {
         radius: 2  label: "Your skin, " + world.player  on click { set page = "skin"  skin_page() }
         row {
-          height: 40  padding: [0, 14]  radius: 2  gap: 9  align: center  font: px  size: 18.667  weight: 400  fill: hover ? hovered : clear
-          animate fill 140ms
-          if skins and skins.face { image { source: skins.face  width: 24  height: 24  radius: 2  fit: cover } }
-          text { text: world.player }
+          height: 36  padding: [0, 12]  radius: 2  gap: 10  align: center  fill: hover ? faint : clear  color: hover ? ink : soft
+          if skins and skins.face { image { source: skins.face  width: 20  height: 20  crisp: true } }
+          Name(world.player)
         }
       }
-      row { radius: 2  on click { set asking = "exit" }  Quiet("Quit") }
+      row { radius: 2  on click { set asking = "exit" }  Flat("Quit", "") }
     }
     column {
-      absolute: true  left: clamp(width * 0.028, 20, 44)  bottom: clamp(width * 0.024, 20, 44)  width: "46%"  color: ink_low  animate color 300ms
+      absolute: true  left: edge  bottom: tiny ? 12 : 24  width: width - stop_room - 2 * edge - 20
       enter 460ms out { opacity: 0  x: -30 }
       each p in places {
-        if stage and stage.id == p.id {
-          text { text: p.when  size: 18.667  font: px  weight: 400  color: soft_low }
-          text { text: p.name  size: (short ? 0.8 : 1) * clamp(width * 0.066, 40, 112) * min(1, 13 / max(1, len(p.name)))  font: big  weight: 400  line: 1  margin: [4, 0, 8, -2] }
-          text { text: p.note  size: 15  color: soft_low }
+        if p.id == spot {
+          let joins = contains(p.id, "server:")
+          Said(p.when)
+          box { height: 8 }
+          Loud(p.name, tiny or len(p.name) > 9 ? 54 : 81)
           row {
-            margin: [short ? 14 : 22, 0, 0, 0]
-            row {
-              radius: 4  label: (contains(p.id, "server:") ? "Join " : "Continue ") + p.name  autofocus: true
-              on click { home_play(p.id) }
-              row {
-                let down = pressed
-                height: short ? 52 : 64  padding: pressed ? [4, 26, 0, 22] : [0, 26, 4, 22]  gap: 14  radius: 4  clip: true  align: center
-                fill: hover ? lighter : accent  color: on_accent
-                Edge(down, true)
-                Glyph(i_play, 16)
-                text { text: contains(p.id, "server:") ? "Join" : "Continue"  size: 28  font: px  weight: 400  line: 1.1 }
-              }
-            }
+            gap: 12  wrap: true  align: center  margin: [14, 0, 0, 0]
+            row { radius: 4  shrink: 0  label: (joins ? "Join " : "Continue ") + p.name  autofocus: true  on click { home_play(p.id) }  Launch(joins ? "Join" : "Continue", i_play) }
+            row { Said(p.note) }
           }
         }
       }
       if len(places) == 0 {
-        text { text: "Kestrel"  size: short ? 54 : clamp(width * 0.084, 54, 116)  font: big  weight: 400  line: 1  margin: [0, 0, short ? 14 : 22, -5] }
-        row { row { radius: 4  on click { set page = "create" }
-          row { let down = pressed  height: short ? 52 : 64  padding: pressed ? [4, 26, 0, 26] : [0, 26, 4, 26]  radius: 4  clip: true  align: center  fill: hover ? lighter : accent  color: on_accent  Edge(down, true)  text { text: "Create a world"  size: 28  font: px  weight: 400  line: 1.1 } } } }
+        Said("Your worlds and servers will be here")
+        box { height: 8 }
+        Loud("Welcome", tiny ? 54 : 81)
+        row { margin: [14, 0, 0, 0]  row { radius: 4  autofocus: true  on click { set page = "create" }  Launch("Create a world", i_plus) } }
       }
     }
     column {
-      absolute: true  right: clamp(width * 0.028, 20, 44)  bottom: clamp(width * 0.024, 20, 44)  gap: 12  align: end
+      absolute: true  right: tiny ? 12 : 24  bottom: tiny ? 12 : 24  padding: tiny ? 8 : 12  gap: tiny ? 8 : 12  radius: 4  fill: base  width: len(places) ? stop_room : 260
       enter 460ms out { opacity: 0  y: 30 }
       row {
-        padding: 4  gap: 4  radius: 4  fill: tint
-        row { radius: 2  on click { set picked = len(worlds) ? pick(worlds, 0).id : ""  set page = "worlds" }  Short("Singleplayer") }
-        row { radius: 2  on click { set server_at = -1  set page = "servers"  servers_check() }  Short("Multiplayer") }
-        row { radius: 2  on click { set page = "create" }  Short("New world") }
+        gap: stop_gap
+        row { grow: 1  width: 0  radius: 2  on click { set picked = len(worlds) ? pick(worlds, 0).id : ""  set page = "worlds" }  Half("Singleplayer", false) }
+        row { grow: 1  width: 0  radius: 2  on click { set server_at = len(servers) ? 0 : -1  set server_form = ""  set page = "servers"  servers_check() }  Half("Multiplayer", false) }
+        if len(places) { row { grow: 1  width: 0  radius: 2  on click { set page = "create" }  Half("New world", false) } }
       }
-      if len(places) > 1 and width > 700 {
-        row { gap: 10  align: end  each p in places { if index < (narrow or short ? 2 : width < 1000 ? 3 : 4) { Stop(p) } } }
-      }
+      if len(places) > 1 { row { gap: stop_gap  each p in places { if index < stops { Stop(p) } } } }
     }
   }
 }
 // Another skin, next to the player who tries it on.
 part Skins() {
-  let across = short ? 5 : 4
+  let wide = min(440, width * 0.48)
+  let across = max(2, floor((wide - 30 + 8) / 96))
   column {
-    absolute: true  left: clamp(width * 0.028, 20, 44)  top: short ? 16 : 40  bottom: short ? 16 : 40  width: min(440, width - 40)
-    enter 460ms out { opacity: 0  x: -30 }
-    column {
-      padding: 20  gap: 10  radius: 4  max_height: height - (short ? 32 : 80)
-      fill: tint
-      row { gap: 10  align: center  shrink: 0
-        text { text: "Your skin"  size: 27  font: big  weight: 400  grow: 1 }
-        row { radius: 2  on click { set page = "" }  Btn("Back", false) }
+    absolute: true  left: 0  top: 0  bottom: 0  width: wide  padding: [18, 12, 16, 18]  fill: base
+    enter 320ms out { opacity: 0  x: -30 }
+    row { gap: 12  align: center  shrink: 0  margin: [0, 0, 12, 0]
+      row { radius: 2  label: "Back"  on click { set page = "" }  Icon(i_back) }
+      Title("Your skin")
+    }
+    row { gap: 10  align: center  shrink: 0  margin: [0, 0, 12, 0]
+      box { grow: 1  width: 0  height: 40  Field()
+        row { height: 40  align: center  padding: [0, 0, 0, 12]  color: soft  Glyph(i_find, 16)
+          input { bind: skin_name  autofocus: true  label: "Minecraft username"  placeholder: "Minecraft username"  limit: 16  grow: 1  height: 40  padding: [0, 10]  color: ink  on submit { if skin_name != "" { skin_find(skin_name) } } } }
       }
-      row { gap: 8  shrink: 0
-        box { grow: 1  height: 42  Field()
-          input { bind: skin_name  autofocus: true  label: "Minecraft username"  placeholder: "Minecraft username"  limit: 16  height: 42  padding: [0, 14]  on submit { skin_find(skin_name) } }
-        }
-        row { radius: 2  disabled: skins and skins.busy  opacity: skins and skins.busy ? 0.5 : 1  on click { skin_find(skin_name) }  row { height: 42  align: center  Btn("Find", true) } }
-      }
-      if skins and skins.told != "" { text { text: skins.told  size: 13  color: soft  wrap: true  shrink: 0 } }
-      if skins {
-        column {
-          max_height: height - (short ? 270 : 318)  scroll: true  gap: 8  padding: 3
-          each r in range(ceil(len(skins.all) / across)) {
-            row { gap: 8  shrink: 0
-              each s in skins.all {
-                if floor(index / across) == r {
-                  column {
-                    width: (min(440, width - 40) - 46 - 8 * (across - 1)) / across  padding: [12, 4, 8, 4]  radius: 4  align: center  gap: 8
-                    label: index == skins.tried ? s.name + ", on" : "Try on " + s.name  on click { skin_try(index) }
-                    fill: hover or index == skins.tried ? hovered : faint  border: 2  border_color: index == skins.tried ? accent : clear
-                    animate fill 140ms
-                    if s.picture != "" { image { source: s.picture  width: 38  height: 76  scale: hover ? 1.07 : 1  y: hover ? -3 : 0  animate scale, y 350ms spring } }
-                    else { box { height: 76 } }
-                    text { text: s.name  size: 18.667  font: px  weight: 400 }
-                  }
-                }
-              }
+      row { radius: 2  label: "Find"  disabled: skin_name == "" or (skins and skins.busy)  opacity: skin_name == "" or (skins and skins.busy) ? 0.5 : 1  on click { skin_find(skin_name) }  Btn(skins and skins.busy ? "Looking" : "Find", false) }
+    }
+    if skins and skins.told != "" { text { text: skins.told  size: 13  color: soft  wrap: true  shrink: 0  margin: [0, 0, 10, 0] } }
+    if skins {
+      column {
+        grow: 1  min_height: 0  scroll: true
+        row {
+          wrap: true  gap: 8  shrink: 0
+          each s in skins.all {
+            column {
+              let on = index == skins.tried
+              width: (wide - 30 - 8 * (across - 1)) / across - 0.1  padding: [12, 4, 9, 4]  radius: 2  align: center  gap: 8  shrink: 0
+              label: on ? s.name + ", on" : "Try on " + s.name  on click { skin_try(index) }
+              fill: hover ? hovered : faint  border: 2  border_color: on ? accent : clear
+              if s.picture != "" { image { source: s.picture  width: 40  height: 80  crisp: true } }
+              else { box { height: 80 } }
+              Name(s.name)
             }
           }
         }
-        if skins.looking { text { text: "Loading more skins"  size: 13  color: soft  shrink: 0 } }
-        row { gap: 8  align: center  shrink: 0
-          if skins.tried == skins.worn {
-            text { text: "This is the skin you wear."  size: 13  color: soft  grow: 1 }
-            row { radius: 2  disabled: skins.busy  on click { skin_file() }  Btn("Use a file", false) }
-          } else {
-            text { text: "Only you see this so far."  size: 13  color: soft  grow: 1  wrap: true }
-            row { radius: 2  on click { skin_undo() }  Btn("Go back", false) }
-            row { radius: 2  disabled: skins.busy  opacity: skins.busy ? 0.5 : 1  on click { skin_wear() }  Btn("Wear it", true) }
-          }
+        if skins.looking { text { text: "Loading more skins"  size: 13  color: soft  shrink: 0  margin: [10, 0, 0, 0] } }
+      }
+      box { height: 2  fill: rule  shrink: 0  margin: [0, 6, 12, 0] }
+      text { text: skins.tried == skins.worn ? "This is the skin you wear." : "Only you see this so far."  size: 13  color: soft  shrink: 0  margin: [0, 0, 8, 0] }
+      row { gap: 8  shrink: 0
+        if skins.tried == skins.worn {
+          row { radius: 2  disabled: skins.busy  on click { skin_file() }  Btn("Use a file", false) }
+        } else {
+          row { radius: 2  disabled: skins.busy  opacity: skins.busy ? 0.5 : 1  on click { skin_wear() }  Btn("Wear it", true) }
+          row { radius: 2  on click { skin_undo() }  Btn("Go back", false) }
         }
       }
     }
   }
 }
-part Quiet(name) {
-  row { height: 40  padding: [0, 14]  radius: 2  align: center  font: px  size: 18.667  weight: 400  fill: hover ? hovered : clear  animate fill 140ms  text { text: name } }
-}
-part Short(name) {
-  row { height: 36  padding: [0, 15]  radius: 2  align: center  font: px  size: 18.667  weight: 400  fill: hover ? hovered : clear  animate fill 140ms  text { text: name } }
-}
-part Tile(name, at) {
-  row {
-    width: 36  height: 36  radius: 2  align: center  justify: center  shrink: 0
-    fill: pick([#f2f2f2, #c9c9c9, #a3a3a3, #dedede], at)
-    text { text: upper(first(name))  color: #151515  font: px  size: 18.667  weight: 400 }
+part Loading() {
+  Dim()
+  column {
+    absolute: true  left: edge  right: edge  bottom: 28  gap: 12
+    Loud(loading, tiny ? 54 : 81)
+    Said("Opening the world")
   }
 }
-part Loading() {
-  column {
-    absolute: true  left: 0  right: 0  bottom: 0  padding: clamp(width * 0.04, 24, 56)
-    text { text: loading  size: clamp(width * 0.06, 38, 76)  font: big  weight: 400  line: 1.15 }
-    text { text: "Opening"  size: 16  margin: [12, 0, 0, 0] }
+
+// What just happened, over the main menu and its pages.
+part Toast() {
+  if message != "" {
+    row {
+      absolute: true  left: 50%  x: -50%  bottom: page == "" ? height - (tiny ? 112 : 64) : 20  min_height: 42  padding: [6, 6, 6, 14]  gap: 12  radius: 2  align: center  fill: accent  color: on_accent  max_width: width - 40
+      enter 200ms out { y: 12  opacity: 0 }
+      text { text: message  wrap: true  min_width: 0 }
+      if undo != "" {
+        row { radius: 2  label: "Undo"  on click { if undo == "server" { server_restore() } else { world_restore(undo) }  message_clear() }
+          column { padding: [4, 4]  fill: hover ? lighter : clear  Name("Undo")  box { height: 2  fill: on_accent } } }
+      }
+      row { radius: 2  label: "Dismiss"  on click { message_clear() }  row { width: 28  height: 28  radius: 2  align: center  justify: center  fill: hover ? lighter : clear  Glyph(i_cross, 12) } }
+    }
   }
 }
 
@@ -937,7 +962,7 @@ part OldMain() {
   column {
     absolute: true  left: 0  right: 0  top: 0  bottom: 0  align: center  justify: center  gap: short ? 6 : 9  padding: 20
     enter 300ms out { opacity: 0 }
-    column { align: center  margin: [0, 0, short ? 14 : 34, 0]  text { text: "Kestrel"  size: short ? 48 : clamp(width * 0.07, 54, 92)  font: big  weight: 400  line: 1 }  text { text: "Minecraft 1.8.9"  color: soft } }
+    column { align: center  margin: [0, 0, short ? 14 : 34, 0]  Loud("Kestrel", short ? 54 : 81)  row { justify: center  margin: [8, 0, 0, 0]  Said("Minecraft 1.8.9") } }
     column {
       width: min(420, width - 40)  gap: short ? 6 : 9
       row { To("Singleplayer", "worlds") }
@@ -947,7 +972,7 @@ part OldMain() {
       row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Options", "options")  row { grow: 1  width: 0  radius: 2  on click { set asking = "exit" }  Slab("Quit game") } }
     }
   }
-  row { absolute: true  left: 12  bottom: 10  size: 12.5  color: soft  text { text: "Playing as " + world.player } }
+  row { absolute: true  left: 12  bottom: 10  Said("Playing as " + world.player) }
 }
 part OldPause() {
   column {
@@ -1085,7 +1110,6 @@ part Icon(shape) {
 }
 part Page() {
   if query != "" { Found() }
-  else if page == "create" { Create() }
   // Each has a list of its own, so that it starts at the top.
   else { each p in ["here", "progress", "shots", "notes", "stats", "hud", "theme", "look", "world", "sound", "speed", "controls", "chat", "general", "plugins", "plugin", "profile", "packs", "player"] { if page == p { column {
     grow: 1  min_height: 0  scroll: true  padding: [14, 18, 24, 18]
@@ -1732,108 +1756,100 @@ part Stats() {
 
 // ---------- Worlds and servers ----------
 // One page for both. Each is a box with a picture, and the chosen one opens beside them.
-let gutter = clamp(width * 0.02, 12, 26)
-let side = clamp(width * 0.25, 236, 340)
+let inset = tiny ? 8 : 16
+let side = tiny ? 270 : 330
 let server_on = len(servers) > server_at and server_at >= 0
-let side_open = page == "worlds" ? picked != "" and picked != "deleted worlds" : server_on or server_form != ""
+// There is no room for both in a very small window, so the side covers the list.
 let over_boxes = width < 640
-let room = width - 2 * gutter - (side_open and not over_boxes ? side + 14 : 0)
-let per_row = max(1, floor((room + 14) / (width < 1000 ? 206 : 250)))
-let card = (room - 14 * (per_row - 1)) / per_row - 0.1
+let side_open = page == "worlds" ? picked != "" and picked != "deleted worlds" : page == "servers" ? server_on or server_form != "" : false
+let list_wide = width - 2 * inset - (over_boxes ? 0 : side)
+let card_gap = tiny ? 8 : 12
+let room = list_wide - 18 - 18
+let per_row = max(1, floor((room + card_gap) / ((tiny ? 180 : 220) + card_gap)))
+let card = (room - card_gap * (per_row - 1)) / per_row - 0.1
 
 let shown_worlds = filter(filter(worlds, "name", seeking), "mode", world_kind == "All" ? "" : world_kind)
 let shown_servers = filter(servers, "find", seeking)
 // A whole address that isn't saved yet can be joined right away.
 let unknown = len(shown_servers) == 0 and contains(seeking, ".") and len(seeking) > 3 and not contains(seeking, " ")
+let odd_address = contains(server_address, " ") or contains(server_address, "/")
 
 part Signal(ping) {
   row {
-    height: 11  gap: 1.5  align: end  shrink: 0
-    each tall in [4, 5.5, 7, 9, 11] { box { width: 3  height: tall  radius: 0  fill: ping >= 0 and index < (ping < 60 ? 5 : ping < 120 ? 4 : ping < 200 ? 3 : 2) ? (ping < 200 ? ink : #ffb185) : #ffffff40 } }
+    height: 14  gap: 2  align: end  shrink: 0
+    each tall in [5, 8, 11, 14] { box { width: 4  height: tall  fill: ping >= 0 and index < (ping < 60 ? 4 : ping < 120 ? 3 : ping < 200 ? 2 : 1) ? (ping < 200 ? good : bad) : lit } }
   }
 }
-// The picture on top. A server without one shows its icon, large and dim.
-part View16(p, high) {
+// The picture on top. A server without one shows its icon.
+part View16(p, high, server) {
   box {
-    height: high  clip: true  shrink: 0  fill: #1a222c  fill2: #27323f  angle: 180
-    if p.picture { image { source: p.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  zoom: hover ? 1.045 : 1  animate zoom 500ms out  enter 300ms { opacity: 0 } } }
-    else if p.icon {
-      image { source: p.icon  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  zoom: 1.6 }
-      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0f141bb0 }
-    }
+    height: high  clip: true  shrink: 0  align: center  justify: center  fill: faint  color: #7f8f9d
+    if p.picture { image { source: p.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  enter 300ms { opacity: 0 } } }
+    else if server and p.icon { row { padding: 12  fill: night  image { source: p.icon  width: 40  height: 40  crisp: true } } }
+    else { Glyph(server ? i_servers : i_worlds, 32) }
   }
 }
-part Logo(s) {
-  if s.icon { image { source: s.icon  width: 34  height: 34  radius: 2  shrink: 0 } }
-  else { Tile(s.name, 0) }
-}
-part Tag(words) {
-  row { absolute: true  left: 9  top: 9  height: 24  padding: [0, 9]  radius: 2  align: center  fill: night  size: 18.667  font: px  weight: 400  text { text: words } }
-}
+part Tag(words) { row { absolute: true  left: 8  top: 8  min_height: 27  padding: [0, 8]  radius: 2  align: center  fill: night  Name(words) } }
 // On a box, to start it right away.
 part Dart(on) {
   row {
-    width: 36  height: 36  radius: 2  align: center  justify: center
-    fill: hover or on ? accent : faint  color: hover or on ? on_accent : ink
-    scale: pressed ? 0.94 : 1
-    animate fill 140ms
-    animate scale 240ms spring
+    let down = pressed
+    width: 34  height: 34  padding: pressed ? [4, 0, 0, 0] : [0, 0, 4, 0]  radius: 2  clip: true  align: center  justify: center  shrink: 0
+    fill: on ? (hover ? lighter : accent) : hover ? hovered : faint  color: on ? on_accent : ink
+    Edge(down, on)
     Glyph(i_play, 16)
   }
 }
-part Under(p, note, on) {
-  row {
-    height: 62  padding: [0, 54, 0, 12]  gap: 10  align: center
-    if p.address { Logo(p) }
-    column {
-      grow: 1  min_width: 0  gap: 1
-      text { text: p.name  size: 18.667  font: px  weight: 400 }
-      row {
-        gap: 8  align: center  color: soft  size: 12.5
-        if p.address and p.state == "on" { Signal(p.ping) }
-        text { text: note  min_width: 0 }
-      }
-    }
-  }
-}
-part Around(on) { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 4  border: on ? 2.5 : 1  border_color: on ? accent : rule } }
+part Around(on) { if on { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 2  border: 2  border_color: accent } } }
 part WorldBox(w, newest) {
   box {
     let on = picked == w.id
-    width: card  radius: 4  clip: true  shrink: 0  fill: hover ? faint : base  animate fill 160ms
+    width: card  radius: 2  clip: true  shrink: 0  fill: on ? chosen : hover ? faint : raised
     column {
-      radius: 4  label: w.name  on click { set renaming = ""  set picked = on ? "" : w.id }
-      View16(w, card * 0.5625)
-      Under(w, w.mode + ", " + (w.day == "Today" or w.day == "Yesterday" ? lower(w.day) : w.day), on)
+      radius: 2  label: w.name  on click { set renaming = ""  set picked = on ? "" : w.id }
+      View16(w, floor(card * 0.5625), false)
+      column { min_height: 54  padding: [9, 54, 9, 12]  justify: center  gap: 1  Name(w.name)  text { text: w.mode + ", " + (w.day == "Today" or w.day == "Yesterday" ? lower(w.day) : w.day)  size: 13  color: soft } }
     }
     if newest { Tag("Last played") }
-    row { absolute: true  right: 11  bottom: 13  radius: 2  label: "Play " + w.name  on click { set picked = w.id  world_play(w.id) }  Dart(on) }
+    row { absolute: true  right: 10  bottom: 11  radius: 2  label: "Play " + w.name  on click { set picked = w.id  world_play(w.id) }  Dart(on) }
     Around(on)
   }
 }
 part ServerBox(s) {
   box {
     let on = server_at == s.id and server_form != "add"
-    width: card  radius: 4  clip: true  shrink: 0  fill: hover ? faint : base  animate fill 160ms
+    width: card  radius: 2  clip: true  shrink: 0  fill: on ? chosen : hover ? faint : raised
     column {
-      radius: 4  label: s.name  on click { set server_form = ""  set server_at = on ? -1 : s.id }
-      View16(s, card * 0.5625)
-      Under(s, s.state == "off" ? "Can't reach it" : s.state == "wait" ? "Checking" : s.state == "on" and s.now != "" ? s.count + " playing" : s.address, on)
+      radius: 2  label: s.name  on click { set server_form = ""  set server_at = on ? -1 : s.id }
+      View16(s, floor(card * 0.5625), true)
+      row {
+        min_height: 54  padding: [9, 54, 9, 12]  gap: 10  align: center
+        if s.picture and s.icon { image { source: s.icon  width: 32  height: 32  shrink: 0  crisp: true } }
+        column {
+          grow: 1  min_width: 0  gap: 1
+          Name(s.name)
+          row {
+            gap: 7  align: center  color: soft
+            if s.state == "on" { Signal(s.ping) }
+            text { text: s.state == "off" ? "Can't reach it" : s.state == "wait" ? "Checking" : s.state == "on" and s.now != "" ? s.count + " playing" : s.address  size: 13  min_width: 0 }
+          }
+        }
+      }
     }
     Tag(s.day == "" ? "Never joined" : s.day)
-    row { absolute: true  right: 11  bottom: 13  radius: 2  label: "Join " + s.name  on click { set server_at = s.id  server_join(s.address) }  Dart(on) }
+    row { absolute: true  right: 10  bottom: 11  radius: 2  label: "Join " + s.name  on click { set server_at = s.id  server_join(s.address) }  Dart(on) }
     Around(on)
   }
 }
 part Fact(name, value) {
-  if value != "" { row { gap: 12  min_height: 24  text { text: name  color: soft  grow: 1 }  text { text: value  min_width: 0  text_align: end } } }
+  if value != "" { row { gap: 12  min_height: 27  align: center  shrink: 0  text { text: name  size: 13  color: soft  grow: 1  shrink: 0 }  Name(value) } }
 }
 // One of two buttons beside each other.
 part Half(name, danger) {
   row {
     let down = pressed
-    grow: 1  height: short ? 36 : 40  padding: pressed ? [4, 0, 0, 0] : [0, 0, 4, 0]  radius: 2  clip: true  align: center  justify: center
-    fill: hover ? (danger ? bad : hovered) : faint
+    grow: 1  height: 38  padding: pressed ? [4, 4, 0, 4] : [0, 4, 4, 4]  radius: 2  clip: true  align: center  justify: center
+    fill: hover ? (danger ? bad : hovered) : faint  color: danger and not hover ? #ff8f80 : ink
     Edge(down, false)
     Name(name)
   }
@@ -1841,250 +1857,249 @@ part Half(name, danger) {
 part Start(name, play) {
   row {
     let down = pressed
-    grow: 1  height: short ? 42 : 48  padding: pressed ? [4, 0, 0, 0] : [0, 0, 4, 0]  radius: 2  clip: true  gap: 10  align: center  justify: center
+    grow: 1  height: 46  padding: pressed ? [4, 0, 0, 0] : [0, 0, 4, 0]  radius: 2  clip: true  gap: 10  align: center  justify: center
     fill: hover ? lighter : accent  color: on_accent
     Edge(down, true)
     if play { Glyph(i_play, 16) }
     Name(name)
   }
 }
+// Only where the side covers the list.
 part Shut() {
-  row { absolute: true  right: 8  top: 8  radius: 2  label: "Close"  on click { set picked = ""  set server_at = -1  set server_form = "" }  row { width: 32  height: 32  radius: 2  align: center  justify: center  fill: hover ? #334152 : night  Glyph(i_cross, 16) } }
+  if over_boxes { row { absolute: true  right: 8  top: 8  radius: 2  label: "Close"  on click { set picked = ""  set server_at = -1  set server_form = "" }  Icon(i_cross) } }
 }
 part WorldSide(w) {
-  View16(w, side * (short ? 0.38 : 0.5625))
   column {
-    grow: 1  padding: 14  gap: 10
-    if renaming == w.id {
-      box { height: 38  shrink: 0  Field()  input {
-        bind: world_name  label: "World name"  autofocus: true  limit: 32  height: 38  padding: [0, 12]
-        on submit { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
-        on leave { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
-      } }
-    } else { text { text: w.name  size: 27  font: big  weight: 400  line: 1.25  wrap: true } }
+    grow: 1  min_height: 0  scroll: true
+    View16(w, short ? 96 : 150, false)
     column {
-      shrink: 0
+      padding: [14, 16]  shrink: 0
+      if renaming == w.id {
+        box { height: 40  shrink: 0  Field()  input {
+          bind: world_name  label: "World name"  autofocus: true  limit: 32  height: 40  padding: [0, 12]
+          on submit { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
+          on leave { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
+        } }
+      } else { text { text: w.name  size: 27  font: big  weight: 400  line: 1.1  wrap: true } }
+      box { height: 10 }
       Fact("Game mode", w.mode)  Fact("Last played", w.when)  Fact("Difficulty", w.level)  Fact("World type", w.type)
       Fact("Commands", w.cheats ? "Allowed" : "Off")  Fact("Size", w.size)
-      row { gap: 12  min_height: 24  text { text: "Seed"  color: soft  grow: 1 }  row { radius: 2  label: "Copy seed"  color: hover ? ink : soft  on click { copy(w.seed, "Copied seed " + w.seed + ".") }  text { text: w.seed  color: ink } } }
-    }
-    box { grow: 1 }
-    column {
-      gap: 7  shrink: 0
-      row { radius: 2  label: "Play " + w.name  on click { world_play(w.id) }  Start("Play", true) }
-      row { gap: 7
+      row { gap: 12  min_height: 27  align: center  text { text: "Seed"  size: 13  color: soft  grow: 1  shrink: 0 }
+        row { radius: 2  label: "Copy seed"  min_width: 0  on click { copy(w.seed, "Copied seed " + w.seed + ".") }  column { min_width: 0  Name(w.seed)  box { height: 2  fill: hover ? ink : lit } } } }
+      box { height: 10 }
+      row { gap: 8
         row { grow: 1  width: 0  radius: 2  label: "Rename " + w.name  on click { set world_name = w.name  set renaming = w.id }  Half("Rename", false) }
         row { grow: 1  width: 0  radius: 2  on click { world_backup(w.id) }  Half("Back up", false) } }
-      row { gap: 7
+      row { gap: 8  margin: [8, 0, 0, 0]
         row { grow: 1  width: 0  radius: 2  on click { world_copy(w.id) }  Half("Duplicate", false) }
         row {
           grow: 1  width: 0  radius: 2
           on click {
             set c_name = w.name + " 2"  set c_mode = w.mode == "Adventure" or w.mode == "Spectator" ? "Survival" : w.mode  set c_level = w.level == "" ? "Normal" : w.level
             set c_type = w.kind == "flat" or w.kind == "largeBiomes" or w.kind == "amplified" ? w.kind : "default"
-            if w.kind == "flat" and w.code != "" { set c_code = w.code }
+            if w.kind == "flat" and w.code != "" { set c_code = w.code  maker_open("flat", w.code) }
             set c_seed = w.seed  set c_cheats = w.cheats  set page = "create"
           }
           Half("Recreate", false)
         } }
-      row { gap: 7
+      row { gap: 8  margin: [8, 0, 0, 0]
         row { grow: 1  width: 0  radius: 2  on click { world_folder(w.id) }  Half("Open folder", false) }
-        row { grow: 1  width: 0  radius: 2  label: "Delete " + w.name  on click { set picked = ""  world_delete(w.id) }  Half("Delete", true) } }
+        row { grow: 1  width: 0  radius: 2  label: "Delete " + w.name  on click { set asking = "world" }  Half("Delete", true) } }
     }
   }
+  box { height: 2  fill: rule  shrink: 0 }
+  row { padding: [12, 16, 16, 16]  shrink: 0  row { grow: 1  radius: 2  label: "Play " + w.name  on click { world_play(w.id) }  Start("Play", true) } }
   Shut()
 }
 part ServerSide(s) {
-  View16(s, side * (short ? 0.38 : 0.5625))
   column {
-    grow: 1  padding: 14  gap: 10
-    row {
-      gap: 10  align: center  shrink: 0  Logo(s)
-      column { grow: 1  min_width: 0  text { text: s.name  size: 27  font: big  weight: 400  line: 1.25  wrap: true }  row { radius: 2  label: "Copy address"  on click { copy(s.address, "Copied the address.") }  text { text: s.address  size: 12.5  color: hover ? ink : soft } } }
-    }
-    if s.state == "on" and s.note != "" { column { padding: [9, 11]  radius: 2  fill: #0000004d  shrink: 0  clip: true  each l in s.lines { text { runs: l  size: 12.5  line: 1.5  wrap: true } } } }
+    grow: 1  min_height: 0  scroll: true
+    View16(s, short ? 96 : 150, true)
     column {
-      shrink: 0
+      padding: [14, 16]  shrink: 0
+      text { text: s.name  size: 27  font: big  weight: 400  line: 1.1  wrap: true }
+      row { row { radius: 2  min_width: 0  label: "Copy address"  on click { copy(s.address, "Copied the address.") }  text { text: s.address  size: 13  color: hover ? ink : soft } } }
+      if s.state == "on" and s.note != "" { column { padding: [9, 12]  margin: [10, 0, 0, 0]  radius: 2  fill: sunk  shrink: 0  clip: true  each l in s.lines { text { runs: l  size: 13  line: 1.5  wrap: true } } } }
+      box { height: 10 }
       if s.state == "on" {
         Fact("Players", s.now)
-        row { gap: 12  min_height: 24  align: center  text { text: "Connection"  color: soft  grow: 1 }  Signal(s.ping)  text { text: s.ping + " ms"  margin: [0, 0, 0, -6] } }
+        row { gap: 8  min_height: 27  align: center  text { text: "Connection"  size: 13  color: soft  grow: 1 }  Signal(s.ping)  Name(s.ping + " ms") }
       } else { Fact("Connection", s.state == "off" ? "Can't reach it" : s.state == "wait" ? "Checking" : "") }
       Fact("Last joined", s.when == "" ? "Never" : s.when)
       Fact("Resource packs", s.packs)
-    }
-    box { grow: 1 }
-    column {
-      gap: 7  shrink: 0
-      row { radius: 2  label: "Join " + s.name  on click { server_join(s.address) }  Start("Join", true) }
-      row { gap: 7
+      box { height: 10 }
+      row { gap: 8
         row { grow: 1  width: 0  radius: 2  label: "Edit " + s.name  on click { set server_name = s.name  set server_address = s.address  set server_pack = s.packs  set server_form = "edit" }  Half("Edit", false) }
         row { grow: 1  width: 0  radius: 2  label: "Remove " + s.name  on click { set server_at = -1  server_remove(s.id) }  Half("Remove", true) } }
     }
   }
+  box { height: 2  fill: rule  shrink: 0 }
+  row { padding: [12, 16, 16, 16]  shrink: 0  row { grow: 1  radius: 2  label: "Join " + s.name  on click { server_join(s.address) }  Start("Join", true) } }
   Shut()
 }
+part Lab(name) { text { text: name  size: 13  color: soft  margin: [12, 0, 5, 0]  shrink: 0 } }
 part ServerForm() {
   let adding = server_form == "add"
   column {
-    grow: 1  padding: 14  gap: 12
-    text { text: adding ? "Add a server" : "Edit server"  size: 27  font: big  weight: 400  shrink: 0 }
-    column { gap: 5  shrink: 0  text { text: "Name"  size: 12.5  color: soft }  box { height: 38  Field()  input { bind: server_name  label: "Server name"  autofocus: true  limit: 32  height: 38  padding: [0, 12]  on submit { if server_address != "" { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" } } } } }
-    column { gap: 5  shrink: 0  text { text: "Address"  size: 12.5  color: soft }  box { height: 38  Field()  input { bind: server_address  label: "Address"  placeholder: "play.example.net"  limit: 200  height: 38  padding: [0, 12]  on submit { if server_address != "" { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" } } } } }
-    column {
-      gap: 5  shrink: 0  text { text: "Resource packs from this server"  size: 12.5  color: soft }
-      row { radius: 2  padding: 2  gap: 2  self: start  fill: sunk  each n in ["Ask", "Always", "Never"] { row { radius: 2  label: "Server resource packs, " + n  on click { set server_pack = n }  Pill(n, server_pack == n) } } }
-    }
+    grow: 1  min_height: 0  scroll: true  padding: [14, 16]
+    Title2(adding ? "Add a server" : "Edit server")
+    Lab("Name")
+    box { height: 40  shrink: 0  Field()  input { bind: server_name  label: "Server name"  autofocus: true  limit: 32  height: 40  padding: [0, 12]  on submit { if server_address != "" and not odd_address { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" } } } }
+    Lab("Address")
+    box { height: 40  shrink: 0  Field()  input { bind: server_address  label: "Address"  placeholder: "play.example.net"  limit: 200  height: 40  padding: [0, 12]  on submit { if server_address != "" and not odd_address { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" } } } }
+    if odd_address { text { text: "An address has no spaces or slashes."  size: 13  color: #ff8f80  margin: [6, 0, 0, 0]  wrap: true  shrink: 0 } }
+    Lab("Resource packs from this server")
+    row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Ask", "Always", "Never"] { row { grow: 1  width: 0  justify: center  radius: 2  label: "Server resource packs, " + n  on click { set server_pack = n }  Pill(n, server_pack == n) } } }
     if not adding {
-      row { gap: 7  shrink: 0
+      row { gap: 8  shrink: 0  margin: [16, 0, 0, 0]
         row { grow: 1  width: 0  radius: 2  disabled: server_at == 0  opacity: server_at == 0 ? 0.45 : 1  on click { server_move(server_at, -1)  set server_at = server_at - 1 }  Half("Move earlier", false) }
         row { grow: 1  width: 0  radius: 2  disabled: server_at == len(servers) - 1  opacity: server_at == len(servers) - 1 ? 0.45 : 1  on click { server_move(server_at, 1)  set server_at = server_at + 1 }  Half("Move later", false) } }
     }
-    box { grow: 1 }
-    row { gap: 7  shrink: 0
-      row { grow: 1  width: 0  radius: 2  on click { set server_form = "" }  Half("Cancel", false) }
-      row { grow: 1  width: 0  radius: 2  disabled: server_address == ""  opacity: server_address == "" ? 0.45 : 1  on click { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" }  Start(adding ? "Add" : "Save", false) } }
+  }
+  box { height: 2  fill: rule  shrink: 0 }
+  row { gap: 8  shrink: 0  align: center  padding: [12, 16, 16, 16]
+    row { grow: 1  width: 0  radius: 2  on click { set server_form = "" }  Half("Cancel", false) }
+    row { grow: 1  width: 0  radius: 2  disabled: server_address == "" or odd_address  opacity: server_address == "" or odd_address ? 0.45 : 1  on click { if server_address != "" and not odd_address { if server_form == "add" { server_add(server_address)  server_edit(len(servers), server_name == "" ? server_address : server_name, server_address)  server_packs(len(servers), server_pack)  set server_at = len(servers)  set seeking = ""  servers_check() } else { server_edit(server_at, server_name, server_address)  server_packs(server_at, server_pack) }  set server_form = "" } }  Btn2(adding ? "Add" : "Save") } }
+}
+part Btn2(name) {
+  row {
+    let down = pressed
+    grow: 1  height: 38  padding: pressed ? [4, 4, 0, 4] : [0, 4, 4, 4]  radius: 2  clip: true  align: center  justify: center  fill: hover ? lighter : accent  color: on_accent
+    Edge(down, true)
+    Name(name)
   }
 }
-part Kind(name, on) { row { height: 32  padding: [0, narrow ? 9 : 12]  radius: 2  align: center  font: px  size: 18.667  weight: 400  fill: on ? chosen : hover ? faint : clear  color: on ? ink : soft  animate fill, color 140ms  text { text: name } } }
-part Empty(name, note) { column { width: "100%"  padding: [short ? 24 : 60, 10]  gap: 8  align: center  text { text: name  size: 18.667  font: px  weight: 400 }  text { text: note  color: soft } } }
+part Empty(name, note) { column { width: 100%  padding: [short ? 24 : 40, 10]  gap: 8  align: center  if name != "" { Name(name) }  if note != "" { text { text: note  size: 13  color: soft  wrap: true  text_align: center } } } }
 part Places() {
   let own = page == "worlds"
-  box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0b0e12a0  enter 260ms { opacity: 0 } }
+  Dim()
   row {
-    absolute: true  left: 0  top: 0  right: 0  bottom: 0  padding: gutter  gap: 14
+    absolute: true  left: inset  top: inset  right: inset  bottom: inset  radius: 4  clip: true  fill: base
     enter 320ms out { y: 12  opacity: 0 }
     column {
-      grow: 1  min_width: 0  gap: 10
+      grow: 1  width: 0  min_height: 0  padding: [18, 12, 0, 18]
       row {
-        padding: 8  gap: 8  radius: 4  align: center  shrink: 0  fill: base
-        row { radius: 2  label: "Back to the main menu"  on click { set page = "" }  row { width: 38  height: 38  radius: 2  align: center  justify: center  fill: hover ? hovered : clear  Glyph(i_back, 16) } }
+        gap: 12  align: center  shrink: 0  margin: [0, 6, 12, 0]
+        row { radius: 2  label: "Back to the main menu"  on click { set page = "" }  Icon(i_back) }
         row {
           padding: 2  gap: 2  radius: 2  fill: sunk  shrink: 0
           each p in [["worlds", "Worlds"], ["servers", "Servers"]] {
             row {
               radius: 2  label: pick(p, 1)
-              on click { set seeking = ""  set server_form = ""  if page != pick(p, 0) and pick(p, 0) == "servers" { servers_check() }  set page = pick(p, 0) }
-              row { let on = page == pick(p, 0)  height: 32  padding: [0, 13]  radius: 2  align: center  font: px  size: 18.667  weight: 400  fill: on ? accent : hover ? faint : clear  color: on ? on_accent : ink  animate fill 140ms  text { text: pick(p, 1) } }
+              on click {
+                set seeking = ""  set server_form = ""
+                if page != pick(p, 0) { if pick(p, 0) == "servers" { set server_at = len(servers) ? 0 : -1  servers_check() } else { set picked = len(worlds) ? pick(worlds, 0).id : "" } }
+                set page = pick(p, 0)
+              }
+              Pill(pick(p, 1), page == pick(p, 0))
             }
           }
         }
         box {
-          grow: 1  min_width: 0  height: 38  Field()
-          row { height: 38  align: center  padding: [0, 0, 0, 11]  color: soft  Glyph(i_find, 16)
+          grow: 1  width: 0  height: 40  Field()
+          row { height: 40  align: center  padding: [0, 0, 0, 12]  color: soft  Glyph(i_find, 16)
             input {
-              bind: seeking  grow: 1  height: 38  padding: [0, 10]  color: ink  limit: 200  autofocus: seek  on leave { set seek = false }
-              label: own ? "Search worlds" : "Search servers or type an address"  placeholder: own ? "Search worlds" : width < 1000 ? "Search or address" : "Search, or type an address"
+              bind: seeking  grow: 1  height: 40  padding: [0, 10]  color: ink  limit: 200  autofocus: seek  on leave { set seek = false }
+              label: own ? "Search worlds" : "Search servers or type an address"  placeholder: own ? "Find a world" : "Name or address"
               on submit { if not own and unknown { server_join(seeking) } }
             } }
         }
         row {
-          radius: 2  label: own ? "Create a world" : "Add a server"
+          radius: 2  shrink: 0  label: own ? "Create a world" : "Add a server"
           on click { if own { set page = "create" } else { set server_name = ""  set server_address = ""  set server_pack = "Ask"  set server_form = "add" } }
-          row { height: 38  padding: [0, narrow ? 10 : 14]  gap: 8  radius: 2  align: center  font: px  size: 18.667  weight: 400  fill: hover ? hovered : faint  Glyph(i_plus, 16)  if not narrow { text { text: own ? "Create world" : "Add server" } } }
+          if tiny { Icon(i_plus) } else {
+            row { let down = pressed  height: 40  padding: pressed ? [4, 14, 0, 14] : [0, 14, 4, 14]  gap: 10  radius: 2  clip: true  align: center  fill: hover ? hovered : faint  Edge(down, false)  Glyph(i_plus, 16)  Name(own ? "New" : "Add") }
+          }
         }
       }
       row {
-        gap: 2  align: center  shrink: 0
+        align: center  gap: 12  shrink: 0  margin: [0, 6, 12, 0]
         if own {
-          each m in ["All", "Survival", "Creative", "Hardcore"] { row { radius: 2  label: m + " worlds"  on click { set world_kind = m  if picked == "deleted worlds" { set picked = "" } }  Kind(m, picked != "deleted worlds" and world_kind == m) } }
-          box { grow: 1 }
-          if len(trash) { row { radius: 2  label: "Deleted worlds (" + len(trash) + ")"  on click { set picked = "deleted worlds" }  Kind("Deleted (" + len(trash) + ")", picked == "deleted worlds") } }
+          row {
+            padding: 2  gap: 2  radius: 2  fill: sunk  wrap: true
+            each m in ["All", "Survival", "Creative", "Hardcore"] { row { radius: 2  label: m + " worlds"  on click { set world_kind = m  if picked == "deleted worlds" { set picked = "" } }  Pill(m, picked != "deleted worlds" and world_kind == m) } }
+            if len(trash) { row { radius: 2  label: "Deleted worlds (" + len(trash) + ")"  on click { set picked = "deleted worlds" }  Pill("Deleted " + len(trash), picked == "deleted worlds") } }
+          }
         } else {
-          Kind("Your servers", true)
-          box { grow: 1 }
-          row { radius: 2  on click { servers_check() }  Kind("Refresh", false) }
+          text { text: "Players and connection from when you opened this page"  size: 13  color: soft  grow: 1  width: 0  wrap: true }
+          row { radius: 2  on click { servers_check() }  Btn("Refresh", false) }
         }
       }
       column {
-        grow: 1  min_height: 0  scroll: true
+        grow: 1  min_height: 0  scroll: true  padding: [0, 6, 18, 0]
         if own and picked == "deleted worlds" and len(trash) {
-          text { text: "They stay in Kestrel's folder until you delete the files there."  color: soft  wrap: true  margin: [2, 0, 12, 2]  shrink: 0 }
+          text { text: "They stay in Kestrel's folder until you delete the files there."  size: 13  color: soft  wrap: true  margin: [0, 0, 10, 0]  shrink: 0 }
           each t in trash {
-            row { min_height: 58  padding: [0, 14]  gap: 14  radius: 4  align: center  shrink: 0  margin: [0, 0, 8, 0]  fill: base  Words(t.name, t.size, "")  row { radius: 2  label: "Restore " + t.name  on click { world_restore(t.id) }  Small("Restore", false) } }
+            row { min_height: 56  padding: [8, 10]  gap: 12  radius: 2  align: center  shrink: 0  margin: [0, 0, 4, 0]  fill: raised  Words(t.name, t.size, "")  row { radius: 2  label: "Restore " + t.name  on click { world_restore(t.id) }  Btn("Restore", false) } }
           }
-          row { row { radius: 2  on click { trash_folder() }  Small("Open folder", false) } }
+          row { margin: [8, 0, 0, 0]  shrink: 0  row { radius: 2  on click { trash_folder() }  Btn("Open folder", false) } }
         } else {
+          if own and begun and seeking == "" and world_kind == "All" {
+            row {
+              min_height: 56  padding: [8, 10]  margin: [0, 0, 12, 0]  radius: 2  gap: 12  align: center  shrink: 0  fill: raised
+              Words(c_name == "" ? "New world" : c_name, "Not created yet", "")
+              row { radius: 2  label: "Go on with " + c_name  on click { set page = "create" }  Btn("Go on", false) }
+            }
+          }
           row {
-            wrap: true  gap: 14  shrink: 0
+            wrap: true  gap: card_gap  shrink: 0
             if own {
-              if begun and seeking == "" {
-                row {
-                  width: "100%"  padding: [8, 14]  radius: 4  gap: 12  align: center  fill: hover ? faint : base  label: c_name + ", not created yet"
-                  on click { set page = "create" }
-                  Words(c_name == "" ? "New world" : c_name, "Not created yet", "")
-                }
+              each w in shown_worlds { WorldBox(w, w.id == pick(worlds, 0).id and seeking == "") }
+              if len(shown_worlds) == 0 {
+                if len(worlds) { Empty("", "No worlds here.") }
+                else { column { width: 100%  padding: [short ? 24 : 40, 10]  gap: 12  align: center  text { text: "No worlds yet."  size: 13  color: soft }  row { radius: 2  on click { set page = "create" }  Btn("Create a world", true) } } }
               }
-              each w in shown_worlds { WorldBox(w, w.id == pick(worlds, 0).id) }
-              if len(shown_worlds) == 0 { Empty(len(worlds) ? "No worlds here" : "No worlds yet", len(worlds) ? "" : "Create one to start playing.") }
             } else {
               each s in shown_servers { ServerBox(s) }
               if unknown {
                 column {
-                  width: "100%"  padding: [short ? 20 : 48, 10]  gap: 12  align: center
-                  text { text: seeking  size: 18.667  font: px  weight: 400 }
-                  text { text: "Not in your list yet."  color: soft }
-                  row { gap: 8
+                  width: 100%  padding: [short ? 20 : 40, 10]  gap: 6  align: center
+                  text { text: seeking  size: 27  font: big  weight: 400  color: soft }
+                  text { text: "Not in your list yet."  size: 13  color: soft }
+                  row { gap: 8  margin: [10, 0, 0, 0]
                     row { radius: 2  label: "Join " + seeking  on click { server_join(seeking) }  Btn("Join", true) }
                     row { radius: 2  on click { set server_name = ""  set server_address = seeking  set server_pack = "Ask"  set server_form = "add" }  Btn("Add to your servers", false) } }
                 }
               }
-              else if len(shown_servers) == 0 { Empty(len(servers) ? "Nothing found" : "No servers yet", len(servers) ? "Type a whole address to join it." : "Add a server to keep it here.") }
+              else if len(shown_servers) == 0 { Empty("", len(servers) ? "Nothing found. Type a whole address to join it." : "No servers yet. Add one to keep it here.") }
             }
           }
         }
       }
     }
-    if side_open {
+    if side_open or not over_boxes {
       column {
-        width: side  shrink: 0  radius: 4  scroll: true  fill: base
-        absolute: over_boxes  right: over_boxes ? gutter : 0  top: over_boxes ? gutter : 0  bottom: over_boxes ? gutter : 0
-        enter 380ms out { x: 26  opacity: 0 }
-        if own { each w in worlds { if picked == w.id { WorldSide(w) } } }
-        else if server_form != "" { ServerForm() }
-        else { each s in servers { if server_at == s.id { ServerSide(s) } } }
+        width: over_boxes ? 100% : side  shrink: 0  min_height: 0  fill: night
+        absolute: over_boxes  right: 0  top: 0  bottom: 0
+        if side_open {
+          if own { each w in worlds { if picked == w.id { WorldSide(w) } } }
+          else if server_form != "" { ServerForm() }
+          else { each s in servers { if server_at == s.id { ServerSide(s) } } }
+        } else { Empty("", own ? "Choose a world to see more about it." : "Choose a server to see more about it.") }
       }
-    }
-  }
-  if message != "" {
-    row {
-      absolute: true  left: 50%  x: -50%  bottom: 20  min_height: 46  padding: [6, 8, 6, 15]  gap: 12  radius: 4  align: center  fill: night  max_width: width - 40
-      enter 300ms out { y: 18  opacity: 0 }
-      text { text: message  wrap: true }
-      if undo != "" { row { radius: 2  on click { if undo == "server" { server_restore() } else { world_restore(undo) }  message_clear() }  Small("Undo", false) } }
-      row { radius: 2  label: "Dismiss"  on click { message_clear() }  Square(i_cross) }
     }
   }
 }
 
-part Title2(name) { text { text: name  size: 27  font: big  weight: 400 } }
+part Title2(name) { text { text: name  size: 27  font: big  weight: 400  line: 1.1  shrink: 0  wrap: true } }
 part Card(name, note, on) {
-  column {
-    grow: 1  min_height: 66  padding: [12, 15]  radius: 2
-    fill: on ? chosen : hover ? hovered : faint
-    border: 2  border_color: on ? accent : clear
-    scale: pressed ? 0.985 : 1
-    animate fill, border_color 150ms
-    animate scale 260ms spring
-    text { text: name  size: 18.667  font: px  weight: 400 }
-    text { text: note  size: 12.5  color: soft  wrap: true  line: 1.35 }
+  row {
+    grow: 1  min_height: 60  padding: [9, 10]  gap: 6  radius: 2  fill: hover ? hovered : faint  border: 2  border_color: on ? accent : clear
+    column { grow: 1  width: 0  gap: 1  Name(name)  text { text: note  size: 13  color: soft  wrap: true  line: 1.35 } }
+    if on { Glyph(i_check, 16) }
   }
 }
 part Flip(name, note, on) { row { grow: 1  min_height: 50  gap: 14  padding: [6, 2]  align: center  Words(name, note, "")  Switch(on) } }
 // One value of a customized world.
 part Value(m) {
   row {
-    min_height: 46  gap: 14  align: center
-    text { text: m.label  grow: 1 }
-    if m.changed { row { radius: 2  label: "Reset " + m.label  on click { maker_reset(m.id) }  color: accent  row { width: 28  height: 28  radius: 2  align: center  justify: center  fill: hover ? faint : clear  Glyph(i_undo, 16) } } }
+    min_height: 46  gap: 12  align: center  shrink: 0
+    Words(m.label, "", "")
+    if m.changed { row { radius: 2  label: "Reset " + m.label  on click { maker_reset(m.id) }  Icon(i_undo) } }
     if m.toggle { row { radius: 2  label: m.label + (m.on ? ", on" : ", off")  on click { maker_flip(m.id) }  Switch(m.on) } }
     else {
-      row {
-        width: 200  height: 28  align: center  label: m.label + ", " + m.text  value: m.at  step: 0.02  on slide { maker_slide(m.id, at) }
-        box { grow: 1  height: 5  radius: 0  fill: sunk
-          box { absolute: true  left: 0  top: 0  height: 5  radius: 0  width: 200 * m.at  fill: accent }
-          box { absolute: true  left: 200 * m.at - 8  top: -5.5  width: 16  height: 16  radius: 2  fill: #ffffff } }
-      }
-      text { text: m.text  width: 62  text_align: end  color: soft }
+      Name(m.text)
+      row { let hot = hover or pressed  width: tiny ? 120 : 190  height: 30  shrink: 0  label: m.label + ", " + m.text  value: m.at  step: 0.02  on slide { maker_slide(m.id, at) }  Track(m.at, hot) }
     }
   }
 }
@@ -2125,102 +2140,143 @@ part Progress() {
   }
 }
 
-part Create() {
-  let room = min(width - 24, 900) - (slim ? 52 : 178) - 40
-  column {
-    grow: 1  min_height: 0  scroll: true  padding: [22, 24, 24, 24]
-    row {
-      gap: 10  align: center
-      row { radius: 2  label: "Back to worlds"  on click { set page = "worlds" }  Square(i_back) }
-      input { bind: c_name  label: "World name"  placeholder: "World name"  limit: 32  grow: 1  height: 54  size: clamp(width * 0.034, 28, 40)  font: big  weight: 400  padding: [0, 6]  radius: 2  fill: focus ? #10161e : hover ? #ffffff1a : clear }
-    }
-    Heading("How you'll play")
-    row { gap: 10  margin: [6, 0, 0, 0]  each m in modes { row { grow: 1  width: 0  radius: 2  label: pick(m, 0)  on click { set c_mode = pick(m, 0) }  Card(pick(m, 0), pick(m, 1), c_mode == pick(m, 0)) } } }
-    if c_mode != "Hardcore" {
-      row { min_height: 50  margin: [8, 0, 0, 0]  align: center  text { text: "Difficulty"  grow: 1 }
-        row { radius: 2  padding: 2  gap: 2  fill: sunk  each n in levels { row { radius: 2  label: "Difficulty, " + n  on click { set c_level = n }  Pill(n, c_level == n) } } } }
-    }
-    Heading("World type")
-    row { gap: 10  wrap: true  margin: [6, 0, 0, 0]  each t in types { row { grow: 1  min_width: width < 940 ? room / 2 - 12 : room / 5 - 12  radius: 2  label: pick(t, 1)  on click {
-      if pick(t, 0) == "flat" { set c_code = pick(pick(flats, 0), 1)  maker_open("flat", c_code) }
-      if pick(t, 0) == "customized" { set c_code = ""  set c_edit = false }
-      set c_type = pick(t, 0)
-    }  Card(pick(t, 1), pick(t, 2), c_type == pick(t, 0)) } } }
-    if c_type == "customized" {
-      row {
-        gap: 10  align: center  margin: [14, 0, 0, 0]
-        Words("Terrain", c_code == "" ? "Same as a default world until you change something" : "Your own values", "")
-        row { radius: 2  on click { maker_open("customized", c_code)  maker_random() }  Small("Surprise me", false) }
-        if maker and maker.groups { row { radius: 2  on click { maker_reset("") }  Small("Reset", false) } }
-        row { radius: 2  on click { if c_edit { set c_edit = false } else { set c_edit = true  maker_open("customized", c_code) } }  Small(c_edit ? "Hide values" : "Edit values", false) }
-      }
-      if c_edit and maker and maker.groups { each g in maker.groups { Heading(g.label)  each m in g.controls { Value(m)  box { height: 1  fill: rule } } } }
-      text { text: "Preset code, to share or paste"  size: 12.5  color: soft  margin: [14, 0, 4, 0] }
-      box { height: 40  Field()  input { bind: c_code  label: "Preset code"  limit: 8000  height: 40  padding: [0, 14]  size: 13  on leave { maker_open("customized", c_code) } } }
-    }
-    if c_type == "flat" {
-      Heading("Layers")
-      row { gap: 6  wrap: true  margin: [6, 0, 10, 0]  each f in flats { row { radius: 2  fill: c_code == pick(f, 1) ? chosen : clear  label: pick(f, 0)  on click { set c_code = pick(f, 1)  maker_open("flat", pick(f, 1)) }  Small(pick(f, 0), false) } } }
-      if maker and maker.layers {
-        each l in maker.layers {
-          row {
-            height: 44  gap: 10  align: center  padding: [0, 6]  radius: 2  fill: hover ? faint : clear
-            box { width: 32  height: 32  shrink: 0  piece: "item " + l.item + " " + l.data + " 1" }
-            text { text: l.name  grow: 1  min_width: 0 }
-            row { radius: 2  label: "Move " + l.name + " up"  on click { maker_move(l.id, 1) }  Square(i_up) }
-            row { radius: 2  label: "Move " + l.name + " down"  on click { maker_move(l.id, -1) }  Square(i_down) }
-            row { radius: 2  label: "Fewer " + l.name  on click { maker_layer(l.id, l.count - 1) }  Square("M6 12h12") }
-            text { text: l.count  width: 30  text_align: center }
-            row { radius: 2  label: "More " + l.name  on click { maker_layer(l.id, l.count + 1) }  Square(i_plus) }
-            row { radius: 2  label: "Remove " + l.name  on click { maker_layer(l.id, 0) }  Square(i_cross) }
-          }
-        }
-        text { text: maker.height + " of 256 blocks high. Add a layer on top:"  size: 12.5  color: soft  margin: [10, 0, 6, 0] }
-        row {
-          gap: 4  wrap: true  margin: [0, 0, 12, 0]
-          each b in maker.blocks {
-            row { width: 40  height: 40  radius: 2  align: center  justify: center  label: "Add " + b.name  fill: hover ? hovered : faint  on click { maker_add(b.id) }
-              box { width: 32  height: 32  piece: "item " + b.item + " " + b.data + " 1" } }
-          }
-        }
-      }
-      text { text: "Preset code, to share or paste. Layers start at the bottom."  size: 12.5  color: soft  margin: [0, 0, 4, 0] }
-      box { height: 40  Field()  input { bind: c_code  label: "Preset code"  limit: 8000  height: 40  padding: [0, 14]  size: 13  on leave { maker_open("flat", c_code) } } }
-    }
-    Heading("Seed")
-    box { height: 40  margin: [6, 0, 0, 0]  Field()  input { bind: c_seed  label: "Seed"  placeholder: "Leave empty for a random world"  limit: 32  height: 40  padding: [0, 14] } }
-    Heading("Extras")
-    row { radius: 2  label: "Villages, temples and dungeons" + (c_built ? ", on" : ", off")  on click { set c_built = not c_built }  Flip("Villages, temples and dungeons", "", c_built) }
-    box { height: 1  fill: rule }
-    if c_mode != "Hardcore" {
-      row { radius: 2  label: "Bonus chest" + (c_chest ? ", on" : ", off")  on click { set c_chest = not c_chest }  Flip("Bonus chest", "A few tools and some food near where you start", c_chest) }
-      box { height: 1  fill: rule }
-      row { radius: 2  label: "Allow commands" + (c_cheats ? ", on" : ", off")  on click { set c_cheats = not c_cheats }  Flip("Allow commands", "Such as /gamemode and /give", c_cheats) }
-      box { height: 1  fill: rule }
-    }
-    row { margin: [14, 0, 0, 0]  row { radius: 2  on click { set c_more = not c_more }  Small(c_more ? "Hide game rules" : "Game rules", false) } }
-    if c_more {
-      row { radius: 2  label: "Keep items after dying" + (r_keep ? ", on" : ", off")  on click { set r_keep = not r_keep }  Flip("Keep items after dying", "", r_keep) }  box { height: 1  fill: rule }
-      row { radius: 2  label: "Time passes" + (r_day ? ", on" : ", off")  on click { set r_day = not r_day }  Flip("Time passes", "", r_day) }  box { height: 1  fill: rule }
-      row { radius: 2  label: "Creatures appear" + (r_mobs ? ", on" : ", off")  on click { set r_mobs = not r_mobs }  Flip("Creatures appear", "", r_mobs) }  box { height: 1  fill: rule }
-      row { radius: 2  label: "Creatures can change blocks" + (r_grief ? ", on" : ", off")  on click { set r_grief = not r_grief }  Flip("Creatures can change blocks", "", r_grief) }  box { height: 1  fill: rule }
-      row { radius: 2  label: "Fire spreads" + (r_fire ? ", on" : ", off")  on click { set r_fire = not r_fire }  Flip("Fire spreads", "", r_fire) }  box { height: 1  fill: rule }
-      row { radius: 2  label: "Health comes back over time" + (r_heal ? ", on" : ", off")  on click { set r_heal = not r_heal }  Flip("Health comes back over time", "", r_heal) }
-    }
-  }
+// What a new world will be, and the button that makes it.
+part Born() {
+  if begun { row { grow: over_boxes ? 1 : 0  width: over_boxes ? 0 : "auto"  radius: 2  on click { set c_name = "New world"  set c_mode = "Survival"  set c_level = "Normal"  set c_type = "default"  set c_seed = ""  set c_cheats = false  set c_chest = false  set c_built = true }  Half("Start over", false) } }
+}
+part Birth() {
   row {
-    padding: [12, 14, 12, 24]  gap: 10  align: center  shrink: 0  fill: #0f141bd9
-    text { grow: 1  size: 13  wrap: true  text: c_mode + ", " + (c_mode == "Hardcore" ? "Hard" : c_level) + ", " + (c_type == "flat" ? "Superflat" : c_type == "largeBiomes" ? "Large biomes" : c_type == "amplified" ? "Amplified" : c_type == "customized" ? "Customized" : "Default") + ". " + (c_seed == "" ? "Random seed." : "Seed " + c_seed + ".") + (c_cheats and c_mode != "Hardcore" ? " Commands allowed." : "") }
-    if begun {
-      row { radius: 2  on click { set c_name = "New world"  set c_mode = "Survival"  set c_level = "Normal"  set c_type = "default"  set c_seed = ""  set c_cheats = false  set c_chest = false  set c_built = true  set page = "worlds" }  Btn("Discard", false) }
+    grow: 1  radius: 2  label: "Create world"  disabled: c_name == ""  opacity: c_name == "" ? 0.45 : 1
+    on click {
+      world_create(c_name, c_mode, c_level, c_type, c_type == "flat" or c_type == "customized" ? c_code : "", c_seed, c_built, c_chest, c_cheats, (r_keep ? "keepInventory=true " : "") + (r_day ? "" : "doDaylightCycle=false ") + (r_mobs ? "" : "doMobSpawning=false ") + (r_grief ? "" : "mobGriefing=false ") + (r_fire ? "" : "doFireTick=false ") + (r_heal ? "" : "naturalRegeneration=false "))
+      set c_name = "New world"  set c_mode = "Survival"  set c_level = "Normal"  set c_type = "default"  set c_seed = ""  set c_cheats = false  set c_chest = false  set c_built = true
     }
-    row {
-      radius: 2  disabled: c_name == ""  opacity: c_name == "" ? 0.45 : 1
-      on click {
-        world_create(c_name, c_mode, c_level, c_type, c_type == "flat" or c_type == "customized" ? c_code : "", c_seed, c_built, c_chest, c_cheats, (r_keep ? "keepInventory=true " : "") + (r_day ? "" : "doDaylightCycle=false ") + (r_mobs ? "" : "doMobSpawning=false ") + (r_grief ? "" : "mobGriefing=false ") + (r_fire ? "" : "doFireTick=false ") + (r_heal ? "" : "naturalRegeneration=false "))
-        set c_name = "New world"  set c_mode = "Survival"  set c_level = "Normal"  set c_type = "default"  set c_seed = ""  set c_cheats = false  set c_chest = false  set c_built = true
+    Start("Create world", false)
+  }
+}
+part Create() {
+  let form = list_wide - 36
+  let hard = c_mode == "Hardcore"
+  Dim()
+  row {
+    absolute: true  left: inset  top: inset  right: inset  bottom: inset  radius: 4  clip: true  fill: base
+    enter 320ms out { y: 12  opacity: 0 }
+    column {
+      grow: 1  width: 0  min_height: 0  padding: [18, 12, 0, 18]
+      row { gap: 12  align: center  shrink: 0  margin: [0, 6, 10, 0]
+        row { radius: 2  label: "Back to worlds"  on click { set page = "worlds" }  Icon(i_back) }
+        Title("New world")
       }
-      Btn("Create world", true)
+      column {
+        grow: 1  min_height: 0  scroll: true  padding: [0, 6, 18, 0]
+        text { text: "Name"  size: 13  color: soft  margin: [0, 0, 5, 0]  shrink: 0 }
+        box { height: 40  shrink: 0  Field()  input { bind: c_name  label: "World name"  placeholder: "World name"  limit: 32  height: 40  padding: [0, 12] } }
+        Heading("How you'll play")
+        row { gap: 8  shrink: 0  each m in modes { row { grow: 1  width: 0  radius: 2  label: pick(m, 0)  on click { set c_mode = pick(m, 0) }  Card(pick(m, 0), pick(m, 1), c_mode == pick(m, 0)) } } }
+        if not hard {
+          row { min_height: 54  margin: [8, 0, 0, 0]  align: center  gap: 10  shrink: 0  Words("Difficulty", "", "")
+            row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in levels { row { radius: 2  label: "Difficulty, " + n  on click { set c_level = n }  Pill(n, c_level == n) } } } }
+          box { height: 2  fill: rule  shrink: 0 }
+        }
+        Heading("World type")
+        row { gap: 8  wrap: true  shrink: 0  each t in types { row { grow: 1  min_width: form / (form > 760 ? 5 : 3) - 8  max_width: form / (form > 760 ? 5 : 3) - 4  radius: 2  label: pick(t, 1)  on click {
+          if pick(t, 0) == "flat" { set c_code = pick(pick(flats, 0), 1)  maker_open("flat", c_code) }
+          if pick(t, 0) == "customized" { set c_code = ""  maker_open("customized", "") }
+          set c_type = pick(t, 0)
+        }  Card(pick(t, 1), pick(t, 2), c_type == pick(t, 0)) } } }
+        if c_type == "customized" {
+          column {
+            padding: [12, 14]  margin: [8, 0, 0, 0]  radius: 2  fill: sunk  shrink: 0
+            row {
+              gap: 8  align: center  shrink: 0
+              Words("Terrain", c_code == "" ? "Same as a default world until you change something" : "Your own values", "")
+              row { radius: 2  on click { maker_open("customized", c_code)  maker_random() }  Btn("Surprise me", false) }
+              if maker and maker.groups and c_code != "" { row { radius: 2  on click { maker_reset("") }  Btn("Reset", false) } }
+            }
+            if maker and maker.groups { each g in maker.groups { Heading(g.label)  each m in g.controls { Value(m)  box { height: 2  fill: rule  shrink: 0 } } } }
+            Lab("Preset code, to share or paste")
+            box { height: 40  shrink: 0  box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 2  fill: slot }  input { bind: c_code  label: "Preset code"  limit: 8000  height: 40  padding: [0, 12]  size: 13  on leave { maker_open("customized", c_code) } } }
+          }
+        }
+        if c_type == "flat" {
+          column {
+            padding: [12, 14]  margin: [8, 0, 0, 0]  radius: 2  fill: sunk  shrink: 0
+            row { gap: 8  wrap: true  shrink: 0  each f in flats { row { radius: 2  shrink: 0  label: pick(f, 0)  on click { set c_code = pick(f, 1)  maker_open("flat", pick(f, 1)) }  Btn(pick(f, 0), c_code == pick(f, 1)) } } }
+            if maker and maker.layers {
+              text { text: maker.height + " of 256 blocks high"  size: 13  color: soft  margin: [10, 0, 4, 0]  shrink: 0 }
+              each l in maker.layers {
+                row {
+                  min_height: 44  gap: 8  align: center  shrink: 0
+                  box { width: 32  height: 32  shrink: 0  piece: "item " + l.item + " " + l.data + " 1" }
+                  row { grow: 1  width: 0  Name(l.name) }
+                  row { radius: 2  label: "Move " + l.name + " up"  on click { maker_move(l.id, 1) }  Icon(i_up) }
+                  row { radius: 2  label: "Move " + l.name + " down"  on click { maker_move(l.id, -1) }  Icon(i_down) }
+                  row { radius: 2  label: "Fewer " + l.name  on click { maker_layer(l.id, l.count - 1) }  Icon("M3 7h10v2h-10z") }
+                  row { width: 34  justify: center  shrink: 0  Name(l.count) }
+                  row { radius: 2  label: "More " + l.name  on click { maker_layer(l.id, l.count + 1) }  Icon(i_plus) }
+                  row { radius: 2  label: "Remove " + l.name  on click { maker_layer(l.id, 0) }  Icon(i_cross) }
+                }
+                box { height: 2  fill: rule  shrink: 0 }
+              }
+              Lab("Add a layer on top")
+              row {
+                gap: 2  wrap: true  shrink: 0
+                each b in maker.blocks {
+                  row { width: 40  height: 40  radius: 2  align: center  justify: center  label: "Add " + b.name  fill: hover ? hovered : slot  on click { maker_add(b.id) }
+                    box { width: 32  height: 32  piece: "item " + b.item + " " + b.data + " 1" } }
+                }
+              }
+            }
+            Lab("Preset code, to share or paste. Layers start at the bottom.")
+            box { height: 40  shrink: 0  box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 2  fill: slot }  input { bind: c_code  label: "Preset code"  limit: 8000  height: 40  padding: [0, 12]  size: 13  on leave { maker_open("flat", c_code) } } }
+          }
+        }
+        Lab("Seed")
+        box { height: 40  shrink: 0  Field()  input { bind: c_seed  label: "Seed"  placeholder: "Leave empty for a random world"  limit: 32  height: 40  padding: [0, 12] } }
+        Heading("Extras")
+        row { radius: 2  shrink: 0  label: "Villages, temples and dungeons" + (c_built ? ", on" : ", off")  on click { set c_built = not c_built }  Flip("Villages, temples and dungeons", "", c_built) }
+        box { height: 2  fill: rule  shrink: 0 }
+        if not hard {
+        row { radius: 2  shrink: 0  label: "Bonus chest" + (c_chest ? ", on" : ", off")  on click { set c_chest = not c_chest }  Flip("Bonus chest", "A few tools and some food near where you start", c_chest) }
+        box { height: 2  fill: rule  shrink: 0 }
+        row { radius: 2  shrink: 0  label: "Allow commands" + (c_cheats ? ", on" : ", off")  on click { set c_cheats = not c_cheats }  Flip("Allow commands", "Such as /gamemode and /give", c_cheats) }
+        box { height: 2  fill: rule  shrink: 0 }
+        }
+        Fold("rules", "Game rules", "")
+        if contains(folds, "rules") {
+        row { radius: 2  shrink: 0  label: "Keep items after dying" + (r_keep ? ", on" : ", off")  on click { set r_keep = not r_keep }  Flip("Keep items after dying", "", r_keep) }
+        box { height: 2  fill: rule  shrink: 0 }
+        row { radius: 2  shrink: 0  label: "Time passes" + (r_day ? ", on" : ", off")  on click { set r_day = not r_day }  Flip("Time passes", "", r_day) }
+        box { height: 2  fill: rule  shrink: 0 }
+        row { radius: 2  shrink: 0  label: "Creatures appear" + (r_mobs ? ", on" : ", off")  on click { set r_mobs = not r_mobs }  Flip("Creatures appear", "", r_mobs) }
+        box { height: 2  fill: rule  shrink: 0 }
+        row { radius: 2  shrink: 0  label: "Creatures can change blocks" + (r_grief ? ", on" : ", off")  on click { set r_grief = not r_grief }  Flip("Creatures can change blocks", "", r_grief) }
+        box { height: 2  fill: rule  shrink: 0 }
+        row { radius: 2  shrink: 0  label: "Fire spreads" + (r_fire ? ", on" : ", off")  on click { set r_fire = not r_fire }  Flip("Fire spreads", "", r_fire) }
+        box { height: 2  fill: rule  shrink: 0 }
+        row { radius: 2  shrink: 0  label: "Health comes back over time" + (r_heal ? ", on" : ", off")  on click { set r_heal = not r_heal }  Flip("Health comes back over time", "", r_heal) }
+        box { height: 2  fill: rule  shrink: 0 }
+        }
+      }
+      if over_boxes { row { gap: 8  align: center  padding: [10, 6, 10, 0]  shrink: 0  Born()  Birth() } }
+    }
+    if not over_boxes {
+      column {
+        width: side  shrink: 0  min_height: 0  fill: night
+        column {
+          grow: 1  min_height: 0  scroll: true  padding: [14, 16]
+          Title2(c_name == "" ? "No name yet" : c_name)
+          box { height: 10 }
+          Fact("Game mode", c_mode)
+          Fact("Difficulty", hard ? "Hard" : c_level)
+          each t in types { if pick(t, 0) == c_type { Fact("World type", pick(t, 1)) } }
+          Fact("Seed", c_seed == "" ? "Random" : c_seed)
+          Fact("Commands", c_cheats and not hard ? "Allowed" : "Off")
+          Fact("Bonus chest", c_chest and not hard ? "Yes" : "No")
+        }
+        box { height: 2  fill: rule  shrink: 0 }
+        column { gap: 8  padding: [12, 16, 16, 16]  shrink: 0  row { Birth() }  Born() }
+      }
     }
   }
 }
@@ -2452,6 +2508,15 @@ part Here() {
   }
 }
 
+part Choose(name, danger) {
+  row {
+    let down = pressed
+    height: 40  padding: pressed ? [4, 14, 0, 14] : [0, 14, 4, 14]  radius: 2  clip: true  align: center
+    fill: danger ? (hover ? #d8584a : bad) : hover ? hovered : faint  color: danger ? #ffffff : ink
+    if danger { box { absolute: true  left: 0  right: 0  bottom: 0  height: 4  fill: #7d2a20 } } else { Edge(down, false) }
+    Name(name)
+  }
+}
 part Ask(name, about, go) {
   box {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0b0e12c4
@@ -2462,9 +2527,9 @@ part Ask(name, about, go) {
       Title2(name)
       if about != "" { text { text: about  color: soft  wrap: true } }
       row {
-        gap: 10  justify: end  margin: [6, 0, 0, 0]
-        row { radius: 2  on click { set asking = "" }  Btn("Cancel", false) }
-        row { radius: 2  autofocus: true  on click { if asking == "exit" { exit() } else if asking == "delete" { here_delete() } else if asking == "stats" { stats_clear() } else { options_reset() }  set asking = "" }  row { height: 40  padding: [0, 14, 4, 14]  radius: 2  clip: true  align: center  fill: hover ? #d8584a : bad  color: #ffffff  box { absolute: true  left: 0  right: 0  bottom: 0  height: 4  fill: #7d2a20 }  Name(go) } }
+        gap: 8  margin: [6, 0, 0, 0]
+        row { radius: 2  autofocus: asking == "exit"  on click { if asking == "exit" { exit() } else if asking == "world" { world_delete(picked)  set picked = "" } else if asking == "delete" { here_delete() } else if asking == "stats" { stats_clear() } else { options_reset() }  set asking = "" }  Choose(go, asking != "exit") }
+        row { radius: 2  autofocus: asking != "exit"  on click { set asking = "" }  Btn("Cancel", false) }
       }
     }
   }
@@ -2999,7 +3064,7 @@ part Lost() {
 }
 
 part View() {
-  if view.home { Home() }
+  if view.home { Home()  if not (stage and stage.veil == "portal") { Dim() } }
   if boxed { Boxes() }
   if kind == "chat" { Say() }
   if kind == "sign" { Sign() }
@@ -3034,6 +3099,7 @@ screen game {
   if status == "view" { }
   else if loading { Loading() }
   else if page == "skin" { Skins() }
+  else if page == "create" { Create() }
   else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }
   else if page != "" { Window() }
   else if status == "home" and familiar { OldMain() }
@@ -3041,7 +3107,9 @@ screen game {
   else if status == "quick" { Quick() }
   else if status != "closed" and familiar and status == "paused" { OldPause() }
   else if status != "closed" { Pause() }
-  if asking == "exit" { Ask("Quit Minecraft?", "", "Quit") }
+  if status == "home" and not entering and (page == "" or page == "worlds" or page == "servers" or page == "create") { Toast() }
+  if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
+  if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", "You can restore it under Deleted.", "Delete") } } }
   if shot != "" { each s in shots.list { if s.id == shot { Shot(s) } } }
   if asking == "advice" { Advice() }
   if asking == "stats" { Ask("Delete all PvP stats?", "This can't be undone.", "Delete") }

@@ -7,6 +7,7 @@ use crate::{
 };
 use kestrel_interface::{
     Contract, Theme, Ui, Value,
+    flight::{self, Flight, Moment},
     gpu::{LIVE, Renderer},
     theme::{Picture, decode_small, read_from},
     ui::{Pointer, Press},
@@ -64,6 +65,9 @@ pub const CONTRACT: Contract = Contract {
         "stage",
         "places",
         "skins",
+        // What shows without a place, and what hides the way to another one.
+        "flight",
+        "mist",
         "plugins",
         "layout",
         // From the launcher that started this game. Empty without one.
@@ -347,6 +351,13 @@ pub struct Menu {
     /// What the pointer was on and which page was open, for the sounds.
     heard: (Option<u64>, String),
     toggled: bool,
+    /// The flight that shows where no place does: its size in cells, when it was drawn
+    /// and the name of its picture.
+    flight: Option<(Flight, f64, String)>,
+    /// How far the mist is closed, whether it is a dark one, and its size in cells.
+    mist: (f64, bool, [u32; 2]),
+    /// How many moving pictures there were.
+    moved: u32,
 }
 type Loaded = (String, Option<Picture>);
 
@@ -544,6 +555,9 @@ impl Menu {
             recent: None,
             heard: Default::default(),
             toggled: false,
+            flight: None,
+            mist: Default::default(),
+            moved: 0,
         })
     }
 
@@ -705,6 +719,64 @@ impl Menu {
         // Everything goes, so the menu starts at its top with its own focus.
         self.ui.set_datum("status", "closed".into());
         self.ui.update(self.now, [1280., 720.]);
+    }
+
+    /// Draw what moves behind the main menu, for a window of `size` pixels.
+    pub fn scenery(&mut self, now: f64, dpi: f32, size: [u32; 2], calm: bool) {
+        let scale = dpi * self.zoom;
+        let pixel = ((size[0] as f32 / 420.).round() as u32).max(2);
+        let shown = |name: &str, [w, h]: [u32; 2], pixel: u32| {
+            let long = |n: u32| Value::from(f64::from((n * pixel) as f32 / scale));
+            Value::map([("picture", name.into()), ("w", long(w)), ("h", long(h))])
+        };
+        let cells = size.map(|n| n.div_ceil(pixel).max(1));
+        let old = self.flight.take().filter(|f| f.0.size() == cells);
+        let wait = if calm { 60. } else { 0.05 };
+        let due = old
+            .as_ref()
+            .is_none_or(|(_, drawn, name)| now - drawn >= wait && self.ui.draws(name));
+        self.flight = old;
+        if due && self.ui.theme().uses("flight") {
+            let mut flight = match self.flight.take() {
+                Some(f) => f.0,
+                None => Flight::new(cells),
+            };
+            let picture = flight.draw(Moment::now(), [0.5, 0.32], 0.7, calm);
+            self.moved += 1;
+            let name = format!("{LIVE}flight {}", self.moved);
+            self.ui.set_picture(&name, Rc::new(picture));
+            self.fact("flight", shown(&name, cells, pixel));
+            self.flight = Some((flight, now, name));
+        }
+        let veil = self.facts.get("stage").map(|s| s.field("veil").text());
+        let veil = veil.unwrap_or_default();
+        let to = if matches!(&*veil, "cloud" | "dark") {
+            1.
+        } else {
+            0.
+        };
+        let (was, mut dark, old) = self.mist;
+        if to > 0. {
+            dark = &*veil == "dark";
+        }
+        let step = if calm {
+            1.
+        } else {
+            (now - self.now).clamp(0., 0.1) / 0.55
+        };
+        let closed = was + (to - was).clamp(-step, step);
+        // Its cells are twice as large as the flight's.
+        let cells = size.map(|n| n.div_ceil(pixel * 2).max(1));
+        if closed <= 0. {
+            self.fact("mist", Value::Null);
+        } else if (closed, dark, cells) != (was, self.mist.1, old) {
+            self.moved += 1;
+            let name = format!("{LIVE}mist {}", self.moved);
+            let picture = Rc::new(flight::mist(cells, closed, dark));
+            self.ui.set_picture(&name, picture);
+            self.fact("mist", shown(&name, cells, pixel * 2));
+        }
+        self.mist = (closed, dark, cells);
     }
 
     /// Bring the menu up to date. `now` is in seconds and `size` in logical pixels.
@@ -1297,6 +1369,11 @@ mod tests {
         assert_eq!(w.click("Join Summit"), ["server_join"]);
         // The chosen one opens beside the others, and Escape closes that first.
         w.click("Edit Summit");
+        w.ui.set_state("server_address", "summit example".into());
+        w.wait();
+        assert!(w.ui.shown_text().iter().any(|t| t.contains("no spaces")));
+        w.ui.set_state("server_address", "summit.example".into());
+        w.wait();
         assert_eq!(
             w.ui.state("server_address").text().as_ref(),
             "summit.example"
@@ -1322,15 +1399,20 @@ mod tests {
         w.wait();
         assert_eq!(w.click("Play First light"), ["world_play"]);
         w.click("Skyreach");
-        assert_eq!(w.click("Delete Skyreach"), ["world_delete"]);
+        w.click("Delete Skyreach");
+        w.click("Cancel");
+        w.click("Delete Skyreach");
+        assert_eq!(w.click("Delete"), ["world_delete"]);
         w.click("First light");
         w.click("Recreate");
         assert_eq!(w.ui.state("c_code").text().as_ref(), "3;minecraft:sand;2;");
         w.ui.shortcut("escape");
         w.wait();
         // An unfinished world waits in the list until it is made.
-        w.click("First light 2, not created yet");
+        w.click("Go on with First light 2");
         assert_eq!(w.click("Create world"), ["world_create"]);
+        w.ui.set_state("page", "look".into());
+        w.wait();
         w.click("Controls");
         assert_eq!(w.click("Jump, Space"), ["key_listen"]);
         w.click("Resource packs");

@@ -12,3 +12,6 @@ kurbo = "0.13.1"
 swash = { version = "0.2", default-features = false, features = ["std", "scale"] }
 taffy = { version = "=0.9.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "content_size"] }
 wgpu = { version = "=30.0.2", default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal", "parking_lot"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_SystemInformation"] }
