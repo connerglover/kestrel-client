@@ -19,7 +19,7 @@ The [revised brief](../Kestrel-Goal.md#4-architecture-and-gameplay-integration) 
 
 ## Offline players
 
-The private executable under `../minecraft-1.8.9-rust/rust-port/target/release` starts a bounded world for the selected offline player. The private `players` directory holds local preferences and one world per case-insensitive name. Guest uses its own world. Removing a name leaves its world on disk. A later player of the same name reopens that world. Preserve this folder and the private source before clearing build output. Keep the supplied files outside the checkout. Never use a private save as evidence for stock world compatibility.
+The first private executable, archived since, under `../minecraft-1.8.9-rust/archive/first-port/target/release` starts a bounded world for the selected offline player. The private `players` directory holds local preferences and one world per case-insensitive name. Guest uses its own world. Removing a name leaves its world on disk. A later player of the same name reopens that world. Preserve this folder and the private source before clearing build output. Keep the supplied files outside the checkout. Never use a private save as evidence for stock world compatibility.
 
 ### Independent replay viewer
 
