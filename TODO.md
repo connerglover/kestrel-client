@@ -23,6 +23,8 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [x] Decide the brand direction together. Chosen on 2026-12-24: pixels everywhere, with smooth letters only for sentences, in the colors of the bird.
 - [x] Brand guidelines as a PDF with logos, colors, type, layout, icons, patterns and applications. The owner approved the [first draft](branding/README.md) on 2026-12-24. Its screens are examples that no reviewer has seen, so each needs its own preview and reviews. The HUD comes first.
 - [ ] A new launcher background instead of the generated picture, and useful content in the empty space. The background is one long flight that follows the clock of the computer without jumps: sunrise, day, sunset, and a lantern at night. `branding/source/scene.js` is the model.
+  - The owner saw a preview of Home on 2026-12-24 and chose tabs on top instead of the sidebar, a list of what left this computer, and an account switcher. Reviews are open, nothing is built.
+  - The list needs a log of every connection. The switcher needs several accounts to stay signed in, which step 7 also lists. Today there is one.
 - [ ] A start screen of Kestrel's own instead of Mojang's.
 - [ ] HUD at the usual size of other clients, with smaller corners. Measured in the owner's own pictures: a box in Lunar is 5% of the screen's height, one of Kestrel's 1.6%, because Kestrel's HUD doesn't grow with the resolution.
 - [ ] One style for the whole HUD, set by the framework, with ready-made ones up to Minecraft's own boxes. A plugin can get a style of its own.
