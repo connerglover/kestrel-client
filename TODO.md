@@ -34,6 +34,13 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 - [ ] One style for the whole HUD, set by the framework, with ready-made ones up to Minecraft's own boxes. A plugin can get a style of its own.
 - [ ] New players choose the HUD style when they first start. Kestrel's is chosen already and recommended.
 - [ ] Editing the HUD and a plugin's settings in one place, easy to find for someone who comes from Lunar.
+- [ ] Every older screen follows the [brand guidelines](branding/README.md), asked for on 2026-12-24. All of them still use the smooth, monochrome look from before. Both themes draw their buttons, switches, fields, lists, icons, letters and colors with a few shared parts, so those come first. Then each screen gets a preview, reviews and the owner's approval, in these groups:
+  - Launcher: first setup, Profiles, Plugins with sources and the designer, Files with import and sharing, Settings, search, messages and every question it asks. Also the page the browser shows after signing in.
+  - Menus in the game: main menu with skins, worlds, servers and world creation, pause menu with widgets, loading and lost connection, and the quick menu.
+  - Settings in the game: all settings pages, plugins, profiles, look and shaders, speed, resource packs, screenshots, notes, PvP stats and progress.
+  - Screens while playing: inventory, creative, chests, crafting, furnace, brewing, enchanting, anvil, beacon, trading, horse, chat, signs, books and credits.
+  - Interface editor in the launcher and the game, and the screens and colors that plugins bring.
+  - Minecraft's own look stays for players who choose it: the familiar menus, and the HUD's Minecraft style.
 
 ### The owner's first test of stages 1 to 4 (2026-12-23)
 
