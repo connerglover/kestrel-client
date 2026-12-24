@@ -246,6 +246,14 @@ pub(crate) const SHIPPED: &[(&str, &[u8])] = &[
         "Manrope.ttf",
         include_bytes!("../../../themes/kestrel/Manrope.ttf"),
     ),
+    (
+        "Jersey10-Regular.ttf",
+        include_bytes!("../../../themes/kestrel/Jersey10-Regular.ttf"),
+    ),
+    (
+        "Jersey15-Regular.ttf",
+        include_bytes!("../../../themes/kestrel/Jersey15-Regular.ttf"),
+    ),
 ];
 
 /// What only the game itself can do.

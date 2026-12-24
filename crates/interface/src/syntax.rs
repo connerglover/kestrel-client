@@ -206,6 +206,7 @@ pub const PROPS: &[&str] = &[
     "fill2",
     "angle",
     "radius",
+    "pixel",
     "border",
     "border_color",
     "shadow",

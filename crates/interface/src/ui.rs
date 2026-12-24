@@ -290,6 +290,8 @@ struct Look {
     weight: f32,
     font: Name,
     ring: Rgba,
+    /// Corners go in steps of this size. 0 makes them round.
+    pixel: f32,
 }
 
 impl Node {
@@ -328,6 +330,16 @@ impl Node {
             "rounded" if own <= 0. => 12. * self.scale,
             _ => own,
         }
+    }
+    /// The corners on screen, as the shader takes them: a radius, or below
+    /// zero `steps * 4096 + the size of one`.
+    fn corner(&self, dpi: f32, most: f32) -> f32 {
+        let round = (self.corners() * dpi).clamp(0., most.max(0.));
+        if self.look.pixel <= 0. || round <= 0. || self.yes("mask") {
+            return round;
+        }
+        let one = (self.look.pixel * self.scale * dpi).round().max(1.);
+        -((round / one).round().clamp(1., 8.) * 4096. + one)
     }
     fn clips(&self) -> bool {
         self.yes("clip")
@@ -1003,6 +1015,7 @@ impl Ui {
                     weight: 400.,
                     font: self.texts.family.clone(),
                     ring: [0.45, 0.65, 1., 1.],
+                    pixel: 0.,
                 },
             };
             let node = &mut self.nodes[i];
@@ -1015,6 +1028,7 @@ impl Ui {
                     _ => look.font,
                 },
                 ring: node.get("ring").color().unwrap_or(look.ring),
+                pixel: node.num("pixel", look.pixel),
             };
             node.text = match node.kind {
                 "text" if node.yes("runs") => Some(joined(node.get("runs"))),
@@ -1895,8 +1909,8 @@ impl Ui {
                 let parent = &self.nodes[p];
                 if parent.clips() {
                     // A square scroller keeps the rounding of what it fills.
-                    match parent.corners() {
-                        r if r > 0. => r,
+                    match parent.corner(dpi, f32::MAX) {
+                        r if r != 0. => r,
                         _ if parent.area == node.clip && parent.clip == parent.area => {
                             clip_radius[p]
                         }
@@ -1932,7 +1946,7 @@ impl Ui {
         area.h = b - area.y;
         let clip = phys(node.clip);
         let half = area.w.min(area.h) / 2.;
-        let radius = (node.corners() * dpi).clamp(0., half.max(0.));
+        let radius = node.corner(dpi, half);
         let px = |t: Turn| t.placed(dpi, [0.; 2]);
         let (turn, clip_turn, blend) = (px(node.turn), px(node.clip_turn), node.blend);
         let mut push = |area: Area, radius: f32, paint: Paint| {
@@ -1941,7 +1955,7 @@ impl Ui {
                 radius,
                 opacity,
                 clip,
-                clip_radius: clip_radius * dpi,
+                clip_radius,
                 turn,
                 clip_turn,
                 blend,
@@ -2208,8 +2222,12 @@ impl Ui {
         if self.keyboard && self.focus == Some(node.key) {
             let width = node.num("ring_width", 2.) * scale;
             if width > 0. {
-                let gap = 2. * scale;
-                let grow = gap + width;
+                // Around stepped corners it lies close, on the same pixels.
+                let (grow, radius) = if radius < 0. {
+                    (width.round(), radius)
+                } else {
+                    (2. * scale + width, radius + 2. * scale + width)
+                };
                 out.push(Mark {
                     area: Area {
                         x: area.x - grow,
@@ -2217,10 +2235,10 @@ impl Ui {
                         w: area.w + 2. * grow,
                         h: area.h + 2. * grow,
                     },
-                    radius: radius + grow,
+                    radius,
                     opacity,
                     clip,
-                    clip_radius: clip_radius * dpi,
+                    clip_radius,
                     turn,
                     clip_turn,
                     blend,
@@ -2391,6 +2409,7 @@ impl Build<'_> {
                 weight: 400.,
                 font: "".into(),
                 ring: [1.; 4],
+                pixel: 0.,
             },
             area: Area {
                 x: 0.,

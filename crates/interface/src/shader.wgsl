@@ -54,6 +54,18 @@ fn turned(t: vec4f, p: vec2f) -> vec2f {
 
 fn rounded(p: vec2f, r: vec4f, radius: f32) -> f32 {
   let h = r.zw * 0.5;
+  if (radius < 0.0) {
+    // Corners in steps: `steps * 4096 + one`. Rectangles that each step makes, together.
+    let steps = floor(-radius / 4096.0);
+    let one = -radius - steps * 4096.0;
+    let far = abs(p - r.xy - h) - h;
+    var d = 1e6;
+    for (var k = 0.0; k <= steps; k += 1.0) {
+      let q = far + vec2f(k, steps - k) * one;
+      d = min(d, length(max(q, vec2f(0))) + min(max(q.x, q.y), 0.0));
+    }
+    return d;
+  }
   let q = abs(p - r.xy - h) - h + radius;
   return length(max(q, vec2f(0))) + min(max(q.x, q.y), 0.0) - radius;
 }
@@ -73,7 +85,7 @@ fn outward(p: vec2f, r: vec4f, radius: f32) -> vec2f {
 /// A pane with a round edge, like a flat drop of water. Light bends as it
 /// enters (Snell's law), so the edge shows what lies further in.
 fn pane(p: vec2f, d: f32, r: vec4f, radius: f32, lens: vec4f, saturate: f32, turn: vec4f) -> vec3f {
-  let out = outward(p, r, radius);
+  let out = outward(p, r, max(radius, 0.0));
   let x = clamp(-d / lens.y, 0.004, 1.0);
   let rest = 1.0 - x;
   let height = pow(1.0 - rest * rest * rest * rest, 0.25);
