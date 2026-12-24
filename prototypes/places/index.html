@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Kestrel worlds and servers, preview</title>
+<style>
+@font-face { font-family: Manrope; src: url(Manrope.ttf); font-weight: 200 800; }
+:root { --ink: #f6f6f6; --soft: #ffffffc7; --faint: #ffffff14; --hover: #ffffff24; --chosen: #ffffff2b; --rule: #ffffff1f; --glass: #161616b8; --on: #181818; --bad: #b3403c; --out: cubic-bezier(.2, .8, .2, 1); }
+* { box-sizing: border-box; margin: 0; }
+button, input { font: inherit; color: inherit; border: 0; background: none; padding: 0; } button { cursor: pointer; }
+#game { position: relative; height: 580px; overflow: hidden; border-radius: 12px; background: #101010; color: var(--ink); font: 580 13.5px/1.4 Manrope, sans-serif; user-select: none; }
+.alone #game { position: fixed; inset: 0; height: auto; border-radius: 0; }
+#behind { position: absolute; inset: -30px; background: center/cover; filter: blur(14px) brightness(.5) saturate(.85); transition: opacity .5s; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; } svg.full { fill: currentColor; stroke: none; }
+.glass { background: var(--glass); border: 1px solid var(--rule); }
+#page { position: absolute; inset: 0; padding: clamp(12px, 2vw, 26px); display: flex; gap: clamp(10px, 1.2vw, 16px); }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 15px; }
+.icon { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none; transition: background .14s; } .icon:hover { background: var(--hover); }
+.seg { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--faint); flex: none; } .seg button { height: 32px; padding: 0 13px; border-radius: 8px; font-weight: 680; transition: background .14s; } .seg button:hover { background: var(--faint); } .seg [aria-pressed=true] { background: var(--ink); color: var(--on); }
+.find { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; } .find svg { position: absolute; left: 11px; color: var(--soft); pointer-events: none; }
+.field { width: 100%; height: 38px; padding: 0 12px; border-radius: 10px; background: var(--faint); user-select: text; } .find .field { padding-left: 37px; } .field::placeholder { color: #ffffffa6; }
+.btn { min-height: 38px; padding: 0 14px; border-radius: 10px; background: var(--faint); font-weight: 670; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; transition: background .14s; } .btn:hover { background: var(--hover); } .btn.main { background: var(--ink); color: var(--on); } .btn.main:hover { background: #fff; } .btn.bad:hover { background: var(--bad); } .btn[disabled] { opacity: .45; pointer-events: none; }
+.tabs { display: flex; gap: 2px; align-items: center; min-height: 32px; } .tabs button { height: 32px; padding: 0 12px; border-radius: 9px; color: var(--soft); font-weight: 650; } .tabs button:hover { background: var(--faint); } .tabs [aria-pressed=true] { color: var(--ink); background: var(--chosen); } .tabs span { flex: 1; }
+.grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; align-content: start; grid-auto-rows: max-content; padding: 3px; margin: -3px; scrollbar-width: thin; scrollbar-color: #ffffff3d #0000; }
+@media (min-width: 1100px) { .grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; } }
+.box { position: relative; border-radius: 14px; overflow: hidden; background: #161616cc; box-shadow: inset 0 0 0 1px var(--rule); transition: background .16s; }
+.box::after { content: ""; position: absolute; inset: 0; border-radius: 14px; pointer-events: none; box-shadow: inset 0 0 0 1px #ffffff1f; transition: box-shadow .16s; } .box:hover { background: #262626d9; } .box.on::after { box-shadow: inset 0 0 0 2.500px var(--ink); }
+.pick { display: block; width: 100%; text-align: left; } .pick:focus-visible { outline-offset: -3px; border-radius: 14px; }
+.pic { aspect-ratio: 16 / 9; background: #333 center/cover; position: relative; overflow: hidden; } .pic i { position: absolute; inset: 0; transition: transform .6s var(--out); background: center/cover; } .box:hover .pic i { transform: scale(1.045); }
+.tag { position: absolute; left: 9px; top: 9px; height: 24px; padding: 0 9px; border-radius: 7px; background: #111111cc; font-size: 12px; font-weight: 680; display: flex; align-items: center; }
+.under { padding: 10px 52px 12px 12px; display: flex; gap: 10px; align-items: center; min-height: 62px; } .under div { min-width: 0; } .under b { display: block; font-size: 15px; font-weight: 720; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .line { display: flex; gap: 8px; align-items: center; color: var(--soft); font-size: 12.5px; white-space: nowrap; }
+.quick { position: absolute; right: 11px; bottom: 13px; width: 36px; height: 36px; border-radius: 10px; background: var(--faint); display: grid; place-items: center; transition: background .14s, color .14s; } .quick:hover, .box.on .quick { background: var(--ink); color: var(--on); }
+.logo { width: 34px; height: 34px; border-radius: 8px; flex: none; image-rendering: pixelated; }
+.bars { display: inline-flex; align-items: flex-end; gap: 1.500px; height: 11px; } .bars i { width: 3px; border-radius: 1px; background: #ffffff40; } .bars i.lit { background: var(--ink); } .bars.poor i.lit { background: #ffb185; }
+aside { width: clamp(236px, 25vw, 340px); border-radius: 16px; overflow: auto; display: flex; flex-direction: column; flex: none; scrollbar-width: none; animation: side .38s var(--out); } @keyframes side { from { opacity: 0; transform: translateX(26px); } }
+aside > .pic { flex: none; } aside > .pic .icon { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; background: #111111cc; } aside > .pic .icon:hover { background: #333; }
+.in { padding: 14px; display: flex; flex-direction: column; gap: 12px; flex: 1; } .in h2 { font-size: 20px; font-weight: 760; letter-spacing: -.03em; line-height: 1.2; overflow-wrap: anywhere; }
+.title { display: flex; align-items: center; gap: 10px; } .title > div { flex: 1; min-width: 0; } .note { color: var(--soft); font-size: 12.5px; overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; } dt { color: var(--soft); } dd .bars { margin-right: 4px; } dd { text-align: right; overflow-wrap: anywhere; } dd button { text-decoration: underline; text-decoration-color: #ffffff59; text-underline-offset: 3px; }
+.does { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; } .does .wide { grid-column: 1 / -1; } .does .main { min-height: 46px; font-size: 15.5px; }
+label { display: grid; gap: 5px; color: var(--soft); font-size: 12.5px; } label .field { color: var(--ink); font-size: 13.5px; } .in .seg button { flex: 1; padding: 0 6px; }
+.motd { padding: 9px 11px; border-radius: 9px; background: #0000004d; font-size: 12.5px; }
+.none { grid-column: 1 / -1; padding: 60px 10px; text-align: center; color: var(--soft); display: grid; justify-items: center; gap: 12px; } .none b { color: var(--ink); font-size: 18px; }
+#told { position: absolute; left: 50%; bottom: 20px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: 12px; padding: 7px 8px 7px 15px; min-height: 46px; border-radius: 13px; background: #202020f2; border: 1px solid var(--rule); transition: opacity .2s, transform .35s var(--out); max-width: 90%; } #told.up { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+@media (max-width: 800px) { .wordy { display: none; } .in { gap: 10px; padding: 12px; } .does .btn { min-height: 34px; } }
+@media (max-width: 620px) { .tabs button { padding: 0 8px; } aside { position: absolute; right: 10px; top: 10px; bottom: 10px; width: 250px; background: #1a1a1af7; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+<div id="game"><div id="behind"></div><div id="page"></div><div id="told" role="status"></div></div>
+<script>
+/*PICS*/
+if (window.top === window && location.protocol === "file:") document.documentElement.classList.add("alone");
+const I = {
+  back: "m14 6-6 6 6 6", find: "M10.500 4.500a6 6 0 1 1 0 12 6 6 0 0 1 0-12M15 15l4.500 4.500", plus: "M12 6v12M6 12h12", cross: "m7 7 10 10M17 7 7 17", play: "M8 5.500v13l10.500-6.500Z",
+};
+const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${n === "play" ? "full" : ""}"><path d="${I[n]}"/></svg>`;
+const safe = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+// A small made-up server icon, drawn like the 64 by 64 pictures servers send.
+const logo = (back, ink, rows) => {
+  const c = document.createElement("canvas"); c.width = c.height = 8; const g = c.getContext("2d");
+  g.fillStyle = back; g.fillRect(0, 0, 8, 8); g.fillStyle = ink;
+  rows.forEach((r, y) => [...r].forEach((p, x) => p === "#" && g.fillRect(x, y, 1, 1)));
+  return c.toDataURL();
+};
+const D = {
+  worlds: [
+    { id: "a", name: "Hollow Pines", pic: "s0", mode: "Survival", when: "Today at 19:05", day: "Today", level: "Normal", type: "Default", cheats: "Off", size: "84 MB", seed: "4815162342" },
+    { id: "b", name: "Mesa base", pic: "g0", mode: "Creative", when: "Yesterday at 21:40", day: "Yesterday", level: "Peaceful", type: "Default", cheats: "Allowed", size: "31 MB", seed: "12345" },
+    { id: "c", name: "One life", pic: "s2", mode: "Hardcore", when: "19 December at 16:12", day: "4 days ago", level: "Hard", type: "Large biomes", cheats: "Off", size: "126 MB", seed: "-77120394" },
+    { id: "d", name: "Redstone flat", pic: "g3", mode: "Creative", when: "11 December at 18:30", day: "12 days ago", level: "Peaceful", type: "Superflat", cheats: "Allowed", size: "9 MB", seed: "777" },
+    { id: "e", name: "Old survival", pic: "g4", mode: "Survival", when: "2 November at 20:01", day: "51 days ago", level: "Normal", type: "Default", cheats: "Off", size: "212 MB", seed: "90210" },
+  ],
+  servers: [
+    { id: "f", name: "Frostgate", address: "play.frostgate.example", pic: "s1", ping: 34, now: "24,353", most: "50,000", day: "Today", when: "Today at 18:22", packs: "Ask", motd: '<span style="color:#7fdcff">Frostgate</span> <span style="color:#ddd">Winter event is on</span><br><span style="color:#ffe27a">Double coins until Sunday</span>', icon: logo("#17395c", "#bfe9ff", ["", "...##...", ".#.##.#.", "..####..", "########", "..####..", ".#.##.#.", "...##..."]) },
+    { id: "g", name: "Dune Raiders", address: "duneraiders.example", pic: "s3", ping: 88, now: "1,884", most: "4,000", day: "3 days ago", when: "20 December at 22:10", packs: "Always", motd: '<span style="color:#ffcf70">Dune Raiders</span><br><span style="color:#ddd">Factions, raids and a new map</span>', icon: logo("#8a5a1c", "#ffe3a1", ["", "...#....", "..###...", ".#####..", "#######.", "########", "########", ""]) },
+    { id: "h", name: "Ember", address: "mc.ember.example", pic: "g2", ping: 241, now: "117", most: "300", day: "10 days ago", when: "13 December at 15:47", packs: "Ask", motd: '<span style="color:#ff8a70">Ember practice</span>', icon: logo("#4a1410", "#ff9a4d", ["", "....#...", "...##...", "..####..", ".##.###.", ".#...##.", "..####..", ""]) },
+    { id: "i", name: "Kay's server", address: "192.0.2.14", ping: 0, day: "Never joined", when: "Never", packs: "Ask", motd: "", off: true, icon: logo("#2f5a46", "#bfe8cd", ["", "..####..", ".#....#.", "....##..", "...#....", "........", "...#....", ""]) },
+  ],
+};
+const S = { tab: "worlds", at: { worlds: "", servers: "" }, mode: "All", find: "", edit: "", gone: [], deleted: false, packs: "Ask" };
+const $ = (q) => document.querySelector(q);
+let timer, back;
+const tell = (text, undo) => {
+  back = undo; clearTimeout(timer);
+  $("#told").innerHTML = `<span style="padding-right:8px">${safe(text)}</span>${undo ? '<button class="btn" data-do="undo">Undo</button>' : ""}`;
+  $("#told").classList.add("up"); timer = setTimeout(() => $("#told").classList.remove("up"), undo ? 6000 : 2600);
+};
+const here = () => D[S.tab].find((p) => p.id === S.at[S.tab]);
+const shown = () => D[S.tab].filter((p) => (p.name + (p.address || "")).toLowerCase().includes(S.find.trim().toLowerCase()) && (S.tab === "servers" || S.mode === "All" || p.mode === S.mode));
+const looksJoinable = () => S.tab === "servers" && /^[^\s]+\.[^\s.]+$/.test(S.find.trim());
+const bars = (p) => { const n = p.off ? 0 : p.ping < 60 ? 5 : p.ping < 120 ? 4 : p.ping < 200 ? 3 : 2; return `<span class="bars ${n < 3 ? "poor" : ""}" aria-hidden="true">${[4, 5.500, 7, 9, 11].map((h, i) => `<i class="${i < n ? "lit" : ""}" style="height:${h}px"></i>`).join("")}</span>`; };
+// A server without a picture of its own shows its icon, large and soft.
+const pic = (p, more = "") => `<div class="pic"><i style="background-image:url(${p.pic ? PICS[p.pic] : p.icon})${p.pic ? "" : ";filter:blur(22px) brightness(.8);inset:-30px"}"></i>${more}</div>`;
+const say = (p) => S.tab === "worlds" ? `<span class="line">${p.mode}, ${p.day.toLowerCase()}</span>` : `<span class="line">${p.off ? "Can't reach it" : `${bars(p)} ${p.now} playing`}</span>`;
+
+function box(p, i) {
+  const on = S.at[S.tab] === p.id, does = S.tab === "worlds" ? "Play" : "Join";
+  const tag = S.tab === "worlds" ? (i === 0 && p === D.worlds[0] ? "Last played" : "") : p.day;
+  return `<div class="box ${on ? "on" : ""}"><button class="pick" data-do="pick" data-v="${p.id}" aria-pressed="${on}" aria-label="${safe(p.name)}">
+    ${pic(p, tag ? `<span class="tag">${tag}</span>` : "")}
+    <div class="under">${p.icon ? `<img class="logo" src="${p.icon}" alt="">` : ""}<div><b>${safe(p.name)}</b>${say(p)}</div></div></button>
+    <button class="quick" data-do="go" data-v="${p.id}" aria-label="${does} ${safe(p.name)}">${icon("play")}</button></div>`;
+}
+const fact = (n, v) => v ? `<dt>${n}</dt><dd>${v}</dd>` : "";
+function side(p) {
+  const shut = `<button class="icon" data-do="shut" aria-label="Close">${icon("cross")}</button>`;
+  if (S.edit) {
+    const add = S.edit === "add", server = S.tab === "servers";
+    return `<aside class="glass"><div class="in"><div class="title"><div><h2>${add ? "Add a server" : server ? "Edit server" : "Rename world"}</h2></div><button class="icon" data-do="cancel" aria-label="Close">${icon("cross")}</button></div>
+      <label>Name<input class="field" id="name" maxlength="32" value="${add ? "" : safe(p.name)}"></label>
+      ${server ? `<label>Address<input class="field" id="address" maxlength="200" placeholder="play.example.net" value="${safe(add ? S.typed || "" : p.address)}"></label>
+      <div><p class="note" style="margin-bottom:5px">Resource packs from this server</p><div class="seg">${["Ask", "Always", "Never"].map((n) => `<button data-do="packs" data-v="${n}" aria-pressed="${S.packs === n}">${n}</button>`).join("")}</div></div>
+      ${add ? "" : `<div class="does" style="margin:0"><button class="btn" data-do="move" data-v="-1">Move earlier</button><button class="btn" data-do="move" data-v="1">Move later</button></div>`}` : ""}
+      <div class="does"><button class="btn" data-do="cancel">Cancel</button><button class="btn main" style="min-height:38px;font-size:13.5px" data-do="save">${add ? "Add" : "Save"}</button></div></div></aside>`;
+  }
+  if (!p) return "";
+  const facts = S.tab === "worlds"
+    ? fact("Game mode", p.mode) + fact("Last played", p.when) + fact("Difficulty", p.level) + fact("World type", p.type) + fact("Commands", p.cheats) + fact("Size", p.size) + fact("Seed", `<button data-do="seed" title="Copy the seed">${p.seed}</button>`)
+    : fact("Players", p.off ? "" : `${p.now} of ${p.most}`) + fact("Connection", p.off ? "Can't reach it" : `${bars(p)} ${p.ping} ms`) + fact("Last joined", p.when) + fact("Resource packs", p.packs);
+  const does = S.tab === "worlds"
+    ? `<button class="btn main wide" data-do="go" data-v="${p.id}">${icon("play")}Play</button><button class="btn" data-do="edit">Rename</button><button class="btn" data-do="backup">Back up</button><button class="btn" data-do="copy">Duplicate</button><button class="btn" data-do="again">Recreate</button><button class="btn" data-do="folder">Open folder</button><button class="btn bad" data-do="delete">Delete</button>`
+    : `<button class="btn main wide" data-do="go" data-v="${p.id}">${icon("play")}Join</button><button class="btn" data-do="edit">Edit</button><button class="btn bad" data-do="delete">Remove</button>`;
+  return `<aside class="glass" aria-label="${safe(p.name)}">${pic(p, shut)}<div class="in"><div class="title">${p.icon ? `<img class="logo" src="${p.icon}" alt="">` : ""}<div><h2>${safe(p.name)}</h2>${p.address ? `<p class="note">${safe(p.address)}</p>` : ""}</div></div>${p.motd ? `<div class="motd">${p.motd}</div>` : ""}<dl>${facts}</dl><div class="does">${does}</div></div></aside>`;
+}
+function grid() {
+  const list = shown(), typed = S.find.trim();
+  if (S.deleted) return S.gone.filter((g) => g.tab === "worlds").map(({ p }) => `<div class="box">${pic(p)}<div class="under" style="padding-right:12px"><div style="flex:1"><b>${safe(p.name)}</b><span class="line">${p.size}</span></div><button class="btn" data-do="restore" data-v="${p.id}">Restore</button></div></div>`).join("");
+  return list.map(box).join("") + (looksJoinable() && !list.length ? `<div class="none"><b>${safe(typed)}</b><span>Not in your list yet.</span><div style="display:flex;gap:8px"><button class="btn main" data-do="direct">Join</button><button class="btn" data-do="add">Add to your servers</button></div></div>`
+    : list.length ? "" : `<div class="none"><b>${typed ? "Nothing found" : S.tab === "worlds" ? "No worlds here" : "No servers yet"}</b><span>${typed && S.tab === "servers" ? "Type a whole address to join it." : S.tab === "worlds" ? "Create one to start playing." : "Add a server to keep it here."}</span></div>`);
+}
+function tabs() {
+  const gone = S.gone.filter((g) => g.tab === "worlds").length;
+  if (S.tab === "servers") return `<button data-do="none" aria-pressed="true">Your servers</button><span></span><button data-do="refresh">Refresh</button>`;
+  return ["All", "Survival", "Creative", "Hardcore"].map((m) => `<button data-do="mode" data-v="${m}" aria-pressed="${!S.deleted && S.mode === m}">${m}</button>`).join("") + "<span></span>" + (gone ? `<button data-do="deleted" aria-pressed="${S.deleted}">Deleted (${gone})</button>` : "");
+}
+let before = "";
+function draw() {
+  const p = here(), held = document.activeElement?.dataset?.do && [document.activeElement.dataset.do, document.activeElement.dataset.v];
+  const top = $(".grid")?.scrollTop || 0, key = S.tab + (S.edit || (p ? "open" : ""));
+  $("#page").innerHTML = `<main><div class="bar glass">
+    <button class="icon" data-do="home" aria-label="Back to the main menu">${icon("back")}</button>
+    <div class="seg">${["worlds", "servers"].map((t) => `<button data-do="tab" data-v="${t}" aria-pressed="${S.tab === t}">${t === "worlds" ? "Worlds" : "Servers"}</button>`).join("")}</div>
+    <div class="find">${icon("find")}<input class="field" id="find" aria-label="Search" placeholder="${S.tab === "worlds" ? "Search worlds" : "Search, or type an address"}" value="${safe(S.find)}"></div>
+    <button class="btn" data-do="new" aria-label="${S.tab === "worlds" ? "Create world" : "Add server"}">${icon("plus")}<span class="wordy">${S.tab === "worlds" ? "Create world" : "Add server"}</span></button></div>
+    <div class="tabs">${tabs()}</div><div class="grid">${grid()}</div></main>${S.deleted ? "" : side(p)}`;
+  $(".grid").scrollTop = top;
+  if (key === before && $("aside")) $("aside").style.animation = "none"; // Only a side that opens slides in.
+  before = key;
+  const look = p || D[S.tab][0];
+  $("#behind").style.backgroundImage = `url(${PICS[look?.pic] || PICS.s0})`;
+  if (held) document.querySelector(`[data-do="${held[0]}"]${held[1] ? `[data-v="${CSS.escape(held[1])}"]` : ""}`)?.focus({ preventScroll: true });
+}
+const act = {
+  tab: (v) => { S.tab = v; S.find = ""; S.edit = ""; S.deleted = false; },
+  mode: (v) => { S.mode = v; S.deleted = false; },
+  pick: (v) => { S.at[S.tab] = S.at[S.tab] === v && !S.edit ? "" : v; S.edit = ""; },
+  go: (v) => { const p = D[S.tab].find((q) => q.id === v); S.at[S.tab] = v; tell(p.off ? `${p.name} isn't answering. The game would keep trying.` : S.tab === "worlds" ? `${p.name} opens here` : `Joins ${p.address}`); },
+  shut: () => { S.at[S.tab] = ""; }, cancel: () => { S.edit = ""; },
+  edit: () => { S.edit = "edit"; S.packs = here().packs; },
+  add: () => { S.edit = "add"; S.typed = S.find.trim(); S.packs = "Ask"; },
+  new: () => { if (S.tab === "servers") { S.edit = "add"; S.typed = ""; S.packs = "Ask"; } else tell("Opens the create world page you already have"); },
+  packs: (v) => { S.packs = v; const n = $("#name").value, a = $("#address").value; queueMicrotask(() => { $("#name").value = n; $("#address").value = a; }); },
+  save: () => {
+    const name = $("#name").value.trim(), address = $("#address")?.value.trim();
+    if (S.tab === "servers" && !address) return tell("Type the server's address first"), $("#address").focus(), "keep";
+    if (S.edit === "add") { const id = "n" + Date.now(); D.servers.push({ id, name: name || address, address, ping: 52, now: "0", most: "20", day: "Never joined", when: "Never", packs: S.packs, motd: "", icon: logo("#2f4a3a", "#bfe8cd", ["", ".######.", ".#....#.", ".#.##.#.", ".#.##.#.", ".#....#.", ".######.", ""]) }); S.at.servers = id; S.find = ""; }
+    else { const p = here(); if (name) p.name = name; if (address) { p.address = address; p.packs = S.packs; } }
+    S.edit = "";
+  },
+  move: (v) => { const l = D.servers, i = l.indexOf(here()), j = i + +v; if (l[j]) [l[i], l[j]] = [l[j], l[i]]; },
+  delete: () => {
+    const p = here(), list = D[S.tab], i = list.indexOf(p), g = { tab: S.tab, p, i }; list.splice(i, 1); S.gone.push(g); S.at[S.tab] = "";
+    tell(`${p.name} was ${S.tab === "worlds" ? "moved to Deleted" : "removed"}`, () => { D[g.tab].splice(i, 0, p); S.gone.splice(S.gone.indexOf(g), 1); });
+  },
+  restore: (v) => { const g = S.gone.find((q) => q.p.id === v); D.worlds.splice(g.i, 0, g.p); S.gone.splice(S.gone.indexOf(g), 1); S.deleted = S.gone.some((q) => q.tab === "worlds"); tell(`${g.p.name} is back`); },
+  deleted: () => { S.deleted = true; S.edit = ""; },
+  undo: () => { back?.(); back = null; if (!S.gone.some((q) => q.tab === "worlds")) S.deleted = false; $("#told").classList.remove("up"); },
+  copy: () => { const p = here(), i = D.worlds.indexOf(p); const q = { ...p, id: "w" + Date.now(), name: p.name + " copy" }; D.worlds.splice(i + 1, 0, q); S.at.worlds = q.id; tell(`Made ${q.name}`); },
+  backup: () => tell(`${here().name} is backed up`), folder: () => tell("Opens the world's folder"), again: () => tell(`Opens the create page with ${here().name}'s seed and settings`),
+  seed: () => tell(`Copied seed ${here().seed}`), refresh: () => tell("Asked every server again"), direct: () => tell(`Joins ${S.find.trim()}`), home: () => tell("Goes back to the main menu"), none: () => {},
+};
+$("#game").addEventListener("click", (e) => { const b = e.target.closest("[data-do]"); if (b && act[b.dataset.do](b.dataset.v) !== "keep") draw(); });
+$("#game").addEventListener("dblclick", (e) => { const b = e.target.closest(".pick"); if (b) { act.go(b.dataset.v); draw(); } });
+$("#game").addEventListener("input", (e) => { if (e.target.id !== "find") return; S.find = e.target.value; S.deleted = false; $(".grid").innerHTML = grid(); });
+$("#game").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { if (S.edit) S.edit = ""; else if (S.at[S.tab]) S.at[S.tab] = ""; else act.home(); return draw(); }
+  if (e.key === "Enter" && e.target.id === "find") { const one = shown()[0]; if (one) act.go(one.id); else if (looksJoinable()) act.direct(); return draw(); }
+  if (e.key === "Enter" && e.target.closest("label")) { if (act.save() !== "keep") draw(); return; }
+  if (!e.key.startsWith("Arrow") || e.target.tagName === "INPUT") return;
+  const list = [...document.querySelectorAll(".pick")], i = list.indexOf(document.activeElement); if (i < 0) return;
+  const wide = getComputedStyle($(".grid")).gridTemplateColumns.split(" ").length;
+  list[i + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -wide, ArrowDown: wide }[e.key]]?.focus(); e.preventDefault();
+});
+S.at.worlds = "a";
+draw();
+</script>
+</html>
