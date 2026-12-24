@@ -27,6 +27,8 @@ pub struct Designer {
     doc: Json,
     page: usize,
     changed: bool,
+    /// The setting that was added last.
+    last: String,
 }
 
 /// Packs in the game's folder: the name of each folder and what it calls itself.
@@ -205,6 +207,7 @@ impl Designer {
             doc,
             page: 0,
             changed: false,
+            last: String::new(),
         })
     }
     pub fn create(folder: &Path) -> Result<Self> {
@@ -365,6 +368,11 @@ impl Designer {
             new["when"] = same.cloned().unwrap_or(usual);
         }
         let page = self.page;
+        let last = if old.is_some() {
+            self.last.clone()
+        } else {
+            id.clone()
+        };
         self.edit(|doc| {
             let all = doc["pages"][page]["controls"].as_array_mut();
             let all = all.ok_or("Add a page first.")?;
@@ -373,7 +381,9 @@ impl Designer {
                 None => all.push(new),
             }
             Ok(())
-        })
+        })?;
+        self.last = last;
+        Ok(())
     }
     /// Where a setting starts. The side that players see is for this.
     pub fn set(&mut self, id: &str, how: &str, value: &Value) -> Result<()> {
@@ -474,6 +484,7 @@ impl Designer {
             ("open", true.into()),
             ("name", text(&self.doc["name"])),
             ("changed", self.changed.into()),
+            ("last", self.last.as_str().into()),
             ("page", text(&self.pages()[self.page]["label"])),
             ("pages", self.pages().iter().enumerate().map(page).collect()),
             ("items", self.controls().map(item).collect()),

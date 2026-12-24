@@ -44,7 +44,7 @@ pub struct Found {
 fn when(path: &Path) -> Option<u64> {
     fs::metadata(path).map(|m| import::changed(&m)).ok()
 }
-fn picture(path: &Path, most: [u32; 2]) -> Option<Picture> {
+pub fn picture(path: &Path, most: [u32; 2]) -> Option<Picture> {
     if fs::metadata(path).ok()?.len() > LARGEST {
         return None;
     }

@@ -84,7 +84,12 @@ pub fn save(
             desk.ui.pointer_down();
             desk.ui.pointer_up();
             // Nothing here opens a window or starts a game.
-            desk.work();
+            let mut asks = desk.work();
+            while let Some(ask) = asks.pop() {
+                if let Ask::Do(work) = ask {
+                    asks.extend(desk.worked(work.run(&mut |_| {})));
+                }
+            }
         }
         for step in 4..8 {
             update(desk, (n * 4 + step) as f64 * 11., logical);

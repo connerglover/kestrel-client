@@ -115,7 +115,7 @@ fn recommended_settings_are_shown_before_they_change_anything() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
     w.desk.bring.machine = Some(machine(true));
-    w.desk.library.set_style("cinematic").unwrap();
+    w.desk.library.set_look("cinematic").unwrap();
     w.desk.refresh();
     w.wait();
     w.click("Settings");
@@ -143,20 +143,26 @@ fn a_new_player_goes_through_the_setup() {
     w.desk.bring.machine = Some(machine(true));
     w.desk.refresh();
     w.wait();
-    assert!(w.sees("How should it look?") && !w.has("Home") && !w.has("Back"));
-    w.click("Cinematic");
-    assert_eq!(w.desk.library.style(), "cinematic");
-    w.click("Familiar");
-    assert_eq!(w.desk.library.style(), "familiar");
-    w.click("Kestrel");
+    assert!(w.sees("Bring your things along?") && !w.has("Home") && !w.has("Back"));
     w.click("Continue");
-    assert!(w.sees("Bring your things along?"));
+    assert!(w.has("Kestrel HUD, chosen") && w.has("Kestrel menus in the game, chosen"));
+    // The HUD stays as it is shown when the menus change.
+    w.click("Familiar menus in the game");
+    assert!(w.has("Kestrel HUD, chosen") && w.has("Familiar menus in the game, chosen"));
+    w.click("Classic HUD");
+    assert_eq!(w.desk.library.hud(), "Classic");
+    w.click("Go to world");
+    assert!(w.has("Balanced look, chosen"));
+    w.click("Cinematic look");
+    assert_eq!(w.desk.library.speed().look.0, "original", "Not yet");
+    w.click("Go to hud");
+    w.click("Continue");
+    assert!(w.has("Cinematic look, chosen"));
     // A second click works without moving the pointer.
     w.desk.ui.pointer_down();
     w.desk.ui.pointer_up();
     w.done();
-    assert!(w.sees("Test card, 2560 x 1440 at 144 Hz") && w.sees("16 chunks"));
-    w.click("Continue");
+    assert_eq!(w.desk.library.speed().look.0, "cinematic");
     let options = w.options();
     for line in ["renderDistance:16\n", "maxFps:150\n", "enableVsync:false\n"] {
         assert!(options.contains(line), "{line} in {options}");
@@ -165,25 +171,27 @@ fn a_new_player_goes_through_the_setup() {
     w.click("Reduce motion, off");
     assert!(w.has("Reduce motion, on"));
     w.click("Back");
-    w.click("Use the suggested settings, on");
+    assert!(w.sees("Test card, 2560 x 1440 at 144 Hz") && w.sees("16 chunks"));
+    w.click("Use the recommended settings, on");
     w.click("Go to account");
-    assert!(w.sees("Sign in to play online"));
-    w.click("Finish");
+    assert!(w.sees("Sign in to play"));
+    w.click("Finish without an account");
     assert!(w.has("Home") && w.sees("You're set."));
     drop(w);
 
     // It never comes by itself again, but the player can ask for it.
     let mut w = Walk::first(dir.path(), "kestrel");
-    assert!(!w.sees("How should it look?"));
+    assert!(!w.sees("Welcome"));
     w.click("Settings");
     w.click("Go through the first setup again");
-    assert!(w.sees("How should it look?"));
-    w.click("Go to speed");
+    assert!(w.sees("Bring your things along?"));
+    w.click("Go to world");
     // Its suggestions would replace what the player has, so they wait to be asked.
     w.desk.bring.machine = Some(machine(false));
     w.desk.refresh();
     w.wait();
-    assert!(w.has("Use the suggested settings, off"));
+    assert!(w.has("Cinematic look, chosen"));
+    assert!(w.has("Use the recommended settings, off"));
     w.click("Continue");
     assert!(w.options().contains("renderDistance:16\n"));
     w.click("Skip setup");
@@ -217,16 +225,18 @@ fn the_setup_brings_another_launchers_game() {
     BASES.with(|b| *b.borrow_mut() = Some(Bases::at(other.path())));
     let mut w = Walk::first(dir.path(), "kestrel");
     w.desk.bring.machine = Some(machine(true));
-    w.click("Continue");
+    let asks = w.desk.list_again();
+    w.run(asks);
+    assert!(w.sees("Not found") && w.sees("Found"));
 
     // Nothing there: another one, or a folder.
     w.go("Import from Lunar");
-    assert!(w.sees("Nothing to import was found there"));
+    assert!(w.sees("Nothing was found there"));
     let empty = tempfile::tempdir().unwrap();
     assert_eq!(w.click("Choose a folder"), [Ask::PickFolder]);
     let work = w.desk.picked_folder(empty.path());
     w.run(vec![Ask::Do(work)]);
-    assert!(w.sees("Nothing to import was found there"));
+    assert!(w.sees("Nothing was found there"));
 
     w.go("Import from Prism");
     assert!(w.sees("1 world") && w.sees("Valley") && w.sees("1 resource pack"));
@@ -246,7 +256,8 @@ fn the_setup_brings_another_launchers_game() {
     assert!(!options.contains("secret"));
     // The settings that came along win over the suggested ones.
     w.click("Continue");
-    assert!(w.has("Use the suggested settings, off"));
+    w.click("Continue");
+    assert!(w.has("Use the recommended settings, off"));
     w.click("Continue");
     assert!(w.options().contains("renderDistance:6\n"));
     assert!(place.join("launcher_accounts.json").is_file());
@@ -327,11 +338,24 @@ fn files_are_found_deleted_and_brought_back() {
     w.go("Show screenshots");
     let shown = |w: &Walk| {
         let all = w.controls();
-        all.iter().filter(|c| c.starts_with("Delete ")).count()
+        all.iter().filter(|c| c.starts_with("Look at ")).count()
     };
     assert_eq!(shown(&w), 50);
-    w.click("Show more");
+    w.go("Show more");
     assert_eq!(shown(&w), 60);
+    // They come a few at a time, and one opens large.
+    w.desk.fly([640, 400], 1.);
+    put(&play.join("screenshots/99.png"), w.desk.scene());
+    let again = w.desk.list_again();
+    w.run(again);
+    let picture = |w: &Walk, at: &str| w.desk.ui.lookup_data("files").field(at);
+    let rows = picture(&w, "rows");
+    let drawn = rows.list().iter().filter(|r| r.field("picture").truthy());
+    let drawn: Vec<_> = drawn.map(|r| r.field("name")).collect();
+    assert_eq!(drawn, ["99".into()]);
+    w.go("Look at 99");
+    assert!(picture(&w, "large").truthy());
+    w.click("Close the picture");
     w.go("Show resource packs");
     assert!(w.sees("Not in use"));
     w.go("Show themes");
@@ -357,6 +381,7 @@ fn backups_come_back_from_the_files_page() {
     let mut w = Walk::new(dir.path(), "kestrel");
     w.click("Profiles");
     w.click("Open Default");
+    w.click("Backups, closed");
     w.click("Back up now");
     let saved = w.play().join("backups/Valley 2026-12-23 10-11-12.zip");
     fs::create_dir_all(saved.parent().unwrap()).unwrap();
@@ -376,7 +401,7 @@ fn backups_come_back_from_the_files_page() {
     w.go("Show backups");
     let of_profile = w.like("Restore Default, ");
     w.click(&of_profile);
-    w.click("Add as a new profile");
+    w.click("In a new profile");
     w.click("Restore it");
     assert_eq!(profiles(&w).len(), 2);
     w.go("Files");
@@ -414,7 +439,7 @@ fn a_profile_is_shared_and_added_on_another_computer() {
     w.click("Rename it");
     w.click("Share this profile");
     assert!(w.sees("Share Bed Wars") && w.sees("server addresses"));
-    w.click("HUD and menus, on");
+    w.click("HUD, on");
     let (name, bytes) = w.save("Save file");
     assert_eq!(name, "Bed Wars.kprofile");
     let file = there.path().join("Bed Wars.kprofile");
@@ -426,7 +451,7 @@ fn a_profile_is_shared_and_added_on_another_computer() {
     assert_eq!(work, Work::Read(file.clone()));
     other.run(vec![Ask::Do(work)]);
     assert!(other.sees("Add Bed Wars?") && other.sees("1 plugin is missing"));
-    assert!(!other.sees("HUD and menus"));
+    assert!(!other.has("HUD, on"));
     other.click("Cancel");
     assert_eq!(profiles(&other), ["Default*"]);
     let work = other.desk.dropped(&file).unwrap();

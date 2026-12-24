@@ -68,6 +68,15 @@ pub enum After {
     Close,
 }
 
+/// Something that was taken out of a list, with its place in there.
+#[derive(Clone, Debug)]
+pub enum Taken {
+    Server(usize, Server),
+    /// Also says whether it was in use.
+    Build(usize, Build, bool),
+    Rule(usize, kestrel_store::rules::Rule),
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Saved {
@@ -187,6 +196,38 @@ fn clean_address(address: &str) -> Result<String> {
         return Err("Enter a server address such as play.example.com.".into());
     }
     Ok(address.into())
+}
+
+/// Set one of Kestrel's options, such as `mc_menus` of the part `game`.
+fn set_in(all: &mut Map<String, serde_json::Value>, part: &str, name: &str, to: serde_json::Value) {
+    let part = all.entry(part).or_insert_with(|| Map::new().into());
+    if !part.is_object() {
+        *part = Map::new().into();
+    }
+    part[name] = to;
+}
+/// Change the look. What the player changed about the old one waits for its return.
+fn swap_look(all: &mut Map<String, serde_json::Value>, look: &str) {
+    let before = all.get("preset").and_then(|p| p.as_str());
+    let before = before.unwrap_or("original").to_string();
+    if look == before {
+        return;
+    }
+    all.insert("preset".into(), look.into());
+    let edits = all.get_mut("shader").and_then(|s| s.as_object_mut());
+    let edits = edits.map(std::mem::take).unwrap_or_default();
+    let yours = |id: &String| CAMERA.contains(&&**id);
+    let (mut own, edits): (Map<_, _>, Map<_, _>) = edits.into_iter().partition(|(id, _)| yours(id));
+    let looks = all.entry("looks").or_insert_with(|| Map::new().into());
+    if let Some(looks) = looks.as_object_mut() {
+        if !edits.is_empty() {
+            looks.insert(before, edits.into());
+        }
+        if let Some(serde_json::Value::Object(earlier)) = looks.remove(look) {
+            own.extend(earlier);
+        }
+    }
+    all.insert("shader".into(), own.into());
 }
 
 impl Library {
@@ -452,7 +493,8 @@ impl Library {
         (self.backups, self.broken) = self.own.backups();
         let plain = Look::new(crate::themes::DEFAULT, false);
         self.facts.clear();
-        self.familiar = self.style() == "familiar";
+        let all = self.own.kestrel(self.profile().0);
+        self.familiar = all.get("game").is_some_and(|g| g["mc_menus"] == true);
         for p in self.profiles.profiles() {
             let (look, odd) = self.own.look(p.id, &plain).unwrap_or((plain.clone(), None));
             if let Some(odd) = odd {
@@ -900,46 +942,43 @@ impl Library {
         }
         self.set_game(lines)
     }
-    /// How new players want Kestrel to look: `familiar`, `kestrel` or `cinematic`.
-    pub fn style(&self) -> &'static str {
+    /// Which theme the HUD has. Without a choice it follows the menus.
+    pub fn hud(&self) -> String {
         let all = self.own.kestrel(self.profile().0);
-        let familiar = all.get("game").is_some_and(|g| g["mc_menus"] == true);
-        match all.get("preset").and_then(|p| p.as_str()) {
-            _ if familiar => "familiar",
-            Some("cinematic") => "cinematic",
-            _ => "kestrel",
+        let chosen = all.get("hud").and_then(|h| h["theme"].as_str());
+        let follows = if self.familiar {
+            "Minecraft"
+        } else {
+            "Kestrel"
+        };
+        let chosen = chosen.filter(|c| !c.is_empty()).unwrap_or(follows);
+        chosen.into()
+    }
+    pub fn set_hud(&mut self, theme: &str) -> Result<()> {
+        if !["Kestrel", "Classic", "Minecraft"].contains(&theme) {
+            return Err(format!("There is no HUD called {theme}."));
         }
+        self.change_part("hud", "theme", theme.into())
+    }
+    /// Change one of Kestrel's options in the profile in use.
+    fn change_part(&mut self, part: &str, name: &str, to: serde_json::Value) -> Result<()> {
+        let id = self.profile().0;
+        self.idle(id)?;
+        let done = self.own.set_kestrel(id, |all| set_in(all, part, name, to));
+        done.map_err(stored)
     }
     /// Arrange the game's menus like Minecraft's or not, for the profile in use.
     fn set_menus(&mut self, familiar: bool) -> Result<()> {
-        let id = self.profile().0;
-        self.idle(id)?;
-        let done = self.own.set_kestrel(id, |all| {
-            let game = all.entry("game").or_insert_with(|| serde_json::json!({}));
-            if !game.is_object() {
-                *game = serde_json::json!({});
-            }
-            game["mc_menus"] = familiar.into();
-        });
-        done.map_err(stored)
+        self.change_part("game", "mc_menus", familiar.into())
     }
-    pub fn set_style(&mut self, style: &str) -> Result<()> {
-        let (familiar, preset) = match style {
-            "familiar" => (true, "original"),
-            "kestrel" => (false, "original"),
-            "cinematic" => (false, "cinematic"),
-            _ => return Err(format!("There is no look called {style}.")),
-        };
+    /// How the world looks in the profile in use.
+    pub fn set_look(&mut self, look: &str) -> Result<()> {
+        if !["original", "balanced", "cinematic"].contains(&look) {
+            return Err(format!("There is no look called {look}."));
+        }
         let id = self.profile().0;
         self.idle(id)?;
-        let done = self.own.set_kestrel(id, |all| {
-            let game = all.entry("game").or_insert_with(|| serde_json::json!({}));
-            if !game.is_object() {
-                *game = serde_json::json!({});
-            }
-            game["mc_menus"] = familiar.into();
-            all.insert("preset".into(), preset.into());
-        });
+        let done = self.own.set_kestrel(id, |all| swap_look(all, look));
         done.map_err(stored)?;
         self.look_around();
         Ok(())
@@ -986,35 +1025,12 @@ impl Library {
         self.set_game(lines)?;
         let kestrels = self.speed().look.0 != "original";
         let done = self.own.set_kestrel(id, |all| {
-            let before = all.get("preset").and_then(|p| p.as_str());
-            let before = before.unwrap_or_default().to_string();
-            if let Some(look) = look.filter(|l| *l != before) {
-                all.insert("preset".into(), look.into());
-                // What the player changed about the old look waits for its return.
-                let edits = all.get_mut("shader").and_then(|s| s.as_object_mut());
-                let edits = edits.map(std::mem::take).unwrap_or_default();
-                let yours = |id: &String| CAMERA.contains(&&**id);
-                let (own, edits): (Map<_, _>, Map<_, _>) =
-                    edits.into_iter().partition(|(id, _)| yours(id));
-                let looks = all.entry("looks").or_insert_with(|| Map::new().into());
-                let mut own = own;
-                if let Some(looks) = looks.as_object_mut() {
-                    if !edits.is_empty() {
-                        looks.insert(before, edits.into());
-                    }
-                    if let Some(serde_json::Value::Object(earlier)) = looks.remove(look) {
-                        own.extend(earlier);
-                    }
-                }
-                all.insert("shader".into(), own.into());
+            if let Some(look) = look {
+                swap_look(all, look);
             }
             if kestrels {
-                let game = all.entry("game").or_insert_with(|| serde_json::json!({}));
-                if !game.is_object() {
-                    *game = serde_json::json!({});
-                }
-                game["adaptive"] = true.into();
-                game["adaptive_fps"] = aim.into();
+                set_in(all, "game", "adaptive", true.into());
+                set_in(all, "game", "adaptive_fps", aim.into());
             }
         });
         done.map_err(stored)?;
@@ -1392,6 +1408,59 @@ impl Library {
             None => self.saved.builds.push(build),
         }
         self.saved.build.get_or_insert(id);
+        self.save()
+    }
+
+    /// What an action is about to take out of a list, by name.
+    pub fn taken(&self, action: &str, args: &[Value]) -> Option<(String, Taken)> {
+        let id = args.first().and_then(Value::num)? as u64;
+        let (servers, builds) = (&self.saved.servers, &self.saved.builds);
+        let rules = &self.rules.value.list;
+        Some(match action {
+            "server_remove" => {
+                let at = servers.iter().position(|s| s.id == id)?;
+                (
+                    servers[at].name.clone(),
+                    Taken::Server(at, servers[at].clone()),
+                )
+            }
+            "build_remove" => {
+                let at = builds.iter().position(|b| b.id == id)?;
+                let used = self.saved.build == Some(id);
+                (
+                    builds[at].name.clone(),
+                    Taken::Build(at, builds[at].clone(), used),
+                )
+            }
+            "rule_remove" => {
+                let at = rules.iter().position(|r| r.id == id)?;
+                ("The rule".into(), Taken::Rule(at, rules[at].clone()))
+            }
+            _ => return None,
+        })
+    }
+    /// Put back what an action took out.
+    pub fn put_back(&mut self, taken: Taken) -> Result<()> {
+        match taken {
+            Taken::Rule(at, rule) => {
+                return self.change_rules(|r| {
+                    r.list.insert(at.min(r.list.len()), rule);
+                    Ok(())
+                });
+            }
+            Taken::Server(at, server) => {
+                let list = &mut self.saved.servers;
+                list.insert(at.min(list.len()), server);
+            }
+            Taken::Build(at, build, used) => {
+                let id = build.id;
+                let list = &mut self.saved.builds;
+                list.insert(at.min(list.len()), build);
+                if used {
+                    self.saved.build = Some(id);
+                }
+            }
+        }
         self.save()
     }
 

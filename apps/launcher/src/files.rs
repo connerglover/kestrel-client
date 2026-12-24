@@ -6,15 +6,20 @@ use crate::{
     library::{Result, Server, ago},
     themes,
 };
-use kestrel_interface::Value;
+use kestrel_interface::{
+    Value,
+    gpu::LIVE,
+    theme::{Picture, decode_small},
+};
 use kestrel_store::{
-    import::{self, Copied, Found, Place, Step, Wanted},
+    import::{self, Copied, Found, LAUNCHERS, Place, Step, Wanted},
     share::{self, Shared},
 };
 use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{Arc, atomic::Ordering},
 };
 
@@ -29,6 +34,8 @@ pub const KINDS: [(&str, &str); 7] = [
     ("logs", "Logs"),
 ];
 const PAGE: usize = 50;
+/// How many small pictures come at once.
+const BATCH: usize = 6;
 
 /// One line on the Files page.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -38,6 +45,8 @@ pub struct Row {
     name: String,
     note: String,
     pub path: PathBuf,
+    /// Where its picture is, or empty.
+    art: PathBuf,
     bytes: u64,
     when: u64,
     /// It comes with Kestrel, so it can't go.
@@ -62,10 +71,21 @@ pub struct Listing {
     pub backups: Vec<Row>,
 }
 
+/// The id of a line, when it changed and where its picture is.
+pub type Wants = (String, u64, PathBuf);
+
 /// Something that takes a while.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Work {
     List(Listing),
+    /// Only how many there are of each kind.
+    Count(Vec<Listing>),
+    /// Small pictures for lines of the list, each with its time.
+    Pictures(String, Vec<Wants>),
+    /// One picture as large as the window needs.
+    Large(String, PathBuf),
+    /// Which launchers are on this computer.
+    Launchers,
     /// What Home shows of the game.
     Home {
         play: PathBuf,
@@ -107,9 +127,16 @@ pub enum Work {
 #[derive(Debug)]
 pub enum Done {
     Listed(String, Vec<Row>),
+    Counted(Vec<(String, usize)>),
+    Pictures(String, Vec<(String, u64, Option<Picture>)>),
+    Large(String, Option<Picture>),
+    /// How many places to import from each launcher has.
+    Launchers(Vec<(&'static str, usize)>),
     Home(home::Found),
     /// What to tell the player, and which kind of files changed.
     Said(Result<String>, &'static str),
+    /// A file was written for the player.
+    Wrote(Result<String>, PathBuf),
     Places(String, Vec<Place>),
     Looked(Found),
     Copied(Result<Copied>),
@@ -121,8 +148,30 @@ impl Work {
     pub fn run(self, hear: &mut dyn FnMut(&Step)) -> Done {
         match self {
             Self::List(listing) => {
-                let rows = list(&listing);
+                let rows = list(&listing, true);
                 Done::Listed(listing.kind, rows)
+            }
+            Self::Count(all) => {
+                let one = |l: Listing| (l.kind.clone(), list(&l, false).len());
+                Done::Counted(all.into_iter().map(one).collect())
+            }
+            Self::Pictures(kind, all) => {
+                let packs = kind == "packs";
+                let one = |(id, when, path): Wants| {
+                    let drawn = if packs {
+                        import::pack_picture(&path).and_then(|b| decode_small(&b, [128; 2]).ok())
+                    } else {
+                        home::picture(&path, [480, 300])
+                    };
+                    (id, when, drawn)
+                };
+                Done::Pictures(kind, all.into_iter().map(one).collect())
+            }
+            Self::Large(id, path) => Done::Large(id, home::picture(&path, [2200, 1400])),
+            Self::Launchers => {
+                let bases = bases();
+                let count = |id| bases.as_ref().map_or(0, |b| import::places(id, b).len());
+                Done::Launchers(LAUNCHERS.iter().map(|l| (l.0, count(l.0))).collect())
             }
             Self::Home { play, servers } => Done::Home(home::look(&play, &servers)),
             Self::Recycle { name, path } => {
@@ -176,7 +225,10 @@ impl Work {
                 let name = file_name(&path);
                 let done = kestrel_store::write_whole(&path, &bytes);
                 let done = done.map(|()| format!("{name} is saved."));
-                Done::Said(done.map_err(|e| format!("Could not save {name}. {e}")), "")
+                Done::Wrote(
+                    done.map_err(|e| format!("Could not save {name}. {e}")),
+                    path,
+                )
             }
         }
     }
@@ -234,7 +286,8 @@ fn weigh(path: &Path) -> (u64, u64) {
     (bytes, import::changed(&meta))
 }
 
-fn list(l: &Listing) -> Vec<Row> {
+/// `whole` also weighs them, which takes longer.
+fn list(l: &Listing, whole: bool) -> Vec<Row> {
     let now = kestrel_store::own::now();
     let since = |when: u64| now.saturating_sub(when);
     let mut rows = Vec::new();
@@ -257,10 +310,12 @@ fn list(l: &Listing) -> Vec<Row> {
             };
             // Weighing a folder is slow, so only what is shown gets it.
             if make(&mut row) {
-                let when;
-                (row.bytes, when) = weigh(&row.path);
-                if row.when == 0 {
-                    row.when = when;
+                if whole {
+                    let when;
+                    (row.bytes, when) = weigh(&row.path);
+                    if row.when == 0 {
+                        row.when = when;
+                    }
                 }
                 rows.push(row);
             }
@@ -281,6 +336,7 @@ fn list(l: &Listing) -> Vec<Row> {
             if !row.path.is_dir() {
                 return false;
             }
+            row.art = row.path.join("kestrel.jpg");
             row.note = match import::world(&row.path) {
                 None if row.path.join("level.dat").exists() => "Can't be read".into(),
                 None => return false,
@@ -310,12 +366,14 @@ fn list(l: &Listing) -> Vec<Row> {
             let (stem, end) = row.name.rsplit_once('.').unwrap_or((&row.name, ""));
             let picture = ["png", "jpg", "jpeg"].contains(&&*end.to_lowercase());
             row.name = stem.into();
+            row.art.clone_from(&row.path);
             picture && row.path.is_file()
         }),
         "packs" => each(l.play.join("resourcepacks"), &|row| {
             let Some(format) = import::pack(&row.path) else {
                 return false;
             };
+            row.art.clone_from(&row.path);
             let whole = row.name.clone();
             used(row, &whole);
             if format != 1 {
@@ -456,7 +514,18 @@ pub struct Files {
     shown: usize,
     rows: Vec<Row>,
     looking: bool,
+    counts: BTreeMap<String, usize>,
+    /// When each line with a picture changed, and the picture if it has one.
+    art: BTreeMap<String, (u64, Option<Shown>)>,
+    /// Pictures are being read.
+    reading: bool,
+    /// The line whose large picture shows, and that picture once it is there.
+    large: (String, Option<Shown>),
+    /// Counts every picture there ever was, so that no name comes twice.
+    round: u64,
 }
+/// A picture under the name that themes have for it.
+type Shown = (String, Rc<Picture>);
 impl Files {
     /// Another kind of files is about to show.
     pub fn show(&mut self, kind: &str) -> Result<()> {
@@ -467,6 +536,7 @@ impl Files {
             self.rows.clear();
             self.query.clear();
             self.shown = PAGE;
+            self.art.clear();
         }
         self.kind = kind.into();
         self.looking = true;
@@ -481,17 +551,77 @@ impl Files {
     }
     pub fn listed(&mut self, kind: &str, rows: Vec<Row>) {
         if kind == self.kind {
+            self.counts.insert(kind.into(), rows.len());
             self.rows = rows;
             self.looking = false;
         }
+    }
+    pub fn counted(&mut self, all: Vec<(String, usize)>) {
+        self.counts.extend(all);
+    }
+    pub fn count(&self, kind: &str) -> usize {
+        self.counts.get(kind).copied().unwrap_or(0)
+    }
+    /// The lines that fit the search.
+    fn fitting(&self) -> impl Iterator<Item = &Row> {
+        let query = self.query.trim();
+        let all = self.rows.iter();
+        all.filter(move |r| r.name.to_lowercase().contains(query))
+    }
+    /// The next pictures to read, if any line that shows still needs one.
+    pub fn wants(&mut self) -> Option<Work> {
+        if self.reading {
+            return None;
+        }
+        let known = |r: &Row| self.art.get(&r.id).is_some_and(|a| a.0 == r.when);
+        let all = self.fitting().take(self.shown);
+        let all = all.filter(|r| !r.art.as_os_str().is_empty() && !known(r));
+        let all: Vec<_> = all
+            .take(BATCH)
+            .map(|r| (r.id.clone(), r.when, r.art.clone()))
+            .collect();
+        self.reading = !all.is_empty();
+        self.reading.then(|| Work::Pictures(self.kind.clone(), all))
+    }
+    fn name(&mut self, place: &str) -> String {
+        self.round += 1;
+        format!("{LIVE}{place} {}", self.round)
+    }
+    pub fn drawn(&mut self, kind: &str, all: Vec<(String, u64, Option<Picture>)>) {
+        self.reading = false;
+        if kind != self.kind {
+            return;
+        }
+        for (id, when, drawn) in all {
+            // A line keeps its place, so an older picture of it goes away.
+            let place = self.rows.iter().position(|r| r.id == id).unwrap_or(0);
+            let drawn = drawn.map(|d| (self.name(&format!("file{place}")), Rc::new(d)));
+            self.art.insert(id, (when, drawn));
+        }
+    }
+    /// Show one picture large.
+    pub fn look(&mut self, id: &str) -> Result<Work> {
+        let row = self.row(id)?;
+        let work = Work::Large(row.id.clone(), row.art.clone());
+        self.large = (id.into(), None);
+        Ok(work)
+    }
+    pub fn enlarged(&mut self, id: &str, drawn: Option<Picture>) {
+        if self.large.0 == id {
+            self.large.1 = drawn.map(|d| (self.name("large"), Rc::new(d)));
+        }
+    }
+    pub fn pictures(&self) -> impl Iterator<Item = &Shown> {
+        let small = self.art.values().filter_map(|a| a.1.as_ref());
+        small.chain(&self.large.1)
     }
     pub fn row(&self, id: &str) -> Result<&Row> {
         let row = self.rows.iter().find(|r| r.id == id);
         row.ok_or("That file is no longer there.".into())
     }
     pub fn data(&self) -> Value {
-        let fits = |r: &&Row| r.name.to_lowercase().contains(self.query.trim());
-        let all: Vec<_> = self.rows.iter().filter(fits).collect();
+        let all: Vec<_> = self.fitting().collect();
+        let name = |s: Option<&Shown>| Value::from(s.map_or("", |s| &s.0));
         let total: u64 = all.iter().map(|r| r.bytes).sum();
         let row = |r: &&Row| {
             let (backup, profile, gone) = r.backup.clone().unwrap_or_default();
@@ -499,6 +629,10 @@ impl Files {
                 ("id", r.id.as_str().into()),
                 ("name", r.name.as_str().into()),
                 ("note", r.note.as_str().into()),
+                (
+                    "picture",
+                    name(self.art.get(&r.id).and_then(|a| a.1.as_ref())),
+                ),
                 ("fixed", r.fixed.into()),
                 ("held", r.held.as_str().into()),
                 ("world", r.world.into()),
@@ -520,6 +654,7 @@ impl Files {
             ("total", total.as_str().into()),
             ("looking", (self.looking && self.rows.is_empty()).into()),
             ("bin", BIN.into()),
+            ("large", name(self.large.1.as_ref())),
         ])
     }
 }

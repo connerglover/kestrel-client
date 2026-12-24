@@ -299,6 +299,35 @@ impl Flight {
     }
 }
 
+/// The same view in the original, the balanced and the cinematic look: an idea of
+/// each, not what the game draws.
+pub fn looks() -> [Picture; 3] {
+    let when = Moment {
+        hour: 16.5,
+        days: 0.,
+        seconds: 0.,
+    };
+    let plain = Flight::new([144, 72]).draw(when, [0.3, 0.42], 0.7, true);
+    // How much contrast and color there is, and a tint.
+    let treat = |contrast: f64, color: f64, tint: [f64; 3]| {
+        let mut picture = plain.clone();
+        for p in picture.rgba.as_chunks_mut::<4>().0 {
+            let c = [0, 1, 2].map(|i| f64::from(p[i]));
+            let gray = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+            for i in 0..3 {
+                let v = gray + (c[i] - gray) * color;
+                p[i] = (((v - 128.) * contrast + 128.) * tint[i]).clamp(0., 255.) as u8;
+            }
+        }
+        picture
+    };
+    [
+        treat(0.94, 0.92, [1.; 3]),
+        treat(1.12, 1.2, [1.03, 1., 0.97]),
+        treat(1.3, 1.1, [1.02, 0.86, 0.78]),
+    ]
+}
+
 /// The sun from 5 to 20 o'clock, then the moon.
 fn heavens(c: &mut Canvas, light: &Light, hour: f64, days: f64, sun: f64) {
     let horizon = (f64::from(c.h) * 0.7).round();

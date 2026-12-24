@@ -98,11 +98,11 @@ A theme that brings its own `hud.kui` or `game.kui` keeps the changes to them, s
 
 ## First setup, import and files
 
-A new player gets a setup with five steps: look, import, speed, controls and account. It shows when Kestrel's folder has no settings from before. Settings, General has a button to go through it again. **Familiar** arranges the menus like Minecraft's and leaves the inventories and the open chat to Minecraft. Every setting of Kestrel is still there, and the HUD gets Minecraft's look. Theme and HUD in the game's settings and Settings in the launcher change between both.
+A new player gets a setup with five steps: things from another launcher, HUD, world, controls and account. Kestrel's HUD is chosen already. So is the Balanced look on a computer with its own graphics card, and the Original one on others. It shows when Kestrel's folder has no settings from before. Settings, General has a button to go through it again. Settings, Theme in the launcher and Theme in the game change between Kestrel's own menus and **Familiar** ones. Those are arranged like Minecraft's and leave the inventories and the open chat to Minecraft.
 
 The suggested speed settings come from the graphics card, display and processor cores and stay on the computer. They set the render distance, frame rate limit and VSync, and are off when an import brought settings.
 
-Import looks only in the launcher or folder that the player picks, and never writes there:
+Import checks which launchers are on the computer, reads only the launcher or folder that the player picks, and never writes there:
 
 | Launcher | Folder it looks in |
 | --- | --- |

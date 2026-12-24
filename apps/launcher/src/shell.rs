@@ -478,6 +478,7 @@ impl App {
     }
 
     fn redraw(&mut self) -> Result<()> {
+        self.desk.fade(Instant::now());
         let dpi = self.scale();
         let pace = self.pace();
         let (Some(window), Some(gpu)) = (&self.window, &mut self.gpu) else {
@@ -531,7 +532,8 @@ impl App {
                 if self.desk.ui.moving() || self.desk.editor.as_ref().is_some_and(|e| e.moving()) {
                     window.request_redraw();
                 }
-                self.next = self.desk.flies().then(|| Instant::now() + pace);
+                let flies = self.desk.flies().then(|| Instant::now() + pace);
+                self.next = flies.into_iter().chain(self.desk.fades()).min();
             }
             Frame::Occluded => {}
             _ => {
@@ -778,10 +780,11 @@ impl App {
                 Ask::Started => self.started(events, &window),
                 Ask::Get(folder, account) => self.get(folder, account),
                 Ask::SignIn(stop) => {
+                    let scene = self.desk.scene();
                     let events = self.events.clone();
                     let root = self.desk.library.root.clone();
                     thread::spawn(move || {
-                        let done = Account::sign_in(&Online, open_link, &stop.0);
+                        let done = Account::sign_in(&Online, scene, open_link, &stop.0);
                         let who = done.as_ref().ok().cloned();
                         let _ = events.send_event(Event::Signed(stop, done));
                         if let Some(who) = who {

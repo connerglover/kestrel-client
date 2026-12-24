@@ -125,10 +125,10 @@ fn the_default_theme_works_with_a_pointer() {
     assert!(w.sees("play"));
 
     w.click("Plugins");
-    assert!(w.sees("For the Default profile"));
+    assert!(w.has("Profile, Default"));
     w.click("FPS counter, off");
     assert_eq!(w.desk.library.active_plugins(), ["fps"]);
-    w.click("Options for Zoom");
+    w.click("Open Zoom");
     w.click("Key, C");
     assert!(w.sees("Press a key") && w.desk.listening());
     w.desk.heard(-96);
@@ -142,8 +142,7 @@ fn the_default_theme_works_with_a_pointer() {
     assert!(w.sees("Button 5") && w.sees("#4dc3ff"));
     w.click("Reset Zoom");
     assert!(w.sees("#ffffff") && !w.sees("Button 5"));
-    w.click("Back to plugins");
-    w.click("Add a plugin");
+    w.click("Get more");
     assert_eq!(w.click("Choose a file"), [Ask::PickPlugin]);
 
     w.click("Settings");
@@ -216,22 +215,25 @@ fn plugins_come_from_a_source_you_add() {
     assert!(w.sees("No sources yet"));
     w.click("Add a source");
     w.desk.ui.insert("nonsense");
+    w.wait();
     w.click("Add");
     assert!(w.sees("Enter an address"));
     w.click("Add a source");
     w.desk.ui.insert(&place);
+    w.wait();
     let asks = w.click("Add");
     fetch(&mut w, asks);
-    assert!(w.sees("Test source") && w.sees("1 plugin"));
-    w.click("Open Test source");
+    assert!(w.sees("Test source") && w.sees("Made for a test"));
+    w.click("Add Glow");
     assert!(w.sees("Version 1.0.0 by Robin") && w.sees("your position"));
-    let asks = w.click("Download Glow");
+    let asks = w.click("Add it");
     fetch(&mut w, asks);
     assert!(w.sees("Glow is added"));
+    w.click("Yours");
     w.click("Glow, off");
     assert_eq!(w.desk.library.active_plugins(), ["glow"]);
-    w.click("Back to sources");
-    w.click("Open Test source");
+    w.click("Get more");
+    assert!(!w.has("Add Glow"), "It is here already");
     w.click("Remove Test source");
     assert!(w.sees("No sources yet"));
     w.click("Plugins");
@@ -260,7 +262,7 @@ fn the_default_theme_works_with_a_keyboard() {
     w.wait();
     w.desk.ui.press(Press::Enter);
     w.done();
-    assert!(w.sees("For the Default profile"));
+    assert!(w.has("Profile, Default"));
     assert!(!w.desk.ui.typing(), "Search should close");
 
     // Tab stays inside an open dialog, and Escape closes it.
@@ -305,7 +307,6 @@ fn every_page_fits_at_each_size() {
         w.size = size;
         for (page, tab) in [
             ("home", ""),
-            ("profile", ""),
             ("plugins", ""),
             ("files", ""),
             ("settings", "General"),
@@ -421,6 +422,7 @@ fn one_program_can_be_several_builds() {
 
     let mut w = Walk::new(dir.path(), "kestrel");
     w.click("Settings");
+    w.click("Game settings");
     w.click("Open a terminal, on");
     assert!(!w.desk.library.build().unwrap().terminal);
     w.click("Use Village");
@@ -686,10 +688,9 @@ fn profiles_are_made_renamed_and_duplicated_on_screen() {
     assert_eq!(profiles(&w), ["Default*"]);
     w.write("Bed Wars");
     assert!(!w.sees("Another profile"));
-    w.click("Start from Kestrel's defaults");
     w.click("Create");
     assert_eq!(profiles(&w), ["Default", "Bed Wars*"]);
-    assert!(w.sees("Everything below belongs to this profile") && w.sees("In use"));
+    assert!(w.sees("In use") && !w.has("Use this profile"));
 
     // Part of another name is not the same name.
     w.click("Rename");
@@ -703,14 +704,6 @@ fn profiles_are_made_renamed_and_duplicated_on_screen() {
 
     // Another profile can be looked at without using it.
     w.click("Profiles");
-    // Everything can be done from the list too.
-    w.click("Rename Bed 2");
-    w.write("Bed 3");
-    w.click("Rename it");
-    assert_eq!(profiles(&w), ["Default", "Bed", "Bed 3*"]);
-    w.click("Rename Bed 3");
-    w.write("Bed 2");
-    w.click("Rename it");
     w.click("Open Default");
     assert!(w.has("Use this profile"));
     w.click("Rename");
@@ -729,7 +722,8 @@ fn backups_are_restored_and_deleted_on_screen() {
     let mut w = Walk::new(dir.path(), "kestrel");
     w.click("Profiles");
     w.click("Open Default");
-    assert!(w.sees("No backups yet"));
+    w.click("Backups, closed");
+    assert!(w.sees("None yet. A backup keeps"));
     w.click("Back up now");
     assert_eq!(backups(&w), ["made"]);
     let row = |w: &Walk, start: &str| {
@@ -743,21 +737,20 @@ fn backups_are_restored_and_deleted_on_screen() {
     w.click("Open Default");
 
     // Look first, then change your mind.
-    let restore = row(&w, "Restore, ");
+    let restore = row(&w, "Restore Default, ");
     w.click(&restore);
     assert!(w.sees("These parts are different now") && w.sees("Plugins"));
     w.click("Cancel");
     assert_eq!(w.desk.library.active_plugins(), ["fps"]);
     w.click(&restore);
-    w.click("Add as a new profile");
+    w.click("In a new profile");
     w.click("Restore it");
     assert_eq!(profiles(&w).len(), 2);
     assert!(w.desk.library.active_plugins().is_empty());
-    w.click("Back to profiles");
     w.click("Use Default now");
     w.click("Open Default");
     assert_eq!(w.desk.library.active_plugins(), ["fps"]);
-    let restore = row(&w, "Restore, ");
+    let restore = row(&w, "Restore Default, ");
     w.click(&restore);
     w.click("Restore it");
     assert!(w.desk.library.active_plugins().is_empty());
@@ -769,18 +762,18 @@ fn backups_are_restored_and_deleted_on_screen() {
     for file in made.map(|f| f.path().join("profile.json")) {
         fs::write(file, "{}").unwrap();
     }
-    let restore = row(&w, "Restore, ");
+    let restore = row(&w, "Restore Default, ");
     w.click(&restore);
     assert!(w.sees("This backup can't be used"));
     assert!(matches!(&w.click("Show the file")[..], [Ask::Open(_)]));
     w.click("OK");
     for left in [1, 0] {
-        let delete = row(&w, "Delete backup, ");
+        let delete = row(&w, "Delete the backup of Default, ");
         w.click(&delete);
         w.click("Delete it");
         assert_eq!(backups(&w).len(), left);
     }
-    assert!(w.sees("No backups yet"));
+    assert!(w.sees("None yet. A backup keeps"));
 }
 
 #[test]
@@ -804,6 +797,7 @@ fn a_deleted_profile_comes_back_on_screen() {
     w.click("Delete this profile");
     w.click("Delete it");
     assert_eq!(profiles(&w), ["Default*"]);
+    w.click("All backups, closed");
     assert!(w.sees("Practice, deleted"));
     let back = w.controls();
     let back = back.iter().find(|c| c.starts_with("Bring back Practice"));
@@ -833,23 +827,20 @@ fn parts_of_a_profile_are_copied_and_reset_on_screen() {
     w.wait();
     w.click("Profiles");
     w.click("Open Other");
-    assert!(!w.has("Reset HUD and menus"));
-    w.click("Copy HUD and menus from another profile");
+    assert!(!w.has("Go back to Kestrel's HUD"));
+    w.click("Copy the HUD from another profile");
     w.click("Copy from Default");
     let copy = w.desk.library.own_folder().join("hud.kui");
     assert_eq!(fs::read_to_string(&copy).unwrap(), "// Mine");
-    w.click("Reset HUD and menus");
+    w.click("Go back to Kestrel's HUD");
     w.click("Cancel");
     assert!(copy.is_file());
-    w.click("Reset HUD and menus");
+    w.click("Go back to Kestrel's HUD");
     w.click("Go back");
     assert!(!copy.exists() && own.join("hud.kui").is_file());
     assert!(!backups(&w).is_empty());
     for (what, dialog) in [
-        (
-            "Copy game settings from another profile",
-            "Copy game settings from",
-        ),
+        ("Copy settings from another profile", "Copy settings from"),
         ("Copy the look from another profile", "Copy the look from"),
     ] {
         w.click(what);
@@ -878,24 +869,28 @@ fn rules_pick_a_profile_for_a_server() {
     drop(desk);
     let mut w = Walk::new(dir.path(), "kestrel");
     w.click("Profiles");
+    w.click("Switch by itself, closed");
     w.click("Add a rule");
     w.click("Address");
     w.write("Bed.Summit.example:25565");
     w.click("Pick Bed Wars, chosen");
     w.click("Save");
     assert!(w.sees("The rule is saved."));
-    assert!(w.sees("When I join bed.summit.example") && w.sees("Use Bed Wars"));
+    assert!(w.sees("On bed.summit.example") && w.sees("Use Bed Wars"));
     w.click("Add a rule");
     w.click("Open a world");
     w.click("Pick Default");
     w.click("Save");
-    assert!(w.sees("When I open any world of my own"));
-    w.click("Edit: When I join bed.summit.example");
+    assert!(w.sees("In my own worlds"));
+    w.click("Change: On bed.summit.example");
     w.click("Pick Default");
     w.click("Save");
-    w.click("Remove: When I open any world of my own");
-    assert!(w.sees("The rule is removed."));
-    assert!(!w.sees("any world of my own"));
+    w.click("Remove: In my own worlds");
+    assert!(!w.sees("In my own worlds"));
+    // Removing it was a mistake, and then it wasn't.
+    w.click("Undo");
+    assert!(w.sees("In my own worlds") && !w.has("Undo"));
+    w.click("Remove: In my own worlds");
     w.click("Switch by itself, on");
     let (rules, _) = kestrel_store::rules::Rules::open(dir.path());
     let first = desk_profile(dir.path(), "Default");
@@ -965,7 +960,7 @@ fn a_crash_and_a_damaged_file_are_explained_on_screen() {
     assert!(w.sees("One file could not be read"));
     assert!(matches!(&w.click("Show the file")[..], [Ask::Open(_)]));
     w.click("See your backups");
-    assert!(w.sees("Everything below belongs to this profile"));
+    assert!(w.has("Backups, open"));
     w.click("Home");
     w.click("Dismiss the damaged file");
     assert!(!w.sees("One file could not be read"));
@@ -1295,7 +1290,7 @@ fn real_games_start_after_the_setup() {
             left.extend(desk.worked(done));
         }
     };
-    real.act(&mut desk, "setup_look", &["familiar".into()]);
+    real.act(&mut desk, "setting", &["menus".into(), "familiar".into()]);
     let work = desk.picked_folder(&from);
     run(&mut desk, vec![Ask::Do(work)]);
     let asks = real.act(&mut desk, "import_copy", &[]);

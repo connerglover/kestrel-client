@@ -211,7 +211,12 @@ pub fn call(name: &str, args: &[Value]) -> Value {
             .to_lowercase()
             .contains(&args[1].text().to_lowercase())
             .into(),
-        // Those of a list whose field has this text in it.
+        // Those of a list whose field has this text in it, or is this number or switch.
+        "filter" if matches!(args[2], Value::Num(_) | Value::Bool(_)) => {
+            let name = args[1].text();
+            let same = |v: &&Value| v.field(&name) == args[2];
+            args[0].list().iter().filter(same).cloned().collect()
+        }
         "filter" => {
             let text = args[2].text().trim().to_lowercase();
             let name = args[1].text();

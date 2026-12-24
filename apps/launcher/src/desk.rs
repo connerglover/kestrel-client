@@ -3,11 +3,11 @@ use crate::{
     bring::Bring,
     designer::{self, Designer, Wanted},
     files::Work,
-    flight::{Flight, Moment},
+    flight::{self, Flight, Moment},
     home::{self, Home},
     last::Now,
     launch::{self, Checked, Running, Way},
-    library::{Library, Result},
+    library::{Library, Result, Taken},
     making::{self, Making},
     sources,
     talks::Talks,
@@ -30,6 +30,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 /// Set to stop waiting for the browser.
@@ -150,6 +151,19 @@ struct Crash {
     plugins: Vec<String>,
 }
 
+/// What the button of a message does.
+#[derive(Debug)]
+pub enum After {
+    Undo(Taken),
+    Show(std::path::PathBuf),
+}
+/// A message that goes away by itself.
+struct Passing {
+    text: String,
+    until: Instant,
+    after: Option<After>,
+}
+
 /// A plugin that waits for the player to say yes.
 struct Adding {
     file: String,
@@ -165,6 +179,8 @@ pub struct Desk {
     /// The profile's choice that `theme` comes from.
     wanted: String,
     pub notice: String,
+    /// Set for good news. Everything else stays until the player closes it.
+    passing: Option<Passing>,
     /// A plugin's setting that takes the next key.
     listening: Option<String>,
     adding: Option<Adding>,
@@ -186,6 +202,8 @@ pub struct Desk {
     sky: Option<(String, Rc<Picture>, Value)>,
     /// The window's size when the flight was drawn.
     pub flew: [u32; 2],
+    /// The same view in each look that the first setup offers.
+    pub(crate) looks: Vec<(String, Rc<Picture>)>,
     /// Captures choose an hour.
     pub hour: Option<f64>,
     crash: Option<Crash>,
@@ -236,6 +254,7 @@ impl Desk {
             theme: id.clone(),
             wanted: String::new(),
             notice,
+            passing: None,
             listening: None,
             adding: None,
             making: None,
@@ -251,6 +270,7 @@ impl Desk {
             flight: None,
             sky: None,
             flew: [0; 2],
+            looks: Vec::new(),
             hour: None,
             crash: None,
             signing: None,
@@ -406,6 +426,15 @@ impl Desk {
             ("accounts", self.accounts()),
             ("notice", notice.as_str().into()),
             ("notice_log", log.into()),
+            (
+                "notice_act",
+                match self.passing().and_then(|p| p.after.as_ref()) {
+                    Some(After::Undo(_)) => "Undo",
+                    Some(After::Show(_)) => "Show it",
+                    None => "",
+                }
+                .into(),
+            ),
             ("crash", self.crash_data()),
             (
                 "news",
@@ -448,6 +477,40 @@ impl Desk {
         }
         self.ui.calm = self.library.saved.calm;
         self.ui.set_data(data);
+    }
+
+    /// Tell the player that something worked, and maybe offer what comes next.
+    pub fn say(&mut self, text: impl Into<String>, after: Option<After>) {
+        let text = text.into();
+        let read = Duration::from_millis(4000 + 60 * text.chars().count() as u64);
+        self.log = None;
+        self.notice.clone_from(&text);
+        self.passing = Some(Passing {
+            text,
+            until: Instant::now() + read,
+            after,
+        });
+    }
+    /// Tell the player what went wrong. It stays until they close it.
+    pub fn fail(&mut self, text: String) {
+        self.log = None;
+        self.passing = None;
+        self.notice = text;
+    }
+    fn passing(&self) -> Option<&Passing> {
+        self.passing.as_ref().filter(|p| p.text == self.notice)
+    }
+    /// When the message goes away by itself.
+    pub fn fades(&self) -> Option<Instant> {
+        self.passing().map(|p| p.until)
+    }
+    /// Take the message away once it is time.
+    pub fn fade(&mut self, now: Instant) {
+        if self.fades().is_some_and(|t| t <= now) {
+            self.passing = None;
+            self.notice.clear();
+            self.refresh();
+        }
     }
 
     /// Tell the player what went out. A problem with that shouldn't stop anything.
@@ -517,7 +580,13 @@ impl Desk {
             .pictures()
             .iter()
             .map(|(name, picture)| (name, picture));
-        for (name, picture) in sky.chain(faces).chain(home) {
+        let files = self
+            .bring
+            .files
+            .pictures()
+            .map(|(name, picture)| (name, picture));
+        let looks = self.looks.iter().map(|(name, picture)| (name, picture));
+        for (name, picture) in sky.chain(faces).chain(home).chain(files).chain(looks) {
             self.ui.set_picture(name, picture.clone());
         }
         if let Some((.., sky)) = &self.sky {
@@ -553,6 +622,30 @@ impl Desk {
         self.ui.set_picture(&name, picture.clone());
         self.ui.set_datum("flight", sky.clone());
         self.sky = Some((name, picture, sky));
+        if self.library.saved.setup && self.looks.is_empty() {
+            let all = flight::looks().into_iter().enumerate();
+            let live = kestrel_interface::gpu::LIVE;
+            self.looks = all
+                .map(|(i, p)| (format!("{live}look{i} 0"), Rc::new(p)))
+                .collect();
+            self.show_pictures();
+            self.refresh();
+        }
+    }
+    /// The flight as a PNG, for the browser. Without one its page is plain.
+    pub fn scene(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        if let Some((_, picture, _)) = &self.sky {
+            let mut png = png::Encoder::new(&mut bytes, picture.width, picture.height);
+            png.set_color(png::ColorType::Rgba);
+            png.set_depth(png::BitDepth::Eight);
+            let done = png.write_header();
+            let done = done.and_then(|mut w| w.write_image_data(&picture.rgba));
+            if done.is_err() {
+                return Vec::new();
+            }
+        }
+        bytes
     }
     /// Whether the flight is on screen.
     pub fn flies(&self) -> bool {
@@ -633,13 +726,13 @@ impl Desk {
             return;
         };
         let done = found.and_then(|(bytes, ..)| self.library.add_plugin(&bytes, true));
-        self.notice = match done {
+        match done {
             Ok(name) if self.running.is_some() => {
-                format!("{name} is on. The open game shows it too.")
+                self.say(format!("{name} is on. The open game shows it too."), None);
             }
-            Ok(name) => format!("{name} is on."),
-            Err(e) => format!("{file} can't be added. {e}"),
-        };
+            Ok(name) => self.say(format!("{name} is on."), None),
+            Err(e) => self.fail(format!("{file} can't be added. {e}")),
+        }
     }
     fn adding_data(&self) -> Value {
         let Some(Adding { file, found }) = &self.adding else {
@@ -745,7 +838,10 @@ impl Desk {
             "design_remove" => self.designer()?.remove(&word(0))?,
             "design_save" => {
                 self.designer()?.save()?;
-                self.notice = "The settings are saved. An open game takes them over.".into();
+                self.say(
+                    "The settings are saved. An open game takes them over.",
+                    None,
+                );
             }
             "design_file" => asks.push(Ask::Show(self.designer()?.file().into())),
             _ => {}
@@ -754,8 +850,9 @@ impl Desk {
     }
     /// A source or a plugin from one arrived, or didn't.
     pub fn fetched(&mut self, done: sources::Done) {
-        self.notice = match done {
-            sources::Done::Lists(all) => self.library.sources.listed(all),
+        self.log = None;
+        match done {
+            sources::Done::Lists(all) => self.notice = self.library.sources.listed(all),
             sources::Done::Plugin {
                 source,
                 offer,
@@ -764,12 +861,11 @@ impl Desk {
                 self.library.sources.arrived(&source, &offer.id);
                 let name = &offer.name;
                 match bytes.and_then(|b| self.library.install(&source, &offer, &b)) {
-                    Ok(say) => say,
-                    Err(e) => format!("{name} can't be added. {e}"),
+                    Ok(say) => self.say(say, None),
+                    Err(e) => self.fail(format!("{name} can't be added. {e}")),
                 }
             }
-        };
-        self.log = None;
+        }
         self.refresh();
     }
     /// Whether the next key goes to a plugin's setting.
@@ -803,15 +899,18 @@ impl Desk {
         }
         self.signing = None;
         self.log = None;
-        self.notice = match done {
+        match done {
             Ok(account) => {
                 self.talk("Mojang", "Your name and skin");
                 let hello = format!("You're signed in as {}.", account.name());
-                self.library.sign_in(account).err().unwrap_or(hello)
+                match self.library.sign_in(account) {
+                    Ok(()) => self.say(hello, None),
+                    Err(e) => self.fail(e),
+                }
             }
-            Err(Problem::Cancelled) => String::new(),
-            Err(e) => e.to_string(),
-        };
+            Err(Problem::Cancelled) => self.notice.clear(),
+            Err(e) => self.fail(e.to_string()),
+        }
         self.refresh();
         true
     }
@@ -1205,7 +1304,8 @@ impl Desk {
                 self.use_theme(&id)?;
                 let place = themes::location(&self.library.root, &id).unwrap_or_default();
                 self.notice = format!(
-                    "Edit {}. Changes show here as you save.",
+                    "{} is in use now. Edit it here, or change {} yourself.",
+                    themes::name(&id),
                     place.join(kestrel_interface::theme::ENTRY).display()
                 );
                 asks.push(Ask::NewTheme);
@@ -1229,6 +1329,18 @@ impl Desk {
                 let crash = self.crash.as_ref().map(|c| c.log.clone());
                 asks.extend(self.log.clone().or(crash).map(Ask::Open));
             }
+            "notice_act" => match self.passing.take().and_then(|p| p.after) {
+                Some(After::Undo(taken)) => {
+                    self.notice.clear();
+                    self.library.put_back(taken)?;
+                    asks.push(self.look_home());
+                }
+                Some(After::Show(path)) => {
+                    self.notice.clear();
+                    asks.push(Ask::Show(path));
+                }
+                None => {}
+            },
             "notice_clear" => {
                 // What shows is the message, or else what stands in for one.
                 if self.notice.is_empty() {
@@ -1257,12 +1369,15 @@ impl Desk {
                     }
                     return Ok(());
                 }
+                let taken = self.library.taken(name, args);
                 let done = self.library.apply(name, args);
                 if done.is_ok() {
+                    if let Some((what, taken)) = taken {
+                        self.say(format!("{what} is removed."), Some(After::Undo(taken)));
+                    }
                     match &**name {
                         "server_add" | "server_remove" => asks.push(self.look_home()),
-                        "rule_set" => self.notice = "The rule is saved.".into(),
-                        "rule_remove" => self.notice = "The rule is removed.".into(),
+                        "rule_set" => self.say("The rule is saved.", None),
                         _ => {}
                     }
                 }

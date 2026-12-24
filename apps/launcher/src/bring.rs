@@ -1,7 +1,7 @@
 //! What the launcher does with files from elsewhere: the first setup, imports from
 //! other launchers, the Files page, and profiles and themes that people share.
 use crate::{
-    desk::{Ask, Desk, Stop},
+    desk::{After, Ask, Desk, Stop},
     files::{Done, Files, KINDS, Work, names, size},
     library::Result,
     themes,
@@ -60,8 +60,8 @@ enum Import {
     Nothing(&'static str),
     Found(Arc<Found>, Vec<Tick>),
     Copying(Stop, Step, Vec<Tick>),
-    /// It is over. Says how it went.
-    Over(String),
+    /// It is over. Says how it went, and whether it stopped before the end.
+    Over(String, bool),
 }
 /// What the theme shows about the computer. `mine` is what the profile uses now.
 fn advice(m: &Machine, mine: &Mine) -> Value {
@@ -110,6 +110,8 @@ pub struct Bring {
     share: Option<(u64, Vec<Tick>)>,
     shared: Option<Result<(Shared, Vec<Tick>)>>,
     pub machine: Option<Machine>,
+    /// How many places to import from each launcher has, once that is known.
+    launchers: Vec<(&'static str, usize)>,
 }
 
 impl Bring {
@@ -128,7 +130,7 @@ impl Bring {
         match &self.import {
             Import::Start => {}
             Import::Looking => state = "looking",
-            Import::Over(say) => {
+            Import::Over(say, _) => {
                 state = "over";
                 note.clone_from(say);
             }
@@ -227,6 +229,10 @@ impl Bring {
             ("title", title.as_str().into()),
             ("name", name.as_str().into()),
             ("at", at.into()),
+            (
+                "stopped",
+                matches!(self.import, Import::Over(_, true)).into(),
+            ),
         ])
     }
 }
@@ -271,16 +277,30 @@ impl Desk {
     /// Data for themes that comes from here.
     pub fn bring_data(&self) -> Vec<(&'static str, Value)> {
         let b = &self.bring;
-        let two = |(id, name): &(&str, &str)| {
-            let note = if *id == "minecraft" {
-                "The usual .minecraft folder"
-            } else {
-                "Settings, worlds and packs"
+        let launcher = |(id, name): &(&str, &str)| {
+            let count = b.launchers.iter().find(|l| l.0 == *id).map(|l| l.1);
+            let note = match count {
+                None => String::new(),
+                Some(0) => "Not found".into(),
+                Some(1) => "Found".into(),
+                Some(n) => format!("Found, {n} instances"),
             };
             Value::map([
                 ("id", (*id).into()),
                 ("name", (*name).into()),
-                ("note", note.into()),
+                ("note", note.as_str().into()),
+                ("there", (count != Some(0)).into()),
+            ])
+        };
+        let kind = |(id, name): &(&str, &str)| {
+            let count = match b.files.count(id) {
+                0 => String::new(),
+                n => n.to_string(),
+            };
+            Value::map([
+                ("id", (*id).into()),
+                ("name", (*name).into()),
+                ("count", count.as_str().into()),
             ])
         };
         let share = b.share.as_ref().map(|(id, all)| {
@@ -306,7 +326,21 @@ impl Desk {
         let profile = (!self.library.saved.setup).then(|| self.library.profile().1);
         let setup = Value::map([
             ("on", self.library.saved.setup.into()),
-            ("look", self.library.style().into()),
+            ("look", self.library.speed().look.0.as_str().into()),
+            ("hud", self.library.hud().as_str().into()),
+            // Only a graphics card of its own has time for more than the original.
+            (
+                "best",
+                match &b.machine {
+                    Some(m) if m.strong => "balanced",
+                    _ => "original",
+                }
+                .into(),
+            ),
+            (
+                "looks",
+                self.looks.iter().map(|l| Value::from(&*l.0)).collect(),
+            ),
             ("imported", b.settings.into()),
             (
                 "machine",
@@ -317,10 +351,10 @@ impl Desk {
             ),
         ]);
         vec![
-            ("launchers", LAUNCHERS.iter().map(two).collect()),
+            ("launchers", LAUNCHERS.iter().map(launcher).collect()),
             ("import", b.import_data(profile)),
             ("files", b.files.data()),
-            ("file_kinds", KINDS.iter().map(two).collect()),
+            ("file_kinds", KINDS.iter().map(kind).collect()),
             ("share", share.unwrap_or_default()),
             ("shared", shared.unwrap_or_default()),
             ("setup", setup),
@@ -331,13 +365,19 @@ impl Desk {
     fn list_files(&self, asks: &mut Vec<Ask>) {
         if !self.bring.files.kind.is_empty() {
             let listing = self.library.listing(&self.bring.files.kind);
+            let every = KINDS.iter().filter(|k| k.0 != listing.kind);
+            let every = every.map(|k| self.library.listing(k.0)).collect();
             asks.push(Ask::Do(Work::List(listing)));
+            asks.push(Ask::Do(Work::Count(every)));
         }
     }
     /// The player is back, and may have changed files meanwhile.
     pub fn list_again(&mut self) -> Vec<Ask> {
         let mut asks = vec![self.look_home()];
         self.list_files(&mut asks);
+        if self.library.saved.setup {
+            asks.push(Ask::Do(Work::Launchers));
+        }
         asks
     }
 
@@ -349,8 +389,14 @@ impl Desk {
                 self.bring.files.show(&text(0))?;
                 self.list_files(asks);
             }
-            "files_find" => self.bring.files.find(&text(0)),
-            "files_more" => self.bring.files.more(),
+            "files_find" => {
+                self.bring.files.find(&text(0));
+                asks.extend(self.bring.files.wants().map(Ask::Do));
+            }
+            "files_more" => {
+                self.bring.files.more();
+                asks.extend(self.bring.files.wants().map(Ask::Do));
+            }
             "files_open" => {
                 let folder = self.library.folder_of(&self.bring.files.kind);
                 std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -359,6 +405,15 @@ impl Desk {
             "file_show" => {
                 let row = self.bring.files.row(&text(0))?;
                 asks.push(Ask::Show(row.path.clone()));
+            }
+            "file_look" => asks.push(Ask::Do(self.bring.files.look(&text(0))?)),
+            "file_open" => {
+                let row = self.bring.files.row(&text(0))?;
+                // Anything else could be a program.
+                if self.bring.files.kind != "logs" {
+                    return Err("Only logs open this way.".into());
+                }
+                asks.push(Ask::Open(row.path.clone()));
             }
             "file_delete" => {
                 let row = self.bring.files.row(&text(0))?.clone();
@@ -405,6 +460,7 @@ impl Desk {
                     self.bring.away = true;
                 } else {
                     self.bring.import = Import::Start;
+                    asks.push(Ask::Do(Work::Launchers));
                 }
             }
             "import_stop" => {
@@ -451,10 +507,11 @@ impl Desk {
                 let Some(Ok((shared, all))) = self.bring.shared.take() else {
                     return Ok(true);
                 };
-                self.notice = self.library.take_shared(&shared, &|id| on(&all, id))?;
-                self.log = None;
+                let done = self.library.take_shared(&shared, &|id| on(&all, id))?;
+                self.say(done, None);
             }
-            "setup_look" => self.library.set_style(&text(0))?,
+            "setup_look" => self.library.set_look(&text(0))?,
+            "setup_hud" => self.library.set_hud(&text(0))?,
             "setup_speed" => {
                 if let Some(machine) = &self.bring.machine {
                     self.library.set_game(&lines(machine))?;
@@ -466,12 +523,15 @@ impl Desk {
                 };
                 let look = m.look(&self.library.speed());
                 self.library.set_speed(&lines(m), look, m.aim())?;
-                self.notice = "These settings are in use. The old ones are in Backups.".into();
+                self.say(
+                    "These settings are in use. The old ones are in Backups.",
+                    None,
+                );
             }
             "setup_done" => {
                 self.library.saved.setup = false;
                 self.library.save()?;
-                self.notice = "You're set. Everything can be changed in Settings.".into();
+                self.say("You're set. Everything can be changed in Settings.", None);
             }
             _ => return Ok(false),
         }
@@ -514,7 +574,7 @@ impl Desk {
         let hud = if facts.hud || facts.menu {
             "Arranged by you"
         } else {
-            "Kestrel's own"
+            "As Kestrel has it"
         };
         let count = match plugins {
             0 => "None on".into(),
@@ -524,14 +584,14 @@ impl Desk {
         let all = vec![
             tick(
                 "game",
-                "Game settings and keys",
+                "Settings and keys",
                 crate::library::plain_game(&facts),
                 true,
             ),
             tick("look", "Look", format!("{}{look}", facts.look), true),
-            tick("hud", "HUD and menus", hud.into(), true),
+            tick("hud", "HUD", hud.into(), true),
             tick("theme", "Theme", theme, true),
-            tick("plugins", "Plugin choices", count, true),
+            tick("plugins", "Plugins", count, true),
         ];
         self.bring.share = Some((id, all));
         Ok(())
@@ -599,10 +659,26 @@ impl Desk {
                 self.home.found(found);
                 self.show_pictures();
             }
-            Done::Listed(kind, rows) => self.bring.files.listed(&kind, rows),
+            Done::Listed(kind, rows) => {
+                self.bring.files.listed(&kind, rows);
+                asks.extend(self.bring.files.wants().map(Ask::Do));
+            }
+            Done::Counted(all) => self.bring.files.counted(all),
+            Done::Pictures(kind, all) => {
+                self.bring.files.drawn(&kind, all);
+                asks.extend(self.bring.files.wants().map(Ask::Do));
+                self.show_pictures();
+            }
+            Done::Large(id, drawn) => {
+                self.bring.files.enlarged(&id, drawn);
+                self.show_pictures();
+            }
+            Done::Launchers(all) => self.bring.launchers = all,
             Done::Said(said, kind) => {
-                self.notice = said.unwrap_or_else(|e| e);
-                self.log = None;
+                match said {
+                    Ok(done) => self.say(done, None),
+                    Err(e) => self.fail(e),
+                }
                 self.library.look_around();
                 if !kind.is_empty() && self.bring.files.kind != kind {
                     // Show it where it went, the next time the page opens.
@@ -610,6 +686,10 @@ impl Desk {
                 }
                 self.list_files(&mut asks);
             }
+            Done::Wrote(done, path) => match done {
+                Ok(done) => self.say(done, Some(After::Show(path))),
+                Err(e) => self.fail(e),
+            },
             Done::Places(launcher, places) => {
                 if !matches!(self.bring.import, Import::Looking) {
                     return asks;
@@ -641,6 +721,7 @@ impl Desk {
                     return asks;
                 };
                 let settings = on(&all, "settings") || on(&all, "keys");
+                let stopped = done.as_ref().map_or(true, |d| d.stopped);
                 let say = match done {
                     Err(e) => format!("Copying stopped. {e}"),
                     Ok(done) => {
@@ -665,11 +746,12 @@ impl Desk {
                         say + " The originals are untouched."
                     }
                 };
-                if self.bring.away {
-                    self.notice = say;
-                    self.log = None;
+                if self.bring.away && stopped {
+                    self.fail(say);
+                } else if self.bring.away {
+                    self.say(say, None);
                 } else {
-                    self.bring.import = Import::Over(say);
+                    self.bring.import = Import::Over(say, stopped);
                 }
                 self.library.look_around();
                 self.list_files(&mut asks);
@@ -694,7 +776,7 @@ impl Desk {
             all.push(match part {
                 Part::Game => tick(
                     "game",
-                    "Game settings and keys",
+                    "Settings and keys",
                     crate::library::plain_game(&facts),
                     true,
                 ),
@@ -718,8 +800,8 @@ impl Desk {
                 }
                 Part::Hud => {
                     let own = facts.hud || facts.menu;
-                    let note = if own { "Arranged" } else { "Kestrel's own" };
-                    tick("hud", "HUD and menus", note.into(), true)
+                    let note = if own { "Arranged" } else { "As Kestrel has it" };
+                    tick("hud", "HUD", note.into(), true)
                 }
             });
         }
@@ -737,7 +819,7 @@ impl Desk {
                 1 => "1 plugin on".into(),
                 n => format!("{n} plugins on"),
             };
-            all.push(tick("plugins", "Plugin choices", note, true));
+            all.push(tick("plugins", "Plugins", note, true));
         }
         all
     }

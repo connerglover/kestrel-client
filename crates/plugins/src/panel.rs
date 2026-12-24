@@ -158,8 +158,8 @@ pub fn shade(value: &Json) -> Value {
 }
 
 /// One plugin. `added` says that the player added it, and `first` that it
-/// starts a group.
-fn plugin(about: &About, choices: &Choices, added: bool, first: bool) -> Value {
+/// starts a group, which is the one with the number `part`.
+fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usize) -> Value {
     let mut any = false;
     let settings: Vec<_> = about
         .settings
@@ -171,6 +171,10 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool) -> Value {
         })
         .collect();
     let sees = about::sees(&about.reads, &about.changes);
+    let mut find = format!("{} {}", about.name, about.note);
+    for s in &about.settings {
+        find = format!("{find} {}", s.label);
+    }
     Value::map([
         ("id", about.id.as_str().into()),
         ("name", about.name.as_str().into()),
@@ -180,6 +184,8 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool) -> Value {
         ("changed", any.into()),
         ("added", added.into()),
         ("first", first.into()),
+        ("part", (part as f64).into()),
+        ("find", find.as_str().into()),
         ("sees", sees.as_str().into()),
         ("settings", settings.into_iter().collect()),
     ])
@@ -191,10 +197,11 @@ pub fn data<'a>(
     choices: &Choices,
     added: &dyn Fn(&str) -> bool,
 ) -> Value {
-    let mut group = "";
+    let (mut group, mut part) = ("", 0);
     all.map(|a| {
         let first = std::mem::replace(&mut group, &a.group) != a.group;
-        plugin(a, choices, added(&a.id), first)
+        part += usize::from(first);
+        plugin(a, choices, added(&a.id), first, part)
     })
     .collect()
 }

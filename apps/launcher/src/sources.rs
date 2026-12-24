@@ -366,6 +366,7 @@ impl Sources {
 
     /// What themes show. `have` says whether a plugin is there and on.
     pub fn data(&self, have: &dyn Fn(&str) -> Option<bool>) -> Value {
+        let find = |p: &Offer| format!("{} {}", p.name, p.note);
         let plugin = |s: &Known, p: &Offer| {
             let here = have(&p.id);
             let got = self.saved.got.get(&p.id);
@@ -381,6 +382,7 @@ impl Sources {
                 ("id", p.id.as_str().into()),
                 ("name", p.name.as_str().into()),
                 ("note", p.note.as_str().into()),
+                ("find", find(p).as_str().into()),
                 ("author", p.author.as_str().into()),
                 ("version", p.version.as_str().into()),
                 ("sees", about::sees(&p.reads, &p.changes).as_str().into()),
@@ -397,6 +399,16 @@ impl Sources {
                 ("address", s.address.as_str().into()),
                 ("name", s.name.as_str().into()),
                 ("note", s.note.as_str().into()),
+                (
+                    "find",
+                    s.plugins
+                        .iter()
+                        .map(find)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .as_str()
+                        .into(),
+                ),
                 ("updates", (updates as f64).into()),
                 ("plugins", all.into_iter().collect()),
             ])

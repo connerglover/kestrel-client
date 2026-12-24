@@ -1,5 +1,5 @@
 //! Adding, trying and making plugins, and arranging a shader pack's settings.
-use super::{Ask, Desk, Walk};
+use super::{Ask, Desk, Press, Walk};
 use std::{fs, path::Path};
 
 /// A plugin that shows a line, and sets the zoom.
@@ -50,7 +50,8 @@ fn a_dropped_plugin_is_shown_before_it_is_added() {
     assert!(w.sees("Update Glow?") && w.sees("You have 0.1.0") && w.sees("see or change more"));
     w.click("Update and turn on");
     w.click("Plugins");
-    w.click("Options for Glow");
+    w.click("Open Glow");
+    w.click("Versions, closed");
     assert!(w.sees("Version 0.2.0") && w.sees("Version 0.1.0") && w.sees("In use"));
     let back = w
         .controls()
@@ -123,12 +124,12 @@ fn a_plugin_is_tried_while_it_is_made() {
 
     write(&file, &made("0.1.1", "", "", "again"));
     turn(&mut w);
-    assert!(w.sees("Kestrel ignores part of it") && w.sees("Glow again"));
+    assert!(w.sees("Loaded, but one part is left out") && w.sees("Glow again"));
     assert!(w.sees("It sets zoom, which its description doesn't name."));
     assert!(!stop.0.load(std::sync::atomic::Ordering::Relaxed));
     w.click("Stop watching this plugin");
     assert!(stop.0.load(std::sync::atomic::Ordering::Relaxed));
-    assert!(w.sees("Make your own"));
+    assert!(w.sees("Try a plugin while you write it"));
 }
 
 #[test]
@@ -137,8 +138,6 @@ fn settings_of_a_pack_are_arranged() {
     let mut w = Walk::new(dir.path(), "kestrel");
     w.click("Plugins");
     w.click("Make");
-    w.click("Design a shader pack's settings");
-    assert!(w.sees("no packs of your own yet"));
     w.click("New pack");
     assert!(w.sees("My look") && w.sees("What players see"));
     w.click("Add a page");
@@ -147,21 +146,23 @@ fn settings_of_a_pack_are_arranged() {
     w.click("Add it");
     assert!(w.sees("This page is empty"));
     w.click("Add a setting");
-    w.desk.ui.insert("Rain on glass");
-    w.wait();
-    w.click("Add it");
+    w.click("Label");
+    w.write("Rain on glass");
+    w.desk.ui.press(Press::Enter);
+    w.done();
     w.click("Add a setting");
-    w.desk.ui.insert("Clouds");
+    w.click("Label");
+    w.write("Clouds");
+    // Leaving the field for another one keeps what was typed.
     w.click("Kind, Slider");
-    w.click("Add it");
     assert!(w.sees("Slider, 0 to 100") && w.has("Clouds"));
     // Moving with the keyboard, the way a carried setting moves too.
     w.click("Rain on glass, on");
-    w.click("Change Clouds");
     w.click("Kind, Choice");
     w.click("Choices, with commas between them");
     w.write("Few, Many");
-    w.click("Keep the changes");
+    w.desk.ui.press(Press::Enter);
+    w.done();
     assert!(w.sees("Choice, Few, Many"));
     w.click("Clouds, Many");
     w.click("Back to the packs");

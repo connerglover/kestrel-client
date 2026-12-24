@@ -397,6 +397,19 @@ pub fn pack(path: &Path) -> Option<u32> {
     digits.take(6).collect::<String>().parse().ok()
 }
 
+/// The picture of a resource pack.
+pub fn pack_picture(path: &Path) -> Option<Vec<u8>> {
+    const MOST: usize = 4 << 20;
+    if path.is_dir() {
+        return disk::read(&path.join("pack.png"), MOST).ok();
+    }
+    let mut zip = zip::ZipArchive::new(fs::File::open(path).ok()?).ok()?;
+    let file = zip.by_name("pack.png").ok()?;
+    let mut bytes = Vec::new();
+    file.take(MOST as u64).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
 /// What a world's own file says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct World {

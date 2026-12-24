@@ -73,13 +73,15 @@ fn now() -> u64 {
 }
 
 impl Account {
-    /// Ask the player to sign in. `open` shows a page in their browser.
+    /// Ask the player to sign in. `open` shows a page in their browser. `scene` is a
+    /// PNG that the browser shows behind Kestrel's last word.
     pub fn sign_in(
         web: &dyn Web,
+        scene: Vec<u8>,
         open: impl FnOnce(&str) -> std::io::Result<()>,
         stop: &AtomicBool,
     ) -> Result<Self> {
-        let attempt = browser::Attempt::new()?;
+        let attempt = browser::Attempt::new(scene)?;
         let code = attempt.ask(open, stop, PATIENCE)?;
         let grant = steps::redeem(web, &attempt, &code)?;
         steps::enter(web, grant)
