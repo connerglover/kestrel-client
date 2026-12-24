@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "archive/crates/*", "archive/apps/*"]
-# A plain build skips the archive. Use --workspace to include it.
-default-members = ["crates/*", "apps/*"]
+members = ["crates/*", "apps/*"]
 
 [workspace.package]
 version = "0.1.0-dev.1"

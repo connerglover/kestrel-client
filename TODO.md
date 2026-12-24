@@ -1,5 +1,7 @@
 # Kestrel development build
 
+Links into `archive/`, `prototypes/` and `tools/review/`, and the local pages on ports 47891 and 47893, are from before 2026-12-23. Those files are in git up to `b4d0f9f`.
+
 Active in this fresh workspace. Read the [brief](Kestrel-Goal.md), [acceptance ledger](docs/matrix.md) and [integrated plan](docs/design.md). The goal covers the full development build. No release or publication.
 
 ## Plan for the features the brief still asks for

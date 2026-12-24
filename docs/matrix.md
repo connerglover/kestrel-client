@@ -1,5 +1,7 @@
 # Development acceptance ledger
 
+Links into `archive/`, `prototypes/` and `tools/review/`, and the local pages on ports 47891 and 47893, are from before 2026-12-23. Those files are in git up to `b4d0f9f`.
+
 Stable IDs map to inclusive line ranges of the [brief](../Kestrel-Goal.md) revised 2026-12-17 (SHA-256 be3bd3827b3099cd57e8169a9039af82fa4bf74ad266e7fc7a9bd3a5b4b589bd). Every clause in each cited range applies. For independent subchecks use ID plus brief line and item name. Pending means no implementation proof yet. Evidence must identify the build, command or manual action, environment and outcome. Research is not runtime evidence.
 
 |ID|Lines|Stage • prerequisites|Required proof|State or evidence|

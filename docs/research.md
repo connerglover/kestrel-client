@@ -1,5 +1,7 @@
 # Evidence and external dependencies · 2026-12-17
 
+Links into `archive/`, `prototypes/` and `tools/review/`, and the local pages on ports 47891 and 47893, are from before 2026-12-23. Those files are in git up to `b4d0f9f`.
+
 ## Local reference gate
 
 **Decision H6 · active, stage 2a.** Kestrel is a standalone Rust client. The existing stock server owns world simulation and saves. The trusted client handles documented session exchanges, bounded local presentation state, direct wgpu rendering and physical input. Neither the vanilla comparison client nor the server links into Kestrel. No existing native client's render hooks are needed. Full offline singleplayer still needs a compatible simulation provider.
