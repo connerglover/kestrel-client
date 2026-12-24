@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Kestrel pause menu, preview</title>
+<style>
+@font-face { font-family: Manrope; src: url(Manrope.ttf); font-weight: 200 800; }
+:root { --ink: #f6f6f6; --soft: #ffffffc7; --faint: #ffffff14; --hover: #ffffff24; --chosen: #ffffff2b; --rule: #ffffff1f; --glass: #161616b3; --on: #181818; --bad: #b3403c; --out: cubic-bezier(.2, .8, .2, 1); }
+* { box-sizing: border-box; margin: 0; }
+button, input, textarea { font: inherit; color: inherit; border: 0; background: none; padding: 0; } button { cursor: pointer; }
+#game { position: relative; height: 640px; overflow: hidden; border-radius: 12px; background: #101010; color: var(--ink); font: 580 13.5px/1.4 Manrope, sans-serif; user-select: none; }
+.alone #game { position: fixed; inset: 0; height: auto; border-radius: 0; }
+#behind { position: absolute; inset: -30px; background: center/cover; filter: blur(9px) brightness(.72); }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; } svg.full { fill: currentColor; stroke: none; }
+.glass { background: var(--glass); border: 1px solid var(--rule); }
+#page { position: absolute; inset: 0; padding: 14px; display: flex; gap: 14px; }
+.menu { width: clamp(196px, 24vw, 300px); flex: none; border-radius: 16px; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 7px; } .menu h1 { margin-top: auto; font-size: 31px; font-weight: 770; letter-spacing: -.035em; line-height: 1.1; } .menu p { color: var(--soft); margin-bottom: 8px; }
+.mark { font-weight: 720; }
+.btn { min-height: 36px; padding: 0 14px; border-radius: 10px; background: var(--faint); font-weight: 660; display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; transition: background .14s; } .btn:hover { background: var(--hover); } .btn.main, .btn.main:hover { background: var(--ink); color: var(--on); } .menu .btn { justify-content: flex-start; min-height: 40px; }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; justify-content: flex-end; align-items: center; gap: 8px; min-height: 36px; } .head span { flex: 1; color: #fff; text-shadow: 0 1px 8px #000a; } .head .btn { background: var(--glass); } .head .btn:hover { background: #333c; } .head .btn.main { background: var(--ink); }
+.grid { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 124px; grid-auto-flow: dense; gap: 12px; align-content: start; padding: 4px; margin: -4px; }
+@media (min-width: 1040px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+.w { position: relative; border-radius: 16px; padding: 13px 15px; display: flex; flex-direction: column; overflow: hidden; min-width: 0; transition: transform .25s var(--out), box-shadow .2s; } .w.wide { grid-column: span 2; } .w.large { grid-column: span 2; grid-row: span 2; }
+.w > small { color: var(--soft); font-size: 12.5px; font-weight: 640; } .big { font-size: 33px; font-weight: 760; letter-spacing: -.045em; line-height: 1.12; margin-top: auto; white-space: nowrap; } .soft { color: var(--soft); font-size: 12.5px; }
+.editing .w { cursor: grab; touch-action: none; } .editing .w > *:not(.tools) { pointer-events: none; } .editing .w:hover { box-shadow: 0 0 0 2px #ffffff80; } .editing .w > small { max-width: calc(100% - 92px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .w.held { opacity: .55; transform: scale(.97); cursor: grabbing; }
+.tools { position: absolute; right: 8px; top: 8px; display: flex; gap: 5px; } .tools button { height: 28px; min-width: 28px; padding: 0 8px; border-radius: 8px; background: #111111e6; font-size: 12px; font-weight: 680; display: grid; place-items: center; } .tools button:hover { background: #3a3a3a; } .tools svg { width: 15px; height: 15px; }
+.media { flex: 1; display: flex; gap: 16px; min-height: 0; } .art { border-radius: 11px; aspect-ratio: 1; height: 100%; flex: none; image-rendering: pixelated; } .song { flex: 1; min-width: 0; display: flex; flex-direction: column; } .song b { font-size: 18px; font-weight: 740; letter-spacing: -.02em; } .song b, .song span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.large .art { height: auto; width: 38%; max-width: 206px; align-self: center; }
+.app { display: flex; gap: 2px; margin: 0 0 8px -3px; } .app button { font-size: 12px; font-weight: 650; padding: 3px 9px; border-radius: 7px; color: var(--soft); } .app button:hover { background: var(--faint); } .app [aria-pressed=true] { background: var(--chosen); color: var(--ink); }
+.keys { display: flex; align-items: center; gap: 4px; } .keys button { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; transition: background .14s; } .keys button:hover { background: var(--hover); } .keys .play { background: var(--ink); color: var(--on); width: 42px; height: 42px; border-radius: 50%; } .keys .play:hover { background: #fff; } .keys [aria-pressed=false] { opacity: .55; }
+input[type=range] { appearance: none; width: 100%; height: 16px; background: none; cursor: pointer; } input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--ink) var(--at), #ffffff38 var(--at)); } input[type=range]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; }
+.times { display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.vol { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+.facts { margin-top: auto; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; } .facts b { display: block; font-size: 20px; font-weight: 740; letter-spacing: -.03em; line-height: 1.25; }
+textarea { flex: 1; resize: none; margin-top: 4px; outline: 0; user-select: text; line-height: 1.5; }
+.shots { display: flex; gap: 8px; flex: 1; margin-top: 8px; min-height: 0; } .shots button { flex: 1; border-radius: 9px; background: center/cover; transition: transform .25s var(--out); } .shots button:hover { transform: scale(1.03); }
+.row { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+.tray { border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; animation: up .35s var(--out); } @keyframes up { from { opacity: 0; transform: translateY(24px); } } .tray h2 { font-size: 13.5px; font-weight: 720; } .tray div { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; } .tray .btn { min-height: 32px; font-size: 13px; padding: 0 11px; } .tray svg { width: 15px; height: 15px; }
+pre { font: 12px/1.5 ui-monospace, Consolas, monospace; background: #0006; padding: 10px 12px; border-radius: 10px; overflow: auto; user-select: text; max-height: 196px; }
+.none { grid-column: 1 / -1; display: grid; place-content: center; justify-items: center; gap: 10px; grid-row: span 2; text-shadow: 0 1px 8px #000a; }
+#told { position: absolute; left: 50%; bottom: 20px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; padding: 11px 16px; border-radius: 13px; background: #202020f2; border: 1px solid var(--rule); transition: opacity .2s, transform .35s var(--out); } #told.up { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 600px) { #game { height: 900px; } #page { flex-direction: column; } .menu { width: auto; } .menu .btn:nth-of-type(n+4) { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+<div id="game"><div id="behind"></div><div id="page"></div><div id="told" role="status"></div></div>
+<script>
+/*PICS*/
+if (window.top === window && location.protocol === "file:") document.documentElement.classList.add("alone");
+const I = { cross: "m7 7 10 10M17 7 7 17", plus: "M12 6v12M6 12h12", play: "M8 5.500v13l10.500-6.500Z", pause: "M7 5.500h3.500v13H7ZM13.500 5.500H17v13h-3.500Z", next: "M6 6v12l8.500-6ZM16 6h2.500v12H16Z", prev: "M18 6v12l-8.500-6ZM8 6H5.500v12H8Z", shuffle: "M4 7h3l9 10h4M4 17h3l2.500-2.800M13.500 9.800 16 7h4M18 4.500 20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500", repeat: "M5 11V9.500q0-3 3-3h11M16.500 4 19 6.500 16.500 9M19 13v1.500q0 3-3 3H5M7.500 20 5 17.500 7.500 15", sound: "M5 10v4h3l4 3.500v-11L8 10ZM15.500 9.500a3.500 3.500 0 0 1 0 5M17.800 7a7 7 0 0 1 0 10" };
+const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="${"play pause next prev".includes(n) ? "full" : ""}"><path d="${I[n]}"/></svg>`;
+const art = (a, b, seed) => { const c = document.createElement("canvas"); c.width = c.height = 16; const g = c.getContext("2d"); g.fillStyle = a; g.fillRect(0, 0, 16, 16); g.fillStyle = b; for (let x = 0; x < 8; x++) for (let y = 0; y < 16; y++) if ((Math.sin(x * 12.9 + y * 78.2 + seed) * 43758.5 % 1 + 1) % 1 > .52 + Math.abs(y - 8) * .04) { g.fillRect(x, y, 1, 1); g.fillRect(15 - x, y, 1, 1); } return c.toDataURL(); };
+const APPS = [
+  { app: "Music app", at: 0, songs: [["Pale lanterns", "Northfold", 214, art("#26324f", "#e6c98f", 3)], ["Slow tide", "Mira Vale", 187, art("#1f4a45", "#cfe9d8", 8)], ["Granite", "Northfold", 243, art("#4b2b2b", "#e9a37b", 5)]] },
+  { app: "Browser", at: 0, songs: [["Building a mountain base, part 12", "Video", 1486, art("#333333", "#bbbbbb", 11)]] },
+];
+const M = { app: 0, playing: true, now: 71, volume: 60, shuffle: false, repeat: true };
+const S = { edit: false, own: false, dice: 4, note: "Bring 3 stacks of glass to the tower.\nIron farm: x 312, z -88", timer: 0, list: [["media", "large"], ["clock", "small"], ["session", "small"], ["computer", "small"], ["dice", "small"]] };
+const clock = (n) => { n = Math.max(0, Math.floor(n)); const m = Math.floor(n / 60); return (m > 59 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") : m) + ":" + String(n % 60).padStart(2, "0"); };
+const song = () => { const a = APPS[M.app]; return a.songs[a.at]; };
+const range = (id, at, label) => `<input type="range" id="${id}" min="0" max="100" step="0.1" value="${at}" style="--at:${at}%" aria-label="${label}">`;
+const keys = (all) => `<div class="keys">${all ? `<button data-do="shuffle" aria-label="Shuffle" aria-pressed="${M.shuffle}">${icon("shuffle")}</button>` : ""}<button data-do="skip" data-v="-1" aria-label="Previous">${icon("prev")}</button><button class="play" data-do="play" aria-label="${M.playing ? "Pause" : "Play"}">${icon(M.playing ? "pause" : "play")}</button><button data-do="skip" data-v="1" aria-label="Next">${icon("next")}</button>${all ? `<button data-do="repeat" aria-label="Repeat" aria-pressed="${M.repeat}">${icon("repeat")}</button>` : ""}</div>`;
+const facts = (...all) => `<div class="facts">${all.map(([a, b]) => `<div><b>${a}</b><span class="soft">${b}</span></div>`).join("")}</div>`;
+// Each widget: its name, the sizes it has, and what it shows.
+const W = {
+  media: ["Media player", ["large", "wide"], (size) => { const s = song(), at = M.now / s[2] * 100; return size === "wide"
+    ? `<div class="media"><img class="art" src="${s[3]}" alt=""><div class="song"><b>${s[0]}</b><span class="soft">${s[1]}</span><div class="row">${keys(false)}<span style="flex:1">${range("seek", at, "Place in the song")}</span></div></div></div>`
+    : `<div class="media"><img class="art" src="${s[3]}" alt=""><div class="song"><div class="app">${APPS.map((a, i) => `<button data-do="app" data-v="${i}" aria-pressed="${M.app === i}">${a.app}</button>`).join("")}</div><b>${s[0]}</b><span class="soft">${s[1]}</span><div style="margin-top:auto">${range("seek", at, "Place in the song")}<div class="times"><span id="now">${clock(M.now)}</span><span>${clock(s[2])}</span></div></div>${keys(true)}<div class="vol">${icon("sound")}${range("volume", M.volume, "Volume")}</div></div></div>`; }],
+  clock: ["Clock", ["small", "wide"], () => { const d = new Date(); return `<small>${d.toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" })}</small><div class="big">${d.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })}</div><span class="soft">Playing for 1 h 12 min</span>`; }],
+  session: ["This session", ["small", "wide"], (size) => "<small>This session</small>" + facts(["1 h 12", "Played"], ["2.4 km", "Walked"], ...(size === "wide" ? [["148", "Blocks mined"], ["3", "Deaths"]] : []))],
+  computer: ["Computer", ["small", "wide"], (size) => "<small>Computer</small>" + facts(["240", "FPS"], ["61\u00b0", "Graphics card"], ...(size === "wide" ? [["38%", "Memory"], ["4.1 ms", "Per frame"]] : []))],
+  notes: ["Notes for this world", ["wide", "large", "small"], () => `<small>Notes for this world</small><textarea id="note" aria-label="Notes" spellcheck="false">${S.note}</textarea>`],
+  timer: ["Timer", ["small"], () => `<small>Timer</small><div class="big">${clock(S.timer)}</div><div style="display:flex;gap:6px;margin-top:4px"><button class="btn" style="min-height:26px;padding:0 9px;font-size:12px" data-do="time" data-v="300">Add 5 min</button><button class="btn" style="min-height:26px;padding:0 9px;font-size:12px" data-do="time" data-v="0">Clear</button></div>`],
+  shots: ["Latest screenshots", ["wide", "large"], (size) => `<small>Latest screenshots</small><div class="shots">${["s0", "g4", "s3"].slice(0, 3).map((p, i) => `<button data-do="shot" aria-label="Screenshot ${i + 1}" style="background-image:url(${PICS[p]})"></button>`).join("")}</div>`],
+  place: ["Where you are", ["small", "wide"], () => "<small>Where you are</small>" + facts(["312, 71, -88", "Forest, day 34"])],
+  dice: ["Dice", ["small"], () => `<small>Dice</small><div class="row"><div class="big" style="flex:1">${S.dice}</div><button class="btn" data-do="dice">Roll</button></div><span class="soft">From a plugin</span>`],
+  tasks: ["Shopping list", ["small", "wide"], () => "<small>Shopping list</small>" + facts(["12 of 64", "Quartz"], ["3 of 8", "Blaze rods"])],
+};
+const PLUGIN = ["dice", "tasks"], NAMES = { small: "Small", wide: "Wide", large: "Large" };
+const CODE = `kestrel_sdk::plugin!(
+    r##"{"id": "dice", "name": "Dice", "group": "Pause menu",
+         "sizes": ["small"]}"##,
+    u32 = 4,
+    |side, g, out| {
+        if g.clicked("Roll") {
+            *side = 1 + g.random(6);
+        }
+        out.row("", *side);
+        out.button("Roll");
+    }
+);`;
+let timer;
+const tell = (t) => { $("#told").textContent = t; $("#told").classList.add("up"); clearTimeout(timer); timer = setTimeout(() => $("#told").classList.remove("up"), 2400); };
+const $ = (q) => document.querySelector(q);
+const widget = ([id, size]) => `<section class="w glass ${size}" data-id="${id}" aria-label="${W[id][0]}" ${S.edit ? 'tabindex="0"' : ""}>${W[id][2](size)}${S.edit ? `<div class="tools">${W[id][1].length > 1 ? `<button data-do="size" data-v="${id}" aria-label="Size of ${W[id][0]}, ${NAMES[size]}">${NAMES[size]}</button>` : ""}<button data-do="drop" data-v="${id}" aria-label="Remove ${W[id][0]}">${icon("cross")}</button></div>` : ""}</section>`;
+function draw() {
+  const a = document.activeElement, held = a?.dataset?.do ? `[data-do="${a.dataset.do}"]${a.dataset.v ? `[data-v="${a.dataset.v}"]` : ""}` : a?.dataset?.id ? `[data-id="${a.dataset.id}"]` : "";
+  const top = $(".grid")?.scrollTop || 0, tray = !!$(".tray"), left = Object.keys(W).filter((id) => !S.list.some((w) => w[0] === id));
+  const add = (id) => `<button class="btn" data-do="add" data-v="${id}">${icon("plus")}${W[id][0]}</button>`;
+  $("#page").innerHTML = `<nav class="menu glass"><span class="mark">Kestrel</span><h1>Paused</h1><p>Hollow Pines, Survival</p>${["Resume", "This world", "Settings", "Profiles, Default", "Progress", "Save and quit"].map((n, i) => `<button class="btn ${i ? "" : "main"}" data-do="menu" data-v="${n}">${n}</button>`).join("")}</nav>
+  <main class="${S.edit ? "editing" : ""}"><div class="head"><span>${S.edit ? "Drag to move. Arrow keys work too." : ""}</span><button class="btn ${S.edit ? "main" : ""}" data-do="edit">${S.edit ? "Done" : "Edit widgets"}</button></div>
+  <div class="grid">${S.list.map(widget).join("") || `<div class="none"><b>No widgets</b>${S.edit ? "Add one below." : '<button class="btn main" data-do="edit">Add widgets</button>'}</div>`}</div>
+  ${S.edit ? `<div class="tray glass">${S.own ? `<div><h2 style="flex:1">Make your own</h2><button class="btn" data-do="own">Back</button></div><p class="soft">A widget is a plugin in the group Pause menu. It shows text, bars, items and buttons. It can't open files or use the network.</p><pre>${CODE.replace(/</g, "&lt;")}</pre>`
+    : `<h2>Add a widget</h2><div>${left.filter((i) => !PLUGIN.includes(i)).map(add).join("") || '<span class="soft">All of them are in use.</span>'}</div><h2>From your plugins</h2><div>${left.filter((i) => PLUGIN.includes(i)).map(add).join("")}<button class="btn" data-do="own">Make your own</button></div>`}</div>` : ""}</main>`;
+  if (tray && $(".tray")) $(".tray").style.animation = "none";
+  $(".grid").scrollTop = top;
+  if (held) $(held)?.focus({ preventScroll: true });
+}
+const act = {
+  menu: (v) => tell(v === "Resume" ? "Back to the game" : v + " opens as it does now"),
+  edit: () => { S.edit = !S.edit; S.own = false; }, own: () => { S.own = !S.own; },
+  add: (v) => { S.list.push([v, W[v][1][0]]); queueMicrotask(() => $(".grid").scrollTo({ top: 9999, behavior: "smooth" })); },
+  drop: (v) => { S.list = S.list.filter((w) => w[0] !== v); },
+  size: (v) => { const w = S.list.find((q) => q[0] === v), all = W[v][1]; w[1] = all[(all.indexOf(w[1]) + 1) % all.length]; },
+  play: () => { M.playing = !M.playing; }, shuffle: () => { M.shuffle = !M.shuffle; }, repeat: () => { M.repeat = !M.repeat; },
+  skip: (v) => { const a = APPS[M.app]; if (+v < 0 && M.now > 4) M.now = 0; else { a.at = (a.at + +v + a.songs.length) % a.songs.length; M.now = 0; } },
+  app: (v) => { M.app = +v; M.now = M.app ? 642 : 71; },
+  time: (v) => { S.timer = +v ? S.timer + +v : 0; }, dice: () => { S.dice = 1 + Math.floor(Math.random() * 6); }, shot: () => tell("Opens the screenshot large"),
+};
+const move = (id, to) => { const from = S.list.findIndex((w) => w[0] === id); if (from === to || to < 0 || to >= S.list.length) return false; S.list.splice(to, 0, S.list.splice(from, 1)[0]); return true; };
+const game = $("#game");
+game.addEventListener("click", (e) => { const b = e.target.closest("[data-do]"); if (b) { act[b.dataset.do](b.dataset.v); draw(); } });
+game.addEventListener("input", (e) => {
+  if (e.target.id === "note") S.note = e.target.value;
+  if (e.target.type !== "range") return;
+  e.target.style.setProperty("--at", e.target.value + "%");
+  if (e.target.id === "volume") M.volume = +e.target.value; else { M.now = e.target.value / 100 * song()[2]; if ($("#now")) $("#now").textContent = clock(M.now); }
+});
+let held = "";
+game.addEventListener("pointerdown", (e) => { const w = e.target.closest(".w"); if (S.edit && w && !e.target.closest(".tools")) { held = w.dataset.id; w.classList.add("held"); } });
+game.addEventListener("pointermove", (e) => {
+  if (!held) return;
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".w");
+  if (!over || over.dataset.id === held) return;
+  // A large one would jump back and forth over a small one, so only its nearer half counts.
+  const r = over.getBoundingClientRect(), to = S.list.findIndex((w) => w[0] === over.dataset.id), from = S.list.findIndex((w) => w[0] === held);
+  const past = to > from ? e.clientX > r.left + r.width * .3 || e.clientY > r.top + r.height * .5 : e.clientX < r.right - r.width * .3 || e.clientY < r.top + r.height * .5;
+  if (past && move(held, to)) { draw(); $(`[data-id="${held}"]`).classList.add("held"); }
+});
+addEventListener("pointerup", () => { if (held) { held = ""; draw(); } });
+game.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { if (S.own) S.own = false; else if (S.edit) S.edit = false; else tell("Back to the game"); draw(); }
+  const id = e.target.dataset?.id, by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+  if (S.edit && id && by) { e.preventDefault(); if (move(id, S.list.findIndex((w) => w[0] === id) + by)) draw(); }
+});
+setInterval(() => {
+  if (M.playing && (M.now += 1) >= song()[2]) act.skip(1);
+  if (S.timer) S.timer--;
+  if (held || document.activeElement?.id === "note" || document.querySelector("input:active")) return;
+  // Only the parts that move, so nothing flickers under the pointer.
+  const s = $("#seek"), at = M.now / song()[2] * 100; if (s) { s.value = at; s.style.setProperty("--at", at + "%"); }
+  if ($("#now")) $("#now").textContent = clock(M.now);
+  const t = $('[data-id="timer"] .big'); if (t) t.textContent = clock(S.timer);
+}, 1000);
+$("#behind").style.backgroundImage = `url(${PICS["s0"]})`;
+draw();
+</script>
+</html>
