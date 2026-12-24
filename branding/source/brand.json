@@ -1,0 +1,14 @@
+{"colors": {
+ "rust": ["#bd5f31", "The bird's wings. The logo, and marks that belong to Kestrel"],
+ "rust-deep": ["#8f4422", "Shade under rust, and rust on light pages"],
+ "slate": ["#6d8798", "The bird's hood. Quiet marks and selected edges"],
+ "cream": ["#f2e6cf", "The bird's chest. Letters on dark, and light pages"],
+ "lantern": ["#ffc46b", "The light it carries. The one thing to do on a screen"],
+ "ink": ["#0f141b", "The page at night"],
+ "panel": ["#1a222c", "A panel on ink"],
+ "raised": ["#27323f", "Buttons and fields on a panel"],
+ "mist": ["#a9b8c5", "Sentences on dark"],
+ "good": ["#8fb866", "It worked"],
+ "bad": ["#e2705f", "It failed, or it deletes something"]},
+ "unit": 2, "corner": {"hud": 1, "control": 1, "panel": 2}, "space": [4, 8, 16, 24, 32, 48, 64],
+ "letters": {"pixel": "Jersey 10, Jersey 15", "sentence": "Manrope"}}

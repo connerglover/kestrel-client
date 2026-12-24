@@ -1,0 +1,14 @@
+:root {
+  --rust: #bd5f31;
+  --rust-deep: #8f4422;
+  --slate: #6d8798;
+  --cream: #f2e6cf;
+  --lantern: #ffc46b;
+  --ink: #0f141b;
+  --panel: #1a222c;
+  --raised: #27323f;
+  --mist: #a9b8c5;
+  --good: #8fb866;
+  --bad: #e2705f;
+  --unit: 2px;
+}
