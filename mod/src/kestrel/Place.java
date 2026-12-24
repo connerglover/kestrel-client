@@ -21,6 +21,8 @@ import java.util.zip.GZIPOutputStream;
 import java.util.zip.InflaterInputStream;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.DownloadingTerrainScreen;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
@@ -77,6 +79,13 @@ final class Place {
             return null;
         }
         Place p = new Place(own ? "world:" + client.getServer().getLevelName() : "server:" + server.address);
+        p.stand(client);
+        return p;
+    }
+
+    private void stand(MinecraftClient client) {
+        PlayerEntity player = client.player;
+        Place p = this;
         p.x = player.x;
         p.y = player.y;
         p.z = player.z;
@@ -88,17 +97,116 @@ final class Place {
         p.thunder = client.world.getThunderGradient(1) > 0.5f;
         p.wears[0] = player.inventory.getMainHandStack();
         System.arraycopy(player.inventory.armor, 0, p.wears, 1, 4);
-        if (!own) {
-            try {
-                p.save(client.world, server);
-            } catch (Exception problem) {
-                Hooks.say("This place isn't remembered. " + problem);
-            }
-        }
-        return p;
     }
 
-    private void save(ClientWorld world, ServerInfo server) throws IOException {
+    // ---------- Where a server let the player in ----------
+
+    /** Servers are kept as the player found them, usually their hub, and not where the player gave up. */
+    private static Object visit;
+    private static ClientWorld around;
+    private static Place spawn;
+    private static NbtList seen;
+    private static int next;
+    private static long since;
+    private static volatile Object kept;
+
+    /** Runs with every frame of a world, and does a little of the work each time. */
+    static void watch(final MinecraftClient client) {
+        final ClientPlayNetworkHandler handler = client.getNetworkHandler();
+        final ServerInfo server = client.getCurrentServerEntry();
+        if (handler == null || server == null || client.isIntegratedServerRunning() || client.player == null) {
+            return;
+        }
+        if (visit != handler) {
+            visit = handler;
+            around = null;
+            spawn = null;
+        }
+        if (around != null && next < 0) {
+            // It is on its way to the file, and the worlds after it don't count.
+            return;
+        }
+        if (around != client.world) {
+            // The server says where the player is before anything else counts.
+            if (client.currentScreen instanceof DownloadingTerrainScreen || client.player.getHealth() <= 0
+                    || client.world.getChunk((int) Math.floor(client.player.x) >> 4,
+                            (int) Math.floor(client.player.z) >> 4).isEmpty()) {
+                return;
+            }
+            around = client.world;
+            spawn = new Place("server:" + server.address);
+            spawn.stand(client);
+            seen = new NbtList();
+            next = 0;
+            since = System.currentTimeMillis();
+        }
+        // The rest of the land and its people take a moment to arrive.
+        if (System.currentTimeMillis() - since < 4000) {
+            return;
+        }
+        int side = 2 * REACH + 1;
+        for (int i = 0; i < 2 && next < side * side; i++, next++) {
+            spawn.add(client.world, seen, next / side - REACH, next % side - REACH);
+        }
+        if (next < side * side) {
+            return;
+        }
+        next = -1;
+        Requests.picture(client);
+        final NbtCompound all = spawn.data(server, seen);
+        spawn = null;
+        seen = null;
+        Requests.away(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    write(all, file(server.address));
+                    kept = handler;
+                } catch (Exception problem) {
+                    Hooks.say("This server isn't remembered. " + problem);
+                }
+            }
+        });
+    }
+
+    /** Whether the server the player is on is remembered already. */
+    static boolean known(MinecraftClient client) {
+        return kept != null && kept == client.getNetworkHandler();
+    }
+
+    /** What to show after leaving a server: where it let the player in, or else what it showed last. */
+    static Place found(MinecraftClient client, ServerInfo server) throws IOException {
+        return known(client) ? load("server:" + server.address) : null;
+    }
+
+    void save(ClientWorld world, ServerInfo server) throws IOException {
+        NbtList list = new NbtList();
+        for (int i = -REACH; i <= REACH; i++) {
+            for (int k = -REACH; k <= REACH; k++) {
+                add(world, list, i, k);
+            }
+        }
+        write(data(server, list), file(server.address));
+    }
+
+    /** Write down one chunk, counted from the one the player is in. */
+    private void add(ClientWorld world, NbtList list, int i, int k) {
+        Chunk chunk = world.getChunk(((int) Math.floor(x) >> 4) + i, ((int) Math.floor(z) >> 4) + k);
+        if (chunk.isEmpty()) {
+            return;
+        }
+        NbtCompound one = new NbtCompound();
+        try {
+            Reach.call(FORMAT, ThreadedAnvilChunkStorage.class, "a",
+                    new Class<?>[] {Chunk.class, World.class, NbtCompound.class}, chunk, world, one);
+        } catch (RuntimeException problem) {
+            // Something in it can't be written down. The rest can.
+            return;
+        }
+        list.add(one);
+    }
+
+    private NbtCompound data(ServerInfo server, NbtList list) {
         NbtCompound all = new NbtCompound();
         all.putInt("version", 1);
         all.putString("address", server.address);
@@ -118,28 +226,11 @@ final class Place {
             worn.add(stack == null ? new NbtCompound() : stack.toNbt(new NbtCompound()));
         }
         all.put("wears", worn);
-        NbtList list = new NbtList();
-        int cx = (int) Math.floor(x) >> 4;
-        int cz = (int) Math.floor(z) >> 4;
-        for (int i = -REACH; i <= REACH; i++) {
-            for (int k = -REACH; k <= REACH; k++) {
-                Chunk chunk = world.getChunk(cx + i, cz + k);
-                if (chunk.isEmpty()) {
-                    continue;
-                }
-                NbtCompound one = new NbtCompound();
-                try {
-                    Reach.call(FORMAT, ThreadedAnvilChunkStorage.class, "a",
-                            new Class<?>[] {Chunk.class, World.class, NbtCompound.class}, chunk, world, one);
-                } catch (RuntimeException problem) {
-                    // Something in it can't be written down. The rest can.
-                    continue;
-                }
-                list.add(one);
-            }
-        }
         all.put("chunks", list);
-        File to = file(server.address);
+        return all;
+    }
+
+    private static void write(NbtCompound all, File to) throws IOException {
         to.getParentFile().mkdirs();
         File part = new File(to.getPath() + ".part");
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(

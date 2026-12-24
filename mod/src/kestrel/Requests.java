@@ -702,6 +702,7 @@ final class Requests {
             loading = "";
             News.next.addProperty("loading", "");
         }
+        Place.watch(client);
         final IntegratedServer server = client.getServer();
         if (rules.isEmpty() || server == null) {
             return;

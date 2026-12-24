@@ -161,6 +161,12 @@ Limits:
 - The launcher has no resource pack, so it shows the theme's own picture.
 - Older versions of Kestrel refuse a shared profile that contains pictures.
 
+## Servers in the main menu
+
+Tried on 2026-12-24 with two test games, one as a server. The menu shows where the server let the player in, also after the player was moved elsewhere before leaving. It is written down in the background about seven seconds after joining. Whoever leaves earlier gets the place they left. A network that moves players between servers, such as Hypixel, is untested.
+
+Letters that Minecraft 1.8.9 has no picture for, such as the emoji Hypixel hides in its scoreboard, are left out like in the original. Words in the main menu turn dark where the scene behind them is bright.
+
 ## Plugin tools
 
 Tried in the real game on 2026-12-23 with two builds of a test plugin. Replacing its file while playing showed the new build's text within two seconds, with a message. A second plugin dropped on the window was copied to the plugins folder and stayed off. The first try found that both only worked while a menu was open, which is fixed. The game pauses for a moment while it loads a build. The slowest frame around it took 251 ms.

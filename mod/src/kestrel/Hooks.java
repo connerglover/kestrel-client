@@ -346,7 +346,7 @@ public final class Hooks {
         }
         if (menu != 0) {
             if (menu != wasOpen && !view) {
-                if (menu == MenuScreen.PAUSED) {
+                if (menu == MenuScreen.PAUSED && !Place.known(client)) {
                     Requests.picture(client);
                 }
                 News.all(client, menu);
@@ -363,6 +363,9 @@ public final class Hooks {
         }
         if (client.world == null && menu != 0) {
             Stage.draw(client, menu == MenuScreen.HOME);
+            if (menu == MenuScreen.HOME) {
+                Stage.measure(client);
+            }
         }
         Portal.draw(client);
         Stage.tell();

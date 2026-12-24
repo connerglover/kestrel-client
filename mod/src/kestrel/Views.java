@@ -164,6 +164,10 @@ final class Views {
             } else {
                 char c = text.charAt(i);
                 if (c > 126) {
+                    // Servers put letters that the game has no picture for between others, such as emoji.
+                    if (MinecraftClient.getInstance().textRenderer.getCharWidth(c) == 0) {
+                        continue;
+                    }
                     Parts.letter(c);
                 }
                 now.append(magic && c > ' ' ? MAGIC.charAt((int) (Math.random() * MAGIC.length())) : c);

@@ -1215,7 +1215,7 @@ mod tests {
             "servers": [{"id": 0, "name": "Summit", "address": "summit.example", "state": "on", "now": "4 of 20", "ping": 30, "note": ""}],
             "keys": [{"label": "Moving", "keys": [{"id": "key.jump", "label": "Jump", "key": "Space", "twin": ""}]}],
             "packs": [{"id": "x", "name": "Warm Woods", "note": "", "on": false}],
-            "stage": {"on": true, "id": "world:a", "state": "", "veil": ""},
+            "stage": {"on": true, "id": "world:a", "state": "", "veil": "", "light_top": true, "light_low": false},
             "places": [
                 {"id": "world:a", "name": "First light", "note": "Survival", "when": "You left just now", "picture": ""},
                 {"id": "server:summit.example", "name": "Summit", "note": "summit.example", "when": "You left today", "picture": ""}],

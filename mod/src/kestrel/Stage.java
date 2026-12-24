@@ -210,8 +210,14 @@ final class Stage {
         } else if (client.world != null && client.player != null) {
             left = null;
             try {
-                left = Place.here(client);
-                leftWorld = left == null ? null : client.world;
+                boolean away = !client.isIntegratedServerRunning() && client.getCurrentServerEntry() != null;
+                Place spawn = away ? Place.found(client, client.getCurrentServerEntry()) : null;
+                left = spawn != null ? spawn : Place.here(client);
+                leftWorld = left == null || spawn != null ? null : client.world;
+                if (left != null && away && spawn == null) {
+                    // The player left before the server's land was here.
+                    left.save(client.world, client.getCurrentServerEntry());
+                }
             } catch (Throwable problem) {
                 Hooks.say("This place isn't remembered. " + problem);
             }
@@ -1020,12 +1026,51 @@ final class Stage {
         }
     }
 
+    private static final java.nio.ByteBuffer ROW = org.lwjgl.BufferUtils.createByteBuffer(16384 * 4);
+    private static long measured;
+    private static boolean lightTop;
+    private static boolean lightLow;
+
+    /** How bright the picture is behind the menu's words, so a theme can choose theirs. */
+    static void measure(MinecraftClient client) {
+        long time = System.currentTimeMillis();
+        if (!on() || time - measured < 400 || client.width > 16384) {
+            return;
+        }
+        measured = time;
+        lightTop = bright(client, 0.92, 0.98, 1, lightTop);
+        lightLow = bright(client, 0.06, 0.4, 0.46, lightLow);
+    }
+
+    /** Whether a part of the picture is light. It has to change clearly before the answer does. */
+    private static boolean bright(MinecraftClient client, double low, double high, double wide, boolean was) {
+        int count = Math.max(1, (int) (client.width * wide));
+        double all = 0;
+        int seen = 0;
+        for (int row = 0; row < 4; row++) {
+            ROW.clear();
+            org.lwjgl.opengl.GL11.glReadPixels(0, (int) (client.height * (low + (high - low) * row / 3)), count, 1,
+                    org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE, ROW);
+            for (int x = 0; x < count; x += 8, seen++) {
+                all += 0.2126 * linear(ROW.get(x * 4)) + 0.7152 * linear(ROW.get(x * 4 + 1))
+                        + 0.0722 * linear(ROW.get(x * 4 + 2));
+            }
+        }
+        return all / seen > (was ? 0.3 : 0.38);
+    }
+
+    private static double linear(byte part) {
+        return Math.pow((part & 255) / 255.0, 2.2);
+    }
+
     /** Let the menu know, once something is different. */
     static void tell() {
         JsonObject one = new JsonObject();
         one.addProperty("on", on());
         one.addProperty("id", wanted != null ? wanted : where());
         one.addProperty("state", state);
+        one.addProperty("light_top", lightTop);
+        one.addProperty("light_low", lightLow);
         one.addProperty("veil", Portal.on() ? "portal" : veil);
         String now = one.toString();
         if (!now.equals(told)) {
