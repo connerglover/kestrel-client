@@ -11,9 +11,20 @@ use kestrel_stock::{Game, Launch, Session};
 use std::{
     fs,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
 };
+
+/// How a game starts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Way {
+    /// The launcher's number of a server to join.
+    pub server: Option<u64>,
+    /// The folder of a world to open.
+    pub world: Option<String>,
+    /// Without plugins, for this game only.
+    pub safe: bool,
+}
 
 pub struct Running {
     /// Taken by whoever waits for the game to close.
@@ -60,14 +71,14 @@ pub const GUESTS: bool = cfg!(feature = "unsigned");
 /// Who plays the original game.
 pub fn session(library: &Library) -> Result<Session> {
     if let Some(player) = &library.look.account
-        && library.account.as_ref().is_none_or(|a| a.id() != player.id)
+        && library.account().is_none_or(|a| a.id() != player.id)
     {
         let name = &player.name;
         return Err(format!(
             "This profile plays as {name}, who isn't signed in. Sign in as {name} or choose another account for the profile."
         ));
     }
-    if let Some(a) = &library.account {
+    if let Some(a) = library.account() {
         return Ok(Session::signed(a.name(), a.id(), a.session()));
     }
     #[cfg(feature = "unsigned")]
@@ -99,6 +110,21 @@ pub fn check(account: Option<&Account>) -> Checked {
     }
 }
 
+/// Where the picture of an account's skin is kept. It is public, unlike the sign-in.
+pub fn face(root: &Path, id: &str) -> PathBuf {
+    root.join("faces").join(format!("{id}.png"))
+}
+/// Keep the skin of an account, for its face in the launcher.
+pub fn keep_face(root: &Path, account: &Account) {
+    let path = face(root, account.id());
+    if let Some(skin) = account.skin()
+        && fs::create_dir_all(root.join("faces")).is_ok()
+    {
+        // Without it the launcher shows a plain figure.
+        let _ = write_whole(&path, &skin);
+    }
+}
+
 /// Kestrel's add-on for the original game. It sits beside the launcher.
 pub fn addon() -> Result<PathBuf> {
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -124,14 +150,8 @@ pub fn addon() -> Result<PathBuf> {
 }
 
 /// Start the original game after it was downloaded and checked.
-pub fn start_official(
-    library: &Library,
-    build: &Build,
-    game: &Game,
-    server: Option<u64>,
-    safe: bool,
-) -> Result<Running> {
-    let address = server.and_then(|id| library.server(id));
+pub fn start_official(library: &Library, build: &Build, game: &Game, way: &Way) -> Result<Running> {
+    let address = way.server.and_then(|id| library.server(id));
     let session = session(library)?;
     library.check_out()?;
     let command = game.command(&Launch {
@@ -140,18 +160,18 @@ pub fn start_official(
         session,
         server: address.map(|s| &*s.address),
     })?;
-    Last::begin(&library.root, library.profile().0, build.id, safe)?;
-    begin(library, build, command, server, safe).inspect_err(|_| {
+    Last::begin(&library.root, library.profile().0, build.id, way.safe)?;
+    begin(library, build, command, way).inspect_err(|_| {
         // It never started, so it can't have crashed.
         let _ = Last::read(&library.root).end(&library.root, None);
     })
 }
 
-pub fn start(library: &Library, server: Option<u64>, safe: bool) -> Result<Running> {
+pub fn start(library: &Library, way: &Way) -> Result<Running> {
     let build = library.build().ok_or("Add a game build first.")?;
     check_program(&build.program)?;
     // Fill values in after splitting, so a name can never add an option.
-    let address = server.and_then(|id| library.server(id));
+    let address = way.server.and_then(|id| library.server(id));
     let address = address.map_or("", |s| &s.address);
     let args = split(&build.options)?.into_iter().map(|a| {
         a.replace("{player}", library.player())
@@ -162,7 +182,7 @@ pub fn start(library: &Library, server: Option<u64>, safe: bool) -> Result<Runni
     command
         .args(args)
         .current_dir(build.program.parent().unwrap_or(&library.root));
-    begin(library, build, command, server, safe)
+    begin(library, build, command, way)
 }
 
 /// Where a build's last game wrote what happened.
@@ -171,14 +191,9 @@ pub fn log(library: &Library, build: u64) -> PathBuf {
 }
 
 /// Write down the launch details and start the process.
-fn begin(
-    library: &Library,
-    build: &Build,
-    mut command: Command,
-    server: Option<u64>,
-    safe: bool,
-) -> Result<Running> {
-    let server = match server {
+fn begin(library: &Library, build: &Build, mut command: Command, way: &Way) -> Result<Running> {
+    let safe = way.safe;
+    let server = match way.server {
         Some(id) => Some(library.server(id).ok_or("That server was removed.")?),
         None => None,
     };
@@ -192,6 +207,7 @@ fn begin(
         "plugins": if safe { Vec::new() } else { library.active_plugins() },
         "theme": crate::themes::location(&library.root, &library.look.theme),
         "server": server.map(|s| serde_json::json!({"name": s.name, "address": s.address})),
+        "world": way.world,
     });
     let failed = |e: std::io::Error| format!("Could not prepare the launch. {e}");
     let file = library.root.join("launch.json");
@@ -259,7 +275,15 @@ mod tests {
         let options = "--list a_build_receives {profile}";
         lib.apply("build_options", &[id.into(), options.into()])
             .unwrap();
-        let mut run = start(&lib, Some(lib.saved.servers[0].id), true).unwrap();
+        let mut run = start(
+            &lib,
+            &Way {
+                server: Some(lib.saved.servers[0].id),
+                world: Some("Valley".into()),
+                safe: true,
+            },
+        )
+        .unwrap();
         assert!(run.child.take().unwrap().wait().unwrap().success());
         let log = fs::read_to_string(run.log).unwrap();
         assert!(
@@ -271,6 +295,7 @@ mod tests {
         assert_eq!(details["server"]["address"], "summit.example");
         assert_eq!(details["profile"]["name"], "a_build receives");
         assert_eq!(details["safe"], true);
+        assert_eq!(details["world"], "Valley");
         let folder = details["profile"]["folder"].as_str().unwrap();
         assert!(std::path::Path::new(folder).join("profile.json").is_file());
     }

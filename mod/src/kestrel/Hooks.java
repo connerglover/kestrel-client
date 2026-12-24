@@ -72,6 +72,7 @@ public final class Hooks {
             quick = quickKey(MinecraftClient.getInstance().options);
             ready = true;
             say("Ready.");
+            Requests.first();
             icon();
             MinecraftClient client = MinecraftClient.getInstance();
             if (client.currentScreen instanceof TitleScreen) {

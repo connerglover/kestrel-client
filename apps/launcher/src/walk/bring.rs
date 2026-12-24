@@ -23,7 +23,7 @@ fn level(name: &str) -> Vec<u8> {
     zip.write_all(&all).unwrap();
     zip.finish().unwrap()
 }
-fn world(folder: &Path, name: &str) {
+pub fn world(folder: &Path, name: &str) {
     put(&folder.join("level.dat"), level(name));
     put(&folder.join("region/r.0.0.mca"), [7; 5000]);
 }
@@ -355,7 +355,8 @@ fn files_are_found_deleted_and_brought_back() {
 fn backups_come_back_from_the_files_page() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
-    w.click("Open the Default profile");
+    w.click("Profiles");
+    w.click("Open Default");
     w.click("Back up now");
     let saved = w.play().join("backups/Valley 2026-12-23 10-11-12.zip");
     fs::create_dir_all(saved.parent().unwrap()).unwrap();
@@ -406,7 +407,8 @@ fn a_profile_is_shared_and_added_on_another_computer() {
     let mut other = Walk::new(there.path(), "kestrel");
     w.click("Plugins");
     w.click("Glow, off");
-    w.click("Open the Default profile");
+    w.click("Profiles");
+    w.click("Open Default");
     w.click("Rename");
     w.write("Bed Wars");
     w.click("Rename it");

@@ -57,6 +57,9 @@ pub struct Account {
     until: u64,
     /// Gets a new session without asking the player again.
     refresh: String,
+    /// Where Mojang has the picture of the skin. Empty when it isn't known.
+    #[serde(default)]
+    skin: String,
 }
 impl fmt::Debug for Account {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -90,6 +93,10 @@ impl Account {
     /// The secret that the game needs to join servers.
     pub fn session(&self) -> &str {
         &self.session
+    }
+    /// Download the picture of the skin, a PNG. Nobody needs it, so problems don't matter.
+    pub fn skin(&self) -> Option<Vec<u8>> {
+        web::picture(&self.skin)
     }
     /// Whether the session is about to end.
     pub fn stale(&self) -> bool {

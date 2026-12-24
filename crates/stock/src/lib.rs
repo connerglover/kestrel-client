@@ -48,6 +48,8 @@ const RUNTIME: &str = if cfg!(windows) {
 pub struct Progress {
     pub done: u64,
     pub total: u64,
+    /// Something really came from Mojang, and wasn't here already.
+    pub online: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -6,14 +6,17 @@ font "Manrope.ttf"
 font "Jersey10-Regular.ttf"
 font "Jersey15-Regular.ttf"
 
-saved state folded = false
 state page = "home"
 state finding = false
 state query = ""
 state asking = ""        // The open dialog, such as "server", "rename" or "restore"
 state shown = 0          // The profile that is open on its page. 0 is the one in use
 state tab = "General"    // The part of the settings
-state ways = false       // Other ways to start are open
+state pop = ""           // What hangs open: "accounts", "ways" or "profiles"
+state leaving = ""       // The account that is asked about before it signs out
+state log = false        // What left this computer is open
+state picture = 0        // The screenshot that a dialog shows
+state group = "Yours"    // The part of the plugins
 state from = "This profile"   // What a new profile starts from
 state how = "Replace"    // What to do with a backup
 state keep = true        // Whether a deleted profile leaves a last backup
@@ -74,12 +77,13 @@ let tint = base
 let sheet = base
 
 // Shape
-let side = width < 900 ? 190 : 226
+let small = width < 900
 let short = height < 620
-let edge = maximized ? 0 : 8
-// What Home has to say sits in a panel this wide.
-let panel = min(560, width - (folded ? edge : side) - edge - 2 * clamp(width * 0.032, 20, 40))
-let title = short ? 50 : clamp(width * 0.076, 50, 104)
+let bar = 46
+let aside = small ? 290 : 344    // What stands beside Play on Home
+let inset = small ? 10 : 16
+// What Home has to say sits beside that.
+let room = width - aside - 2 * inset - (small ? 14 : 24)
 
 // Pixel pictures, 16 by 16. The bird is 16 by 11.
 let i_mark = "M0 0h3v1h-3zM13 0h3v1h-3zM0 1h5v1h-5zM11 1h5v1h-5zM1 2h6v1h-6zM9 2h6v1h-6zM2 3h5v1h-5zM9 3h5v1h-5zM2 4h12v1h-12zM3 5h10v1h-10zM5 6h6v1h-6zM6 7h4v1h-4zM7 8h2v1h-2zM7 9h2v1h-2zM7 10h2v1h-2z"
@@ -89,7 +93,12 @@ let i_plugins = "M1 1h6v1h-6zM9 1h6v1h-6zM1 2h6v1h-6zM9 2h6v1h-6zM1 3h2v1h-2zM5 
 let i_sources = "M1 1h14v1h-14zM1 2h14v1h-14zM1 3h2v1h-2zM4 3h2v1h-2zM12 3h3v1h-3zM1 4h2v1h-2zM4 4h2v1h-2zM12 4h3v1h-3zM1 5h14v1h-14zM1 6h14v1h-14zM1 8h14v1h-14zM1 9h14v1h-14zM1 10h2v1h-2zM4 10h2v1h-2zM12 10h3v1h-3zM1 11h2v1h-2zM4 11h2v1h-2zM12 11h3v1h-3zM1 12h14v1h-14zM1 13h14v1h-14z"
 let i_files = "M1 2h6v1h-6zM1 3h7v1h-7zM1 4h14v1h-14zM1 5h14v1h-14zM1 6h2v1h-2zM1 7h2v1h-2zM4 7h11v1h-11zM1 8h2v1h-2zM4 8h11v1h-11zM1 9h2v1h-2zM4 9h11v1h-11zM1 10h2v1h-2zM4 10h11v1h-11zM1 11h14v1h-14zM1 12h14v1h-14z"
 let i_settings = "M1 2h2v1h-2zM5 2h2v1h-2zM1 3h2v1h-2zM5 3h2v1h-2zM1 4h14v1h-14zM1 5h14v1h-14zM1 6h2v1h-2zM5 6h2v1h-2zM9 8h2v1h-2zM13 8h2v1h-2zM9 9h2v1h-2zM13 9h2v1h-2zM1 10h14v1h-14zM1 11h14v1h-14zM9 12h2v1h-2zM13 12h2v1h-2z"
-let i_side = "M1 3h14v1h-14zM1 4h14v1h-14zM1 7h14v1h-14zM1 8h14v1h-14zM1 11h14v1h-14zM1 12h14v1h-14z"
+let i_down = "M7 11h2v1h-2zM6 10h4v1h-4zM5 9h6v1h-6zM4 8h3v1h-3zM9 8h3v1h-3zM3 7h3v1h-3zM10 7h3v1h-3zM2 6h3v1h-3zM11 6h3v1h-3zM1 5h3v1h-3zM12 5h3v1h-3zM1 4h2v1h-2zM13 4h2v1h-2z"
+let i_server = "M1 1h14v1h-14zM1 2h14v1h-14zM1 3h2v1h-2zM4 3h2v1h-2zM12 3h3v1h-3zM1 4h2v1h-2zM4 4h2v1h-2zM12 4h3v1h-3zM1 5h14v1h-14zM1 6h14v1h-14zM1 8h14v1h-14zM1 9h14v1h-14zM1 10h2v1h-2zM4 10h2v1h-2zM12 10h3v1h-3zM1 11h2v1h-2zM4 11h2v1h-2zM12 11h3v1h-3zM1 12h14v1h-14zM1 13h14v1h-14z"
+let i_world = "M5 1h6v1h-6zM3 2h4v1h-4zM9 2h4v1h-4zM2 3h3v1h-3zM10 3h4v1h-4zM2 4h2v1h-2zM10 4h4v1h-4zM1 5h3v1h-3zM10 5h5v1h-5zM1 6h5v1h-5zM10 6h2v1h-2zM14 6h1v1h-1zM1 7h6v1h-6zM10 7h1v1h-1zM14 7h1v1h-1zM1 8h6v1h-6zM14 8h1v1h-1zM1 9h5v1h-5zM14 9h1v1h-1zM2 10h3v1h-3zM9 10h3v1h-3zM13 10h1v1h-1zM2 11h2v1h-2zM8 11h6v1h-6zM3 12h2v1h-2zM8 12h5v1h-5zM5 13h6v1h-6z"
+let i_shield = "M7 1h2v1h-2zM4 2h8v1h-8zM1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM11 5h4v1h-4zM1 6h2v1h-2zM11 6h4v1h-4zM1 7h2v1h-2zM11 7h4v1h-4zM1 8h2v1h-2zM11 8h4v1h-4zM2 9h2v1h-2zM10 9h4v1h-4zM2 10h3v1h-3zM10 10h4v1h-4zM3 11h3v1h-3zM9 11h4v1h-4zM4 12h3v1h-3zM8 12h4v1h-4zM6 13h4v1h-4zM7 14h2v1h-2z"
+let i_person = "M5 1h6v1h-6zM5 2h6v1h-6zM5 3h6v1h-6zM5 4h6v1h-6zM1 6h2v1h-2zM4 6h8v1h-8zM13 6h2v1h-2zM1 7h2v1h-2zM4 7h8v1h-8zM13 7h2v1h-2zM1 8h2v1h-2zM4 8h8v1h-8zM13 8h2v1h-2zM1 9h2v1h-2zM4 9h8v1h-8zM13 9h2v1h-2zM4 10h8v1h-8zM4 12h3v1h-3zM9 12h3v1h-3zM4 13h3v1h-3zM9 13h3v1h-3zM4 14h3v1h-3zM9 14h3v1h-3z"
+let i_folder = "M1 1h6v1h-6zM1 2h7v1h-7zM1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM1 6h2v1h-2zM4 6h11v1h-11zM1 7h2v1h-2zM4 7h11v1h-11zM1 8h2v1h-2zM4 8h11v1h-11zM1 9h2v1h-2zM4 9h11v1h-11zM1 10h14v1h-14zM1 11h14v1h-14z"
 let i_find = "M4 1h5v1h-5zM2 2h9v1h-9zM2 3h2v1h-2zM9 3h2v1h-2zM1 4h2v1h-2zM10 4h2v1h-2zM1 5h2v1h-2zM10 5h2v1h-2zM1 6h2v1h-2zM10 6h2v1h-2zM1 7h2v1h-2zM10 7h2v1h-2zM2 8h2v1h-2zM9 8h2v1h-2zM2 9h10v1h-10zM4 10h5v1h-5zM10 10h3v1h-3zM11 11h3v1h-3zM12 12h3v1h-3zM13 13h2v1h-2z"
 let i_plus = "M6 2h4v1h-4zM6 3h4v1h-4zM6 4h4v1h-4zM6 5h4v1h-4zM2 6h12v1h-12zM2 7h12v1h-12zM2 8h12v1h-12zM2 9h12v1h-12zM6 10h4v1h-4zM6 11h4v1h-4zM6 12h4v1h-4zM6 13h4v1h-4z"
 let i_cross = "M2 2h2v1h-2zM12 2h2v1h-2zM2 3h3v1h-3zM11 3h3v1h-3zM3 4h3v1h-3zM10 4h3v1h-3zM4 5h3v1h-3zM9 5h3v1h-3zM5 6h6v1h-6zM6 7h4v1h-4zM6 8h4v1h-4zM5 9h6v1h-6zM4 10h3v1h-3zM9 10h3v1h-3zM3 11h3v1h-3zM10 11h3v1h-3zM2 12h3v1h-3zM11 12h3v1h-3zM2 13h2v1h-2zM12 13h2v1h-2z"
@@ -101,17 +110,13 @@ let i_drop = "M7 1h2v1h-2zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM3 5h2v1h-2zM7 5h2
 let i_min = "M2 7h12v1h-12zM2 8h12v1h-12z"
 let i_max = "M1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM1 11h14v1h-14zM1 12h14v1h-14z"
 let i_play = "M4 2h2v1h-2zM4 3h4v1h-4zM4 4h6v1h-6zM4 5h8v1h-8zM4 6h10v1h-10zM4 7h11v1h-11zM4 8h11v1h-11zM4 9h10v1h-10zM4 10h8v1h-8zM4 11h6v1h-6zM4 12h4v1h-4zM4 13h2v1h-2z"
-let pages = [["home", "Home", i_home], ["profiles", "Profiles", i_profile], ["plugins", "Plugins", i_plugins], ["sources", "Sources", i_sources], ["files", "Files", i_files], ["settings", "Settings", i_settings]]
+let pages = [["home", "Home", i_home], ["profiles", "Profiles", i_profile], ["plugins", "Plugins", i_plugins], ["files", "Files", i_files], ["settings", "Settings", i_settings]]
 let open_id = shown == 0 ? profile.id : shown
-let page_at = page == "home" ? 0 : page == "profiles" or page == "profile" ? 1 : page == "plugins" ? 2 : page == "sources" ? 3 : page == "files" ? 4 : 5
 // Something shared can arrive at any time, so it comes first.
 let dialog = adding ? "adding" : shared ? "shared" : share ? "share" : asking
-let page_name = page == "home" ? profile.name : page == "profile" ? (shown == 0 ? profile.name : "Profile") : page == "profiles" ? "Profiles" : page == "plugins" ? "Plugins" : page == "sources" ? "Sources" : page == "files" ? "Files" : "Settings"
-
 key "ctrl+k" { if not setup.on { set query = ""  set finding = not finding } }
-key "ctrl+s" { set folded = not folded }
 key "escape" {
-  if ways { set ways = false }
+  if pop != "" { set leaving = ""  set pop = "" }
   else if adding { plugin_leave() }
   else if shared { shared_clear() }
   else if share { share_clear() }
@@ -121,6 +126,7 @@ key "escape" {
   else if typing != "" { set typing = "" }
   else if plugin != "" { set plugin = "" }
   else if source != "" { set source = "" }
+  else if page == "plugins" and group != "Yours" { set group = "Yours" }
   else if page == "profile" { set shown = 0  set page = "profiles" }
   else if page != "home" { set page = "home" }
 }
@@ -149,11 +155,11 @@ part Track(at, hot) {
 part TitleButton(name, shape, danger) {
   row {
     label: name
-    width: 40  height: 28  radius: 2  align: center  justify: center
-    fill: hover ? (danger ? #d5304a : hovered) : clear
+    width: small ? 34 : 40  height: bar  align: center  justify: center
+    fill: hover ? (danger ? bad : base) : clear
     color: hover ? (danger ? #ffffff : ink) : soft
-    animate fill, color 120ms
     on click {
+      if name == "Search" { set query = ""  set finding = true }
       if name == "Minimize" { window_minimize() }
       if name == "Maximize" { window_maximize() }
       if name == "Close" { window_close() }
@@ -162,16 +168,73 @@ part TitleButton(name, shape, danger) {
   }
 }
 
-part NavRow(entry) {
+part Tab(entry) {
   row {
     let here = page == pick(entry, 0) or (page == "profile" and pick(entry, 0) == "profiles")
-    height: 36  padding: [0, 10]  gap: 11  align: center  radius: 2
-    fill: hover and not here ? faint : clear
+    height: bar  padding: [0, small ? 9 : 12]  align: center
     color: here or hover ? ink : soft
-    animate fill, color 140ms
-    on click { set plugin = ""  set source = ""  set shown = 0  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }
-    Glyph(pick(entry, 2), 16)
-    text { text: pick(entry, 1) }
+    on click { set plugin = ""  set source = ""  set group = "Yours"  set shown = 0  if pick(entry, 0) == "files" { set look_for = ""  files_show("worlds") } set page = pick(entry, 0) }
+    Name(pick(entry, 1))
+    if here { box { absolute: true  left: 0  right: 0  bottom: 0  height: 4  fill: accent } }
+  }
+}
+
+// The head of an account, from its skin.
+part Face(source, size) {
+  if source == "" { Glyph(i_person, size > 24 ? 32 : 16) }
+  else { image { source: source  width: size  height: size  crisp: true  shrink: 0 } }
+}
+// A small choice with a line below it.
+part Entry(name, note, here) {
+  row {
+    grow: 1  min_height: 52  padding: [8, 10]  gap: 12  radius: 2  align: center
+    fill: here or hover ? faint : clear
+    Words(name, note)
+  }
+}
+part Accounts() {
+  column {
+    absolute: true  top: 52  right: 8  width: 320  max_height: height - 70  padding: 8  radius: 4  fill: night  scroll: true  modal: true
+    on outside { set leaving = ""  set pop = "" }
+    each a in accounts {
+      if a.id == leaving {
+        column {
+          padding: 10  radius: 2  fill: base  margin: [2, 0]
+          Name("Sign out of " + a.name + "?")
+          text { text: "Your worlds and profiles stay."  size: 13  color: soft  margin: [2, 0, 10, 0] }
+          row {
+            gap: 8
+            row { radius: 2  label: "Sign out"  on click { set leaving = ""  account_remove(a.id) }  Button("Sign out", true) }
+            row { radius: 2  label: "Keep"  autofocus: true  on click { set leaving = "" }  Button("Keep", false) }
+          }
+        }
+      } else {
+        row {
+          align: center
+          row {
+            label: a.name + (a.here ? ", in use" : ", switch to this account")
+            grow: 1  min_width: 0  min_height: 52  padding: 10  gap: 12  radius: 2  align: center  fill: a.here or hover ? faint : clear
+            on click { set pop = ""  if not a.here { account_use(a.id) } }
+            Face(a.face, 32)
+            Words(a.name, a.here ? (running ? "Playing now" : "In use") : "Click to switch")
+          }
+          row {
+            label: "Sign out of " + a.name
+            height: 52  padding: [0, 10]  radius: 2  align: center  fill: hover ? base : clear  color: hover ? ink : soft
+            on click { set leaving = a.id }
+            Name("Sign out")
+          }
+        }
+      }
+    }
+    if len(accounts) > 0 and profile.account != "" { text { text: profile.name + " always plays as " + profile.account + ". If you switch here, " + profile.name + " uses whichever account is chosen."  size: 13  color: soft  wrap: true  margin: [10, 10, 4, 10] } }
+    else if running and len(accounts) > 0 { text { text: "A switch counts from your next game."  size: 13  color: soft  wrap: true  margin: [10, 10, 4, 10] } }
+    if account.state == "waiting" {
+      text { text: "Waiting for your browser. Sign in on Microsoft's page."  size: 13  color: soft  wrap: true  margin: [8, 10] }
+      row { margin: [0, 2, 2, 2]  row { radius: 2  label: "Cancel signing in"  on click { sign_cancel() }  Button("Cancel", false) } }
+    } else {
+      row { margin: [8, 2, 2, 2]  row { radius: 2  on click { sign_in() }  Button(len(accounts) > 0 ? "Add an account" : "Sign in with Microsoft", len(accounts) == 0) } }
+    }
   }
 }
 
@@ -229,157 +292,50 @@ screen launcher {
   radius: maximized ? 0 : 8  clip: true
   fill: night
 
-  // Title bar
+  // The land outside, which goes along with the clock of this computer.
+  if flight { image { absolute: true  left: 0  top: 0  width: flight.w  height: flight.h  source: flight.picture  crisp: true } }
+
   row {
-    height: 38  align: center  drag: true  gap: 2
+    height: bar  align: center  drag: true  fill: night  shrink: 0
     row {
-      width: side  height: 38  padding: [0, 8, 0, 17]  gap: 9  align: center
+      padding: [0, small ? 6 : 18, 0, 14]  gap: 10  align: center
       icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
-      text { text: "Kestrel"  font: px  size: 18.667  weight: 400  grow: 1 }
-      if not setup.on { row {
-        label: folded ? "Show sidebar" : "Hide sidebar"
-        width: 30  height: 28  radius: 2  align: center  justify: center
-        fill: hover ? hovered : clear  color: hover ? ink : soft
-        animate fill, color 120ms
-        on click { set folded = not folded }
-        Glyph(i_side, 16)
-      } }
+      if not small { text { text: "Kestrel"  font: big  size: 27  weight: 400  line: 1 } }
     }
+    if not setup.on { each entry in pages { Tab(entry) } }
     box { grow: 1 }
+    if not setup.on {
+      row {
+        label: len(accounts) > 0 ? "Account " + account.name + ". Switch or add one" : "Sign in"
+        height: 34  padding: [0, 10]  gap: 8  radius: 2  align: center  max_width: small ? 150 : 240
+        fill: hover or pop == "accounts" ? base : clear  color: hover or pop == "accounts" ? ink : soft
+        on click { set leaving = ""  set pop = pop == "accounts" ? "" : "accounts" }
+        Face(account.face, 20)
+        Name(len(accounts) > 0 ? account.name : account.state == "waiting" ? "Signing in" : "Sign in")
+        Glyph(i_down, 16)
+      }
+      TitleButton("Search", i_find, false)
+    }
     TitleButton("Minimize", i_min, false)
     TitleButton("Maximize", i_max, false)
     TitleButton("Close", i_cross, true)
-    box { width: 4 }
-    // Centered in the window, whatever else is in the bar.
-    row {
-      absolute: true  left: 0  right: 0  top: 5  justify: center
-      if not setup.on { row {
-        label: "Search"
-        height: 28  max_width: 34%  padding: [0, 14]  gap: 8  radius: 2  align: center  size: 13
-        fill: hover ? hovered : clear  color: hover ? ink : soft
-        animate fill, color 120ms
-        on click { set query = ""  set finding = true }
-        Glyph(i_find, 16)
-        text { text: page_name }
-      } }
-    }
   }
 
-  row {
-    grow: 1  min_height: 0  padding: [0, edge, edge, 0]
-
-    // Sidebar
-    if setup.on { box { width: edge  shrink: 0 } }
-    else { box {
-      width: folded ? edge : side
-      clip: true  disabled: folded
-      animate width 480ms out
-      column {
-        width: side  height: 100%  padding: [4, 8, 0, 8]
-        x: folded ? -side : 0  opacity: folded ? 0 : 1
-        animate x 480ms out
-        animate opacity 220ms
-        on swipe_left { profile_step(1) }
-        on swipe_right { profile_step(-1) }
-
-        column {
-          gap: 2
-          box {
-            absolute: true  left: 0  right: 0  top: 0  height: 36  radius: 2  fill: chosen
-            y: page_at * 38
-            animate y 480ms spring
-          }
-          each entry in pages { NavRow(entry) }
-        }
-        box { height: 1  fill: rule  margin: [10, 0, 0, 0] }
-
-        // Profiles slide past like pages in a book.
-        box {
-          grow: 1  min_height: 0  clip: true
-          row {
-            absolute: true  top: 0  bottom: 0  left: 0
-            x: -profile.index * (side - 16)
-            animate x 480ms out
-            each p in profiles {
-              column {
-                width: side - 16  padding: [12, 10, 0, 10]
-                opacity: p.id == profile.id ? 1 : 0
-                animate opacity 240ms
-                row {
-                  label: "Open the " + p.name + " profile"  disabled: p.id != profile.id
-                  height: 32  margin: [-6, -4, 0, -8]  padding: [0, 4, 0, 8]  radius: 2  align: center
-                  fill: hover ? faint : clear
-                  animate fill 140ms
-                  on click { set shown = 0  set page = "profile" }
-                  text { text: p.name  size: 18.667  font: px  weight: 400  grow: 1 }
-                  row { color: soft  Glyph(i_next, 16) }
-                }
-                each name in p.plugins {
-                  if index < 7 or len(p.plugins) == 8 { row { height: 32  align: center  text { text: name  color: soft } } }
-                }
-                if len(p.plugins) > 8 { row { height: 32  align: center  text { text: (len(p.plugins) - 7) + " more"  color: soft } } }
-                if len(p.plugins) == 0 {
-                  row { height: 32  align: center  text { text: "No plugins on"  color: soft } }
-                }
-              }
-            }
-          }
-        }
-
-        row {
-          height: 44  align: center  gap: 6
-          row {
-            label: "Player " + player
-            grow: 1  height: 36  padding: [0, 6]  gap: 9  radius: 2  align: center
-            fill: hover ? faint : clear
-            animate fill 140ms
-            on click { set tab = "Accounts"  set page = "settings" }
-            row {
-              width: 25  height: 25  radius: 2  fill: chosen  align: center  justify: center
-              text { text: upper(first(player))  size: 18.667  font: px  weight: 400 }
-            }
-            text { text: player }
-          }
-          each p in profiles {
-            if index < 5 {
-              row {
-                label: "Use " + p.name
-                width: 24  height: 32  align: center  justify: center
-                on click { profile_use(p.id) }
-                box {
-                  let c = pick(marks, p.index)
-                  let here = p.id == profile.id
-                  width: 9  height: 9  radius: 0
-                  fill: c
-                  opacity: here ? 1 : 0.6
-                  scale: here ? 1.45 : 1
-                  animate scale 340ms spring
-                  animate opacity 200ms
-                }
-              }
-            }
-          }
-        }
-      }
-    } }
-
-    // Page
-    box {
-      grow: 1  radius: maximized ? 0 : 6  clip: true
-      fill: sheet
-
+  if page == "home" and not setup.on { Home() }
+  else {
+    column {
+      grow: 1  min_height: 0  margin: inset  radius: 4  clip: true  fill: sheet
       if setup.on { Setup() }
-      else if page == "home" { Home() }
-      if not setup.on {
-      if page == "profile" { each p in profiles { if p.id == open_id { Profile(p) } } }
-      if page == "profiles" { Profiles() }
-      if page == "plugins" { Plugins() }
-      if page == "sources" { Sources() }
-      if page == "files" { Files() }
-      if page == "settings" { Settings() }
+      else {
+        if page == "profile" { each p in profiles { if p.id == open_id { Profile(p) } } }
+        if page == "profiles" { Profiles() }
+        if page == "plugins" { Plugins() }
+        if page == "files" { Files() }
+        if page == "settings" { Settings() }
       }
     }
   }
+  if pop == "accounts" { Accounts() }
 
   if dropping {
     column {
@@ -396,6 +352,7 @@ screen launcher {
   Notice()
   if finding { Search() }
   if dialog == "server" { AskServer() }
+  else if dialog == "picture" { AskPicture() }
   else if dialog == "adding" { AskAdding(adding) }
   else if dialog == "plugin" { AskPlugin() }
   else if dialog == "item" { AskItem() }
@@ -406,185 +363,234 @@ screen launcher {
 }
 
 part Home() {
-  image {
-    absolute: true  left: 0  top: 0  right: 0  bottom: 0
-    source: "valley.jpg"  zoom: 1.02
-    enter 260ms { opacity: 0 }
-  }
-  // Keep the controls readable over any picture.
+  let off = running or account.needed
   box {
-    absolute: true  left: 0  right: 0  bottom: 0  height: 75%
-    fill: #0d0d0d00  fill2: #0d0d0d90  angle: 180
-  }
-  column {
-    grow: 1  justify: end  align: start
-    padding: clamp(width * 0.032, 20, 40)
-    color: #ffffff  ring: lamp
-    enter 320ms out { opacity: 0  y: 10 }
-
-    if damaged { Damaged() }
-    if crash { Crashed() }
-    text { text: "Kestrel"  size: title  font: big  weight: 400  line: 1  margin: [0, 0, short ? 14 : 20, -4] }
-
-    row {
-      gap: 10  wrap: true
-      row {
-        let ready = build.ready
-        let first = account.needed  // Sign in before playing
-        let waiting = first and account.state == "waiting"
-        let begin = ready and not first and not running
-        height: 56  radius: 4  clip: true  fill: accent  color: on_accent
-        scale: running ? 1 : hover ? 1.03 : 1
-        animate scale 340ms spring
-        animate fill 500ms
-        row {
-          disabled: running
-          height: 56  padding: [0, begin ? 26 : 34, 0, 26]  gap: 10  align: center  size: 18.667  font: px  weight: 400
-          fill: pressed ? #1818181f : clear
-          on click { if waiting { sign_cancel() } else { if first { sign_in() } else { if ready { play() } else { build_add() } } } }
-          Glyph(waiting ? i_cross : ready ? i_play : i_plus, 16)
-          text { text: waiting ? "Waiting for your browser" : first ? "Sign in to play" : download.on ? "Getting ready, " + download.percent + "%" : running ? "Playing" : ready ? "Play" : "Add a game build" }
-        }
-        if begin {
-          box { width: 1  height: 56  fill: #18181826 }
-          row {
-            label: "Other ways to start"
-            width: 44  height: 56  align: center  justify: center  fill: ways or pressed ? #1818181f : hover ? #18181812 : clear
-            animate fill 140ms
-            on click { set ways = not ways }
-            Glyph(i_up, 16)
-          }
-        }
-      }
-      if ways {
+    grow: 1  min_height: 0
+    column {
+      absolute: true  left: small ? 14 : 24  bottom: small ? 14 : 24  width: room  align: start  gap: 12
+      enter 240ms { opacity: 0 }
+      if damaged { Damaged() }
+      if crash { Crashed() }
+      row { gap: 10  wrap: account.needed  align: end  PlayButton()  ProfileButton() }
+      if pop == "ways" {
         column {
-          absolute: true  left: 0  bottom: 66  width: 330  padding: 6  radius: 4  modal: true  color: ink
-          on outside { set ways = false }
-          fill: tint
-          enter 240ms spring { opacity: 0  y: 8 }
-          Way("Play", "With the " + profile.name + " profile", false)
-          Way("Start without plugins", "For this game only. Your choices stay as they are", true)
+          absolute: true  left: 0  bottom: 78  width: min(340, room)  padding: 8  radius: 4  fill: night  modal: true
+          on outside { set pop = "" }
+          row { radius: 2  label: "Start without plugins"  on click { set pop = ""  play_safe() }  Entry("Without plugins", "For this game only. Your choices stay as they are.", false) }
+          if client == "java" { row { radius: 2  label: "Start with the Rust client"  on click { set pop = ""  play_with("rust") }  Entry("With the Rust client", "Still in the making. Parts of the game are missing.", false) } }
+          else { row { radius: 2  label: "Start with the Java client"  on click { set pop = ""  play_with("java") }  Entry("With Minecraft 1.8.9", "The original game with Kestrel in it.", false) } }
         }
       }
-      // Which client Play starts.
-      row {
-        height: 56  padding: 5  radius: 4  align: center  color: ink
-        fill: tint
-        box {
-          absolute: true  left: 5  top: 5  width: 72  height: 46  radius: 2  fill: chosen
-          x: client == "java" ? 0 : 72
-          animate x 340ms spring
-        }
-        each c in [["java", "Java"], ["rust", "Rust"]] {
-          row {
-            let here = client == pick(c, 0)
-            label: "Use the " + pick(c, 1) + " client" + (here ? ", in use" : "")
-            width: 72  height: 46  radius: 2  align: center  justify: center
-            color: here or hover ? ink : soft
-            animate color 140ms
-            on click { client_use(pick(c, 0)) }
-            text { text: pick(c, 1)  font: px  size: 18.667  weight: 400 }
-          }
-        }
-      }
-      if build {
-        row {
-          label: "Change game build, now " + build.name
-          height: 56  padding: [0, 20]  radius: 4  align: center  color: ink
-          max_width: 260
-          fill: tint
-          scale: hover ? 1.03 : 1
-          animate scale 340ms spring
-          on click { set tab = "General"  set page = "settings" }
-          text { text: build.name  font: px  size: 18.667  weight: 400 }
-        }
-      }
-    }
-
-    row {
-      gap: 10  wrap: true  margin: [short ? 14 : 24, 0, 0, 0]  color: ink
-      each s in servers {
-        row {
-          label: "Join " + s.name
-          disabled: running
-          height: 58  padding: [0, 20, 0, 11]  gap: 12  radius: 4  align: center
-          fill: tint
-          scale: pressed ? 0.98 : hover ? 1.03 : 1
-          animate scale 340ms spring
-          on click { join(s.id) }
-          row {
-            width: 36  height: 36  radius: 2  align: center  justify: center
-            fill: pick([#f2f2f2, #c9c9c9, #a3a3a3, #dedede], index)
-            text { text: upper(first(s.name))  color: #151515  font: px  size: 18.667  weight: 400 }
-          }
+      if pop == "profiles" {
+        column {
+          absolute: true  left: 0  bottom: 78  width: min(340, room)  max_height: height - 180  padding: 8  radius: 4  fill: night  modal: true
+          on outside { set pop = "" }
           column {
-            text { text: s.name  font: px  size: 18.667  weight: 400  line: 1.25 }
-            text { text: s.address  size: 12.5  color: soft }
+            scroll: true  min_height: 0
+            each p in profiles {
+              row { radius: 2  shrink: 0  label: "Use " + p.name  on click { set pop = ""  profile_use(p.id) }  Entry(p.name, p.id == profile.id ? "In use" : (len(p.plugins) == 1 ? "1 plugin" : len(p.plugins) + " plugins"), p.id == profile.id) }
+            }
+          }
+          row { margin: [8, 2, 2, 2]  row { radius: 2  on click { set pop = ""  set page = "profiles" }  Button("Manage profiles", false) } }
+        }
+      }
+    }
+    Aside(off)
+  }
+}
+
+part PlayButton() {
+  if download.on or running {
+    row {
+      height: 68  padding: [0, 28]  gap: 14  radius: 2  clip: true  align: center  fill: base
+      Glyph(i_play, 16)
+      Name(download.on ? "Getting ready, " + download.percent + "%" : playing == "" ? "Playing" : "Playing " + playing)
+      if download.on { box { absolute: true  left: 0  bottom: 0  height: 6  width: 100% * download.percent / 100  fill: accent } }
+    }
+  } else if account.needed or not build.ready {
+    row {
+      let waiting = account.needed and account.state == "waiting"
+      radius: 2  color: on_accent  size: 37.333
+      on click { if waiting { sign_cancel() } else { if account.needed { sign_in() } else { build_add() } } }
+      Big(waiting ? "Waiting for your browser" : account.needed ? "Sign in to play" : "Add a game build", "", waiting ? 18.667 : 37.333, hover, pressed)
+    }
+  } else {
+    row {
+      gap: 2
+      row { radius: 2  on click { play() }  Big("Play", i_play, 37.333, hover, pressed) }
+      row { radius: 2  label: "Other ways to start"  on click { set pop = "ways" }  Big("", i_up, 0, hover, pressed) }
+    }
+  }
+}
+// The largest button there is.
+part Big(name, shape, size, over, down) {
+  row {
+    height: 68  radius: 2  clip: true  align: center  justify: center  gap: 16  color: on_accent
+    padding: name == "" ? [down ? 6 : 0, 14, down ? 0 : 6, 14] : [down ? 6 : 0, 30, down ? 0 : 6, 26]
+    fill: over ? lighter : accent
+    if down { box { absolute: true  left: 0  right: 0  top: 0  height: 6  fill: worn } }
+    else { box { absolute: true  left: 0  right: 0  bottom: 0  height: 6  fill: worn } }
+    if shape != "" { Glyph(shape, name == "" ? 16 : 32) }
+    if name != "" { text { text: name  font: px  size: size  weight: 400  line: 1 } }
+  }
+}
+part ProfileButton() {
+  row {
+    label: "Profile " + profile.name + ". Choose another"
+    height: 68  max_width: small ? room - 216 : 260  padding: [0, 16]  gap: 14  radius: 4  align: center  fill: hover ? faint : base
+    on click { set pop = "profiles" }
+    column {
+      min_width: 0  max_width: small ? room - 278 : 200
+      text { text: profile.name  font: big  size: 27  weight: 400  line: 1.05 }
+      text { text: build.name + ", " + (len(profile.plugins) == 1 ? "1 plugin" : len(profile.plugins) + " plugins")  size: 13  color: soft }
+    }
+    Glyph(i_up, 16)
+  }
+}
+
+// Where the player left, the latest pictures, and what went out.
+part Aside(off) {
+  column {
+    absolute: true  right: inset  top: inset  width: aside  max_height: height - bar - 2 * inset  radius: 4  clip: true  fill: base
+    enter 240ms { opacity: 0 }
+    column {
+      min_height: 0  shrink: 1  scroll: true  padding: small ? 12 : 16
+      row { margin: [0, 0, 8, 0]  color: soft  shrink: 0  Name("Jump back in") }
+      if len(places) == 0 { text { text: "Your worlds and servers show up here once you have played. One click brings you back to where you left."  size: 13  color: soft  wrap: true  margin: [0, 0, 2, 0] } }
+      each p in places {
+        row {
+          label: (p.kind == "world" ? "Open " : "Join ") + p.name  disabled: off  shrink: 0
+          margin: [index == 0 ? 0 : 6, 0, 0, 0]  radius: 2  clip: true
+          on click { if p.kind == "world" { world_play(p.world) } else { join(p.server) } }
+          if index == 0 { Latest(p, hover, off) } else { Spot(p, hover, off) }
+        }
+      }
+      row { margin: [8, 0, 0, 0]  shrink: 0  row { radius: 2  on click { set new_name = ""  set new_address = ""  set asking = "server" }  Button("Add a server", false) } }
+      if len(shots) > 0 {
+        row { margin: [18, 0, 8, 0]  color: soft  shrink: 0  Name("Your latest pictures") }
+        row {
+          gap: 6  shrink: 0
+          each s in shots {
+            row {
+              label: "Show " + s.name
+              width: floor((aside - (small ? 24 : 32) - 12) / 3)  height: 62  radius: 2  clip: true
+              on click { set picture = index  set asking = "picture" }
+              image { source: s.picture  width: 100%  height: 100% }
+              if hover { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #ffffff26 } }
+            }
           }
         }
       }
-      if len(servers) < 6 {
-        row {
-          label: "Add a server"
-          height: 58  padding: [0, len(servers) ? 0 : 20, 0, len(servers) ? 0 : 16]  gap: 9  radius: 4  align: center  justify: center
-          min_width: 58
-          fill: tint
-          scale: pressed ? 0.98 : hover ? 1.03 : 1
-          animate scale 340ms spring
-          on click { set new_name = ""  set new_address = ""  set asking = "server" }
-          Glyph(i_plus, 16)
-          if len(servers) == 0 { text { text: "Add a server" } }
+    }
+    box { height: 2  fill: night  shrink: 0 }
+    row {
+      label: "What left this computer" + (log ? ", open" : "")
+      height: 52  padding: [0, 16]  gap: 10  align: center  shrink: 0  fill: hover ? raised : clear
+      on click { set log = not log }
+      Glyph(i_shield, 16)
+      Words("What left this computer", len(connections) == 0 ? "Nothing today" : (len(connections) == 1 ? "1 connection" : len(connections) + " connections") + ", none to Kestrel")
+      Glyph(log ? i_down : i_up, 16)
+    }
+    if log {
+      column {
+        max_height: short ? 130 : 230  scroll: true  shrink: 0  padding: [0, 16, 14, 16]
+        each c in connections {
+          Rule()
+          row {
+            gap: 12  padding: [7, 0]  shrink: 0
+            row { width: 48  shrink: 0  color: soft  Name(c.time) }
+            Words(c.who, c.why)
+          }
+        }
+        Rule()
+        text { text: "This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Kestrel has no server that collects anything about you."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] }
+      }
+    }
+  }
+}
+part Latest(p, over, off) {
+  column {
+    grow: 1
+    if p.picture != "" { image { source: p.picture  width: 100%  height: clamp(height - 560, 96, 200) } }
+    row {
+      padding: [10, 12]  gap: 12  align: center  fill: over ? hovered : faint
+      column {
+        grow: 1  width: 0
+        text { text: p.name  font: big  size: 27  weight: 400  line: 1.05 }
+        text { text: p.note  size: 13  color: soft }
+      }
+      row { opacity: off ? 0.4 : 1  Glyph(i_play, 16) }
+    }
+  }
+}
+part Spot(p, over, off) {
+  row {
+    grow: 1  width: 0  padding: 8  gap: 12  align: center  fill: over ? hovered : raised
+    row {
+      width: 52  height: 40  radius: 2  clip: true  align: center  justify: center  shrink: 0  fill: faint
+      if p.picture != "" { image { source: p.picture  width: 52  height: 40 } }
+      else { Glyph(p.kind == "world" ? i_world : i_server, 16) }
+    }
+    column {
+      grow: 1  width: 0
+      Name(p.name)
+      text { text: p.note  size: 13  color: soft }
+    }
+    row { margin: [0, 6, 0, 0]  color: over ? ink : soft  opacity: off ? 0.4 : 1  Glyph(i_play, 16) }
+  }
+}
+part AskPicture() {
+  column {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true  padding: 24  fill: #0f141bd9
+    enter 180ms { opacity: 0 }
+    column {
+      let wide = min(820, min(width - 48, (height - 180) * 1.6))
+      width: wide  padding: 14  radius: 4  fill: base
+      each s in shots {
+        if index == picture {
+          image { source: s.picture  width: wide - 28  height: (wide - 28) / 1.6  fit: "contain" }
+          row { margin: [10, 0, 0, 0]  Name(s.name) }
+          row {
+            gap: 8  margin: [12, 0, 0, 0]
+            row { radius: 2  on click { shot_show(index) }  Button("Show in folder", false) }
+            row { radius: 2  autofocus: true  on click { set asking = "" }  Button("Close", false) }
+          }
         }
       }
     }
   }
 }
 
-// A way to start, in the menu beside Play.
-part Way(name, note, safe) {
-  row {
-    label: name
-    padding: [9, 12]  radius: 2  fill: hover ? hovered : clear
-    animate fill 140ms
-    on click { set ways = false  if safe { play_safe() } else { play() } }
-    Words(name, note)
-  }
-}
 part Crashed() {
   column {
-    width: panel  padding: 20  radius: 4  margin: [0, 0, 26, 0]  color: ink
-    fill: tint
-    enter 340ms spring { opacity: 0  y: 14 }
-    text { text: "Minecraft closed unexpectedly"  font: px  size: 18.667  weight: 400 }
+    width: min(480, room)  padding: 16  radius: 4  fill: base
+    enter 240ms { opacity: 0  y: 8 }
+    text { text: "The game closed by accident"  font: big  size: 27  weight: 400  line: 1.05  wrap: true }
     text {
-      text: "It ran for " + (crash.minutes == 0 ? "less than a minute" : crash.minutes == 1 ? "a minute" : crash.minutes + " minutes") + (crash.profile == "" ? "" : " with the " + crash.profile + " profile") + (crash.safe ? " and without plugins, so they aren't the reason." : ".")
-      size: 13  color: soft  wrap: true  margin: [3, 0, 0, 0]
+      text: "It ran for " + (crash.minutes == 0 ? "less than a minute" : crash.minutes == 1 ? "a minute" : crash.minutes + " minutes") + (crash.profile == "" ? "" : " with the " + crash.profile + " profile") + (crash.safe ? " and without plugins, so they aren't the reason." : ".") + (crash.names == "" ? "" : " Turned on since it last closed normally: " + crash.names + ".")
+      size: 13  color: soft  wrap: true  margin: [6, 0, 14, 0]
     }
-    if crash.names != "" { text { text: "Turned on since it last closed normally: " + crash.names + "."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] } }
     row {
-      gap: 8  wrap: true  margin: [16, 0, 0, 0]
+      gap: 8  wrap: true
       let offer = settings.offer and not crash.safe
       if offer { row { radius: 2  disabled: running  on click { play_safe() }  Button("Start without plugins", true) } }
       row { radius: 2  disabled: running  on click { play() }  Button("Play again", not offer) }
       row { radius: 2  on click { log_open() }  Button("Open log", false) }
-      box { grow: 1 }
-      row { radius: 2  label: "Dismiss the crash"  on click { crash_clear() }  Button("Dismiss", false) }
+      row { radius: 2  label: "Dismiss the crash"  on click { crash_clear() }  Button("Close", false) }
     }
   }
 }
 part Damaged() {
   column {
-    width: panel  padding: 20  radius: 4  margin: [0, 0, 26, 0]  color: ink
-    fill: tint
-    enter 340ms spring { opacity: 0  y: 14 }
-    text { text: "One file could not be read"  font: px  size: 18.667  weight: 400 }
-    text { text: damaged  size: 13  color: soft  wrap: true  margin: [3, 0, 0, 0] }
+    width: min(480, room)  padding: 16  radius: 4  fill: base
+    enter 240ms { opacity: 0  y: 8 }
+    text { text: "One file could not be read"  font: big  size: 27  weight: 400  line: 1.05  wrap: true }
+    text { text: damaged  size: 13  color: soft  wrap: true  margin: [6, 0, 14, 0] }
     row {
-      gap: 8  wrap: true  margin: [16, 0, 0, 0]
+      gap: 8  wrap: true
       row { radius: 2  on click { set shown = 0  set page = "profile" }  Button("See your backups", true) }
       row { radius: 2  on click { damaged_open() }  Button("Show the file", false) }
-      box { grow: 1 }
-      row { radius: 2  label: "Dismiss the damaged file"  on click { damaged_clear() }  Button("Dismiss", false) }
+      row { radius: 2  label: "Dismiss the damaged file"  on click { damaged_clear() }  Button("Close", false) }
     }
   }
 }
@@ -712,7 +718,7 @@ part Profile(p) {
             radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
             row { radius: 2  label: "Play as whoever is signed in"  on click { profile_account(p.id, "") }  Choice("The one signed in", p.account == "") }
             each a in accounts { row { radius: 2  label: "Always play as " + a.name  on click { profile_account(p.id, a.id) }  Choice(a.name, p.account_id == a.id) } }
-            if p.account != "" and p.account_id != accounts_first { Choice(p.account, true) }
+            if p.account != "" and len(filter(accounts, "id", p.account_id)) == 0 { Choice(p.account, true) }
           }
         }
       }
@@ -762,21 +768,23 @@ part Profile(p) {
   }
 }
 let reasons = ["Made by you", "Before the update to profiles", "Before a change", "Made once a day", "Before it was deleted"]
-let accounts_first = account.state == "in" and len(accounts) > 0 ? pick(accounts, 0).id : ""
 
 part Plugins() {
   column {
     grow: 1  scroll: true  align: center  padding: clamp(width * 0.044, 22, 56)
     if making { Making(making) }
     else if design { if design.open { Design(design) } else { DesignPacks(design) } }
+    else if plugin == "" and group == "Get more" { Sources() }
     else if plugin == "" {
       column {
         width: 100%  max_width: 720
         enter 240ms { opacity: 0 }
+        if group == "Yours" {
         row { align: center  gap: 12
           text { text: "Plugins"  size: 40.5  font: big  weight: 400  line: 1.1  grow: 1 }
           row { radius: 2  on click { set asking = "plugin" }  Button("Add a plugin", false) }
         }
+        Groups()
         text { text: "For the " + profile.name + " profile. Changes also show in a game that is open once you pause it."  color: soft  wrap: true  margin: [8, 0, 0, 0] }
         each p in plugins {
           if p.first { Heading(p.group) }
@@ -789,14 +797,24 @@ part Plugins() {
           Rule()
         }
         if len(plugins) == 0 { text { text: "There are no plugins here. Install Kestrel again to get its own, or add one."  color: soft  wrap: true  margin: [18, 0] } }
-        Heading("Make your own")
+        } else {
+        text { text: "Make your own"  size: 40.5  font: big  weight: 400  line: 1.1 }
+        Groups()
         row { min_height: 60  gap: 14  align: center  padding: [8, 2]  Words("A plugin", "Try each build with made-up data as soon as it is there")  row { radius: 2  label: "Choose the plugin you are making"  on click { making_pick() }  Button("Choose a file", false) } }
         Rule()
         row { min_height: 60  gap: 14  align: center  padding: [8, 2]  Words("Settings of a shader pack", "Order, add and remove what players can change")  row { radius: 2  label: "Design a shader pack's settings"  on click { design_packs() }  Button("Open", false) } }
+        }
       }
     } else {
       each p in plugins { if p.id == plugin { Plugin(p) } }
     }
+  }
+}
+// Yours, those that others put online, and making one.
+part Groups() {
+  row {
+    radius: 2  padding: 2  gap: 2  fill: sunk  self: "start"  margin: [12, 0, 4, 0]
+    each name in ["Yours", "Get more", "Make"] { row { radius: 2  label: name  on click { set source = ""  set group = name }  Choice(name, group == name) } }
   }
 }
 part Plugin(p) {
@@ -1027,16 +1045,17 @@ part Typed(c) {
 // Plugins that others put online.
 part Sources() {
   column {
-    grow: 1  scroll: true  align: center  padding: clamp(width * 0.044, 22, 56)
+    width: 100%  align: center
     if source == "" {
       column {
         width: 100%  max_width: 720
         enter 240ms { opacity: 0 }
         row { align: center  gap: 12
-          text { text: "Sources"  size: 40.5  font: big  weight: 400  line: 1.1  grow: 1 }
+          text { text: "Get more plugins"  size: 40.5  font: big  weight: 400  line: 1.1  grow: 1 }
           if len(sources) > 0 { row { radius: 2  disabled: sources_busy  on click { source_refresh() }  Button(sources_busy ? "Checking" : "Check for updates", false) } }
           if len(sources) > 0 { row { radius: 2  on click { set new_address = ""  set asking = "source" }  Button("Add a source", false) } }
         }
+        Groups()
         text { text: "A source is a list of plugins that someone put online. Add its address to download plugins from it."  color: soft  wrap: true  margin: [8, 0, 14, 0] }
         each s in sources {
           row {
@@ -1046,7 +1065,7 @@ part Sources() {
             on click { set source = s.address }
             Words(s.name, s.note)
             text { text: s.updates > 0 ? s.updates + (s.updates == 1 ? " update" : " updates") : len(s.plugins) + (len(s.plugins) == 1 ? " plugin" : " plugins")  size: 13  color: s.updates > 0 ? strong : soft  shrink: 0 }
-            Glyph("m10 6 6 6-6 6", 16)
+            Glyph(i_next, 16)
           }
           Rule()
         }
@@ -1244,7 +1263,7 @@ part Account() {
   row {
     min_height: 60  gap: 8  align: center  padding: [8, 2]
     if account.state == "in" {
-      Words(account.name, "Signed in with Microsoft")
+      Words(account.name, "Signed in with Microsoft. Switch or add accounts at the top right")
       row { radius: 2  on click { sign_out() }  Button("Sign out", false) }
     }
     if account.state == "waiting" {
@@ -1295,23 +1314,23 @@ state options = ""
 part Notice() {
   if crash and page != "home" and notice == "" {
     row {
-      absolute: true  left: 26  right: 22  bottom: 22  justify: end
+      absolute: true  left: 24  right: 24  top: 62  justify: start
       row {
         max_width: 440  padding: [8, 8, 8, 16]  gap: 10  radius: 2  align: center
         fill: tint
-        enter 340ms spring { opacity: 0  y: 16 }
-        text { text: "Minecraft closed unexpectedly."  wrap: true }
+        enter 340ms spring { opacity: 0  y: -8 }
+        text { text: "The game closed by accident."  wrap: true }
         row { radius: 2  label: "See what happened"  on click { set page = "home" }  Button("See more", false) }
       }
     }
   }
   if notice != "" {
     row {
-      absolute: true  left: 26  right: 22  bottom: 22  justify: end
+      absolute: true  left: 24  right: 24  top: 62  justify: start
       row {
         max_width: 440  padding: [8, 8, 8, 16]  gap: 10  radius: 2  align: center
         fill: tint
-        enter 340ms spring { opacity: 0  y: 16 }
+        enter 340ms spring { opacity: 0  y: -8 }
         text { text: notice  wrap: true  shrink: 1  min_width: 0  grow: 1 }
         if notice_log { row { radius: 2  on click { log_open() }  Button("Open log", false) } }
         row {
@@ -2084,7 +2103,7 @@ part SetupLook() {
 part SetupPicture(kind) {
   box {
     height: short ? 90 : 130  radius: 2  clip: true
-    image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  source: "valley.jpg"  zoom: 1.1 }
+    image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  source: flight.picture  crisp: true }
     if kind == "familiar" {
       column {
         absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  gap: 5  fill: #00000040

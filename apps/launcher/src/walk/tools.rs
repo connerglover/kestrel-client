@@ -91,6 +91,7 @@ fn a_plugin_is_tried_while_it_is_made() {
     let file = from.path().join("glow.wasm");
     let mut w = Walk::new(dir.path(), "kestrel");
     w.click("Plugins");
+    w.click("Make");
     assert_eq!(w.click("Choose the plugin you are making"), [Ask::PickOwn]);
     let asks = w.desk.make(&file);
     let [Ask::Try(stop)] = &asks[..] else {
@@ -127,7 +128,7 @@ fn a_plugin_is_tried_while_it_is_made() {
     assert!(!stop.0.load(std::sync::atomic::Ordering::Relaxed));
     w.click("Stop watching this plugin");
     assert!(stop.0.load(std::sync::atomic::Ordering::Relaxed));
-    assert!(w.sees("For the Default profile"));
+    assert!(w.sees("Make your own"));
 }
 
 #[test]
@@ -135,6 +136,7 @@ fn settings_of_a_pack_are_arranged() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
     w.click("Plugins");
+    w.click("Make");
     w.click("Design a shader pack's settings");
     assert!(w.sees("no packs of your own yet"));
     w.click("New pack");

@@ -336,7 +336,7 @@ impl Desk {
     }
     /// The player is back, and may have changed files meanwhile.
     pub fn list_again(&mut self) -> Vec<Ask> {
-        let mut asks = Vec::new();
+        let mut asks = vec![self.look_home()];
         self.list_files(&mut asks);
         asks
     }
@@ -595,6 +595,10 @@ impl Desk {
     pub fn worked(&mut self, done: Done) -> Vec<Ask> {
         let mut asks = Vec::new();
         match done {
+            Done::Home(found) => {
+                self.home.found(found);
+                self.show_pictures();
+            }
             Done::Listed(kind, rows) => self.bring.files.listed(&kind, rows),
             Done::Said(said, kind) => {
                 self.notice = said.unwrap_or_else(|e| e);

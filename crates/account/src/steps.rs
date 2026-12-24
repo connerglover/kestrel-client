@@ -169,7 +169,19 @@ pub fn enter(web: &dyn Web, grant: Grant) -> Result<Account> {
         session,
         until: started.saturating_add(lasts),
         refresh: grant.refresh,
+        skin: skin(&reply.json).unwrap_or_default(),
     })
+}
+
+/// The address of the skin in use, if it is where Mojang keeps them.
+fn skin(profile: &Value) -> Option<String> {
+    let all = profile["skins"].as_array()?;
+    let used = all.iter().find(|s| s["state"] == "ACTIVE")?;
+    let (_, name) = used["url"]
+        .as_str()?
+        .split_once("://textures.minecraft.net/texture/")?;
+    let plain = (1..=128).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_hexdigit());
+    plain.then(|| format!("{}{name}", crate::web::SKINS))
 }
 
 #[cfg(test)]
@@ -269,6 +281,27 @@ mod tests {
     fn microsoft_understands_the_request() {
         let made_up = refresh(&crate::Online, "not-a-real-token").err().unwrap();
         assert!(matches!(made_up, Problem::Ended(_)), "{made_up:?}");
+    }
+
+    #[test]
+    fn skins_only_come_from_mojang() {
+        let of = |url: &str| {
+            let old = json!({"state": "INACTIVE", "url": "x"});
+            skin(&json!({"skins": [old, {"state": "ACTIVE", "url": url}]}))
+        };
+        let mine = of("http://textures.minecraft.net/texture/1a2b");
+        assert_eq!(
+            mine.as_deref(),
+            Some("https://textures.minecraft.net/texture/1a2b")
+        );
+        for bad in [
+            "https://example.com/texture/1a2b",
+            "http://textures.minecraft.net/texture/../1a",
+            "",
+        ] {
+            assert_eq!(of(bad), None, "{bad}");
+        }
+        assert_eq!(skin(&json!({})), None);
     }
 
     #[test]

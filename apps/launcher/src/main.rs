@@ -6,12 +6,15 @@ mod designer;
 mod desk;
 mod desktop;
 mod files;
+mod flight;
+mod home;
 mod last;
 mod launch;
 mod library;
 mod making;
 mod shell;
 mod sources;
+mod talks;
 mod themes;
 #[cfg(test)]
 mod walk;
@@ -24,7 +27,7 @@ const HELP: &str = "kestrel-launcher [--data FOLDER] [--theme ID]
   --add-build NAME PROGRAM [--options TEXT] [--terminal]
                               Add a game build, or update the one with that name
   --check FOLDER              Report problems in a theme and exit
-  --capture FILE [--size WxH] [--dpi N] [--set STATE=VALUE]
+  --capture FILE [--size WxH] [--dpi N] [--set STATE=VALUE] [--hour H]
                               Draw one frame to a PNG without a window";
 
 fn data_folder() -> Result<PathBuf> {
@@ -49,7 +52,7 @@ fn start() -> Result<()> {
     let (mut data, mut theme, mut file) = (None, None, None);
     let (mut build, mut options, mut terminal) = (None, String::new(), false);
     let (mut size, mut dpi, mut sets) = ([1260, 790], 1., Vec::new());
-    let mut behind = None;
+    let (mut behind, mut hour) = (None, None);
     let (mut edit, mut clicks) = (false, Vec::new());
     while let Some(arg) = args.next() {
         let name = arg.to_string_lossy().to_string();
@@ -72,6 +75,7 @@ fn start() -> Result<()> {
                 clicks.push([number(x)?, number(y)?]);
             }
             "--set" => sets.push(value()?.to_string_lossy().to_string()),
+            "--hour" => hour = Some(f64::from(number(&value()?.to_string_lossy())?)),
             "--dpi" => dpi = number(&value()?.to_string_lossy())?,
             "--size" => {
                 let text = value()?.to_string_lossy().to_string();
@@ -113,7 +117,7 @@ fn start() -> Result<()> {
         desk.edit()?;
     }
     match file {
-        Some(file) => capture::save(&mut desk, &file, size, dpi, &sets, &clicks),
+        Some(file) => capture::save(&mut desk, &file, size, dpi, &sets, &clicks, hour),
         None => shell::run(desk),
     }
 }

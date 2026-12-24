@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -12,7 +13,9 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.Reader;
 import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -99,6 +102,25 @@ final class Requests {
             } else {
                 WAITING.add(ask);
             }
+        }
+    }
+
+    /** The launcher may have picked a world to open first. */
+    static void first() {
+        String launch = System.getenv("KESTREL_LAUNCH");
+        if (launch == null) {
+            return;
+        }
+        try (Reader details = new InputStreamReader(new FileInputStream(launch), "UTF-8")) {
+            JsonElement world = new JsonParser().parse(details).getAsJsonObject().get("world");
+            if (world != null && world.isJsonPrimitive()) {
+                JsonArray ask = new JsonArray();
+                ask.add(new JsonPrimitive("world_play"));
+                ask.add(world);
+                WAITING.add(ask);
+            }
+        } catch (Exception problem) {
+            Hooks.say("Could not read which world to open. " + problem);
         }
     }
 

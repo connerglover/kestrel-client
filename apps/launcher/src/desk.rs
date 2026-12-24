@@ -3,11 +3,15 @@ use crate::{
     bring::Bring,
     designer::{self, Designer, Wanted},
     files::Work,
+    flight::{Flight, Moment},
+    home::{self, Home},
     last::Now,
-    launch::{self, Checked, Running},
+    launch::{self, Checked, Running, Way},
     library::{Library, Result},
     making::{self, Making},
-    sources, themes,
+    sources,
+    talks::Talks,
+    themes,
 };
 use kestrel_account::{Account, Problem};
 use kestrel_editor::{Editor, Out, Setup};
@@ -123,13 +127,15 @@ fn long_date(date: &str) -> String {
     }
 }
 
-/// The original game is being prepared, to start with this build and server.
+/// The original game is being prepared, to start with this build.
 struct Getting {
     build: u64,
-    server: Option<u64>,
-    /// Start without plugins.
-    safe: bool,
+    /// The id of the account it is for.
+    who: Option<String>,
+    way: Way,
     percent: u8,
+    /// Files came from Mojang.
+    online: bool,
 }
 
 /// The last game didn't close the normal way.
@@ -169,6 +175,19 @@ pub struct Desk {
     pub(crate) bring: Bring,
     pub running: Option<Running>,
     getting: Option<Getting>,
+    /// The world or server that a game was started for.
+    playing: String,
+    pub home: Home,
+    pub talks: Talks,
+    /// The id and face of everyone signed in, where it is known.
+    faces: BTreeMap<String, (String, Rc<Picture>)>,
+    flight: Option<Flight>,
+    /// The latest picture of the flight, and what themes know about it.
+    sky: Option<(String, Rc<Picture>, Value)>,
+    /// The window's size when the flight was drawn.
+    pub flew: [u32; 2],
+    /// Captures choose an hour.
+    pub hour: Option<f64>,
     crash: Option<Crash>,
     /// The browser is open for signing in.
     signing: Option<Stop>,
@@ -225,6 +244,14 @@ impl Desk {
             bring: Bring::default(),
             running: None,
             getting: None,
+            playing: String::new(),
+            home: Home::default(),
+            talks: Talks::open(root),
+            faces: BTreeMap::new(),
+            flight: None,
+            sky: None,
+            flew: [0; 2],
+            hour: None,
             crash: None,
             signing: None,
             blur: false,
@@ -240,6 +267,7 @@ impl Desk {
         };
         desk.wanted = desk.library.look.theme.clone();
         desk.show(&id)?;
+        desk.find_faces();
         desk.look_back();
         desk.refresh();
         Ok(desk)
@@ -264,8 +292,12 @@ impl Desk {
         self.theme = id.into();
         self.ui = Ui::new(Rc::new(theme), themes::SCREEN, self.library.data(), &states);
         self.show_shot();
+        self.show_pictures();
         self.refresh();
         Ok(())
+    }
+    pub fn shows_flight(&self) -> bool {
+        self.ui.theme().uses("flight")
     }
     pub fn shows_news(&self) -> bool {
         self.ui.theme().uses("news")
@@ -362,7 +394,16 @@ impl Desk {
                 "listening",
                 self.listening.as_deref().unwrap_or_default().into(),
             ),
-            ("account", self.library.who(self.signing.is_some())),
+            ("playing", self.playing.as_str().into()),
+            ("places", self.home.places()),
+            ("shots", self.home.shots()),
+            ("connections", self.talks.data()),
+            (
+                "flight",
+                self.sky.as_ref().map(|s| s.2.clone()).unwrap_or_default(),
+            ),
+            ("account", self.who()),
+            ("accounts", self.accounts()),
             ("notice", notice.as_str().into()),
             ("notice_log", log.into()),
             ("crash", self.crash_data()),
@@ -409,10 +450,119 @@ impl Desk {
         self.ui.set_data(data);
     }
 
+    /// Tell the player what went out. A problem with that shouldn't stop anything.
+    pub fn talk(&mut self, who: &str, why: &str) {
+        if let Err(e) = self.talks.note(who, why) {
+            self.notice = e;
+        }
+    }
+    /// A game started, maybe for a server or a world.
+    fn joined(&mut self, way: &Way) {
+        let server = way.server.and_then(|id| self.library.server(id));
+        if let Some(name) = server.map(|s| s.name.clone()) {
+            self.talk(&name, "You joined it");
+            self.playing = name;
+        } else {
+            let world = way.world.as_deref().and_then(|w| self.home.world(w));
+            self.playing = world.unwrap_or_default().into();
+        }
+    }
+    /// Look for worlds, servers and pictures again.
+    pub fn look_home(&self) -> Ask {
+        Ask::Do(Work::Home {
+            play: self.library.play_folder(),
+            servers: self.library.saved.servers.clone(),
+        })
+    }
+    /// Read the faces of the accounts again.
+    pub fn find_faces(&mut self) {
+        self.shots += 1;
+        let live = kestrel_interface::gpu::LIVE;
+        let all = self.library.accounts.iter().filter_map(|a| {
+            let skin = fs::read(launch::face(&self.library.root, a.id())).ok()?;
+            let name = format!("{live}face{} {}", a.id(), self.shots);
+            Some((a.id().to_string(), (name, Rc::new(home::face(&skin)?))))
+        });
+        self.faces = all.collect();
+        self.show_pictures();
+    }
+    fn face(&self, id: &str) -> Value {
+        self.faces.get(id).map_or("", |f| &f.0).into()
+    }
+    fn who(&self) -> Value {
+        let mut who = self.library.who(self.signing.is_some());
+        if let (Value::Map(map), Some(a)) = (&mut who, self.library.account()) {
+            Rc::make_mut(map).insert("face".into(), self.face(a.id()));
+        }
+        who
+    }
+    fn accounts(&self) -> Value {
+        let used = self.library.account().map(Account::id);
+        let one = |a: &Account| {
+            Value::map([
+                ("id", a.id().into()),
+                ("name", a.name().into()),
+                ("here", (used == Some(a.id())).into()),
+                ("face", self.face(a.id())),
+            ])
+        };
+        self.library.accounts.iter().map(one).collect()
+    }
+    /// Offer every picture that isn't part of the theme.
+    pub fn show_pictures(&mut self) {
+        let sky = self.sky.iter().map(|(name, picture, _)| (name, picture));
+        let faces = self.faces.values().map(|(name, picture)| (name, picture));
+        let home = self
+            .home
+            .pictures()
+            .iter()
+            .map(|(name, picture)| (name, picture));
+        for (name, picture) in sky.chain(faces).chain(home) {
+            self.ui.set_picture(name, picture.clone());
+        }
+        if let Some((.., sky)) = &self.sky {
+            self.ui.set_datum("flight", sky.clone());
+        }
+    }
+    /// Draw the flight as it is now, for a window of this size.
+    pub fn fly(&mut self, size: [u32; 2], dpi: f32) {
+        self.flew = size;
+        let pixel = ((size[0] as f32 / 420.).round() as u32).max(2);
+        let cells = size.map(|n| n.div_ceil(pixel).max(1));
+        if self.flight.as_ref().is_none_or(|f| f.size() != cells) {
+            self.flight = Some(Flight::new(cells));
+        }
+        let Some(flight) = &mut self.flight else {
+            return;
+        };
+        let small = (size[0] as f32 / dpi) < 900.;
+        let mut now = Moment::now();
+        now.hour = self.hour.unwrap_or(now.hour);
+        let (bird, sun) = if small { (0.3, 0.36) } else { (0.34, 0.52) };
+        let calm = self.library.saved.calm;
+        let picture = Rc::new(flight.draw(now, [bird, 0.4], sun, calm));
+        self.shots += 1;
+        let name = format!("{}flight {}", kestrel_interface::gpu::LIVE, self.shots);
+        let long = |n: u32| Value::from(f64::from((n * pixel) as f32 / dpi));
+        let sky = Value::map([
+            ("picture", name.as_str().into()),
+            ("w", long(cells[0])),
+            ("h", long(cells[1])),
+            ("hour", now.hour.into()),
+        ]);
+        self.ui.set_picture(&name, picture.clone());
+        self.ui.set_datum("flight", sky.clone());
+        self.sky = Some((name, picture, sky));
+    }
+    /// Whether the flight is on screen.
+    pub fn flies(&self) -> bool {
+        self.sky.as_ref().is_some_and(|s| self.ui.draws(&s.0))
+    }
+
     /// Keep a new picture of the desktop, whose corner is at `at`.
     pub fn set_desktop(&mut self, at: [i32; 2], picture: Picture) {
         self.shots += 1;
-        let name = format!("{}{}", kestrel_interface::gpu::LIVE, self.shots);
+        let name = format!("{}desktop {}", kestrel_interface::gpu::LIVE, self.shots);
         self.shot = Some((at, name, Rc::new(picture)));
         self.show_shot();
     }
@@ -655,6 +805,7 @@ impl Desk {
         self.log = None;
         self.notice = match done {
             Ok(account) => {
+                self.talk("Mojang", "Your name and skin");
                 let hello = format!("You're signed in as {}.", account.name());
                 self.library.sign_in(account).err().unwrap_or(hello)
             }
@@ -665,9 +816,13 @@ impl Desk {
         true
     }
 
-    pub fn progress(&mut self, percent: u8) {
+    pub fn progress(&mut self, percent: u8, online: bool) {
         if let Some(g) = &mut self.getting {
             g.percent = percent;
+            if online && !g.online {
+                g.online = true;
+                self.talk("Mojang", "For the files of Minecraft");
+            }
             self.refresh();
         }
     }
@@ -676,17 +831,22 @@ impl Desk {
         let Some(g) = self.getting.take() else {
             return false;
         };
+        if matches!(checked, Checked::Renewed(_) | Checked::Ended(_)) {
+            self.talk("Microsoft", "To check that you are signed in");
+        }
         let game = match checked {
-            // Signing out meanwhile wins.
-            Checked::Renewed(_) if self.library.account.is_none() => game,
             Checked::Renewed(account) => {
-                self.notice = self.library.sign_in(account).err().unwrap_or_default();
+                self.talk("Mojang", "Your name and skin");
+                self.notice = self.library.renewed(account).err().unwrap_or_default();
                 game
             }
             Checked::Ended(e) => {
-                let gone = self.library.sign_out();
+                let gone = self.library.sign_out(g.who.as_deref().unwrap_or_default());
                 gone.and(Err(e))
             }
+            _ if self.library.account().map(Account::id) != g.who.as_deref() => Err(
+                "The account changed while Minecraft was getting ready. Press Play again.".into(),
+            ),
             Checked::Failed(e) => Err(e),
             Checked::Offline => {
                 self.notice =
@@ -700,12 +860,13 @@ impl Desk {
             let list = &self.library.saved.builds;
             let build = list.iter().find(|b| b.id == g.build);
             let build = build.ok_or("That build was removed.")?;
-            launch::start_official(&self.library, build, &game, g.server, g.safe)
+            launch::start_official(&self.library, build, &game, &g.way)
         });
         match started {
             Ok(run) => {
                 self.running = Some(run);
                 self.crash = None;
+                self.joined(&g.way);
             }
             Err(e) => self.notice = e,
         }
@@ -718,6 +879,7 @@ impl Desk {
         let Some(run) = self.running.take() else {
             return false;
         };
+        self.playing.clear();
         let how = code.map_or("unexpectedly".into(), |c| format!("with code {c}"));
         let say = format!("{} closed {how}.", run.name);
         // The game may have switched to another profile.
@@ -934,7 +1096,21 @@ impl Desk {
             "making_pick" => asks.push(Ask::PickOwn),
             "making_stop" => self.making = None,
             design if design.starts_with("design_") => self.design(design, args, asks)?,
-            "play" | "play_safe" | "join" => {
+            "play_with" => {
+                // For this game only.
+                let old = self.library.client();
+                let client = args[0].text().to_string();
+                self.library
+                    .apply("client_use", &[client.as_str().into()])?;
+                let play = Command {
+                    name: "play".into(),
+                    args: Vec::new(),
+                };
+                let done = self.act(&play, asks);
+                self.library.apply("client_use", &[old.into()])?;
+                done?;
+            }
+            "play" | "play_safe" | "join" | "world_play" => {
                 if self.getting.is_some() {
                     return Err("Minecraft is still being prepared.".into());
                 }
@@ -942,22 +1118,30 @@ impl Desk {
                     return Err("The game is already running.".into());
                 }
                 self.library.list_profiles()?;
-                let safe = &**name == "play_safe";
-                let server = args.first().and_then(Value::num).map(|n| n as u64);
+                let first = args.first();
+                let world = first.filter(|_| &**name == "world_play");
+                let server = first.filter(|_| &**name == "join").and_then(Value::num);
+                let way = Way {
+                    server: server.map(|n| n as u64),
+                    world: world.map(|w| w.text().to_string()),
+                    safe: &**name == "play_safe",
+                };
                 let official = self.library.build().filter(|b| b.official).map(|b| b.id);
                 if let Some(build) = official {
                     launch::session(&self.library)?;
+                    let account = self.library.account().cloned();
                     self.getting = Some(Getting {
                         build,
-                        server,
-                        safe,
+                        who: account.as_ref().map(|a| a.id().into()),
+                        way,
                         percent: 0,
+                        online: false,
                     });
-                    let account = self.library.account.clone();
                     asks.push(Ask::Get(self.library.game_folder(), account));
                 } else {
-                    self.running = Some(launch::start(&self.library, server, safe)?);
+                    self.running = Some(launch::start(&self.library, &way)?);
                     self.crash = None;
+                    self.joined(&way);
                     asks.push(Ask::Started);
                 }
                 self.notice.clear();
@@ -979,12 +1163,20 @@ impl Desk {
                 let stop = Stop::default();
                 self.signing = Some(stop.clone());
                 self.notice.clear();
+                self.talk("Microsoft", "To sign you in");
                 asks.push(Ask::SignIn(stop));
             }
             "sign_cancel" => self.stop_signing(),
             "sign_out" => {
                 self.stop_signing();
-                self.library.sign_out()?;
+                let id = self.library.account().map(|a| a.id().to_string());
+                self.library.sign_out(&id.unwrap_or_default())?;
+            }
+            "account_use" => self.library.use_account(&args[0].text())?,
+            "account_remove" => self.library.sign_out(&args[0].text())?,
+            "shot_show" => {
+                let shot = self.home.shot(args[0].num().unwrap_or(-1.) as usize);
+                asks.extend(shot.map(|s| Ask::Show(s.path.clone())));
             }
             "build_add" => asks.push(Ask::PickBuild),
             "plugin_add" => asks.push(Ask::PickPlugin),
@@ -1068,6 +1260,7 @@ impl Desk {
                 let done = self.library.apply(name, args);
                 if done.is_ok() {
                     match &**name {
+                        "server_add" | "server_remove" => asks.push(self.look_home()),
                         "rule_set" => self.notice = "The rule is saved.".into(),
                         "rule_remove" => self.notice = "The rule is removed.".into(),
                         _ => {}

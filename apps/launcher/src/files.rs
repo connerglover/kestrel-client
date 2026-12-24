@@ -2,7 +2,8 @@
 //! on the Files page, imports, world backups and the Recycle Bin.
 use crate::{
     desk::Stop,
-    library::{Result, ago},
+    home,
+    library::{Result, Server, ago},
     themes,
 };
 use kestrel_interface::Value;
@@ -65,6 +66,11 @@ pub struct Listing {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Work {
     List(Listing),
+    /// What Home shows of the game.
+    Home {
+        play: PathBuf,
+        servers: Vec<Server>,
+    },
     Recycle {
         name: String,
         path: PathBuf,
@@ -101,6 +107,7 @@ pub enum Work {
 #[derive(Debug)]
 pub enum Done {
     Listed(String, Vec<Row>),
+    Home(home::Found),
     /// What to tell the player, and which kind of files changed.
     Said(Result<String>, &'static str),
     Places(String, Vec<Place>),
@@ -117,6 +124,7 @@ impl Work {
                 let rows = list(&listing);
                 Done::Listed(listing.kind, rows)
             }
+            Self::Home { play, servers } => Done::Home(home::look(&play, &servers)),
             Self::Recycle { name, path } => {
                 let done = recycle(&path).map(|()| format!("{name} is in {BIN}."));
                 let done = done.map_err(|e| format!("{name} could not be deleted. {e}"));

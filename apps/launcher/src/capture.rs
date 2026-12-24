@@ -1,5 +1,8 @@
 //! Draws the real interface to a PNG without opening a window.
-use crate::{desk::Desk, library::Result};
+use crate::{
+    desk::{Ask, Desk},
+    library::Result,
+};
 use kestrel_editor::Stage;
 use kestrel_interface::{
     Value,
@@ -45,6 +48,7 @@ pub fn save(
     dpi: f32,
     sets: &[String],
     clicks: &[[f32; 2]],
+    hour: Option<f64>,
 ) -> Result<()> {
     for set in sets {
         let (name, value) = set.split_once('=').ok_or("Use --set name=value.")?;
@@ -59,6 +63,12 @@ pub fn save(
             return Err(format!("This theme has no state called {name}."));
         }
     }
+    desk.hour = hour;
+    if let Ask::Do(work) = desk.look_home() {
+        desk.worked(work.run(&mut |_| {}));
+    }
+    desk.fly(size, dpi);
+    desk.refresh();
     let logical = size.map(|s| s as f32 / dpi);
     // Let entrances finish.
     for step in 0..4 {

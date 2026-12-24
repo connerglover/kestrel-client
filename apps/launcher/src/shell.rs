@@ -23,7 +23,7 @@ use std::{
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalSize},
-    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    event::{ElementState, Ime, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey},
     window::{CursorIcon, Icon, ResizeDirection, Window, WindowId},
@@ -41,7 +41,9 @@ enum Event {
     Copying(kestrel_store::import::Step),
     Fetched(sources::Done),
     Finished(Option<i32>),
-    Progress(u8),
+    Progress(u8, bool),
+    /// The skin of an account arrived.
+    Face,
     Got(launch::Checked, Result<kestrel_stock::Game>),
     Signed(Stop, kestrel_account::Result<Account>),
     ThemeEdited,
@@ -272,6 +274,10 @@ struct App {
     failures: u32,
     error: Option<String>,
     asked: Option<Instant>,
+    /// When the flight was drawn last.
+    flown: Option<Instant>,
+    /// When something on screen moves on by itself.
+    next: Option<Instant>,
 }
 
 pub fn run(desk: Desk) -> Result<()> {
@@ -297,6 +303,8 @@ pub fn run(desk: Desk) -> Result<()> {
         failures: 0,
         error: None,
         asked: None,
+        flown: None,
+        next: None,
     };
     events.run_app(&mut app).map_err(|e| e.to_string())?;
     app.error.map_or(Ok(()), Err)
@@ -379,6 +387,7 @@ impl App {
         }
         self.asked = Some(Instant::now());
         self.desk.news_state = "loading";
+        self.desk.talk("Mojang", "For news about Minecraft");
         self.desk.refresh();
         let (events, file) = (
             self.events.clone(),
@@ -387,6 +396,22 @@ impl App {
         thread::spawn(move || {
             let _ = events.send_event(Event::News(kestrel_stock::news(&file)));
         });
+    }
+    /// How long one picture of the flight stays.
+    fn pace(&self) -> Duration {
+        Duration::from_millis(match () {
+            () if self.desk.library.saved.calm => 60_000,
+            () if self.desk.running.is_some() => 1000,
+            () => 50,
+        })
+    }
+    /// Look at the files that pages show again.
+    fn list_again(&mut self) {
+        for ask in self.desk.list_again() {
+            if let Ask::Do(work) = ask {
+                self.begin(work);
+            }
+        }
     }
     /// Do something that takes a while, and tell the desk when it is ready.
     fn begin(&self, work: Work) {
@@ -454,6 +479,7 @@ impl App {
 
     fn redraw(&mut self) -> Result<()> {
         let dpi = self.scale();
+        let pace = self.pace();
         let (Some(window), Some(gpu)) = (&self.window, &mut self.gpu) else {
             return Ok(());
         };
@@ -466,6 +492,15 @@ impl App {
             gpu.surface.configure(&gpu.device, &gpu.config);
         }
         let maximized = window.is_maximized();
+        let resized = self.desk.flew != [size.width, size.height];
+        // Early by less than a frame, so that it keeps its pace.
+        let due = self
+            .flown
+            .is_none_or(|t| t.elapsed() + Duration::from_millis(5) >= pace);
+        if self.desk.shows_flight() && (resized || due && self.desk.flies()) {
+            self.desk.fly([size.width, size.height], dpi);
+            self.flown = Some(Instant::now());
+        }
         if maximized != self.desk.maximized {
             self.desk.maximized = maximized;
             self.desk.refresh();
@@ -496,6 +531,7 @@ impl App {
                 if self.desk.ui.moving() || self.desk.editor.as_ref().is_some_and(|e| e.moving()) {
                     window.request_redraw();
                 }
+                self.next = self.desk.flies().then(|| Instant::now() + pace);
             }
             Frame::Occluded => {}
             _ => {
@@ -743,9 +779,15 @@ impl App {
                 Ask::Get(folder, account) => self.get(folder, account),
                 Ask::SignIn(stop) => {
                     let events = self.events.clone();
+                    let root = self.desk.library.root.clone();
                     thread::spawn(move || {
                         let done = Account::sign_in(&Online, open_link, &stop.0);
+                        let who = done.as_ref().ok().cloned();
                         let _ = events.send_event(Event::Signed(stop, done));
+                        if let Some(who) = who {
+                            launch::keep_face(&root, &who);
+                            let _ = events.send_event(Event::Face);
+                        }
                     });
                 }
             }
@@ -800,19 +842,29 @@ impl App {
 
     fn get(&self, folder: PathBuf, account: Option<Account>) {
         let events = self.events.clone();
+        let root = self.desk.library.root.clone();
         thread::spawn(move || {
             let checked = launch::check(account.as_ref());
-            let shown = Mutex::new((0, events.clone()));
+            let shown = Mutex::new((0, false, events.clone()));
             let game = kestrel_stock::install(&folder, &|p| {
                 let percent = (p.done * 100 / p.total.max(1)).min(100) as u8;
                 if let Ok(mut shown) = shown.lock()
-                    && percent > shown.0
+                    && (percent > shown.0 || p.online && !shown.1)
                 {
-                    shown.0 = percent;
-                    let _ = shown.1.send_event(Event::Progress(percent));
+                    shown.0 = percent.max(shown.0);
+                    shown.1 |= p.online;
+                    let _ = shown.2.send_event(Event::Progress(shown.0, shown.1));
                 }
             });
+            let who = match &checked {
+                launch::Checked::Renewed(who) => Some(who.clone()),
+                _ => None,
+            };
             let _ = events.send_event(Event::Got(checked, game));
+            if let Some(who) = who {
+                launch::keep_face(&root, &who);
+                let _ = events.send_event(Event::Face);
+            }
         });
     }
 
@@ -990,6 +1042,7 @@ impl ApplicationHandler<Event> for App {
                 self.dress();
                 self.look_behind();
                 self.read_news();
+                self.list_again();
                 // Draw once before showing, so there is no blank flash.
                 if let Err(e) = self.redraw() {
                     self.error = Some(e);
@@ -1005,6 +1058,16 @@ impl ApplicationHandler<Event> for App {
                 events.exit();
             }
         }
+    }
+
+    fn new_events(&mut self, _: &ActiveEventLoop, cause: StartCause) {
+        if let (StartCause::ResumeTimeReached { .. }, Some(window)) = (cause, &self.window) {
+            self.next = None;
+            window.request_redraw();
+        }
+    }
+    fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        events.set_control_flow(self.next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn user_event(&mut self, events: &ActiveEventLoop, event: Event) {
@@ -1045,7 +1108,11 @@ impl ApplicationHandler<Event> for App {
                 }
                 self.desk.refresh();
             }
-            Event::Progress(percent) => self.desk.progress(percent),
+            Event::Progress(percent, online) => self.desk.progress(percent, online),
+            Event::Face => {
+                self.desk.find_faces();
+                self.desk.refresh();
+            }
             Event::Signed(stop, done) => {
                 if self.desk.signed(&stop, done)
                     && let Some(window) = &self.window
@@ -1065,6 +1132,7 @@ impl ApplicationHandler<Event> for App {
                 if self.desk.finished(code) {
                     self.new_theme();
                 }
+                self.list_again();
                 if let Some(window) = &self.window {
                     window.set_visible(true);
                     window.focus_window();
@@ -1098,11 +1166,7 @@ impl ApplicationHandler<Event> for App {
                 if self.desk.come_back() {
                     self.new_theme();
                 }
-                for ask in self.desk.list_again() {
-                    if let Ask::Do(work) = ask {
-                        self.begin(work);
-                    }
-                }
+                self.list_again();
                 self.look_behind();
                 self.read_news();
             }

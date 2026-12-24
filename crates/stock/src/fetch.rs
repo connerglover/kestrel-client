@@ -148,6 +148,7 @@ pub fn fetch(
     let total = jobs.iter().map(|j| j.size).sum();
     let (next, done) = (AtomicUsize::new(0), AtomicU64::new(0));
     let (stop, problem) = (AtomicBool::new(false), Mutex::new(None));
+    let online = AtomicBool::new(false);
     std::thread::scope(|scope| {
         for _ in 0..AT_ONCE {
             scope.spawn(|| {
@@ -155,13 +156,21 @@ pub fn fetch(
                     let Some(job) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else {
                         return;
                     };
-                    if let Err(e) = one(job, root, others) {
-                        stop.store(true, Ordering::Relaxed);
-                        problem.lock().unwrap().get_or_insert(e);
-                        return;
+                    match one(job, root, others) {
+                        Ok(came) => drop(online.fetch_or(came, Ordering::Relaxed)),
+                        Err(e) => {
+                            stop.store(true, Ordering::Relaxed);
+                            problem.lock().unwrap().get_or_insert(e);
+                            return;
+                        }
                     }
                     let done = done.fetch_add(job.size, Ordering::Relaxed) + job.size;
-                    progress(Progress { done, total });
+                    let online = online.load(Ordering::Relaxed);
+                    progress(Progress {
+                        done,
+                        total,
+                        online,
+                    });
                 }
             });
         }
@@ -169,9 +178,10 @@ pub fn fetch(
     problem.into_inner().unwrap().map_or(Ok(()), Err)
 }
 
-fn one(job: &Job, root: &Path, others: &[PathBuf]) -> Result<()> {
+/// Returns whether it had to be downloaded.
+fn one(job: &Job, root: &Path, others: &[PathBuf]) -> Result<bool> {
     if job.intact() {
-        return Ok(());
+        return Ok(false);
     }
     if let Ok(place) = job.path.strip_prefix(root) {
         for other in others {
@@ -180,14 +190,16 @@ fn one(job: &Job, root: &Path, others: &[PathBuf]) -> Result<()> {
                 && let Ok(bytes) = fs::read(&path)
                 && sha1_of(&bytes) == job.sha1
             {
-                return store(&job.path, &bytes);
+                return store(&job.path, &bytes).map(|()| false);
             }
         }
     }
     let mut last = String::new();
     for _ in 0..3 {
         match get(&job.url, job.size) {
-            Ok(bytes) if sha1_of(&bytes) == job.sha1 => return store(&job.path, &bytes),
+            Ok(bytes) if sha1_of(&bytes) == job.sha1 => {
+                return store(&job.path, &bytes).map(|()| true);
+            }
             Ok(_) => last = format!("{} arrived damaged.", job.path.display()),
             Err(e) => last = e,
         }

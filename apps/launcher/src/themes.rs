@@ -46,6 +46,11 @@ pub const CONTRACT: Contract = Contract {
         "profile_names",
         "rules",
         "accounts",
+        "places",
+        "shots",
+        "playing",
+        "connections",
+        "flight",
         "damaged",
         "crash",
         "setup",
@@ -64,7 +69,12 @@ pub const CONTRACT: Contract = Contract {
     actions: &[
         ("play", 0),
         ("play_safe", 0),
+        ("play_with", 1),
         ("join", 1),
+        ("world_play", 1),
+        ("shot_show", 1),
+        ("account_use", 1),
+        ("account_remove", 1),
         ("profile_use", 1),
         ("profile_step", 1),
         ("profile_add", 1),
@@ -187,8 +197,7 @@ const SHIPPED: &[(&str, &str, Files)] = &[
             "Jersey10-Regular.ttf",
             "Jersey15-Regular.ttf",
             "Jersey-OFL.txt",
-            "OFL.txt",
-            "valley.jpg"
+            "OFL.txt"
         ),
     ),
     // A second, simpler theme shows in the tests that the launcher isn't tied to one.

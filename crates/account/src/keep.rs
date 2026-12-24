@@ -4,32 +4,61 @@
 //! useless on another computer or to another user. Other systems don't have this
 //! yet. There the sign-in lasts until the launcher closes.
 use crate::Account;
+use serde::{Serialize, de::DeserializeOwned};
 use std::{fs, io, path::Path};
 
+/// The account in use. Launchers from before there could be several know only this one.
 const FILE: &str = "account.bin";
+/// Everyone who is signed in, with the one in use.
+const ALL: &str = "accounts.bin";
+
+fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {
+    serde_json::from_slice(&seal::open(&fs::read(file).ok()?)?).ok()
+}
+fn write(root: &Path, name: &str, what: &impl Serialize) -> io::Result<()> {
+    use io::Write;
+    let Some(sealed) = seal::close(&serde_json::to_vec(what)?)? else {
+        return Ok(());
+    };
+    let mut file = tempfile::NamedTempFile::new_in(root)?;
+    file.write_all(&sealed)?;
+    file.persist(root.join(name)).map_err(|e| e.error)?;
+    Ok(())
+}
+fn remove(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
 
 impl Account {
-    /// The account from last time. A damaged or foreign file counts as none.
-    pub fn load(root: &Path) -> Option<Self> {
-        let bytes = fs::read(root.join(FILE)).ok()?;
-        serde_json::from_slice(&seal::open(&bytes)?).ok()
+    /// Who was signed in last time, and the id of the one in use. A damaged or foreign
+    /// file counts as nobody.
+    pub fn load(root: &Path) -> (Vec<Self>, Option<String>) {
+        let mut all: Vec<Self> = read(&root.join(ALL)).unwrap_or_default();
+        let used = read::<Self>(&root.join(FILE));
+        let id = used.as_ref().map(|a| a.id.clone());
+        if let Some(used) = used {
+            // An older launcher may have renewed this one since.
+            match all.iter_mut().find(|a| a.id == used.id) {
+                Some(old) if old.until <= used.until => *old = used,
+                Some(_) => {}
+                None => all.insert(0, used),
+            }
+        }
+        (all, id)
     }
-    pub fn save(&self, root: &Path) -> io::Result<()> {
-        use io::Write;
-        let plain = serde_json::to_vec(self)?;
-        let Some(sealed) = seal::close(&plain)? else {
-            return Ok(());
-        };
-        let mut file = tempfile::NamedTempFile::new_in(root)?;
-        file.write_all(&sealed)?;
-        file.persist(root.join(FILE)).map_err(|e| e.error)?;
-        Ok(())
-    }
-    /// Sign out on this computer.
-    pub fn forget(root: &Path) -> io::Result<()> {
-        match fs::remove_file(root.join(FILE)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
+    /// Keep everyone who is signed in. Whoever isn't in the list is signed out.
+    pub fn save(all: &[Self], used: Option<&Self>, root: &Path) -> io::Result<()> {
+        if all.is_empty() {
+            remove(&root.join(ALL))?;
+        } else {
+            write(root, ALL, &all)?;
+        }
+        match used {
+            Some(used) => write(root, FILE, used),
+            None => remove(&root.join(FILE)),
         }
     }
 }
@@ -101,28 +130,52 @@ mod seal {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_file_hides_its_contents_and_signing_out_removes_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let account = Account {
-            name: "Robin".into(),
-            id: "0".repeat(32),
+    fn someone(name: &str, until: u64) -> Account {
+        Account {
+            name: name.into(),
+            id: name.repeat(32),
             session: "session-secret".into(),
-            until: 5,
+            until,
             refresh: "refresh-secret".into(),
-        };
-        assert!(Account::load(dir.path()).is_none());
-        account.save(dir.path()).unwrap();
-        let file = dir.path().join(FILE);
-        let bytes = fs::read(&file).unwrap();
-        for hidden in ["Robin", "secret"] {
-            assert!(!bytes.windows(hidden.len()).any(|w| w == hidden.as_bytes()));
+            skin: String::new(),
         }
-        assert_eq!(Account::load(dir.path()), Some(account));
-        fs::write(&file, b"damaged").unwrap();
-        assert!(Account::load(dir.path()).is_none());
-        Account::forget(dir.path()).unwrap();
-        Account::forget(dir.path()).unwrap();
-        assert!(!file.exists());
+    }
+
+    #[test]
+    fn the_files_hide_their_contents_and_signing_out_removes_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        assert_eq!(Account::load(root), (Vec::new(), None));
+        let all = [someone("a", 5), someone("b", 5)];
+        Account::save(&all, Some(&all[1]), root).unwrap();
+        for file in [FILE, ALL] {
+            let bytes = fs::read(root.join(file)).unwrap();
+            for hidden in ["bbbb", "secret"] {
+                assert!(!bytes.windows(hidden.len()).any(|w| w == hidden.as_bytes()));
+            }
+        }
+        assert_eq!(Account::load(root), (all.to_vec(), Some(all[1].id.clone())));
+        fs::write(root.join(ALL), b"damaged").unwrap();
+        let left = (vec![all[1].clone()], Some(all[1].id.clone()));
+        assert_eq!(Account::load(root), left);
+        Account::save(&[], None, root).unwrap();
+        Account::save(&[], None, root).unwrap();
+        assert!(!root.join(FILE).exists() && !root.join(ALL).exists());
+    }
+
+    /// The file from before there could be several accounts still counts.
+    #[test]
+    fn an_older_launcher_and_this_one_get_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, FILE, &someone("a", 5)).unwrap();
+        let (all, used) = Account::load(root);
+        assert_eq!((all.len(), used), (1, Some(all[0].id.clone())));
+        let two = [someone("a", 5), someone("b", 5)];
+        Account::save(&two, Some(&two[0]), root).unwrap();
+        // The older one renews the session it knows.
+        write(root, FILE, &someone("a", 9)).unwrap();
+        assert_eq!(Account::load(root).0[0].until, 9);
+        assert_eq!(Account::load(root).0.len(), 2);
     }
 }

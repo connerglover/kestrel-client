@@ -122,8 +122,10 @@ impl Default for Saved {
 pub struct Library {
     pub root: PathBuf,
     pub saved: Saved,
-    /// Who is signed in.
-    pub account: Option<Account>,
+    /// Everyone who is signed in.
+    pub accounts: Vec<Account>,
+    /// The id of the one to play with, unless a profile has its own.
+    chosen: Option<String>,
     profiles: Store,
     plugins: Vec<About>,
     /// Plugins the player added.
@@ -265,10 +267,12 @@ impl Library {
             .or(damaged.map(|say| (say, root.into())))
             .or(unread.map(|say| (say, root.into())))
             .or(odd.map(|say| (say, own.folder(selected))));
+        let (accounts, chosen) = Account::load(root);
         let mut library = Self {
             root: root.into(),
             saved,
-            account: Account::load(root),
+            accounts,
+            chosen,
             profiles,
             plugins: Vec::new(),
             versions: BTreeMap::new(),
@@ -481,37 +485,73 @@ impl Library {
     }
     /// The name to play with.
     pub fn player(&self) -> &str {
-        self.account
-            .as_ref()
-            .map_or(&self.saved.player, |a| a.name())
+        self.account().map_or(&self.saved.player, |a| a.name())
+    }
+    fn signed(&self, id: &str) -> Option<&Account> {
+        self.accounts.iter().find(|a| a.id() == id)
+    }
+    /// Who plays. A profile can always have the same account.
+    pub fn account(&self) -> Option<&Account> {
+        let own = self.look.account.as_ref().and_then(|p| self.signed(&p.id));
+        own.or_else(|| self.signed(self.chosen.as_deref()?))
     }
     /// The sign-in as themes see it. `waiting` is true while the browser is open.
     pub fn who(&self, waiting: bool) -> Value {
-        let state = match &self.account {
+        let state = match self.account() {
             _ if waiting => "waiting",
             Some(_) => "in",
             None => "out",
         };
         let official = self.build().is_some_and(|b| b.official);
-        let needed = official && self.account.is_none() && !crate::launch::GUESTS;
+        let needed = official && self.account().is_none() && !crate::launch::GUESTS;
         Value::map([
             ("state", state.into()),
-            (
-                "name",
-                self.account.as_ref().map_or("", Account::name).into(),
-            ),
+            ("id", self.account().map_or("", Account::id).into()),
+            ("name", self.account().map_or("", Account::name).into()),
             ("guest", self.saved.player.as_str().into()),
             ("needed", needed.into()),
         ])
     }
     pub fn sign_in(&mut self, account: Account) -> Result<()> {
-        let saved = account.save(&self.root);
-        self.account = Some(account);
-        saved.map_err(|e| format!("You're signed in until Kestrel closes. {e}"))
+        let id = account.id().to_string();
+        match self.accounts.iter_mut().find(|a| a.id() == id) {
+            Some(old) => *old = account,
+            None => self.accounts.push(account),
+        }
+        self.use_account(&id)
     }
-    pub fn sign_out(&mut self) -> Result<()> {
-        self.account = None;
-        Account::forget(&self.root).map_err(|e| format!("Could not remove the saved sign-in. {e}"))
+    /// An account got a new session. Who plays stays the same.
+    pub fn renewed(&mut self, account: Account) -> Result<()> {
+        if let Some(old) = self.accounts.iter_mut().find(|a| a.id() == account.id()) {
+            *old = account;
+        }
+        self.keep_accounts()
+    }
+    fn keep_accounts(&self) -> Result<()> {
+        let used = self.chosen.as_deref().and_then(|id| self.signed(id));
+        Account::save(&self.accounts, used, &self.root)
+            .map_err(|e| format!("You're signed in until Kestrel closes. {e}"))
+    }
+    /// Play with this account from now on, also if the profile had its own.
+    pub fn use_account(&mut self, id: &str) -> Result<()> {
+        if self.signed(id).is_none() {
+            return Err("That account isn't signed in.".into());
+        }
+        self.chosen = Some(id.into());
+        self.keep_accounts()?;
+        if self.look.account.take_if(|p| p.id != id).is_some() {
+            self.save_look()?;
+        }
+        Ok(())
+    }
+    pub fn sign_out(&mut self, id: &str) -> Result<()> {
+        self.accounts.retain(|a| a.id() != id);
+        if self.chosen.as_deref() == Some(id) {
+            self.chosen = self.accounts.first().map(|a| a.id().into());
+        }
+        let used = self.chosen.as_deref().and_then(|id| self.signed(id));
+        Account::save(&self.accounts, used, &self.root)
+            .map_err(|e| format!("Could not remove the saved sign-in. {e}"))
     }
     /// Where the downloaded game lives.
     pub fn game_folder(&self) -> PathBuf {
@@ -1418,7 +1458,7 @@ impl Library {
             "profile_erase" => self.delete_profile(id(0), false)?,
             "profile_account" => {
                 let (id, wanted) = (id(0), text(1));
-                let signed = self.account.as_ref().filter(|a| a.id() == wanted);
+                let signed = self.signed(&wanted);
                 let account = match signed {
                     Some(a) => Some(Player {
                         id: a.id().into(),
@@ -1651,10 +1691,6 @@ impl Library {
             ])
         };
         let rules = &self.rules.value;
-        let accounts = self
-            .account
-            .iter()
-            .map(|a| Value::map([("id", a.id().into()), ("name", a.name().into())]));
         let names = list.iter().map(|p| Value::from(&*p.name.to_lowercase()));
         let damaged = self.damaged.as_ref().map(|d| Value::from(&*d.0));
         let have = |id: &str| {
@@ -1711,7 +1747,6 @@ impl Library {
             ("backups_broken", (self.broken as f64).into()),
             ("restore", self.preview.clone()),
             ("profile_names", names.collect()),
-            ("accounts", accounts.collect()),
             ("damaged", damaged.unwrap_or_default()),
         ]
         .into_iter()

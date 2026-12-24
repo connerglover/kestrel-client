@@ -7,6 +7,7 @@ pub const XBOX: &str = "https://user.auth.xboxlive.com/user/authenticate";
 pub const XSTS: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
 pub const MINECRAFT: &str = "https://api.minecraftservices.com/authentication/login_with_xbox";
 pub const PROFILE: &str = "https://api.minecraftservices.com/minecraft/profile";
+pub const SKINS: &str = "https://textures.minecraft.net/texture/";
 const MOST: u64 = 256 << 10;
 
 pub enum Body<'a> {
@@ -46,24 +47,38 @@ pub fn encode(fields: &[(&str, &str)]) -> String {
 }
 
 pub struct Online;
+fn agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::NativeTls)
+            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+            .build();
+        ureq::Agent::config_builder()
+            .tls_config(tls)
+            .https_only(true)
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .user_agent("kestrel-launcher")
+            .timeout_global(Some(Duration::from_secs(30)))
+            .build()
+            .into()
+    })
+}
+/// One of Mojang's pictures of a skin.
+pub fn picture(url: &str) -> Option<Vec<u8>> {
+    let mut answer = url
+        .starts_with(SKINS)
+        .then(|| agent().get(url).call())?
+        .ok()?;
+    let mut bytes = Vec::new();
+    let read = answer.body_mut().as_reader().take(MOST);
+    { read }.read_to_end(&mut bytes).ok()?;
+    (answer.status().as_u16() == 200).then_some(bytes)
+}
 impl Web for Online {
     fn send(&self, url: &'static str, body: Body) -> Result<Reply> {
-        static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
-        let agent = AGENT.get_or_init(|| {
-            let tls = ureq::tls::TlsConfig::builder()
-                .provider(ureq::tls::TlsProvider::NativeTls)
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                .build();
-            ureq::Agent::config_builder()
-                .tls_config(tls)
-                .https_only(true)
-                .max_redirects(0)
-                .http_status_as_error(false)
-                .user_agent("kestrel-launcher")
-                .timeout_global(Some(Duration::from_secs(30)))
-                .build()
-                .into()
-        });
+        let agent = agent();
         let host = url.split('/').nth(2).unwrap_or(url);
         let failed = |_| {
             Problem::Offline(format!(

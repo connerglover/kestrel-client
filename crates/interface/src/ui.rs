@@ -786,6 +786,11 @@ impl Ui {
         self.fonts.retain(|f| *f.0 != *family);
         self.fonts.push((family.into(), files));
     }
+    /// Whether an image on the current page shows this picture.
+    pub fn draws(&self, name: &str) -> bool {
+        let mut images = self.nodes.iter().filter(|n| n.kind == "image");
+        images.any(|n| *n.get("source").text() == *name)
+    }
     pub fn has_picture(&self, name: &str) -> bool {
         self.pictures.contains_key(name)
     }

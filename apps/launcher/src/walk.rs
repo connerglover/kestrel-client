@@ -97,10 +97,18 @@ impl Walk {
         self.wait();
         asks
     }
+    /// Let the work beside the window finish.
+    fn look(&mut self, asks: Vec<Ask>) {
+        let [Ask::Do(work)] = &asks[..] else {
+            panic!("{asks:?}")
+        };
+        self.desk.worked(work.clone().run(&mut |_| {}));
+        self.desk.refresh();
+        self.wait();
+    }
     fn sign_in(&mut self) -> Vec<Ask> {
-        self.click("Settings");
-        self.click("Accounts settings");
-        self.click("Sign in")
+        self.click("Sign in");
+        self.click("Sign in with Microsoft")
     }
     fn sees(&self, text: &str) -> bool {
         self.desk.ui.shown_text().iter().any(|t| t.contains(text))
@@ -111,16 +119,15 @@ impl Walk {
 fn the_default_theme_works_with_a_pointer() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
-    assert!(w.sees("Play") && w.sees("Minecraft 1.8.9"));
+    assert!(w.sees("play") && w.sees("Minecraft 1.8.9"));
     w.desk.add_build(&std::env::current_exe().unwrap());
     w.wait();
-    assert!(w.sees("Play"));
+    assert!(w.sees("play"));
 
     w.click("Plugins");
-    assert!(w.sees("For the Default profile") && w.sees("No plugins on"));
+    assert!(w.sees("For the Default profile"));
     w.click("FPS counter, off");
     assert_eq!(w.desk.library.active_plugins(), ["fps"]);
-    assert!(!w.sees("No plugins on"));
     w.click("Options for Zoom");
     w.click("Key, C");
     assert!(w.sees("Press a key") && w.desk.listening());
@@ -139,16 +146,13 @@ fn the_default_theme_works_with_a_pointer() {
     w.click("Add a plugin");
     assert_eq!(w.click("Choose a file"), [Ask::PickPlugin]);
 
-    w.click("Hide sidebar");
-    assert!(w.desk.ui.controls().iter().all(|c| c.0 != "Home"));
-    w.click("Show sidebar");
     w.click("Settings");
     w.click("Home");
     assert_eq!(w.click("Minimize"), [Ask::Minimize]);
     assert_eq!(w.click("Close"), [Ask::Close]);
 
     // The empty part of the title bar moves the window.
-    w.desk.ui.pointer_moved(Some([500., 12.]));
+    w.desk.ui.pointer_moved(Some([700., 12.]));
     assert_eq!(w.desk.ui.pointer_down(), Grab::Window);
 }
 
@@ -158,8 +162,8 @@ fn signing_in_can_be_started_stopped_and_undone() {
     for (theme, page, start, stop) in [
         (
             "kestrel",
-            &["Settings", "Accounts settings"][..],
-            "Sign in",
+            &["Sign in"][..],
+            "Sign in with Microsoft",
             "Cancel signing in",
         ),
         (
@@ -207,7 +211,8 @@ fn plugins_come_from_a_source_you_add() {
         w.desk.fetched(done);
         w.wait();
     };
-    w.click("Sources");
+    w.click("Plugins");
+    w.click("Get more");
     assert!(w.sees("No sources yet"));
     w.click("Add a source");
     w.desk.ui.insert("nonsense");
@@ -244,8 +249,9 @@ fn the_default_theme_works_with_a_keyboard() {
     w.desk.ui.insert("summit.example");
     w.wait();
     w.desk.ui.press(Press::Enter);
-    w.done();
-    assert!(w.sees("summit.example"));
+    let asks = w.done();
+    w.look(asks);
+    assert!(w.sees("Summit") && w.sees("Server, not played yet"));
     assert_eq!(w.desk.library.saved.servers.len(), 1);
 
     assert!(w.desk.ui.shortcut("ctrl+k"));
@@ -270,7 +276,7 @@ fn the_default_theme_works_with_a_keyboard() {
     w.wait();
     w.desk.ui.shortcut("escape");
     w.wait();
-    assert!(w.sees("Play"));
+    assert!(w.sees("play"));
 }
 
 #[test]
@@ -301,7 +307,6 @@ fn every_page_fits_at_each_size() {
             ("home", ""),
             ("profile", ""),
             ("plugins", ""),
-            ("sources", ""),
             ("files", ""),
             ("settings", "General"),
             ("settings", "Accounts"),
@@ -334,10 +339,8 @@ fn a_different_theme_runs_the_same_launcher() {
     w.click("Options");
     assert_eq!(w.click("Kestrel"), [Ask::NewTheme]);
     assert_eq!(w.desk.library.look.theme, "kestrel");
-    w.click("Hide sidebar");
-    // Saved states belong to their own theme and survive a restart.
     let again = Desk::open(dir.path()).unwrap();
-    assert_eq!(again.ui.state("folded"), Value::Bool(true));
+    assert_eq!(again.theme, "kestrel");
 }
 
 #[test]
@@ -429,12 +432,14 @@ fn a_switch_picks_the_java_or_rust_client() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
     let name = |w: &Walk| w.desk.library.build().map(|b| b.name.clone());
-    // Without a Rust build, Play turns into a way to add one.
-    w.click("Use the Rust client");
-    assert_eq!((w.desk.library.client(), name(&w)), ("rust", None));
-    assert_eq!(w.click("Add a game build"), [Ask::PickBuild]);
-    let again = Desk::open(dir.path()).unwrap();
-    assert_eq!(again.library.client(), "rust");
+    // The menu beside Play picks the Rust one for a single game.
+    let guests = crate::launch::GUESTS;
+    if guests {
+        w.click("Other ways to start");
+        assert_eq!(w.click("Start with the Rust client"), []);
+        assert!(w.sees("Add a game build first."));
+        assert_eq!(w.desk.library.client(), "java");
+    }
 
     let exe = std::env::current_exe().unwrap();
     let lib = &mut w.desk.library;
@@ -444,8 +449,12 @@ fn a_switch_picks_the_java_or_rust_client() {
     lib.apply("build_use", &[village.into()]).unwrap();
     w.desk.reload();
     w.wait();
-    w.click("Use the Java client");
-    assert!(w.sees("Minecraft 1.8.9"));
+    assert!(w.sees("Village"));
+    w.desk
+        .library
+        .apply("client_use", &["java".into()])
+        .unwrap();
+    w.desk.library.save().unwrap();
     // The choice of Rust build survives a trip to Java and a restart.
     let mut w = Walk::new(dir.path(), "classic");
     assert_eq!(w.desk.library.client(), "java");
@@ -477,13 +486,13 @@ fn the_original_game_comes_with_every_launcher() {
     }
     let asks = w.click("Play");
     assert_eq!(asks, [Ask::Get(dir.path().join("minecraft"), None)]);
-    w.desk.progress(43);
+    w.desk.progress(43, true);
     w.wait();
     assert!(w.sees("Getting ready, 43%"));
     let failed = Err("Mojang could not be reached.".into());
     assert!(!w.desk.got(Checked::Same, failed));
     w.wait();
-    assert!(w.sees("Play") && !w.sees("Getting ready"));
+    assert!(w.sees("play") && !w.sees("Getting ready"));
     assert!(w.sees("Mojang could not be reached."));
 }
 
@@ -505,8 +514,9 @@ fn a_signed_in_player_plays_until_the_sign_in_ends() {
     assert!(w.desk.signed(stop, Ok(robin())));
     w.wait();
     assert!(w.sees("signed in as Robin_1") && w.sees("Sign out"));
-    assert!(!w.sees("Player name"));
-    w.click("Home");
+    w.desk.ui.shortcut("escape");
+    w.wait();
+    assert!(w.sees("Robin_1") && !w.sees("Sign out"));
     let folder = dir.path().join("minecraft");
     let play = [Ask::Get(folder, Some(robin()))];
     let stopped = || Err("No files.".to_string());
@@ -514,18 +524,18 @@ fn a_signed_in_player_plays_until_the_sign_in_ends() {
     assert_eq!(w.click("Play"), play);
     assert!(!w.desk.got(Checked::Renewed(robin()), stopped()));
     w.wait();
-    assert!(w.desk.library.account.is_some());
+    assert!(w.desk.library.account().is_some());
     // The next start still knows the player, where that can be kept safely.
     let again = Desk::open(dir.path()).unwrap();
-    assert_eq!(again.library.account.is_some(), cfg!(windows));
+    assert_eq!(again.library.account().is_some(), cfg!(windows));
 
     assert_eq!(w.click("Play"), play);
     let ended = Checked::Ended("Sign in again to play.".into());
     assert!(!w.desk.got(ended, stopped()));
     w.wait();
-    assert!(w.sees("Sign in again to play.") && w.desk.library.account.is_none());
+    assert!(w.sees("Sign in again to play.") && w.desk.library.account().is_none());
     let again = Desk::open(dir.path()).unwrap();
-    assert!(again.library.account.is_none());
+    assert!(again.library.account().is_none());
 }
 
 #[test]
@@ -717,7 +727,8 @@ fn profiles_are_made_renamed_and_duplicated_on_screen() {
 fn backups_are_restored_and_deleted_on_screen() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
-    w.click("Open the Default profile");
+    w.click("Profiles");
+    w.click("Open Default");
     assert!(w.sees("No backups yet"));
     w.click("Back up now");
     assert_eq!(backups(&w), ["made"]);
@@ -728,7 +739,8 @@ fn backups_are_restored_and_deleted_on_screen() {
     };
     w.click("Plugins");
     w.click("FPS counter, off");
-    w.click("Open the Default profile");
+    w.click("Profiles");
+    w.click("Open Default");
 
     // Look first, then change your mind.
     let restore = row(&w, "Restore, ");
@@ -741,7 +753,9 @@ fn backups_are_restored_and_deleted_on_screen() {
     w.click("Restore it");
     assert_eq!(profiles(&w).len(), 2);
     assert!(w.desk.library.active_plugins().is_empty());
-    w.click("Use Default");
+    w.click("Back to profiles");
+    w.click("Use Default now");
+    w.click("Open Default");
     assert_eq!(w.desk.library.active_plugins(), ["fps"]);
     let restore = row(&w, "Restore, ");
     w.click(&restore);
@@ -773,10 +787,12 @@ fn backups_are_restored_and_deleted_on_screen() {
 fn a_deleted_profile_comes_back_on_screen() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
-    w.click("Open the Default profile");
+    w.click("Profiles");
+    w.click("Open Default");
     assert!(!w.has("Delete this profile"), "The last one can't go");
     let make = |w: &mut Walk, name: &str| {
-        w.click("Open the Default profile");
+        w.click("Profiles");
+        w.click("Open Default");
         w.click("Duplicate");
         w.write(name);
         w.click("Duplicate it");
@@ -795,7 +811,8 @@ fn a_deleted_profile_comes_back_on_screen() {
     assert_eq!(profiles(&w), ["Default", "Practice*"]);
 
     let kept = backups(&w).len();
-    w.click("Open the Practice profile");
+    w.click("Profiles");
+    w.click("Open Practice");
     w.click("Delete this profile");
     w.click("Keep a last backup, on");
     w.click("Delete it");
@@ -814,7 +831,8 @@ fn parts_of_a_profile_are_copied_and_reset_on_screen() {
         .unwrap();
     w.desk.reload();
     w.wait();
-    w.click("Open the Other profile");
+    w.click("Profiles");
+    w.click("Open Other");
     assert!(!w.has("Reset HUD and menus"));
     w.click("Copy HUD and menus from another profile");
     w.click("Copy from Default");
@@ -909,7 +927,7 @@ fn a_crash_and_a_damaged_file_are_explained_on_screen() {
     let mut w = Walk::new(dir.path(), "kestrel");
     let desk = Desk::open(dir.path()).unwrap();
     assert_eq!(desk.library.profile().0, 1);
-    assert!(w.sees("Minecraft closed unexpectedly") && w.has("Start without plugins"));
+    assert!(w.sees("The game closed by accident") && w.has("Start without plugins"));
     assert!(matches!(&w.click("Open log")[..], [Ask::Open(_)]));
     if crate::launch::GUESTS {
         let asks = w.click("Start without plugins");
@@ -921,7 +939,7 @@ fn a_crash_and_a_damaged_file_are_explained_on_screen() {
     w.click("Plugins");
     w.click("See what happened");
     w.click("Dismiss the crash");
-    assert!(!w.sees("Minecraft closed unexpectedly"));
+    assert!(!w.sees("The game closed by accident"));
 
     // Without plugins, they aren't the reason, so that isn't offered again.
     crash(true);
@@ -1021,7 +1039,9 @@ impl Real {
         );
         // SAFETY: these tests run one after the other.
         unsafe { std::env::set_var("JAVA_TOOL_OPTIONS", options) };
-        let asks = self.act(desk, how, &[]);
+        let (how, what) = how.split_once(' ').unwrap_or((how, ""));
+        let what = (!what.is_empty()).then(|| what.into());
+        let asks = self.act(desk, how, what.as_slice());
         let Some(Ask::Get(place, _)) = asks.first() else {
             panic!("{asks:?}");
         };
@@ -1391,7 +1411,8 @@ fn real_games_show_where_the_time_goes() {
 }
 
 /// Anything else worth a look: `STEPS` names the file with steps, `WITH` a folder
-/// whose files go into Kestrel's first, and `SHOTS` where the pictures go.
+/// whose files go into Kestrel's first, `HOW` the action that starts it, such as
+/// `world_play 777`, and `SHOTS` where the pictures go.
 #[test]
 #[ignore = "starts the original game"]
 #[cfg(feature = "unsigned")]
@@ -1422,4 +1443,81 @@ fn real_games_try_anything() {
     let log = real.log();
     assert_eq!(code, Some(0), "{log}");
     assert!(!log.contains("failed"), "{log}");
+}
+
+#[test]
+fn home_opens_worlds_and_servers_and_tells_what_went_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    assert!(w.sees("Your worlds and servers show up here") && w.sees("Nothing today"));
+    let game = w.desk.library.play_folder();
+    bring::world(&game.join("saves/Valley"), "Birch hill");
+    let lib = &mut w.desk.library;
+    lib.apply(
+        "server_add",
+        &["Summit".into(), "Summit.example:25565".into()],
+    )
+    .unwrap();
+    let places = game.join("kestrel places");
+    fs::create_dir_all(&places).unwrap();
+    fs::write(places.join("summit.example_25565.dat"), "").unwrap();
+    let [Ask::SignIn(stop)] = &w.sign_in()[..] else {
+        panic!("The browser doesn't open")
+    };
+    w.desk.signed(stop, Ok(robin()));
+    w.desk.ui.shortcut("escape");
+    let asks = vec![w.desk.look_home()];
+    w.look(asks);
+    assert!(w.sees("Birch hill") && w.sees("Server, you left just now"));
+    assert!(w.sees("2 connections, none to Kestrel"));
+    w.click("What left this computer");
+    assert!(w.sees("To sign you in") && w.sees("Your name and skin"));
+
+    let asks = w.click("Open Birch hill");
+    assert!(matches!(&asks[..], [Ask::Get(_, Some(_))]));
+    assert!(w.sees("Getting ready, 0%"));
+}
+
+#[test]
+fn several_accounts_can_be_signed_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let wren: kestrel_account::Account = serde_json::from_value(serde_json::json!({
+        "name": "WrenFilms", "id": "1".repeat(32), "session": "s", "until": 1, "refresh": "r",
+    }))
+    .unwrap();
+    let lib = &mut w.desk.library;
+    lib.sign_in(robin()).unwrap();
+    lib.sign_in(wren.clone()).unwrap();
+    // The profile always plays as someone, until the player switches here.
+    let id = lib.profile().0 as f64;
+    lib.apply("profile_account", &[id.into(), wren.id().into()])
+        .unwrap();
+    lib.use_account(robin().id()).unwrap();
+    assert!(lib.look.account.is_none());
+    w.desk.refresh();
+    w.wait();
+    w.click("Account Robin_1. Switch or add one");
+    w.click("WrenFilms, switch to this account");
+    assert_eq!(w.desk.library.player(), "WrenFilms");
+    // Switching while the game gets ready can't start it as somebody else.
+    w.click("Play");
+    w.desk.library.use_account(robin().id()).unwrap();
+    assert!(!w.desk.got(Checked::Offline, Err("No files.".into())));
+    w.wait();
+    assert!(w.sees("The account changed"));
+    // A renewed session belongs to the one it was for.
+    w.desk.library.renewed(wren).unwrap();
+    assert_eq!(w.desk.library.player(), "Robin_1");
+
+    w.click("Account Robin_1. Switch or add one");
+    w.click("Sign out of Robin_1");
+    assert!(w.sees("Your worlds and profiles stay."));
+    w.click("Sign out");
+    assert_eq!(w.desk.library.player(), "WrenFilms");
+    let again = Desk::open(dir.path()).unwrap();
+    if cfg!(windows) {
+        assert_eq!(again.library.player(), "WrenFilms");
+        assert_eq!(again.library.accounts.len(), 1);
+    }
 }
