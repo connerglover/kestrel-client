@@ -392,6 +392,30 @@ final class Views {
         for (Object line : stack.getTooltip(client.player, client.options.advancedItemTooltips)) {
             all.add((all.isEmpty() ? stack.getRarity().formatting : Formatting.GRAY) + (String) line);
         }
+        net.minecraft.nbt.NbtCompound tag = stack.getNbt();
+        if (tag != null && (tag.contains("HideFlags") || tag.getCompound("display").contains("Lore"))) {
+            // Whoever made this item says themselves what it does.
+            return all;
+        }
+        String up = "" + Formatting.GRAY + Formatting.BLUE + "+";
+        for (int i = all.size() - 1; i > 0; i--) {
+            if (all.get(i).startsWith(up)) {
+                all.set(i, Formatting.GREEN + all.get(i).substring(up.length() - 1));
+                if (all.get(i - 1).equals(Formatting.GRAY.toString())) {
+                    all.remove(i - 1);
+                }
+            }
+        }
+        if (stack.getItem() instanceof net.minecraft.item.ArmorItem) {
+            all.add(Formatting.GREEN + "+" + ((net.minecraft.item.ArmorItem) stack.getItem()).protection + " Armor");
+        } else if (stack.getItem() instanceof net.minecraft.item.FoodItem) {
+            float fills = ((net.minecraft.item.FoodItem) stack.getItem()).getHungerPoints(stack) / 2f;
+            all.add(Formatting.GRAY + "Fills " + (fills == (int) fills ? "" + (int) fills : "" + fills) + " hunger");
+        }
+        if (stack.isDamageable() && !client.options.advancedItemTooltips) {
+            all.add(Formatting.GRAY.toString() + (stack.getMaxDamage() - stack.getDamage()) + " of " + stack.getMaxDamage()
+                    + " uses left");
+        }
         return all;
     }
 
@@ -496,7 +520,7 @@ final class Views {
             if (screen instanceof HandledScreen && Boxes.animal((HandledScreen) screen) != null) {
                 who = Boxes.animal((HandledScreen) screen);
             }
-            float size = Math.min(at[3] / (who.height * 1.16f), at[2] / (who.width * 1.5f));
+            float size = Math.min(at[3] / (who.height * 1.24f), at[2] / (who.width * 1.5f));
             GlStateManager.translate(0, 0, 100);
             GlStateManager.enableDepthTest();
             // The game expects the distance to the pointer at its own scale.

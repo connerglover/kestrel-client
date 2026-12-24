@@ -238,12 +238,12 @@ With `screen over` in `game.kui`, the theme also shows inventories, chat, signs,
 
 | `view.kind` | Contents |
 | --- | --- |
-| `inventory` | `wear` `craft` `result` `effects` |
-| `creative` | `title` `searching` `tabs` (`id` `name` `icon` `on` `search`) `goods` (the items to choose from, each with the `id` of its `icon`) `wear` `bin`, all at once |
+| `inventory` | `wear` `craft` `result` `effects` `guard` (armor points, 20 is the most) |
+| `creative` | `title` `searching` `tabs` (`id` `name` `icon` `on` `search`) `goods` (the items to choose from, each with the `id` of its `icon`) `wear` `guard` `bin`, all at once |
 | `crafting` | `craft` `result` |
 | `furnace` | `slots` `burn` `at` `left` |
 | `brewing` | `slots` `at` `left` |
-| `dispenser` `chest` | `slots` |
+| `dispenser` `chest` `hopper` | `slots` `sorts` (in the player's own worlds, where `view_press("sort")` and `view_press("all")` sort and take everything) |
 | `enchanting` | `item` `lapis` `offers` |
 | `anvil` | `slots` `result` `cost` `costly` `open`. The name is the state called `named` |
 | `beacon` | `levels` `powers` `more` `open` |

@@ -125,6 +125,7 @@ let full = len(keys) > 0      // The game shares its worlds, keys and packs
 
 // Pixel pictures, 16 by 16. The bird is 16 by 11.
 let i_mark = "M0 0h3v1h-3zM13 0h3v1h-3zM0 1h5v1h-5zM11 1h5v1h-5zM1 2h6v1h-6zM9 2h6v1h-6zM2 3h5v1h-5zM9 3h5v1h-5zM2 4h12v1h-12zM3 5h10v1h-10zM5 6h6v1h-6zM6 7h4v1h-4zM7 8h2v1h-2zM7 9h2v1h-2zM7 10h2v1h-2z"
+let i_shield = "M7 1h2v1h-2zM4 2h8v1h-8zM1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM11 5h4v1h-4zM1 6h2v1h-2zM11 6h4v1h-4zM1 7h2v1h-2zM11 7h4v1h-4zM1 8h2v1h-2zM11 8h4v1h-4zM2 9h2v1h-2zM10 9h4v1h-4zM2 10h3v1h-3zM10 10h4v1h-4zM3 11h3v1h-3zM9 11h4v1h-4zM4 12h3v1h-3zM8 12h4v1h-4zM6 13h4v1h-4zM7 14h2v1h-2z"
 let i_goods = "M1 1h6v1h-6zM9 1h6v1h-6zM1 2h6v1h-6zM9 2h6v1h-6zM1 3h2v1h-2zM5 3h2v1h-2zM9 3h2v1h-2zM13 3h2v1h-2zM1 4h2v1h-2zM5 4h2v1h-2zM9 4h2v1h-2zM13 4h2v1h-2zM1 5h6v1h-6zM9 5h6v1h-6zM1 6h6v1h-6zM9 6h6v1h-6zM1 9h6v1h-6zM11 9h2v1h-2zM1 10h6v1h-6zM11 10h2v1h-2zM1 11h2v1h-2zM5 11h2v1h-2zM9 11h6v1h-6zM1 12h2v1h-2zM5 12h2v1h-2zM9 12h6v1h-6zM1 13h6v1h-6zM11 13h2v1h-2zM1 14h6v1h-6zM11 14h2v1h-2z"
 let i_split = "M1 3h6v1h-6zM9 3h6v1h-6zM1 4h6v1h-6zM9 4h6v1h-6zM1 5h2v1h-2zM5 5h2v1h-2zM9 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM5 6h2v1h-2zM9 6h6v1h-6zM1 7h6v1h-6zM9 7h6v1h-6zM1 8h6v1h-6zM9 8h2v1h-2zM13 8h2v1h-2zM1 9h2v1h-2zM5 9h2v1h-2zM9 9h6v1h-6zM1 10h2v1h-2zM5 10h2v1h-2zM9 10h6v1h-6zM1 11h6v1h-6zM9 11h2v1h-2zM13 11h2v1h-2zM1 12h6v1h-6zM9 12h6v1h-6z"
 let i_chest = "M2 2h12v1h-12zM1 3h14v1h-14zM1 4h2v1h-2zM13 4h2v1h-2zM1 5h2v1h-2zM13 5h2v1h-2zM1 6h6v1h-6zM9 6h6v1h-6zM1 7h6v1h-6zM9 7h6v1h-6zM1 8h2v1h-2zM6 8h4v1h-4zM13 8h2v1h-2zM1 9h2v1h-2zM7 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM1 11h14v1h-14zM1 12h14v1h-14z"
@@ -2640,46 +2641,64 @@ part Ask(name, about, go) {
 
 let kind = view ? view.kind : ""
 let boxed = contains(["inventory", "creative", "crafting", "chest", "dispenser", "hopper", "furnace", "brewing", "enchanting", "anvil", "beacon", "trading", "horse"], kind)
-let rows = kind == "chest" ? floor((len(view.slots) + 8) / 9) + 4 : kind == "hopper" ? 6 : 8.4
+let rows = kind == "chest" ? floor((len(view.slots) + 8) / 9) + 4.6 : kind == "hopper" ? 6 : kind == "creative" and style.creative == "Items" ? 9.4 : 8.4
 // How the creative inventory is divided, and how many slots stand beside each other.
 let divided = style.creative
 let across = kind != "creative" ? 9 : divided == "Items" ? 14 : divided == "Split" ? 18.8 : 9
-let cell = clamp(floor(min((height - 130) / rows, (width - 90) / across) - 3), 18, 46)
+let seam = 2                    // Between two slots
+// An item is drawn in whole steps, so a slot is only as large as its item fills well.
+let cell_fits = floor(min((height - 130) / rows, (width - 90) / across) - seam)
+let cell = cell_fits >= 54 ? 54 : cell_fits >= 42 ? 42 : max(cell_fits, 18)
 
 // Things lie in these, so they are sunken.
 part Hole() { box { absolute: true  left: 0  right: 0  top: 0  height: 3  fill: #06080b }  box { absolute: true  left: 0  right: 0  bottom: 0  height: 2  fill: #33404d } }
 part Slot(s) { box { width: cell  height: cell  radius: 2  clip: true  shrink: 0  fill: hover ? hovered : slot  piece: "slot " + s.id  Hole() } }
 part Slots(list, n) {
-  row { wrap: true  gap: 3  width: n * cell + (n - 1) * 3 + 0.5  shrink: 0  each s in list { Slot(s) } }
+  row { wrap: true  gap: seam  width: n * (cell + seam) - seam + 0.5  shrink: 0  each s in list { Slot(s) } }
 }
-part Bag() { column { gap: 9  margin: [14, 0, 0, 0]  Slots(view.bag, 9)  Slots(view.hot, 9) } }
+// The slots below, with their keys where nothing lies in them.
+part Hot() {
+  row {
+    gap: seam  shrink: 0
+    each s in view.hot { box { Slot(s)  if not s.full and cell >= 30 { box { absolute: true  left: 6  top: 6  color: #8494a2  Name(index + 1) } } } }
+  }
+}
+part Bag() { column { gap: 10  margin: [12, 0, 0, 0]  Slots(view.bag, 9)  Hot() } }
+part BagName() { box { margin: [12, 0, -4, 0]  Name("Inventory") } }
+// What the player wears, and how it looks on them.
+part Worn() {
+  row {
+    gap: 8  shrink: 0
+    Slots(view.wear, 1)
+    box {
+      width: floor(cell * 3.1)  height: 4 * (cell + seam) - seam  radius: 2  clip: true  fill: night  piece: "figure 0"
+    }
+  }
+}
+part Guard() { row { height: 24  gap: 6  align: center  color: soft  label: "Armor, " + view.guard + " of 20"  Glyph(i_shield, 16)  Name(view.guard + " armor") } }
 part Meter(at, wide, color) {
   box {
     width: wide  height: 5  radius: 0  fill: sunk
     box { absolute: true  left: 0  top: 0  height: 5  radius: 0  width: clamp(at, 0, 1) * wide  fill: color }
   }
 }
-part Arrow() { row { width: 40  justify: center  color: soft  Glyph(i_right, 16) } }
+part Arrow() { row { width: 36  justify: center  color: soft  shrink: 0  Glyph(i_right, 16) } }
 
 part Inventory() {
   row {
-    gap: 14  justify: between  align: center
-    row {
-      gap: 14
-      Slots(view.wear, 1)
-      box { width: cell * 2.4  height: cell * 4 + 9  radius: 2  fill: #0c1016  piece: "figure 0" }
-    }
+    gap: 14  justify: between  align: end  margin: [10, 0, 0, 0]
+    Worn()
     column {
-      gap: 8
-      text { text: "Crafting"  font: px  size: 18.667  weight: 400 }
-      row { align: center  Slots(view.craft, 2)  Arrow()  Slot(view.result) }
+      gap: 12  align: end
+      Guard()
+      column { padding: 14  gap: 10  radius: 2  fill: led  Name("Crafting")  row { align: center  Slots(view.craft, 2)  Arrow()  Slot(view.result) } }
     }
   }
   Bag()
 }
 part Effects() {
   // Next to the window, as long as there is room.
-  let half = (cell + 3) * across / 2 + 30
+  let half = (cell + seam) * across / 2 + 26
   column {
     absolute: true  left: width / 2 - half - 12  x: -100%  top: 50%  y: -50%  gap: 6  hidden: width / 2 - half < 180
     each e in view.effects {
@@ -2692,17 +2711,20 @@ part Effects() {
   }
 }
 // Every item of the chosen kind, or what the search finds.
-part Goods(n, high) {
-  let wide = n * cell + (n - 1) * 3 + 0.5
+part Goods(n) {
+  let wide = n * (cell + seam) - seam + 0.5
+  let high = 8 * (cell + seam) - seam
+  let some = len(view.goods)
   row {
     gap: 7  height: high
     column {
       width: wide  height: high  scroll: true  default: true  bind: goods_at
-      if len(view.goods) == 0 { text { text: "No items match."  color: soft  margin: [12, 4] } }
       row {
-        wrap: true  gap: 3  width: wide  shrink: 0
+        wrap: true  gap: seam  width: wide  shrink: 0
         each g in view.goods { box { width: cell  height: cell  radius: 2  shrink: 0  fill: hover ? hovered : slot  piece: "icon " + g.id  clip: true  Hole() } }
+        if some { each e in range(max(0, max(n * 8, ceil(some / n) * n) - some)) { box { width: cell  height: cell  radius: 2  shrink: 0  fill: slot  clip: true  Hole() } } }
       }
+      if some == 0 { text { text: "No items match."  color: soft  margin: [12, 4] } }
     }
     box {
       width: 7  height: 100%  radius: 0  fill: goods_at_size < 1 ? faint : clear  label: "Scroll"
@@ -2711,63 +2733,72 @@ part Goods(n, high) {
     }
   }
 }
-part Tab(t) {
+part Tab(t, high) {
   row {
-    width: 36  height: 36  radius: 2  align: center  justify: center  label: t.name  shrink: 0
+    width: high  height: high  radius: 2  clip: true  align: center  justify: center  label: t.name  shrink: 0
     fill: t.on ? chosen : hover ? hovered : clear
     on click { set goods_at = 0  view_press("tab " + t.id) }
     animate fill 120ms
-    box { width: 24  height: 24  piece: "icon " + t.icon }
+    if t.on { box { absolute: true  left: 0  right: 0  bottom: 0  height: 4  fill: accent } }
+    box { width: high >= 36 ? 32 : 24  height: high >= 36 ? 32 : 24  piece: "icon " + t.icon }
   }
 }
 part Divide(name, shape, note) {
   row {
-    width: 36  height: 30  radius: 2  align: center  justify: center  label: note
-    fill: divided == name ? chosen : hover ? hovered : clear  color: divided == name or hover ? ink : soft
+    width: 36  height: 32  radius: 0  align: center  justify: center  label: note
+    fill: divided == name ? accent : hover ? base : clear  color: divided == name ? on_accent : hover ? ink : soft
     on click { option_choose("creative_view", name) }
-    animate fill 120ms
     Glyph(shape, 16)
   }
 }
-part Bin() { box { Slot(view.bin)  row { absolute: true  left: 0  top: 0  width: cell  height: cell  align: center  justify: center  color: soft  opacity: 0.7  Glyph("M6 8h12M9.500 8V5.500h5V8M7.500 8l0.800 11h7.400l0.800-11", 20) } } }
+part Bin() { box { Slot(view.bin)  row { absolute: true  left: 0  top: 0  width: cell  height: cell  align: center  justify: center  color: soft  Glyph(i_trash, 16) } } }
 part Creative() {
-  let tall = cell * 8 + 38
+  let whole = divided == "Items" ? 14 * (cell + seam) : 18 * (cell + seam) + 20
   column {
     gap: 12
     row {
       gap: 10  align: center
       if divided != "Inventory" {
-        row { gap: 2  each t in view.tabs { if not t.search { Tab(t) } } }
+        row { gap: 2  shrink: 0  each t in view.tabs { if not t.search { Tab(t, clamp(floor((whole - 232) / 10) - 2, 26, 40)) } } }
         row {
-          height: 36  padding: [0, 11]  gap: 7  radius: 2  align: center  grow: 1  min_width: 90  fill: view.searching ? chosen : faint
-          Glyph(i_find, 16)
-          input { bind: find  ring: clear  label: "Search all items"  placeholder: "Search all items"  autofocus: finding  grow: 1  min_width: 0  limit: 40  on change { set goods_at = 0  view_text("find", find) }  on leave { set finding = false } }
+          height: 36  padding: [0, 11]  gap: 7  align: center  grow: 1  min_width: 90
+          Field()  Glyph(i_find, 16)
+          input { bind: find  ring: clear  label: "Search all items"  placeholder: "Find an item"  autofocus: finding  grow: 1  min_width: 0  limit: 40  on change { set goods_at = 0  view_text("find", find) }  on leave { set finding = false } }
         }
       } else { Title2("Inventory")  box { grow: 1 } }
       row {
-        radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
+        radius: 2  padding: 2  fill: sunk  shrink: 0
         Divide("Items", i_goods, "Only items")
         Divide("Split", i_split, "Items beside your inventory")
         Divide("Inventory", i_chest, "Only your inventory")
       }
     }
     row {
-      gap: 16
-      if divided != "Inventory" { Goods(divided == "Items" ? 14 : 9, divided == "Items" ? cell * 7 + 18 : tall) }
+      gap: 14
+      if divided != "Inventory" { Goods(divided == "Items" ? 14 : 9) }
       if divided != "Items" {
         column {
           row {
-            gap: 14
-            Slots(view.wear, 1)
-            box { width: cell * 3  height: cell * 4 + 9  radius: 2  fill: #0c1016  piece: "figure 0" }
-            row { grow: 1  self: end  gap: 10  align: center  justify: end  text { text: "Drop an item here to destroy it"  size: 12.5  color: soft  wrap: true  text_align: end  max_width: cell * 3 }  Bin() }
+            gap: 12  justify: between
+            Worn()
+            column {
+              justify: between  align: end
+              Guard()
+              row { gap: 10  align: center  text { text: "Drop here to destroy"  size: 13  color: soft  wrap: true  text_align: end  width: min(104, cell * 2.4) }  Bin() }
+            }
           }
           Bag()
         }
       }
     }
-    if divided == "Items" { row { gap: 14  justify: center  Slots(view.hot, 9)  Bin() } }
+    if divided == "Items" { row { gap: 12  justify: center  Hot()  Bin() } }
   }
+}
+// A chest and everything else that only holds items. Sorting is for the player's own worlds.
+part Store(n) {
+  row { justify: center  margin: [12, 0, 0, 0]  Slots(view.slots, n) }
+  BagName()
+  Bag()
 }
 part Crafting() {
   row { align: center  justify: center  margin: [10, 0, 0, 0]  Slots(view.craft, 3)  Arrow()  Slot(view.result) }
@@ -2879,7 +2910,7 @@ part Horse() {
   row {
     gap: 14  margin: [10, 0, 0, 0]
     column { gap: 3  Slot(view.saddle)  if view.armor { Slot(view.armor) } }
-    box { width: cell * 3  height: cell * 3 + 6  radius: 2  fill: #0c1016  piece: "figure 1" }
+    box { width: cell * 3  height: cell * 3 + 6  radius: 2  fill: night  piece: "figure 1" }
     if len(view.slots) { Slots(view.slots, 5) }
     else {
       column {
@@ -2894,10 +2925,20 @@ part Boxes() {
   if view.effects { Effects() }
   column {
     absolute: true  left: 50%  top: 50%  x: -50%  y: -50%
-    padding: 18  radius: 4  fill: tint
+    padding: 14  radius: 4  fill: tint
     piece: "window"
     enter 160ms out { opacity: 0 }
-    if view.title != "" and kind != "creative" { Title2(kind == "anvil" ? "Repair and name" : view.title) }
+    let named_box = kind == "anvil" ? "Repair and name" : kind == "inventory" ? "Inventory" : view.title
+    if named_box != "" and kind != "creative" {
+      row {
+        gap: 8  align: center  min_height: 34
+        text { text: named_box  size: 27  font: big  weight: 400  line: 1.1  wrap: true  grow: 1  width: 0 }
+        if view.sorts {
+          row { radius: 2  on click { view_press("sort") }  Small("Sort", false) }
+          row { radius: 2  on click { view_press("all") }  Small("Take all", false) }
+        }
+      }
+    }
     if kind == "inventory" { Inventory() }
     if kind == "creative" { Creative() }
     if kind == "crafting" { Crafting() }
@@ -2908,9 +2949,9 @@ part Boxes() {
     if kind == "beacon" { Beacon() }
     if kind == "trading" { Trading() }
     if kind == "horse" { Horse() }
-    if kind == "chest" { box { height: 10 }  Slots(view.slots, 9)  Bag() }
-    if kind == "dispenser" { row { justify: center  margin: [10, 0, 0, 0]  Slots(view.slots, 3) }  Bag() }
-    if kind == "hopper" { row { justify: center  margin: [10, 0, 0, 0]  Slots(view.slots, 5) }  Bag() }
+    if kind == "chest" { Store(9) }
+    if kind == "dispenser" { Store(3) }
+    if kind == "hopper" { Store(5) }
   }
 }
 
@@ -3181,11 +3222,12 @@ screen over {
   pixel: 2  color: ink  size: 13.5  weight: 560
   if tip {
     column {
-      absolute: true  padding: [8, 12]  radius: 2  fill: night  max_width: 420
+      absolute: true  padding: [8, 12]  radius: 2  fill: night  border: 2  border_color: lit  max_width: 420
       left: pointer.x + (pointer.x > width - 330 ? -12 : 16)  x: pointer.x > width - 330 ? -100% : 0
       top: pointer.y + (pointer.y > height * 0.62 ? 12 : -10)  y: pointer.y > height * 0.62 ? -100% : 0
       each l in tip {
-        row { min_height: 19  each w in l { text { text: w.text  color: w.color  weight: w.bold ? 760 : index == 0 ? 640 : 540  line: 1.4 } } }
+        let top_line = index == 0
+        row { min_height: 19  each w in l { text { text: w.text  color: w.color  font: top_line ? px : ""  size: top_line ? 18.667 : 13.5  weight: top_line ? 400 : w.bold ? 760 : 540  line: top_line ? 1.1 : 1.4 } } }
       }
     }
   }

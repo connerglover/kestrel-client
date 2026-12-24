@@ -1769,6 +1769,29 @@ mod tests {
     }
 
     #[test]
+    fn a_chest_can_be_sorted_only_where_the_game_allows_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        w.info.status = Status::View;
+        let slots = |from: i32, to: i32| -> Vec<_> {
+            let one = |id| serde_json::json!({"id": id, "full": false});
+            (from..to).map(one).collect()
+        };
+        for own in [true, false] {
+            let view = serde_json::json!({
+                "kind": "chest", "title": "Chest", "sorts": own,
+                "slots": slots(0, 27), "bag": slots(27, 54), "hot": slots(54, 63),
+            });
+            w.facts = [("view".to_string(), value(&view))].into();
+            w.wait();
+            let all = w.ui.seen();
+            assert_eq!(all.iter().filter(|p| p.0.starts_with("slot ")).count(), 63);
+            let there = |name: &str| w.ui.controls().iter().any(|c| c.0 == name);
+            assert_eq!([there("Sort"), there("Take all")], [own; 2]);
+        }
+    }
+
+    #[test]
     fn chat_can_be_searched_and_hidden() {
         let dir = tempfile::tempdir().unwrap();
         let mut w = Walk::new(dir.path());

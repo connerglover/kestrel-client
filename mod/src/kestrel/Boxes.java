@@ -146,6 +146,7 @@ final class Boxes {
         view.add("hot", slots(all, own + 27, own + 36));
         if (screen instanceof SurvivalInventoryScreen) {
             view.addProperty("kind", "inventory");
+            view.addProperty("guard", player.inventory.getArmorProtectionValue());
             view.add("wear", slots(all, 5, 9));
             view.add("craft", slots(all, 1, 5));
             view.add("result", slot(all, 0));
@@ -179,6 +180,7 @@ final class Boxes {
             } else {
                 view.addProperty("kind", screen instanceof DispenserScreen ? "dispenser"
                         : screen instanceof HopperScreen ? "hopper" : "chest");
+                view.addProperty("sorts", client.isIntegratedServerRunning());
             }
         }
         return view;
@@ -428,6 +430,7 @@ final class Boxes {
             list.add(one);
         }
         view.add("goods", list);
+        view.addProperty("guard", MinecraftClient.getInstance().player.inventory.getArmorProtectionValue());
         view.add("wear", slots(all, 5, 9));
         view.add("bag", slots(all, 9, 36));
         view.add("hot", slots(all, 36, 45));
@@ -566,6 +569,59 @@ final class Boxes {
         }
     }
 
+    /** The same click as with the mouse, or with Shift when `action` is 1. */
+    private static void click(MinecraftClient client, HandledScreen screen, int slot, int action) {
+        client.interactionManager.clickSlot(screen.screenHandler.syncId, slot, 0, action, client.player);
+    }
+
+    /** Move what lies in one slot to another. What was there, or didn't fit, comes back. */
+    private static void move(MinecraftClient client, HandledScreen screen, int from, int to) {
+        click(client, screen, from, 0);
+        click(client, screen, to, 0);
+        if (client.player.inventory.getCursorStack() != null) {
+            click(client, screen, from, 0);
+        }
+    }
+
+    private static boolean fitting(ItemStack a, ItemStack b) {
+        return a != null && b != null && a.isStackable() && a.getItem() == b.getItem() && a.getData() == b.getData()
+                && ItemStack.equalsIgnoreDamage(a, b);
+    }
+
+    private static int order(ItemStack a, ItemStack b) {
+        int by = name(a).compareToIgnoreCase(name(b));
+        by = by != 0 ? by : net.minecraft.item.Item.getRawId(a.getItem()) - net.minecraft.item.Item.getRawId(b.getItem());
+        by = by != 0 ? by : a.getData() - b.getData();
+        return by != 0 ? by : b.count - a.count;
+    }
+
+    /** Join stacks and put them in the order of their names, all with clicks of the game's own. */
+    private static void sort(MinecraftClient client, HandledScreen screen) {
+        List<Slot> all = screen.screenHandler.slots;
+        int own = all.size() - 36;
+        for (int to = 0; to < own; to++) {
+            for (int from = to + 1; from < own; from++) {
+                ItemStack there = all.get(to).getStack();
+                if (fitting(there, all.get(from).getStack()) && there.count < there.getMaxCount()) {
+                    move(client, screen, from, to);
+                }
+            }
+        }
+        for (int to = 0; to < own; to++) {
+            int best = to;
+            for (int i = to + 1; i < own; i++) {
+                ItemStack one = all.get(i).getStack();
+                ItemStack now = all.get(best).getStack();
+                if (one != null && (now == null || order(one, now) < 0)) {
+                    best = i;
+                }
+            }
+            if (best != to) {
+                move(client, screen, best, to);
+            }
+        }
+    }
+
     private static void send(MinecraftClient client, String channel, PacketByteBuf with) {
         client.getNetworkHandler().sendPacket(new CustomPayloadC2SPacket(channel, with));
     }
@@ -583,6 +639,18 @@ final class Boxes {
                 shown = ItemGroup.itemGroups[which];
                 fill((CreativeInventoryScreen) screen);
                 Views.set("find", "");
+            }
+        } else if ((what.equals("sort") || what.equals("all")) && client.isIntegratedServerRunning()
+                && (screen instanceof ChestScreen || screen instanceof DispenserScreen || screen instanceof HopperScreen)
+                && client.player.inventory.getCursorStack() == null) {
+            if (what.equals("sort")) {
+                sort(client, screen);
+            } else {
+                for (int i = 0; i < screen.screenHandler.slots.size() - 36; i++) {
+                    if (screen.screenHandler.slots.get(i).hasStack()) {
+                        click(client, screen, i, 1);
+                    }
+                }
             }
         } else if (what.equals("offer") && screen instanceof EnchantingScreen) {
             // The game checks the price again here and on the server.
@@ -628,9 +696,9 @@ final class Boxes {
 
     // ---------- Pictures ----------
 
-    /** Items are 32 of 46 wide in a slot, in whole steps so that they stay sharp. */
+    /** Items fill most of a slot, in whole steps so that they stay sharp. */
     private static float fit(float wide) {
-        return Math.max(1, Math.round(wide * 0.7f / 16));
+        return Math.max(1, Math.min(Math.round(wide * 0.85f / 16), (int) (wide - 2) / 16));
     }
 
     /** Draw one slot's contents the way the game's own screen does. */
