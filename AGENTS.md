@@ -12,7 +12,7 @@ The separate stock server still owns multiplayer simulation and saves. Keep the 
 
 After workspace initialization run cargo fmt --all -- --check, cargo clippy --workspace --all-targets --locked -- -D warnings, cargo test --workspace --locked and cargo build --workspace --locked. Audit dependencies and release artifacts separately. Keep diagnostic data out of Git under out/.
 
-On 2026-12-23 the owner had the review dashboard, the HTML previews and the archive removed. They are in git up to b4d0f9f. Don't bring them back or keep old versions in the tree. Remove a preview once its screen is built. Clear what you no longer need from out/. Never substitute a mock image for a missing capture.
+On 2026-12-23 the owner had the review dashboard, the HTML previews, the archive and the old client's crates and tools removed. They are in git up to b4d0f9f. Don't bring them back or keep old versions in the tree. Remove a preview once its screen is built. Clear what you no longer need from out/. Never substitute a mock image for a missing capture.
 
 Every UI iteration requires separate basic, advanced and expert agent reviews of the actual current output. Each gives independent criticism and a 0–10 score. The lead must enforce the release threshold in docs/matrix.md before showing new designs. Record scores and changes. This is a review threshold, never a substitute for the owner's native design approval. The owner approved the HUD and editor direction on 2026-12-16. Other surfaces still need approval of a preview.
 

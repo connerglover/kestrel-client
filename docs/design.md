@@ -1,6 +1,6 @@
 # Integrated development plan
 
-Links into `archive/`, `prototypes/` and `tools/review/`, and the local pages on ports 47891 and 47893, are from before 2026-12-23. Those files are in git up to `b4d0f9f`.
+Links into `archive/`, `prototypes/`, `tools/` and sections of the ledger, and the local pages on ports 47891 and 47893, are from before 2026-12-23. Those are in git, `git show b4d0f9f:PATH`.
 
 **Active owner amendment · 2026-12-18.** The private offline build takes priority during stage 2a. The owner requires source-based gameplay, 3D scene, shader behavior and Minecraft GUI. The independent renderer, Studio shader packs and HTML designs remain diagnostic or design tools. The independent transport only observes and sends protocol replies. Its former movement and interaction sections below describe history. See [current evidence](matrix.md#source-based-offline-play) and the [earlier checkpoint](matrix.md#private-offline-world). The boundaries below for the independent client and its separate stock server apply to the multiplayer and distribution work.
 

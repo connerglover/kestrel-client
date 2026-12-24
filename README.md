@@ -1,6 +1,6 @@
 # Kestrel
 
-**Local play.** The private offline game lives outside this repository, in `../minecraft-1.8.9-rust/rust-port` on the owner's machine. Its [scope and verification](docs/matrix.md#source-based-offline-play) are separate from the public workspace.
+**Local play.** The private offline game lives outside this repository, in `../minecraft-1.8.9-rust/rust-port` on the owner's machine.
 
 | Folder | Contents |
 | --- | --- |

@@ -437,15 +437,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "crossbeam-queue"
-version = "0.3.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03e8bd762f7479489c70ed6c768ddca99d7296857de437a68dcb2a94365b3fae"
-dependencies = [
- "crossbeam-utils",
-]
-
-[[package]]
 name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1091,16 +1082,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kestrel-metrics"
-version = "0.1.0-dev.1"
-dependencies = [
- "kestrel-store",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
 name = "kestrel-overlay"
 version = "0.1.0-dev.1"
 dependencies = [
@@ -1131,10 +1112,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kestrel-policy"
-version = "0.1.0-dev.1"
-
-[[package]]
 name = "kestrel-render"
 version = "0.1.0-dev.1"
 dependencies = [
@@ -1146,25 +1123,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "wgpu",
-]
-
-[[package]]
-name = "kestrel-runtime"
-version = "0.1.0-dev.1"
-dependencies = [
- "crossbeam-queue",
- "kestrel-metrics",
- "kestrel-store",
- "kestrel-styles",
- "png",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "wasmi",
- "wasmparser 0.228.0",
- "wat",
 ]
 
 [[package]]
@@ -1206,10 +1164,6 @@ dependencies = [
  "windows-sys 0.61.2",
  "zip",
 ]
-
-[[package]]
-name = "kestrel-styles"
-version = "0.1.0-dev.1"
 
 [[package]]
 name = "kurbo"

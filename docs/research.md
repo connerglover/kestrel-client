@@ -1,6 +1,6 @@
 # Evidence and external dependencies · 2026-12-17
 
-Links into `archive/`, `prototypes/` and `tools/review/`, and the local pages on ports 47891 and 47893, are from before 2026-12-23. Those files are in git up to `b4d0f9f`.
+Links into `archive/`, `prototypes/`, `tools/` and sections of the ledger, and the local pages on ports 47891 and 47893, are from before 2026-12-23. Those are in git, `git show b4d0f9f:PATH`.
 
 ## Local reference gate
 
