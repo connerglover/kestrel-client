@@ -1205,7 +1205,7 @@ part Settings() {
       }
 
       if tab == "Theme" {
-        text { text: "For the " + profile.name + " profile. The game has the same choices under Settings, then Theme and HUD."  color: soft  wrap: true  margin: [0, 0, 4, 0] }
+        text { text: "For the " + profile.name + " profile. The game has the same choices under Settings, then Menus. The theme of the HUD is there under HUD."  color: soft  wrap: true  margin: [0, 0, 4, 0] }
         Heading("In the game")
         row {
           min_height: 60  gap: 16  align: center  padding: [8, 2]
@@ -1217,8 +1217,6 @@ part Settings() {
           }
         }
         Rule()
-        Colors("Highlight color", "accent", settings.accent, [["Blue", #a9c8ee], ["Teal", #93dcd0], ["Green", #a6dcae], ["Yellow", #f0d98c], ["Orange", #f3bd8b], ["Pink", #f2a9c4], ["Purple", #c7b3f2], ["White", #f2f2f2]])
-        Colors("Background color", "color", settings.color, [["Slate", #323a4a], ["Black", #1f1f1f], ["Navy", #1f3a66], ["Forest", #28493d], ["Plum", #4a3360], ["Wine", #5c3140]])
         Heading("Themes for the launcher and the game")
         each t in themes {
           row {
@@ -1240,15 +1238,6 @@ part Settings() {
       }
     }
   }
-}
-
-part Colors(name, id, now, all) {
-  row {
-    min_height: 60  gap: 16  align: center  padding: [8, 2]  wrap: true
-    Words(name, now)
-    row { gap: 7  each c in all { row { radius: 4  label: name + ", " + pick(c, 0)  on click { setting(id, pick(c, 0)) }  box { width: 26  height: 26  radius: 4  fill: pick(c, 1)  border: now == pick(c, 0) ? 3 : 1  border_color: now == pick(c, 0) ? ink : rule } } } }
-  }
-  Rule()
 }
 
 part Account() {

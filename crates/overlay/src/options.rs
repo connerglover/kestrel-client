@@ -1,5 +1,6 @@
 //! Game options and shader choices. Both use the same declarative pages, so
 //! the menu never needs to know what a setting means.
+use crate::style::Hud;
 use kestrel_interface::Value;
 use kestrel_render::Pack;
 use kestrel_scene::shader::settings::{Control, Kind, Settings, Values};
@@ -35,6 +36,7 @@ struct Saved {
     widgets: Vec<(String, String)>,
     /// What the player changed last, newest first.
     recent: Vec<String>,
+    hud: Hud,
 }
 /// A look the player saved.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -65,6 +67,7 @@ impl Default for Saved {
             .map(|(id, size)| (id.into(), size.into()))
             .into(),
             recent: Vec::new(),
+            hud: Hud::default(),
         }
     }
 }
@@ -98,10 +101,7 @@ const BASIC: &[&str] = &[
     "invert",
     "calm",
     "menu_size",
-    "menu_accent",
     "creative_view",
-    "menu_color",
-    "solid",
     "adaptive",
     "adaptive_fps",
     "adaptive_may",
@@ -110,33 +110,6 @@ const BASIC: &[&str] = &[
 ];
 /// Camera settings are the player's own. Every look shares them.
 pub const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
-const ACCENTS: &[(&str, u32)] = &[
-    ("Blue", 0xa9c8ee),
-    ("Teal", 0x93dcd0),
-    ("Green", 0xa6dcae),
-    ("Yellow", 0xf0d98c),
-    ("Orange", 0xf3bd8b),
-    ("Pink", 0xf2a9c4),
-    ("Purple", 0xc7b3f2),
-    ("White", 0xf2f2f2),
-];
-/// The menus' background, and a darker one behind their pages.
-const SHADES: &[(&str, u32)] = &[
-    ("Slate", 0x1f242e),
-    ("Black", 0x1a1a1a),
-    ("Navy", 0x17263f),
-    ("Forest", 0x1a2b25),
-    ("Plum", 0x2b2036),
-    ("Wine", 0x331f27),
-];
-const DEEP: &[(&str, u32)] = &[
-    ("Slate", 0x0d1118),
-    ("Black", 0x0b0b0b),
-    ("Navy", 0x08101f),
-    ("Forest", 0x0a1410),
-    ("Plum", 0x130d1a),
-    ("Wine", 0x180c11),
-];
 const OWN_LOOKS: usize = 24;
 const FAVORITES: usize = 40;
 const RECENT: usize = 12;
@@ -186,6 +159,15 @@ impl Options {
                 })
             }
         };
+        // This was a setting before the HUD had themes. Otherwise it follows the menus.
+        if let Some(look) = saved.game.remove("hud_look") {
+            let _ = saved.hud.act(
+                "hud_theme",
+                &[look.as_str().unwrap_or_default().into()],
+                false,
+            );
+        }
+        saved.hud.settle();
         accept(&game, &mut saved.game);
         let known = packs.iter().find(|p| p.id == saved.pack);
         let shader = &known.unwrap_or(&packs[0]).settings;
@@ -302,29 +284,38 @@ impl Options {
         let values = self.values(false);
         values.get(id).and_then(|v| v.as_str()).unwrap_or_default()
     }
-    /// The colors that the player chose for the menus and the HUD.
+    /// Kestrel's colors and what else the menus and the HUD have in common. Themes
+    /// from before the HUD had its own take their colors from here.
     pub fn style(&self) -> Value {
-        let color = |all: &[(&str, u32)], name: &str| {
-            let found = all.iter().find(|c| c.0 == name).unwrap_or(&all[0]);
-            let [_, r, g, b] = found.1.to_be_bytes().map(|c| f32::from(c) / 255.);
-            Value::Color([r, g, b, 1.])
-        };
-        let shade = self.text("menu_color");
+        let color = |hex: &str| kestrel_plugins::panel::shade(&hex.into());
         Value::map([
-            ("accent", color(ACCENTS, self.text("menu_accent"))),
-            ("base", color(SHADES, shade)),
-            ("deep", color(DEEP, shade)),
+            ("accent", color("#f2e6cf")),
+            ("base", color("#1a222c")),
+            ("deep", color("#0f141b")),
             ("creative", self.text("creative_view").into()),
             ("classic", self.classic().into()),
         ])
     }
-    /// Whether the HUD looks like Minecraft's.
+    /// Whether the hotbar, chat and the rest of the game's own HUD look like Minecraft's.
     pub fn classic(&self) -> bool {
-        match self.text("hud_look") {
-            "Minecraft" => true,
-            "Kestrel" => false,
-            _ => self.on("mc_menus"),
-        }
+        self.saved.hud.classic(self.on("mc_menus"))
+    }
+    /// How each plugin on the HUD looks. See `style::Hud::looks`.
+    pub fn looks(&self) -> BTreeMap<String, Value> {
+        self.saved.hud.looks(self.on("mc_menus"))
+    }
+    /// Take over looks that plugins had before the HUD had themes.
+    pub fn adopt_looks(&mut self, old: BTreeMap<String, BTreeMap<String, serde_json::Value>>) {
+        let familiar = self.on("mc_menus");
+        self.saved.hud.adopt(old, familiar);
+        self.revision += 1;
+    }
+    /// Carry out an action about the look of the HUD. False if it isn't one.
+    pub fn hud_act(&mut self, action: &str, args: &[Value]) -> bool {
+        let familiar = self.on("mc_menus");
+        let done = self.saved.hud.act(action, args, familiar);
+        self.revision += u64::from(done);
+        done
     }
     pub fn on(&self, id: &str) -> bool {
         self.values(false).get(id).and_then(|v| v.as_bool()) == Some(true)
@@ -709,7 +700,7 @@ impl Options {
     }
 
     /// Everything the menu shows.
-    pub fn data(&self) -> [(String, Value); 3] {
+    pub fn data(&self) -> [(String, Value); 4] {
         let pages = |shader: bool| -> Value {
             let settings = if shader {
                 &self.pack().settings
@@ -769,10 +760,13 @@ impl Options {
                 };
                 let on = p.controls.iter().filter(used);
                 let on = on.filter(|c| settings.enabled(&c.id, values));
+                let on: Vec<Value> = on.map(control).collect();
+                let changed = on.iter().filter(|c| c.field("changed").truthy());
                 Value::map([
                     ("id", p.id.as_str().into()),
                     ("label", p.label.as_str().into()),
-                    ("controls", on.map(control).collect()),
+                    ("changed", (changed.count() as f64).into()),
+                    ("controls", on.into_iter().collect()),
                 ])
             };
             settings.pages.iter().map(page).collect()
@@ -821,6 +815,7 @@ impl Options {
             ("options".into(), pages(false)),
             ("shader".into(), shader),
             ("calm".into(), calm.into()),
+            ("hud".into(), self.saved.hud.data(self.on("mc_menus"))),
         ]
     }
 }
@@ -832,7 +827,6 @@ fn also(id: &str) -> &'static str {
         "scale" => "render lag slow fps",
         "max_fps" => "cap framerate max fps lag",
         "mc_menus" => "vanilla original minecraft classic default style theme hud",
-        "hud_look" => "hotbar hearts health food vanilla original minecraft classic theme style",
         "vsync" => "vsync tearing fps lag",
         "adaptive" | "adaptive_fps" | "adaptive_may" => "dynamic resolution fps lag slow",
         "skip_hidden" => "culling occlusion fps lag",
@@ -842,8 +836,6 @@ fn also(id: &str) -> &'static str {
         "bright" => "gamma dark darker brighter",
         "calm" => "animation accessibility",
         "creative_view" => "items blocks search split side by side survival inventory",
-        "menu_accent" | "menu_color" => "theme accent tint",
-        "solid" => "contrast accessibility transparency",
         "view" => "chunks lag slow fps",
         "fullbright" => "gamma night dark darker brighter bright",
         "night" => "dark",
@@ -954,7 +946,7 @@ mod tests {
         let (mut o, _) = Options::open(&dir.path().join("o.json"), 70.).unwrap();
         o.preset("balanced");
         let warns = |o: &Options| {
-            let [_, (_, shader), _] = o.data();
+            let [_, (_, shader), ..] = o.data();
             let pages = shader.field("pages").list().to_vec();
             let all = pages
                 .iter()
@@ -1052,7 +1044,7 @@ mod tests {
         let path = dir.path().join("o.json");
         let (mut o, _) = Options::open(&path, 70.).unwrap();
         let shown = |o: &Options| {
-            let [_, (_, shader), _] = o.data();
+            let [_, (_, shader), ..] = o.data();
             let count = |id| shader.field(id).list().len();
             (count("packs"), count("presets"), count("pages"))
         };

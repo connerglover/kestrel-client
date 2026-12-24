@@ -159,12 +159,11 @@ pub struct About {
 /// What every plugin on the HUD has after its own settings. Kestrel adds them and
 /// hands them to the theme, and the plugin itself doesn't know about them.
 const LOOK: &str = r##"[
-    {"id": "look_size", "under": "Look", "label": "Size", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.5, "step": 0.05, "unit": "x"},
-    {"id": "look_back", "label": "Background", "kind": "slider", "default": 60.0, "min": 0, "max": 100, "step": 5, "unit": "%"},
-    {"id": "look_color", "label": "Text color", "kind": "color", "default": "#f6f6f6"},
-    {"id": "look_shadow", "label": "Text shadow", "kind": "toggle", "default": false},
-    {"id": "look_word", "label": "Its word", "note": "Such as FPS or Ping.", "kind": "choice", "default": "After", "choices": ["Before", "After", "Hidden"]}
+    {"id": "look_label", "label": "Its word", "note": "Such as FPS or Ping.", "kind": "toggle", "default": true},
+    {"id": "look_size", "under": "Size and position", "label": "Scale", "note": "Beside the scale of the whole HUD.", "kind": "slider", "default": 1.0, "min": 0.5, "max": 3, "step": 0.05, "unit": "x"}
 ]"##;
+/// What a plugin's `look` can name. The theme of the HUD decides about the last three.
+const NAMED: [&str; 5] = ["size", "word", "back", "color", "shadow"];
 /// The group of plugins that show in the pause menu instead of on the HUD.
 pub const PAUSE: &str = "Pause menu";
 /// Sizes there: small, two beside each other, and two by two.
@@ -337,12 +336,8 @@ impl About {
         if self.settings.len() > SETTINGS || ids.len() != self.settings.len() {
             return Err("It has too many settings, or two with one id.".into());
         }
-        let known = look();
-        let named = self.look.iter().flatten();
-        if let Some(what) = named
-            .into_iter()
-            .find(|n| known.iter().all(|s| s.id[5..] != ***n))
-        {
+        let mut named = self.look.iter().flatten();
+        if let Some(what) = named.find(|n| !NAMED.contains(&&***n)) {
             return Err(format!(
                 "It wants a look setting {what}, which doesn't exist."
             ));
@@ -358,12 +353,10 @@ impl About {
         }
         let mut all = look();
         if let Some(some) = &self.look {
-            all.retain(|s| some.iter().any(|n| *n == s.id[5..]));
+            let has = |name: &str| some.iter().any(|n| n == name);
+            all.retain(|s| has(if s.id == "look_label" { "word" } else { "size" }));
         }
         all.retain(|s| self.setting(&s.id).is_none());
-        if let Some(first) = all.first_mut() {
-            first.under = "Look".into();
-        }
         self.settings.append(&mut all);
     }
     pub fn setting(&self, id: &str) -> Option<&Setting> {

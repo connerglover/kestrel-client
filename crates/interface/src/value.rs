@@ -113,6 +113,7 @@ pub const FUNCTIONS: &[(&str, usize, usize)] = &[
     ("first", 1, 1),
     ("contains", 2, 2),
     ("filter", 3, 3),
+    ("toggle", 2, 2),
     ("pick", 2, 2),
     ("pack", 2, 2),
 ];
@@ -216,6 +217,12 @@ pub fn call(name: &str, args: &[Value]) -> Value {
             let name = args[1].text();
             let has = |v: &&Value| v.field(&name).text().to_lowercase().contains(&text);
             args[0].list().iter().filter(has).cloned().collect()
+        }
+        // The list without this in it, or with it if it wasn't there.
+        "toggle" => {
+            let other = args[0].list().iter().filter(|v| **v != args[1]);
+            let more = (!args[0].list().contains(&args[1])).then_some(&args[1]);
+            other.chain(more).cloned().collect()
         }
         "pack" => pack(args[0].list(), n(1)),
         "pick" if matches!(args[0], Value::Map(_)) => args[0].field(&args[1].text()),

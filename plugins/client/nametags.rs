@@ -5,9 +5,9 @@ const OWN: usize = 0;
 const SIZE: usize = 1;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "nametags", "name": "Name tags", "note": "See your own name from behind and size every tag.", "group": "Looks", "changes": ["own_name", "name_size"], "settings": [
+    r##"{"id": "nametags", "name": "Name tags", "note": "See your own name from behind and size every tag.", "group": "View", "changes": ["own_name", "name_size"], "settings": [
     {"id": "own", "label": "Show your own name", "kind": "toggle", "default": true},
-    {"id": "size", "label": "Size", "kind": "slider", "default": 100.0, "min": 50, "max": 200, "step": 10, "unit": "%"}
+    {"id": "size", "label": "Scale", "kind": "slider", "default": 100.0, "min": 50, "max": 200, "step": 10, "unit": "%"}
 ]}"##,
     () = (),
     |_, g, out| {

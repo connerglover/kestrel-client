@@ -4,12 +4,13 @@ use crate::{hud, menu};
 use std::ops::Range;
 
 /// Kestrel's HUDs from before copies noted what they were made from.
-const PAST: [&str; 5] = [
+const PAST: [&str; 6] = [
     include_str!("../../../themes/kestrel/past/hud-1.kui"),
     include_str!("../../../themes/kestrel/past/hud-2.kui"),
     include_str!("../../../themes/kestrel/past/hud-3.kui"),
     include_str!("../../../themes/kestrel/past/hud-4.kui"),
     include_str!("../../../themes/kestrel/past/hud-5.kui"),
+    include_str!("../../../themes/kestrel/past/hud-6.kui"),
 ];
 
 /// What a copy of the HUD was most likely made from.
@@ -176,6 +177,29 @@ mod tests {
                 assert!(all.contains(part), "{part}\n{all}");
             }
             menu::check(None, hud::FILE, &all).unwrap();
+        }
+    }
+
+    #[test]
+    fn many_moved_parts_stay_where_they_were_put() {
+        let past = PAST[5].replace('\r', "");
+        let mut mine = past.clone();
+        let moves = [
+            ("Frames per second", "top: y0", "top: 135"),
+            ("Clicks per second", "top: y1", "top: 167"),
+            ("Keystrokes", "top: y17 + 4", "top: 5"),
+        ];
+        for (part, from, to) in moves {
+            let line = past.lines().find(|l| l.contains(part)).unwrap();
+            let moved = line.replace("left: 12", "left: 4").replace(from, to);
+            assert_ne!(line, moved);
+            mine = mine.replace(line, &moved);
+        }
+        let all = merge(&past, &mine, menu::original(hud::FILE));
+        menu::check(None, hud::FILE, &all).unwrap();
+        for (part, _, to) in moves {
+            let line = all.lines().find(|l| l.contains(part)).unwrap();
+            assert!(line.contains(&format!("left: 4  {to} ")), "{line}");
         }
     }
 }

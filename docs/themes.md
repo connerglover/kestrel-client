@@ -107,7 +107,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 - `width`, `height` and `time` are the window size and a running clock. Using `time` keeps the launcher drawing.
 - `scroll: end` keeps showing the end while more is added, unless the player scrolled up. With `default: true` it also takes the wheel and the page keys while the pointer is elsewhere.
 - `bind: name` on a scrolling element keeps its place, from 0 to 1, in a state. Setting the state scrolls. A state called `name_size` gets the share that fits, for drawing a scrollbar.
-- Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `ceil` `abs` `number` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick` `filter` `pack`. `pack(list, columns)` gives each entry its place in a grid: `x` and `y` from its `wide` and `high`, and `lines`, how many the grid has. `filter(list, "name", text)` keeps the items whose `name` has the text in it. `range(n)` is the list from 0 up to n, for at most 200.
+- Functions: `mix` `alpha` `min` `max` `clamp` `round` `floor` `ceil` `abs` `number` `sin` `mod` `len` `lower` `upper` `first` `contains` `pick` `filter` `toggle` `pack`. `pack(list, columns)` gives each entry its place in a grid: `x` and `y` from its `wide` and `high`, and `lines`, how many the grid has. `filter(list, "name", text)` keeps the items whose `name` has the text in it. `toggle(list, item)` is the list without the item, or with it if it wasn't in there, for what is folded open. `range(n)` is the list from 0 up to n, for at most 200.
 
 ## What the launcher provides
 
@@ -132,7 +132,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `build` `builds` | `id` `name` `note` `options` `terminal` `ready` `official`. The official game is downloaded from Mojang |
 | `download` | `on` and `percent` while the official game is being prepared. `running` is true then too |
 | `themes` | `id` `name` `note` `here` `own` (in the player's themes folder, so it can be shared) |
-| `settings.menus` `settings.accent` `settings.color` | Menus of the game, `"familiar"` or `"kestrel"`, and the colors chosen in its Theme and HUD page |
+| `settings.menus` | Menus of the game, `"familiar"` or `"kestrel"` |
 | `dropping` | Files are held over the window |
 | `settings.after` | `"hide"`, `"stay"` or `"close"` when the game starts |
 | `settings.daily` `settings.offer` | Back up the profile in use once a day, offer to start without plugins after a crash |
@@ -185,7 +185,9 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `maker` | After `maker_open(kind, code)`: `layers` `blocks` `height` for a flat world, or `groups` of controls for a customized one |
 | `solid` | The player prefers a plain background over glass |
 | `familiar` | The player wants the menus arranged like Minecraft's |
-| `style` | What the player chose: `accent` `base` `deep` (colors) `creative` (`Items`, `Split` or `Inventory`) `classic` (the HUD looks like Minecraft's) |
+| `hud` | [The theme of the HUD](#the-theme-of-the-hud) |
+| `fonts` | Every font on this computer, each with `name` |
+| `style` | `accent` `base` `deep` (Kestrel's colors, always the same) `creative` (`Items`, `Split` or `Inventory`) `classic` (the HUD looks like Minecraft's) |
 | `profiles` | `id` `index` `name` `here` (in use) `look` `plugins` (how many are on) `account`. Empty when the game can't switch |
 | `profile` | `id` and `name` of the one in use |
 | `backups` `themes` | Backups of profiles, as in the launcher, and the themes the profile can use: `id` `name` `note` `here` |
@@ -288,6 +290,7 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `place` | `x`, `y`, `z`, `facing` |
 | `server` | `on`, `address`, `ping` |
 | `calm` `style` | Reduced motion, and the same `style` as in the menus |
+| `look` | [How the HUD should look](#the-theme-of-the-hud), for everything that isn't from a plugin |
 | `messages` | The chat: `lines` (`id` `time` `runs` `mention` `left`, which fades from 1 to 0), and what the player chose: `size` `width` `closed` `open` `opacity` `times` `clear`, or `scale` `wide` `rows` in the game's own pixels |
 | `game` | [What Minecraft's own HUD would show](#minecrafts-own-parts) |
 | `message` | What Kestrel says for a moment, such as which profile is in use now |
@@ -296,11 +299,30 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `shown` | Names of the plugins that show something now |
 | `plugins` | By name, such as `plugins.armor` or `pick(plugins, name)` |
 
-A plugin has `on`, `rows`, `keys` (held or not, by name), `notes` (a line below a key, by name), `has` (which keys it shows) and `set` (the values of its text rows by label, such as `plugins.hotbar.set.size`), and `opt` (every setting by its id, such as `plugins.armor.opt.look_size`). A text row or an effect has a `tint` when the plugin colors it. A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
+A plugin has `on`, `rows`, `keys` (held or not, by name), `notes` (a line below a key, by name), `has` (which keys it shows) and `set` (the values of its text rows by label, such as `plugins.hotbar.set.size`), and `opt` (every setting by its id, such as `plugins.armor.opt.look_size`) and `look` (its look, with its own scale already in it). A text row or an effect has a `tint` when the plugin colors it. A row's `kind` is `text` (`label` `value`), `key` (`name` `on`), `item` (`picture` `left` `value`), `effect` (`picture` `name` `value`), `slot` (`picture`, empty for no item, and `count`), `mark` (`at` from 0 to 1, `mark` for its kind, `name`) or `bars` (`bars`, each with `high` from 0 to 1 and `marked`). The game draws an item or effect wherever a box has its picture as `piece`:
 
 ```
 each r in plugins.armor.rows { box { piece: r.picture  width: 20  height: 20 } }
 ```
+
+## The theme of the HUD
+
+Players choose how the whole HUD looks, or make a theme of their own with any color and any font on their computer. One plugin can have a look for itself. Kestrel's `hud.kui` draws whatever they choose, and so can yours. Lengths are in the HUD's own units, which grow with the window.
+
+| `look` | Contents |
+| --- | --- |
+| `u` `letter` `high` | One unit, one pixel of Minecraft's letters, and a box with the space to the next one. The scale is already in them |
+| `font` `size` `weight` | Letters of names and numbers |
+| `word_font` `word_size` `word_weight` `before` | Letters of words like FPS, and whether they come first |
+| `text` `words` `back` `solid` `pressed` `pressed_text` | Colors. `solid` is `back` without its transparency |
+| `step` `corner` `line` `line_color` | `pixel`, `radius` and `border` of a box, times `u` |
+| `shadow` `shade` | 1 with a shadow under the text, and its color |
+| `side` `tall` `wide` | Space at the sides, height, and the least width of a box, times `u` |
+| `classic` `game` `whole` | Hotbar and hearts like Minecraft's, letters like Minecraft's, letters made of pixels |
+
+A menu shows and changes it with `hud`: `theme` `mine` (made by the player) `others` (how many plugins differ) `scale` (a control), `themes` with `id` `name` `note` `on` `mine` `look`, `maker` for a theme that can be changed, and `plugins`, by plugin, with `theme` `own` `maker`. A `maker` has `controls` (by name, such as `controls.text`, for the usual `option_` actions) `colors` (ready-made ones, with `name` `back` `text` `on`) `fonts` (true with a font of the computer) `font` `look`.
+
+Actions: `hud_theme(id)` `hud_make()` (a copy of the one in use) `hud_rename(name)` `hud_delete()` `hud_plugin(plugin, theme)` (`""` for the HUD's, `"own"` for its own) `hud_same()` (one theme for all) `hud_share(plugin)` (its look for the whole HUD). `hud_colors(place, name)` `hud_font(place, font)` `hud_mix(place)` (something new) take a plugin as the place, or `""` for the theme in use.
 
 ## Minecraft's own parts
 

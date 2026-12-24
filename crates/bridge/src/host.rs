@@ -79,8 +79,10 @@ pub struct Host {
     letters: Letters,
     /// Pictures of the resource pack that the add-on was asked for.
     asked: BTreeSet<Rc<str>>,
-    /// Whether the HUD has the font made of `letters`.
+    /// Whether the HUD and the menu have the font made of `letters`.
     spelled: bool,
+    /// Which options the looks of the HUD are from.
+    styled: u64,
     menu: Menu,
     /// Whether something of the game's is open, such as a chest or the chat.
     viewing: bool,
@@ -357,7 +359,6 @@ impl Host {
         let shaders = game.join("shaders");
         let (mut options, notice) = Options::open_with(&file, &shaders, 70.)?;
         options.knows(FAMILIAR_SETTING);
-        options.knows("hud_look");
         let mut notices: Vec<_> = notice.into_iter().collect();
         notices.extend(refresh(&looks));
         let (d, q) = (&share.device, &share.queue);
@@ -381,6 +382,14 @@ impl Host {
         if !notices.is_empty() {
             menu.say(notices.join(" "));
         }
+        let fonts = hud.fonts();
+        menu.fact(
+            "fonts",
+            fonts
+                .iter()
+                .map(|f| Value::map([("name", f.as_str().into())]))
+                .collect(),
+        );
         menu.fact("safe", launch.safe.into());
         let started = launch.own.is_some();
         let mut problems = Vec::new();
@@ -396,6 +405,7 @@ impl Host {
             letters: Letters::default(),
             asked: BTreeSet::new(),
             spelled: true,
+            styled: u64::MAX,
             menu,
             viewing: false,
             hud,
@@ -436,6 +446,13 @@ impl Host {
         host.timed = host.options.revision;
         host.watch_card();
         Ok(host)
+    }
+    fn spell(&mut self) {
+        if !std::mem::replace(&mut self.spelled, true) {
+            let fonts = self.letters.fonts();
+            self.menu.letters(fonts.clone());
+            self.hud.letters(fonts);
+        }
     }
     /// Whether a widget is in the pause menu, and that menu shows.
     fn shows(&self, widget: &str) -> bool {
@@ -997,6 +1014,15 @@ impl Host {
         let all = self.plugins.all().filter(|a| self.choices.on(a));
         let one = |a: &About| (a.id.clone(), panel::options(Some((a, &self.choices))));
         self.shown.options = all.map(one).collect();
+        // Looks from before the HUD had themes move to the options once.
+        let old = self.choices.looks();
+        if !old.is_empty() {
+            self.options.adopt_looks(old);
+            let kept = self.options.save();
+            if let Err(e) = kept.and_then(|()| self.choices.drop_looks()) {
+                self.menu.say(e);
+            }
+        }
     }
     /// Let the plugins follow the player's choices.
     fn choose(&mut self) {
@@ -1260,7 +1286,6 @@ impl Host {
                 options.revision = self.options.revision + 1;
                 self.speed.adapt = Default::default();
                 options.knows(FAMILIAR_SETTING);
-                options.knows("hud_look");
                 self.options = options;
                 notices.extend(notice);
             }
@@ -1391,7 +1416,7 @@ impl Host {
         let (ui, page, zoom) = match arrange.what {
             What::Hud => {
                 let (ui, page) = self.hud.parts();
-                (ui, page, 1.)
+                (ui, page, hud::scale(size) / dpi)
             }
             What::Menu => self.menu.parts(),
         };
@@ -1627,7 +1652,9 @@ impl Host {
             self.renew(now);
         }
         let size = [block.int()?, block.int()?].map(|n| n.clamp(0, 16384) as u32);
-        let dpi = block.num()?.clamp(0.5, 8.);
+        // The HUD grows with the window and not with the desktop's scale.
+        block.num()?;
+        let dpi = hud::scale(size);
         // One of the game's own pixels, first in the window's and then in ours.
         let pixel = block.num()?.clamp(0.25, 64.);
         let unit = pixel / dpi;
@@ -1667,10 +1694,9 @@ impl Host {
             board_top: own.board_top * unit,
             screen: own.screen,
             window: size.map(|n| n as f32 / dpi),
+            scale: dpi,
         });
-        if !std::mem::replace(&mut self.spelled, true) {
-            self.hud.letters(self.letters.fonts());
-        }
+        self.spell();
         if block.on()? {
             let count = block.int()?.clamp(0, 512);
             let held: Vec<_> = (0..count).map(|_| block.int()).collect::<Result<_, _>>()?;
@@ -1754,6 +1780,9 @@ impl Host {
         }
         self.shown.calm = self.options.on("calm");
         self.shown.style = self.options.style();
+        if std::mem::replace(&mut self.styled, self.options.revision) != self.options.revision {
+            self.shown.looks = self.options.looks();
+        }
         let now = self.start.elapsed().as_secs_f64();
         self.shown.speed = self.speed.panel(now, &self.options);
         self.shown.message = self.book.message(now).into();
@@ -1856,6 +1885,9 @@ impl Host {
         let now = self.start.elapsed().as_secs_f64();
         let logical = size.map(|n| n as f32 / dpi);
 
+        if open {
+            self.spell();
+        }
         if open && !self.open {
             self.menu.rewind();
             // The launcher may have changed plugins too.

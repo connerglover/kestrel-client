@@ -49,14 +49,14 @@ const PAGES: &[(&str, &str, &str)] = &[
     ("here", "This world", "seed lan difficulty rules"),
     (
         "look",
-        "Look",
-        "freezing freezes freeze stutter graphics shaders slow lag laggy performance fps faster preset",
+        "View",
+        "look graphics video display preset camera freezing freezes freeze stutter shaders slow lag laggy performance fps faster",
     ),
-    ("display", "Display", "video graphics"),
+    ("world", "World", "render distance weather time particles"),
     (
         "speed",
         "Speed",
-        "measure performance fps lag laggy slow faster stutter frames recommended",
+        "video display screen measure performance fps lag laggy slow faster stutter frames recommended",
     ),
     ("controls", "Controls", "keys keybinds bindings mouse"),
     (
@@ -65,19 +65,28 @@ const PAGES: &[(&str, &str, &str)] = &[
         "volume quiet quieter loud louder mute audio",
     ),
     ("chat", "Chat", "messages"),
-    ("player", "Player", "skin cape character"),
+    ("player", "Skin", "player cape character sleeves"),
     ("packs", "Resource packs", "textures texture pack"),
-    ("general", "General", "language reset"),
-    ("plugins", "Plugins", "mods addons modules hud overlay"),
+    (
+        "general",
+        "Menus",
+        "general language reset theme style familiar edit menus",
+    ),
+    ("plugins", "Every plugin", "mods addons modules"),
     (
         "profile",
         "Profiles",
         "switch profile backup restore account rename duplicate",
     ),
     (
-        "layout",
-        "Theme and HUD",
-        "theme style familiar color arrange edit menus",
+        "hud",
+        "HUD",
+        "mods plugins overlay arrange edit move scale size",
+    ),
+    (
+        "theme",
+        "Theme of the HUD",
+        "style color colour font letters corners border background",
     ),
 ];
 
@@ -115,9 +124,9 @@ pub struct Places<'a> {
 /// The page where a group of settings is, by the name the menu gives it.
 fn place(page: &Value) -> String {
     match &*page.field("id").text() {
-        "display_old" => "Display".into(),
-        "sound_mix" => "Sound".into(),
-        "general" | "general_game" => "General".into(),
+        "display_old" => "View".into(),
+        "sound_mix" | "sound_home" => "Sound".into(),
+        "home" | "general_game" => "Menus".into(),
         _ => page.field("label").text().to_string(),
     }
 }
@@ -136,7 +145,7 @@ pub fn pick(ids: &[String], all: &Places) -> Value {
     let same = |v: &Value, id: &str| *v.field("id").text() == *id;
     let one = |id: &String| {
         let pages = all.shader.field("pages");
-        let pages = pages.list().iter().map(|p| ("Look, ", p));
+        let pages = pages.list().iter().map(|p| ("View, ", p));
         for (before, page) in pages.chain(all.options.list().iter().map(|p| ("", p))) {
             let controls = page.field("controls");
             if let Some(c) = controls.list().iter().find(|c| same(c, id)) {
@@ -196,7 +205,7 @@ pub fn find(query: &str, all: &Places) -> Value {
         let here = match *id {
             "worlds" | "servers" => all.home,
             "here" => !all.home,
-            "profile" | "layout" => all.profiles,
+            "profile" => all.profiles,
             _ => true,
         };
         if here {
@@ -215,7 +224,7 @@ pub fn find(query: &str, all: &Places) -> Value {
         add(text, "look", &title, "Look".into(), look);
     }
     let pages = all.shader.field("pages");
-    let pages = pages.list().iter().map(|p| ("Look, ", p));
+    let pages = pages.list().iter().map(|p| ("View, ", p));
     for (before, page) in pages.chain(all.options.list().iter().map(|p| ("", p))) {
         let place = place(page);
         for c in page.field("controls").list() {
@@ -281,7 +290,7 @@ mod tests {
             let list = found.list().iter();
             list.map(|f| f.field("title").text().to_string()).collect()
         };
-        assert_eq!(titles(&all, "my game keeps freezing"), ["Look"]);
+        assert_eq!(titles(&all, "my game keeps freezing"), ["View"]);
         assert_eq!(titles(&all, "MUSIC volume"), ["Music"]);
         assert_eq!(titles(&all, "sky"), ["Skyreach"]);
         assert!(titles(&all, "seed").contains(&"Create a world".to_string()));

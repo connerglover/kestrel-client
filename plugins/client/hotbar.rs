@@ -4,7 +4,7 @@
 
 kestrel_sdk::plugin!(
     r##"{"id": "hotbar", "name": "Hotbar", "note": "The items in your first row and the one you hold.", "group": "Game HUD", "on": true, "settings": [
-    {"id": "size", "label": "Size", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "unit": "x"},
+    {"id": "size", "label": "Scale", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "unit": "x"},
     {"id": "keys", "label": "Show the number of each place", "kind": "toggle", "default": false}
 ]}"##,
     () = (),

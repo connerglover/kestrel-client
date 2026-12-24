@@ -778,6 +778,9 @@ impl Ui {
     }
     /// Offer a font that isn't part of the theme, in files for its weights.
     /// It takes the place of one with the same name.
+    pub fn fonts(&self) -> Vec<String> {
+        self.texts.families()
+    }
     pub fn set_font(&mut self, family: &str, files: Vec<Vec<u8>>) {
         self.texts.offer(family, &files);
         self.fonts.retain(|f| *f.0 != *family);
@@ -1386,7 +1389,11 @@ impl Ui {
                 self.fire(i, event);
             }
         } else if let Some(i) = self
-            .climb(hit, |n| n.yes("scroll"))
+            // A list that shows all it has leaves the wheel to what it is in.
+            .climb(hit, |n| {
+                n.yes("scroll") && self.keep.get(&n.key).is_some_and(|k| k.most > 0.)
+            })
+            .or_else(|| self.climb(hit, |n| n.yes("scroll")))
             .or_else(|| self.main_scroll())
             && let Some(keep) = self.keep.get_mut(&self.nodes[i].key)
         {

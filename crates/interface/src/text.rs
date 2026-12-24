@@ -82,6 +82,15 @@ impl Texts {
         }
     }
 
+    /// The names of all fonts that letters could use, without the sideways ones.
+    pub fn families(&self) -> Vec<String> {
+        let all = self.fonts.db().faces().filter_map(|f| f.families.first());
+        let all: std::collections::BTreeSet<_> = all.map(|n| n.0.clone()).collect();
+        all.into_iter()
+            .filter(|n| !n.starts_with(['@', '.']))
+            .collect()
+    }
+
     /// Take in a font from outside the theme, instead of one with this name.
     pub fn offer(&mut self, family: &str, files: &[Vec<u8>]) {
         let db = self.fonts.db_mut();

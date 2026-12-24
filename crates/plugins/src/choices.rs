@@ -20,6 +20,9 @@ struct One {
     set: BTreeMap<String, BTreeMap<String, Value>>,
     /// Which of Kestrel's plugins existed when this was saved. See `settle`.
     age: u32,
+    /// Looks that plugins had before the HUD had themes, until the game made
+    /// them into looks of their own. See `take_looks`.
+    looks: BTreeMap<String, BTreeMap<String, Value>>,
 }
 /// These changed how the game draws something before they drew it themselves.
 /// Off meant that the game's own version shows, and now it would show nothing.
@@ -32,8 +35,58 @@ impl One {
         if self.age < 2 {
             self.join_crosshairs();
         }
-        self.age = 2;
+        if self.age < 3 {
+            self.lift_looks();
+        }
+        self.age = 3;
         self
+    }
+    /// Plugins had their own colors. Those belong to the theme of the HUD now.
+    fn lift_looks(&mut self) {
+        for (id, set) in &mut self.set {
+            let mut look = BTreeMap::new();
+            // What someone never changed follows the theme.
+            let mut old = |name: &str, usual: Value| set.remove(name).filter(|v| *v != usual);
+            if let Some(back) = old("look_back", 60.0.into()) {
+                look.insert("alpha".into(), back);
+            }
+            if let Some(color) = old("look_color", "#f6f6f6".into()) {
+                look.insert("text".into(), color.clone());
+                look.insert("words".into(), color);
+            }
+            if let Some(shadow) = old("look_shadow", false.into()) {
+                look.insert("shadow".into(), shadow);
+            }
+            let word = old("look_word", "After".into());
+            if word == Some("Before".into()) {
+                look.insert("word".into(), "Before".into());
+            }
+            if id == "keystrokes" {
+                if let Some(round) = old("round", 6.0.into()) {
+                    let square = round.as_f64() == Some(0.);
+                    let corners = if square { "Square" } else { "Round" };
+                    look.insert("corners".into(), corners.into());
+                    look.insert("radius".into(), round);
+                }
+                for (name, usual) in [("pressed", "#ffffff"), ("pressed_text", "#161616")] {
+                    if let Some(color) = old(name, usual.into()) {
+                        look.insert(name.into(), color);
+                    }
+                }
+            }
+            if word == Some("Hidden".into()) {
+                set.insert("look_label".into(), false.into());
+            }
+            // Everything is about twice as large now.
+            if let Some(size) = set.get("look_size").and_then(Value::as_f64)
+                && size > 1.
+            {
+                set.insert("look_size".into(), (size / 2.).max(1.).into());
+            }
+            if !look.is_empty() {
+                self.looks.insert(id.clone(), look);
+            }
+        }
     }
     /// The crosshair and its reactions were two plugins.
     fn join_crosshairs(&mut self) {
@@ -175,6 +228,13 @@ impl Choices {
             o.set.remove(id);
         })
     }
+    /// Looks from before the HUD had themes. Call `drop_looks` once they are kept elsewhere.
+    pub fn looks(&self) -> BTreeMap<String, BTreeMap<String, Value>> {
+        self.one().map(|o| o.looks.clone()).unwrap_or_default()
+    }
+    pub fn drop_looks(&mut self) -> Result<()> {
+        self.change(|o| o.looks.clear())
+    }
     /// Leave a plugin off in every profile until the player decides again.
     pub fn rest(&mut self, id: &str) -> Result<()> {
         self.refresh();
@@ -258,6 +318,24 @@ mod tests {
         let mut one = one;
         one.on.insert("chat".into(), false);
         assert_eq!(one.settle().on.get("chat"), Some(&false));
+    }
+
+    #[test]
+    fn old_looks_wait_for_the_theme_of_the_hud() {
+        let old = r##"{"age": 2, "set": {
+            "fps": {"look_back": 60.0, "look_color": "#ff0000", "look_word": "Hidden", "look_size": 1.5, "low": true},
+            "keystrokes": {"round": 0.0, "pressed": "#00ff00", "gap": 4.0, "look_size": 0.8},
+            "ping": {"look_shadow": false}}}"##;
+        let one = serde_json::from_str::<One>(old).unwrap().settle();
+        let left = serde_json::json!({
+            "fps": {"look_label": false, "look_size": 1.0, "low": true},
+            "keystrokes": {"gap": 4.0, "look_size": 0.8}, "ping": {}});
+        assert_eq!(serde_json::to_value(&one.set).unwrap(), left);
+        let looks = serde_json::json!({
+            "fps": {"text": "#ff0000", "words": "#ff0000"},
+            "keystrokes": {"corners": "Square", "radius": 0.0, "pressed": "#00ff00"}});
+        assert_eq!(serde_json::to_value(&one.looks).unwrap(), looks);
+        assert_eq!(one.clone().settle(), one, "Only once");
     }
 
     #[test]

@@ -6,6 +6,7 @@ pub mod letters;
 pub mod menu;
 pub mod merge;
 pub mod options;
+pub mod style;
 
 pub use hud::{Hud, Keys, Shown};
 pub use menu::{Ask, Info, Menu, Request, Status};

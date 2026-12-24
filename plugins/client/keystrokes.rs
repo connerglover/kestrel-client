@@ -17,15 +17,12 @@ kestrel_sdk::plugin!(
     {"id": "clicks", "label": "Clicks per second under", "kind": "choice", "default": "Both buttons", "choices": ["Both buttons", "Left", "Right", "Off"]},
     {"id": "word", "label": "Write CPS after the clicks", "kind": "toggle", "default": true},
     {"id": "idle", "label": "Show 0 while you don't click", "kind": "toggle", "default": true},
-    {"id": "size", "label": "Size of the clicks", "kind": "slider", "default": 10.0, "min": 8, "max": 16, "step": 1},
+    {"id": "size", "label": "Scale of the clicks", "kind": "slider", "default": 10.0, "min": 8, "max": 16, "step": 1},
     {"id": "jump", "label": "Show jump", "kind": "toggle", "default": true},
     {"id": "sneak", "label": "Show sneak", "kind": "toggle", "default": false},
     {"id": "sprint", "label": "Show sprint", "kind": "toggle", "default": false},
     {"id": "arrows", "under": "Keys", "label": "Arrows instead of letters", "kind": "toggle", "default": false},
-    {"id": "gap", "label": "Space between keys", "kind": "slider", "default": 3.0, "min": 0, "max": 10, "step": 1},
-    {"id": "round", "label": "Round corners", "kind": "slider", "default": 6.0, "min": 0, "max": 13, "step": 1},
-    {"id": "pressed", "label": "Pressed key", "kind": "color", "default": "#ffffff"},
-    {"id": "pressed_text", "label": "Text of a pressed key", "kind": "color", "default": "#161616"}
+    {"id": "gap", "label": "Space between keys", "kind": "slider", "default": 2.0, "min": 0, "max": 10, "step": 1}
 ]}"##,
     kestrel_sdk::live::Clicks = kestrel_sdk::live::Clicks::new(),
     |s, g, out| {

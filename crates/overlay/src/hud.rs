@@ -1,5 +1,5 @@
 //! What shows over the game while playing. Its look comes from a theme's hud.kui.
-use crate::{letters::FAMILY, menu::load, options::Result};
+use crate::{letters::FAMILY, menu::load, options::Result, style::Hud as Style};
 use kestrel_interface::{Contract, Ui, Value, gpu::Renderer, theme, ui::Area};
 use kestrel_plugins::Row;
 use std::{collections::BTreeMap, path::Path, rc::Rc};
@@ -9,7 +9,7 @@ pub(crate) const SCREEN: &str = "hud";
 pub const CONTRACT: Contract = Contract {
     data: &[
         "fps", "keys", "place", "server", "calm", "plugins", "shown", "gui", "players", "message",
-        "speed", "style", "messages", "game",
+        "speed", "style", "messages", "game", "look",
     ],
     actions: &[],
 };
@@ -45,8 +45,10 @@ pub struct Shown {
     pub message: String,
     /// How fast the game runs, if the player wants to see that.
     pub speed: Value,
-    /// The colors that the player chose. See `Options::style`.
+    /// See `Options::style`.
     pub style: Value,
+    /// How plugins look, with the usual look under "". See `Options::looks`.
+    pub looks: BTreeMap<String, Value>,
     /// What the game's own HUD would show, as the add-on describes it.
     pub game: Value,
     /// The newest messages and how the player wants to see them.
@@ -239,7 +241,7 @@ fn row(row: &Row) -> Value {
     }
 }
 /// `keys` tells whether a key is held and `has` whether the plugin shows it.
-fn plugin(rows: &[Row], options: &Value) -> Value {
+fn plugin(rows: &[Row], options: &Value, look: &Value) -> Value {
     let keys = |held: bool| {
         let keys = rows.iter().filter_map(|r| match r {
             Row::Key { name, down, .. } => Some((name.clone(), (*down || !held).into())),
@@ -266,8 +268,78 @@ fn plugin(rows: &[Row], options: &Value) -> Value {
         ("keys", keys(true)),
         ("has", keys(false)),
         ("notes", Value::Map(Rc::new(notes.collect()))),
-        ("opt", options.clone()),
+        ("opt", with_look(options, look)),
+        ("look", look.clone()),
     ])
+}
+
+/// Themes from before the HUD had its own looks read these from each plugin.
+fn with_look(options: &Value, look: &Value) -> Value {
+    let Value::Map(all) = options else {
+        return options.clone();
+    };
+    let mut all = (**all).clone();
+    let word = if all.get("look_label").is_some_and(|l| !l.truthy()) {
+        "Hidden".into()
+    } else {
+        look.field("word")
+    };
+    for (id, value) in [
+        ("look_back", look.field("alpha")),
+        ("look_color", look.field("text")),
+        (
+            "look_shadow",
+            (look.field("shadow").num() == Some(1.)).into(),
+        ),
+        ("look_word", word),
+    ] {
+        all.insert(id.into(), value);
+    }
+    Value::Map(Rc::new(all))
+}
+/// A look with the length of its pixels here. Letters made of pixels only grow in
+/// whole ones, and others in small steps. `size` is a plugin's own scale.
+fn sized(look: &Value, size: f64, gui: &Gui) -> Value {
+    let Value::Map(all) = look else {
+        return look.clone();
+    };
+    let p = f64::from(gui.scale.max(1.));
+    let step = if look.field("whole").truthy() {
+        1. / p
+    } else {
+        0.05
+    };
+    let scale = look.field("scale").num().unwrap_or(1.) * size;
+    let scale = (scale / step).round().max((0.5_f64 / step).ceil()) * step;
+    let dots = p * scale;
+    // The game's letters keep its own grid: 3 pixels at 1080p and 4 at 1440p.
+    let letter = if dots < 2. {
+        1.5 * dots
+    } else {
+        (1.5 * dots).floor()
+    } / p;
+    let mut all = (**all).clone();
+    let grown = if look.field("game").truthy() {
+        letter
+    } else {
+        scale
+    };
+    for id in ["size", "word_size"] {
+        let size = look.field(id).num().unwrap_or(12.) * grown;
+        all.insert(id.into(), size.into());
+    }
+    all.insert("u".into(), scale.into());
+    all.insert("letter".into(), letter.into());
+    // A box with one line in it, and the space to the next one.
+    let tall = look.field("tall").num().unwrap_or(26.);
+    all.insert("high".into(), ((tall + 2.) * scale).into());
+    Value::Map(Rc::new(all))
+}
+
+/// How many of the window's pixels one of the HUD's takes. It is as large as in other
+/// clients, whatever the window's size is, and in whole pixels so that letters stay sharp.
+pub fn scale(window: [u32; 2]) -> f32 {
+    (window[1] as f32 / 540.).round().max(1.)
 }
 
 /// How large the game draws its own HUD here, in logical pixels.
@@ -283,6 +355,8 @@ pub struct Gui {
     pub screen: [f32; 2],
     /// The same size exactly, in logical pixels.
     pub window: [f32; 2],
+    /// How many of the window's pixels one of the HUD's takes. See `scale`.
+    pub scale: f32,
 }
 impl Gui {
     fn data(&self) -> Value {
@@ -324,6 +398,15 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
     let [x, y, z] = s.place.map(|v| Value::from(f64::from(v)));
     let (address, ping) = s.server.clone().unwrap_or_default();
     let usual = kestrel_plugins::panel::options(None);
+    let common = s.looks.get("").cloned();
+    let common =
+        common.unwrap_or_else(|| Style::default().looks(false).remove("").unwrap_or_default());
+    let one = |id: &str, rows: &Vec<Row>| {
+        let options = s.options.get(id).unwrap_or(&usual);
+        let size = options.field("look_size").num().unwrap_or(1.);
+        let look = s.looks.get(id).unwrap_or(&common);
+        plugin(rows, options, &sized(look, size, gui))
+    };
     [
         (
             "fps",
@@ -357,6 +440,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
         ),
         ("calm", s.calm.into()),
         ("style", s.style.clone()),
+        ("look", sized(&common, 1., gui)),
         ("messages", s.messages.clone()),
         ("game", s.game.clone()),
         ("players", s.players.clone()),
@@ -368,7 +452,7 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
             Value::Map(Rc::new(
                 s.plugins
                     .iter()
-                    .map(|(k, v)| (k.clone(), plugin(v, s.options.get(k).unwrap_or(&usual))))
+                    .map(|(k, v)| (k.clone(), one(k, v)))
                     .collect(),
             )),
         ),
@@ -461,7 +545,7 @@ impl Hud {
     pub fn measure(&mut self, gui: Gui) {
         if self.gui != gui {
             self.gui = gui;
-            self.ui.set_datum("gui", gui.data());
+            self.ui.set_data(data(&self.shown, &gui));
             self.stale = true;
         }
     }
@@ -478,6 +562,10 @@ impl Hud {
     }
     pub fn look(&mut self) -> &mut Ui {
         &mut self.ui
+    }
+    /// The fonts that this computer has.
+    pub fn fonts(&self) -> Vec<String> {
+        self.ui.fonts()
     }
     /// What an editor works on.
     pub fn parts(&mut self) -> (&mut Ui, &mut Renderer) {
@@ -564,7 +652,7 @@ mod tests {
             left: 0.5,
         };
         assert_eq!(Picture::read(&pieces[0].0), Some(helmet));
-        assert!(pieces[0].1.x > 1000. && pieces[0].1.w == 20.);
+        assert!(pieces[0].1.x > 1000. && pieces[0].1.w == 16.);
         assert_eq!(Picture::read("item 310"), None);
         shown.plugins.insert("keystrokes".into(), keys(true));
         ui.set_data(data(&shown, &Gui::default()));

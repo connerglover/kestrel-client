@@ -1,31 +1,21 @@
 {
   "pages": [
-    {"id": "display", "label": "Display", "controls": [
-      {"id": "fullscreen", "label": "Fullscreen", "kind": "toggle", "default": false},
-      {"id": "vsync", "label": "Match the display's refresh rate", "kind": "toggle", "default": true, "note": "Prevents tearing. Turn it off for the least mouse delay."},
-      {"id": "max_fps", "label": "Frame rate limit", "kind": "slider", "min": 30, "max": 260, "step": 10, "default": 120, "unit": " FPS", "high": "No limit"},
-      {"id": "view", "label": "Render distance", "kind": "slider", "min": 2, "max": 32, "step": 1, "default": 12, "unit": " chunks"},
-      {"id": "gui", "label": "Minecraft HUD size", "kind": "choice", "choices": ["Auto", "Small", "Normal", "Large"], "default": "Auto"},
-      {"id": "particles", "label": "Particles", "kind": "choice", "choices": ["Minimal", "Fewer", "All"], "default": "All"},
-      {"id": "mip", "label": "Distant texture smoothing", "kind": "slider", "min": 0, "max": 4, "step": 1, "default": 4, "low": "Off"},
-      {"id": "alt_blocks", "label": "Vary repeated blocks", "kind": "toggle", "default": true, "note": "Turns some grass and stone so they look less tiled."}
+    {"id": "hud", "label": "HUD", "controls": [
+      {"id": "gui", "label": "Scale of Minecraft's parts", "kind": "choice", "choices": ["Auto", "Small", "Normal", "Large"], "default": "Auto"}
     ]},
-    {"id": "display_old", "label": "Only with the Original look", "controls": [
+    {"id": "world", "label": "World", "controls": [
+      {"id": "view", "label": "Render distance", "note": "How far you see the world.", "kind": "slider", "min": 2, "max": 32, "step": 1, "default": 12, "unit": " chunks"},
+      {"id": "particles", "label": "Particles", "kind": "choice", "choices": ["Minimal", "Fewer", "All"], "default": "All"},
+      {"id": "alt_blocks", "label": "Vary repeated blocks", "kind": "toggle", "default": true, "note": "Turns some grass and stone so they look less tiled."},
+      {"id": "mip", "label": "Distant texture smoothing", "kind": "slider", "min": 0, "max": 4, "step": 1, "default": 4, "low": "Off"}
+    ]},
+    {"id": "display_old", "label": "Minecraft's graphics", "controls": [
       {"id": "graphics", "label": "Graphics", "kind": "choice", "choices": ["Fast", "Fancy"], "default": "Fancy"},
       {"id": "smooth", "label": "Smooth lighting", "kind": "choice", "choices": ["Off", "Some", "Full"], "default": "Full"},
       {"id": "bright", "label": "Brightness", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 0, "unit": "%"},
       {"id": "old_clouds", "label": "Clouds", "kind": "choice", "choices": ["Off", "Fast", "Fancy"], "default": "Fancy"},
       {"id": "entity_shadows", "label": "Round shadows under creatures", "kind": "toggle", "default": true},
       {"id": "anaglyph", "label": "3D for red and blue glasses", "kind": "toggle", "default": false}
-    ]},
-    {"id": "speed", "label": "Speed", "controls": [
-      {"id": "adaptive", "label": "Adaptive quality", "kind": "toggle", "default": false, "note": "Lowers effects for a moment instead of dropping frames. Only with Kestrel's looks."},
-      {"id": "adaptive_fps", "label": "Aim for", "kind": "slider", "min": 60, "max": 360, "step": 10, "default": 240, "unit": " FPS", "when": {"id": "adaptive", "equals": true}},
-      {"id": "adaptive_may", "label": "May change", "kind": "choice", "choices": ["Shadows only", "Effects", "Resolution too"], "default": "Effects", "when": {"id": "adaptive", "equals": true}},
-      {"id": "skip_hidden", "label": "Skip terrain you can't see", "kind": "toggle", "default": true, "note": "Turn off if something disappears. Only with Kestrel's looks."}
-    ]},
-    {"id": "speed_show", "label": "Speed", "controls": [
-      {"id": "speed_panel", "label": "Show speed while playing", "kind": "toggle", "default": false}
     ]},
     {"id": "sound", "label": "Sound", "controls": [
       {"id": "s_master", "label": "All sounds", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"}
@@ -40,13 +30,28 @@
       {"id": "s_players", "label": "Players", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
       {"id": "s_ambient", "label": "Caves and surroundings", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"}
     ]},
+    {"id": "sound_home", "label": "Main menu", "controls": [
+      {"id": "home_sounds", "label": "Menu sounds", "kind": "toggle", "default": true, "note": "Clicks, wind and what the place sounds like. Minecraft's music plays without them."},
+      {"id": "home_volume", "label": "Volume of menu sounds", "kind": "slider", "min": 0, "max": 100, "step": 5, "default": 70, "unit": "%"}
+    ]},
+    {"id": "speed", "label": "Speed", "controls": [
+      {"id": "fullscreen", "label": "Fullscreen", "kind": "toggle", "default": false},
+      {"id": "vsync", "label": "Match the display's refresh rate", "kind": "toggle", "default": true, "note": "Prevents tearing. Turn it off for the least mouse delay."},
+      {"id": "max_fps", "label": "Frame rate limit", "kind": "slider", "min": 30, "max": 260, "step": 10, "default": 120, "unit": " FPS", "high": "No limit"},
+      {"id": "adaptive", "label": "Adaptive quality", "kind": "toggle", "default": false, "note": "Lowers effects for a moment instead of dropping frames. Only with Kestrel's looks."},
+      {"id": "adaptive_fps", "label": "Aim for", "kind": "slider", "min": 60, "max": 360, "step": 10, "default": 240, "unit": " FPS", "when": {"id": "adaptive", "equals": true}},
+      {"id": "adaptive_may", "label": "May change", "kind": "choice", "choices": ["Shadows only", "Effects", "Resolution too"], "default": "Effects", "when": {"id": "adaptive", "equals": true}},
+      {"id": "skip_hidden", "label": "Skip terrain you can't see", "kind": "toggle", "default": true, "note": "Turn off if something disappears. Only with Kestrel's looks."},
+      {"id": "speed_panel", "label": "Show speed while playing", "kind": "toggle", "default": false}
+    ]},
     {"id": "controls", "label": "Mouse", "controls": [
       {"id": "sensitivity", "label": "Mouse sensitivity", "kind": "slider", "min": 0.1, "max": 2, "step": 0.05, "default": 1},
-      {"id": "invert", "label": "Invert vertical look", "kind": "toggle", "default": false}
+      {"id": "invert", "label": "Invert vertical look", "kind": "toggle", "default": false},
+      {"id": "touch", "label": "Touchscreen", "kind": "toggle", "default": false}
     ]},
     {"id": "chat", "label": "Chat", "controls": [
       {"id": "chat_show", "label": "Messages", "kind": "choice", "choices": ["All", "Commands only", "Hidden"], "default": "All"},
-      {"id": "chat_scale", "label": "Text size", "kind": "slider", "min": 50, "max": 100, "step": 5, "default": 100, "unit": "%"},
+      {"id": "chat_scale", "label": "Text scale", "kind": "slider", "min": 50, "max": 100, "step": 5, "default": 100, "unit": "%"},
       {"id": "chat_opacity", "label": "Background", "kind": "slider", "min": 10, "max": 100, "step": 5, "default": 100, "unit": "%"},
       {"id": "chat_width", "label": "Width", "kind": "slider", "min": 40, "max": 320, "step": 10, "default": 320, "unit": " px"},
       {"id": "chat_closed", "label": "Height while playing", "kind": "slider", "min": 20, "max": 180, "step": 10, "default": 90, "unit": " px"},
@@ -55,7 +60,7 @@
       {"id": "chat_links", "label": "Links can be opened", "kind": "toggle", "default": true},
       {"id": "chat_ask", "label": "Ask before opening a link", "kind": "toggle", "default": true, "when": {"id": "chat_links", "equals": true}}
     ]},
-    {"id": "player", "label": "Player", "controls": [
+    {"id": "player", "label": "Skin", "controls": [
       {"id": "sk_cape", "label": "Cape", "kind": "toggle", "default": true},
       {"id": "sk_hat", "label": "Hat", "kind": "toggle", "default": true},
       {"id": "sk_jacket", "label": "Jacket", "kind": "toggle", "default": true},
@@ -64,26 +69,19 @@
       {"id": "sk_ll", "label": "Left trouser leg", "kind": "toggle", "default": true},
       {"id": "sk_rl", "label": "Right trouser leg", "kind": "toggle", "default": true}
     ]},
+    {"id": "general", "label": "Menus", "controls": [
+      {"id": "menu_size", "label": "Text scale", "kind": "choice", "choices": ["Normal", "Large"], "default": "Normal"},
+      {"id": "calm", "label": "Reduce motion", "kind": "toggle", "default": false, "note": "Menus appear without sliding or bouncing."},
+      {"id": "creative_view", "label": "Creative inventory", "kind": "choice", "choices": ["Items", "Split", "Inventory"], "default": "Split"},
+      {"id": "mc_menus", "label": "Familiar menus", "kind": "toggle", "default": false, "note": "Arranged like Minecraft's, with its own inventory. Every setting stays."}
+    ]},
     {"id": "home", "label": "Main menu", "controls": [
       {"id": "home_time", "label": "Time of day", "kind": "choice", "choices": ["As I left it", "My clock", "Day", "Evening", "Night"], "default": "As I left it", "note": "In the place behind the main menu."},
-      {"id": "home_sounds", "label": "Menu sounds", "kind": "toggle", "default": true, "note": "Clicks, wind and what the place sounds like. Minecraft's music plays without them."},
-      {"id": "home_volume", "label": "Volume of menu sounds", "kind": "slider", "min": 0, "max": 100, "step": 5, "default": 70, "unit": "%"},
       {"id": "home_bird", "label": "Kestrel", "kind": "toggle", "default": true, "note": "Sits on your shoulder and leads the way."}
-    ]},
-    {"id": "general", "label": "Menus", "controls": [
-      {"id": "calm", "label": "Reduce motion", "kind": "toggle", "default": false, "note": "Menus appear without sliding or bouncing."},
-      {"id": "menu_size", "label": "Text size", "kind": "choice", "choices": ["Normal", "Large"], "default": "Normal"},
-      {"id": "creative_view", "label": "Creative inventory", "kind": "choice", "choices": ["Items", "Split", "Inventory"], "default": "Split"},
-      {"id": "menu_accent", "label": "Highlight color", "kind": "choice", "choices": ["Blue", "Teal", "Green", "Yellow", "Orange", "Pink", "Purple", "White"], "default": "White"},
-      {"id": "menu_color", "label": "Background color", "kind": "choice", "choices": ["Slate", "Black", "Navy", "Forest", "Plum", "Wine"], "default": "Black"},
-      {"id": "solid", "label": "Solid menus", "kind": "toggle", "default": false, "note": "Replaces the glass with a plain background that's easier to read."},
-      {"id": "mc_menus", "label": "Familiar menus", "kind": "toggle", "default": false, "note": "Arranged like Minecraft's, with its own inventory. Every setting stays."},
-      {"id": "hud_look", "label": "Look of the HUD", "kind": "choice", "choices": ["Like the menus", "Kestrel", "Minecraft"], "default": "Like the menus", "note": "Minecraft's look uses the pictures and letters of your resource pack."}
     ]},
     {"id": "general_game", "label": "Game", "controls": [
       {"id": "debug_less", "label": "Shorter F3 screen", "kind": "toggle", "default": false, "note": "Hides coordinates, for streaming and recording."},
-      {"id": "unicode", "label": "Unicode font everywhere", "kind": "toggle", "default": false},
-      {"id": "touch", "label": "Touchscreen", "kind": "toggle", "default": false}
+      {"id": "unicode", "label": "Unicode font everywhere", "kind": "toggle", "default": false}
     ]}
   ],
   "presets": [{"id": "default", "label": "Default", "values": {}}]

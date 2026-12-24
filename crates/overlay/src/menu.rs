@@ -2,6 +2,7 @@
 use crate::{
     find::{Places, find, pick},
     hud::{Drawn, pictures},
+    letters::FAMILY,
     options::{Options, Result},
 };
 use kestrel_interface::{
@@ -35,6 +36,9 @@ pub const CONTRACT: Contract = Contract {
         "calm",
         "solid",
         "style",
+        // The look of the HUD, and the fonts that this computer has.
+        "hud",
+        "fonts",
         "familiar",
         "looks",
         "holding",
@@ -155,6 +159,16 @@ pub const CONTRACT: Contract = Contract {
         ("plugin_reset", 1),
         ("hud_arrange", 0),
         ("hud_original", 0),
+        ("hud_theme", 1),
+        ("hud_make", 0),
+        ("hud_rename", 1),
+        ("hud_delete", 0),
+        ("hud_colors", 2),
+        ("hud_font", 2),
+        ("hud_mix", 1),
+        ("hud_plugin", 2),
+        ("hud_same", 0),
+        ("hud_share", 1),
         ("menu_edit", 0),
         ("menu_original", 0),
         ("profile_use", 1),
@@ -475,7 +489,8 @@ fn data(
         ("status".into(), status.into()),
         ("message".into(), message.into()),
         ("looks".into(), true.into()),
-        ("solid".into(), options.on("solid").into()),
+        // Every menu is solid now. Older themes ask.
+        ("solid".into(), true.into()),
         ("style".into(), options.style()),
         ("familiar".into(), options.on("mc_menus").into()),
         ("undo".into(), "".into()),
@@ -664,6 +679,10 @@ impl Menu {
     /// Where the theme wants the camera of the main menu. It says so in `home_view`.
     pub fn home_view(&self) -> String {
         self.ui.named("home_view").text().to_string()
+    }
+    /// The game's own letters, for showing what the HUD looks like with them.
+    pub fn letters(&mut self, files: Vec<Vec<u8>>) {
+        self.ui.set_font(FAMILY, files);
     }
     /// Values that whoever runs the menu keeps itself, such as the plugins.
     pub fn fact(&mut self, name: &str, value: Value) {
@@ -962,13 +981,17 @@ impl Menu {
             let text = |i: usize| command.args[i].text().to_string();
             self.toggled |= &*command.name == "option_press";
             match &*command.name {
-                "option_press" | "option_choose" | "option_slide" | "option_type" => {
+                // The quick menu can't show a theme's own values.
+                "option_press" | "option_choose" | "option_slide" | "option_type"
+                    if !text(0).starts_with("hud") =>
+                {
                     options.used(&text(0));
                 }
                 "plugin_set" => options.used(&format!("plugin.{}", text(0))),
                 _ => {}
             }
-            if first(&command.name, &command.args) {
+            if options.hud_act(&command.name, &command.args) || first(&command.name, &command.args)
+            {
                 if &*command.name == "option_slide" && self.down {
                     self.holding = text(0);
                 }
@@ -1060,8 +1083,18 @@ mod tests {
             assert!(!self.ui.moving(), "The menu never settles");
         }
         fn point(&mut self, name: &str, at: f32) {
+            let place = |w: &Self| {
+                let list = w.ui.controls();
+                list.iter().find(|c| c.0 == name).map(|c| c.2)
+            };
+            // Scroll to what is further down.
+            if let Some(a) = place(self).filter(|a| a.y > 640. || a.y < 60.) {
+                self.ui.pointer_moved(Some([800., 400.]));
+                self.ui.wheel(0., a.y - 360.);
+                self.wait();
+            }
             let list = self.ui.controls();
-            let found = list.iter().find(|c| c.0 == name).map(|c| c.2);
+            let found = place(self);
             let names: Vec<_> = list.iter().map(|c| &c.0).collect();
             let a = found.unwrap_or_else(|| panic!("No {name:?} in {names:?}"));
             self.ui
@@ -1077,6 +1110,9 @@ mod tests {
         fn done(&mut self) -> Vec<String> {
             let mut out = Vec::new();
             for c in self.ui.take_commands() {
+                if self.options.hud_act(&c.name, &c.args) {
+                    continue;
+                }
                 let text = c.args.first().map(|a| a.text().to_string());
                 match (&*c.name, text) {
                     ("option_press", Some(id)) => self.options.press(&id),
@@ -1116,7 +1152,8 @@ mod tests {
         assert!(!w.options.shaders());
         w.click("Balanced");
         assert!(w.options.shaders());
-        w.click("Light and shadow");
+        w.click("Camera, open");
+        w.click("Light and shadow, closed");
         w.click("Sun and moon shadows, on");
         assert_eq!(w.options.lens("shadows"), 0.);
         w.click("Controls");
@@ -1169,15 +1206,12 @@ mod tests {
         w.ui.pointer_up();
         w.done();
         assert_eq!(w.options.lens("fov"), 120.);
-        w.click("Balanced look");
-        assert!(w.options.shaders());
-        assert_eq!(w.click("Frame rate, off"), ["plugin_set"]);
-        assert_eq!(w.click("Add Frame rate to favorites"), ["favorite"]);
         w.options.favorite("plugin.fps");
         show(&mut w);
+        assert_eq!(w.click("Frame rate, off"), ["plugin_set"]);
         assert_eq!(w.click("Remove Frame rate from favorites"), ["favorite"]);
-        assert_eq!(w.click("Arrange the HUD"), ["hud_arrange"]);
-        w.click("All settings");
+        assert_eq!(w.click("Edit HUD"), ["hud_arrange"]);
+        w.click("All settings and plugins");
         w.click("Close");
         w.ui.shortcut("quick");
         assert_eq!(w.done(), ["resume"]);
@@ -1356,9 +1390,9 @@ mod tests {
         assert_eq!(w.click("Yes, restore Default"), ["profile_restore"]);
         w.click("Bring back Old, Backed up 3 days ago");
         assert_eq!(w.click("Yes, restore Old"), ["profile_restore"]);
-        w.click("Plugins");
+        w.click("Every plugin");
         assert!(sees(&w, "Plugins are off for this game"));
-        w.click("Theme and HUD");
+        w.click("Menus");
         w.point("Edit the menus", 0.5);
         w.ui.pointer_moved(Some([700., 400.]));
         w.ui.wheel(0., 400.);
@@ -1382,15 +1416,15 @@ mod tests {
         w.options.knows("mc_menus");
         w.wait();
         w.click("Settings");
-        w.click("Theme and HUD");
+        w.click("Menus");
         w.click("Familiar");
         assert!(w.options.on("mc_menus"));
         w.click("Done");
         // The same pages as before, one step below Options.
         let pages = [
+            "Look and shaders",
             "Video settings",
-            "Shaders and look",
-            "Speed",
+            "World",
             "Music and sounds",
             "Controls",
             "Chat settings",
@@ -1398,8 +1432,8 @@ mod tests {
             "Resource packs",
             "Plugins",
             "Profiles",
-            "Theme and HUD",
-            "Language and more",
+            "HUD and theme",
+            "Language and menus",
         ];
         for page in pages {
             w.click(page);
@@ -1444,6 +1478,7 @@ mod tests {
         w.wait();
         let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
         w.click("Settings");
+        w.click("Journal");
         w.click("Notes");
         assert!(sees(&w, "1, 64, 2"));
         assert_eq!(w.ui.state("note_text").text().as_ref(), "Old");
@@ -1597,8 +1632,6 @@ mod tests {
         w.click("Look at them");
         assert_eq!(w.click("Use these"), ["speed_use"]);
         assert!(!sees(&w, "Recommended settings"));
-        w.click("Show while playing");
-        assert!(w.options.on("speed_panel") && sees(&w, "Hide while playing"));
         assert!(!sees(&w, "Aim for"));
         w.click("Adaptive quality, off");
         assert!(sees(&w, "Aim for") && sees(&w, "Resolution too"));
@@ -1694,7 +1727,7 @@ mod tests {
             w.wait();
             w.ui.shortcut("escape");
             w.wait();
-            w.click("Display");
+            w.click("Menus");
             assert!(!w.ui.typing());
         }
     }
@@ -1713,8 +1746,50 @@ mod tests {
         // Going somewhere else keeps the number too.
         w.click("Field of view, 85°, type a value");
         w.ui.insert("200");
-        w.click("Display");
+        w.click("Menus");
         assert_eq!(w.options.lens("fov"), 120.);
+    }
+
+    #[test]
+    fn a_theme_for_the_hud_is_made_in_the_menu() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let facts = serde_json::json!({
+            "fonts": [{"name": "Georgia"}, {"name": "Verdana"}],
+            "plugins": [{"id": "fps", "name": "Frames", "note": "", "group": "HUD", "first": true, "on": true, "settings": [
+                {"id": "plugin.fps.look_size", "label": "Scale", "kind": "slider", "text": "1x", "at": 0.2, "step": 0.1}]}],
+        });
+        let facts = facts.as_object().unwrap().iter();
+        w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+        w.wait();
+        let sees = |w: &Walk, what: &str| w.ui.shown_text().iter().any(|t| t.contains(what));
+        w.click("Settings");
+        w.click("HUD");
+        w.click("Theme");
+        w.click("Classic theme");
+        w.click("Make your own");
+        assert!(sees(&w, "Saves by itself"));
+        w.click("Sky colors");
+        w.click("Minecraft letters");
+        w.click("Any font you have, closed");
+        w.click("Find a font");
+        w.ui.insert("georg");
+        w.wait();
+        assert!(!sees(&w, "Verdana"));
+        w.click("Georgia font");
+        let look = |w: &Walk, of: &str, id: &str| w.options.looks()[of].field(id);
+        assert_eq!(&*look(&w, "", "font").text(), "Georgia");
+        w.click("Back to the HUD");
+        // One plugin can look different.
+        w.click("Settings of Frames");
+        w.click("Theme, closed");
+        w.click("Theme of Frames, The HUD, My theme");
+        w.click("Its own");
+        w.click("Round corners");
+        assert!(look(&w, "fps", "corner").num() > look(&w, "", "corner").num());
+        w.click("Theme of Frames, Its own");
+        w.click("Same as the HUD");
+        assert!(!w.options.looks().contains_key("fps"));
     }
 
     #[test]

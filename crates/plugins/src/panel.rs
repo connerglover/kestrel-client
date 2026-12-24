@@ -102,10 +102,6 @@ fn text(setting: &Setting, value: &Json) -> String {
 /// The value of each setting by its name, for the theme that draws the plugin.
 /// Without a plugin these are what a look starts as.
 pub fn options(about: Option<(&About, &Choices)>) -> Value {
-    let shade = |n: u32| {
-        let part = |by: u32| (n >> by & 255) as f32 / 255.;
-        Value::Color([part(16), part(8), part(0), 1.])
-    };
     let look = about::look();
     let mut all: BTreeMap<String, Value> = BTreeMap::new();
     let own = about
@@ -116,11 +112,49 @@ pub fn options(about: Option<(&About, &Choices)>) -> Value {
             Kind::Toggle => (value == true).into(),
             Kind::Slider | Kind::Key => value.as_f64().unwrap_or(0.).into(),
             Kind::Choice => value.as_str().unwrap_or_default().into(),
-            Kind::Color => shade(value.as_str().and_then(color).unwrap_or(0)),
+            Kind::Color => shade(&value),
         };
         all.insert(s.id.clone(), value);
     }
     Value::Map(Rc::new(all.into_iter().collect()))
+}
+
+/// A setting as themes draw it, under the id that its actions get.
+pub fn control(id: &str, s: &Setting, value: &Json) -> Value {
+    let n = value.as_f64().unwrap_or(0.);
+    let span = (s.max - s.min).max(1e-9);
+    let kind = match s.kind {
+        Kind::Toggle => "toggle",
+        Kind::Slider => "slider",
+        Kind::Choice => "choice",
+        Kind::Color => "color",
+        Kind::Key => "key",
+    };
+    Value::map([
+        ("id", id.into()),
+        ("under", s.under.as_str().into()),
+        ("label", s.label.as_str().into()),
+        ("note", s.note.as_str().into()),
+        ("warn", "".into()),
+        ("changed", (*value != s.default).into()),
+        ("find", "".into()),
+        ("kind", kind.into()),
+        ("on", (*value == true).into()),
+        ("text", text(s, value).as_str().into()),
+        ("at", ((n - s.min) / span).into()),
+        ("step", (s.step / span).into()),
+        ("color", shade(value)),
+        (
+            "choices",
+            s.choices.iter().map(|c| Value::from(c.as_str())).collect(),
+        ),
+    ])
+}
+/// A color that is written as #rrggbb.
+pub fn shade(value: &Json) -> Value {
+    let n = value.as_str().and_then(color).unwrap_or(0);
+    let part = |by: u32| (n >> by & 255) as f32 / 255.;
+    Value::Color([part(16), part(8), part(0), 1.])
 }
 
 /// One plugin. `added` says that the player added it, and `first` that it
@@ -132,41 +166,8 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool) -> Value {
         .iter()
         .map(|s| {
             let value = choices.value(about, &s.id);
-            let changed = value != s.default;
-            any |= changed;
-            let n = value.as_f64().unwrap_or(0.);
-            let span = (s.max - s.min).max(1e-9);
-            let kind = match s.kind {
-                Kind::Toggle => "toggle",
-                Kind::Slider => "slider",
-                Kind::Choice => "choice",
-                Kind::Color => "color",
-                Kind::Key => "key",
-            };
-            let shade = value.as_str().and_then(color).unwrap_or(0);
-            let part = |by: u32| (shade >> by & 255) as f32 / 255.;
-            Value::map([
-                (
-                    "id",
-                    format!("{START}{}.{}", about.id, s.id).as_str().into(),
-                ),
-                ("under", s.under.as_str().into()),
-                ("label", s.label.as_str().into()),
-                ("note", s.note.as_str().into()),
-                ("warn", "".into()),
-                ("changed", changed.into()),
-                ("find", "".into()),
-                ("kind", kind.into()),
-                ("on", (value == true).into()),
-                ("text", text(s, &value).as_str().into()),
-                ("at", ((n - s.min) / span).into()),
-                ("step", (s.step / span).into()),
-                ("color", Value::Color([part(16), part(8), part(0), 1.])),
-                (
-                    "choices",
-                    s.choices.iter().map(|c| Value::from(c.as_str())).collect(),
-                ),
-            ])
+            any |= value != s.default;
+            control(&format!("{START}{}.{}", about.id, s.id), s, &value)
         })
         .collect();
     let sees = about::sees(&about.reads, &about.changes);
@@ -242,8 +243,17 @@ pub fn act(
         return Some(Ok(()));
     };
     let now = choices.value(about, &s.id);
-    let new: Json = match action {
-        "option_press" => (now != true).into(),
+    Some(choices.set(about, &s.id, &changed(s, &now, action, args)))
+}
+/// What one of the `option_` actions makes of a setting. It may not fit yet.
+pub fn changed(s: &Setting, now: &Json, action: &str, args: &[Value]) -> Json {
+    let word = |i: usize| {
+        args.get(i)
+            .map(|a| a.text().to_string())
+            .unwrap_or_default()
+    };
+    match action {
+        "option_press" => (*now != true).into(),
         "option_choose" => word(1).to_lowercase_if(s.kind == Kind::Color).into(),
         "option_slide" => {
             let at = args.get(1).and_then(Value::num).unwrap_or(0.);
@@ -251,7 +261,12 @@ pub fn act(
         }
         "option_type" if s.kind == Kind::Color => {
             let typed = word(1).trim().to_lowercase();
-            format!("#{}", typed.trim_start_matches('#')).into()
+            let mut typed = typed.trim_start_matches('#').to_string();
+            // Short codes such as #abc.
+            if typed.chars().count() == 3 {
+                typed = typed.chars().flat_map(|c| [c, c]).collect();
+            }
+            format!("#{typed}").into()
         }
         "option_type" => {
             let typed = word(1).replace(',', ".");
@@ -260,8 +275,7 @@ pub fn act(
             start.parse::<f64>().map_or(Json::Null, Json::from)
         }
         _ => s.default.clone(),
-    };
-    Some(choices.set(about, &s.id, &new))
+    }
 }
 
 trait Lower {

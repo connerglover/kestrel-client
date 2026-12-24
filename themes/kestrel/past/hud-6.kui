@@ -1,0 +1,652 @@
+// What Kestrel shows over the game while you play.
+// Each part appears when its plugin is on and has something to show.
+theme { api: 1  name: "Kestrel"  author: "Kestrel" }
+font "Manrope.ttf"
+
+let accent = style.accent
+let plate = alpha(style.deep, 0.6)
+let lit = #ffffffd9
+let ink = #f6f6f6
+let classic = style.classic
+let soft = #ffffffb3
+let dark_ink = #161616
+
+// Plugins with a place of their own below. Others go to the end of the list.
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
+
+// How a player set a plugin is in its `opt`: the settings in its own list and
+// the ones about its look, which every plugin has.
+part Key(name, on, w, h, o) {
+  let z = o.look_size
+  row {
+    width: w * z  height: h * z  radius: (o.pressed ? o.round : 6) * z  align: center  justify: center
+    fill: on ? alpha(o.pressed ? o.pressed : lit, 0.85) : alpha(style.deep, o.look_back / 100)
+    color: on ? (o.pressed_text ? o.pressed_text : dark_ink) : o.look_color
+    size: 12 * z  weight: 720
+    animate fill, color 90ms
+    if o.arrows and contains(["W", "A", "S", "D"], name) {
+      icon { path: name == "W" ? "M1 7 5 2l4 5Z" : name == "S" ? "M1 3 5 8l4-5Z" : name == "A" ? "M7 1 2 5l5 4Z" : "M3 1l5 4-5 4Z"  view: 10  width: 11 * z  height: 11 * z  stroke: 0 }
+    } else { text { text: name } }
+  }
+}
+
+// A line of text, an item or an effect, whichever the plugin sends.
+part Line(r, o) {
+  let z = o.look_size
+  let shade = o.look_shadow ? 1 : 0
+  if r.kind == "text" {
+    row {
+      gap: 5 * z  align: center  height: 20 * z
+      if r.label != "" and o.look_word == "Before" { text { text: r.label  size: 11 * z  weight: 600  opacity: 0.7  shadow: shade } }
+      if r.value != "" { text { text: r.value  color: r.tint ? r.tint : o.look_color  shadow: shade } }
+      if r.label != "" and o.look_word == "After" { text { text: r.label  size: 11 * z  weight: 600  opacity: 0.7  shadow: shade } }
+    }
+  } else if r.kind == "key" {
+    Key(r.name, r.on, 60, 26, o)
+  } else {
+    row {
+      gap: 7 * z  align: center  height: 24 * z
+      if r.kind != "effect" or o.pictures { box { piece: r.picture  width: 20 * z  height: 20 * z } }
+      if r.name { text { text: r.name  size: 12 * z  shadow: shade } }
+      if r.value != "" {
+        let worn = r.kind == "item" and r.left < 0.15
+        let level = r.kind != "item" or not o.shades or r.left == 1 ? "" : r.left > 0.5 ? #9fdcb4 : r.left > 0.25 ? #ffd98a : r.left > 0.1 ? #ffb185 : #ff8d7e
+        text { text: r.value  size: 12 * z  shadow: shade  color: r.tint ? r.tint : level != "" ? level : worn ? #ff8d7e : alpha(o.look_color, r.name ? 0.7 : 0.9) }
+      }
+    }
+  }
+}
+part Plate(p, across) {
+  if p.on {
+    let o = p.opt
+    let z = o.look_size
+    box {
+      padding: [3 * z, 10 * z]  radius: 6 * z  fill: alpha(style.deep, o.look_back / 100)  size: 13 * z  weight: 720  color: o.look_color
+      if across { row { gap: 12 * z  each r in p.rows { Line(r, o) } } } else { column { each r in p.rows { Line(r, o) } } }
+    }
+  }
+}
+// Where you are. The first three rows say which way you face, and whether X and
+// Z go up or down that way.
+part Where(p) {
+  let o = p.opt
+  let z = o.look_size
+  let shade = o.look_shadow ? 1 : 0
+  if len(p.rows) < 3 { Plate(p, false) }
+  else if o.across {
+    row {
+      padding: [3 * z, 10 * z]  gap: 10 * z  radius: 6 * z  align: center  fill: alpha(style.deep, o.look_back / 100)  size: 13 * z  weight: 720  color: o.look_color
+      each r in p.rows { if index > 2 { row { gap: 4 * z  height: 20 * z  align: center  text { text: r.label  weight: 600  opacity: 0.65  shadow: shade }  text { text: r.value  color: r.tint ? r.tint : o.look_color  shadow: shade } } } }
+      if o.way { text { text: p.set.way  shadow: shade } }
+    }
+  } else {
+    column {
+      padding: [5 * z, 10 * z]  min_width: 118 * z  radius: 6 * z  fill: alpha(style.deep, o.look_back / 100)  size: 13 * z  weight: 720  color: o.look_color
+      each r in p.rows {
+        if index > 2 {
+          row {
+            gap: 5 * z  height: 19 * z  align: center
+            text { text: r.label  weight: 600  opacity: 0.65  shadow: shade }
+            text { text: r.value  grow: 1  color: r.tint ? r.tint : o.look_color  shadow: shade }
+            if o.way and contains(["X", "Y", "Z"], r.label) {
+              row { width: 20 * z  justify: center  margin: [0, 0, 0, 8 * z]  text { text: r.label == "X" ? p.set.east : r.label == "Y" ? p.set.way : p.set.south  opacity: r.label == "Y" ? 1 : 0.65  shadow: shade } }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+// A mouse button, with how fast it is clicked below its name. The first row
+// says how large that is, or 0 without it.
+part Button(name, on, note, p, w) {
+  let o = p.opt
+  let z = o.look_size
+  let small = number(pick(p.rows, 0).value)
+  if small == 0 { Key(name, on, w, 26, o) }
+  else {
+    column {
+      width: w * z  height: (23 + small * 1.4) * z  radius: o.round * z  align: center  justify: center
+      fill: on ? alpha(o.pressed, 0.85) : alpha(style.deep, o.look_back / 100)
+      color: on ? o.pressed_text : o.look_color
+      animate fill, color 90ms
+      text { text: name  size: 12 * z  weight: 720  line: 1.25 }
+      if note != "" { text { text: note  size: small * z  weight: 640  line: 1.25  opacity: 0.8 } }
+    }
+  }
+}
+part Keys(p) {
+  let k = p.keys
+  let o = p.opt
+  let gap = o.gap * o.look_size
+  let wide = 78 + o.gap * 2
+  column {
+    gap: gap  align: center
+    Key("W", k.forward, 26, 26, o)
+    row { gap: gap  Key("A", k.left, 26, 26, o)  Key("S", k.back, 26, 26, o)  Key("D", k.right, 26, 26, o) }
+    if p.has.attack { row { gap: gap  Button("Left", k.attack, p.notes.attack, p, (wide - o.gap) / 2)  Button("Right", k.use, p.notes.use, p, (wide - o.gap) / 2) } }
+    if p.has.jump { Key("Space", k.jump, wide, 26, o) }
+    if p.has.sneak { Key("Sneak", k.sneak, wide, 26, o) }
+    if p.has.sprint { Key("Sprint", k.sprint, wide, 26, o) }
+  }
+}
+
+
+// How long the last frames took. The first row has the bars.
+part Graph(p) {
+  let z = p.opt.look_size
+  column {
+    padding: [8 * z, 10 * z, 5 * z, 10 * z]  radius: 6 * z  fill: alpha(style.deep, p.opt.look_back / 100)  gap: 3 * z  size: 13 * z  weight: 720
+    row {
+      height: 34 * z  gap: z  align: end
+      each b in pick(p.rows, 0).bars { box { width: 2 * z  height: max(1.5, 34 * b.high) * z  fill: b.marked ? #ffb185 : accent } }
+    }
+    text { text: pick(p.rows, 1).value + " FPS, slowest " + pick(p.rows, 2).value + " ms" }
+  }
+}
+// Text that stays readable in front of anything.
+part Clear(t, s, w, c) {
+  box {
+    size: s  weight: w
+    text { absolute: true  left: 1  top: 1  text: t  color: #000000a6 }
+    text { text: t  color: c }
+  }
+}
+// Directions that turn past a pointer. The first row says how wide it is.
+part Compass(p) {
+  let z = p.opt.look_size
+  let tone = p.opt.look_color
+  let wide = number(pick(p.rows, 0).value) * z
+  box {
+    width: wide  height: 54 * z
+    each m in p.rows {
+      if m.kind == "mark" and m.mark != "place" and m.mark != "here" {
+        column {
+          absolute: true  left: m.at * wide  top: 8 * z  x: -50%  align: center  gap: z
+          opacity: clamp(min(m.at, 1 - m.at) * 6, 0, 1)
+          box { width: (m.mark == "way" ? 2 : 1.5) * z  height: (m.mark == "way" ? 9 : m.mark == "number" ? 7 : 5) * z  fill: m.mark == "way" ? tone : alpha(tone, 0.7)  shadow: 2  shadow_color: #00000099 }
+          if m.mark == "way" { Clear(m.name, (len(m.name) == 1 ? 17 : 13) * z, 780, tone) }
+          if m.mark == "number" { box { padding: [3, 0, 0, 0]  Clear(m.name, 10 * z, 660, alpha(tone, 0.8)) } }
+        }
+      }
+      if m.mark == "here" { box { absolute: true  left: 50%  x: -50%  top: 39 * z  Clear(m.name, 12 * z, 740, tone) } }
+    }
+    icon { absolute: true  left: 50%  x: -50%  top: 0  path: "M0 0h10L5 6Z"  view: [10, 6]  width: 10 * z  height: 6 * z  stroke: 0  color: #ff6b5e }
+    each m in p.rows {
+      if m.kind == "mark" and m.mark == "place" {
+        column {
+          absolute: true  left: m.at * wide  top: 37 * z  x: -50%  align: center
+          box { width: 7 * z  height: 7 * z  radius: 3.5 * z  fill: #ffd98a  border: 1  border_color: #161616 }
+          Clear(m.name, 11 * z, 700, #ffd98a)
+        }
+      }
+    }
+  }
+}
+part Bag(p) {
+  let z = p.opt.look_size
+  let rows = floor((len(p.rows) + 8) / 9)
+  column {
+    padding: 6 * z  radius: 8 * z  fill: alpha(style.deep, p.opt.look_back / 100)  gap: 2 * z
+    each n in [0, 1, 2, 3] {
+      if n < rows {
+        row {
+          gap: 2 * z
+          each s in p.rows { if floor(index / 9) == n { row { width: 26 * z  height: 26 * z  radius: 4 * z  align: center  justify: center  fill: #ffffff14  if s.picture != "" { box { width: 20 * z  height: 20 * z  piece: s.picture } } } } }
+        }
+      }
+    }
+  }
+}
+part Told(p) {
+  let z = p.opt.look_size
+  column {
+    gap: 6  align: end
+    each r in p.rows { row { min_height: 30 * z  max_width: 340 * z  padding: [5 * z, 12 * z]  radius: 6 * z  align: center  fill: alpha(style.deep, p.opt.look_back / 100)  size: 13 * z  weight: 680  color: p.opt.look_color  enter 200ms out { x: 16  opacity: 0 }  text { text: r.value  wrap: true  shadow: p.opt.look_shadow ? 1 : 0 } } }
+  }
+}
+
+// ---------- What the game has in its HUD ----------
+// Each part has two looks: Kestrel's own, and one that is exactly like Minecraft's
+// and uses the pictures and letters of the game that is running. `s` is how
+// large one of the game's pixels is.
+
+// A piece of one of the game's pictures. Places are in its own pixels.
+part Cut(source, from_x, from_y, w, h, x, y, s) {
+  image { absolute: true  left: x * s  top: y * s  width: w * s  height: h * s  source: "minecraft " + source  cut: [from_x, from_y, w, h]  crisp: true }
+}
+part Old(runs, s) { text { runs: runs  font: "Minecraft"  size: 8 * s  line: 1  weight: 400  color: #ffffff  shrink: 0  shadow: s  shadow_tint: 0.247 } }
+part Flat(runs, s) { text { runs: runs  font: "Minecraft"  size: 8 * s  line: 1  weight: 400  color: #ffffff  shrink: 0 } }
+part Plain(words, s, c) { text { text: words  font: "Minecraft"  size: 8 * s  line: 1  weight: 400  color: c  shrink: 0 } }
+
+part Shady(words, s, c) { text { text: words  font: "Minecraft"  size: 8 * s  line: 1  weight: 400  color: c  shrink: 0  shadow: s  shadow_tint: 0.247 } }
+
+part Hotbar(p, s) {
+  let slot = game.hotbar.slot
+  box {
+    width: 182 * s  height: 22 * s
+    if classic {
+      Cut("widgets", 0, 0, 182, 22, 0, 0, s)
+      Cut("widgets", 0, 22, 24, 22, slot * 20 - 1, -1, s)
+    } else {
+      box { absolute: true  left: 0  top: 0  width: 182 * s  height: 22 * s  radius: 5 * s  fill: plate }
+      box { absolute: true  left: (1 + slot * 20) * s  top: s  width: 20 * s  height: 20 * s  radius: 4 * s  fill: #ffffff24  border: max(1.5, 0.75 * s)  border_color: accent }
+    }
+    each n in [0, 1, 2, 3, 4, 5, 6, 7, 8] {
+      box { absolute: true  left: (3 + 20 * n) * s  top: 3 * s  width: 16 * s  height: 16 * s  piece: "hot " + n }
+      if p.set.keys == 1 {
+        box { absolute: true  left: (1 + 20 * n) * s  top: -10 * s  width: 20 * s  align: center  if classic { Shady(n + 1, s, #ffffff) } else { text { text: n + 1  size: 6.5 * s  weight: 720  color: n == slot ? ink : soft  shadow: 1 } } }
+      }
+    }
+  }
+}
+
+// Small signs of 9 by 9 of the game's pixels: all of it, its color, its light side, its
+// dark side and a second color.
+let heart = ["M0 2H1V1H2V0H4V1H5V0H7V1H8V2H9V5H8V6H7V7H6V8H5V9H4V8H3V7H2V6H1V5H0Z", "M1 2H2V1H4V2H5V1H7V2H8V5H7V6H6V7H5V8H4V7H3V6H2V5H1Z", "M2 2H3V3H2Z", "M4 7H5V8H4ZM5 6H6V7H5ZM6 5H7V6H6ZM7 2H8V5H7Z", ""]
+let shirt = ["M0 1H1V0H3V1H4V2H5V1H6V0H8V1H9V4H8V8H7V9H3V8H2V5H1V4H0Z", "M1 1H3V2H4V3H5V2H6V1H8V4H7V8H3V4H1Z", "M2 1H3V3H2ZM3 3H4V5H3Z", "M5 7H6V4H7V8H5ZM7 1H8V4H7Z", ""]
+let meat = ["M0 6H1V5H2V2H3V1H4V0H7V1H8V2H9V5H8V6H7V7H4V8H3V9H2V8H1V7H0Z", "M1 6H2V5H3V2H4V1H7V2H8V5H7V6H3V8H2V7H1Z", "M4 2H6V3H5V4H4Z", "M5 5H7V6H5ZM7 3H8V5H7Z", "M1 6H2V5H3V8H2V7H1Z"]
+let air = ["M0 3H1V2H2V1H3V0H6V1H7V2H8V3H9V6H8V7H7V8H6V9H3V8H2V7H1V6H0Z", "M1 3H2V6H1ZM2 2H3V3H2ZM2 6H3V7H2ZM3 1H6V2H3ZM3 7H6V8H3ZM6 2H7V3H6ZM6 6H7V7H6ZM7 3H8V6H7Z", "M3 3H5V4H4V5H3Z", "", ""]
+let pop = ["M0 4H1V5H0ZM1 1H2V2H1ZM2 6H3V7H2ZM3 0H4V1H3ZM3 8H4V9H3ZM6 3H7V4H6ZM6 7H7V8H6ZM7 1H8V2H7ZM8 5H9V6H8Z"]
+// A row of small signs, each empty, half or full. `row` is where on the game's
+// picture they are and `side` how much further left this part starts.
+part Signs(all, shape, tint, from_right, row, side, s, own, blink) {
+  each i in all {
+    if classic or not own { each at in i.parts { Cut("icons", at, row, 9, 9, i.x - side, i.y, s) } }
+    else {
+      box {
+        absolute: true  left: (i.x - side) * s  top: i.y * s  width: 9 * s  height: 9 * s
+        Dots(pick(shape, 0), blink ? #ffffffe6 : #0b0b0bd9, s)
+        Dots(pick(shape, 1), #3b3b3bd9, s)
+        if i.has > 0 {
+          let at = i.has == 1 and from_right ? 4 : 0
+          let c = i.kind == "extra" ? #ffc933 : tint
+          box {
+            absolute: true  left: at * s  top: 0  width: (i.has == 1 ? 5 : 9) * s  height: 9 * s  clip: true
+            box {
+              absolute: true  left: 0 - at * s  top: 0  width: 9 * s  height: 9 * s
+              Dots(pick(shape, 1), c, s)
+              if pick(shape, 4) != "" { Dots(pick(shape, 4), #f3ead9, s) }
+              if pick(shape, 3) != "" { Dots(pick(shape, 3), mix(c, #1a0a14, 0.34), s) }
+              Dots(pick(shape, 2), mix(c, #ffffff, 0.62), s)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+part Dots(p, c, s) { icon { absolute: true  left: 0  top: 0  width: 9 * s  height: 9 * s  path: p  view: 9  color: c } }
+// Bubbles are see-through, and one that pops falls apart.
+part Bubbles(all, s, own) {
+  if classic or not own { Signs(all, air, #6fc3ff, true, 18, 101, s, own, false) }
+  else {
+    each i in all {
+      box {
+        absolute: true  left: (i.x - 101) * s  top: i.y * s  width: 9 * s  height: 9 * s
+        if i.has == 2 { Dots(pick(air, 0), #1b4a7a99, s)  Dots(pick(air, 1), #6fc3ff, s)  Dots(pick(air, 2), #ffffff, s) }
+        else { Dots(pick(pop, 0), #a9dcff, s) }
+      }
+    }
+  }
+}
+// A number beside the signs, for those who want one.
+part Count(value, s) { Shady(value, s, #ffffff) }
+
+part Health(p, s) {
+  let h = game.health
+  let own = p.set.icons != 1
+  box {
+    width: 81 * s  height: 19 * s
+    box {
+      absolute: true  left: 0  top: 10 * s
+      Signs(h.icons, heart, h.state == "poison" ? #a5c93f : h.state == "wither" ? #6d6672 : h.blink ? #ff8f96 : #f2303d, false, h.down, 0, s, own, h.blink)
+      if game.armor { Signs(game.armor.icons, shirt, #cacaca, false, 9, 0, s, own, false) }
+      if p.set.number == 1 {
+        box { absolute: true  right: 3 * s  top: 0.5 * s  Count(h.value + (h.extra > 0 ? " + " + ceil(h.extra) : ""), s) }
+        if game.armor { box { absolute: true  right: 3 * s  top: pick(game.armor.icons, 0).y * s + 0.5 * s  Count(game.armor.value, s) } }
+      }
+    }
+  }
+}
+part Hunger(p, s) {
+  let own = p.set.icons != 1
+  box {
+    width: 81 * s  height: 19 * s
+    box {
+      absolute: true  left: 0  top: 10 * s
+      if game.food { Signs(game.food.icons, meat, game.food.hungry ? #8a9a35 : #b5602c, true, 27, 101, s, own, false) }
+      if game.mount { Signs(game.mount.icons, heart, #ee7a3c, true, 9, 101, s, own, false) }
+      if game.air { Bubbles(game.air.icons, s, own) }
+      if p.set.number == 1 {
+        box { absolute: true  left: 84 * s  top: 0.5 * s  Count(game.food ? game.food.value : game.mount ? game.mount.value : "", s) }
+        if game.air { box { absolute: true  left: 84 * s  top: pick(game.air.icons, 0).y * s + 0.5 * s  Count(ceil(game.air.value * 15) + " s", s) } }
+      }
+    }
+  }
+}
+// A long bar, such as for experience. `row` is where it is on the game's picture.
+part Long(bar, row, tint, s) {
+  if classic {
+    Cut("icons", 0, row, 182, 5, 0, 0, s)
+    if bar.fill > 0 { Cut("icons", 0, row + 5, bar.fill, 5, 0, 0, s) }
+  } else {
+    box {
+      absolute: true  left: 0  top: 0  width: 182 * s  height: 5 * s  fill: #0b0b0bd9
+      box { absolute: true  left: s  top: s  width: 180 * s  height: 3 * s  fill: #3b3b3b99 }
+      box {
+        absolute: true  left: s  top: s  width: 180 * s * clamp(bar.part, 0, 1)  height: 3 * s  fill: tint  animate width 160ms
+        box { absolute: true  left: 0  top: 0  width: 100%  height: s  fill: #ffffff59 }
+        box { absolute: true  left: 0  bottom: 0  width: 100%  height: s  fill: #0000003d }
+      }
+      each n in range(17) { box { absolute: true  left: (10 + n * 10) * s  top: s  width: s  height: 3 * s  fill: #0b0b0b73 } }
+    }
+  }
+}
+part Experience(p, s) {
+  let x = game.experience
+  box {
+    width: 182 * s  height: 5 * s
+    if game.jump { Long(game.jump, 84, #ffcf4d, s) }
+    if x {
+      Long(x, 64, #7ed63f, s)
+      if x.level > 0 and p.set.level == 1 {
+        box {
+          absolute: true  left: (floor((gui.w - x.wide) / 2) - floor(gui.w / 2) + 91) * s  top: -6 * s
+          each d in [[1, 0], [-1, 0], [0, 1], [0, -1]] { box { absolute: true  left: pick(d, 0) * s  top: pick(d, 1) * s  Plain(x.level, s, #000000) } }
+          Plain(x.level, s, #80ff20)
+        }
+      }
+    }
+  }
+}
+part Boss(p, s) {
+  let b = game.boss
+  box {
+    width: 182 * s  height: 15 * s
+    if classic {
+      box { absolute: true  left: (91 - floor(b.wide / 2)) * s  top: 0  Old(b.runs, s) }
+      box { absolute: true  left: 0  top: 10 * s  Long(b, 74, accent, s) }
+    } else {
+      row { absolute: true  left: 0  top: -1 * s  width: 182 * s  justify: center  text { runs: b.runs  size: 8 * s  line: 1.1  weight: 740  color: ink  shadow: 1 } }
+      box { absolute: true  left: 0  top: 10 * s  Long(b, 74, #d86be8, s) }
+    }
+    if p.set.number == 1 { box { absolute: true  left: 185 * s  top: 8.5 * s  Count(ceil(b.part * 100) + "%", s) } }
+  }
+}
+// Words of one line in the middle.
+part Words(w, s, sharp) {
+  box {
+    opacity: w.left
+    if classic { box { x: floor((gui.w - w.wide) / 2) * gui.unit - width / 2 + w.wide * s / 2  if sharp { Old(w.runs, s) } else { Flat(w.runs, s) } } }
+    else { row { padding: [1.5 * s, 5 * s]  y: -1.5 * s  radius: 4 * s  fill: alpha(style.deep, 0.45)  text { runs: w.runs  size: 7.5 * s  line: 1.2  weight: 680  color: ink } } }
+  }
+}
+part Title(t, s) {
+  let wide = max(t.title.wide * 4, t.below.wide * 2) * s
+  box {
+    width: classic ? wide : 300 * s  height: 66 * s  opacity: t.left  animate opacity 50ms
+    if classic {
+      box { absolute: true  left: wide / 2 - floor(t.title.wide / 2) * 4 * s  top: 0  x: gui.right  Old(t.title.runs, 4 * s) }
+      box { absolute: true  left: wide / 2 - floor(t.below.wide / 2) * 2 * s  top: 50 * s  x: gui.right  Old(t.below.runs, 2 * s) }
+    } else {
+      column {
+        width: 300 * s  align: center  gap: 14 * s
+        text { runs: t.title.runs  size: 30 * s  line: 1.15  weight: 800  color: ink  shadow: 2  shadow_color: #00000080 }
+        text { runs: t.below.runs  size: 14 * s  line: 1.2  weight: 660  color: ink  shadow: 1  shadow_color: #00000099 }
+      }
+    }
+  }
+}
+part Board(p, s) {
+  let b = game.board
+  let numbers = p.set.number == 1
+  let wide = numbers ? b.full : b.thin
+  if classic {
+    column {
+      width: (wide + 4) * s  x: gui.w * gui.unit - width
+      box { width: (wide + 4) * s  height: 9 * s  fill: #00000060  box { absolute: true  left: (2 + floor(wide / 2) - floor(b.wide / 2)) * s  top: s  Flat(b.runs, s) } }
+      box { width: (wide + 4) * s  height: s  fill: #00000050 }
+      each r in b.rows {
+        box {
+          width: (wide + 4) * s  height: 9 * s  fill: #00000050
+          box { absolute: true  left: 2 * s  top: 0  Flat(r.runs, s) }
+          if numbers { box { absolute: true  right: 0  top: 0  Plain(r.points, s, #ff5555) } }
+        }
+      }
+    }
+  } else {
+    column {
+      min_width: (wide + 4) * s  padding: [3 * s, 5 * s]  radius: 4 * s  fill: plate
+      row { justify: center  padding: [0, 0, 2 * s, 0]  text { runs: b.runs  size: 7.5 * s  line: 1.25  weight: 780  color: ink } }
+      each r in b.rows { row { gap: 6 * s  height: 9 * s  align: center  text { runs: r.runs  size: 7 * s  line: 1.2  weight: 620  color: ink  grow: 1 }  if numbers { text { text: r.points  size: 6.5 * s  line: 1.2  weight: 700  color: accent } } } }
+    }
+  }
+}
+// What F3 shows, on one side.
+part Facts(lines, far, back, s) {
+  column {
+    align: far ? end : start
+    each l in lines {
+      if l.wide > 0 {
+        if classic { box { height: 9 * s  padding: [s, s, 0, s]  fill: back ? #50505090 : #00000000  Flat(l.runs, s) } }
+        else { row { height: 9 * s  padding: [0, 4 * s]  align: center  fill: back ? alpha(style.deep, 0.62) : #00000000  text { runs: l.runs  size: 6.5 * s  line: 1.2  weight: 600  color: ink } } }
+      } else { box { height: 9 * s  width: 1 } }
+    }
+  }
+}
+
+// The newest messages. Each fades after a while, and the open chat has them all.
+part Chat() {
+  let s = gui.unit * messages.scale
+  column {
+    width: 100%  height: 100%  justify: end  align: start  gap: classic ? 0 : 2  clip: true
+    each l in messages.lines {
+      if classic {
+        row {
+          width: 100%  padding: [0, 4 * s, 0, 0]  shrink: 0  opacity: l.left * messages.opacity
+          fill: messages.clear ? #00000000 : l.mention ? alpha(accent, 0.4) : #00000080
+          if messages.times { box { padding: [s, 4 * s, 0, 0]  shrink: 0  Shady(l.time, s, #aaaaaa) } }
+          text { y: 0.5 * s  runs: l.runs  wrap: true  min_width: 0  font: "Minecraft"  size: 8 * s  line: 1.125  weight: 400  color: #ffffff  shadow: s  shadow_tint: 0.247 }
+        }
+      } else {
+        row {
+          max_width: 100%  padding: [2, 9]  gap: 8  radius: 6  shrink: 0  opacity: l.left
+          fill: alpha(l.mention ? mix(style.deep, accent, 0.4) : style.deep, messages.clear ? 0 : 0.6 * messages.opacity)
+          size: messages.size
+          if messages.times { text { text: l.time  size: messages.size * 0.86  line: 1.57  color: soft  shrink: 0 } }
+          text { runs: l.runs  wrap: true  min_width: 0  line: 1.35  weight: 620  shadow: 1 }
+        }
+      }
+    }
+  }
+}
+
+// Everyone who is playing, while the key for it is held.
+let bars = ["M0 10h3v4H0Z", "M0 10h3v4H0ZM5 7.500h3V14H5Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3Z", "M0 10h3v4H0ZM5 7.500h3V14H5ZM10 5h3v9h-3ZM15 2.500h3V14h-3ZM20 0h3v14h-3Z"]
+part Player(p, at, numbers) {
+  row {
+    height: 26  padding: [0, 8]  gap: 8  radius: 6  align: center  fill: p.own ? #ffffff2b : #ffffff12  opacity: p.away ? 0.55 : 1
+    box { width: 16  height: 16  shrink: 0  piece: "head " + at }
+    row { grow: 1  min_width: 90  each w in p.name { text { text: w.text  color: w.color  size: 13  weight: w.bold ? 760 : 620 } } }
+    if p.score != "" { text { text: p.score  size: 13  weight: 700  color: #ffd98a } }
+    let level = p.ping < 0 ? 0 : p.ping < 150 ? 4 : p.ping < 300 ? 3 : p.ping < 600 ? 2 : p.ping < 1000 ? 1 : 0
+    if numbers { text { text: p.ping < 0 ? "?" : p.ping  size: 12  weight: 700  color: level > 2 ? #9fdcb4 : level > 1 ? #ffd98a : #ff9d8f } }
+    else { icon { path: pick(bars, level)  view: [23, 14]  width: 15  height: 9  stroke: 0  color: level > 2 ? #9fdcb4 : level > 1 ? #ffd98a : #ff9d8f } }
+  }
+}
+part Lines(all) { column { align: center  each l in all { row { min_height: 18  each w in l { text { text: w.text  color: w.color  size: 13  weight: w.bold ? 760 : 560 } } } } } }
+part Players(numbers) {
+  let count = len(players.all)
+  let columns = count > 40 and width > 900 ? 4 : count > 24 and width > 700 ? 3 : count > 8 ? 2 : 1
+  let deep = floor((count + columns - 1) / columns)
+  column {
+    absolute: true  left: 50%  x: -50%  top: 20  padding: 14  gap: 10  radius: 14  fill: #1b1b1bd9  border: 1  border_color: #ffffff1f  color: ink
+    if len(players.above) { Lines(players.above) } else { text { text: players.count + (players.count == 1 ? " player" : " players")  size: 14  weight: 720 } }
+    row {
+      gap: 5
+      each c in [0, 1, 2, 3] {
+        if c < columns { column { gap: 3  min_width: columns == 1 ? 240 : 190  each p in players.all { if floor(index / deep) == c { Player(p, index, numbers) } } } }
+      }
+    }
+    if len(players.below) { Lines(players.below) }
+  }
+}
+
+// The same list the way the game lays it out.
+part OldLines(all, wide, s) { column { width: (wide + 2) * s  align: center  fill: #00000080  padding: [s, 0, 0, 0]  each l in all { box { height: 9 * s  Old(l, s) } } } }
+part OldPlayers(numbers, s) {
+  let count = len(players.all)
+  let columns = max(1, floor((count + 19) / 20))
+  let deep = floor((count + columns - 1) / columns)
+  let head = players.heads ? 9 : 0
+  let one = floor(min(columns * (head + players.wide + players.points + 13), gui.w - 50) / columns)
+  let wide = one * columns + (columns - 1) * 5
+  column {
+    absolute: true  left: 50%  x: -50%  top: 9 * s  gap: 0  align: center
+    if len(players.above) { OldLines(players.above, wide, s) }
+    row {
+      padding: s  gap: 5 * s  fill: #00000080
+      each c in range(columns) {
+        column {
+          width: one * s
+          each p in players.all {
+            if floor(index / deep) == c {
+              box {
+                width: one * s  height: 9 * s
+                box { width: one * s  height: 8 * s  fill: #ffffff20 }
+                if head { box { absolute: true  left: 0  top: 0  width: 8 * s  height: 8 * s  piece: "head " + index } }
+                box { absolute: true  left: head * s  top: 0  opacity: p.away ? 0.565 : 1  Old(p.name, s) }
+                if p.score != "" {
+                  if players.hearts {
+                    let points = number(p.score)
+                    let most = max(10, ceil(points / 2))
+                    each h in range(most) { Cut("icons", 16, 0, 9, 9, head + players.wide + 1 + h * min(86 / most, 9), 0, s)  if points > h * 2 { Cut("icons", points == h * 2 + 1 ? 61 : 52, 0, 9, 9, head + players.wide + 1 + h * min(86 / most, 9), 0, s) } }
+                  } else { box { absolute: true  right: 12 * s  top: 0  Shady(p.score, s, #ffff55) } }
+                }
+                if numbers { box { absolute: true  right: 0  top: s  Shady(p.ping < 0 ? "?" : p.ping, s * 0.75, p.ping < 0 ? #aaaaaa : p.ping < 80 ? #55ff55 : p.ping < 160 ? #ffff55 : p.ping < 300 ? #ffaa00 : #ff5555) } }
+                else { Cut("icons", 0, 176 + 8 * (p.ping < 0 ? 5 : p.ping < 150 ? 0 : p.ping < 300 ? 1 : p.ping < 600 ? 2 : p.ping < 1000 ? 3 : 4), 10, 8, one - 11, 0, s) }
+              }
+            }
+          }
+        }
+      }
+    }
+    if len(players.below) { OldLines(players.below, wide, s) }
+  }
+}
+
+// A readout needs 6 for its padding and 4 to the next one, and each line of it 20.
+screen hud {
+  color: ink
+
+  // What the game has in its HUD. Its own pixels start at the top left, and the
+  // last ones can lie half outside of the window, so its look follows that.
+  if gui and game {
+    let u = gui.unit
+    let aside = classic ? gui.right : 0
+    let below = classic ? gui.down : 0
+    let on = plugins.hotbar
+    if on.on and game.hotbar { box { label: "Hotbar"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 0 : 2 * u  box { x: aside  y: below  Hotbar(on, u * on.set.size) } } }
+    let life = plugins.health
+    if life.on and game.health { box { label: "Health and armor"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 30 * u : 32 * u  box { x: aside  y: below  Health(life, u * life.set.size) } } }
+    let food = plugins.hunger
+    if food.on and (game.food or game.mount or game.air) { box { label: "Food and air"  absolute: true  left: 50%  x: 10 * u  bottom: classic ? 30 * u : 32 * u  box { x: aside  y: below  Hunger(food, u * food.set.size) } } }
+    let level = plugins.experience
+    if level.on and (game.experience or game.jump) { box { label: "Experience"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 24 * u : 26 * u  box { x: aside  y: below  Experience(level, u * level.set.size) } } }
+    let named = plugins.item_name
+    if named.on and game.item_name { box { label: "Item name"  absolute: true  left: 50%  x: -50%  bottom: (game.item_name.low ? 37 : 51) * u  box { y: below  Words(game.item_name, u * named.set.size, true) } } }
+    let large = plugins.titles
+    if large.on and game.action { box { label: "Message above the hotbar"  absolute: true  left: 50%  x: -50%  bottom: 64 * u  box { y: below  Words(game.action, u * large.set.size, false) } } }
+    if large.on and game.title { box { label: "Titles"  absolute: true  left: 50%  x: -50%  top: 50%  y: -40 * u  box { y: classic ? floor(gui.h / 2) * u - height / 2 : 0  Title(game.title, u * large.set.size) } } }
+    let boss = plugins.boss_bar
+    if boss.on and game.boss { box { label: "Boss health"  absolute: true  left: 50%  x: -91 * u  top: plugins.compass.on ? 72 : 2 * u  box { x: aside  Boss(boss, u * boss.set.size) } } }
+    let side = plugins.scoreboard
+    if side.on and side.set.hide == 0 and game.board { box { label: "Scoreboard"  absolute: true  right: u  top: (floor(gui.h / 2) + floor(len(game.board.rows) * 3) - len(game.board.rows) * 9 - 10) * u  Board(side, u * side.set.size) } }
+    if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: 28 * u  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width, width - 24)  height: classic ? messages.rows * 9 * u * messages.scale : messages.closed  y: below  Chat() } }
+    let facts = plugins.debug
+    if facts.on and game.debug {
+      box { label: "Debug screen, left"  absolute: true  left: u  top: u  Facts(game.debug.left, false, facts.set.back == 1, u * facts.set.size) }
+      box { label: "Debug screen, right"  absolute: true  right: u  top: u  box { x: classic ? gui.w * u - width : 0  Facts(game.debug.right, true, facts.set.back == 1, u * facts.set.size) } }
+    }
+  }
+
+  if not game.debug {
+  // Readouts, one below the other until you move them.
+  let y0 = speed ? 26 + 100 + 22 * len(speed.rows) + (speed.recording ? 22 : 0) + (speed.lowered != "" ? 24 : 0) : 12
+  if plugins.fps.on { box { label: "Frames per second"  absolute: true  left: 12  top: y0  Plate(plugins.fps, true) } }
+  let y1 = y0 + (plugins.fps.on ? 4 + 26 * plugins.fps.opt.look_size : 0)
+  if plugins.cps.on { box { label: "Clicks per second"  absolute: true  left: 12  top: y1  Plate(plugins.cps, true) } }
+  let y2 = y1 + (plugins.cps.on ? 4 + 26 * plugins.cps.opt.look_size : 0)
+  if plugins.ping.on { box { label: "Ping"  absolute: true  left: 12  top: y2  Plate(plugins.ping, true) } }
+  let y3 = y2 + (plugins.ping.on ? 4 + 26 * plugins.ping.opt.look_size : 0)
+  if plugins.coordinates.on { box { label: "Coordinates"  absolute: true  left: 12  top: y3  Where(plugins.coordinates) } }
+  let y4 = y3 + (plugins.coordinates.on ? 4 + (plugins.coordinates.opt.across ? 26 : 10 + 19 * max(1, len(plugins.coordinates.rows) - 3)) * plugins.coordinates.opt.look_size : 0)
+  if plugins.direction.on { box { label: "Direction"  absolute: true  left: 12  top: y4  Plate(plugins.direction, true) } }
+  let y5 = y4 + (plugins.direction.on ? 4 + 26 * plugins.direction.opt.look_size : 0)
+  if plugins.clock.on { box { label: "Clock"  absolute: true  left: 12  top: y5  Plate(plugins.clock, true) } }
+  let y6 = y5 + (plugins.clock.on ? 4 + 26 * plugins.clock.opt.look_size : 0)
+  if plugins.speed.on { box { label: "Speed"  absolute: true  left: 12  top: y6  Plate(plugins.speed, true) } }
+  let y7 = y6 + (plugins.speed.on ? 4 + 26 * plugins.speed.opt.look_size : 0)
+  if plugins.reach.on { box { label: "Reach"  absolute: true  left: 12  top: y7  Plate(plugins.reach, true) } }
+  let y8 = y7 + (plugins.reach.on ? 4 + 26 * plugins.reach.opt.look_size : 0)
+  if plugins.combo.on { box { label: "Combo"  absolute: true  left: 12  top: y8  Plate(plugins.combo, true) } }
+  let y9 = y8 + (plugins.combo.on ? 4 + 26 * plugins.combo.opt.look_size : 0)
+  if plugins.food.on { box { label: "Food"  absolute: true  left: 12  top: y9  Plate(plugins.food, true) } }
+  let y10 = y9 + (plugins.food.on ? 4 + 26 * plugins.food.opt.look_size : 0)
+  if plugins.day.on { box { label: "Day"  absolute: true  left: 12  top: y10  Plate(plugins.day, true) } }
+  let y11 = y10 + (plugins.day.on ? 4 + 26 * plugins.day.opt.look_size : 0)
+  if plugins.memory.on { box { label: "Memory"  absolute: true  left: 12  top: y11  Plate(plugins.memory, true) } }
+  let y12 = y11 + (plugins.memory.on ? 4 + 26 * plugins.memory.opt.look_size : 0)
+  if plugins.address.on { box { label: "Server address"  absolute: true  left: 12  top: y12  Plate(plugins.address, true) } }
+  let y13 = y12 + (plugins.address.on ? 4 + 26 * plugins.address.opt.look_size : 0)
+  if plugins.pack.on { box { label: "Resource pack"  absolute: true  left: 12  top: y13  Plate(plugins.pack, true) } }
+  let y14 = y13 + (plugins.pack.on ? 4 + 26 * plugins.pack.opt.look_size : 0)
+  if plugins.stopwatch.on { box { label: "Stopwatch"  absolute: true  left: 12  top: y14  Plate(plugins.stopwatch, true) } }
+  let y15 = y14 + (plugins.stopwatch.on ? 4 + 26 * plugins.stopwatch.opt.look_size : 0)
+  if plugins.graphics_card.on { box { label: "Graphics card"  absolute: true  left: 12  top: y15  Plate(plugins.graphics_card, true) } }
+  let y16 = y15 + (plugins.graphics_card.on ? 4 + 26 * plugins.graphics_card.opt.look_size : 0)
+  if plugins.frame_graph.on { box { label: "Frame graph"  absolute: true  left: 12  top: y16  Graph(plugins.frame_graph) } }
+  let y17 = y16 + (plugins.frame_graph.on ? 4 + 68 * plugins.frame_graph.opt.look_size : 0)
+  if plugins.keystrokes.on { box { label: "Keystrokes"  absolute: true  left: 12  top: y17 + 4  Keys(plugins.keystrokes) } }
+  // Where the time goes, from the page about speed. It moves the rest down.
+  if speed {
+    column {
+      label: "Speed of the game"  absolute: true  left: 12  top: 12  width: 330  padding: [10, 12]  gap: 6  radius: 8  fill: plate  size: 13  weight: 640
+      row { align: center  text { text: speed.fps + " FPS"  grow: 1  size: 15  weight: 760 }  text { text: speed.ms  color: soft } }
+      row { height: 48  gap: 1.5  align: end  each b in speed.bars { box { grow: 1  width: 0  height: max(1.5, 48 * b.high)  fill: b.slow ? #ffb185 : accent } } }
+      each r in speed.rows { row { text { text: r.name  grow: 1  color: soft }  text { text: r.time } } }
+      if speed.recording { text { text: "Recording" } }
+      if speed.lowered != "" { text { text: speed.lowered  color: #ffd2b0  wrap: true } }
+    }
+  }
+  // Plugins that this theme doesn't know yet.
+  column {
+    label: "Other plugins"  absolute: true  left: 12  top: y17 + (plugins.keystrokes.on ? 200 * plugins.keystrokes.opt.look_size : 0)  gap: 4  align: start
+    each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
+  }
+
+  if plugins.effects.on { box { label: "Effects"  absolute: true  right: 12  top: 12  Plate(plugins.effects, false) } }
+  if plugins.compass.on { box { label: "Compass"  absolute: true  left: 50%  x: -50%  top: 12  Compass(plugins.compass) } }
+  let effects = plugins.effects.on ? 4 + (6 + 24 * len(plugins.effects.rows)) * plugins.effects.opt.look_size : 0
+  if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 12  top: 12 + effects  Told(plugins.notifications) } }
+  let worn = max(plugins.armor.on ? 8 + (6 + 24 * (plugins.armor.opt.across ? 1 : len(plugins.armor.rows))) * plugins.armor.opt.look_size : 0, plugins.supplies.on ? 8 + (6 + 24 * len(plugins.supplies.rows)) * plugins.supplies.opt.look_size : 0)
+  if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 12  bottom: 12 + worn  Bag(plugins.inventory) } }
+  if plugins.armor.on { box { label: "Armor"  absolute: true  right: 12  bottom: 12  Plate(plugins.armor, plugins.armor.opt.across) } }
+  if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on and not plugins.armor.opt.across ? 20 + (plugins.armor.opt.wear == "Left of all" ? 100 : 76) * plugins.armor.opt.look_size : 12  bottom: plugins.armor.on and plugins.armor.opt.across ? 16 + 30 * plugins.armor.opt.look_size : 12  Plate(plugins.supplies, false) } }
+  if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 12  bottom: 12  Plate(plugins.sprint, true) } }
+  if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: plugins.sprint.on ? 12 + (plugins.sprint.opt.how ? 170 : 138) * plugins.sprint.opt.look_size : 12  bottom: 12  Plate(plugins.sneak, true) } }
+
+  }
+
+  // What Kestrel itself has to say, such as which profile a server switched to.
+  if message != "" {
+    row {
+      absolute: true  left: 50%  x: -50%  top: 64  min_height: 34  max_width: min(width - 32, 560)  padding: [6, 16]  radius: 8  align: center
+      fill: plate  size: 14  weight: 680  enter 220ms out { y: -10  opacity: 0 }
+      text { text: message  wrap: true }
+    }
+  }
+
+  if players and plugins.tablist.on { if classic { OldPlayers(plugins.tablist.set.number == 1, gui.unit * plugins.tablist.set.size) } else { box { width: 100%  height: 100%  absolute: true  left: 0  top: 0  scale: plugins.tablist.set.size  Players(plugins.tablist.set.number == 1) } } }
+}
