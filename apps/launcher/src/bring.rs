@@ -570,16 +570,20 @@ impl Desk {
         }
     }
     /// Files were dropped on the window.
-    pub fn dropped(&mut self, path: &Path) -> Work {
+    pub fn dropped(&mut self, path: &Path) -> Option<Work> {
         let end = path.extension().unwrap_or_default().to_string_lossy();
-        if [share::PROFILE, share::THEME].contains(&&*end.to_lowercase()) {
-            return Work::Read(path.into());
+        if end.eq_ignore_ascii_case("wasm") {
+            self.add_plugin(path);
+            return None;
         }
-        Work::Take {
+        if [share::PROFILE, share::THEME].contains(&&*end.to_lowercase()) {
+            return Some(Work::Read(path.into()));
+        }
+        Some(Work::Take {
             path: path.into(),
             root: self.library.root.clone(),
             play: self.library.play_folder(),
-        }
+        })
     }
     pub fn copying(&mut self, now: Step) {
         if let Import::Copying(_, step, _) = &mut self.bring.import {

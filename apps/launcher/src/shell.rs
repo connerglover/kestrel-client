@@ -16,7 +16,7 @@ use kestrel_interface::{
 use kestrel_store::machine::Machine;
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -32,6 +32,8 @@ use winit::{
 enum Event {
     Picked(PathBuf),
     PickedPlugin(PathBuf),
+    PickedOwn(PathBuf),
+    Try,
     PickedFolder(PathBuf),
     PickedShared(PathBuf),
     PickedPicture(PathBuf),
@@ -601,7 +603,17 @@ impl App {
     }
     fn work(&mut self, events: &ActiveEventLoop) {
         let light = self.desk.library.look.light;
-        for ask in self.desk.work() {
+        let asks = self.desk.work();
+        self.carry_out(events, asks);
+        if light != self.desk.library.look.light {
+            self.dress();
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+    fn carry_out(&mut self, events: &ActiveEventLoop, asks: Vec<Ask>) {
+        for ask in asks {
             let Some(window) = self.window.clone() else {
                 return;
             };
@@ -691,6 +703,24 @@ impl App {
                         .add_filter("Kestrel plugins", &["wasm"]);
                     self.pick(dialog.pick_file(), Event::PickedPlugin);
                 }
+                Ask::PickOwn => {
+                    let dialog = rfd::AsyncFileDialog::new()
+                        .set_parent(&window)
+                        .set_title("Choose the plugin you are building")
+                        .add_filter("Kestrel plugins", &["wasm"]);
+                    self.pick(dialog.pick_file(), Event::PickedOwn);
+                }
+                Ask::Try(stop) => {
+                    let events = self.events.clone();
+                    thread::spawn(move || {
+                        while !stop.0.load(Ordering::Relaxed) {
+                            if events.send_event(Event::Try).is_err() {
+                                return;
+                            }
+                            thread::sleep(Duration::from_millis(100));
+                        }
+                    });
+                }
                 Ask::Fetch(job) => {
                     let events = self.events.clone();
                     thread::spawn(move || {
@@ -719,12 +749,6 @@ impl App {
                     });
                 }
             }
-        }
-        if light != self.desk.library.look.light {
-            self.dress();
-        }
-        if let Some(window) = &self.window {
-            window.request_redraw();
         }
     }
 
@@ -987,6 +1011,11 @@ impl ApplicationHandler<Event> for App {
         match event {
             Event::Picked(program) => self.desk.add_build(&program),
             Event::PickedPlugin(file) => self.desk.add_plugin(&file),
+            Event::PickedOwn(file) => {
+                let asks = self.desk.make(&file);
+                self.carry_out(events, asks);
+            }
+            Event::Try => self.desk.try_out(),
             Event::PickedFolder(folder) => {
                 let work = self.desk.picked_folder(&folder);
                 self.begin(work);
@@ -1097,8 +1126,9 @@ impl ApplicationHandler<Event> for App {
                 if self.desk.editor.is_some() {
                     self.desk.bring_picture(&path);
                 } else {
-                    let work = self.desk.dropped(&path);
-                    self.begin(work);
+                    if let Some(work) = self.desk.dropped(&path) {
+                        self.begin(work);
+                    }
                 }
             }
             WindowEvent::Moved(_) => self.follow_desktop(),

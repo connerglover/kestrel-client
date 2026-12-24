@@ -128,6 +128,8 @@ pub struct Library {
     plugins: Vec<About>,
     /// Plugins the player added.
     added: BTreeSet<String>,
+    /// Earlier versions of those, by id.
+    versions: BTreeMap<String, Vec<about::Version>>,
     choices: Choices,
     /// Which profile the game uses for which server or world.
     rules: Kept<Rules>,
@@ -269,6 +271,7 @@ impl Library {
             account: Account::load(root),
             profiles,
             plugins: Vec::new(),
+            versions: BTreeMap::new(),
             added: BTreeSet::new(),
             choices,
             rules,
@@ -303,6 +306,9 @@ impl Library {
             problems,
         } = about::gather(&own_plugins(&self.root), &self.root.join("plugins"));
         self.plugins = all.into_iter().map(|p| p.0).collect();
+        let folder = self.root.join("plugins");
+        let earlier = |id: &String| (id.clone(), about::versions(id, &folder));
+        self.versions = added.iter().map(earlier).collect();
         self.added = added;
         (!problems.is_empty()).then(|| problems.join(" "))
     }
@@ -323,15 +329,34 @@ impl Library {
         self.choices.profile(selected);
         Ok(())
     }
-    pub fn add_plugin(&mut self, file: &Path) -> Result<String> {
+    /// Kestrel's own plugins, which nothing can take the place of.
+    fn own(&self) -> Vec<&About> {
         let own = self.plugins.iter().filter(|p| !self.added.contains(&p.id));
-        let own: Vec<_> = own.collect();
-        let about = about::add(file, &own, &self.root.join("plugins"))
-            .map_err(|e| format!("That plugin can't be added. {e}"))?;
+        own.collect()
+    }
+    /// Whether a plugin could be added, and the one it would replace.
+    pub fn check_plugin(&self, bytes: &[u8]) -> Result<(About, Option<About>)> {
+        let about = about::check(bytes, &self.own())?;
+        let old = self.plugins.iter().find(|p| p.id == about.id).cloned();
+        Ok((about, old))
+    }
+    /// Add a plugin and turn it on. `keep` keeps the version it replaces.
+    pub fn add_plugin(&mut self, bytes: &[u8], keep: bool) -> Result<String> {
+        let (about, old) = self.check_plugin(bytes)?;
+        // A game that is open looks at the choices when the file arrives.
+        self.choices.switch(&about.id, true)?;
+        let put = about::put(bytes, &self.own(), &self.root.join("plugins"), keep);
+        if put.is_err() && old.is_none() {
+            self.choices.rest(&about.id)?;
+        }
+        put?;
         self.find_plugins();
         self.sources.forget(&about.id)?;
-        self.choices.switch(&about.id, true)?;
         Ok(about.name)
+    }
+    /// How a plugin is set, for trying it outside of the game.
+    pub fn numbers(&self, about: &About) -> Vec<f32> {
+        self.choices.numbers(about)
     }
     /// Add or update a plugin that a source offered. Returns what to tell the player.
     pub fn install(&mut self, source: &str, offer: &Offer, bytes: &[u8]) -> Result<String> {
@@ -340,9 +365,7 @@ impl Library {
         if old.is_some() && self.sources.origin(&about.id) != Some(source) {
             return Err("You already have another plugin with its id.".into());
         }
-        let own = self.plugins.iter().filter(|p| !self.added.contains(&p.id));
-        let own: Vec<_> = own.collect();
-        about::put(bytes, &own, &self.root.join("plugins"))?;
+        about::put(bytes, &self.own(), &self.root.join("plugins"), true)?;
         self.sources.keep(source, offer)?;
         self.find_plugins();
         let (name, id) = (&about.name, &about.id);
@@ -352,16 +375,13 @@ impl Library {
                 "{name} is added. Turn it on when you want to use it."
             ));
         };
-        let more = |new: &[String], old: &[String]| new.iter().any(|n| !old.contains(n));
-        if more(&about.reads, &old.reads) || more(&about.changes, &old.changes) {
+        if about::grew(&about, &old) {
             self.choices.rest(id)?;
             return Ok(format!(
                 "{name} is updated. It can do more than before, so it is off until you turn it on again."
             ));
         }
-        Ok(format!(
-            "{name} is updated. A game that is open uses it after a restart."
-        ))
+        Ok(format!("{name} is updated."))
     }
     /// Whether a setting's name in the theme belongs to a plugin's key.
     pub fn takes_key(&self, id: &str) -> bool {
@@ -1448,6 +1468,16 @@ impl Library {
                 self.sources.forget(&plugin)?;
                 self.find_plugins();
             }
+            "plugin_back" => {
+                let (plugin, file) = (text(0), text(1));
+                if !self.added.contains(&plugin) {
+                    return Err("Only plugins you added have earlier versions.".into());
+                }
+                let folder = self.root.join("plugins");
+                let about = about::go_back(&plugin, &file, &self.own(), &folder)?;
+                self.sources.went_back(&plugin, &about.version)?;
+                self.find_plugins();
+            }
             "server_add" => {
                 if self.saved.servers.len() >= MOST {
                     return Err("Remove a server before adding another.".into());
@@ -1663,6 +1693,7 @@ impl Library {
             ("profile", current.map(profile).unwrap_or_default()),
             ("profiles", list.iter().enumerate().map(profile).collect()),
             ("plugins", plugins),
+            ("versions", self.versions_data()),
             ("sources", self.sources.data(&have)),
             ("sources_busy", self.sources.busy().into()),
             ("servers", servers.collect()),
@@ -1705,6 +1736,41 @@ impl Library {
         ]
         .into_iter()
         .map(|(k, v)| (k.into(), v))
+        .collect()
+    }
+}
+
+impl Library {
+    /// Every version of the plugins that the player added, the one in use first.
+    fn versions_data(&self) -> Value {
+        let folder = self.root.join("plugins");
+        let when = |time: Option<std::time::SystemTime>| {
+            let since = time.and_then(|t| t.elapsed().ok());
+            since.map_or(String::new(), |s| ago("Added", s.as_secs()))
+        };
+        let one = |plugin: &str, file: &str, version: &str, note: String| {
+            let name = match version {
+                "" => "No number".to_string(),
+                v => format!("Version {v}"),
+            };
+            Value::map([
+                ("plugin", plugin.into()),
+                ("file", file.into()),
+                ("name", name.as_str().into()),
+                ("note", note.as_str().into()),
+            ])
+        };
+        let all = self.versions.iter().filter(|v| !v.1.is_empty());
+        all.flat_map(|(id, earlier)| {
+            let now = self.plugins.iter().find(|p| p.id == *id);
+            let file = fs::metadata(folder.join(format!("{id}.wasm")));
+            let time = file.and_then(|f| f.modified()).ok();
+            let now = now.map(|p| one(id, "", &p.version, when(time)));
+            let earlier = earlier.iter();
+            now.into_iter()
+                .chain(earlier.map(|v| one(id, &v.file, &v.version, when(v.when))))
+                .collect::<Vec<_>>()
+        })
         .collect()
     }
 }
@@ -1769,10 +1835,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (mut lib, _) = Library::open(dir.path()).unwrap();
         let empty = plugin(dir.path(), "downloads", "mine", "Mine");
+        assert!(lib.add_plugin(&fs::read(&empty).unwrap(), true).is_err());
         assert!(
-            lib.add_plugin(&empty)
-                .unwrap_err()
-                .contains("can't be added")
+            !lib.choices
+                .on(&About::read(&fs::read(&empty).unwrap()).unwrap())
         );
         assert!(!dir.path().join("plugins/mine.wasm").exists());
         // Someone puts it in the folder themselves, under another name.
@@ -1801,7 +1867,7 @@ mod tests {
         let file = plugin(dir.path(), "own", "fps", "FPS counter");
         lib.find_plugins();
         assert!(
-            lib.add_plugin(&file)
+            lib.add_plugin(&fs::read(&file).unwrap(), true)
                 .unwrap_err()
                 .contains("already comes with")
         );

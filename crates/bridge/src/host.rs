@@ -23,7 +23,7 @@ use kestrel_overlay::{
 };
 use kestrel_plugins::{
     About, Choices, Plugins, Row,
-    about::{CHANGES, PAUSE},
+    about::{self, CHANGES, Found, PAUSE},
     choices,
     live::{Card, FRAMES, Frames, Game, News, Places, Pressed, SETTINGS, Wheel, Wire},
     panel,
@@ -35,8 +35,8 @@ use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::mpsc,
-    time::Instant,
+    sync::{Arc, Weak, mpsc},
+    time::{Duration, Instant, SystemTime},
 };
 
 // What the add-on should do after a frame.
@@ -89,6 +89,8 @@ pub struct Host {
     choices: Choices,
     /// Plugins that the player added.
     added: BTreeSet<String>,
+    /// All plugins, whenever a file of the player's own changed.
+    renewed: (Arc<()>, mpsc::Receiver<Found>),
     /// A plugin's setting that takes the next key.
     listening: Option<String>,
     /// What the HUD shows, until the plugins say something new.
@@ -140,6 +142,34 @@ pub struct Host {
 }
 
 /// What the launcher passed on.
+/// Send the plugins again whenever one of the player's own files changes. Ends
+/// with whoever holds the other end of `alive`.
+fn watch_plugins(
+    own: PathBuf,
+    added: PathBuf,
+    mut last: Vec<(PathBuf, Option<SystemTime>, u64)>,
+    alive: Weak<()>,
+) -> mpsc::Receiver<Found> {
+    let (send, new) = mpsc::channel();
+    let watch = move || {
+        while alive.upgrade().is_some() {
+            std::thread::sleep(Duration::from_millis(500));
+            let now = about::stamp(&added);
+            if now == last {
+                continue;
+            }
+            last = now;
+            if send.send(about::gather(&own, &added)).is_err() {
+                return;
+            }
+        }
+    };
+    // Without the thread, new files show after a restart.
+    let named = std::thread::Builder::new().name("kestrel-plugin-files".into());
+    let _ = named.spawn(watch);
+    new
+}
+
 /// What to say about a dropped file, and which kind it was.
 type Added = Result<(String, &'static str), String>;
 struct Launch {
@@ -337,12 +367,15 @@ impl Host {
             notices.push(hud.problem.clone());
         }
         let (own, added) = (addon.join("plugins"), home.join("plugins"));
-        let found = kestrel_plugins::about::gather(&own, &added);
+        let files = about::stamp(&added);
+        let found = about::gather(&own, &added);
         notices.extend(found.problems);
         let (choices, problem) = Choices::open(&home.join(choices::FILE), launch.profile);
         notices.extend(problem);
         let known = found.all.iter().map(|p| p.0.clone()).collect();
         let run = if launch.safe { Vec::new() } else { found.all };
+        let alive = Arc::new(());
+        let renewed = watch_plugins(own, added, files, Arc::downgrade(&alive));
         let mut plugins = Plugins::new(run)?;
         notices.extend(plugins.choose(&choices));
         if !notices.is_empty() {
@@ -369,6 +402,7 @@ impl Host {
             plugins,
             choices,
             added: found.added,
+            renewed: (alive, renewed),
             listening: None,
             shown: Shown::default(),
             start: Instant::now(),
@@ -975,7 +1009,17 @@ impl Host {
     /// Add what someone dropped on the window. Copying can take a while.
     fn take_drops(&mut self, now: f64) {
         crate::drops::watch();
-        let new = crate::drops::taken();
+        let (plugins, new): (Vec<_>, Vec<_>) = crate::drops::taken().into_iter().partition(|f| {
+            f.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("wasm"))
+        });
+        for file in plugins {
+            let said = self.add_plugin(&file).unwrap_or_else(|e| {
+                let name = file.file_name().unwrap_or_default().to_string_lossy();
+                format!("{name} can't be added. {e}")
+            });
+            self.announce(now, said);
+        }
         if let Some(Arrange { what, editor, .. }) = &mut self.arrange {
             let ui = match what {
                 What::Hud => self.hud.parts().0,
@@ -999,11 +1043,66 @@ impl Host {
             if !kind.is_empty() {
                 self.menu.request("dropped", vec![kind.into()]);
             }
-            if self.open {
-                self.menu.mention(said);
-            } else {
-                self.book.over(now, said);
+            self.announce(now, said);
+        }
+    }
+    /// Say something in the menu, or over the game.
+    fn announce(&mut self, now: f64, said: String) {
+        if self.open {
+            self.menu.mention(said);
+        } else {
+            self.book.over(now, said);
+        }
+    }
+    /// Keep a plugin that was dropped on the window. `renew` then finds its file.
+    /// A new one stays off, and so does one that can do more than before.
+    fn add_plugin(&mut self, file: &Path) -> Result<String, String> {
+        let own: Vec<_> = { self.known.iter() }
+            .filter(|a| !self.added.contains(&a.id))
+            .collect();
+        let bytes = about::load(file)?;
+        let new = about::check(&bytes, &own)?;
+        let old = self.known.iter().find(|a| a.id == new.id);
+        let name = &new.name;
+        let say = match old {
+            Some(old) if !about::grew(&new, old) => format!("{name} is updated."),
+            Some(_) => {
+                self.choices.rest(&new.id)?;
+                format!(
+                    "{name} is updated. It can do more than before, so it is off until you turn it on again."
+                )
             }
+            None => {
+                self.choices.rest(&new.id)?;
+                format!("{name} is added. Turn it on under Plugins.")
+            }
+        };
+        about::put(&bytes, &own, &self.home.join("plugins"), true)?;
+        Ok(say)
+    }
+    /// Take over plugin files that are new, different or gone.
+    fn renew(&mut self, now: f64) {
+        let Some(found) = self.renewed.1.try_iter().last() else {
+            return;
+        };
+        self.known = found.all.iter().map(|p| p.0.clone()).collect();
+        self.added = found.added;
+        let mut said = found.problems;
+        if !self.safe {
+            // The launcher may have turned it on along with adding it.
+            self.choices.refresh();
+            let (fresh, problems) = self.plugins.renew(found.all);
+            said.extend(problems);
+            let on: Vec<_> = { self.plugins.all() }
+                .filter(|a| self.choices.on(a) && fresh.contains(&a.name))
+                .map(|a| format!("{} is loaded.", a.name))
+                .collect();
+            said.extend(on);
+            self.choose();
+        }
+        self.list_plugins();
+        if !said.is_empty() {
+            self.announce(now, said.join(" "));
         }
     }
     /// Tell the game how the main menu should be, when that is different.
@@ -1779,6 +1878,7 @@ impl Host {
         self.paused = kind == 2;
         self.show_widgets(now);
         self.take_drops(now);
+        self.renew(now);
         self.save_book(!open);
         if open {
             self.show_card();

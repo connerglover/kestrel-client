@@ -2,7 +2,13 @@
 use crate::{Result, live::SETTINGS};
 use serde::Deserialize;
 use serde_json::Value;
-use std::{collections::BTreeSet, fs, io::Read, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 use wasmparser::{Parser, Payload};
 
 pub const MODULE_LIMIT: u64 = 512 * 1024;
@@ -125,6 +131,11 @@ pub struct About {
     pub note: String,
     /// The heading it is listed under.
     pub group: String,
+    /// Such as 1.2.0. Kestrel only shows it.
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
+    pub author: String,
     #[serde(default)]
     pub reads: Vec<String>,
     #[serde(default)]
@@ -318,6 +329,10 @@ impl About {
         if !plain(&self.group, 24) {
             return Err("It needs a group.".into());
         }
+        let fits = |text: &str, most: usize| text.is_empty() || plain(text, most);
+        if !fits(&self.version, 24) || !fits(&self.author, 40) {
+            return Err("Its version or its author's name is too long.".into());
+        }
         let ids: BTreeSet<_> = self.settings.iter().map(|s| &s.id).collect();
         if self.settings.len() > SETTINGS || ids.len() != self.settings.len() {
             return Err("It has too many settings, or two with one id.".into());
@@ -421,32 +436,207 @@ pub fn gather(own: &Path, added: &Path) -> Found {
     }
 }
 
-/// Copy a plugin into the player's own folder, once it is known to work.
-pub fn add(file: &Path, own: &[&About], folder: &Path) -> Result<About> {
-    put(&load(file)?, own, folder)
-}
-/// The same for a plugin that isn't a file yet.
-pub fn put(bytes: &[u8], own: &[&About], folder: &Path) -> Result<About> {
+/// Whether a plugin could be used here, without keeping it.
+pub fn check(bytes: &[u8], own: &[&About]) -> Result<About> {
     let about = About::read(bytes)?;
     if own.iter().any(|a| a.id == about.id) {
         return Err(format!("{} already comes with Kestrel.", about.name));
     }
     crate::Guest::new(about.clone(), bytes)?;
-    let failed = |e: std::io::Error| format!("It could not be saved. {e}");
-    fs::create_dir_all(folder).map_err(failed)?;
-    remove(&about.id, folder)?;
-    fs::write(folder.join(format!("{}.wasm", about.id)), bytes).map_err(failed)?;
     Ok(about)
 }
-/// Delete a plugin from the player's own folder, whatever its file is called.
-pub fn remove(id: &str, folder: &Path) -> Result<()> {
-    for file in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let file = file.path();
-        let plugin = file.extension().is_some_and(|e| e == "wasm");
-        let same = |b: Vec<u8>| About::read(&b).is_ok_and(|a| a.id == id);
-        if plugin && load(&file).is_ok_and(same) {
-            fs::remove_file(&file).map_err(|e| format!("It could not be removed. {e}"))?;
+/// Whether a new version can see or change more than the one before.
+pub fn grew(new: &About, old: &About) -> bool {
+    let more = |new: &[String], old: &[String]| new.iter().any(|n| !old.contains(n));
+    more(&new.reads, &old.reads) || more(&new.changes, &old.changes)
+}
+/// Put a plugin into the player's own folder, once it is known to work. The one
+/// it replaces is kept, unless `keep` is off.
+pub fn put(bytes: &[u8], own: &[&About], folder: &Path, keep: bool) -> Result<About> {
+    let about = check(bytes, own)?;
+    let failed = |e: std::io::Error| format!("It could not be saved. {e}");
+    fs::create_dir_all(folder).map_err(failed)?;
+    let place = folder.join(format!("{}.wasm", about.id));
+    let old = files_of(&about.id, folder);
+    if old == [place.clone()] && load(&place).is_ok_and(|b| b == bytes) {
+        return Ok(about);
+    }
+    // The game may look at any moment, so it never sees half a file.
+    let next = folder.join(format!("{}.{}.new", about.id, std::process::id()));
+    fs::write(&next, bytes).map_err(failed)?;
+    if keep {
+        for file in &old {
+            shelve(file, &about.id, folder).map_err(failed)?;
         }
     }
+    fs::rename(&next, &place).map_err(failed)?;
+    for file in old.iter().filter(|f| **f != place) {
+        fs::remove_file(file).map_err(failed)?;
+    }
+    Ok(about)
+}
+/// The files of a plugin in the player's own folder, whatever they are called.
+fn files_of(id: &str, folder: &Path) -> Vec<PathBuf> {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    all.map(|f| f.path())
+        .filter(|f| {
+            let same = |b: Vec<u8>| About::read(&b).is_ok_and(|a| a.id == id);
+            f.extension().is_some_and(|e| e == "wasm") && load(f).is_ok_and(same)
+        })
+        .collect()
+}
+/// Delete a plugin from the player's own folder, with its earlier versions.
+pub fn remove(id: &str, folder: &Path) -> Result<()> {
+    let failed = |e: std::io::Error| format!("It could not be removed. {e}");
+    for file in files_of(id, folder) {
+        fs::remove_file(&file).map_err(failed)?;
+    }
+    if !name(id) {
+        return Ok(());
+    }
+    match fs::remove_dir_all(folder.join(VERSIONS).join(id)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(e)),
+        _ => Ok(()),
+    }
+}
+
+/// Where earlier versions of the player's plugins are, in a folder for each.
+const VERSIONS: &str = "versions";
+/// How many earlier versions of a plugin are kept.
+const KEPT: usize = 5;
+
+/// An earlier version of a plugin.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Version {
+    /// The name of its file, for `go_back`.
+    pub file: String,
+    pub version: String,
+    pub when: Option<SystemTime>,
+}
+/// Earlier versions of a plugin, the newest first. Files that aren't one of
+/// them are left out.
+pub fn versions(id: &str, folder: &Path) -> Vec<Version> {
+    let all = numbered(&folder.join(VERSIONS).join(id));
+    let one = |(_, path): (u32, PathBuf)| {
+        let about = About::read(&load(&path).ok()?).ok()?;
+        (about.id == id).then(|| Version {
+            file: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into(),
+            version: about.version,
+            when: fs::metadata(&path).and_then(|m| m.modified()).ok(),
+        })
+    };
+    all.into_iter().rev().filter_map(one).collect()
+}
+/// Files called 1.wasm, 2.wasm and so on, in that order.
+fn numbered(folder: &Path) -> Vec<(u32, PathBuf)> {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    let one = |path: PathBuf| {
+        let number = path.file_name()?.to_str()?.strip_suffix(".wasm")?;
+        Some((number.parse().ok()?, path))
+    };
+    let mut all: Vec<_> = all.filter_map(|f| one(f.path())).collect();
+    all.sort();
+    all
+}
+/// Copy a plugin's file to its earlier versions. The same version is kept once.
+fn shelve(file: &Path, id: &str, folder: &Path) -> std::io::Result<()> {
+    let shelf = folder.join(VERSIONS).join(id);
+    fs::create_dir_all(&shelf)?;
+    let mut all = numbered(&shelf);
+    let bytes = fs::read(file)?;
+    let next = all.last().map_or(1, |l| l.0 + 1);
+    let mut same = Vec::new();
+    all.retain(|(_, path)| {
+        let twice = fs::read(path).is_ok_and(|b| b == bytes);
+        same.extend(twice.then(|| path.clone()));
+        !twice
+    });
+    fs::copy(file, shelf.join(format!("{next}.wasm")))?;
+    let old = all.len().saturating_sub(KEPT - 1);
+    for path in same.iter().chain(all[..old].iter().map(|a| &a.1)) {
+        fs::remove_file(path)?;
+    }
     Ok(())
+}
+/// Use an earlier version again. The one in use is kept in its place.
+pub fn go_back(id: &str, file: &str, own: &[&About], folder: &Path) -> Result<About> {
+    let known = versions(id, folder);
+    let version = known.iter().find(|v| v.file == file);
+    let version = version.ok_or("That version is no longer there.")?;
+    let path = folder.join(VERSIONS).join(id).join(&version.file);
+    let bytes = load(&path)?;
+    let about = put(&bytes, own, folder, true)?;
+    // Putting it back may have made room by removing this one already.
+    let _ = fs::remove_file(path);
+    Ok(about)
+}
+/// What tells that something in the player's own folder is different.
+pub fn stamp(folder: &Path) -> Vec<(PathBuf, Option<SystemTime>, u64)> {
+    let all = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut all: Vec<_> = all
+        .filter(|f| f.path().extension().is_some_and(|e| e == "wasm"))
+        .filter_map(|f| {
+            let about = f.metadata().ok()?;
+            Some((f.path(), about.modified().ok(), about.len()))
+        })
+        .collect();
+    all.sort();
+    all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn earlier_versions_are_kept_and_can_come_back() {
+        let made = |version: &str| {
+            let about = format!(
+                r#"{{\22id\22:\22mine\22,\22name\22:\22Mine\22,\22note\22:\22A test\22,\22group\22:\22HUD\22,\22version\22:\22{version}\22}}"#
+            );
+            wat::parse_str(format!(
+                r#"(module (memory (export "memory") 1 4) (@custom "kestrel" "{about}")
+                  (func (export "kestrel_input_v2") (result i32) i32.const 0)
+                  (func (export "kestrel_update_v2") (param i32) (result i64) i64.const 0))"#
+            ))
+            .unwrap()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let now = || folder_version(folder);
+        let old = || {
+            versions("mine", folder)
+                .into_iter()
+                .map(|v| v.version)
+                .collect::<Vec<_>>()
+        };
+        put(&made("1.0.0"), &[], folder, true).unwrap();
+        put(&made("1.0.0"), &[], folder, true).unwrap();
+        assert!(old().is_empty(), "The same file again is no new version.");
+        put(&made("1.1.0"), &[], folder, true).unwrap();
+        assert!(put(b"nonsense", &[], folder, true).is_err());
+        assert_eq!((now(), old()), ("1.1.0".into(), vec!["1.0.0".to_string()]));
+        let first = versions("mine", folder)[0].file.clone();
+        go_back("mine", &first, &[], folder).unwrap();
+        assert_eq!((now(), old()), ("1.0.0".into(), vec!["1.1.0".to_string()]));
+        assert!(go_back("mine", "../mine.wasm", &[], folder).is_err());
+        // Whoever builds it over and over doesn't fill the shelf.
+        put(&made("1.2.0"), &[], folder, false).unwrap();
+        assert_eq!((now(), old().len()), ("1.2.0".into(), 1));
+        for n in 0..9 {
+            put(&made(&format!("2.{n}.0")), &[], folder, true).unwrap();
+        }
+        assert_eq!(old(), ["2.7.0", "2.6.0", "2.5.0", "2.4.0", "2.3.0"]);
+        remove("mine", folder).unwrap();
+        assert!(old().is_empty() && stamp(folder).is_empty());
+    }
+    fn folder_version(at: &Path) -> String {
+        let (all, problems) = folder(&[at]);
+        assert!(all.len() == 1 && problems.is_empty());
+        all[0].0.version.clone()
+    }
 }

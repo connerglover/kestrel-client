@@ -420,14 +420,14 @@ fn a_profile_is_shared_and_added_on_another_computer() {
 
     other.click("Profiles");
     assert_eq!(other.click("Add a profile from a file"), [Ask::PickShared]);
-    let work = other.desk.dropped(&file);
+    let work = other.desk.dropped(&file).unwrap();
     assert_eq!(work, Work::Read(file.clone()));
     other.run(vec![Ask::Do(work)]);
     assert!(other.sees("Add Bed Wars?") && other.sees("1 plugin is missing"));
     assert!(!other.sees("HUD and menus"));
     other.click("Cancel");
     assert_eq!(profiles(&other), ["Default*"]);
-    let work = other.desk.dropped(&file);
+    let work = other.desk.dropped(&file).unwrap();
     other.run(vec![Ask::Do(work)]);
     other.click("Add as a new profile");
     assert_eq!(profiles(&other), ["Default", "Bed Wars*"]);
@@ -435,7 +435,7 @@ fn a_profile_is_shared_and_added_on_another_computer() {
     // A damaged file, and one that is something else.
     for bad in [&bytes[..bytes.len() / 2], b"hello"] {
         fs::write(&file, bad).unwrap();
-        let work = other.desk.dropped(&file);
+        let work = other.desk.dropped(&file).unwrap();
         other.run(vec![Ask::Do(work)]);
         assert!(other.sees("This file can't be added"));
         other.click("OK");
@@ -459,7 +459,7 @@ fn a_theme_is_shared_as_a_file() {
     let file = there.path().join(&name);
     fs::write(&file, bytes).unwrap();
     let mut other = Walk::new(there.path(), "kestrel");
-    let work = other.desk.dropped(&file);
+    let work = other.desk.dropped(&file).unwrap();
     other.run(vec![Ask::Do(work)]);
     assert!(other.sees("can't run anything") && !other.has("Add as a new profile"));
     other.click("Add theme");
@@ -485,7 +485,7 @@ fn dropped_files_go_where_they_belong() {
         ("Later", "another version"),
         ("notes.txt", "doesn't know what to do"),
     ] {
-        let work = w.desk.dropped(&from.path().join(name));
+        let work = w.desk.dropped(&from.path().join(name)).unwrap();
         w.run(vec![Ask::Do(work)]);
         assert!(w.desk.notice.contains(says), "{}", w.desk.notice);
         assert!(w.sees(says));

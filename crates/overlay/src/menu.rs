@@ -1237,6 +1237,13 @@ mod tests {
         assert_eq!(w.ui.named("home_view").text().as_ref(), "home");
         assert_eq!(w.click("Your skin, Guest"), ["skin_page"]);
         assert_eq!(w.ui.named("home_view").text().as_ref(), "you");
+        w.ui.set_state("page", "options".into());
+        w.wait();
+        let view = w.ui.named("home_view").text().to_string();
+        let room = view.strip_prefix("beside ").and_then(|n| n.parse().ok());
+        assert!(room.is_some_and(|n: u32| n < 500), "{view}");
+        w.ui.set_state("page", "skin".into());
+        w.wait();
         w.ui.insert("Notch");
         w.ui.press(Press::Enter);
         assert_eq!(w.done(), ["skin_find"]);

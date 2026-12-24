@@ -349,6 +349,16 @@ impl Sources {
             None => Ok(()),
         }
     }
+    /// The player uses another version of a plugin, which its source may have
+    /// an update for.
+    pub fn went_back(&mut self, id: &str, to: &str) -> Result<()> {
+        let Some(got) = self.saved.got.get_mut(id) else {
+            return Ok(());
+        };
+        // Without a number, any version of the source counts as newer.
+        got.version = version(to).map_or("0.0.0", |_| to).into();
+        self.save()
+    }
     /// The source a plugin came from.
     pub fn origin(&self, id: &str) -> Option<&str> {
         self.saved.got.get(id).map(|g| &*g.source)

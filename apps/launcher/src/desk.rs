@@ -1,10 +1,12 @@
 //! The launcher without a window: data, the current theme and what actions do.
 use crate::{
     bring::Bring,
+    designer::{self, Designer, Wanted},
     files::Work,
     last::Now,
     launch::{self, Checked, Running},
     library::{Library, Result},
+    making::{self, Making},
     sources, themes,
 };
 use kestrel_account::{Account, Problem};
@@ -13,6 +15,7 @@ use kestrel_interface::{
     Command, Ui, Value,
     theme::{Picture, WindowSpec},
 };
+use kestrel_plugins::{About, Guest, about};
 use std::{
     collections::BTreeMap,
     fs,
@@ -39,6 +42,10 @@ impl PartialEq for Stop {
 pub enum Ask {
     PickBuild,
     PickPlugin,
+    /// The file of a plugin that the player is making.
+    PickOwn,
+    /// Call `try_out` ten times a second until this is set.
+    Try(Stop),
     /// A folder to import from, for `picked_folder`.
     PickFolder,
     /// A profile or theme that someone shared.
@@ -137,6 +144,12 @@ struct Crash {
     plugins: Vec<String>,
 }
 
+/// A plugin that waits for the player to say yes.
+struct Adding {
+    file: String,
+    found: Result<(Vec<u8>, About, Option<About>)>,
+}
+
 pub struct Desk {
     pub library: Library,
     pub ui: Ui,
@@ -148,6 +161,10 @@ pub struct Desk {
     pub notice: String,
     /// A plugin's setting that takes the next key.
     listening: Option<String>,
+    adding: Option<Adding>,
+    making: Option<Making>,
+    /// Which pack's settings are open. The list of packs shows without one.
+    design: Option<Option<Designer>>,
     pub(crate) log: Option<std::path::PathBuf>,
     pub(crate) bring: Bring,
     pub running: Option<Running>,
@@ -201,6 +218,9 @@ impl Desk {
             wanted: String::new(),
             notice,
             listening: None,
+            adding: None,
+            making: None,
+            design: None,
             log: None,
             bring: Bring::default(),
             running: None,
@@ -366,6 +386,19 @@ impl Desk {
             ("blur", self.blur.into()),
             ("maximized", self.maximized.into()),
             ("dropping", self.dropping.into()),
+            ("adding", self.adding_data()),
+            (
+                "making",
+                self.making.as_ref().map(Making::data).unwrap_or_default(),
+            ),
+            (
+                "design",
+                match &self.design {
+                    None => Value::Null,
+                    Some(None) => designer::data(&self.packs()),
+                    Some(Some(d)) => d.data(),
+                },
+            ),
         ] {
             data.insert(k.into(), v);
         }
@@ -428,15 +461,146 @@ impl Desk {
         self.refresh();
     }
 
-    pub fn add_plugin(&mut self, file: &Path) {
-        self.notice = match self.library.add_plugin(file) {
-            Ok(name) => {
-                format!("{name} is added and on. A game that is open shows it after a restart.")
-            }
-            Err(e) => e,
-        };
+    /// Someone chose or dropped a plugin. Show what it is before keeping it.
+    pub fn add_plugin(&mut self, path: &Path) {
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        let found = about::load(path).and_then(|bytes| {
+            let (about, old) = self.library.check_plugin(&bytes)?;
+            Ok((bytes, about, old))
+        });
+        self.notice.clear();
         self.log = None;
+        let file = file.into_owned();
+        self.adding = Some(Adding { file, found });
+        // A theme without a place for the question gets the plugin, or a message.
+        if !self.ui.theme().uses("adding") {
+            self.take_plugin();
+        }
         self.refresh();
+    }
+    fn take_plugin(&mut self) {
+        let Some(Adding { file, found }) = self.adding.take() else {
+            return;
+        };
+        let done = found.and_then(|(bytes, ..)| self.library.add_plugin(&bytes, true));
+        self.notice = match done {
+            Ok(name) if self.running.is_some() => {
+                format!("{name} is on. The open game shows it too.")
+            }
+            Ok(name) => format!("{name} is on."),
+            Err(e) => format!("{file} can't be added. {e}"),
+        };
+    }
+    fn adding_data(&self) -> Value {
+        let Some(Adding { file, found }) = &self.adding else {
+            return Value::Null;
+        };
+        let (_, new, old) = match found {
+            Ok(found) => found,
+            Err(e) => {
+                return Value::map([
+                    ("problem", e.as_str().into()),
+                    ("file", file.as_str().into()),
+                ]);
+            }
+        };
+        let number = |a: &About| match &*a.version {
+            "" => "a version without a number".to_string(),
+            v => v.to_string(),
+        };
+        let sees = about::sees(&new.reads, &new.changes);
+        Value::map([
+            ("problem", "".into()),
+            ("file", file.as_str().into()),
+            ("name", new.name.as_str().into()),
+            ("note", new.note.as_str().into()),
+            ("version", new.version.as_str().into()),
+            ("author", new.author.as_str().into()),
+            ("sees", sees.as_str().into()),
+            (
+                "old",
+                old.as_ref().map(number).unwrap_or_default().as_str().into(),
+            ),
+            (
+                "more",
+                old.as_ref().is_some_and(|o| about::grew(new, o)).into(),
+            ),
+        ])
+    }
+
+    /// The player is making this plugin. Load it now and after every build.
+    pub fn make(&mut self, file: &Path) -> Vec<Ask> {
+        let making = Making::new(file);
+        let stop = making.stop.clone();
+        self.making = Some(making);
+        self.notice.clear();
+        self.refresh();
+        vec![Ask::Try(stop)]
+    }
+    /// Load a new build, and run the one that works once.
+    pub fn try_out(&mut self) {
+        let Some(making) = &mut self.making else {
+            return;
+        };
+        if let Some(built) = making.next() {
+            // The version from before all of this is kept, and not every build.
+            let first = making.builds == 0;
+            let library = &mut self.library;
+            making.load(built.and_then(|bytes| {
+                let guest = Guest::new(library.check_plugin(&bytes)?.0, &bytes)?;
+                library.add_plugin(&bytes, first)?;
+                Ok(guest)
+            }));
+            self.refresh();
+        }
+        if let Some(making) = &mut self.making {
+            let numbers = making.about().map(|a| self.library.numbers(a));
+            making.run(&numbers.unwrap_or_default());
+            let data = making.data();
+            self.ui.set_datum("making", data);
+        }
+    }
+    /// Where the game keeps shader packs.
+    fn packs(&self) -> std::path::PathBuf {
+        self.library.play_folder().join("shaders")
+    }
+    fn designer(&mut self) -> Result<&mut Designer> {
+        let open = self.design.as_mut().and_then(Option::as_mut);
+        open.ok_or("Open a shader pack first.".into())
+    }
+    fn design(&mut self, name: &str, args: &[Value], asks: &mut Vec<Ask>) -> Result<()> {
+        let word = |i: usize| args[i].text().to_string();
+        let count = |i: usize| args[i].num().unwrap_or(0.).max(0.) as usize;
+        match name {
+            "design_packs" => self.design = Some(None),
+            "design_new" => self.design = Some(Some(Designer::create(&self.packs())?)),
+            "design_open" => {
+                self.design = Some(Some(Designer::open(&self.packs(), &word(0))?));
+            }
+            "design_close" => self.design = None,
+            "design_page" => self.designer()?.show(count(0)),
+            "design_page_add" => self.designer()?.add_page(&word(0))?,
+            "design_page_remove" => self.designer()?.remove_page()?,
+            "design_move" => self.designer()?.carry(&word(0), count(1))?,
+            "design_put" => self.designer()?.put(&Wanted {
+                id: word(0),
+                label: word(1),
+                kind: word(2),
+                low: word(3),
+                high: word(4),
+                step: word(5),
+                choices: word(6),
+                when: word(7),
+            })?,
+            "design_remove" => self.designer()?.remove(&word(0))?,
+            "design_save" => {
+                self.designer()?.save()?;
+                self.notice = "The settings are saved. An open game takes them over.".into();
+            }
+            "design_file" => asks.push(Ask::Show(self.designer()?.file().into())),
+            _ => {}
+        }
+        Ok(())
     }
     /// A source or a plugin from one arrived, or didn't.
     pub fn fetched(&mut self, done: sources::Done) {
@@ -744,7 +908,32 @@ impl Desk {
     }
 
     pub fn act(&mut self, Command { name, args }: &Command, asks: &mut Vec<Ask>) -> Result<()> {
+        // Made-up values and settings that are being designed look like any
+        // other setting to a theme.
+        if let Some(how) = name.strip_prefix("option_") {
+            let id = args[0].text().to_string();
+            let value = args.get(1).cloned().unwrap_or_default();
+            if let Some(id) = id.strip_prefix(making::START) {
+                match (&mut self.making, how) {
+                    (Some(m), "type") => m.typed(id, &value.text()),
+                    (Some(m), _) => m.set(id, &value),
+                    _ => {}
+                }
+                return Ok(());
+            }
+            if let Some(id) = id.strip_prefix(designer::START) {
+                return self.designer()?.set(id, how, &value);
+            }
+        }
         match &**name {
+            "plugin_take" => {
+                self.take_plugin();
+                self.log = None;
+            }
+            "plugin_leave" => self.adding = None,
+            "making_pick" => asks.push(Ask::PickOwn),
+            "making_stop" => self.making = None,
+            design if design.starts_with("design_") => self.design(design, args, asks)?,
             "play" | "play_safe" | "join" => {
                 if self.getting.is_some() {
                     return Err("Minecraft is still being prepared.".into());

@@ -27,6 +27,15 @@ state file = ""          // The file that a dialog is about
 state look_for = ""      // The search on the Files page
 state new_name = ""
 state new_address = ""
+state item_id = ""       // The setting of a shader pack that a dialog is about. Empty for a new one
+state item_name = ""
+state item_label = ""
+state item_kind = "Switch"
+state item_low = "0"
+state item_high = "100"
+state item_step = "1"
+state item_choices = ""
+state item_when = ""
 state rule_id = 0         // The rule that is being changed. 0 is a new one
 state rule_own = false   // The rule is for the player's own worlds
 state rule_for = 0       // The profile it picks
@@ -79,13 +88,14 @@ let pages = [["home", "Home", i_home], ["profiles", "Profiles", i_profile], ["pl
 let open_id = shown == 0 ? profile.id : shown
 let page_at = page == "home" ? 0 : page == "profiles" or page == "profile" ? 1 : page == "plugins" ? 2 : page == "sources" ? 3 : page == "files" ? 4 : 5
 // Something shared can arrive at any time, so it comes first.
-let dialog = shared ? "shared" : share ? "share" : asking
+let dialog = adding ? "adding" : shared ? "shared" : share ? "share" : asking
 let page_name = page == "home" ? profile.name : page == "profile" ? (shown == 0 ? profile.name : "Profile") : page == "profiles" ? "Profiles" : page == "plugins" ? "Plugins" : page == "sources" ? "Sources" : page == "files" ? "Files" : "Settings"
 
 key "ctrl+k" { if not setup.on { set query = ""  set finding = not finding } }
 key "ctrl+s" { set folded = not folded }
 key "escape" {
   if ways { set ways = false }
+  else if adding { plugin_leave() }
   else if shared { shared_clear() }
   else if share { share_clear() }
   else if asking == "import" { import_clear()  set asking = "" }
@@ -352,13 +362,18 @@ screen launcher {
         align: center  gap: 6  padding: [34, 44]  radius: 14  fill: sheet  border: 2  border_color: strong
         Glyph(i_drop, 34)
         text { text: "Drop it to add it"  size: 19  weight: 740  margin: [6, 0, 0, 0] }
-        text { text: "Worlds, resource packs, profiles and themes"  color: soft }
+        text { text: "Worlds, resource packs, plugins, profiles and themes"  color: soft }
       }
     }
   }
   Notice()
   if finding { Search() }
   if dialog == "server" { AskServer() }
+  else if dialog == "adding" { AskAdding(adding) }
+  else if dialog == "plugin" { AskPlugin() }
+  else if dialog == "item" { AskItem() }
+  else if dialog == "page" { AskPage() }
+  else if dialog == "leave" { AskLeave() }
   else if dialog == "source" { AskSource() }
   else if dialog != "" { AskProfile() }
 }
@@ -726,13 +741,15 @@ let accounts_first = account.state == "in" and len(accounts) > 0 ? pick(accounts
 part Plugins() {
   column {
     grow: 1  scroll: true  align: center  padding: clamp(width * 0.044, 22, 56)
-    if plugin == "" {
+    if making { Making(making) }
+    else if design { if design.open { Design(design) } else { DesignPacks(design) } }
+    else if plugin == "" {
       column {
         width: 100%  max_width: 720
         enter 240ms { opacity: 0 }
         row { align: center  gap: 12
           text { text: "Plugins"  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
-          row { radius: 8  on click { plugin_add() }  Button("Add a plugin", false) }
+          row { radius: 8  on click { set asking = "plugin" }  Button("Add a plugin", false) }
         }
         text { text: "For the " + profile.name + " profile. Changes also show in a game that is open once you pause it."  color: soft  wrap: true  margin: [8, 0, 0, 0] }
         each p in plugins {
@@ -746,6 +763,10 @@ part Plugins() {
           Rule()
         }
         if len(plugins) == 0 { text { text: "There are no plugins here. Install Kestrel again to get its own, or add one."  color: soft  wrap: true  margin: [18, 0] } }
+        Heading("Make your own")
+        row { min_height: 60  gap: 14  align: center  padding: [8, 2]  Words("A plugin", "Try each build with made-up data as soon as it is there")  row { radius: 8  label: "Choose the plugin you are making"  on click { making_pick() }  Button("Choose a file", false) } }
+        Rule()
+        row { min_height: 60  gap: 14  align: center  padding: [8, 2]  Words("Settings of a shader pack", "Order, add and remove what players can change")  row { radius: 8  label: "Design a shader pack's settings"  on click { design_packs() }  Button("Open", false) } }
       }
     } else {
       each p in plugins { if p.id == plugin { Plugin(p) } }
@@ -765,8 +786,148 @@ part Plugin(p) {
     }
     text { text: p.note + (p.sees == "" ? "" : " " + p.sees)  color: soft  wrap: true  margin: [8, 0, 14, 0] }
     each c in p.settings { if c.under != "" { Heading(c.under) }  Control(c)  Rule() }
+    if p.added {
+      each v in versions {
+        if v.plugin == p.id {
+          if v.file == "" { Heading("Versions") }
+          row {
+            min_height: 56  gap: 14  align: center  padding: [8, 2]
+            Words(v.name, v.note)
+            if v.file == "" { text { text: "In use"  size: 13  color: soft } }
+            else { row { radius: 8  label: "Go back to " + v.name + ", " + v.note  on click { plugin_back(p.id, v.file) }  Button("Go back to this", false) } }
+          }
+          Rule()
+        }
+      }
+    }
   }
 }
+part Back(name) { row { label: name  width: 32  height: 32  radius: 8  align: center  justify: center  fill: hover ? hovered : clear  Glyph("m14 6-6 6 6 6", 20) } }
+part Pick(name, here) {
+  row { grow: 1  height: 30  padding: [0, 10]  radius: 7  align: center  size: 13  fill: here ? chosen : hover ? faint : clear  color: here or hover ? ink : soft  text { text: name } }
+}
+part Told(name, note, color) {
+  row {
+    padding: [12, 14]  radius: 10  gap: 12  align: center  fill: faint  margin: [6, 0]
+    box { width: 8  height: 8  radius: 4  fill: color  shrink: 0 }
+    column { grow: 1  width: 0  gap: 1  text { text: name  weight: 600 }  if note != "" { text { text: note  size: 12.5  color: soft  wrap: true } } }
+  }
+}
+// A plugin that the player is writing. Every build loads by itself.
+part Making(m) {
+  column {
+    width: 100%  max_width: 720
+    enter 240ms { opacity: 0 }
+    row { align: center  gap: 12
+      text { text: m.name  size: 34  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+      row { radius: 8  label: "Stop watching this plugin"  on click { set typing = ""  making_stop() }  Button("Stop", false) }
+    }
+    text { text: "Kestrel watches " + m.file + " and loads it again whenever you build it. It is added and turned on, so an open game follows along."  color: soft  wrap: true  margin: [8, 0, 10, 0] }
+    if m.state == "waiting" { Told("Waiting for the first build", "The file has to be there and finished.", soft) }
+    if m.state == "good" { Told((m.again ? "Loaded again " : "Loaded ") + m.when, running ? "The open game takes it over too." : "", dark ? #8fe0ab : #1f8a4c) }
+    if m.state == "odd" { Told("Loaded, but Kestrel ignores part of it", "See the messages below.", dark ? #ffd98a : #9a6a00) }
+    if m.state == "bad" { Told(m.running ? "The new build doesn't load" : "It doesn't run", (m.running ? "The last working one keeps running. " : "") + m.problem, bad) }
+    if m.running {
+      Heading("Test data")
+      each c in m.values { Control(c)  Rule() }
+      Heading("What it shows")
+      column {
+        padding: [12, 14]  radius: 10  fill: faint  gap: 4  margin: [4, 0, 0, 0]
+        each s in m.shows { if index < 12 { text { text: s  weight: 600 } } }
+        if len(m.shows) > 12 { text { text: (len(m.shows) - 12) + " more"  color: soft } }
+        if len(m.shows) == 0 { text { text: "Nothing right now"  color: soft } }
+      }
+      text { text: m.cost + " for each run, " + m.memory + " of memory"  size: 12.5  color: soft  margin: [8, 0, 0, 0] }
+    }
+    if len(m.lines) > 0 {
+      Heading("Messages")
+      column { padding: [12, 14]  radius: 10  fill: faint  gap: 4  margin: [4, 0, 0, 0]  each l in m.lines { text { text: l  size: 13  color: index == 0 ? ink : soft  wrap: true } } }
+    }
+  }
+}
+// Shader packs whose settings can be arranged.
+part DesignPacks(d) {
+  column {
+    width: 100%  max_width: 720
+    enter 240ms { opacity: 0 }
+    row { align: center  gap: 12
+      row { radius: 8  label: "Back to plugins"  on click { design_close() }  Back("") }
+      text { text: "Settings of a shader pack"  size: clamp(width * 0.03, 24, 34)  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+      row { radius: 8  on click { design_new() }  Button("New pack", false) }
+    }
+    text { text: "Choose what players can change about your look, and in which order. A new pack starts as a copy of Kestrel's own."  color: soft  wrap: true  margin: [8, 0, 14, 0] }
+    each p in d.packs {
+      row { min_height: 56  gap: 14  align: center  padding: [8, 2]  Words(p.name, p.id)  row { radius: 8  label: "Open " + p.name  on click { design_open(p.id) }  Button("Open", false) } }
+      Rule()
+    }
+    if len(d.packs) == 0 { text { text: "There are no packs of your own yet."  color: soft  margin: [18, 0] } }
+  }
+}
+part Design(d) {
+  column {
+    width: 100%  max_width: 1080
+    enter 240ms { opacity: 0 }
+    row { align: center  gap: 10
+      row { radius: 8  label: "Back to the packs"  on click { set typing = ""  if d.changed { set asking = "leave" } else { design_close()  design_packs() } }  Back("") }
+      text { text: d.name  size: clamp(width * 0.03, 24, 34)  weight: 770  spacing: -0.06  line: 1.1  grow: 1 }
+      row { radius: 8  label: "Show the pack's file"  on click { design_file() }  Button("Show file", false) }
+      row { radius: 8  label: "Save the settings"  disabled: not d.changed  opacity: d.changed ? 1 : 0.5  on click { design_save() }  Button("Save", true) }
+    }
+    row {
+      wrap: true  gap: 4  margin: [14, 0, 6, 0]  align: center
+      each p in d.pages { row { radius: 7  label: "Page " + p.name  on click { set typing = ""  design_page(p.index) }  Choice(p.name, p.here) } }
+      row { radius: 7  on click { set new_name = ""  set asking = "page" }  Choice("Add a page", false) }
+    }
+    row {
+      let beside = width >= 1100
+      gap: beside ? 26 : 0  align: start  wrap: not beside
+      column {
+        grow: beside ? 1 : 0  width: beside ? 0 : 100%
+        Heading("Order")
+        text { text: "Drag a setting to move it, or select it and use the arrow keys."  size: 12.5  color: soft  wrap: true  margin: [0, 0, 6, 0] }
+        each c in d.items {
+          row {
+            label: "Move " + c.label
+            min_height: 54  gap: 10  align: center  padding: [6, 8]  margin: [0, -8]  radius: 9  fill: hover ? faint : clear
+            animate y 200ms
+            on carry { design_move(c.id, over) }
+            Glyph("M9 6.500v.1M15 6.500v.1M9 12v.1M15 12v.1M9 17.500v.1M15 17.500v.1", 18)
+            column { grow: 1  width: 0  text { text: c.label  weight: 600 }  text { text: c.note  size: 12.5  color: soft  wrap: true } }
+            row {
+              radius: 8  label: "Change " + c.label  shrink: 0
+              on click {
+                set item_id = c.id  set item_name = c.label  set item_label = c.label  set item_kind = c.kind  set item_when = c.when
+                set item_low = c.low == "" ? "0" : c.low  set item_high = c.high == "" ? "100" : c.high  set item_step = c.step == "" ? "1" : c.step  set item_choices = c.choices
+                set asking = "item"
+              }
+              Button("Change", false)
+            }
+          }
+        }
+        if len(d.items) == 0 { text { text: "This page is empty. An empty page isn't saved."  color: soft  wrap: true  margin: [8, 0] } }
+        row {
+          gap: 8  margin: [12, 0, 0, 0]
+          row {
+            radius: 8
+            on click {
+              set item_id = ""  set item_name = ""  set item_label = ""  set item_kind = "Switch"  set item_when = ""  set item_low = "0"  set item_high = "100"  set item_step = "1"  set item_choices = ""
+              set asking = "item"
+            }
+            Button("Add a setting", false)
+          }
+          if len(d.items) == 0 and len(d.pages) > 1 { row { radius: 8  on click { design_page_remove() }  Button("Remove this page", false) } }
+        }
+      }
+      column {
+        grow: beside ? 1 : 0  width: beside ? 0 : 100%
+        Heading("What players see")
+        text { text: "What you choose here is where each setting starts."  size: 12.5  color: soft  wrap: true  margin: [0, 0, 6, 0] }
+        column { padding: [6, 14]  radius: 12  fill: faint  each c in d.shows { Control(c)  if index < len(d.shows) - 1 { Rule() } } }
+      }
+    }
+  }
+}
+
 // One setting of a plugin.
 part Control(c) {
   row {
@@ -794,7 +955,7 @@ part Control(c) {
       Typed(c)
       box {
         label: c.label  value: c.at  step: c.step
-        width: clamp(width * 0.18, 110, 200)  height: 30  justify: center  radius: 8  shrink: 0
+        width: design and page == "plugins" ? 110 : clamp(width * 0.18, 110, 200)  height: 30  justify: center  radius: 8  shrink: 0
         on slide { option_slide(c.id, at) }
         let hot = hover or pressed or focus
         box { height: 4  radius: 2  fill: #8585855a }
@@ -1260,6 +1421,154 @@ part AskServer() {
   }
 }
 
+part AskAdding(a) {
+  column {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
+    fill: #08080855
+    enter 180ms { opacity: 0 }
+    column {
+      width: 440  padding: 22  radius: 14
+      glass: 44  fill: alpha(tint, 0.82)  fill2: alpha(tint2, 0.82)  border: 1  border_color: rule
+      shadow: 46  shadow_color: #00000070  shadow_y: 18
+      enter 300ms spring { scale: 0.96 }
+      if a.problem != "" {
+        Dialog("This plugin can't be added")
+        Note(a.file + " can't be used. " + a.problem + " Nothing was added.")
+        row { gap: 8  justify: end  margin: [4, 0, 0, 0]  row { radius: 8  default: true  autofocus: true  on click { plugin_leave() }  Button("OK", true) } }
+      } else {
+        Dialog((a.old == "" ? "Add " : "Update ") + a.name + "?")
+        Note((a.version == "" ? "" : "Version " + a.version + (a.author == "" ? ". " : " by " + a.author + ". ")) + (a.version == "" and a.author != "" ? "By " + a.author + ". " : "") + a.note)
+        Note((a.sees == "" ? "" : a.sees + " ") + "It can't open files, use the network, read chat or play for you.")
+        if a.old != "" {
+          column {
+            padding: [12, 14]  radius: 10  fill: faint  gap: 2
+            text { text: "You have " + a.old  weight: 600 }
+            text { text: "It stays here, so you can go back." + (a.more ? " The new one can see or change more." : "")  size: 12.5  color: soft  wrap: true }
+          }
+        }
+        row {
+          gap: 8  justify: end  margin: [18, 0, 0, 0]
+          row { radius: 8  label: "Don't add it"  on click { plugin_leave() }  Button("Cancel", false) }
+          row { radius: 8  default: true  autofocus: true  on click { plugin_take() }  Button(a.old == "" ? "Add and turn on" : "Update and turn on", true) }
+        }
+      }
+    }
+  }
+}
+part AskPlugin() {
+  column {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
+    fill: #08080855
+    enter 180ms { opacity: 0 }
+    column {
+      width: 440  padding: 22  radius: 14
+      glass: 44  fill: alpha(tint, 0.82)  fill2: alpha(tint2, 0.82)  border: 1  border_color: rule
+      shadow: 46  shadow_color: #00000070  shadow_y: 18
+      enter 300ms spring { scale: 0.96 }
+      Dialog("Add a plugin")
+      column {
+        align: center  gap: 6  padding: [26, 20]  radius: 10  fill: faint  border: 1  border_color: rule
+        Glyph(i_drop, 34)
+        text { text: "Drop a plugin here"  weight: 700  margin: [4, 0, 0, 0] }
+        text { text: "One .wasm file. You can drop it anywhere on this window, and on the game's window too."  size: 12.5  color: soft  wrap: true  text_align: "center"  margin: [0, 0, 10, 0] }
+        row { radius: 8  on click { set asking = ""  plugin_add() }  Button("Choose a file", true) }
+      }
+      row {
+        gap: 8  margin: [18, 0, 0, 0]
+        row { radius: 8  on click { set asking = ""  making_pick() }  Button("I'm making one", false) }
+        box { grow: 1 }
+        Cancel()
+      }
+    }
+  }
+}
+part AskItem() {
+  column {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
+    fill: #08080855
+    enter 180ms { opacity: 0 }
+    column {
+      width: 460  padding: 22  radius: 14
+      glass: 44  fill: alpha(tint, 0.82)  fill2: alpha(tint2, 0.82)  border: 1  border_color: rule
+      shadow: 46  shadow_color: #00000070  shadow_y: 18
+      enter 300ms spring { scale: 0.96 }
+      let fine = item_label != ""
+      Dialog(item_id == "" ? "Add a setting" : "Change " + item_name)
+      box { height: 38  Field()  input { bind: item_label  label: "Label"  placeholder: "Label"  autofocus: true  height: 38  padding: [0, 12]  limit: 60 } }
+      row {
+        align: center  min_height: 52  gap: 12
+        text { text: "Kind"  weight: 600  grow: 1 }
+        row { radius: 8  padding: 3  gap: 2  fill: faint  shrink: 0  each k in ["Switch", "Slider", "Choice"] { row { radius: 6  label: "Kind, " + k  on click { set item_kind = k }  Choice(k, item_kind == k) } } }
+      }
+      if item_kind == "Slider" {
+        row {
+          gap: 8  margin: [0, 0, 6, 0]
+          column { grow: 1  width: 0  gap: 4  text { text: "Lowest"  size: 12.5  color: soft }  box { height: 34  Field()  input { bind: item_low  label: "Lowest"  height: 34  padding: [0, 10]  limit: 12 } } }
+          column { grow: 1  width: 0  gap: 4  text { text: "Highest"  size: 12.5  color: soft }  box { height: 34  Field()  input { bind: item_high  label: "Highest"  height: 34  padding: [0, 10]  limit: 12 } } }
+          column { grow: 1  width: 0  gap: 4  text { text: "Step"  size: 12.5  color: soft }  box { height: 34  Field()  input { bind: item_step  label: "Step"  height: 34  padding: [0, 10]  limit: 12 } } }
+        }
+      }
+      if item_kind == "Choice" { box { height: 38  margin: [0, 0, 6, 0]  Field()  input { bind: item_choices  label: "Choices, with commas between them"  placeholder: "Low, Medium, High"  height: 38  padding: [0, 12]  limit: 200 } } }
+      if len(design.switches) > 0 {
+        text { text: "Only show with"  weight: 600  margin: [8, 0, 6, 0] }
+        column {
+          scroll: true  max_height: 132  radius: 9  fill: faint  padding: 4
+          each s in design.switches {
+            if index == 0 { row { radius: 7  label: "Always show it"  on click { set item_when = "" }  Pick("Always", item_when == "") } }
+            if s.id != item_id { row { radius: 7  label: "Only show with " + s.name  on click { set item_when = s.id }  Pick(s.name, item_when == s.id) } }
+          }
+        }
+      }
+      row {
+        gap: 8  justify: end  margin: [18, 0, 0, 0]
+        if item_id != "" { row { radius: 8  label: "Remove this setting"  on click { design_remove(item_id)  set asking = "" }  Button("Remove", false) }  box { grow: 1 } }
+        Cancel()
+        row { radius: 8  label: item_id == "" ? "Add it" : "Keep the changes"  default: true  disabled: not fine  opacity: fine ? 1 : 0.5  on click { design_put(item_id, item_label, item_kind, item_low, item_high, item_step, item_choices, item_when)  set asking = "" }  Button(item_id == "" ? "Add" : "Change", true) }
+      }
+    }
+  }
+}
+part AskPage() {
+  column {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
+    fill: #08080855
+    enter 180ms { opacity: 0 }
+    column {
+      width: 380  padding: 22  radius: 14
+      glass: 44  fill: alpha(tint, 0.82)  fill2: alpha(tint2, 0.82)  border: 1  border_color: rule
+      shadow: 46  shadow_color: #00000070  shadow_y: 18
+      enter 300ms spring { scale: 0.96 }
+      let fine = new_name != ""
+      Dialog("Add a page")
+      box { height: 38  Field()  input { bind: new_name  label: "Name"  placeholder: "Name"  autofocus: true  height: 38  padding: [0, 12]  limit: 40 } }
+      row {
+        gap: 8  justify: end  margin: [18, 0, 0, 0]
+        Cancel()
+        row { radius: 8  label: "Add it"  default: true  disabled: not fine  opacity: fine ? 1 : 0.5  on click { design_page_add(new_name)  set asking = "" }  Button("Add", true) }
+      }
+    }
+  }
+}
+part AskLeave() {
+  column {
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
+    fill: #08080855
+    enter 180ms { opacity: 0 }
+    column {
+      width: 380  padding: 22  radius: 14
+      glass: 44  fill: alpha(tint, 0.82)  fill2: alpha(tint2, 0.82)  border: 1  border_color: rule
+      shadow: 46  shadow_color: #00000070  shadow_y: 18
+      enter 300ms spring { scale: 0.96 }
+      Dialog("Leave without saving?")
+      Note("Your changes to this pack's settings would be lost.")
+      row {
+        gap: 8  justify: end
+        row { radius: 8  label: "Keep designing"  default: true  autofocus: true  on click { set asking = "" }  Button("Cancel", false) }
+        row { radius: 8  label: "Leave them"  on click { design_close()  design_packs()  set asking = "" }  Danger("Leave") }
+      }
+    }
+  }
+}
 part AskSource() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true

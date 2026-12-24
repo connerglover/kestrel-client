@@ -412,8 +412,11 @@ part Key(k, place) {
 let staged = stage and stage.on
 let flying = stage and stage.state == "fly"
 let entering = stage and (stage.state == "play" or stage.veil == "portal")
-// Where the camera stands: in front of the player, near them, above or beside them.
-let home_view = page == "skin" ? "you" : page == "worlds" or page == "servers" or page == "create" ? "above" : page != "" or familiar ? "settings" : "home"
+// Where the camera stands: in front of the player, near them, above them, or so that they are
+// beside a page. That one says how much room there is, in thousandths of the picture.
+let page_wide = familiar ? (page == "" or page == "options" ? 652 : 960) : 1160
+let beside = "beside " + round(max(0, width - page_wide) / 2 / width * 1000)
+let home_view = page == "skin" ? "you" : page == "worlds" or page == "servers" ? "above" : page != "" or familiar ? beside : "home"
 part Home() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0

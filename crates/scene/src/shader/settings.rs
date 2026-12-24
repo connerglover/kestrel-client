@@ -210,7 +210,7 @@ impl Control {
             .then_some(tick.round())
     }
 
-    fn accepts(&self, value: &Value) -> bool {
+    pub fn accepts(&self, value: &Value) -> bool {
         match self.kind {
             Kind::Toggle => value.is_boolean(),
             Kind::Choice => value.as_str().is_some_and(|s| {

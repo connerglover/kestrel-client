@@ -11,6 +11,7 @@ use kestrel_interface::{
 use std::{fs, path::Path};
 
 mod bring;
+mod tools;
 
 struct Walk {
     desk: Desk,
@@ -135,7 +136,8 @@ fn the_default_theme_works_with_a_pointer() {
     w.click("Reset Zoom");
     assert!(w.sees("#ffffff") && !w.sees("Button 5"));
     w.click("Back to plugins");
-    assert_eq!(w.click("Add a plugin"), [Ask::PickPlugin]);
+    w.click("Add a plugin");
+    assert_eq!(w.click("Choose a file"), [Ask::PickPlugin]);
 
     w.click("Hide sidebar");
     assert!(w.desk.ui.controls().iter().all(|c| c.0 != "Home"));

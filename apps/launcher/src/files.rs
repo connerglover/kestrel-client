@@ -536,7 +536,6 @@ fn take(path: &Path, root: &Path, play: &Path) -> Result<(String, &'static str)>
         }
         return Ok((say, kind));
     }
-    let end = path.extension().unwrap_or_default().to_string_lossy();
     if path.join(kestrel_interface::theme::ENTRY).is_file() {
         let files = share::theme_files(path).map_err(|e| e.to_string())?;
         let id = themes::install(root, &name, &files)?;
@@ -546,11 +545,8 @@ fn take(path: &Path, root: &Path, play: &Path) -> Result<(String, &'static str)>
         );
         return Ok((say, "themes"));
     }
-    if end.eq_ignore_ascii_case("wasm") {
-        return Err("Add plugins with the button on the Plugins page.".into());
-    }
     Err(format!(
-        "Kestrel doesn't know what to do with {name}. It takes worlds, resource packs, profiles and themes."
+        "Kestrel doesn't know what to do with {name}. It takes worlds, resource packs, plugins, profiles and themes."
     ))
 }
 

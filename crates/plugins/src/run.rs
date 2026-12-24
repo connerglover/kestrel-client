@@ -201,6 +201,31 @@ impl Plugins {
     pub fn find(&self, id: &str) -> Option<&About> {
         self.all().find(|a| a.id == id)
     }
+    /// Use these plugins from now on. One whose new file doesn't start stays as
+    /// it was. Returns the names of those that are new or different, and what
+    /// went wrong. Call `choose` afterwards.
+    pub fn renew(&mut self, mut all: Vec<(About, Vec<u8>)>) -> (Vec<String>, Vec<String>) {
+        let (mut fresh, mut problems) = (Vec::new(), Vec::new());
+        for new in &mut all {
+            let old = self.all.iter().find(|a| a.0.id == new.0.id);
+            if old.is_some_and(|old| old.1 == new.1) {
+                continue;
+            }
+            if let (Some(old), Err(e)) = (old, Guest::new(new.0.clone(), &new.1)) {
+                problems.push(format!(
+                    "The new {} doesn't start, so the one before keeps running. {e}",
+                    new.0.name
+                ));
+                *new = old.clone();
+                continue;
+            }
+            // Without this, `choose` would leave the old one running.
+            self.running.remove(&new.0.id);
+            fresh.push(new.0.name.clone());
+        }
+        self.all = all;
+        (fresh, problems)
+    }
     /// Follow these choices. Plugins that stay on keep what they were counting.
     pub fn choose(&mut self, choices: &Choices) -> Vec<String> {
         let (mut list, mut problems, mut watched) = (Vec::new(), Vec::new(), Vec::new());
@@ -419,6 +444,37 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(plugins.shown().0["counter"].rows, shows("2"));
+    }
+
+    #[test]
+    fn a_new_file_takes_over_while_the_plugin_runs() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut choices, _) = Choices::open(&folder.path().join("plugins.json"), 1);
+        choices.switch("probe", true).unwrap();
+        let old = module(ABOUT, "(i64.const 0)");
+        let mut plugins = Plugins::new(vec![old.clone()]).unwrap();
+        plugins.choose(&choices);
+        let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(plugins.renew(vec![old.clone()]), (names(&[]), names(&[])));
+        // A file that can't start leaves the working one alone.
+        let (_, problems) = plugins.renew(vec![(old.0.clone(), b"no".to_vec())]);
+        assert!(problems[0].contains("the one before keeps running"));
+        assert_eq!(plugins.all[0].1, old.1);
+        assert!(plugins.running.contains("probe"));
+
+        let new = module(ABOUT, "(loop br 0) unreachable");
+        assert_eq!(plugins.renew(vec![new]), (names(&["Probe"]), names(&[])));
+        plugins.choose(&choices);
+        let mut told = Vec::new();
+        for _ in 0..500 {
+            plugins.submit(Game::default(), &[]);
+            told.extend(plugins.problems());
+            if !told.is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(told, ["Probe was turned off. It took too long."]);
     }
 
     #[test]

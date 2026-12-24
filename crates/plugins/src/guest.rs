@@ -5,6 +5,7 @@ use crate::{
     live::{Game, ROOM, Wire},
     run::{Row, Shown},
 };
+use std::collections::BTreeSet;
 use wasmi::{
     CompilationMode, Config, EnforcedLimits, Engine, ExternType, Linker, Memory, Module, Store,
     StoreLimits, StoreLimitsBuilder, TypedFunc,
@@ -50,6 +51,8 @@ pub struct Guest {
     memory: Memory,
     input: usize,
     update: TypedFunc<i32, i64>,
+    /// What Kestrel left out of its answers, for whoever is making it.
+    pub ignored: BTreeSet<String>,
 }
 
 impl Guest {
@@ -107,7 +110,12 @@ impl Guest {
             memory,
             input,
             update,
+            ignored: BTreeSet::new(),
         })
+    }
+    /// How much memory it uses, in bytes.
+    pub fn memory(&self) -> usize {
+        self.memory.data_size(&self.store)
     }
 
     /// Give it a look at the game, without the parts it didn't ask for.
@@ -156,11 +164,19 @@ impl Guest {
         let text = at.checked_add(length).and_then(|end| data.get(at..end));
         let text = text.filter(|t| t.len() <= ROOM);
         let text = text.and_then(|t| std::str::from_utf8(t).ok());
-        Ok(self.understand(text.ok_or("Its answer can't be read.")?))
+        let mut ignored = std::mem::take(&mut self.ignored);
+        let shown = self.understand(text.ok_or("Its answer can't be read.")?, &mut ignored);
+        self.ignored = ignored;
+        Ok(shown)
     }
 
-    fn understand(&self, text: &str) -> Shown {
+    fn understand(&self, text: &str, ignored: &mut BTreeSet<String>) -> Shown {
         let mut shown = Shown::default();
+        let mut leave_out = |why: String| {
+            if ignored.len() < 8 {
+                ignored.insert(why);
+            }
+        };
         for line in text.lines() {
             let parts: Vec<_> = line.split('\t').collect();
             let num = |s: &str| s.parse::<f32>().ok().filter(|n| n.is_finite());
@@ -233,8 +249,18 @@ impl Guest {
                 ["set", what, value] => {
                     let known = CHANGES.iter().find(|c| c.0 == what);
                     let asked = self.about.changes.iter().any(|c| c == what);
-                    if let (Some(c), true, Some(n)) = (known, asked, num(value)) {
-                        shown.changes.insert(c.0, n.clamp(c.1, c.2));
+                    match (known, asked, num(value)) {
+                        (Some(c), true, Some(n)) => {
+                            shown.changes.insert(c.0, n.clamp(c.1, c.2));
+                        }
+                        (None, ..) => leave_out(format!(
+                            "It sets {}, which no plugin can change.",
+                            words(what)
+                        )),
+                        (_, false, _) => leave_out(format!(
+                            "It sets {what}, which its description doesn't name."
+                        )),
+                        _ => leave_out(format!("It sets {what} to something that isn't a number.")),
                     }
                     continue;
                 }
@@ -242,6 +268,8 @@ impl Guest {
             };
             if shown.rows.len() < ROWS {
                 shown.rows.push(row);
+            } else {
+                leave_out(format!("It shows more than {ROWS} lines."));
             }
         }
         shown

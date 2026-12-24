@@ -2,12 +2,14 @@
 //! Kestrel's launcher. Its look comes entirely from a theme.
 mod bring;
 mod capture;
+mod designer;
 mod desk;
 mod desktop;
 mod files;
 mod last;
 mod launch;
 mod library;
+mod making;
 mod shell;
 mod sources;
 mod themes;

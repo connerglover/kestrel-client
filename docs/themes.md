@@ -209,7 +209,7 @@ Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`.
 
 Main menu: `home_go(id)` flies to a place, `home_step(by)` to the next or previous one, and `home_play(id)` opens it. Skins: `skin_page` when the page opens, `skin_find(name)`, `skin_file`, `skin_try(index)`, `skin_undo` and `skin_wear`.
 
-A theme chooses where the camera of the main menu stands with `let home_view`: `home` (in front of the player), `you` (close to them), `above` or `settings` (beside them). Draw nothing over the whole window there, or it covers the place. Without `stage.on`, draw a background of your own. The sounds of the menu come from the controls themselves, so every theme has them.
+A theme chooses where the camera of the main menu stands with `let home_view`: `home` (in front of the player), `you` (close to them), `above`, or `beside N` (moved so the player stands in the middle of the free part right of a page). `N` is how wide that part is, in thousandths of the window; under 100 the player leaves the picture. Draw nothing over the whole window there, or it covers the place. Without `stage.on`, draw a background of your own. The sounds of the menu come from the controls themselves, so every theme has them.
 
 ## The quick menu
 

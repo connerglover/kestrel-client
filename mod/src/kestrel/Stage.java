@@ -46,7 +46,9 @@ final class Stage {
     private static final double[] HOME = {-1.5, 1.75, 6.9, -1.1, 1.22, 0, 42};
     private static final double[] YOU = {-0.75, 1.55, 3.5, -0.95, 1.22, 0, 40};
     private static final double[] ABOVE = {-9, 11.5, 19, -7, 1, 0, 44};
-    private static final double[] SETTINGS = {-4.2, 2.6, 7.6, -2.6, 1.7, 0, 44};
+    private static final double[] BESIDE = {0, 2.6, 7.6, 0, 1.7, 0, 44};
+    /** The least room for the player beside a page, as a part of the picture. */
+    private static final double ROOM = 0.1;
     private static final double[] UP = {-3, 24, 26, 0, 27, -10, 58};
     private static final double[] DOWN = {4, 30, 34, 0, 7, -8, 56};
     private static final double[] SIDE = {-3.6, 2.3, 1.2, 0, 1.6, 0.2, 48};
@@ -397,8 +399,37 @@ final class Stage {
     }
 
     private static double[] pose(String name) {
-        return pose(name.equals("you") ? YOU : name.equals("above") && !closed ? ABOVE
-                : name.equals("above") || name.equals("settings") ? SETTINGS : HOME);
+        if (name.equals("above") && !closed) {
+            return pose(ABOVE);
+        }
+        if (name.equals("above") || name.equals("settings") || name.startsWith("beside")) {
+            return pose(beside(room(name)));
+        }
+        return pose(name.equals("you") ? YOU : HOME);
+    }
+
+    /** The number in "beside 220", which a theme writes, as a part of the picture. */
+    private static double room(String name) {
+        try {
+            return Math.max(0, Math.min(1000, Integer.parseInt(name.replace("beside ", "")))) / 1000d;
+        } catch (NumberFormatException none) {
+            return 0.2;
+        }
+    }
+
+    /**
+     * The player in the middle of the free part on the right. The camera moves to the side
+     * instead of turning, so this also holds when something makes it come nearer.
+     */
+    private static double[] beside(double room) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        double wide = client.width / (double) Math.max(1, client.height);
+        double[] kind = BESIDE.clone();
+        // Half a player beside a page looks wrong, so they leave the picture then.
+        double side = room < ROOM ? 1.3 : 1 - room;
+        double half = Math.tan(Math.toRadians(spot(kind)[6] / 2)) * wide * kind[2];
+        kind[0] = kind[3] = -side * half;
+        return kind;
     }
 
     /** Through the player's own eyes, as the game will show it. */
@@ -497,7 +528,7 @@ final class Stage {
                 waited = System.nanoTime();
             }
         };
-        go(1.15, IN, hidden, closed ? pose(SETTINGS) : pose(UP));
+        go(1.15, IN, hidden, closed ? pose("settings") : pose(UP));
     }
 
     private static void fetch(final String id) {
@@ -546,7 +577,7 @@ final class Stage {
             Place next = arrived;
             arrived = null;
             show(client, next, null);
-            now = closed ? pose(SETTINGS) : pose(DOWN);
+            now = closed ? pose("settings") : pose(DOWN);
             bird.put(now[0], now[1], now[2]);
             bird.mode(Bird.LEAD);
             waited = System.nanoTime();
@@ -617,7 +648,7 @@ final class Stage {
             spot = "home";
             bird.mode(Bird.LEAD);
             Sounds.play("fly");
-            go(1.15, IN, done, closed ? pose(SETTINGS) : pose(UP));
+            go(1.15, IN, done, closed ? pose("settings") : pose(UP));
             // The name of the next world is readable on this one.
             veil = "dark";
         } else {
@@ -669,8 +700,12 @@ final class Stage {
         if (!on() || !state.isEmpty() || spot.equals(to)) {
             return;
         }
+        // Only the size of the window changed.
+        boolean same = spot.startsWith("beside") && to.startsWith("beside");
         spot = to;
-        Sounds.play("glide");
+        if (!same) {
+            Sounds.play("glide");
+        }
         if (to.equals("you")) {
             wave();
         }
