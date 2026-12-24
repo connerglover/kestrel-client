@@ -77,7 +77,7 @@ Without `--source` the command builds all of Kestrel's own.
 
 ## Try it while you write it
 
-In the launcher, open Plugins and choose a file under **Make your own**. It doesn't have to exist yet. The page loads each build as soon as it is there and shows what the plugin answers, its messages, and the time and memory it needs. Choose between playing, fighting and a lost server, and set the health and ping it sees.
+In the launcher, open Plugins and choose a file under **Make your own**. The page loads each build as soon as it is there and shows what the plugin answers, its messages, and the time and memory it needs. Choose between playing, fighting and a lost server, and set the health and ping it sees.
 
 The plugin is also added and turned on, so an open game follows along. When a new build doesn't start, the last working one keeps running. What a plugin remembers starts over with each build.
 
