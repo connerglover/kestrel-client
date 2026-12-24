@@ -2262,7 +2262,7 @@ part Look() {
   }
   each p in shader.pages {
     if not looks { each c in p.controls { if c.id == "fov" { Control(c, "") } } }
-    else if shader.on or p.id == "camera" {
+    else if len(p.controls) > 0 {
       Fold(p.id, p.label, p.changed == 0 ? "" : p.changed + " changed")
       if contains(folds, p.id) { each c in p.controls { Control(c, "") } }
     }

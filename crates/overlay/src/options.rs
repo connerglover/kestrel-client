@@ -110,6 +110,8 @@ const BASIC: &[&str] = &[
 ];
 /// Camera settings are the player's own. Every look shares them.
 pub const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
+/// What Kestrel can also do to the picture that Minecraft draws.
+pub const EFFECTS: &[&str] = &["fullbright", "blur"];
 const OWN_LOOKS: usize = 24;
 const FAVORITES: usize = 40;
 const RECENT: usize = 12;
@@ -304,8 +306,19 @@ impl Options {
     pub fn looks(&self) -> BTreeMap<String, Value> {
         self.saved.hud.looks(self.on("mc_menus"))
     }
-    /// Take over looks that plugins had before the HUD had themes.
-    pub fn adopt_looks(&mut self, old: BTreeMap<String, BTreeMap<String, serde_json::Value>>) {
+    /// Take over looks that plugins had before the HUD had themes, and the
+    /// effects that were plugins.
+    pub fn adopt_looks(&mut self, mut old: BTreeMap<String, BTreeMap<String, serde_json::Value>>) {
+        for id in EFFECTS {
+            let Some(set) = old.remove(*id) else { continue };
+            let amount = set.get("amount").and_then(|v| v.as_f64()).unwrap_or(0.) / 100.;
+            self.set(id, amount.into());
+            // The plugins also worked while Minecraft draws the picture.
+            if self.shaders() {
+                let original = self.saved.looks.entry(ORIGINAL.into()).or_default();
+                original.insert((*id).into(), amount.into());
+            }
+        }
         let familiar = self.on("mc_menus");
         self.saved.hud.adopt(old, familiar);
         self.revision += 1;
@@ -750,10 +763,12 @@ impl Options {
                 ])
             };
             let page = |p: &kestrel_scene::shader::settings::Page| {
-                // Without shaders only the camera's field of view and movement apply.
+                // Without shaders only these apply.
                 let used = |c: &&Control| {
                     if shader {
-                        self.shaders() || matches!(&*c.id, "fov" | "bobbing")
+                        self.shaders()
+                            || matches!(&*c.id, "fov" | "bobbing")
+                            || EFFECTS.contains(&&*c.id)
                     } else {
                         BASIC.contains(&&*c.id) || self.known.contains(&c.id)
                     }
@@ -1029,6 +1044,34 @@ mod tests {
         assert_eq!(
             (o.label().as_str(), o.lens("sunlight")),
             ("Balanced", before)
+        );
+    }
+
+    #[test]
+    fn effects_that_were_plugins_become_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut o, _) = Options::open(&dir.path().join("o.json"), 70.).unwrap();
+        o.preset("balanced");
+        let blur = BTreeMap::from([("amount".to_string(), 30.0.into())]);
+        o.adopt_looks(BTreeMap::from([("blur".to_string(), blur)]));
+        assert!((o.lens("blur") - 0.3).abs() < 1e-6 && o.lens("fullbright") == 0.);
+        assert!(!o.looks().contains_key("blur"), "It is no look of the HUD");
+        o.preset("cinematic");
+        assert_eq!(o.lens("blur"), 0.);
+        o.preset(ORIGINAL);
+        assert!((o.lens("blur") - 0.3).abs() < 1e-6);
+        let [_, (_, shader), ..] = o.data();
+        let pages = shader.field("pages");
+        let ids = pages.list().iter().flat_map(|p| {
+            let all = p.field("controls");
+            all.list()
+                .iter()
+                .map(|c| c.field("id").text().to_string())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            ids.collect::<Vec<_>>(),
+            ["fov", "bobbing", "fullbright", "blur"]
         );
     }
 

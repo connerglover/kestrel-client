@@ -38,7 +38,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
   - Launcher: first setup, Profiles, Plugins with sources and the designer, Files with import and sharing, Settings, search, messages and every question it asks. Also the page the browser shows after signing in.
   - Menus in the game: main menu with skins, worlds, servers and world creation, pause menu with widgets, loading and lost connection, and the quick menu.
   - Settings in the game: all settings pages, plugins, profiles, look and shaders, speed, resource packs, screenshots, notes, PvP stats and progress.
-    - Fullbright and Motion blur are only in the graphics settings, as the owner decided on 2026-12-24. Their two plugins go away. Both settings must also work with the Original look, where only the plugins do this today, and what a player set in a plugin moves to the setting.
+    - Fullbright and Motion blur are only in the graphics settings since 2026-12-24, as the owner decided. They work with the Original look too, and what a player set in the two old plugins moved to the settings.
   - Screens while playing: inventory, creative, chests, crafting, furnace, brewing, enchanting, anvil, beacon, trading, horse, chat, signs, books and credits.
     - One click that moves several items (recipes, choosing a trade, Sort and Take all) works in the player's own worlds only, as the owner decided on 2026-12-24. On servers the recipe lists only show what can be made.
   - Interface editor in the launcher and the game, and the screens and colors that plugins bring.

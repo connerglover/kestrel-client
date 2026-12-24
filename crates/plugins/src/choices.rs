@@ -37,6 +37,7 @@ impl One {
         }
         if self.age < 3 {
             self.lift_looks();
+            self.lift_effects();
         }
         self.age = 3;
         self
@@ -85,6 +86,18 @@ impl One {
             }
             if !look.is_empty() {
                 self.looks.insert(id.clone(), look);
+            }
+        }
+    }
+    /// These were plugins and are settings of the picture now, which the game
+    /// takes over together with the looks.
+    fn lift_effects(&mut self) {
+        for (id, usual) in [("fullbright", 100.), ("blur", 40.)] {
+            let set = self.set.remove(id).unwrap_or_default();
+            if self.on.remove(id) == Some(true) {
+                let amount = set.get("amount").cloned().unwrap_or(usual.into());
+                self.looks
+                    .insert(id.into(), [("amount".into(), amount)].into());
             }
         }
     }
@@ -318,6 +331,15 @@ mod tests {
         let mut one = one;
         one.on.insert("chat".into(), false);
         assert_eq!(one.settle().on.get("chat"), Some(&false));
+    }
+
+    #[test]
+    fn effects_that_were_plugins_wait_for_the_settings() {
+        let old = r#"{"age": 2, "on": {"fullbright": true, "blur": false, "fps": true}, "set": {"blur": {"amount": 60.0}}}"#;
+        let one = serde_json::from_str::<One>(old).unwrap().settle();
+        assert_eq!(one.on.keys().collect::<Vec<_>>(), ["fps"]);
+        assert!(one.set.is_empty() && one.looks.len() == 1);
+        assert_eq!(one.looks["fullbright"]["amount"], Value::from(100.));
     }
 
     #[test]

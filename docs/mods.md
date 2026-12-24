@@ -26,7 +26,8 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 | In other clients | In Kestrel |
 | --- | --- |
 | Boss bar, scoreboard, tab editor, action bar, titles, chat, health, hunger, air, hotbar, F3 display | A plugin each |
-| Freelook, FOV changer, motion blur, fullbright and night vision, hurt cam, damage tint, hitboxes, nametags, particle changer, time and weather changer, low fire, held item position | Plugins |
+| Motion blur, fullbright and night vision | Settings, View, with every look |
+| Freelook, FOV changer, hurt cam, damage tint, hitboxes, nametags, particle changer, time and weather changer, low fire, held item position | Plugins |
 | Clock, stopwatch, memory, reach, momentum, saturation, server address, resource pack, inventory | Plugins |
 | Screenshots, sticky notes | Pages in the menu |
 | Player and match stats | PvP stats in the menu, about your own hits only |

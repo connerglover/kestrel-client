@@ -12,7 +12,7 @@ If any part fails, Kestrel turns itself off, writes the reason to the log and th
 
 ## What works
 
-Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 55 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
+Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 52 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
 
 Minecraft's own screen stays open underneath for the ones that need its rules. `Views.java` and `Boxes.java` tell the theme what it holds and pass clicks and keys on, so items move exactly as they do in Minecraft. `Plugins.java` tells plugins about the game and carries out what they change.
 
@@ -32,7 +32,7 @@ Tried on 2026-12-24 in the test game: every settings page, also from the main me
 
 Not tried yet in these menus: joining a real server, checking whether servers answer, opening a world to the network and the buttons that open folders. Only Windows can share pictures so far.
 
-Every look and shader setting works in the Overworld, the Nether and the End. **Original** leaves all drawing to Minecraft.
+Every look and shader setting works in the Overworld, the Nether and the End. **Original** leaves all drawing to Minecraft. Fullbright and Motion blur still work with it. On 2026-12-24 a midnight scene was bright with Fullbright in the test game, and what two old plugins had set moved to the settings. Motion blur with it was only checked as a value, not seen in motion since it became a setting.
 
 ## The main menu
 

@@ -1786,7 +1786,15 @@ impl Host {
         let now = self.start.elapsed().as_secs_f64();
         self.shown.speed = self.speed.panel(now, &self.options);
         self.shown.message = self.book.message(now).into();
-        let changes = self.plugins.changes();
+        let mut changes = self.plugins.changes();
+        // Kestrel's own picture has these already.
+        if !self.options.shaders() {
+            for (change, id, most) in [("bright", "fullbright", 1.), ("blur", "blur", 0.9)] {
+                let own = self.options.lens(id) * most;
+                let now = changes.entry(change).or_insert(0.);
+                *now = now.max(own);
+            }
+        }
         let on = |name: &str| changes.get(name).is_some_and(|v| *v > 0.);
         look.times = on("chat_times");
         look.clear = on("chat_clear");
