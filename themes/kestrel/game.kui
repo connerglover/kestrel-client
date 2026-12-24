@@ -17,6 +17,7 @@ state typing = ""      // The setting whose number is being typed
 state typed = ""
 state plugin = ""      // The plugin whose settings show
 state look_name = ""
+state skin_name = ""   // Whose skin to look for
 state address = ""
 state editing = -1     // The server being changed
 state server_name = ""
@@ -169,6 +170,9 @@ key "escape" {
 }
 // Right Shift, or the key the player chose instead.
 key "quick" { if status == "quick" { resume() } }
+// Between the places of the main menu. The game sends these only there.
+key "arrowleft" { home_step(-1) }
+key "arrowright" { home_step(1) }
 key "ctrl+f" { set seek = true  if familiar and status != "view" { set page = "options" } else if page == "" and status != "view" and status != "quick" { set page = "look" } }
 key "ctrl+k" { set seek = true  if familiar and status != "view" { set page = "options" } else if page == "" and status != "view" and status != "quick" { set page = "look" } }
 
@@ -387,94 +391,175 @@ part Key(k, place) {
 }
 
 // ---------- The main menu, over the last world ----------
-part Chip(name) {
-  row {
-    height: short ? 46 : 56  padding: [0, 22]  radius: 13  align: center  size: 15  weight: 640
-    glass: blur  fill: hover ? plate_hot : solid ? tint : plate  border: 1  border_color: rule
-    scale: pressed ? 0.98 : hover ? 1.03 : 1
-    animate scale 300ms spring
-    animate fill 140ms
-    text { text: name }
-  }
-}
-part Corner(name) {
-  row {
-    height: 40  padding: [0, 16]  radius: 10  align: center  weight: 640
-    glass: blur  fill: hover ? plate_hot : solid ? tint : plate  border: 1  border_color: rule
-    animate fill 140ms
-    text { text: name }
-  }
-}
+// The spot where the player stopped playing. The game draws it, and the theme only shades it.
+let staged = stage and stage.on
+let flying = stage and stage.state == "fly"
+let entering = stage and stage.state == "play"
+// Where the camera stands: in front of the player, near them, above or beside them.
+let home_view = page == "skin" ? "you" : page == "worlds" or page == "servers" or page == "create" ? "above" : page != "" or familiar ? "settings" : "home"
 part Home() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0
-    fill: #292929  fill2: #8b8b8b  angle: 180
-    if backdrop { image { source: backdrop  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  enter 500ms { opacity: 0 } } }
-    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0d0d0d10  fill2: #0d0d0db8  angle: 180 }
+    if not staged {
+      column {
+        absolute: true  left: 0  top: 0  right: 0  bottom: 0
+        fill: #161616  fill2: #4d4d4d  angle: 180
+        if backdrop { image { source: backdrop  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  enter 500ms { opacity: 0 } } }
+      }
+    }
+    box { absolute: true  left: 0  top: 0  right: 0  height: "20%"  fill: #0c0c0cb4  fill2: #0c0c0c00  angle: 180  opacity: entering or flying ? 0.2 : 1  animate opacity 600ms }
+    box { absolute: true  left: 0  right: 0  bottom: 0  height: "44%"  fill: #0c0c0c00  fill2: #0c0c0cc4  angle: 180  opacity: entering or flying ? 0.2 : 1  animate opacity 600ms }
+    box { absolute: true  left: 0  top: 0  bottom: 0  width: "46%"  fill: #0c0c0c75  fill2: #0c0c0c00  angle: 90  opacity: entering or flying ? 0.2 : 1  animate opacity 600ms }
+    // Clouds or darkness on the way to another place.
+    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #e6e6e6  opacity: stage and stage.veil == "cloud" ? 1 : 0  animate opacity 620ms }
+    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #101010  opacity: stage and stage.veil == "dark" ? 1 : 0  animate opacity 620ms }
+  }
+}
+part Stop(p) {
+  let here = stage and stage.id == p.id
+  column {
+    width: clamp(width * 0.098, 104, 164)  radius: 12  label: here ? p.name + ", shown" : "Fly to " + p.name
+    on click { home_go(p.id) }
+    y: hover ? -6 : 0  scale: pressed ? 0.97 : 1
+    animate y 320ms spring
+    animate scale 200ms spring
+    box {
+      height: clamp(width * 0.098, 104, 164) / 1.6  radius: 12  fill: #242424  clip: true
+      shadow: 26  shadow_color: #00000066  shadow_y: 8
+      if p.picture { image { source: p.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  radius: 12 } }
+      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 12  border: here ? 3 : 1  border_color: here ? accent : #ffffff2e }
+    }
+    text { text: p.name  weight: 690  margin: [8, 0, 0, 0]  line: 1.3 }
+    text { text: p.note  size: 12.5  color: soft  line: 1.3 }
   }
 }
 part Main() {
-  row {
-    absolute: true  right: 16  top: 16  gap: 8
-    row { radius: 10  label: "Player, " + world.player  on click { set page = "player" }  Corner(world.player) }
-    row { radius: 10  on click { set asking = "exit" }  Corner("Quit") }
-  }
-  column {
-    absolute: true  left: 0  right: 0  bottom: 0  padding: clamp(width * 0.034, 20, 48)
-    enter 400ms out { opacity: 0  y: 10 }
-    text { text: "Kestrel"  size: short ? 54 : clamp(width * 0.084, 54, 116)  weight: 770  spacing: -0.06  line: 1  margin: [0, 0, short ? 14 : 22, -5] }
+  if not flying and not entering {
     row {
-      gap: 10  wrap: true
-      if len(worlds) {
-        let last = pick(worlds, 0)
-        row {
-          label: "Continue " + last.name  radius: 13
-          on click { world_play(last.id) }
-          row {
-            height: short ? 46 : 56  padding: [0, 30, 0, 22]  gap: 10  radius: 13  align: center
-            fill: hover ? lighter : accent  color: on_accent
-            scale: pressed ? 0.98 : hover ? 1.03 : 1
-            animate scale 300ms spring
-            icon { path: i_play  width: 20  height: 20  stroke: 0 }
-            column {
-              text { text: "Continue"  size: 17  weight: 740  line: 1.2 }
-              text { text: last.name  size: 13  weight: 640  line: 1.2  color: #181818cc }
-            }
-          }
-        }
-      } else {
-        row { radius: 13  on click { set page = "create" }
-          row { height: short ? 46 : 56  padding: [0, 26]  radius: 13  align: center  fill: hover ? lighter : accent  color: on_accent  size: 17  weight: 740  text { text: "Create a world" } } }
-      }
-      row { radius: 13  on click { set page = "worlds" }  Chip("Singleplayer") }
-      row { radius: 13  on click { set page = "servers"  servers_check() }  Chip("Multiplayer") }
-      row { radius: 13  on click { set page = "look" }  Chip("Settings") }
-    }
-    if len(servers) {
+      absolute: true  left: 0  right: 0  top: 0  padding: [clamp(width * 0.014, 12, 26), clamp(width * 0.028, 20, 44)]  gap: 6  align: center
+      enter 320ms out { opacity: 0  y: -16 }
+      row { grow: 1  gap: 9  align: center  icon { path: i_mark  view: [26, 26]  width: 27  height: 27 }  text { text: "Kestrel"  size: 21  weight: 780  spacing: -0.045 } }
+      row { radius: 11  on click { set page = "look" }  Quiet("Settings") }
       row {
-        gap: 10  wrap: true  margin: [12, 0, 0, 0]
-        each s in servers {
-          if index < 3 {
+        radius: 11  label: "Your skin, " + world.player  on click { set page = "skin"  skin_page() }
+        row {
+          height: 40  padding: [0, 14]  radius: 11  gap: 9  align: center  weight: 660  fill: hover ? hovered : clear
+          animate fill 140ms
+          if skins and skins.face { image { source: skins.face  width: 24  height: 24  radius: 5  fit: cover } }
+          text { text: world.player }
+        }
+      }
+      row { radius: 11  on click { set asking = "exit" }  Quiet("Quit") }
+    }
+    column {
+      absolute: true  left: clamp(width * 0.028, 20, 44)  bottom: clamp(width * 0.024, 20, 44)  width: "46%"
+      enter 460ms out { opacity: 0  x: -30 }
+      each p in places {
+        if stage and stage.id == p.id {
+          text { text: p.when  size: 15  weight: 680  color: soft }
+          text { text: p.name  size: (short ? 0.8 : 1) * clamp(width * 0.066, 40, 112) * min(1, 13 / max(1, len(p.name)))  weight: 790  spacing: -0.062  line: 1  margin: [4, 0, 8, -2] }
+          text { text: p.note  size: 15  color: soft }
+          row {
+            margin: [short ? 14 : 22, 0, 0, 0]
             row {
-              label: "Join " + s.name  radius: 13
-              on click { server_join(s.address) }
+              radius: 15  label: (contains(p.id, "server:") ? "Join " : "Continue ") + p.name  autofocus: true
+              on click { home_play(p.id) }
               row {
-                height: 56  padding: [0, 20, 0, 11]  gap: 12  radius: 13  align: center
-                glass: blur  fill: hover ? plate_hot : solid ? tint : plate  border: 1  border_color: rule
-                scale: pressed ? 0.98 : hover ? 1.03 : 1
-                animate scale 300ms spring
-                Tile(s.name, index)
-                column {
-                  text { text: s.name  weight: 680  line: 1.25 }
-                  text { text: s.state == "on" ? s.now + " playing" : s.address  size: 12.5  color: soft  line: 1.25 }
-                }
+                height: short ? 50 : 60  padding: [0, 34, 0, 25]  gap: 12  radius: 15  align: center
+                fill: hover ? #ffffff : accent  color: on_accent
+                shadow: hover ? 54 : 40  shadow_color: alpha(accent, hover ? 0.4 : 0.24)  shadow_y: 10
+                scale: pressed ? 0.97 : hover ? 1.045 : 1
+                animate scale 350ms spring
+                animate fill, shadow 160ms
+                icon { path: i_play  width: 22  height: 22  stroke: 0 }
+                text { text: contains(p.id, "server:") ? "Join" : "Continue"  size: 19  weight: 770  spacing: -0.02 }
               }
             }
           }
         }
       }
+      if len(places) == 0 {
+        text { text: "Kestrel"  size: short ? 54 : clamp(width * 0.084, 54, 116)  weight: 770  spacing: -0.06  line: 1  margin: [0, 0, short ? 14 : 22, -5] }
+        row { row { radius: 13  on click { set page = "create" }
+          row { height: short ? 46 : 56  padding: [0, 26]  radius: 13  align: center  fill: hover ? lighter : accent  color: on_accent  size: 17  weight: 740  text { text: "Create a world" } } } }
+      }
+    }
+    column {
+      absolute: true  right: clamp(width * 0.028, 20, 44)  bottom: clamp(width * 0.024, 20, 44)  gap: 12  align: end
+      enter 460ms out { opacity: 0  y: 30 }
+      row {
+        padding: 4  gap: 4  radius: 13  glass: blur  fill: tint  border: 1  border_color: rule  shadow: 30  shadow_color: #00000040  shadow_y: 10
+        row { radius: 9  on click { set page = "worlds" }  Short("Singleplayer") }
+        row { radius: 9  on click { set page = "servers"  servers_check() }  Short("Multiplayer") }
+        row { radius: 9  on click { set page = "create" }  Short("New world") }
+      }
+      if len(places) > 1 and width > 700 {
+        row { gap: 10  align: end  each p in places { if index < (narrow or short ? 2 : width < 1000 ? 3 : 4) { Stop(p) } } }
+      }
     }
   }
+}
+// Another skin, next to the player who tries it on.
+part Skins() {
+  let across = short ? 5 : 4
+  column {
+    absolute: true  left: clamp(width * 0.028, 20, 44)  top: short ? 16 : 40  bottom: short ? 16 : 40  width: min(440, width - 40)
+    enter 460ms out { opacity: 0  x: -30 }
+    column {
+      padding: 20  gap: 10  radius: 18  max_height: height - (short ? 32 : 80)
+      glass: blur  fill: tint  border: 1  border_color: rule  shadow: 40  shadow_color: #00000059  shadow_y: 12
+      row { gap: 10  align: center  shrink: 0
+        text { text: "Your skin"  size: 26  weight: 770  spacing: -0.04  grow: 1 }
+        row { radius: 10  on click { set page = "" }  Btn("Back", false) }
+      }
+      row { gap: 8  shrink: 0
+        box { grow: 1  height: 42  Field()
+          input { bind: skin_name  autofocus: true  label: "Minecraft username"  placeholder: "Minecraft username"  limit: 16  height: 42  padding: [0, 14]  on submit { skin_find(skin_name) } }
+        }
+        row { radius: 10  disabled: skins and skins.busy  opacity: skins and skins.busy ? 0.5 : 1  on click { skin_find(skin_name) }  row { height: 42  align: center  Btn("Find", true) } }
+      }
+      if skins and skins.told != "" { text { text: skins.told  size: 13  color: soft  wrap: true  shrink: 0 } }
+      if skins {
+        column {
+          max_height: height - (short ? 270 : 318)  scroll: true  gap: 8  padding: 3
+          each r in range(ceil(len(skins.all) / across)) {
+            row { gap: 8  shrink: 0
+              each s in skins.all {
+                if floor(index / across) == r {
+                  column {
+                    width: (min(440, width - 40) - 46 - 8 * (across - 1)) / across  padding: [12, 4, 8, 4]  radius: 12  align: center  gap: 8
+                    label: index == skins.tried ? s.name + ", on" : "Try on " + s.name  on click { skin_try(index) }
+                    fill: hover or index == skins.tried ? hovered : faint  border: 2  border_color: index == skins.tried ? accent : clear
+                    animate fill 140ms
+                    if s.picture != "" { image { source: s.picture  width: 38  height: 76  scale: hover ? 1.07 : 1  y: hover ? -3 : 0  animate scale, y 350ms spring } }
+                    else { box { height: 76 } }
+                    text { text: s.name  size: 12  weight: 640 }
+                  }
+                }
+              }
+            }
+          }
+        }
+        if skins.looking { text { text: "Loading more skins"  size: 13  color: soft  shrink: 0 } }
+        row { gap: 8  align: center  shrink: 0
+          if skins.tried == skins.worn {
+            text { text: "This is the skin you wear."  size: 13  color: soft  grow: 1 }
+            row { radius: 10  disabled: skins.busy  on click { skin_file() }  Btn("Use a file", false) }
+          } else {
+            text { text: "Only you see this so far."  size: 13  color: soft  grow: 1  wrap: true }
+            row { radius: 10  on click { skin_undo() }  Btn("Go back", false) }
+            row { radius: 10  disabled: skins.busy  opacity: skins.busy ? 0.5 : 1  on click { skin_wear() }  Btn("Wear it", true) }
+          }
+        }
+      }
+    }
+  }
+}
+part Quiet(name) {
+  row { height: 40  padding: [0, 14]  radius: 11  align: center  weight: 660  fill: hover ? hovered : clear  animate fill 140ms  text { text: name } }
+}
+part Short(name) {
+  row { height: 36  padding: [0, 15]  radius: 9  align: center  weight: 660  fill: hover ? hovered : clear  animate fill 140ms  text { text: name } }
 }
 part Tile(name, at) {
   row {
@@ -1037,6 +1122,7 @@ part Layout() {
     else if c.id == "menu_color" { Swatches(c, shades) }
     else if c.id != "mc_menus" { Control(c, "") }
   } } }
+  Group("home", "Main menu")
   if len(themes) > 0 {
     Heading("Theme")
     text { text: "Changes how everything is arranged, for the " + profile.name + " profile. The launcher uses it too."  color: soft  wrap: true  margin: [0, 0, 4, 0] }
@@ -1672,7 +1758,7 @@ part Packs() {
 
 part General() {
   Top("General")
-  if not layout { Group("general", "") }
+  if not layout { Group("home", "Main menu")  Group("general", "Menus") }
   Group("general_game", "Game")
   if len(languages) {
     Heading("Language")
@@ -2303,6 +2389,7 @@ screen game {
   if status == "home" { Home() }
   if status == "view" { }
   else if loading { Loading() }
+  else if page == "skin" { Skins() }
   else if page != "" { Window() }
   else if status == "home" and familiar { OldMain() }
   else if status == "home" { Main() }

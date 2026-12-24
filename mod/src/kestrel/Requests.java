@@ -67,7 +67,7 @@ final class Requests {
     static String loading = "";
     private static long checked;
     /** The world the player just left. The game saves it on another thread. */
-    private static IntegratedServer closing;
+    private static Thread closing;
     private static long since;
 
     private Requests() {}
@@ -77,13 +77,14 @@ final class Requests {
     }
 
     static void leaving(IntegratedServer server) {
-        closing = server;
+        // The server says it has stopped before its last save, so only the end of its thread counts.
+        closing = server == null ? null : Reach.<Thread>get(server, net.minecraft.server.MinecraftServer.class, "aa");
         since = System.currentTimeMillis();
     }
 
     /** Whether the last world is still being saved. Gives up after a while, in case it never ends. */
     static boolean saving() {
-        if (closing != null && (closing.isStopped() || System.currentTimeMillis() - since > 20000)) {
+        if (closing != null && (!closing.isAlive() || System.currentTimeMillis() - since > 20000)) {
             closing = null;
         }
         return closing != null;
@@ -91,7 +92,13 @@ final class Requests {
 
     static void add(String text) {
         for (JsonElement one : new JsonParser().parse(text).getAsJsonArray()) {
-            WAITING.add(one.getAsJsonArray());
+            JsonArray ask = one.getAsJsonArray();
+            if (ask.get(0).getAsString().equals("home_sound")) {
+                // Sounds can't wait for the next of the game's steps.
+                Sounds.play(ask.get(1).getAsString());
+            } else {
+                WAITING.add(ask);
+            }
         }
     }
 
@@ -215,6 +222,15 @@ final class Requests {
             Views.run(client, name, args);
         } else if (name.startsWith("maker_")) {
             Maker.run(name, args);
+        } else if (name.equals("home_play")) {
+            JsonArray to = new JsonArray();
+            to.add(new com.google.gson.JsonPrimitive(first.startsWith("world:") ? "world_play" : "server_join"));
+            to.add(new com.google.gson.JsonPrimitive(first.substring(first.indexOf(':') + 1)));
+            WAITING.add(to);
+        } else if (name.startsWith("skin_")) {
+            Skin.ask(client, name, first);
+        } else if (name.startsWith("home_")) {
+            Stage.ask(client, name, args);
         } else if (name.equals("progress_check")) {
             Records.check(client);
         } else if (name.equals("here_delete")) {
@@ -576,12 +592,17 @@ final class Requests {
         }
     }
 
-    private static void play(MinecraftClient client, String folder, String name, LevelInfo info) {
+    private static void play(final MinecraftClient client, final String folder, final String name, final LevelInfo info) {
         News.PINGER.cancel();
-        loading = name;
-        News.say("");
-        News.next.addProperty("loading", name);
-        client.startIntegratedServer(folder, name, info);
+        Stage.play("world:" + folder, new Runnable() {
+            @Override
+            public void run() {
+                loading = name;
+                News.say("");
+                News.next.addProperty("loading", name);
+                client.startIntegratedServer(folder, name, info);
+            }
+        });
     }
 
     private static void world(final MinecraftClient client, String name, String first, JsonArray args)
@@ -698,19 +719,29 @@ final class Requests {
 
     /** Keep a picture of the world for the menu. The game has just drawn it. */
     static void picture(MinecraftClient client) {
-        if (!client.isIntegratedServerRunning()) {
+        final boolean own = client.isIntegratedServerRunning();
+        if (!own && client.getCurrentServerEntry() == null) {
             return;
         }
+        File file = own ? new File(new File(News.saves(), client.getServer().getLevelName()), PICTURE)
+                : new File(Place.file(client.getCurrentServerEntry().address).getPath().replaceAll("dat$", "jpg"));
+        if (!own) {
+            file.getParentFile().mkdirs();
+        }
+        // Leave out the bottom, where the hotbar is.
+        picture(client, file, 84);
+    }
+
+    /** Keep the upper part of what the game drew. */
+    static void picture(MinecraftClient client, final File file, int part) {
         final int w = client.width;
         final int h = client.height;
+        final int tall = h * part / 100;
         final ByteBuffer pixels = BufferUtils.createByteBuffer(w * h * 4);
         GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
-        final File folder = new File(News.saves(), client.getServer().getLevelName());
         away(new Runnable() {
             @Override
             public void run() {
-                // Leave out the bottom, where the hotbar is.
-                int tall = h * 84 / 100;
                 BufferedImage full = new BufferedImage(w, tall, BufferedImage.TYPE_INT_RGB);
                 for (int y = 0; y < tall; y++) {
                     for (int x = 0; x < w; x++) {
@@ -727,13 +758,14 @@ final class Requests {
                 g.drawImage(full, 0, 0, small.getWidth(), small.getHeight(), null);
                 g.dispose();
                 try {
-                    if (folder.isDirectory()) {
-                        OutputStream to = new FileOutputStream(new File(folder, PICTURE));
+                    if (file.getParentFile().isDirectory()) {
+                        OutputStream to = new FileOutputStream(file);
                         try {
                             ImageIO.write(small, "jpg", to);
                         } finally {
                             to.close();
                         }
+                        News.stale = true;
                     }
                 } catch (IOException problem) {
                     Hooks.say("No picture of the world. " + problem);
@@ -761,7 +793,13 @@ final class Requests {
                 }
             }
             News.PINGER.cancel();
-            client.setScreen(new ConnectScreen(new TitleScreen(), client, to));
+            final ServerInfo server = to;
+            Stage.play("server:" + address, new Runnable() {
+                @Override
+                public void run() {
+                    client.setScreen(new ConnectScreen(new TitleScreen(), client, server));
+                }
+            });
             return;
         }
         if (name.equals("server_add")) {

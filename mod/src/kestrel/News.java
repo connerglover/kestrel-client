@@ -94,6 +94,8 @@ final class News {
         if (kind == MenuScreen.HOME) {
             worlds(client);
             servers();
+            Stage.forget();
+            Skin.tell();
         }
         here(client);
     }
@@ -193,6 +195,69 @@ final class News {
                 : name.equals("amplified") ? "Amplified" : name.equals("customized") ? "Customized" : "Default";
     }
 
+    /** Where the player stopped, in worlds and on servers, the last one first. */
+    private static final List<Spot> LAST = new ArrayList<Spot>();
+
+    private static final class Spot implements Comparable<Spot> {
+        final long time;
+        final JsonObject one = new JsonObject();
+
+        Spot(String id, String name, String note, long time, String picture) {
+            this.time = time;
+            one.addProperty("id", id);
+            one.addProperty("name", name);
+            one.addProperty("note", note);
+            one.addProperty("picture", picture);
+        }
+
+        @Override
+        public int compareTo(Spot other) {
+            return Long.compare(other.time, time);
+        }
+    }
+
+    private static String ago(long time) {
+        long minutes = Math.max(0, System.currentTimeMillis() - time) / 60000;
+        long hours = minutes / 60;
+        return minutes < 2 ? "just now" : minutes < 60 ? minutes + " minutes ago" : hours == 1 ? "an hour ago"
+                : hours < 24 ? hours + " hours ago" : hours < 48 ? "yesterday" : hours < 24 * 14 ? hours / 24 + " days ago"
+                : "on " + when(time, false);
+    }
+
+    /** The place some steps further in the menu's list, and around its end. */
+    static String beside(String id, int by) {
+        for (int i = 0; i < LAST.size(); i++) {
+            if (LAST.get(i).one.get("id").getAsString().equals(id)) {
+                id = LAST.get(Math.floorMod(i + by, LAST.size())).one.get("id").getAsString();
+                break;
+            }
+        }
+        return id;
+    }
+
+    private static void places() {
+        for (int i = 0; i < list().size(); i++) {
+            ServerInfo server = list().get(i);
+            File file = Place.file(server.address);
+            if (file.isFile()) {
+                File shot = new File(file.getPath().replaceAll("dat$", "jpg"));
+                LAST.add(new Spot("server:" + server.address, server.name, server.address, file.lastModified(),
+                        shot.isFile() ? shot.getPath() + "|" + shot.lastModified() : ""));
+            }
+        }
+        Collections.sort(LAST);
+        JsonArray all = new JsonArray();
+        for (Spot place : LAST) {
+            // Now, since the menu can stay open for long.
+            place.one.addProperty("when", "You left " + ago(place.time));
+            all.add(place.one);
+        }
+        next.add("places", all);
+        if (!LAST.isEmpty()) {
+            Stage.first(LAST.get(0).one.get("id").getAsString());
+        }
+    }
+
     private static String picture(String folder) {
         File file = new File(new File(saves(), folder), Requests.PICTURE);
         return file.isFile() ? file.getPath() + "|" + file.lastModified() : "";
@@ -204,6 +269,7 @@ final class News {
             return;
         }
         JsonArray list = new JsonArray();
+        LAST.clear();
         String backdrop = "";
         try {
             List<LevelSummary> all = new ArrayList<LevelSummary>(client.getCurrentSave().getLevelList());
@@ -234,6 +300,8 @@ final class News {
                     backdrop = picture(folder);
                 }
                 list.add(one);
+                LAST.add(new Spot("world:" + folder, one.get("name").getAsString(), one.get("mode").getAsString()
+                        + ", day " + (more.getTime() / 24000 + 1), world.getLastPlayed(), picture(folder)));
             }
         } catch (Exception problem) {
             Hooks.say("Could not list the worlds. " + problem);
@@ -241,6 +309,7 @@ final class News {
         }
         next.add("worlds", list);
         next.addProperty("backdrop", backdrop);
+        places();
         JsonArray gone = new JsonArray();
         File[] folders = trash().listFiles();
         for (int i = 0; folders != null && i < folders.length; i++) {

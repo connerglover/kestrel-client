@@ -175,6 +175,7 @@ public final class Hooks {
         ready = false;
         World.stop();
         Plugins.stop();
+        Stage.drop(MinecraftClient.getInstance());
         say("Kestrel is off. " + (problem.getMessage() == null ? problem : problem.getMessage()));
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.currentScreen instanceof MenuScreen) {
@@ -208,6 +209,20 @@ public final class Hooks {
             return new MenuScreen(MenuScreen.DEAD);
         }
         return next != null && next.getClass() == GameMenuScreen.class ? new MenuScreen(MenuScreen.PAUSED) : next;
+    }
+
+    /** The game is about to change to this world, or to none. */
+    public static void world(Object next) {
+        try {
+            Stage.change(MinecraftClient.getInstance(), next);
+        } catch (Throwable problem) {
+            stop(problem);
+        }
+    }
+
+    /** How many pictures a second the game's main menu gets. */
+    public static int rate(int usual) {
+        return Stage.rate(usual);
     }
 
     private static void original() {
@@ -265,6 +280,9 @@ public final class Hooks {
                     percent < 0 ? -1 : Math.min(100, percent) / 100f);
             client.getFramebuffer().bind(true);
             GlStateManager.clear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+            if (client.world == null) {
+                Stage.draw(client, false);
+            }
             show(client, MenuScreen.VIEW, true);
             if (after != null) {
                 opening = true;
@@ -304,6 +322,7 @@ public final class Hooks {
     }
 
     private static void draw(MinecraftClient client) {
+        Sounds.step();
         boolean view = Views.owns(client.currentScreen);
         int menu = client.currentScreen instanceof MenuScreen ? ((MenuScreen) client.currentScreen).kind
                 : view ? MenuScreen.VIEW : 0;
@@ -337,6 +356,9 @@ public final class Hooks {
             }
         } else {
             Views.closed();
+        }
+        if (client.world == null && menu != 0) {
+            Stage.draw(client, menu == MenuScreen.HOME);
         }
         show(client, menu, view);
     }

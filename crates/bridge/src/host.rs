@@ -99,6 +99,8 @@ pub struct Host {
     known: Vec<About>,
     /// Which options the list of profiles was made with.
     listed: u64,
+    /// How the main menu should be, and where its camera stands, as the game last heard.
+    staged: (Vec<serde_json::Value>, String),
     /// Where shader packs are.
     shaders: PathBuf,
     /// The HUD or the menus, while the player changes them.
@@ -360,6 +362,7 @@ impl Host {
             profiles: profiles.flatten(),
             known,
             listed: 0,
+            staged: Default::default(),
             shaders,
             arrange: None,
             world: None,
@@ -913,6 +916,34 @@ impl Host {
             } else {
                 self.book.over(now, said);
             }
+        }
+    }
+    /// Tell the game how the main menu should be, when that is different.
+    fn home(&mut self) {
+        let o = &self.options;
+        let hours = match o.text("home_time") {
+            "My clock" => "clock",
+            "Day" => "day",
+            "Evening" => "evening",
+            "Night" => "night",
+            _ => "left",
+        };
+        let (loud, bird) = (o.num("home_volume") / 100., o.on("home_bird"));
+        let choice = vec![
+            json!(hours),
+            json!(o.on("home_sounds")),
+            json!(loud),
+            json!(bird),
+            json!(o.on("calm")),
+        ];
+        if choice != self.staged.0 {
+            self.staged.0 = choice.clone();
+            self.menu.request("home_choice", choice);
+        }
+        let view = self.menu.home_view();
+        if view != self.staged.1 {
+            self.staged.1 = view.clone();
+            self.menu.request("home_look", vec![view.into()]);
         }
     }
     /// Read the profiles again and show them.
@@ -1681,6 +1712,9 @@ impl Host {
             let new = wanted(self.menu.parts().0, &mut self.asked);
             if !new.is_empty() {
                 self.menu.request("art", vec![new.join("\n").into()]);
+            }
+            if kind == 1 {
+                self.home();
             }
             let options = self.options.take_changed();
             let options = options.into_iter().map(|(id, v)| json!(["option", id, v]));

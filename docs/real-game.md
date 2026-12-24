@@ -32,6 +32,26 @@ Not tried yet in these menus: joining a real server, checking whether servers an
 
 Every look and shader setting works in the Overworld, the Nether and the End. **Original** leaves all drawing to Minecraft.
 
+## The main menu
+
+The main menu is the place where the player stopped playing, drawn by the game's own renderer with the look they chose. Their character stands there, follows the pointer with their head and carries a kestrel. Continue flies into their eyes and opens the world. Cards and the arrow keys fly to the other places played last.
+
+| File | Does |
+| --- | --- |
+| `Stage.java` | Keeps a stand-in world for the menu, moves the camera and puts the game's real world, player and controls back after each picture |
+| `Place.java` | Reads a place from a world's saved files without opening the world, or from `kestrel places` for a server. Leaving a server saves what was around the player there, with a picture |
+| `Bird.java` | The kestrel |
+| `Sounds.java` | Makes every sound of the menu itself: clicks, wind, crickets, rain, caves and fire. There is no music |
+| `Skin.java` | Finds a skin by username and lets the player try it on. Skins come from Mojang only, and the well-known players' skins are kept for a week |
+
+**Wear it** sends the skin to Mojang for a signed-in player, and otherwise keeps it for this menu. The settings page Main menu has the time of day, sounds, their volume and the kestrel. Reduced motion replaces flights with a fade.
+
+Tried in the real game with test worlds: leaving a world, starting the game with worlds already there, flights, day, night, rain, a cave, the Nether, a place saved as if from a server, a refused connection, Original, Competitive and Cinematic looks, 854 x 480, familiar menus, reduced motion, and finding, trying on and wearing a skin without an account. In one place the menu took 8.3 ms per frame, and 10.1 ms in the slowest 1%.
+
+After quitting, the list of worlds and everything done to a world wait until Minecraft has finished saving. Until 2026-12-23 they started as the last save began, which could make Minecraft lose that save of `level.dat`. Minecraft itself can also lose a chunk when the player quits within seconds of pausing, because it closes the region files while it still writes. Its own quit button does the same.
+
+Not tried: wearing a skin with a signed-in account, choosing a skin file by hand, and real servers. The sounds were checked as waveforms, not by ear. OpenGL reports one error (1282) in a single frame when connecting or loading from this menu. Nothing wrong was visible, and the cause isn't known.
+
 ## Profiles
 
 Each profile has a folder, `profiles/<id>` in Kestrel's data folder:

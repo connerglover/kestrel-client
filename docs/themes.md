@@ -166,6 +166,9 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `results` | What the search found: `kind`, `title`, `note` and `item`. The search text is the theme's own state called `query` |
 | `favorites` `recent` | For the quick menu, in the same form as `results`. `favorite_ids` has only the ids |
 | `home` `loading` `backdrop` | No world is open, the name of the world being opened, a picture of the last one |
+| `stage` | The 3D place behind the main menu: `on` (the game draws it) `id` (the place shown or flown to) `state` (`fly` between places, `play` while going in, or empty) `veil` (`cloud` or `dark` while something has to be hidden, or empty) |
+| `places` | Worlds and servers played last, newest first: `id` `name` `note` `picture` `when` |
+| `skins` | `all` (`name` `picture`), `worn` and `tried` (places in that list), `face`, `told` (a message), `busy`, `looking` (more are on the way). Empty until `skin_page()` |
 | `worlds` | `id` `name` `mode` `level` `type` `kind` `code` `cheats` `day` `when` `size` `seed` `picture` |
 | `trash` | Deleted worlds: `id` `name` `size` |
 | `servers` | `id` `name` `address` `state` (`wait`, `on`, `off` or empty) `note` `now` `ping` `packs` |
@@ -199,6 +202,10 @@ A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `not
 Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`.
 
 Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`. Profiles: `profile_use(id)`, `profile_new(name)`, `profile_duplicate(id, name)`, `profile_rename(id, name)`, `profile_remove(id)` (keeps a last backup), `profile_backup`, `profile_restore(backup)`, `profile_unsave(backup)`, `profile_theme(id)`, `rules_use(on)`, `rule_here(profile)`, `rule_remove(id)`. Notes: `note_write(place, text)`, `note_mark(name)`, `note_unmark(place, index)`. Screenshots: `shot_show(id)`, `shot_copy(id)`, `shot_delete(id)`, `shots_more`, `shots_folder`. Chat: `chat_older`, `chat_find(text, kind)` with `All`, `Players`, `Server` or `Mentions`, `chat_hide(kind, text)` and `chat_unhide(kind, text)` with `word` or `player`. Stats: `stats_clear`. Speed: `speed_lower`, `speed_use`, `speed_record` (starts or stops), `speed_save`.
+
+Main menu: `home_go(id)` flies to a place, `home_step(by)` to the next or previous one, and `home_play(id)` opens it. Skins: `skin_page` when the page opens, `skin_find(name)`, `skin_file`, `skin_try(index)`, `skin_undo` and `skin_wear`.
+
+A theme chooses where the camera of the main menu stands with `let home_view`: `home` (in front of the player), `you` (close to them), `above` or `settings` (beside them). Draw nothing over the whole window there, or it covers the place. Without `stage.on`, draw a background of your own. The sounds of the menu come from the controls themselves, so every theme has them.
 
 ## The quick menu
 

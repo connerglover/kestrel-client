@@ -457,6 +457,7 @@ pub struct Ui {
     focus: Option<Key>,
     earlier: Vec<Key>,
     keyboard: bool,
+    clicked: bool,
     primed: Option<Key>,
     caret: usize,
     anchor: usize,
@@ -514,6 +515,7 @@ impl Ui {
             focus: None,
             earlier: Vec::new(),
             keyboard: false,
+            clicked: false,
             primed: None,
             caret: 0,
             follow: false,
@@ -1251,6 +1253,21 @@ impl Ui {
         }
     }
 
+    /// The control under the pointer, or the one that the keyboard is on.
+    pub fn touched(&self) -> Option<(Key, Area)> {
+        let i = if self.keyboard {
+            self.focus.and_then(|k| self.index(k))
+        } else {
+            let hit = self.pointer.and_then(|p| self.hit(p));
+            self.climb(hit, Node::focusable)
+        }?;
+        Some((self.nodes[i].key, self.nodes[i].area))
+    }
+    /// Whether something was clicked since the last call.
+    pub fn take_click(&mut self) -> bool {
+        std::mem::take(&mut self.clicked)
+    }
+
     pub fn pointer_moved(&mut self, at: Option<[f32; 2]>) {
         self.pointer = at;
         self.over = self.over_at_pointer();
@@ -1738,6 +1755,7 @@ impl Ui {
             .filter(|h| h.0 == event)
             .map(|h| (h.1.clone(), h.2.clone()))
             .collect();
+        self.clicked |= event == "click" && !found.is_empty();
         for (actions, mut env) in found {
             env.extend(extra.iter().map(|(n, v)| (Name::from(*n), v.clone())));
             self.run(&actions, &env);

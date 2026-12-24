@@ -54,7 +54,7 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 6);
+        CALLS.put(CLIENT, 8);
         CALLS.put(GAME_RENDERER, 38);
         CALLS.put(WORLD_RENDERER, 6);
         CALLS.put(CHUNK_BUILDER, 1);
@@ -202,6 +202,10 @@ public final class Agent implements ClassFileTransformer {
                     call(HOOKS, "screen", "(Ljava/lang/Object;)Ljava/lang/Object;");
                     super.visitTypeInsn(Opcodes.CHECKCAST, "axu");
                     super.visitVarInsn(Opcodes.ASTORE, 1);
+                    break;
+                case "ave.a(Lbdb;Ljava/lang/String;)V": // connect
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    call(HOOKS, "world", "(Ljava/lang/Object;)V");
                     break;
                 case "avi.a(I)V": // setProgressPercentage
                     super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -428,6 +432,9 @@ public final class Agent implements ClassFileTransformer {
             // How many messages the chat keeps.
             if (id.equals("avt.a(Leu;IIZ)V") && code == Opcodes.BIPUSH && value == 100) {
                 call(PLUGINS, "history", "(I)I");
+            }
+            if (id.equals("ave.j()I") && code == Opcodes.BIPUSH && value == 30) { // getMaxFramerate
+                call(HOOKS, "rate", "(I)I");
             }
         }
 

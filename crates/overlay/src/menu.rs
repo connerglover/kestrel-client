@@ -56,6 +56,10 @@ pub const CONTRACT: Contract = Contract {
         "packs",
         "languages",
         "here",
+        // The place behind the main menu, and all places to go to.
+        "stage",
+        "places",
+        "skins",
         "plugins",
         "layout",
         // From the launcher that started this game. Empty without one.
@@ -107,6 +111,15 @@ pub const CONTRACT: Contract = Contract {
         // The game carries these out. See `Request`.
         ("exit", 0),
         ("copy", 2),
+        ("home_go", 1),
+        ("home_step", 1),
+        ("home_play", 1),
+        ("skin_page", 0),
+        ("skin_find", 1),
+        ("skin_file", 0),
+        ("skin_try", 1),
+        ("skin_undo", 0),
+        ("skin_wear", 0),
         ("world_play", 1),
         ("world_create", 10),
         ("world_rename", 2),
@@ -200,6 +213,9 @@ const FACTS: &[&str] = &[
     "packs",
     "languages",
     "here",
+    "stage",
+    "places",
+    "skins",
     "view",
     "tip",
     "progress",
@@ -294,6 +310,9 @@ pub struct Menu {
     /// Recently changed settings, as they were when the menu opened. The list
     /// must not move while someone uses it.
     recent: Option<Vec<String>>,
+    /// What the pointer was on and which page was open, for the sounds.
+    heard: (Option<u64>, String),
+    toggled: bool,
 }
 type Loaded = (String, Option<Picture>);
 
@@ -488,6 +507,8 @@ impl Menu {
             zoom: 1.,
             quick,
             recent: None,
+            heard: Default::default(),
+            toggled: false,
         })
     }
 
@@ -567,7 +588,18 @@ impl Menu {
         let worlds = self.facts.get("worlds").cloned().unwrap_or_default();
         let named = worlds.list().iter().map(|w| w.field("picture").text());
         let first = self.facts.get("backdrop").map(Value::text);
-        let all: Vec<_> = first.into_iter().chain(named).collect();
+        let places = self.facts.get("places").cloned().unwrap_or_default();
+        let places = places.list().iter().map(|p| p.field("picture").text());
+        let skins = self.facts.get("skins").cloned().unwrap_or_default();
+        let (skins, face) = (skins.field("all"), skins.field("face"));
+        let skins = skins.list().iter().map(|s| s.field("picture").text());
+        let all: Vec<_> = first
+            .into_iter()
+            .chain(named)
+            .chain(places)
+            .chain(skins)
+            .chain([face.text()])
+            .collect();
         let all = all.iter().map(|n| n.to_string()).collect();
         self.load(all, WHOLE);
     }
@@ -601,6 +633,10 @@ impl Menu {
             }
         });
     }
+    /// Where the theme wants the camera of the main menu. It says so in `home_view`.
+    pub fn home_view(&self) -> String {
+        self.ui.named("home_view").text().to_string()
+    }
     /// Values that whoever runs the menu keeps itself, such as the plugins.
     pub fn fact(&mut self, name: &str, value: Value) {
         self.facts.insert(name.into(), value);
@@ -617,6 +653,7 @@ impl Menu {
         self.recent = None;
         self.ui.set_state("query", "".into());
         self.ui.set_state("page", "".into());
+        self.heard = Default::default();
         self.ui.pointer_moved(None);
         // Everything goes, so the menu starts at its top with its own focus.
         self.ui.set_datum("status", "closed".into());
@@ -627,6 +664,35 @@ impl Menu {
     pub fn update(&mut self, now: f64, size: [f32; 2], info: &Info, options: &Options) {
         self.feed(now, info, options);
         self.ui.update(now, size.map(|n| n / self.zoom));
+        self.hear(info.status, options);
+    }
+    /// Let the game play a sound for what the player just did in the menu.
+    fn hear(&mut self, status: Status, options: &Options) {
+        let page = self.ui.state("page").text().to_string();
+        let (at, click) = (self.ui.touched(), self.ui.take_click());
+        let toggled = std::mem::take(&mut self.toggled);
+        let sound = if page.is_empty() && !self.heard.1.is_empty() {
+            "back".into()
+        } else if toggled {
+            "toggle".into()
+        } else if click {
+            "press".into()
+        } else if let Some((key, area)) = at
+            && self.heard.0 != Some(key)
+        {
+            // Moving along a row or a list plays a small scale.
+            format!(
+                "hover{}",
+                ((area.x / 160. + area.y / 48.) as i32).rem_euclid(6)
+            )
+        } else {
+            String::new()
+        };
+        self.heard = (at.map(|a| a.0), page);
+        // A backpack has too much in it for that.
+        if !sound.is_empty() && status != Status::View && options.on("home_sounds") {
+            self.request("home_sound", vec![sound.into()]);
+        }
     }
     /// Take in new values without arranging anything yet.
     pub fn feed(&mut self, now: f64, info: &Info, options: &Options) {
@@ -783,6 +849,16 @@ impl Menu {
     }
     /// A pressed key by its lowercase name, such as "escape" or "arrowup".
     pub fn key(&mut self, name: &str, shift: bool, repeat: bool) {
+        // Between the places of the main menu, if the theme wants that.
+        if matches!(name, "arrowleft" | "arrowright")
+            && self.facts.get("home").is_some_and(Value::truthy)
+            && self.ui.state("page").text().is_empty()
+            && !self.ui.typing()
+            && !repeat
+            && self.ui.shortcut(name)
+        {
+            return;
+        }
         let press = match name {
             "tab" => Press::Tab { back: shift },
             "arrowup" => Press::Up,
@@ -856,6 +932,7 @@ impl Menu {
         let mut asks = Vec::new();
         for command in self.ui.take_commands() {
             let text = |i: usize| command.args[i].text().to_string();
+            self.toggled |= &*command.name == "option_press";
             match &*command.name {
                 "option_press" | "option_choose" | "option_slide" | "option_type" => {
                     options.used(&text(0));
@@ -1118,6 +1195,12 @@ mod tests {
             "servers": [{"id": 0, "name": "Summit", "address": "summit.example", "state": "on", "now": "4 of 20", "ping": 30, "note": ""}],
             "keys": [{"label": "Moving", "keys": [{"id": "key.jump", "label": "Jump", "key": "Space", "twin": ""}]}],
             "packs": [{"id": "x", "name": "Warm Woods", "note": "", "on": false}],
+            "stage": {"on": true, "id": "world:a", "state": "", "veil": ""},
+            "places": [
+                {"id": "world:a", "name": "First light", "note": "Survival", "when": "You left just now", "picture": ""},
+                {"id": "server:summit.example", "name": "Summit", "note": "summit.example", "when": "You left today", "picture": ""}],
+            "skins": {"face": "", "told": "", "busy": false, "worn": 0, "tried": 1, "all": [
+                {"name": "Yours", "picture": ""}, {"name": "Notch", "picture": ""}]},
         });
         w.info.status = Status::Home;
         w.facts = facts
@@ -1127,8 +1210,24 @@ mod tests {
             .map(|(k, v)| (k.clone(), value(v)))
             .collect();
         w.wait();
-        assert_eq!(w.click("Continue First light"), ["world_play"]);
+        assert_eq!(w.click("Continue First light"), ["home_play"]);
+        assert_eq!(w.click("Fly to Summit"), ["home_go"]);
+        w.ui.shortcut("arrowright");
+        assert_eq!(w.done(), ["home_step"]);
+        assert_eq!(w.ui.named("home_view").text().as_ref(), "home");
+        assert_eq!(w.click("Your skin, Guest"), ["skin_page"]);
+        assert_eq!(w.ui.named("home_view").text().as_ref(), "you");
+        w.ui.insert("Notch");
+        w.ui.press(Press::Enter);
+        assert_eq!(w.done(), ["skin_find"]);
+        assert_eq!(w.click("Try on Yours"), ["skin_try"]);
+        assert_eq!(w.click("Wear it"), ["skin_wear"]);
+        assert_eq!(w.click("Go back"), ["skin_undo"]);
+        w.click("Back");
+        w.click("Multiplayer");
         assert_eq!(w.click("Join Summit"), ["server_join"]);
+        w.ui.shortcut("escape");
+        w.wait();
         w.click("Singleplayer");
         assert_eq!(w.click("Play First light"), ["world_play"]);
         w.click("Skyreach");

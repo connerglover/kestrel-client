@@ -64,6 +64,12 @@
       {"id": "sk_ll", "label": "Left trouser leg", "kind": "toggle", "default": true},
       {"id": "sk_rl", "label": "Right trouser leg", "kind": "toggle", "default": true}
     ]},
+    {"id": "home", "label": "Main menu", "controls": [
+      {"id": "home_time", "label": "Time of day", "kind": "choice", "choices": ["As I left it", "My clock", "Day", "Evening", "Night"], "default": "As I left it", "note": "In the place behind the main menu."},
+      {"id": "home_sounds", "label": "Menu sounds", "kind": "toggle", "default": true, "note": "Clicks, wind and what the place sounds like. Minecraft's music plays without them."},
+      {"id": "home_volume", "label": "Volume of menu sounds", "kind": "slider", "min": 0, "max": 100, "step": 5, "default": 70, "unit": "%"},
+      {"id": "home_bird", "label": "Kestrel", "kind": "toggle", "default": true, "note": "Sits on your shoulder and leads the way."}
+    ]},
     {"id": "general", "label": "Menus", "controls": [
       {"id": "calm", "label": "Reduce motion", "kind": "toggle", "default": false, "note": "Menus appear without sliding or bouncing."},
       {"id": "menu_size", "label": "Text size", "kind": "choice", "choices": ["Normal", "Large"], "default": "Normal"},

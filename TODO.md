@@ -39,6 +39,9 @@ Everything not listed here passed. All of it is built. The owner's second look i
 - [x] A torch in the hand gave no light.
 - [x] Every part of Minecraft's HUD is a plugin that Kestrel draws, with a look that matches Minecraft's. [Evidence and gaps](docs/real-game.md#what-works).
 - [x] Hearts, food, armor and bubbles of Kestrel's look are pixel icons, closer to Minecraft.
+- [x] Remade main menu: the place where the player stopped playing, with their character, a kestrel, sounds and a skin picker. The owner approved the [preview](prototypes/home) and asked for ambience without music. [Evidence and gaps](docs/real-game.md#the-main-menu). Still open: the owner's look at it in the game.
+- [x] Monochrome by default, and the new bird as the logo everywhere.
+- [ ] A new page for worlds and servers. The owner is collecting references. It starts as a clickable preview.
 - [ ] Skies that a resource pack brings for OptiFine aren't supported.
 - Later: the comparison with Lunar.
 

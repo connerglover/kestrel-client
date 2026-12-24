@@ -397,6 +397,16 @@ public final class Trial implements Runnable {
                         break;
                     }
                 }
+            } else if (words[0].equals("kept")) {
+                // As if this world were a server's.
+                net.minecraft.client.network.ServerInfo server =
+                        new net.minecraft.client.network.ServerInfo("Test server", words[1], false);
+                java.lang.reflect.Method save = Place.class.getDeclaredMethod("save",
+                        net.minecraft.client.world.ClientWorld.class, net.minecraft.client.network.ServerInfo.class);
+                save.setAccessible(true);
+                save.invoke(Place.here(client), client.world, server);
+                News.list().add(server);
+                News.list().saveFile();
             } else if (words[0].equals("rival")) {
                 // Another player that only this game knows, some blocks ahead.
                 net.minecraft.entity.player.OtherClientPlayerEntity rival =
