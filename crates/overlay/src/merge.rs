@@ -4,10 +4,11 @@ use crate::{hud, menu};
 use std::ops::Range;
 
 /// Kestrel's HUDs from before copies noted what they were made from.
-const PAST: [&str; 3] = [
+const PAST: [&str; 4] = [
     include_str!("../../../themes/kestrel/past/hud-1.kui"),
     include_str!("../../../themes/kestrel/past/hud-2.kui"),
     include_str!("../../../themes/kestrel/past/hud-3.kui"),
+    include_str!("../../../themes/kestrel/past/hud-4.kui"),
 ];
 
 /// What a copy of the HUD was most likely made from.

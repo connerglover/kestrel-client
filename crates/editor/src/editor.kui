@@ -6,16 +6,16 @@ state typing = ""     // The field being typed in
 state typed = ""
 state more = false    // Show every state, not only the pages
 
-let accent = #a9c8ee
-let on_accent = #0d1a2b
-let ink = #f5f6f9
+let accent = #f2f2f2
+let on_accent = #181818
+let ink = #f6f6f6
 let soft = #ffffffb8
 let faint = #ffffff12
 let hovered = #ffffff24
 let chosen = #ffffff2e
 let rule = #ffffff1c
 let clear = #ffffff00
-let sheet = #1b1f28e6
+let sheet = #1f1f1fe6
 let blue = #4c9dff
 let violet = #b18cff
 let pink = #ff5c93
@@ -53,7 +53,7 @@ part Glyph(shape, size) { icon { path: shape  width: size  height: size  stroke:
 part Small(name, main, off) {
   row {
     height: 30  padding: [0, 12]  radius: 8  align: center  justify: center  shrink: 0  size: 13  weight: 640
-    fill: main ? (hover ? #c1d8f4 : accent) : hover and not off ? hovered : faint
+    fill: main ? (hover ? #ffffff : accent) : hover and not off ? hovered : faint
     color: main ? on_accent : ink  opacity: off ? 0.4 : 1
     text { text: name }
   }
@@ -107,8 +107,8 @@ part Field(f) {
         height: 30  align: center  gap: 8  radius: 8  label: f.label + (f.on ? ", on" : ", off")
         on click { flip(f.id) }
         text { text: f.label  grow: 1  size: 13  color: hover ? ink : soft }
-        box { width: 30  height: 18  radius: 9  shrink: 0  fill: f.on ? accent : #7d84a57a
-          box { absolute: true  top: 3  left: f.on ? 15 : 3  width: 12  height: 12  radius: 6  fill: #ffffff } }
+        box { width: 30  height: 18  radius: 9  shrink: 0  fill: f.on ? accent : #8585857a
+          box { absolute: true  top: 3  left: f.on ? 15 : 3  width: 12  height: 12  radius: 6  fill: f.on ? on_accent : #ffffff } }
       }
     } else if f.kind == "choice" {
       row {
@@ -226,7 +226,7 @@ part LayerRow(r) {
   row {
     absolute: true  left: 0  right: 0  top: r.y  height: 26  align: center  gap: 5  radius: 6
     padding: [0, 4, 0, 4 + r.in * 11]  label: "Layer " + r.name
-    fill: r.here ? #4c9dff55 : hover ? faint : clear
+    fill: r.here ? #ffffff2b : hover ? faint : clear
     opacity: r.seen and not r.hidden ? 1 : 0.45
     on click { row(r.i) }
     if r.more {
@@ -330,15 +330,15 @@ part Colors() {
 // How far things are from the page's corner.
 part Rulers() {
   let r = rulers
-  box { absolute: true  left: r.left  top: r.top  right: panels ? 260 : 0  height: r.size  fill: #1b1f28  clip: true
+  box { absolute: true  left: r.left  top: r.top  right: panels ? 260 : 0  height: r.size  fill: #1f1f1f  clip: true
     each t in r.across { box { absolute: true  left: r.size + t.at  top: 0  bottom: 0  width: 1  fill: #ffffff3a
       text { absolute: true  left: 4  top: 1  width: 40  text: t.text  size: 10.5  color: soft } } }
   }
-  box { absolute: true  left: r.left  top: r.top  bottom: 0  width: r.size  fill: #1b1f28  clip: true
+  box { absolute: true  left: r.left  top: r.top  bottom: 0  width: r.size  fill: #1f1f1f  clip: true
     each t in r.down { box { absolute: true  top: r.size + t.at  left: 0  right: 0  height: 1  fill: #ffffff3a
       text { absolute: true  left: -8  top: 13  width: 34  rotate: -90  text_align: center  text: t.text  size: 10.5  color: soft } } }
   }
-  box { absolute: true  left: r.left  top: r.top  width: r.size  height: r.size  fill: #1b1f28 }
+  box { absolute: true  left: r.left  top: r.top  width: r.size  height: r.size  fill: #1f1f1f }
 }
 
 part Dialog(name) {
@@ -349,7 +349,7 @@ part Border() {
     piece: "panel"  modal: true  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0000007a  align: center  justify: center
     on outside { act("border_close") }
     column {
-      width: 440  max_width: 94%  max_height: 94%  padding: 20  gap: 12  radius: 14  fill: #20252f  border: 1  border_color: rule
+      width: 440  max_width: 94%  max_height: 94%  padding: 20  gap: 12  radius: 14  fill: #252525  border: 1  border_color: rule
       Dialog("Border that stretches")
       text { text: "Corners keep their size. Edges stretch or repeat."  color: soft  wrap: true }
       column { height: 140  align: center  justify: center  radius: 8  fill: frame.file == "" ? faint : clear
@@ -390,7 +390,7 @@ part Refused() {
     piece: "panel"  modal: true  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0000007a  align: center  justify: center
     on outside { act("refused_ok") }
     column {
-      width: 380  max_width: 94%  padding: 20  gap: 12  radius: 14  fill: #20252f  border: 1  border_color: rule
+      width: 380  max_width: 94%  padding: 20  gap: 12  radius: 14  fill: #252525  border: 1  border_color: rule
       Dialog("This picture can't be used")
       text { text: refused  color: soft  wrap: true }
       row { justify: end  row { radius: 8  autofocus: true  on click { act("refused_ok") }  Small("OK", true, false) } }
@@ -411,7 +411,7 @@ part Overlay(m) {
       border: m.kind == "pick" or m.kind == "used" ? 1.5 : 1  border_color: color
       if m.text != "" {
         row { absolute: true  left: 0  top: m.kind == "part" or not full ? -20 : m.h + 5  height: 18  padding: [0, 6]  radius: 5  align: center
-          fill: m.kind == "part" ? #000000a0 : color  color: m.kind == "part" ? ink : #07101d  text { text: m.text  size: 11.5  weight: 680 } }
+          fill: m.kind == "part" ? #000000a0 : color  color: m.kind == "part" ? ink : #0f0f0f  text { text: m.text  size: 11.5  weight: 680 } }
       }
     }
   }

@@ -6,10 +6,10 @@ font "Manrope.ttf"
 let accent = style.accent
 let plate = alpha(style.deep, 0.6)
 let lit = #ffffffd9
-let ink = #f5f6f9
+let ink = #f6f6f6
 let classic = style.classic
 let soft = #ffffffb3
-let dark_ink = #12161e
+let dark_ink = #161616
 
 // Plugins with a place of their own below. Others go to the end of the list.
 let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
@@ -122,7 +122,7 @@ part Compass(p) {
       if m.kind == "mark" and m.mark == "place" {
         column {
           absolute: true  left: m.at * wide  top: 37  x: -50%  align: center
-          box { width: 7  height: 7  radius: 3.5  fill: #ffd98a  border: 1  border_color: #12161e }
+          box { width: 7  height: 7  radius: 3.5  fill: #ffd98a  border: 1  border_color: #161616 }
           Clear(m.name, 11, 700, #ffd98a)
         }
       }
@@ -200,8 +200,8 @@ part Signs(all, shape, tint, from_right, row, side, s, own, blink) {
     else {
       box {
         absolute: true  left: (i.x - side) * s  top: i.y * s  width: 9 * s  height: 9 * s
-        Dots(pick(shape, 0), blink ? #ffffffe6 : #090b10d9, s)
-        Dots(pick(shape, 1), #353b47d9, s)
+        Dots(pick(shape, 0), blink ? #ffffffe6 : #0b0b0bd9, s)
+        Dots(pick(shape, 1), #3b3b3bd9, s)
         if i.has > 0 {
           let at = i.has == 1 and from_right ? 4 : 0
           let c = i.kind == "extra" ? #ffc933 : tint
@@ -245,7 +245,7 @@ part Health(p, s) {
     box {
       absolute: true  left: 0  top: 10 * s
       Signs(h.icons, heart, h.state == "poison" ? #a5c93f : h.state == "wither" ? #6d6672 : h.blink ? #ff8f96 : #f2303d, false, h.down, 0, s, own, h.blink)
-      if game.armor { Signs(game.armor.icons, shirt, #c3cbd8, false, 9, 0, s, own, false) }
+      if game.armor { Signs(game.armor.icons, shirt, #cacaca, false, 9, 0, s, own, false) }
       if p.set.number == 1 {
         box { absolute: true  right: 3 * s  top: 0.5 * s  Count(h.value + (h.extra > 0 ? " + " + ceil(h.extra) : ""), s) }
         if game.armor { box { absolute: true  right: 3 * s  top: pick(game.armor.icons, 0).y * s + 0.5 * s  Count(game.armor.value, s) } }
@@ -276,14 +276,14 @@ part Long(bar, row, tint, s) {
     if bar.fill > 0 { Cut("icons", 0, row + 5, bar.fill, 5, 0, 0, s) }
   } else {
     box {
-      absolute: true  left: 0  top: 0  width: 182 * s  height: 5 * s  fill: #090b10d9
-      box { absolute: true  left: s  top: s  width: 180 * s  height: 3 * s  fill: #353b4799 }
+      absolute: true  left: 0  top: 0  width: 182 * s  height: 5 * s  fill: #0b0b0bd9
+      box { absolute: true  left: s  top: s  width: 180 * s  height: 3 * s  fill: #3b3b3b99 }
       box {
         absolute: true  left: s  top: s  width: 180 * s * clamp(bar.part, 0, 1)  height: 3 * s  fill: tint  animate width 160ms
         box { absolute: true  left: 0  top: 0  width: 100%  height: s  fill: #ffffff59 }
         box { absolute: true  left: 0  bottom: 0  width: 100%  height: s  fill: #0000003d }
       }
-      each n in range(17) { box { absolute: true  left: (10 + n * 10) * s  top: s  width: s  height: 3 * s  fill: #090b1073 } }
+      each n in range(17) { box { absolute: true  left: (10 + n * 10) * s  top: s  width: s  height: 3 * s  fill: #0b0b0b73 } }
     }
   }
 }
@@ -425,7 +425,7 @@ part Players(numbers) {
   let columns = count > 40 and width > 900 ? 4 : count > 24 and width > 700 ? 3 : count > 8 ? 2 : 1
   let deep = floor((count + columns - 1) / columns)
   column {
-    absolute: true  left: 50%  x: -50%  top: 20  padding: 14  gap: 10  radius: 14  fill: #171b24d9  border: 1  border_color: #ffffff1f  color: ink
+    absolute: true  left: 50%  x: -50%  top: 20  padding: 14  gap: 10  radius: 14  fill: #1b1b1bd9  border: 1  border_color: #ffffff1f  color: ink
     if len(players.above) { Lines(players.above) } else { text { text: players.count + (players.count == 1 ? " player" : " players")  size: 14  weight: 720 } }
     row {
       gap: 5

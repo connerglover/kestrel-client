@@ -108,12 +108,12 @@ const ACCENTS: &[(&str, u32)] = &[
     ("Orange", 0xf3bd8b),
     ("Pink", 0xf2a9c4),
     ("Purple", 0xc7b3f2),
-    ("White", 0xf1f2f5),
+    ("White", 0xf2f2f2),
 ];
 /// The menus' background, and a darker one behind their pages.
 const SHADES: &[(&str, u32)] = &[
     ("Slate", 0x1f242e),
-    ("Black", 0x141416),
+    ("Black", 0x1a1a1a),
     ("Navy", 0x17263f),
     ("Forest", 0x1a2b25),
     ("Plum", 0x2b2036),
@@ -121,7 +121,7 @@ const SHADES: &[(&str, u32)] = &[
 ];
 const DEEP: &[(&str, u32)] = &[
     ("Slate", 0x0d1118),
-    ("Black", 0x050506),
+    ("Black", 0x0b0b0b),
     ("Navy", 0x08101f),
     ("Forest", 0x0a1410),
     ("Plum", 0x130d1a),

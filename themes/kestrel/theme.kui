@@ -32,20 +32,20 @@ state rule_own = false   // The rule is for the player's own worlds
 state rule_for = 0       // The profile it picks
 
 // Color
-let accents = [#a9c8ee, #ffb185, #e6e9ee, #a5d9b8, #d3b8f0, #f0d98a]
-let accent = pick(accents, profile.index)
-let on_accent = #0d1a2b
-let knob = dark ? pick([#ffffff, #ffffff, #0d1a2b, #ffffff, #ffffff, #ffffff], profile.index) : #ffffff
-let ink = dark ? #f5f6f9 : #1a1e2b
-let soft = dark ? #ffffffbd : #1a1e2bcc
-let faint = dark ? #ffffff12 : #1a1e2b0f
+let marks = [#f2f2f2, #b8b8b8, #8f8f8f, #dadada, #a3a3a3, #c9c9c9]  // One for each profile
+let accent = #f2f2f2
+let on_accent = #181818
+let knob = dark ? on_accent : #ffffff
+let ink = dark ? #f6f6f6 : #1e1e1e
+let soft = dark ? #ffffffbd : #1e1e1ecc
+let faint = dark ? #ffffff12 : #1e1e1e0f
 let hovered = dark ? #ffffff1f : #ffffff80
 let chosen = dark ? #ffffff26 : #ffffffe0
-let rule = dark ? #ffffff1c : #1a1e2b1f
-let sheet = dark ? #1d1f25 : #fcfcfd
-let strong = dark ? accent : mix(accent, #1d2a4a, 0.55)
-let tint = dark ? mix(#1f242e, accent, 0.06) : mix(#eceef3, accent, 0.24)
-let tint2 = dark ? mix(#2a2d34, accent, 0.03) : mix(#f0f1f4, accent, 0.10)
+let rule = dark ? #ffffff1c : #1e1e1e1f
+let sheet = dark ? #1f1f1f : #fcfcfd
+let strong = dark ? accent : mix(accent, #2a2a2a, 0.85)
+let tint = dark ? mix(#242424, accent, 0.06) : mix(#eeeeee, accent, 0.24)
+let tint2 = dark ? mix(#2d2d2d, accent, 0.03) : mix(#f1f1f1, accent, 0.10)
 let bad = dark ? #ff9db0 : #b0243c
 let clear = #ffffff00
 // The window itself. Windows blurs the desktop behind it.
@@ -145,7 +145,7 @@ part Button(name, main) {
 part Switch(on) {
   box {
     width: 36  height: 20  radius: 10
-    fill: on ? strong : #7d84a57a
+    fill: on ? strong : #8585857a
     animate fill 180ms
     box {
       absolute: true  top: 3  left: 3  width: 14  height: 14  radius: 7  fill: on ? knob : #ffffff
@@ -309,10 +309,10 @@ screen launcher {
                 width: 24  height: 32  align: center  justify: center
                 on click { profile_use(p.id) }
                 box {
-                  let c = pick(accents, p.index)
+                  let c = pick(marks, p.index)
                   let here = p.id == profile.id
                   width: 9  height: 9  radius: 4.5
-                  fill: dark ? c : mix(c, #1d2a4a, 0.5)
+                  fill: dark ? c : mix(c, #2a2a2a, 0.5)
                   opacity: here ? 1 : 0.6
                   scale: here ? 1.45 : 1
                   animate scale 340ms spring
@@ -346,7 +346,7 @@ screen launcher {
 
   if dropping {
     column {
-      absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  padding: 24  fill: #06080f8c
+      absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  padding: 24  fill: #0808088c
       enter 140ms { opacity: 0 }
       column {
         align: center  gap: 6  padding: [34, 44]  radius: 14  fill: sheet  border: 2  border_color: strong
@@ -372,7 +372,7 @@ part Home() {
   // Keep the controls readable over any picture.
   box {
     absolute: true  left: 0  right: 0  bottom: 0  height: 75%
-    fill: #090d1700  fill2: #090d1790  angle: 180
+    fill: #0d0d0d00  fill2: #0d0d0d90  angle: 180
   }
   column {
     grow: 1  justify: end  align: start
@@ -398,16 +398,16 @@ part Home() {
         row {
           disabled: running
           height: 56  padding: [0, begin ? 26 : 34, 0, 26]  gap: 10  align: center  size: 18  weight: 740
-          fill: pressed ? #0d1a2b1f : clear
+          fill: pressed ? #1818181f : clear
           on click { if waiting { sign_cancel() } else { if first { sign_in() } else { if ready { play() } else { build_add() } } } }
           icon { path: waiting ? i_cross : ready ? "M8 5.500v13l10.500-6.500Z" : i_plus  stroke: ready and not waiting ? 0 : 2  width: 18  height: 18 }
           text { text: waiting ? "Waiting for your browser" : first ? "Sign in to play" : download.on ? "Getting ready, " + download.percent + "%" : running ? "Playing" : ready ? "Play" : "Add a game build" }
         }
         if begin {
-          box { width: 1  height: 56  fill: #0d1a2b26 }
+          box { width: 1  height: 56  fill: #18181826 }
           row {
             label: "Other ways to start"
-            width: 44  height: 56  align: center  justify: center  fill: ways or pressed ? #0d1a2b1f : hover ? #0d1a2b12 : clear
+            width: 44  height: 56  align: center  justify: center  fill: ways or pressed ? #1818181f : hover ? #18181812 : clear
             animate fill 140ms
             on click { set ways = not ways }
             icon { path: i_up  width: 20  height: 20  stroke: 2 }
@@ -473,8 +473,8 @@ part Home() {
           on click { join(s.id) }
           row {
             width: 36  height: 36  radius: 9  align: center  justify: center
-            fill: pick([#a8bdf0, #a5d9b8, #f0c9a0, #d9b3e6], index)
-            text { text: upper(first(s.name))  color: #10151f  weight: 760 }
+            fill: pick([#f2f2f2, #c9c9c9, #a3a3a3, #dedede], index)
+            text { text: upper(first(s.name))  color: #151515  weight: 760 }
           }
           column {
             text { text: s.name  weight: 700  line: 1.25 }
@@ -570,7 +570,7 @@ part Profiles() {
           row {
             grow: 1  min_width: 180  align: center  radius: 8  padding: [4, 6]  label: "Open " + p.name  fill: hover ? faint : clear
             on click { set shown = which  set page = "profile" }
-            box { let c = pick(accents, p.index)  width: 9  height: 9  radius: 4.5  margin: [0, 12, 0, 0]  shrink: 0  fill: dark ? c : mix(c, #1d2a4a, 0.5) }
+            box { let c = pick(marks, p.index)  width: 9  height: 9  radius: 4.5  margin: [0, 12, 0, 0]  shrink: 0  fill: dark ? c : mix(c, #2a2a2a, 0.5) }
             Words(p.name, p.look + (p.look_changed ? ", changed" : "") + ", " + (len(p.plugins) == 0 ? "no plugins on" : len(p.plugins) == 1 ? "1 plugin on" : len(p.plugins) + " plugins on"))
           }
           if here { row { margin: [0, 8, 0, 0]  Tag("In use") } }
@@ -797,7 +797,7 @@ part Control(c) {
         width: clamp(width * 0.18, 110, 200)  height: 30  justify: center  radius: 8  shrink: 0
         on slide { option_slide(c.id, at) }
         let hot = hover or pressed or focus
-        box { height: 4  radius: 2  fill: #7d84a55a }
+        box { height: 4  radius: 2  fill: #8585855a }
         box { absolute: true  left: 0  top: 13  height: 4  radius: 2  fill: strong  width: 100% * c.at }
         box {
           absolute: true  left: 100% * c.at  top: 7  width: 16  height: 16  radius: 8  fill: #ffffff  margin: [0, 0, 0, -8]
@@ -1047,8 +1047,8 @@ part Settings() {
           }
         }
         Rule()
-        Colors("Highlight color", "accent", settings.accent, [["Blue", #a9c8ee], ["Teal", #93dcd0], ["Green", #a6dcae], ["Yellow", #f0d98c], ["Orange", #f3bd8b], ["Pink", #f2a9c4], ["Purple", #c7b3f2], ["White", #f1f2f5]])
-        Colors("Background color", "color", settings.color, [["Slate", #323a4a], ["Black", #1a1a1c], ["Navy", #1f3a66], ["Forest", #28493d], ["Plum", #4a3360], ["Wine", #5c3140]])
+        Colors("Highlight color", "accent", settings.accent, [["Blue", #a9c8ee], ["Teal", #93dcd0], ["Green", #a6dcae], ["Yellow", #f0d98c], ["Orange", #f3bd8b], ["Pink", #f2a9c4], ["Purple", #c7b3f2], ["White", #f2f2f2]])
+        Colors("Background color", "color", settings.color, [["Slate", #323a4a], ["Black", #1f1f1f], ["Navy", #1f3a66], ["Forest", #28493d], ["Plum", #4a3360], ["Wine", #5c3140]])
         Heading("Themes for the launcher and the game")
         each t in themes {
           row {
@@ -1241,7 +1241,7 @@ part Dialog(name) {
 part AskServer() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
-    fill: #06080f55
+    fill: #08080855
     enter 180ms { opacity: 0 }
     column {
       width: 380  padding: 22  radius: 14
@@ -1263,7 +1263,7 @@ part AskServer() {
 part AskSource() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
-    fill: #06080f55
+    fill: #08080855
     enter 180ms { opacity: 0 }
     column {
       width: 420  padding: 22  radius: 14
@@ -1300,7 +1300,7 @@ part Cancel() { row { radius: 8  on click { set asking = "" }  Button("Cancel", 
 part AskProfile() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  modal: true
-    fill: #06080f55
+    fill: #08080855
     enter 180ms { opacity: 0 }
     column {
       width: dialog == "import" ? min(560, width - 40) : 430  max_height: height - 40  scroll: true  padding: 22  radius: 14
@@ -1658,7 +1658,7 @@ part Bringing() {
       padding: 16  radius: 10  fill: faint
       text { text: import.title  weight: 700 }
       text { text: import.name  size: 12.5  color: soft  margin: [2, 0, 0, 0] }
-      box { height: 6  radius: 3  fill: #7d84a55a  margin: [12, 0, 14, 0]  clip: true
+      box { height: 6  radius: 3  fill: #8585855a  margin: [12, 0, 14, 0]  clip: true
         box { height: 6  radius: 3  fill: strong  width: 100% * import.at  animate width 200ms }
       }
       row { row { radius: 8  label: "Stop copying"  on click { import_stop() }  Button("Stop", false) } }
@@ -1803,7 +1803,7 @@ part SetupPicture(kind) {
     if kind != "familiar" {
       column {
         absolute: true  left: 10  top: 10  bottom: 10  width: 62  padding: 8  gap: 6  radius: 7
-        glass: 20  fill: #1f242eaa  border: 1  border_color: #ffffff24
+        glass: 20  fill: #242424aa  border: 1  border_color: #ffffff24
         each n in [38, 28, 34, 24] { box { width: n  height: 5  radius: 2.5  fill: index == 0 ? #ffffff : #ffffff8c } }
       }
     }

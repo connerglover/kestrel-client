@@ -68,8 +68,8 @@
       {"id": "calm", "label": "Reduce motion", "kind": "toggle", "default": false, "note": "Menus appear without sliding or bouncing."},
       {"id": "menu_size", "label": "Text size", "kind": "choice", "choices": ["Normal", "Large"], "default": "Normal"},
       {"id": "creative_view", "label": "Creative inventory", "kind": "choice", "choices": ["Items", "Split", "Inventory"], "default": "Split"},
-      {"id": "menu_accent", "label": "Highlight color", "kind": "choice", "choices": ["Blue", "Teal", "Green", "Yellow", "Orange", "Pink", "Purple", "White"], "default": "Blue"},
-      {"id": "menu_color", "label": "Background color", "kind": "choice", "choices": ["Slate", "Black", "Navy", "Forest", "Plum", "Wine"], "default": "Slate"},
+      {"id": "menu_accent", "label": "Highlight color", "kind": "choice", "choices": ["Blue", "Teal", "Green", "Yellow", "Orange", "Pink", "Purple", "White"], "default": "White"},
+      {"id": "menu_color", "label": "Background color", "kind": "choice", "choices": ["Slate", "Black", "Navy", "Forest", "Plum", "Wine"], "default": "Black"},
       {"id": "solid", "label": "Solid menus", "kind": "toggle", "default": false, "note": "Replaces the glass with a plain background that's easier to read."},
       {"id": "mc_menus", "label": "Familiar menus", "kind": "toggle", "default": false, "note": "Arranged like Minecraft's, with its own inventory. Every setting stays."},
       {"id": "hud_look", "label": "Look of the HUD", "kind": "choice", "choices": ["Like the menus", "Kestrel", "Minecraft"], "default": "Like the menus", "note": "Minecraft's look uses the pictures and letters of your resource pack."}

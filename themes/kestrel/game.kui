@@ -77,8 +77,8 @@ state shot = ""          // The screenshot that shows large
 
 let accent = style.accent
 let lighter = mix(accent, #ffffff, 0.3)
-let on_accent = #0d1a2b
-let ink = #f5f6f9
+let on_accent = #181818
+let ink = #f6f6f6
 let soft = #ffffffc7
 let faint = #ffffff14
 let hovered = #ffffff24
@@ -229,10 +229,10 @@ part Words(name, note, warning) {
 }
 part Switch(on) {
   box {
-    width: 38  height: 22  radius: 11  shrink: 0  fill: on ? accent : #7d84a57a
+    width: 38  height: 22  radius: 11  shrink: 0  fill: on ? accent : #8585857a
     animate fill 180ms
     box {
-      absolute: true  top: 3  left: 3  width: 16  height: 16  radius: 8  fill: #ffffff
+      absolute: true  top: 3  left: 3  width: 16  height: 16  radius: 8  fill: on ? on_accent : #ffffff
       x: on ? 16 : 0
       animate x 300ms spring
     }
@@ -408,9 +408,9 @@ part Corner(name) {
 part Home() {
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0
-    fill: #1b2a44  fill2: #6f8fb4  angle: 180
+    fill: #292929  fill2: #8b8b8b  angle: 180
     if backdrop { image { source: backdrop  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover  enter 500ms { opacity: 0 } } }
-    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #090d1710  fill2: #090d17b8  angle: 180 }
+    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0d0d0d10  fill2: #0d0d0db8  angle: 180 }
   }
 }
 part Main() {
@@ -438,7 +438,7 @@ part Main() {
             icon { path: i_play  width: 20  height: 20  stroke: 0 }
             column {
               text { text: "Continue"  size: 17  weight: 740  line: 1.2 }
-              text { text: last.name  size: 13  weight: 640  line: 1.2  color: #0d1a2bcc }
+              text { text: last.name  size: 13  weight: 640  line: 1.2  color: #181818cc }
             }
           }
         }
@@ -479,8 +479,8 @@ part Main() {
 part Tile(name, at) {
   row {
     width: 36  height: 36  radius: 9  align: center  justify: center  shrink: 0
-    fill: pick([#a8bdf0, #a5d9b8, #f0c9a0, #d9b3e6], at)
-    text { text: upper(first(name))  color: #10151f  weight: 760 }
+    fill: pick([#f2f2f2, #c9c9c9, #a3a3a3, #dedede], at)
+    text { text: upper(first(name))  color: #151515  weight: 760 }
   }
 }
 part Loading() {
@@ -1022,8 +1022,8 @@ part Swatches(c, all) {
   }
   box { height: 1  fill: rule }
 }
-let accents = [["Blue", #a9c8ee], ["Teal", #93dcd0], ["Green", #a6dcae], ["Yellow", #f0d98c], ["Orange", #f3bd8b], ["Pink", #f2a9c4], ["Purple", #c7b3f2], ["White", #f1f2f5]]
-let shades = [["Slate", #323a4a], ["Black", #1a1a1c], ["Navy", #1f3a66], ["Forest", #28493d], ["Plum", #4a3360], ["Wine", #5c3140]]
+let accents = [["Blue", #a9c8ee], ["Teal", #93dcd0], ["Green", #a6dcae], ["Yellow", #f0d98c], ["Orange", #f3bd8b], ["Pink", #f2a9c4], ["Purple", #c7b3f2], ["White", #f2f2f2]]
+let shades = [["Slate", #323a4a], ["Black", #1f1f1f], ["Navy", #1f3a66], ["Forest", #28493d], ["Plum", #4a3360], ["Wine", #5c3140]]
 part Layout() {
   Top("Theme and HUD")
   text { text: "Menus"  size: 16  weight: 720  margin: [0, 0, 10, 0] }
@@ -1107,7 +1107,7 @@ part Shots() {
         animate fill 140ms
         animate scale 260ms spring
         on click { shot_show(s.id)  set shot = s.id }
-        box { width: 100%  aspect: 1.778  fill: #3a506f  fill2: #7f9bb8  angle: 180  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 200ms { opacity: 0 } } }
+        box { width: 100%  aspect: 1.778  fill: #4e4e4e  fill2: #979797  angle: 180  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 200ms { opacity: 0 } } }
         column { padding: [8, 12, 10, 12]  text { text: s.name  weight: 700 }  text { text: s.day  size: 12.5  color: soft } }
       }
     }
@@ -1116,7 +1116,7 @@ part Shots() {
 }
 part Shot(s) {
   box {
-    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0a0d14b3
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0d0d0db3
     modal: true  on outside { set shot = "" }
     enter 150ms { opacity: 0 }
     let wide = min(min(width - 48, (height - 170) * 1.778), 1100)
@@ -1124,7 +1124,7 @@ part Shot(s) {
       width: wide + 32  padding: 16  gap: 14  radius: 14  fill: base  border: 1  border_color: rule
       shadow: 50  shadow_color: #00000080  shadow_y: 18
       box {
-        width: wide  height: wide / 1.778  radius: 9  clip: true  fill: #11151d
+        width: wide  height: wide / 1.778  radius: 9  clip: true  fill: #151515
         image { source: s.picture  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
         image { source: shot_large  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
       }
@@ -1223,7 +1223,7 @@ part Worlds() {
           fill: on ? chosen : hover ? faint : clear
           animate fill 140ms
           on click { set picked = w.id }
-          if not narrow { box { width: 76  height: 46  radius: 7  clip: true  shrink: 0  fill: #3a506f  fill2: #7f9bb8  angle: 180  image { source: w.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 7 } } }
+          if not narrow { box { width: 76  height: 46  radius: 7  clip: true  shrink: 0  fill: #4e4e4e  fill2: #979797  angle: 180  image { source: w.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 7 } } }
           Words(w.name, w.day, "")
         }
       }
@@ -1254,13 +1254,13 @@ part World(w) {
     grow: 1  min_width: 0  scroll: true
     column {
       grow: 1  min_height: short ? 96 : 200  shrink: 0  justify: end  padding: short ? 14 : 24
-      fill: #3a506f  fill2: #7f9bb8  angle: 180
+      fill: #4e4e4e  fill2: #979797  angle: 180
       image { source: w.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 300ms { opacity: 0 } }
-      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0b0f1700  fill2: #0b0f17d9  angle: 180 }
+      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0f0f0f00  fill2: #0f0f0fd9  angle: 180 }
       if renaming == w.id {
         input {
           bind: world_name  label: "World name"  autofocus: true  limit: 32
-          size: clamp(width * 0.036, 28, 44)  weight: 770  spacing: -0.045  height: 60  padding: [0, 6]  margin: [0, 0, 0, -6]  radius: 8  fill: #0b0f1780
+          size: clamp(width * 0.036, 28, 44)  weight: 770  spacing: -0.045  height: 60  padding: [0, 6]  margin: [0, 0, 0, -6]  radius: 8  fill: #0f0f0f80
           on submit { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
           on leave { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
         }
@@ -1346,7 +1346,7 @@ part Progress() {
       wrap: true  gap: 8
       each a in progress.achievements {
         row {
-          width: narrow ? 100% : 49%  padding: 10  gap: 12  align: center  radius: 10  fill: a.done ? #a9c8ee29 : faint  opacity: a.done or a.open ? 1 : 0.5
+          width: narrow ? 100% : 49%  padding: 10  gap: 12  align: center  radius: 10  fill: a.done ? #f2f2f229 : faint  opacity: a.done or a.open ? 1 : 0.5
           box { width: 32  height: 32  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" }
           Words(a.name, a.text, "")
           if a.done { row { color: accent  Glyph("m5 12.500 4.500 4.500L19 7.500", 18) } }
@@ -1377,7 +1377,7 @@ part Create() {
     row {
       gap: 10  align: center
       row { radius: 8  label: "Back to worlds"  on click { set page = "worlds" }  Square(i_back) }
-      input { bind: c_name  label: "World name"  placeholder: "World name"  limit: 32  grow: 1  height: 54  size: clamp(width * 0.034, 28, 40)  weight: 770  spacing: -0.045  padding: [0, 6]  radius: 8  fill: focus ? #0b0f1780 : hover ? #ffffff1a : clear }
+      input { bind: c_name  label: "World name"  placeholder: "World name"  limit: 32  grow: 1  height: 54  size: clamp(width * 0.034, 28, 40)  weight: 770  spacing: -0.045  padding: [0, 6]  radius: 8  fill: focus ? #0f0f0f80 : hover ? #ffffff1a : clear }
     }
     Heading("How you'll play")
     row { gap: 10  margin: [6, 0, 0, 0]  each m in modes { row { grow: 1  width: 0  radius: 11  label: pick(m, 0)  on click { set c_mode = pick(m, 0) }  Card(pick(m, 0), pick(m, 1), c_mode == pick(m, 0)) } } }
@@ -1454,7 +1454,7 @@ part Create() {
     }
   }
   row {
-    padding: [12, 14, 12, 24]  gap: 10  align: center  shrink: 0  fill: #12161ed9
+    padding: [12, 14, 12, 24]  gap: 10  align: center  shrink: 0  fill: #161616d9
     text { grow: 1  size: 13  wrap: true  text: c_mode + ", " + (c_mode == "Hardcore" ? "Hard" : c_level) + ", " + (c_type == "flat" ? "Superflat" : c_type == "largeBiomes" ? "Large biomes" : c_type == "amplified" ? "Amplified" : c_type == "customized" ? "Customized" : "Default") + ". " + (c_seed == "" ? "Random seed." : "Seed " + c_seed + ".") + (c_cheats and c_mode != "Hardcore" ? " Commands allowed." : "") }
     if begun {
       row { radius: 10  on click { set c_name = "New world"  set c_mode = "Survival"  set c_level = "Normal"  set c_type = "default"  set c_seed = ""  set c_cheats = false  set c_chest = false  set c_built = true  set page = "worlds" }  Btn("Discard", false) }
@@ -1621,7 +1621,7 @@ part Speed() {
 }
 part Advice() {
   box {
-    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0a0d1466
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0d0d0d66
     modal: true  on outside { set asking = "" }
     enter 150ms { opacity: 0 }
     column {
@@ -1713,7 +1713,7 @@ part Here() {
 
 part Ask(name, about, go) {
   box {
-    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0a0d1466
+    absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0d0d0d66
     modal: true  on outside { set asking = "" }
     enter 150ms { opacity: 0 }
     column {
@@ -1933,7 +1933,7 @@ part Anvil() {
 part Power(e, what) {
   row {
     height: 38  padding: [0, 12, 0, 7]  gap: 8  radius: 9  align: center  disabled: not e.open  opacity: e.open ? 1 : 0.45
-    fill: e.on ? #a9c8ee52 : hover and e.open ? hovered : faint  label: e.name
+    fill: e.on ? #f2f2f252 : hover and e.open ? hovered : faint  label: e.name
     on click { view_press(what + " " + e.id) }
     box { width: 24  height: 24  piece: "effect " + e.id }
     text { text: e.name  size: 13 }
@@ -1960,7 +1960,7 @@ part Trading() {
     each o in view.offers {
       row {
         height: 44  padding: [0, 12]  gap: 8  radius: 9  align: center  shrink: 0  opacity: o.open ? 1 : 0.45
-        fill: o.on ? #a9c8ee3d : hover ? hovered : faint  label: o.first.name + " for " + o.result.name
+        fill: o.on ? #f2f2f23d : hover ? hovered : faint  label: o.first.name + " for " + o.result.name
         on click { view_press("offer " + o.id) }
         Good(o.first)
         if o.second { Good(o.second) }
@@ -2297,7 +2297,7 @@ screen over {
 
 screen game {
   color: ink  size: 14  weight: 560  ring: accent
-  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0a0d1438 : kind == "credits" ? #07090ef2 : kind == "sign" or kind == "book" ? #0a0d1424 : kind == "wait" and not view.home ? #10141d : clear) : status == "home" or away or (status == "quick" and page == "") ? clear : status == "dead" ? #4a0d1466 : page == "" ? #0a0d1438 : #0a0d144d
+  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0d0d0d38 : kind == "credits" ? #090909f2 : kind == "sign" or kind == "book" ? #0d0d0d24 : kind == "wait" and not view.home ? #141414 : clear) : status == "home" or away or (status == "quick" and page == "") ? clear : status == "dead" ? #4a0d1466 : page == "" ? #0d0d0d38 : #0d0d0d4d
   animate fill 260ms
   if status == "view" { View() }
   if status == "home" { Home() }

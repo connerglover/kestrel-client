@@ -434,8 +434,8 @@ impl Library {
         let familiar = game["mc_menus"] == true;
         self.menus = [
             if familiar { "familiar" } else { "kestrel" }.into(),
-            word("menu_accent", "Blue"),
-            word("menu_color", "Slate"),
+            word("menu_accent", "White"),
+            word("menu_color", "Black"),
         ];
         for p in self.profiles.profiles() {
             let (look, odd) = self.own.look(p.id, &plain).unwrap_or((plain.clone(), None));

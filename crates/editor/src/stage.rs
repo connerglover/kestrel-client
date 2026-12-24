@@ -2,7 +2,7 @@
 use crate::Editor;
 use kestrel_interface::{Ui, gpu::Renderer, ui::Area};
 
-const CANVAS: [f32; 4] = [0.075, 0.082, 0.102, 1.];
+const CANVAS: [f32; 4] = [0.082, 0.082, 0.082, 1.];
 
 pub struct Stage {
     renderer: Renderer,
