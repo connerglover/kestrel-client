@@ -4,8 +4,11 @@ package kestrel;
 import com.mojang.blaze3d.platform.GlStateManager;
 import java.nio.ByteBuffer;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ConfirmScreen;
 import net.minecraft.client.gui.screen.ConnectScreen;
+import net.minecraft.client.gui.screen.DisconnectedScreen;
 import net.minecraft.client.gui.screen.DownloadingTerrainScreen;
+import net.minecraft.client.gui.screen.ProgressScreen;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.client.texture.SpriteAtlasTexture;
 import net.minecraft.client.util.Window;
@@ -16,7 +19,8 @@ import org.lwjgl.opengl.GL12;
  * A Nether portal over the whole window, for ways that no flight can show: to a
  * server, and between the worlds of one. A hub looks different every time, so
  * the menu can't promise what comes next. It is made of the resource pack's own
- * portal and only drawn, so the game goes on below it.
+ * portal and only drawn, so the game goes on below it. A trip to a server or
+ * from one belongs to it from beginning to end, and the kestrel stays away.
  */
 final class Portal {
     private static final int TUNNEL = 5;
@@ -24,6 +28,10 @@ final class Portal {
     private static final int DOWN = 14;
     /** It stays no longer than this once the player could play. */
     private static final double LONGEST = 1.2;
+    /** Servers often send a player on right away. It doesn't open in between. */
+    private static final double SETTLE = 0.6;
+    /** The menu waits no longer than this for its place after a server. */
+    private static final double RETURN = 4;
 
     /** How much of the window it covers, from 0 to 1, and whether that grows. */
     private static double level;
@@ -46,6 +54,16 @@ final class Portal {
 
     static boolean on() {
         return level > 0 || closing;
+    }
+
+    /** Nobody can see through it. */
+    static boolean covers() {
+        return closing && level >= 1;
+    }
+
+    /** It is on its way over something, or stays there. */
+    static boolean closing() {
+        return closing;
     }
 
     /** On the way somewhere, so nothing else can start. */
@@ -75,7 +93,7 @@ final class Portal {
 
     /** Close, if it isn't on its way already, and open again once the player is there. */
     static void shut() {
-        if (!on()) {
+        if (!closing) {
             then = null;
             close(0.4);
         }
@@ -136,22 +154,43 @@ final class Portal {
         then = null;
     }
 
+    /** The player leaves a server. The menu shows another place than they were in, so it comes through here. */
+    static void leave(MinecraftClient client) {
+        change(client);
+        if (closing && !flight) {
+            speed = 1 / 0.7;
+        }
+    }
+
     /** Whether the player is where they were going, or nowhere. */
     private static boolean arrived(MinecraftClient client, double dt) {
         if (flight || client.currentScreen instanceof ConnectScreen
-                || client.currentScreen instanceof DownloadingTerrainScreen) {
+                || client.currentScreen instanceof DownloadingTerrainScreen
+                || client.currentScreen instanceof ProgressScreen
+                || client.world != null && client.currentScreen instanceof ConfirmScreen) {
+            // The last two are a server's own pack.
             ready = 0;
             return false;
         }
         ready += dt;
-        // Something waits for an answer, or there was nowhere to go.
-        return client.world == null ? ready > 0.3 : client.currentScreen != null || ready > LONGEST
-                || ready > 0.3 && Stage.built(client);
+        if (client.world == null) {
+            return ready > 0.3 && !Stage.coming(client) || ready > RETURN;
+        }
+        if (ready < (client.isIntegratedServerRunning() ? 0.3 : SETTLE)) {
+            return false;
+        }
+        // Something waits for an answer.
+        return client.currentScreen != null || ready > LONGEST || Stage.built(client);
     }
 
     /** Runs with every picture, below the menu and above everything else. */
     static void draw(MinecraftClient client) {
         if (!on()) {
+            return;
+        }
+        if (kept && client.currentScreen instanceof DisconnectedScreen) {
+            // That screen has a light of its own.
+            drop();
             return;
         }
         long now = System.nanoTime();

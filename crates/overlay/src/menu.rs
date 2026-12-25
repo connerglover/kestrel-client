@@ -377,11 +377,13 @@ type Loaded = (String, Option<Picture>);
 struct Glow {
     /// The way as the game calls it, or "lost".
     way: String,
+    /// The game's portal shows this one, so only the words need to know how far it is.
+    portal: bool,
     since: f64,
     drawn: f64,
     /// How far it is. The game says so in steps, and the light glides.
     at: f64,
-    /// Where the bird is, from 0 to 1. Only where that isn't how far it is.
+    /// Where the bird is, from 0 to 1.
     x: Option<f64>,
     lit: f64,
     /// When it was there, or when a lost connection came back.
@@ -768,13 +770,20 @@ impl Menu {
         self.ui.update(self.now, [1280., 720.]);
     }
 
+    /// Whether this is what hides the place behind the menu.
+    fn veiled(&self, with: &str) -> bool {
+        let stage = self.facts.get("stage");
+        stage.is_some_and(|s| &*s.field("veil").text() == with)
+    }
+
     /// The light over a way or a lost connection. See [`flight::way`].
     fn glow(&mut self, now: f64, dpi: f32, size: [u32; 2], calm: bool, status: Status) {
         let view = self.facts.get("view").filter(|_| status == Status::View);
         let view = view.cloned().unwrap_or_default();
         let way = match &*view.field("kind").text() {
             "wait" => view.field("way").text().to_string(),
-            "lost" => "lost".to_string(),
+            // The portal opens first, if the player came through one.
+            "lost" if !self.veiled("portal") => "lost".to_string(),
             _ => String::new(),
         };
         if !self.ui.theme().uses("light") || way.is_empty() && self.glow.is_none() {
@@ -808,6 +817,7 @@ impl Menu {
         g.drawn = now;
         let lost = g.way == "lost";
         if !way.is_empty() {
+            g.portal = view.field("portal").truthy();
             let over = view.field(if lost { "back" } else { "done" }).truthy();
             g.done = over.then(|| g.done.unwrap_or(now));
             let to = view.field("at").num().unwrap_or(0.).clamp(0., 1.);
@@ -843,17 +853,12 @@ impl Menu {
             let panel = (wide * 0.66 - 12.).min(520.) + (wide * 0.07).clamp(12., 110.);
             one.bird = [logical((wide - panel) / 2.).max(29.), h * 0.46];
             one.circle = g.lit * h * 0.75 * flick;
-            (one.dark, one.lit, one.open) = (0.84, g.lit, ease(out, 0., 0.5));
-        } else {
+            let shut = ease(now - g.since, 0., 0.35);
+            (one.dark, one.lit, one.open) = (0.84 * shut, g.lit, ease(out, 0., 0.5));
+        } else if !g.portal {
             let away = ease(done, 0., 0.8);
             let back = g.way == "leave";
-            let portal = matches!(&*g.way, "join" | "travel");
-            let x = match &*g.way {
-                "join" => (view.field("part").num().unwrap_or(2.) + 0.5) / 3.,
-                "travel" => 0.5,
-                _ if back => (1. - g.at).clamp(0.06, 0.94),
-                _ => g.at.clamp(0.06, 0.94),
-            };
+            let x = if back { 1. - g.at } else { g.at }.clamp(0.06, 0.94);
             let was = g.x.unwrap_or(x);
             let x = if way.is_empty() {
                 was
@@ -870,20 +875,18 @@ impl Menu {
                 w * (x + if back { -0.4 } else { 0.4 } * away),
                 h - band - 44. - h * 0.06 - away * h * 0.25,
             ];
-            if !portal {
-                let shut = ease(now - g.since, 0., 0.35);
-                one.dark = 0.88 * shut;
-                one.circle = h * 0.34;
-                one.front = if back {
-                    w * (1. - g.at) - 40. * ease(g.at, 0.97, 1.)
-                } else {
-                    w * g.at + away * w * 0.4 + if g.at > 0.99 { 40. } else { 0. }
-                };
-                if back {
-                    one.circle *= 1. - ease(g.at, 0.8, 1.);
-                }
-                one.open = ease(out, 0., 0.6);
+            let shut = ease(now - g.since, 0., 0.35);
+            one.dark = 0.88 * shut;
+            one.circle = h * 0.34;
+            one.front = if back {
+                w * (1. - g.at) - 40. * ease(g.at, 0.97, 1.)
+            } else {
+                w * g.at + away * w * 0.4 + if g.at > 0.99 { 40. } else { 0. }
+            };
+            if back {
+                one.circle *= 1. - ease(g.at, 0.8, 1.);
             }
+            one.open = ease(out, 0., 0.6);
             if g.way == "make" {
                 let hour = 6.6 + g.at * 1.6;
                 let mut flight = match self.flight.take() {
@@ -898,22 +901,19 @@ impl Menu {
                 one.open = 1.;
             }
         }
-        self.moved += 1;
-        let name = format!("{LIVE}light {}", self.moved);
-        let picture = flight::way(cells, one, land.as_ref());
-        self.ui.set_picture(&name, Rc::new(picture));
+        let mut name = String::new();
+        if !g.portal {
+            self.moved += 1;
+            name = format!("{LIVE}light {}", self.moved);
+            let picture = flight::way(cells, one, land.as_ref());
+            self.ui.set_picture(&name, Rc::new(picture));
+        }
         let long = |n: u32| Value::from(f64::from((n * pixel) as f32 / scale));
-        let slide = if calm {
-            0.41
-        } else {
-            (now * 0.6) % 1.18 - 0.18
-        };
         let all = [
             ("picture", name.as_str().into()),
             ("w", long(cells[0])),
             ("h", long(cells[1])),
             ("at", g.at.into()),
-            ("slide", slide.into()),
         ];
         self.fact("light", Value::map(all));
         self.glow = Some(g);
@@ -950,16 +950,10 @@ impl Menu {
             self.fact("flight", shown(&name, cells, pixel));
             self.flight = Some((flight, now, name));
         }
-        let veil = self.facts.get("stage").map(|s| s.field("veil").text());
-        let veil = veil.unwrap_or_default();
-        let to = if matches!(&*veil, "cloud" | "dark") {
-            1.
-        } else {
-            0.
-        };
+        let to = f64::from(u8::from(self.veiled("cloud") || self.veiled("dark")));
         let (was, mut dark, old) = self.mist;
         if to > 0. {
-            dark = &*veil == "dark";
+            dark = self.veiled("dark");
         }
         let step = if calm {
             1.

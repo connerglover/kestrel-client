@@ -19,19 +19,21 @@ import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.util.Formatting;
 
 /**
- * The way into a world or to a server, between places and out again: how far it
- * is, and what a theme needs to show it. The game itself goes on as always.
+ * The way into a world or to a server and out again: how far it is, and what a
+ * theme needs to show it. The game itself goes on as always. Either the portal is
+ * behind the words or the kestrel's light, and that is decided once for each way.
  */
 final class Way {
     static final String OPEN = "open";
     static final String MAKE = "make";
     static final String JOIN = "join";
     static final String PACK = "pack";
-    static final String TRAVEL = "travel";
     static final String LEAVE = "leave";
 
     /** How long the light flies on once it is there. */
     private static final long REST = 950;
+    /** The words only have to slide away when the portal opens. */
+    private static final long SLIDE = 350;
     /** The player waits no longer than this for land that is still being built. */
     private static final long LONGEST = 1800;
 
@@ -40,6 +42,8 @@ final class Way {
     private static String kind = "";
     private static String name = "";
     private static String about = "";
+    /** The portal shows this way, so the light stays out. It never changes on the way. */
+    private static boolean portal;
     private static long since;
     /** When the player could play, and when the way ended. */
     private static long entered;
@@ -66,6 +70,12 @@ final class Way {
         Way.kind = kind;
         Way.name = name == null ? "" : Formatting.strip(name);
         Way.about = about;
+        portal = kind.equals(JOIN) || kind.equals(PACK) && Portal.on();
+        if (portal) {
+            Portal.shut();
+        } else {
+            Portal.drop();
+        }
         since = System.currentTimeMillis();
         entered = done = 0;
         most = 0;
@@ -77,7 +87,7 @@ final class Way {
 
     /** The portal opens again. */
     static void arrive() {
-        if ((kind.equals(JOIN) || kind.equals(TRAVEL)) && done == 0) {
+        if (portal && done == 0) {
             done = System.currentTimeMillis();
         }
     }
@@ -89,6 +99,9 @@ final class Way {
         }
         if (kind.equals(LEAVE)) {
             return now - since > 1100 && !Requests.saving();
+        }
+        if (portal) {
+            return false;
         }
         if (kind.equals(PACK)) {
             return !(screen instanceof ProgressScreen);
@@ -121,7 +134,6 @@ final class Way {
                 begin(JOIN, server == null ? "" : server.name, "");
                 // The game can't take a server's pack before this folder is there.
                 new File(client.runDirectory, "server-resource-packs").mkdirs();
-                Portal.shut();
             }
         } else if (client.currentScreen instanceof ProgressScreen && !kind.equals(PACK)) {
             String title = Reach.get(client.currentScreen, ProgressScreen.class, "a");
@@ -136,7 +148,7 @@ final class Way {
         if (done == 0 && step(client, now)) {
             done = now;
         }
-        if (done != 0 && (leaving() || now - done > REST)) {
+        if (done != 0 && (leaving() || now - done > (portal ? SLIDE : REST))) {
             stop();
         }
         return on();
@@ -192,8 +204,6 @@ final class Way {
                     note = String.format(Locale.ENGLISH, "%.1f of %.1f MB", here, mb);
                 }
             }
-        } else if (kind.equals(TRAVEL)) {
-            note = "Loading the place";
         } else {
             at = Math.min(Requests.saving() ? 0.9f : 1, passed / 1000f);
             note = "Saving the world";
@@ -201,6 +211,7 @@ final class Way {
         JsonObject view = new JsonObject();
         view.addProperty("kind", "wait");
         view.addProperty("way", kind);
+        view.addProperty("portal", portal);
         view.addProperty("title", name);
         view.addProperty("note", note);
         view.addProperty("at", done != 0 && at >= 0 ? 1 : at);

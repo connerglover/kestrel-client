@@ -307,6 +307,10 @@ public final class Hooks {
         }
         shown = now;
         task = title + note;
+        if (Portal.on() && !Way.on()) {
+            // The portal is over it.
+            return true;
+        }
         try {
             if (Way.on()) {
                 Views.way(client, Way.tell(client));

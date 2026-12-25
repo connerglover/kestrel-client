@@ -540,6 +540,19 @@ public final class Trial implements Runnable {
                         }
                     }
                 });
+            } else if (words[0].equals("send")) {
+                // Everyone but the host goes to another world, as many times as that says.
+                final net.minecraft.server.MinecraftServer host = client.getServer();
+                host.submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        for (net.minecraft.entity.player.ServerPlayerEntity one : new java.util.ArrayList<net.minecraft.entity.player.ServerPlayerEntity>(host.getPlayerManager().getPlayers())) {
+                            for (int i = 1; i < words.length && !one.getUuid().equals(client.player.getUuid()); i++) {
+                                host.getPlayerManager().teleportToDimension(one, Integer.parseInt(words[i]));
+                            }
+                        }
+                    }
+                });
             } else if (words[0].equals("die")) {
                 final net.minecraft.server.MinecraftServer server = client.getServer();
                 server.submit(new Runnable() {

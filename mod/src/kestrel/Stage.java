@@ -221,10 +221,6 @@ final class Stage {
         if (next != null) {
             if (client.world != null) {
                 Portal.change(client);
-                if (client.isIntegratedServerRunning()) {
-                    int to = ((ClientWorld) next).dimension.getType();
-                    Way.begin(Way.TRAVEL, to == -1 ? "The Nether" : to == 1 ? "The End" : "The Overworld", "");
-                }
             }
             drop(client);
         } else if (client.world != null && client.player != null) {
@@ -237,6 +233,9 @@ final class Stage {
                 if (left != null && away && spawn == null) {
                     // The player left before the server's land was here.
                     left.save(client.world, client.getCurrentServerEntry());
+                }
+                if (spawn != null && Views.on) {
+                    Portal.leave(client);
                 }
             } catch (Throwable problem) {
                 Hooks.say("This place isn't remembered. " + problem);
@@ -800,6 +799,11 @@ final class Stage {
         return unbuilt(client) < 8;
     }
 
+    /** Whether the place that the player comes back to is still on its way. */
+    static boolean coming(MinecraftClient client) {
+        return !broken && (left != null || on() && inside && !built(client));
+    }
+
     /** How many parts of the land near the player still have to be built. */
     static int unbuilt(MinecraftClient client) {
         return Reach.<Set<?>>get(client.worldRenderer, WorldRenderer.class, "l").size(); // chunksToRebuild
@@ -953,7 +957,7 @@ final class Stage {
 
     private static void step(MinecraftClient client, boolean home) {
         // Coming back from a game, or from one that didn't open.
-        if (left != null) {
+        if (left != null && (!Portal.closing() || Portal.covers())) {
             Place place = left;
             left = null;
             show(client, place, leftWorld);
@@ -966,7 +970,7 @@ final class Stage {
             state = "play";
         }
         // The light goes out first, over what the player saw last.
-        if (home && inside && Requests.loading.isEmpty() && !Way.leaving()) {
+        if (home && inside && Requests.loading.isEmpty() && !Way.leaving() && !Portal.closing()) {
             now = eyes();
             state = "play";
             veil = "";

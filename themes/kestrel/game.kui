@@ -3567,8 +3567,6 @@ part Band(name, note, late, how, cancel) {
     height: 8  gap: how == "join" ? 4 : 0  shrink: 0  fill: how == "join" ? night : faint
     if how == "join" {
       each n in range(3) { box { grow: 1  height: 8  fill: faint  box { height: 8  fill: accent  width: 100% * (light ? clamp(light.at * 3 - n, 0, 1) : 0) } } }
-    } else if how == "travel" {
-      box { absolute: true  left: 100% * (light ? light.slide : 0)  top: 0  bottom: 0  width: 18%  fill: accent }
     } else { box { height: 8  fill: accent  width: 100% * (light and way != "" ? light.at : 0) } }
   }
   row {
@@ -3582,7 +3580,7 @@ part Band(name, note, late, how, cancel) {
     if cancel { row { radius: 2  on click { view_press("cancel") }  Btn("Cancel", false) } }
   }
 }
-part Light() { if light { image { absolute: true  left: 0  top: 0  width: light.w  height: light.h  source: light.picture  crisp: true } } }
+part Light() { if light and light.picture != "" { image { absolute: true  left: 0  top: 0  width: light.w  height: light.h  source: light.picture  crisp: true } } }
 part Wait() {
   if view.title != "" {
     if way == "open" or way == "make" {
@@ -3699,8 +3697,10 @@ screen over {
 
 screen game {
   pixel: 2  color: ink  size: 14  weight: 560  ring: lamp
-  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0b0e1260 : kind == "credits" ? #0f141bf2 : kind == "sign" or kind == "book" ? #0b0e1248 : kind == "pack" ? #0b0e1280 : clear) : status == "home" or away or (status == "quick" and page == "") ? clear : status == "dead" ? #3d0f0bb8 : #0b0e1280
-  animate fill 260ms
+  // The portal takes over the picture as it was, so nothing fades below it.
+  if not (stage and stage.veil == "portal") {
+    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0b0e1260 : kind == "credits" ? #0f141bf2 : kind == "sign" or kind == "book" ? #0b0e1248 : kind == "pack" ? #0b0e1280 : clear) : status == "home" or away or (status == "quick" and page == "") ? clear : status == "dead" ? #3d0f0bb8 : #0b0e1280  animate fill 260ms }
+  }
   if status == "view" { View() }
   if status == "home" { Home()  Light() }
   if status == "view" { }
