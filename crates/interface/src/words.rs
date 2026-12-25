@@ -90,7 +90,7 @@ impl Words {
             let loose =
                 from.starts_with("{}") && fixed.trim().len() < 5 || from.starts_with("It can");
             let fits = |t: &&str| t.contains(char::is_numeric) || self.find(t, deep - 1).is_some();
-            if loose && !found.iter().all(|t| fits(&t)) {
+            if loose && !found.iter().all(fits) {
                 return None;
             }
             let mut found = found.into_iter();
