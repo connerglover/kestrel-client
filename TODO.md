@@ -40,7 +40,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
     - [x] Saturation and what food restores, as a setting of the food bar (AppleSkin). Tried with Kestrel's look, not with Minecraft's.
     - [x] Dragging over slots and the wheel in inventories (Mouse Tweaks), on from the start. Tried with a chest in one's own world.
     - [x] Connected textures in the renderer, on from the start (Continuity). Tried with glass and a made-up pack ([evidence](docs/shaders.md#connected-textures)). Not tried: a real pack.
-    - [ ] 3D skin layers with every shader.
+    - [x] 3D skin layers with every shader. Built 2026-12-25, tried with Classic and Enhanced and a made-up skin ([evidence](docs/shaders.md#3d-skins)).
     - [ ] A far view beyond the render distance, as a renderer setting (Distant Horizons).
     - [x] Profiles that load by server or world. Servers and all own worlds had rules before, and single worlds have them since 2026-12-25. Tried by tests.
     - [x] Widgets on the main menu too. Built 2026-12-25 ([evidence](docs/real-game.md#widgets-in-the-pause-menu)). The owner's look is open.

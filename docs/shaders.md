@@ -24,6 +24,12 @@ Glass loses the edges between its blocks with every shader, and resource packs c
 
 Tried on 2026-12-25 in one's own world: a glass wall with a hole and another block in it, two colors side by side, and panes, with Classic and Enhanced. A made-up pack with a number on each piece showed `ctm`, `horizontal`, `vertical`, `random` and `repeat` in the right places. Building 637 sections of terrain again took 142 to 154 ms with it and without it. Not tried: a real pack from the internet, zipped packs, the other methods, and the Nether.
 
+## 3D skins
+
+The outer layer of a player's skin (hat, jacket, sleeves, trouser legs) can have real depth: each of its pixels is a small raised block, with rims where a neighbor is missing. `mod/src/kestrel/Layers.java` builds it from the skin and hands it to the game in place of the flat shell, so every shader gets it, with light, shadows and the hand in first person. The switch is in each shader's settings. It is on from the start in Enhanced, Fantasy and Photoreal, and off in Classic and Competitive.
+
+Tried on 2026-12-25 in one's own world with a made-up skin, in Classic and Enhanced: the arm in first person, and the player from the front, the back and the side. Players farther than 24 blocks keep the flat shell. Not tried: skins of real players, slim arms, several players at once, armor over it, and the other three shaders. Heads that lie or hang as blocks stay flat.
+
 ## Make one
 
 1. In the game's folder, make a folder such as `minecraft/game/shaders/mine`.

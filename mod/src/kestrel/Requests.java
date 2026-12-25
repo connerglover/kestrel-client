@@ -475,6 +475,8 @@ final class Requests {
             World.vignette = on;
         } else if (id.equals("mc_moves")) {
             World.moving = on;
+        } else if (id.equals("mc_layers")) {
+            Layers.on = on;
         } else if (id.equals("mc_connected")) {
             if (Connect.on != on) {
                 Connect.on = on;

@@ -30,7 +30,8 @@
       "sway",
       "relief",
       "gloss",
-      {"id": "mc_connected", "label": "Connected textures", "kind": "toggle", "default": true, "note": "Glass without edges between its blocks, and whatever your resource packs connect."}
+      {"id": "mc_connected", "label": "Connected textures", "kind": "toggle", "default": true, "note": "Glass without edges between its blocks, and whatever your resource packs connect."},
+      {"id": "mc_layers", "label": "3D skins", "kind": "toggle", "default": true, "note": "Hats, jackets, sleeves and trousers stand out from the body instead of lying flat."}
     ]},
     {"id": "air", "label": "Sky and air", "controls": [
       {"id": "clouds", "default": "Volumetric"},

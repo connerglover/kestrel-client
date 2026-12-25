@@ -13,7 +13,8 @@
       {"id": "stars", "label": "Stars", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 1},
       {"id": "aurora", "label": "Northern lights", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.8},
       "sway",
-      {"id": "mc_connected", "label": "Connected textures", "kind": "toggle", "default": true, "note": "Glass without edges between its blocks, and whatever your resource packs connect."}
+      {"id": "mc_connected", "label": "Connected textures", "kind": "toggle", "default": true, "note": "Glass without edges between its blocks, and whatever your resource packs connect."},
+      {"id": "mc_layers", "label": "3D skins", "kind": "toggle", "default": true, "note": "Hats, jackets, sleeves and trousers stand out from the body instead of lying flat."}
     ]},
     {"id": "picture", "label": "Picture", "controls": [
       "scale",

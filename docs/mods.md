@@ -42,7 +42,8 @@ These are left:
 
 | Mod | What it needs |
 | --- | --- |
-| 3D skin layers, wavy capes | Creature models |
+| 3D skin layers | Built 2026-12-25 for every shader ([evidence](shaders.md#3d-skins)) |
+| Wavy capes | Creature models |
 | Mount opacity, mob size | Creature drawing |
 | Smooth skies | Finer steps of the sky's color |
 

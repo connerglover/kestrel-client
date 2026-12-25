@@ -146,6 +146,7 @@ const MINECRAFT: &[&str] = &[
     "mc_vignette",
     "mc_moves",
     "mc_connected",
+    "mc_layers",
 ];
 const OWN_LOOKS: usize = 24;
 const FAVORITES: usize = 40;
@@ -1249,7 +1250,7 @@ mod tests {
             "graphics": "Fast", "smooth": "Full", "bright": 80, "old_clouds": "Fast",
             "mc_particles": "All", "entity_shadows": true, "mip": 4, "alt_blocks": true,
             "mc_fog": true, "mc_clear_water": false, "mc_sky": true, "mc_weather": true,
-            "mc_vignette": true, "mc_moves": true, "mc_connected": true
+            "mc_vignette": true, "mc_moves": true, "mc_connected": true, "mc_layers": false
         });
         let game = from_game.as_object().unwrap();
         o.adopt(game);

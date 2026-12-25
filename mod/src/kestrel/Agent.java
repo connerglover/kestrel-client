@@ -61,6 +61,8 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bjf", 1); // ItemEntityRenderer
         CALLS.put("bkf", 1); // TntEntityRenderer
         CALLS.put("avf", 2); // MouseInput
+        CALLS.put("bct", 3); // ModelPart
+        CALLS.put("bbr", 6); // PlayerEntityModel
         CALLS.put("avn", 2); // TextRenderer
         CALLS.put("bpx", 2); // SoundSystem
         CALLS.put(ARMOR, 7);
@@ -222,6 +224,17 @@ public final class Agent implements ClassFileTransformer {
                     call(HOOKS, "screen", "(Ljava/lang/Object;)Ljava/lang/Object;");
                     super.visitTypeInsn(Opcodes.CHECKCAST, "axu");
                     super.visitVarInsn(Opcodes.ASTORE, 1);
+                    break;
+                case "bbr.a(Lpk;FFFFFF)V": // render
+                case "bbr.a()V": // renderRightArm
+                case "bbr.b()V": // renderLeftArm
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    if (id.startsWith("bbr.a(L")) {
+                        super.visitVarInsn(Opcodes.ALOAD, 1);
+                    } else {
+                        super.visitInsn(Opcodes.ACONST_NULL);
+                    }
+                    call("kestrel/Layers", "begin", "(Ljava/lang/Object;Ljava/lang/Object;)V");
                     break;
                 case "bnn.a(Ljy;)Lbnh;": // getResource
                     call("kestrel/Start", "breathe", "()V");
@@ -647,6 +660,11 @@ public final class Agent implements ClassFileTransformer {
                     return;
                 }
             }
+            if (id.equals("bct.a(F)V") && to.equals("bfl.o(I)V")) { // ModelPart.render: callList
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                call("kestrel/Layers", "part", "(ILjava/lang/Object;)V");
+                return;
+            }
             if (to.equals("bfl.b(II)V") && Arrays.asList(EYES).contains(id.substring(0, 3))) { // blendFunc
                 call(WORLD, "eyes", type);
                 return;
@@ -768,6 +786,11 @@ public final class Agent implements ClassFileTransformer {
                     case "bfk.f(F)V": // transformCamera
                         super.visitInsn(Opcodes.ICONST_0);
                         call(PLUGINS, "camera", "(Z)V");
+                        break;
+                    case "bbr.a(Lpk;FFFFFF)V": // render
+                    case "bbr.a()V": // renderRightArm
+                    case "bbr.b()V": // renderLeftArm
+                        call("kestrel/Layers", "end", "()V");
                         break;
                     case "avf.a()V": // lockMouse
                         call(PLUGINS, "grabbed", "()V");
