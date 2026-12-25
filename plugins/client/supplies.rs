@@ -8,6 +8,8 @@ const APPLES: usize = 3;
 const PEARLS: usize = 4;
 const BLOCKS: usize = 5;
 const HELD: usize = 6;
+/// Iron, gold, diamonds and emeralds, as Bed Wars uses them.
+const GOODS: usize = 7;
 
 kestrel_sdk::plugin!(
     r##"{"id": "supplies", "name": "Supplies", "note": "How many arrows, potions, soups, apples and pearls you carry.", "group": "HUD", "look": ["size", "back", "color", "shadow"], "reads": ["items"], "settings": [
@@ -17,7 +19,11 @@ kestrel_sdk::plugin!(
     {"id": "apples", "label": "Golden apples", "kind": "toggle", "default": true},
     {"id": "pearls", "label": "Ender pearls", "kind": "toggle", "default": true},
     {"id": "blocks", "label": "Wool", "kind": "toggle", "default": false},
-    {"id": "held", "label": "Blocks like the one you hold", "note": "All of them in your inventory.", "kind": "toggle", "default": false}
+    {"id": "held", "label": "Blocks like the one you hold", "note": "All of them in your inventory.", "kind": "toggle", "default": false},
+    {"id": "iron", "under": "For games with shops", "label": "Iron", "kind": "toggle", "default": false},
+    {"id": "gold", "label": "Gold", "kind": "toggle", "default": false},
+    {"id": "diamonds", "label": "Diamonds", "kind": "toggle", "default": false},
+    {"id": "emeralds", "label": "Emeralds", "kind": "toggle", "default": false}
 ]}"##,
     () = (),
     |_, g, out| {
@@ -28,6 +34,10 @@ kestrel_sdk::plugin!(
             (APPLES, 322, false),
             (PEARLS, 368, false),
             (BLOCKS, 35, false),
+            (GOODS, 265, false),
+            (GOODS + 1, 266, false),
+            (GOODS + 2, 264, false),
+            (GOODS + 3, 388, false),
         ];
         for (setting, id, healing) in wanted {
             if !g.on(setting) {

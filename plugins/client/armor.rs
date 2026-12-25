@@ -7,6 +7,7 @@ const FIRST: usize = 2;
 const COUNT: usize = 6;
 const ARROWS: usize = 7;
 const TURNED: usize = 8;
+const GUARD: usize = 11;
 
 const BOW: i32 = 261;
 const ARROW: i32 = 262;
@@ -24,7 +25,8 @@ kestrel_sdk::plugin!(
     {"id": "arrows", "label": "Arrows while you hold a bow", "kind": "toggle", "default": true},
     {"id": "turned", "label": "Start with your hand", "kind": "toggle", "default": false},
     {"id": "across", "label": "Side by side", "kind": "toggle", "default": false},
-    {"id": "shades", "label": "Color by wear", "note": "From green to red. Otherwise only nearly broken things are red.", "kind": "toggle", "default": false}
+    {"id": "shades", "label": "Color by wear", "note": "From green to red. Otherwise only nearly broken things are red.", "kind": "toggle", "default": false},
+    {"id": "guard", "label": "How much it protects you", "note": "In percent, with Protection counted as much as it does on average.", "kind": "toggle", "default": false}
 ]}"##,
     () = (),
     |_, g, out| {
@@ -76,6 +78,9 @@ kestrel_sdk::plugin!(
         }
         if !g.on(TURNED) {
             hand(&mut show);
+        }
+        if g.on(GUARD) {
+            out.row("Protection", format_args!("{}%", g.extra.guard));
         }
     }
 );

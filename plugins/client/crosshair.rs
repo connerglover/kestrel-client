@@ -19,6 +19,7 @@ const CREATURE_TINT: usize = 14;
 const MOVING: usize = 15;
 const BOW: usize = 16;
 const HIT: usize = 17;
+const HEALTH: usize = 18;
 struct Seen {
     hits: i32,
     when: i32,
@@ -29,7 +30,7 @@ struct Seen {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "crosshair", "name": "Crosshair", "note": "Your own crosshair, and how it reacts. Reactions are off on servers known to forbid them.", "group": "Game HUD", "reads": ["keys", "fight", "aim"], "changes": ["crosshair", "crosshair_color", "crosshair_size", "crosshair_gap", "crosshair_width", "crosshair_dot", "crosshair_outline", "crosshair_strength", "crosshair_blend", "crosshair_third", "crosshair_tint", "crosshair_grow", "crosshair_spread", "crosshair_mark"], "settings": [
+    r##"{"id": "crosshair", "name": "Crosshair", "note": "Your own crosshair, and how it reacts. Reactions are off on servers known to forbid them.", "group": "Game HUD", "reads": ["keys", "player", "fight", "aim"], "changes": ["crosshair", "crosshair_color", "crosshair_size", "crosshair_gap", "crosshair_width", "crosshair_dot", "crosshair_outline", "crosshair_strength", "crosshair_blend", "crosshair_third", "crosshair_tint", "crosshair_grow", "crosshair_spread", "crosshair_mark"], "settings": [
     {"id": "shape", "label": "Shape", "kind": "choice", "default": "Cross", "choices": ["Minecraft", "Cross", "Dot", "Circle", "Square", "Arrow", "None", "Drawn"]},
     {"id": "drawing", "label": "Your drawing", "note": "Thickness is how large each point is.", "kind": "drawing", "default": "000000000400080010002000001e3c000002000400080010000000000", "choices": ["000000000400080010002000001e3c000002000400080010000000000", "000000000000080010002000400ff8010002000400080000000000000", "0000000000000000000020004003e0010002000000000000000000000", "000000000000000000000000000080000000000000000000000000000", "000000001f0063010106030802100420086030404063007c000000000", "000000001f0063010106030802108420086030404063007c000000000", "000000000000000000000000001e3c000002000400080010000000000", "000000000000808082008800000000000008802080808000000000000", "000000000000000000000000000080028008802080808000000000000", "00000000ffe10042008401080210042008401080210043ff800000000", "00000000e0e1004200800000000000000000008021004383800000000", "000000000400140044010404041004101010401100140010000000000"]},
     {"id": "color", "label": "Color", "kind": "color", "default": "#ffffff"},
@@ -47,7 +48,8 @@ kestrel_sdk::plugin!(
     {"id": "creature_tint", "label": "Color on a creature", "kind": "color", "default": "#ffc46b"},
     {"id": "moving", "label": "While moving", "kind": "choice", "default": "Stay", "choices": ["Stay", "Spread"]},
     {"id": "bow", "label": "Close in while drawing a bow", "note": "It is together once the shot is as strong as it gets.", "kind": "toggle", "default": false},
-    {"id": "hit", "label": "Short mark after a hit", "kind": "toggle", "default": false}
+    {"id": "hit", "label": "Short mark after a hit", "kind": "toggle", "default": false},
+    {"id": "health", "label": "Color by your own health", "note": "From green over yellow to red. A color for a player or creature comes first.", "kind": "toggle", "default": false}
 ]}"##,
     Seen = Seen {
         hits: 0,
@@ -72,6 +74,12 @@ kestrel_sdk::plugin!(
         }
         out.set("crosshair_strength", g.num(STRENGTH) / 100.);
 
+        if g.on(HEALTH) && g.player.health_most > 0. {
+            let part = (g.player.health / g.player.health_most).clamp(0., 1.);
+            let red = (255. * (2. - 2. * part).min(1.)) as i32;
+            let green = (255. * (2. * part).min(1.)) as i32;
+            out.set("crosshair_tint", (red << 16 | green << 8 | 64) as f32);
+        }
         let now = g.always.now;
         let past = (now - s.now).clamp(0, 100) as f32;
         s.now = now;

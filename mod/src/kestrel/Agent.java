@@ -100,6 +100,38 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(LIGHTNING, 1);
     }
 
+    /**
+     * Calls at the start of a method: the class and name of the call, its type and which values it gets.
+     * A is an object, and I, F and D are numbers, each with its place. One that answers yes ends the method there.
+     */
+    private static final Map<String, String[]> HEADS = new HashMap<String, String[]>();
+
+    private static void head(String method, String call, String type, String values) {
+        String owner = method.substring(0, method.indexOf('.'));
+        HEADS.put(method, new String[] {call.split(" ")[0], call.split(" ")[1], type, values});
+        CALLS.put(owner, CALLS.containsKey(owner) ? CALLS.get(owner) + 1 : 1);
+    }
+
+    private static final String EXTRAS = "kestrel/Extras";
+
+    static {
+        head("bko.a(Lpr;FFFFFFF)V", EXTRAS + " stuck", "()Z", ""); // StuckArrowsFeatureRenderer.render
+        head("bhc.a(Lakw;FI)V", EXTRAS + " furniture", "(Ljava/lang/Object;)Z", "A1"); // BlockEntityRenderDispatcher.renderEntity
+        head("bec.a(Lcj;Lalz;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakParticles
+        head("bec.a(Lcj;Lcq;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakingParticles
+        head("avo.e(Lavr;)V", EXTRAS + " pumpkin", "()Z", ""); // renderPumpkinBlur
+        head("avo.b(FLavr;)V", EXTRAS + " portal", "()Z", ""); // renderNausea
+        head("bfn.e(F)V", EXTRAS + " water", "()Z", ""); // renderUnderwaterOverlay
+        head("bcy.a(Lhm;)V", EXTRAS + " pushed", "(Ljava/lang/Object;)V", "A1"); // onVelocityUpdate
+        head("avf.a()V", EXTRAS + " closes", "()V", ""); // lockMouse
+        head("biu.b(Lpk;DDDFF)V", EXTRAS + " box", "(Ljava/lang/Object;DDDF)Z", "A1D2D4D6F9"); // renderHitbox
+        // tickStatusEffects, the label of an entity, the creature someone rides, and where the mouse goes in a menu
+        CALLS.put("pr", CALLS.get("pr") + 1);
+        CALLS.put("biv", CALLS.get("biv") + 6);
+        CALLS.put("bjl", CALLS.get("bjl") + 2);
+        CALLS.put("avf", CALLS.get("avf") + 1);
+    }
+
     private static final String HOOKS = "kestrel/Hooks";
     private static final String WORLD = "kestrel/World";
     private static final String PLUGINS = "kestrel/Plugins";
@@ -218,6 +250,19 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitCode() {
             super.visitCode();
+            String[] head = HEADS.get(id);
+            if (head != null) {
+                for (int i = 0; i < head[3].length(); i += 2) {
+                    char kind = head[3].charAt(i);
+                    super.visitVarInsn(kind == 'A' ? Opcodes.ALOAD : kind == 'I' ? Opcodes.ILOAD
+                            : kind == 'F' ? Opcodes.FLOAD : Opcodes.DLOAD, head[3].charAt(i + 1) - '0');
+                }
+                if (head[2].endsWith("Z")) {
+                    leave(head[0], head[1], head[2]);
+                } else {
+                    call(head[0], head[1], head[2]);
+                }
+            }
             switch (id) {
                 case "ave.a(Laxu;)V": // setScreen: screen = Hooks.screen(screen)
                     super.visitVarInsn(Opcodes.ALOAD, 1);
@@ -550,6 +595,11 @@ public final class Agent implements ClassFileTransformer {
                 call(OLD, "arm", "(F)F");
             } else if (id.equals("biv.a(Lpk;Ljava/lang/String;DDDI)V") && Float.valueOf(1.6f).equals(value)) {
                 call(PLUGINS, "name", "(F)F"); // renderLabelIfPresent
+            } else if (id.equals("biv.a(Lpk;Ljava/lang/String;DDDI)V") && Float.valueOf(0.25f).equals(value)) {
+                call(EXTRAS, "plate", "(F)F");
+            } else if (id.equals("bjl.a(Lpr;FFFFFF)V") && Float.valueOf(0.15f).equals(value)) { // renderModel
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                call(EXTRAS, "faint", "(FLjava/lang/Object;)F");
             }
         }
 
@@ -610,6 +660,19 @@ public final class Agent implements ClassFileTransformer {
                 super.visitVarInsn(Opcodes.ALOAD, 0);
                 super.visitVarInsn(Opcodes.ALOAD, 1);
                 call("kestrel/Connect", "stitch", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V");
+                return;
+            }
+            if (id.equals("pr.bi()V") && to.equals("adm.a(Lcy;DDDDDD[I)V")) { // tickStatusEffects: addParticle
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                call(EXTRAS, "swirl", "(Ljava/lang/Object;Ljava/lang/Object;DDDDDD[ILjava/lang/Object;)V");
+                return;
+            }
+            if (id.equals("biv.a(Lpk;Ljava/lang/String;DDDI)V") && to.equals("avn.a(Ljava/lang/String;III)I")) {
+                call(EXTRAS, "label", "(Ljava/lang/Object;Ljava/lang/String;III)I"); // renderLabelIfPresent: draw
+                return;
+            }
+            if (id.equals("avf.b()V") && to.equals("org/lwjgl/input/Mouse.setCursorPosition(II)V")) { // grabMouse
+                call(EXTRAS, "cursor", type);
                 return;
             }
             if (id.startsWith("ave.") && to.equals("org/lwjgl/opengl/Display.sync(I)V")) {
@@ -700,6 +763,10 @@ public final class Agent implements ClassFileTransformer {
                 call(PLUGINS, "hurt", "(Ljava/nio/FloatBuffer;)Ljava/nio/FloatBuffer;");
             }
             super.visitMethodInsn(code, owner, name, type, shared);
+            if (id.equals("bjl.a(Lpr;FFFFFF)V") && to.equals("pr.ax()Z")) { // renderModel: isInvisible
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                call(EXTRAS, "unseen", "(ZLjava/lang/Object;)Z");
+            }
             if (id.equals("bkn.a(Lpr;FFFFFFFI)V") && to.equals("yj.x_()Lyj$a;")) { // getMaterial
                 super.visitInsn(Opcodes.DUP);
                 call(WORLD, "worn", "(Ljava/lang/Object;)V");

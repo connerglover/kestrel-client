@@ -35,6 +35,9 @@ public final class Sight {
     public static boolean draws(boolean usual, Object which, double x, double y, double z) {
         MinecraftClient client = MinecraftClient.getInstance();
         Entity entity = (Entity) which;
+        if (usual && client.player != null && Extras.leaves(entity, x, y, z)) {
+            return false;
+        }
         // shortcut: only in first person, where the camera is the eye. Third person needs the camera's own place.
         if (!usual || !World.flat && !World.wanted || client.options.perspective != 0 || client.world == null
                 || entity.ignoreCameraFrustum || client.getEntityRenderManager().getRenderHitboxes()

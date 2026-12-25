@@ -28,7 +28,10 @@ use kestrel_plugins::{
     About, Choices, Kind, Plugins, Row,
     about::{self, CHANGES, Found, PAUSE},
     choices::{self, THEME},
-    live::{Act, Card, FRAMES, Frames, Game, Heard, News, Places, Pressed, SETTINGS, Wheel, Wire},
+    live::{
+        Act, Block as Seeing, Card, Extra as More, FRAMES, Frames, Game, Heard, News, Places,
+        Pressed, SETTINGS, Wheel, Wire,
+    },
     panel,
 };
 use kestrel_render::Part;
@@ -240,7 +243,9 @@ fn game(block: &mut Block) -> Result<Game, String> {
         + long::<Wheel>()
         + long::<Pressed>()
         + long::<Act>()
-        + long::<Heard>();
+        + long::<Heard>()
+        + long::<Seeing>()
+        + long::<More>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
     bytes.extend_from_slice(block.bytes(whole - own - later)?);
@@ -2151,6 +2156,8 @@ impl Host {
             let mined = block.int()?;
             game.act = Act::take(&mut block.bytes(long::<Act>())?);
             game.heard = Heard::take(&mut block.bytes(long::<Heard>())?);
+            game.block = Seeing::take(&mut block.bytes(long::<Seeing>())?);
+            game.extra = More::take(&mut block.bytes(long::<More>())?);
             game.frames = Frames {
                 count: self.frames,
                 times: self.times,
@@ -2266,6 +2273,11 @@ impl Host {
         changes.insert("quiet", self.quiet.into());
         changes.insert("quick_items", self.options.on("quick_items").into());
         changes.insert("up_down", self.options.num("up_down"));
+        changes.insert("keep_cursor", self.options.on("keep_cursor").into());
+        changes.insert("away_volume", self.options.num("away_volume") / 100.);
+        if self.book.strict() {
+            changes.remove("look_around");
+        }
         // Kestrel's own light has this already.
         if !self.options.shaders() {
             let now = changes.entry("bright").or_insert(0.);
@@ -2363,6 +2375,18 @@ impl Host {
         let new = wanted(self.hud.look(), &mut self.asked);
         block.put_text(&new.join("\n"));
         block.put_text(&say.unwrap_or_default());
+        // What to count, which only the game can find by its name.
+        let counter = self.plugins.all().find(|a| a.id == "item_counter");
+        let wishes = counter.map(|a| self.choices.value(a, "items"));
+        block.put_text(wishes.as_ref().and_then(|w| w.as_str()).unwrap_or_default());
+        let marks = if changes.get("marks") == Some(&1.) {
+            self.seen.places.list.as_slice()
+        } else {
+            &[]
+        };
+        let marks = marks.iter().filter(|m| !m.name.str().is_empty());
+        let marks = marks.map(|m| format!("{} {} {} {}\n", m.x, m.y, m.z, m.name.str()));
+        block.put_text(&marks.collect::<String>());
         // The editor draws the HUD later, and these go over it.
         let pictures = if self.clear() || self.arranges(What::Hud) {
             Vec::new()

@@ -593,3 +593,59 @@ fn subtitles_name_what_was_heard_and_its_side() {
     ];
     assert_eq!(rows, heard);
 }
+
+#[test]
+fn the_block_indicator_names_the_block_and_warns_about_the_tool() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    assert!(run(&mut all, "block_info", &game).rows.is_empty());
+    game.block.id = 49;
+    game.block.item = 49;
+    game.block.name = Text::new("Obsidian");
+    game.block.seconds = 250.;
+    game.block.broken = 0.25;
+    let shown = run(&mut all, "block_info", &game);
+    assert_eq!(texts(&shown), ["Obsidian", "Needs another tool", ""]);
+    game.block.drops = 1;
+    game.block.broken = 0.;
+    assert_eq!(texts(&run(&mut all, "block_info", &game)), ["Obsidian"]);
+}
+
+#[test]
+fn picked_up_items_add_up_and_worn_tools_are_no_change() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    let slot = |id, kind, count| Slot { id, kind, count };
+    game.items.slots[0] = slot(4, 0, 10);
+    game.items.slots[1] = slot(257, 3, 1);
+    assert!(run(&mut all, "pickups", &game).rows.is_empty());
+    game.items.slots[0].count = 14;
+    game.items.slots[1].kind = 4;
+    assert_eq!(texts(&run(&mut all, "pickups", &game)), ["+4"]);
+    game.items.slots[2] = slot(4, 0, 2);
+    game.items.slots[3] = slot(262, 0, 1);
+    assert_eq!(texts(&run(&mut all, "pickups", &game)), ["+1", "+6"]);
+    // Using them up isn't worth a line unless the player wants it.
+    game.items.slots[0].count = 1;
+    assert_eq!(texts(&run(&mut all, "pickups", &game)), ["+1", "+6"]);
+    game.always.now = 5000;
+    assert!(run(&mut all, "pickups", &game).rows.is_empty());
+}
+
+#[test]
+fn warnings_ring_once_and_color_the_corners() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    game.player.health = 20.;
+    let sound = [("health_sound", 2.)];
+    let shown = with(&mut all, "warnings", &game, &sound);
+    assert!(shown.rows.is_empty() && shown.changes.is_empty());
+    game.player.health = 3.;
+    let shown = with(&mut all, "warnings", &game, &sound);
+    assert_eq!(texts(&shown), ["Low health"]);
+    assert_eq!(shown.changes["ring"], 2.);
+    assert!((0.3..0.6).contains(&shown.changes["edge_red"]));
+    game.always.now = 1000;
+    let shown = with(&mut all, "warnings", &game, &sound);
+    assert!(!shown.changes.contains_key("ring"));
+}

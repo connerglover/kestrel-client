@@ -14,7 +14,7 @@ let soft = look.words
 let accent = look.text
 
 // Plugins with a place of their own below. Others go to the end of the list.
-let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "now_playing", "own_text", "subtitles", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "now_playing", "own_text", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
 
 // Names and numbers are `big`, and the words beside them aren't. `z` makes both larger.
 part T(words, k, big, c, z) {
@@ -188,6 +188,31 @@ part Compass(p) {
           T(m.name, k, false, k.warn, 1)
         }
       }
+    }
+  }
+}
+// The block in front of the player. The last row says how far it is broken.
+part Facing(p) {
+  let k = p.look
+  let u = k.u
+  let last = pick(p.rows, len(p.rows) - 1)
+  let breaks = last.kind == "mark"
+  column {
+    min_height: k.tall * u  padding: [(k.tall - 12) / 2 * u, (k.side + 3) * u]  gap: 3 * u  align: center  pixel: k.step * u  radius: k.corner * u  fill: k.back  border: k.line * u  border_color: k.line_color
+    each r in p.rows { if r.kind != "mark" { Line(r, p) } }
+    if breaks and p.opt.bar { box { width: 90 * u  height: 2 * u  fill: alpha(k.text, 0.2)  box { absolute: true  left: 0  top: 0  height: 2 * u  width: 100% * last.at  fill: k.text } } }
+  }
+}
+// How the mouse moved. Each mark has its place from the left, and as its name the one from the top.
+part Strokes(p) {
+  let k = p.look
+  let u = k.u
+  box {
+    width: 60 * u  height: 60 * u  clip: true  pixel: k.step * u  radius: k.corner * u  fill: k.back  border: k.line * u  border_color: k.line_color
+    box { absolute: true  left: 29.5 * u  top: 27 * u  width: u  height: 6 * u  fill: alpha(k.text, 0.25) }
+    box { absolute: true  left: 27 * u  top: 29.5 * u  width: 6 * u  height: u  fill: alpha(k.text, 0.25) }
+    each m in p.rows {
+      box { absolute: true  left: (4 + m.at * 49) * u  top: (4 + number(m.name) * 0.49) * u  width: 3 * u  height: 3 * u  fill: m.mark == "dot" ? k.text : alpha(k.text, 0.06 + 0.03 * index) }
     }
   }
 }
@@ -690,7 +715,7 @@ screen hud {
   }
   // Plugins that this theme doesn't know yet.
   column {
-    label: "Other plugins"  absolute: true  left: 8  top: y17 + (plugins.keystrokes.on ? 118 * plugins.keystrokes.look.u : 0)  gap: 2 * look.u  align: start
+    label: "Other plugins"  absolute: true  left: 8  top: y17 + (plugins.keystrokes.on ? 118 * plugins.keystrokes.look.u : plugins.strokes.on ? 68 * plugins.strokes.look.u : 0)  gap: 2 * look.u  align: start
     each id in shown { if not contains(known, id) { Plate(pick(plugins, id), false) } }
   }
 
@@ -704,6 +729,12 @@ screen hud {
   if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 8  bottom: 8 + worn  Bag(plugins.inventory) } }
   if plugins.armor.on { box { label: "Armor"  absolute: true  right: 8  bottom: 8  Plate(plugins.armor, plugins.armor.opt.across) } }
   if plugins.supplies.on { box { label: "Supplies"  absolute: true  right: plugins.armor.on and not plugins.armor.opt.across ? 8 + (plugins.armor.opt.wear == "Left of all" ? 100 : 84) * plugins.armor.look.u : 8  bottom: plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8  Plate(plugins.supplies, false) } }
+  let packed = (plugins.armor.on and not plugins.armor.opt.across ? (plugins.armor.opt.wear == "Left of all" ? 100 : 84) * plugins.armor.look.u : 0) + (plugins.supplies.on ? 56 * plugins.supplies.look.u : 0)
+  if plugins.item_counter.on { box { label: "Item counter"  absolute: true  right: 8 + packed  bottom: plugins.armor.on and plugins.armor.opt.across ? 8 + plugins.armor.look.high : 8  Plate(plugins.item_counter, false) } }
+  if plugins.pickups.on { box { label: "Picked up items"  absolute: true  left: 50%  x: 96 * gui.unit  bottom: 8  Plate(plugins.pickups, false) } }
+  if plugins.strokes.on { box { label: "Mouse strokes"  absolute: true  left: 8 + (plugins.keystrokes.on ? 88 * plugins.keystrokes.look.u : 0)  top: y17 + 4  Strokes(plugins.strokes) } }
+  if plugins.block_info.on { box { label: "Block indicator"  absolute: true  left: 50%  x: -50%  top: 8 + (plugins.compass.on ? 52 * plugins.compass.look.u : 0) + (plugins.boss_bar.on and game.boss ? 24 * gui.unit : 0)  Facing(plugins.block_info) } }
+  if plugins.warnings.on { box { label: "Warnings"  absolute: true  left: 50%  x: -50%  bottom: 84 * gui.unit  Plate(plugins.warnings, true) } }
   if plugins.subtitles.on { box { label: "Subtitles"  absolute: true  right: 8  bottom: 8 + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0)  Plate(plugins.subtitles, false) } }
   if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 8  bottom: 8  Plate(plugins.sprint, true) } }
   if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: 8  bottom: plugins.sprint.on ? 8 + plugins.sprint.look.high : 8  Plate(plugins.sneak, true) } }

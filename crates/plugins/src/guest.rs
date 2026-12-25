@@ -133,7 +133,7 @@ impl Guest {
             match &**part {
                 "keys" => seen.keys = game.keys,
                 "player" => seen.player = game.player,
-                "items" => seen.items = game.items,
+                "items" => (seen.items, seen.extra) = (game.items, game.extra),
                 "world" => seen.world = game.world,
                 "server" => seen.server = game.server,
                 "fight" => seen.fight = game.fight,
@@ -144,6 +144,7 @@ impl Guest {
                 "news" => seen.news = game.news,
                 "wheel" => seen.wheel = game.wheel,
                 "sounds" => seen.heard = game.heard,
+                "block" => seen.block = game.block,
                 _ => {}
             }
         }

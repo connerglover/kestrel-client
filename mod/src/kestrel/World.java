@@ -134,6 +134,7 @@ public final class World {
     private static float distance;
     private static float shoulder;
     private static float bobbing;
+    private static boolean inHand;
     private static boolean hand;
     private static float handFov;
     private static float range;
@@ -218,6 +219,7 @@ public final class World {
 
     /** The game is about to draw its world. */
     public static void begin(float part) {
+        inHand = false;
         drawing = false;
         plain = false;
         if (!wanted && !flat) {
@@ -723,7 +725,9 @@ public final class World {
     /** Walking moves the camera as much as the look wants. */
     public static void bob(boolean start) {
         Entity eye = MinecraftClient.getInstance().getCameraEntity();
-        if (!(eye instanceof PlayerEntity) || (start ? !ours() || bobbing == 1 : !bobbed)) {
+        // The hand keeps its own steps.
+        float wanted = (ours() ? bobbing : 1) * (inHand ? 1 : Plugins.get(Extras.bob, 1));
+        if (!(eye instanceof PlayerEntity) || (start ? wanted == 1 : !bobbed)) {
             return;
         }
         PlayerEntity p = (PlayerEntity) eye;
@@ -734,7 +738,7 @@ public final class World {
             steps[2] = p.field_6752;
             steps[3] = p.field_6753;
         }
-        float amount = start ? bobbing : 1;
+        float amount = start ? wanted : 1;
         p.strideDistance = steps[0] * amount;
         p.prevStrideDistance = steps[1] * amount;
         p.field_6752 = steps[2] * amount;
@@ -876,6 +880,7 @@ public final class World {
 
     /** The game sets the lens for the hand. */
     public static void lens(float fov, float aspect, float near, float far) {
+        inHand = true;
         org.lwjgl.util.glu.Project.gluPerspective(fov, aspect, near, far);
         double wide = 1 / Math.tan(Math.toRadians(fov / 2));
         LENS[0] = (float) (wide / aspect);

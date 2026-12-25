@@ -28,6 +28,7 @@ pub const READS: &[(&str, &str)] = &[
     ("news", "short messages from Kestrel"),
     ("wheel", "when you turn the mouse wheel"),
     ("sounds", "which sounds you hear"),
+    ("block", "the block in front of you"),
 ];
 /// Everything a plugin can change, and the lowest and highest value.
 /// Nothing here moves, aims or acts for the player beyond holding the sprint
@@ -39,7 +40,13 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("zoom_glide", 0., 1.),
     // The wheel is for the zoom, and not for the hotbar.
     ("zoom_wheel", 0., 1.),
-    ("fov_steady", 0., 1.),
+    // How much each of these widens or narrows the view, 1 being as usual.
+    ("fov_sprint", 0., 1.),
+    ("fov_speed", 0., 1.),
+    ("fov_bow", 0., 1.),
+    ("fov_fly", 0., 1.),
+    // How much the world moves with each step. The hand keeps moving.
+    ("bob_view", 0., 1.),
     ("bright", 0., 1.),
     ("time", 0., 24000.),
     ("rain", 0., 1.),
@@ -106,6 +113,42 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     // 1 hides the player's own name, and 2 everyone's.
     ("hide_names", 0., 2.),
     ("hitboxes", 0., 1.),
+    // One bit for each part and each kind of creature. See Extras.java for this and the rest of its kind.
+    ("hitbox_parts", 0., 7.),
+    ("hitbox_kinds", 0., 15.),
+    ("hitbox_color", 0., 16777215.),
+    ("hitbox_width", 1., 6.),
+    ("hide_things", 0., 255.),
+    ("hide_overlays", 0., 7.),
+    // The player's own shots, until they are out of the way.
+    ("hide_early", 0., 1.),
+    // In blocks. 0 is as far as the game draws them.
+    ("far_players", 0., 256.),
+    ("far_creatures", 0., 256.),
+    ("far_things", 0., 256.),
+    ("mount_strength", 0., 1.),
+    ("name_back", 0., 1.),
+    ("name_shadow", 0., 1.),
+    // No labels while the HUD is hidden.
+    ("name_hud", 0., 1.),
+    // 1 turns the wheel around, 2 leaves the hotbar alone and 3 stops at its ends.
+    ("wheel_way", 0., 3.),
+    // The view tilts towards where a hit came from.
+    ("tilt_side", 0., 1.),
+    // Red corners.
+    ("edge_red", 0., 1.),
+    // A short sound, each time this changes to another one than 0. See Extras.java.
+    ("ring", 0., 5.),
+    // Places from the notes, in the world.
+    ("marks", 0., 1.),
+    ("marks_beam", 0., 1.),
+    ("marks_size", 0.5, 2.),
+    ("marks_color", 0., 16777215.),
+    ("marks_far", 0., 10000.),
+    // The pointer stays where it was between two screens, and Kestrel is quieter while
+    // another window is in front. Both are Kestrel's own settings.
+    ("keep_cursor", 0., 1.),
+    ("away_volume", 0., 1.),
     ("own_name", 0., 1.),
     ("name_size", 0.5, 2.),
     ("ping_numbers", 0., 1.),

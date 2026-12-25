@@ -245,6 +245,27 @@ groups! {
     }
     /// `sounds`: what the player could hear in the last ten seconds, at any volume.
     Heard { list: [Sound; 8], }
+    /// `block`: the one under the crosshair, in reach. Its `id` is 0 when there is none.
+    Block {
+        id: i32,
+        /// The item it drops as itself, for `Out::item`. 0 when it has none.
+        item: i32, kind: i32,
+        name: Text<40>,
+        /// How far it is broken, up to 1.
+        broken: f32,
+        /// How long breaking it takes with what the player holds, or -1 when it can't be.
+        seconds: f32,
+        /// It drops something when broken with what the player holds.
+        drops: u8,
+        x: i32, y: i32, z: i32,
+    }
+    /// Also `items`.
+    Extra {
+        /// The items named in the setting `items` of Kestrel's own counter.
+        counted: [Slot; 8],
+        /// How much of a usual hit the armor keeps off, in percent.
+        guard: i32,
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -265,6 +286,8 @@ groups! {
         pressed: Pressed,
         act: Act,
         heard: Heard,
+        block: Block,
+        extra: Extra,
     }
 }
 

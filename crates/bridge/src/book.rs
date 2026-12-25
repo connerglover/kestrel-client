@@ -161,6 +161,12 @@ impl Book {
         }
     }
 
+    /// The server is one whose rules forbid looking around and showing how far a hit reached.
+    pub fn strict(&self) -> bool {
+        let server = self.here.as_ref().and_then(|h| h.server.as_deref());
+        server.is_some_and(forbids)
+    }
+
     /// The game as it is now. Fills in what only Kestrel knows.
     pub fn see(&mut self, now: f64, game: &mut Game, seen: Seen) {
         let a = &game.always;
@@ -174,6 +180,7 @@ impl Book {
             if here.server.as_deref().is_some_and(forbids) {
                 game.aim = Aim { player: 0, off: 1 };
                 game.act.creature = 0;
+                game.fight.reach = 0.;
                 game.heard
                     .list
                     .iter_mut()

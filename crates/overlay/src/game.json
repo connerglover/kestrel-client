@@ -8,7 +8,8 @@
     ]},
     {"id": "sound", "label": "Sound", "controls": [
       {"id": "s_master", "label": "All sounds", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
-      {"id": "music_yield", "label": "Quiet while you listen to something else", "kind": "toggle", "default": true, "note": "Minecraft's music and the main menu's sounds stop while another app plays."}
+      {"id": "music_yield", "label": "Quiet while you listen to something else", "kind": "toggle", "default": true, "note": "Minecraft's music and the main menu's sounds stop while another app plays."},
+      {"id": "away_volume", "label": "Volume behind other windows", "kind": "slider", "min": 0, "max": 100, "step": 5, "default": 100, "unit": "%", "note": "How loud the game is while another window is in front."}
     ]},
     {"id": "sound_mix", "label": "Mix", "controls": [
       {"id": "s_music", "label": "Music", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"},
@@ -40,6 +41,7 @@
       {"id": "raw_mouse", "label": "Raw mouse input", "kind": "toggle", "default": false, "note": "Reads the mouse directly, without the pointer speed and acceleration set in Windows."},
       {"id": "invert", "label": "Invert vertical look", "kind": "toggle", "default": false},
       {"id": "quick_items", "label": "Move items by dragging and scrolling", "kind": "toggle", "default": true, "note": "Shift and drag moves every stack you pass. Dragging one gathers its kind. The wheel moves single items."},
+      {"id": "keep_cursor", "label": "Pointer stays where it was", "kind": "toggle", "default": false, "note": "When one screen follows another, such as in shops. Minecraft puts it in the middle each time."},
       {"id": "touch", "label": "Touchscreen", "kind": "toggle", "default": false}
     ]},
     {"id": "chat", "label": "Chat", "controls": [

@@ -56,7 +56,7 @@ public final class Plugins {
     private static float[] values = {};
 
     // Looked up once, since they are asked for all the time.
-    private static int quiet, zoom, zoomSlow, zoomGlide, zoomWheel, steady, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
+    private static int quiet, zoom, zoomSlow, zoomGlide, zoomWheel, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
             fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
             boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong,
             handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossRows, crossDot, crossOutline, crossStrength,
@@ -95,7 +95,6 @@ public final class Plugins {
         zoomSlow = place("zoom_slow");
         zoomGlide = place("zoom_glide");
         zoomWheel = place("zoom_wheel");
-        steady = place("fov_steady");
         bright = place("bright");
         time = place("time");
         rain = place("rain");
@@ -156,6 +155,7 @@ public final class Plugins {
         quiet = place("quiet");
         Boxes.quick = place("quick_items");
         upDown = place("up_down");
+        Extras.places();
     }
 
     static int place(String name) {
@@ -192,6 +192,7 @@ public final class Plugins {
         if (client.options.debugEnabled && !Parts.on) {
             return;
         }
+        Extras.edges(client);
         Players.tell();
         Parts.tell(client);
         ByteBuffer b = Native.begin();
@@ -236,6 +237,8 @@ public final class Plugins {
         }
         Parts.want(Native.read());
         String say = Native.read();
+        Extras.wishes(Native.read());
+        Extras.marked(Native.read());
         if (!say.isEmpty() && client.player != null) {
             client.player.sendChatMessage(say);
         }
@@ -391,6 +394,7 @@ public final class Plugins {
         // As the bow works it out for the arrow.
         b.putFloat(drawn > 0 ? Math.min(1, Math.max(0.01f, (drawn * drawn + drawn * 2) / 3)) : 0);
         Ears.tell(b, p);
+        Extras.tell(b, client, p);
     }
 
     private static int chunks;
@@ -420,7 +424,11 @@ public final class Plugins {
     public static void wheel(Object inventory, int by) {
         wheel += Integer.signum(by);
         if (!on(zoomWheel)) {
-            ((net.minecraft.entity.player.PlayerInventory) inventory).scrollInHotbar(by);
+            net.minecraft.entity.player.PlayerInventory own = (net.minecraft.entity.player.PlayerInventory) inventory;
+            int step = Extras.scrolls(by, own.selectedSlot);
+            if (step != 0) {
+                own.scrollInHotbar(step);
+            }
         }
     }
 
@@ -631,6 +639,7 @@ public final class Plugins {
     private static void apply(MinecraftClient client) {
         GameOptions o = client.options;
         Sounds.hush(client, on(quiet));
+        Extras.tick(client);
         sprinting = hold(client, o.sprintKey, on(sprint), sprinting);
         sneaking = hold(client, o.sneakKey, on(sneak), sneaking);
         if (on(zoomGlide) != gliding) {
@@ -714,7 +723,7 @@ public final class Plugins {
 
     /** How much speed and bows widen the view. */
     public static float steady(float usual) {
-        return on(steady) ? 1 : usual;
+        return Extras.widen(usual);
     }
 
     public static float gamma(float usual) {
@@ -899,6 +908,7 @@ public final class Plugins {
     public static void lines(float part) {
         if (Hooks.ready) {
             Marks.lines(part);
+            Extras.marks(part);
         }
     }
 
@@ -908,6 +918,9 @@ public final class Plugins {
 
     public static boolean named(boolean usual, Object who) {
         MinecraftClient client = client();
+        if (Extras.unlabeled()) {
+            return false;
+        }
         return usual || on(ownName) && who == client.player && client.options.perspective != 0
                 && MinecraftClient.isHudEnabled() && client.currentScreen == null;
     }
