@@ -23,7 +23,8 @@ def main():
     parser.add_argument("--source", type=Path, help="build this plugin only, and leave the others in --out alone")
     args = parser.parse_args()
     flags = ["--target", TARGET, "--edition", "2024", "-C", "panic=abort", "-C", "opt-level=s",
-             "-C", "strip=symbols", "-D", "warnings"]
+             "-C", "strip=symbols", "-D", "warnings", f"--remap-path-prefix={ROOT}=kestrel",
+             f"--remap-path-prefix={Path.home()}=home"]
     if args.sysroot:
         flags += ["--sysroot", str(args.sysroot.resolve())]
     with tempfile.TemporaryDirectory() as made:

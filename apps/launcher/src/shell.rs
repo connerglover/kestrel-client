@@ -280,6 +280,7 @@ struct App {
     reader: Option<accesskit_winit::Adapter>,
     failures: u32,
     error: Option<String>,
+    over: bool,
     asked: Option<Instant>,
     /// When the flight was drawn last.
     flown: Option<Instant>,
@@ -293,7 +294,8 @@ impl From<accesskit_winit::Event> for Event {
     }
 }
 
-pub fn run(desk: Desk) -> Result<()> {
+/// Returns whether another version of Kestrel takes over.
+pub fn run(desk: Desk) -> Result<bool> {
     let events = EventLoop::<Event>::with_user_event()
         .build()
         .map_err(|e| e.to_string())?;
@@ -316,12 +318,13 @@ pub fn run(desk: Desk) -> Result<()> {
         reader: None,
         failures: 0,
         error: None,
+        over: false,
         asked: None,
         flown: None,
         next: None,
     };
     events.run_app(&mut app).map_err(|e| e.to_string())?;
-    app.error.map_or(Ok(()), Err)
+    app.error.map_or(Ok(app.over), Err)
 }
 
 /// Report edits to a personal theme so they show while its author works.
@@ -664,6 +667,10 @@ impl App {
                 Ask::Minimize => window.set_minimized(true),
                 Ask::Maximize => window.set_maximized(!window.is_maximized()),
                 Ask::Close => events.exit(),
+                Ask::HandOver => {
+                    self.over = true;
+                    events.exit();
+                }
                 Ask::NewTheme => {
                     self.new_theme();
                     self.look_behind();
@@ -1066,6 +1073,16 @@ impl ApplicationHandler<Event> for App {
                 if let Some(window) = &self.window {
                     window.set_visible(true);
                     window.request_redraw();
+                }
+                let home = &self.desk.updates.home;
+                if let Some(say) = crate::update::works(home) {
+                    self.desk.say(say, None);
+                    self.desk.refresh();
+                }
+                if self.desk.library.saved.updates
+                    && let Ok(Ask::Do(work)) = self.desk.look_for_updates()
+                {
+                    self.begin(work);
                 }
                 if let Some(command) = self.desk.first.take() {
                     let asks = self.desk.does(&command);

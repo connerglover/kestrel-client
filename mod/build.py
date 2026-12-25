@@ -1,6 +1,6 @@
 """Build Kestrel's add-on for the official Minecraft 1.8.9.
 
-    python -B mod/build.py --game FOLDER [--trial] [--release]
+    python -B mod/build.py --game FOLDER [--trial] [--release] [--target TRIPLE]
 
 FOLDER is where Kestrel installed the game. The result goes to out/mod/addon.
 Readable names and the renamed game are only used here, on this computer. The
@@ -68,6 +68,7 @@ def main():
     options.add_argument("--game", type=Path, required=True)
     options.add_argument("--trial", action="store_true", help="include the self-running test")
     options.add_argument("--release", action="store_true")
+    options.add_argument("--target", help="build for another system, such as x86_64-pc-windows-gnu")
     options = options.parse_args()
 
     client = options.game / "versions/1.8.9/client.jar"
@@ -114,11 +115,16 @@ def main():
     profile = ["--release"] if options.release else []
     if options.trial:
         profile += ["--features", "kestrel-bridge/record"]
+    if options.target:
+        profile += ["--target", options.target]
     run("cargo", "build", "--locked", "-p", "kestrel-bridge", "--manifest-path", ROOT / "Cargo.toml", *profile)
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-    built = target / ("release" if options.release else "debug")
-    library = {"nt": "kestrel_bridge.dll"}.get(os.name) or (
-        "libkestrel_bridge.dylib" if sys.platform == "darwin" else "libkestrel_bridge.so")
+    built = target / (options.target or "") / ("release" if options.release else "debug")
+    made_for = options.target or {"nt": "windows"}.get(os.name, sys.platform)
+    library = ("kestrel_bridge.dll" if "windows" in made_for else
+               "libkestrel_bridge.dylib" if "darwin" in made_for else "libkestrel_bridge.so")
+    for old in addon.glob("*kestrel_bridge.*"):
+        old.unlink()
     shutil.copy2(built / library, addon)
     plugins = sorted((ROOT / "out/plugins/client").glob("*.wasm"))
     if not plugins:

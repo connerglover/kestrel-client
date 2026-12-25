@@ -117,7 +117,7 @@ fn read(bytes: &[u8]) -> Result<Source> {
     Ok(source)
 }
 
-fn version(text: &str) -> Option<[u32; 3]> {
+pub fn version(text: &str) -> Option<[u32; 3]> {
     let mut all = [0; 3];
     let parts: Vec<_> = text.split('.').collect();
     if parts.len() > 3 {
@@ -180,7 +180,7 @@ pub fn clean(address: &str) -> Result<String> {
     Err("Enter an address that starts with https://, or the place of a .json file on this computer.".into())
 }
 /// Where a file that a source names is. Sources online can't point at this computer.
-fn beside(source: &str, file: &str) -> Result<String> {
+pub fn beside(source: &str, file: &str) -> Result<String> {
     if web(file).is_some() {
         return clean(file);
     }
@@ -196,7 +196,7 @@ fn beside(source: &str, file: &str) -> Result<String> {
     let folder = Path::new(source).parent().unwrap_or(Path::new("."));
     Ok(folder.join(file).to_string_lossy().into())
 }
-fn get(address: &str, most: u64) -> Result<Vec<u8>> {
+pub fn get(address: &str, most: u64) -> Result<Vec<u8>> {
     if web(address).is_some() {
         return kestrel_stock::page(address, most);
     }

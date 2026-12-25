@@ -109,13 +109,15 @@ pub fn page(url: &str, most: u64) -> Result<Vec<u8>> {
             .https_only(true)
             .max_redirects(4)
             .user_agent("kestrel-launcher")
-            .timeout_global(Some(Duration::from_secs(30)))
             .build()
             .into()
     });
     let host = url.split('/').nth(2).unwrap_or(url);
     let failed = |e: String| format!("{host} didn't answer as expected. {e}.");
-    let mut answer = agent.get(url).call().map_err(|e| failed(e.to_string()))?;
+    // Large files need longer.
+    let time = Duration::from_secs(if most > 100 << 20 { 1800 } else { 30 });
+    let call = agent.get(url).config().timeout_global(Some(time)).build();
+    let mut answer = call.call().map_err(|e| failed(e.to_string()))?;
     let mut bytes = Vec::new();
     let body = answer.body_mut().as_reader();
     body.take(most + 1)

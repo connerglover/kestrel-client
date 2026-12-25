@@ -12,6 +12,7 @@ use crate::{
     shortcut, sources,
     talks::Talks,
     themes,
+    update::Updates,
     why::Left,
 };
 use kestrel_account::{Account, Problem};
@@ -81,6 +82,8 @@ pub enum Ask {
     Minimize,
     Maximize,
     Close,
+    /// Close, and let the other version of Kestrel take over.
+    HandOver,
 }
 
 /// Themes come from anyone, so they can only open pages on these sites.
@@ -105,7 +108,7 @@ fn safe_link(link: &str) -> bool {
     LINKS.contains(&host) && link.len() < 300 && rest.chars().all(plain)
 }
 /// 2026-12-17 as December 17, 2026.
-fn long_date(date: &str) -> String {
+pub fn long_date(date: &str) -> String {
     const MONTHS: [&str; 12] = [
         "January",
         "February",
@@ -197,6 +200,7 @@ pub struct Desk {
     playing: String,
     pub home: Home,
     pub talks: Talks,
+    pub updates: Updates,
     /// The id and face of everyone signed in, where it is known.
     faces: BTreeMap<String, (String, Rc<Picture>)>,
     flight: Option<Flight>,
@@ -281,6 +285,7 @@ impl Desk {
             playing: String::new(),
             home: Home::default(),
             talks: Talks::open(root),
+            updates: Updates::new(),
             faces: BTreeMap::new(),
             flight: None,
             start: None,
@@ -545,6 +550,11 @@ impl Desk {
             ("shots", self.home.shots()),
             ("connections", self.talks.data()),
             (
+                "update",
+                self.updates
+                    .data(self.library.saved.tests, &self.library.saved.skip),
+            ),
+            (
                 "flight",
                 self.sky.as_ref().map(|s| s.2.clone()).unwrap_or_default(),
             ),
@@ -662,6 +672,13 @@ impl Desk {
             let world = way.world.as_deref().and_then(|w| self.home.world(w));
             self.playing = world.unwrap_or_default().into();
         }
+    }
+    /// Ask for the list of versions.
+    pub fn look_for_updates(&mut self) -> Result<Ask> {
+        let job = self.updates.look()?;
+        let host = self.updates.host();
+        self.talk(&host, "To look for a new version of Kestrel");
+        Ok(Ask::Do(Work::Update(job)))
     }
     /// Look for worlds, servers and pictures again.
     pub fn look_home(&self) -> Ask {
@@ -1450,6 +1467,25 @@ impl Desk {
                 }
                 self.notice.clear();
                 self.log = None;
+            }
+            "update_look" => asks.push(self.look_for_updates()?),
+            "update_get" => {
+                let job = self.updates.get(self.library.saved.tests)?;
+                asks.push(Ask::Do(Work::Update(job)));
+            }
+            "update_use" | "update_back" => {
+                if self.running.is_some() || self.getting.is_some() {
+                    return Err("Close Minecraft first, since it uses Kestrel's files.".into());
+                }
+                match &**name {
+                    "update_use" => self.updates.use_it()?,
+                    _ => self.updates.go_back()?,
+                }
+                asks.push(Ask::HandOver);
+            }
+            "update_skip" => {
+                self.library.saved.skip = args[0].text().to_string();
+                self.library.save()?;
             }
             "crash_clear" => self.crash = None,
             "report_save" => {

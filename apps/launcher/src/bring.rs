@@ -685,6 +685,11 @@ impl Desk {
                 self.show_pictures();
             }
             Done::Launchers(all) => self.bring.launchers = all,
+            Done::Update(done) => {
+                if let Err(e) = self.updates.done(done) {
+                    self.fail(e);
+                }
+            }
             Done::Said(said, kind) => {
                 match said {
                     Ok(done) => self.say(done, None),

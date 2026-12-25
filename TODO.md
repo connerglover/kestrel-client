@@ -13,7 +13,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 5. [x] Themes and editor. Rotation, masks, blend modes, glows, borders that stretch, theme or resource pack for each element, even spacing, locks, rulers and previews at other sizes. [Tried in the real game](docs/real-game.md#themes-and-the-editor). Still open: the owner's look at it, and dropping a picture on the game's window by hand.
 6. [x] Plugin tools. Install by dropping a file, roll back, reload while running, test data and a designer for shader settings pages. [Tried in the real game](docs/real-game.md#plugin-tools), and the launcher's pages with tests and pictures. Still open: the owner's look at it, and dropping a plugin and arranging shader settings by hand.
 7. [x] Accessibility and accounts. Screen reader, color blindness, controllers and several accounts. [Tried in the real launcher and game](docs/real-game.md#accessibility) with a made-up controller, a stand-in voice and made-up accounts. Built without a preview, since the owner asked not to be waited for. Still open: the owner's look at it, real screen readers, a real controller, and real accounts, which need Mojang's approval.
-8. [ ] Shipping. Installer, portable build, updater with rollback, automated builds, privacy and Philosophy pages.
+8. [x] Shipping. Installer, portable build, updater with rollback, automated builds, privacy and Philosophy pages. [Tried with real packages](docs/shipping.md#updates) on Linux and, for Windows, under Wine. Nothing is published. Built without a preview, since the owner asked not to be waited for. Still open: the owner's look at the pages, Windows itself, the automated builds on GitHub, and what only the owner can decide: where updates are, the key that signs them, and whether to pay for a certificate.
 
 ### Before stage 7: the look and the HUD (asked for on 2026-12-24)
 
@@ -103,7 +103,7 @@ Later, once the Rust port is good enough to ship: [make its Minecraft files on t
 
 Left out for now: Expert Mode, a plugin network, building plugins from source, cosmetics, music controls, skew, a timeline, movable editor panels and Kestrel's renderer on macOS.
 
-Needed from the owner: a side-by-side session with Lunar for step 4, Mojang's approval and a real sign-in for step 7, and a place for updates, a certificate decision and a Linux machine for step 8.
+Needed from the owner: a side-by-side session with Lunar for step 4, Mojang's approval and a real sign-in for step 7, and a place for updates, the signing key and a certificate decision for step 8.
 
 ## Still open
 

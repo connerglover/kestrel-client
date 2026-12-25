@@ -1425,7 +1425,7 @@ part FileRow(f) {
 }
 
 // ---------- Settings ----------
-let parts = [["General", i_settings], ["Accounts", i_person], ["Theme", i_look], ["Game", i_play], ["Servers", i_server]]
+let parts = [["General", i_settings], ["Accounts", i_person], ["Theme", i_look], ["Game", i_play], ["Servers", i_server], ["Updates", i_down], ["Privacy", i_shield], ["About Kestrel", i_mark]]
 part Settings() {
   row {
     grow: 1  min_height: 0
@@ -1446,6 +1446,9 @@ part Settings() {
           if tab == "Theme" { ThemePage() }
           if tab == "Game" { GamePage() }
           if tab == "Servers" { ServersPage() }
+          if tab == "Updates" { UpdatesPage() }
+          if tab == "Privacy" { PrivacyPage() }
+          if tab == "About Kestrel" { AboutPage() }
         }
       }
     }
@@ -1666,6 +1669,65 @@ part ServersPage() {
   row { margin: [14, 0, 0, 0]  justify: len(servers) == 0 ? "center" : "start"  row { radius: 2  on click { set new_name = ""  set new_address = ""  set asking = "server" }  Push(i_plus, "Add a server", "") } }
 }
 
+part Fact(name, note) { column { padding: [10, 0]  shrink: 0  row { shrink: 0  Words(name, note) } }  Rule() }
+part UpdatesPage() {
+  let n = update.next
+  row {
+    min_height: 56  gap: 10  align: center  padding: [8, 0]
+    Words("Kestrel " + update.version, not update.on ? "This one was built without a place for updates. Get new versions where you got this one." : update.busy ? "One moment" : n and not n.skipped ? "" : update.looked ? "This is the newest version" : "Kestrel only looks for a new version when you ask")
+    if update.on and not update.busy { row { radius: 2  on click { update_look() }  Button("Look for updates", not n) } }
+  }
+  Rule()
+  if n {
+    column {
+      margin: [14, 0]  padding: 16  gap: 4  radius: 2  fill: raised  shrink: 0
+      row { gap: 10  align: center  Words("Version " + n.version, n.date)  if n.skipped { Tag("Skipped") } }
+      box { height: 6 }
+      each line in n.notes { Note(line) }
+      row {
+        gap: 8  wrap: true  margin: [12, 0, 0, 0]
+        if update.ready { row { radius: 2  on click { update_use() }  Push(i_undo, "Restart to use it", "main") } }
+        else { row { radius: 2  disabled: update.busy  on click { update_get() }  Push(i_down, update.busy ? "Getting it" : "Get it", update.busy ? "off" : "main") }
+          if not n.skipped { row { radius: 2  on click { update_skip(n.version) }  Button("Skip this version", false) } } }
+      }
+    }
+  }
+  if update.on {
+    row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Look when Kestrel opens", "It never gets or uses a new version by itself")  row { radius: 2  label: "Look for updates when Kestrel opens" + (settings.updates ? ", on" : ", off")  on click { setting("updates", not settings.updates) }  Switch(settings.updates) } }
+    Rule()
+    row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Test versions", "New things sooner, with more mistakes in them")  row { radius: 2  label: "Offer test versions" + (settings.tests ? ", on" : ", off")  on click { setting("tests", not settings.tests) }  Switch(settings.tests) } }
+    Rule()
+  }
+  if update.before != "" {
+    row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Version " + update.before + " is still here", "Your profiles, worlds and settings stay as they are")  row { radius: 2  label: "Change to version " + update.before  on click { update_back() }  Button("Change to it", false) } }
+    Rule()
+  }
+}
+part PrivacyPage() {
+  Fact("Kestrel collects nothing", "It has no accounts of its own, no ads, no statistics and no hidden reports. What you do stays on this computer.")
+  Heading("Who gets something, and when")
+  Fact("Mojang", "The files of Minecraft when you first play, news on Home, and your name and skin when you are signed in. Names and skins of players come from there too.")
+  Fact("Microsoft", "Your sign-in, in your own browser. Kestrel never sees your password. It asks again before you play when the sign-in is about to run out.")
+  Fact("Servers in your list", "The menus of the game ask them who is playing and how fast they answer. A server you join gets what Minecraft always sends.")
+  Fact("Sources of plugins", "Only the ones you add, and only when you look at them or get a plugin.")
+  Fact("mclo.gs", "Your report after a crash, if you choose to share it. Names, sign-ins and addresses are taken out first.")
+  Fact("Where Kestrel's updates are", "Only when you look for one, or if you turned on looking when Kestrel opens.")
+  Heading("On this computer")
+  Fact("Your sign-in", "It is encrypted for you by Windows, or kept in the keyring of your Linux desktop. Signing out deletes it. Profiles you share never have it.")
+  Fact("Plugins", "They can't read files, use the internet or act in the game for you. Each one says what it reads and changes before you add it.")
+  Fact("What left this computer today", "Home has the list. It goes back a week, and nobody else gets it.")
+}
+part AboutPage() {
+  Fact("Made for players", "Kestrel is free, and all of it is yours to use, read, change and share. Its code has the GPL 3 license.")
+  Heading("What we hold on to")
+  Fact("Nothing is for sale", "No premium version, no paid cosmetics, no sponsored servers and no ads. Nobody plays better because they paid.")
+  Fact("Your computer is yours", "Kestrel works without an account of its own and without a service that could close one day. Nothing is replaced without asking you.")
+  Fact("Fair play", "Nothing in Kestrel plays for you or shows what the game hides. Where a server forbids something, Kestrel turns it off there when it knows.")
+  Fact("Easy first, deep later", "Everything works as it comes. When you want more, you can change every screen, color, widget and shader.")
+  Heading("What it is made of")
+  Fact("Version " + update.version, "Kestrel is not made by Mojang or Microsoft, and they have not approved it. The folder licenses beside the program names everyone whose work is in it.")
+}
+
 // ---------- Messages and search ----------
 part Notice() {
   let gone = crash and page != "home" and notice == ""
@@ -1695,9 +1757,9 @@ part Hit(name, kind, lit) {
   }
 }
 // What a word can lead to besides the names of things.
-let ways_there = [["General", "Settings", "motion crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options"], ["Servers", "Settings", "address"]]
+let ways_there = [["General", "Settings", "motion crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
 part Search() {
-  let all = "play home profiles plugins files settings general accounts theme game servers import from a launcher add a server motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options address lunar badlion feather prism modrinth"
+  let all = "updates new version go back test privacy data connections tracking about kestrel philosophy license play home profiles plugins files settings general accounts theme game servers import from a launcher add a server motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options address lunar badlion feather prism modrinth"
   let any = contains(all, query) or len(filter(profiles, "name", query)) > 0 or len(filter(plugins, len(query) > 2 ? "find" : "name", query)) > 0 or len(filter(places, "name", query)) > 0 or len(filter(file_kinds, "name", query)) > 0
   column {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  modal: true  fill: #0b0e12c4

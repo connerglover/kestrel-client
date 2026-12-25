@@ -1,0 +1,24 @@
+# Every check from README.md, on each system.
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    # Nobody has run Kestrel on a Mac yet, so that one only informs.
+    continue-on-error: ${{ matrix.os == 'macos-15' }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libgl-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: python -B tools/build-client-plugins.py
+      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked

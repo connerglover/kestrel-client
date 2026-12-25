@@ -94,6 +94,12 @@ pub struct Saved {
     /// The first setup isn't finished yet.
     #[serde(default)]
     pub setup: bool,
+    /// Look for a new version of Kestrel when the launcher opens.
+    pub updates: bool,
+    /// Offer versions that are still being tested.
+    pub tests: bool,
+    /// The version that the player doesn't want.
+    pub skip: String,
     /// How Minecraft starts on this computer.
     pub start: crate::starting::Start,
     theme: String,
@@ -118,6 +124,9 @@ impl Default for Saved {
             offer: true,
             keep: own::AUTOMATIC,
             setup: false,
+            updates: false,
+            tests: false,
+            skip: String::new(),
             start: Default::default(),
             theme: crate::themes::DEFAULT.into(),
             builds: Vec::new(),
@@ -1658,6 +1667,8 @@ impl Library {
                 ("after", "close") => self.saved.after = After::Close,
                 ("daily", _) => self.saved.daily = args[1].truthy(),
                 ("offer", _) => self.saved.offer = args[1].truthy(),
+                ("updates", _) => self.saved.updates = args[1].truthy(),
+                ("tests", _) => self.saved.tests = args[1].truthy(),
                 ("calm", _) => self.saved.calm = args[1].truthy(),
                 ("setup", _) => self.saved.setup = args[1].truthy(),
                 ("keep", count @ ("10" | "30" | "0")) => {
@@ -1815,6 +1826,8 @@ impl Library {
                 Value::map([
                     ("after", after.into()),
                     ("daily", s.daily.into()),
+                    ("updates", s.updates.into()),
+                    ("tests", s.tests.into()),
                     ("offer", s.offer.into()),
                     ("keep", (s.keep as f64).into()),
                     ("start", s.start.data()),

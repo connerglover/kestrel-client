@@ -336,6 +336,9 @@ fn every_page_fits_at_each_size() {
             ("settings", "Accounts"),
             ("profiles", ""),
             ("settings", "Theme"),
+            ("settings", "Updates"),
+            ("settings", "Privacy"),
+            ("settings", "About Kestrel"),
         ] {
             w.desk.ui.set_state("page", Value::from(page));
             w.desk.ui.set_state("tab", Value::from(tab));
@@ -348,6 +351,30 @@ fn every_page_fits_at_each_size() {
             }
         }
     }
+}
+
+#[test]
+fn a_new_version_comes_only_when_asked() {
+    use crate::update::tests::{installed, shelf};
+    let [dir, home, offers] = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    installed(home.path());
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.click("Settings");
+    w.click("Updates settings");
+    assert!(w.sees("built without a place for updates") && !w.has("Look for updates"));
+    w.desk.updates.place = Some(shelf(offers.path(), "9.0.0"));
+    w.desk.updates.home = home.path().into();
+    w.desk.refresh();
+    w.wait();
+    let asks = w.click("Look for updates");
+    w.look(asks);
+    assert!(w.sees("Version 9.0.0") && w.sees("Faster chunks"));
+    w.click("Skip this version");
+    assert!(w.sees("Skipped"));
+    let asks = w.click("Get it");
+    w.look(asks);
+    assert_eq!(w.click("Restart to use it"), [Ask::HandOver]);
+    assert!(w.has("Change to version 0.1.0-dev.1"));
 }
 
 #[test]

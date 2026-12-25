@@ -18,6 +18,7 @@ Start with the [roadmap](TODO.md), [acceptance ledger](docs/matrix.md) and
 | --- | --- |
 | Build everything | `cargo build --workspace --locked` |
 | Open the [launcher](docs/themes.md) | `cargo run --release --locked --offline -p kestrel-launcher` |
+| Make [packages](docs/shipping.md) | `python -B tools/pack.py build --game FOLDER` |
 | Build the [add-on](docs/real-game.md#build-it) | `python -B mod/build.py --game FOLDER --release` |
 
 The earlier client viewer, Studio, offline tools and HTML previews were removed

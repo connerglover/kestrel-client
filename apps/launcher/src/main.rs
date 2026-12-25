@@ -18,6 +18,7 @@ mod sources;
 mod starting;
 mod talks;
 mod themes;
+mod update;
 #[cfg(test)]
 mod walk;
 mod why;
@@ -36,7 +37,15 @@ const HELP: &str = "kestrel-launcher [--data FOLDER] [--theme ID]
   --capture FILE [--size WxH] [--dpi N] [--set STATE=VALUE] [--hour H]
                               Draw one frame to a PNG without a window";
 
+/// With this file beside the program, everything stays in the folder beside it.
+pub const PORTABLE: &str = "portable.txt";
+pub const PORTABLE_DATA: &str = "data";
+
 pub fn data_folder() -> Result<PathBuf> {
+    let program = std::env::current_exe().unwrap_or_default();
+    if program.with_file_name(PORTABLE).is_file() {
+        return Ok(program.with_file_name(PORTABLE_DATA));
+    }
     let from = |name: &str| {
         std::env::var_os(name)
             .filter(|v| !v.is_empty())
@@ -110,6 +119,16 @@ fn start() -> Result<()> {
             _ => return Err(format!("Unknown option {name}.\n{HELP}")),
         }
     }
+    let home = std::env::current_exe().unwrap_or_default();
+    let home = home
+        .parent()
+        .unwrap_or(std::path::Path::new(""))
+        .to_path_buf();
+    let window = file.is_none() && build.is_none();
+    if window && update::begin(&home)? {
+        return Ok(());
+    }
+    let place = data.clone();
     let data = data.map_or_else(data_folder, Ok)?;
     let data = std::path::absolute(data).map_err(|e| e.to_string())?;
     let mut desk = Desk::open(&data)?;
@@ -137,7 +156,13 @@ fn start() -> Result<()> {
     }
     match file {
         Some(file) => capture::save(&mut desk, &file, size, dpi, &sets, &clicks, hour),
-        None => shell::run(desk),
+        None => {
+            if shell::run(desk)? {
+                let same = place.map(|p| ["--data".into(), p.into_os_string()]);
+                update::hand_over(&home, &same.into_iter().flatten().collect::<Vec<_>>())?;
+            }
+            Ok(())
+        }
     }
 }
 fn number(text: &str) -> Result<f32> {
