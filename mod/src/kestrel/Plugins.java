@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.MouseInput;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawableHelper;
 import net.minecraft.client.gui.hud.ChatHud;
@@ -61,6 +62,7 @@ public final class Plugins {
             handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossRows, crossDot, crossOutline, crossStrength,
             crossBlend, crossThird;
 
+    private static int upDown;
     private static int[] watched = {};
     private static long sampled;
     private static int attacks;
@@ -153,6 +155,7 @@ public final class Plugins {
         Ears.places();
         quiet = place("quiet");
         Boxes.quick = place("quick_items");
+        upDown = place("up_down");
     }
 
     static int place(String name) {
@@ -738,12 +741,28 @@ public final class Plugins {
     private static final float[] own = new float[4];
     private static boolean swapped;
 
+    /** The game read how far the mouse moved. The mouse itself may say something more exact. */
+    public static void mouse(Object read) {
+        long moved = Hooks.ready ? Native.nudge() : Long.MIN_VALUE;
+        if (moved != Long.MIN_VALUE) {
+            ((MouseInput) read).x = (int) (moved >> 32);
+            ((MouseInput) read).y = -(int) moved;
+        }
+    }
+
+    /** The game takes the mouse. What it did in a menu doesn't count. */
+    public static void grabbed() {
+        if (Hooks.ready) {
+            Native.nudge();
+        }
+    }
+
     /** The mouse moved. The game passes how far to turn. */
     public static void turn(Object who, float x, float y) {
         Entity player = (Entity) who;
         float slower = 1 + (zoom() - 1) * get(zoomSlow, 1);
         x /= slower;
-        y /= slower;
+        y = y / slower * get(upDown, 1);
         MinecraftClient client = client();
         boolean want = on(around) && client.currentScreen == null;
         if (want != looking) {

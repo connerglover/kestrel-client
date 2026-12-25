@@ -130,6 +130,12 @@ Settings are one window with a list of pages. The journal is its other half: pro
 
 Tried on 2026-12-24 in the test game with made-up packs, screenshots and match results: Speed simple and detailed, making a profile and the buttons of two, the rules, using a pack, achievements and statistics of a new world, a screenshot in large, an empty note, and PvP stats of a week. At 1280 x 720, Profiles and PvP stats also at 854 x 480. Switching, deleting and restoring a profile, marking and copying a place, and going from one screenshot to the next were pressed by tests, not in the game. Not tried: many large packs.
 
+## The mouse
+
+**Up and down speed** in the settings page Controls changes looking up and down next to left and right. **Raw mouse input** reads the mouse through Windows' raw input, without the pointer speed and acceleration set there. It is off at first and only shows on Windows. A tablet or remote desktop, which says where it is instead of how far it moved, keeps Minecraft's way.
+
+Tried on 2026-12-25: the up and down speed in the test game on Linux, where 200% moved exactly twice as far. Raw input was tried with a window of its own and made-up movements under Wine (`how_far` in `drops.rs`), not in the game or with a real mouse.
+
 ## Profiles
 
 Each profile has a folder, `profiles/<id>` in Kestrel's data folder:

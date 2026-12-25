@@ -54,6 +54,9 @@ final class Native {
     /** What the game works on from here on. See `Speed`. */
     static native void mark(int part);
 
+    /** How far the mouse moved since the last call, right and down, or the smallest number if only the game knows. */
+    static native long nudge();
+
     /** What OpenGL calls the picture that the game draws into, or -1 if that could be any. */
     private static native void target(int frame);
 

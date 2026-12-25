@@ -396,6 +396,9 @@ impl Host {
         let shaders = game.join("shaders");
         let (mut options, notice) = Options::open_with(&file, &shaders, 70.)?;
         options.knows(FAMILIAR_SETTING);
+        if cfg!(windows) {
+            options.knows("raw_mouse");
+        }
         let mut notices: Vec<_> = notice.into_iter().collect();
         notices.extend(refresh(&looks));
         let (d, q) = (&share.device, &share.queue);
@@ -1276,7 +1279,7 @@ impl Host {
     }
     /// Add what someone dropped on the window. Copying can take a while.
     fn take_drops(&mut self, now: f64) {
-        crate::drops::watch();
+        crate::drops::watch(self.options.on("raw_mouse"));
         let (plugins, new): (Vec<_>, Vec<_>) = crate::drops::taken().into_iter().partition(|f| {
             f.extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("wasm"))
@@ -1529,6 +1532,9 @@ impl Host {
                 options.revision = self.options.revision + 1;
                 self.speed.adapt = Default::default();
                 options.knows(FAMILIAR_SETTING);
+                if cfg!(windows) {
+                    options.knows("raw_mouse");
+                }
                 self.options = options;
                 notices.extend(notice);
             }
@@ -2240,6 +2246,7 @@ impl Host {
         }
         changes.insert("quiet", self.quiet.into());
         changes.insert("quick_items", self.options.on("quick_items").into());
+        changes.insert("up_down", self.options.num("up_down"));
         // Kestrel's own light has this already.
         if !self.options.shaders() {
             let now = changes.entry("bright").or_insert(0.);

@@ -99,6 +99,8 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("loud_carts", 0., 2.),
     // Slots react to passing over them and to the wheel. Kestrel sets it from its own setting.
     ("quick_items", 0., 1.),
+    // How far the player looks up and down next to left and right, from Kestrel's own setting.
+    ("up_down", 0.1, 2.),
     // Minecraft's music stops. Kestrel sets it while the player listens to something else.
     ("quiet", 0., 1.),
     // 1 hides the player's own name, and 2 everyone's.

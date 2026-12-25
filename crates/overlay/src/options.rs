@@ -112,6 +112,7 @@ const BASIC: &[&str] = &[
     "fullscreen",
     "vsync",
     "sensitivity",
+    "up_down",
     "invert",
     "calm",
     "leave_ask",
@@ -1031,6 +1032,8 @@ fn also(id: &str) -> &'static str {
         "exposure" => "dark darker bright brighter",
         "blur" => "motion",
         "sensitivity" => "speed dpi",
+        "up_down" => "vertical sensitivity y axis",
+        "raw_mouse" => "acceleration dpi polling",
         "shadows" | "particles" | "mc_particles" => "lag slow fps",
         _ => "",
     }

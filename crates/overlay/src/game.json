@@ -36,6 +36,8 @@
     ]},
     {"id": "controls", "label": "Mouse", "controls": [
       {"id": "sensitivity", "label": "Mouse sensitivity", "kind": "slider", "min": 0.1, "max": 2, "step": 0.05, "default": 1},
+      {"id": "up_down", "label": "Up and down speed", "kind": "slider", "min": 0.1, "max": 2, "step": 0.05, "default": 1, "note": "Next to looking left and right."},
+      {"id": "raw_mouse", "label": "Raw mouse input", "kind": "toggle", "default": false, "note": "Reads the mouse directly, without the pointer speed and acceleration set in Windows."},
       {"id": "invert", "label": "Invert vertical look", "kind": "toggle", "default": false},
       {"id": "quick_items", "label": "Move items by dragging and scrolling", "kind": "toggle", "default": true, "note": "Shift and drag moves every stack you pass. Dragging one gathers its kind. The wheel moves single items."},
       {"id": "touch", "label": "Touchscreen", "kind": "toggle", "default": false}

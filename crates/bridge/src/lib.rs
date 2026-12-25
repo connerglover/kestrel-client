@@ -92,6 +92,14 @@ mod entry {
         }));
     }
 
+    /// How far the mouse moved: right in the upper half, down in the lower.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_nudge(_: *mut c_void, _: *mut c_void) -> i64 {
+        crate::drops::moved().map_or(i64::MIN, |[x, y]| {
+            (i64::from(x) << 32) | i64::from(y as u32)
+        })
+    }
+
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_kestrel_Native_target(_: *mut c_void, _: *mut c_void, frame: i32) {
         let _ = catch_unwind(AssertUnwindSafe(|| {

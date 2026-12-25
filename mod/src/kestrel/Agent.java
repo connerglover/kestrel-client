@@ -60,6 +60,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put("bjf", 1); // ItemEntityRenderer
         CALLS.put("bkf", 1); // TntEntityRenderer
+        CALLS.put("avf", 2); // MouseInput
         CALLS.put("avn", 2); // TextRenderer
         CALLS.put("bpx", 2); // SoundSystem
         CALLS.put(ARMOR, 7);
@@ -767,6 +768,13 @@ public final class Agent implements ClassFileTransformer {
                     case "bfk.f(F)V": // transformCamera
                         super.visitInsn(Opcodes.ICONST_0);
                         call(PLUGINS, "camera", "(Z)V");
+                        break;
+                    case "avf.a()V": // lockMouse
+                        call(PLUGINS, "grabbed", "()V");
+                        break;
+                    case "avf.c()V": // updateMouse
+                        super.visitVarInsn(Opcodes.ALOAD, 0);
+                        call(PLUGINS, "mouse", "(Ljava/lang/Object;)V");
                         break;
                     case "bfn.f(F)V": // renderFireOverlay
                         super.visitInsn(Opcodes.ICONST_0);

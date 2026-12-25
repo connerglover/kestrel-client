@@ -134,7 +134,7 @@ public final class Trial implements Runnable {
         switch (step) {
             case 0:
                 // Out of the way of whoever is using this computer, and of their input.
-                org.lwjgl.opengl.Display.setLocation(-4000, 100);
+                aside();
                 if (seconds > 1) {
                     client.options.vsync = false;
                     org.lwjgl.opengl.Display.setVSyncEnabled(false);
@@ -238,6 +238,13 @@ public final class Trial implements Runnable {
         }
     }
 
+    /** A hidden screen, as Linux has them, disturbs nobody. */
+    private static void aside() {
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            org.lwjgl.opengl.Display.setLocation(-4000, 100);
+        }
+    }
+
     private static void press(int code, int ctrl, int letter) {
         Hooks.key(MinecraftClient.getInstance(), code, (char) letter, false, ctrl != 0);
     }
@@ -268,7 +275,7 @@ public final class Trial implements Runnable {
     private void menus(MinecraftClient client, double seconds) {
         try {
             if (step == 0) {
-                org.lwjgl.opengl.Display.setLocation(-4000, 100);
+                aside();
                 client.options.setSoundVolume(net.minecraft.client.sound.SoundCategory.MASTER, 0);
             }
             java.util.List<String> all = java.nio.file.Files.readAllLines(
@@ -397,6 +404,8 @@ public final class Trial implements Runnable {
                                 "00000000000000000000000000000001", "0", "legacy"));
                     }
                 }
+            } else if (words[0].equals("aim")) {
+                Hooks.say("Trial aims at " + client.player.yaw + " " + client.player.pitch);
             } else if (words[0].equals("mark")) {
                 new java.io.File(words[1]).createNewFile();
             } else if (words[0].equals("until")) {
