@@ -388,7 +388,9 @@ impl Desk {
             }
             _ => return Err(format!("There are no shortcuts to a {kind}.")),
         };
-        if crate::data_folder().is_ok_and(|usual| usual != self.library.root) {
+        if crate::data_folder()
+            .is_ok_and(|usual| usual.canonicalize().ok() != self.library.root.canonicalize().ok())
+        {
             args.extend(["--data".into(), self.library.root.display().to_string()]);
         }
         let program = crate::installed::program()?;

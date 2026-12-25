@@ -20,6 +20,9 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: python -B tools/build-client-plugins.py
+      # A Mac's own temporary folder is behind a link, which profiles refuse.
+      - if: runner.os == 'macOS'
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       # GitHub's Windows has no Vulkan driver, which the drawing in the game needs.
       - run: cargo test --workspace --locked --no-fail-fast ${{ runner.os == 'Windows' && '--exclude kestrel-render' || '' }}
       - run: cargo build --workspace --locked

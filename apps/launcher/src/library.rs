@@ -260,6 +260,11 @@ impl Library {
     /// Returns a message when saved settings could not be used.
     pub fn open(root: &Path) -> Result<(Self, Option<String>)> {
         fs::create_dir_all(root).map_err(|e| format!("Could not open the data folder. {e}"))?;
+        // Profiles refuse folders behind links, and some systems link /home.
+        #[cfg(unix)]
+        let root = &root
+            .canonicalize()
+            .map_err(|e| format!("Could not open the data folder. {e}"))?;
         let path = root.join(FILE);
         let mut notice = None;
         let mut damage = None;
@@ -2029,6 +2034,18 @@ mod tests {
         lib.apply("plugin_remove", &["mine".into()]).unwrap();
         assert!(lib.data()["plugins"].list().is_empty());
         assert!(lib.apply("plugin_remove", &["mine".into()]).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_behind_a_link_works() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("var/home")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("var/home"), dir.path().join("home")).unwrap();
+        let (mut lib, notice) = Library::open(&dir.path().join("home/Kestrel")).unwrap();
+        assert!(notice.is_none());
+        lib.apply("profile_add", &["Bed Wars".into()]).unwrap();
+        assert!(dir.path().join("var/home/Kestrel/profiles.json").exists());
     }
 
     #[test]
