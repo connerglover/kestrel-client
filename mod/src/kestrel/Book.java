@@ -35,7 +35,7 @@ final class Book {
 
     /** Runs with every frame. */
     static void look(MinecraftClient client) {
-        Object now = client.world == null || client.player == null ? null : client.player.networkHandler;
+        Object now = client.world == null || client.player == null || Replay.on() ? null : client.player.networkHandler;
         if (now != joined) {
             joined = now;
             if (now == null) {

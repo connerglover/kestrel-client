@@ -126,6 +126,7 @@ Added after that, the same day:
 | Entity list | Creatures in sight: how many of each kind you see. Nothing behind walls, nothing invisible and no players |
 | WorldEdit selection (WorldEditCUI) | WorldEdit selection. While it is on, it tells servers that it can show one. Boxes are exact, other shapes get the box around them |
 | Discord status | Discord status: that you play, for how long and, if you want, on which server. Off at first. It needs the number of an app that you or Kestrel's publisher made on Discord |
+| Replays (ReplayMod) | Replays, off at first: records each world and server from when you join, and keeps the newest 20. Watch them from the Journal with a free camera or through the eyes of a player, pause, jump and play from an eighth to 8 times the speed. Left out: camera paths and saving a video |
 | Copy chat as a picture | In the chat's search, Copy as picture: the newest 20 of what was found |
 
 The map and the list are off on Hypixel. Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962/) don't name maps, and say that whatever doesn't clearly fit what they allow is forbidden.

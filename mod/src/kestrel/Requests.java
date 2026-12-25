@@ -128,7 +128,7 @@ final class Requests {
         WAITING.clear();
         for (JsonArray one : all) {
             String name = one.get(0).getAsString();
-            boolean waits = name.startsWith("world_") || name.equals("account");
+            boolean waits = name.startsWith("world_") || name.equals("account") || name.equals("replay_watch");
             if (waits && (client.world != null || saving())) {
                 WAITING.add(one);
                 continue;
@@ -242,6 +242,16 @@ final class Requests {
             } else {
                 News.stale = true;
             }
+        } else if (name.equals("replays")) {
+            // From the plugin: own worlds, servers and how many to keep.
+            Tape.worlds = args.get(1).getAsBoolean();
+            Tape.servers = args.get(2).getAsBoolean();
+            Tape.keep = args.get(3).getAsInt();
+        } else if (name.startsWith("replay_")) {
+            Replay.run(client, name, args);
+        } else if (name.equals("replays_folder")) {
+            Tape.folder().mkdirs();
+            open(Tape.folder());
         } else if (name.equals("shots_folder")) {
             open(new File(client.runDirectory, "screenshots"));
         } else if (name.equals("chat_picture")) {

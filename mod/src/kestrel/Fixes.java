@@ -109,6 +109,10 @@ public final class Fixes {
 
     /** The game held the list while it worked through it, and the network had to wait. */
     public static boolean none(Queue<?> tasks) {
+        if (Replay.due) {
+            Replay.due = false;
+            Replay.step(MinecraftClient.getInstance());
+        }
         synchronized (tasks) {
             return tasks.isEmpty();
         }

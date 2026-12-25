@@ -678,7 +678,7 @@ final class News {
     }
 
     static void here(MinecraftClient client) {
-        if (client.world == null || client.player == null) {
+        if (client.world == null || client.player == null || Replay.on()) {
             port = "";
             next.add("here", com.google.gson.JsonNull.INSTANCE);
             return;

@@ -880,6 +880,8 @@ let pause_room = width - pause_wide - 3 * edge
 // The open world or server beside the menu, where the widgets are otherwise.
 let here_on = page == "here" and status == "paused" and here and not familiar and width >= 620
 // Nothing of the HUD shows behind the pause menu, the death screen, signs, books and the credits.
+// A replay runs behind the pause menu, which is only a bar then.
+let playing = status == "paused" and page == "" and replay and replay.on
 let hud_hidden = page == "look" or status == "view" and view and contains(["sign", "book", "credits"], view.kind) or status == "dead" or status == "save_failed" or status == "paused" and not familiar and (page == "" or here_on)
 part Pause() {
   if status == "dead" or status == "save_failed" { Ended() }
@@ -1247,7 +1249,7 @@ part OldMain() {
       row { To("Singleplayer", "worlds") }
       row { To("Multiplayer", "servers") }
       row { gap: 9  if len(profiles) > 0 { To("Profiles", "profile") }  if len(plugins) > 0 { To("Plugins", "plugins") } }
-      if shots { row { gap: 9  To("Screenshots", "shots")  To("PvP stats", "stats") } }
+      if shots { row { gap: 9  To("Screenshots", "shots")  To("Replays", "replays")  To("PvP stats", "stats") } }
       row { gap: 9  margin: [short ? 6 : 14, 0, 0, 0]  To("Options", "options")  row { grow: 1  width: 0  radius: 2  on click { set asking = "exit" }  Slab("Quit game") } }
     }
   }
@@ -1330,7 +1332,7 @@ part Gap() { box { height: 1  fill: rule  margin: [short ? 4 : 8, slim ? 4 : 10]
 // Pages that the familiar menus reach through Options.
 let options_pages = ["hud", "look", "world", "speed", "controls", "aim", "sound", "chat", "player", "packs", "plugins", "profile", "general", "access", "pad"]
 // Pages about what you did, instead of settings.
-let journal = contains(["progress", "shots", "notes", "stats"], page)
+let journal = contains(["progress", "shots", "replays", "notes", "stats"], page)
 part Window() { if familiar { Old() } else { Frame() } }
 part Frame() {
   box {
@@ -1347,7 +1349,7 @@ part Frame() {
         if not slim { text { text: journal ? "Journal" : "Settings"  font: big  size: 27  weight: 400  line: 1.1  margin: [0, 10, short ? 4 : 10, 10]  shrink: 0 } }
         if journal {
           if here { Entry("progress", "Progress", i_progress) }
-          if shots { Entry("shots", "Screenshots", i_shots)  Entry("notes", "Notes", i_note)  Entry("stats", "PvP stats", i_stats) }
+          if shots { Entry("shots", "Screenshots", i_shots)  Entry("replays", "Replays", i_play)  Entry("notes", "Notes", i_note)  Entry("stats", "PvP stats", i_stats) }
         } else {
           Entry("hud", "HUD", i_hud)
           Entry("look", "Graphics", i_eye)
@@ -1394,11 +1396,12 @@ part Icon(shape) {
 part Page() {
   if query != "" { Found() }
   // Each has a list of its own, so that it starts at the top.
-  else { each p in ["here", "progress", "shots", "notes", "stats", "hud", "theme", "colors", "look", "world", "sound", "speed", "controls", "aim", "chat", "general", "access", "pad", "plugins", "plugin", "profile", "packs", "player"] { if page == p { column {
+  else { each p in ["here", "progress", "shots", "replays", "notes", "stats", "hud", "theme", "colors", "look", "world", "sound", "speed", "controls", "aim", "chat", "general", "access", "pad", "plugins", "plugin", "profile", "packs", "player"] { if page == p { column {
     grow: 1  min_height: 0  scroll: true  padding: [14, 18, 24, 18]
     if page == "here" { Top(here.name)  Here() }
     if page == "progress" { Progress() }
     if page == "shots" { Shots() }
+    if page == "replays" { Replays() }
     if page == "notes" { Notes() }
     if page == "stats" { Stats() }
     if page == "look" { Look() }
@@ -2153,6 +2156,63 @@ part Shots() {
     }
   }
   if shots.more > 0 { row { margin: [16, 0, 0, 0]  row { radius: 2  on click { shots_more() }  Small("Show more", false) } } }
+}
+part Replays() {
+  let recorder = filter(plugins, "id", "replays")
+  Top("Replays")
+  row { gap: 12  align: center  margin: [0, 0, 12, 0]  text { text: "What happened in a world, to watch again from any side. The oldest ones make room for new ones."  size: 13  color: soft  grow: 1  width: 0  wrap: true }  row { radius: 2  on click { replays_folder() }  Tool("Open folder", i_folder, false) } }
+  each p in recorder { Row(p, "") }
+  if len(replays) == 0 { Empty("", "No replays yet. With the plugin on, each world you join is recorded.") }
+  each r in replays {
+    row {
+      min_height: 58  gap: 10  padding: [6, 2]  align: center
+      Words(r.name, r.day + ", " + r.note, "")
+      if sure == r.id {
+        row { radius: 2  label: "Keep " + r.name  on click { set sure = "" }  Small("Cancel", false) }
+        row { radius: 2  autofocus: true  label: "Delete " + r.name  on click { set sure = ""  replay_delete(r.id) }  Tool("Delete", i_trash, true) }
+      } else {
+        row { radius: 2  label: "Delete " + r.name + ", " + r.day  on click { set sure = r.id }  Square(i_trash) }
+        if home { row { radius: 2  label: "Watch " + r.name + ", " + r.day  on click { set page = ""  replay_watch(r.id) }  Tool("Watch", i_play, false) } }
+      }
+    }
+    box { height: 1  fill: rule }
+  }
+  if not home and len(replays) > 0 { text { text: "Leave this world to watch one."  size: 13  color: soft  margin: [12, 0, 0, 0] } }
+}
+// Choices of the bar, above its button.
+part Raised(id, wide) {
+  if dropped == id {
+    column {
+      absolute: true  right: 0  bottom: 42  width: wide  max_height: height * 0.5  padding: 4  radius: 2  fill: raised  scroll: true
+      modal: true  on outside { set dropped = "" }
+      if id == "speed" { each s in [[0.25, "A quarter"], [0.5, "Half"], [1, "Normal"], [2, "Twice"], [4, "4 times"], [8, "8 times"]] { row { label: pick(s, 1)  on click { set dropped = ""  replay_speed(pick(s, 0)) }  column { grow: 1  Choice(pick(s, 1), replay.speed == pick(s, 0)) } } } }
+      else {
+        row { label: "Nobody"  on click { set dropped = ""  replay_follow("") }  column { grow: 1  Choice("Nobody", replay.follow == "") } }
+        each p in replay.players { row { label: p  on click { set dropped = ""  replay_follow(p) }  column { grow: 1  Choice(p, replay.follow == p) } } }
+      }
+    }
+  }
+}
+part Playing() {
+  column {
+    absolute: true  left: max(12, (width - 820) / 2)  right: max(12, (width - 820) / 2)  bottom: 16  padding: [12, 16, 12, 16]  gap: 8  radius: 4  fill: base
+    enter 200ms out { y: 12  opacity: 0 }
+    row { gap: 10  align: center  row { grow: 1  width: 0  Name(replay.name) }  text { text: replay.busy ? "Going to " + replay.time : replay.time + " of " + replay.whole  size: 13  color: soft } }
+    box { label: "Place in the replay"  value: replay.at  step: 0.02  height: 20  justify: center  radius: 2  on slide { replay_go(at) }  Track(replay.at, hover or pressed or focus) }
+    row {
+      gap: 8  align: center  wrap: true
+      row { radius: 2  label: "10 seconds back"  on click { replay_skip(-10) }  Icon(i_previous) }
+      row { radius: 2  label: replay.paused ? "Go on" : "Pause"  on click { replay_pause() }  Icon(replay.paused ? i_play : i_pause) }
+      row { radius: 2  label: "10 seconds ahead"  on click { replay_skip(10) }  Icon(i_next) }
+      box { shrink: 0  Raised("speed", 170)  Drop("speed", "Speed", replay.speed == 1 ? "Normal speed" : replay.speed + " times") }
+      box { shrink: 0  Raised("follow", 220)  Drop("follow", "Follow", replay.follow == "" ? "Free camera" : "With " + replay.follow) }
+      box { grow: 1 }
+      row { radius: 2  on click { set page = "look" }  Small("Settings", false) }
+      row { radius: 2  on click { quit() }  Small("Leave", false) }
+      row { radius: 2  autofocus: true  on click { resume() }  Small("Hide", false) }
+    }
+    if width > 700 { text { text: "While this is hidden: arrow keys jump and change the speed, Enter pauses, clicking a player follows them, and sneaking lets go."  size: 13  color: soft  wrap: true } }
+  }
 }
 part Shot(s, at) {
   let before = at > 0 ? pick(shots.list, at - 1) : s
@@ -4071,7 +4131,7 @@ screen game {
   pixel: 2  color: ink  size: 14  weight: 560  ring: lamp
   // The portal takes over the picture as it was, so nothing fades below it.
   if not (stage and stage.veil == "portal") {
-    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0b0e1260 : kind == "credits" ? #0f141bf2 : kind == "sign" or kind == "book" ? #0b0e1248 : kind == "pack" ? #0b0e1280 : clear) : status == "home" or away or (status == "quick" and page == "") ? clear : status == "dead" ? #3d0f0bb8 : #0b0e1280  animate fill 260ms }
+    box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0b0e1260 : kind == "credits" ? #0f141bf2 : kind == "sign" or kind == "book" ? #0b0e1248 : kind == "pack" ? #0b0e1280 : clear) : status == "home" or away or (status == "quick" and page == "") or playing ? clear : status == "dead" ? #3d0f0bb8 : #0b0e1280  animate fill 260ms }
   }
   if status == "view" { View() }
   if status == "home" { Home()  Light() }
@@ -4079,6 +4139,7 @@ screen game {
   else if loading { Loading() }
   else if page == "skin" { You() }
   else if page == "create" { Create() }
+  else if playing { Playing() }
   else if here_on { Pause() }
   else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }
   else if page == "app" { App() }

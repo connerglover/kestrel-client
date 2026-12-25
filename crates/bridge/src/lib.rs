@@ -21,6 +21,7 @@ mod notes;
 mod pad;
 mod plain;
 mod profiles;
+mod replays;
 mod says;
 mod share;
 mod shots;

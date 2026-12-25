@@ -525,6 +525,7 @@ impl Host {
         };
         host.timed = host.options.revision;
         host.watch_card();
+        host.set_replays();
         Ok(host)
     }
     fn spell(&mut self) {
@@ -1367,11 +1368,22 @@ impl Host {
             }
         }
     }
+    /// Tell the game what to record.
+    fn set_replays(&mut self) {
+        let about = self.plugins.all().find(|a| a.id == "replays");
+        let on = about.filter(|a| self.choices.on(a) && !self.safe);
+        let is = |id| on.is_some_and(|a| self.choices.value(a, id) == true);
+        let keep = on.and_then(|a| self.choices.value(a, "keep").as_f64());
+        let keep = keep.unwrap_or(20.) as i32;
+        let all = vec![is("worlds").into(), is("servers").into(), keep.into()];
+        self.menu.request("replays", all);
+    }
     /// Let the plugins follow the player's choices.
     fn choose(&mut self) {
         let problems = self.plugins.choose(&self.choices);
         self.book.says.settle(self.plugins.all(), &self.choices);
         self.watch_card();
+        self.set_replays();
         if !problems.is_empty() {
             self.menu.say(problems.join(" "));
         }
@@ -1655,6 +1667,7 @@ impl Host {
         notices.extend(self.plugins.choose(&self.choices));
         self.book.says.settle(self.plugins.all(), &self.choices);
         self.watch_card();
+        self.set_replays();
         self.list_plugins();
         self.list_profiles();
         if !notices.is_empty() {

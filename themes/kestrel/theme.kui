@@ -1771,6 +1771,7 @@ part PrivacyPage() {
   Heading("On this computer")
   Fact("Your sign-in", "It is encrypted for you by Windows, or kept in the keyring of your Linux desktop. Signing out deletes it. Profiles you share never have it.")
   Fact("Plugins", "They can't read files, use the internet or act in the game for you. Each one says what it reads and changes before you add it.")
+  Fact("Replays", "Only if you turn on the plugin for them. They hold what you saw and the chat, and nobody else gets them.")
   Fact("What left this computer today", "Home has the list. It goes back a week, and nobody else gets it.")
 }
 part AboutPage() {

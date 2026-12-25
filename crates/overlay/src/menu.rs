@@ -93,6 +93,9 @@ pub const CONTRACT: Contract = Contract {
         "stats",
         "shots",
         "shot_large",
+        "replays",
+        // The one that plays now.
+        "replay",
         "chat_log",
         "messages",
         "rules",
@@ -236,6 +239,15 @@ pub const CONTRACT: Contract = Contract {
         ("shot_show", 1),
         ("shot_copy", 1),
         ("shot_delete", 1),
+        ("replay_watch", 1),
+        ("replay_delete", 1),
+        ("replays_folder", 0),
+        // For the one that plays: a place from 0 to 1, and seconds from here.
+        ("replay_pause", 0),
+        ("replay_go", 1),
+        ("replay_skip", 1),
+        ("replay_speed", 1),
+        ("replay_follow", 1),
         ("rules_use", 1),
         ("rule_here", 2),
         ("rule_remove", 1),
@@ -279,6 +291,7 @@ const FACTS: &[&str] = &[
     "tip",
     "progress",
     "maker",
+    "replay",
 ];
 const MESSAGE_SECONDS: f64 = 9.;
 /// Screenshots of a large screen can take this much.
@@ -2010,6 +2023,41 @@ mod tests {
         assert_eq!(w.click("Copy"), ["shot_copy"]);
         assert_eq!(w.click("Delete"), ["shot_delete"]);
         assert_eq!(w.ui.state("shot").text().as_ref(), "");
+    }
+
+    #[test]
+    fn replays_are_watched_with_a_bar_instead_of_the_pause_menu() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let mut facts = serde_json::json!({
+            "home": true, "shots": {"list": [], "more": 0},
+            "replays": [{"id": "a.replay", "name": "Valley", "day": "Today, 14:02", "note": "2 minutes, 4.0 MB"}],
+            "replay": {"on": true, "name": "Valley", "at": 0.5, "time": "1:00", "whole": "2:00", "paused": false,
+                "busy": false, "speed": 1, "follow": "Robin_1", "players": ["Robin_1", "WrenFilms"]},
+        });
+        let mut tell = |w: &mut Walk, home: bool| {
+            facts["home"] = home.into();
+            let facts = facts.as_object().unwrap().iter();
+            w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+            w.wait();
+        };
+        tell(&mut w, false);
+        assert_eq!(w.click("Pause"), ["replay_pause"]);
+        assert_eq!(w.click("10 seconds back"), ["replay_skip"]);
+        w.click("Follow, With Robin_1");
+        assert_eq!(w.click("WrenFilms"), ["replay_follow"]);
+        w.click("Speed, Normal speed");
+        assert_eq!(w.click("Twice"), ["replay_speed"]);
+        w.click("Settings");
+        w.click("Journal");
+        w.click("Replays");
+        let has = |w: &Walk, name: &str| w.ui.controls().iter().any(|c| c.0 == name);
+        assert!(!has(&w, "Watch Valley, Today, 14:02"));
+        tell(&mut w, true);
+        w.click("Delete Valley, Today, 14:02");
+        assert_eq!(w.click("Delete Valley"), ["replay_delete"]);
+        assert_eq!(w.click("Watch Valley, Today, 14:02"), ["replay_watch"]);
+        assert_eq!(w.ui.state("page").text().as_ref(), "");
     }
 
     #[test]

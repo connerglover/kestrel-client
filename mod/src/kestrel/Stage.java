@@ -219,11 +219,11 @@ final class Stage {
     /** The game changes worlds. Without a next one, the player is leaving. */
     static void change(MinecraftClient client, Object next) {
         if (next != null) {
-            if (client.world != null) {
+            if (client.world != null && !Replay.on()) {
                 Portal.change(client);
             }
             drop(client);
-        } else if (client.world != null && client.player != null) {
+        } else if (client.world != null && client.player != null && !Replay.on()) {
             left = null;
             try {
                 boolean away = !client.isIntegratedServerRunning() && client.getCurrentServerEntry() != null;

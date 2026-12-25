@@ -1,0 +1,597 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package kestrel;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import com.mojang.authlib.GameProfile;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.util.concurrent.Future;
+import io.netty.util.concurrent.GenericFutureListener;
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
+import java.io.EOFException;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.zip.GZIPInputStream;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.entity.player.ClientPlayerEntity;
+import net.minecraft.client.render.ClientTickTracker;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.NetworkState;
+import net.minecraft.network.Packet;
+import net.minecraft.network.packet.c2s.play.SpectatorTeleportC2SPacket;
+import net.minecraft.network.packet.s2c.play.*;
+import net.minecraft.util.PacketByteBuf;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
+import net.minecraft.world.level.LevelInfo;
+import org.lwjgl.input.Keyboard;
+
+/**
+ * Shows what Tape recorded. The game believes that it is a spectator on a server, but
+ * what it hears comes from the file, and what it says goes nowhere.
+ */
+public final class Replay {
+    /** About the recording player's own screen and hands, or about files of theirs. */
+    private static final Set<Class<?>> PRIVATE = new HashSet<Class<?>>(Arrays.<Class<?>>asList(
+            KeepAliveS2CPacket.class, CustomPayloadS2CPacket.class, DisconnectS2CPacket.class,
+            PlayerAbilitiesS2CPacket.class, HealthUpdateS2CPacket.class, ExperienceBarUpdateS2CPacket.class,
+            HeldItemChangeS2CPacket.class, OpenScreenS2CPacket.class, InventoryS2CPacket.class,
+            ScreenHandlerSlotUpdateS2CPacket.class, ScreenHandlerPropertyUpdateS2CPacket.class,
+            CloseScreenS2CPacket.class, ConfirmGuiActionS2CPacket.class, ResourcePackSendS2CPacket.class,
+            SetCameraEntityS2CPacket.class, SignEditorOpenS2CPacket.class, StatsUpdateS2CPacket.class,
+            CommandSuggestionsS2CPacket.class, CombatEventS2CPacket.class,
+            // The names of these two are wrong: how packets are compressed, and below that someone picks up an item.
+            ChunkLoadDistanceS2CPacket.class));
+    /** Heard, seen or read once, so a jump leaves them out. */
+    private static final Set<Class<?>> BRIEF = new HashSet<Class<?>>(Arrays.<Class<?>>asList(
+            PlaySoundIdS2CPacket.class, WorldEventS2CPacket.class, ParticleS2CPacket.class, ExplosionS2CPacket.class,
+            EntityAnimationS2CPacket.class, EntityStatusS2CPacket.class, EntitySpawnGlobalS2CPacket.class,
+            TitleS2CPacket.class, ChatMessageS2CPacket.class, BlockActionS2CPacket.class,
+            ChunkRenderDistanceCenterS2CPacket.class));
+    /** No entity on a server has this number, or one near it. */
+    private static final int CAMERA = Integer.MAX_VALUE - 1024;
+    private static final int LARGEST = 16 << 20;
+    /** How long a jump or a slow moment may hold up one frame, in nanoseconds. */
+    private static final long PATIENCE = 40000000L;
+    private static final float FLY = 0.05f;
+    private static final int SETTLE = 4;
+    /** How far away someone can be to follow them with a click. */
+    private static final int SIGHT = 128;
+
+    private static File file;
+    private static String name = "";
+    private static String player = "";
+    private static DataInputStream in;
+    private static int length;
+    private static int nextTime;
+    private static byte[] next;
+    private static ClientPlayNetworkHandler handler;
+    private static UUID camera;
+    private static double clock;
+    private static long last;
+    private static boolean paused;
+    private static float speed = 1;
+    /** Where a jump goes, or -1. */
+    private static double target = -1;
+    /** The first place that the server sent the player to in this world is where the camera starts. */
+    private static boolean placed;
+    /** Where the camera was before jumping back: x, y, z, yaw and pitch. */
+    private static double[] back;
+    /** Who the camera follows. */
+    private static UUID follows;
+    private static boolean own;
+    /** Steps that go on after a jump, so that everyone gets to their place. */
+    private static int settle;
+    private static boolean held;
+    private static boolean clicked;
+    private static boolean told;
+
+    private Replay() {}
+
+    static boolean on() {
+        return handler != null;
+    }
+
+    static boolean skips(Packet<?> packet) {
+        if (packet instanceof GameStateChangeS2CPacket) {
+            // Only the weather. The others are about the player's bed, mode, credits and arrows.
+            int what = ((GameStateChangeS2CPacket) packet).getChangeType();
+            return what != 1 && what != 2 && what != 7 && what != 8;
+        }
+        return skips(packet.getClass());
+    }
+
+    static boolean skips(Class<?> packet) {
+        return PRIVATE.contains(packet);
+    }
+
+    /** Nothing leaves through it. What a spectator would ask the server for is done here. */
+    private static final class Deaf extends ClientConnection {
+        Deaf() {
+            super(NetworkSide.CLIENTBOUND);
+        }
+
+        @Override
+        public void send(Packet packet) {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client.world == null || !client.isOnThread()) {
+                return;
+            }
+            if (packet instanceof SpectatorTeleportC2SPacket) {
+                follow(client, Reach.<UUID>get(packet, SpectatorTeleportC2SPacket.class, "a"));
+            }
+        }
+
+        @Override
+        public void send(Packet packet, GenericFutureListener<? extends Future<? super Void>> first,
+                GenericFutureListener<? extends Future<? super Void>>... more) {
+            send(packet);
+        }
+    }
+
+    static void watch(MinecraftClient client, File from) throws IOException {
+        end(client);
+        file = from;
+        open();
+        paused = false;
+        speed = 1;
+        clock = 0;
+        target = -1;
+        back = null;
+        told = false;
+        Deaf connection = new Deaf();
+        new EmbeddedChannel(connection);
+        connection.setState(NetworkState.PLAY);
+        // A name of its own, so that nobody takes the camera for the player who recorded this.
+        camera = UUID.randomUUID();
+        handler = new ClientPlayNetworkHandler(client, null, connection, new GameProfile(camera, "Camera"));
+        connection.setPacketListener(handler);
+        client.setCurrentServerEntry(null);
+        follows = null;
+        own = true;
+        last = System.nanoTime();
+        while (client.world == null && next != null && nextTime < 60000) {
+            apply(client, false);
+        }
+        if (client.world == null) {
+            end(client);
+            News.say("This replay has no world in it.");
+        }
+    }
+
+    private static void open() throws IOException {
+        close();
+        DataInputStream from = new DataInputStream(new BufferedInputStream(new FileInputStream(file), 1 << 16));
+        in = from;
+        byte[] mark = new byte[Tape.MARK.length];
+        from.readFully(mark);
+        if (!Arrays.equals(mark, Tape.MARK)) {
+            throw new IOException("That is not a replay.");
+        }
+        length = from.readInt();
+        name = from.readUTF();
+        player = from.readUTF();
+        in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(from, 1 << 16), 1 << 16));
+        read();
+    }
+
+    private static void close() {
+        next = null;
+        if (in != null) {
+            try {
+                in.close();
+            } catch (IOException problem) {
+                // It was only read.
+            }
+            in = null;
+        }
+    }
+
+    private static void read() {
+        next = null;
+        try {
+            nextTime = in.readInt();
+            int size = in.readInt();
+            if (size < 0 || size > LARGEST) {
+                throw new IOException("It is damaged.");
+            }
+            byte[] all = new byte[size];
+            in.readFully(all);
+            next = all;
+        } catch (EOFException end) {
+            // A game that crashed leaves a file without an end.
+        } catch (IOException problem) {
+            Hooks.say("The replay ends early. " + problem);
+        }
+    }
+
+    /** The world is gone, or another replay starts. */
+    private static void end(MinecraftClient client) {
+        close();
+        handler = null;
+        follows = null;
+        ticker(client).speed = 1;
+        News.next.add("replay", com.google.gson.JsonNull.INSTANCE);
+    }
+
+    private static ClientTickTracker ticker(MinecraftClient client) {
+        return Reach.get(client, MinecraftClient.class, "Y");
+    }
+
+    /** Set after each frame. */
+    static boolean due;
+
+    /** Runs before every frame, where the game carries out what servers sent. */
+    static void step(MinecraftClient client) {
+        if (!on()) {
+            return;
+        }
+        if (client.world == null || client.player == null) {
+            end(client);
+            return;
+        }
+        long now = System.nanoTime();
+        double passed = Math.min(now - last, 1000000000L) / 1e6;
+        last = now;
+        try {
+            if (client.currentScreen == null) {
+                keys(client);
+            }
+            if (target >= 0) {
+                boolean there = until(client, target, true, now);
+                if (there) {
+                    clock = target;
+                    target = -1;
+                    settle = SETTLE;
+                    last = System.nanoTime();
+                }
+            } else if (!paused) {
+                clock = Math.min(length, clock + passed * speed);
+                if (!until(client, clock, false, now)) {
+                    // This computer can't keep up, so the replay waits for it.
+                    clock = Math.min(clock, nextTime);
+                }
+                if (clock >= length) {
+                    paused = true;
+                }
+            }
+        } catch (IOException problem) {
+            Hooks.say("The replay can't go on. " + problem);
+            paused = true;
+            target = -1;
+        }
+        look(client);
+        // Everything but the camera follows the speed of the replay.
+        float rate = paused || target >= 0 ? 1 : speed;
+        ticker(client).speed = rate;
+        client.player.abilities.setFlySpeed(FLY / rate);
+        tell(client);
+    }
+
+    /** Bring the world to this time. Answers whether it got there. */
+    private static boolean until(MinecraftClient client, double time, boolean quiet, long since) throws IOException {
+        while (next != null && nextTime <= time) {
+            if (System.nanoTime() - since > PATIENCE) {
+                return false;
+            }
+            apply(client, quiet);
+        }
+        return true;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void apply(MinecraftClient client, boolean quiet) {
+        byte[] bytes = next;
+        read();
+        try {
+            PacketByteBuf buffer = new PacketByteBuf(Unpooled.wrappedBuffer(bytes));
+            Packet packet = NetworkState.PLAY.createPacket(NetworkSide.CLIENTBOUND, buffer.readVarInt());
+            if (packet == null) {
+                return;
+            }
+            packet.read(buffer);
+            if (skips(packet) || quiet && BRIEF.contains(packet.getClass())) {
+                return;
+            }
+            if (packet instanceof PlayerPositionLookS2CPacket) {
+                if (!placed) {
+                    placed = true;
+                    packet.apply(handler);
+                    if (back != null) {
+                        client.player.updatePositionAndAngles(back[0], back[1], back[2], (float) back[3], (float) back[4]);
+                    }
+                }
+                return;
+            }
+            Screen screen = client.currentScreen;
+            if (packet instanceof GameJoinS2CPacket) {
+                GameJoinS2CPacket join = (GameJoinS2CPacket) packet;
+                // The game makes a new camera then. The old one belongs to the old world.
+                client.player = null;
+                packet = new GameJoinS2CPacket(CAMERA, LevelInfo.GameMode.SPECTATOR, false, join.getChunkLoadDistance(),
+                        join.getDifficulty(), join.getMaxPlayers(), join.getGeneratorType(), false);
+                packet.apply(handler);
+                enters(client, screen);
+                listed(client);
+            } else if (packet instanceof PlayerRespawnS2CPacket) {
+                PlayerRespawnS2CPacket to = (PlayerRespawnS2CPacket) packet;
+                // After a death in the same world only the player starts again, not the camera.
+                if (to.getDimensionId() != client.player.dimension) {
+                    packet = new PlayerRespawnS2CPacket(to.getDimensionId(), to.getDifficulty(), to.getGeneratorType(),
+                            LevelInfo.GameMode.SPECTATOR);
+                    packet.apply(handler);
+                    enters(client, screen);
+                }
+            } else {
+                packet.apply(handler);
+            }
+        } catch (Throwable problem) {
+            // The game itself goes on after a packet that it doesn't understand.
+            if (!told) {
+                told = true;
+                Hooks.say("A part of the replay can't be shown. " + problem);
+            }
+        }
+    }
+
+    /** Another world opened. The game wants to show that it loads, and closes what is open. */
+    private static void enters(MinecraftClient client, Screen before) {
+        placed = false;
+        boolean menu = before instanceof MenuScreen && ((MenuScreen) before).kind == MenuScreen.PAUSED;
+        client.setScreen(menu ? before : null);
+        Reach.set(handler, ClientPlayNetworkHandler.class, "h", true); // positionLookSetup
+    }
+
+    /** Spectators are those whom the list of players says so of. */
+    private static void listed(MinecraftClient client) throws IOException {
+        PacketByteBuf entry = new PacketByteBuf(Unpooled.buffer());
+        entry.writeVarInt(0);
+        entry.writeVarInt(1);
+        entry.writeUUID(camera);
+        entry.writeString("Camera");
+        entry.writeVarInt(0);
+        entry.writeVarInt(LevelInfo.GameMode.SPECTATOR.getId());
+        entry.writeVarInt(0);
+        entry.writeBoolean(false);
+        PlayerListS2CPacket list = new PlayerListS2CPacket();
+        list.read(entry);
+        list.apply(handler);
+    }
+
+    private static void look(MinecraftClient client) {
+        ClientPlayerEntity eye = client.player;
+        if (own) {
+            // At first the view is that of the player who recorded this.
+            for (Object each : client.world.playerEntities) {
+                PlayerEntity one = (PlayerEntity) each;
+                if (one != eye && one.getGameProfile().getName().equals(player)) {
+                    follows = one.getUuid();
+                    own = false;
+                }
+            }
+        }
+        if (follows != null && client.currentScreen == null && client.options.sneakKey.isPressed()) {
+            follow(client, null);
+        }
+        Entity to = follows == null ? eye : client.world.getPlayerByUuid(follows);
+        if (to == null) {
+            // They are away for a moment, such as after a death.
+            to = eye;
+        }
+        if (client.getCameraEntity() != to) {
+            client.setCameraEntity(to);
+        }
+        if (to != eye) {
+            // Sounds and the land around go by the player.
+            eye.updatePositionAndAngles(to.x, to.y, to.z, to.yaw, Math.max(-90, Math.min(90, to.pitch)));
+            eye.velocityX = eye.velocityY = eye.velocityZ = 0;
+        }
+    }
+
+    private static void follow(MinecraftClient client, UUID who) {
+        own = false;
+        follows = who;
+        if (who == null && client.getCameraEntity() != client.player) {
+            // Out of the head that the camera was in, and behind it.
+            ClientPlayerEntity eye = client.player;
+            Vec3d ahead = eye.getRotationVector(1);
+            eye.updatePositionAndAngles(eye.x - ahead.x * 3, eye.y - ahead.y * 3 + 0.5, eye.z - ahead.z * 3, eye.yaw, eye.pitch);
+            client.setCameraEntity(eye);
+        }
+    }
+
+    private static void keys(MinecraftClient client) {
+        boolean left = Keyboard.isKeyDown(Keyboard.KEY_LEFT);
+        boolean right = Keyboard.isKeyDown(Keyboard.KEY_RIGHT);
+        boolean up = Keyboard.isKeyDown(Keyboard.KEY_UP);
+        boolean down = Keyboard.isKeyDown(Keyboard.KEY_DOWN);
+        boolean enter = Keyboard.isKeyDown(Keyboard.KEY_RETURN);
+        boolean any = left || right || up || down || enter;
+        boolean attack = client.options.attackKey.isPressed();
+        if (attack && !clicked && client.getCameraEntity() == client.player) {
+            aimed(client);
+        }
+        clicked = attack;
+        if (any && !held) {
+            if (left || right) {
+                go(client, clock + (left ? -10000 : 10000));
+            } else if (enter) {
+                pause(client);
+            } else {
+                speed = Math.max(0.125f, Math.min(8, up ? speed * 2 : speed / 2));
+            }
+            String now = time(target >= 0 ? target : clock) + " of " + time(length);
+            client.inGameHud.setOverlayMessage(paused ? "Paused at " + now : now + (speed == 1 ? "" : ", speed " + pace()), false);
+        }
+        held = any;
+    }
+
+    /** Follow the player whom the camera looks at, also from far away. */
+    private static void aimed(MinecraftClient client) {
+        Vec3d from = client.player.getCameraPosVec(1);
+        Vec3d ahead = client.player.getRotationVector(1);
+        Vec3d to = from.add(ahead.x * SIGHT, ahead.y * SIGHT, ahead.z * SIGHT);
+        double nearest = Double.MAX_VALUE;
+        UUID who = null;
+        for (Object each : client.world.playerEntities) {
+            PlayerEntity one = (PlayerEntity) each;
+            if (one != client.player && one.getBoundingBox().expand(0.3, 0.3, 0.3).method_585(from, to) != null
+                    && one.squaredDistanceTo(client.player) < nearest) {
+                nearest = one.squaredDistanceTo(client.player);
+                who = one.getUuid();
+            }
+        }
+        if (who != null) {
+            follow(client, who);
+        }
+    }
+
+    private static String pace() {
+        return speed == (int) speed ? String.valueOf((int) speed) : String.valueOf(speed);
+    }
+
+    private static void pause(MinecraftClient client) {
+        paused = !paused;
+        if (!paused && clock >= length) {
+            go(client, 0);
+        }
+    }
+
+    private static void go(MinecraftClient client, double to) {
+        to = Math.max(0, Math.min(length, to));
+        // While it still jumps, the world is further than the clock.
+        double at = target >= 0 && next != null ? nextTime : clock;
+        if (to < at) {
+            ClientPlayerEntity eye = client.player;
+            back = new double[] {eye.x, eye.y, eye.z, eye.yaw, eye.pitch};
+            try {
+                open();
+            } catch (IOException problem) {
+                Hooks.say("The replay can't start again. " + problem);
+                paused = true;
+                return;
+            }
+            Reach.<Map<?, ?>>get(handler, ClientPlayNetworkHandler.class, "i").clear(); // playerListEntries
+            clock = 0;
+        } else {
+            back = null;
+        }
+        target = to;
+    }
+
+    static void run(MinecraftClient client, String ask, JsonArray args) throws IOException {
+        if (ask.equals("replay_watch")) {
+            watch(client, new File(args.get(1).getAsString()));
+        } else if (!on()) {
+            return;
+        } else if (ask.equals("replay_pause")) {
+            pause(client);
+        } else if (ask.equals("replay_go")) {
+            go(client, args.get(1).getAsDouble() * length);
+        } else if (ask.equals("replay_skip")) {
+            go(client, (target >= 0 ? target : clock) + args.get(1).getAsDouble() * 1000);
+        } else if (ask.equals("replay_speed")) {
+            speed = Math.max(0.125f, Math.min(8, args.get(1).getAsFloat()));
+        } else if (ask.equals("replay_follow")) {
+            String who = args.get(1).getAsString();
+            UUID found = null;
+            for (Object each : client.world.playerEntities) {
+                PlayerEntity one = (PlayerEntity) each;
+                found = one != client.player && one.getGameProfile().getName().equals(who) ? one.getUuid() : found;
+            }
+            follow(client, found);
+        }
+        since = 0;
+    }
+
+    private static long since;
+
+    private static void tell(MinecraftClient client) {
+        long now = System.currentTimeMillis();
+        if (now - since < 100 || !(client.currentScreen instanceof MenuScreen)) {
+            return;
+        }
+        since = now;
+        JsonObject all = new JsonObject();
+        double at = target >= 0 ? target : clock;
+        all.addProperty("on", true);
+        all.addProperty("name", name);
+        all.addProperty("at", length == 0 ? 0 : at / length);
+        all.addProperty("time", time(at));
+        all.addProperty("whole", time(length));
+        all.addProperty("paused", paused);
+        all.addProperty("busy", target >= 0);
+        all.addProperty("speed", speed);
+        String follow = "";
+        JsonArray players = new JsonArray();
+        for (Object each : client.world.playerEntities) {
+            PlayerEntity one = (PlayerEntity) each;
+            if (one != client.player && players.size() < 40) {
+                String called = one.getGameProfile().getName();
+                players.add(new JsonPrimitive(called));
+                follow = one.getUuid().equals(follows) ? called : follow;
+            }
+        }
+        all.addProperty("follow", follow);
+        all.add("players", players);
+        News.next.add("replay", all);
+    }
+
+    private static String time(double ms) {
+        int all = (int) (ms / 1000);
+        return all / 60 + ":" + (all % 60 < 10 ? "0" : "") + all % 60;
+    }
+
+    /** Whether time stands still. */
+    private static boolean stands() {
+        return on() && (paused || target >= 0) && settle <= 0;
+    }
+
+    /** The world is about to move everyone in it. Answers whether only the camera moved. */
+    public static boolean still(Object in) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!on() || in != client.world) {
+            return false;
+        }
+        if (!stands()) {
+            settle--;
+            return false;
+        }
+        for (Object each : client.world.loadedEntities) {
+            Entity one = (Entity) each;
+            one.prevX = one.prevTickX = one.x;
+            one.prevY = one.prevTickY = one.y;
+            one.prevZ = one.prevTickZ = one.z;
+            one.prevYaw = one.yaw;
+            one.prevPitch = one.pitch;
+            if (one instanceof LivingEntity) {
+                LivingEntity body = (LivingEntity) one;
+                body.prevHeadYaw = body.headYaw;
+                body.prevBodyYaw = body.bodyYaw;
+            }
+        }
+        ((World) in).checkChunk(client.player);
+        return true;
+    }
+
+    /** Whether time, weather and sparks wait as well. */
+    public static boolean calm(Object in) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return stands() && (in == client.world || in == client.particleManager);
+    }
+}

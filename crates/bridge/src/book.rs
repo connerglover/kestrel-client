@@ -3,6 +3,7 @@
 use crate::{
     chat::{Chat, Look},
     notes::{Here, Notes},
+    replays::Replays,
     says::{self, Says},
     shots::Shots,
     stats::{Seen, Stats},
@@ -34,6 +35,7 @@ pub struct Book {
     chat: Chat,
     pub says: Says,
     pub shots: Shots,
+    replays: Replays,
     rules: Kept<Rules>,
     pub here: Option<Here>,
     /// Year, month and day where the player is.
@@ -72,6 +74,8 @@ const ACTIONS: &[&str] = &[
     "shot_show",
     "shot_copy",
     "shot_delete",
+    "replay_watch",
+    "replay_delete",
     "rules_use",
     "rule_here",
     "rule_remove",
@@ -113,6 +117,7 @@ impl Book {
             chat,
             says: Says::default(),
             shots,
+            replays: Replays::open(game),
             rules,
             here: None,
             today: [2000, 1, 1],
@@ -270,6 +275,7 @@ impl Book {
         self.rules.refresh();
         self.shots.first();
         self.shots.look();
+        self.replays.look();
         self.chat.look_for("", "All");
     }
     pub fn forget_chat(&mut self) {
@@ -291,7 +297,7 @@ impl Book {
         let day = self.day();
         self.chat.stale.then(|| self.chat.data(&day))
     }
-    pub fn data(&self, names: &[(u64, String)]) -> [(&'static str, Value); 4] {
+    pub fn data(&self, names: &[(u64, String)]) -> [(&'static str, Value); 5] {
         let rule = |r: &rules::Rule| {
             let name = names.iter().find(|n| n.0 == r.profile);
             Value::map([
@@ -323,6 +329,7 @@ impl Book {
             ("stats", self.stats.data(self.today)),
             ("shots", self.shots.data(self.today)),
             ("rules", rules),
+            ("replays", self.replays.data(self.today)),
         ]
     }
 
@@ -390,6 +397,17 @@ impl Book {
                 kestrel_store::recycle(&path)
                     .map_err(|e| format!("Could not delete the screenshot. {e}"))?;
                 self.shots.gone(&word(0));
+                Then::Say("It is in the Recycle Bin.".into())
+            }
+            "replay_watch" => {
+                let path = self.replays.path(&word(0))?;
+                Then::Ask("replay_watch", vec![path.to_string_lossy().into()])
+            }
+            "replay_delete" => {
+                let path = self.replays.path(&word(0))?;
+                kestrel_store::recycle(&path)
+                    .map_err(|e| format!("Could not delete the replay. {e}"))?;
+                self.replays.gone(&word(0));
                 Then::Say("It is in the Recycle Bin.".into())
             }
             "rules_use" => {

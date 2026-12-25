@@ -12,7 +12,7 @@ If any part fails, Kestrel turns itself off, writes the reason to the log and th
 
 ## What works
 
-Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 81 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
+Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 82 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
 
 Minecraft's own screen stays open underneath for the ones that need its rules. `Views.java` and `Boxes.java` tell the theme what it holds and pass clicks and keys on, so items move exactly as they do in Minecraft. `Plugins.java` tells plugins about the game and carries out what they change.
 
@@ -135,6 +135,14 @@ On 2026-12-25 four more came: the next achievement, today's PvP, the settings wi
 Settings are one window with a list of pages. The journal is its other half: progress, screenshots, notes and PvP stats. This world, or Server, is a panel of the pause menu instead. A profile's other buttons, its backups and the rules for switching are folded away until they are needed. Packs show their own picture.
 
 Tried on 2026-12-24 in the test game with made-up packs, screenshots and match results: Speed simple and detailed, making a profile and the buttons of two, the rules, using a pack, achievements and statistics of a new world, a screenshot in large, an empty note, and PvP stats of a week. At 1280 x 720, Profiles and PvP stats also at 854 x 480. Switching, deleting and restoring a profile, marking and copying a place, and going from one screenshot to the next were pressed by tests, not in the game. Not tried: many large packs.
+
+### Replays
+
+Built 2026-12-25 without a preview, so the owner's look is open. The plugin Replays records what the game hears from a server, and the player's own place, turns, items and swings beside it, since servers don't send those back. A replay is one file in the folder `replays` and grows as it goes, so a crash leaves what was there until 5 seconds before. Watching one gives these messages back to the game, which believes it is a spectator. Nothing is ever sent, and stats, notes and the last place in the main menu stay out of it.
+
+A replay doesn't have the recording player's own steps and digging sounds, their hands and screens, or a server's resource pack. Going back starts over from the beginning, so it takes longer in a long one.
+
+Tried in the test game: 20 to 30 seconds of one's own world with creatures, a death, coming back and the Nether, and a second game on this computer that joined over the network, with both players in the replay. Watching, pausing, jumping both ways, speeds, following by the menu and by a click, letting go by sneaking, and the keys. A test wrote 1.6 MB for 22 seconds, nearly all of it the land at the start. Not tried: a real server, a long match, a network of servers, riding, and a slow disk.
 
 ### Controls, Graphics and Crosshair
 

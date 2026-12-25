@@ -49,7 +49,7 @@ const DAYS: [&str; 7] = [
     "Sunday",
 ];
 /// The game names its pictures by date and time.
-fn when(file: &str, today: [i32; 3]) -> String {
+pub fn when(file: &str, today: [i32; 3]) -> String {
     let Some(at) = date(file) else {
         return String::new();
     };
