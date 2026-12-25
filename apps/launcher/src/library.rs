@@ -17,7 +17,7 @@ use kestrel_store::{
     Kept, Store, looks,
     machine::Mine,
     own::{self, Backup, Checked, Facts, Look, Own, Part, Player, Why},
-    rules::Rules,
+    rules::{At, Rules},
     share::Shared,
 };
 use serde::{Deserialize, Serialize};
@@ -1496,12 +1496,21 @@ impl Library {
                 Ok(())
             })?,
             "rule_set" => {
-                let (which, address, profile) = (id(0), text(1), id(2));
+                // An address, the folder and name of a world, or nothing for all worlds.
+                let (which, address, profile) = (id(0), text(1), id(4));
+                let (folder, name) = (text(2), text(3));
                 if self.profile_name(profile).is_none() {
                     return Err("Choose a profile first.".into());
                 }
-                let server = Some(&*address).filter(|a| !a.is_empty());
-                self.change_rules(|r| r.put(which, server, profile))?;
+                let at = match (&*address, &*folder) {
+                    ("", "") => At::Worlds,
+                    ("", folder) => At::World {
+                        folder,
+                        name: &name,
+                    },
+                    (address, _) => At::Server(address),
+                };
+                self.change_rules(|r| r.put(which, at, profile))?;
             }
             "rule_remove" => self.change_rules(|r| {
                 r.remove(id(0));
@@ -1736,6 +1745,8 @@ impl Library {
             Value::map([
                 ("id", (r.id as f64).into()),
                 ("server", r.server.as_str().into()),
+                ("world", r.world.as_str().into()),
+                ("world_name", r.name.as_str().into()),
                 (
                     "profile",
                     self.profile_name(r.profile).unwrap_or_default().into(),

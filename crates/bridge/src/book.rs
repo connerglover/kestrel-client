@@ -9,7 +9,10 @@ use crate::{
 };
 use kestrel_interface::Value;
 use kestrel_plugins::live::{Aim, Game, News, Text};
-use kestrel_store::{Kept, rules, rules::Rules};
+use kestrel_store::{
+    Kept, rules,
+    rules::{At, Rules},
+};
 use serde_json::Value as Json;
 use std::{collections::VecDeque, path::Path};
 
@@ -211,7 +214,7 @@ impl Book {
         }
         self.stats.moved();
         self.rules.refresh();
-        let wanted = self.rules.value.pick(here.server.as_deref(), known);
+        let wanted = self.rules.value.pick(at(&here), known);
         self.here = Some(here);
         wanted
     }
@@ -280,22 +283,23 @@ impl Book {
             Value::map([
                 ("id", (r.id as f64).into()),
                 ("server", r.server.as_str().into()),
+                ("world", r.name.as_str().into()),
                 ("profile", name.map_or("", |n| &n.1).into()),
             ])
         };
         let rules = &self.rules.value;
-        let place = self.here.as_ref();
-        let place = place.map(|h| h.server.as_deref().unwrap_or_default());
-        let now = rules.list.iter().find(|r| Some(&*r.server) == place);
+        let here = self.here.as_ref();
+        let picked = |at: At| Value::from(rules.about(at).map_or(0, |r| r.profile) as f64);
         let rules = Value::map([
             ("on", rules.on.into()),
             ("list", rules.list.iter().map(rule).collect()),
-            // The profile that a rule picks here, or 0.
-            ("now", (now.map_or(0, |r| r.profile) as f64).into()),
+            // The profile of the rule for this place, and for all worlds, or 0.
+            ("now", here.map_or(0f64.into(), |h| picked(at(h)))),
+            ("all", picked(At::Worlds)),
             // Which address or world a new rule would be about.
             (
                 "here",
-                self.here.as_ref().map_or(Value::Null, |h| {
+                here.map_or(Value::Null, |h| {
                     Value::from(h.server.as_deref().unwrap_or_default())
                 }),
             ),
@@ -376,11 +380,11 @@ impl Book {
                 let profile = args.first().and_then(Value::num).unwrap_or(0.) as u64;
                 self.rules.refresh();
                 // The same place has one rule, and picking again changes it.
-                let place = here.server.clone().unwrap_or_default();
-                let old = self.rules.value.list.iter().find(|r| r.server == place);
-                let id = old.map_or(0, |r| r.id);
+                let all = args.get(1).is_some_and(Value::truthy) && here.server.is_none();
+                let place = if all { At::Worlds } else { at(here) };
                 let rules = &mut self.rules.value;
-                rules.put(id, here.server.as_deref(), profile)?;
+                let id = rules.about(place).map_or(0, |r| r.id);
+                rules.put(id, place, profile)?;
                 rules.on = true;
                 self.rules.changed = true;
                 self.rules.save()?;
@@ -399,6 +403,17 @@ impl Book {
     }
 }
 
+/// Where the player is, as rules see it.
+fn at(here: &Here) -> At<'_> {
+    match &here.server {
+        Some(address) => At::Server(address),
+        None => At::World {
+            folder: here.key.strip_prefix("world/").unwrap_or_default(),
+            name: &here.name,
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -408,7 +423,8 @@ mod tests {
     fn a_rule_picks_the_profile_and_messages_wait_their_turn() {
         let dir = tempfile::tempdir().unwrap();
         let (mut rules, _) = Rules::open(dir.path());
-        rules.value.put(0, Some("summit.example"), 7).unwrap();
+        let summit = At::Server("summit.example");
+        rules.value.put(0, summit, 7).unwrap();
         rules.changed = true;
         let mut book = Book::open(dir.path(), dir.path(), &mut Vec::new());
         // The launcher saves the rule while the game runs.
@@ -420,8 +436,12 @@ mod tests {
         assert_eq!(book.joined(&own, 0., |_| true), None);
         let picked = |book: &Book| book.data(&[])[3].1.field("now").num();
         assert_eq!(picked(&book), Some(0.));
-        book.act("rule_here", &[7f64.into()]).unwrap();
+        book.act("rule_here", &[7f64.into(), false.into()]).unwrap();
         assert_eq!(picked(&book), Some(7.));
+        book.act("rule_here", &[8f64.into(), true.into()]).unwrap();
+        assert_eq!(book.joined(&own, 0., |_| true), Some(7));
+        let other = json!({"world": "Hills", "name": "Hills"});
+        assert_eq!(book.joined(&other, 0., |_| true), Some(8));
 
         let mut game = Game::default();
         game.aim.player = 1;

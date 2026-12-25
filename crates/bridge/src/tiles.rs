@@ -83,7 +83,9 @@ pub struct Tiles {
 /// What a rule calls a picture: `stone`, or `items/apple`.
 pub fn short(name: &str) -> &str {
     let name = name.rsplit_once(':').map_or(name, |n| n.1);
-    name.strip_prefix("blocks/").unwrap_or(name)
+    let name = name.strip_prefix("blocks/").unwrap_or(name);
+    // Pieces of connected textures are made of what the whole picture is.
+    name.split('#').next().unwrap_or(name)
 }
 /// The upper square of a picture, as large as a tile. Taller ones are moving.
 fn square(edge: u32, size: [u32; 2], pixels: &[u8]) -> Vec<u8> {
@@ -517,6 +519,11 @@ mod tests {
         assert_eq!(kind("water_flow"), Kind::Water);
         assert_eq!(kind("lava_still"), Kind::Lava);
         assert_eq!(kind("glass_pane_top"), Kind::Glass);
+        assert_eq!(kind("glass_red#3"), Kind::Glass);
+        assert_eq!(
+            short("minecraft:blocks/stone#mcpatcher/ctm/a.properties/4"),
+            "stone"
+        );
         assert_eq!(kind("fire_layer_0"), Kind::Fire);
         assert_eq!(kind("flower_rose"), Kind::Plant);
         assert_eq!(kind("flower_pot"), Kind::Plain);

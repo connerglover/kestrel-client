@@ -14,7 +14,8 @@
       {"id": "mc_sky", "label": "Sky, sun, moon and stars", "kind": "toggle", "default": true},
       {"id": "mc_particles", "label": "Particles", "kind": "choice", "choices": ["Minimal", "Fewer", "All"], "default": "Fewer"},
       {"id": "mc_moves", "label": "Moving textures", "kind": "toggle", "default": false, "note": "Water, lava, fire and portals."},
-      {"id": "mip", "label": "Distant texture smoothing", "kind": "slider", "min": 0, "max": 4, "step": 1, "default": 4, "low": "Off"}
+      {"id": "mip", "label": "Distant texture smoothing", "kind": "slider", "min": 0, "max": 4, "step": 1, "default": 4, "low": "Off"},
+      {"id": "mc_connected", "label": "Connected textures", "kind": "toggle", "default": true, "note": "Glass without edges between its blocks, and whatever your resource packs connect."}
     ]}
   ],
   "presets": [

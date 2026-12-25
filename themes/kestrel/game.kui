@@ -1995,16 +1995,21 @@ part Profile() {
     row { radius: 2  label: "Switch by server or world" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Flip("Switch by server or world", "As soon as you join it or open it", rules.on) }
     box { height: 1  fill: rule }
     each r in rules.list {
-      row { min_height: 50  gap: 14  align: center  opacity: rules.on ? 1 : 0.5  Words(r.server == "" ? "In my own worlds" : "On " + r.server, r.profile == "" ? "Its profile is gone, so nothing changes" : r.profile, "")  row { radius: 2  label: "Remove the rule for " + (r.server == "" ? "my worlds" : r.server)  on click { rule_remove(r.id) }  Icon(i_cross) } }
+      let place = r.server != "" ? "On " + r.server : r.world != "" ? "In " + r.world : "In my own worlds"
+      row { min_height: 50  gap: 14  align: center  opacity: rules.on ? 1 : 0.5  Words(place, r.profile == "" ? "Its profile is gone, so nothing changes" : r.profile, "")  row { radius: 2  label: "Remove the rule: " + place  on click { rule_remove(r.id) }  Icon(i_cross) } }
       box { height: 1  fill: rule }
     }
     if here {
-      row {
-        min_height: 54  gap: 10  align: center  wrap: true
-        Words("Always use here", here.server ? "On this server" : "In your own worlds", "")
-        row { radius: 2  padding: 2  gap: 2  fill: sunk  wrap: true  each p in profiles { row { radius: 2  label: "Always use " + p.name + " here"  on click { rule_here(p.id) }  Pill(p.name, rules.now == p.id) } } }
-      }
+      Always(here.server ? "On this server" : "In this world", rules.now, false)
+      if not here.server { Always("In all my worlds", rules.all, true) }
     } else { text { text: "Open a world or join a server to add a rule for it here. The launcher can add them for any address."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] } }
+  }
+}
+part Always(where, now, all) {
+  row {
+    min_height: 54  gap: 10  align: center  wrap: true
+    Words("Always use", where, "")
+    row { radius: 2  padding: 2  gap: 2  fill: sunk  wrap: true  each p in profiles { row { radius: 2  label: "Always use " + p.name + ", " + where  on click { rule_here(p.id, all) }  Pill(p.name, now == p.id) } } }
   }
 }
 // What the page about profiles says first.

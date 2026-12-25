@@ -39,9 +39,13 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
     - [x] The menu's sounds and Minecraft's music stop while the player listens to something else, on from the start. Built, not checked by ear.
     - [x] Saturation and what food restores, as a setting of the food bar (AppleSkin). Tried with Kestrel's look, not with Minecraft's.
     - [x] Dragging over slots and the wheel in inventories (Mouse Tweaks), on from the start. Tried with a chest in one's own world.
-    - [ ] Connected textures in the renderer, on from the start (Continuity).
+    - [x] Connected textures in the renderer, on from the start (Continuity). Tried with glass and a made-up pack ([evidence](docs/shaders.md#connected-textures)). Not tried: a real pack.
     - [ ] 3D skin layers with every shader.
     - [ ] A far view beyond the render distance, as a renderer setting (Distant Horizons).
+    - [x] Profiles that load by server or world. Servers and all own worlds had rules before, and single worlds have them since 2026-12-25. Tried by tests.
+    - [ ] Widgets on the main menu too.
+    - [ ] Accounts and skins on one page of the main menu: skins left, the player in the middle, accounts right.
+    - [ ] Worlds, servers and New world as a smaller window, or without the camera flying far away.
   - [ ] Raw mouse input, and a speed of its own for looking up and down.
 - [x] The window can be resized after leaving fullscreen, and the main menu's camera stays out of blocks. Built 2026-12-24 ([evidence](docs/real-game.md#the-main-menu)).
 - [x] HUD in Minecraft's own size, with smaller corners. Growing with the window, as built first on 2026-12-24, was far too big on the owner's 1440p screen. Since the same day everything follows the game's GUI scale: letters are as high as the game's and a box is as high as a hotbar slot. At 2560 by 1440 and GUI size 2 a scoreboard of 15 lines takes 243 by 305 pixels, Minecraft's 214 by 290. Tried there and at 1280 by 720, both with GUI size 2, and in the HUD editor. Not tried in a game: other GUI sizes, the other HUD themes and a real boss's bar.

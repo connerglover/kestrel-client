@@ -162,7 +162,7 @@ Seven plugins are new: frame graph, compass, inventory, graphics card, notificat
 - The pause menu has pages for screenshots, notes and PvP stats. Notes belong to a world or server and can mark places, which the compass can show.
 - The button beside the chat field searches what arrived since the game started, copies messages and hides them by word or player. Hidden messages are left out of the search too. Messages are not saved, only the words and names to hide.
 - Stats count hits on other players, swings near them, reach, combos and results that a server shows as a title. They stay in `stats.json` on this computer.
-- Rules pick a profile when you join a server or open a world. They are on the launcher's Plugins page. A switch by hand wins until you leave.
+- Rules pick a profile when you join a server or open a world. A single world can have a rule of its own, which goes before the one for all your worlds. The rules are under Profiles, Switch by itself, in the launcher and in the game. A switch by hand wins until you leave.
 
 Kestrel keeps these in `notes.json`, `stats.json`, `chat.json`, `screenshots.json` and `rules.json` in its data folder. A damaged file is set aside and never overwritten. Deleted screenshots go to the Recycle Bin.
 

@@ -472,6 +472,11 @@ final class Requests {
             World.vignette = on;
         } else if (id.equals("mc_moves")) {
             World.moving = on;
+        } else if (id.equals("mc_connected")) {
+            if (Connect.on != on) {
+                Connect.on = on;
+                client.worldRenderer.reload();
+            }
         } else if (id.equals("chat_show")) {
             o.chatVisibilityType = PlayerEntity.ChatVisibilityType.getById(place(word, "All", "Commands only", "Hidden"));
             o.onPlayerModelPartChange();

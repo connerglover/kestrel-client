@@ -566,6 +566,8 @@ public final class Trial implements Runnable {
                 Hooks.say("Trial build " + rest + " " + (System.nanoTime() - builds) / 1000000 + " ms, "
                         + Terrain.count + " sections");
                 builds = 0;
+            } else if (words[0].equals("joined")) {
+                Connect.on = words[1].equals("1");
             } else if (words[0].equals("draw")) {
                 net.minecraft.client.option.KeyBinding.setKeyPressed(client.options.useKey.getCode(), rest.equals("on"));
                 if (rest.equals("on")) {

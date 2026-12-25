@@ -46,6 +46,8 @@ state item_step = "1"
 state item_choices = ""
 state rule_id = 0         // The rule that is being changed. 0 is a new one
 state rule_own = false   // The rule is for the player's own worlds
+state rule_world = ""     // The folder of one of them, or nothing for all
+state rule_name = ""      // And what it is called
 state rule_for = 0       // The profile it picks
 
 // Night blue and cream. Raised things press, sunken ones hold something, and cream is
@@ -729,16 +731,16 @@ part Profiles() {
           }
           Rule()
           each r in rules.list {
-            let when = r.server == "" ? "In my own worlds" : "On " + r.server
+            let when = r.server != "" ? "On " + r.server : r.world != "" ? "In " + r.world_name : "In my own worlds"
             row {
               min_height: 50  gap: 8  align: center  padding: [7, 0]  shrink: 0  opacity: rules.on ? 1 : 0.55
               Words(when, "Use " + r.profile)
-              row { radius: 2  label: "Change: " + when  on click { set rule_id = r.id  set rule_own = r.server == ""  set new_address = r.server  set rule_for = r.profile_id  set asking = "rule" }  Square(i_settings) }
+              row { radius: 2  label: "Change: " + when  on click { set rule_id = r.id  set rule_own = r.server == ""  set rule_world = r.world  set rule_name = r.world_name  set new_address = r.server  set rule_for = r.profile_id  set asking = "rule" }  Square(i_settings) }
               row { radius: 2  label: "Remove: " + when  on click { rule_remove(r.id) }  Square(i_cross) }
             }
             Rule()
           }
-          row { margin: [14, 0]  shrink: 0  row { radius: 2  on click { set rule_id = 0  set rule_own = false  set new_address = ""  set rule_for = profile.id  set asking = "rule" }  Push(i_plus, "Add a rule", "") } }
+          row { margin: [14, 0]  shrink: 0  row { radius: 2  on click { set rule_id = 0  set rule_own = false  set rule_world = ""  set rule_name = ""  set new_address = ""  set rule_for = profile.id  set asking = "rule" }  Push(i_plus, "Add a rule", "") } }
         }
         Fold("kept", "All backups", len(backups) == 0 ? "" : len(backups))
         if contains(folds, "kept") {
@@ -1817,6 +1819,16 @@ part AskAdvice(m) {
     row { radius: 2  on click { set asking = "" }  Button(m.same ? "Close" : "Keep mine", false) }
   }
 }
+part World(folder, name) {
+  row {
+    label: "Pick " + name + (rule_world == folder ? ", chosen" : "")
+    gap: 12  min_height: 44  padding: [7, 0]  align: center  shrink: 0
+    on click { set rule_world = folder  set rule_name = folder == "" ? "" : name }
+    Box(rule_world == folder, hover)
+    row { grow: 1  width: 0  Name(name) }
+  }
+  Rule()
+}
 part AskRule() {
   let fine = rule_own or (new_address != "" and not contains(new_address, " "))
   Dialog(rule_id == 0 ? "New rule" : "Change this rule")
@@ -1825,6 +1837,12 @@ part AskRule() {
     text { text: "When I"  font: px  size: 18.667  weight: 400  line: 1.1  margin: [0, 0, 6, 0]  shrink: 0 }
     row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each own in [false, true] { let name = own ? "Open a world" : "Join a server"  row { grow: 1  width: 0  radius: 2  label: name  on click { set rule_own = own }  Choice(name, rule_own == own) } } }
     if not rule_own { Asked("Address")  box { height: 40  shrink: 0  Field()  input { bind: new_address  label: "Address"  placeholder: "play.example.com"  autofocus: true  height: 40  padding: [0, 12]  limit: 200 } } }
+    if rule_own {
+      Asked("Which one")
+      World("", "Any of my worlds")
+      if rule_world != "" and len(filter(places, "world", rule_world)) == 0 { World(rule_world, rule_name) }
+      each w in places { if w.kind == "world" { World(w.world, w.name) } }
+    }
     Asked("Use")
     each p in profiles {
       row {
@@ -1836,11 +1854,11 @@ part AskRule() {
       }
       Rule()
     }
-    column { margin: [10, 0, 0, 0]  shrink: 0  Note("If two rules fit, the first one counts.") }
+    column { margin: [10, 0, 0, 0]  shrink: 0  Note(rule_own ? "A rule for one world goes before the one for all." : "If two rules fit, the first one counts.") }
   }
   row {
     gap: 8  margin: [14, 0, 0, 0]  shrink: 0
-    row { radius: 2  default: true  disabled: not fine  on click { rule_set(rule_id, rule_own ? "" : new_address, rule_for)  set asking = "" }  Push("", "Save", fine ? "main" : "off") }
+    row { radius: 2  default: true  disabled: not fine  on click { rule_set(rule_id, rule_own ? "" : new_address, rule_own ? rule_world : "", rule_name, rule_for)  set asking = "" }  Push("", "Save", fine ? "main" : "off") }
     Cancel()
   }
 }

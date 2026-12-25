@@ -89,7 +89,7 @@ pub const CONTRACT: Contract = Contract {
         ("profile_copy", 3),
         ("hud_reset", 1),
         ("rules_use", 1),
-        ("rule_set", 3),
+        ("rule_set", 5),
         ("rule_remove", 1),
         ("backup_make", 1),
         ("backup_restore", 2),

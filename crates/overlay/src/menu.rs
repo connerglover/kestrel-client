@@ -221,7 +221,7 @@ pub const CONTRACT: Contract = Contract {
         ("shot_copy", 1),
         ("shot_delete", 1),
         ("rules_use", 1),
-        ("rule_here", 1),
+        ("rule_here", 2),
         ("rule_remove", 1),
         ("speed_lower", 0),
         ("speed_use", 0),

@@ -13,6 +13,17 @@ Kestrel has five shaders. Players choose one in Settings, Graphics, and then a p
 
 Kestrel's wgpu renderer draws all five. For Competitive and Classic it uses the game's own meshes, light and fog (`crates/bridge/src/plain.rs`). The others share the files in [shaders/kestrel](../shaders/kestrel). What makes each one its own is `art.wgsl`: the sky, fog, clouds, lamp light, water colors and the way the picture is developed.
 
+## Connected textures
+
+Glass loses the edges between its blocks with every shader, and resource packs can connect more. `mod/src/kestrel/Connect.java` puts the right pieces into a block's shape before the game builds its terrain, so the renderer needs to know nothing about it. The switch is in each shader's own settings and is on from the start.
+
+- Glass, stained glass and panes join by themselves. Their pieces are made from the resource pack's own picture. An edge wider than a 16th of the picture stays partly visible. The ends of panes that touch are left out.
+- Packs bring rules in `mcpatcher/ctm` or `optifine/ctm`. Kestrel knows the methods `ctm`, `ctm_compact`, `horizontal`, `vertical`, `top`, `random`, `repeat` and `fixed`, with `matchTiles`, `matchBlocks`, `metadata`, `connect`, `faces`, `weight`, `weights`, `symmetry`, `innerSeams`, `biomes` and heights. The order of the 47 pieces was read from the template in OptiFine's documentation.
+- Left out: the methods that lay a second picture over a block, the ones that mix horizontal and vertical, pieces that move, and rules about other rules' pieces.
+- Together with the game's own there is room for 2048 pictures. Pieces beyond that keep the block's usual picture.
+
+Tried on 2026-12-25 in one's own world: a glass wall with a hole and another block in it, two colors side by side, and panes, with Classic and Enhanced. A made-up pack with a number on each piece showed `ctm`, `horizontal`, `vertical`, `random` and `repeat` in the right places. Building 637 sections of terrain again took 142 to 154 ms with it and without it. Not tried: a real pack from the internet, zipped packs, the other methods, and the Nether.
+
 ## Make one
 
 1. In the game's folder, make a folder such as `minecraft/game/shaders/mine`.

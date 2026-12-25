@@ -13,7 +13,19 @@ pub struct Rule {
     /// Empty for any world of the player's own.
     #[serde(default)]
     pub server: String,
+    /// The folder of one world of the player's own, and what it was called.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub world: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     pub profile: u64,
+}
+/// Where the player is, or where a rule counts.
+#[derive(Clone, Copy, Debug)]
+pub enum At<'a> {
+    Server(&'a str),
+    World { folder: &'a str, name: &'a str },
+    Worlds,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -46,22 +58,49 @@ impl Rules {
     pub fn open(home: &Path) -> (Kept<Self>, Option<String>) {
         Kept::open(&home.join(FILE), "Your rules for profiles")
     }
-    /// The first rule that fits. `server` is nothing for a world of the player's own.
-    pub fn pick(&self, server: Option<&str>, known: impl Fn(u64) -> bool) -> Option<u64> {
-        let here = server.map(plain);
-        let fits = |r: &&Rule| match &here {
-            None => r.server.is_empty(),
-            Some(here) => {
-                let under = here.strip_suffix(&r.server);
-                !r.server.is_empty() && under.is_some_and(|u| u.is_empty() || u.ends_with('.'))
+    /// The first rule that fits. One for a single world goes before one for all.
+    pub fn pick(&self, at: At, known: impl Fn(u64) -> bool) -> Option<u64> {
+        let usable = |r: &&Rule| self.on && known(r.profile);
+        let found = match at {
+            At::Server(address) => {
+                let here = plain(address);
+                self.list.iter().filter(usable).find(|r| {
+                    let under = here.strip_suffix(&r.server);
+                    !r.server.is_empty() && under.is_some_and(|u| u.is_empty() || u.ends_with('.'))
+                })
+            }
+            At::World { folder, .. } => {
+                let own = |r: &&Rule| r.server.is_empty() && r.world == folder;
+                let one = self.list.iter().filter(usable).find(own);
+                return one
+                    .map(|r| r.profile)
+                    .or_else(|| self.pick(At::Worlds, known));
+            }
+            At::Worlds => {
+                let any = |r: &&Rule| r.server.is_empty() && r.world.is_empty();
+                self.list.iter().filter(usable).find(any)
             }
         };
-        let mut all = self.list.iter().filter(|r| self.on && known(r.profile));
-        all.find(fits).map(|r| r.profile)
+        found.map(|r| r.profile)
+    }
+    /// The rule that is about exactly this place.
+    pub fn about(&self, at: At) -> Option<&Rule> {
+        let (server, world) = match at {
+            At::Server(address) => (plain(address), ""),
+            At::World { folder, .. } => (String::new(), folder),
+            At::Worlds => (String::new(), ""),
+        };
+        let mut all = self.list.iter();
+        all.find(|r| r.server == server && r.world == world)
     }
     /// Add a rule, or change the one with this id.
-    pub fn put(&mut self, id: u64, server: Option<&str>, profile: u64) -> Result<(), String> {
-        let server = match server.map(plain) {
+    pub fn put(&mut self, id: u64, at: At, profile: u64) -> Result<(), String> {
+        let (server, world, name) = match at {
+            At::Server(address) => (Some(plain(address)), "", ""),
+            At::World { folder, name } => (None, folder, name),
+            At::Worlds => (None, "", ""),
+        };
+        let server = match server {
             None => String::new(),
             Some(s) if s.is_empty() || s.len() > 253 || s.contains([' ', '/', '\\', '\t']) => {
                 return Err("Enter the server's address, such as summit.example.".into());
@@ -71,12 +110,18 @@ impl Rules {
         let twin = self
             .list
             .iter()
-            .any(|r| r.id != id && r.server == server && r.profile == profile);
+            .any(|r| r.id != id && r.server == server && r.world == world && r.profile == profile);
         if twin {
             return Err("There is already a rule like this.".into());
         }
         if let Some(rule) = self.list.iter_mut().find(|r| r.id == id) {
-            (rule.server, rule.profile) = (server, profile);
+            *rule = Rule {
+                id,
+                server,
+                world: world.into(),
+                name: name.into(),
+                profile,
+            };
             return Ok(());
         }
         if self.list.len() >= MOST {
@@ -86,6 +131,8 @@ impl Rules {
         self.list.push(Rule {
             id,
             server,
+            world: world.into(),
+            name: name.into(),
             profile,
         });
         Ok(())
@@ -102,18 +149,31 @@ mod tests {
     #[test]
     fn the_first_rule_that_fits_counts() {
         let mut r = Rules::default();
-        r.put(0, Some(" Bed.Summit.example:25565 "), 2).unwrap();
-        r.put(0, Some("summit.example"), 1).unwrap();
-        r.put(0, None, 3).unwrap();
-        let pick = |r: &Rules, s: Option<&str>| r.pick(s, |id| id != 9);
+        let summit = At::Server("summit.example");
+        r.put(0, At::Server(" Bed.Summit.example:25565 "), 2)
+            .unwrap();
+        r.put(0, summit, 1).unwrap();
+        r.put(0, At::Worlds, 3).unwrap();
+        let pick = |r: &Rules, s: Option<&str>| {
+            let at = s.map_or(At::Worlds, At::Server);
+            r.pick(at, |id| id != 9)
+        };
+        // One world can have a rule of its own, wherever it is in the list.
+        let world = |folder| At::World { folder, name: "" };
+        r.put(0, world("Valley"), 4).unwrap();
+        assert_eq!(r.pick(world("Valley"), |_| true), Some(4));
+        assert_eq!(r.pick(world("Valley"), |id| id != 4), Some(3));
+        assert_eq!(r.pick(world("Hills"), |_| true), Some(3));
+        assert_eq!(r.about(world("Valley")).map(|r| r.id), Some(4));
+        assert!(r.about(world("Hills")).is_none());
         assert_eq!(pick(&r, Some("bed.summit.example")), Some(2));
         assert_eq!(pick(&r, Some("PLAY.summit.example.:25570")), Some(1));
         assert_eq!(pick(&r, Some("notsummit.example")), None);
         assert_eq!(pick(&r, None), Some(3));
-        assert!(r.put(0, Some("summit.example"), 1).is_err());
-        assert!(r.put(0, Some("a b"), 1).is_err() && r.put(0, Some(""), 1).is_err());
+        assert!(r.put(0, summit, 1).is_err());
+        assert!(r.put(0, At::Server("a b"), 1).is_err() && r.put(0, At::Server(""), 1).is_err());
         // One whose profile is gone doesn't stop the next.
-        r.put(1, Some("bed.summit.example"), 9).unwrap();
+        r.put(1, At::Server("bed.summit.example"), 9).unwrap();
         assert_eq!(pick(&r, Some("bed.summit.example")), Some(1));
         r.remove(3);
         assert_eq!(pick(&r, None), None);

@@ -12,7 +12,8 @@
       {"id": "mist", "label": "Mist in low places", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.7},
       {"id": "stars", "label": "Stars", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 1},
       {"id": "aurora", "label": "Northern lights", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.8},
-      "sway"
+      "sway",
+      {"id": "mc_connected", "label": "Connected textures", "kind": "toggle", "default": true, "note": "Glass without edges between its blocks, and whatever your resource packs connect."}
     ]},
     {"id": "picture", "label": "Picture", "controls": [
       "scale",

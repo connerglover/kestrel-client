@@ -127,6 +127,7 @@ final class News {
         all.addProperty("mc_weather", World.weather);
         all.addProperty("mc_vignette", World.vignette);
         all.addProperty("mc_moves", World.moving);
+        all.addProperty("mc_connected", Connect.on);
         for (Map.Entry<String, SoundCategory> s : SOUNDS.entrySet()) {
             all.addProperty(s.getKey(), o.getSoundVolume(s.getValue()) * 100);
         }

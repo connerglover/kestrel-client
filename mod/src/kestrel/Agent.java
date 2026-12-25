@@ -64,6 +64,8 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bpx", 2); // SoundSystem
         CALLS.put(ARMOR, 7);
         CALLS.put(CLIENT, 16);
+        CALLS.put("bmh", 1); // SpriteAtlasTexture
+        CALLS.put("bgd", 1); // BlockRenderManager
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 39);
@@ -590,6 +592,12 @@ public final class Agent implements ClassFileTransformer {
                 call(HOOKS, name, type);
                 return;
             }
+            if (id.equals("bmh.b(Lbni;)V") && to.equals("bmf.c()V")) { // TextureStitcher.stitch
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                call("kestrel/Connect", "stitch", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V");
+                return;
+            }
             if (id.startsWith("ave.") && to.equals("org/lwjgl/opengl/Display.sync(I)V")) {
                 call(SPEED, "sync", type);
                 return;
@@ -708,6 +716,14 @@ public final class Agent implements ClassFileTransformer {
             if (code == Opcodes.IRETURN && id.equals("bjl.a(Lpr;)Z")) { // hasLabel
                 super.visitVarInsn(Opcodes.ALOAD, 1);
                 call(PLUGINS, "named", "(ZLjava/lang/Object;)Z");
+            }
+            if (code == Opcodes.ARETURN && id.equals("bgd.a(Lalz;Ladq;Lcj;)Lboq;")) { // getModel
+                for (int i = 1; i <= 3; i++) {
+                    super.visitVarInsn(Opcodes.ALOAD, i);
+                }
+                call("kestrel/Connect", "model",
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+                super.visitTypeInsn(Opcodes.CHECKCAST, "boq");
             }
             if (code == Opcodes.ARETURN && id.equals("bcz.d(II)Lamy;")) { // getChunk
                 super.visitVarInsn(Opcodes.ASTORE, 9);

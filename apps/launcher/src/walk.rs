@@ -905,6 +905,21 @@ fn rules_pick_a_profile_for_a_server() {
     w.click("Pick Default");
     w.click("Save");
     assert!(w.sees("In my own worlds"));
+    // One world can have a rule of its own.
+    let saves = w.desk.library.play_folder().join("saves");
+    bring::world(&saves.join("Valley"), "Birch hill");
+    let asks = vec![w.desk.look_home()];
+    w.look(asks);
+    w.click("Add a rule");
+    w.click("Open a world");
+    w.click("Pick Birch hill");
+    w.click("Pick Default");
+    w.click("Save");
+    assert!(w.sees("In Birch hill"));
+    w.click("Change: In Birch hill");
+    assert!(w.has("Pick Birch hill, chosen"));
+    w.click("Cancel");
+    w.click("Remove: In Birch hill");
     w.click("Change: On bed.summit.example");
     w.click("Pick Default");
     w.click("Save");
@@ -1371,7 +1386,8 @@ fn real_games_keep_notes_and_stats() {
     real.act(&mut desk, "profile_use", std::slice::from_ref(&first));
     let number = |id: &Value| id.num().unwrap() as u64;
     let (mut rules, _) = kestrel_store::rules::Rules::open(&real.root);
-    let rule = rules.value.put(0, Some("summit.example"), number(&second));
+    let summit = kestrel_store::rules::At::Server("summit.example");
+    let rule = rules.value.put(0, summit, number(&second));
     rule.unwrap();
     rules.changed = true;
     rules.save().unwrap();
