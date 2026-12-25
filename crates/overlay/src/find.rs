@@ -1,5 +1,5 @@
 //! The menu's search. It ranks pages, settings, worlds, servers and keys.
-use kestrel_interface::Value;
+use kestrel_interface::{Value, Words};
 
 const SHOWN: usize = 40;
 /// Words that say nothing about what someone is looking for.
@@ -129,6 +129,8 @@ pub struct Places<'a> {
     pub home: bool,
     /// The launcher's profiles are here.
     pub profiles: bool,
+    /// The language that the player sees, to search in it as well as in English.
+    pub language: Option<&'a Words>,
 }
 
 /// The page where a group of settings is, by the name the menu gives it.
@@ -187,7 +189,11 @@ pub fn find(query: &str, all: &Places) -> Value {
     query.retain(|w| !FILLER.contains(&&**w));
     let mut found: Vec<(usize, Value)> = Vec::new();
     let mut add = |text: String, kind: &str, title: &str, note: String, item: &Value| {
-        if let Some(miss) = miss(&query, &text) {
+        let own = all
+            .language
+            .map(|l| l.say(&title.into()))
+            .unwrap_or_default();
+        if let Some(miss) = miss(&query, &format!("{text} {own}")) {
             let hit = Value::map([
                 ("kind", kind.into()),
                 ("title", title.into()),
@@ -296,6 +302,7 @@ mod tests {
             plugins: &none,
             home: true,
             profiles: false,
+            language: None,
         };
         let titles = |all: &Places, q: &str| -> Vec<String> {
             let found = find(q, all);
@@ -307,6 +314,10 @@ mod tests {
         assert_eq!(titles(&all, "sky"), ["Skyreach"]);
         assert!(titles(&all, "seed").contains(&"Create a world".to_string()));
         assert!(titles(&all, "the").is_empty() && titles(&all, "xyzzy").is_empty());
+        let german = Words::of("de");
+        all.language = german.as_deref();
+        assert_eq!(titles(&all, "Bedienungshilfen"), ["Accessibility"]);
+        assert_eq!(titles(&all, "music"), ["Music"]);
         all.home = false;
         assert!(titles(&all, "sky").is_empty());
         assert!(titles(&all, "profile").is_empty());

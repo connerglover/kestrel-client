@@ -85,6 +85,13 @@ Add {} to the quick menu	{} ins Schnellmenü
 Add {}?	{} hinzufügen?
 Added	Hinzugefügt
 Added by you	Von dir hinzugefügt
+Added just now	Gerade eben hinzugefügt
+Added {} day ago	Vor {} Tag hinzugefügt
+Added {} days ago	Vor {} Tagen hinzugefügt
+Added {} hour ago	Vor {} Stunde hinzugefügt
+Added {} hours ago	Vor {} Stunden hinzugefügt
+Added {} minute ago	Vor {} Minute hinzugefügt
+Added {} minutes ago	Vor {} Minuten hinzugefügt
 Address	Adresse
 After a crash	Nach einem Absturz
 After a crash, offer to start without plugins, off	Nach einem Absturz Start ohne Plugins anbieten, aus
@@ -142,6 +149,10 @@ Any of my worlds	Jede meiner Welten
 Anyone can make one, and Kestrel doesn't check them. Plugins can't open files or use the internet, and each says what it can see.	Jeder kann eines machen, und Kestrel prüft sie nicht. Plugins können keine Dateien öffnen oder ins Internet, und jedes sagt, was es sehen kann.
 Anywhere on this computer	Überall auf diesem Computer
 Anywhere on this window works, and on the game too.	Überall in diesem Fenster geht es, und im Spiel auch.
+April {}	{}. April
+April {}, {}	{}. April {}
+April {}, {}, {}	{}. April {}, {}
+April {}, {}:{}	{}. April, {}:{}
 Armor	Rüstung
 Armor stands	Rüstungsständer
 Armor, {} of 20	Rüstung, {} von 20
@@ -172,6 +183,10 @@ Asking for it	Fragt danach
 Asks Linux to put the game first while it runs	Bittet Linux, dem Spiel Vorrang zu geben, während es läuft
 At 100% it feels as fast as without the zoom.	Bei 100% fühlt es sich so schnell an wie ohne Zoom.
 Attack	Angriff
+August {}	{}. August
+August {}, {}	{}. August {}
+August {}, {}, {}	{}. August {}, {}
+August {}, {}:{}	{}. August, {}:{}
 Auto	Auto
 Automatic	Automatisch
 Automatic is right for most players. Large resource packs may need more	Automatisch passt für die meisten. Große Ressourcenpakete brauchen evtl. mehr
@@ -193,7 +208,14 @@ Back up profiles by itself, off	Profile automatisch sichern, aus
 Back up profiles by itself, on	Profile automatisch sichern, an
 Back up {}	{} sichern
 Backed up	Gesichert
+Backed up just now	Gerade eben gesichert
 Backed up {}	{} gesichert
+Backed up {} day ago	Vor {} Tag gesichert
+Backed up {} days ago	Vor {} Tagen gesichert
+Backed up {} hour ago	Vor {} Stunde gesichert
+Backed up {} hours ago	Vor {} Stunden gesichert
+Backed up {} minute ago	Vor {} Minute gesichert
+Backed up {} minutes ago	Vor {} Minuten gesichert
 Backed up {}.	{} gesichert.
 Background	Hintergrund
 Backing up {}	Sichere {}
@@ -257,6 +279,13 @@ Build a pyramid below the beacon to give it power.	Baue eine Pyramide unter das 
 Build limit	Bauhöhe
 Build your plugin to see it here.	Baue dein Plugin, um es hier zu sehen.
 Building the land around you	Das Land um dich wird gebaut
+Built just now	Gerade eben gebaut
+Built {} day ago	Vor {} Tag gebaut
+Built {} days ago	Vor {} Tagen gebaut
+Built {} hour ago	Vor {} Stunde gebaut
+Built {} hours ago	Vor {} Stunden gebaut
+Built {} minute ago	Vor {} Minute gebaut
+Built {} minutes ago	Vor {} Minuten gebaut
 Bumps	Unebenheiten
 Buttons	Knöpfe
 Buttons in a world	Knöpfe in einer Welt
@@ -522,6 +551,10 @@ Deaths	Tode
 Debug info	Debug-Infos
 Debug screen	Debug-Bildschirm
 December 17, 2026	17. Dezember 2026
+December {}	{}. Dezember
+December {}, {}	{}. Dezember {}
+December {}, {}, {}	{}. Dezember {}, {}
+December {}, {}:{}	{}. Dezember, {}:{}
 Decide what players can change about your look, and in which order.	Bestimme, was Spieler an deinem Look ändern können und in welcher Reihenfolge.
 Decimals	Nachkommastellen
 Decline	Ablehnen
@@ -674,6 +707,10 @@ Far view	Weitsicht
 Fast	Schnell
 Faster chunks	Schnellere Chunks
 Favorites	Favoriten
+February {}	{}. Februar
+February {}, {}	{}. Februar {}
+February {}, {}, {}	{}. Februar {}, {}
+February {}, {}:{}	{}. Februar, {}:{}
 Fewer	Weniger
 Fewer chunks take less time.	Weniger Chunks brauchen weniger Zeit.
 Fewer than	Weniger als
@@ -732,6 +769,7 @@ Frame rate limit	FPS-Limit
 Frames drawn each second.	Pro Sekunde gezeichnete Bilder.
 Free camera	Freie Kamera
 Freelook	Freelook
+Friday	Freitag
 Friendly creatures	Friedliche Kreaturen
 From Discord's page for developers. Needed while Kestrel has no app of its own there.	Von Discords Entwicklerseite. Nötig, solange Kestrel dort keine eigene App hat.
 From a file on this computer, {}. It changes how Kestrel looks and can't run anything.	Aus einer Datei auf diesem Computer, {}. Ändert, wie Kestrel aussieht, und kann nichts ausführen.
@@ -929,6 +967,9 @@ Iron ore	Eisenerz
 Iron, gold, emerald or diamond. One is used up.	Eisen, Gold, Smaragd oder Diamant. Eins wird verbraucht.
 It asks for more than its source says.	Es verlangt mehr, als seine Quelle sagt.
 It belongs to {}. Choose another one there first, then delete it.	Gehört zu {}. Wähle dort erst ein anderes, dann lösche es.
+It can see {}.	Es sieht {}.
+It can {}.	Es kann {}.
+It changes as before	Es ändert wie bisher
 It changes how things look and sound on this server only. Some servers don’t let you play without it.	Ändert nur auf diesem Server Aussehen und Klang. Manche Server lassen dich nicht ohne spielen.
 It doesn't run	Läuft nicht
 It gets the whole command after its own options	Es bekommt den ganzen Befehl nach seinen eigenen Optionen
@@ -978,6 +1019,7 @@ It ran for {} minutes with the {} profile. Turned on since it last closed normal
 It ran for {} minutes.	Es lief {} Minuten.
 It ran for {} minutes. Turned on since it last closed normally: {}.	Es lief {} Minuten. Seit dem letzten normalen Schließen eingeschaltet: {}.
 It runs its command each time it gets a redstone signal. @p is the nearest player, @a is everyone, @r is someone at random and @e is every entity.	Führt seinen Befehl bei jedem Redstone-Signal aus. @p ist der nächste Spieler, @a sind alle, @r ist ein zufälliger und @e ist jedes Wesen.
+It sees as before	Es sieht wie bisher
 It starts as soon as the file is there.	Es startet, sobald die Datei da ist.
 It stays open until then.	Es bleibt bis dahin offen.
 Item cooldowns	Item-Abklingzeiten
@@ -1014,6 +1056,10 @@ Its sha256 has to be 64 letters and digits.	Die sha256 muss aus 64 Buchstaben un
 Its theme doesn't work with this Kestrel. {}	Das Theme funktioniert nicht mit diesem Kestrel. {}
 Its version has to look like 1.2.0.	Die Version muss wie 1.2.0 aussehen.
 Jacket	Jacke
+January {}	{}. Januar
+January {}, {}	{}. Januar {}
+January {}, {}, {}	{}. Januar {}, {}
+January {}, {}:{}	{}. Januar, {}:{}
 Java didn't accept its options.	Java hat die Optionen nicht angenommen.
 Java options	Java-Optionen
 Jersey 10	Jersey 10
@@ -1027,8 +1073,16 @@ Join {}	{} beitreten
 Joined {}. {} is in use.	{} beigetreten. {} ist in Benutzung.
 Journal	Tagebuch
 Jukeboxes and note blocks	Plattenspieler und Notenblöcke
+July {}	{}. Juli
+July {}, {}	{}. Juli {}
+July {}, {}, {}	{}. Juli {}, {}
+July {}, {}:{}	{}. Juli, {}:{}
 Jump	Springen
 Jump back in	Weiterspielen
+June {}	{}. Juni
+June {}, {}	{}. Juni {}
+June {}, {}, {}	{}. Juni {}, {}
+June {}, {}:{}	{}. Juni, {}:{}
 Just changed	Gerade geändert
 Keep	Behalten
 Keep a last backup	Letztes Backup behalten
@@ -1227,7 +1281,14 @@ Made by you	Von dir gemacht
 Made for another Minecraft, so parts may be missing	Für ein anderes Minecraft gemacht, Teile können fehlen
 Made for players	Für Spieler gemacht
 Made for this client	Für diesen Client gemacht
+Made just now	Gerade eben erstellt
 Made once a day	Einmal am Tag gemacht
+Made {} day ago	Vor {} Tag erstellt
+Made {} days ago	Vor {} Tagen erstellt
+Made {} hour ago	Vor {} Stunde erstellt
+Made {} hours ago	Vor {} Stunden erstellt
+Made {} minute ago	Vor {} Minute erstellt
+Made {} minutes ago	Vor {} Minuten erstellt
 Made-up data	Erfundene Daten
 Main menu	Hauptmenü
 Main noise, X	Hauptrauschen, X
@@ -1243,6 +1304,10 @@ Making the world	Welt wird erstellt
 Manage profiles	Profile verwalten
 MangoHud	MangoHud
 Map	Karte
+March {}	{}. März
+March {}, {}	{}. März {}
+March {}, {}, {}	{}. März {}, {}
+March {}, {}:{}	{}. März, {}:{}
 Mark places from your notes	Orte aus deinen Notizen markieren
 Mark places in your notes to see them here.	Markiere Orte in deinen Notizen, um sie hier zu sehen.
 Mark slow frames	Langsame Frames markieren
@@ -1254,6 +1319,10 @@ Match {}. {}, longest combo {}	Match {}. {}, längste Combo {}
 Matches	Matches
 Maximize	Maximieren
 May change	Darf ändern
+May {}	{}. Mai
+May {}, {}	{}. Mai {}
+May {}, {}, {}	{}. Mai {}, {}
+May {}, {}:{}	{}. Mai, {}:{}
 Measured on this computer and kept here.	Auf diesem Computer gemessen und hier behalten.
 Media player	Medienplayer
 Medium	Mittel
@@ -1318,6 +1387,7 @@ Mojang has no Java 8 for this system.	Mojang hat kein Java 8 für dieses System.
 Mojang wants a break between new skins. Try again in a minute.	Mojang will eine Pause zwischen neuen Skins. Versuch es in einer Minute.
 Mojang's news could not be read. {}	Mojangs Neuigkeiten konnten nicht gelesen werden. {}
 Mojang’s servers don’t answer	Mojangs Server antworten nicht
+Monday	Montag
 Mood	Stimmung
 Moody	Düster
 More colors	Mehr Farben
@@ -1383,6 +1453,8 @@ New rule	Neue Regel
 New setting	Neue Einstellung
 New things sooner, with more mistakes in them	Neues früher, mit mehr Fehlern darin
 New world	Neue Welt
+New: what it can change	Neu: was es ändern kann
+New: what it can see	Neu: was es sehen kann
 Newer screenshot	Neuerer Screenshot
 Next	Weiter
 Next goal	Nächstes Ziel
@@ -1458,6 +1530,7 @@ Notes	Notizen
 Notes for this world	Notizen zu dieser Welt
 Notes for {}	Notizen zu {}
 Nothing	Nichts
+Nothing about the game	Nichts über das Spiel
 Nothing changes this potion anymore.	Diesen Trank ändert nichts mehr.
 Nothing counted yet. Play a match and come back.	Noch nichts gezählt. Spiel ein Match und komm wieder.
 Nothing found. Type a whole address to join it.	Nichts gefunden. Tippe eine ganze Adresse, um beizutreten.
@@ -1467,6 +1540,7 @@ Nothing here yet	Noch nichts hier
 Nothing here yet.	Noch nichts hier.
 Nothing in Kestrel plays for you or shows what the game hides. Where a server forbids something, Kestrel turns it off there when it knows.	Nichts in Kestrel spielt für dich oder zeigt, was das Spiel verbirgt. Wo ein Server etwas verbietet, schaltet Kestrel es dort aus, wenn es das weiß.
 Nothing in it right now.	Gerade nichts darin.
+Nothing in the game	Nichts im Spiel
 Nothing is for sale	Nichts zu verkaufen
 Nothing is playing	Nichts läuft
 Nothing matches {}.	Nichts passt zu {}.
@@ -1484,6 +1558,10 @@ Nothing yet	Noch nichts
 Nothing yet.	Noch nichts.
 Nothing you can make matches.	Nichts Herstellbares passt.
 Notifications	Mitteilungen
+November {}	{}. November
+November {}, {}	{}. November {}
+November {}, {}, {}	{}. November {}, {}
+November {}, {}:{}	{}. November, {}:{}
 Now	Jetzt
 Now playing	Läuft gerade
 Now using {}.	Nutzt jetzt {}.
@@ -1494,6 +1572,10 @@ Numpad .	Ziffernblock .
 Numpad 0	Ziffernblock 0
 OK	OK
 Ocean monuments	Ozeanmonumente
+October {}	{}. Oktober
+October {}, {}	{}. Oktober {}
+October {}, {}, {}	{}. Oktober {}, {}
+October {}, {}:{}	{}. Oktober, {}:{}
 Off	Aus
 Offer test versions, off	Testversionen anbieten, aus
 Offer test versions, on	Testversionen anbieten, an
@@ -1808,6 +1890,7 @@ Rows	Reihen
 Same as a default world until you change something	Wie eine Standardwelt, bis du etwas änderst
 Same as the HUD	Wie das HUD
 Saturation	Sättigung
+Saturday	Samstag
 Save	Speichern
 Save a file to share	Datei zum Teilen speichern
 Save and quit	Speichern und beenden
@@ -1870,6 +1953,10 @@ Seed	Seed
 Seen from	Gesehen von
 Sending it to Mojang.	Wird an Mojang gesendet.
 Sensitivity	Empfindlichkeit
+September {}	{}. September
+September {}, {}	{}. September {}
+September {}, {}, {}	{}. September {}, {}
+September {}, {}:{}	{}. September, {}:{}
 Server	Server
 Server address	Serveradresse
 Server lost	Server verloren
@@ -2085,6 +2172,7 @@ Such as after pressing forward twice.	Etwa nach zweimal Vorwärts.
 Such as from a beacon you stay near.	Etwa von einem Leuchtfeuer in deiner Nähe.
 Sun and moon shadows	Schatten von Sonne und Mond
 Sun strength	Stärke der Sonne
+Sunday	Sonntag
 Sunrise	Sonnenaufgang
 Sunset	Sonnenuntergang
 Superflat	Superflach
@@ -2386,6 +2474,7 @@ This world doesn't allow commands, so these can't change.	Diese Welt erlaubt kei
 This world keeps its difficulty	Diese Welt behält ihre Schwierigkeit
 Those that servers write labels with stay.	Die, mit denen Server Beschriftungen schreiben, bleiben.
 Thunder	Donner
+Thursday	Donnerstag
 Tilt	Neigung
 Tilt towards the hit	Zum Treffer neigen
 Time	Zeit
@@ -2427,6 +2516,7 @@ Try a plugin while you write it	Probiere ein Plugin, während du es schreibst
 Try again	Erneut versuchen
 Try on {}	{} anprobieren
 Try this address	Diese Adresse probieren
+Tuesday	Dienstag
 Tunnelers' dream	Tunnelgräber-Traum
 Turn	Drehen
 Turn it off	Ausschalten
@@ -2557,6 +2647,7 @@ Waypoints	Wegpunkte
 Wear it	Anziehen
 Weather	Wetter
 Weather changer	Wetterwechsler
+Wednesday	Mittwoch
 Welcome	Willkommen
 Wet ground	Nasser Boden
 What F3 shows.	Was F3 zeigt.
@@ -2564,6 +2655,7 @@ What came into your inventory and what left it.	Was ins Inventar kam und was es 
 What goes in	Was hineingeht
 What happened in a world, to watch again from any side. The oldest ones make room for new ones.	Was in einer Welt passierte, zum Ansehen von jeder Seite. Die ältesten machen Platz für neue.
 What it brings	Was es bringt
+What it can change	Was es ändern kann
 What it can see	Was es sehen kann
 What it is made of	Woraus es besteht
 What it never can	Was es nie kann
@@ -2638,6 +2730,7 @@ Yes	Ja
 Yes, delete the backup	Ja, Backup löschen
 Yes, delete {}	Ja, {} löschen
 Yes, restore {}	Ja, {} wiederherstellen
+Yesterday	Gestern
 You already have another plugin with its id.	Du hast schon ein anderes Plugin mit dieser ID.
 You can bring the profile back from it	Du kannst das Profil daraus zurückholen
 You can change each of them back at any time.	Du kannst jede jederzeit zurückändern.
@@ -2743,9 +2836,49 @@ Your worlds, servers and packs stay.	Deine Welten, Server und Pakete bleiben.
 Yours	Deine
 You’re online again	Du bist wieder online
 Zoom	Zoom
+and	und
+change how the game looks	ändern, wie das Spiel aussieht
+hold sprint or sneak for you	Sprinten oder Schleichen für dich halten
+how busy your graphics card is	wie ausgelastet deine Grafikkarte ist
+how long frames take	wie lange Bilder brauchen
 just now	gerade eben
+made just now	gerade eben erstellt
+made {} day ago	vor {} Tag erstellt
+made {} days ago	vor {} Tagen erstellt
+made {} hour ago	vor {} Stunde erstellt
+made {} hours ago	vor {} Stunden erstellt
+made {} minute ago	vor {} Minute erstellt
+made {} minutes ago	vor {} Minuten erstellt
+played just now	gerade eben gespielt
+played {} day ago	vor {} Tag gespielt
+played {} days ago	vor {} Tagen gespielt
+played {} hour ago	vor {} Stunde gespielt
+played {} hours ago	vor {} Stunden gespielt
+played {} minute ago	vor {} Minute gespielt
+played {} minutes ago	vor {} Minuten gespielt
+short messages from Kestrel	kurze Nachrichten von Kestrel
+the block in front of you	den Block vor dir
+the places you marked in your notes	die Orte, die du in deinen Notizen markiert hast
+the server's address and your ping	die Adresse des Servers und deinen Ping
+the time, weather and place you are in	Zeit, Wetter und Ort, an dem du bist
 today	heute
+when you move, jump and click	deine Bewegungen, Sprünge und Klicks
+when you turn the mouse wheel	wann du am Mausrad drehst
+whether you aim at someone in reach and draw a bow	ob du auf jemanden in Reichweite zielst und einen Bogen spannst
+which kinds of creatures you see	welche Arten von Kreaturen du siehst
+which sounds you hear	welche Geräusche du hörst
+write in the chat for you	für dich in den Chat schreiben
 yesterday	gestern
+you left just now	gerade eben verlassen
+you left {} day ago	vor {} Tag verlassen
+you left {} days ago	vor {} Tagen verlassen
+you left {} hour ago	vor {} Stunde verlassen
+you left {} hours ago	vor {} Stunden verlassen
+you left {} minute ago	vor {} Minute verlassen
+you left {} minutes ago	vor {} Minuten verlassen
+your items and effects	deine Gegenstände und Effekte
+your own hits	deine eigenen Treffer
+your position and condition	deine Position und deinen Zustand
 {} FPS	{} FPS
 {} GB	{} GB
 {} HUD	{} HUD
@@ -2763,11 +2896,15 @@ yesterday	gestern
 {} colors	{} Farben
 {} connections, none to Kestrel	{} Verbindungen, keine zu Kestrel
 {} corners	{} Ecken
+{} day ago	vor {} Tag
+{} days ago	vor {} Tagen
 {} font	{}-Schrift
 {} for each run, {} of memory	{} je Lauf, {} Speicher
 {} for {}	{} für {}
 {} hidden today	{} heute ausgeblendet
 {} hits	{} Treffer
+{} hour ago	vor {} Stunde
+{} hours ago	vor {} Stunden
 {} is changed.	{} ist geändert.
 {} is in use	{} ist in Benutzung
 {} it	{} es
@@ -2781,6 +2918,8 @@ yesterday	gestern
 {} look, {} plugins on	{}-Look, {} Plugins an
 {} menus in the game	{}-Menüs im Spiel
 {} menus in the game, chosen	{}-Menüs im Spiel, gewählt
+{} minute ago	vor {} Minute
+{} minutes ago	vor {} Minuten
 {} more	{} mehr
 {} more backups in the folder can't be read. Nothing was done to it.	{} weitere Backups im Ordner sind nicht lesbar. Nichts wurde damit gemacht.
 {} ms	{} ms
@@ -2793,6 +2932,8 @@ yesterday	gestern
 {} plugins	{} Plugins
 {} plugins are missing	{} Plugins fehlen
 {} plugins have a different theme	{} Plugins haben ein anderes Theme
+{} second ago	vor {} Sekunde
+{} seconds ago	vor {} Sekunden
 {} settings	Einstellungen: {}
 {} shader	{} Shader
 {} shader, chosen	{} Shader, gewählt

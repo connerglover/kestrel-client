@@ -108,6 +108,21 @@ fn safe_link(link: &str) -> bool {
     let plain = |c: char| c.is_ascii_alphanumeric() || "-._~/%#".contains(c);
     LINKS.contains(&host) && link.len() < 300 && rest.chars().all(plain)
 }
+fn also(plugin: &Value, words: &Words) -> Value {
+    let Value::Map(all) = plugin else {
+        return plugin.clone();
+    };
+    let mut all = (**all).clone();
+    let said = |name: &str| words.say(&plugin.field(name).text());
+    let find = format!(
+        "{} {} {}",
+        plugin.field("find").text(),
+        said("name"),
+        said("note")
+    );
+    all.insert("find".into(), find.as_str().into());
+    Value::Map(all.into())
+}
 /// 2026-12-17 as December 17, 2026.
 pub fn long_date(date: &str) -> String {
     const MONTHS: [&str; 12] = [
@@ -628,6 +643,12 @@ impl Desk {
             self.words = (code.clone(), Words::of(code));
         }
         self.ui.words = self.words.1.clone();
+        if let Some(words) = &self.ui.words
+            && let Some(all) = data.get_mut("plugins")
+        {
+            // Their names in the player's language are found too.
+            *all = all.list().iter().map(|p| also(p, words)).collect();
+        }
         self.ui.set_data(data);
     }
 

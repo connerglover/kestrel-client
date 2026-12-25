@@ -69,8 +69,18 @@ impl Words {
         if let Some(said) = self.exact.get(text) {
             return Some(said.to_string());
         }
+        if let Some(said) = self.list(text) {
+            return Some(said);
+        }
         if deep == 0 {
             return None;
+        }
+        // Sentences that Kestrel puts one after the other.
+        if let Some((first, rest)) = text.split_once(". ")
+            && let Some(first) = self.find(&format!("{first}."), deep)
+            && let Some(rest) = self.find(rest, deep)
+        {
+            return Some(format!("{first} {rest}"));
         }
         let whole = self.open.iter().find_map(|(from, to)| {
             let found = holes(from, text)?;
@@ -96,20 +106,58 @@ impl Words {
             Some(out)
         });
         whole.or_else(|| {
-            // Labels put a name and its value side by side.
-            let (name, value) = text.split_once(", ")?;
-            let said = [name, value].map(|t| self.find(t, deep - 1));
-            if said.iter().all(Option::is_none) {
+            // Labels put a name and its values side by side.
+            let parts: Vec<_> = text.split(", ").collect();
+            let said: Vec<_> = parts.iter().map(|t| self.find(t, deep - 1)).collect();
+            if parts.len() < 2 || said.iter().all(Option::is_none) {
                 return None;
             }
-            let [a, b] = said;
-            Some(format!(
-                "{}, {}",
-                a.as_deref().unwrap_or(name),
-                b.as_deref().unwrap_or(value)
-            ))
+            let parts = said.into_iter().zip(parts);
+            let parts: Vec<_> = parts.map(|(s, t)| s.unwrap_or_else(|| t.into())).collect();
+            Some(parts.join(", "))
         })
     }
+
+    /// "One, another and a third", if all of them are known. They can have commas themselves.
+    fn list(&self, text: &str) -> Option<String> {
+        const BETWEEN: [&str; 2] = [", ", " and "];
+        let next = |from: usize| {
+            let ends = BETWEEN.iter().flat_map(move |b| {
+                let found = text[from..].match_indices(b);
+                found.map(move |(i, _)| (from + i, *b))
+            });
+            let mut ends: Vec<_> = ends.chain([(text.len(), "")]).collect();
+            ends.sort_by_key(|e| std::cmp::Reverse(e.0));
+            ends.into_iter().find_map(|(end, between)| {
+                let part = &text[from..end];
+                let said = self.exact.get(part).map(|s| s.to_string()).or_else(|| {
+                    // The first one can begin a sentence.
+                    let small = recased(part, |c| c.to_lowercase().collect());
+                    let said = (from == 0).then(|| self.exact.get(&*small)).flatten()?;
+                    Some(recased(said, |c| c.to_uppercase().collect()))
+                })?;
+                Some((said, end, between))
+            })
+        };
+        let (mut out, mut at) = (String::new(), 0);
+        loop {
+            let (said, end, between) = next(at)?;
+            out += &said;
+            match between {
+                "" => return Some(out),
+                " and " => out += &format!(" {} ", self.exact.get("and")?),
+                _ => out += between,
+            }
+            at = end + between.len();
+        }
+    }
+}
+
+/// The text with another first letter.
+fn recased(text: &str, how: impl Fn(char) -> String) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(how).unwrap_or_default();
+    first + letters.as_str()
 }
 
 /// What stands where the pattern has `{}`, if the rest is the same.
@@ -160,6 +208,30 @@ mod tests {
         }
         // From what is remembered.
         assert_eq!(say("3 of 12 worlds"), "3 von 12 Welten");
+    }
+
+    #[test]
+    fn sentences_and_lists_are_found_by_their_parts() {
+        let words = Words::of("de").unwrap();
+        let say = |t: &str| words.say(&t.into()).to_string();
+        assert_eq!(
+            say(
+                "It can see when you move, jump and click, your own hits and your items and effects. It can change how the game looks. It can't play for you, open files or use the internet."
+            ),
+            "Es sieht deine Bewegungen, Sprünge und Klicks, deine eigenen Treffer und deine Gegenstände und Effekte. Es kann ändern, wie das Spiel aussieht. Es kann nicht für dich spielen, Dateien öffnen oder ins Internet."
+        );
+        assert_eq!(
+            say("Your own hits and the block in front of you"),
+            "Deine eigenen Treffer und den Block vor dir"
+        );
+        assert_eq!(
+            say("Made 3 minutes ago, 4.2 MB"),
+            "Vor 3 Minuten erstellt, 4.2 MB"
+        );
+        assert_eq!(say("December 22, 2025, 14:02"), "22. Dezember 2025, 14:02");
+        assert_eq!(say("December 22, 14:02"), "22. Dezember, 14:02");
+        assert_eq!(say("Yesterday, 14:02"), "Gestern, 14:02");
+        assert_eq!(say("Elsewhere and yonder"), "Elsewhere and yonder");
     }
 
     #[test]

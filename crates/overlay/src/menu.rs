@@ -1114,6 +1114,7 @@ impl Menu {
         let widgets = !quick && self.ui.state("page").text().is_empty();
         if quick || widgets || !query.trim().is_empty() {
             let part = |name: &str| now_shown.get(name).cloned().unwrap_or_default();
+            let words = self.ui.words.clone();
             let all = Places {
                 options: &part("options"),
                 shader: &part("shader"),
@@ -1123,6 +1124,7 @@ impl Menu {
                 plugins: &part("plugins"),
                 home: part("home").truthy(),
                 profiles: part("profiles").truthy(),
+                language: words.as_deref(),
             };
             let mut more = Vec::new();
             if !query.trim().is_empty() {
@@ -1623,6 +1625,7 @@ mod tests {
                 plugins: &plugins,
                 home: false,
                 profiles: false,
+                language: None,
             };
             let ids = w
                 .options

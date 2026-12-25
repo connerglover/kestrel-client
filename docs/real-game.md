@@ -174,11 +174,11 @@ Built 2026-12-25. The settings page Accessibility has text size, less motion, co
 
 Built 2026-12-25. The launcher and Kestrel's menus speak English, German, Spanish, French and Brazilian Portuguese. The launcher has its own choice under General in its settings. In the game Kestrel follows the language chosen in Minecraft. English stays for every other one.
 
-Everything is written in English and looked up right before it is drawn (`crates/interface/src/words.rs`), so themes keep working unchanged and one that brings its own words can use any that are known. Each language is a plain file in `crates/interface/src/words`: English, a tab and the translation, with `{}` for what changes. `python -B tools/phrases.py de` lists what German is missing. Whatever is missing shows in English.
+Everything is written in English and looked up right before it is drawn (`crates/interface/src/words.rs`), so themes keep working unchanged and one that brings its own words can use any that are known. Each language is a plain file in `crates/interface/src/words`: English, a tab and the translation, with `{}` for what changes. `python -B tools/phrases.py de` lists what German is missing. Whatever is missing shows in English. Sentences, lists and dates are put together from their parts. The search in the game and the one among plugins find both the player's language and English.
 
 Names of worlds, servers, songs and places, chat, books and signs stay as they were written. A profile called like a word of the interface, such as Default, is translated. A machine made the translations and nobody who speaks these languages has read them. Still English: dates, the line about what a plugin can see, the HUD, the editor of themes and the HUD, plugins from others, and what the game reads aloud for sliders. Search finds settings by their English names and words.
 
-Tried on 2026-12-25: the launcher's five pages in German, the settings also at 720 by 480. In the test game the pause menu, main menu and four settings pages in German, and the graphics page in the other three, changed while the game ran. "Ressourcenpakete" is cut in the narrow list of pages. The other screens weren't looked at.
+Tried on 2026-12-25: the launcher's five pages in German, the settings also at 720 by 480. In the test game the pause menu, main menu and four settings pages in German, and the graphics page in the other three, changed while the game ran. "Ressourcenpakete" is cut in the narrow list of pages. Later the same day also a date in the pause menu, a search among plugins and what a plugin can do, in German. The other screens weren't looked at.
 
 ## Profiles
 
