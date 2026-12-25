@@ -348,10 +348,10 @@ public final class Trial implements Runnable {
                             Integer.parseInt(words[1]));
                 }
             } else if (words[0].equals("opening")) {
-                if (!Hooks.opening || News.next.has("view")) {
+                if (!Hooks.opening || words.length > 2 && seconds < Double.parseDouble(words[2])) {
                     return;
                 }
-                picture(client, words[1]);
+                picture(client, words[1] + " way");
             } else if (words[0].equals("crowd")) {
                 java.util.Map<java.util.UUID, Object> crowd = Reach.get(client.player.networkHandler,
                         net.minecraft.client.network.ClientPlayNetworkHandler.class, words[2]);
@@ -518,6 +518,25 @@ public final class Trial implements Runnable {
                         host.getCommandManager().execute(host, command);
                     }
                 });
+            } else if (words[0].equals("kick") || words[0].equals("pack")) {
+                // To everyone but the host: a world of one's own has no kick command.
+                final net.minecraft.server.MinecraftServer host = client.getServer();
+                final String why = rest;
+                final boolean pack = words[0].equals("pack");
+                host.submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        for (net.minecraft.entity.player.ServerPlayerEntity one : new java.util.ArrayList<net.minecraft.entity.player.ServerPlayerEntity>(host.getPlayerManager().getPlayers())) {
+                            if (!one.getUuid().equals(client.player.getUuid())) {
+                                if (pack) {
+                                    one.sendResourcePackUrl(why, "");
+                                } else {
+                                    one.networkHandler.disconnect(why);
+                                }
+                            }
+                        }
+                    }
+                });
             } else if (words[0].equals("die")) {
                 final net.minecraft.server.MinecraftServer server = client.getServer();
                 server.submit(new Runnable() {
@@ -541,6 +560,26 @@ public final class Trial implements Runnable {
                 new net.minecraft.client.option.GameOptions(client, place).save();
             } else if (words[0].equals("chunks")) {
                 chunks(client);
+            } else if (words[0].equals("freeze")) {
+                final long time = (long) (Double.parseDouble(words[1]) * 1000);
+                client.getServer().submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            Thread.sleep(time);
+                        } catch (InterruptedException stopped) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                });
+            } else if (words[0].equals("ask")) {
+                Requests.add(rest);
+            } else if (words[0].equals("leave")) {
+                Hooks.leave();
+            } else if (words[0].equals("damage")) {
+                for (String name : new String[] {"level.dat", "level.dat_old"}) {
+                    java.nio.file.Files.write(new File(new File(News.saves(), rest), name).toPath(), new byte[] {1, 2, 3});
+                }
             } else if (words[0].equals("pause")) {
                 client.setScreen(new GameMenuScreen());
             } else if (words[0].equals("size")) {

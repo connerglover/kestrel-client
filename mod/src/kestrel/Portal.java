@@ -73,6 +73,14 @@ final class Portal {
         close(1.5);
     }
 
+    /** Close, if it isn't on its way already, and open again once the player is there. */
+    static void shut() {
+        if (!on()) {
+            then = null;
+            close(0.4);
+        }
+    }
+
     /** Close over a flight of the menu. */
     static void fly() {
         flight = true;
@@ -91,6 +99,7 @@ final class Portal {
         then = null;
         closing = false;
         speed = 1 / 1.1;
+        Way.arrive();
     }
 
     /** The world changes now. What the game drew last stays below until nobody can see it. */

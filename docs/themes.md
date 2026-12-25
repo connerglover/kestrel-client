@@ -189,10 +189,11 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `home` `loading` `backdrop` | No world is open, the name of the world being opened, a picture of the last one |
 | `stage` | The 3D place behind the main menu: `on` (the game draws it) `id` (the place shown or flown to) `state` (`fly` between places, `play` while going in, or empty) `veil` (`cloud` or `dark` while something has to be hidden, or empty) `light_top` `light_low` (the picture is bright at the top, or at the bottom left, so words there should be dark) |
 | `places` | Worlds and servers played last, newest first: `id` `name` `note` `picture` `when` (you left 3 hours ago) `day` (today) |
+| `light` | The dark that a lantern opens while something loads: `picture` `w` `h`, `at` (where the lantern is) and `slide`. Its middle is clear, so the world shows through |
 | `flight` | The kestrel's flight through the hours of the day, as in the launcher: `picture` `w` `h`. For when there is no place to show |
 | `mist` | What closes over the main menu while something has to be hidden: `picture` `w` `h`. Empty while the view is clear |
 | `skins` | `all` (`name` `picture`), `worn` and `tried` (places in that list), `face`, `told` (a message), `busy`, `looking` (more are on the way). Empty until `skin_page()` |
-| `worlds` | `id` `name` `mode` `level` `type` `kind` `code` `cheats` `day` `when` `size` `seed` `picture` |
+| `worlds` | `id` `name` `mode` (`Damaged` when it can’t be read) `level` `type` `kind` `code` `cheats` `day` `when` `size` `seed` `picture` |
 | `trash` | Deleted worlds: `id` `name` `size` |
 | `servers` | `id` `name` `address` `state` (`wait`, `on`, `off` or empty) `note` `lines` (its message in color, as `runs`) `now` `count` (players on it) `find` (name and address, for `filter`) `ping` `packs` `icon` `picture` `day` `when` (both empty if the player never joined) |
 | `keys` | Groups with `label` and `keys`: `id` `label` `key` `twin` `changed`. `listening` is the one waiting for a key |
@@ -265,7 +266,9 @@ With `screen over` in `game.kui`, the theme also shows inventories, chat, signs,
 | `sign` `command` | States `line0` to `line3`, or `order` with `result` `keeps` |
 | `book` | `write` `signing` `page` `pages` `lines` `title` `by`. A line that leads to another page has that `page` |
 | `link` `ask` `note` | A question or message: `title` `note` and its answers |
-| `wait` `lost` | Loading or connecting with `at` from 0 to 1, or -1 when unknown. Why a connection ended, in `lines` |
+| `wait` | The way in or out: `way` (`open`, `make`, `join`, `pack`, `travel` or `leave`) `title` `note` `at` (0 to 1, or -1 when unknown) `part` (0 to 2 while joining) `late` `cancel` `done` |
+| `lost` | Why it ended: `why` (`address`, `offline`, `silent`, `dropped`, `sent`, `sign`, `later`, `version` or `damaged`) `title` `text` `lines` (the server's message; words with a `link` of 0 or more open one) `server` `live` `back` `mean` (a server with nearly the same address: `name` `address`) `facts` (`name` `value`) `copy` `backup` `world`. `view_press` takes `again`, `mean`, `link N`, `files`, `restore`, `last`, `servers`, `worlds` and `menu`. `view_send(address)` tries a corrected one |
+| `pack` | A server's resource pack. `view_press` takes `yes` and `no`, and `yes 1` or `no 1` to remember it |
 | `credits` | `lines` `at`. A line with `head` is a heading |
 
 Every screen with items also has `bag` and `hot`, the player's own slots. `own` is true in the player's own worlds. Kestrel lays out recipes, puts in ingredients and pays for trades only there, so on a server a theme should only show the lists. `said` is a short message about the last press, empty after three seconds. A slot has `id` and `full`. The game draws these wherever a box has them as `piece`:
@@ -363,6 +366,7 @@ A theme whose `hud.kui` uses `game` draws the whole HUD, and Minecraft leaves it
 | `title` | `title` and `below`, each with `runs` and `wide`, and `left` |
 | `board` | `runs` and `rows`, each with `runs` and `points`. `full` and `thin` are its width with and without points |
 | `debug` | `left` and `right`, the lines of the F3 screen |
+| `weak` | While a server says nothing for more than 3 seconds, and shortly after: `server` `seconds` `again` |
 
 An icon has `x` and `y` in the game's pixels, `has` (0 empty, 1 half, 2 full), `kind` (`extra` for absorption) and `parts`, where its pictures are in Minecraft's `icons.png`. A part that has nothing to show is missing.
 

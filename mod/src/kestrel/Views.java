@@ -20,6 +20,7 @@ import net.minecraft.client.gui.screen.DisconnectedScreen;
 import net.minecraft.client.gui.screen.DownloadingTerrainScreen;
 import net.minecraft.client.gui.screen.ProgressScreen;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.gui.screen.SleepingChatScreen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.ingame.CommandBlockScreen;
@@ -29,7 +30,6 @@ import net.minecraft.client.gui.screen.ingame.SurvivalInventoryScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.network.PlayerListEntry;
-import net.minecraft.client.network.ServerInfo;
 import net.minecraft.client.resource.language.I18n;
 import net.minecraft.block.entity.SignBlockEntity;
 import net.minecraft.entity.LivingEntity;
@@ -72,8 +72,6 @@ final class Views {
     /** Among the keys: a click on a message. */
     private static final int CLICK = -1;
     private static final List<Integer> KEYS = new ArrayList<Integer>();
-    /** The server that the player joined last. */
-    private static ServerInfo server;
 
     private Views() {}
 
@@ -199,7 +197,7 @@ final class Views {
         JsonObject view = screen instanceof HandledScreen ? Boxes.tell(client, (HandledScreen) screen)
                 : Papers.owns(screen) ? Papers.tell(client, screen)
                 : describe(client, screen);
-        view.addProperty("home", client.world == null || screen instanceof DownloadingTerrainScreen);
+        view.addProperty("home", client.world == null);
         String now = view.toString();
         if (!now.equals(last)) {
             last = now;
@@ -215,17 +213,25 @@ final class Views {
 
     /** The game opens or saves a world and draws nothing itself in the meantime. */
     static void wait(MinecraftClient client, String title, String note, float at) {
-        open = null;
-        last = "";
         JsonObject view = new JsonObject();
         view.addProperty("kind", "wait");
+        view.addProperty("way", "open");
         view.addProperty("title", title);
         view.addProperty("note", note);
         view.addProperty("at", at);
-        view.addProperty("cancel", false);
-        view.addProperty("home", true);
-        News.next.add("view", view);
-        News.next.add("tip", JsonNull.INSTANCE);
+        way(client, view);
+    }
+
+    /** Show how far something is, over whatever the game draws or doesn't draw. */
+    static void way(MinecraftClient client, JsonObject view) {
+        open = null;
+        view.addProperty("home", client.world == null);
+        String now = view.toString();
+        if (!now.equals(last)) {
+            last = now;
+            News.next.add("view", view);
+            News.next.add("tip", JsonNull.INSTANCE);
+        }
     }
 
     static boolean hasTip() {
@@ -260,8 +266,6 @@ final class Views {
         } else if (screen instanceof CommandBlockScreen) {
             set("order", "");
             order = null;
-        } else if (screen instanceof ConnectScreen) {
-            server = client.getCurrentServerEntry();
         } else if (Papers.owns(screen)) {
             Papers.opened(screen);
         }
@@ -313,40 +317,18 @@ final class Views {
             view.addProperty("link", Reach.<String>get(screen, ConfirmChatLinkScreen.class, "t"));
             view.addProperty("warn", Reach.<Boolean>get(screen, ConfirmChatLinkScreen.class, "u"));
         } else if (screen instanceof ConfirmScreen) {
-            view.addProperty("kind", "ask");
-            view.addProperty("title", Formatting.strip(Reach.<String>get(screen, ConfirmScreen.class, "f")));
+            boolean pack = pack(client, screen);
+            view.addProperty("kind", pack ? "pack" : "ask");
+            view.addProperty("title", pack ? "Use the pack from " + client.getCurrentServerEntry().name + "?"
+                    : Formatting.strip(Reach.<String>get(screen, ConfirmScreen.class, "f")));
             view.addProperty("note", Formatting.strip(Reach.<String>get(screen, ConfirmScreen.class, "r")));
             view.addProperty("yes", Reach.<String>get(screen, ConfirmScreen.class, "g"));
             view.addProperty("no", Reach.<String>get(screen, ConfirmScreen.class, "h"));
             view.addProperty("wait", Reach.<Integer>get(screen, ConfirmScreen.class, "t") > 0);
         } else if (screen instanceof DisconnectedScreen) {
-            Text reason = Reach.get(screen, DisconnectedScreen.class, "f");
-            JsonArray lines = new JsonArray();
-            for (String line : plain(text(reason)).split("\n")) {
-                lines.add(spans(line, 0xe4e7ee));
-            }
-            view.addProperty("kind", "lost");
-            view.addProperty("title", Reach.<String>get(screen, DisconnectedScreen.class, "a"));
-            view.add("lines", lines);
-            view.addProperty("server", server == null ? "" : server.name);
+            view = Lost.tell(client, (DisconnectedScreen) screen);
         } else {
-            boolean connecting = screen instanceof ConnectScreen;
-            String title = "";
-            String note = connecting ? "Connecting" : "Joining the world";
-            view.addProperty("kind", "wait");
-            view.addProperty("at", -1);
-            view.addProperty("cancel", connecting);
-            if (screen instanceof ProgressScreen) {
-                title = Reach.get(screen, ProgressScreen.class, "a");
-                note = Reach.get(screen, ProgressScreen.class, "f");
-                view.addProperty("at", Reach.<Integer>get(screen, ProgressScreen.class, "g") / 100f);
-            } else if (client.getCurrentServerEntry() != null) {
-                title = client.getCurrentServerEntry().name;
-            } else if (client.getServer() != null) {
-                title = client.getServer().getServerName();
-            }
-            view.addProperty("title", title == null ? "" : Formatting.strip(title));
-            view.addProperty("note", note == null ? "" : Formatting.strip(note));
+            view = Way.tell(client);
         }
         return view;
     }
@@ -354,13 +336,6 @@ final class Views {
     // ---------- What the pointer is over ----------
 
     /** Remember where something is, so that the pointer can find it. */
-    /** Say what a failed connection means, without the name of the Java error. */
-    private static String plain(String reason) {
-        return reason.contains("Connection refused") ? "Nothing answers at this address. The server may be offline."
-                : reason.contains("timed out") ? "The server took too long to answer."
-                : reason.replaceFirst("^(?:[a-z]+\\.)+[A-Za-z]+(?:Exception|Error): ", "");
-    }
-
     static void place(int what, int id, float[] at, float[] clip) {
         float left = Math.max(at[0], clip[0]);
         float top = Math.max(at[1], clip[1]);
@@ -678,6 +653,12 @@ final class Views {
         }
     }
 
+    /** Whether this is the question about a server's resource pack. */
+    private static boolean pack(MinecraftClient client, Screen screen) {
+        return screen.getClass() == ConfirmScreen.class && client.getCurrentServerEntry() != null
+                && I18n.translate("multiplayer.texturePrompt.line1").equals(Reach.<String>get(screen, ConfirmScreen.class, "f"));
+    }
+
     private static void button(Screen screen, Class<?> in, String field) {
         ButtonWidget button = Reach.get(screen, in, field);
         Reach.call(screen, Screen.class, "a", new Class<?>[] {ButtonWidget.class}, button);
@@ -700,23 +681,17 @@ final class Views {
             }
             Object asked = Reach.get(screen, ConfirmScreen.class, "a");
             int id = Reach.<Integer>get(screen, ConfirmScreen.class, "i");
+            ServerInfo from = pack(client, screen) ? client.getCurrentServerEntry() : null;
             ((net.minecraft.client.gui.widget.IdentifiableBooleanConsumer) asked).confirmResult(what.equals("yes"), id);
+            if (from != null && which == 0) {
+                // The game would never ask again.
+                from.setResourcePackState(ServerInfo.ResourcePackState.PROMPT);
+                net.minecraft.client.option.ServerList.updateServerListEntry(from);
+            }
         } else if (screen instanceof ConnectScreen) {
             Reach.call(screen, Screen.class, "a", new Class<?>[] {ButtonWidget.class}, new ButtonWidget(0, 0, 0, ""));
         } else if (screen instanceof DisconnectedScreen) {
-            if (what.equals("again") && server != null) {
-                Portal.enter(new Runnable() {
-                    @Override
-                    public void run() {
-                        client.setScreen(new ConnectScreen(new TitleScreen(), client, server));
-                    }
-                });
-            } else {
-                client.setScreen(new TitleScreen());
-                if (what.equals("servers")) {
-                    News.next.addProperty("page", "servers");
-                }
-            }
+            Lost.press(client, screen, what, which);
         }
     }
 
@@ -763,6 +738,8 @@ final class Views {
             } else if (client.currentScreen == screen) {
                 client.setScreen(null);
             }
+        } else if (screen instanceof DisconnectedScreen) {
+            Lost.send(client, text);
         } else if (screen instanceof CommandBlockScreen) {
             typed(client, screen, "order", text);
             button(screen, CommandBlockScreen.class, "i");

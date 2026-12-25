@@ -144,7 +144,7 @@ final class News {
         next.add("options", all);
     }
 
-    private static String when(long time, boolean clock) {
+    static String when(long time, boolean clock) {
         Calendar now = Calendar.getInstance();
         Calendar then = Calendar.getInstance();
         then.setTimeInMillis(time);
@@ -218,12 +218,33 @@ final class News {
         }
     }
 
-    private static String ago(long time) {
+    static String ago(long time) {
         long minutes = Math.max(0, System.currentTimeMillis() - time) / 60000;
         long hours = minutes / 60;
         return minutes < 2 ? "just now" : minutes < 60 ? minutes + " minutes ago" : hours == 1 ? "an hour ago"
                 : hours < 24 ? hours + " hours ago" : hours < 48 ? "yesterday" : hours < 24 * 14 ? hours / 24 + " days ago"
                 : "on " + when(time, false);
+    }
+
+    /** What the menu says about a place, such as "Survival, day 12". */
+    static String about(String id) {
+        for (Spot each : LAST) {
+            if (each.one.get("id").getAsString().equals(id)) {
+                return each.one.get("note").getAsString();
+            }
+        }
+        return "";
+    }
+
+    /** The folder and name of the world that was open last, or null. */
+    static String[] lastWorld() {
+        for (Spot each : LAST) {
+            String id = each.one.get("id").getAsString();
+            if (id.startsWith("world:")) {
+                return new String[] {id.substring(6), each.one.get("name").getAsString()};
+            }
+        }
+        return null;
     }
 
     /** The place some steps further in the menu's list, and around its end. */
@@ -311,6 +332,7 @@ final class News {
                 LAST.add(new Spot("world:" + folder, one.get("name").getAsString(), one.get("mode").getAsString()
                         + ", day " + (more.getTime() / 24000 + 1), world.getLastPlayed(), picture(folder)));
             }
+            damaged(client, list);
         } catch (Exception problem) {
             Hooks.say("Could not list the worlds. " + problem);
             say("Your worlds couldn't be listed. The game's log says why.");
@@ -330,6 +352,28 @@ final class News {
             }
         }
         next.add("trash", gone);
+    }
+
+    /** Worlds that can't be read. The game's own list leaves them out, as if they were gone. */
+    private static void damaged(MinecraftClient client, JsonArray list) {
+        File[] all = saves().listFiles();
+        for (int i = 0; all != null && i < all.length; i++) {
+            if (!new File(all[i], "level.dat").isFile()
+                    || client.getCurrentSave().getLevelProperties(all[i].getName()) != null) {
+                continue;
+            }
+            JsonObject one = new JsonObject();
+            for (String empty : new String[] {"level", "type", "kind", "code", "seed", "day", "when"}) {
+                one.addProperty(empty, "");
+            }
+            one.addProperty("id", all[i].getName());
+            one.addProperty("name", all[i].getName());
+            one.addProperty("mode", "Damaged");
+            one.addProperty("cheats", false);
+            one.addProperty("size", size(all[i]));
+            one.addProperty("picture", picture(all[i].getName()));
+            list.add(one);
+        }
     }
 
     static String name(File world) {

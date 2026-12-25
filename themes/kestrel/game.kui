@@ -89,6 +89,10 @@ state sure = ""        // The backup that is about to be used or deleted
 state more_backups = false
 state measured = "Simple" // How much the page about speed says
 state shot = ""          // The screenshot that shows large
+state lost_address = ""  // The address that didn't work, while it is corrected
+state lost_open = false  // The details about a lost connection
+state lost_sure = false  // Asking before a backup takes a world's place
+state pack_always = false  // The answer about a server's pack counts from now on
 state arranging = false  // The widgets in the pause menu can be moved
 state making = false     // How to make a widget shows
 state writing = false    // The note in the pause menu is being written
@@ -717,14 +721,7 @@ part Skins() {
     }
   }
 }
-part Loading() {
-  Dim()
-  column {
-    absolute: true  left: edge  right: edge  bottom: 28  gap: 12
-    Loud(loading, tiny ? 54 : 81)
-    Said("Opening the world")
-  }
-}
+part Loading() { column { absolute: true  left: 0  right: 0  bottom: 0  fill: night  enter 300ms out { y: 100% }  Band(loading, "Opening the world", false, "open", false) } }
 
 // What just happened, over the main menu and its pages.
 part Toast() {
@@ -3509,35 +3506,116 @@ part Credits() {
 
 // ---------- Between places ----------
 
-part Between(name) { text { text: name  size: clamp(width * 0.06, 38, 76)  font: big  weight: 400  line: 1.15  wrap: true } }
-part Wait() {
-  column {
-    absolute: true  left: 0  right: 0  bottom: 0  padding: clamp(width * 0.04, 24, 56)  gap: 14
-    Between(view.title == "" ? view.note : view.title)
-    if view.at >= 0 { Meter(view.at, min(width - 48, 420), accent) }
-    row {
-      gap: 16  align: center
-      if view.title != "" { text { text: view.note  size: 16 } }
-      if view.cancel { row { radius: 2  on click { view_press("cancel") }  Btn("Cancel", false) } }
+let way = view and view.kind == "wait" ? view.way : ""
+// The name of where it goes, how far it is and what happens right now.
+part Band(name, note, late, how, cancel) {
+  row {
+    height: 8  gap: how == "join" ? 4 : 0  shrink: 0  fill: how == "join" ? night : faint
+    if how == "join" {
+      each n in range(3) { box { grow: 1  height: 8  fill: faint  box { height: 8  fill: accent  width: 100% * (light ? clamp(light.at * 3 - n, 0, 1) : 0) } } }
+    } else if how == "travel" {
+      box { absolute: true  left: 100% * (light ? light.slide : 0)  top: 0  bottom: 0  width: 18%  fill: accent }
+    } else { box { height: 8  fill: accent  width: 100% * (light and way != "" ? light.at : 0) } }
+  }
+  row {
+    gap: 16  align: center  padding: tiny ? [10, 14, 14, 14] : [14, 24, 18, 24]
+    column {
+      grow: 1  width: 0  gap: 4
+      text { text: name  font: big  size: tiny ? 27 : 40.5  weight: 400  line: 1.05  clip: true }
+      text { text: note  size: 14  line: 1.4  color: late ? ink : soft  wrap: true }
     }
+    if contains(["open", "make", "pack"], how) and light and way != "" { text { text: round(light.at * 100) + "%"  font: big  size: tiny ? 27 : 40.5  weight: 400  line: 1.05  shrink: 0 } }
+    if cancel { row { radius: 2  on click { view_press("cancel") }  Btn("Cancel", false) } }
   }
 }
-part Lost() {
-  column {
-    absolute: true  left: 0  right: 0  bottom: 0  padding: clamp(width * 0.04, 24, 56)  gap: 16
-    Between("Disconnected")
-    column { each l in view.lines { row { wrap: true  max_width: 720  each w in l { text { text: w.text  color: w.color  size: 16  weight: w.bold ? 760 : 560  line: 1.45  wrap: true } } } } }
-    row {
-      gap: 10
-      if view.server != "" { row { radius: 2  autofocus: true  label: "Join " + view.server + " again"  on click { view_press("again") }  Btn("Join again", true) } }
-      row { radius: 2  on click { view_press("servers") }  Btn("Servers", false) }
-      row { radius: 2  on click { view_press("menu") }  Btn("Main menu", false) }
+part Light() { if light { image { absolute: true  left: 0  top: 0  width: light.w  height: light.h  source: light.picture  crisp: true } } }
+part Wait() {
+  if view.title != "" {
+    if way == "open" or way == "make" {
+      column { absolute: true  left: 0  right: 0  bottom: 0  fill: night  y: view.done ? 100% : 0  animate y 300ms  Band(view.title, view.note, view.late, way, view.cancel) }
+    } else {
+      column { absolute: true  left: 0  right: 0  bottom: 0  fill: night  y: view.done ? 100% : 0  animate y 300ms  enter 300ms out { y: 100% }  Band(view.title, view.note, view.late, way, view.cancel) }
     }
   }
 }
 
+part Runs(all) {
+  row {
+    wrap: true  min_height: 21
+    each w in all {
+      if w.link >= 0 { row { on click { view_press("link " + w.link) }  label: w.text  text { text: w.text  color: hover ? lighter : w.color  weight: 700  line: 1.5 }  box { absolute: true  left: 0  right: 0  bottom: 1  height: 2  fill: hover ? lighter : lit } } }
+      else { text { text: w.text  color: w.color  size: 14  weight: w.bold ? 760 : 560  line: 1.5  wrap: true } }
+    }
+  }
+}
+part Does(what, name, main) { row { radius: 2  label: name  on click { view_press(what) }  Btn(name, main) } }
+part Lost() {
+  column {
+    absolute: true  right: clamp(width * 0.07, 12, 110)  top: 50%  y: -50%  width: min(520, width * 0.66 - 12)  max_height: height - 24
+    fill: base  padding: [20, 10, 20, 22]  enter 200ms out { opacity: 0 }
+    column {
+      min_height: 0  scroll: true  padding: [0, 12, 0, 0]
+      text { text: view.title  font: big  size: tiny ? 27 : 40.5  weight: 400  line: 1.05  wrap: true  margin: [0, 0, 8, 0] }
+      if view.text != "" { text { text: view.text  size: 14  line: 1.5  wrap: true } }
+      if len(view.lines) {
+        column { margin: [6, 0, 0, 0]  padding: [12, 14]  radius: 2  fill: led  text { text: "The server’s message"  size: 13  color: soft  margin: [0, 0, 4, 0] }  each l in view.lines { Runs(l) } }
+      }
+      if view.why == "address" {
+        row { height: 40  margin: [12, 0, 0, 0]  radius: 2  align: center  shrink: 0  Field()  input { bind: lost_address  height: 40  padding: [0, 12]  radius: 2  autofocus: true  caret: "end"  limit: 120  grow: 1  label: "Server address"  placeholder: "Server address"  on submit { view_send(lost_address) } } }
+        if view.mean {
+          row { margin: [14, 0, 0, 0]  padding: [8, 12]  gap: 12  radius: 2  align: center  fill: led  column { grow: 1  width: 0  Name(view.mean.name)  text { text: view.mean.address  size: 13  color: soft  clip: true } }  Does("mean", "Use this", false) }
+        }
+      }
+      if view.live != "" { row { margin: [12, 0, 0, 0]  gap: 8  align: center  min_height: 20  color: view.back ? good_ink : soft  Glyph(view.back ? i_check : i_stats, 14)  text { text: view.live  size: 13  wrap: true  min_width: 0 } } }
+      row {
+        gap: 8  wrap: true  margin: [16, 0, 0, 0]
+        if view.why == "address" { row { radius: 2  on click { view_send(lost_address) }  Btn("Try this address", true) } }
+        if view.why == "offline" and not view.back and view.world != "" { Does("last", "Play " + view.world, true) }
+        if view.backup != "" { row { radius: 2  on click { set lost_sure = true }  Btn("Open the backup", true) } }
+        if contains(["silent", "dropped", "sent", "later", "sign", "offline"], view.why) and view.server != "" { Does("again", "Join again", view.why != "sign" and (view.why != "offline" or view.back or view.world == "")) }
+        if view.why == "damaged" { Does("files", "Show its folder", false)  Does("worlds", "Worlds", false) } else { Does("servers", "Servers", false) }
+        Does("menu", "Main menu", false)
+      }
+      column {
+        margin: [16, 0, 0, 0]
+        row {
+          label: lost_open ? "Details, open" : "Details, closed"  min_height: 36  align: center  radius: 2  on click { set lost_open = not lost_open }
+          text { text: "Details"  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1 }  Glyph(lost_open ? i_up : i_down, 14)
+        }
+        if lost_open {
+          each f in view.facts { row { gap: 12  padding: [5, 0]  text { text: f.name  size: 13  color: soft  shrink: 0 }  text { text: f.value  size: 13  grow: 1  width: 0  text_align: "end"  wrap: true } } }
+          row { margin: [8, 0, 0, 0]  row { radius: 2  on click { copy(view.copy, "Copied.") }  Btn("Copy", false) } }
+        }
+      }
+    }
+  }
+  if lost_sure and view.backup != "" {
+    box {
+      absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0b0e12c4  modal: true  on outside { set lost_sure = false }  enter 150ms { opacity: 0 }
+      column {
+        width: min(440, width - 32)  padding: 22  gap: 12  radius: 4  fill: base
+        Title2("Open the backup?")
+        text { text: "It is from " + view.backup + ". What you did after that is not in it."  color: soft  wrap: true  line: 1.4 }
+        text { text: "The damaged world stays, with (damaged) after its name."  color: soft  wrap: true  line: 1.4 }
+        row { gap: 8  margin: [6, 0, 0, 0]  row { radius: 2  on click { set lost_sure = false  view_press("restore") }  Btn("Open it", true) }  row { radius: 2  autofocus: true  on click { set lost_sure = false }  Btn("Cancel", false) } }
+      }
+    }
+  }
+}
+// A server offers a resource pack.
+part Offered() {
+  column {
+    absolute: true  left: 50%  top: 50%  x: -50%  y: -50%  width: min(460, width - 28)  padding: [20, 22]  gap: 8  radius: 4  fill: base  enter 160ms out { opacity: 0 }
+    text { text: view.title  font: big  size: tiny ? 27 : 40.5  weight: 400  line: 1.05  wrap: true }
+    text { text: "It changes how things look and sound on this server only. Some servers don’t let you play without it."  size: 14  color: soft  wrap: true  line: 1.45 }
+    row { gap: 14  align: center  min_height: 48  Words("Always for this server", "You can change it in the pause menu", "")  row { radius: 2  label: "Always for this server" + (pack_always ? ", on" : ", off")  on click { set pack_always = not pack_always }  Switch(pack_always) } }
+    row { gap: 8  margin: [8, 0, 0, 0]  Does(pack_always ? "yes 1" : "yes", "Use it", true)  Does(pack_always ? "no 1" : "no", "Not now", false) }
+  }
+}
+
 part View() {
-  if view.home { Home()  if not (stage and stage.veil == "portal") { Dim() } }
+  if view.home { Home()  if not light and not (stage and stage.veil == "portal") { Dim() } }
+  Light()
   if boxed { Boxes() }
   if kind == "chat" { Say() }
   if kind == "sign" { Sign() }
@@ -3546,6 +3624,7 @@ part View() {
   if kind == "credits" { Credits() }
   if kind == "wait" { Wait() }
   if kind == "lost" { Lost() }
+  if kind == "pack" { Offered() }
 }
 
 // What shows above the items: words about what the pointer is on.
@@ -3566,10 +3645,10 @@ screen over {
 
 screen game {
   pixel: 2  color: ink  size: 14  weight: 560  ring: lamp
-  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0b0e1260 : kind == "credits" ? #0f141bf2 : kind == "sign" or kind == "book" ? #0b0e1248 : kind == "wait" and not view.home ? #0f141b : clear) : status == "home" or away or (status == "quick" and page == "") ? clear : status == "dead" ? #3d0f0bb8 : #0b0e1280
+  fill: status == "view" ? (boxed or kind == "command" or kind == "link" ? #0b0e1260 : kind == "credits" ? #0f141bf2 : kind == "sign" or kind == "book" ? #0b0e1248 : kind == "pack" ? #0b0e1280 : clear) : status == "home" or away or (status == "quick" and page == "") ? clear : status == "dead" ? #3d0f0bb8 : #0b0e1280
   animate fill 260ms
   if status == "view" { View() }
-  if status == "home" { Home() }
+  if status == "home" { Home()  Light() }
   if status == "view" { }
   else if loading { Loading() }
   else if page == "skin" { Skins() }
@@ -3583,7 +3662,7 @@ screen game {
   else if status == "quick" { Quick() }
   else if status != "closed" and familiar and status == "paused" { OldPause() }
   else if status != "closed" { Pause() }
-  if status == "home" and not entering and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
+  if kind == "lost" and status == "view" or status == "home" and not entering and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
   if app_ask != "" { Sure() }
   if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
   if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", "You can restore it under Deleted.", "Delete") } } }

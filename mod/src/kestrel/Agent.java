@@ -55,7 +55,7 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 11);
+        CALLS.put(CLIENT, 12);
         CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 38);
         CALLS.put(WORLD_RENDERER, 6);
@@ -458,6 +458,10 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitMethodInsn(int code, String owner, String name, String type, boolean shared) {
             String to = owner + "." + name + type;
+            if (id.equals("ave.a(Ljava/lang/String;Ljava/lang/String;Ladp;)V") && to.equals("java/lang/Thread.sleep(J)V")) {
+                call(HOOKS, "nap", type); // startIntegratedServer
+                return;
+            }
             if (id.startsWith("ave.") && owner.equals("org/lwjgl/opengl/Display")
                     && (name.equals("update") || name.equals("setFullscreen"))) {
                 call(HOOKS, name, type);

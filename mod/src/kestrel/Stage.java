@@ -211,6 +211,10 @@ final class Stage {
         if (next != null) {
             if (client.world != null) {
                 Portal.change(client);
+                if (client.isIntegratedServerRunning()) {
+                    int to = ((ClientWorld) next).dimension.getType();
+                    Way.begin(Way.TRAVEL, to == -1 ? "The Nether" : to == 1 ? "The End" : "The Overworld", "");
+                }
             }
             drop(client);
         } else if (client.world != null && client.player != null) {
@@ -693,8 +697,12 @@ final class Stage {
     }
 
     static boolean built(MinecraftClient client) {
-        Set<?> left = Reach.get(client.worldRenderer, WorldRenderer.class, "l"); // chunksToRebuild
-        return left.size() < 8;
+        return unbuilt(client) < 8;
+    }
+
+    /** How many parts of the land near the player still have to be built. */
+    static int unbuilt(MinecraftClient client) {
+        return Reach.<Set<?>>get(client.worldRenderer, WorldRenderer.class, "l").size(); // chunksToRebuild
     }
 
     /** Into the player's eyes, and then into the game. */
@@ -845,15 +853,20 @@ final class Stage {
 
     private static void step(MinecraftClient client, boolean home) {
         // Coming back from a game, or from one that didn't open.
-        if (left != null || home && inside && Requests.loading.isEmpty()) {
-            if (left != null) {
-                Place place = left;
-                left = null;
-                show(client, place, leftWorld);
-                leftWorld = null;
-                unseen = true;
-                frames = 0;
-            }
+        if (left != null) {
+            Place place = left;
+            left = null;
+            show(client, place, leftWorld);
+            leftWorld = null;
+            unseen = true;
+            frames = 0;
+            inside = true;
+            now = eyes();
+            figure.stand(at.x, at.y, at.z, at.yaw, at.yaw, at.pitch);
+            state = "play";
+        }
+        // The light goes out first, over what the player saw last.
+        if (home && inside && Requests.loading.isEmpty() && !Way.leaving()) {
             now = eyes();
             state = "play";
             veil = "";

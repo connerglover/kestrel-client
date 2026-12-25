@@ -151,6 +151,10 @@ final class Parts {
             lines.add("right", list(client, Reach.<List<String>>call(own, DebugHud.class, "c", new Class<?>[0])));
             all.add("debug", lines);
         }
+        JsonObject weak = Way.weak(client);
+        if (weak != null) {
+            all.add("weak", weak);
+        }
         String text = all.toString();
         if (!text.equals(last)) {
             last = text;

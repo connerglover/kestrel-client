@@ -115,10 +115,7 @@ final class Requests {
         try (Reader details = new InputStreamReader(new FileInputStream(launch), "UTF-8")) {
             JsonElement world = new JsonParser().parse(details).getAsJsonObject().get("world");
             if (world != null && world.isJsonPrimitive()) {
-                JsonArray ask = new JsonArray();
-                ask.add(new JsonPrimitive("world_play"));
-                ask.add(world);
-                WAITING.add(ask);
+                open(world.getAsString());
             }
         } catch (Exception problem) {
             Hooks.say("Could not read which world to open. " + problem);
@@ -520,13 +517,30 @@ final class Requests {
 
     // ---------- Worlds ----------
 
+    /** Open a world, as if the player had chosen it in the menu. */
+    static void open(String world) {
+        JsonArray ask = new JsonArray();
+        ask.add(new JsonPrimitive("world_play"));
+        ask.add(new JsonPrimitive(world));
+        WAITING.add(ask);
+    }
+
+    /** Delete what Kestrel itself has unpacked. */
+    static void clear(File part) {
+        File[] all = part.listFiles();
+        for (int i = 0; all != null && i < all.length; i++) {
+            clear(all[i]);
+        }
+        part.delete();
+    }
+
     static void open(File folder) throws IOException {
         folder.mkdirs();
         java.awt.Desktop.getDesktop().open(folder);
     }
 
     /** A folder name that no world uses yet. */
-    private static String free(File in, String name) {
+    static String free(File in, String name) {
         String clean = name.trim().replaceAll("[^\\p{L}\\p{N} ()_-]", "_").trim();
         if (clean.isEmpty() || clean.matches("(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]")) {
             clean = "World" + clean;
@@ -625,6 +639,7 @@ final class Requests {
                 News.next.addProperty("loading", name);
                 // While the game puts the world together, its own picture shows.
                 News.next.addProperty("backdrop", News.picture(folder));
+                Way.begin(info == null ? Way.OPEN : Way.MAKE, name, info == null ? News.about("world:" + folder) : "");
                 client.startIntegratedServer(folder, name, info);
             }
         });
@@ -668,7 +683,9 @@ final class Requests {
         }
         final File world = inside(News.saves(), first);
         final String title = News.name(world);
-        if (name.equals("world_play")) {
+        if (name.equals("world_play") && client.getCurrentSave().getLevelProperties(first) == null) {
+            Lost.damaged(client, first);
+        } else if (name.equals("world_play")) {
             play(client, first, title, null);
         } else if (name.equals("world_rename")) {
             String to = args.get(2).getAsString().trim();

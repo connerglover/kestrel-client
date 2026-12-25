@@ -69,6 +69,17 @@ Playing a world other than the one on show flies away from here first, and then 
 
 Tried on 2026-12-23 with two test games on one computer: joining from the page, moving to another world of that server, a server that doesn't answer, and 1280 x 720. Not tried: networks with several servers behind one address, a server's resource pack during the portal, and a server with an icon of its own.
 
+### Loading and lost connection
+
+`Way.java` follows the way into a world, to a server, between places and out again. `Lost.java` finds out why a connection ended. On the way the picture is dark, and the kestrel's lantern lights as much of it as is done. Where nobody knows how much is left, nothing pretends to.
+
+- When a server says nothing for 3 seconds, the HUD says so.
+- After a lost connection Kestrel asks that server every five seconds whether it answers again, like the server list does. Whether the computer is online is a name lookup of Mojang's session server.
+- A world that can't be read isn't opened. If Kestrel has a backup, it offers that one. The damaged world stays, with "(damaged)" after its name.
+- Minecraft forgets which server it was when that server sends the player out, never moves the bar of a pack's download, and can't take its first server pack because a folder is missing. Kestrel fills these in.
+
+Tried on 2026-12-24 with two test games on one computer: opening, making and leaving a world, the End, joining, a server that stood still for seven seconds, being sent out with colors and a link, joining again, a server that isn't there, a wrong address and the right one from the list, a server's pack once and always, a damaged world and its backup, at 1280 x 720, 854 x 480 and 2560 x 1440. Not tried: a server on a real network, a computer without internet, an expired sign-in, and a server of another version. Signing in again only works in the launcher, and a corrected address isn't saved to the list.
+
 The pause menu blurs the game behind it, and the HUD stays away until it closes. Settings leave both clear, so that changes can be seen. This world, or Server, opens beside the menu, in the widgets' place.
 
 The death screen says what happened, the score and where the player's things are. One button keeps that place in the notes, where the compass can show it. In a Hardcore world it offers to leave or delete the world instead.

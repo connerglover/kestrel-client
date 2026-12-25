@@ -654,10 +654,21 @@ screen hud {
 
   }
 
+  // A server that has gone quiet, before the game gives up on it.
+  if game.weak {
+    let weak = game.weak
+    row {
+      absolute: true  left: 50%  x: -50%  top: 60  padding: [7, 11]  gap: 8  pixel: look.step  radius: look.corner  align: center
+      fill: look.back  color: look.text  size: 12  weight: 640  enter 220ms out { y: -10  opacity: 0 }
+      box { width: 7  height: 7  fill: weak.again ? look.good : look.warn }
+      text { text: weak.again ? "Connected again" : "No answer from " + weak.server + " for " + weak.seconds + " s" }
+    }
+  }
+
   // What Kestrel itself has to say, such as which profile a server switched to.
   if message != "" {
     row {
-      absolute: true  left: 50%  x: -50%  top: 64  min_height: 40  max_width: min(width - 32, 560)  padding: [6, 16]  pixel: look.step  radius: look.corner  align: center
+      absolute: true  left: 50%  x: -50%  top: game.weak ? 96 : 64  min_height: 40  max_width: min(width - 32, 560)  padding: [6, 16]  pixel: look.step  radius: look.corner  align: center
       fill: look.back  color: look.text  size: 15  weight: 680  enter 220ms out { y: -10  opacity: 0 }
       text { text: message  wrap: true }
     }

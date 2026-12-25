@@ -73,6 +73,10 @@ impl Moment {
             days: since / 86400.,
         }
     }
+    /// The same day at another hour.
+    pub fn at(self, hour: f64) -> Self {
+        Self { hour, ..self }
+    }
 }
 #[cfg(windows)]
 fn hour(_: f64) -> f64 {
@@ -251,6 +255,10 @@ impl Flight {
             rgba: c.rgba,
         }
     }
+    /// The land without the bird, for whoever draws it elsewhere.
+    pub fn land(&mut self, when: Moment, sun: f64, still: bool) -> Picture {
+        self.draw(when, [-9., 0.], sun, still)
+    }
     fn bird(&self, c: &mut Canvas, light: &Light, t: f64, bird: [f64; 2], still: bool) {
         let (w, h, night) = (f64::from(c.w), f64::from(c.h), light.night);
         let drift = |n: f64| if still { 0. } else { n };
@@ -299,6 +307,112 @@ impl Flight {
         c.rect(flame, lx, ly + 2, 1, 3);
     }
 }
+
+/// The dark with the bird in it, whose lantern shows what is already there.
+/// Lengths are in cells.
+#[derive(Clone, Copy, Debug)]
+pub struct Way {
+    pub time: f64,
+    /// Where the middle of the bird is.
+    pub bird: [f64; 2],
+    /// Everything left of this is light, and so is a circle around the lantern.
+    pub front: f64,
+    pub circle: f64,
+    /// How dark the rest is, from 0 to 1.
+    pub dark: f64,
+    /// Whether the lantern burns, from 0 to 1.
+    pub lit: f64,
+    /// It opens onto what is behind it, from the middle out. From 0 to 1.
+    pub open: f64,
+    pub still: bool,
+}
+/// Every cell is dark or not. The edge is a pattern, never a blur.
+pub fn way([w, h]: [u32; 2], way: Way, land: Option<&Picture>) -> Picture {
+    let Way { time: t, lit, .. } = way;
+    let [wide, high] = [w, h].map(f64::from);
+    let drift = |n: f64| if way.still { 0. } else { n };
+    let beat = (t * if lit < 0.5 { 5. } else { 9. }).sin();
+    let which = match beat {
+        _ if way.still => 0,
+        b if b > 0.35 => 2,
+        b if b > -0.35 => 1,
+        _ => 0,
+    };
+    let poses = POSES.get_or_init(|| [1.7, 1.42, 1.12].map(pose));
+    let pose = &poses[which];
+    let x0 = round(way.bird[0] - 27. + drift((t * 0.6).sin() * 2.));
+    let y0 = round(way.bird[1] - 22. + drift((t * 1.3).sin() * 2.));
+    let (lx, ly) = (x0 + 27, y0 + pose.low + 5);
+    let hole = way.open.powf(1.6) * wide.hypot(high) * 0.62;
+    let mut rgba = vec![0; (w * h * 4) as usize];
+    let night = [15., 20., 27.];
+    for (i, cell) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = ((i as u32 % w) as i32, (i as u32 / w) as i32);
+        let (cx, cy, step) = (f64::from(x), f64::from(y), dither(x, y));
+        if way.open > 0. {
+            let far = (cx - wide / 2.).hypot(cy - high * 0.45);
+            if way.open >= 1. || far + (step - 0.5) * 26. < hole {
+                continue;
+            }
+        }
+        let around = if way.circle > 0. {
+            (1. - f64::from(x - lx).hypot(f64::from(y - ly)) / way.circle) * 2.
+        } else {
+            0.
+        };
+        let dark = ((way.front - cx) / 26. + 0.5).max(around) <= step;
+        let below = land.and_then(|l| l.rgba.as_chunks::<4>().0.get(i));
+        *cell = match below {
+            Some(&[r, g, b, _]) if dark => {
+                let was = [r, g, b].map(f64::from);
+                let [r, g, b] = mix(was, night, way.dark).map(|c| c as u8);
+                [r, g, b, 255]
+            }
+            Some(&below) => below,
+            None if dark => [15, 20, 27, (way.dark * 255.) as u8],
+            None => [0; 4],
+        };
+    }
+    let mut dot = |color: Rgb, x: i32, y: i32, wide: i32, high: i32| {
+        let [r, g, b] = color.map(|c| c as u8);
+        for y in y.max(0)..(y + high).min(h as i32) {
+            for x in x.max(0)..(x + wide).min(w as i32) {
+                let i = ((y * w as i32 + x) * 4) as usize;
+                rgba[i..i + 4].copy_from_slice(&[r, g, b, 255]);
+            }
+        }
+    };
+    for (x, y, color) in &pose.dots {
+        dot(
+            mix(night, hex(*color), 0.5 + 0.5 * lit),
+            x0 + x,
+            y0 + y,
+            1,
+            1,
+        );
+    }
+    let burns = lit > 0.5;
+    dot(hex(0x2b3036), lx, y0 + pose.low + 1, 1, 2);
+    dot(hex(0x2b3036), lx - 3, ly - 2, 7, 1);
+    dot(hex(0x2b3036), lx - 3, ly + 5, 7, 1);
+    dot(
+        hex(if burns { 0xfff1cc } else { 0x27323f }),
+        lx - 2,
+        ly - 1,
+        5,
+        6,
+    );
+    let flame = hex(if burns { 0xffc46b } else { 0x3a4857 });
+    dot(flame, lx - 3, ly - 1, 1, 6);
+    dot(flame, lx + 3, ly - 1, 1, 6);
+    dot(flame, lx, ly + 2, 1, 3);
+    Picture {
+        width: w,
+        height: h,
+        rgba,
+    }
+}
+static POSES: std::sync::OnceLock<[Pose; 3]> = std::sync::OnceLock::new();
 
 /// The same view in the original, the balanced and the cinematic look: an idea of
 /// each, not what the game draws.
@@ -542,6 +656,25 @@ fn the_flight_never_jumps() {
     assert!(far(&paint(0.5, 5e6), &paint(12., 5e6)) > 30.);
 }
 
+#[test]
+fn the_light_shows_what_it_has_passed() {
+    let mut one = Way {
+        time: 0.,
+        bird: [100., 60.],
+        front: 100.,
+        circle: 0.,
+        dark: 0.9,
+        lit: 1.,
+        open: 0.,
+        still: true,
+    };
+    let dark = |p: &Picture, x: usize| p.rgba[(100 * 200 + x) * 4 + 3];
+    let half = way([200, 110], one, None);
+    assert_eq!([dark(&half, 10), dark(&half, 190)], [0, 229]);
+    one.open = 1.;
+    one.bird[1] = -200.;
+    assert!(way([200, 110], one, None).rgba.iter().all(|c| *c == 0));
+}
 #[test]
 fn mist_hides_nothing_or_everything_at_its_ends() {
     for dark in [false, true] {

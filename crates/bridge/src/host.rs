@@ -2271,10 +2271,8 @@ impl Host {
             if self.arrange.is_some() {
                 self.arrange(now, dpi, size)?;
             } else {
-                if kind == 1 {
-                    let calm = self.options.on("calm");
-                    self.menu.scenery(now, dpi, size, calm);
-                }
+                let calm = self.options.on("calm");
+                self.menu.scenery(now, dpi, size, calm, info.status);
                 self.menu.update(now, logical, &info, &self.options);
                 let menu = &mut self.menu;
                 self.share
