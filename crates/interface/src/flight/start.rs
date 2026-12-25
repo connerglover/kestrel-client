@@ -1,5 +1,5 @@
 //! The start screen: a lantern in the dark, the bird, the name, and then the light opens
-//! onto what comes next. The launcher and the game show the same one.
+//! onto the launcher.
 use super::{POSES, chance, dither, hex, mix, noise, pose, round};
 use crate::theme::Picture;
 use std::f64::consts::PI;
@@ -20,22 +20,16 @@ pub struct Start {
     /// Whether the scene behind has a bird of its own that takes over.
     pub joins: bool,
     pub still: bool,
-    /// Goes out without the flight, since what comes next has a bird and a light already.
-    pub fades: bool,
 }
 /// When the light starts to open, and when nothing of the start screen is left.
 pub const OPENS: f64 = 1.75;
 pub const OVER: f64 = 2.95;
-/// When it begins to go out instead.
-const FADES: f64 = 1.4;
 
 impl Start {
     /// How far the light has opened, from 0 to 1.
     pub fn open(&self) -> f64 {
         if self.still {
             part(self.end, 0.9, 1.3)
-        } else if self.fades {
-            part(self.end, FADES, FADES + 0.5)
         } else {
             part(self.end, OPENS, OPENS + 0.95)
         }
@@ -50,7 +44,7 @@ impl Start {
             ease(part(e, 0.2, 0.7))
         };
         let (x, y) = (w / 2. + (27. - all / 2.) * aside, h * 0.42);
-        if self.still || self.fades {
+        if self.still {
             return [x, y];
         }
         let long = if self.joins { 1.15 } else { 0.9 };
@@ -90,15 +84,14 @@ fn wide() -> i32 {
     long(NAME)
 }
 
-/// `note` says what is taking so long. Cells the light has opened are clear.
-pub fn start([w, h]: [u32; 2], s: Start, note: &str) -> Picture {
+/// Cells the light has opened are clear.
+pub fn start([w, h]: [u32; 2], s: Start) -> Picture {
     let Start {
         time: t,
         clock,
         load,
         end: e,
         still,
-        fades,
         ..
     } = s;
     let ([wide_f, high], [wi, hi]) = ([w, h].map(f64::from), [w, h].map(|n| n as i32));
@@ -127,8 +120,7 @@ pub fn start([w, h]: [u32; 2], s: Start, note: &str) -> Picture {
     let flare = drift((part(e, 0., 0.5) * PI).sin() * 0.25);
     let glow = high * (0.16 + 0.2 * load + 0.1 * ease(part(e, 0., 0.8))) * ease(wake) * flick;
     let glow = (glow * (1. + flare + drift((clock * 5.).sin() * 0.02))).max(1.);
-    let fades = still || fades;
-    let hole = if fades {
+    let hole = if still {
         0.
     } else {
         open.powf(2.2) * wide_f.hypot(high) * 1.4
@@ -151,7 +143,7 @@ pub fn start([w, h]: [u32; 2], s: Start, note: &str) -> Picture {
         let (x, y) = ((i as u32 % w) as i32, (i as u32 / w) as i32);
         let (far, step) = (f64::from(x - lx).hypot(f64::from(y - ly)), dither(x, y));
         let edge = far + (step - 0.5) * 26.;
-        if if fades {
+        if if still {
             open > step
         } else {
             hole > 0. && edge < hole
@@ -250,14 +242,6 @@ pub fn start([w, h]: [u32; 2], s: Start, note: &str) -> Picture {
             dot(wi / 2 - half + full, bar + y, hex(0xfff1cc), false);
         }
     }
-    let first = wi / 2 - long(note) / 2;
-    for (at, rows) in letters(note) {
-        for (y, row) in rows.into_iter().flatten().enumerate() {
-            for x in (0..16).filter(|x| row >> x & 1 == 1) {
-                dot(first + at + x, bar + 9 + y as i32, hex(0x7f8f9e), false);
-            }
-        }
-    }
     // The bird comes out of the dark with the light, until the scene has its own.
     if !(s.joins && hole > 70.) {
         let seen = part(t, 0.3, 0.7);
@@ -267,13 +251,13 @@ pub fn start([w, h]: [u32; 2], s: Start, note: &str) -> Picture {
                     bx + x,
                     by + y,
                     mix(ink, hex(*color), 0.35 + 0.65 * seen),
-                    !fades,
+                    !still,
                 );
             }
         }
         let mut block = |color: u32, x: i32, y: i32, w: i32, h: i32| {
             for (x, y) in (x..x + w).flat_map(|x| (y..y + h).map(move |y| (x, y))) {
-                dot(x, y, hex(color), !fades);
+                dot(x, y, hex(color), !still);
             }
         };
         if wake > 0. {
@@ -299,41 +283,25 @@ pub fn start([w, h]: [u32; 2], s: Start, note: &str) -> Picture {
     }
 }
 
-/// The letters that the start screen needs, from Jersey 10: how far each one goes and its
+/// The letters of the name, from Jersey 10: how far each one goes and its
 /// rows from the top, with the lowest bit on the left. Nothing else can draw text yet.
 #[rustfmt::skip]
-const LETTERS: [(char, i32, [u16; 12]); 21] = [
+const LETTERS: [(char, i32, [u16; 12]); 6] = [
     ('K', 7, [0x33, 0x33, 0x33, 0x1b, 0xf, 0x1f, 0x3b, 0x33, 0x33, 0x33, 0x0, 0x0]),
-    ('L', 6, [0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x1f, 0x1f, 0x0, 0x0]),
-    ('O', 8, [0x3e, 0x7f, 0x77, 0x63, 0x63, 0x63, 0x63, 0x77, 0x7f, 0x3e, 0x0, 0x0]),
-    ('S', 8, [0x3e, 0x7f, 0x63, 0x3, 0x3f, 0x7e, 0x60, 0x63, 0x7f, 0x3e, 0x0, 0x0]),
-    ('a', 8, [0x0, 0x0, 0x3e, 0x7f, 0x60, 0x7e, 0x7f, 0x63, 0x7f, 0x6e, 0x0, 0x0]),
-    ('d', 8, [0x60, 0x60, 0x7e, 0x7f, 0x63, 0x63, 0x63, 0x63, 0x7f, 0x6e, 0x0, 0x0]),
     ('e', 8, [0x0, 0x0, 0x3e, 0x7f, 0x63, 0x7f, 0x7f, 0x3, 0x7f, 0x3e, 0x0, 0x0]),
-    ('g', 8, [0x0, 0x0, 0x7e, 0x7f, 0x63, 0x63, 0x63, 0x7f, 0x6e, 0x60, 0x7f, 0x3e]),
-    ('h', 8, [0x3, 0x3, 0x3b, 0x7f, 0x63, 0x63, 0x63, 0x63, 0x63, 0x63, 0x0, 0x0]),
-    ('i', 3, [0x3, 0x3, 0x0, 0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x0, 0x0]),
     ('l', 3, [0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x3, 0x0, 0x0]),
-    ('m', 11, [0x0, 0x0, 0x19b, 0x3ff, 0x333, 0x333, 0x333, 0x333, 0x333, 0x333, 0x0, 0x0]),
-    ('n', 8, [0x0, 0x0, 0x3b, 0x7f, 0x63, 0x63, 0x63, 0x63, 0x63, 0x63, 0x0, 0x0]),
-    ('o', 8, [0x0, 0x0, 0x3e, 0x7f, 0x63, 0x63, 0x63, 0x63, 0x7f, 0x3e, 0x0, 0x0]),
-    ('p', 8, [0x0, 0x0, 0x3b, 0x7f, 0x63, 0x63, 0x63, 0x63, 0x7f, 0x3f, 0x3, 0x3]),
     ('r', 7, [0x0, 0x0, 0x1b, 0x3f, 0x17, 0x3, 0x3, 0x3, 0x3, 0x3, 0x0, 0x0]),
     ('s', 7, [0x0, 0x0, 0x1e, 0x3f, 0x3, 0x1f, 0x3e, 0x30, 0x3f, 0x1e, 0x0, 0x0]),
     ('t', 6, [0x4, 0x6, 0x6, 0x1f, 0x1f, 0x6, 0x6, 0x6, 0x1e, 0x1c, 0x0, 0x0]),
-    ('u', 8, [0x0, 0x0, 0x63, 0x63, 0x63, 0x63, 0x63, 0x63, 0x7f, 0x6e, 0x0, 0x0]),
-    ('x', 8, [0x0, 0x0, 0x63, 0x77, 0x3e, 0x1c, 0x3e, 0x77, 0x63, 0x63, 0x0, 0x0]),
-    ('y', 7, [0x0, 0x0, 0x33, 0x33, 0x33, 0x33, 0x37, 0x3e, 0x1c, 0xe, 0x7, 0x3]),
 ];
 
 #[test]
 fn the_start_ends_with_nothing_left() {
-    for [still, fades] in [[false; 2], [true, false], [false, true]] {
+    for still in [false, true] {
         let mut s = Start {
             time: 0.1,
             load: 0.,
             still,
-            fades,
             to: [1.12, -0.4],
             ..Start::default()
         };
@@ -345,10 +313,10 @@ fn the_start_ends_with_nothing_left() {
                 .filter(|a| **a == 0)
                 .count()
         };
-        assert_eq!(clear(start([420, 236], s, "Loading sounds")), 0);
+        assert_eq!(clear(start([420, 236], s)), 0);
         (s.time, s.load, s.end) = (5., 1., 1.);
-        assert!(clear(start([420, 236], s, "")) < 420 * 236 / 2);
+        assert!(clear(start([420, 236], s)) < 420 * 236 / 2);
         s.end = OVER;
-        assert_eq!(clear(start([420, 236], s, "")), 420 * 236);
+        assert_eq!(clear(start([420, 236], s)), 420 * 236);
     }
 }

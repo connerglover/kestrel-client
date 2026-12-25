@@ -205,14 +205,6 @@ fn launcher() -> Option<Launch> {
         safe: details["safe"] == true,
     })
 }
-/// What the profile says about motion.
-pub fn calm() -> bool {
-    let own = launcher().and_then(|l| l.own);
-    let file = own.and_then(|own| std::fs::read(own.join("kestrel-options.json")).ok());
-    let all: serde_json::Value =
-        serde_json::from_slice(&file.unwrap_or_default()).unwrap_or_default();
-    all["game"]["calm"] == true
-}
 
 fn long<T: Wire>() -> usize {
     let mut length = 0;

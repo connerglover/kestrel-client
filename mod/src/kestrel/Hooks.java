@@ -136,6 +136,9 @@ public final class Hooks {
         }
     }
 
+    /** The window's size as one number, when it was last looked at. */
+    private static int sized;
+
     /**
      * Show the finished frame. A minimized window shows nothing and never waits
      * for the screen, so drawing on would pile up work that has to be finished
@@ -149,16 +152,22 @@ public final class Hooks {
         Speed.over();
         Start.over();
         Display.update();
-        Start.input();
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!client.options.fullscreen && Display.getWidth() > 0 && Display.getWidth() * 31 + Display.getHeight() != sized) {
+            // Leaving fullscreen brings back this size, not the one the game started with.
+            sized = Display.getWidth() * 31 + Display.getHeight();
+            Reach.set(client, MinecraftClient.class, "ah", Display.getWidth()); // tempWidth
+            Reach.set(client, MinecraftClient.class, "ai", Display.getHeight());
+        }
         // While the screen sets the pace, drivers hold the game back in the first
         // question after a picture, not in the call above. Otherwise a question
         // would only keep the game from working while the driver does.
-        if (MinecraftClient.getInstance().options.vsync) {
+        if (client.options.vsync) {
             org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_MATRIX_MODE);
         }
         Speed.mark(Speed.GAME);
         boolean hidden = Display.isCreated() && !Display.isVisible();
-        MinecraftClient.getInstance().skipGameRender = hidden;
+        client.skipGameRender = hidden;
         if (hidden) {
             try {
                 Thread.sleep(30);
@@ -174,13 +183,13 @@ public final class Hooks {
      */
     public static void setFullscreen(boolean on) throws org.lwjgl.LWJGLException {
         System.setProperty("org.lwjgl.opengl.Window.undecorated", String.valueOf(on));
-        Display.setLocation(on ? corner : -1, on ? 0 : -1);
+        Display.setLocation(on || corner < 0 ? corner : -1, on ? 0 : -1);
         // This makes the window again, as wide as the mode says.
-        boolean starts = Start.pause();
         Display.setDisplayMode(on ? Display.getDesktopDisplayMode() : Display.getDisplayMode());
-        if (starts) {
-            Start.resume();
-        }
+        // LWJGL gives the new window no border to resize it by, and only acts on a change.
+        Display.setResizable(false);
+        Display.setResizable(!on);
+        Start.again();
     }
 
     static void stop(Throwable problem) {

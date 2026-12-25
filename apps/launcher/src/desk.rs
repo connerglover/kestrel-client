@@ -374,7 +374,6 @@ impl Desk {
             to,
             joins: true,
             still,
-            fades: false,
         })
     }
     pub fn shows_news(&self) -> bool {
@@ -701,7 +700,7 @@ impl Desk {
                 ("h", long(cells[1])),
                 ("open", start.open().into()),
             ]);
-            let picture = flight::start(cells, start, "");
+            let picture = flight::start(cells, start);
             self.ui.set_picture(&name, Rc::new(picture));
             self.ui.set_datum("opening", shown.2.clone());
         }

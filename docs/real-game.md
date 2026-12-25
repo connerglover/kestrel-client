@@ -40,11 +40,11 @@ Every look and shader setting works in the Overworld, the Nether and the End. **
 
 ## The start screen
 
-A lantern lights up in the dark, the kestrel comes to it, and then the light opens onto the menu. The launcher and the game show the same one on every start. The game's ends sooner. A key or a click skips to the end.
+The game shows Kestrel's logo while it loads, and fades into the menu in 0.3 s. `Start.java` draws it in place of Mojang's, and again when the window changes between a window and fullscreen. The launcher keeps its animated start, from `crates/interface/src/flight/start.rs`.
 
-`Start.java` replaces Mojang's logo. It draws on a second thread while the game loads, so the picture keeps moving, and answers Windows between files. `crates/interface/src/flight/start.rs` makes the pictures for both. When the game goes straight into a world, the start fades into the loading screen, which has a kestrel of its own. Reduced motion shows everything standing still and fades.
+Tried on 2026-12-24 with a test game filmed from outside, in a window. The new window is white for a moment before the logo, and Windows waited at most 174 ms for an answer. Not tried with the still logo: a start in fullscreen, a really slow computer and large resource packs.
 
-Tried on 2026-12-24 with a real launcher window and test games on one computer with an NVIDIA card: a start with and without worlds, straight into a world, fullscreen, and reduced motion. It added about 70 pictures over 1.1 s of loading, at most 55 ms apart. Limited to one core, loading took 2.7 s, pictures came at most 461 ms apart, and Windows waited at most 1 s for an answer. The new window is white for a moment before the first picture. Not tried: Intel and AMD graphics, a really slow computer, and large resource packs.
+Leaving fullscreen gives the window back its border and the size it had before. Until 2026-12-24 it couldn't be resized afterwards, because LWJGL makes the new window without one. Checked through Windows with a 1280 x 720 window that went to 2560 x 1440 and back.
 
 ## The main menu
 
@@ -58,6 +58,8 @@ The main menu is the place where the player stopped playing, drawn by the game's
 | `Portal.java` | A Nether portal over the window: on the way to a server, between a server's worlds, and through a portal or into the End anywhere. It holds until the next world can be seen, for at most 1.2 s after the game has loaded it |
 | `Sounds.java` | Makes every sound of the menu itself: clicks, wind, crickets, rain, caves and fire. There is no music |
 | `Skin.java` | Finds a skin by username and lets the player try it on. Skins come from Mojang only, and the well-known players' skins are kept for a week |
+
+The camera never stands in a block. It turns the player to where there is room, and near a block it moves toward them. Without enough room, as in a shaft or a small house, `Stage.java` cuts a hole into the menu's copy of the place, up to the player. The real world isn't touched, and its picture in the list is made before that. Plants in front of the lens go too. Tried on 2026-12-24 at the bottom of a shaft one block wide, in a 5 x 5 house, inside solid leaves and in tall grass, after leaving a world. The settings and skin pages were tried in the house. Not tried: under water, and the same places after a fresh start of the game.
 
 **Wear it** sends the skin to Mojang for a signed-in player, and otherwise keeps it for this menu. The settings page Main menu has the time of day, sounds, their volume and the kestrel. Reduced motion replaces flights with a fade.
 

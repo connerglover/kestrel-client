@@ -13,6 +13,7 @@ import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.material.Material;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
@@ -60,6 +61,10 @@ final class Stage {
     /** Ways to turn the player around, for the first one with room for the camera. */
     private static final int[] TURNS = {0, 30, -30, 60, -60, 90, -90, 135, -135, 180};
     private static final double BRIGHT = 1.6;
+    /** How much of the way to the camera has to be free. With less, the menu's copy of the world gets a hole. */
+    private static final double TIGHT = 0.6;
+    /** Half the size of the space that the camera needs around it. */
+    private static final double BODY = 0.15;
     private static final int IN = 0;
     private static final int OUT = 1;
     private static final int BOTH = 2;
@@ -158,6 +163,11 @@ final class Stage {
     private static int ease;
     private static double lens;
     private static Runnable then;
+    /** Whether the place has no room for the camera, and whether that was made. */
+    private static boolean tight;
+    private static boolean dug;
+    /** How far the camera is pulled in now, as a part of the way to the player. */
+    private static double pulled;
     /** Degrees that the player is turned away from how they stood, so the camera has room. */
     private static double turned;
     /** From 1 to 0 while the player turns all the way around. */
@@ -363,6 +373,96 @@ final class Stage {
             }
         }
         turned = found;
+        tight = best < TIGHT;
+        dug = false;
+        pulled = 0;
+    }
+
+    /**
+     * Someone who stopped in a shaft or a small room would have a wall in front of the
+     * camera. Nobody plays in this world, so it gets a cave from the player to every
+     * place where the camera stands. Their own world stays as it is.
+     */
+    private static void dig() {
+        dug = true;
+        double[] head = {at.x, at.y + 1.3, at.z};
+        int count = 0;
+        for (double[] kind : new double[][] {HOME, YOU, beside(0.2), beside(0.5)}) {
+            double[] to = tight ? spot(kind) : pose(kind);
+            for (int x = (int) Math.floor(Math.min(head[0], to[0]) - 3); x <= Math.max(head[0], to[0]) + 3; x++) {
+                for (int z = (int) Math.floor(Math.min(head[2], to[2]) - 3); z <= Math.max(head[2], to[2]) + 3; z++) {
+                    for (int y = Math.max(0, (int) Math.floor(at.y + 0.01)); y <= Math.max(head[1], to[1]) + 3; y++) {
+                        BlockPos pos = new BlockPos(x, y, z);
+                        Block block = world.getBlockState(pos).getBlock();
+                        if (block.getMaterial() == Material.AIR || block.getMaterial().isFluid()) {
+                            continue;
+                        }
+                        double[] cell = {x + 0.5, y + 0.5, z + 0.5};
+                        // Rough walls, as in a cave, and the same ones each time.
+                        double rough = ((x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 4 & 7) / 10d;
+                        // Plants only go where they would cover the picture.
+                        if (tight ? away(cell, head, to) < 1.5 + rough
+                                : !block.getMaterial().blocksMovement() && away(cell, to, to) < 1.6) {
+                            world.setBlockState(pos, Blocks.AIR.getDefaultState(), 2);
+                            count++;
+                        }
+                    }
+                }
+            }
+        }
+        if (count > 0) {
+            Hooks.say("The menu's copy of this place lost " + count + " blocks to make room for the camera.");
+        }
+    }
+
+    /** How far a point is from the line between two others. */
+    private static double away(double[] p, double[] a, double[] b) {
+        double long2 = 0;
+        double dot = 0;
+        for (int i = 0; i < 3; i++) {
+            long2 += (b[i] - a[i]) * (b[i] - a[i]);
+            dot += (p[i] - a[i]) * (b[i] - a[i]);
+        }
+        double t = long2 == 0 ? 0 : Math.max(0, Math.min(1, dot / long2));
+        double sum = 0;
+        for (int i = 0; i < 3; i++) {
+            sum += Math.pow(p[i] - a[i] - (b[i] - a[i]) * t, 2);
+        }
+        return Math.sqrt(sum);
+    }
+
+    /** Pull the camera toward the player until no block is around it, at once in and slowly out again. */
+    private static void keep(double[] cam, double dt) {
+        double[] head = {at.x, at.y + 1.62, at.z};
+        double need = 0;
+        while (need < 1 && !roomy(cam, head, need)) {
+            need += 0.02;
+        }
+        // Inside a wall all the way: there is nothing better than where it was.
+        need = need >= 1 ? 0 : need;
+        double back = pulled + (need - pulled) * Math.min(1, dt * 4);
+        pulled = need > pulled || !roomy(cam, head, back) ? need : back;
+        for (int i = 0; i < 3; i++) {
+            cam[i] += (head[i] - cam[i]) * pulled;
+        }
+    }
+
+    private static boolean roomy(double[] cam, double[] head, double part) {
+        double[] p = new double[3];
+        for (int i = 0; i < 3; i++) {
+            p[i] = cam[i] + (head[i] - cam[i]) * part;
+        }
+        for (int x = (int) Math.floor(p[0] - BODY); x <= Math.floor(p[0] + BODY); x++) {
+            for (int y = (int) Math.floor(p[1] - BODY); y <= Math.floor(p[1] + BODY); y++) {
+                for (int z = (int) Math.floor(p[2] - BODY); z <= Math.floor(p[2] + BODY); z++) {
+                    Material stuff = world.getBlockState(new BlockPos(x, y, z)).getBlock().getMaterial();
+                    if (stuff != Material.AIR && !stuff.isFluid()) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /** The same for their whole body, so that no tree stands in front of an arm. */
@@ -402,7 +502,7 @@ final class Stage {
     /** The same, but in front of whatever is in the way. */
     private static double[] pose(double[] kind) {
         double[] out = spot(kind);
-        double free = free(out);
+        double free = tight ? 1 : free(out);
         if (free < 1) {
             // Nearer, the player would leave the picture without a nearer target.
             double[] l = from(kind[3] * free, kind[4] + (1.5 - kind[4]) * (1 - free), kind[5], at.yaw + turned);
@@ -893,6 +993,10 @@ final class Stage {
         if (on() && now != null) {
             clock += dt;
             move(dt);
+            // The picture for the list of worlds comes first, and shows the place as it is.
+            if (!dug && !unseen) {
+                dig();
+            }
             picture(client, dt);
             // The first pictures of a shaded look are dark.
             if (unseen && ++frames > 8) {
@@ -934,6 +1038,7 @@ final class Stage {
         double side = sway * (easeX * 0.22 + Math.sin(clock * 0.23) * 0.06);
         double[] cam = {now[0] + right[0] * side, now[1] + sway * (-easeY * 0.12 + Math.sin(clock * 0.31) * 0.035),
             now[2] + right[2] * side};
+        keep(cam, dt);
         double[] toward = unit(new double[] {now[3] - cam[0], now[4] - cam[1], now[5] - cam[2]});
         eye.updatePosition(cam[0], cam[1], cam[2]);
         eye.prevX = eye.prevTickX = eye.x;

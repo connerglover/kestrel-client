@@ -55,7 +55,7 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 26);
+        CALLS.put(CLIENT, 14);
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 38);
@@ -465,9 +465,6 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitMethodInsn(int code, String owner, String name, String type, boolean shared) {
             String to = owner + "." + name + type;
-            if (id.equals("ave.am()V") && to.equals("bng.a(Lbnj;)V")) { // initializeGame: registerListener
-                call("kestrel/Start", "step", "()V");
-            }
             if (id.equals("ave.am()V") && to.equals("bqs.a()V")) { // initializeGame: GLX.createContext
                 super.visitMethodInsn(code, owner, name, type, shared);
                 call("kestrel/Start", "begin", "()V");

@@ -508,6 +508,9 @@ public final class Trial implements Runnable {
                                 + ", rider " + e.rider + ", label " + e.shouldRenderName());
                     }
                 }
+            } else if (words[0].equals("full")) {
+                Hooks.corner = -4000;
+                client.toggleFullscreen();
             } else if (words[0].equals("cheat")) {
                 // A command as the server, for worlds without cheats.
                 final net.minecraft.server.MinecraftServer host = client.getServer();

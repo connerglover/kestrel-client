@@ -44,19 +44,9 @@ final class Native {
 
     private static native int hand(long at, int size, int step);
 
-    private static native void paint(long at, int w, int h, float time, float load, float end, int how, int note);
-
-    /** Whether the player wants less motion. Answers before `open`. */
-    static native boolean calm();
-
     /** Again and again is fine: Java loads a library once. */
     static void load() {
         System.load(new File(Agent.folder, System.mapLibraryName("kestrel_bridge")).getPath());
-    }
-
-    /** A picture of the start screen. The only call that another thread than the game's may make. */
-    static void start(ByteBuffer to, int w, int h, float time, float load, float end, int how, int note) {
-        paint(MemoryUtil.getAddress0(to), w, h, time, load, end, how, note);
     }
 
     /** What the game works on from here on. See `Speed`. */
