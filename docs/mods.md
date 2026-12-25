@@ -17,9 +17,9 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 | Compass and direction | Done before |
 | Crosshair, all in one | The two plugins are one, with outline, dot, inverting and third person. You can draw your own on a grid of 15 by 15, begin with one of 12, turn it and share it as a code. It can react to creatures and players in reach and to drawing a bow. To do: health colors |
 | Block indicator (WAILA) | To do. Starts as a preview |
-| Block overlay | Partly. The outline has color, strength and width. To do: a filled face, whole blocks, through layers |
+| Block overlay | Done. The outline has color, strength and width, and one side or the whole block can be filled. Left out: showing it through other blocks |
 | Waypoints | Partly. Places in the notes show on the compass. To do: seeing them in the world. Starts as a preview |
-| Item counter | Partly. Supplies counts six kinds. To do: choosing any item. Starts as a preview |
+| Item counter | Partly. Supplies counts six kinds and the block you hold. To do: choosing any item. Starts as a preview |
 
 # Already there
 
@@ -28,7 +28,7 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 | Boss bar, scoreboard, tab editor, action bar, titles, chat, health, hunger, air, hotbar, F3 display | A plugin each |
 | Motion blur, fullbright and night vision | Settings, View, with every look |
 | Freelook, FOV changer, hurt cam, damage tint, hitboxes, nametags, particle changer, time and weather changer, low fire, held item position | Plugins |
-| Clock, stopwatch, memory, reach, momentum, saturation, server address, resource pack, inventory | Plugins |
+| Clock, stopwatch, playtime, memory, reach, momentum, saturation, server address, resource pack, inventory | Plugins |
 | Screenshots, sticky notes | Pages in the menu |
 | Player and match stats | PvP stats in the menu, about your own hits only |
 | Render tweaks, lighting, fog, skies, color saturation, waving, better screens, GUI blur, smooth scrolling | The renderer, the looks and the menus |
@@ -36,29 +36,41 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 
 # Belongs to the renderer or the game's own drawing
 
-These need no plugin of their own look on the HUD. None are done.
+Built 2026-12-24 as plugins that say what the game draws: dropped items that lie down or face you, with their scale (item physics and 2D items), the color of the shine on items and armor (glint colorizer, shiny pots), chunk borders and the TNT timer. Freelook can start from the front or from your own eyes (snaplook). Tried in one's own world with Classic and Enhanced.
+
+These are left:
 
 | Mod | What it needs |
 | --- | --- |
 | 3D skin layers, wavy capes | Creature models |
-| Item physics, 2D items | How dropped items are drawn |
-| Glint colorizer, shiny pots | The color and place of the shine on items |
-| Chunk borders, TNT countdown | Lines and labels in the world |
 | Mount opacity, mob size | Creature drawing |
-| Snaplook | A second key for freelook |
 | Smooth skies | Finer steps of the sky's color |
+
+# Chat
+
+Built 2026-12-24. The first three are off until the player turns them on.
+
+| Mod | In Kestrel |
+| --- | --- |
+| AutoGG, AutoGL, AutoTip | Good game: the player's own words when a match ends or begins, and `/tip all` on Hypixel every 15 minutes |
+| Auto text, command keys | Quick messages: five keys, each with a message or a command |
+| Popup events | Answer invites: a key accepts an invite and another declines it |
+| Compact chat | Chat: the same message again adds a number to the last one |
+| Hypixel autocomplete | Tab in the chat finishes `/play`, `/party`, `/friend` and `/guild` on Hypixel. The list was written from memory |
+
+Only messages from the server start them, so other players can't. Hypixel's rules don't name such helpers as allowed. Whether to use them there is up to the player, and the notes say so. Tried in one's own world with messages made for it. Never tried on Hypixel or any other server.
 
 # Later, if the owner wants them
 
-Tooltip scrolling and previews, confirm before leaving a server, hiding names while streaming, auto text on a key, playtime, item cooldowns, block place count, custom text and pictures on the HUD, mouse strokes, a list of entities, sound volumes for single sounds, kill sounds, media player, minimap, WorldEdit selection, menu search in creative.
+Tooltip scrolling and previews, confirm before leaving a server, hiding names while streaming, item cooldowns, custom text and pictures on the HUD, mouse strokes, a list of entities, sound volumes for single sounds, media player, minimap, WorldEdit selection, menu search in creative.
 
-A minimap may show only what a server allows. Auto text is forbidden on some servers.
+A minimap may show only what a server allows.
 
 # Left out
 
 | Mod | Why |
 | --- | --- |
-| Hypixel BedWars, Bridge, Chat, Info, Lobby, stats and AutoTip | They need a service or react to a server. Decide this while preparing for Hypixel |
+| Hypixel BedWars, Bridge, Info, Lobby and stats | They need a service or react to a server. Decide this while preparing for Hypixel |
 | Urchin, tier tagger, social stats | They look up other players |
 | Knockback trainer | It changes the game |
 | Party voice, Mumble link, radio, lyrics | They need another program or service |

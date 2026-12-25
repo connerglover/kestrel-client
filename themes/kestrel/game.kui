@@ -427,6 +427,26 @@ part Shades(c) {
   }
 }
 
+// Words of the player's own.
+part Phrase(c) {
+  if typing == c.id {
+    box {
+      width: 200  height: 30  shrink: 0  Field()
+      input {
+        bind: typed  label: c.label  autofocus: true  limit: 100  height: 30  padding: [0, 8]  size: 13
+        on submit { option_type(c.id, typed)  set typing = "" }
+        on leave { option_type(c.id, typed)  set typing = "" }
+      }
+    }
+  } else {
+    row {
+      label: c.label + ", " + (c.text == "" ? "empty" : c.text) + ", change it"
+      width: 200  height: 30  padding: [0, 8]  radius: 2  align: center  clip: true  shrink: 0  fill: hover ? faint : sunk
+      on click { set typed = c.text  set typing = c.id }
+      text { text: c.text == "" ? "Nothing" : c.text  size: 13  color: c.text == "" ? soft : ink }
+    }
+  }
+}
 // One setting. Every page and the search show it the same way.
 part Control(c, place) {
   row {
@@ -461,6 +481,7 @@ part Control(c, place) {
         }
       }
     }
+    if c.kind == "text" { Phrase(c) }
     if c.kind == "slider" {
       if typing == c.id {
         box {
@@ -1293,7 +1314,7 @@ part Page() {
     if page == "colors" { Colors() }
     if page == "world" { Top("World")  Group("world", "")  About("World", "Plugins") }
     if page == "sound" { Top("Sound")  Group("sound", "")  Group("sound_mix", "Mix")  Group("sound_home", "Main menu") }
-    if page == "chat" { Top("Chat")  each p in plugins { if p.id == "chat" { Row(p, "") } }  Group("chat", "Messages") }
+    if page == "chat" { Top("Chat")  each p in plugins { if p.id == "chat" { Row(p, "") } }  Group("chat", "Messages")  About("Chat", "Plugins") }
     if page == "player" { Top("Skin")  text { text: "Which parts of your skin other players see."  color: soft  margin: [0, 0, 8, 0] }  Group("player", "")  if home { row { margin: [14, 0, 0, 0]  row { radius: 2  on click { set page = "skin"  skin_page() }  Btn("Change your skin", false) } } } }
     if page == "packs" { Packs() }
     if page == "plugins" { Plugins() }
@@ -1362,6 +1383,7 @@ part Narrow(c, place) {
           row { width: 28  height: 28  radius: 2  align: center  justify: center  fill: hover ? faint : clear  Glyph(i_undo, 16) } }
       }
       if c.kind == "slider" { text { text: c.text  size: 13  color: soft } }
+      if c.kind == "text" { Phrase(c) }
       if c.kind == "color" { box { width: 38  height: 22  radius: 2  shrink: 0  fill: c.color  border: 1  border_color: #ffffff33 } }
       if c.kind == "key" {
         row {

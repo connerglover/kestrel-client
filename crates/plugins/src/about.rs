@@ -42,7 +42,7 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("bright", 0., 1.),
     ("time", 0., 24000.),
     ("rain", 0., 1.),
-    ("look_around", 0., 1.),
+    ("look_around", 0., 3.),
     ("sprint", 0., 1.),
     ("sneak", 0., 1.),
     ("old_swing", 0., 1.),
@@ -58,6 +58,8 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("outline_color", 0., 16777215.),
     ("outline_strength", 0., 1.),
     ("outline_width", 1., 10.),
+    ("outline_fill", 0., 1.),
+    ("outline_face", 0., 1.),
     ("crosshair", 0., 7.),
     ("crosshair_color", 0., 16777215.),
     ("crosshair_size", 1., 20.),
@@ -69,6 +71,14 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("crosshair_blend", 0., 1.),
     ("crosshair_third", 0., 1.),
     ("particles", 0., 10.),
+    // 1 lies on the ground, and 2 always faces the player.
+    ("drop_style", 0., 2.),
+    ("drop_size", 0.25, 3.),
+    ("tnt_timer", 0., 1.),
+    ("shine_color", 0., 16777215.),
+    ("chunk_lines", 0., 1.),
+    // Which sound a defeated enemy makes. See Marks.java.
+    ("kill_sound", 0., 6.),
     ("hitboxes", 0., 1.),
     ("own_name", 0., 1.),
     ("name_size", 0.5, 2.),
@@ -78,6 +88,10 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("chat_times", 0., 1.),
     ("chat_clear", 0., 1.),
     ("chat_long", 0., 1.),
+    // The same message again joins the last one.
+    ("chat_compact", 0., 1.),
+    // Kestrel writes in the chat what the player set up in one of its own plugins. See says.rs.
+    ("speaks", 0., 1.),
     ("hand_x", -50., 50.),
     ("hand_y", -50., 50.),
     ("hand_size", 0.4, 1.5),
@@ -116,7 +130,11 @@ pub enum Kind {
     Key,
     /// 15 by 15 places, written as 57 hexadecimal digits. The choices are ones to begin with.
     Drawing,
+    /// Words of the player's own. Only Kestrel reads them.
+    Text,
 }
+/// How long those can be, which is what a chat message has room for.
+const WORDS: usize = 100;
 
 /// How many places a drawing has on each side.
 pub const GRID: usize = 15;
@@ -283,6 +301,10 @@ impl Setting {
                 Some(format!("#{n:06x}").into())
             }
             Kind::Drawing => drawn(value.as_str()?).map(|p| code(&p).into()),
+            Kind::Text => {
+                let text = value.as_str()?.chars().filter(|c| !c.is_control());
+                Some(text.take(WORDS).collect::<String>().into())
+            }
             // Mouse buttons are negative.
             Kind::Key => {
                 let n = value.as_i64()?;
@@ -301,7 +323,7 @@ impl Setting {
             }
             Kind::Color => value.as_str().and_then(color).unwrap_or(0) as f32,
             // One number has no room for it.
-            Kind::Drawing => 0.,
+            Kind::Drawing | Kind::Text => 0.,
         }
     }
     fn check(&self) -> Result<()> {
@@ -370,12 +392,16 @@ fn seen(reads: &[String]) -> String {
 /// What it can do, such as "change how the game looks".
 fn does(changes: &[String]) -> String {
     let holds = |c: &String| c == "sprint" || c == "sneak";
+    let speaks = |c: &String| c == "speaks";
     let mut does = Vec::new();
-    if changes.iter().any(|c| !holds(c)) {
+    if changes.iter().any(|c| !holds(c) && !speaks(c)) {
         does.push("change how the game looks");
     }
     if changes.iter().any(holds) {
         does.push("hold sprint or sneak for you");
+    }
+    if changes.iter().any(speaks) {
+        does.push("write in the chat for you");
     }
     join(&does)
 }

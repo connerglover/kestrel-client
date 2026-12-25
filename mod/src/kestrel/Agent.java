@@ -58,12 +58,14 @@ public final class Agent implements ClassFileTransformer {
             CALLS.put(eyes, 1);
         }
         CALLS.put("bld", 1); // SlimeFeatureRenderer
-        CALLS.put(ARMOR, 5);
+        CALLS.put("bjf", 1); // ItemEntityRenderer
+        CALLS.put("bkf", 1); // TntEntityRenderer
+        CALLS.put(ARMOR, 7);
         CALLS.put(CLIENT, 16);
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 1);
-        CALLS.put(GAME_RENDERER, 38);
-        CALLS.put(WORLD_RENDERER, 10);
+        CALLS.put(GAME_RENDERER, 39);
+        CALLS.put(WORLD_RENDERER, 11);
         CALLS.put(CHUNK_BUILDER, 3);
         CALLS.put(DISPATCHER, 2);
         CALLS.put(LIVING_ENTITY, 4);
@@ -71,7 +73,7 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put(NETWORK, 1);
         CALLS.put(SPRITE, 2);
         CALLS.put(HELD_ITEM, 12);
-        CALLS.put(ITEMS, 3);
+        CALLS.put(ITEMS, 5);
         CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
         CALLS.put(HUD, 19);
@@ -98,6 +100,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String NEAR = "kestrel/Near";
     private static final String SPEED = "kestrel/Speed";
     private static final String OLD = "kestrel/Old";
+    private static final String MARKS = "kestrel/Marks";
     /** Steps that the game times itself while it draws the world, and what they are for. See clock.rs. */
     private static final Map<String, Integer> STEPS = new HashMap<String, Integer>();
 
@@ -241,6 +244,22 @@ public final class Agent implements ClassFileTransformer {
                     super.visitVarInsn(Opcodes.ALOAD, 0);
                     super.visitVarInsn(Opcodes.ALOAD, 1);
                     leave(HOOKS, "snoops", "(Ljava/lang/Object;Ljava/lang/Object;)Z");
+                    break;
+                case "bjf.a(Luz;DDDFLboq;)I": // method_10221, which places the item
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    for (int i = 2; i <= 6; i += 2) {
+                        super.visitVarInsn(Opcodes.DLOAD, i);
+                    }
+                    super.visitVarInsn(Opcodes.FLOAD, 8);
+                    super.visitVarInsn(Opcodes.ALOAD, 9);
+                    call(MARKS, "drop", "(Ljava/lang/Object;DDDFLjava/lang/Object;)I");
+                    super.visitInsn(Opcodes.DUP);
+                    Label own = new Label();
+                    super.visitJumpInsn(Opcodes.IFLT, own);
+                    super.visitInsn(Opcodes.IRETURN);
+                    super.visitLabel(own);
+                    super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[] {Opcodes.INTEGER});
+                    super.visitInsn(Opcodes.POP);
                     break;
                 case "avi.a(I)V": // setProgressPercentage
                     super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -483,6 +502,9 @@ public final class Agent implements ClassFileTransformer {
                 }
                 if ("camera".equals(value)) {
                     call(WORLD, "clear", "()V");
+                } else if ("litParticles".equals(value)) {
+                    super.visitVarInsn(Opcodes.FLOAD, 2);
+                    call(PLUGINS, "lines", "(F)V");
                 } else if ("frustum".equals(value)) {
                     call(WORLD, "camera", "()V");
                 } else if ("hand".equals(value)) {
@@ -491,6 +513,9 @@ public final class Agent implements ClassFileTransformer {
                 }
             }
             super.visitLdcInsn(value);
+            if (id.equals("bjh.a(Lboq;)V") && Integer.valueOf(-8372020).equals(value)) { // renderGlint
+                call(MARKS, "shine", "(I)I");
+            }
             if (id.equals("bfk.d(F)V") && Float.valueOf(14).equals(value)) { // bobViewWhenHurt
                 call(PLUGINS, "tilt", "(F)F");
             } else if (id.startsWith("bbj.a(FFFFFF") && Float.valueOf(-0.5235988f).equals(value)) { // setAngles
@@ -613,6 +638,14 @@ public final class Agent implements ClassFileTransformer {
                 call(WORLD, "mushrooms", type);
                 return;
             }
+            if (id.equals("bkn.a(Lpr;Lbbo;FFFFFFF)V") && to.equals("bfl.c(FFFF)V")) { // renderGlint: color
+                call(MARKS, "armor", type);
+                return;
+            }
+            if (id.equals("bfr.a(Lwn;Lauh;IF)V") && to.equals("bfr.a(Laug;)V")) { // drawBlockOutline: drawBox
+                call(MARKS, "box", "(Ljava/lang/Object;)V");
+                return;
+            }
             if (id.equals("bkn.a(Lpr;FFFFFFFI)V") && to.equals("bfl.c(FFFF)V")) { // renderFeature: color
                 call(WORLD, "armor", type);
                 return;
@@ -675,6 +708,14 @@ public final class Agent implements ClassFileTransformer {
                 held();
                 place();
                 call(NEAR, "forget", "(" + HELD + "II)V");
+            }
+            if (code == Opcodes.RETURN && id.equals("bkf.a(Lvj;DDDFF)V")) { // TntEntityRenderer.render
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                for (int i = 2; i <= 6; i += 2) {
+                    super.visitVarInsn(Opcodes.DLOAD, i);
+                }
+                call(MARKS, "fuse", "(Ljava/lang/Object;Ljava/lang/Object;DDD)V");
             }
             if (code == Opcodes.RETURN) {
                 switch (id) {

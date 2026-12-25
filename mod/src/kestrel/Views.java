@@ -811,7 +811,12 @@ final class Views {
         if (ideas.isEmpty()) {
             waiting = true;
             before = said.substring(0, said.lastIndexOf(' ') + 1);
-            ask(client, said);
+            List<String> known = Hypixel.ideas(client, said);
+            if (known.isEmpty()) {
+                ask(client, said);
+            } else {
+                suggested(known.toArray(new String[0]));
+            }
         } else {
             use((idea + (Screen.hasShiftDown() ? ideas.size() - 1 : 1)) % ideas.size());
             if (ideas.size() == 1) {

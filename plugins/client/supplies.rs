@@ -7,6 +7,7 @@ const SOUP: usize = 2;
 const APPLES: usize = 3;
 const PEARLS: usize = 4;
 const BLOCKS: usize = 5;
+const HELD: usize = 6;
 
 kestrel_sdk::plugin!(
     r##"{"id": "supplies", "name": "Supplies", "note": "How many arrows, potions, soups, apples and pearls you carry.", "group": "HUD", "look": ["size", "back", "color", "shadow"], "reads": ["items"], "settings": [
@@ -15,7 +16,8 @@ kestrel_sdk::plugin!(
     {"id": "soup", "label": "Mushroom stew", "kind": "toggle", "default": true},
     {"id": "apples", "label": "Golden apples", "kind": "toggle", "default": true},
     {"id": "pearls", "label": "Ender pearls", "kind": "toggle", "default": true},
-    {"id": "blocks", "label": "Wool", "kind": "toggle", "default": false}
+    {"id": "blocks", "label": "Wool", "kind": "toggle", "default": false},
+    {"id": "held", "label": "Blocks like the one you hold", "note": "All of them in your inventory.", "kind": "toggle", "default": false}
 ]}"##,
     () = (),
     |_, g, out| {
@@ -42,6 +44,12 @@ kestrel_sdk::plugin!(
             if count > 0 {
                 out.item(id, kind, 1., count);
             }
+        }
+        // Blocks have the numbers below 256.
+        let hand = &g.items.hand;
+        if g.on(HELD) && (1..256).contains(&hand.id) {
+            let same = { g.items.slots.iter() }.filter(|s| s.id == hand.id && s.kind == hand.kind);
+            out.item(hand.id, hand.kind, 1., same.map(|s| s.count).sum::<i32>());
         }
     }
 );

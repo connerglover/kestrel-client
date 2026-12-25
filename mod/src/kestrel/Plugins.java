@@ -71,6 +71,7 @@ public final class Plugins {
     private static LivingEntity target;
     private static float aimed;
     private static long struck;
+    private static long swung;
     private static int targetHurt;
     // Only against other players, for the player's own stats.
     private static int won;
@@ -140,6 +141,14 @@ public final class Plugins {
         crossStrength = place("crosshair_strength");
         crossBlend = place("crosshair_blend");
         crossThird = place("crosshair_third");
+        Marks.dropStyle = place("drop_style");
+        Marks.dropSize = place("drop_size");
+        Marks.fuse = place("tnt_timer");
+        Marks.shine = place("shine_color");
+        Marks.fill = place("outline_fill");
+        Marks.fillFace = place("outline_face");
+        Marks.chunks = place("chunk_lines");
+        Marks.kill = place("kill_sound");
     }
 
     private static int place(String name) {
@@ -219,6 +228,10 @@ public final class Plugins {
             }
         }
         Parts.want(Native.read());
+        String say = Native.read();
+        if (!say.isEmpty() && client.player != null) {
+            client.player.sendChatMessage(say);
+        }
         pictures(client, b, false);
         apply(client);
     }
@@ -427,6 +440,9 @@ public final class Plugins {
     /** A hit counts once the other side shows that it was hurt. */
     private static void fight(PlayerEntity p) {
         if (target != null) {
+            if (System.nanoTime() - swung < 5000000000L) {
+                Marks.struck(target);
+            }
             if (target.hurtTime > targetHurt && System.nanoTime() - struck < 1000000000L) {
                 hits++;
                 reach = aimed;
@@ -454,7 +470,7 @@ public final class Plugins {
             target = (LivingEntity) what;
             targetHurt = target.hurtTime;
         }
-        struck = System.nanoTime();
+        struck = swung = System.nanoTime();
         landed += rival(client, what) ? 1 : 0;
         if (client.result != null && client.result.pos != null && client.player != null) {
             PlayerEntity p = client.player;
@@ -728,7 +744,8 @@ public final class Plugins {
             looking = want;
             if (want) {
                 perspective = client.options.perspective;
-                client.options.perspective = 1;
+                // From behind, from the front, or through the player's own eyes.
+                client.options.perspective = Math.round(get(around, 1)) % 3;
                 yaw = player.yaw;
                 pitch = player.pitch;
             } else {
@@ -845,6 +862,18 @@ public final class Plugins {
             GlStateManager.color((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, get(lineStrength, a));
         } else {
             GlStateManager.color(r, g, b, a);
+        }
+    }
+
+    /** The color of the outline with another strength. */
+    static void tint(float strength) {
+        int c = (int) get(lineColor, 0);
+        GlStateManager.color((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, strength);
+    }
+
+    public static void lines(float part) {
+        if (Hooks.ready) {
+            Marks.lines(part);
         }
     }
 

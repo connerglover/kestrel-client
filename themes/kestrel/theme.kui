@@ -1246,6 +1246,7 @@ part Control(c) {
         Name(wait ? "Press a key" : c.text)
       }
     }
+    if c.kind == "text" { Phrase(c) }
     if c.kind == "drawing" { icon { path: c.picture  view: 15  width: 30  height: 30  color: ink } }
     if c.kind == "slider" or c.kind == "color" { Typed(c) }
     if c.kind == "color" { box { width: 34  height: 24  radius: 2  shrink: 0  fill: c.color } }
@@ -1285,6 +1286,26 @@ part Control(c) {
           box { width: 26  height: 26  radius: 2  fill: pick(shade, 1)  border: 2  border_color: c.text == pick(shade, 0) ? accent : #ffffff30 }
         }
       }
+    }
+  }
+}
+// Words of the player's own.
+part Phrase(c) {
+  if typing == c.id {
+    box {
+      width: 230  height: 30  shrink: 0  Field()
+      input {
+        bind: typed  label: c.label  autofocus: true  limit: 100  height: 30  padding: [0, 8]  size: 13
+        on submit { option_type(c.id, typed)  set typing = "" }
+        on leave { option_type(c.id, typed)  set typing = "" }
+      }
+    }
+  } else {
+    row {
+      label: c.label + ", " + (c.text == "" ? "empty" : c.text) + ", change it"
+      width: 230  height: 30  padding: [0, 8]  radius: 2  align: center  clip: true  shrink: 0  fill: hover ? faint : sunk
+      on click { set typed = c.text  set typing = c.id }
+      text { text: c.text == "" ? "Nothing" : c.text  size: 13  color: c.text == "" ? soft : ink }
     }
   }
 }

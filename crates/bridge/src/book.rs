@@ -3,6 +3,7 @@
 use crate::{
     chat::{Chat, Look},
     notes::{Here, Notes},
+    says::{self, Says},
     shots::Shots,
     stats::{Seen, Stats},
 };
@@ -28,6 +29,7 @@ pub struct Book {
     notes: Notes,
     stats: Stats,
     chat: Chat,
+    pub says: Says,
     pub shots: Shots,
     rules: Kept<Rules>,
     pub here: Option<Here>,
@@ -75,8 +77,14 @@ pub fn knows(action: &str) -> bool {
 }
 
 fn forbids(address: &str) -> bool {
+    under(address, NO_AIM)
+}
+pub fn hypixel(address: &str) -> bool {
+    under(address, &["hypixel.net"])
+}
+fn under(address: &str, all: &[&str]) -> bool {
     let address = rules::plain(address);
-    NO_AIM.iter().any(|s| {
+    all.iter().any(|s| {
         let under = address.strip_suffix(s);
         under.is_some_and(|u| u.is_empty() || u.ends_with('.'))
     })
@@ -99,6 +107,7 @@ impl Book {
             notes,
             stats,
             chat,
+            says: Says::default(),
             shots,
             rules,
             here: None,
@@ -183,7 +192,8 @@ impl Book {
         }
     }
     /// The player entered a world. Answers with the profile that a rule asks for.
-    pub fn joined(&mut self, about: &Json, known: impl Fn(u64) -> bool) -> Option<u64> {
+    pub fn joined(&mut self, about: &Json, now: f64, known: impl Fn(u64) -> bool) -> Option<u64> {
+        self.says.moved(now);
         let word = |name: &str| about[name].as_str().unwrap_or_default().to_string();
         let server = about["server"].as_str().map(rules::plain);
         let key = match &server {
@@ -205,11 +215,20 @@ impl Book {
         self.here = None;
         self.stats.moved();
     }
-    pub fn title(&mut self, title: &str) {
+    /// What to write in the chat now.
+    pub fn say(&mut self, held: &[i32], now: f64) -> Option<String> {
+        if self.says.keys(held, now) {
+            self.message.1 = now;
+        }
+        let server = self.here.as_ref().map(|h| h.server.as_deref())?;
+        self.says.next(now, server)
+    }
+    pub fn title(&mut self, title: &str, now: f64) {
         if let Some(here) = &self.here
             && let Some(said) = self.stats.title(title, self.today, here)
         {
             self.announce(MATCH, said);
+            self.says.ended(now);
         }
     }
     pub fn shot(&mut self, file: &str) {
@@ -222,7 +241,11 @@ impl Book {
     pub fn chat(&mut self, message: &Json, now: f64) -> bool {
         let me = message["me"].as_str().unwrap_or_default();
         let day = self.day();
-        self.chat.take(message, me, &day, now)
+        let hidden = self.chat.take(message, me, &day, now);
+        if !hidden && let Some(invite) = self.says.hear(message, now) {
+            self.message = (invite, now + says::ANSWER);
+        }
+        hidden
     }
 
     /// The menu opened.
@@ -387,10 +410,10 @@ mod tests {
         // The launcher saves the rule while the game runs.
         rules.save().unwrap();
         let summit = json!({"server": "bed.summit.example:25565", "name": "Summit"});
-        assert_eq!(book.joined(&summit, |_| true), Some(7));
-        assert_eq!(book.joined(&summit, |_| false), None);
+        assert_eq!(book.joined(&summit, 0., |_| true), Some(7));
+        assert_eq!(book.joined(&summit, 0., |_| false), None);
         let own = json!({"world": "Valley", "name": "Valley"});
-        assert_eq!(book.joined(&own, |_| true), None);
+        assert_eq!(book.joined(&own, 0., |_| true), None);
         let picked = |book: &Book| book.data(&[])[3].1.field("now").num();
         assert_eq!(picked(&book), Some(0.));
         book.act("rule_here", &[7f64.into()]).unwrap();
@@ -408,7 +431,7 @@ mod tests {
         assert_eq!((game.news.kind, game.aim.player), (PLUGIN, 1));
 
         let strict = json!({"server": "mc.hypixel.net", "name": "Hypixel"});
-        book.joined(&strict, |_| true);
+        book.joined(&strict, 0., |_| true);
         book.see(2., &mut game, Seen::default());
         assert_eq!((game.aim.player, game.aim.off), (0, 1));
         assert!(!forbids("nothypixel.net"));

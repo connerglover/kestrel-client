@@ -23,6 +23,7 @@ mod plain;
 #[cfg(windows)]
 mod profiles;
 #[cfg(windows)]
+mod says;
 mod share;
 mod shots;
 #[cfg(windows)]

@@ -113,7 +113,7 @@ pub fn options(about: Option<(&About, &Choices)>) -> Value {
         let value = match s.kind {
             Kind::Toggle => (value == true).into(),
             Kind::Slider | Kind::Key => value.as_f64().unwrap_or(0.).into(),
-            Kind::Choice | Kind::Drawing => value.as_str().unwrap_or_default().into(),
+            Kind::Choice | Kind::Drawing | Kind::Text => value.as_str().unwrap_or_default().into(),
             // Colors that follow the theme come in as what they are now.
             Kind::Color => shade(&value),
         };
@@ -137,6 +137,7 @@ fn painted(id: &str, s: &Setting, value: &Json, seen: &Json) -> Value {
         Kind::Color => "color",
         Kind::Key => "key",
         Kind::Drawing => "drawing",
+        Kind::Text => "text",
     };
     let picture = |code: &str| match s.kind {
         Kind::Drawing => Value::from(shape(code).as_str()),
@@ -360,6 +361,7 @@ pub fn changed(s: &Setting, now: &Json, action: &str, args: &[Value]) -> Json {
             }
         }
         "option_type" if s.kind == Kind::Drawing => word(1).trim().to_lowercase().into(),
+        "option_type" if s.kind == Kind::Text => word(1).trim().into(),
         "option_choose" => word(1).to_lowercase_if(s.kind == Kind::Color).into(),
         "option_slide" => {
             let at = args.get(1).and_then(Value::num).unwrap_or(0.);

@@ -415,7 +415,8 @@ impl Host {
         menu.fact("safe", launch.safe.into());
         let started = launch.own.is_some();
         let mut problems = Vec::new();
-        let book = Book::open(home, game, &mut problems);
+        let mut book = Book::open(home, game, &mut problems);
+        book.says.settle(plugins.all(), &choices);
         if !problems.is_empty() {
             menu.say(problems.join(" "));
         }
@@ -946,8 +947,9 @@ impl Host {
         self.book.today(word("today"));
         match word("book") {
             "joined" => {
+                let now = self.start.elapsed().as_secs_f64();
                 let known = |id| self.profiles.as_ref().is_some_and(|p| p.knows(id));
-                let wanted = self.book.joined(all, known);
+                let wanted = self.book.joined(all, now, known);
                 self.show_book();
                 let here = self.profiles.as_ref().map(|p| p.here);
                 if let Some(id) = wanted.filter(|id| here != Some(*id)) {
@@ -971,7 +973,10 @@ impl Host {
                 self.book.left();
                 self.show_book();
             }
-            "title" => self.book.title(word("text")),
+            "title" => {
+                let now = self.start.elapsed().as_secs_f64();
+                self.book.title(word("text"), now);
+            }
             "shot" => {
                 self.book.shot(word("file"));
                 self.show_book();
@@ -1201,6 +1206,7 @@ impl Host {
     /// Let the plugins follow the player's choices.
     fn choose(&mut self) {
         let problems = self.plugins.choose(&self.choices);
+        self.book.says.settle(self.plugins.all(), &self.choices);
         self.watch_card();
         if !problems.is_empty() {
             self.menu.say(problems.join(" "));
@@ -1479,6 +1485,7 @@ impl Host {
         self.choices.refresh();
         self.choices.profile(id);
         notices.extend(self.plugins.choose(&self.choices));
+        self.book.says.settle(self.plugins.all(), &self.choices);
         self.watch_card();
         self.list_plugins();
         self.list_profiles();
@@ -2030,6 +2037,7 @@ impl Host {
             scale: dpi,
         });
         self.spell();
+        let mut say = None;
         if block.on()? {
             let count = block.int()?.clamp(0, 512);
             let held: Vec<_> = (0..count).map(|_| block.int()).collect::<Result<_, _>>()?;
@@ -2068,6 +2076,7 @@ impl Host {
             };
             self.shown.server = (game.server.on != 0).then(address);
             self.hear_openers(&held, now);
+            say = self.book.say(&held, now).filter(|_| !self.safe);
             self.plugins.submit(game, &held);
         }
         for problem in self.plugins.problems() {
@@ -2152,6 +2161,7 @@ impl Host {
         look.times = on("chat_times");
         look.clear = on("chat_clear");
         look.long = on("chat_long");
+        look.compact = on("chat_compact");
         self.book.see_chat(look);
         // The open chat has them all.
         let talking = self.viewing && self.menu.talking();
@@ -2233,6 +2243,7 @@ impl Host {
         }
         let new = wanted(self.hud.look(), &mut self.asked);
         block.put_text(&new.join("\n"));
+        block.put_text(&say.unwrap_or_default());
         // The editor draws the HUD later, and these go over it.
         let pictures = if self.clear() || self.arranges(What::Hud) {
             Vec::new()

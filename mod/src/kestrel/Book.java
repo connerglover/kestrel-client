@@ -1,6 +1,8 @@
 package kestrel;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -8,6 +10,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.network.ServerInfo;
+import net.minecraft.text.ClickEvent;
 import net.minecraft.text.Text;
 import net.minecraft.text.TranslatableText;
 
@@ -122,6 +125,16 @@ final class Book {
         news.addProperty("text", said);
         news.addProperty("by", by);
         news.addProperty("own", key.startsWith("screenshot."));
+        JsonArray commands = new JsonArray();
+        for (Object each : text) {
+            ClickEvent click = ((Text) each).getStyle().getClickEvent();
+            if (click != null && click.getAction() == ClickEvent.Action.RUN_COMMAND && commands.size() < 16) {
+                commands.add(new JsonPrimitive(click.getValue()));
+            }
+        }
+        if (commands.size() > 0) {
+            news.add("commands", commands);
+        }
         news.addProperty("me", client.getSession().getUsername());
         Talk.add(client, news, text);
         return Native.tell(news.toString()) == HIDE;

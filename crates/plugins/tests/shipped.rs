@@ -542,3 +542,20 @@ fn keystrokes_count_clicks_below_the_buttons() {
     game.always.now = 6500;
     assert_eq!(notes(&game), ["", ""]);
 }
+
+#[test]
+fn supplies_count_the_blocks_like_the_one_in_the_hand() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    let stone = Slot {
+        id: 1,
+        kind: 0,
+        count: 40,
+    };
+    game.items.slots[..2].fill(stone);
+    game.items.slots[2] = Slot { kind: 1, ..stone };
+    (game.items.hand.id, game.items.hand.count) = (1, 40);
+    let shown = with(&mut all, "supplies", &game, &[("held", 1.)]);
+    assert_eq!(texts(&shown), ["80"]);
+    assert!(run(&mut all, "supplies", &game).rows.is_empty());
+}

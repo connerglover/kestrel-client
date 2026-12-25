@@ -16,6 +16,8 @@ const SHOWN: usize = 100;
 const NEW: usize = 24;
 const STAYS: f64 = 10.;
 const FILTERS: usize = 200;
+/// The same message this much later is a new one.
+const SAME: f64 = 60.;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -75,6 +77,8 @@ struct Line {
     /// Its parts with their colors, ready for the theme.
     runs: Value,
     came: f64,
+    /// How often it came.
+    times: u32,
 }
 /// How the player wants to see messages. The sizes are the game's own.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -88,6 +92,8 @@ pub struct Look {
     pub times: bool,
     pub clear: bool,
     pub long: bool,
+    /// The same message again joins the last one.
+    pub compact: bool,
 }
 pub struct Chat {
     kept: Kept<Hide>,
@@ -159,6 +165,21 @@ impl Chat {
             return true;
         }
         let mention = !own && !by.is_empty() && names(&text, me);
+        let mut runs = value(&message["runs"]);
+        let mut times = 1;
+        let same = |l: &&mut Line| l.text == text && l.by == by && now - l.came < SAME;
+        if self.look.compact
+            && let Some(old) = self.lines.back_mut().filter(same)
+        {
+            times += old.times;
+            self.lines.pop_back();
+            let count = Value::map([
+                ("text", format!(" ({times})").as_str().into()),
+                ("color", Value::Color([0.67, 0.67, 0.67, 1.])),
+            ]);
+            // At the end, because the game finds links by the place of a run.
+            runs = runs.list().iter().cloned().chain([count]).collect();
+        }
         self.lines.push_back(Line {
             id: message["id"].as_f64().unwrap_or(0.),
             time: word("time"),
@@ -166,8 +187,9 @@ impl Chat {
             own: by.eq_ignore_ascii_case(me),
             text,
             by,
-            runs: value(&message["runs"]),
+            runs,
             came: now,
+            times,
         });
         while self.lines.len() > if self.look.long { LONG } else { MOST } {
             self.lines.pop_front();
@@ -335,6 +357,15 @@ mod tests {
         assert_eq!(left(101.), [1.; 4]);
         assert!(left(109.5).iter().all(|l| *l > 0. && *l < 0.5));
         assert!(left(110.).is_empty());
+
+        // The last one again joins it, and one from long ago doesn't.
+        c.look.compact = true;
+        say(&mut c, "Robin", "Robin: on my way");
+        say(&mut c, "Robin", "Robin: on my way");
+        assert_eq!(count(&mut c, "", "All"), 4);
+        let runs = c.data(day).field("lines").list()[3].field("runs");
+        assert_eq!(&*runs.list()[1].field("text").text(), " (3)");
+        c.look.compact = false;
 
         assert!(c.hide("word", "x").is_err());
         c.hide("word", "Free Gems").unwrap();

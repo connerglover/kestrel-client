@@ -107,6 +107,7 @@ A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under
 | `choice` | `choices` | `g.choice(n)`, counted from 0 |
 | `color` | A default such as `"#ff4d4d"` | `g.num(n)` |
 | `drawing` | `choices` with the codes of drawings to begin with, and a default. It fills the crosshair when its shape is 7, so it only suits a crosshair | |
+| `text` | A default, which can be empty. Up to 100 letters | Only for Kestrel's own plugins, since `g` holds numbers |
 | `key` | A [key number](../crates/plugins/src/panel.rs), or 0 for none | `g.held(n)` |
 
 A plugin only says what it shows. Its letters, colors, corners and border come from the theme of the HUD that the player chose, or from a look of its own that they gave it. Every plugin in the groups HUD and Movement also gets settings for its scale and for the word beside its number. Kestrel adds them, so the plugin does nothing for it. `"look": ["size"]` keeps only some of `size` `word`, for a plugin that has no word.
