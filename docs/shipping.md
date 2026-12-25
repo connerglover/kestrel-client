@@ -35,4 +35,8 @@ The launcher only looks when the player asks, or when it opens if they turned th
 
 Tried on 2026-12-25 with packages built here and a list in a local folder. On Linux: updating, a version that quits at once, changing back by hand, installing and removing. The Windows build under Wine: the installer's window, installing, being refused while Kestrel is open, updating and uninstalling. Not tried: Windows itself, a list on the internet, GitHub's machines, a Mac, and Linux systems other than Ubuntu 24.04.
 
+On 2026-12-25 the package was also installed on Linux into an empty home folder. The first setup opened in a real window, and removing it left only the player's data. No file of Minecraft was in it.
+
+Before shipping, `cargo audit` compares `Cargo.lock` with the list of known security problems. On 2026-12-25 it found one, in the library that checks the signature of updates (RUSTSEC-2026-0620). The version with the fix is in use since then. Four warnings are left: `ttf-parser`, `zbus_names`, `zvariant` and `zvariant_derive` aren't maintained anymore, and have no known problem. This looks only at Rust libraries, and isn't a review of Kestrel's own code.
+
 Windows warns about installers without a certificate that people pay for. Kestrel has none.
