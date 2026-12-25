@@ -228,6 +228,7 @@ pub const CONTRACT: Contract = Contract {
         ("stats_clear", 0),
         ("chat_find", 2),
         ("chat_older", 0),
+        ("chat_picture", 0),
         ("chat_hide", 2),
         ("chat_unhide", 2),
         ("shots_more", 0),
@@ -2275,6 +2276,7 @@ mod tests {
         assert_eq!(w.done(), ["chat_find"]);
         assert_eq!(w.click("Players"), ["chat_find"]);
         assert_eq!(w.click("Copy <Robin> gg"), ["copy"]);
+        assert_eq!(w.click("Copy as picture"), ["chat_picture"]);
         w.click("Hide messages like these");
         assert_eq!(w.ui.state("hide_text").text().as_ref(), "gg");
         assert_eq!(w.click("Hide"), ["chat_hide"]);

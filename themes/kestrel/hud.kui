@@ -14,7 +14,7 @@ let soft = look.words
 let accent = look.text
 
 // Plugins with a place of their own below. Others go to the end of the list.
-let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "map", "creatures", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
 
 // Names and numbers are `big`, and the words beside them aren't. `z` makes both larger.
 part T(words, k, big, c, z) {
@@ -768,7 +768,13 @@ screen hud {
   let effects = plugins.effects.on ? plugins.effects.look.high + (19 * len(plugins.effects.rows) - 15) * plugins.effects.look.u : 0
   let plays = plugins.now_playing.on and media and (media.playing or plugins.now_playing.opt.paused)
   if plays { box { label: "Now playing"  absolute: true  right: 8  top: 8 + effects  Playing(plugins.now_playing) } }
-  if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 8  top: 8 + effects + (plays ? 42 * plugins.now_playing.look.u : 0)  Told(plugins.notifications) } }
+  let played = 8 + effects + (plays ? 42 * plugins.now_playing.look.u : 0)
+  let mapped = plugins.map.on ? plugins.map.opt.wide * plugins.map.look.u : 0
+  if plugins.map.on {
+    let k = plugins.map.look
+    box { label: "Map"  absolute: true  right: 8  top: played  width: mapped + 4 * k.u  height: mapped + 4 * k.u  padding: 2 * k.u  pixel: k.step * k.u  radius: k.corner * k.u  fill: k.back  border: k.line * k.u  border_color: k.line_color  box { width: mapped  height: mapped  piece: "map " + plugins.map.opt.across + " " + (plugins.map.opt.turn ? 1 : 0) } }
+  }
+  if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 8  top: played + (plugins.map.on ? mapped + 7 * plugins.map.look.u : 0)  Told(plugins.notifications) } }
   let worn = max(plugins.armor.on ? plugins.armor.look.high + (plugins.armor.opt.across ? 4 : 19 * len(plugins.armor.rows) - 13) * plugins.armor.look.u : 0, plugins.supplies.on ? plugins.supplies.look.high + (19 * len(plugins.supplies.rows) - 13) * plugins.supplies.look.u : 0)
   if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 8  bottom: 8 + worn  Bag(plugins.inventory) } }
   if plugins.armor.on { box { label: "Armor"  absolute: true  right: 8  bottom: 8  Plate(plugins.armor, plugins.armor.opt.across) } }
@@ -781,6 +787,7 @@ screen hud {
   if plugins.warnings.on { box { label: "Warnings"  absolute: true  left: 50%  x: -50%  bottom: 84 * gui.unit  Plate(plugins.warnings, true) } }
   if plugins.picture.on { box { label: "Your picture"  absolute: true  right: 8  top: 40%  image { source: "own picture"  width: plugins.picture.opt.wide  height: plugins.picture.opt.wide  fit: contain  crisp: plugins.picture.opt.sharp  opacity: plugins.picture.opt.strength / 100 } } }
   if plugins.subtitles.on { box { label: "Subtitles"  absolute: true  right: 8  bottom: 8 + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0)  Plate(plugins.subtitles, false) } }
+  if plugins.creatures.on { box { label: "Creatures in sight"  absolute: true  left: 8  bottom: 8 + (plugins.sprint.on ? plugins.sprint.look.high : 0) + (plugins.sneak.on ? plugins.sneak.look.high : 0)  Plate(plugins.creatures, false) } }
   if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 8  bottom: 8  Plate(plugins.sprint, true) } }
   if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: 8  bottom: plugins.sprint.on ? 8 + plugins.sprint.look.high : 8  Plate(plugins.sneak, true) } }
 

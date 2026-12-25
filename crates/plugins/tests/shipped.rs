@@ -1,7 +1,7 @@
 //! Runs the built client plugins. Build them first with tools/build-client-plugins.py.
 use kestrel_plugins::{
     Guest, Row, Shown, folder,
-    live::{BAD, Effect, Game, Item, News, Place, Slot, Sound, Text, WARN},
+    live::{BAD, Effect, Game, Item, Kind, News, Place, Slot, Sound, Text, WARN},
 };
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
@@ -648,4 +648,19 @@ fn warnings_ring_once_and_color_the_corners() {
     game.always.now = 1000;
     let shown = with(&mut all, "warnings", &game, &sound);
     assert!(!shown.changes.contains_key("ring"));
+}
+
+#[test]
+fn a_map_and_a_list_of_creatures_show_only_where_they_may() {
+    let Some(mut all) = all() else { return };
+    let mut game = Game::default();
+    assert!(run(&mut all, "map", &game).rows.is_empty());
+    assert!(run(&mut all, "creatures", &game).rows.is_empty());
+    game.land.map = 1;
+    game.around.list[0] = Kind {
+        count: 12,
+        name: Text::new("Pig"),
+    };
+    assert_eq!(run(&mut all, "map", &game).rows.len(), 1);
+    assert_eq!(texts(&run(&mut all, "creatures", &game)), ["12"]);
 }

@@ -8,7 +8,7 @@ use crate::{
     stats::{Seen, Stats},
 };
 use kestrel_interface::Value;
-use kestrel_plugins::live::{Aim, Game, News, Text};
+use kestrel_plugins::live::{Aim, Around, Game, News, Text};
 use kestrel_store::{
     Kept, rules,
     rules::{At, Rules},
@@ -65,6 +65,7 @@ const ACTIONS: &[&str] = &[
     "stats_clear",
     "chat_find",
     "chat_older",
+    "chat_picture",
     "chat_hide",
     "chat_unhide",
     "shots_more",
@@ -181,6 +182,8 @@ impl Book {
                 game.aim = Aim { player: 0, off: 1 };
                 game.act.creature = 0;
                 game.fight.reach = 0.;
+                game.around = Around::default();
+                game.land.map = 0;
                 game.heard
                     .list
                     .iter_mut()
@@ -355,6 +358,16 @@ impl Book {
                 self.chat.older();
                 Then::Nothing
             }
+            "chat_picture" => {
+                let lines = self.chat.picture();
+                if lines.is_empty() {
+                    return Err("There is no message to copy.".into());
+                }
+                Then::Ask(
+                    "chat_picture",
+                    lines.iter().map(|l| l.as_str().into()).collect(),
+                )
+            }
             "chat_hide" => Then::Say(self.chat.hide(&word(0), &word(1))?),
             "chat_unhide" => {
                 self.chat.show(&word(0), &word(1));
@@ -466,11 +479,14 @@ mod tests {
         assert_eq!((game.news.kind, game.aim.player), (PLUGIN, 1));
 
         game.heard.list[0].far = 5.;
+        game.around.list[0].count = 3;
+        game.land.map = 1;
         let strict = json!({"server": "mc.hypixel.net", "name": "Hypixel"});
         book.joined(&strict, 0., |_| true);
         book.see(2., &mut game, Seen::default());
         assert_eq!((game.aim.player, game.aim.off), (0, 1));
         assert_eq!(game.heard.list[0].far, 0.);
+        assert_eq!((game.around.list[0].count, game.land.map), (0, 0));
         assert!(!forbids("nothypixel.net"));
         assert!(ACTIONS.iter().all(|a| knows(a)));
         assert!(book.act("shot_delete", &["../rules.json".into()]).is_err());

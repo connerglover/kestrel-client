@@ -32,8 +32,8 @@ use kestrel_plugins::{
     about::{self, CHANGES, Found, PAUSE},
     choices::{self, THEME},
     live::{
-        Act, Block as Seeing, Card, Extra as More, FRAMES, Frames, Game, Heard, News, Places,
-        Pressed, SETTINGS, Text, Wheel, Wire,
+        Act, Around, Block as Seeing, Card, Extra as More, FRAMES, Frames, Game, Heard, Land, News,
+        Places, Pressed, SETTINGS, Text, Wheel, Wire,
     },
     panel,
 };
@@ -255,7 +255,9 @@ fn game(block: &mut Block) -> Result<Game, String> {
         + long::<Act>()
         + long::<Heard>()
         + long::<Seeing>()
-        + long::<More>();
+        + long::<More>()
+        + long::<Around>()
+        + long::<Land>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
     bytes.extend_from_slice(block.bytes(whole - own - later)?);
@@ -2234,6 +2236,8 @@ impl Host {
             game.heard = Heard::take(&mut block.bytes(long::<Heard>())?);
             game.block = Seeing::take(&mut block.bytes(long::<Seeing>())?);
             game.extra = More::take(&mut block.bytes(long::<More>())?);
+            game.around = Around::take(&mut block.bytes(long::<Around>())?);
+            game.land = Land::take(&mut block.bytes(long::<Land>())?);
             game.frames = Frames {
                 count: self.frames,
                 times: self.times,
@@ -2474,7 +2478,9 @@ impl Host {
         let counter = self.plugins.all().find(|a| a.id == "item_counter");
         let wishes = counter.map(|a| self.choices.value(a, "items"));
         block.put_text(wishes.as_ref().and_then(|w| w.as_str()).unwrap_or_default());
-        let marks = if changes.get("marks") == Some(&1.) {
+        let map = self.plugins.all().find(|a| a.id == "map");
+        let map = map.is_some_and(|a| self.choices.on(a));
+        let marks = if map || changes.get("marks") == Some(&1.) {
             self.seen.places.list.as_slice()
         } else {
             &[]

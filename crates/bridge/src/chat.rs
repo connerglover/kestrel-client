@@ -83,6 +83,8 @@ struct Line {
     /// How often it came.
     times: u32,
 }
+/// How many messages a picture of the chat has.
+const PICTURED: usize = 20;
 /// How the player wants to see messages. The sizes are the game's own.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Look {
@@ -344,10 +346,10 @@ impl Chat {
         list.retain(|w| w != what);
         (self.kept.changed, self.stale) = (true, true);
     }
-    pub fn data(&mut self, today: &str) -> Value {
-        self.stale = false;
+    /// The messages that fit the search, the newest first.
+    fn found(&self) -> impl Iterator<Item = &Line> {
         let find = self.find.trim().to_lowercase();
-        let fits = |l: &&Line| {
+        self.lines.iter().rev().filter(move |l| {
             let kind = match &*self.kind {
                 "Players" => !l.by.is_empty(),
                 "Server" => l.by.is_empty(),
@@ -356,8 +358,27 @@ impl Chat {
                 _ => true,
             };
             kind && l.text.to_lowercase().contains(&find)
+        })
+    }
+    /// The newest of what shows, for a picture: a line each, with its colors and
+    /// words in turn.
+    pub fn picture(&self) -> Vec<String> {
+        let part = |r: &Value| {
+            let [r8, g, b, _] = r.field("color").color().unwrap_or([1.; 4]);
+            let color = [r8, g, b].map(|n| format!("{:02x}", (n * 255.).round() as u8));
+            [color.concat(), r.field("text").text().to_string()]
         };
-        let mut all = self.lines.iter().rev().filter(fits);
+        let line = |l: &Line| {
+            let parts: Vec<_> = l.runs.list().iter().flat_map(part).collect();
+            parts.join("\u{1f}")
+        };
+        let mut all: Vec<_> = self.found().take(PICTURED).map(line).collect();
+        all.reverse();
+        all
+    }
+    pub fn data(&mut self, today: &str) -> Value {
+        self.stale = false;
+        let mut all = self.found();
         let shown: Vec<_> = all.by_ref().take(self.shown).collect();
         let older = all.next().is_some();
         let lines = shown.into_iter().rev().map(|l| {
@@ -433,6 +454,7 @@ mod tests {
         say(&mut c, "Robin", "Robin: on my way");
         say(&mut c, "Robin", "Robin: on my way");
         assert_eq!(count(&mut c, "", "All"), 4);
+        assert!(c.picture().iter().all(|l| l.starts_with("ff0000\u{1f}")));
         let runs = c.data(day).field("lines").list()[3].field("runs");
         assert_eq!(&*runs.list()[1].field("text").text(), " (3)");
         c.look.compact = false;

@@ -119,6 +119,8 @@ pub enum Picture {
     Window,
     /// A place in the hotbar, with what is in it.
     Hot(i32),
+    /// The land from above: how many blocks across, and whether it turns with the player.
+    Map(i32, i32),
 }
 impl Picture {
     /// Its number and up to three more for the add-on.
@@ -134,6 +136,7 @@ impl Picture {
             Self::Window => ([7, 0, 0], 0.),
             Self::Stack { id, kind, count } => ([8, id, kind], count as f32),
             Self::Hot(id) => ([9, id, 0], 0.),
+            Self::Map(across, turns) => ([10, across, turns], 0.),
         }
     }
     /// From the name that themes pass on as an element's `piece`.
@@ -160,6 +163,7 @@ impl Picture {
             "head" => Some(Self::Head(id)),
             "figure" => Some(Self::Figure(id)),
             "hot" => Some(Self::Hot(id)),
+            "map" => Some(Self::Map(id, words.next()?.parse().ok()?)),
             _ => None,
         }
     }
@@ -874,6 +878,8 @@ mod tests {
                 ("health", plugin(icons)),
                 ("hunger", plugin(icons)),
                 ("experience", vec![row("size", "1"), row("level", "1")]),
+                ("map", vec![row("on", "1")]),
+                ("creatures", vec![row("Pig", "2")]),
             ]
             .map(|(k, v)| (k.to_string(), v))
             .into();
@@ -895,6 +901,7 @@ mod tests {
                 })
                 .collect();
             assert_eq!(hot.len(), 9, "classic {classic}");
+            assert!(pieces.iter().any(|p| p.0.starts_with("map ")));
             assert!(hot.iter().all(|h| h.1 == 48.));
         }
     }

@@ -3727,6 +3727,7 @@ part Messages() {
       row {
         gap: 12  align: center
         row { radius: 2  on click { if not hiding and chat_find != "" { set hide_text = chat_find  set hide_kind = "word" }  set hiding = not hiding }  Small(hiding ? "Done" : "Hide messages like these", false) }
+        if len(chat_log.lines) and not hiding { row { radius: 2  on click { chat_picture() }  Small("Copy as picture", false) } }
         text { text: message != "" ? message : chat_log.hidden > 0 ? chat_log.hidden + " hidden today" : ""  size: 13  color: soft  grow: 1  min_width: 0 }
       }
     }

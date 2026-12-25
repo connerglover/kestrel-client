@@ -34,6 +34,19 @@ public final class Sight {
     private static final Map<Entity, Long> SEEN = new WeakHashMap<Entity, Long>();
     private static final long BEGAN = System.nanoTime();
     static int hidden;
+    /** When the game last found each in the picture, also behind a wall. */
+    private static final Map<Entity, Long> DRAWN = new WeakHashMap<Entity, Long>();
+
+    /** Whether the player has this creature in view: no player, nothing invisible and nothing behind a wall. */
+    static boolean seen(LivingEntity who) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        Entity eye = client.getCameraEntity();
+        Long when = DRAWN.get(who);
+        return eye != null && when != null && System.nanoTime() - when < 500000000L && !who.isInvisible() && who.isAlive()
+                && !(who instanceof net.minecraft.entity.player.PlayerEntity)
+                && !(who instanceof net.minecraft.entity.decoration.ArmorStandEntity)
+                && visible(client.world, who.getBoundingBox(), eye.x, eye.y + eye.getEyeHeight(), eye.z);
+    }
 
     private Sight() {}
 
@@ -41,6 +54,9 @@ public final class Sight {
     public static boolean draws(boolean usual, Object which, double x, double y, double z) {
         MinecraftClient client = MinecraftClient.getInstance();
         Entity entity = (Entity) which;
+        if (usual) {
+            DRAWN.put(entity, System.nanoTime());
+        }
         if (usual && client.player != null && Extras.leaves(entity, x, y, z)) {
             return false;
         }

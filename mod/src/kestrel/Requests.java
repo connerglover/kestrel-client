@@ -244,6 +244,12 @@ final class Requests {
             }
         } else if (name.equals("shots_folder")) {
             open(new File(client.runDirectory, "screenshots"));
+        } else if (name.equals("chat_picture")) {
+            List<String> lines = new ArrayList<String>();
+            for (int i = 1; i < args.size(); i++) {
+                lines.add(args.get(i).getAsString());
+            }
+            Talk.picture(client, lines);
         } else if (name.equals("shot_copy")) {
             copyPicture(client, new File(first));
         } else if (name.startsWith("profile_")) {
@@ -281,12 +287,17 @@ final class Requests {
 
     /** Put a picture where other programs can paste it from. */
     private static void copyPicture(final MinecraftClient client, final File file) {
+        copyPicture(client, file, null);
+    }
+
+    /** One of a file or one that is ready. */
+    static void copyPicture(final MinecraftClient client, final File file, final BufferedImage ready) {
         away(new Runnable() {
             @Override
             public void run() {
                 String said;
                 try {
-                    BufferedImage from = ImageIO.read(file);
+                    BufferedImage from = ready != null ? ready : ImageIO.read(file);
                     // Without transparency, which some programs show as black.
                     final BufferedImage to = new BufferedImage(from.getWidth(), from.getHeight(), BufferedImage.TYPE_INT_RGB);
                     Graphics2D g = to.createGraphics();

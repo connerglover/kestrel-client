@@ -266,6 +266,16 @@ groups! {
         /// How much of a usual hit the armor keeps off, in percent.
         guard: i32,
     }
+    Kind { count: i32, name: Text<24>, }
+    /// `creatures`: the kinds you see right now, the most first. No players, and
+    /// nothing on servers that forbid such help.
+    Around { list: [Kind; 8], }
+    /// Also `world`.
+    Land {
+        /// A map can be shown here: there is no roof over the world, and the server
+        /// isn't known to forbid it.
+        map: u8,
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -288,6 +298,8 @@ groups! {
         heard: Heard,
         block: Block,
         extra: Extra,
+        around: Around,
+        land: Land,
     }
 }
 

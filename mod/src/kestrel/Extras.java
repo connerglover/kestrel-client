@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.SkullBlockEntity;
@@ -16,12 +17,14 @@ import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.entity.EntityRenderDispatcher;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.sound.SoundCategory;
 import net.minecraft.client.util.Window;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ExperienceOrbEntity;
 import net.minecraft.entity.FireworkRocketEntity;
 import net.minecraft.entity.ItemEntity;
@@ -419,6 +422,14 @@ public final class Extras {
         }
     }
 
+    static List<double[]> spots() {
+        return spots;
+    }
+
+    static int markTint() {
+        return (int) Plugins.get(markColor, 0xFFD27A);
+    }
+
     /** A beam and a label for each, which stay as large on the screen however far it is. */
     static void marks(float part) {
         MinecraftClient client = client();
@@ -573,6 +584,40 @@ public final class Extras {
             b.putInt(i < kinds ? counted[i][0] : 0).putInt(i < kinds ? Math.max(0, counted[i][1]) : 0).putInt(count);
         }
         b.putInt(armor(p));
+        around(b, client);
+        b.put((byte) (client.world.dimension.hasNoSkylight() ? 0 : 1));
+    }
+
+    private static final int KINDS = 8;
+    private static List<Map.Entry<String, Integer>> crowd = new ArrayList<Map.Entry<String, Integer>>();
+    private static long looked;
+
+    /** How many of each kind of creature the player sees, looked at four times a second. */
+    private static void around(ByteBuffer b, MinecraftClient client) {
+        long now = System.nanoTime();
+        if (now - looked > 250000000L) {
+            looked = now;
+            Map<String, Integer> all = new java.util.TreeMap<String, Integer>();
+            for (Object each : client.world.getLoadedEntities()) {
+                if (each instanceof LivingEntity && Sight.seen((LivingEntity) each)) {
+                    String id = EntityType.getEntityName((Entity) each);
+                    String name = I18n.translate("entity." + id + ".name");
+                    all.put(name, all.containsKey(name) ? all.get(name) + 1 : 1);
+                }
+            }
+            crowd = new ArrayList<Map.Entry<String, Integer>>(all.entrySet());
+            java.util.Collections.sort(crowd, new java.util.Comparator<Map.Entry<String, Integer>>() {
+                @Override
+                public int compare(Map.Entry<String, Integer> one, Map.Entry<String, Integer> other) {
+                    return other.getValue() - one.getValue();
+                }
+            });
+        }
+        for (int i = 0; i < KINDS; i++) {
+            boolean some = i < crowd.size();
+            b.putInt(some ? crowd.get(i).getValue() : 0);
+            Plugins.words(b, some ? crowd.get(i).getKey() : "", 24);
+        }
     }
 
     /** How much of a usual hit the armor keeps off, in percent. Enchantments count as much as they do on average. */

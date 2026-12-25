@@ -134,7 +134,7 @@ impl Guest {
                 "keys" => seen.keys = game.keys,
                 "player" => seen.player = game.player,
                 "items" => (seen.items, seen.extra) = (game.items, game.extra),
-                "world" => seen.world = game.world,
+                "world" => (seen.world, seen.land) = (game.world, game.land),
                 "server" => seen.server = game.server,
                 "fight" => seen.fight = game.fight,
                 "aim" => (seen.aim, seen.act) = (game.aim, game.act),
@@ -145,6 +145,7 @@ impl Guest {
                 "wheel" => seen.wheel = game.wheel,
                 "sounds" => seen.heard = game.heard,
                 "block" => seen.block = game.block,
+                "creatures" => seen.around = game.around,
                 _ => {}
             }
         }

@@ -29,6 +29,7 @@ pub const READS: &[(&str, &str)] = &[
     ("wheel", "when you turn the mouse wheel"),
     ("sounds", "which sounds you hear"),
     ("block", "the block in front of you"),
+    ("creatures", "which kinds of creatures you see"),
 ];
 /// Everything a plugin can change, and the lowest and highest value.
 /// Nothing here moves, aims or acts for the player beyond holding the sprint
@@ -92,6 +93,8 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("tnt_timer", 0., 1.),
     ("shine_color", 0., 16777215.),
     ("chunk_lines", 0., 1.),
+    // The color of what was selected with WorldEdit, plus 1. See Cut.java.
+    ("selection", 0., 16777216.),
     // Which sound a defeated enemy makes. See Marks.java.
     ("kill_sound", 0., 6.),
     // How loud these sounds are next to the rest. See Ears.java.

@@ -150,6 +150,7 @@ public final class Plugins {
         Marks.fill = place("outline_fill");
         Marks.fillFace = place("outline_face");
         Marks.chunks = place("chunk_lines");
+        Cut.color = place("selection");
         Marks.kill = place("kill_sound");
         Names.hide = place("hide_names");
         Names.skins = place("hide_skins");
@@ -586,6 +587,8 @@ public final class Plugins {
                 Parts.watch(client, id);
             } else if (what == 9 && id >= 0 && id < 9 && client.getCameraEntity() instanceof PlayerEntity) {
                 hotbar(client, (PlayerEntity) client.getCameraEntity(), id, at[2] / 16);
+            } else if (what == 10) {
+                Chart.draw(client, Math.max(16, Math.min(80, id)), kind == 1, at[2], at[3]);
             } else if (what == Talk.LINE) {
                 Talk.over(id, kind);
             } else if (what > 1 && what < 8) {
@@ -646,6 +649,7 @@ public final class Plugins {
         GameOptions o = client.options;
         Sounds.hush(client, on(quiet));
         Extras.tick(client);
+        Cut.tick(client);
         sprinting = hold(client, o.sprintKey, on(sprint), sprinting);
         sneaking = hold(client, o.sneakKey, on(sneak), sneaking);
         if (on(zoomGlide) != gliding) {
@@ -916,8 +920,11 @@ public final class Plugins {
 
     public static void lines(float part) {
         if (Hooks.ready) {
+            // Lines have no light of their own and would keep that of whatever was drawn before.
+            com.mojang.blaze3d.platform.GLX.gl13MultiTexCoord2f(com.mojang.blaze3d.platform.GLX.lightmapTextureUnit, 240, 240);
             Marks.lines(part);
             Extras.marks(part);
+            Cut.draw(part);
         }
     }
 

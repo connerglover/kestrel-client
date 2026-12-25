@@ -340,6 +340,8 @@ public final class Trial implements Runnable {
                 Requests.heard(client, Integer.parseInt(words[1]));
             } else if (words[0].equals("chat")) {
                 client.player.sendChatMessage(rest);
+            } else if (words[0].equals("cui")) {
+                Cut.say(rest);
             } else if (words[0].equals("tap")) {
                 net.minecraft.client.option.KeyBinding.onKeyPressed(Integer.parseInt(words[1]));
             } else if (words[0].equals("press")) {
