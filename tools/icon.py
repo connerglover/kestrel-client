@@ -1,41 +1,36 @@
 """Draws the icons of the launcher, apps/launcher/kestrel.ico, and of the game's
-window, mod/icon, from the mark in the default theme. Run it from the repository
-root after changing the mark."""
-import io, re, struct
+window, mod/icon, from the approved app icon in branding/logo. Run it from the
+repository root after changing the bird."""
+import io, json, re, struct
 from PIL import Image, ImageDraw
 
-TILE, BIRD = "#f2f2f2", "#181818"
-theme = open("themes/kestrel/theme.kui", encoding="utf-8").read()
-mark = re.search(r'let i_mark = "([^"]+)"', theme)[1]
-points = []
-for kind, numbers in re.findall(r"([MLC])([^MLCZ]+)", mark):
-    n = [float(x) for x in numbers.split()]
-    step = list(zip(n[::2], n[1::2]))
-    if kind == "C":
-        a, b, c, d = points[-1], *step
-        step = [
-            tuple((1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * q + 3 * (1 - t) * t * t * r + t**3 * s
-                  for p, q, r, s in zip(a, b, c, d))
-            for t in (i / 32 for i in range(1, 33))
-        ]
-    points += step
+colors = json.load(open("branding/source/brand.json", encoding="utf-8"))["colors"]
+TILE, BIRD = colors["ink"][0], colors["rust"][0]
+# Icon size: which cut of the bird, and how often each of its pixels repeats.
+SIZES = {16: (11, 1), 20: (16, 1), 24: (16, 1), 32: (24, 1), 40: (16, 2), 48: (16, 2),
+         64: (24, 2), 128: (24, 4), 256: (24, 8)}
 
 
 def draw(size):
-    big = size * 8
-    out = Image.new("RGBA", (big, big))
+    cut, step = SIZES[size]
+    out = Image.new("RGBA", (size, size))
     pen = ImageDraw.Draw(out)
-    # Small icons need every pixel, so their bird is larger.
-    edge, width = (0, 0.86) if size <= 24 else (big * 0.04, 0.70)
-    pen.rounded_rectangle((edge, edge, big - 1 - edge, big - 1 - edge), big * 0.22, TILE)
-    scale = big * width / 24
-    left, top = big / 2 - 13 * scale, big / 2 - 14.2 * scale
-    pen.polygon([(left + x * scale, top + y * scale) for x, y in points], BIRD)
-    return out.resize((size, size), Image.Resampling.BOX)
+    unit, last = max(1, size // 32), size - 1
+    # The corners step like the ones of every other box.
+    for inset, down in ((2, 0), (1, 1), (0, 2)) if size >= 32 else ((1, 0), (0, 1)):
+        x, y = inset * unit, down * unit
+        pen.rectangle((x, y, last - x, last - y), TILE)
+    svg = open(f"branding/logo/mark-{cut}-rust.svg", encoding="utf-8").read()
+    wide, high = map(int, re.search(r'viewBox="0 0 (\d+) (\d+)"', svg).groups())
+    left, top = (size - wide * step) // 2, (size - high * step + step) // 2
+    for x, y, w in re.findall(r"M(\d+) (\d+)h(\d+)v1", svg):
+        x, y, w = int(x) * step + left, int(y) * step + top, int(w) * step
+        pen.rectangle((x, y, x + w - 1, y + step - 1), BIRD)
+    return out
 
 
 pictures = []
-for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+for size in SIZES:
     data = io.BytesIO()
     draw(size).save(data, "PNG")
     pictures.append((size, data.getvalue()))
