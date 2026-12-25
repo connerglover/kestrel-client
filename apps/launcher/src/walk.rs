@@ -163,6 +163,9 @@ fn the_default_theme_works_with_a_pointer() {
     w.desk.ui.press(Press::Enter);
     w.done();
     assert!(w.sees("Button 5") && w.sees("#4dc3ff"));
+    w.click("Shade, mix a color");
+    w.click("Shade, brightness");
+    assert!(w.has("Shade, mix a color, open") && w.sees("#276280"));
     w.click("Reset Zoom");
     assert!(w.sees("#ffffff") && !w.sees("Button 5"));
     w.click("Get more");

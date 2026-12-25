@@ -27,6 +27,8 @@ state offer = ""         // That plugin
 state seek = ""          // The search among plugins
 state show = "All"       // Which of them show: "All", "On" or "Added"
 state typing = ""
+state mixing = ""      // The color whose sliders are open
+state mixed = [0, 0, 0] // Where they stand
 state typed = ""
 state step = 0           // Where the first setup is
 state look_pick = ""     // The look chosen there, or empty
@@ -1258,7 +1260,10 @@ part Control(c) {
     if c.kind == "text" { Phrase(c) }
     if c.kind == "drawing" { icon { path: c.picture  view: 15  width: 30  height: 30  color: ink } }
     if c.kind == "slider" or c.kind == "color" { Typed(c) }
-    if c.kind == "color" { box { width: 34  height: 24  radius: 2  shrink: 0  fill: c.color } }
+    if c.kind == "color" { row {
+      radius: 2  shrink: 0  label: c.label + ", mix a color" + (mixing == c.id ? ", open" : "")  on click { set mixed = tones(c.color)  set mixing = mixing == c.id ? "" : c.id }
+      box { width: 34  height: 24  radius: 2  fill: c.color  border: 2  border_color: mixing == c.id or hover ? accent : #ffffff33 }
+    } }
   }
   if c.kind == "slider" {
     box {
@@ -1283,6 +1288,7 @@ part Control(c) {
     }
   }
   if c.kind == "color" {
+    Mixer(c)
     row {
       gap: 6  wrap: true  padding: [0, 0, 10, 0]  shrink: 0
       if contains(c.id, "plugin.") {
@@ -1294,6 +1300,38 @@ part Control(c) {
           radius: 2  label: c.label + ", " + pick(shade, 0)  on click { option_choose(c.id, pick(shade, 0)) }
           box { width: 26  height: 26  radius: 2  fill: pick(shade, 1)  border: 2  border_color: c.text == pick(shade, 0) ? accent : #ffffff30 }
         }
+      }
+    }
+  }
+}
+// Any color by hand. The three sliders open below its square.
+part Rail(at, from, to, hot) {
+  box { absolute: true  left: 0  right: 0  top: 50%  height: 12  margin: [-6, 0, 0, 0]  radius: 2  fill: from  fill2: to  angle: 90 }
+  Knob(at, hot)
+}
+part Knob(at, hot) { box { absolute: true  left: 100% * at  top: 50%  width: 12  height: 24  margin: [-12, 0, 0, -6]  radius: 2  fill: clear  border: 3  border_color: hot ? #ffffff : #e8e2d4  shadow: 4  shadow_color: #00000080 } }
+part Mixer(c) {
+  if mixing == c.id {
+    column {
+      gap: 2  padding: [4, 12, 10, 12]  shrink: 0
+      box {
+        label: c.label + ", color"  value: pick(mixed, 0)  step: 0.02  height: 28  justify: center  radius: 2
+        // White, gray and black have none to move, so it starts with a full one.
+        let strong = pick(mixed, 1) < 0.05 ? 1 : pick(mixed, 1)
+        let bright = pick(mixed, 2) < 0.05 ? 1 : pick(mixed, 2)
+        on slide { set mixed = [at, strong, bright]  option_type(c.id, code(tint(at, strong, bright))) }
+        row { height: 12  radius: 2  clip: true  each i in range(6) { box { grow: 1  height: 12  fill: tint(i / 6, 1, 1)  fill2: tint((i + 1) / 6, 1, 1)  angle: 90 } } }
+        Knob(pick(mixed, 0), hover or pressed or focus)
+      }
+      box {
+        label: c.label + ", strength"  value: pick(mixed, 1)  step: 0.02  height: 28  justify: center  radius: 2
+        on slide { set mixed = [pick(mixed, 0), at, pick(mixed, 2)]  option_type(c.id, code(tint(pick(mixed, 0), at, pick(mixed, 2)))) }
+        Rail(pick(mixed, 1), tint(pick(mixed, 0), 0, pick(mixed, 2)), tint(pick(mixed, 0), 1, pick(mixed, 2)), hover or pressed or focus)
+      }
+      box {
+        label: c.label + ", brightness"  value: pick(mixed, 2)  step: 0.02  height: 28  justify: center  radius: 2
+        on slide { set mixed = [pick(mixed, 0), pick(mixed, 1), at]  option_type(c.id, code(tint(pick(mixed, 0), pick(mixed, 1), at))) }
+        Rail(pick(mixed, 2), #000000, tint(pick(mixed, 0), pick(mixed, 1), 1), hover or pressed or focus)
       }
     }
   }

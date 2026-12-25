@@ -123,6 +123,9 @@ pub const FUNCTIONS: &[(&str, usize, usize)] = &[
     ("toggle", 2, 2),
     ("pick", 2, 2),
     ("pack", 2, 2),
+    ("tint", 3, 3),
+    ("tones", 1, 1),
+    ("code", 1, 1),
 ];
 
 /// Give each of a list its place in a grid, by how many cells `wide` and `high`
@@ -178,6 +181,34 @@ pub fn call(name: &str, args: &[Value]) -> Value {
             (Value::Num(a), Value::Num(b)) => Value::Num(a + (b - a) * n(2)),
             _ => Value::Null,
         },
+        // A color by where it is on the wheel, how strong and how bright, each from 0 to 1.
+        "tint" => {
+            let [at, strong, bright] = [0, 1, 2].map(|i| n(i).clamp(0., 1.) as f32);
+            let part = |shift: f32| {
+                let k = (shift + at * 6.) % 6.;
+                bright - bright * strong * k.min(4. - k).clamp(0., 1.)
+            };
+            Value::Color([part(5.), part(3.), part(1.), 1.])
+        }
+        // The same three numbers of a color.
+        "tones" => {
+            let [r, g, b, _] = args[0].color().unwrap_or([0., 0., 0., 1.]);
+            let (high, low) = (r.max(g).max(b), r.min(g).min(b));
+            let span = high - low;
+            let at = match high {
+                _ if span == 0. => 0.,
+                h if h == r => ((g - b) / span).rem_euclid(6.),
+                h if h == g => (b - r) / span + 2.,
+                _ => (r - g) / span + 4.,
+            };
+            let strong = if high == 0. { 0. } else { span / high };
+            let all = [at / 6., strong, high];
+            all.iter().map(|n| Value::from(f64::from(*n))).collect()
+        }
+        "code" => args[0].color().map_or(Value::Null, |[r, g, b, _]| {
+            let [r, g, b] = [r, g, b].map(|n| (n * 255.).round() as u8);
+            format!("#{r:02x}{g:02x}{b:02x}").as_str().into()
+        }),
         "alpha" => args[0].color().map_or(Value::Null, |c| {
             Value::Color([c[0], c[1], c[2], n(1).clamp(0., 1.) as f32])
         }),
@@ -243,5 +274,23 @@ pub fn call(name: &str, args: &[Value]) -> Value {
             list[(n(1).max(0.) as usize) % list.len()].clone()
         }
         _ => Value::Null,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colors_come_back_from_their_tones() {
+        for code in [
+            "#ff0000", "#ffe14d", "#5ce27f", "#4dc3ff", "#5a6bff", "#c06bff", "#000000", "#808080",
+            "#0f141b",
+        ] {
+            let byte = |i: usize| u8::from_str_radix(&code[i..i + 2], 16).unwrap() as f32 / 255.;
+            let color = Value::Color([byte(1), byte(3), byte(5), 1.]);
+            let tones = call("tones", &[color]);
+            assert_eq!(&*call("code", &[call("tint", tones.list())]).text(), code);
+        }
     }
 }

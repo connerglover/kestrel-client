@@ -2963,11 +2963,13 @@ your position and condition	deine Position und deinen Zustand
 {}, 1 plugin on	{}, 1 Plugin an
 {}, 1 plugin on, plays as {}	{}, 1 Plugin an, spielt als {}
 {}, as a code	{}, als Code
+{}, brightness	{}, Helligkeit
 {}, changed	{}, geändert
 {}, changed look, 1 plugin on	{}, geänderter Look, 1 Plugin an
 {}, changed look, no plugins on	{}, geänderter Look, keine Plugins an
 {}, changed look, {} plugins on	{}, geänderter Look, {} Plugins an
 {}, closed	{}, zu
+{}, color	{}, Farbton
 {}, costs {} level	{}, kostet {} Level
 {}, costs {} levels	{}, kostet {} Level
 {}, day {}	{}, Tag {}
@@ -2976,6 +2978,8 @@ your position and condition	deine Position und deinen Zustand
 {}, exact value	{}, genauer Wert
 {}, follow the theme	{}, dem Theme folgen
 {}, in use	{}, in Benutzung
+{}, mix a color	{}, Farbe mischen
+{}, mix a color, open	{}, Farbe mischen, offen
 {}, no plugins on	{}, keine Plugins an
 {}, no plugins on, plays as {}	{}, keine Plugins an, spielt als {}
 {}, not set	{}, nicht festgelegt
@@ -2987,6 +2991,7 @@ your position and condition	deine Position und deinen Zustand
 {}, playing now	{}, spielt gerade
 {}, seed {}	{}, Seed {}
 {}, shown	{}, sichtbar
+{}, strength	{}, Kraft
 {}, switch to this account	{}, zu diesem Konto wechseln
 {}, timer	{}, Timer
 {}, {} plugins	{}, {} Plugins

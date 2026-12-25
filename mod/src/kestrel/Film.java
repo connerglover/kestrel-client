@@ -49,7 +49,7 @@ final class Film {
     Film(File folder, String name, int width, int height) throws IOException {
         this.folder = folder;
         String free = name;
-        for (int i = 2; new File(folder, free + ".avi").exists(); i++) {
+        for (int i = 2; new File(folder, free + ".avi").exists() || new File(folder, free + " part 2.avi").exists(); i++) {
             free = name + " (" + i + ")";
         }
         this.name = free;
