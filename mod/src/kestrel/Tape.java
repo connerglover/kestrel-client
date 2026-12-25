@@ -152,6 +152,7 @@ public final class Tape extends ChannelInboundHandlerAdapter {
         Arrays.sort(all);
         for (int i = 0; i <= all.length - keep; i++) {
             new File(folder, all[i]).delete();
+            Replay.way(new File(folder, all[i])).delete();
         }
     }
 

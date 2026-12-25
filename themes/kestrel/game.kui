@@ -2189,10 +2189,19 @@ part Raised(id, wide) {
       modal: true  on outside { set dropped = "" }
       if id == "speed" { each s in [[0.25, "A quarter"], [0.5, "Half"], [1, "Normal"], [2, "Twice"], [4, "4 times"], [8, "8 times"]] { row { label: pick(s, 1)  on click { set dropped = ""  replay_speed(pick(s, 0)) }  column { grow: 1  Choice(pick(s, 1), replay.speed == pick(s, 0)) } } } }
       else {
-        row { label: "Nobody"  on click { set dropped = ""  replay_follow("") }  column { grow: 1  Choice("Nobody", replay.follow == "") } }
+        row { label: "Nobody"  on click { set dropped = ""  replay_follow("") }  column { grow: 1  Choice("Nobody", replay.follow == "" and not replay.along) } }
+        if replay.views > 1 { row { label: "The camera path"  on click { set dropped = ""  replay_along() }  column { grow: 1  Choice("The camera path", replay.along) } } }
         each p in replay.players { row { label: p  on click { set dropped = ""  replay_follow(p) }  column { grow: 1  Choice(p, replay.follow == p) } } }
       }
     }
+  }
+}
+part Filming() {
+  column {
+    absolute: true  left: max(12, (width - 620) / 2)  right: max(12, (width - 620) / 2)  bottom: 16  padding: [12, 16, 12, 16]  gap: 8  radius: 4  fill: base
+    row { gap: 12  align: center  text { text: "Saving a video, " + round(replay.filmed * 100) + "%"  size: 14  weight: 700  grow: 1 }  row { radius: 2  autofocus: true  on click { replay_film() }  Small("Stop here", false) } }
+    box { height: 8  radius: 2  clip: true  fill: lit  box { absolute: true  left: 0  top: 0  bottom: 0  width: 100% * replay.filmed  fill: accent } }
+    text { text: "It can take longer than the replay itself. Keep the window at its size. This bar isn't in the video."  size: 13  color: soft  wrap: true }
   }
 }
 part Playing() {
@@ -2207,13 +2216,21 @@ part Playing() {
       row { radius: 2  label: replay.paused ? "Go on" : "Pause"  on click { replay_pause() }  Icon(replay.paused ? i_play : i_pause) }
       row { radius: 2  label: "10 seconds ahead"  on click { replay_skip(10) }  Icon(i_next) }
       box { shrink: 0  Raised("speed", 170)  Drop("speed", "Speed", replay.speed == 1 ? "Normal speed" : replay.speed + " times") }
-      box { shrink: 0  Raised("follow", 220)  Drop("follow", "Follow", replay.follow == "" ? "Free camera" : "With " + replay.follow) }
+      box { shrink: 0  Raised("follow", 220)  Drop("follow", "Follow", replay.along ? "The camera path" : replay.follow == "" ? "Free camera" : "With " + replay.follow) }
       box { grow: 1 }
       row { radius: 2  on click { set page = "look" }  Small("Settings", false) }
       row { radius: 2  on click { quit() }  Small("Leave", false) }
       row { radius: 2  autofocus: true  on click { resume() }  Small("Hide", false) }
     }
-    if width > 700 { text { text: "While this is hidden: arrow keys jump and change the speed, Enter pauses, clicking a player follows them, and sneaking lets go."  size: 13  color: soft  wrap: true } }
+    row {
+      gap: 8  align: center  wrap: true
+      text { text: replay.views == 0 ? "No camera path yet" : replay.views == 1 ? "1 view on the camera path" : replay.views + " views on the camera path"  size: 13  color: soft }
+      if replay.views > 0 { row { radius: 2  on click { set dropped = ""  replay_view(false) }  Small("Clear", false) } }
+      row { radius: 2  on click { replay_view(true) }  Small("Add this view", false) }
+      box { grow: 1 }
+      row { radius: 2  on click { replay_film() }  Small(replay.along ? "Save the path as a video" : "Save a video from here", false) }
+    }
+    if width > 700 { text { text: "While this is hidden: arrow keys jump and change the speed, Enter pauses, K adds a view to the camera path, clicking a player follows them, and sneaking lets go."  size: 13  color: soft  wrap: true } }
   }
 }
 part Shot(s, at) {
@@ -4141,7 +4158,7 @@ screen game {
   else if loading { Loading() }
   else if page == "skin" { You() }
   else if page == "create" { Create() }
-  else if playing { Playing() }
+  else if playing { if replay.filming { Filming() } else { Playing() } }
   else if here_on { Pause() }
   else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }
   else if page == "app" { App() }

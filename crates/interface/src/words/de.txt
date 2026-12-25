@@ -1,3 +1,4 @@
+1 view on the camera path	1 Ansicht auf dem Kameraweg
 A PNG in the folder pictures, beside your screenshots.	Ein PNG im Ordner pictures, neben deinen Screenshots.
 A button called {}	Ein Knopf namens {}
 A download list arrived damaged. Try again.	Eine Download-Liste kam beschädigt an. Versuch es noch einmal.
@@ -77,6 +78,7 @@ Add something	Etwas hinzufügen
 Add something to this key	Dieser Taste etwas hinzufügen
 Add the {} theme?	Theme {} hinzufügen?
 Add theme	Theme hinzufügen
+Add this view	Diese Ansicht hinzufügen
 Add to your servers	Zu deinen Servern
 Add {}	{} hinzufügen
 Add {} from favorites	{} aus Favoriten hinzufügen
@@ -968,6 +970,7 @@ Iron, gold, emerald or diamond. One is used up.	Eisen, Gold, Smaragd oder Diaman
 It asks for more than its source says.	Es verlangt mehr, als seine Quelle sagt.
 It belongs to {}. Choose another one there first, then delete it.	Gehört zu {}. Wähle dort erst ein anderes, dann lösche es.
 It can see {}.	Es sieht {}.
+It can take longer than the replay itself. Keep the window at its size. This bar isn't in the video.	Das kann länger dauern als die Aufnahme selbst. Lass das Fenster so groß, wie es ist. Diese Leiste ist nicht im Video.
 It can {}.	Es kann {}.
 It changes as before	Es ändert wie bisher
 It changes how things look and sound on this server only. Some servers don’t let you play without it.	Ändert nur auf diesem Server Aussehen und Klang. Manche Server lassen dich nicht ohne spielen.
@@ -1467,6 +1470,7 @@ No OpenGL context found	No OpenGL context found
 No answer	Keine Antwort
 No answer yet. It stops trying after 30 seconds.	Noch keine Antwort. Nach 30 Sekunden gibt es auf.
 No backups yet	Noch keine Backups
+No camera path yet	Noch kein Kameraweg
 No connection.	Keine Verbindung.
 No font has that name.	Keine Schrift heißt so.
 No hits yet today.	Heute noch keine Treffer.
@@ -1893,6 +1897,7 @@ Saturation	Sättigung
 Saturday	Samstag
 Save	Speichern
 Save a file to share	Datei zum Teilen speichern
+Save a video from here	Ab hier als Video speichern
 Save and quit	Speichern und beenden
 Save and quit to title	Speichern und zum Titel
 Save as a file	Als Datei speichern
@@ -1903,11 +1908,13 @@ Save the Java options	Java-Optionen speichern
 Save the environment variables	Umgebungsvariablen speichern
 Save the last recording	Letzte Aufnahme speichern
 Save the name	Namen speichern
+Save the path as a video	Den Weg als Video speichern
 Save the program to start through	Startprogramm speichern
 Save the report as a file	Bericht als Datei speichern
 Save the settings	Einstellungen speichern
 Saved places	Gespeicherte Orte
 Saves by itself as you change it.	Speichert beim Ändern von selbst.
+Saving a video, {}%	Video wird gespeichert, {}%
 Saving the world	Welt wird gespeichert
 Saving your world	Deine Welt wird gespeichert
 Say	Sagen
@@ -2155,6 +2162,7 @@ Still loading. A shorter view distance makes this faster.	Lädt noch. Weniger Si
 Stop	Stopp
 Stop at the ends	An den Enden stoppen
 Stop copying	Kopieren stoppen
+Stop here	Hier aufhören
 Stop recording	Aufnahme stoppen
 Stop watching this plugin	Plugin nicht mehr beobachten
 Stopped	Gestoppt
@@ -2242,6 +2250,7 @@ The backup is deleted.	Das Backup ist gelöscht.
 The backup of {}	Das Backup von {}
 The block	Der Block
 The block ended early.	Der Block endete zu früh.
+The camera path	Der Kameraweg
 The color creatures and players flash when hit.	Die Farbe, in der Kreaturen und Spieler bei Treffern aufblitzen.
 The color of the shine on enchanted items, armor and potions, or none.	Die Farbe des Schimmers auf verzauberten Items, Rüstung und Tränken, oder keine.
 The compass can show your places. Everything here stays on this computer.	Der Kompass kann deine Orte zeigen. Alles hier bleibt auf diesem Computer.
@@ -2369,7 +2378,11 @@ The translations were made by a machine. Names, chat and what others wrote stay 
 The value	Der Wert
 The version you have stays on this computer, so you can go back.	Deine Version bleibt auf diesem Computer, du kannst also zurück.
 The version you have stays on this computer, so you can go back. The new one is off until you turn it on.	Deine Version bleibt auf diesem Computer, du kannst also zurück. Die neue ist aus, bis du sie einschaltest.
+The video couldn't be saved. Is the disk full?	Das Video konnte nicht gespeichert werden. Ist die Festplatte voll?
+The video ends where you stopped it. It is in the folder replays.	Das Video endet, wo du es angehalten hast. Es ist im Ordner replays.
+The video is in the folder replays.	Das Video ist im Ordner replays.
 The water came before the blocks.	Das Wasser kam vor den Blöcken.
+The window changed its size, so the video ends there.	Das Fenster hat seine Größe geändert, daher endet das Video dort.
 The window keeps Minecraft's icon. {}	Das Fenster behält Minecrafts Icon. {}
 The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.	Deine Suchwörter und welche Ressourcenpakete du holst, nur wenn du auf der Seite deiner Pakete Mehr holen öffnest. Nichts über dich oder deine bisherigen Pakete.
 The world came before its pictures.	Die Welt kam vor ihren Bildern.
@@ -2693,7 +2706,7 @@ Which parts of your skin other players see.	Welche Teile deines Skins andere Spi
 Which way you face, and whether X and Z go up or down that way.	Wohin du schaust und ob X und Z dorthin steigen oder fallen.
 Which way you face.	Wohin du schaust.
 While moving	Beim Bewegen
-While this is hidden: arrow keys jump and change the speed, Enter pauses, clicking a player follows them, and sneaking lets go.	Solange dies ausgeblendet ist: Pfeiltasten springen und ändern das Tempo, Enter pausiert, Klick auf einen Spieler folgt ihm, Schleichen lässt los.
+While this is hidden: arrow keys jump and change the speed, Enter pauses, K adds a view to the camera path, clicking a player follows them, and sneaking lets go.	Solange das ausgeblendet ist: Pfeiltasten springen und ändern das Tempo, Enter hält an, K fügt dem Kameraweg eine Ansicht hinzu, ein Klick auf einen Spieler folgt ihm, und Schleichen lässt los.
 Who gets something, and when	Wer etwas bekommt, und wann
 Wide	Breit
 Width	Breite
@@ -2943,6 +2956,7 @@ your position and condition	deine Position und deinen Zustand
 {} theme, in use	{}-Theme, in Benutzung
 {} times	{} Mal
 {} travelled	{} zurückgelegt
+{} views on the camera path	{} Ansichten auf dem Kameraweg
 {} wants to see more	{} will mehr sehen
 {} worlds	{} Welten
 {}, 1 plugin	{}, 1 Plugin

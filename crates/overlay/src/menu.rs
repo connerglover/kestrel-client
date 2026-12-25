@@ -248,6 +248,10 @@ pub const CONTRACT: Contract = Contract {
         ("replay_skip", 1),
         ("replay_speed", 1),
         ("replay_follow", 1),
+        // Keep the camera's place now, or forget all of them with false.
+        ("replay_view", 1),
+        ("replay_along", 0),
+        ("replay_film", 0),
         ("rules_use", 1),
         ("rule_here", 2),
         ("rule_remove", 1),
@@ -2052,7 +2056,8 @@ mod tests {
             "home": true, "shots": {"list": [], "more": 0},
             "replays": [{"id": "a.replay", "name": "Valley", "day": "Today, 14:02", "note": "2 minutes, 4.0 MB"}],
             "replay": {"on": true, "name": "Valley", "at": 0.5, "time": "1:00", "whole": "2:00", "paused": false,
-                "busy": false, "speed": 1, "follow": "Robin_1", "players": ["Robin_1", "WrenFilms"]},
+                "busy": false, "speed": 1, "follow": "Robin_1", "players": ["Robin_1", "WrenFilms"],
+                "views": 2, "along": false, "filming": false, "filmed": 0},
         });
         let mut tell = |w: &mut Walk, home: bool| {
             facts["home"] = home.into();
@@ -2067,6 +2072,10 @@ mod tests {
         assert_eq!(w.click("WrenFilms"), ["replay_follow"]);
         w.click("Speed, Normal speed");
         assert_eq!(w.click("Twice"), ["replay_speed"]);
+        assert_eq!(w.click("Add this view"), ["replay_view"]);
+        w.click("Follow, With Robin_1");
+        assert_eq!(w.click("The camera path"), ["replay_along"]);
+        assert_eq!(w.click("Save a video from here"), ["replay_film"]);
         w.click("Settings");
         w.click("Journal");
         w.click("Replays");

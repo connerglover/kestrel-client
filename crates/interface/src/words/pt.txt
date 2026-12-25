@@ -1,3 +1,4 @@
+1 view on the camera path	1 vista no caminho da câmera
 A PNG in the folder pictures, beside your screenshots.	Um PNG na pasta de imagens, junto das suas capturas de tela.
 A button called {}	Um botão chamado {}
 A download list arrived damaged. Try again.	Uma lista de downloads chegou danificada. Tente de novo.
@@ -77,6 +78,7 @@ Add something	Adicionar algo
 Add something to this key	Adicionar algo a esta tecla
 Add the {} theme?	Adicionar o tema {}?
 Add theme	Adicionar tema
+Add this view	Adicionar esta vista
 Add to your servers	Adicionar aos seus servidores
 Add {}	Adicionar {}
 Add {} from favorites	Adicionar {} dos favoritos
@@ -968,6 +970,7 @@ Iron, gold, emerald or diamond. One is used up.	Ferro, ouro, esmeralda ou diaman
 It asks for more than its source says.	Pede mais do que a fonte dele diz.
 It belongs to {}. Choose another one there first, then delete it.	Pertence a {}. Escolha outro lá primeiro, depois apague.
 It can see {}.	Ele pode ver {}.
+It can take longer than the replay itself. Keep the window at its size. This bar isn't in the video.	Pode demorar mais que o próprio replay. Mantenha o tamanho da janela. Esta barra não aparece no vídeo.
 It can {}.	Ele pode {}.
 It changes as before	Ele muda como antes
 It changes how things look and sound on this server only. Some servers don’t let you play without it.	Muda a aparência e os sons só neste servidor. Alguns servidores não deixam jogar sem ele.
@@ -1467,6 +1470,7 @@ No OpenGL context found	No OpenGL context found
 No answer	Sem resposta
 No answer yet. It stops trying after 30 seconds.	Sem resposta ainda. Para de tentar depois de 30 segundos.
 No backups yet	Nenhum backup ainda
+No camera path yet	Ainda sem caminho da câmera
 No connection.	Sem conexão.
 No font has that name.	Nenhuma fonte tem esse nome.
 No hits yet today.	Nenhum golpe hoje ainda.
@@ -1893,6 +1897,7 @@ Saturation	Saturação
 Saturday	Sábado
 Save	Salvar
 Save a file to share	Salvar um arquivo para compartilhar
+Save a video from here	Salvar um vídeo a partir daqui
 Save and quit	Salvar e sair
 Save and quit to title	Salvar e sair para o título
 Save as a file	Salvar como arquivo
@@ -1903,11 +1908,13 @@ Save the Java options	Salvar as opções do Java
 Save the environment variables	Salvar as variáveis de ambiente
 Save the last recording	Salvar a última gravação
 Save the name	Salvar o nome
+Save the path as a video	Salvar o caminho como vídeo
 Save the program to start through	Salvar o programa para iniciar
 Save the report as a file	Salvar o relatório como arquivo
 Save the settings	Salvar as configurações
 Saved places	Lugares salvos
 Saves by itself as you change it.	Salva sozinho conforme você muda.
+Saving a video, {}%	Salvando um vídeo, {}%
 Saving the world	Salvando o mundo
 Saving your world	Salvando seu mundo
 Say	Dizer
@@ -2155,6 +2162,7 @@ Still loading. A shorter view distance makes this faster.	Ainda carregando. Uma 
 Stop	Parar
 Stop at the ends	Parar nas pontas
 Stop copying	Parar de copiar
+Stop here	Parar aqui
 Stop recording	Parar gravação
 Stop watching this plugin	Parar de observar este plugin
 Stopped	Parado
@@ -2242,6 +2250,7 @@ The backup is deleted.	O backup foi apagado.
 The backup of {}	O backup de {}
 The block	O bloco
 The block ended early.	O bloco terminou cedo.
+The camera path	O caminho da câmera
 The color creatures and players flash when hit.	A cor que criaturas e jogadores piscam quando atingidos.
 The color of the shine on enchanted items, armor and potions, or none.	A cor do brilho em itens, armaduras e poções encantados, ou nenhuma.
 The compass can show your places. Everything here stays on this computer.	A bússola pode mostrar seus lugares. Tudo aqui fica neste computador.
@@ -2369,7 +2378,11 @@ The translations were made by a machine. Names, chat and what others wrote stay 
 The value	O valor
 The version you have stays on this computer, so you can go back.	A versão que você tem fica neste computador, então dá para voltar.
 The version you have stays on this computer, so you can go back. The new one is off until you turn it on.	A versão que você tem fica neste computador, então dá para voltar. A nova fica desativada até você ativar.
+The video couldn't be saved. Is the disk full?	Não foi possível salvar o vídeo. O disco está cheio?
+The video ends where you stopped it. It is in the folder replays.	O vídeo termina onde você parou. Está na pasta replays.
+The video is in the folder replays.	O vídeo está na pasta replays.
 The water came before the blocks.	A água veio antes dos blocos.
+The window changed its size, so the video ends there.	A janela mudou de tamanho, então o vídeo termina ali.
 The window keeps Minecraft's icon. {}	A janela mantém o ícone do Minecraft. {}
 The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.	As palavras que você busca e quais pacotes de recursos obtém, só quando você abre Obter mais na página dos pacotes. Nada sobre você ou os pacotes que já tinha.
 The world came before its pictures.	O mundo veio antes das imagens dele.
@@ -2693,7 +2706,7 @@ Which parts of your skin other players see.	Quais partes da sua skin os outros j
 Which way you face, and whether X and Z go up or down that way.	Para que lado você está virado, e se X e Z aumentam ou diminuem nesse sentido.
 Which way you face.	Para que lado você está virado.
 While moving	Enquanto se move
-While this is hidden: arrow keys jump and change the speed, Enter pauses, clicking a player follows them, and sneaking lets go.	Enquanto isto está oculto: as setas pulam e mudam a velocidade, Enter pausa, clicar em um jogador o segue e agachar solta.
+While this is hidden: arrow keys jump and change the speed, Enter pauses, K adds a view to the camera path, clicking a player follows them, and sneaking lets go.	Enquanto isto está oculto: as setas pulam e mudam a velocidade, Enter pausa, K adiciona uma vista ao caminho da câmera, clicar em um jogador o segue e agachar solta.
 Who gets something, and when	Quem recebe algo, e quando
 Wide	Amplo
 Width	Largura
@@ -2943,6 +2956,7 @@ your position and condition	sua posição e condição
 {} theme, in use	Tema {}, em uso
 {} times	{} vezes
 {} travelled	{} percorridos
+{} views on the camera path	{} vistas no caminho da câmera
 {} wants to see more	{} quer ver mais
 {} worlds	{} mundos
 {}, 1 plugin	{}, 1 plugin

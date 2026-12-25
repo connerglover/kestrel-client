@@ -15,8 +15,10 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -70,6 +72,8 @@ public final class Replay {
     private static final long PATIENCE = 40000000L;
     private static final float FLY = 0.05f;
     private static final int SETTLE = 4;
+    /** So many frames, about two seconds, for the land around a new place. */
+    private static final int WARM = 120;
     /** How far away someone can be to follow them with a click. */
     private static final int SIGHT = 128;
 
@@ -100,6 +104,21 @@ public final class Replay {
     private static boolean held;
     private static boolean clicked;
     private static boolean told;
+
+    /** Views on the way of the camera: when, x, y, z, yaw and pitch, by their time. */
+    private static final List<double[]> path = new ArrayList<double[]>();
+    /** Whether the camera flies along them. */
+    private static boolean along;
+    private static Film film;
+    /** Where the video starts and ends, in milliseconds. */
+    private static double from;
+    private static double to;
+    /** Frames until the land around the camera has been drawn. */
+    private static int ready;
+    private static float part;
+    /** The world is where the next picture of the video needs it. */
+    private static boolean shows;
+    private static boolean hud;
 
     private Replay() {}
 
@@ -154,6 +173,8 @@ public final class Replay {
         target = -1;
         back = null;
         told = false;
+        along = false;
+        views();
         Deaf connection = new Deaf();
         new EmbeddedChannel(connection);
         connection.setState(NetworkState.PLAY);
@@ -222,6 +243,7 @@ public final class Replay {
 
     /** The world is gone, or another replay starts. */
     private static void end(MinecraftClient client) {
+        cut(client, null);
         close();
         handler = null;
         follows = null;
@@ -249,10 +271,12 @@ public final class Replay {
         double passed = Math.min(now - last, 1000000000L) / 1e6;
         last = now;
         try {
-            if (client.currentScreen == null) {
+            if (client.currentScreen == null && film == null) {
                 keys(client);
             }
-            if (target >= 0) {
+            if (film != null && target < 0) {
+                roll(client, now);
+            } else if (target >= 0) {
                 boolean there = until(client, target, true, now);
                 if (there) {
                     clock = target;
@@ -277,10 +301,194 @@ public final class Replay {
         }
         look(client);
         // Everything but the camera follows the speed of the replay.
-        float rate = paused || target >= 0 ? 1 : speed;
+        float rate = paused || target >= 0 || film != null ? 1 : speed;
         ticker(client).speed = rate;
         client.player.abilities.setFlySpeed(FLY / rate);
         tell(client);
+    }
+
+    /** One picture of the video. Time passes by its pictures, however long they take. */
+    private static void roll(MinecraftClient client, long now) throws IOException {
+        if (ready > 0) {
+            ready--;
+            return;
+        }
+        ClientTickTracker ticker = ticker(client);
+        ticker.ticksThisFrame = 0;
+        ticker.tickDelta = part;
+        if (shows) {
+            // The last one was taken.
+            clock += 1000.0 / Film.RATE * speed;
+            part += 20f / Film.RATE * speed;
+            shows = false;
+            if (clock > to) {
+                cut(client, "The video is in the folder replays.");
+                paused = true;
+                return;
+            }
+        }
+        if (until(client, clock, false, now)) {
+            shows = true;
+            ticker.ticksThisFrame = (int) part;
+            part -= (int) part;
+            ticker.tickDelta = part;
+        }
+    }
+
+    /** The game drew the world, and no menu yet. */
+    static void drawn(MinecraftClient client) {
+        if (film == null || !shows) {
+            return;
+        }
+        try {
+            if (!film.fits(client)) {
+                cut(client, "The window changed its size, so the video ends there.");
+                return;
+            }
+            film.add();
+        } catch (IOException problem) {
+            Hooks.say("The video ends early. " + problem);
+            cut(client, "The video couldn't be saved. Is the disk full?");
+        }
+    }
+
+    private static void film(MinecraftClient client) throws IOException {
+        if (film != null) {
+            cut(client, "The video ends where you stopped it. It is in the folder replays.");
+            paused = true;
+            return;
+        }
+        boolean flies = along && path.size() > 1;
+        from = flies ? path.get(0)[0] : clock >= length ? 0 : clock;
+        to = flies ? path.get(path.size() - 1)[0] : length;
+        film = new Film(file.getParentFile(), file.getName().replace(Tape.END, ""), client.width, client.height);
+        hud = client.options.hudHidden;
+        client.options.hudHidden = true;
+        paused = false;
+        shows = false;
+        ready = WARM;
+        part = 0;
+        if (clock != from) {
+            go(client, from);
+        }
+    }
+
+    private static void cut(MinecraftClient client, String why) {
+        if (film == null) {
+            return;
+        }
+        Film done = film;
+        film = null;
+        client.options.hudHidden = hud;
+        try {
+            done.end();
+        } catch (IOException problem) {
+            Hooks.say("The video ends early. " + problem);
+            why = "The video couldn't be saved. Is the disk full?";
+        }
+        if (why != null) {
+            News.say(why);
+        }
+        since = 0;
+    }
+
+    /** Where the camera's way is kept, beside the replay. */
+    static File way(File replay) {
+        return new File(replay.getPath() + ".way");
+    }
+
+    private static void views() {
+        path.clear();
+        if (!way(file).isFile()) {
+            return;
+        }
+        try {
+            for (String line : java.nio.file.Files.readAllLines(way(file).toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                String[] words = line.split(" ");
+                double[] one = new double[6];
+                for (int i = 0; i < one.length; i++) {
+                    one[i] = Double.parseDouble(words[i]);
+                }
+                path.add(one);
+            }
+        } catch (IOException problem) {
+            path.clear();
+            Hooks.say("The camera's way can't be read. " + problem);
+        } catch (RuntimeException problem) {
+            path.clear();
+            Hooks.say("The camera's way can't be read. " + problem);
+        }
+    }
+
+    /** Take the camera's place now into its way, or start the way over. */
+    private static void view(MinecraftClient client, boolean clear) throws IOException {
+        if (clear) {
+            path.clear();
+            along = false;
+        } else {
+            Entity eye = client.getCameraEntity();
+            double at = target >= 0 ? target : clock;
+            int i = 0;
+            while (i < path.size() && path.get(i)[0] < at - 50) {
+                i++;
+            }
+            if (i < path.size() && path.get(i)[0] < at + 50) {
+                path.remove(i);
+            }
+            path.add(i, new double[] {at, eye.x, eye.y, eye.z, eye.yaw, eye.pitch});
+        }
+        StringBuilder text = new StringBuilder();
+        for (double[] one : path) {
+            for (double number : one) {
+                text.append(number).append(' ');
+            }
+            text.append('\n');
+        }
+        java.nio.file.Files.write(way(file).toPath(), text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /** Where the camera is at this time: a curve through all of its views. */
+    static double[] between(List<double[]> path, double time) {
+        int last = path.size() - 1;
+        int i = 0;
+        while (i < last && path.get(i + 1)[0] <= time) {
+            i++;
+        }
+        if (i == last || time <= path.get(0)[0]) {
+            return path.get(i);
+        }
+        double[] a = path.get(i);
+        double[] b = path.get(i + 1);
+        double whole = b[0] - a[0];
+        double t = (time - a[0]) / whole;
+        double[] at = new double[6];
+        at[0] = time;
+        for (int k = 1; k < 6; k++) {
+            // Turn the short way round.
+            double end = k == 4 ? a[k] + turn(b[k] - a[k]) : b[k];
+            double here = pace(path, i, k);
+            double there = pace(path, i + 1, k);
+            at[k] = (1 + 2 * t) * (1 - t) * (1 - t) * a[k] + t * (1 - t) * (1 - t) * whole * here
+                    + t * t * (3 - 2 * t) * end - t * t * (1 - t) * whole * there;
+        }
+        at[5] = Math.max(-90, Math.min(90, at[5]));
+        return at;
+    }
+
+    /** How fast the camera passes this view. It starts and ends at rest. */
+    private static double pace(List<double[]> path, int i, int k) {
+        if (i == 0 || i == path.size() - 1) {
+            return 0;
+        }
+        double[] a = path.get(i - 1);
+        double[] m = path.get(i);
+        double[] b = path.get(i + 1);
+        double by = k == 4 ? turn(m[k] - a[k]) + turn(b[k] - m[k]) : b[k] - a[k];
+        return by / (b[0] - a[0]);
+    }
+
+    private static double turn(double degrees) {
+        return degrees - 360 * Math.rint(degrees / 360);
     }
 
     /** Bring the world to this time. Answers whether it got there. */
@@ -305,7 +513,8 @@ public final class Replay {
                 return;
             }
             packet.read(buffer);
-            if (skips(packet) || quiet && BRIEF.contains(packet.getClass())) {
+            if (skips(packet) || quiet && BRIEF.contains(packet.getClass())
+                    || film != null && packet instanceof PlaySoundIdS2CPacket) {
                 return;
             }
             if (packet instanceof PlayerPositionLookS2CPacket) {
@@ -375,6 +584,21 @@ public final class Replay {
 
     private static void look(MinecraftClient client) {
         ClientPlayerEntity eye = client.player;
+        if (along && path.size() > 1) {
+            double[] at = between(path, target >= 0 ? target : clock);
+            if (client.getCameraEntity() != eye) {
+                client.setCameraEntity(eye);
+            }
+            eye.updatePositionAndAngles(at[1], at[2], at[3], (float) at[4], (float) at[5]);
+            eye.prevTickX = at[1];
+            eye.prevTickY = at[2];
+            eye.prevTickZ = at[3];
+            eye.velocityX = eye.velocityY = eye.velocityZ = 0;
+            if (client.currentScreen == null && client.options.sneakKey.isPressed()) {
+                along = false;
+            }
+            return;
+        }
         if (own) {
             // At first the view is that of the player who recorded this.
             for (Object each : client.world.playerEntities) {
@@ -405,6 +629,7 @@ public final class Replay {
 
     private static void follow(MinecraftClient client, UUID who) {
         own = false;
+        along = false;
         follows = who;
         if (who == null && client.getCameraEntity() != client.player) {
             // Out of the head that the camera was in, and behind it.
@@ -415,19 +640,23 @@ public final class Replay {
         }
     }
 
-    private static void keys(MinecraftClient client) {
+    private static void keys(MinecraftClient client) throws IOException {
         boolean left = Keyboard.isKeyDown(Keyboard.KEY_LEFT);
         boolean right = Keyboard.isKeyDown(Keyboard.KEY_RIGHT);
         boolean up = Keyboard.isKeyDown(Keyboard.KEY_UP);
         boolean down = Keyboard.isKeyDown(Keyboard.KEY_DOWN);
         boolean enter = Keyboard.isKeyDown(Keyboard.KEY_RETURN);
-        boolean any = left || right || up || down || enter;
+        boolean mark = Keyboard.isKeyDown(Keyboard.KEY_K);
+        boolean any = left || right || up || down || enter || mark;
         boolean attack = client.options.attackKey.isPressed();
         if (attack && !clicked && client.getCameraEntity() == client.player) {
             aimed(client);
         }
         clicked = attack;
-        if (any && !held) {
+        if (mark && !held) {
+            view(client, false);
+            client.inGameHud.setOverlayMessage("View " + path.size() + " at " + time(target >= 0 ? target : clock), false);
+        } else if (any && !held) {
             if (left || right) {
                 go(client, clock + (left ? -10000 : 10000));
             } else if (enter) {
@@ -499,6 +728,9 @@ public final class Replay {
             watch(client, new File(args.get(1).getAsString()));
         } else if (!on()) {
             return;
+        } else if (film != null && !ask.equals("replay_film")) {
+            // The video goes on as it began.
+            return;
         } else if (ask.equals("replay_pause")) {
             pause(client);
         } else if (ask.equals("replay_go")) {
@@ -515,6 +747,13 @@ public final class Replay {
                 found = one != client.player && one.getGameProfile().getName().equals(who) ? one.getUuid() : found;
             }
             follow(client, found);
+        } else if (ask.equals("replay_view")) {
+            view(client, !args.get(1).getAsBoolean());
+        } else if (ask.equals("replay_along")) {
+            follow(client, null);
+            along = path.size() > 1;
+        } else if (ask.equals("replay_film")) {
+            film(client);
         }
         since = 0;
     }
@@ -537,6 +776,10 @@ public final class Replay {
         all.addProperty("paused", paused);
         all.addProperty("busy", target >= 0);
         all.addProperty("speed", speed);
+        all.addProperty("views", path.size());
+        all.addProperty("along", along);
+        all.addProperty("filming", film != null);
+        all.addProperty("filmed", film == null || to <= from ? 0 : Math.max(0, Math.min(1, (at - from) / (to - from))));
         String follow = "";
         JsonArray players = new JsonArray();
         for (Object each : client.world.playerEntities) {
@@ -559,7 +802,7 @@ public final class Replay {
 
     /** Whether time stands still. */
     private static boolean stands() {
-        return on() && (paused || target >= 0) && settle <= 0;
+        return on() && (paused || target >= 0 || film != null && ready > 0) && settle <= 0;
     }
 
     /** The world is about to move everyone in it. Answers whether only the camera moved. */

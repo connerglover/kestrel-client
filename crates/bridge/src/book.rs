@@ -407,6 +407,8 @@ impl Book {
                 let path = self.replays.path(&word(0))?;
                 kestrel_store::recycle(&path)
                     .map_err(|e| format!("Could not delete the replay. {e}"))?;
+                // The camera's way through it, if it has one.
+                let _ = std::fs::remove_file(format!("{}.way", path.display()));
                 self.replays.gone(&word(0));
                 Then::Say("It is in the Recycle Bin.".into())
             }

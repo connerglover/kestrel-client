@@ -427,6 +427,7 @@ public final class Hooks {
     }
 
     private static void draw(MinecraftClient client) {
+        Replay.drawn(client);
         Sounds.step();
         Way.close(client);
         Pad.frame(client);

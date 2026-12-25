@@ -86,7 +86,9 @@ impl Words {
             let found = holes(from, text)?;
             // "{} of {}" is for "3 of 5", not for every sentence with "of" in it.
             let fixed = from.replace("{}", "");
-            let loose = from.starts_with("{}") && fixed.trim().len() < 5;
+            // The same goes for what Kestrel puts after "It can".
+            let loose =
+                from.starts_with("{}") && fixed.trim().len() < 5 || from.starts_with("It can");
             let fits = |t: &&str| t.contains(char::is_numeric) || self.find(t, deep - 1).is_some();
             if loose && !found.iter().all(|t| fits(&t)) {
                 return None;
@@ -231,7 +233,9 @@ mod tests {
         assert_eq!(say("December 22, 2025, 14:02"), "22. Dezember 2025, 14:02");
         assert_eq!(say("December 22, 14:02"), "22. Dezember, 14:02");
         assert_eq!(say("Yesterday, 14:02"), "Gestern, 14:02");
-        assert_eq!(say("Elsewhere and yonder"), "Elsewhere and yonder");
+        for same in ["Elsewhere and yonder", "It can fly."] {
+            assert_eq!(say(same), same);
+        }
     }
 
     #[test]

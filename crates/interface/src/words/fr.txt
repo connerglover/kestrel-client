@@ -1,3 +1,4 @@
+1 view on the camera path	1 vue sur le trajet de la caméra
 A PNG in the folder pictures, beside your screenshots.	Un PNG dans le dossier pictures, à côté de tes captures d'écran.
 A button called {}	Un bouton nommé {}
 A download list arrived damaged. Try again.	Une liste de téléchargement est arrivée abîmée. Réessaie.
@@ -77,6 +78,7 @@ Add something	Ajouter quelque chose
 Add something to this key	Ajouter à cette touche
 Add the {} theme?	Ajouter le thème {} ?
 Add theme	Ajouter le thème
+Add this view	Ajouter cette vue
 Add to your servers	Ajouter à tes serveurs
 Add {}	Ajouter {}
 Add {} from favorites	Ajouter {} depuis les favoris
@@ -968,6 +970,7 @@ Iron, gold, emerald or diamond. One is used up.	Fer, or, émeraude ou diamant. U
 It asks for more than its source says.	Il demande plus que ce que dit sa source.
 It belongs to {}. Choose another one there first, then delete it.	Il appartient à {}. Choisis-en un autre là-bas d'abord, puis supprime-le.
 It can see {}.	Il peut voir {}.
+It can take longer than the replay itself. Keep the window at its size. This bar isn't in the video.	Cela peut durer plus longtemps que l'enregistrement lui-même. Garde la fenêtre à sa taille. Cette barre n'est pas dans la vidéo.
 It can {}.	Il peut {}.
 It changes as before	Il change comme avant
 It changes how things look and sound on this server only. Some servers don’t let you play without it.	Il change l'apparence et le son sur ce serveur seulement. Certains serveurs ne te laissent pas jouer sans.
@@ -1467,6 +1470,7 @@ No OpenGL context found	No OpenGL context found
 No answer	Pas de réponse
 No answer yet. It stops trying after 30 seconds.	Pas encore de réponse. Il arrête d'essayer après 30 secondes.
 No backups yet	Aucune sauvegarde
+No camera path yet	Pas encore de trajet de caméra
 No connection.	Pas de connexion.
 No font has that name.	Aucune police n'a ce nom.
 No hits yet today.	Aucun coup aujourd'hui.
@@ -1893,6 +1897,7 @@ Saturation	Saturation
 Saturday	Samedi
 Save	Enregistrer
 Save a file to share	Enregistrer un fichier à partager
+Save a video from here	Enregistrer une vidéo à partir d'ici
 Save and quit	Enregistrer et quitter
 Save and quit to title	Enregistrer et retourner au titre
 Save as a file	Enregistrer en fichier
@@ -1903,11 +1908,13 @@ Save the Java options	Enregistrer les options Java
 Save the environment variables	Enregistrer les variables d'environnement
 Save the last recording	Enregistrer le dernier enregistrement
 Save the name	Enregistrer le nom
+Save the path as a video	Enregistrer le trajet en vidéo
 Save the program to start through	Enregistrer le programme de lancement
 Save the report as a file	Enregistrer le rapport en fichier
 Save the settings	Enregistrer les réglages
 Saved places	Lieux enregistrés
 Saves by itself as you change it.	S'enregistre tout seul au fil des changements.
+Saving a video, {}%	Enregistrement d'une vidéo, {}%
 Saving the world	Enregistrement du monde
 Saving your world	Enregistrement de ton monde
 Say	Dire
@@ -2155,6 +2162,7 @@ Still loading. A shorter view distance makes this faster.	Encore en chargement. 
 Stop	Arrêter
 Stop at the ends	Arrêter aux extrémités
 Stop copying	Arrêter la copie
+Stop here	Arrêter ici
 Stop recording	Arrêter l'enregistrement
 Stop watching this plugin	Arrêter de surveiller ce plugin
 Stopped	Arrêté
@@ -2242,6 +2250,7 @@ The backup is deleted.	La sauvegarde est supprimée.
 The backup of {}	La sauvegarde de {}
 The block	Le bloc
 The block ended early.	Le bloc s'est terminé trop tôt.
+The camera path	Le trajet de la caméra
 The color creatures and players flash when hit.	La couleur des créatures et joueurs touchés.
 The color of the shine on enchanted items, armor and potions, or none.	La couleur de la brillance des objets, armures et potions enchantés, ou aucune.
 The compass can show your places. Everything here stays on this computer.	La boussole peut montrer tes lieux. Tout ici reste sur cet ordinateur.
@@ -2369,7 +2378,11 @@ The translations were made by a machine. Names, chat and what others wrote stay 
 The value	La valeur
 The version you have stays on this computer, so you can go back.	La version que tu as reste sur cet ordinateur, tu peux donc revenir en arrière.
 The version you have stays on this computer, so you can go back. The new one is off until you turn it on.	La version que tu as reste sur cet ordinateur, tu peux donc revenir en arrière. La nouvelle est désactivée tant que tu ne l'actives pas.
+The video couldn't be saved. Is the disk full?	Impossible d'enregistrer la vidéo. Le disque est-il plein ?
+The video ends where you stopped it. It is in the folder replays.	La vidéo se termine là où tu l'as arrêtée. Elle est dans le dossier replays.
+The video is in the folder replays.	La vidéo est dans le dossier replays.
 The water came before the blocks.	L'eau est venue avant les blocs.
+The window changed its size, so the video ends there.	La fenêtre a changé de taille, donc la vidéo s'arrête là.
 The window keeps Minecraft's icon. {}	La fenêtre garde l'icône de Minecraft. {}
 The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.	Les mots que tu cherches et les packs de ressources que tu obtiens, seulement quand tu ouvres En obtenir sur la page de tes packs. Rien sur toi ni sur les packs que tu avais déjà.
 The world came before its pictures.	Le monde est venu avant ses images.
@@ -2693,7 +2706,7 @@ Which parts of your skin other players see.	Quelles parties de ton skin voient l
 Which way you face, and whether X and Z go up or down that way.	Vers où tu regardes, et si X et Z augmentent ou diminuent par là.
 Which way you face.	Vers où tu regardes.
 While moving	En mouvement
-While this is hidden: arrow keys jump and change the speed, Enter pauses, clicking a player follows them, and sneaking lets go.	Quand c'est masqué : les flèches sautent et changent la vitesse, Entrée met en pause, cliquer sur un joueur le suit, et s'accroupir le lâche.
+While this is hidden: arrow keys jump and change the speed, Enter pauses, K adds a view to the camera path, clicking a player follows them, and sneaking lets go.	Tant que c'est masqué : les flèches sautent et changent la vitesse, Entrée met en pause, K ajoute une vue au trajet de la caméra, un clic sur un joueur le suit et s'accroupir le lâche.
 Who gets something, and when	Qui reçoit quoi, et quand
 Wide	Large
 Width	Largeur
@@ -2943,6 +2956,7 @@ your position and condition	ta position et ton état
 {} theme, in use	Thème {}, utilisé
 {} times	{} fois
 {} travelled	{} parcourus
+{} views on the camera path	{} vues sur le trajet de la caméra
 {} wants to see more	{} veut en voir plus
 {} worlds	{} mondes
 {}, 1 plugin	{}, 1 plugin

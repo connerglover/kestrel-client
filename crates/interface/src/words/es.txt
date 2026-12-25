@@ -1,3 +1,4 @@
+1 view on the camera path	1 vista en el recorrido de la cámara
 A PNG in the folder pictures, beside your screenshots.	Un PNG en la carpeta de imágenes, junto a tus capturas.
 A button called {}	Un botón llamado {}
 A download list arrived damaged. Try again.	Una lista de descargas llegó dañada. Inténtalo de nuevo.
@@ -77,6 +78,7 @@ Add something	Añadir algo
 Add something to this key	Añadir algo a esta tecla
 Add the {} theme?	¿Añadir el tema {}?
 Add theme	Añadir tema
+Add this view	Añadir esta vista
 Add to your servers	Añadir a tus servidores
 Add {}	Añadir {}
 Add {} from favorites	Añadir {} desde favoritos
@@ -968,6 +970,7 @@ Iron, gold, emerald or diamond. One is used up.	Hierro, oro, esmeralda o diamant
 It asks for more than its source says.	Pide más de lo que dice su fuente.
 It belongs to {}. Choose another one there first, then delete it.	Pertenece a {}. Elige allí otro primero y luego elimínalo.
 It can see {}.	Puede ver {}.
+It can take longer than the replay itself. Keep the window at its size. This bar isn't in the video.	Puede tardar más que la propia repetición. No cambies el tamaño de la ventana. Esta barra no sale en el vídeo.
 It can {}.	Puede {}.
 It changes as before	Cambia como antes
 It changes how things look and sound on this server only. Some servers don’t let you play without it.	Cambia cómo se ven y suenan las cosas solo en este servidor. Algunos servidores no te dejan jugar sin él.
@@ -1467,6 +1470,7 @@ No OpenGL context found	No OpenGL context found
 No answer	Sin respuesta
 No answer yet. It stops trying after 30 seconds.	Aún sin respuesta. Deja de intentarlo tras 30 segundos.
 No backups yet	Aún no hay copias
+No camera path yet	Aún no hay recorrido de cámara
 No connection.	Sin conexión.
 No font has that name.	Ninguna fuente tiene ese nombre.
 No hits yet today.	Hoy aún no hay golpes.
@@ -1893,6 +1897,7 @@ Saturation	Saturación
 Saturday	Sábado
 Save	Guardar
 Save a file to share	Guardar un archivo para compartir
+Save a video from here	Guardar un vídeo desde aquí
 Save and quit	Guardar y salir
 Save and quit to title	Guardar y salir al título
 Save as a file	Guardar como archivo
@@ -1903,11 +1908,13 @@ Save the Java options	Guardar las opciones de Java
 Save the environment variables	Guardar las variables de entorno
 Save the last recording	Guardar la última grabación
 Save the name	Guardar el nombre
+Save the path as a video	Guardar el recorrido como vídeo
 Save the program to start through	Guardar el programa de inicio
 Save the report as a file	Guardar el informe como archivo
 Save the settings	Guardar los ajustes
 Saved places	Lugares guardados
 Saves by itself as you change it.	Se guarda solo mientras lo cambias.
+Saving a video, {}%	Guardando un vídeo, {}%
 Saving the world	Guardando el mundo
 Saving your world	Guardando tu mundo
 Say	Decir
@@ -2155,6 +2162,7 @@ Still loading. A shorter view distance makes this faster.	Aún cargando. Una dis
 Stop	Detener
 Stop at the ends	Parar en los extremos
 Stop copying	Dejar de copiar
+Stop here	Parar aquí
 Stop recording	Detener grabación
 Stop watching this plugin	Dejar de vigilar este plugin
 Stopped	Detenido
@@ -2242,6 +2250,7 @@ The backup is deleted.	La copia se elimina.
 The backup of {}	La copia de {}
 The block	El bloque
 The block ended early.	El bloque terminó antes de tiempo.
+The camera path	El recorrido de la cámara
 The color creatures and players flash when hit.	El color con que destellan criaturas y jugadores al ser golpeados.
 The color of the shine on enchanted items, armor and potions, or none.	El color del brillo de objetos, armaduras y pociones encantados, o ninguno.
 The compass can show your places. Everything here stays on this computer.	La brújula puede mostrar tus lugares. Todo esto se queda en este equipo.
@@ -2369,7 +2378,11 @@ The translations were made by a machine. Names, chat and what others wrote stay 
 The value	El valor
 The version you have stays on this computer, so you can go back.	La versión que tienes se queda en este equipo, así que puedes volver.
 The version you have stays on this computer, so you can go back. The new one is off until you turn it on.	La versión que tienes se queda en este equipo, así que puedes volver. La nueva está desactivada hasta que la actives.
+The video couldn't be saved. Is the disk full?	No se pudo guardar el vídeo. ¿Está lleno el disco?
+The video ends where you stopped it. It is in the folder replays.	El vídeo termina donde lo paraste. Está en la carpeta replays.
+The video is in the folder replays.	El vídeo está en la carpeta replays.
 The water came before the blocks.	El agua llegó antes que los bloques.
+The window changed its size, so the video ends there.	La ventana cambió de tamaño, así que el vídeo termina ahí.
 The window keeps Minecraft's icon. {}	La ventana conserva el icono de Minecraft. {}
 The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.	Las palabras que buscas y qué paquetes de recursos obtienes, solo al abrir Conseguir más en la página de tus paquetes. Nada sobre ti ni los paquetes que ya tenías.
 The world came before its pictures.	El mundo llegó antes que sus imágenes.
@@ -2693,7 +2706,7 @@ Which parts of your skin other players see.	Qué partes de tu skin ven otros jug
 Which way you face, and whether X and Z go up or down that way.	Hacia dónde miras, y si X y Z suben o bajan en esa dirección.
 Which way you face.	Hacia dónde miras.
 While moving	Al moverte
-While this is hidden: arrow keys jump and change the speed, Enter pauses, clicking a player follows them, and sneaking lets go.	Mientras esto está oculto: las flechas saltan y cambian la velocidad, Enter pausa, hacer clic en un jugador lo sigue y agacharse lo suelta.
+While this is hidden: arrow keys jump and change the speed, Enter pauses, K adds a view to the camera path, clicking a player follows them, and sneaking lets go.	Mientras esto está oculto: las flechas saltan y cambian la velocidad, Intro pausa, K añade una vista al recorrido de la cámara, hacer clic en un jugador lo sigue y agacharse lo suelta.
 Who gets something, and when	Quién recibe algo y cuándo
 Wide	Ancho
 Width	Anchura
@@ -2943,6 +2956,7 @@ your position and condition	tu posición y estado
 {} theme, in use	Tema {}, en uso
 {} times	{} veces
 {} travelled	{} recorridos
+{} views on the camera path	{} vistas en el recorrido de la cámara
 {} wants to see more	{} quiere ver más
 {} worlds	{} mundos
 {}, 1 plugin	{}, 1 plugin
