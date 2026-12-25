@@ -30,6 +30,19 @@ The outer layer of a player's skin (hat, jacket, sleeves, trouser legs) can have
 
 Tried on 2026-12-25 in one's own world with a made-up skin, in Classic and Enhanced: the arm in first person, and the player from the front, the back and the side. Players farther than 24 blocks keep the flat shell. Not tried: skins of real players, slim arms, several players at once, armor over it, and the other three shaders. Heads that lie or hang as blocks stay flat.
 
+## Far view
+
+Far view shows terrain beyond the render distance as simple hills, water and treetops, up to 32, 64 or 128 chunks away. It is in the settings of all five shaders and off from the start. The game keeps loading only its own render distance.
+
+- `mod/src/kestrel/Far.java` tells Kestrel the average color of each block from above and from the side, the colors of the biomes, and each chunk the game has loaded. `crates/bridge/src/far.rs` keeps squares of two by two blocks from that: ground, water, treetops and where floating islands end below.
+- In a world of the player's own, a second thread also reads its save, nearest chunks first. A chunk that can't be read is left out. Nothing is written.
+- On a server, only what the server sent during this visit is there. Nothing is asked of it, and everything is forgotten in the next world.
+- Squares grow from 2 to 16 blocks with their distance. Each steps aside when the game has built the section with its surface.
+- Fog and haze move out as far as most directions have something to show, and only then.
+- The Overworld only. Unexplored land isn't made up, so a new world shows nothing beyond at first.
+
+Tried on 2026-12-25 with the software renderer in a world with about 1,500 by 1,500 explored blocks: all five shaders, both from memory and from the save after a new start. Enhanced ran at 6 to 7 frames a second there with it and without it, which says nothing about a real graphics card. Not tried: a real graphics card, a server, large builds, islands in the air and other resource packs. Far terrain casts no shadows and creatures don't show there.
+
 ## Make one
 
 1. In the game's folder, make a folder such as `minecraft/game/shaders/mine`.
@@ -46,7 +59,7 @@ The launcher can arrange the pages for you. Under Plugins, open **Settings of a 
 
 Each control is available to every shader as a number with the same name, such as `opt.fog`. Toggles are 0 or 1. Choices are their position in the list.
 
-The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections`, `gloss`, `rainfall` and `flashes`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
+The renderer reads these itself: `fov`, `hand_fov`, `hand`, `bobbing`, `distance`, `shoulder`, `scale`, `smoothing`, `shadows`, `shadow_detail`, `shadow_range`, `bounce`, `shafts`, `bloom`, `sunlight`, `night`, `rays`, `ray_shadows`, `reflections`, `gloss`, `rainfall` and `flashes` and `far_view`. A pack that leaves one out gets Kestrel's default. For `shadow_detail`, the first choice is 1024 pixels and each further one doubles that.
 
 ## Files
 

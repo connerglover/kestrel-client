@@ -40,6 +40,8 @@ final class Native {
 
     private static native int flat(long at, int size, int water);
 
+    private static native int far(long at, int size);
+
     private static native int keep(long at, int size);
 
     private static native int leave(long at, int size);
@@ -163,6 +165,10 @@ final class Native {
 
     static void feed(ByteBuffer changes) {
         check(changes, feed(MemoryUtil.getAddress0(changes), changes.capacity()));
+    }
+
+    static void far(ByteBuffer changes) {
+        check(changes, far(MemoryUtil.getAddress0(changes), changes.capacity()));
     }
 
     /** Draw the blocks of Minecraft's own picture, or its water. */

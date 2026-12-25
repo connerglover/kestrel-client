@@ -1,6 +1,7 @@
 //! Keeps what the game says about its world and has Kestrel's renderer draw it.
 use crate::{
     block::Block,
+    far::Far,
     hide::{OPEN, Sections, Walk},
     share::{FORMAT, Things},
     tiles::{Kind, Sprite, Tiles, short},
@@ -884,7 +885,7 @@ impl World {
         renderer.set_sheet(tiles.cells(device, queue));
         renderer.fire(tiles.fire());
         renderer.time(clock.clone());
-        let most = 4096;
+        let most = Far::QUADS;
         Ok(Self {
             corners: corners(device, most),
             device: device.clone(),
@@ -1167,6 +1168,7 @@ impl World {
         size: [u32; 2],
         things: Things,
         hand: [f32; 2],
+        far: &mut Far,
         output: &g::TextureView,
     ) {
         let camera = look.camera(self.origin);
@@ -1180,9 +1182,19 @@ impl World {
         given.hand = Some((things.hand, hand));
         given.parts = things.parts;
         given.casts = things.casts;
+        let water = self.tiles.number("minecraft:blocks/water_still");
+        far.drawn(self.sections.keys());
+        far.prepare(look.feet, water);
+        // The Nether has a roof, and the End nothing to see far away.
+        given.reach = if look.place == Place::Overworld {
+            far.reach()
+        } else {
+            0.
+        };
         self.renderer.given(given);
         self.clock.mark(&mut encoder, Work::Terrain);
         let corner = [self.origin[0], 0, self.origin[1]];
+        let corner_at = corner;
         let place =
             |cell: [i32; 3], at: [f32; 3]| [0, 1, 2].map(|i| (cell[i] - corner[i]) as f32 + at[i]);
         let births: Vec<_> = look
@@ -1205,6 +1217,26 @@ impl World {
                 (at[2] * 16 - origin[1]) as f32,
             ]
         };
+        let beyond = far.shown(|low, high| {
+            let near = |at: [i32; 3]| [0, 1, 2].map(|i| (at[i] - corner_at[i]) as f32);
+            seen(&camera.to_clip, near(low), near(high))
+        });
+        let edges = &self.corners;
+        let beyond = beyond.iter().flat_map(|one| {
+            let offset = [0, 1, 2].map(|i| (one.at[i] - corner_at[i]) as f32);
+            let kinds = [(Surface::Far, one.land), (Surface::Water, one.water)];
+            kinds.into_iter().filter_map(move |(surface, mesh)| {
+                let mesh = mesh?;
+                Some(Mesh {
+                    surface,
+                    vertices: &mesh.buffer,
+                    indices: Some(edges),
+                    count: mesh.quads * 6,
+                    offset,
+                })
+            })
+        });
+        let mut beyond: Vec<Mesh<'_>> = beyond.collect();
         let away = |corner: &[f32; 3]| [0, 1, 2].map(|i| corner[i] + 8. - camera.at[i]);
         let far = |corner: &[f32; 3]| {
             let [x, y, z] = away(corner);
@@ -1289,6 +1321,9 @@ impl World {
             .iter()
             .map(|(_, offset, part)| part.mesh(corners, *offset))
             .collect();
+        // Clear surfaces come farthest first, and nothing is farther.
+        beyond.extend(meshes);
+        let meshes = beyond;
         let scene = Scene {
             eye: Eye {
                 at: camera.at,

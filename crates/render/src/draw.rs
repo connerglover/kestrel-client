@@ -51,6 +51,8 @@ pub enum Surface {
     /// A box for each block of fire, for looks that fill it with flames. Its
     /// color is its lowest corner, and its place on the tile what it burns on.
     Flames,
+    /// Terrain far away, in flat colors.
+    Far,
 }
 /// Something small that lights up what is around it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -134,6 +136,8 @@ pub struct Given {
     /// Depth of its things as [`Renderer::sun_view`] sees them.
     pub casts: Option<g::TextureView>,
     pub place: Place,
+    /// How far there is terrain to see, in blocks, if that is farther than usual.
+    pub reach: f32,
     /// How hard it rains, from 0 to 1. Rain covers the sun and grays the sky.
     pub rain: f32,
     /// How much of a thunderstorm it is, from 0 to 1.
@@ -260,6 +264,7 @@ struct Passes {
     palm: Option<Stage>,
     others: Stage,
     block: Stage,
+    land: Stage,
     model: Stage,
     glowing: Stage,
     lava: Stage,
@@ -365,7 +370,8 @@ pub struct Renderer {
     drawn: Slot<Drawn>,
 }
 
-const READ: [&str; 28] = [
+const READ: [&str; 29] = [
+    "far_view",
     "lightning",
     "particles",
     "particle_amount",
@@ -402,6 +408,8 @@ const FLUID: [g::VertexAttribute; 5] =
 const FLUIDS: u32 = 13;
 const BITS: [g::VertexAttribute; 4] =
     g::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
+/// Position in sixteenths of a block and which side it is, then the color.
+const LAND: [g::VertexAttribute; 2] = g::vertex_attr_array![0 => Sint16x4, 1 => Unorm8x4];
 const OFFSET: [g::VertexAttribute; 1] = g::vertex_attr_array![5 => Float32x3];
 
 fn texture(
@@ -485,6 +493,8 @@ enum Shape {
     Cover(g::CompareFunction),
     Mesh(&'static str, Depth),
     Fluid(Depth),
+    /// Terrain far away.
+    Land,
     /// Six corners for each particle.
     Bits,
 }
@@ -549,8 +559,9 @@ impl Builder<'_> {
                 immediate_size: 0,
             });
         let (stride, attributes) = match shape {
-            Shape::Fluid(_) => (32, &FLUID),
-            _ => (40, &MESH),
+            Shape::Fluid(_) => (32, &FLUID[..]),
+            Shape::Land => (12, &LAND[..]),
+            _ => (40, &MESH[..]),
         };
         let bits = [Some(g::VertexBufferLayout {
             array_stride: size_of::<Piece>() as u64,
@@ -572,7 +583,7 @@ impl Builder<'_> {
         let depth = match shape {
             Shape::Mesh(_, Depth::None) => None,
             Shape::Mesh(_, d) | Shape::Fluid(d) => Some(d),
-            Shape::Cover(_) => Some(Depth::Write),
+            Shape::Cover(_) | Shape::Land => Some(Depth::Write),
             Shape::Screen | Shape::Bits => None,
         };
         let one = g::BlendComponent {
@@ -625,11 +636,12 @@ impl Builder<'_> {
                         Shape::Screen | Shape::Cover(_) => "full",
                         Shape::Mesh(name, _) => name,
                         Shape::Fluid(_) => "fluid",
+                        Shape::Land => "land_at",
                         Shape::Bits => "bit",
                     }),
                     compilation_options: Default::default(),
                     buffers: match shape {
-                        Shape::Mesh(..) | Shape::Fluid(_) => &buffers,
+                        Shape::Mesh(..) | Shape::Fluid(_) | Shape::Land => &buffers,
                         Shape::Bits => &bits,
                         _ => &[],
                     },
@@ -638,7 +650,7 @@ impl Builder<'_> {
                     // Both sides of thin things such as ladders are in the mesh,
                     // in the same place. The one that faces away has to go.
                     cull_mode: match shape {
-                        Shape::Fluid(_) => Some(g::Face::Back),
+                        Shape::Fluid(_) | Shape::Land => Some(g::Face::Back),
                         _ if ["block", "ice", "nearest"].contains(&entry) => Some(g::Face::Back),
                         // Boxes still work from the inside.
                         _ if entry == "blaze" => Some(g::Face::Front),
@@ -814,6 +826,14 @@ impl Builder<'_> {
             }),
             flow: Stages::new(self.device, &self.module("flow.wgsl").0),
             block: self.pass(&surface, "block", "aaa", solid, &made, Mix::Put),
+            land: self.pass(
+                &self.module("far.wgsl"),
+                "land",
+                "",
+                Shape::Land,
+                &made,
+                Mix::Put,
+            ),
             model: self.pass(&surface, "model", "a", solid, &made, Mix::Put),
             glowing: self.pass(&surface, "glowing", "a", solid, &made, Mix::Put),
             lava: self.pass(
@@ -1669,9 +1689,10 @@ impl Renderer {
                 let [r, g, b] = self.fire;
                 [self.burns, r, g, b]
             },
-            torch: torch.map_or([[0.; 4]; 2], |([x, y, z], up, size)| {
-                [[x, y, z, size], with(up, 0.)]
-            }),
+            torch: torch.map_or(
+                [[0.; 4], [0., 0., 0., self.given.reach]],
+                |([x, y, z], up, size)| [[x, y, z, size], with(up, self.given.reach)],
+            ),
             lights: lit,
             to_clip,
             to_world: invert(to_clip),
@@ -1813,6 +1834,7 @@ impl Renderer {
                 let reads: &[_] = if mapped { &maps } else { &[] };
                 run.meshes(&mut pass, pipeline, &sunless, meshes, kind, reads);
             }
+            run.meshes(&mut pass, &p.land, &sunless, meshes, Surface::Far, &[]);
         }
         mark(encoder, Part::Creatures);
         if let Some([color, reach]) = &self.given.things {
@@ -2456,9 +2478,13 @@ impl Run<'_> {
                 Tiles::Blocks
             }
             Surface::Model | Surface::Glowing => Tiles::Models,
-            Surface::Lava | Surface::Water => Tiles::Fluids,
+            // Far terrain has no pictures.
+            Surface::Lava | Surface::Water | Surface::Far => Tiles::Fluids,
         };
         let mut all = vec![&self.r.tiles[tiles as usize]];
+        if kind == Surface::Far {
+            all.clear();
+        }
         all.extend(reads);
         self.start(pass, pipeline, world, &all);
         pass.set_vertex_buffer(1, self.offsets.slice(..));

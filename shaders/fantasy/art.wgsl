@@ -33,7 +33,7 @@ fn sky(d: vec3f) -> vec3f {
   }
   return vivid(c, 0.25) * (1. + 0.45 * min(d.y, 0.)) * opt.skylight;
 }
-fn haze() -> f32 { return array(0.0082 * (1. - 0.3 * dusk()), 0.016, 0.0085)[i32(frame.mood.x)] * (1. + 0.75 * frame.side.w + 0.35 * frame.more.w); }
+fn haze() -> f32 { return array(0.0082 * (1. - 0.3 * dusk()), 0.016, 0.0085)[i32(frame.mood.x)] * (1. + 0.75 * frame.side.w + 0.35 * frame.more.w) * clearer(); }
 // Mist lies in valleys and over water, most of all when the sun is low.
 fn fogged(d: vec3f, far: f32) -> f32 {
   let depth = pow(far * haze() * opt.fog, 2.);

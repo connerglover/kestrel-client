@@ -37,7 +37,8 @@
       "soak",
       "wet",
       {"id": "mc_connected", "label": "Connected textures", "kind": "toggle", "default": true, "note": "Glass without edges between its blocks, and whatever your resource packs connect."},
-      {"id": "mc_layers", "label": "3D skins", "kind": "toggle", "default": true, "note": "Hats, jackets, sleeves and trousers stand out from the body instead of lying flat."}
+      {"id": "mc_layers", "label": "3D skins", "kind": "toggle", "default": true, "note": "Hats, jackets, sleeves and trousers stand out from the body instead of lying flat."},
+      {"id": "far_view", "label": "Far view", "kind": "choice", "choices": ["Off", "32 chunks", "64 chunks", "128 chunks"], "default": "Off", "note": "Simple hills and water beyond the render distance, from what you have seen and what your own world has saved."}
     ]},
     {"id": "nature", "label": "Water, fire and weather", "controls": [
       {"id": "waves", "default": 1},

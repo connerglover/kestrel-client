@@ -1,7 +1,7 @@
 //! Turns the player's eye into a picture's point of view.
 pub type Matrix = [[f32; 4]; 4];
 pub const NEAR: f32 = 0.05;
-pub const FAR: f32 = 512.;
+pub const FAR: f32 = 4096.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {

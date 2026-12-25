@@ -4,11 +4,12 @@
 //! layer is one run of draws without anything to change in between.
 use crate::{
     block::Block,
+    far::{self, Far},
     hide::Sections,
     share::FORMAT,
-    world::{corners, count},
+    world::{corners, count, seen},
 };
-use kestrel_render::{Clock, Drawn, Part as Work};
+use kestrel_render::{Clock, Drawn, Part as Work, camera::times};
 use std::ops::Range;
 use wgpu as g;
 
@@ -67,6 +68,8 @@ pub struct Plain {
     group: g::BindGroup,
     shape: g::BindGroupLayout,
     pipes: [g::RenderPipeline; 4],
+    /// Ground and water beyond the game's own.
+    beyond: [g::RenderPipeline; 2],
     pages: Vec<Page>,
     corners: g::Buffer,
     most: u32,
@@ -76,6 +79,8 @@ pub struct Plain {
     /// `order` or a mesh in it changed since the lists were made.
     stale: bool,
     places: g::Buffer,
+    /// The same for what lies beyond.
+    beyonds: g::Buffer,
     /// For each layer, which draws come from which page.
     runs: [Vec<(usize, Range<u32>)>; 4],
     draws: Vec<[u32; 5]>,
@@ -102,6 +107,13 @@ fn matrix(block: &mut Block) -> Result<[[f32; 4]; 4], String> {
     Ok(m)
 }
 impl Sight {
+    /// The game's lens without an end, as wgpu counts depth.
+    fn endless(&self) -> [[f32; 4]; 4] {
+        let mut m = self.projection;
+        // `land` in `plain.wgsl` does the same.
+        (m[2][2], m[3][2]) = (-1., -0.5);
+        m
+    }
     pub fn read(block: &mut Block) -> Result<Self, String> {
         let (projection, view) = (matrix(block)?, matrix(block)?);
         let feet = [block.int()?, block.int()?, block.int()?];
@@ -252,7 +264,7 @@ impl Plain {
         let module = device.create_shader_module(g::include_wgsl!("plain.wgsl"));
         let pipes = ["whole", "holes", "sharp", "glass"]
             .map(|name| pipe(device, &module, [&layout, &shape], name));
-        let most = 4096;
+        let most = Far::QUADS;
         Ok(Self {
             corners: corners(device, most),
             most,
@@ -264,12 +276,14 @@ impl Plain {
             lit: Vec::new(),
             frame,
             group,
+            beyond: ["land", "lake"].map(|name| pipe(device, &module, [&layout, &shape], name)),
             shape,
             pipes,
             pages: Vec::new(),
             sections: Sections::default(),
             order: Vec::new(),
             stale: true,
+            beyonds: buffer(device, "far places", 1024 * 12, g::BufferUsages::VERTEX),
             places: buffer(device, "places", 1024 * 12, g::BufferUsages::VERTEX),
             runs: Default::default(),
             draws: Vec::new(),
@@ -390,8 +404,18 @@ impl Plain {
     }
 
     /// Everything but water and the like, with how deep in the picture it is.
-    pub fn draw(&mut self, sight: &Sight, size: [u32; 2], to: [&g::TextureView; 2]) {
-        self.look(sight);
+    /// `far` lies behind all of it.
+    pub fn draw(&mut self, sight: &Sight, size: [u32; 2], to: [&g::TextureView; 2], far: &mut Far) {
+        far.drawn(self.sections.keys());
+        far.prepare(sight.feet, None);
+        let mut fog = sight.fog;
+        // The game's fog hides where its terrain ends. That is farther away now.
+        // Fog that is nearer has another reason, such as blindness.
+        const EVEN: f32 = 1.;
+        if fog[3] == EVEN && fog[5] > 30. && fog[5] < far.reach() {
+            (fog[4], fog[5]) = (fog[4].max(far.reach() * 0.4), far.reach());
+        }
+        self.look(&Sight { fog, ..*sight });
         if self.depth.as_ref().is_none_or(|d| d.0 != size) {
             let texture = self.device.create_texture(&g::TextureDescriptor {
                 label: Some("depth"),
@@ -424,24 +448,81 @@ impl Plain {
                     },
                 })
             };
+            let keep = |view| {
+                Some(g::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: g::Operations {
+                        load: g::LoadOp::Load,
+                        store: g::StoreOp::Store,
+                    },
+                })
+            };
             let depth = self.depth.as_ref().map(|(_, view)| view);
-            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
-                label: Some("blocks"),
-                color_attachments: &[
-                    clear(to[0], g::Color::TRANSPARENT),
-                    clear(to[1], g::Color::WHITE),
-                ],
-                depth_stencil_attachment: depth.map(|view| g::RenderPassDepthStencilAttachment {
+            let depth = || {
+                depth.map(|view| g::RenderPassDepthStencilAttachment {
                     view,
                     depth_ops: Some(g::Operations {
                         load: g::LoadOp::Clear(1.),
                         store: g::StoreOp::Discard,
                     }),
                     stencil_ops: None,
-                }),
+                })
+            };
+            let shown = far.shown(|low, high| {
+                let near = |at: [i32; 3]| {
+                    [0, 1, 2].map(|i| (at[i] - sight.feet[i]) as f32 - sight.rest[i])
+                };
+                seen(&times(sight.endless(), sight.view), near(low), near(high))
+            });
+            let empty = shown.is_empty();
+            if !empty {
+                let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                    label: Some("far"),
+                    color_attachments: &[
+                        clear(to[0], g::Color::TRANSPARENT),
+                        clear(to[1], g::Color::WHITE),
+                    ],
+                    depth_stencil_attachment: depth(),
+                    ..Default::default()
+                });
+                let places: Vec<u8> = shown
+                    .iter()
+                    .flat_map(|s| s.at)
+                    .flat_map(i32::to_ne_bytes)
+                    .collect();
+                fill(&self.device, &self.queue, &mut self.beyonds, &places);
+                pass.set_bind_group(0, &self.group, &[]);
+                pass.set_index_buffer(self.corners.slice(..), g::IndexFormat::Uint32);
+                pass.set_vertex_buffer(1, self.beyonds.slice(..));
+                for (i, pipe) in self.beyond.iter().enumerate() {
+                    pass.set_pipeline(pipe);
+                    for (place, one) in (0..).zip(&shown) {
+                        let Some(mesh) = [one.land, one.water][i] else {
+                            continue;
+                        };
+                        pass.set_vertex_buffer(0, mesh.buffer.slice(..));
+                        pass.draw_indexed(0..mesh.quads * 6, 0, place..place + 1);
+                        self.drawn = [self.drawn[0] + 1, self.drawn[1] + mesh.quads];
+                    }
+                }
+            }
+            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
+                label: Some("blocks"),
+                color_attachments: &if empty {
+                    [
+                        clear(to[0], g::Color::TRANSPARENT),
+                        clear(to[1], g::Color::WHITE),
+                    ]
+                } else {
+                    [keep(to[0]), keep(to[1])]
+                },
+                depth_stencil_attachment: depth(),
                 ..Default::default()
             });
-            self.drawn = self.run(&mut pass, 0..3);
+            let own = self.run(&mut pass, 0..3);
+            self.drawn = [0, 1].map(|i| self.drawn[i] + own[i]);
         }
         self.queue.submit([encoder.finish()]);
     }
@@ -641,6 +722,7 @@ fn pipe(
     name: &str,
 ) -> g::RenderPipeline {
     let clear = name == "glass";
+    let far = ["land", "lake"].contains(&name);
     let both = [Some(frame), Some(there)];
     let layout = device.create_pipeline_layout(&g::PipelineLayoutDescriptor {
         label: Some(name),
@@ -659,21 +741,31 @@ fn pipe(
         FORMAT,
         Some(g::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
     )];
+    // Goes over the ground, which has the same depth for the game.
+    let lake = [
+        over[0].clone(),
+        Some(g::ColorTargetState {
+            format: g::TextureFormat::R32Float,
+            blend: None,
+            write_mask: g::ColorWrites::ALL,
+        }),
+    ];
     let corner =
         g::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4, 2 => Float32x2, 3 => Uint16x2];
+    let land = g::vertex_attr_array![0 => Sint16x4, 1 => Unorm8x4];
     let section = g::vertex_attr_array![4 => Sint32x3];
     device.create_render_pipeline(&g::RenderPipelineDescriptor {
         label: Some(name),
         layout: Some(&layout),
         vertex: g::VertexState {
             module,
-            entry_point: Some("corner"),
+            entry_point: Some(if far { "beyond" } else { "corner" }),
             compilation_options: Default::default(),
             buffers: &[
                 Some(g::VertexBufferLayout {
-                    array_stride: CORNER,
+                    array_stride: if far { far::CORNER } else { CORNER },
                     step_mode: g::VertexStepMode::Vertex,
-                    attributes: &corner,
+                    attributes: if far { &land } else { &corner },
                 }),
                 Some(g::VertexBufferLayout {
                     array_stride: 12,
@@ -698,7 +790,11 @@ fn pipe(
             module,
             entry_point: Some(name),
             compilation_options: Default::default(),
-            targets: if clear { &over } else { &solid },
+            targets: match name {
+                "glass" => &over,
+                "lake" => &lake,
+                _ => &solid,
+            },
         }),
         multiview_mask: None,
         cache: None,

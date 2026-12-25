@@ -38,7 +38,7 @@ fn sky(d: vec3f) -> vec3f {
   }
   return c * (1. + 0.55 * min(d.y, 0.)) * opt.skylight;
 }
-fn haze() -> f32 { return array(0.0068, 0.015, 0.006)[i32(frame.mood.x)] * (1. + 0.9 * frame.side.w + 0.4 * frame.more.w); }
+fn haze() -> f32 { return array(0.0068, 0.015, 0.006)[i32(frame.mood.x)] * (1. + 0.9 * frame.side.w + 0.4 * frame.more.w) * clearer(); }
 // How much of a point the air in front of it hides.
 fn fogged(d: vec3f, far: f32) -> f32 { return 1. - exp(-pow(far * haze() * opt.fog, 2.)); }
 fn everywhere() -> vec3f {

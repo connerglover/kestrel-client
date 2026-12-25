@@ -277,7 +277,9 @@ public final class World {
                 Particles.on = false;
                 plain = true;
                 World.part = part;
-                camera(Native.lens());
+                ByteBuffer lens = Native.lens();
+                camera(lens);
+                Far.step(client, eye, (int) lens.getFloat(FAR));
                 return;
             }
             changes(client, eye);
@@ -301,10 +303,14 @@ public final class World {
             client.getEntityRenderManager().setRenderShadows(
                     !shadows || client.world.dimension.getType() == -1);
             relight(true);
+            Far.step(client, eye, (int) lens.getFloat(FAR));
         } catch (Throwable problem) {
             Hooks.stop(problem);
         }
     }
+
+    /** Where the far view is in what Kestrel says about the camera. */
+    private static final int FAR = 13 * 4;
 
     private static void camera(ByteBuffer lens) {
         distance = lens.getFloat();

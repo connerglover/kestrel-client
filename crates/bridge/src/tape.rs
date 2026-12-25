@@ -374,6 +374,7 @@ mod replay {
                 moment.size,
                 things,
                 moment.hand,
+                &mut crate::far::Far::new(device),
                 target.view(),
             );
             if film.contains(&i) {

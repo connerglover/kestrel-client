@@ -27,7 +27,7 @@ fn sky(d: vec3f) -> vec3f {
   return c * (1. + 0.55 * min(d.y, 0.)) * opt.skylight;
 }
 // How quickly the distance fades into the sky.
-fn haze() -> f32 { return array(0.0085, 0.016, 0.007)[i32(frame.mood.x)] * (1. + 0.75 * frame.side.w + 0.35 * frame.more.w); }
+fn haze() -> f32 { return array(0.0085, 0.016, 0.007)[i32(frame.mood.x)] * (1. + 0.75 * frame.side.w + 0.35 * frame.more.w) * clearer(); }
 // How much of a point the air in front of it hides.
 fn fogged(d: vec3f, far: f32) -> f32 { return 1. - exp(-pow(far * haze() * opt.fog, 2.)); }
 // Light that is everywhere: the glow of the Nether and End, and night vision.

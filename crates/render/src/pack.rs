@@ -26,6 +26,7 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "common.wgsl",
     "art.wgsl",
     "surface.wgsl",
+    "far.wgsl",
     "shadow.wgsl",
     "rays.wgsl",
     "fluids.wgsl",

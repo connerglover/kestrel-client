@@ -6,6 +6,7 @@ use crate::{
     book::{self, Book, Then},
     card,
     chat::Look as Said,
+    far::Far,
     media::Media,
     plain::{Plain, Sight},
     profiles::Profiles,
@@ -128,6 +129,8 @@ pub struct Host {
     world: Option<World>,
     /// The same for Minecraft's own picture. There is only one of them.
     plain: Option<Plain>,
+    /// What lies beyond, for both.
+    far: Far,
     /// The world the game just drew, until the hand is there too.
     look: Option<(Look, [u32; 2])>,
     book: Book,
@@ -383,6 +386,7 @@ impl Host {
         let (addon, game) = (Path::new(&addon), Path::new(&game));
         let screen = [block.int()?, block.int()?, block.int()?].map(|n| n.clamp(0, 32768) as u32);
         let share = Share::open()?;
+        let far = Far::new(&share.device);
         let launch = launcher().unwrap_or_else(|| Launch {
             home: game.into(),
             profile: 0,
@@ -470,6 +474,7 @@ impl Host {
             arrange: None,
             world: None,
             plain: None,
+            far,
             look: None,
             book,
             card: card::Watch::default(),
@@ -747,6 +752,10 @@ impl Host {
             .as_mut()
             .ok_or_else(|| "The world came before its pictures.".into())
     }
+    pub fn far(&mut self, block: &mut Block) -> Result<i32, String> {
+        self.far.feed(block)?;
+        Ok(0)
+    }
     pub fn feed(&mut self, block: &mut Block) -> Result<i32, String> {
         if let Some(plain) = &mut self.plain {
             plain.feed(block)?;
@@ -803,7 +812,9 @@ impl Host {
         let size = [block.int()?, block.int()?].map(|n| n.clamp(1, 16384) as u32);
         let sight = Sight::read(block)?;
         plain.light(block.bytes(1024)?);
-        self.share.blocks(size, |to| plain.draw(&sight, size, to))?;
+        let far = &mut self.far;
+        self.share
+            .blocks(size, |to| plain.draw(&sight, size, to, far))?;
         Ok(0)
     }
     /// Camera settings that the game applies itself.
@@ -831,6 +842,13 @@ impl Host {
         block.put_num(f32::from(u8::from(look("fullbright") < 1.)));
         block.put_num(look("held_light"));
         block.put_num(look("lightning"));
+        // Off, or 32, 64 and 128 chunks.
+        let range = match look("far_view") as i32 {
+            n @ 1..=3 => 16 << n,
+            _ => 0,
+        };
+        self.far.wish(range);
+        block.put_num(range as f32);
         Ok(0)
     }
     /// The game drew its world. Answers how wide a picture from the sun should
@@ -888,12 +906,13 @@ impl Host {
             .ok_or("The world came before its pictures.")?;
         #[cfg(feature = "record")]
         let (device, queue) = (self.share.device.clone(), self.share.queue.clone());
+        let far = &mut self.far;
         self.share.around(depth, |things, output| {
             #[cfg(feature = "record")]
             crate::tape::things(&device, &queue, &things, hand);
             world.burns(burns);
             world.torch(torch);
-            world.draw(&look, seconds, size, things, hand, output);
+            world.draw(&look, seconds, size, things, hand, far, output);
         })?;
         Ok(0)
     }

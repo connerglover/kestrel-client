@@ -38,8 +38,10 @@ struct Corner {
 }
 
 fn lit(c: Corner, texel: vec4f) -> vec4f {
-  let seen = texel * c.color * textureSampleLevel(light, smooth_light, c.light, 0.);
-  let away = mix(abs(c.eye.z), length(c.eye), frame.range.w);
+  return fogged(texel * c.color * textureSampleLevel(light, smooth_light, c.light, 0.), c.eye);
+}
+fn fogged(seen: vec4f, eye: vec3f) -> vec4f {
+  let away = mix(abs(eye.z), length(eye), frame.range.w);
   let thick = frame.range.z * away;
   var clear = 1.;
   switch u32(frame.fog.w) {
@@ -71,3 +73,30 @@ struct Made { @location(0) color: vec4f, @location(1) depth: f32 }
   if seen.a <= 0.1 || c.spot.z > textureLoad(there, vec2i(c.spot.xy), 0).r { discard; }
   return vec4f(seen.rgb * seen.a, seen.a);
 }
+
+// Terrain beyond the game's own, see `far.rs`. It always lies behind the rest.
+struct Beyond {
+  @builtin(position) spot: vec4f,
+  @location(0) @interpolate(flat) color: vec3f,
+  @location(1) eye: vec3f,
+}
+@vertex fn beyond(@location(0) at: vec4i, @location(1) color: vec4f, @location(4) corner: vec3i) -> Beyond {
+  let p = vec3f(corner - frame.feet.xyz) - frame.rest.xyz + vec3f(at.xyz) / 16.;
+  let eye = frame.to_eye * vec4f(p, 1.);
+  var out: Beyond;
+  out.spot = frame.to_clip * eye;
+  // No lens ends too early for it.
+  out.spot.z = out.spot.w - 0.5;
+  // The game's fixed shade for each side: up, down, north, south, west and east.
+  var shade = array(1., 0.5, 0.8, 0.8, 0.6, 0.6);
+  out.color = color.rgb * shade[clamp(at.w, 0, 5)];
+  out.eye = eye.xyz;
+  return out;
+}
+const BEHIND = 0.999999;
+fn daylight(c: Beyond) -> vec4f {
+  // Under the open sky, without a lamp.
+  return fogged(vec4f(c.color, 1.) * textureSampleLevel(light, smooth_light, vec2f(8., 248.) / 256., 0.), c.eye);
+}
+@fragment fn land(c: Beyond) -> Made { return Made(vec4f(daylight(c).rgb, 1.), BEHIND); }
+@fragment fn lake(c: Beyond) -> Made { return Made(vec4f(daylight(c).rgb, 1.) * 0.8, BEHIND); }

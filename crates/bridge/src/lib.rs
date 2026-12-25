@@ -10,6 +10,7 @@ mod book;
 mod card;
 mod chat;
 mod drops;
+mod far;
 mod gl;
 mod hide;
 mod host;
@@ -240,6 +241,19 @@ mod entry {
     ) -> i32 {
         call(at, size, |block| {
             under(Part::Terrain, |host| host.world(block))
+        })
+    }
+
+    /// What there is beyond the game's own terrain, see `far.rs`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_far(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| {
+            under(Part::Terrain, |host| host.far(block))
         })
     }
 

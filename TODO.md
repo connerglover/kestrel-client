@@ -41,7 +41,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
     - [x] Dragging over slots and the wheel in inventories (Mouse Tweaks), on from the start. Tried with a chest in one's own world.
     - [x] Connected textures in the renderer, on from the start (Continuity). Tried with glass and a made-up pack ([evidence](docs/shaders.md#connected-textures)). Not tried: a real pack.
     - [x] 3D skin layers with every shader. Built 2026-12-25, tried with Classic and Enhanced and a made-up skin ([evidence](docs/shaders.md#3d-skins)).
-    - [ ] A far view beyond the render distance, as a renderer setting (Distant Horizons).
+    - [x] A far view beyond the render distance, as a renderer setting (Distant Horizons). Built 2026-12-25 for explored land, tried with every shader on the software renderer only ([evidence](docs/shaders.md#far-view)). Its speed on a real graphics card is open.
     - [x] Profiles that load by server or world. Servers and all own worlds had rules before, and single worlds have them since 2026-12-25. Tried by tests.
     - [x] Widgets on the main menu too. Built 2026-12-25 ([evidence](docs/real-game.md#widgets-in-the-pause-menu)). The owner's look is open.
     - [x] Accounts and skins on one page of the main menu: skins left, the player in the middle, accounts right. Built 2026-12-25 ([evidence](docs/real-game.md#accounts-in-the-main-menu)). Tried with made-up accounts only. A switch between real ones and signing in from the game are open.
@@ -100,7 +100,7 @@ Everything not listed here passed. All of it is built. The owner's second look i
 
 Later, once the Rust port is good enough to ship: [make its Minecraft files on the player's computer](docs/prepare.md). Designed, not started.
 
-Left out for now: Expert Mode, a plugin network, building plugins from source, cosmetics, music controls, far-distance detail, skew, a timeline, movable editor panels and Kestrel's renderer on macOS.
+Left out for now: Expert Mode, a plugin network, building plugins from source, cosmetics, music controls, skew, a timeline, movable editor panels and Kestrel's renderer on macOS.
 
 Needed from the owner: a side-by-side session with Lunar for step 4, Mojang's approval and a real sign-in for step 7, and a place for updates, a certificate decision and a Linux machine for step 8.
 

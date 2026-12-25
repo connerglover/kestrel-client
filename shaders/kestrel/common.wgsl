@@ -24,7 +24,7 @@ struct Frame {
   lights: array<vec4f, 72>, // three for each light: place and reach, color, direction or nothing
   flash: vec4f,           // middle of the brightest lightning, w: its strength
   burns: vec4f,           // x: how high flames burn in front of the eyes, yzw: color of fire in the resource pack, if it isn't the usual one
-  torch: array<vec4f, 2>, // where a torch in the hand burns, seen from the eye, w: its size or 0, and which way it points
+  torch: array<vec4f, 2>, // where a torch in the hand burns, seen from the eye, w: its size or 0, and which way it points, w: how far terrain can be seen in blocks if that is farther than usual, or 0
 }
 struct Block { color: vec4f, light: vec4f, more: vec4f } // color.a: solid, light.a: power, more: rough, metal
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -45,6 +45,8 @@ const THING = 0.75; // the last number of a lit pixel that belongs to a mob or a
 @vertex fn full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.);
 }
+// Far terrain needs clearer air to be seen at all.
+fn clearer() -> f32 { return min(1., 160. / max(frame.torch[1].w, 160.)); }
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn scramble(v: vec3u) -> vec3u {
   var p = v * 1664525u + 1013904223u;
