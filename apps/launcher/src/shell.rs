@@ -1018,13 +1018,27 @@ impl App {
     }
 }
 
+/// The window's size and its distance from the corner of a screen that may be
+/// smaller than what the theme asks for. Half of the 96 is for the taskbar.
+fn fit(size: [f64; 2], least: [f64; 2], screen: [f64; 2]) -> ([f64; 2], [f64; 2]) {
+    let free = [screen[0] - 32., screen[1] - 96.];
+    let size = [0, 1].map(|i| size[i].min(free[i]).max(least[i]));
+    (size, [0, 1].map(|i| ((screen[i] - size[i]) / 2.).max(0.)))
+}
+#[test]
+fn the_window_fits_on_small_screens() {
+    let fit = |screen| fit([1260., 790.], [720., 480.], screen);
+    assert_eq!(fit([1920., 1080.]), ([1260., 790.], [330., 145.]));
+    assert_eq!(fit([1366., 768.]), ([1260., 672.], [53., 48.]));
+    assert_eq!(fit([640., 400.]), ([720., 480.], [0., 0.]));
+}
+
 impl ApplicationHandler<Event> for App {
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
         }
         let spec = self.desk.window;
-        #[allow(unused_mut)]
         let mut look = Window::default_attributes()
             .with_title("Kestrel")
             .with_visible(false)
@@ -1032,6 +1046,18 @@ impl ApplicationHandler<Event> for App {
             .with_transparent(true)
             .with_inner_size(LogicalSize::new(spec.size[0], spec.size[1]))
             .with_min_inner_size(LogicalSize::new(spec.least[0], spec.least[1]));
+        if let Some(screen) = events.primary_monitor() {
+            let (scale, corner) = (screen.scale_factor(), screen.position());
+            let all = screen.size().to_logical::<f64>(scale);
+            let (size, at) = fit(spec.size, spec.least, [all.width, all.height]);
+            let at = winit::dpi::LogicalPosition::new(at[0], at[1]).to_physical::<i32>(scale);
+            look = look
+                .with_inner_size(LogicalSize::new(size[0], size[1]))
+                .with_position(winit::dpi::PhysicalPosition::new(
+                    corner.x + at.x,
+                    corner.y + at.y,
+                ));
+        }
         #[cfg(windows)]
         {
             use winit::platform::windows::{
