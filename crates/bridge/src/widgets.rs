@@ -13,9 +13,13 @@ const OWN: &[(&str, &str, &[&str])] = &[
     ("timer", "Timer", &["small"]),
     ("shots", "Latest screenshots", &["wide", "large"]),
     ("place", "Where you are", &["small", "wide"]),
+    ("goal", "Next goal", &["wide", "small"]),
+    ("pvp", "PvP today", &["wide", "small"]),
+    ("quick", "Your favorite settings", &["large", "wide"]),
+    ("saved", "Saved places", &["wide", "large"]),
 ];
 /// These are about the open world, so the main menu doesn't offer them.
-const WORLD: &[&str] = &["notes", "place"];
+const WORLD: &[&str] = &["notes", "place", "goal", "saved"];
 /// A plugin that has a widget, with its rows and whether it is on.
 pub struct Extra<'a> {
     pub about: &'a About,

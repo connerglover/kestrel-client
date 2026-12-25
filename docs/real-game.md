@@ -124,6 +124,8 @@ The media player uses what Windows knows about the apps that play something: the
 
 Tried on 2026-12-23 in the real game at 854 x 480, 1280 x 720 and 1920 x 1080: everything above, a plugin with a button, and a timer that ended while playing. The media player was tried with a small player made for the test. Not tried: Spotify, browsers, shuffle and repeat, and two apps at once. An app that doesn't allow something has that button greyed out. The familiar menus and windows narrower than 620 have no widgets.
 
+On 2026-12-25 four more came: the next achievement, today's PvP, the settings with a star, and the places marked in the notes. The first two and the last were only seen empty or with a new world's first goal.
+
 ## Settings and the journal
 
 Settings are one window with a list of pages. The journal is its other half: progress, screenshots, notes and PvP stats. This world, or Server, is a panel of the pause menu instead. A profile's other buttons, its backups and the rules for switching are folded away until they are needed. Packs show their own picture.

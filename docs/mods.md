@@ -38,14 +38,14 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 
 Built 2026-12-24 as plugins that say what the game draws: dropped items that lie down or face you, with their scale (item physics and 2D items), the color of the shine on items and armor (glint colorizer, shiny pots), chunk borders and the TNT timer. Freelook can start from the front or from your own eyes (snaplook). Tried in one's own world with Classic and Enhanced.
 
-These are left:
+The rest was built 2026-12-25:
 
-| Mod | What it needs |
+| Mod | In Kestrel |
 | --- | --- |
-| 3D skin layers | Built 2026-12-25 for every shader ([evidence](shaders.md#3d-skins)) |
-| Wavy capes | Creature models |
-| Mob size | Creature drawing |
-| Smooth skies | Finer steps of the sky's color |
+| 3D skin layers | Built for every shader ([evidence](shaders.md#3d-skins)) |
+| Wavy capes | Wavy capes. Tried with a made-up cape on the own player |
+| Mount opacity, mob size | Hide clutter. Not for players |
+| Smooth skies | Hide clutter, Black sky below sea level |
 
 # Chat
 
@@ -96,6 +96,13 @@ Research on 2026-12-25 looked at what players use in other clients, launchers an
 | Hotbar wheel off, reversed or without going around | Hotbar |
 | Protection in percent | Armor |
 | World time from the real clock | Time |
+| Weather changer with rain and storms | Weather changer |
+| Particles on every hit | Particles |
+| Countdown after a pearl or an apple | Item cooldowns, with the times your server uses |
+| Logo or picture on the HUD | Your picture, a PNG in the folder `pictures` |
+| Sliding hotbar | Hotbar |
+| Messages that stay longer, a sound for your name | Chat |
+| Search in the creative menu | Kestrel's creative menu |
 | Mouse stays in place between chests, quieter in the background | Settings, Controls and Sound |
 
 Not tried one by one: the warning sounds, each switch of Clutter, the tilt, the wheel's ways, Fire Resistance, label options, and the last row.
@@ -104,9 +111,7 @@ Freelook and the reach of your last hit are off on Hypixel since then. Its rules
 
 # Later, if the owner wants them
 
-Item cooldowns, pictures on the HUD, a list of entities, minimap, WorldEdit selection, menu search in creative.
-
-A minimap may show only what a server allows.
+A list of entities, a minimap and the outline of a WorldEdit selection. A minimap may show only what a server allows.
 
 # Left out
 

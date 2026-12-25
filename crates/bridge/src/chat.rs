@@ -14,7 +14,6 @@ const LONG: usize = 5000;
 const SHOWN: usize = 100;
 /// How many show while playing, and for how many seconds.
 const NEW: usize = 24;
-const STAYS: f64 = 10.;
 const FILTERS: usize = 200;
 /// The same message this much later is a new one.
 const SAME: f64 = 60.;
@@ -94,8 +93,12 @@ pub struct Look {
     pub long: bool,
     /// The same message again joins the last one.
     pub compact: bool,
+    /// How many seconds a new message stays on the HUD. 0 never hides the newest.
+    pub stay: f64,
 }
 pub struct Chat {
+    /// When a player last wrote the player's name.
+    pub called: f64,
     kept: Kept<Hide>,
     lines: VecDeque<Line>,
     /// What the player looks for, and in which messages.
@@ -124,6 +127,7 @@ impl Chat {
     pub fn open(home: &Path) -> (Self, Option<String>) {
         let (kept, problem) = Kept::open(&home.join(FILE), "Your chat filters");
         let chat = Self {
+            called: f64::NEG_INFINITY,
             kept,
             lines: VecDeque::new(),
             find: String::new(),
@@ -180,6 +184,9 @@ impl Chat {
             // At the end, because the game finds links by the place of a run.
             runs = runs.list().iter().cloned().chain([count]).collect();
         }
+        if mention && times == 1 {
+            self.called = now;
+        }
         self.lines.push_back(Line {
             id: message["id"].as_f64().unwrap_or(0.),
             time: word("time"),
@@ -229,11 +236,15 @@ impl Chat {
         if self.look.hidden {
             return Value::Null;
         }
+        let stays = match self.look.stay {
+            0. => f64::INFINITY,
+            some => some,
+        };
         let new = self.lines.iter().rev().take(NEW);
-        let new: Vec<_> = new.take_while(|l| now - l.came < STAYS).collect();
+        let new: Vec<_> = new.take_while(|l| now - l.came < stays).collect();
         let line = |l: &Line| {
             // Steps, so that the HUD rests in between.
-            let left = ((STAYS - now + l.came).clamp(0., 1.) * 20.).ceil() / 20.;
+            let left = ((stays - now + l.came).clamp(0., 1.) * 20.).ceil() / 20.;
             Value::map([
                 ("id", l.id.into()),
                 ("time", l.time.as_str().into()),
@@ -349,6 +360,10 @@ mod tests {
         assert_eq!(count(&mut c, "", "Server"), 1);
         assert_eq!(count(&mut c, "", "Mentions"), 1);
         assert_eq!(count(&mut c, "BED", "All"), 1);
+        c.look.stay = 0.;
+        assert_eq!(c.new_lines(9999.).list().len(), 4);
+        assert_eq!(c.called, 100.);
+        c.look.stay = 10.;
         let left = |now: f64| {
             let new = c.new_lines(now);
             let left = new.list().iter().map(|l| l.field("left").num().unwrap());

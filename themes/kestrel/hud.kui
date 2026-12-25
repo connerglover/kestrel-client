@@ -14,7 +14,7 @@ let soft = look.words
 let accent = look.text
 
 // Plugins with a place of their own below. Others go to the end of the list.
-let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "now_playing", "own_text", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "now_playing", "own_text", "picture", "subtitles", "block_info", "item_counter", "pickups", "strokes", "warnings", "waypoints", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
 
 // Names and numbers are `big`, and the words beside them aren't. `z` makes both larger.
 part T(words, k, big, c, z) {
@@ -281,10 +281,11 @@ part Hotbar(p, s) {
     width: 182 * s  height: 22 * s
     if classic {
       Cut("widgets", 0, 0, 182, 22, 0, 0, s)
-      Cut("widgets", 0, 22, 24, 22, slot * 20 - 1, -1, s)
+      if p.opt.slide { box { absolute: true  left: 0  top: 0  width: 0  height: 0  x: slot * 20 * s  animate x 90ms  Cut("widgets", 0, 22, 24, 22, 0 - 1, -1, s) } }
+      else { Cut("widgets", 0, 22, 24, 22, slot * 20 - 1, -1, s) }
     } else {
       box { absolute: true  left: 0  top: 0  width: 182 * s  height: 22 * s  pixel: look.step * s  radius: look.corner * s  fill: look.back }
-      box { absolute: true  left: (1 + slot * 20) * s  top: s  width: 20 * s  height: 20 * s  pixel: look.step * s  radius: look.corner * s  fill: alpha(look.text, 0.14)  border: s  border_color: look.text }
+      box { absolute: true  left: s + (p.opt.slide ? 0 : slot * 20 * s)  x: p.opt.slide ? slot * 20 * s : 0  animate x 90ms  top: s  width: 20 * s  height: 20 * s  pixel: look.step * s  radius: look.corner * s  fill: alpha(look.text, 0.14)  border: s  border_color: look.text }
     }
     each n in [0, 1, 2, 3, 4, 5, 6, 7, 8] {
       box { absolute: true  left: (3 + 20 * n) * s  top: 3 * s  width: 16 * s  height: 16 * s  piece: "hot " + n }
@@ -735,6 +736,7 @@ screen hud {
   if plugins.strokes.on { box { label: "Mouse strokes"  absolute: true  left: 8 + (plugins.keystrokes.on ? 88 * plugins.keystrokes.look.u : 0)  top: y17 + 4  Strokes(plugins.strokes) } }
   if plugins.block_info.on { box { label: "Block indicator"  absolute: true  left: 50%  x: -50%  top: 8 + (plugins.compass.on ? 52 * plugins.compass.look.u : 0) + (plugins.boss_bar.on and game.boss ? 24 * gui.unit : 0)  Facing(plugins.block_info) } }
   if plugins.warnings.on { box { label: "Warnings"  absolute: true  left: 50%  x: -50%  bottom: 84 * gui.unit  Plate(plugins.warnings, true) } }
+  if plugins.picture.on { box { label: "Your picture"  absolute: true  right: 8  top: 40%  image { source: "own picture"  width: plugins.picture.opt.wide  height: plugins.picture.opt.wide  fit: contain  crisp: plugins.picture.opt.sharp  opacity: plugins.picture.opt.strength / 100 } } }
   if plugins.subtitles.on { box { label: "Subtitles"  absolute: true  right: 8  bottom: 8 + worn + (plugins.inventory.on ? 96 * plugins.inventory.look.u : 0)  Plate(plugins.subtitles, false) } }
   if plugins.sprint.on { box { label: "Sprint"  absolute: true  left: 8  bottom: 8  Plate(plugins.sprint, true) } }
   if plugins.sneak.on { box { label: "Sneak"  absolute: true  left: 8  bottom: plugins.sprint.on ? 8 + plugins.sprint.look.high : 8  Plate(plugins.sneak, true) } }

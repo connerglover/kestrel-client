@@ -694,6 +694,16 @@ public final class Trial implements Runnable {
                 }
             } else if (words[0].equals("pause")) {
                 client.setScreen(new GameMenuScreen());
+            } else if (words[0].equals("cape")) {
+                // A made-up cape for the player: rows of two colors, darker at one side.
+                java.awt.image.BufferedImage cloth = new java.awt.image.BufferedImage(64, 32, 2);
+                for (int i = 0; i < 64 * 32; i++) {
+                    cloth.setRGB(i % 64, i / 64, i / 64 / 2 % 2 == 0 ? 0xFFB03A2E : i % 64 < 12 ? 0xFFF2E6CF : 0xFF8A7F6C);
+                }
+                net.minecraft.client.network.PlayerListEntry entry = client.getNetworkHandler()
+                        .getPlayerListEntry(client.player.getUuid());
+                Reach.set(entry, net.minecraft.client.network.PlayerListEntry.class, "f", client.getTextureManager()
+                        .registerDynamicTexture("cape", new net.minecraft.client.texture.NativeImageBackedTexture(cloth)));
             } else if (words[0].equals("page")) {
                 News.next.addProperty("page", rest);
             } else if (words[0].equals("size")) {

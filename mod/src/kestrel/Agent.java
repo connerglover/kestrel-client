@@ -122,6 +122,7 @@ public final class Agent implements ClassFileTransformer {
         {"adm.i()V", "java/util/List.removeAll(Ljava/util/Collection;)Z", "drop", "(Ljava/util/List;Ljava/util/Collection;)Z", "3"},
         {"bew.m()V", "axu.d()Z", "keeps", "(Ljava/lang/Object;)Z", "1"}, // tickMovement: shouldPauseGame
         {"bfk.f(F)V", "bdb.a(Laui;Laui;)Lauh;", "behind", "(Ladm;Laui;Laui;)Lauh;", "1"}, // transformCamera: rayTrace
+        {"bfr.a(FI)V", "bdb.X()D", "sky", "(Ljava/lang/Object;)D", "1"}, // renderSky: getHorizonHeight
         {"bdd.a()Ljava/lang/String;", "java/net/IDN.toASCII(Ljava/lang/String;)Ljava/lang/String;", "ascii",
             "(Ljava/lang/String;)Ljava/lang/String;", "1"},
     };
@@ -137,6 +138,10 @@ public final class Agent implements ClassFileTransformer {
         head("bcy.a(Lhm;)V", EXTRAS + " pushed", "(Ljava/lang/Object;)V", "A1"); // onVelocityUpdate
         head("avf.a()V", EXTRAS + " closes", "()V", ""); // lockMouse
         head("biu.b(Lpk;DDDFF)V", EXTRAS + " box", "(Ljava/lang/Object;DDDF)Z", "A1D2D4D6F9"); // renderHitbox
+        head("bda.a(Lwn;Lpk;)V", EXTRAS + " struck", "(Ljava/lang/Object;Ljava/lang/Object;)V", "A1A2"); // attackEntity
+        head("bjl.a(Lpr;DDD)V", EXTRAS + " size", "(Ljava/lang/Object;DDD)V", "A1D2D4D6"); // the place of a creature
+        head("bkp.a(Lbet;FFFFFFF)V", "kestrel/Capes worn", "(Ljava/lang/Object;)V", "A1"); // CapeFeatureRenderer.render
+        head("bbr.c(F)V", "kestrel/Capes draw", "()Z", ""); // renderCape
         // A call whose type starts with = takes the place of the whole method.
         head("anj.a(Ladg;Ldn;)V", FIXES + " queue", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1A2");
         head("fh$1.run()V", FIXES + " late", "(Ljava/lang/Object;)Z", "A0"); // NetworkThreadUtils: a packet's task

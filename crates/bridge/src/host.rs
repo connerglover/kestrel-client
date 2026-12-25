@@ -109,6 +109,8 @@ pub struct Host {
     /// The world before the graphics changed.
     compare: Compare,
     again: bool,
+    /// The file of the player's own picture on the HUD.
+    pictured: String,
     /// The keys that were down in the last frame.
     pushed: BTreeSet<i32>,
     /// The plugin whose screen should open, and when its key went down.
@@ -470,6 +472,7 @@ impl Host {
             listening: None,
             compare: Compare::default(),
             again: false,
+            pictured: String::new(),
             pushed: BTreeSet::new(),
             opening: None,
             colors: Vec::new(),
@@ -1174,6 +1177,23 @@ impl Host {
         let half = clock.is_none_or(|c| self.choices.value(c, "half") != false);
         let session = self.session.data(now, &self.seen, half, &self.times);
         self.menu.fact("session", session);
+    }
+    /// Load the picture for the plugin that shows one of the player's own.
+    fn own_picture(&mut self) {
+        let about = self.plugins.all().find(|a| a.id == "picture");
+        let on = about.filter(|a| self.choices.on(a));
+        let file = on.map(|a| self.choices.value(a, "file"));
+        let file = file.and_then(|f| f.as_str().map(str::to_string));
+        let file = file.unwrap_or_default();
+        if self.pictured != file {
+            // Only a file directly in that folder.
+            let plain = Path::new(&file).file_name().is_some_and(|n| *n == *file);
+            let at = self.game.join("pictures").join(&file);
+            let picture = plain.then(|| menu::load_picture(&at.to_string_lossy(), menu::WHOLE));
+            self.hud
+                .picture("own picture", picture.flatten().map(Rc::new));
+            self.pictured = file;
+        }
     }
     /// Show who can play, and switch once that is possible.
     fn show_accounts(&mut self, player: &str) {
@@ -2263,6 +2283,7 @@ impl Host {
             };
             *rows = lines.map(row).collect();
         }
+        self.own_picture();
         self.shown.calm = self.options.on("calm");
         self.shown.style = self.options.style();
         if std::mem::replace(&mut self.styled, self.options.revision) != self.options.revision {
@@ -2307,6 +2328,12 @@ impl Host {
         look.clear = on("chat_clear");
         look.long = on("chat_long");
         look.compact = on("chat_compact");
+        look.stay = changes.get("chat_stay").map_or(10., |s| f64::from(*s));
+        if self.book.called(now)
+            && let Some(sound) = changes.get("chat_ring").copied().filter(|s| *s > 0.)
+        {
+            changes.insert("ring", sound);
+        }
         self.book.see_chat(look);
         // The open chat has them all.
         let talking = self.viewing && self.menu.talking();
@@ -2451,6 +2478,9 @@ impl Host {
             self.book.look();
             self.show_book();
             self.show_speed();
+            if kind == 2 && widgets::has(self.options.widgets(false), "goal") {
+                self.menu.request("progress_check", Vec::new());
+            }
             if let Some((id, when)) = self.opening.take()
                 && now - when < OPENING
                 && kind == 5

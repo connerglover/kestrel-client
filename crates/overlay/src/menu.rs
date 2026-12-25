@@ -280,7 +280,7 @@ const MESSAGE_SECONDS: f64 = 9.;
 /// Screenshots of a large screen can take this much.
 const PICTURE_LIMIT: u64 = 64 << 20;
 /// Pictures of worlds are shown as large as the window.
-const WHOLE: [u32; 2] = [2560, 1600];
+pub const WHOLE: [u32; 2] = [2560, 1600];
 const SMALL: [u32; 2] = [480, 300];
 pub(crate) const SHIPPED: &[(&str, &[u8])] = &[
     ("hud.kui", include_bytes!("../../../themes/kestrel/hud.kui")),
@@ -450,7 +450,7 @@ fn json(value: &Value) -> serde_json::Value {
     }
 }
 
-fn load_picture(path: &str, most: [u32; 2]) -> Option<Picture> {
+pub fn load_picture(path: &str, most: [u32; 2]) -> Option<Picture> {
     let mut bytes = Vec::new();
     let file = std::fs::File::open(path).ok()?;
     file.take(PICTURE_LIMIT).read_to_end(&mut bytes).ok()?;
@@ -1077,7 +1077,9 @@ impl Menu {
         now_shown.insert("holding".into(), self.holding.as_str().into());
         let query = self.ui.state("query").text();
         let quick = info.status == Status::Quick;
-        if quick || !query.trim().is_empty() {
+        // The pause menu can have a widget with the player's favorites.
+        let widgets = !quick && self.ui.state("page").text().is_empty();
+        if quick || widgets || !query.trim().is_empty() {
             let part = |name: &str| now_shown.get(name).cloned().unwrap_or_default();
             let all = Places {
                 options: &part("options"),
@@ -1099,6 +1101,8 @@ impl Menu {
                 let recent = recent.iter().filter(|id| !favorites.contains(id));
                 let recent: Vec<_> = recent.cloned().collect();
                 more.push(("recent", pick(&recent, &all)));
+            }
+            if quick || widgets {
                 more.push(("favorites", pick(options.favorites(), &all)));
             }
             now_shown.extend(more.into_iter().map(|(name, v)| (name.to_string(), v)));

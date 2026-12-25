@@ -6,7 +6,7 @@ const FAR: usize = 10;
 
 // The first settings are bits, in the order of the constants in Extras.java.
 kestrel_sdk::plugin!(
-    r##"{"id": "clutter", "name": "Hide clutter", "note": "Leaves out things that are in the way. Only what you see changes.", "group": "View", "changes": ["hide_things", "hide_overlays", "hide_early", "mount_strength", "far_players", "far_creatures", "far_things"], "settings": [
+    r##"{"id": "clutter", "name": "Hide clutter", "note": "Leaves out things that are in the way. Only what you see changes.", "group": "View", "changes": ["hide_things", "hide_overlays", "hide_early", "creature_size", "mount_strength", "far_players", "far_creatures", "far_things"], "settings": [
     {"id": "stuck", "label": "Arrows stuck in players", "kind": "toggle", "default": true},
     {"id": "arrows", "label": "Arrows in the ground", "kind": "toggle", "default": true},
     {"id": "stands", "label": "Armor stands", "note": "Those that servers write labels with stay.", "kind": "toggle", "default": false},
@@ -22,7 +22,9 @@ kestrel_sdk::plugin!(
     {"id": "things", "label": "Items and other things", "kind": "slider", "default": 0.0, "min": 0, "max": 256, "step": 8, "unit": " blocks"},
     {"id": "pumpkin", "under": "In front of your eyes", "label": "Pumpkin on your head", "kind": "toggle", "default": false},
     {"id": "portal", "label": "Purple of a portal", "kind": "toggle", "default": false},
-    {"id": "water", "label": "Pattern under water", "kind": "toggle", "default": false}
+    {"id": "water", "label": "Pattern under water", "kind": "toggle", "default": false},
+    {"id": "void", "label": "Black sky below sea level", "note": "The sky stays bright however deep you are.", "kind": "toggle", "default": false},
+    {"id": "size", "under": "Creatures", "label": "Size", "note": "Not players. Where they can be hit stays the same.", "kind": "slider", "default": 100.0, "min": 25, "max": 200, "step": 5, "unit": "%"}
 ]}"##,
     () = (),
     |_, g, out| {
@@ -39,6 +41,7 @@ kestrel_sdk::plugin!(
         {
             out.set(change, g.num(FAR + at));
         }
-        out.set("hide_overlays", bits(13, 3));
+        out.set("hide_overlays", bits(13, 4));
+        out.set("creature_size", g.num(17) / 100.);
     }
 );

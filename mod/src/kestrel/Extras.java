@@ -55,10 +55,10 @@ import org.lwjgl.opengl.GL11;
 public final class Extras {
     static int hide, cover, farPlayers, farCreatures, farThings, early, nameBack, nameShadow, nameHud, wheel, pointer, away,
             sprintView, speedView, bowView, flyView, bob, tiltSide, edge, ring, marks, markBeam, markSize, markColor, markFar,
-            boxParts, boxKinds, boxColor, boxWidth, mount;
+            boxParts, boxKinds, boxColor, boxWidth, mount, always, creature;
 
     private static final int STUCK = 1, ARROWS = 2, STANDS = 4, FRAMES = 8, SKULLS = 16, PAINTINGS = 32, DUST = 64, SWIRLS = 128;
-    private static final int PUMPKIN = 1, PORTAL = 2, WATER = 4;
+    private static final int PUMPKIN = 1, PORTAL = 2, WATER = 4, VOID = 8;
 
     private Extras() {}
 
@@ -93,6 +93,9 @@ public final class Extras {
         boxColor = Plugins.place("hitbox_color");
         boxWidth = Plugins.place("hitbox_width");
         mount = Plugins.place("mount_strength");
+        always = Plugins.place("always_hits");
+        creature = Plugins.place("creature_size");
+        Capes.wave = Plugins.place("cape_wave");
     }
 
     private static MinecraftClient client() {
@@ -127,6 +130,37 @@ public final class Extras {
 
     public static boolean water() {
         return has(cover, WATER);
+    }
+
+    /** Below this height the sky gets black. */
+    static double sky(Object world) {
+        return has(cover, VOID) ? -1000 : ((World) world).getHorizonHeight();
+    }
+
+    /** A hit of the player's own shows its particles even when it earned none. */
+    public static void struck(Object who, Object target) {
+        PlayerEntity player = (PlayerEntity) who;
+        if (player != client().player || !(target instanceof LivingEntity)) {
+            return;
+        }
+        boolean critical = player.fallDistance > 0 && !player.onGround && !player.isClimbing() && !player.isTouchingWater()
+                && !player.hasStatusEffect(net.minecraft.entity.effect.StatusEffect.BLINDNESS) && player.vehicle == null;
+        if (!critical && has(always, 1)) {
+            player.addCritParticles((Entity) target);
+        }
+        if (!(EnchantmentHelper.getAttackDamage(player.getStackInHand(), ((LivingEntity) target).getGroup()) > 0)
+                && has(always, 2)) {
+            player.addEnchantedHitParticles((Entity) target);
+        }
+    }
+
+    /** Before a creature moves to its place. It stays there, larger or smaller around its feet. */
+    public static void size(Object who, double x, double y, double z) {
+        float to = Plugins.get(creature, 1);
+        if (to != 1 && !(who instanceof PlayerEntity) && !(who instanceof ArmorStandEntity)) {
+            GlStateManager.translate((float) (x * (1 - to)), (float) (y * (1 - to)), (float) (z * (1 - to)));
+            GlStateManager.scale(to, to, to);
+        }
     }
 
     /** Whether a plugin leaves this out. The place is the camera's. */

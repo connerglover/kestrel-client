@@ -672,8 +672,8 @@ public final class Plugins {
     public static void start() {
         World world = client().world;
         float hour = get(time, NONE);
-        boolean dry = get(rain, 1) < 1;
-        if (world == null || hour != hour && !dry) {
+        float weather = get(rain, 1);
+        if (world == null || hour != hour && weather == 1) {
             return;
         }
         try {
@@ -689,8 +689,8 @@ public final class Plugins {
             realTime = world.getLevelProperties().getTimeOfDay();
             for (int i = 0; i < 4; i++) {
                 realRain[i] = sky[i].getFloat(world);
-                if (dry) {
-                    sky[i].setFloat(world, 0);
+                if (weather != 1) {
+                    sky[i].setFloat(world, weather >= (i < 2 ? 2 : 3) ? 1 : 0);
                 }
             }
             if (hour == hour) {

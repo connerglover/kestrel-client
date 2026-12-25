@@ -49,7 +49,8 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("bob_view", 0., 1.),
     ("bright", 0., 1.),
     ("time", 0., 24000.),
-    ("rain", 0., 1.),
+    // 0 is clear, 1 the world's own, 2 rain and 3 a storm.
+    ("rain", 0., 3.),
     ("look_around", 0., 3.),
     ("sprint", 0., 1.),
     ("sneak", 0., 1.),
@@ -79,6 +80,10 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("crosshair_blend", 0., 1.),
     ("crosshair_third", 0., 1.),
     ("particles", 0., 10.),
+    // One bit for those of critical hits and one for those of enchanted ones.
+    ("always_hits", 0., 3.),
+    ("creature_size", 0.25, 2.),
+    ("cape_wave", 0., 2.),
     // 1 lies on the ground, and 2 always faces the player.
     ("drop_style", 0., 2.),
     ("drop_size", 0.25, 3.),
@@ -119,7 +124,7 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("hitbox_color", 0., 16777215.),
     ("hitbox_width", 1., 6.),
     ("hide_things", 0., 255.),
-    ("hide_overlays", 0., 7.),
+    ("hide_overlays", 0., 15.),
     // The player's own shots, until they are out of the way.
     ("hide_early", 0., 1.),
     // In blocks. 0 is as far as the game draws them.
@@ -157,6 +162,9 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("chat_times", 0., 1.),
     ("chat_clear", 0., 1.),
     ("chat_long", 0., 1.),
+    // How many seconds a message stays, and a sound when it has the player's name.
+    ("chat_stay", 0., 60.),
+    ("chat_ring", 0., 5.),
     // The same message again joins the last one.
     ("chat_compact", 0., 1.),
     // Kestrel writes in the chat what the player set up in one of its own plugins. See says.rs.

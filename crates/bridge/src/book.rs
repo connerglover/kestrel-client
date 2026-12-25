@@ -275,6 +275,10 @@ impl Book {
     pub fn see_chat(&mut self, look: Look) {
         self.chat.look = look;
     }
+    /// Whether a player just wrote the player's name.
+    pub fn called(&self, now: f64) -> bool {
+        (0. ..0.3).contains(&(now - self.chat.called))
+    }
     /// How messages look, with the newest ones for the HUD.
     pub fn messages(&self, now: Option<f64>) -> Value {
         let lines = now.map(|now| ("lines", self.chat.new_lines(now)));

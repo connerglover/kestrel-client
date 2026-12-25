@@ -1178,6 +1178,33 @@ part Widget(w, wide, high) {
     if w.id == "session" { Sort(w.name)  box { grow: 1 }  row { gap: 12  Measure(session.played, "Played")  if w.size == "wide" { Measure(session.went, "Travelled")  Measure(session.mined, "Blocks broken")  Measure(session.deaths, "Deaths") } }  if w.size != "wide" { text { text: session.went + " travelled"  size: 13  color: soft  margin: [4, 0, 0, 0] } } }
     if w.id == "computer" { Sort(w.name)  box { grow: 1 }  row { gap: 12  Measure(session.fps, "FPS")  if session.card != "" { Measure(session.card, "Graphics") } else { Measure(session.memory, "Memory") }  if w.size == "wide" { if session.card != "" { Measure(session.memory, "Memory") }  Measure(session.frame, "Per frame") } } }
     if w.id == "place" { Sort(w.name)  box { grow: 1 }  Name(session.place)  text { text: session.biome + ", day " + session.day  size: 13  color: soft } }
+    if w.id == "goal" {
+      let next = progress ? filter(filter(progress.achievements, "open", true), "done", false) : []
+      Sort(w.name)
+      box { grow: 1 }
+      if not progress { text { text: "Looking it up"  size: 13  color: soft } }
+      else if len(next) == 0 { Name("Everything is done") }
+      else { each a in next { if index == 0 { row { gap: 12  align: center
+        if w.size == "wide" { box { width: 32  height: 32  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" } }
+        column { grow: 1  width: 0  min_width: 0  gap: 2  Name(a.name)  text { text: a.text  size: 13  color: soft  wrap: true  line: 1.3 } } } } } }
+    }
+    if w.id == "pvp" {
+      Sort(w.name)
+      box { grow: 1 }
+      if not stats or not stats.any or not stats.today.any { text { text: "No hits yet today."  size: 13  color: soft } }
+      else { row { gap: 12  Measure(stats.today.record, "Won and lost")  if w.size == "wide" { Measure(stats.today.hits, "Hits")  Measure(stats.today.swings, "Swings that hit")  Measure(stats.today.combo, "Longest combo") } } }
+    }
+    if w.id == "quick" {
+      Sort(w.name)
+      if len(favorites) == 0 { column { grow: 1  justify: center  text { text: "Press the star beside a setting to keep it here."  size: 13  color: soft  wrap: true } } }
+      else { column { grow: 1  height: 0  margin: [6, 0, 0, 0]  scroll: true  each f in favorites { if f.kind == "control" { Control(f.item, "") }  if f.kind == "plugin" { row { min_height: 50  gap: 10  align: center  Words(f.item.name, "", "")  row { radius: 2  label: f.item.name + (f.item.on ? ", on" : ", off")  on click { plugin_set(f.item.id, not f.item.on) }  Switch(f.item.on) } } } } } }
+    }
+    if w.id == "saved" {
+      Sort(w.name)
+      let here_marks = filter(notes.places, "id", notes.here)
+      if notes.here == "" or len(here_marks) == 0 or len(pick(here_marks, 0).marks) == 0 { column { grow: 1  justify: center  text { text: "Mark places in your notes to see them here."  size: 13  color: soft  wrap: true } } }
+      else { column { grow: 1  height: 0  gap: 4  margin: [6, 0, 0, 0]  scroll: true  each m in pick(here_marks, 0).marks { row { min_height: 26  gap: 10  align: center  row { grow: 1  width: 0  Name(m.name) }  text { text: m.at  size: 13  color: soft } } } } }
+    }
     if w.id == "timer" { Sort(w.name)  box { grow: 1 }  Name(session.timer)
       row { gap: 6  margin: [8, 0, 0, 0]  Tiny("Add 5 min", 300)  if session.timing { Tiny("Stop", 0) } else { Tiny("1 min", 60) } } }
     if w.id == "shots" {

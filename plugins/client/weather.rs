@@ -2,9 +2,12 @@
 #![no_std]
 
 kestrel_sdk::plugin!(
-    r##"{"id": "weather", "name": "Hide weather", "note": "Hide rain, snow and storms.", "group": "World", "changes": ["rain"]}"##,
+    r##"{"id": "weather", "name": "Weather changer", "note": "Pick the weather you see. The world keeps its own.", "group": "World", "changes": ["rain"], "settings": [
+    {"id": "weather", "label": "Weather", "kind": "choice", "default": "Clear", "choices": ["Clear", "Rain", "Storm"]}
+]}"##,
     () = (),
-    |_, _, out| {
-        out.set("rain", 0.);
+    |_, g, out| {
+        // 1 is the world's own.
+        out.set("rain", [0., 2., 3.][g.choice(0).min(2)]);
     }
 );

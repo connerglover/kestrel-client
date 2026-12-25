@@ -125,6 +125,10 @@ public final class Fixes {
                 || !((ClientPlayNetworkHandler) listener).getClientConnection().isOpen());
     }
 
+    public static double sky(Object world) {
+        return Extras.sky(world);
+    }
+
     // Things that stayed in memory
 
     public static boolean closed(Object manager, Object id) {
