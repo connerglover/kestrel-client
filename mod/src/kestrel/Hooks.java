@@ -429,6 +429,7 @@ public final class Hooks {
     private static void draw(MinecraftClient client) {
         Sounds.step();
         Way.close(client);
+        Pad.frame(client);
         boolean view = Views.owns(client.currentScreen);
         int menu = client.currentScreen instanceof MenuScreen ? ((MenuScreen) client.currentScreen).kind
                 : view ? MenuScreen.VIEW : 0;

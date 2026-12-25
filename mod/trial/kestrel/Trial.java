@@ -405,7 +405,8 @@ public final class Trial implements Runnable {
                     }
                 }
             } else if (words[0].equals("aim")) {
-                Hooks.say("Trial aims at " + client.player.yaw + " " + client.player.pitch);
+                Hooks.say("Trial aims at " + client.player.yaw + " " + client.player.pitch + " from " + client.player.x + " "
+                        + client.player.z + ", slot " + client.player.inventory.selectedSlot + ", view " + client.options.perspective);
             } else if (words[0].equals("mark")) {
                 new java.io.File(words[1]).createNewFile();
             } else if (words[0].equals("until")) {

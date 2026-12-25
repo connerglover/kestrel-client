@@ -9,11 +9,13 @@ use crate::{
     compare::Compare,
     far::Far,
     media::Media,
+    pad::Pad,
     plain::{Plain, Sight},
     profiles::Profiles,
     share::{FORMAT, Share},
     speed::{From, Speed},
     stats::Seen,
+    voice::Voice,
     widgets::{self, Extra, Session},
     world::{Look, World},
 };
@@ -145,6 +147,8 @@ pub struct Host {
     book: Book,
     card: card::Watch,
     media: Media,
+    voice: Voice,
+    pad: Pad,
     /// The player listens to something else, so the game holds back its music.
     quiet: bool,
     /// When the HUD last got to know what plays.
@@ -493,6 +497,8 @@ impl Host {
             book,
             card: card::Watch::default(),
             media: Media::default(),
+            voice: Voice::default(),
+            pad: Pad::default(),
             quiet: false,
             heard: 0.,
             session: Session::default(),
@@ -1039,12 +1045,23 @@ impl Host {
             }
             "chat" => {
                 let now = self.start.elapsed().as_secs_f64();
-                return if self.book.chat(all, now) { HIDE } else { 0 };
+                if self.book.chat(all, now) {
+                    return HIDE;
+                }
+                if self.options.on("read_chat") {
+                    let words = all["text"].as_str().unwrap_or_default();
+                    self.voice.next(words, self.pace());
+                }
+                return 0;
             }
             "chat_cleared" => self.book.forget_chat(),
             _ => {}
         }
         0
+    }
+    /// How fast the voice reads, from -10 to 10. Each 10 is three times as fast.
+    fn pace(&self) -> i32 {
+        ((self.options.num("read_speed") / 100.).max(0.1).log(3.) * 10.).round() as i32
     }
     /// Show the menu what the book has now.
     fn show_book(&mut self) {
@@ -2041,6 +2058,20 @@ impl Host {
         Ok(())
     }
 
+    /// What the player does with a controller. 0 while there is none.
+    pub fn sticks(&mut self, block: &mut Block) -> i32 {
+        let Some(now) = self.pad.read(&self.options) else {
+            return 0;
+        };
+        block.rewind();
+        block.put_int(now.buttons as i32);
+        block.put_int(now.actions as i32);
+        for n in now.pointer.into_iter().chain(now.turn) {
+            block.put_num(n);
+        }
+        1
+    }
+
     pub fn input(&mut self, block: &mut Block) -> Result<i32, String> {
         if self.arrange.is_some() {
             return self.edit_input(block).map(|()| 0);
@@ -2321,6 +2352,10 @@ impl Host {
         changes.insert("up_down", self.options.num("up_down"));
         changes.insert("keep_cursor", self.options.on("keep_cursor").into());
         changes.insert("away_volume", self.options.num("away_volume") / 100.);
+        let eyes = ["None", "Red", "Green", "Blue"];
+        let eyes = { eyes.iter() }.position(|e| *e == self.options.text("color_eyes"));
+        changes.insert("color_eyes", eyes.unwrap_or(0) as f32);
+        changes.insert("color_help", self.options.num("color_help") / 100.);
         if self.book.strict() {
             changes.remove("look_around");
         }
@@ -2519,6 +2554,7 @@ impl Host {
             self.menu.fact("chat_log", chat);
         }
         if !open {
+            self.voice.at(String::new(), 0);
             self.edited();
         }
         if open {
@@ -2547,6 +2583,11 @@ impl Host {
                 let calm = self.options.on("calm");
                 self.menu.scenery(now, dpi, size, calm, info.status);
                 self.menu.update(now, logical, &info, &self.options);
+                if self.options.on("read_menus") {
+                    let (words, pace) = (self.menu.parts().0.touched_spoken(), self.pace());
+                    self.voice
+                        .at(words.map_or(String::new(), |w| w.aloud()), pace);
+                }
                 let at = self.menu.split();
                 self.compare
                     .plan(at, before != self.options.revision, self.again);

@@ -152,6 +152,16 @@ Tried in the test game at 1918 x 1055: every page, a comparison of Competitive w
 
 Tried on 2026-12-25: the up and down speed in the test game on Linux, where 200% moved exactly twice as far. Raw input was tried with a window of its own and made-up movements under Wine (`how_far` in `drops.rs`), not in the game or with a real mouse.
 
+## Accessibility
+
+Built 2026-12-25. The settings page Accessibility has text size, less motion, color help and reading aloud.
+
+- **The launcher and screen readers.** The launcher tells Windows, macOS and Linux what is on the screen through AccessKit: names, roles, places, what is on and where the focus is. A screen reader can press, move and type. Tried on a real accessibility bus on Linux: the names were right and a click from outside opened Settings. Not tried: Narrator, NVDA, VoiceOver and Orca themselves.
+- **The game reads aloud.** Minecraft's window can't talk to screen readers, so Kestrel speaks through Windows' voice, `spd-say` on Linux or `say` on a Mac. It reads what the pointer or the keyboard reaches in menus, and chat. Tried with a stand-in for `spd-say` that wrote down every line in order. Nobody has listened to it, and Windows' voice hasn't been tried.
+- **Arrow keys** move between controls in every menu of Kestrel's, in the launcher too. Minecraft's few remaining screens of its own only follow the pointer.
+- **Color help** shifts the colors that someone with weak red, green or blue vision mixes up, over the whole picture, menus included. Screenshots keep the real colors. Tried with the kind for weak green vision, the other two only in the calculation.
+- **Controllers** work without other programs (`pad.rs`, `Pad.java`). In a world the sticks walk and look, and sixteen buttons can each do any of fifteen things. In menus the left stick moves the pointer, A clicks, B goes back and the cross moves between controls. Tried in the game with a made-up Xbox controller: walking, turning, changing items, the inventory and the pause menu. Not tried: a real controller. There is no keyboard on the screen and no vibration.
+
 ## Profiles
 
 Each profile has a folder, `profiles/<id>` in Kestrel's data folder:
@@ -327,7 +337,7 @@ Tried on 2026-12-25 in the real launcher on Linux with `--launch`: the game got 
 
 `crates/account` opens Microsoft's page in the player's own browser, with PKCE and a new secret each time. The browser comes back to `http://localhost` on this computer. Kestrel never sees the password. The code then becomes a Minecraft session through the servers listed at the top of `crates/account/src/web.rs`.
 
-- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. Other systems don't keep it yet.
+- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. On Linux the desktop's keyring keeps it.
 - A session is renewed before playing when it has under six hours left. Without a connection, single player still works.
 - The game gets the session on its command line, as with Mojang's launcher. Minecraft 1.8.9 writes it to its log, so `crates/stock` adds a rule to the log settings that leaves that line out. Never print or log a session.
 - Kestrel's registration belongs to the owner. Mojang has to approve it before Minecraft accepts it, and answers with 403 until then.

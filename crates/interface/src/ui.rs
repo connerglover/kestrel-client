@@ -448,6 +448,44 @@ pub enum Pointer {
     Text,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Text,
+    Button,
+    Field,
+    Slider,
+}
+/// Something on screen, for someone who hears it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spoken {
+    pub key: Key,
+    pub role: Role,
+    pub words: String,
+    /// What a field says, or how far a slider is.
+    pub value: String,
+    pub area: Area,
+    pub disabled: bool,
+}
+impl Spoken {
+    /// All of it in one sentence.
+    pub fn aloud(&self) -> String {
+        let mut out = self.words.clone();
+        if !self.value.is_empty() {
+            out += &format!(", {}", self.value);
+        }
+        out += match self.role {
+            Role::Text => "",
+            Role::Button => ", button",
+            Role::Field => ", text field",
+            Role::Slider => ", slider",
+        };
+        if self.disabled {
+            out += ", not available";
+        }
+        out
+    }
+}
+
 /// What the window should do after a pointer press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grab {
@@ -1532,6 +1570,42 @@ impl Ui {
         self.set_focus(Some(self.nodes[list[next]].key));
         self.reveal(list[next]);
     }
+    /// Move to the nearest control in a direction.
+    fn go(&mut self, way: [f32; 2]) {
+        let Some(from) = self.focus.and_then(|k| self.index(k)) else {
+            return self.step_focus(way[0] + way[1] < 0.);
+        };
+        let modal = self.modal();
+        let a = self.nodes[from].area;
+        let far = |i: usize| {
+            let b = self.nodes[i].area;
+            // How far its near edge is along the way, and how far it is off to the side.
+            let along = if way[0] != 0. {
+                (b.x + b.w / 2. - a.x - a.w / 2.) * way[0]
+            } else {
+                (b.y + b.h / 2. - a.y - a.h / 2.) * way[1]
+            };
+            let gap = |a: f32, aw: f32, b: f32, bw: f32| (b - a - aw).max(a - b - bw);
+            let (ahead, side) = if way[0] != 0. {
+                (gap(a.x, a.w, b.x, b.w), gap(a.y, a.h, b.y, b.h))
+            } else {
+                (gap(a.y, a.h, b.y, b.h), gap(a.x, a.w, b.x, b.w))
+            };
+            // Something inside or around this one isn't further along.
+            let apart = !self.inside(i, from) && !self.inside(from, i);
+            (along > 1. && apart && (way[0] == 0. || side < 0.))
+                .then_some(ahead.max(0.) + side.max(0.) * 3. + along * 0.01)
+        };
+        let next = (0..self.nodes.len())
+            .filter(|&i| self.nodes[i].focusable() && modal.is_none_or(|m| self.inside(i, m)))
+            .filter_map(|i| Some((far(i)?, i)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        self.keyboard = true;
+        if let Some((_, i)) = next {
+            self.set_focus(Some(self.nodes[i].key));
+            self.reveal(i);
+        }
+    }
     /// Scroll the focused element into view.
     fn reveal(&mut self, i: usize) {
         let area = self.nodes[i].area;
@@ -1634,8 +1708,10 @@ impl Ui {
         }
         match press {
             Press::Tab { back } => self.step_focus(back),
-            Press::Up | Press::Left { .. } => self.step_focus(true),
-            Press::Down | Press::Right { .. } => self.step_focus(false),
+            Press::Up => self.go([0., -1.]),
+            Press::Down => self.go([0., 1.]),
+            Press::Left { .. } => self.go([-1., 0.]),
+            Press::Right { .. } => self.go([1., 0.]),
             Press::Enter | Press::Space => {
                 self.keyboard = true;
                 if let Some(i) = self.focus.and_then(|k| self.index(k)) {
@@ -1881,6 +1957,73 @@ impl Ui {
             }
             Value::Null => self.words(i),
             v => v.text().to_string(),
+        }
+    }
+    /// Everything on screen in reading order. While a dialog is open, only what is in it.
+    pub fn spoken(&self) -> Vec<Spoken> {
+        let modal = self.modal();
+        let mut out = Vec::new();
+        // Words in a button belong to it.
+        let mut inside = None;
+        for i in 0..self.nodes.len() {
+            if !self.nodes[i].shown
+                || modal.is_some_and(|m| !self.inside(i, m))
+                || inside.is_some_and(|b| self.inside(i, b))
+            {
+                continue;
+            }
+            if let Some(one) = self.speak(i) {
+                if one.role != Role::Text {
+                    inside = Some(i);
+                }
+                if !one.words.is_empty() || !one.value.is_empty() {
+                    out.push(one);
+                }
+            }
+        }
+        out
+    }
+    fn speak(&self, i: usize) -> Option<Spoken> {
+        let node = &self.nodes[i];
+        let role = match node.kind {
+            "input" => Role::Field,
+            _ if node.handles("slide") => Role::Slider,
+            _ if node.handles("click") || node.handles("carry") => Role::Button,
+            "text" => Role::Text,
+            _ => return None,
+        };
+        let words = match (role, &node.text) {
+            (Role::Text, Some(text)) => text.text.to_string(),
+            _ => self.label(i),
+        };
+        let value = match role {
+            Role::Field => self.content(i),
+            Role::Slider => format!("{:.0} percent", node.num("value", 0.) * 100.),
+            _ => String::new(),
+        };
+        Some(Spoken {
+            key: node.key,
+            role,
+            words,
+            value,
+            area: node.area,
+            disabled: node.disabled,
+        })
+    }
+    /// The control under the pointer, or the one that the keyboard is on.
+    pub fn touched_spoken(&self) -> Option<Spoken> {
+        self.speak(self.index(self.touched()?.0)?)
+    }
+    /// The one that hears the keyboard.
+    pub fn focus(&self) -> Option<Key> {
+        self.focus.filter(|k| self.index(*k).is_some())
+    }
+    /// Move the keyboard to something, and into view.
+    pub fn focus_on(&mut self, key: Key) {
+        if let Some(i) = self.index(key).filter(|i| self.nodes[*i].focusable()) {
+            self.keyboard = true;
+            self.set_focus(Some(key));
+            self.reveal(i);
         }
     }
     fn words(&self, i: usize) -> String {
@@ -2897,4 +3040,44 @@ screen main {
     let [x, y] = turn.of([5., 7.]);
     let there = turn.placed(2., [40., 50.]).of([50., 64.]);
     assert!((there[0] - x * 2. - 40.).abs() < 0.01 && (there[1] - y * 2. - 50.).abs() < 0.01);
+}
+
+#[test]
+fn a_page_can_be_heard_and_walked_with_arrows() {
+    let source = r##"theme { api: 1  name: "Heard" }
+state at = 0.5
+state name = "Bird"
+screen main { column {
+  text { text: "Sound" }
+  row { gap: 10
+    row { width: 50  height: 20  on click { set at = 0 }  text { text: "Off" } }
+    row { width: 50  height: 20  label: "Loud, please"  on click { set at = 1 }  text { text: "Loud" } }
+  }
+  input { bind: name  label: "Your name"  width: 110  height: 20 }
+} }"##;
+    let contract = syntax::Contract {
+        data: &[],
+        actions: &[],
+    };
+    let none = |_: &str| Err(std::io::ErrorKind::NotFound.into());
+    let theme = Theme::from_source(source, none, contract, None).unwrap();
+    let mut ui = Ui::new(Rc::new(theme), "main", BTreeMap::new(), &BTreeMap::new());
+    ui.update(0., [400.; 2]);
+    let said: Vec<_> = ui.spoken().iter().map(Spoken::aloud).collect();
+    assert_eq!(
+        said,
+        [
+            "Sound",
+            "Off, button",
+            "Loud, please, button",
+            "Your name, Bird, text field"
+        ]
+    );
+    let now = |ui: &Ui| ui.touched_spoken().map(|s| s.words).unwrap_or_default();
+    ui.press(Press::Tab { back: false });
+    assert_eq!(now(&ui), "Off");
+    ui.press(Press::Right { select: false });
+    assert_eq!(now(&ui), "Loud, please");
+    ui.press(Press::Down);
+    assert_eq!(now(&ui), "Your name");
 }

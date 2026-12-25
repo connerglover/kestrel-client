@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Kestrel's launcher. Its look comes entirely from a theme.
+mod aloud;
 mod bring;
 mod capture;
 mod designer;

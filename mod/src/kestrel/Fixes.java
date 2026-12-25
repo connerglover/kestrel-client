@@ -209,6 +209,11 @@ public final class Fixes {
         return screen instanceof ChatScreen || screen instanceof MenuScreen || ((Screen) screen).shouldPauseGame();
     }
 
+    /** The finished picture goes on the screen. */
+    public static void show(Object picture, int width, int height) {
+        Colors.show(picture, width, height);
+    }
+
     /** What is behind the player's back. Grass and flowers don't stop the camera. */
     public static BlockHitResult behind(World world, Vec3d from, Vec3d to) {
         return world.rayTrace(from, to, false, true, false);

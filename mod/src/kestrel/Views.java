@@ -364,6 +364,22 @@ final class Views {
         return new int[] {0, 0};
     }
 
+    /** The nearest slot in a direction, for the cross of a controller. */
+    static int[] next(int x, int y, int right, int down) {
+        int[] best = null;
+        float least = Float.MAX_VALUE;
+        for (float[] p : PLACES) {
+            float across = (p[2] + p[4]) / 2 - x, below = (p[3] + p[5]) / 2 - y;
+            float ahead = across * right + below * down;
+            float far = ahead + 3 * Math.abs(right != 0 ? below : across);
+            if (p[0] == SLOT && ahead > 4 && far < least) {
+                least = far;
+                best = new int[] {(int) (p[2] + p[4]) / 2, (int) (p[3] + p[5]) / 2};
+            }
+        }
+        return best;
+    }
+
     private static List<String> about(MinecraftClient client, ItemStack stack) {
         List<String> all = new ArrayList<String>();
         for (Object line : stack.getTooltip(client.player, client.options.advancedItemTooltips)) {

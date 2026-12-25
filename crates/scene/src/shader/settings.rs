@@ -31,7 +31,7 @@ macro_rules! record {
 }
 
 record!(Settings {
-    #[serde(deserialize_with = "list::<_, _, 16>")]
+    #[serde(deserialize_with = "list::<_, _, 32>")]
     pages: Vec<Page>,
     #[serde(deserialize_with = "list::<_, _, 32>")]
     presets: Vec<Preset>,
@@ -233,7 +233,7 @@ impl Settings {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if !(1..=16).contains(&self.pages.len()) || !(1..=32).contains(&self.presets.len()) {
+        if !(1..=32).contains(&self.pages.len()) || !(1..=32).contains(&self.presets.len()) {
             return Err("Expected 1–16 pages and 1–32 presets".into());
         }
         let mut pages = BTreeSet::new();
@@ -445,7 +445,7 @@ mod tests {
         assert!(serde_json::from_str::<Settings>("[[],[]]").is_err());
         assert!(serde_json::from_str::<Condition>(r#"["grading",true]"#).is_err());
         assert!(serde_json::from_str::<Kind>(r#"{"toggle":null}"#).is_err());
-        let pages = vec![json!({"id":"page","label":"Page","controls":[]}); 17];
+        let pages = vec![json!({"id":"page","label":"Page","controls":[]}); 33];
         assert!(serde_json::from_value::<Settings>(json!({"pages":pages,"presets":[]})).is_err());
         assert!(
             serde_json::from_str::<Preset>(

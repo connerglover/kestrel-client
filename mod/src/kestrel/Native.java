@@ -26,6 +26,8 @@ final class Native {
 
     private static native int input(long at, int size);
 
+    private static native int sticks(long at, int size);
+
     private static native int tell(long at, int size, long from, int bytes);
 
     private static native int atlas(long at, int size, long from, int bytes);
@@ -66,6 +68,14 @@ final class Native {
     private static void known(boolean known) {
         Framebuffer all = MinecraftClient.getInstance().getFramebuffer();
         target(!known || all == null ? -1 : GLX.supportsFbo() ? all.fbo : 0);
+    }
+
+    /** What the player does with a controller, or null while there is none. */
+    static ByteBuffer pad() {
+        ByteBuffer block = begin();
+        int answer = check(sticks(AT, block.capacity()));
+        block.clear();
+        return answer == 0 ? null : block;
     }
 
     static ByteBuffer begin() {

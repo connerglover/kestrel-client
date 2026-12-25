@@ -119,6 +119,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String[][] SWAPS = {
         {"ave.av()V", "java/util/Queue.isEmpty()Z", "none", "(Ljava/util/Queue;)Z", "1"}, // runGameLoop
         {"ave.av()V", "java/util/Queue.poll()Ljava/lang/Object;", "next", "(Ljava/util/Queue;)Ljava/lang/Object;", "1"},
+        {"ave.av()V", "bfw.c(II)V", "show", "(Ljava/lang/Object;II)V", "1"}, // Framebuffer.draw
         {"adm.i()V", "java/util/List.removeAll(Ljava/util/Collection;)Z", "drop", "(Ljava/util/List;Ljava/util/Collection;)Z", "3"},
         {"bew.m()V", "axu.d()Z", "keeps", "(Ljava/lang/Object;)Z", "1"}, // tickMovement: shouldPauseGame
         {"bfk.f(F)V", "bdb.a(Laui;Laui;)Lauh;", "behind", "(Ladm;Laui;Laui;)Lauh;", "1"}, // transformCamera: rayTrace

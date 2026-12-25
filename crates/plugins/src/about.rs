@@ -154,6 +154,9 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     // another window is in front. Both are Kestrel's own settings.
     ("keep_cursor", 0., 1.),
     ("away_volume", 0., 1.),
+    // Which colors are hard to see, and how far they move. See Colors.java.
+    ("color_eyes", 0., 3.),
+    ("color_help", 0., 1.),
     ("own_name", 0., 1.),
     ("name_size", 0.5, 2.),
     ("ping_numbers", 0., 1.),

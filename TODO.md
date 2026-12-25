@@ -12,7 +12,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
 4. [x] Speed. A page that shows where the time goes, terrain hidden behind other terrain is left out, recommended settings in the launcher and the game, and adaptive quality. [Tried in the real game](docs/real-game.md#speed). Still open: the owner's look at the screens, a side-by-side session with Lunar, and other graphics cards. The profiler also showed that joining a world with 12 chunks runs at less than half speed for about 35 seconds. Minecraft still prepares its own copy of the terrain then, which Kestrel's looks don't use.
 5. [x] Themes and editor. Rotation, masks, blend modes, glows, borders that stretch, theme or resource pack for each element, even spacing, locks, rulers and previews at other sizes. [Tried in the real game](docs/real-game.md#themes-and-the-editor). Still open: the owner's look at it, and dropping a picture on the game's window by hand.
 6. [x] Plugin tools. Install by dropping a file, roll back, reload while running, test data and a designer for shader settings pages. [Tried in the real game](docs/real-game.md#plugin-tools), and the launcher's pages with tests and pictures. Still open: the owner's look at it, and dropping a plugin and arranging shader settings by hand.
-7. [ ] Accessibility and accounts. Screen reader, color blindness, controllers and several accounts.
+7. [x] Accessibility and accounts. Screen reader, color blindness, controllers and several accounts. [Tried in the real launcher and game](docs/real-game.md#accessibility) with a made-up controller, a stand-in voice and made-up accounts. Built without a preview, since the owner asked not to be waited for. Still open: the owner's look at it, real screen readers, a real controller, and real accounts, which need Mojang's approval.
 8. [ ] Shipping. Installer, portable build, updater with rollback, automated builds, privacy and Philosophy pages.
 
 ### Before stage 7: the look and the HUD (asked for on 2026-12-24)
@@ -33,6 +33,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
   - [x] A better crosshair, with one of your own drawn on a grid. Tried in the game on 2026-12-24: drawing, beginning with a ready one, the color on a villager and closing in with a bow. Not tried: a real player, the code pasted by hand, and Hypixel, where reactions are off. It moves to its own page once the new settings are approved.
   - [x] Performance and bug fixes known from other mods ([list](docs/real-game.md#fixes-of-performance-and-bug-fix-mods)). Not done: faster light updates as in Phosphor.
   - [x] Controls as a keyboard, Graphics beside a live scene with before and now side by side, and the crosshair on its own page. Built 2026-12-25 without waiting for the preview ([evidence](docs/real-game.md#controls-graphics-and-crosshair)). The owner's look is open.
+  - [x] How Minecraft starts, reasons for crashes, desktop shortcuts, and media, sign-in and graphics card readings on Linux. Built 2026-12-25 ([evidence](docs/real-game.md#starting-the-game)).
   - [ ] What is missing from Lunar, OneClient and Sk1er's list ([docs/mods.md](docs/mods.md)).
   - [ ] Asked for on 2026-12-24, later that evening:
     - [x] A now playing part on the HUD. Tried in the game with a real app.
@@ -106,7 +107,7 @@ Needed from the owner: a side-by-side session with Lunar for step 4, Mojang's ap
 
 ## Still open
 
-- [ ] [Launcher](docs/themes.md): review in a real window, screen reader support, macOS and Linux runs.
+- [ ] [Launcher](docs/themes.md): review in a real window, macOS runs.
 - [ ] [Shader packs and renderer](docs/shaders.md): other graphics cards, a complete third-party LabPBR pack, creature reflections outside the picture, review.
 - [ ] [Interface editor](docs/themes.md#edit-it-on-screen): use in a real window, review.
 - [ ] [Kestrel in the original game](docs/real-game.md): real servers, opening to the network, complex resource packs, long sessions, macOS and Linux picture sharing, review.

@@ -16,6 +16,8 @@ kestrel-interface = { path = "../../crates/interface" }
 kestrel-plugins = { path = "../../crates/plugins" }
 kestrel-scene = { path = "../../crates/scene" }
 kestrel-store = { path = "../../crates/store" }
+accesskit = "0.25"
+accesskit_winit = { version = "0.34.3", default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }
 arboard = { version = "3.7", default-features = false }
 png = "0.18"
 pollster = "0.4"

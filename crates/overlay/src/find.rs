@@ -58,6 +58,11 @@ const PAGES: &[(&str, &str, &str)] = &[
         "Speed",
         "video display screen measure performance fps lag laggy slow faster stutter frames recommended",
     ),
+    (
+        "pad",
+        "Controller",
+        "gamepad joystick xbox playstation sticks buttons",
+    ),
     ("controls", "Controls", "keys keybinds bindings mouse"),
     (
         "sound",
@@ -71,6 +76,11 @@ const PAGES: &[(&str, &str, &str)] = &[
         "general",
         "Menus",
         "general language reset theme style familiar edit menus",
+    ),
+    (
+        "access",
+        "Accessibility",
+        "narrator voice colorblind blind vision disability",
     ),
     ("plugins", "Every plugin", "mods addons modules"),
     (
@@ -126,6 +136,8 @@ fn place(page: &Value) -> String {
     match &*page.field("id").text() {
         "sound_mix" | "sound_home" => "Sound".into(),
         "home" | "general_game" => "Menus".into(),
+        "pad_buttons" => "Controller".into(),
+        "access_color" | "access_voice" => "Accessibility".into(),
         _ => page.field("label").text().to_string(),
     }
 }

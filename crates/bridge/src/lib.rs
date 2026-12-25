@@ -17,6 +17,7 @@ mod hide;
 mod host;
 mod media;
 mod notes;
+mod pad;
 mod plain;
 mod profiles;
 mod says;
@@ -27,6 +28,7 @@ mod stats;
 #[cfg(any(test, feature = "record"))]
 mod tape;
 mod tiles;
+mod voice;
 mod widgets;
 mod world;
 
@@ -157,6 +159,16 @@ mod entry {
         size: i32,
     ) -> i32 {
         call(at, size, |block| under(Part::Hud, |host| host.above(block)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_sticks(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+    ) -> i32 {
+        call(at, size, |block| with(|host| Ok(host.sticks(block))))
     }
 
     #[unsafe(no_mangle)]

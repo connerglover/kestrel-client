@@ -74,6 +74,8 @@ public final class Extras {
         nameHud = Plugins.place("name_hud");
         wheel = Plugins.place("wheel_way");
         pointer = Plugins.place("keep_cursor");
+        Colors.kind = Plugins.place("color_eyes");
+        Colors.help = Plugins.place("color_help");
         away = Plugins.place("away_volume");
         sprintView = Plugins.place("fov_sprint");
         speedView = Plugins.place("fov_speed");

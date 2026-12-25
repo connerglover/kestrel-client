@@ -1909,6 +1909,7 @@ mod tests {
             "Profiles",
             "HUD and theme",
             "Language and menus",
+            "Accessibility",
         ];
         for page in pages {
             w.click(page);

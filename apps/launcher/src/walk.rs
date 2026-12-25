@@ -1618,3 +1618,35 @@ fn a_shortcut_plays_a_profile_or_a_server() {
     let asks = desk.does(&first);
     assert!(matches!(asks[..], [Ask::Get(..)]) || desk.notice.contains("Sign in"));
 }
+
+#[test]
+fn a_screen_reader_can_use_the_launcher() {
+    use accesskit::{Action, ActionRequest, NodeId, Role, TreeId};
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    let find = |w: &Walk, role: Role, name: &str| -> NodeId {
+        let page = crate::aloud::page(&w.desk.ui, 2.);
+        let named =
+            |n: &&(NodeId, accesskit::Node)| n.1.role() == role && n.1.label() == Some(name);
+        let found = page.nodes.iter().find(named);
+        found
+            .unwrap_or_else(|| panic!("{name} in {:?}", page.nodes))
+            .0
+    };
+    let ask = |w: &mut Walk, action, target_node| {
+        let asked = ActionRequest {
+            action,
+            target_tree: TreeId::ROOT,
+            target_node,
+            data: None,
+        };
+        crate::aloud::act(&mut w.desk.ui, asked);
+    };
+    let settings = find(&w, Role::Button, "Settings");
+    ask(&mut w, Action::Focus, settings);
+    assert_eq!(crate::aloud::page(&w.desk.ui, 1.).focus, settings);
+    let before = w.desk.ui.shown_text();
+    ask(&mut w, Action::Click, settings);
+    w.wait();
+    assert_ne!(w.desk.ui.shown_text(), before);
+}

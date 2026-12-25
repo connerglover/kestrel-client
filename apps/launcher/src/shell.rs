@@ -1,5 +1,6 @@
 //! The native window: input, presentation and processes.
 use crate::{
+    aloud,
     desk::{Ask, Desk, Stop},
     desktop,
     files::{self, Work},
@@ -32,6 +33,8 @@ use winit::{
 use winit::{dpi::PhysicalSize, window::Icon};
 
 enum Event {
+    /// A screen reader wants something.
+    Reader(accesskit_winit::Event),
     Picked(PathBuf),
     PickedPlugin(PathBuf),
     PickedOwn(PathBuf),
@@ -273,6 +276,8 @@ struct App {
     swiped: Option<Instant>,
     keys: ModifiersState,
     clipboard: Option<arboard::Clipboard>,
+    /// What screen readers know about the window.
+    reader: Option<accesskit_winit::Adapter>,
     failures: u32,
     error: Option<String>,
     asked: Option<Instant>,
@@ -280,6 +285,12 @@ struct App {
     flown: Option<Instant>,
     /// When something on screen moves on by itself.
     next: Option<Instant>,
+}
+
+impl From<accesskit_winit::Event> for Event {
+    fn from(asked: accesskit_winit::Event) -> Self {
+        Self::Reader(asked)
+    }
 }
 
 pub fn run(desk: Desk) -> Result<()> {
@@ -302,6 +313,7 @@ pub fn run(desk: Desk) -> Result<()> {
         swiped: None,
         keys: ModifiersState::empty(),
         clipboard: None,
+        reader: None,
         failures: 0,
         error: None,
         asked: None,
@@ -540,6 +552,9 @@ impl App {
             let ui = &self.desk.ui;
             let editor = self.desk.editor.as_ref();
             window.set_ime_allowed(editor.map_or(ui.typing(), |e| e.typing(ui)));
+        }
+        if let Some(reader) = &mut self.reader {
+            reader.update_if_active(|| aloud::page(&self.desk.ui, dpi));
         }
         self.point();
         Ok(())
@@ -1025,6 +1040,11 @@ impl ApplicationHandler<Event> for App {
             .map_err(|e| e.to_string())
             .and_then(|w| {
                 let window = Arc::new(w);
+                let tell = self.events.clone();
+                // This has to be there before the window shows.
+                self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(
+                    events, &window, tell,
+                ));
                 let gpu = Graphics::open(events, &window)?;
                 Ok((window, gpu))
             });
@@ -1124,6 +1144,13 @@ impl ApplicationHandler<Event> for App {
                     self.started(events, &window);
                 }
             }
+            Event::Reader(asked) => {
+                use accesskit_winit::WindowEvent as Asked;
+                if let Asked::ActionRequested(asked) = asked.window_event {
+                    aloud::act(&mut self.desk.ui, asked);
+                    self.work(events);
+                }
+            }
             Event::Finished(code) => {
                 if self.desk.finished(code) {
                     self.new_theme();
@@ -1141,6 +1168,9 @@ impl ApplicationHandler<Event> for App {
     }
 
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if let (Some(reader), Some(window)) = (&mut self.reader, &self.window) {
+            reader.process_event(window, &event);
+        }
         if self.desk.starts() {
             let key = matches!(&event, WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed());
             let button = matches!(&event, WindowEvent::MouseInput { .. });

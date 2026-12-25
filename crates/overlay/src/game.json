@@ -44,6 +44,30 @@
       {"id": "keep_cursor", "label": "Pointer stays where it was", "kind": "toggle", "default": false, "note": "When one screen follows another, such as in shops. Minecraft puts it in the middle each time."},
       {"id": "touch", "label": "Touchscreen", "kind": "toggle", "default": false}
     ]},
+    {"id": "pad", "label": "Controller", "controls": [
+      {"id": "pad", "label": "Play with a controller", "kind": "toggle", "default": true, "note": "In menus, the left stick moves the pointer. A clicks, B goes back and the cross moves between controls."},
+      {"id": "pad_look", "label": "Turning speed", "kind": "slider", "min": 20, "max": 300, "step": 5, "default": 100, "unit": "%"},
+      {"id": "pad_loose", "label": "Dead zone", "kind": "slider", "min": 0, "max": 50, "step": 1, "default": 18, "unit": "%", "note": "How far a stick moves before it counts. Raise it if the view drifts."},
+      {"id": "pad_invert", "label": "Invert vertical look", "kind": "toggle", "default": false}
+    ]},
+    {"id": "pad_buttons", "label": "Buttons", "controls": [
+      {"id": "pad_a", "label": "A", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Jump"},
+      {"id": "pad_b", "label": "B", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Sneak"},
+      {"id": "pad_x", "label": "X", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Drop item"},
+      {"id": "pad_y", "label": "Y", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Inventory"},
+      {"id": "pad_lt", "label": "Left trigger", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Use"},
+      {"id": "pad_rt", "label": "Right trigger", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Attack"},
+      {"id": "pad_lb", "label": "Left shoulder", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Previous item"},
+      {"id": "pad_rb", "label": "Right shoulder", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Next item"},
+      {"id": "pad_ls", "label": "Left stick, pressed", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Sprint"},
+      {"id": "pad_rs", "label": "Right stick, pressed", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Pick block"},
+      {"id": "pad_up", "label": "Cross, up", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Change view"},
+      {"id": "pad_down", "label": "Cross, down", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Quick menu"},
+      {"id": "pad_left", "label": "Cross, left", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Nothing"},
+      {"id": "pad_right", "label": "Cross, right", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Chat"},
+      {"id": "pad_back", "label": "Back", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Player list"},
+      {"id": "pad_start", "label": "Start", "kind": "choice", "choices": ["Nothing", "Jump", "Sneak", "Attack", "Use", "Inventory", "Drop item", "Next item", "Previous item", "Sprint", "Player list", "Chat", "Change view", "Pick block", "Quick menu", "Pause"], "default": "Pause"}
+    ]},
     {"id": "chat", "label": "Chat", "controls": [
       {"id": "chat_show", "label": "Messages", "kind": "choice", "choices": ["All", "Commands only", "Hidden"], "default": "All"},
       {"id": "chat_scale", "label": "Text scale", "kind": "slider", "min": 50, "max": 100, "step": 5, "default": 100, "unit": "%"},
@@ -64,9 +88,20 @@
       {"id": "sk_ll", "label": "Left trouser leg", "kind": "toggle", "default": true},
       {"id": "sk_rl", "label": "Right trouser leg", "kind": "toggle", "default": true}
     ]},
+    {"id": "access", "label": "Accessibility", "controls": [
+      {"id": "menu_size", "label": "Text scale", "kind": "choice", "choices": ["Normal", "Large"], "default": "Normal", "note": "In Kestrel's menus."},
+      {"id": "calm", "label": "Reduce motion", "kind": "toggle", "default": false, "note": "Menus appear without sliding or bouncing."}
+    ]},
+    {"id": "access_color", "label": "Color vision", "controls": [
+      {"id": "color_eyes", "label": "Colors that are hard to see", "kind": "choice", "choices": ["None", "Red", "Green", "Blue"], "default": "None", "note": "Moves them to colors you can tell apart, in the game and its menus. Screenshots stay as they are."},
+      {"id": "color_help", "label": "Strength", "kind": "slider", "min": 10, "max": 100, "step": 5, "default": 100, "unit": "%"}
+    ]},
+    {"id": "access_voice", "label": "Read aloud", "controls": [
+      {"id": "read_menus", "label": "Menus", "kind": "toggle", "default": false, "note": "Says what you point at or reach with the keyboard."},
+      {"id": "read_chat", "label": "Chat", "kind": "toggle", "default": false, "note": "Says each new message."},
+      {"id": "read_speed", "label": "Speed", "kind": "slider", "min": 50, "max": 200, "step": 10, "default": 100, "unit": "%"}
+    ]},
     {"id": "general", "label": "Menus", "controls": [
-      {"id": "menu_size", "label": "Text scale", "kind": "choice", "choices": ["Normal", "Large"], "default": "Normal"},
-      {"id": "calm", "label": "Reduce motion", "kind": "toggle", "default": false, "note": "Menus appear without sliding or bouncing."},
       {"id": "creative_view", "label": "Creative inventory", "kind": "choice", "choices": ["Items", "Split", "Inventory"], "default": "Split"},
       {"id": "mc_menus", "label": "Familiar menus", "kind": "toggle", "default": false, "note": "Arranged like Minecraft's, with its own inventory. Every setting stays."}
     ]},
