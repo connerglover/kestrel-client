@@ -10,9 +10,13 @@ use std::{
     ffi::{CStr, c_char, c_void},
 };
 
-#[link(name = "opengl32")]
+#[cfg_attr(windows, link(name = "opengl32"))]
+#[cfg_attr(not(windows), link(name = "GL"))]
 unsafe extern "system" {
-    fn wglGetProcAddress(name: *const c_char) -> *const c_void;
+    #[cfg_attr(windows, link_name = "wglGetProcAddress")]
+    #[cfg_attr(not(windows), link_name = "glXGetProcAddressARB")]
+    fn look_up(name: *const c_char) -> *const c_void;
+    fn glGetString(name: u32) -> *const c_char;
     fn glGetIntegerv(name: u32, out: *mut i32);
     fn glDisable(what: u32);
     fn glEnable(what: u32);
@@ -169,20 +173,36 @@ const EVERYTHING: u32 = 0x000F_FFFF;
 const TRIANGLES: u32 = 4;
 const TEXTURE_0: u32 = 0x84C0;
 const DEDICATED: u32 = 0x9581;
-const OPAQUE_WIN32: u32 = 0x9587;
+/// How the other device names what it shares: a handle on Windows, a file elsewhere.
+const OPAQUE: u32 = if cfg!(windows) { 0x9587 } else { 0x9586 };
+const EXTENSIONS: u32 = 0x1F03;
 const DEVICE_COUNT: u32 = 0x9596;
 const DEVICE_UUID: u32 = 0x9597;
 /// How a picture is arranged when it changes hands.
 pub const TO_DRAW: u32 = 0x958E;
 pub const TO_READ: u32 = 0x9591;
 
+/// What the other device hands over.
+#[cfg(windows)]
+pub type Handle = *mut c_void;
+#[cfg(not(windows))]
+pub type Handle = i32;
+#[cfg(windows)]
+const IMPORT_MEMORY: &CStr = c"glImportMemoryWin32HandleEXT";
+#[cfg(not(windows))]
+const IMPORT_MEMORY: &CStr = c"glImportMemoryFdEXT";
+#[cfg(windows)]
+const IMPORT_SIGNAL: &CStr = c"glImportSemaphoreWin32HandleEXT";
+#[cfg(not(windows))]
+const IMPORT_SIGNAL: &CStr = c"glImportSemaphoreFdEXT";
+
 macro_rules! calls {
-    ($($field:ident $name:literal ($($arg:ty),*) $(-> $out:ty)?;)*) => {
-        pub struct Gl { known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, layer: Cell<Option<(u32, i32)>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
+    ($($field:ident $name:tt ($($arg:ty),*) $(-> $out:ty)?;)*) => {
+        pub struct Gl { signals: Option<Signals>, known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, layer: Cell<Option<(u32, i32)>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
         impl Gl {
             /// Needs the game's OpenGL context on this thread.
             pub fn load() -> Result<Self, String> {
-                Ok(Self { known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), layer: None.into(), stamps: Stamps::load().into(), $($field: {
+                Ok(Self { signals: Signals::load(), known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), layer: None.into(), stamps: Stamps::load().into(), $($field: {
                     let p = find($name)?;
                     // SAFETY: the types are the ones the extension documents.
                     unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn($($arg),*) $(-> $out)?>(p) }
@@ -193,7 +213,7 @@ macro_rules! calls {
 }
 fn find(name: &CStr) -> Result<*const c_void, String> {
     // SAFETY: a plain lookup by name.
-    let p = unsafe { wglGetProcAddress(name.as_ptr()) };
+    let p = unsafe { look_up(name.as_ptr()) };
     // Some drivers answer with small numbers when a call is missing.
     if (p as isize) > 3 || (p as isize) < -1 {
         return Ok(p);
@@ -214,12 +234,8 @@ calls! {
     create_memory c"glCreateMemoryObjectsEXT" (i32, *mut u32);
     delete_memory c"glDeleteMemoryObjectsEXT" (i32, *const u32);
     memory_setting c"glMemoryObjectParameterivEXT" (u32, u32, *const i32);
-    import_memory c"glImportMemoryWin32HandleEXT" (u32, u64, u32, *mut c_void);
+    import_memory IMPORT_MEMORY (u32, u64, u32, Handle);
     storage c"glTexStorageMem2DEXT" (u32, i32, u32, i32, i32, u32, u64);
-    gen_semaphores c"glGenSemaphoresEXT" (i32, *mut u32);
-    import_semaphore c"glImportSemaphoreWin32HandleEXT" (u32, u32, *mut c_void);
-    signal c"glSignalSemaphoreEXT" (u32, u32, *const u32, u32, *const u32, *const u32);
-    wait c"glWaitSemaphoreEXT" (u32, u32, *const u32, u32, *const u32, *const u32);
     active c"glActiveTexture" (u32);
     use_program c"glUseProgram" (u32);
     create_shader c"glCreateShader" (u32) -> u32;
@@ -236,6 +252,48 @@ calls! {
     draw_to c"glDrawBuffers" (i32, *const u32);
     clear_one c"glClearBufferfv" (u32, i32, *const f32);
     mask_one c"glColorMaski" (u32, u8, u8, u8, u8);
+}
+
+/// Signals between both devices. Without them each side waits until the other is done.
+struct Signals {
+    gen_semaphores: unsafe extern "system" fn(i32, *mut u32),
+    import: unsafe extern "system" fn(u32, u32, Handle),
+    signal: Pass,
+    wait: Pass,
+}
+type Pass = unsafe extern "system" fn(u32, u32, *const u32, u32, *const u32, *const u32);
+impl Signals {
+    fn load() -> Option<Self> {
+        // SAFETY: the list ends with a zero, and the types are the ones the
+        // extension documents. Outside Windows a call is found even if no driver
+        // has it, so the list decides there.
+        unsafe {
+            let all = glGetString(EXTENSIONS);
+            let listed = !all.is_null()
+                && CStr::from_ptr(all)
+                    .to_string_lossy()
+                    .contains("GL_EXT_semaphore_fd");
+            if !cfg!(windows) && !listed {
+                return None;
+            }
+            let pass = |name| {
+                let found = find(name).ok()?;
+                Some(std::mem::transmute::<*const c_void, Pass>(found))
+            };
+            Some(Self {
+                gen_semaphores: std::mem::transmute::<
+                    *const c_void,
+                    unsafe extern "system" fn(i32, *mut u32),
+                >(find(c"glGenSemaphoresEXT").ok()?),
+                import: std::mem::transmute::<
+                    *const c_void,
+                    unsafe extern "system" fn(u32, u32, Handle),
+                >(find(IMPORT_SIGNAL).ok()?),
+                signal: pass(c"glSignalSemaphoreEXT")?,
+                wait: pass(c"glWaitSemaphoreEXT")?,
+            })
+        }
+    }
 }
 
 /// Most marks in one frame.
@@ -540,7 +598,7 @@ impl Gl {
         &self,
         color: &Picture,
         depth: Option<&Picture>,
-        done: u32,
+        done: Option<u32>,
         part: Part,
     ) -> Result<(), String> {
         let (program, clear) = match self.layer.get() {
@@ -565,17 +623,9 @@ impl Gl {
             .flatten()
             .map(|p| p.texture)
             .collect();
-        let layouts = [TO_DRAW; 2];
-        // SAFETY: as many layouts as textures, and every setting is put back.
+        self.wait(done, &all);
+        // SAFETY: every setting is put back.
         unsafe {
-            (self.wait)(
-                done,
-                0,
-                std::ptr::null(),
-                all.len() as u32,
-                all.as_ptr(),
-                layouts.as_ptr(),
-            );
             self.mark(Some(part));
             glPushAttrib(EVERYTHING);
             for what in [SCISSOR, 0x0BC0, 0x0BE2, 0x0B44, 0x0B90, 0x0BF2, 0x0B60] {
@@ -712,19 +762,24 @@ impl Gl {
         // SAFETY: no conditions. Bounded because a lost context repeats forever.
         let _ = (0..32).any(|_| unsafe { glGetError() } == 0);
     }
-    pub fn semaphore(&self, handle: *mut c_void) -> Result<u32, String> {
+    /// Whether this driver can take signals from the other device.
+    pub fn signals(&self) -> bool {
+        self.signals.is_some()
+    }
+    pub fn semaphore(&self, handle: Handle) -> Result<u32, String> {
+        let s = self.signals.as_ref().ok_or("No signals to share.")?;
         let mut name = 0;
         // SAFETY: the handle was just exported for this.
         unsafe {
-            (self.gen_semaphores)(1, &mut name);
-            (self.import_semaphore)(name, OPAQUE_WIN32, handle);
+            (s.gen_semaphores)(1, &mut name);
+            (s.import)(name, OPAQUE, handle);
         }
         check("share a signal")?;
         Ok(name)
     }
     pub fn picture(
         &self,
-        handle: *mut c_void,
+        handle: Handle,
         bytes: u64,
         size: [u32; 2],
         kind: Kind,
@@ -741,7 +796,7 @@ impl Gl {
         let status = unsafe {
             (self.create_memory)(1, &mut memory);
             (self.memory_setting)(memory, DEDICATED, &1);
-            (self.import_memory)(memory, bytes, OPAQUE_WIN32, handle);
+            (self.import_memory)(memory, bytes, OPAQUE, handle);
             glGenTextures(1, &mut texture);
             glBindTexture(TEXTURE_2D, texture);
             (self.storage)(TEXTURE_2D, 1, inside, size[0], size[1], memory, 0);
@@ -861,14 +916,17 @@ impl Gl {
         }
         all
     }
-    /// Signal when everything written to these pictures so far is ready.
-    pub fn hand_over(&self, to: &[&Picture], ready: u32) {
+    /// Signal when everything written to these pictures so far is ready, or wait for it.
+    pub fn hand_over(&self, to: &[&Picture], ready: Option<u32>) {
         let names: Vec<u32> = to.iter().map(|p| p.texture).collect();
         let layouts = vec![TO_READ; to.len()];
         self.mark(None);
+        let (Some(s), Some(ready)) = (&self.signals, ready) else {
+            return self.finish();
+        };
         // SAFETY: as many layouts as textures.
         unsafe {
-            (self.signal)(
+            (s.signal)(
                 ready,
                 0,
                 std::ptr::null(),
@@ -881,11 +939,27 @@ impl Gl {
     }
     /// Wait for the finished picture and put it where the game is drawing.
     /// That is work for `part`.
-    pub fn take_back(&self, from: &Picture, done: u32, part: Part) {
-        // SAFETY: one texture and one layout.
-        unsafe { (self.wait)(done, 0, std::ptr::null(), 1, &from.texture, &TO_DRAW) };
+    pub fn take_back(&self, from: &Picture, done: Option<u32>, part: Part) {
+        self.wait(done, &[from.texture]);
         self.mark(Some(part));
         self.copy(from.frame, self.target(), from.size);
+    }
+    /// Until Kestrel's part is done. Without a signal it is by now.
+    fn wait(&self, done: Option<u32>, all: &[u32]) {
+        if let (Some(s), Some(done)) = (&self.signals, done) {
+            let layouts = vec![TO_DRAW; all.len()];
+            // SAFETY: as many layouts as textures.
+            unsafe {
+                (s.wait)(
+                    done,
+                    0,
+                    std::ptr::null(),
+                    all.len() as u32,
+                    all.as_ptr(),
+                    layouts.as_ptr(),
+                );
+            }
+        }
     }
     pub fn finish(&self) {
         // SAFETY: no conditions.

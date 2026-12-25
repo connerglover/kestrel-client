@@ -160,11 +160,13 @@ pub struct Game {
     pub(crate) logging: PathBuf,
 }
 
-/// Join a relative path from a downloaded list, refusing any that lead elsewhere.
+/// Join a relative path from a downloaded list, refusing any that lead elsewhere
+/// on any system.
 fn inside(root: &Path, path: &str) -> Result<PathBuf> {
+    let drive = path.contains(':');
     let path = Path::new(path);
     let plain = path.components().all(|c| matches!(c, Component::Normal(_)));
-    if !plain || path.as_os_str().is_empty() {
+    if !plain || drive || path.as_os_str().is_empty() {
         return Err("The download list has an unexpected file path.".into());
     }
     Ok(root.join(path))

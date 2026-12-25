@@ -22,12 +22,14 @@ use std::{
 };
 use winit::{
     application::ApplicationHandler,
-    dpi::{LogicalSize, PhysicalSize},
+    dpi::LogicalSize,
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey},
-    window::{CursorIcon, Icon, ResizeDirection, Window, WindowId},
+    window::{CursorIcon, ResizeDirection, Window, WindowId},
 };
+#[cfg(windows)]
+use winit::{dpi::PhysicalSize, window::Icon};
 
 enum Event {
     Picked(PathBuf),

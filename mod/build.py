@@ -12,6 +12,7 @@ import hashlib
 import os
 import shutil
 import subprocess
+import sys
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -116,7 +117,9 @@ def main():
     run("cargo", "build", "--locked", "-p", "kestrel-bridge", "--manifest-path", ROOT / "Cargo.toml", *profile)
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     built = target / ("release" if options.release else "debug")
-    shutil.copy2(built / "kestrel_bridge.dll", addon)
+    library = {"nt": "kestrel_bridge.dll"}.get(os.name) or (
+        "libkestrel_bridge.dylib" if sys.platform == "darwin" else "libkestrel_bridge.so")
+    shutil.copy2(built / library, addon)
     plugins = sorted((ROOT / "out/plugins/client").glob("*.wasm"))
     if not plugins:
         print("Without plugins. Run tools/build-client-plugins.py first to include them.")

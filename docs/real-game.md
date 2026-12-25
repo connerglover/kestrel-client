@@ -34,9 +34,17 @@ Deleting a world moves it to `deleted worlds` in the game's folder. Backups are 
 
 Tried on 2026-12-24 in the test game: every settings page, also from the main menu, the quick menu, all three HUD themes at 1280 x 720 and 1920 x 1080, a theme with another font, settings of one plugin, and an older layout with moved parts, which kept its places at 720p, 1080p and 1440p. Plugin looks from before became themes. Not tried: the familiar menus with the new window, and giving one plugin another theme by hand.
 
-Not tried yet in these menus: joining a real server, checking whether servers answer, opening a world to the network and the buttons that open folders. Only Windows can share pictures so far.
+Not tried yet in these menus: joining a real server, checking whether servers answer, opening a world to the network and the buttons that open folders.
 
 Every [shader](shaders.md) works in the Overworld, the Nether, the End and under water. A profile from before there were five shaders moves to the closest one, and `kestrel-options.before-shaders.json` keeps the file as it was. Settings that the new shader doesn't have are only in that copy.
+
+## Linux
+
+Kestrel draws in the original game on Linux since 2026-12-25. Pictures are shared as files instead of Windows handles. Drivers without `GL_EXT_semaphore_fd`, such as Mesa's software one, get no signals, so each side waits until the other is done. That costs speed.
+
+LWJGL needs `xrandr`. Building needs `pkg-config`, `libgl-dev`, `libasound2-dev`, `libxkbcommon-dev`, `libwayland-dev` and a Java development kit.
+
+Tried on 2026-12-25 on Ubuntu 24.04 with Mesa's software driver and a hidden screen: starting, making a world, HUD, menu and settings. Not tried: a graphics card, Wayland and sound. Missing there: the media player and quiet music, the graphics card's load and heat, dropping files on the window, and staying signed in.
 
 ## The start screen
 

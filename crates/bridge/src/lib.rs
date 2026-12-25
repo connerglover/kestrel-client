@@ -3,43 +3,31 @@
 //!
 //! The add-on and this library share one block of memory. Both sides write and
 //! read plain values in the same order, see [`Block`].
-#[cfg(windows)]
 mod accounts;
 mod arrange;
 mod block;
 mod book;
 mod card;
 mod chat;
-#[cfg(windows)]
 mod drops;
 mod gl;
 mod hide;
-#[cfg(windows)]
 mod host;
-#[cfg(windows)]
 mod media;
 mod notes;
-#[cfg(windows)]
 mod plain;
-#[cfg(windows)]
 mod profiles;
-#[cfg(windows)]
 mod says;
 mod share;
 mod shots;
-#[cfg(windows)]
 mod speed;
 mod stats;
-#[cfg(all(windows, any(test, feature = "record")))]
+#[cfg(any(test, feature = "record"))]
 mod tape;
-#[cfg(windows)]
 mod tiles;
-#[cfg(windows)]
 mod widgets;
-#[cfg(windows)]
 mod world;
 
-#[cfg(windows)]
 mod entry {
     use crate::{block::Block, host::Host};
     use kestrel_render::Part;

@@ -79,7 +79,7 @@ impl FramePacing {
     /// Constant-time rate for live readers. Two presentations are required.
     pub fn average_fps(&self) -> Option<f64> {
         (!self.intervals.is_empty())
-            .then(|| self.intervals.len() as f64 / self.elapsed.as_secs_f64())
+            .then_some(self.intervals.len() as f64 / self.elapsed.as_secs_f64())
     }
 
     /// Sort a stack copy on demand, preserving the ring's eviction order.

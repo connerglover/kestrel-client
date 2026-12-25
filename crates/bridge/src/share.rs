@@ -6,14 +6,108 @@ use crate::{
 };
 use ash::{khr, vk};
 use kestrel_render::{Clock, Part, clock::Times};
-use std::{cell::RefCell, collections::VecDeque, ffi::c_void, time::Duration};
+use std::{cell::RefCell, collections::VecDeque, time::Duration};
 use wgpu::hal::{self, vulkan::Api};
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn CloseHandle(handle: *mut c_void) -> i32;
+#[cfg(windows)]
+mod handles {
+    use super::{khr, vk};
+    use crate::gl::Handle;
+    use std::ffi::c_void;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    pub const FEATURE: wgpu::Features = wgpu::Features::VULKAN_EXTERNAL_MEMORY_WIN32;
+    pub const SIGNALS: &std::ffi::CStr = khr::external_semaphore_win32::NAME;
+    pub const SIGNAL: vk::ExternalSemaphoreHandleTypeFlags =
+        vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_WIN32;
+    pub const MEMORY: vk::ExternalMemoryHandleTypeFlags =
+        vk::ExternalMemoryHandleTypeFlags::OPAQUE_WIN32;
+
+    /// # Safety
+    /// The semaphore was made for `SIGNAL` on this device.
+    pub unsafe fn signal(
+        instance: &ash::Instance,
+        device: &ash::Device,
+        semaphore: vk::Semaphore,
+    ) -> Result<Handle, vk::Result> {
+        let info = vk::SemaphoreGetWin32HandleInfoKHR::default()
+            .semaphore(semaphore)
+            .handle_type(SIGNAL);
+        let calls = khr::external_semaphore_win32::Device::new(instance, device);
+        // SAFETY: as the caller promises.
+        unsafe { calls.get_semaphore_win32_handle(&info) }.map(|h| h as Handle)
+    }
+    /// # Safety
+    /// The memory was made for `MEMORY` on this device.
+    pub unsafe fn memory(
+        instance: &ash::Instance,
+        device: &ash::Device,
+        memory: vk::DeviceMemory,
+    ) -> Result<Handle, vk::Result> {
+        let info = vk::MemoryGetWin32HandleInfoKHR::default()
+            .memory(memory)
+            .handle_type(MEMORY);
+        let calls = khr::external_memory_win32::Device::new(instance, device);
+        // SAFETY: as the caller promises.
+        unsafe { calls.get_memory_win32_handle(&info) }.map(|h| h as Handle)
+    }
+    /// # Safety
+    /// The handle came from here, and OpenGL has imported it.
+    pub unsafe fn close(handle: Handle) {
+        // SAFETY: importing leaves the handle with us.
+        unsafe { CloseHandle(handle) };
+    }
+}
+#[cfg(not(windows))]
+mod handles {
+    use super::{khr, vk};
+    use crate::gl::Handle;
+
+    pub const FEATURE: wgpu::Features = wgpu::Features::VULKAN_EXTERNAL_MEMORY_FD;
+    pub const SIGNALS: &std::ffi::CStr = khr::external_semaphore_fd::NAME;
+    pub const SIGNAL: vk::ExternalSemaphoreHandleTypeFlags =
+        vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD;
+    pub const MEMORY: vk::ExternalMemoryHandleTypeFlags =
+        vk::ExternalMemoryHandleTypeFlags::OPAQUE_FD;
+
+    /// # Safety
+    /// The semaphore was made for `SIGNAL` on this device.
+    pub unsafe fn signal(
+        instance: &ash::Instance,
+        device: &ash::Device,
+        semaphore: vk::Semaphore,
+    ) -> Result<Handle, vk::Result> {
+        let info = vk::SemaphoreGetFdInfoKHR::default()
+            .semaphore(semaphore)
+            .handle_type(SIGNAL);
+        let calls = khr::external_semaphore_fd::Device::new(instance, device);
+        // SAFETY: as the caller promises.
+        unsafe { calls.get_semaphore_fd(&info) }
+    }
+    /// # Safety
+    /// The memory was made for `MEMORY` on this device.
+    pub unsafe fn memory(
+        instance: &ash::Instance,
+        device: &ash::Device,
+        memory: vk::DeviceMemory,
+    ) -> Result<Handle, vk::Result> {
+        let info = vk::MemoryGetFdInfoKHR::default()
+            .memory(memory)
+            .handle_type(MEMORY);
+        let calls = khr::external_memory_fd::Device::new(instance, device);
+        // SAFETY: as the caller promises.
+        unsafe { calls.get_memory_fd(&info) }
+    }
+    /// Importing a file gives it to OpenGL, so nothing is left to close.
+    ///
+    /// # Safety
+    /// None here.
+    pub unsafe fn close(_: Handle) {}
 }
 
 struct Side {
@@ -47,8 +141,9 @@ pub struct Share {
     gl: Gl,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
-    ready: (vk::Semaphore, u32),
-    done: (vk::Semaphore, u32),
+    /// The game is ready, and Kestrel is done, each for Vulkan and OpenGL. Some
+    /// drivers can't share signals. Then both wait for each other.
+    signals: Option<[(vk::Semaphore, u32); 2]>,
     pair: Option<Pair>,
     /// Whether the game said what this frame's hand is made of.
     handed: bool,
@@ -73,7 +168,7 @@ fn text(e: impl std::fmt::Display) -> String {
 const LOST: &str = "Kestrel needs a Vulkan graphics driver.";
 
 /// The same card the game draws with, opened for sharing.
-fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
+fn device(cards: &[[u8; 16]], signals: bool) -> Result<(wgpu::Device, wgpu::Queue), String> {
     let mut wanted = wgpu::InstanceDescriptor::new_without_display_handle();
     wanted.backends = wgpu::Backends::VULKAN;
     // Kestrel makes every list of draws itself, so nothing in them needs checking.
@@ -95,7 +190,7 @@ fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
         }
     });
     let adapter = found.ok_or("Kestrel could not find the graphics card the game uses.")?;
-    let features = wgpu::Features::VULKAN_EXTERNAL_MEMORY_WIN32;
+    let features = handles::FEATURE;
     if !adapter.features().contains(features) {
         return Err("This graphics driver can't share pictures between programs.".into());
     }
@@ -103,14 +198,14 @@ fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
     wants.required_features |= features | (crate::plain::LISTS & adapter.features());
     let (features, limits) = (wants.required_features, wants.required_limits.clone());
     let hints = wgpu::MemoryHints::default();
-    let signals = khr::external_semaphore_win32::NAME;
     // SAFETY: the extra extension is checked first, and nothing is removed.
     unsafe {
         let open = {
             let raw = adapter.as_hal::<Api>().ok_or(LOST)?;
-            if !raw
-                .physical_device_capabilities()
-                .supports_extension(signals)
+            if signals
+                && !raw
+                    .physical_device_capabilities()
+                    .supports_extension(handles::SIGNALS)
             {
                 return Err("This graphics driver can't share signals.".into());
             }
@@ -118,7 +213,11 @@ fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
                 features,
                 &limits,
                 &hints,
-                Some(Box::new(|args| args.extensions.push(signals))),
+                Some(Box::new(move |args| {
+                    if signals {
+                        args.extensions.push(handles::SIGNALS);
+                    }
+                })),
             )
             .map_err(text)?
         };
@@ -161,11 +260,15 @@ impl Share {
     pub fn open() -> Result<Self, String> {
         let gl = Gl::load()?;
         gl.forget_errors();
-        let (device, queue) = device(&gl.cards())?;
-        let [ready, done] = [
-            Self::semaphore(&gl, &device)?,
-            Self::semaphore(&gl, &device)?,
-        ];
+        let (device, queue) = device(&gl.cards(), gl.signals())?;
+        let signals = if gl.signals() {
+            Some([
+                Self::semaphore(&gl, &device)?,
+                Self::semaphore(&gl, &device)?,
+            ])
+        } else {
+            None
+        };
         let strong = device.adapter_info().device_type == wgpu::DeviceType::DiscreteGpu;
         Ok(Self {
             card: which(&device),
@@ -174,8 +277,7 @@ impl Share {
             gl,
             device,
             queue,
-            ready,
-            done,
+            signals,
             pair: None,
             casts: None,
             cast: false,
@@ -207,7 +309,7 @@ impl Share {
     }
 
     fn semaphore(gl: &Gl, device: &wgpu::Device) -> Result<(vk::Semaphore, u32), String> {
-        let kind = vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_WIN32;
+        let kind = handles::SIGNAL;
         // SAFETY: made and exported on the same device, and never destroyed.
         unsafe {
             let hal = device.as_hal::<Api>().ok_or(LOST)?;
@@ -215,16 +317,10 @@ impl Share {
             let mut export = vk::ExportSemaphoreCreateInfo::default().handle_types(kind);
             let info = vk::SemaphoreCreateInfo::default().push_next(&mut export);
             let semaphore = raw.create_semaphore(&info, None).map_err(text)?;
-            let calls = khr::external_semaphore_win32::Device::new(
-                hal.shared_instance().raw_instance(),
-                raw,
-            );
-            let info = vk::SemaphoreGetWin32HandleInfoKHR::default()
-                .semaphore(semaphore)
-                .handle_type(kind);
-            let handle = calls.get_semaphore_win32_handle(&info).map_err(text)? as *mut c_void;
+            let instance = hal.shared_instance().raw_instance();
+            let handle = handles::signal(instance, raw, semaphore).map_err(text)?;
             let name = gl.semaphore(handle);
-            CloseHandle(handle);
+            handles::close(handle);
             Ok((semaphore, name?))
         }
     }
@@ -238,7 +334,7 @@ impl Share {
                 vk::Format::R32G32B32A32_SFLOAT,
             ),
         };
-        let kind = vk::ExternalMemoryHandleTypeFlags::OPAQUE_WIN32;
+        let kind = handles::MEMORY;
         let extent = wgpu::Extent3d {
             width: size[0],
             height: size[1],
@@ -290,15 +386,11 @@ impl Share {
                     .push_next(&mut own);
                 let memory = raw.allocate_memory(&info, None).map_err(text)?;
                 raw.bind_image_memory(image, memory, 0).map_err(text)?;
-                let calls = khr::external_memory_win32::Device::new(instance, raw);
-                let info = vk::MemoryGetWin32HandleInfoKHR::default()
-                    .memory(memory)
-                    .handle_type(kind);
-                let handle = calls.get_memory_win32_handle(&info).map_err(text)?;
-                (image, memory, needs.size, handle as *mut c_void)
+                let handle = handles::memory(instance, raw, memory).map_err(text)?;
+                (image, memory, needs.size, handle)
             };
             let picture = self.gl.picture(handle, bytes, size, what);
-            CloseHandle(handle);
+            handles::close(handle);
             let picture = picture?;
             let uses = wgpu::TextureUses::RESOURCE | wgpu::TextureUses::COLOR_TARGET;
             let texture = self.device.as_hal::<Api>().ok_or(LOST)?.texture_from_raw(
@@ -474,7 +566,7 @@ impl Share {
         let parts = pair.parts.as_ref().filter(|_| self.handed);
         all.extend(parts.iter().flat_map(|p| p.iter().map(|s| &s.gl)));
         let part = self.clock.part();
-        self.gl.hand_over(&all, self.ready.1);
+        self.gl.hand_over(&all, self.names()[0]);
         self.turn(|| {
             let things = Things {
                 world: [pair.game.view.clone(), distance.view.clone()],
@@ -485,7 +577,7 @@ impl Share {
             draw(things, &pair.done.view);
         })?;
         self.clock.turn(part);
-        self.gl.take_back(&pair.done.gl, self.done.1, part);
+        self.gl.take_back(&pair.done.gl, self.names()[1], part);
         Ok(())
     }
 
@@ -516,10 +608,11 @@ impl Share {
             return Ok(());
         };
         let part = self.clock.part();
-        self.gl.hand_over(&[], self.ready.1);
+        self.gl.hand_over(&[], self.names()[0]);
         self.turn(|| draw([&color.view, &depth.view]))?;
         self.clock.turn(part);
-        self.gl.lay(&color.gl, Some(&depth.gl), self.done.1, part)
+        self.gl
+            .lay(&color.gl, Some(&depth.gl), self.names()[1], part)
     }
     /// Draw what is clear in it over everything the game has drawn by now. `draw`
     /// gets how deep that is and the picture to fill.
@@ -532,31 +625,40 @@ impl Share {
         };
         self.gl.measure(&there.gl, [0.; 2])?;
         let part = self.clock.part();
-        self.gl.hand_over(&[&there.gl], self.ready.1);
+        self.gl.hand_over(&[&there.gl], self.names()[0]);
         self.turn(|| draw(&there.view, &water.view))?;
         self.clock.turn(part);
-        self.gl.lay(&water.gl, None, self.done.1, part)
+        self.gl.lay(&water.gl, None, self.names()[1], part)
     }
 
+    /// What OpenGL calls the signals, if there are any.
+    fn names(&self) -> [Option<u32>; 2] {
+        self.signals.map_or([None; 2], |all| all.map(|s| Some(s.1)))
+    }
     /// Run Kestrel's drawing between the game's and the game's next.
     fn turn(&self, draw: impl FnOnce()) -> Result<(), String> {
-        // SAFETY: every signal has exactly one wait, in this order.
-        unsafe {
-            let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
-            queue.add_wait_semaphore(self.ready.0, None, vk::PipelineStageFlags::ALL_COMMANDS);
+        if let Some([ready, _]) = self.signals {
+            // SAFETY: every signal has exactly one wait, in this order.
+            unsafe {
+                let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
+                queue.add_wait_semaphore(ready.0, None, vk::PipelineStageFlags::ALL_COMMANDS);
+            }
         }
         draw();
-        // SAFETY: as above. The empty submission carries the signal.
-        unsafe {
-            let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
-            queue.add_signal_semaphore(self.done.0, None);
+        if let Some([_, done]) = self.signals {
+            // SAFETY: as above. The empty submission carries the signal.
+            unsafe {
+                let queue = self.queue.as_hal::<Api>().ok_or(LOST)?;
+                queue.add_signal_semaphore(done.0, None);
+            }
         }
         let mut sent = self.sent.borrow_mut();
         sent.push_back(self.queue.submit([]));
         // Nothing else slows the game down when its window isn't on the screen.
-        if sent.len() > WAITING {
+        let last = self.signals.is_none().then(|| sent.pop_back()).flatten();
+        if last.is_some() || sent.len() > WAITING {
             let wait = wgpu::PollType::Wait {
-                submission_index: sent.pop_front(),
+                submission_index: last.or_else(|| sent.pop_front()),
                 timeout: Some(Duration::from_secs(1)),
             };
             let part = self.clock.turn(Part::Card);
@@ -582,14 +684,14 @@ impl Share {
             return Ok(());
         };
         self.gl.keep(&pair.game.gl);
-        self.gl.hand_over(&[&pair.game.gl], self.ready.1);
+        self.gl.hand_over(&[&pair.game.gl], self.names()[0]);
         let part = self.clock.part();
         self.turn(|| {
             self.clock.alone(Some(part));
             draw(&pair.game.view, &pair.done.view);
             self.clock.alone(None);
         })?;
-        self.gl.take_back(&pair.done.gl, self.done.1, part);
+        self.gl.take_back(&pair.done.gl, self.names()[1], part);
         Ok(())
     }
 }
