@@ -19,7 +19,7 @@ Start **Release** by hand under Actions to build everything without a release. T
 | `kestrel-VERSION-windows-x86_64-setup.exe` | An installer for one user, without administrator rights. It needs [NSIS](https://nsis.sourceforge.io) to build |
 | `kestrel-VERSION-windows-x86_64.msix` | The Microsoft Store, which signs it. Windows refuses it before that, so it isn't part of releases. It needs the Windows SDK to build |
 | `kestrel-VERSION-linux-x86_64.AppImage` | One file for most Linux systems from 2022 on. It needs `mksquashfs` to build |
-| `kestrel-VERSION-macos-universal.dmg` | A disk image for Macs with Apple's or Intel's processor. It can only be built on a Mac, with `dmgbuild` |
+| `kestrel-VERSION-macos-universal.dmg` | A disk image for Macs with Apple's or Intel's processor. It can only be built on a Mac, with `dmgbuild` 1.6.7 or newer, since older ones lose the picture of the window |
 | `kestrel-VERSION-SYSTEM-portable.zip` | A folder that keeps everything in `data` beside the program, because `portable.txt` is there. That file works beside an AppImage too. A sign-in still belongs to one user of one computer |
 | `kestrel-VERSION-SYSTEM.zip` | The updater, on Windows and Linux. On Linux `install.sh` puts it in the applications, and `install.sh --remove` takes it away |
 
@@ -73,3 +73,5 @@ Tried on 2026-12-25 with packages built here and a list in a local folder. On Li
 On 2026-12-25 the package was also installed on Linux into an empty home folder. The first setup opened in a real window, and removing it left only the player's data. No file of Minecraft was in it.
 
 Before shipping, `cargo audit` compares `Cargo.lock` with the list of known security problems. On 2026-12-25 it found one, in the library that checks the signature of updates (RUSTSEC-2026-0620). The version with the fix is in use since then. Four warnings are left: `ttf-parser`, `zbus_names`, `zvariant` and `zvariant_derive` aren't maintained anymore, and have no known problem. This looks only at Rust libraries, and isn't a review of Kestrel's own code.
+
+On 2026-12-25 GitHub's machines tried the packages: Windows installed, opened and removed the MSIX, signed with a certificate only that machine trusts, and what was in the data folder stayed. A Mac with an Apple processor opened the disk image and the launcher from it, and the signature was valid but not Apple's. An offline game was started from the AppImage on the test machine, and the AppImage updated and went back to the old version when the new one was broken. Not tried: a tagged release, the Store, Apple's certificate and approval, an Intel Mac, and playing on Windows or a Mac from these packages.

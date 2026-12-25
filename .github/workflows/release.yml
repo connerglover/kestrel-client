@@ -45,7 +45,7 @@ jobs:
       - if: runner.os == 'macOS'
         run: |
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          python -m pip install dmgbuild==1.6.5
+          python -m pip install dmgbuild==1.6.7
       - name: Get what signs the Mac app
         if: runner.os == 'macOS' && github.ref_type == 'tag'
         env:
