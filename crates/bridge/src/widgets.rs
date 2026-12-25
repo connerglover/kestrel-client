@@ -1,4 +1,4 @@
-//! What the player put into the pause menu, and what those widgets show.
+//! What the player put into the pause menu and the main menu, and what those widgets show.
 use crate::media::clock;
 use kestrel_interface::Value;
 use kestrel_plugins::{About, about, live::Game};
@@ -14,6 +14,8 @@ const OWN: &[(&str, &str, &[&str])] = &[
     ("shots", "Latest screenshots", &["wide", "large"]),
     ("place", "Where you are", &["small", "wide"]),
 ];
+/// These are about the open world, so the main menu doesn't offer them.
+const WORLD: &[&str] = &["notes", "place"];
 /// A plugin that has a widget, with its rows and whether it is on.
 pub struct Extra<'a> {
     pub about: &'a About,
@@ -112,7 +114,7 @@ pub fn act(
 }
 
 /// What themes see. `example` is the plugin that shows how to make one.
-pub fn data(list: &List, extras: &[Extra], example: &str) -> Value {
+pub fn data(list: &List, extras: &[Extra], example: &str, home: bool) -> Value {
     let name = |id: &str| name(id, extras);
     let all = shown(list, extras);
     let one = |(id, size): &(String, String)| {
@@ -138,7 +140,8 @@ pub fn data(list: &List, extras: &[Extra], example: &str) -> Value {
         ])
     };
     let left = |id: &str| Value::map([("id", id.into()), ("name", name(id).into())]);
-    let own = OWN.iter().filter(|o| !has(&all, o.0));
+    let offered = |id: &str| !(has(&all, id) || home && WORLD.contains(&id));
+    let own = OWN.iter().filter(|o| offered(o.0));
     let other = extras.iter().filter(|e| !has(&all, &e.about.id));
     // The language has no spaces at the start of a line, so say how many there are.
     let lines = example.lines().filter(|l| !l.starts_with("// SPDX"));
@@ -368,13 +371,16 @@ mod tests {
             ),
             None
         );
-        let data = data(&all, &extras(true, false), "// SPDX\n  a\n");
+        let data = data(&all, &extras(true, false), "// SPDX\n  a\n", false);
         assert_eq!(data.field("list").list().len(), 3);
         assert_eq!(data.field("plugins").list().len(), 1);
         assert_eq!(
             data.field("example").list()[0].field("deep").num(),
             Some(2.)
         );
+        // The main menu has no open world.
+        let more = |home| super::data(&all, &[], "", home).field("more").list().len();
+        assert_eq!(more(false) - more(true), WORLD.len());
     }
 
     #[test]

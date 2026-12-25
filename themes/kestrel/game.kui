@@ -94,7 +94,7 @@ state lost_address = ""  // The address that didn't work, while it is corrected
 state lost_open = false  // The details about a lost connection
 state lost_sure = false  // Asking before a backup takes a world's place
 state pack_always = false  // The answer about a server's pack counts from now on
-state arranging = false  // The widgets in the pause menu can be moved
+state arranging = false  // The widgets can be moved
 state making = false     // How to make a widget shows
 state writing = false    // The note in the pause menu is being written
 
@@ -591,13 +591,14 @@ part Key(k, place) {
 let staged = stage and stage.on
 let flying = stage and stage.state == "fly"
 let entering = stage and (stage.state == "play" or stage.veil == "portal")
-// Where the camera stands: in front of the player, near them, above them, or so that they are
+// Where the camera stands: in front of the player, near them, or so that they are
 // beside a page. That one says how much room there is, in thousandths of the picture.
-let page_wide = familiar ? (page == "" or page == "options" ? 652 : 960) : 1160
+let page_wide = min(width - 24, familiar ? (page == "" or page == "options" ? 652 : 960) : 900)
+let page_high = min(height - 24, 620)
 // A page moves to the left there when the player needs the room.
-let page_left = familiar or status != "home" ? max(0, width - page_wide) / 2 : max(16, min((width - page_wide) / 2, width - page_wide - 0.32 * height))
+let page_left = familiar or status != "home" ? max(0, width - page_wide) / 2 : max(12, min((width - page_wide) / 2, width - page_wide - 0.32 * height))
 let beside = "beside " + round(max(0, width - page_wide - page_left) / width * 1000)
-let home_view = page == "skin" ? "you" : page == "worlds" or page == "servers" or page == "create" ? "above" : page != "" or familiar ? beside : "home"
+let home_view = page == "skin" ? "you" : page != "" or familiar ? beside : "home"
 let tiny = width < 900         // Little room, so everything stands closer
 let edge = tiny ? 14 : 24
 // The place on show, or the last one while there is none.
@@ -693,7 +694,8 @@ part Logo() {
 }
 part Main() {
   if not flying and not entering {
-    row { absolute: true  left: edge  top: tiny ? 14 : 20  enter 320ms out { opacity: 0  y: -16 }  Logo() }
+    if widgets and width >= 620 { Widgets(width * 0.54 - edge, true) }
+    if not arranging { row { absolute: true  left: edge  top: tiny ? 14 : 20  enter 320ms out { opacity: 0  y: -16 }  Logo() } }
     row {
       absolute: true  right: tiny ? 12 : 24  top: tiny ? 10 : 16  padding: 4  gap: 2  radius: 4  fill: night
       enter 320ms out { opacity: 0  y: -16 }
@@ -708,7 +710,7 @@ part Main() {
       }
       row { radius: 2  on click { set asking = "exit" }  Flat("Quit", "") }
     }
-    column {
+    if not arranging { column {
       absolute: true  left: edge  bottom: tiny ? 12 : 24  width: width - stop_room - 2 * edge - 20
       enter 460ms out { opacity: 0  x: -30 }
       each p in places {
@@ -730,7 +732,7 @@ part Main() {
         Loud("Welcome", tiny ? 54 : 81)
         row { margin: [14, 0, 0, 0]  row { radius: 4  autofocus: true  on click { set page = "create" }  Launch("Create a world", i_plus) } }
       }
-    }
+    } }
     column {
       absolute: true  right: tiny ? 12 : 24  bottom: tiny ? 12 : 24  padding: tiny ? 8 : 12  gap: tiny ? 8 : 12  radius: 4  fill: base  width: len(places) ? stop_room : 260
       enter 460ms out { opacity: 0  y: 30 }
@@ -824,7 +826,7 @@ let hud_hidden = status == "view" and view and contains(["sign", "book", "credit
 part Pause() {
   if status == "dead" or status == "save_failed" { Ended() }
   else {
-    if here_on { Beside() } else if widgeted { Widgets(pause_room) }
+    if here_on { Beside() } else if widgeted { Widgets(pause_room, false) }
     column {
       absolute: true  left: edge  top: tiny ? 14 : 20  bottom: edge  width: pause_wide
       enter 320ms out { x: -28  opacity: 0 }
@@ -937,24 +939,28 @@ part Act(name, shape, danger) {
   }
 }
 
-// ---------- Widgets in the pause menu ----------
+// ---------- Widgets in the pause menu and the main menu ----------
 let cell_high = 128
 let cell_gap = 8
 let size_names = [["small", "Small"], ["wide", "Wide"], ["large", "Large"]]
-part Widgets(room) {
+part Widgets(room, at_home) {
   let per_row = room >= 740 ? 4 : 2
   let cell = min(260, floor((room - cell_gap * (per_row - 1)) / per_row))
   let all = pack(widgets.list, per_row)
+  let across = per_row * (cell + cell_gap) - cell_gap
+  // Over the name of the place in the main menu, in whole lines.
+  let lines = max(1, floor((height - (tiny ? 252 : 338) + cell_gap) / (cell_high + cell_gap)))
   column {
-    absolute: true  right: edge  top: tiny ? 14 : 20  bottom: edge  width: per_row * (cell + cell_gap) - cell_gap  gap: 8
-    enter 320ms out { x: 28  opacity: 0 }
+    absolute: true  left: at_home ? edge : width - edge - across  top: tiny ? 14 : 20  width: across  gap: 8
+    height: at_home and not arranging ? 40 + lines * (cell_high + cell_gap) : height - edge - (tiny ? 14 : 20)
+    enter 320ms out { x: at_home ? -28 : 28  opacity: 0 }
     row {
       min_height: 40  gap: 12  align: center  justify: end  shrink: 0
       if arranging { Said("Drag to move, or use the arrow keys") }
       row { radius: 2  on click { set making = false  set arranging = not arranging }  Btn(arranging ? "Done" : "Edit widgets", arranging) }
     }
     if len(all) == 0 {
-      column { grow: 1  align: end  if not arranging { Said("No widgets. Choose Edit widgets to add some.") } }
+      column { grow: 1  align: end  if not arranging and not at_home { Said("No widgets. Choose Edit widgets to add some.") } }
     } else {
       column {
         grow: 1  height: 0  min_height: 0  scroll: true  radius: 4
@@ -1013,7 +1019,7 @@ part Tray() {
       }
     } else {
       Name("Add a widget")
-      row { wrap: true  gap: 6  each w in widgets.more { Adder(w, i_plus) }  each w in widgets.plugins { Adder(w, i_plugins) }  row { radius: 2  on click { set making = true }  Btn("Make your own", false) } }
+      row { wrap: true  gap: 6  each w in widgets.more { Adder(w, i_plus) }  each w in widgets.plugins { Adder(w, i_plugins) }  if status != "home" { row { radius: 2  on click { set making = true }  Btn("Make your own", false) } } }
     }
   }
 }
@@ -1246,7 +1252,7 @@ part Frame() {
     padding: [0, max(0, width - 2 * page_left - page_wide), 0, 0]
     modal: true  on outside { set seek = false  set query = ""  set typing = ""  set page = "" }
     row {
-      width: min(width - 24, 900)  height: min(height - 24, 620)  radius: 4  clip: true
+      width: page_wide  height: page_high  radius: 4  clip: true
       fill: away ? clear : base
       enter 320ms out { y: 12  opacity: 0 }
       column {
@@ -2149,13 +2155,12 @@ part Stats() {
 
 // ---------- Worlds and servers ----------
 // One page for both. Each is a box with a picture, and the chosen one opens beside them.
-let inset = tiny ? 8 : 16
 let side = tiny ? 270 : 330
 let server_on = len(servers) > server_at and server_at >= 0
 // There is no room for both in a very small window, so the side covers the list.
 let over_boxes = width < 640
 let side_open = page == "worlds" ? picked != "" and picked != "deleted worlds" : page == "servers" ? server_on or server_form != "" : false
-let list_wide = width - 2 * inset - (over_boxes ? 0 : side)
+let list_wide = page_wide - (over_boxes ? 0 : side)
 let card_gap = tiny ? 8 : 12
 let room = list_wide - 18 - 18
 let per_row = max(1, floor((room + card_gap) / ((tiny ? 180 : 220) + card_gap)))
@@ -2365,9 +2370,8 @@ part Btn2(name) {
 part Empty(name, note) { column { width: 100%  padding: [short ? 24 : 40, 10]  gap: 8  align: center  if name != "" { Name(name) }  if note != "" { text { text: note  size: 13  color: soft  wrap: true  text_align: center } } } }
 part Places() {
   let own = page == "worlds"
-  Dim()
   row {
-    absolute: true  left: inset  top: inset  right: inset  bottom: inset  radius: 4  clip: true  fill: base
+    absolute: true  left: page_left  top: (height - page_high) / 2  width: page_wide  height: page_high  radius: 4  clip: true  fill: base
     enter 320ms out { y: 12  opacity: 0 }
     column {
       grow: 1  width: 0  min_height: 0  padding: [18, 12, 0, 18]
@@ -2557,9 +2561,8 @@ part Birth() {
 part Create() {
   let form = list_wide - 36
   let hard = c_mode == "Hardcore"
-  Dim()
   row {
-    absolute: true  left: inset  top: inset  right: inset  bottom: inset  radius: 4  clip: true  fill: base
+    absolute: true  left: page_left  top: (height - page_high) / 2  width: page_wide  height: page_high  radius: 4  clip: true  fill: base
     enter 320ms out { y: 12  opacity: 0 }
     column {
       grow: 1  width: 0  min_height: 0  padding: [18, 12, 0, 18]

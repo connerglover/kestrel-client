@@ -49,7 +49,6 @@ final class Stage {
     /** Camera spots as steps from the player's feet, what to look at from there, and the field of view. */
     private static final double[] HOME = {-1.5, 1.75, 6.9, -1.1, 1.22, 0, 42};
     private static final double[] YOU = {-0.75, 1.55, 3.5, -0.95, 1.22, 0, 40};
-    private static final double[] ABOVE = {-9, 11.5, 19, -7, 1, 0, 44};
     private static final double[] BESIDE = {0, 2.6, 7.6, 0, 1.7, 0, 44};
     /** The least room for the player beside a page, as a part of the picture's height. */
     private static final double ROOM = 0.23;
@@ -514,10 +513,7 @@ final class Stage {
     }
 
     private static double[] pose(String name) {
-        if (name.equals("above") && !closed) {
-            return pose(ABOVE);
-        }
-        if (name.equals("above") || name.equals("settings") || name.startsWith("beside")) {
+        if (name.equals("settings") || name.startsWith("beside")) {
             return pose(beside(room(name)));
         }
         return pose(name.equals("you") ? YOU : HOME);

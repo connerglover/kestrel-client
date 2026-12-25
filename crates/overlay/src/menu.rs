@@ -1690,6 +1690,9 @@ mod tests {
         assert_eq!(w.click("Go back"), ["skin_undo"]);
         w.click("Back");
         w.click("Multiplayer");
+        // The player stays beside this page too.
+        let view = w.ui.named("home_view").text().to_string();
+        assert!(view.starts_with("beside "), "{view}");
         assert_eq!(w.click("Join Summit"), ["server_join"]);
         // The chosen one opens beside the others, and Escape closes that first.
         w.click("Edit Summit");
@@ -2016,6 +2019,17 @@ mod tests {
         }
         w.ui.shortcut("escape");
         assert_eq!(w.done(), ["resume"]);
+        // The main menu has them too, beside its own buttons.
+        w.info.status = Status::Home;
+        w.wait();
+        assert!(sees(&w, "9:38 PM") && sees(&w, "Kestrel"));
+        assert_eq!(w.click("Next"), ["media_do"]);
+        w.click("Edit widgets");
+        assert!(!sees(&w, "Kestrel") && !sees(&w, "Make your own"));
+        assert_eq!(w.click("Remove Clock"), ["widget_remove"]);
+        w.click("Done");
+        w.click("Singleplayer");
+        assert!(!sees(&w, "9:38 PM"));
     }
 
     #[test]

@@ -37,6 +37,8 @@ struct Saved {
     favorites: Vec<String>,
     /// What is in the pause menu, in order: each id and its size.
     widgets: Vec<(String, String)>,
+    /// The same for the main menu.
+    home_widgets: Vec<(String, String)>,
     /// What the player changed last, newest first.
     recent: Vec<String>,
     hud: Hud,
@@ -73,6 +75,9 @@ impl Default for Saved {
             ]
             .map(|(id, size)| (id.into(), size.into()))
             .into(),
+            home_widgets: [("clock", "wide"), ("media", "wide")]
+                .map(|(id, size)| (id.into(), size.into()))
+                .into(),
             recent: Vec::new(),
             hud: Hud::default(),
         }
@@ -275,12 +280,21 @@ impl Options {
     pub fn favorites(&self) -> &[String] {
         &self.saved.favorites
     }
-    pub fn widgets(&self) -> &Vec<(String, String)> {
-        &self.saved.widgets
+    /// The widgets of the pause menu, or with `home` those of the main menu.
+    pub fn widgets(&self, home: bool) -> &Vec<(String, String)> {
+        if home {
+            &self.saved.home_widgets
+        } else {
+            &self.saved.widgets
+        }
     }
     /// The same to change them. They are saved with everything else.
-    pub fn widgets_mut(&mut self) -> &mut Vec<(String, String)> {
-        &mut self.saved.widgets
+    pub fn widgets_mut(&mut self, home: bool) -> &mut Vec<(String, String)> {
+        if home {
+            &mut self.saved.home_widgets
+        } else {
+            &mut self.saved.widgets
+        }
     }
     pub fn recent(&self) -> &[String] {
         &self.saved.recent

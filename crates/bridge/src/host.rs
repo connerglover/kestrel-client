@@ -137,12 +137,15 @@ pub struct Host {
     /// When the HUD last got to know what plays.
     heard: f64,
     session: Session,
-    /// The widgets before the last one went, and its plugin, for Undo.
-    removed: Option<(widgets::List, Option<String>)>,
+    /// The widgets before the last one went, and its plugin, for Undo. The first says
+    /// whether they are the main menu's.
+    removed: Option<(bool, widgets::List, Option<String>)>,
     /// The game as it was last seen.
     seen: Game,
     /// Whether the pause menu shows.
     paused: bool,
+    /// The main menu shows.
+    homely: bool,
     /// When the last frame came, how many there were and how long each took.
     last: Option<Instant>,
     frames: i32,
@@ -471,6 +474,7 @@ impl Host {
             removed: None,
             seen: Game::default(),
             paused: false,
+            homely: false,
             last: None,
             frames: 0,
             times: [0.; FRAMES],
@@ -493,9 +497,10 @@ impl Host {
             self.hud.letters(fonts);
         }
     }
-    /// Whether a widget is in the pause menu, and that menu shows.
+    /// Whether a widget is in the pause menu or the main menu, and that menu shows.
     fn shows(&self, widget: &str) -> bool {
-        self.paused && !self.familiar() && widgets::has(self.options.widgets(), widget)
+        let there = widgets::has(self.options.widgets(self.homely), widget);
+        (self.paused || self.homely) && !self.familiar() && there
     }
     /// Ask about the graphics card only while something shows it.
     fn watch_card(&mut self) {
@@ -1009,8 +1014,12 @@ impl Host {
         }
         self.menu.shots(self.book.shots.pictures());
     }
-    /// The plugins that are made for the pause menu.
+    /// The plugins that are made for the pause menu. They look at a running game, so the
+    /// main menu has none.
     fn extras(&self) -> Vec<Extra<'_>> {
+        if self.homely {
+            return Vec::new();
+        }
         let all = self.plugins.all().filter(|a| a.pauses());
         let (shown, paint) = (self.plugins.latest(), self.menu.paint());
         all.map(|about| {
@@ -1111,14 +1120,15 @@ impl Host {
             self.shown.media = if part { self.media.data() } else { Value::Null };
         }
     }
-    /// Show the pause menu its widgets.
+    /// Show the pause menu or the main menu its widgets.
     fn show_widgets(&mut self, now: f64) {
         self.watch_card();
         self.listen(now);
-        if !self.paused {
+        if !self.paused && !self.homely {
             return;
         }
-        let list = widgets::data(self.options.widgets(), &self.extras(), EXAMPLE);
+        let home = self.homely;
+        let list = widgets::data(self.options.widgets(home), &self.extras(), EXAMPLE, home);
         self.menu.fact("widgets", list);
         self.menu.fact("media", self.media.data());
         self.seen.card = self.card.now().unwrap_or_default();
@@ -1152,11 +1162,12 @@ impl Host {
                     self.session.time(now, args[0].num().unwrap_or(0.));
                 }
                 _ => {
-                    let mut list = self.options.widgets().clone();
+                    let mut home = self.homely;
+                    let mut list = self.options.widgets(home).clone();
                     let mut switch = None;
                     if action == "widget_restore" {
-                        if let Some((before, plugin)) = self.removed.take() {
-                            list = before;
+                        if let Some((there, before, plugin)) = self.removed.take() {
+                            (home, list) = (there, before);
                             switch = plugin.map(|id| (id, true));
                         }
                     } else {
@@ -1167,10 +1178,10 @@ impl Host {
                             let gone = widgets::name(&word(0), &extras);
                             let told = format!("{gone} is removed.");
                             self.menu.undoable(told, "widget");
-                            self.removed = Some((before, switch.clone().map(|s| s.0)));
+                            self.removed = Some((home, before, switch.clone().map(|s| s.0)));
                         }
                     }
-                    *self.options.widgets_mut() = list;
+                    *self.options.widgets_mut(home) = list;
                     if let Some((id, on)) = switch {
                         if let Err(e) = self.choices.switch(&id, on) {
                             self.menu.say(e);
@@ -2356,6 +2367,7 @@ impl Host {
         self.open = open;
         self.viewing = kind == 4;
         self.paused = kind == 2;
+        self.homely = kind == 1;
         self.show_widgets(now);
         self.take_drops(now);
         self.renew(now);
