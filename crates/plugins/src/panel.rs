@@ -445,7 +445,6 @@ mod tests {
         };
         // A stroke along the top, in all quarters.
         go("option_draw", &draw(0., 0., true, true));
-        assert!(choices.on(&about));
         let rows = go("option_draw", &draw(1., 0., true, false));
         let both = f32::from(0b110_0000_0000_0011_u16);
         assert_eq!((rows[0], rows[14], rows[7]), (both, both, 0.));
@@ -463,6 +462,12 @@ mod tests {
         assert_eq!(turned, go("option_type", &["12".into()]));
         assert_eq!(go("option_choose", &["clear".into()]), [0.; 15]);
         assert_eq!(choices.value(&about, "shape"), DRAWN);
+        assert!(choices.on(&about));
+        // Turning it off lasts until something is changed again.
+        choices.switch("look", false).unwrap();
+        let reset = ["plugin.look.own".into()];
+        act(&[&about], &mut choices, "option_reset", &reset);
+        assert!(!choices.on(&about));
     }
     fn choices_follow(about: &About) {
         let folder = tempfile::tempdir().unwrap();
