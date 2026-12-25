@@ -182,7 +182,7 @@ Everything is written in English and looked up right before it is drawn (`crates
 
 Names of worlds, servers, songs and places, chat, books and signs stay as they were written. A profile called like a word of the interface, such as Default, is translated. A machine made the translations and nobody who speaks these languages has read them. Still English: the HUD, the editor of themes and the HUD, plugins from others, and what the game reads aloud for sliders..
 
-Tried on 2026-12-25: the launcher's five pages in German, the settings also at 720 by 480. In the test game the pause menu, main menu and four settings pages in German, and the graphics page in the other three, changed while the game ran. "Ressourcenpakete" is cut in the narrow list of pages. Later the same day also a date in the pause menu, a search among plugins and what a plugin can do, in German. The other screens weren't looked at.
+Tried on 2026-12-25: the launcher's five pages in German, the settings also at 720 by 480. In the test game the pause menu, main menu and four settings pages in German, and the graphics page in the other three, changed while the game ran. Later the same day also a date in the pause menu, a search among plugins and what a plugin can do, in German. The other screens weren't looked at.
 
 ## Profiles
 
@@ -351,7 +351,7 @@ Items in the hand get the same materials and light as blocks. Torches and other 
 
 Light is traced through the 256 × 256 blocks around the player. Terrain beyond that is drawn with the game's own light levels.
 
-Not tried yet: other graphics cards, other resource packs and long sessions.
+Not tried yet: other graphics cards, other resource packs and long sessions. A run of 11 minutes on 2026-12-25 through 3,000 blocks of new land with a replay recording had no errors. Java's own memory went up and down between 0.5 and 1.0 GB, and the whole process grew from 1.8 to 2.2 GB and was still growing when it was stopped, so a leak outside Java isn't ruled out.
 
 ## Starting the game
 

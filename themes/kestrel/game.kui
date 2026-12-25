@@ -639,7 +639,7 @@ let entering = stage and (stage.state == "play" or stage.veil == "portal")
 // Where the camera stands: in front of the player, near them, or so that they are
 // beside a page. That one says how much room there is, in thousandths of the picture.
 let page_wide = min(width - 24, familiar ? (page == "" or page == "options" ? 652 : page == "controls" ? 1160 : 960) : page == "controls" ? 1160 : page == "look" ? clamp(width * 0.64, 520, 900) : 900)
-let key_size = clamp((page_wide - (familiar ? 36 : slim ? 88 : 214)) / 18.25, 10, 54)  // A letter's place on the keyboard
+let key_size = clamp((page_wide - (familiar ? 36 : slim ? 88 : 232)) / 18.25, 10, 54)  // A letter's place on the keyboard
 let page_high = min(height - 24, page == "controls" or page == "look" ? 760 : 620)
 // A page moves to the left there when the player needs the room.
 let page_left = page == "look" and not familiar ? 12 : familiar or status != "home" ? max(0, width - page_wide) / 2 : max(12, min((width - page_wide) / 2, width - page_wide - 0.32 * height))
@@ -1384,7 +1384,7 @@ part Frame() {
       fill: away ? clear : base
       enter 320ms out { y: 12  opacity: 0 }
       column {
-        width: slim ? 52 : 178  padding: [short ? 8 : 16, 8, 10, 8]  gap: 2  shrink: 0  scroll: true  fill: away ? clear : night  opacity: away ? 0 : 1
+        width: slim ? 52 : 196  padding: [short ? 8 : 16, 8, 10, 8]  gap: 2  shrink: 0  scroll: true  fill: away ? clear : night  opacity: away ? 0 : 1
         if not slim { text { text: journal ? "Journal" : "Settings"  font: big  size: 27  weight: 400  line: 1.1  margin: [0, 10, short ? 4 : 10, 10]  shrink: 0 } }
         if journal {
           if here { Entry("progress", "Progress", i_progress) }
