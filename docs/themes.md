@@ -385,6 +385,7 @@ A theme whose `hud.kui` uses `game` draws the whole HUD, and Minecraft leaves it
 | `board` | `runs` and `rows`, each with `runs` and `points`. `full` and `thin` are its width with and without points |
 | `debug` | `left` and `right`, the lines of the F3 screen. With Alt also `frames` (milliseconds), and with Shift `time`: `name` `whole` and `all`, each with `name` `part` `whole` `color` |
 | `weak` | While a server says nothing for more than 3 seconds, and shortly after: `server` `seconds` `again` |
+| `overlays` | What lies over the whole window, in a theme that uses it: `pumpkin` (worn on the head), `portal` (from 0 to 1) with the `frame` of its picture and how many `frames` lie below each other in it, and `sleep` (from 0 to 1). Without it Minecraft draws them |
 
 An icon has `x` and `y` in the game's pixels, `has` (0 empty, 1 half, 2 full), `kind` (`extra` for absorption) and `parts`, where its pictures are in Minecraft's `icons.png`. A part that has nothing to show is missing.
 

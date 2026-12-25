@@ -275,6 +275,16 @@ part Plain(words, s, c) { text { text: words  font: "Minecraft"  size: 8 * s  li
 
 part Shady(words, s, c) { text { text: words  font: "Minecraft"  size: 8 * s  line: 1  weight: 400  color: c  shrink: 0  shadow: s  shadow_tint: 0.247 } }
 
+// What lies over the whole window: a pumpkin on the head, the portal around the player, and sleep.
+part Overlays(o) {
+  box {
+    label: "Over the whole window"  absolute: true  left: 0  top: 0  right: 0  bottom: 0
+    if o.pumpkin { image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  pack: "misc/pumpkinblur"  cut: [0, 0, 256, 256] } }
+    if o.portal { image { absolute: true  left: 0  top: 0  right: 0  bottom: 0  pack: "blocks/portal"  cut: [0, o.frame / o.frames, 1, 1 / o.frames]  cut_of: 1  crisp: true  opacity: o.portal < 1 ? o.portal * o.portal * o.portal * o.portal * 0.8 + 0.2 : 1  animate opacity 50ms linear } }
+    if o.sleep { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #101020  opacity: o.sleep * 0.863  animate opacity 50ms linear } }
+  }
+}
+
 // The hotbar, or the menu of spectators in its place.
 part Hotbar(p, s) {
   let bar = game.watch ? game.watch : game.hotbar
@@ -669,6 +679,7 @@ screen hud {
   // last ones can lie half outside of the window, so its look follows that.
   if gui and game {
     let u = gui.unit
+    if game.overlays { Overlays(game.overlays) }
     let aside = classic ? gui.right : 0
     let below = classic ? gui.down : 0
     let on = plugins.hotbar

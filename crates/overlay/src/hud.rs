@@ -670,6 +670,10 @@ impl Hud {
     pub fn draws_all(&self) -> bool {
         self.ui.theme().uses("game")
     }
+    /// Whether it draws what lies over the whole window too: a worn pumpkin, a portal and sleep.
+    pub fn covers(&self) -> bool {
+        self.ui.theme().uses("overlays")
+    }
     /// Take in one of the game's pictures, for themes that look like it.
     /// Without one, the resource pack no longer has it.
     pub fn picture(&mut self, name: &str, picture: Option<Rc<theme::Picture>>) {

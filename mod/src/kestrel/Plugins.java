@@ -220,6 +220,7 @@ public final class Plugins {
         Parts.on = (draws & 2) != 0;
         Parts.classic = (draws & 4) != 0;
         opens = (draws & 8) != 0;
+        Parts.covers = (draws & 16) != 0;
         b = Native.block();
         for (int i = 0; i < how.length; i++) {
             how[i] = b.getInt();

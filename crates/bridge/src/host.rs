@@ -2539,6 +2539,7 @@ impl Host {
             self.options.classic(),
             // The key for a plugin's screen went down.
             !self.open && self.opening.as_ref().is_some_and(|o| now - o.1 < OPENING),
+            !self.safe && self.hud.covers(),
         ];
         let bits = flags.iter().enumerate().map(|(i, on)| i32::from(*on) << i);
         Ok(bits.sum())

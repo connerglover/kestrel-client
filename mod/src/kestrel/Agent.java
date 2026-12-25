@@ -125,6 +125,7 @@ public final class Agent implements ClassFileTransformer {
         {"bew.m()V", "axu.d()Z", "keeps", "(Ljava/lang/Object;)Z", "1"}, // tickMovement: shouldPauseGame
         {"bfk.f(F)V", "bdb.a(Laui;Laui;)Lauh;", "behind", "(Ladm;Laui;Laui;)Lauh;", "1"}, // transformCamera: rayTrace
         {"bfr.a(FI)V", "bdb.X()D", "sky", "(Ljava/lang/Object;)D", "1"}, // renderSky: getHorizonHeight
+        {"avo.a(F)V", "bew.cg()I", "slept", "(Ljava/lang/Object;)I", "2"}, // InGameHud.render: getSleepTimer
         {"bfr.a(FI)V", "bmj.a(Ljy;)V", "bind", "(Ljava/lang/Object;Ljava/lang/Object;)V", "2"}, // renderSky: bindTexture
         {"bdd.a()Ljava/lang/String;", "java/net/IDN.toASCII(Ljava/lang/String;)Ljava/lang/String;", "ascii",
             "(Ljava/lang/String;)Ljava/lang/String;", "1"},
@@ -142,8 +143,8 @@ public final class Agent implements ClassFileTransformer {
         head("bhc.a(Lakw;FI)V", EXTRAS + " furniture", "(Ljava/lang/Object;)Z", "A1"); // BlockEntityRenderDispatcher.renderEntity
         head("bec.a(Lcj;Lalz;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakParticles
         head("bec.a(Lcj;Lcq;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakingParticles
-        head("avo.e(Lavr;)V", EXTRAS + " pumpkin", "()Z", ""); // renderPumpkinBlur
-        head("avo.b(FLavr;)V", EXTRAS + " portal", "()Z", ""); // renderNausea
+        head("avo.e(Lavr;)V", "kestrel/Parts pumpkin", "()Z", ""); // renderPumpkinBlur
+        head("avo.b(FLavr;)V", "kestrel/Parts portal", "()Z", ""); // renderNausea
         head("bfr.r()V", "kestrel/Skies ended", "()Z", ""); // renderEndSky
         head("bfn.e(F)V", EXTRAS + " water", "()Z", ""); // renderUnderwaterOverlay
         head("bcy.a(Lhm;)V", EXTRAS + " pushed", "(Ljava/lang/Object;)V", "A1"); // onVelocityUpdate

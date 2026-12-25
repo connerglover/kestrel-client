@@ -29,7 +29,11 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.boss.BossBar;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.resource.AnimationMetadata;
+import net.minecraft.client.texture.Sprite;
 import net.minecraft.item.FoodItem;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.resource.ReloadableResourceManager;
 import net.minecraft.resource.ResourceManager;
@@ -49,11 +53,13 @@ import net.minecraft.util.profiler.Profiler;
  * What the game's own HUD would show, for Kestrel's themes to draw. Places are
  * in the game's own pixels, so a theme can look exactly like the game.
  */
-final class Parts {
+public final class Parts {
     /** Whether the theme draws all of these, so the game leaves them out. */
     static boolean on;
     /** Whether they look like the game's own, with its own colors. */
     static boolean classic;
+    /** Whether the theme also draws what lies over the whole window. */
+    static boolean covers;
 
     private static final Random CHANCE = new Random();
 
@@ -166,6 +172,9 @@ final class Parts {
             }
             all.add("debug", lines);
         }
+        if (covers) {
+            overlays(all, client);
+        }
         JsonObject weak = Way.weak(client);
         if (weak != null) {
             all.add("weak", weak);
@@ -175,6 +184,53 @@ final class Parts {
             last = text;
             Native.tell("{\"game\":" + text + "}");
         }
+    }
+
+    /** A pumpkin on the head, the portal around the player and falling asleep. */
+    private static void overlays(JsonObject all, MinecraftClient client) {
+        PlayerEntity player = client.player;
+        JsonObject over = new JsonObject();
+        ItemStack worn = player.inventory.getArmor(3);
+        if (client.options.perspective == 0 && worn != null && worn.getItem() == Item.fromBlock(Blocks.PUMPKIN)
+                && !Extras.pumpkin()) {
+            over.addProperty("pumpkin", true);
+        }
+        float portal = client.player.timeInPortal;
+        if (portal > 0 && !player.hasStatusEffect(StatusEffect.NAUSEA) && !Extras.portal()) {
+            Sprite sprite = client.getBlockRenderManager().getModels().getParticleSprite(Blocks.NETHER_PORTAL.getDefaultState());
+            over.addProperty("portal", portal);
+            AnimationMetadata plan = Reach.get(sprite, Sprite.class, "k");
+            int step = Reach.<Integer>get(sprite, Sprite.class, "h");
+            over.addProperty("frame", plan == null || plan.getMetadataListSize() == 0 ? step : plan.getIndex(step));
+            // shortcut: too few if the pack's plan leaves out the last ones of its picture.
+            over.addProperty("frames", Math.max(1, Reach.<java.util.List<?>>get(sprite, Sprite.class, "a").size()));
+        }
+        int sleep = player.getSleepTimer();
+        if (sleep > 0) {
+            // It gets dark for five seconds and light again in half of one.
+            over.addProperty("sleep", sleep <= 100 ? sleep / 100f : 1 - (sleep - 100) / 10f);
+        }
+        if (!over.entrySet().isEmpty()) {
+            all.add("overlays", over);
+        }
+    }
+
+    /** Whether the game leaves its pumpkin and portal out. */
+    private static boolean covers() {
+        return on && covers && Hooks.ready;
+    }
+
+    public static boolean pumpkin() {
+        return covers() || Extras.pumpkin();
+    }
+
+    public static boolean portal() {
+        return covers() || Extras.portal();
+    }
+
+    /** How long the player has slept, for the game's own shade over the window. */
+    public static int slept(Object player) {
+        return covers() ? 0 : ((PlayerEntity) player).getSleepTimer();
     }
 
     /** How long the last frames took in milliseconds, the latest at the end. */

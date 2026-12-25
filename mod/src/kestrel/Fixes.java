@@ -144,6 +144,10 @@ public final class Fixes {
         Skies.bind(textures, picture);
     }
 
+    public static int slept(Object player) {
+        return Parts.slept(player);
+    }
+
     // Things that stayed in memory
 
     public static boolean closed(Object manager, Object id) {
