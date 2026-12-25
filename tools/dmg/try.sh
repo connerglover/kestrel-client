@@ -9,6 +9,10 @@ app="$place/Kestrel.app"
 open "$place"; sleep 6
 screencapture -x out/tried/image.png || true
 codesign --verify --strict --verbose=2 "$app"
+if [ -n "${KESTREL_NOTARY_KEY:-}" ]; then
+  xcrun stapler validate "$image"; xcrun stapler validate "$app"
+  spctl --assess --type execute --verbose=2 "$app"
+fi
 lipo -info "$app/Contents/MacOS/kestrel-launcher" "$app/Contents/Resources/addon/libkestrel_bridge.dylib"
 [ -L "$place/Applications" ]
 copy=$(mktemp -d)/Kestrel.app; ditto "$app" "$copy"

@@ -50,7 +50,7 @@ Everything here is optional. Without it the packages are still built, and the ru
 | | Secret | `KESTREL_SIGNING_KEY` | The text of the file that it makes |
 | Discord | Variable | `KESTREL_DISCORD` | The number of Kestrel's app on Discord, for the plugin Discord status. Without it each player enters one |
 
-The Mac's secrets are only used for tags. The Windows installer has no certificate, so Windows warns about it.
+The Mac's secrets are only used for tags, and when **Release** is started by hand with `sign` on. That tries Apple's certificate and check without keeping the Mac's packages. The Windows installer has no certificate, so Windows warns about it.
 
 ## Updates
 

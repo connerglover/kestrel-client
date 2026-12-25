@@ -6,6 +6,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Try signing the Mac app too. Its packages aren't kept, since they name who signed them.
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -47,7 +52,7 @@ jobs:
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           python -m pip install dmgbuild==1.6.7
       - name: Get what signs the Mac app
-        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        if: runner.os == 'macOS' && (github.ref_type == 'tag' || inputs.sign)
         env:
           CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
           PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
@@ -67,6 +72,7 @@ jobs:
           security list-keychains -d user -s "$chain" $(security list-keychains -d user | tr -d '"')
           who=$(security find-identity -v -p codesigning "$chain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
           [ -n "$who" ] || { echo "::error::MAC_CERTIFICATE has no Developer ID Application certificate."; exit 1; }
+          echo "::add-mask::$who"
           echo "KESTREL_MAC_SIGN=$who" >> "$GITHUB_ENV"
           if [ -z "$NOTARY_KEY" ]; then echo "::warning::Apple didn't check the Mac app, because MAC_NOTARY_KEY is missing."; exit; fi
           printf %s "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
@@ -97,6 +103,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
+        if: ${{ !(inputs.sign && runner.os == 'macOS') }}
         with:
           name: packages-${{ runner.os }}
           path: |
