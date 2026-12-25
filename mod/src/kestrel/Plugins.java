@@ -197,6 +197,7 @@ public final class Plugins {
         Players.on = (draws & 1) != 0;
         Parts.on = (draws & 2) != 0;
         Parts.classic = (draws & 4) != 0;
+        opens = (draws & 8) != 0;
         b = Native.block();
         for (int i = 0; i < how.length; i++) {
             how[i] = b.getInt();
@@ -220,6 +221,9 @@ public final class Plugins {
         pictures(client, b, false);
         apply(client);
     }
+
+    /** The key for a plugin's own screen went down. */
+    static boolean opens;
 
     /** A key that the self-running test holds. */
     static int pretend;

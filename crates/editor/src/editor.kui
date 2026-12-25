@@ -279,6 +279,7 @@ part Control(c) {
     if c.kind == "slider" {
       box { label: c.label  value: c.at  step: c.step  height: 26  margin: [0, 6]  radius: 2  on slide { option_slide(c.id, at) }  let hot = hover or pressed or focus  Track(c.at, hot) }
     }
+    if c.kind == "color" and contains(c.id, "plugin.") and c.text != "theme" { row { radius: 2  label: c.label + ", follow the theme"  on click { option_choose(c.id, "theme") }  Small("Follow the theme", false) } }
     if c.note != "" { Note(c.note) }
     if dropped == c.id {
       column { max_height: 220  scroll: true  padding: 4  radius: 2  fill: sunk  shrink: 0
@@ -413,9 +414,18 @@ part Number(id, name, now) {
 }
 part One(o) {
   Head(o.name)
+  if o.switch { Note(o.author != "" ? "A plugin by " + o.author + "." : "Comes with Kestrel.") }
   column {
     scroll: true  min_height: 0  margin: [8, 0, 0, 0]
     if o.example { row { padding: [0, 0, 8, 0]  shrink: 0  Note("Only appears sometimes. This is an example.") } }
+    each p in o.rest {
+      Fold("rest " + p.id, p.name, p.author != "" ? "By " + p.author : "", false)
+      if contains(folds, "rest " + p.id) {
+        if p.opens { row { padding: [0, 0, 6, 0]  shrink: 0  row { radius: 2  label: "Open the screen of " + p.name  on click { app_open(p.id) }  Small("Open its screen", false) } } }
+        each c in p.settings { Control(c) }
+      }
+    }
+    if o.opens { row { padding: [0, 0, 10, 0]  shrink: 0  row { radius: 2  label: "Open its screen"  on click { app_open(o.plugin) }  Small("Open its screen", false) } } }
     if o.settings != [] {
       Fold("settings", "Settings", "", true)
       if not contains(folds, "settings") { each c in o.settings { if c.under != "" and (index == 0 or pick(o.settings, index - 1).under != c.under) { Title(c.under) }  Control(c) } }

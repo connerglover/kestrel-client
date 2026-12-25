@@ -217,10 +217,14 @@ groups! {
         /// Steps the mouse wheel turned away from the player since the game started.
         turned: i32,
     }
-    /// For plugins in the pause menu.
+    /// For plugins with buttons, in the pause menu or on a screen of their own.
     Pressed {
         /// The button the player just pressed. Empty in every other update.
         button: Text<32>,
+        /// What stood in the text field that belongs to it.
+        typed: Text<96>,
+        /// Whether the plugin's own screen is open.
+        open: u8,
     }
     Game {
         settings: [f32; SETTINGS],
@@ -243,8 +247,13 @@ groups! {
     }
 }
 
+/// Colors that the player's theme decides, so that they fit it and can be read.
+/// They go wherever a color such as 0xff8000 does.
+pub const GOOD: i32 = -1;
+pub const WARN: i32 = -2;
+pub const BAD: i32 = -3;
 /// Colors for values that are good, fair, low and bad.
-pub const GRADES: [i32; 4] = [0x9fdcb4, 0xffd98a, 0xffb185, 0xff8d7e];
+pub const GRADES: [i32; 4] = [GOOD, WARN, WARN, BAD];
 /// The color for a value, by where the grades below the best one begin.
 pub fn grade(value: i32, steps: [i32; 3]) -> i32 {
     let rising = steps[0] < steps[2];
@@ -276,6 +285,32 @@ impl Game {
     /// Whether the player just pressed this button. True once for each time.
     pub fn clicked(&self, button: &str) -> bool {
         !button.is_empty() && self.pressed.button == Text::new(button)
+    }
+    /// What the player just sent with a text field, by the name of its button.
+    pub fn typed(&self, button: &str) -> Option<&str> {
+        self.clicked(button).then(|| self.pressed.typed.str())
+    }
+    /// The line of `Out::check` that the player just ticked or cleared.
+    pub fn checked(&self) -> Option<i32> {
+        self.pressed
+            .button
+            .str()
+            .strip_prefix("check ")?
+            .parse()
+            .ok()
+    }
+    /// The line of `Out::check` that the player just deleted.
+    pub fn deleted(&self) -> Option<i32> {
+        self.pressed
+            .button
+            .str()
+            .strip_prefix("delete ")?
+            .parse()
+            .ok()
+    }
+    /// Whether the plugin's own screen is open. It needs no lines otherwise.
+    pub fn open(&self) -> bool {
+        self.pressed.open != 0
     }
 }
 
@@ -394,8 +429,15 @@ impl Out {
     }
     /// A row of bars from 0 to 1. The second value marks a bar.
     pub fn bars(&mut self, all: impl Iterator<Item = (f32, bool)>) {
+        self.all_bars(format_args!("bars\t"), all);
+    }
+    /// A row of bars with a name above them and a number below each.
+    pub fn chart(&mut self, name: &str, all: impl Iterator<Item = (f32, bool)>) {
+        self.all_bars(format_args!("chart\t{name}\t"), all);
+    }
+    fn all_bars(&mut self, first: fmt::Arguments<'_>, all: impl Iterator<Item = (f32, bool)>) {
         let start = self.used;
-        let mut done = self.write_str("bars\t");
+        let mut done = self.write_fmt(first);
         for (high, marked) in all {
             let high = (high.clamp(0., 1.) * 100.) as i32;
             let end = if marked { "!," } else { "," };
@@ -405,9 +447,71 @@ impl Out {
             self.used = start;
         }
     }
-    /// A button, in the pause menu. See [`Game::clicked`]. Names have up to 32 letters.
+    /// A button. See [`Game::clicked`]. Names have up to 32 letters.
     pub fn button(&mut self, name: &str) {
         self.add(format_args!("button\t{name}"));
+    }
+    /// The button for the main step.
+    pub fn main_button(&mut self, name: &str) {
+        self.add(format_args!("main\t{name}"));
+    }
+    /// A button that asks first, with a question and what would happen.
+    pub fn careful_button(&mut self, name: &str, question: &str, text: &str) {
+        self.add(format_args!("button\t{name}\t{question}\t{text}"));
+    }
+    /// A text field with a button, whose name [`Game::typed`] takes. `hint` shows while it is empty.
+    pub fn field(&mut self, hint: &str, button: &str) {
+        self.add(format_args!("field\t{hint}\t{button}"));
+    }
+    /// Something to tick off. See [`Game::checked`] and [`Game::deleted`].
+    pub fn check(&mut self, id: i32, name: &str, done: bool) {
+        self.add(format_args!("check\t{id}\t{name}\t{}", u8::from(done)));
+    }
+    /// One line of text that is as large as it gets.
+    pub fn huge(&mut self, text: impl fmt::Display) {
+        self.add(format_args!("huge\t{text}"));
+    }
+    /// A sentence.
+    pub fn note(&mut self, text: impl fmt::Display) {
+        self.add(format_args!("note\t{text}"));
+    }
+    /// What a screen says while there is nothing on it.
+    pub fn nothing(&mut self, text: impl fmt::Display) {
+        self.add(format_args!("nothing\t{text}"));
+    }
+    /// One of a few pages. The plugin keeps which one is open, and hears of the
+    /// others through [`Game::clicked`].
+    pub fn tab(&mut self, name: &str, open: bool) {
+        self.add(format_args!("tab\t{name}\t{}", u8::from(open)));
+    }
+    /// The names above a table's columns.
+    pub fn head(&mut self, all: &[&dyn fmt::Display]) {
+        self.cells(None, all, "head");
+    }
+    /// A line of a table. The color is for its last value.
+    pub fn line(&mut self, tint: Option<i32>, all: &[&dyn fmt::Display]) {
+        self.cells(tint, all, "line");
+    }
+    fn cells(&mut self, tint: Option<i32>, all: &[&dyn fmt::Display], what: &str) {
+        let start = self.used;
+        let mut done = match tint {
+            Some(tint) => write!(self, "{what}\t{tint}"),
+            None => write!(self, "{what}\t"),
+        };
+        for one in all {
+            done = done.and_then(|()| write!(self, "\t{one}"));
+        }
+        if done.and_then(|()| self.write_str("\n")).is_err() {
+            self.used = start;
+        }
+    }
+    /// What follows is for the plugin's widget in the pause menu.
+    pub fn widget(&mut self) {
+        self.add(format_args!("widget"));
+    }
+    /// What follows is for the plugin's own screen.
+    pub fn screen(&mut self) {
+        self.add(format_args!("screen"));
     }
     /// Ask for one of the changes in the plugin's description. It lasts until
     /// an answer that leaves it out.

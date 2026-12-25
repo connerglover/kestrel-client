@@ -41,7 +41,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
   - Screens while playing: inventory, creative, chests, crafting, furnace, brewing, enchanting, anvil, beacon, trading, horse, chat, signs, books and credits.
     - One click that moves several items (recipes, choosing a trade, Sort and Take all) works in the player's own worlds only, as the owner decided on 2026-12-24. On servers the recipe lists only show what can be made.
   - The interface editor has its approved layout in the launcher and the game since 2026-12-24 ([evidence](docs/real-game.md#themes-and-the-editor)). It has no scenes to put behind the HUD, since the real world is there, and no "add a value" for texts. Copying a look leaves the scale out. The owner's look is open.
-  - Left are the screens and colors that plugins bring.
+  - Plugins have screens, widgets and colors of their own since 2026-12-24 ([evidence](docs/real-game.md#plugin-tools)). Plugins can't save anything, so the example To do forgets its list. The owner's look is open.
   - Minecraft's own look stays for players who choose it: the familiar menus, and the HUD's Minecraft style.
 
 ### The owner's first test of stages 1 to 4 (2026-12-23)

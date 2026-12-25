@@ -751,7 +751,15 @@ impl Desk {
             "" => "a version without a number".to_string(),
             v => v.to_string(),
         };
-        let sees = about::sees(&new.reads, &new.changes);
+        let had = old.as_ref().filter(|o| about::grew(new, o));
+        let had = had.map(|o| (&o.reads[..], &o.changes[..]));
+        let mut asks = about::asks(&new.reads, &new.changes, had);
+        if old.is_none() {
+            let brings = new.brings();
+            asks.extend((!brings.is_empty()).then_some(("bring", "What it brings", brings)));
+            let key = self.library.new_key(new);
+            asks.extend(key.map(|k| ("key", "Its key", k)));
+        }
         Value::map([
             ("problem", "".into()),
             ("file", file.as_str().into()),
@@ -759,7 +767,7 @@ impl Desk {
             ("note", new.note.as_str().into()),
             ("version", new.version.as_str().into()),
             ("author", new.author.as_str().into()),
-            ("sees", sees.as_str().into()),
+            ("asks", sources::asked(&asks)),
             (
                 "old",
                 old.as_ref().map(number).unwrap_or_default().as_str().into(),

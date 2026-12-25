@@ -14,10 +14,12 @@ const OWN: &[(&str, &str, &[&str])] = &[
     ("shots", "Latest screenshots", &["wide", "large"]),
     ("place", "Where you are", &["small", "wide"]),
 ];
-/// A plugin that is made for the pause menu, with its rows and whether it is on.
+/// A plugin that has a widget, with its rows and whether it is on.
 pub struct Extra<'a> {
     pub about: &'a About,
     pub on: bool,
+    /// The widget is all it has, so they come and go together.
+    pub only: bool,
     pub rows: Value,
 }
 pub type List = Vec<(String, String)>;
@@ -54,7 +56,7 @@ fn shown(list: &List, extras: &[Extra]) -> List {
             all.push((id.clone(), size.into()));
         }
     }
-    for e in extras.iter().filter(|e| e.on) {
+    for e in extras.iter().filter(|e| e.on && e.only) {
         if !all.iter().any(|w| w.0 == e.about.id) {
             let size = sizes(&e.about.id, extras)[0];
             all.push((e.about.id.clone(), size.into()));
@@ -76,7 +78,8 @@ pub fn act(
     let id = args.first().map(|a| a.text().to_string())?;
     let mut all = shown(list, extras);
     let at = all.iter().position(|w| w.0 == id);
-    let plugin = extras.iter().any(|e| e.about.id == id);
+    let extra = extras.iter().find(|e| e.about.id == id);
+    let plugin = extra.is_some();
     let mut switch = None;
     match (action, at) {
         ("widget_add", None) if plugin || OWN.iter().any(|o| o.0 == id) => {
@@ -86,7 +89,7 @@ pub fn act(
         }
         ("widget_remove", Some(at)) => {
             all.remove(at);
-            switch = plugin.then(|| (id.clone(), false));
+            switch = extra.is_some_and(|e| e.only).then(|| (id.clone(), false));
         }
         ("widget_size", Some(at)) => {
             let sizes = sizes(&id, extras);
@@ -127,6 +130,10 @@ pub fn data(list: &List, extras: &[Extra], example: &str) -> Value {
             ("wide", wide.into()),
             ("high", high.into()),
             ("plugin", extra.is_some().into()),
+            (
+                "opens",
+                extra.is_some_and(|e| e.about.screen.is_some()).into(),
+            ),
             ("rows", extra.map(|e| e.rows.clone()).unwrap_or_default()),
         ])
     };
@@ -291,6 +298,7 @@ mod tests {
             let extra = |about, on| Extra {
                 about,
                 on,
+                only: true,
                 rows: Value::Null,
             };
             [extra(&counter, counter_on), extra(&list, list_on)]

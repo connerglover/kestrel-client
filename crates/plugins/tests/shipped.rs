@@ -1,7 +1,7 @@
 //! Runs the built client plugins. Build them first with tools/build-client-plugins.py.
 use kestrel_plugins::{
     Guest, Row, Shown, folder,
-    live::{Effect, Game, Item, News, Place, Slot, Text},
+    live::{BAD, Effect, Game, Item, News, Place, Slot, Text, WARN},
 };
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
@@ -38,7 +38,7 @@ fn texts(shown: &Shown) -> Vec<&str> {
         &Row::Text { ref value, .. } | &Row::Item { ref value, .. } => value.as_str(),
         Row::Effect { value, .. } => value,
         Row::Key { name, .. } | Row::Mark { name, .. } => name,
-        Row::Slot { .. } | Row::Bars(_) | Row::Button(_) => "",
+        _ => "",
     };
     shown.rows.iter().map(text).collect()
 }
@@ -431,11 +431,11 @@ fn readouts_follow_their_settings() {
     game.frames.times[50..60].fill(20.);
     let fps = with(&mut all, "fps", &game, &[("low", 1.), ("shades", 1.)]);
     assert_eq!(texts(&fps), ["240", "50"]);
-    assert_eq!(tint(&fps), Some(0xffb185));
+    assert_eq!(tint(&fps), Some(WARN));
 
     (game.server.on, game.server.ping) = (1, 320);
     let ping = with(&mut all, "ping", &game, &[("shades", 1.), ("unit", 0.)]);
-    assert_eq!((texts(&ping), tint(&ping)), (vec!["320"], Some(0xff8d7e)));
+    assert_eq!((texts(&ping), tint(&ping)), (vec!["320"], Some(BAD)));
 
     (game.player.x, game.player.z, game.player.yaw) = (-17., 40.5, 180.);
     game.world.biome = Text::new("Forest");
@@ -466,7 +466,7 @@ fn readouts_follow_their_settings() {
     assert_eq!(names.collect::<Vec<_>>(), ["12", "II"]);
     assert_eq!(texts(&effects), ["0:03", "Long"]);
     let effects = with(&mut all, "effects", &game, &[("long", 0.)]);
-    assert_eq!(tint(&effects), Some(0xff8d7e));
+    assert_eq!(tint(&effects), Some(BAD));
 
     game.items.hand = Item {
         id: 261,

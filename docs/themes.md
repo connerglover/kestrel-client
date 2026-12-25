@@ -216,6 +216,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `notes` | `here` (the open place, or empty) and `places`: `id` `name` `text` `marks`, each with `index` `name` `at` |
 | `widgets` | The pause menu's: `list` with `id` `name` `size` `sizes` (how many it has) `wide` `high` `plugin` and, for a plugin, `rows` like the HUD's. `more` and `plugins` can be added. `code` and `example` (`text` `deep`) show how to make one |
 | `session` | `date` `time` `played` `went` `mined` `deaths` `fps` `frame` `memory` `card` `place` `biome` `day` `timer` `timing` |
+| `app_data` | Empty, or the screen of the plugin that is open: `stopped` (why it was turned off) and `parts` with `top` (stays in place) and `rest` (scrolls). Each part has a `kind` (`tabs` `huge` `note` `nothing` `buttons` `field` `checks` `table` `chart` `facts` `things` or `slots`) and `items` |
 | `media` | Empty while nothing plays. `apps` (`id` `name` `on`) `title` `artist` `picture` `playing` `shuffle` `repeat` `at` `now` `whole` `volume`, and what the app allows: `can_play` `can_next` `can_previous` `can_seek` `can_shuffle` `can_repeat` |
 | `stats` | `any`, and `today` `week` `all`, each with `any` `hits` `swings` `reach` `combo` `record` `servers` (`name` `matches` `won` `hits`) |
 | `chat_log` | What `chat_find` found: `lines` (`id` `time` `text` `runs` `by` `mention`), `older` (there are more, for `chat_older()`), and `words` `players` `hidden` for hidden messages |
@@ -227,7 +228,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 
 A control has `id`, `label`, `kind`, `on`, `text`, `at`, `step`, `choices`, `note`, `warn` and `changed`. A game that does not share its worlds, keys or packs leaves those lists empty.
 
-Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`.
+Actions: `resume`, `respawn`, `quit`, `save`, `discard`, `option_press(id)`, `option_choose(id, value)`, `option_slide(id, at)`, `shader_pack(id)`, `shader_preset(id)`, `options_reset`, `option_type(id, text)`, `option_reset(id)`, `favorite(id)`, `message_clear`, `copy(text, message)`, `exit`, `app_press(name, line, text)` (a button, tick or field on a plugin's screen), `app_again()` (starts a stopped plugin again).
 
 Looks: `look_undo`, `look_save`, `look_new`, `look_rename(name)`, `look_delete`. Worlds: `world_play(id)`, `world_create(name, mode, level, type, code, seed, built, chest, cheats, rules)`, `world_rename(id, name)`, `world_delete(id)`, `world_restore(id)`, `world_copy(id)`, `world_backup(id)`, `world_folder(id)`, `trash_folder`. Servers: `server_join(address)`, `server_add(address)`, `server_edit(id, name, address)`, `server_packs(id, choice)`, `server_move(id, by)`, `server_remove(id)`, `server_restore` (the last one removed, when `undo` is `server`), `servers_check`. Keys, packs and language: `key_listen(id)`, `key_reset(id)`, `keys_reset`, `pack_use(id, on)`, `pack_move(id, by)`, `packs_folder`, `language_use(id)`. The open world: `here_level(name)`, `here_rule(id, on)`, `here_open`, `here_delete`, `here_packs(choice)` (for the open server), `progress_check`. World types: `maker_open(kind, code)`, `maker_add(id)`, `maker_layer(index, by)`, `maker_move(index, by)`, `maker_slide(id, at)`, `maker_flip(id)`, `maker_reset(id)`, `maker_random`. They keep the code in the theme's state called `c_code`. Profiles: `profile_use(id)`, `profile_new(name)`, `profile_duplicate(id, name)`, `profile_rename(id, name)`, `profile_remove(id)` (keeps a last backup), `profile_backup`, `profile_restore(backup)`, `profile_unsave(backup)`, `profile_theme(id)`, `rules_use(on)`, `rule_here(profile)`, `rule_remove(id)`. Notes: `note_write(place, text)`, `note_mark(name)`, `note_unmark(place, index)`. Screenshots: `shot_show(id)`, `shot_copy(id)`, `shot_delete(id)`, `shots_more`, `shots_folder`. Widgets: `widget_add(id)`, `widget_remove(id)`, `widget_restore` (the last one removed, when `undo` is `widget`), `widget_size(id)` (the next one), `widget_move(id, place)`, `widget_press(id, button)`, `timer_add(seconds)` (0 stops it) and `media_do(what, value)` with `play`, `next`, `previous`, `shuffle`, `repeat`, `app` and its id, or `seek` and `volume` from 0 to 1. Chat: `chat_older`, `chat_find(text, kind)` with `All`, `Players`, `Server` or `Mentions`, `chat_hide(kind, text)` and `chat_unhide(kind, text)` with `word` or `player`. Stats: `stats_clear`. Speed: `speed_lower`, `speed_use`, `speed_record` (starts or stops), `speed_save`.
 
@@ -294,6 +295,8 @@ The launcher and the game's menu both have `plugins`, a list with these fields:
 | `on` `changed` | Whether it is on, and whether a setting differs from how it came |
 | `group` `first` | Its heading, and whether it is the first one below it |
 | `added` | The player added it, so it can be removed |
+| `author` `version` | Empty for Kestrel's own |
+| `opens` `screen` | Only in the game: whether its screen can be opened now, and the screen's `icon` `width` `height` `key` |
 | `sees` | A sentence that says what it can see |
 | `find` `part` | Only in the launcher: its name, note and settings in one text for searching, and the number of its heading |
 | `settings` | `id` `label` `note` `kind` `text` `changed`, and by kind: `on`, `choices`, `at` and `step` from 0 to 1, or `color` |
@@ -339,11 +342,12 @@ Players choose how the whole HUD looks, or make a theme of their own with any co
 | `step` `corner` `line` `line_color` | `pixel`, `radius` and `border` of a box, times `u` |
 | `shadow` `shade` | 1 with a shadow under the text, and its color |
 | `side` `tall` `wide` | Space at the sides, height, and the least width of a box, times `u` |
+| `good` `warn` `bad` | What plugins call good, a warning and bad, readable on `back` |
 | `classic` `game` `whole` | Hotbar and hearts like Minecraft's, letters like Minecraft's, letters made of pixels |
 
 A menu shows and changes it with `hud`: `theme` `mine` (made by the player) `others` (how many plugins differ) `scale` (a control), `themes` with `id` `name` `note` `on` `mine` `look`, `maker` for a theme that can be changed, and `plugins`, by plugin, with `theme` `own` `maker`. A `maker` has `controls` (by name, such as `controls.text`, for the usual `option_` actions) `colors` (ready-made ones, with `name` `back` `text` `on`) `fonts` (true with a font of the computer) `font` `look`.
 
-Actions: `hud_theme(id)` `hud_make()` (a copy of the one in use) `hud_rename(name)` `hud_delete()` `hud_plugin(plugin, theme)` (`""` for the HUD's, `"own"` for its own) `hud_same()` (one theme for all) `hud_share(plugin)` (its look for the whole HUD). `hud_colors(place, name)` `hud_font(place, font)` `hud_mix(place)` (something new) take a plugin as the place, or `""` for the theme in use.
+Actions: `hud_theme(id)` `hud_make()` (a copy of the one in use) `hud_rename(name)` `hud_delete()` `hud_plugin(plugin, theme)` (`""` for the HUD's, `"own"` for its own) `hud_same()` (one theme for all) `hud_share(plugin)` (its look for the whole HUD). `colors_theme()` (every plugin's colors follow the theme) `colors_restore()` (as they were before). `hud_colors(place, name)` `hud_font(place, font)` `hud_mix(place)` (something new) take a plugin as the place, or `""` for the theme in use.
 
 ## Minecraft's own parts
 

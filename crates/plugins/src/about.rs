@@ -122,6 +122,20 @@ pub struct Setting {
     #[serde(default)]
     pub choices: Vec<String>,
 }
+/// A screen of a plugin's own. It always has Kestrel's frame, with the plugin's
+/// name on it, so that nothing can pose as Kestrel or as the game.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Screen {
+    /// One of `ICONS`.
+    #[serde(default)]
+    pub icon: String,
+    pub width: u32,
+    pub height: u32,
+    /// The setting with the key that opens it.
+    #[serde(default)]
+    pub key: String,
+}
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct About {
@@ -148,6 +162,12 @@ pub struct About {
     /// How large it can be in the pause menu, its usual size first.
     #[serde(default)]
     pub sizes: Vec<String>,
+    #[serde(default)]
+    pub screen: Option<Screen>,
+    /// What its colors mean, such as "Green, orange or red, by how good it is."
+    /// With this the player can choose one color instead.
+    #[serde(default)]
+    pub colors: String,
     /// Whether it is on until the player decides.
     #[serde(default)]
     pub on: bool,
@@ -160,10 +180,16 @@ pub struct About {
 /// hands them to the theme, and the plugin itself doesn't know about them.
 const LOOK: &str = r##"[
     {"id": "look_label", "label": "Its word", "note": "Such as FPS or Ping.", "kind": "toggle", "default": true},
+    {"id": "look_colors", "label": "Colors", "kind": "choice", "default": "From the plugin", "choices": ["From the plugin", "One color"]},
     {"id": "look_size", "under": "Size and position", "label": "Scale", "note": "Beside the scale of the whole HUD.", "kind": "slider", "default": 1.0, "min": 0.5, "max": 3, "step": 0.05, "unit": "x"}
 ]"##;
 /// What a plugin's `look` can name. The theme of the HUD decides about the last three.
 const NAMED: [&str; 5] = ["size", "word", "back", "color", "shadow"];
+/// Pictures for a plugin's screen.
+pub const ICONS: [&str; 16] = [
+    "plugin", "check", "chest", "clock", "eye", "heart", "map", "music", "note", "play", "player",
+    "shield", "star", "stats", "trophy", "world",
+];
 /// The group of plugins that show in the pause menu instead of on the HUD.
 pub const PAUSE: &str = "Pause menu";
 /// Sizes there: small, two beside each other, and two by two.
@@ -274,15 +300,20 @@ pub fn listed(
     }
     Ok(())
 }
-/// What a plugin can see and do, in a sentence for the player.
-pub fn sees(reads: &[String], changes: &[String]) -> String {
-    let join = |all: &[&str]| match all.split_last() {
+fn join(all: &[&str]) -> String {
+    match all.split_last() {
         Some((last, [])) => last.to_string(),
         Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
         None => String::new(),
-    };
+    }
+}
+/// What a plugin can see, such as "your own hits and your items".
+fn seen(reads: &[String]) -> String {
     let known = READS.iter().filter(|r| reads.iter().any(|a| a == r.0));
-    let seen = join(&known.map(|r| r.1).collect::<Vec<_>>());
+    join(&known.map(|r| r.1).collect::<Vec<_>>())
+}
+/// What it can do, such as "change how the game looks".
+fn does(changes: &[String]) -> String {
     let holds = |c: &String| c == "sprint" || c == "sneak";
     let mut does = Vec::new();
     if changes.iter().any(|c| !holds(c)) {
@@ -291,15 +322,59 @@ pub fn sees(reads: &[String], changes: &[String]) -> String {
     if changes.iter().any(holds) {
         does.push("hold sprint or sneak for you");
     }
-    let mut out = String::new();
+    join(&does)
+}
+/// Both in sentences for the player.
+pub fn sees(reads: &[String], changes: &[String]) -> String {
+    let (seen, does) = (seen(reads), does(changes));
+    let mut all = Vec::new();
     if !seen.is_empty() {
-        out = format!("It can see {seen}.");
+        all.push(format!("It can see {seen}."));
     }
     if !does.is_empty() {
-        let gap = if out.is_empty() { "" } else { " " };
-        out = format!("{out}{gap}It can {}.", join(&does));
+        all.push(format!("It can {does}."));
     }
-    out
+    all.join(" ")
+}
+fn sentence(text: String) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|c| c.to_uppercase().to_string());
+    first.unwrap_or_default() + letters.as_str()
+}
+/// What to know before saying yes to a plugin, each a kind, a heading and a sentence.
+/// `old` is what the version in use can see and change. Kinds that begin with "new"
+/// are what this one adds to that.
+pub fn asks(
+    reads: &[String],
+    changes: &[String],
+    old: Option<(&[String], &[String])>,
+) -> Vec<(&'static str, &'static str, String)> {
+    let mut all = Vec::new();
+    let mut add = |kind, name, text: String| {
+        if !text.is_empty() {
+            all.push((kind, name, sentence(text)));
+        }
+    };
+    let Some((had, did)) = old else {
+        let or = |text: String, other: &str| if text.is_empty() { other.into() } else { text };
+        let (seen, does) = (seen(reads), does(changes));
+        add("see", "What it can see", or(seen, "Nothing about the game"));
+        add(
+            "change",
+            "What it can change",
+            or(does, "Nothing in the game"),
+        );
+        return all;
+    };
+    let split = |all: &[String], old: &[String]| -> (Vec<String>, Vec<String>) {
+        all.iter().cloned().partition(|a| !old.contains(a))
+    };
+    let ((more, same), (new, still)) = (split(reads, had), split(changes, did));
+    add("new see", "New: what it can see", seen(&more));
+    add("new change", "New: what it can change", does(&new));
+    add("see", "It sees as before", seen(&same));
+    add("change", "It changes as before", does(&still));
+    all
 }
 
 impl About {
@@ -342,6 +417,24 @@ impl About {
                 "It wants a look setting {what}, which doesn't exist."
             ));
         }
+        if !fits(&self.colors, 160) {
+            return Err("What its colors mean is too long.".into());
+        }
+        if let Some(screen) = &self.screen {
+            let keyed = |s: &Setting| s.id == screen.key && s.kind == Kind::Key;
+            if !(280..=1000).contains(&screen.width) || !(160..=700).contains(&screen.height) {
+                return Err("Its screen is too small or too large.".into());
+            }
+            if !screen.icon.is_empty() && !ICONS.contains(&&*screen.icon) {
+                return Err(format!(
+                    "It wants the picture {}, which doesn't exist.",
+                    screen.icon
+                ));
+            }
+            if !screen.key.is_empty() && !self.settings.iter().any(keyed) {
+                return Err("The key for its screen isn't one of its settings.".into());
+            }
+        }
         if let Some(size) = self.sizes.iter().find(|s| !SIZES.contains(&&***s)) {
             return Err(format!("It wants the size {size}, which doesn't exist."));
         }
@@ -352,12 +445,42 @@ impl About {
             return;
         }
         let mut all = look();
+        match all.iter_mut().find(|s| s.id == "look_colors") {
+            Some(s) if !self.colors.is_empty() => s.note.clone_from(&self.colors),
+            _ => all.retain(|s| s.id != "look_colors"),
+        }
         if let Some(some) = &self.look {
             let has = |name: &str| some.iter().any(|n| n == name);
-            all.retain(|s| has(if s.id == "look_label" { "word" } else { "size" }));
+            all.retain(|s| match &*s.id {
+                "look_label" => has("word"),
+                "look_size" => has("size"),
+                _ => true,
+            });
         }
         all.retain(|s| self.setting(&s.id).is_none());
         self.settings.append(&mut all);
+    }
+    /// The setting with the key that opens its screen.
+    pub fn opener(&self) -> Option<&Setting> {
+        self.setting(&self.screen.as_ref()?.key)
+    }
+    /// Whether it has a widget in the pause menu.
+    pub fn pauses(&self) -> bool {
+        self.group == PAUSE || !self.sizes.is_empty()
+    }
+    /// What it adds to the game, such as "Lines on the HUD and a screen of its own".
+    pub fn brings(&self) -> String {
+        let mut all = Vec::new();
+        if LOOKING.contains(&&*self.group) {
+            all.push("lines on the HUD");
+        }
+        if self.pauses() {
+            all.push("a widget for the pause menu");
+        }
+        if self.screen.is_some() {
+            all.push("a screen of its own");
+        }
+        sentence(join(&all))
     }
     pub fn setting(&self, id: &str) -> Option<&Setting> {
         self.settings.iter().find(|s| s.id == id)
@@ -585,6 +708,46 @@ pub fn stamp(folder: &Path) -> Vec<(PathBuf, Option<SystemTime>, u64)> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_screen_has_to_fit_and_questions_say_what_is_new() {
+        let about = |screen: &str| {
+            let text = format!(
+                r#"{{"id":"a","name":"A","note":"A test","group":"HUD","colors":"Red is bad.","sizes":["wide"],"settings":[
+                {{"id":"open","label":"Key","kind":"key","default":22}},{{"id":"some","label":"Some","kind":"toggle","default":true}}],"screen":{screen}}}"#
+            );
+            serde_json::from_str::<About>(&text).unwrap()
+        };
+        let good = about(r#"{"width":400,"height":300,"icon":"clock","key":"open"}"#);
+        assert!(good.check().is_ok() && good.opener().is_some());
+        assert_eq!(
+            good.brings(),
+            "Lines on the HUD, a widget for the pause menu and a screen of its own"
+        );
+        for bad in [
+            r#"{"width":4000,"height":300}"#,
+            r#"{"width":400,"height":300,"icon":"skull"}"#,
+            r#"{"width":400,"height":300,"key":"some"}"#,
+        ] {
+            assert!(about(bad).check().is_err(), "{bad}");
+        }
+        let mut dressed = good.clone();
+        dressed.dress();
+        assert_eq!(dressed.setting("look_colors").unwrap().note, "Red is bad.");
+        let list = |all: &[&str]| all.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let first = asks(&list(&["fight"]), &[], None);
+        assert_eq!(first[0].2, "Your own hits");
+        assert_eq!(first[1].2, "Nothing in the game");
+        let (now, was) = (list(&["fight", "player"]), list(&["fight"]));
+        let more = asks(&now, &[], Some((&was, &[])));
+        let kinds: Vec<_> = more.iter().map(|m| (m.0, &*m.2)).collect();
+        assert_eq!(
+            kinds,
+            [
+                ("new see", "Your position and condition"),
+                ("see", "Your own hits")
+            ]
+        );
+    }
     #[test]
     fn earlier_versions_are_kept_and_can_come_back() {
         let made = |version: &str| {

@@ -225,7 +225,7 @@ fn plugins_come_from_a_source_you_add() {
     fetch(&mut w, asks);
     assert!(w.sees("Test source") && w.sees("Made for a test"));
     w.click("Add Glow");
-    assert!(w.sees("Version 1.0.0 by Robin") && w.sees("your position"));
+    assert!(w.sees("Version 1.0.0 by Robin") && w.sees("Your position"));
     let asks = w.click("Add it");
     fetch(&mut w, asks);
     assert!(w.sees("Glow is added"));

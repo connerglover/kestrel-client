@@ -120,6 +120,8 @@ impl Making {
         (g.always.memory, g.always.memory_most) = (900, 2048);
         (g.always.year, g.always.month, g.always.day) = (2026, 1, 1);
         g.always.hour = 12;
+        // Whoever makes a screen wants to see its lines too.
+        g.pressed.open = 1;
         g.player.health = self.health as f32;
         (g.player.health_most, g.player.hunger) = (20., 20);
         (g.player.saturation, g.player.air) = (5., 300);
@@ -234,7 +236,14 @@ impl Making {
             _ => kestrel_store::own::ago("", since).trim().to_string(),
         };
         let memory = guest.map_or(0, |g| g.0.memory() / 1024);
-        let shows = { self.shown.rows.iter().map(said) }
+        let place = |rows: &[Row], place: &str| {
+            let one = |r| format!("{place}{}", said(r));
+            rows.iter().map(one).collect::<Vec<_>>()
+        };
+        let shows = place(&self.shown.rows, "")
+            .into_iter()
+            .chain(place(&self.shown.widget, "Widget: "))
+            .chain(place(&self.shown.screen, "Screen: "))
             .chain({ self.shown.changes.iter() }.map(|(k, v)| format!("Changes {k} to {v}")));
         Value::map([
             ("name", name.as_str().into()),
@@ -276,6 +285,12 @@ fn said(row: &Row) -> String {
         Row::Slot { id, count, .. } => format!("{count} of item {id}"),
         Row::Mark { at, name, .. } => format!("{name} at {:.0}%", at * 100.),
         Row::Bars(all) => format!("{} bars", all.len()),
-        Row::Button(name) => format!("A button called {name}"),
+        Row::Button { name, .. } => format!("A button called {name}"),
+        Row::Chart(name, all) => format!("{name}, {} bars", all.len()),
+        Row::Tab { name, on } => format!("A page called {name}{}", if *on { ", open" } else { "" }),
+        Row::Cells { all, .. } => all.join(", "),
+        Row::Check { name, on, .. } => format!("{name}, {}", if *on { "done" } else { "not done" }),
+        Row::Field { hint, button } => format!("A text field that says {hint}, with {button}"),
+        Row::Huge(text) | Row::Note(text) | Row::Nothing(text) => text.clone(),
     }
 }

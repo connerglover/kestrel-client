@@ -33,7 +33,7 @@ fn a_dropped_plugin_is_shown_before_it_is_added() {
     let mut w = Walk::new(dir.path(), "kestrel");
     assert!(w.desk.dropped(&file).is_none());
     w.wait();
-    assert!(w.sees("Add Glow?") && w.sees("Version 0.1.0 by Robin") && w.sees("your position"));
+    assert!(w.sees("Add Glow?") && w.sees("Version 0.1.0 by Robin") && w.sees("Your position"));
     w.click("Don't add it");
     assert!(w.desk.library.active_plugins().is_empty() && !w.sees("Add Glow?"));
     w.desk.dropped(&file);
@@ -47,7 +47,7 @@ fn a_dropped_plugin_is_shown_before_it_is_added() {
     );
     w.desk.dropped(&file);
     w.wait();
-    assert!(w.sees("Update Glow?") && w.sees("You have 0.1.0") && w.sees("see or change more"));
+    assert!(w.sees("Glow wants to see more") && w.sees("New: what it can see"));
     w.click("Update and turn on");
     w.click("Plugins");
     w.click("Open Glow");

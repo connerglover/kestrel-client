@@ -5,7 +5,7 @@ const SHADES: usize = 0;
 const UNIT: usize = 1;
 
 kestrel_sdk::plugin!(
-    r##"{"id": "ping", "name": "Ping", "note": "How long the server takes to answer you.", "group": "HUD", "reads": ["server"], "settings": [
+    r##"{"id": "ping", "name": "Ping", "note": "How long the server takes to answer you.", "group": "HUD", "colors": "Green, orange or red, by how good it is.", "reads": ["server"], "settings": [
     {"id": "shades", "label": "Color by delay", "note": "Green below 80 ms, then yellow, orange from 160 and red from 300.", "kind": "toggle", "default": false},
     {"id": "unit", "label": "Write ms", "kind": "toggle", "default": true}
 ]}"##,

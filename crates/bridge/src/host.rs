@@ -22,9 +22,9 @@ use kestrel_overlay::{
     menu::{self, chosen_theme},
 };
 use kestrel_plugins::{
-    About, Choices, Plugins, Row,
+    About, Choices, Kind, Plugins, Row,
     about::{self, CHANGES, Found, PAUSE},
-    choices,
+    choices::{self, THEME},
     live::{Card, FRAMES, Frames, Game, News, Places, Pressed, SETTINGS, Wheel, Wire},
     panel,
 };
@@ -97,6 +97,12 @@ pub struct Host {
     renewed: (Arc<()>, mpsc::Receiver<Found>),
     /// A plugin's setting that takes the next key.
     listening: Option<String>,
+    /// The keys that were down in the last frame.
+    pushed: BTreeSet<i32>,
+    /// The plugin whose screen should open, and when its key went down.
+    opening: Option<(String, f64)>,
+    /// The colors of plugins before all of them followed the theme, for Undo.
+    colors: Vec<(String, String, serde_json::Value)>,
     /// What the HUD shows, until the plugins say something new.
     shown: Shown,
     start: Instant,
@@ -226,6 +232,8 @@ fn facing(yaw: f32) -> &'static str {
     ["south", "west", "north", "east"][((yaw / 90.).round() as i32).rem_euclid(4) as usize]
 }
 
+/// How long the key for a plugin's screen waits for the menu, in seconds.
+const OPENING: f64 = 0.5;
 /// The add-on adds this to the key that opens the quick menu.
 const QUICK_KEY: i32 = 1 << 20;
 
@@ -422,6 +430,9 @@ impl Host {
             added: found.added,
             renewed: (alive, renewed),
             listening: None,
+            pushed: BTreeSet::new(),
+            opening: None,
+            colors: Vec::new(),
             shown: Shown::default(),
             start: Instant::now(),
             open: false,
@@ -933,16 +944,87 @@ impl Host {
     }
     /// The plugins that are made for the pause menu.
     fn extras(&self) -> Vec<Extra<'_>> {
-        let all = self.plugins.all().filter(|a| a.group == PAUSE);
-        let shown = self.plugins.latest();
-        all.map(|about| Extra {
-            about,
-            on: self.choices.on(about),
-            rows: shown
-                .get(&about.id)
-                .map_or(Value::Null, |s| hud::rows(&s.rows)),
+        let all = self.plugins.all().filter(|a| a.pauses());
+        let (shown, paint) = (self.plugins.latest(), self.menu.paint());
+        all.map(|about| {
+            let only = about.group == PAUSE;
+            let rows = |s: &kestrel_plugins::Shown| {
+                hud::rows(if only { &s.rows } else { &s.widget }, &paint)
+            };
+            Extra {
+                about,
+                on: self.choices.on(about),
+                only,
+                rows: shown.get(&about.id).map_or(Value::Null, rows),
+            }
         })
         .collect()
+    }
+    /// Show the screen of the plugin that has one open.
+    fn show_app(&mut self) {
+        let id = if self.open && self.arrange.is_none() {
+            self.menu.app()
+        } else {
+            String::new()
+        };
+        self.plugins.open(&id);
+        if id.is_empty() {
+            return;
+        }
+        let rows = self.plugins.latest().get(&id);
+        let rows = rows.map(|s| hud::screen(&s.screen, &self.menu.paint()));
+        let stopped = self.plugins.stopped(&id).unwrap_or_default();
+        let app = Value::map([
+            ("stopped", stopped.into()),
+            ("parts", rows.unwrap_or_default()),
+        ]);
+        self.menu.fact("app_data", app);
+    }
+    /// The keys that open the screens of plugins that are on.
+    fn openers(&self) -> Vec<(i32, String)> {
+        let on = self.plugins.all().filter(|a| self.choices.on(a));
+        let key = |a: &About| self.choices.value(a, &a.opener()?.id).as_i64();
+        on.filter_map(|a| Some((key(a).filter(|k| *k != 0)? as i32, a.id.clone())))
+            .collect()
+    }
+    /// Notice when the key for a plugin's screen goes down while playing.
+    fn hear_openers(&mut self, held: &[i32], now: f64) {
+        let keys = self.openers();
+        if self.open {
+            // The key that closes a screen must not open it again.
+            self.pushed = keys.into_iter().map(|k| k.0).collect();
+            return;
+        }
+        let new = |k: &&(i32, String)| held.contains(&k.0) && !self.pushed.contains(&k.0);
+        if let Some((_, id)) = keys.iter().find(new)
+            && self.menu.shows_apps()
+        {
+            self.opening = Some((id.clone(), now));
+        }
+        self.pushed = held.iter().copied().collect();
+    }
+    /// Put all colors of plugins to the one of the HUD's text, or back again.
+    fn theme_colors(&mut self, back: bool) -> Result<(), String> {
+        let all: Vec<_> = self.plugins.all().cloned().collect();
+        if back {
+            for (id, setting, value) in std::mem::take(&mut self.colors) {
+                if let Some(about) = all.iter().find(|a| a.id == id) {
+                    self.choices.set(about, &setting, &value)?;
+                }
+            }
+            return Ok(());
+        }
+        self.colors.clear();
+        for about in &all {
+            for s in about.settings.iter().filter(|s| s.kind == Kind::Color) {
+                let old = self.choices.value(about, &s.id);
+                self.colors.push((about.id.clone(), s.id.clone(), old));
+                self.choices.set(about, &s.id, &THEME.into())?;
+            }
+        }
+        self.menu
+            .undoable("All of them follow the theme.", "colors");
+        Ok(())
     }
     /// Show the pause menu its widgets.
     fn show_widgets(&mut self, now: f64) {
@@ -969,7 +1051,19 @@ impl Host {
         for (action, args) in all {
             let word = |i: usize| args.get(i).map(|a| a.text()).unwrap_or_default();
             match &*action {
-                "widget_press" => self.plugins.press(&word(0), &word(1)),
+                "widget_press" => self.plugins.press(&word(0), &word(1), ""),
+                "app_press" => self.plugins.press(&word(0), &word(1), &word(2)),
+                "app_again" => {
+                    self.plugins.again(&word(0));
+                    self.choose();
+                }
+                "colors_theme" | "colors_restore" => {
+                    if let Err(e) = self.theme_colors(action == "colors_restore") {
+                        self.menu.say(e);
+                    }
+                    self.choose();
+                    self.list_plugins();
+                }
                 "media_do" => self.media.act(&word(0), &args[1]),
                 "timer_add" => {
                     let now = self.start.elapsed().as_secs_f64();
@@ -1449,6 +1543,13 @@ impl Host {
             }
         }
         self.list_plugins();
+        if self.arrange.is_some()
+            && let Some((id, _)) = self.opening.take()
+        {
+            self.edited();
+            self.menu.open_app(&id, "");
+            return;
+        }
         if other && let Some(what) = self.arrange.as_ref().map(|a| a.what) {
             self.edited();
             self.edit(match what {
@@ -1459,6 +1560,11 @@ impl Host {
     }
     fn outside_one(&mut self, name: &str, args: &[Value]) -> Option<String> {
         let all: Vec<_> = self.plugins.all().collect();
+        if name == "app_open" {
+            let id = args.first().map(|a| a.text().to_string());
+            self.opening = id.map(|id| (id, 0.));
+            return None;
+        }
         if name == "key_listen" {
             let id = args.first().map(|a| a.text().to_string());
             self.listening = id.filter(|id| panel::named(&all, id).is_some());
@@ -1579,7 +1685,11 @@ impl Host {
                 noted.push((name.to_string(), args.to_vec()));
                 return true;
             }
-            if name.starts_with("widget_") || matches!(name, "media_do" | "timer_add") {
+            if ["widget_", "app_", "colors_"]
+                .iter()
+                .any(|p| name.starts_with(p))
+                || matches!(name, "media_do" | "timer_add")
+            {
                 placed.push((name.to_string(), args.to_vec()));
                 return true;
             }
@@ -1758,6 +1868,18 @@ impl Host {
                 if !repeat && self.heard(code) {
                     return Ok(0);
                 }
+                let app = self.menu.app();
+                if !repeat
+                    && !app.is_empty()
+                    && !self.menu.typing()
+                    && self
+                        .openers()
+                        .iter()
+                        .any(|(k, id)| *k == code && *id == app)
+                {
+                    self.menu.key("app", shift, repeat);
+                    return Ok(0);
+                }
                 if quick {
                     self.menu.key("quick", shift, repeat);
                     return Ok(0);
@@ -1890,6 +2012,7 @@ impl Host {
                 )
             };
             self.shown.server = (game.server.on != 0).then(address);
+            self.hear_openers(&held, now);
             self.plugins.submit(game, &held);
         }
         for problem in self.plugins.problems() {
@@ -1907,6 +2030,7 @@ impl Host {
             .filter(|a| a.group == PAUSE)
             .map(|a| a.id.clone())
             .collect();
+        self.show_app();
         let (all, fresh) = self.plugins.shown();
         let quiet = all.iter().filter(|p| p.1.rows.is_empty());
         let quiet: Vec<_> = quiet.map(|p| p.0.clone()).collect();
@@ -1942,6 +2066,14 @@ impl Host {
         self.shown.style = self.options.style();
         if std::mem::replace(&mut self.styled, self.options.revision) != self.options.revision {
             self.shown.looks = self.options.looks();
+            // Colors that follow the theme change with it.
+            let ink = self.shown.looks.get("").map(|l| l.field("text"));
+            let ink = ink.and_then(|t| t.color()).unwrap_or([1.; 4]);
+            let [r, g, b, _] = ink.map(|n| (n * 255.).round() as u8);
+            if self.choices.follow(format!("#{r:02x}{g:02x}{b:02x}")) {
+                self.choose();
+                self.list_plugins();
+            }
         }
         let now = self.start.elapsed().as_secs_f64();
         self.shown.speed = self.speed.panel(now, &self.options);
@@ -2051,6 +2183,8 @@ impl Host {
             !self.safe && self.hud.lists_players(),
             !self.safe && self.hud.draws_all(),
             self.options.classic(),
+            // The key for a plugin's screen went down.
+            !self.open && self.opening.as_ref().is_some_and(|o| now - o.1 < OPENING),
         ];
         let bits = flags.iter().enumerate().map(|(i, on)| i32::from(*on) << i);
         Ok(bits.sum())
@@ -2083,6 +2217,12 @@ impl Host {
             self.book.look();
             self.show_book();
             self.show_speed();
+            if let Some((id, when)) = self.opening.take()
+                && now - when < OPENING
+                && kind == 5
+            {
+                self.menu.open_app(&id, "key");
+            }
         } else if open && self.listed != self.options.revision {
             self.show_profiles();
             self.show_speed();

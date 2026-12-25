@@ -10,14 +10,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// A color that a plugin asks for: one of its own, such as 0xff8000, or one of
+/// `GOOD`, `WARN` and `BAD`, which the theme decides.
+pub type Tint = Option<i32>;
 /// One line of what a plugin shows. The theme decides how it looks.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Row {
     Text {
         label: String,
         value: String,
-        /// Its color, unless the theme decides.
-        tint: Option<u32>,
+        /// Its color, unless it is the usual one.
+        tint: Tint,
     },
     Key {
         name: String,
@@ -35,21 +38,68 @@ pub enum Row {
         id: i32,
         name: String,
         value: String,
-        tint: Option<u32>,
+        tint: Tint,
     },
     /// A place in a grid. `id` is 0 when it is empty.
-    Slot { id: i32, kind: i32, count: i32 },
+    Slot {
+        id: i32,
+        kind: i32,
+        count: i32,
+    },
     /// Something on a line, from 0 to 1.
-    Mark { at: f32, kind: String, name: String },
+    Mark {
+        at: f32,
+        kind: String,
+        name: String,
+    },
     /// Bars from 0 to 1, and whether each stands out.
     Bars(Vec<(f32, bool)>),
-    /// Something to press, in the pause menu.
-    Button(String),
+    /// The same with a name for all of them.
+    Chart(String, Vec<(f32, bool)>),
+    /// Something to press.
+    Button {
+        name: String,
+        /// The main step.
+        main: bool,
+        /// A question before it, and what would happen.
+        ask: Option<(String, String)>,
+    },
+    /// One of a few pages.
+    Tab {
+        name: String,
+        on: bool,
+    },
+    /// A line of a table, or the names of its columns.
+    Cells {
+        head: bool,
+        all: Vec<String>,
+        /// The color of the last one.
+        tint: Tint,
+    },
+    /// Something to tick off.
+    Check {
+        id: i32,
+        name: String,
+        on: bool,
+    },
+    /// Room to type, and the button that sends it.
+    Field {
+        hint: String,
+        button: String,
+    },
+    Huge(String),
+    Note(String),
+    /// Said where there is nothing else.
+    Nothing(String),
 }
 /// A plugin's latest answer.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shown {
     pub rows: Vec<Row>,
+    /// For its widget in the pause menu, if it also shows something elsewhere.
+    pub widget: Vec<Row>,
+    /// For a screen of its own.
+    pub screen: Vec<Row>,
     pub changes: BTreeMap<&'static str, f32>,
 }
 
@@ -76,9 +126,13 @@ struct Desk {
     /// Plugins to run from now on. One without a guest is running already.
     list: Option<Vec<(String, Option<Guest>, Asked)>>,
     shown: BTreeMap<String, Shown>,
-    /// Buttons the player pressed: the plugin and the button, oldest first.
-    pressed: Vec<(String, String)>,
-    problems: Vec<String>,
+    /// Buttons the player pressed: the plugin, the button and the text that belongs
+    /// to it, oldest first.
+    pressed: Vec<[String; 3]>,
+    /// The plugin whose own screen is open.
+    open: String,
+    /// Plugins that stopped: the id, the name and why.
+    problems: Vec<[String; 3]>,
     fresh: bool,
     closed: bool,
 }
@@ -90,6 +144,8 @@ pub struct Plugins {
     watched: Arc<[i32]>,
     /// Plugins that were started and not turned off since.
     running: BTreeSet<String>,
+    /// Those of them that stopped by themselves, and why.
+    stopped: BTreeMap<String, String>,
     shown: BTreeMap<String, Shown>,
 }
 
@@ -97,7 +153,7 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
     let (lock, bell) = desk;
     let mut list = Vec::<Work>::new();
     loop {
-        let (game, held, mut pressed) = {
+        let (game, held, mut pressed, open) = {
             let Ok(mut d) = lock.lock() else { return };
             loop {
                 if d.closed {
@@ -118,7 +174,7 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
                     d.fresh = true;
                 }
                 if let Some((game, held)) = d.game.take() {
-                    break (game, held, std::mem::take(&mut d.pressed));
+                    break (game, held, std::mem::take(&mut d.pressed), d.open.clone());
                 }
                 d = match bell.wait(d) {
                     Ok(d) => d,
@@ -142,10 +198,12 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
             for (place, key) in w.asked.keys.iter().enumerate() {
                 game.held[place] = u8::from(*key != 0 && held.contains(key));
             }
-            let press = pressed.iter().position(|p| p.0 == w.guest.about.id);
-            let press = press.map(|i| pressed.remove(i).1);
+            let press = pressed.iter().position(|p| p[0] == w.guest.about.id);
+            let [_, button, typed] = press.map(|i| pressed.remove(i)).unwrap_or_default();
             game.pressed = Pressed {
-                button: Text::new(press.as_deref().unwrap_or_default()),
+                button: Text::new(&button),
+                typed: Text::new(&typed),
+                open: u8::from(open == w.guest.about.id),
             };
             let answer = w.guest.update(&game);
             let fine = answer.is_ok();
@@ -155,7 +213,7 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
         let Ok(mut d) = lock.lock() else { return };
         // The rest waits for the plugin's next turn, before newer ones.
         pressed.append(&mut d.pressed);
-        pressed.retain(|p| list.iter().any(|w| w.guest.about.id == p.0));
+        pressed.retain(|p| list.iter().any(|w| w.guest.about.id == p[0]));
         d.pressed = pressed;
         if d.list.is_some() {
             // These answers belong to plugins or settings that changed meanwhile.
@@ -172,7 +230,7 @@ fn work(desk: &(Mutex<Desk>, Condvar)) {
                 Err(e) => {
                     d.shown.remove(&id);
                     d.fresh = true;
-                    d.problems.push(format!("{name} was turned off. {e}"));
+                    d.problems.push([id, name, e]);
                 }
             }
         }
@@ -192,6 +250,7 @@ impl Plugins {
             desk,
             watched: Arc::new([]),
             running: BTreeSet::new(),
+            stopped: BTreeMap::new(),
             shown: BTreeMap::new(),
         })
     }
@@ -220,11 +279,20 @@ impl Plugins {
                 continue;
             }
             // Without this, `choose` would leave the old one running.
-            self.running.remove(&new.0.id);
+            self.again(&new.0.id);
             fresh.push(new.0.name.clone());
         }
         self.all = all;
         (fresh, problems)
+    }
+    /// Start a plugin anew with the next `choose`.
+    pub fn again(&mut self, id: &str) {
+        self.running.remove(id);
+        self.stopped.remove(id);
+    }
+    /// Why a plugin that is on doesn't run any more.
+    pub fn stopped(&self, id: &str) -> Option<&str> {
+        self.stopped.get(id).map(String::as_str)
     }
     /// Follow these choices. Plugins that stay on keep what they were counting.
     pub fn choose(&mut self, choices: &Choices) -> Vec<String> {
@@ -257,6 +325,7 @@ impl Plugins {
         watched.dedup();
         self.watched = watched.into();
         self.running = list.iter().map(|l| l.0.clone()).collect();
+        self.stopped.retain(|id, _| self.running.contains(id));
         if let Ok(mut d) = self.desk.0.lock() {
             // A guest the thread hasn't picked up yet must not get lost.
             for (id, guest, _) in d.list.take().into_iter().flatten() {
@@ -280,12 +349,20 @@ impl Plugins {
         }
         self.desk.1.notify_one();
     }
-    /// The player pressed one of a plugin's buttons.
-    pub fn press(&self, id: &str, button: &str) {
+    /// The plugin whose own screen is open now, or "".
+    pub fn open(&self, id: &str) {
+        if let Ok(mut d) = self.desk.0.lock()
+            && d.open != id
+        {
+            d.open = id.into();
+        }
+    }
+    /// The player pressed one of a plugin's buttons, maybe after typing something.
+    pub fn press(&self, id: &str, button: &str, typed: &str) {
         if let Ok(mut d) = self.desk.0.lock()
             && d.pressed.len() < PRESSES
         {
-            d.pressed.push((id.into(), button.into()));
+            d.pressed.push([id, button, typed].map(Into::into));
         }
     }
     /// What each plugin shows now, and whether that changed since the last call.
@@ -309,10 +386,17 @@ impl Plugins {
         all.flat_map(|s| s.changes.iter().map(|(k, v)| (*k, *v)))
             .collect()
     }
-    pub fn problems(&self) -> Vec<String> {
+    /// What to tell the player about plugins that stopped since the last call.
+    pub fn problems(&mut self) -> Vec<String> {
         let desk = self.desk.0.lock();
-        desk.map(|mut d| std::mem::take(&mut d.problems))
-            .unwrap_or_default()
+        let new = desk.map(|mut d| std::mem::take(&mut d.problems));
+        let new = new.unwrap_or_default().into_iter();
+        new.map(|[id, name, why]| {
+            let said = format!("{name} stopped. {why}");
+            self.stopped.insert(id, why);
+            said
+        })
+        .collect()
     }
 }
 impl Drop for Plugins {
@@ -399,6 +483,7 @@ mod tests {
         let game = Game {
             pressed: Pressed {
                 button: Text::new("Add"),
+                ..Default::default()
             },
             ..Default::default()
         };
@@ -429,15 +514,20 @@ mod tests {
                 value,
                 tint: None,
             };
-            vec![text, Row::Button("Add".into())]
+            let add = Row::Button {
+                name: "Add".into(),
+                main: false,
+                ask: None,
+            };
+            vec![text, add]
         };
         wait(&mut plugins, |s| {
             s.get("counter").is_some_and(|s| s.rows == shows("0"))
         });
-        plugins.press("counter", "Add");
-        plugins.press("counter", "Add");
-        plugins.press("counter", "Other");
-        plugins.press("gone", "Add");
+        plugins.press("counter", "Add", "");
+        plugins.press("counter", "Add", "typed");
+        plugins.press("counter", "Other", "");
+        plugins.press("gone", "Add", "");
         wait(&mut plugins, |s| s["counter"].rows == shows("2"));
         for _ in 0..60 {
             plugins.submit(Game::default(), &[]);
@@ -474,11 +564,11 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(told, ["Probe was turned off. It took too long."]);
+        assert_eq!(told, ["Probe stopped. It took too long."]);
     }
 
     #[test]
-    fn a_plugin_that_never_ends_is_turned_off() {
+    fn a_plugin_that_never_ends_stops_and_can_start_again() {
         let folder = tempfile::tempdir().unwrap();
         let (mut choices, _) = Choices::open(&folder.path().join("plugins.json"), 1);
         choices.switch("probe", true).unwrap();
@@ -493,7 +583,13 @@ mod tests {
             }
             thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(problems, ["Probe was turned off. It took too long."]);
+        assert_eq!(problems, ["Probe stopped. It took too long."]);
+        // It stays that way whatever else changes, until someone starts it again.
+        assert!(plugins.choose(&choices).is_empty());
+        assert_eq!(plugins.stopped("probe"), Some("It took too long."));
+        plugins.again("probe");
+        plugins.choose(&choices);
+        assert!(plugins.stopped("probe").is_none());
     }
 
     #[test]

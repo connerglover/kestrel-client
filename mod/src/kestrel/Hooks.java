@@ -349,11 +349,14 @@ public final class Hooks {
             Requests.entered(client);
         }
         Book.look(client);
+        boolean opens = Plugins.opens;
+        Plugins.opens = false;
         while (quick.wasPressed()) {
-            if (client.currentScreen == null && client.player != null) {
-                client.setScreen(new MenuScreen(MenuScreen.QUICK));
-                menu = MenuScreen.QUICK;
-            }
+            opens = true;
+        }
+        if (opens && client.currentScreen == null && client.player != null) {
+            client.setScreen(new MenuScreen(MenuScreen.QUICK));
+            menu = MenuScreen.QUICK;
         }
         if (menu == 0 && wasOpen == 0) {
             // Kestrel hears once that its menu closed.

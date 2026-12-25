@@ -187,6 +187,8 @@ Tried in the real game on 2026-12-23 with two builds of a test plugin. Replacing
 
 Settings opened from the main menu at 1366 × 768, 1500 × 900, 1600 × 900 and 1920 × 1080 leave the player in full view beside the page. At 1280 × 720 there is no room, so the player leaves the picture. The page moves to the left when that makes enough room.
 
+Screens of plugins were tried on 2026-12-24 with three example plugins and one that hangs on purpose, at 1280 × 720 and 854 × 480: opening them from the quick menu, with their keys and from the interface editor, a stopwatch with laps, a list with typing and ticking, tables and charts, a careful question, slots, the settings page, a widget in the pause menu, a plugin that was stopped and started again, and making all plugin colors follow the theme. The launcher's two questions about what a plugin may see were looked at as pictures. Not tried in a game: undoing the change of all colors, widgets of plugins that also show on the HUD, one color for a plugin, and a table filled by real fights.
+
 The launcher's pages for versions, making a plugin and shader settings were checked with tests and pictures. Nobody has used them by hand yet.
 
 ## How the world is drawn

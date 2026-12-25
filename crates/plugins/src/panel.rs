@@ -106,12 +106,13 @@ pub fn options(about: Option<(&About, &Choices)>) -> Value {
     let mut all: BTreeMap<String, Value> = BTreeMap::new();
     let own = about
         .iter()
-        .flat_map(|(a, c)| a.settings.iter().map(|s| (s, c.value(a, &s.id))));
+        .flat_map(|(a, c)| a.settings.iter().map(|s| (s, c.seen(a, &s.id))));
     for (s, value) in look.iter().map(|s| (s, s.default.clone())).chain(own) {
         let value = match s.kind {
             Kind::Toggle => (value == true).into(),
             Kind::Slider | Kind::Key => value.as_f64().unwrap_or(0.).into(),
             Kind::Choice => value.as_str().unwrap_or_default().into(),
+            // Colors that follow the theme come in as what they are now.
             Kind::Color => shade(&value),
         };
         all.insert(s.id.clone(), value);
@@ -121,6 +122,10 @@ pub fn options(about: Option<(&About, &Choices)>) -> Value {
 
 /// A setting as themes draw it, under the id that its actions get.
 pub fn control(id: &str, s: &Setting, value: &Json) -> Value {
+    painted(id, s, value, value)
+}
+/// The same for a color that shows as another one.
+fn painted(id: &str, s: &Setting, value: &Json, seen: &Json) -> Value {
     let n = value.as_f64().unwrap_or(0.);
     let span = (s.max - s.min).max(1e-9);
     let kind = match s.kind {
@@ -143,7 +148,7 @@ pub fn control(id: &str, s: &Setting, value: &Json) -> Value {
         ("text", text(s, value).as_str().into()),
         ("at", ((n - s.min) / span).into()),
         ("step", (s.step / span).into()),
-        ("color", shade(value)),
+        ("color", shade(seen)),
         (
             "choices",
             s.choices.iter().map(|c| Value::from(c.as_str())).collect(),
@@ -167,7 +172,8 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usiz
         .map(|s| {
             let value = choices.value(about, &s.id);
             any |= value != s.default;
-            control(&format!("{START}{}.{}", about.id, s.id), s, &value)
+            let seen = choices.seen(about, &s.id);
+            painted(&format!("{START}{}.{}", about.id, s.id), s, &value, &seen)
         })
         .collect();
     let sees = about::sees(&about.reads, &about.changes);
@@ -175,7 +181,22 @@ fn plugin(about: &About, choices: &Choices, added: bool, first: bool, part: usiz
     for s in &about.settings {
         find = format!("{find} {}", s.label);
     }
+    let screen = about.screen.as_ref().map(|s| {
+        let key = about.opener().map(|o| choices.value(about, &o.id));
+        let key = key.and_then(|k| k.as_i64()).filter(|k| *k != 0);
+        let key = key.map_or(String::new(), |k| key_name(k as i32));
+        Value::map([
+            ("icon", s.icon.as_str().into()),
+            ("width", f64::from(s.width).into()),
+            ("height", f64::from(s.height).into()),
+            ("key", key.as_str().into()),
+        ])
+    });
     Value::map([
+        ("author", about.author.as_str().into()),
+        ("version", about.version.as_str().into()),
+        ("opens", (choices.on(about) && screen.is_some()).into()),
+        ("screen", screen.unwrap_or_default()),
         ("id", about.id.as_str().into()),
         ("name", about.name.as_str().into()),
         ("note", about.note.as_str().into()),
@@ -306,6 +327,21 @@ pub fn key(all: &[&About], choices: &mut Choices, id: &str, code: i32) -> Result
 mod tests {
     use super::*;
 
+    fn choices_follow(about: &About) {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut choices, _) = Choices::open(&folder.path().join("plugins.json"), 1);
+        let args = ["plugin.look.shade".into(), "theme".into()];
+        act(&[about], &mut choices, "option_choose", &args);
+        assert!(choices.follow("#102030".into()) && !choices.follow("#102030".into()));
+        assert_eq!(choices.value(about, "shade"), "theme");
+        assert_eq!(choices.numbers(about)[1], 0x102030 as f32);
+        let shown = plugin(about, &choices, false, true, 1);
+        let settings = shown.field("settings");
+        let shade = &settings.list()[1];
+        assert_eq!(&*shade.field("text").text(), "theme");
+        assert!(shade.field("changed").truthy());
+        assert_eq!(shade.field("color"), super::shade(&"#102030".into()));
+    }
     #[test]
     fn settings_change_through_a_themes_actions() {
         let about: About = serde_json::from_str(
@@ -332,6 +368,7 @@ mod tests {
             "option_type",
             &["plugin.look.shade".into(), "red".into()]
         ));
+        choices_follow(&about);
         assert!(go(
             "option_choose",
             &["plugin.look.way".into(), "Down".into()]

@@ -107,6 +107,7 @@ const CONTRACT: Contract = Contract {
         ("option_reset", 1),
         ("key_listen", 1),
         ("plugin_set", 2),
+        ("app_open", 1),
         ("hud_theme", 1),
         ("hud_make", 0),
         ("hud_rename", 1),
@@ -602,9 +603,9 @@ impl Editor {
                 "turn" => self.card(num(0) as usize, false),
                 "go_x" | "go_y" => self.go_to(ui, &*command.name == "go_x", &text(0)),
                 "spot" => self.put_spot(ui, num(0) as usize, num(1) as usize),
-                "key_listen" => {
+                name @ ("key_listen" | "app_open") => {
                     let n = self.draft.now.outside;
-                    self.out.push(Out::Do(n, "key_listen".into(), command.args));
+                    self.out.push(Out::Do(n, name.into(), command.args));
                 }
                 name if name.starts_with("option_")
                     || name.starts_with("hud_")

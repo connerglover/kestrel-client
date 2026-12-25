@@ -38,7 +38,7 @@ fn toward(x: f32, z: f32) -> f32 {
 }
 
 kestrel_sdk::plugin!(
-    r##"{"id": "compass", "name": "Compass", "note": "A strip with directions at the top.", "group": "HUD", "look": ["size", "color"], "quick": true, "reads": ["player", "places"], "settings": [
+    r##"{"id": "compass", "name": "Compass", "note": "A strip with directions at the top.", "group": "HUD", "colors": "Places from your notes stand out.", "look": ["size", "color"], "quick": true, "reads": ["player", "places"], "settings": [
     {"id": "width", "label": "Width", "kind": "slider", "default": 340.0, "min": 160, "max": 600, "step": 10, "unit": " px"},
     {"id": "degrees", "label": "Show degrees", "kind": "toggle", "default": true},
     {"id": "places", "label": "Mark places from your notes", "kind": "toggle", "default": false}

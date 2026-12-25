@@ -708,9 +708,27 @@ impl Editor {
         );
         let its = self.facts.get("hud").map(|h| h.field("plugins").field(id));
         let given = self.facts.get("examples").map_or(&[][..], Value::items);
+        // Plugins that the theme doesn't know share one element, which themes call this.
+        let rest: Value = if o.is_some_and(|o| o.name == "Other plugins") {
+            let all = self.facts.get("plugins").map_or(&[][..], Value::items);
+            let group = |p: &&Value| matches!(&*p.field("group").text(), "HUD" | "Movement");
+            let own = |p: &&Value| {
+                let id = p.field("id").text();
+                self.owned.1.iter().any(|o| *o.plugin == *id)
+            };
+            let shows = all
+                .iter()
+                .filter(|p| p.field("on").truthy() && group(p) && !own(p));
+            shows.cloned().collect()
+        } else {
+            Value::Null
+        };
         Value::map([
+            ("rest", rest),
             ("name", self.name(i).0.as_str().into()),
             ("plugin", id.into()),
+            ("author", about.field("author")),
+            ("opens", about.field("opens")),
             ("switch", (!about.field("id").text().is_empty()).into()),
             ("settings", settings),
             ("mine", o.is_some_and(|o| o.mine).into()),

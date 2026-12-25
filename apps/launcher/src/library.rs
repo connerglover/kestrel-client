@@ -8,7 +8,7 @@ use crate::{
 use kestrel_account::Account;
 use kestrel_interface::Value;
 use kestrel_plugins::{
-    About, Choices,
+    About, Choices, Kind, Setting,
     about::{self, Found},
     choices, panel,
 };
@@ -1077,6 +1077,25 @@ impl Library {
         }
         all.into_iter().collect()
     }
+    /// What to say about the key that opens a new plugin's screen, if it has one.
+    pub fn new_key(&self, about: &About) -> Option<String> {
+        let code = about.opener()?.default.as_i64().filter(|k| *k != 0)?;
+        let name = panel::key_name(code as i32);
+        let game = self.own.game(self.profile().0).unwrap_or_default();
+        let is = |v: &String| v.parse() == Ok(code);
+        let taken = game.iter().any(|(k, v)| k.starts_with("key_") && is(v));
+        let uses = |p: &&About| {
+            let key = |s: &Setting| s.kind == Kind::Key && self.choices.value(p, &s.id) == code;
+            p.id != about.id && self.choices.on(p) && p.settings.iter().any(key)
+        };
+        Some(match self.plugins.iter().find(uses) {
+            Some(p) => format!("{name} opens its screen. {} uses that key too.", p.name),
+            None if taken => format!("{name} opens its screen. The game uses that key too."),
+            // Before the first start nobody knows what the game uses.
+            None if game.is_empty() => format!("{name} opens its screen."),
+            None => format!("{name} opens its screen. Nothing else uses that key."),
+        })
+    }
     fn set_sensitivity(&mut self, action: &str, args: &[Value]) -> Result<()> {
         let at = match action {
             "option_slide" => args.get(1).and_then(Value::num),
@@ -1778,7 +1797,7 @@ impl Library {
             ("profiles", list.iter().enumerate().map(profile).collect()),
             ("plugins", plugins),
             ("versions", self.versions_data()),
-            ("sources", self.sources.data(&have)),
+            ("sources", self.sources.data(&self.plugins, &have)),
             ("sources_busy", self.sources.busy().into()),
             ("servers", servers.collect()),
             (

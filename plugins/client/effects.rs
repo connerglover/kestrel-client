@@ -29,7 +29,7 @@ impl core::fmt::Display for Title<'_> {
 
 // The theme reads `pictures` itself.
 kestrel_sdk::plugin!(
-    r##"{"id": "effects", "name": "Effects", "note": "Active effects such as Speed, and how long they last.", "group": "HUD", "reads": ["items"], "look": ["size", "back", "color", "shadow"], "settings": [
+    r##"{"id": "effects", "name": "Effects", "note": "Active effects such as Speed, and how long they last.", "group": "HUD", "colors": "Effects that end soon are red.", "reads": ["items"], "look": ["size", "back", "color", "shadow"], "settings": [
     {"id": "names", "label": "Names", "kind": "toggle", "default": true},
     {"id": "level", "label": "Level", "kind": "choice", "default": "II", "choices": ["II", "2", "Hidden"]},
     {"id": "time", "label": "Time left", "kind": "toggle", "default": true},

@@ -1,7 +1,7 @@
 //! In-game menus. Their look comes from a theme's game.kui file.
 use crate::{
     find::{Places, find, pick},
-    hud::{Drawn, pictures},
+    hud::{Drawn, Paint, pictures},
     letters::FAMILY,
     options::{Options, Result},
 };
@@ -98,6 +98,8 @@ pub const CONTRACT: Contract = Contract {
         "widgets",
         "session",
         "media",
+        // What the plugin whose own screen is open shows there.
+        "app_data",
     ],
     actions: &[
         ("resume", 0),
@@ -227,6 +229,10 @@ pub const CONTRACT: Contract = Contract {
         ("widget_size", 1),
         ("widget_move", 2),
         ("widget_press", 2),
+        ("app_press", 3),
+        ("app_again", 1),
+        ("colors_theme", 0),
+        ("colors_restore", 0),
         ("timer_add", 1),
         ("media_do", 2),
     ],
@@ -1014,6 +1020,45 @@ impl Menu {
         self.ui.press(press);
     }
 
+    /// Open a plugin's own screen. `from` is the page that shows after it, or "key"
+    /// to go back to the game.
+    pub fn open_app(&mut self, id: &str, from: &str) {
+        for (name, to) in [
+            ("app", id),
+            ("app_from", from),
+            ("app_typed", ""),
+            ("page", "app"),
+        ] {
+            self.ui.set_state(name, to.into());
+        }
+        self.ui.set_state("app_set", false.into());
+        self.ui.set_state("app_ask", "".into());
+    }
+    /// Whether the theme has a frame for plugins' own screens.
+    pub fn shows_apps(&self) -> bool {
+        self.ui.theme().uses("app_data")
+    }
+    /// The plugin whose own screen is open, or "".
+    pub fn app(&self) -> String {
+        match &*self.ui.state("page").text() {
+            "app" => self.ui.state("app").text().to_string(),
+            _ => String::new(),
+        }
+    }
+    /// The colors that lines of plugins get in the menus. A theme can name its own.
+    pub fn paint(&self) -> Paint {
+        let named = |name: &str, usual: &str| match self.ui.named(name) {
+            Value::Color(c) => Value::Color(c),
+            _ => color(usual),
+        };
+        Paint {
+            back: named("base", "#1a222c"),
+            good: named("good_ink", "#a9cf86"),
+            warn: named("warn_ink", "#ffc46b"),
+            bad: named("bad_ink", "#f08a7a"),
+            plain: false,
+        }
+    }
     /// Whether typed letters go into a text field.
     pub fn typing(&self) -> bool {
         self.ui.typing()
@@ -1242,6 +1287,50 @@ mod tests {
         w.click("Controls");
         w.click("Invert vertical look, off");
         assert!(w.options.on("invert"));
+    }
+
+    #[test]
+    fn a_plugins_own_screen_has_the_frame_of_the_menu() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        w.info.status = Status::Quick;
+        let facts = serde_json::json!({
+            "favorite_ids": [], "favorites": [], "recent": [],
+            "plugins": [{"id": "list", "name": "To do", "author": "oakley", "group": "HUD", "on": true, "opens": true,
+                "settings": [], "sees": "", "screen": {"icon": "check", "width": 480, "height": 470, "key": "U"}}],
+            "app_data": {"stopped": "", "parts": {
+                "top": [{"kind": "field", "items": [{"hint": "What needs doing", "name": "Add"}]}],
+                "rest": [{"kind": "checks", "items": [{"id": "3", "name": "Bridge", "on": false}]},
+                    {"kind": "buttons", "items": [{"name": "Clear", "main": false, "ask": {"name": "Clear it?", "text": "All of it goes."}}]}]}}
+        });
+        let put = |w: &mut Walk, facts: &serde_json::Value| {
+            let all = facts.as_object().unwrap().iter();
+            w.facts = all.map(|(k, v)| (k.clone(), value(v))).collect();
+            w.wait();
+        };
+        put(&mut w, &facts);
+        w.click("Open To do");
+        assert_eq!(w.click("Bridge, To do, not done"), ["app_press"]);
+        assert_eq!(w.click("Delete Bridge"), ["app_press"]);
+        // A careful button asks first.
+        assert!(w.click("Clear").is_empty());
+        let list = w.ui.controls();
+        let sure = list.iter().rfind(|c| c.0 == "Clear").unwrap().2;
+        w.ui.pointer_moved(Some([sure.x + 5., sure.y + 5.]));
+        w.ui.pointer_down();
+        w.ui.pointer_up();
+        assert_eq!(w.done(), ["app_press"]);
+        w.click("Settings of To do");
+        w.ui.shortcut("escape");
+        w.done();
+        assert_eq!(&*w.ui.state("page").text(), "app");
+        let mut gone = facts.clone();
+        gone["app_data"]["stopped"] = "It took too long to answer.".into();
+        put(&mut w, &gone);
+        assert_eq!(w.click("Start it again"), ["app_again"]);
+        w.ui.shortcut("escape");
+        w.done();
+        assert_eq!(&*w.ui.state("page").text(), "");
     }
 
     #[test]

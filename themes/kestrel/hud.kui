@@ -62,16 +62,16 @@ part Line(r, p) {
     }
   } else if r.kind == "key" {
     Key(r.name, r.on, "", 60, 26, p)
-  } else {
+  } else if r.picture {
     row {
       gap: 5 * u  align: center  height: 16 * u
       if r.kind != "effect" or p.opt.pictures { box { piece: r.picture  width: 16 * u  height: 16 * u  shrink: 0 } }
       if r.name { T(r.name, k, k.whole != true or k.game, k.text, 1) }
       if r.value != "" {
         let worn = r.kind == "item" and r.left < 0.15
-        let level = r.kind != "item" or not p.opt.shades or r.left == 1 ? "" : r.left > 0.5 ? #9fdcb4 : r.left > 0.25 ? #ffd98a : r.left > 0.1 ? #ffb185 : #ff8d7e
+        let level = r.kind != "item" or not p.opt.shades or r.left == 1 ? "" : r.left > 0.5 ? k.good : r.left > 0.1 ? k.warn : k.bad
         if r.name { box { grow: 1 } }
-        T(r.value, k, true, r.tint ? r.tint : level != "" ? level : worn ? #ff9d86 : k.text, 1)
+        T(r.value, k, true, r.tint ? r.tint : level != "" ? level : worn ? k.bad : k.text, 1)
       }
     }
   }
@@ -148,7 +148,7 @@ part Graph(p) {
     padding: [7 * u, (k.side + 3) * u]  gap: 5 * u  pixel: k.step * u  radius: k.corner * u  fill: k.back  border: k.line * u  border_color: k.line_color
     row {
       height: 34 * u  gap: 0  align: end
-      each b in pick(p.rows, 0).bars { box { grow: 1  min_width: u  height: max(1, round(34 * b.high)) * u  fill: b.marked ? #ff9d86 : k.text } }
+      each b in pick(p.rows, 0).bars { box { grow: 1  min_width: u  height: max(1, round(34 * b.high)) * u  fill: b.marked ? k.warn : k.text } }
     }
     row {
       gap: 4 * u  align: center
@@ -184,8 +184,8 @@ part Compass(p) {
       if m.kind == "mark" and m.mark == "place" {
         column {
           absolute: true  left: m.at * wide  top: 31 * u  x: -50%  align: center  gap: u
-          box { width: 5 * u  height: 5 * u  fill: #ffc46b }
-          T(m.name, k, false, #ffc46b, 1)
+          box { width: 5 * u  height: 5 * u  fill: k.warn }
+          T(m.name, k, false, k.warn, 1)
         }
       }
     }

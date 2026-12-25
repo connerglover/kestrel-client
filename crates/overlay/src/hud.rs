@@ -1,7 +1,15 @@
 //! What shows over the game while playing. Its look comes from a theme's hud.kui.
-use crate::{letters::FAMILY, menu::load, options::Result, style::Hud as Style};
+use crate::{
+    letters::FAMILY,
+    menu::load,
+    options::Result,
+    style::{Hud as Style, readable},
+};
 use kestrel_interface::{Contract, Ui, Value, gpu::Renderer, theme, ui::Area};
-use kestrel_plugins::Row;
+use kestrel_plugins::{
+    Row, Tint,
+    live::{GOOD, WARN},
+};
 use std::{collections::BTreeMap, path::Path, rc::Rc};
 
 pub const FILE: &str = "hud.kui";
@@ -155,20 +163,83 @@ impl Picture {
     }
 }
 
-fn tinted(tint: Option<u32>) -> Value {
-    let part = |n: u32, by: u32| (n >> by & 255) as f32 / 255.;
-    tint.map_or(Value::Null, |n| {
-        Value::Color([part(n, 16), part(n, 8), part(n, 0), 1.])
-    })
+/// The colors that plugins' lines get where they show.
+#[derive(Clone, Debug, Default)]
+pub struct Paint {
+    pub back: Value,
+    pub good: Value,
+    pub warn: Value,
+    pub bad: Value,
+    /// Everything has the usual color.
+    pub plain: bool,
+}
+impl Paint {
+    fn tinted(&self, tint: Tint) -> Value {
+        let part = |n: i32, by: i32| (n >> by & 255) as f32 / 255.;
+        match tint {
+            Some(n) if n >= 0 && !self.plain => {
+                let own = Value::Color([part(n, 16), part(n, 8), part(n, 0), 1.]);
+                readable(&own, &self.back)
+            }
+            None => Value::Null,
+            _ if self.plain => Value::Null,
+            Some(GOOD) => self.good.clone(),
+            Some(WARN) => self.warn.clone(),
+            Some(_) => self.bad.clone(),
+        }
+    }
 }
 /// A plugin's rows as themes see them.
-pub fn rows(all: &[Row]) -> Value {
-    all.iter().map(row).collect()
+pub fn rows(all: &[Row], paint: &Paint) -> Value {
+    all.iter().map(|r| row(r, paint)).collect()
 }
-fn row(row: &Row) -> Value {
+/// A plugin's own screen. Lines of one kind that follow each other make a part, such
+/// as a table. What comes before the first long part is in `top` and stays in place.
+pub fn screen(all: &[Row], paint: &Paint) -> Value {
+    let kind = |r: &Row| match r {
+        Row::Text { .. } => "facts",
+        Row::Item { .. } | Row::Effect { .. } | Row::Key { .. } | Row::Mark { .. } => "things",
+        Row::Slot { .. } => "slots",
+        Row::Cells { .. } => "table",
+        Row::Check { .. } => "checks",
+        Row::Button { .. } => "buttons",
+        Row::Tab { .. } => "tabs",
+        Row::Bars(_) | Row::Chart(..) => "chart",
+        Row::Field { .. } => "field",
+        Row::Huge(_) => "huge",
+        Row::Note(_) => "note",
+        Row::Nothing(_) => "nothing",
+    };
+    let parts = all.chunk_by(|a, b| kind(a) == kind(b) && !matches!(kind(a), "chart" | "field"));
+    let parts: Vec<_> = parts.map(|p| (kind(&p[0]), rows(p, paint))).collect();
+    let stays = |p: &(&str, Value)| matches!(p.0, "tabs" | "huge" | "buttons" | "field");
+    let first = parts.iter().take_while(|p| stays(p)).count();
+    let list = |all: &[(&str, Value)]| {
+        let one = |(kind, items): &(&str, Value)| {
+            Value::map([("kind", (*kind).into()), ("items", items.clone())])
+        };
+        all.iter().map(one).collect::<Value>()
+    };
+    Value::map([
+        ("top", list(&parts[..first])),
+        ("rest", list(&parts[first..])),
+    ])
+}
+fn bars(all: &[(f32, bool)]) -> Value {
+    let bar = |(high, marked): &(f32, bool)| {
+        Value::map([
+            ("high", f64::from(*high).into()),
+            ("marked", (*marked).into()),
+        ])
+    };
+    all.iter().map(bar).collect()
+}
+fn row(row: &Row, paint: &Paint) -> Value {
+    let tinted = |tint: &Tint| paint.tinted(*tint);
+    let words = |kind: &str, text: &str| Value::map([("kind", kind.into()), ("text", text.into())]);
     match row {
         Row::Text { label, value, tint } => Value::map([
-            ("tint", tinted(*tint)),
+            ("tint", tinted(tint)),
             ("kind", "text".into()),
             ("label", label.as_str().into()),
             ("value", value.as_str().into()),
@@ -199,7 +270,7 @@ fn row(row: &Row) -> Value {
             value,
             tint,
         } => Value::map([
-            ("tint", tinted(*tint)),
+            ("tint", tinted(tint)),
             ("kind", "effect".into()),
             ("picture", format!("effect {id}").as_str().into()),
             ("name", name.as_str().into()),
@@ -223,21 +294,58 @@ fn row(row: &Row) -> Value {
             ("mark", kind.as_str().into()),
             ("name", name.as_str().into()),
         ]),
-        Row::Button(name) => {
-            Value::map([("kind", "button".into()), ("name", name.as_str().into())])
-        }
-        Row::Bars(all) => {
-            let bar = |(high, marked): &(f32, bool)| {
+        Row::Button { name, main, ask } => {
+            let ask = ask.as_ref().map(|(name, text)| {
                 Value::map([
-                    ("high", f64::from(*high).into()),
-                    ("marked", (*marked).into()),
+                    ("name", name.as_str().into()),
+                    ("text", text.as_str().into()),
                 ])
-            };
+            });
             Value::map([
-                ("kind", "bars".into()),
-                ("bars", all.iter().map(bar).collect()),
+                ("kind", "button".into()),
+                ("name", name.as_str().into()),
+                ("main", (*main).into()),
+                ("ask", ask.unwrap_or_default()),
             ])
         }
+        Row::Bars(all) => Value::map([
+            ("kind", "bars".into()),
+            ("name", "".into()),
+            ("bars", bars(all)),
+        ]),
+        Row::Chart(name, all) => Value::map([
+            ("kind", "chart".into()),
+            ("name", name.as_str().into()),
+            ("bars", bars(all)),
+        ]),
+        Row::Tab { name, on } => Value::map([
+            ("kind", "tab".into()),
+            ("name", name.as_str().into()),
+            ("on", (*on).into()),
+        ]),
+        Row::Cells { head, all, tint } => Value::map([
+            ("kind", "line".into()),
+            ("head", (*head).into()),
+            ("tint", tinted(tint)),
+            (
+                "cells",
+                all.iter().map(|c| Value::from(c.as_str())).collect(),
+            ),
+        ]),
+        Row::Check { id, name, on } => Value::map([
+            ("kind", "check".into()),
+            ("id", id.to_string().as_str().into()),
+            ("name", name.as_str().into()),
+            ("on", (*on).into()),
+        ]),
+        Row::Field { hint, button } => Value::map([
+            ("kind", "field".into()),
+            ("hint", hint.as_str().into()),
+            ("name", button.as_str().into()),
+        ]),
+        Row::Huge(text) => words("huge", text),
+        Row::Note(text) => words("note", text),
+        Row::Nothing(text) => words("nothing", text),
     }
 }
 /// `keys` tells whether a key is held and `has` whether the plugin shows it.
@@ -261,10 +369,17 @@ fn plugin(rows: &[Row], options: &Value, look: &Value) -> Value {
         }
         _ => None,
     });
+    let paint = Paint {
+        back: look.field("solid"),
+        good: look.field("good"),
+        warn: look.field("warn"),
+        bad: look.field("bad"),
+        plain: *options.field("look_colors").text() == *"One color",
+    };
     Value::map([
         ("on", (!rows.is_empty()).into()),
         ("set", Value::Map(Rc::new(set.collect()))),
-        ("rows", self::rows(rows)),
+        ("rows", self::rows(rows, &paint)),
         ("keys", keys(true)),
         ("has", keys(false)),
         ("notes", Value::Map(Rc::new(notes.collect()))),
@@ -416,8 +531,17 @@ fn data(s: &Shown, gui: &Gui) -> BTreeMap<String, Value> {
     let one = |id: &str, rows: &Vec<Row>| {
         let options = s.options.get(id).unwrap_or(&usual);
         let size = options.field("look_size").num().unwrap_or(1.);
-        let look = s.looks.get(id).unwrap_or(&common);
-        plugin(rows, options, &sized(look, size, gui))
+        let mut look = sized(s.looks.get(id).unwrap_or(&common), size, gui);
+        if *options.field("look_colors").text() == *"One color"
+            && let Value::Map(all) = &mut look
+        {
+            let text = all.get("text").cloned().unwrap_or_default();
+            let all = Rc::make_mut(all);
+            for name in ["good", "warn", "bad"] {
+                all.insert(name.into(), text.clone());
+            }
+        }
+        plugin(rows, options, &look)
     };
     [
         (

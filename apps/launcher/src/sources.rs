@@ -365,7 +365,7 @@ impl Sources {
     }
 
     /// What themes show. `have` says whether a plugin is there and on.
-    pub fn data(&self, have: &dyn Fn(&str) -> Option<bool>) -> Value {
+    pub fn data(&self, all: &[About], have: &dyn Fn(&str) -> Option<bool>) -> Value {
         let find = |p: &Offer| format!("{} {}", p.name, p.note);
         let plugin = |s: &Known, p: &Offer| {
             let here = have(&p.id);
@@ -377,6 +377,13 @@ impl Sources {
                 (_, Some(g)) if version(&g.version) < version(&p.version) => "update",
                 _ => "have",
             };
+            let old = all.iter().find(|a| a.id == p.id);
+            let old = old.map(|a| (&a.reads[..], &a.changes[..]));
+            let more = old.is_some_and(|(reads, changes)| {
+                let new = |now: &[String], had: &[String]| now.iter().any(|n| !had.contains(n));
+                new(&p.reads, reads) || new(&p.changes, changes)
+            });
+            let asks = about::asks(&p.reads, &p.changes, old.filter(|_| more));
             let coming = (s.address.clone(), p.id.clone());
             Value::map([
                 ("id", p.id.as_str().into()),
@@ -385,7 +392,8 @@ impl Sources {
                 ("find", find(p).as_str().into()),
                 ("author", p.author.as_str().into()),
                 ("version", p.version.as_str().into()),
-                ("sees", about::sees(&p.reads, &p.changes).as_str().into()),
+                ("asks", asked(&asks)),
+                ("more", more.into()),
                 ("state", state.into()),
                 ("on", here.unwrap_or(false).into()),
                 ("coming", self.coming.contains(&coming).into()),
@@ -419,6 +427,18 @@ impl Sources {
     pub fn busy(&self) -> bool {
         self.reading
     }
+}
+
+/// What a question says about a plugin, for themes.
+pub fn asked(all: &[(&'static str, &'static str, String)]) -> Value {
+    let one = |(kind, name, text): &(&'static str, &'static str, String)| {
+        Value::map([
+            ("kind", (*kind).into()),
+            ("name", (*name).into()),
+            ("text", text.as_str().into()),
+        ])
+    };
+    all.iter().map(one).collect()
 }
 
 /// Check that a file is the one its source described.

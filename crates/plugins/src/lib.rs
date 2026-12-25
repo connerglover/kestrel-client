@@ -10,10 +10,10 @@ mod guest;
 pub mod panel;
 pub mod run;
 
-pub use about::{About, Kind, Setting, folder};
+pub use about::{About, Kind, Screen, Setting, folder};
 pub use choices::Choices;
 pub use guest::Guest;
 pub use kestrel_sdk::live;
-pub use run::{Plugins, Row, Shown};
+pub use run::{Plugins, Row, Shown, Tint};
 
 pub type Result<T> = std::result::Result<T, String>;

@@ -433,6 +433,46 @@ impl Hud {
     }
 }
 
+fn parts(color: &Value) -> [f64; 3] {
+    let [r, g, b, _] = color.color().unwrap_or([1.; 4]);
+    [r, g, b].map(f64::from)
+}
+/// How light a color looks, from 0 to 1.
+fn light(c: [f64; 3]) -> f64 {
+    let one = |x: f64| match x {
+        x if x <= 0.03928 => x / 12.92,
+        x => ((x + 0.055) / 1.055).powf(2.4),
+    };
+    let [r, g, b] = c.map(one);
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+/// A color that can't be read on `back` moves toward white or black until it can.
+pub(crate) fn readable(color: &Value, back: &Value) -> Value {
+    let (mut now, behind) = (parts(color), light(parts(back)));
+    let to = if behind > 0.3 { 0. } else { 1. };
+    let far = |c: f64| (c.max(behind) + 0.05) / (c.min(behind) + 0.05);
+    for _ in 0..20 {
+        if far(light(now)) >= 7. {
+            break;
+        }
+        now = now.map(|x| x + (to - x) * 0.12);
+    }
+    let [r, g, b] = now.map(|x| x as f32);
+    Value::Color([r, g, b, 1.])
+}
+/// What is good, a warning and bad: like Minecraft's colors, or Kestrel's own for a
+/// dark or a light background, made easier to read where that is needed.
+fn grades(classic: bool, back: &Value) -> [Value; 3] {
+    let all = if light(parts(back)) > 0.3 {
+        ["#2f6b24", "#8a5200", "#a92f20"]
+    } else if classic {
+        ["#7dff8a", "#ffd84d", "#ff6b6b"]
+    } else {
+        ["#a9cf86", "#ffc46b", "#f08a7a"]
+    };
+    all.map(|c| readable(&panel::shade(&c.into()), back))
+}
+
 /// The controls for a look that can be changed, and what it looks like.
 fn maker(look: &Look, place: &str) -> Value {
     if !look.own {
@@ -511,6 +551,7 @@ fn shown(all: &Values, scale: f64) -> Value {
         _ => (0., num("radius")),
     };
     let color = |id: &str| panel::shade(&all[id]);
+    let [good, warn, bad] = grades(on("classic"), &color("back"));
     Value::map([
         ("scale", scale.into()),
         // Letters made of pixels only grow in whole ones.
@@ -532,6 +573,9 @@ fn shown(all: &Values, scale: f64) -> Value {
         ),
         ("back", strong(color("back"), num("alpha") / 100.)),
         ("solid", color("back")),
+        ("good", good),
+        ("warn", warn),
+        ("bad", bad),
         ("pressed", strong(color("pressed"), 0.92)),
         ("pressed_text", color("pressed_text")),
         ("step", step.into()),
@@ -613,6 +657,28 @@ mod tests {
         assert!(last.act("hud_share", &["ping".into()], false));
         assert_eq!((last.theme.as_str(), last.plugins.len()), ("My theme", 1));
         assert!(!last.act("option_press", &["calm".into()], false));
+    }
+
+    #[test]
+    fn a_plugins_color_can_be_read_on_every_background() {
+        let color = |c: &str| panel::shade(&c.into());
+        for (_, back, text) in PALETTES {
+            let back = color(back);
+            let far = |c: &Value| {
+                let (a, b) = (light(parts(c)), light(parts(&back)));
+                (a.max(b) + 0.05) / (a.min(b) + 0.05)
+            };
+            for c in ["#1f5a2a", "#ffff00", "#7f7f7f", text] {
+                // Rust is neither dark nor light, so white is as far as it goes.
+                assert!(far(&readable(&color(c), &back)) > 5.8, "{c}");
+            }
+            for c in grades(false, &back) {
+                assert!(far(&c) > 5.8, "{back:?} {c:?}");
+            }
+        }
+        // What reads well already stays as the plugin wants it.
+        let yellow = color("#ffff00");
+        assert_eq!(readable(&yellow, &color("#0f141b")), yellow);
     }
 
     #[test]

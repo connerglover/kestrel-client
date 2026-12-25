@@ -93,7 +93,9 @@ The plugin is also added and turned on, so an open game follows along. When a ne
 | `settings` | Up to 24, in the order the code counts them |
 | `look` | Which look settings it has. See below |
 | `on` | `true` when it starts turned on |
-| `sizes` | For the pause menu: `small`, `wide` and `large`, its usual one first |
+| `sizes` | It has a widget for the pause menu, in these sizes: `small`, `wide` and `large`, its usual one first |
+| `screen` | A screen of its own. See [below](#a-screen-of-its-own) |
+| `colors` | One sentence about what its colors mean. With it the player can choose one color instead |
 | `quick` | `true` to run 120 times a second, for lines that move with the view |
 
 A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under` puts a heading above it.
@@ -148,10 +150,10 @@ On Hypixel `aim` is always no and `g.aim.off` is set. Its [rules](https://suppor
 | `out.slot(id, kind, count)` | A stack in a grid. An `id` of 0 is an empty place |
 | `out.mark(at, kind, name)` | A word on a line, such as on a compass. `at` runs from 0 to 1 |
 | `out.bars(values)` | Bars from 0 to 1, each with whether it stands out |
-| `out.button(name)` | A button, in the pause menu only |
+| `out.button(name)` | A button, in the pause menu and on a screen |
 | `out.set(change, value)` | Nothing. It changes the game while the plugin keeps saying so |
 
-`Fixed(number, decimals)` and `Clock(seconds)` write numbers as `3.06` and `1:27`. `grade(value, steps)` gives a color from green to red.
+`Fixed(number, decimals)` and `Clock(seconds)` write numbers as `3.06` and `1:27`. `grade(value, steps)` says how good a number is, from `GOOD` over `WARN` to `BAD`. Those three go wherever a color does. The player's theme decides how they look, so they fit it. A color of your own such as `0xff8000` is made lighter or darker when it couldn't be read on the player's background.
 
 [about.rs](../crates/plugins/src/about.rs) has every change with its lowest and highest value. A value outside them is moved to the nearest one.
 
@@ -161,7 +163,33 @@ A plugin in the group `Pause menu` shows there instead of on the HUD. The player
 
 What plays on the computer isn't given to plugins.
 
+A plugin in another group gets a widget with `sizes`. What it says after `out.widget()` shows there, and what it said before that on the HUD.
+
+# A screen of its own
+
+`"screen": {"icon": "clock", "width": 400, "height": 470, "key": "open"}` gives a plugin a screen. `key` is the `id` of a setting of the kind `key`, and opens and closes it. The quick menu lists it too, and so does the plugin's page. The width is 280 to 1000 and the height 160 to 700. Narrow windows make it smaller. The icons are in `ICONS` in [about.rs](../crates/plugins/src/about.rs).
+
+The frame is always Kestrel's, with the plugin's name and author on it, so that no plugin can pose as the game or as Kestrel. Its settings are on a second page. What the plugin says after `out.screen()` shows there. `g.open()` says whether anyone is looking.
+
+| Call | Shows |
+| --- | --- |
+| `out.tab(name, open)` | One of a few pages. `g.clicked(name)` when it is chosen |
+| `out.huge(text)` `out.note(text)` | One large line, and a sentence |
+| `out.nothing(text)` | What it says while there is nothing yet |
+| `out.main_button(name)` | The button for the main step |
+| `out.careful_button(name, question, text)` | A button that asks first |
+| `out.field(hint, button)` | A text field. `g.typed(button)` is what was sent, up to 96 bytes |
+| `out.check(id, name, done)` | Something to tick off. `g.checked()` and `g.deleted()` give the `id` |
+| `out.head(names)` `out.line(tint, values)` | A table, with numbers on the right |
+| `out.chart(name, values)` | Bars with a name above them |
+
+Tabs, a large line, buttons and a field at the start stay at the top. The rest scrolls.
+
+Whole ones: [laps.rs](../plugins/extra/laps.rs) is a stopwatch with a widget, [to_do.rs](../plugins/extra/to_do.rs) has a field and ticks, and [fights.rs](../plugins/extra/fights.rs) has pages, a table and a chart. Plugins can't save anything yet, so the list in To do is gone when the game closes.
+
 # Limits
+
+When a new version wants to see or change more than the one in use, Kestrel asks the player first and keeps the old one until then.
 
 A plugin is one file of up to 512 KB that uses up to 8 MB of memory and shows up to 64 lines. It runs 20 times a second, or 120 times when it uses keys or is `quick`. One that takes too long or fails is turned off with a message, and the game goes on.
 

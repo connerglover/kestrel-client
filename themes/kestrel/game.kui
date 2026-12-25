@@ -13,6 +13,11 @@ state dropped = ""     // The setting whose list of choices is open
 state show_on = "All"  // Which plugins the page with every plugin shows
 state theme_name = ""  // The name of the HUD's theme while it is typed
 state font_find = ""   // The search in the list of fonts
+state app = ""         // The plugin whose own screen shows
+state app_from = ""    // The page behind it, or "key" for the game
+state app_typed = ""
+state app_set = false  // Its settings show instead
+state app_ask = ""     // The button that asks first
 state asking = ""      // An open question, such as "exit" or "reset"
 
 state picked = ""      // The chosen world
@@ -108,7 +113,9 @@ let lit = #3a4857        // The upper edge of something raised
 let led = #141b24        // The lower one
 let rule = #ffffff12
 let clear = #ffffff00
+let good_ink = #a9cf86   // Good, warning and bad words, also of plugins
 let warn_ink = #ffc46b
+let bad_ink = #f08a7a
 let lamp = #ffc46b       // Where the keyboard is
 let good = #5f9e3f
 let bad = #c4493a
@@ -175,6 +182,8 @@ let i_brush = "M12 1h2v1h-2zM11 2h4v1h-4zM10 3h4v1h-4zM9 4h4v1h-4zM8 5h4v1h-4zM7
 let i_world = "M5 1h6v1h-6zM3 2h4v1h-4zM9 2h4v1h-4zM2 3h3v1h-3zM10 3h4v1h-4zM2 4h2v1h-2zM10 4h4v1h-4zM1 5h3v1h-3zM10 5h5v1h-5zM1 6h5v1h-5zM10 6h2v1h-2zM14 6h1v1h-1zM1 7h6v1h-6zM10 7h1v1h-1zM14 7h1v1h-1zM1 8h6v1h-6zM14 8h1v1h-1zM1 9h5v1h-5zM14 9h1v1h-1zM2 10h3v1h-3zM9 10h3v1h-3zM13 10h1v1h-1zM2 11h2v1h-2zM8 11h6v1h-6zM3 12h2v1h-2zM8 12h5v1h-5zM5 13h6v1h-6z"
 let i_general = "M1 2h2v1h-2zM5 2h2v1h-2zM1 3h2v1h-2zM5 3h2v1h-2zM1 4h14v1h-14zM1 5h14v1h-14zM1 6h2v1h-2zM5 6h2v1h-2zM9 8h2v1h-2zM13 8h2v1h-2zM9 9h2v1h-2zM13 9h2v1h-2zM1 10h14v1h-14zM1 11h14v1h-14zM9 12h2v1h-2zM13 12h2v1h-2z"
 let i_check = "M13 3h2v1h-2zM12 4h3v1h-3zM11 5h3v1h-3zM10 6h3v1h-3zM1 7h2v1h-2zM9 7h3v1h-3zM1 8h3v1h-3zM8 8h3v1h-3zM2 9h3v1h-3zM7 9h3v1h-3zM3 10h6v1h-6zM4 11h4v1h-4zM5 12h2v1h-2z"
+let i_clock = "M5 1h6v1h-6zM3 2h10v1h-10zM2 3h3v1h-3zM11 3h3v1h-3zM2 4h2v1h-2zM7 4h2v1h-2zM12 4h2v1h-2zM1 5h2v1h-2zM7 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM7 7h5v1h-5zM13 7h2v1h-2zM1 8h2v1h-2zM7 8h5v1h-5zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM2 10h2v1h-2zM12 10h2v1h-2zM2 11h3v1h-3zM11 11h3v1h-3zM3 12h10v1h-10zM5 13h6v1h-6z"
+let i_map = "M1 3h4v11h-4zM6 2h4v11h-4zM11 3h4v11h-4z"
 let i_right = "M8 3h2v1h-2zM8 4h3v1h-3zM9 5h3v1h-3zM10 6h3v1h-3zM1 7h13v1h-13zM1 8h13v1h-13zM10 9h3v1h-3zM9 10h3v1h-3zM8 11h3v1h-3zM8 12h2v1h-2z"
 
 let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Kestrel"
@@ -200,7 +209,10 @@ key "escape" {
   else if status == "view" { view_close() }
   else if shot != "" { set shot = "" }
   else if asking != "" { set asking = "" }
+  else if app_ask != "" { set app_ask = "" }
   else if typing != "" { set typing = "" }
+  else if page == "app" { if app_set { set app_set = false } else if app_from == "key" { resume() } else { set page = app_from } }
+  else if page == "colors" { set page = "hud" }
   else if renaming != "" { set renaming = "" }
   else if page == "servers" and server_form != "" { set server_form = "" }
   else if page == "servers" and server_on and over_boxes { set server_at = -1 }
@@ -219,6 +231,8 @@ key "escape" {
   else if status == "paused" or status == "ready" or status == "terminal" or status == "quick" { resume() }
 }
 // Right Shift, or the key the player chose instead.
+// The key that opened a plugin's screen closes it too.
+key "app" { if app_from == "key" { resume() } else { set page = app_from } }
 key "quick" { if status == "quick" { resume() } }
 // Between the places of the main menu. The game sends these only there.
 key "arrowleft" { home_step(-1) }
@@ -374,9 +388,17 @@ part Hex(c) {
     }
   }
 }
+// Colors of plugins can follow the theme of the HUD.
+part Follow(c) {
+  if contains(c.id, "plugin.") {
+    row { radius: 2  label: c.label + ", follow the theme"  on click { option_choose(c.id, "theme") }
+      row { height: 26  padding: [0, 8]  radius: 2  align: center  fill: hover ? hovered : faint  border: 2  border_color: c.text == "theme" ? accent : clear  Name("Theme") } }
+  }
+}
 part Shades(c) {
   row {
     gap: 7  wrap: true  padding: [0, 0, 12, 0]  opacity: away ? 0 : 1  shrink: 0
+    Follow(c)
     each shade in [["#ffffff", #ffffff], ["#0f141b", #0f141b], ["#e0685a", #e0685a], ["#ffc46b", #ffc46b], ["#ffe14d", #ffe14d], ["#8fc46a", #8fc46a], ["#6cc0e5", #6cc0e5], ["#5a6bff", #5a6bff], ["#a98be0", #a98be0], ["#ff9ec7", #ff9ec7]] {
       row {
         radius: 2  label: c.label + ", " + pick(shade, 0)  on click { option_choose(c.id, pick(shade, 0)) }
@@ -712,7 +734,7 @@ part Toast() {
       enter 200ms out { y: 12  opacity: 0 }
       text { text: message  wrap: true  min_width: 0 }
       if undo != "" {
-        row { radius: 2  label: "Undo"  on click { if undo == "server" { server_restore() } else if undo == "widget" { widget_restore() } else { world_restore(undo) }  message_clear() }
+        row { radius: 2  label: "Undo"  on click { if undo == "server" { server_restore() } else if undo == "widget" { widget_restore() } else if undo == "colors" { colors_restore() } else { world_restore(undo) }  message_clear() }
           column { padding: [4, 4]  fill: hover ? lighter : clear  Name("Undo")  box { height: 2  fill: on_accent } } }
       }
       row { radius: 2  label: "Dismiss"  on click { message_clear() }  row { width: 28  height: 28  radius: 2  align: center  justify: center  fill: hover ? lighter : clear  Glyph(i_cross, 12) } }
@@ -996,10 +1018,13 @@ part Player(w, wide, high) {
 }
 part Rows(w) {
   let rows = w.rows
-  Sort(w.name)
+  row { min_height: 20  align: center  gap: 6  Sort(w.name)  box { grow: 1 }  if w.opens { row { radius: 2  label: "Open " + w.name  on click { set app = w.id  set app_from = ""  set app_typed = ""  set app_set = false  set app_ask = ""  set page = "app" }  row { width: 22  height: 20  radius: 2  align: center  justify: center  shrink: 0  color: hover ? ink : soft  Glyph(i_layout, 16) } } } }
   box { grow: 1 }
   each r in rows {
-    if r.kind == "bars" { row { height: 30  gap: 1  align: end  each b in r.bars { box { grow: 1  height: max(1, b.high * 30)  fill: b.marked ? accent : #ffffff70 } } } }
+    if r.kind == "huge" { text { text: r.text  font: big  size: 40.5  weight: 400  line: 1.1 } }
+    if r.kind == "note" or r.kind == "nothing" { text { text: r.text  size: 13  color: soft  wrap: true } }
+    if r.kind == "check" { Ticked(r, w.id, w.name) }
+    if r.kind == "bars" or r.kind == "chart" { row { height: 30  gap: 1  align: end  each b in r.bars { box { grow: 1  height: max(1, b.high * 30)  fill: b.marked ? accent : #ffffff70 } } } }
   }
   row {
     align: end  gap: 10  wrap: w.size == "large"
@@ -1009,7 +1034,7 @@ part Rows(w) {
       if r.kind == "slot" { box { width: 32  height: 32  radius: 2  fill: faint  align: center  justify: center  box { width: 28  height: 28  piece: r.picture } } }
     }
   }
-  row { gap: 6  margin: [8, 0, 0, 0]  each r in rows { if r.kind == "button" { row { radius: 2  label: r.name + ", " + w.name  on click { widget_press(w.id, r.name) }  Small(r.name, false) } } } }
+  row { gap: 6  margin: [8, 0, 0, 0]  each r in rows { if r.kind == "button" { row { radius: 2  label: r.name + ", " + w.name  on click { if r.ask { set app = w.id  set app_ask = r } else { widget_press(w.id, r.name) } }  Small(r.name, false) } } } }
 }
 part Widget(w, wide, high) {
   if w.plugin { Rows(w) }
@@ -1126,7 +1151,7 @@ part OldOptions() {
 // ---------- The window ----------
 part Entry(id, name, shape) {
   row {
-    let on = query == "" and (page == id or (id == "hud" and page == "theme") or (id == "plugins" and page == "plugin"))
+    let on = query == "" and (page == id or (id == "hud" and (page == "theme" or page == "colors")) or (id == "plugins" and page == "plugin"))
     label: name
     min_height: short ? 29 : 36  padding: [0, slim ? 0 : 10]  gap: 12  align: center  justify: slim ? "center" : "start"  radius: 2  shrink: 0
     fill: on ? chosen : hover ? faint : clear
@@ -1203,7 +1228,7 @@ part Icon(shape) {
 part Page() {
   if query != "" { Found() }
   // Each has a list of its own, so that it starts at the top.
-  else { each p in ["here", "progress", "shots", "notes", "stats", "hud", "theme", "look", "world", "sound", "speed", "controls", "chat", "general", "plugins", "plugin", "profile", "packs", "player"] { if page == p { column {
+  else { each p in ["here", "progress", "shots", "notes", "stats", "hud", "theme", "colors", "look", "world", "sound", "speed", "controls", "chat", "general", "plugins", "plugin", "profile", "packs", "player"] { if page == p { column {
     grow: 1  min_height: 0  scroll: true  padding: [14, 18, 24, 18]
     if page == "here" { Top(here.name)  Here() }
     if page == "progress" { Progress() }
@@ -1215,6 +1240,7 @@ part Page() {
     if page == "controls" { Controls() }
     if page == "hud" { Hud() }
     if page == "theme" { Theme() }
+    if page == "colors" { Colors() }
     if page == "world" { Top("World")  Group("world", "")  About("World", "Plugins") }
     if page == "sound" { Top("Sound")  Group("sound", "")  Group("sound_mix", "Mix")  Group("sound_home", "Main menu") }
     if page == "chat" { Top("Chat")  each p in plugins { if p.id == "chat" { Row(p, "") } }  Group("chat", "Messages") }
@@ -1233,7 +1259,7 @@ part Note() {
       min_height: 46  padding: [6, 10, 6, 24]  gap: 14  align: center  fill: raised  shrink: 0
       enter 200ms { opacity: 0 }
       text { text: message  grow: 1  wrap: true }
-      if undo != "" { row { radius: 2  on click { if undo == "server" { server_restore() } else if undo == "widget" { widget_restore() } else { world_restore(undo) }  message_clear() }  Small("Undo", false) } }
+      if undo != "" { row { radius: 2  on click { if undo == "server" { server_restore() } else if undo == "widget" { widget_restore() } else if undo == "colors" { colors_restore() } else { world_restore(undo) }  message_clear() }  Small("Undo", false) } }
       row { radius: 2  label: "Dismiss"  on click { message_clear() }  Square(i_cross) }
     }
   }
@@ -1316,7 +1342,8 @@ part Narrow(c, place) {
     }
     if c.kind == "color" {
       row {
-        gap: 7
+        gap: 7  wrap: true
+        Follow(c)
         each shade in [["#ffffff", #ffffff], ["#000000", #000000], ["#ff4d4d", #ff4d4d], ["#ffa133", #ffa133], ["#ffe14d", #ffe14d], ["#5ce27f", #5ce27f], ["#4dc3ff", #4dc3ff], ["#5a6bff", #5a6bff], ["#c06bff", #c06bff], ["#ff7ad1", #ff7ad1]] {
           row {
             radius: 2  label: c.label + ", " + pick(shade, 0)  on click { option_choose(c.id, pick(shade, 0)) }
@@ -1332,6 +1359,7 @@ part Plug(p, note) {
     let over = hover
     min_height: 42  padding: [4, 4, 4, 12]  gap: 6  align: center  radius: 2  shrink: 0  fill: over ? raised : clear  opacity: away ? 0 : 1
     Words(p.name, note, "")
+    if p.opens and not home { Opens(p) }
     if len(p.settings) > 0 { row { radius: 2  label: "Settings of " + p.name  on click { set query = ""  set page = "plugin"  set plugin = p.id }  row { width: 28  height: 28  radius: 2  align: center  justify: center  color: soft  fill: hover ? faint : clear  Glyph(i_general, 16) } } }
     row { radius: 2  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
     Star("plugin." + p.id, p.name)
@@ -1395,6 +1423,10 @@ part Quick() {
             row { grow: 1  width: 0  radius: 2  label: "Edit HUD"  on click { hud_arrange() }  Wide("Edit HUD", i_hud, true) }
             row { grow: 1  width: 0  radius: 2  label: "Theme"  on click { set page = "theme" }  Wide("Theme", i_brush, false) }
           }
+          if not home {
+            let shown_one = filter(plugins, "opens", true)
+            each p in shown_one { if not contains(favorite_ids, "unlisted." + p.id) { Listed(p) } }
+          }
           Label("Favorites")
           each r in favorites { Item(r) }
           if len(favorites) == 0 { text { text: "Choose the star beside any setting or plugin to keep it here."  size: 13  color: soft  wrap: true  padding: [0, 12]  opacity: away ? 0 : 1 } }
@@ -1418,6 +1450,7 @@ part Row(p, place) {
   row {
     min_height: 50  gap: 10  padding: [6, 0]  align: center  opacity: away ? 0 : 1
     Words(p.name, place == "" ? p.note : place, "")
+    if p.opens and not home { Opens(p) }
     if more { row { radius: 2  label: "Settings of " + p.name  on click { set dropped = ""  set plugin = open ? "" : p.id }  Icon(open ? i_up : i_general) } }
     row { radius: 2  label: p.name + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
     Star("plugin." + p.id, p.name)
@@ -1492,6 +1525,7 @@ part Hud() {
     gap: 8  align: center  margin: [0, 0, 8, 0]  opacity: away ? 0 : 1
     row { radius: 2  label: "Edit HUD"  disabled: home  opacity: home ? 0.5 : 1  on click { hud_arrange() }  Btn("Edit HUD", true) }
     row { radius: 2  label: "Theme"  on click { set page = "theme" }  Btn("Theme", false) }
+    row { radius: 2  label: "Plugin colors"  on click { set page = "colors" }  Btn("Plugin colors", false) }
     if home { text { text: "Open a world to move things."  size: 13  color: soft } }
   }
   Control(hud.scale, "")
@@ -1501,6 +1535,173 @@ part Hud() {
   each p in plugins { if p.group == "HUD" { if p.first { Heading("Kestrel's") }  Row(p, "") } }
   each p in plugins { if p.group == "Game HUD" { if p.first { Heading("Minecraft's own") }  Row(p, "") } }
 }
+// Every color that plugins bring, each on what it colors.
+part Colors() {
+  row {
+    min_height: 40  gap: 10  align: center  margin: [0, 0, 6, 0]  opacity: away ? 0 : 1
+    row { radius: 2  label: "Back to the HUD"  on click { set typing = ""  set page = "hud" }  Square(i_back) }
+    Title("Plugin colors")
+    row { radius: 2  on click { colors_theme() }  Small("Theme for all", false) }
+  }
+  text { text: "Theme follows your HUD's text color, also when you change it later."  size: 13  color: soft  wrap: true  margin: [0, 0, 8, 0]  opacity: away ? 0 : 1 }
+  each p in plugins { each c in p.settings { if c.kind == "color" {
+    row {
+      gap: 14  align: center  opacity: away and holding != c.id ? 0 : 1
+      Shows(p.id, c.color)
+      column { grow: 1  width: 0  min_width: 0  Control(c, p.name) }
+    }
+  } } }
+}
+part Shows(id, color) {
+  box {
+    width: 64  height: 64  radius: 2  clip: true  align: center  justify: center  shrink: 0  fill: #7fa8e0  fill2: #a9c4ea  angle: 180
+    if id == "crosshair" { icon { path: "M7 0h1v5h-1zM7 10h1v5h-1zM0 7h5v1h-5zM10 7h5v1h-5z"  view: 15  width: 30  height: 30  color: color } }
+    else if id == "outline" { box { width: 40  height: 40  fill: #8b6a45  border: 2  border_color: color } }
+    else if id == "hitcolor" { box { width: 32  height: 32  fill: mix(#c58c6a, color, 0.5)  box { absolute: true  left: 6  top: 14  width: 6  height: 4  fill: #ffffff }  box { absolute: true  right: 6  top: 14  width: 6  height: 4  fill: #ffffff } } }
+    else { box { width: 36  height: 36  radius: 2  fill: color } }
+  }
+}
+
+// ---------- Screens of plugins ----------
+// Plugins say what is on them. The frame is always this one, so nothing can pose as
+// Kestrel or as the game.
+part Face(shape) {
+  let faces = [["check", i_check], ["chest", i_chest], ["clock", i_clock], ["eye", i_eye], ["heart", i_heart], ["map", i_map], ["music", i_sound], ["note", i_note], ["play", i_play], ["player", i_player], ["shield", i_shield], ["star", i_star], ["stats", i_stats], ["trophy", i_progress], ["world", i_world]]
+  if shape == "" or shape == "plugin" { Glyph(i_plugins, 16) }
+  each f in faces { if pick(f, 0) == shape { Glyph(pick(f, 1), 16) } }
+}
+part Opens(p) { row { radius: 2  label: "Open " + p.name  on click { set app = p.id  set app_from = page  set app_typed = ""  set app_set = false  set app_ask = ""  set query = ""  set page = "app" }  Small("Open", false) } }
+// In the quick menu, until the player takes it out.
+part Listed(p) {
+  row {
+    min_height: 48  padding: [4, 4, 4, 12]  gap: 10  align: center  radius: 2  shrink: 0  opacity: away ? 0 : 1
+    row { color: soft  Face(p.screen.icon) }
+    Words(p.name, p.screen.key != "" ? p.screen.key + " opens it too" : p.author != "" ? "Plugin by " + p.author : "", "")
+    Opens(p)
+    row { radius: 2  label: "Remove " + p.name + " from the quick menu"  on click { favorite("unlisted." + p.id) }  row { width: 28  height: 28  radius: 2  align: center  justify: center  color: accent  fill: hover ? faint : clear  Glyph(i_star, 16) } }
+  }
+}
+part Ticked(r, id, name) {
+  row {
+    grow: 1  min_width: 0  min_height: 34  gap: 10  align: center  radius: 2
+    label: r.name + ", " + name + (r.on ? ", done" : ", not done")  on click { app_press(id, "check " + r.id, "") }
+    box { width: 26  height: 26  radius: 2  shrink: 0  align: center  justify: center  fill: r.on ? good : hover ? hovered : slot  if r.on { row { color: #ffffff  Glyph(i_check, 16) } } }
+    text { text: r.name  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1  min_width: 0  wrap: true  color: r.on ? soft : ink }
+  }
+}
+// A question that a plugin's button asks first.
+part Sure() {
+  each p in plugins { if p.id == app {
+    box {
+      absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0b0e12c4
+      modal: true  on outside { set app_ask = "" }
+      enter 150ms { opacity: 0 }
+      column {
+        width: min(400, width - 32)  padding: 22  gap: 12  radius: 4  fill: base
+        Title2(app_ask.ask.name)
+        text { text: app_ask.ask.text  color: soft  wrap: true }
+        row {
+          gap: 8  margin: [6, 0, 0, 0]
+          row { radius: 2  on click { app_press(app, app_ask.name, "")  set app_ask = "" }  Choose(app_ask.name, true) }
+          row { radius: 2  autofocus: true  on click { set app_ask = "" }  Btn("Cancel", false) }
+        }
+      }
+    }
+  } }
+}
+part Piece(k, p, room, mid) {
+  if k.kind == "tabs" {
+    row { self: start  radius: 2  padding: 2  gap: 2  wrap: true  fill: sunk  shrink: 0  margin: [0, 0, 14, 0]
+      each r in k.items { row { radius: 2  label: r.name + (r.on ? ", open" : "")  on click { app_press(p.id, r.name, "") }  Pill(r.name, r.on) } } }
+  }
+  if k.kind == "huge" { each r in k.items { column { align: center  padding: [10, 0, 16, 0]  shrink: 0  text { text: r.text  font: big  size: 81  weight: 400  line: 1 } } } }
+  if k.kind == "buttons" {
+    row { gap: 8  wrap: true  shrink: 0  justify: mid ? "center" : "start"  margin: [0, 0, 14, 0]
+      each r in k.items { row { radius: 2  label: r.name  on click { if r.ask { set app_ask = r } else { app_press(p.id, r.name, "") } }  Btn(r.name, r.main) } } }
+  }
+  if k.kind == "field" { each r in k.items {
+    row { gap: 8  align: center  shrink: 0  margin: [0, 0, 12, 0]
+      box { grow: 1  height: 40  Field()  input { bind: app_typed  label: r.hint  placeholder: r.hint  limit: 60  height: 40  padding: [0, 12]  color: ink  on submit { if app_typed != "" { app_press(p.id, r.name, app_typed)  set app_typed = "" } } } }
+      row { radius: 2  label: r.name  disabled: app_typed == ""  opacity: app_typed == "" ? 0.5 : 1  on click { app_press(p.id, r.name, app_typed)  set app_typed = "" }  Btn(r.name, true) } }
+  } }
+  if k.kind == "facts" {
+    row { gap: 8  wrap: true  shrink: 0  margin: [0, 0, 8, 0]
+      each r in k.items { column { grow: 1  min_width: 120  padding: [12, 14]  radius: 2  fill: raised
+        row { color: r.tint ? r.tint : ink  text { text: r.value  font: big  size: 27  weight: 400  line: 1.1 } }
+        text { text: r.label  size: 13  color: soft } } } }
+  }
+  if k.kind == "things" {
+    row { gap: 14  wrap: true  shrink: 0  margin: [0, 0, 10, 0]
+      each r in k.items { if r.picture { row { align: center  gap: 8  box { width: 32  height: 32  piece: r.picture }  Name(r.value) } } } }
+  }
+  if k.kind == "slots" {
+    let one = min(54, floor((room + 2) / 9) - 2)
+    row { gap: 2  wrap: true  width: (one + 2) * 9  shrink: 0  margin: [0, 0, 10, 0]
+      each r in k.items { box { width: one  height: one  radius: 2  clip: true  align: center  justify: center  fill: slot  Hole()  if r.picture { box { width: one - 10  height: one - 10  piece: r.picture } } } } }
+  }
+  if k.kind == "table" { each r in k.items {
+    row { min_height: 40  gap: 10  align: center  shrink: 0
+      each t in r.cells { row { grow: 1  width: 0  min_width: 0  justify: index == 0 ? "start" : "end"  color: r.head ? soft : r.tint and index > 0 ? r.tint : ink
+        if r.head { text { text: t  size: 13 } } else { Name(t) } } } }
+    box { height: 2  fill: rule  shrink: 0 }
+  } }
+  if k.kind == "checks" { each r in k.items {
+    row { min_height: 44  gap: 8  align: center  shrink: 0  Ticked(r, p.id, p.name)
+      row { radius: 2  label: "Delete " + r.name  on click { app_press(p.id, "delete " + r.id, "") }  Square(i_trash) } }
+    box { height: 2  fill: rule  shrink: 0 }
+  } }
+  if k.kind == "chart" { each r in k.items {
+    column { padding: [14, 14, 10, 14]  gap: 10  radius: 2  fill: raised  shrink: 0  margin: [0, 0, 8, 0]
+      if r.name != "" { text { text: r.name  size: 13  color: soft } }
+      row { height: 110  gap: len(r.bars) > 24 ? 1 : 6  align: end  each b in r.bars { box { grow: 1  height: max(2, b.high * 110)  fill: b.marked ? accent : lit } } }
+      if r.kind == "chart" and len(r.bars) <= 24 { row { gap: 6  each b in r.bars { row { grow: 1  width: 0  justify: center  text { text: index + 1  size: 13  color: soft } } } } }
+    }
+  } }
+  if k.kind == "note" { each r in k.items { text { text: r.text  size: 13  color: soft  wrap: true  shrink: 0  margin: [2, 0, 10, 0] } } }
+  if k.kind == "nothing" { each r in k.items { column { align: center  gap: 10  padding: [34, 10]  color: soft  shrink: 0  Face(p.screen.icon)  text { text: r.text  wrap: true  text_align: center } } } }
+}
+part App() {
+  each p in plugins { if p.id == app {
+    let wide = min(width - 24, p.screen ? p.screen.width : 400)
+    let gone = app_data and app_data.stopped != ""
+    box {
+      absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center
+      modal: true  on outside { if app_from == "key" { resume() } else { set page = app_from } }
+      column {
+        width: wide  height: min(height - 24, p.screen ? p.screen.height : 300)  radius: 4  clip: true  fill: base
+        enter 220ms out { y: 12  opacity: 0 }
+        row {
+          min_height: 58  padding: [8, 12, 8, 16]  gap: 10  align: center  fill: night  shrink: 0
+          Face(p.screen ? p.screen.icon : "")
+          column { grow: 1  min_width: 0  text { text: p.name  font: big  size: 27  weight: 400  line: 1.1 }  text { text: p.author != "" ? "Plugin by " + p.author : "Comes with Kestrel"  size: 13  color: soft } }
+          if not gone {
+            row { radius: 2  label: app_set ? "Back to " + p.name : "Settings of " + p.name  on click { set typing = ""  set dropped = ""  set app_set = not app_set }  Square(app_set ? i_back : i_general) }
+            let listed = not contains(favorite_ids, "unlisted." + p.id)
+            row { radius: 2  label: (listed ? "Remove " + p.name + " from" : "Add " + p.name + " to") + " the quick menu"  on click { favorite("unlisted." + p.id) }  Square(listed ? i_star : i_staroff) }
+          }
+          row { radius: 2  label: "Close"  on click { if app_from == "key" { resume() } else { set page = app_from } }  Square(i_cross) }
+        }
+        if gone {
+          column { grow: 1  align: center  justify: center  gap: 10  padding: 20
+            row { color: soft  Face(p.screen ? p.screen.icon : "") }
+            Title2(p.name + " stopped")
+            text { text: app_data.stopped + " The game and your other plugins go on."  color: soft  wrap: true  text_align: center  max_width: 340 }
+            row { gap: 8  margin: [6, 0, 0, 0]  row { radius: 2  on click { app_again(p.id) }  Btn("Start it again", true) }  row { radius: 2  on click { plugin_set(p.id, false)  if app_from == "key" { resume() } else { set page = app_from } }  Btn("Turn it off", false) } }
+          }
+        } else if app_set {
+          column { grow: 1  min_height: 0  scroll: true  padding: [8, 18, 18, 18]  Inside(p) }
+        } else if app_data and app_data.parts {
+          column { grow: 1  min_height: 0  padding: [16, 0, 0, 18]
+            column { shrink: 0  padding: [0, 18, 0, 0]  each k in app_data.parts.top { Piece(k, p, wide - 36, pick(app_data.parts.top, 0).kind == "huge") } }
+            column { grow: 1  min_height: 0  scroll: true  padding: [0, 18, 18, 0]  each k in app_data.parts.rest { Piece(k, p, wide - 36, false) } }
+          }
+        }
+        if not gone { Note() }
+      }
+    }
+  } }
+}
+
 // A look on something, so that it can be seen before it is chosen.
 part Sample(k) {
   let g = k.game ? 1.5 : 1
@@ -3375,6 +3576,7 @@ screen game {
   else if page == "create" { Create() }
   else if here_on { Pause() }
   else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }
+  else if page == "app" { App() }
   else if page != "" { Window() }
   else if status == "home" and familiar { OldMain() }
   else if status == "home" { Main() }
@@ -3382,6 +3584,7 @@ screen game {
   else if status != "closed" and familiar and status == "paused" { OldPause() }
   else if status != "closed" { Pause() }
   if status == "home" and not entering and (page == "" or page == "worlds" or page == "servers" or page == "create") or (status == "paused" and (page == "" or here_on) or status == "dead") and not familiar { Toast() }
+  if app_ask != "" { Sure() }
   if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
   if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", "You can restore it under Deleted.", "Delete") } } }
   if shot != "" { each s in shots.list { if s.id == shot { Shot(s) } } }

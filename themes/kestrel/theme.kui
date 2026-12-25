@@ -102,6 +102,9 @@ let i_settings = "M1 2h2v1h-2zM5 2h2v1h-2zM1 3h2v1h-2zM5 3h2v1h-2zM1 4h14v1h-14z
 let i_down = "M7 11h2v1h-2zM6 10h4v1h-4zM5 9h6v1h-6zM4 8h3v1h-3zM9 8h3v1h-3zM3 7h3v1h-3zM10 7h3v1h-3zM2 6h3v1h-3zM11 6h3v1h-3zM1 5h3v1h-3zM12 5h3v1h-3zM1 4h2v1h-2zM13 4h2v1h-2z"
 let i_server = "M1 1h14v1h-14zM1 2h14v1h-14zM1 3h2v1h-2zM4 3h2v1h-2zM12 3h3v1h-3zM1 4h2v1h-2zM4 4h2v1h-2zM12 4h3v1h-3zM1 5h14v1h-14zM1 6h14v1h-14zM1 8h14v1h-14zM1 9h14v1h-14zM1 10h2v1h-2zM4 10h2v1h-2zM12 10h3v1h-3zM1 11h2v1h-2zM4 11h2v1h-2zM12 11h3v1h-3zM1 12h14v1h-14zM1 13h14v1h-14z"
 let i_world = "M5 1h6v1h-6zM3 2h4v1h-4zM9 2h4v1h-4zM2 3h3v1h-3zM10 3h4v1h-4zM2 4h2v1h-2zM10 4h4v1h-4zM1 5h3v1h-3zM10 5h5v1h-5zM1 6h5v1h-5zM10 6h2v1h-2zM14 6h1v1h-1zM1 7h6v1h-6zM10 7h1v1h-1zM14 7h1v1h-1zM1 8h6v1h-6zM14 8h1v1h-1zM1 9h5v1h-5zM14 9h1v1h-1zM2 10h3v1h-3zM9 10h3v1h-3zM13 10h1v1h-1zM2 11h2v1h-2zM8 11h6v1h-6zM3 12h2v1h-2zM8 12h5v1h-5zM5 13h6v1h-6z"
+let i_eye = "M5 3h6v1h-6zM3 4h10v1h-10zM2 5h4v1h-4zM10 5h4v1h-4zM1 6h3v1h-3zM6 6h4v1h-4zM12 6h3v1h-3zM1 7h2v1h-2zM5 7h6v1h-6zM13 7h2v1h-2zM1 8h2v1h-2zM5 8h6v1h-6zM13 8h2v1h-2zM1 9h3v1h-3zM6 9h4v1h-4zM12 9h3v1h-3zM2 10h4v1h-4zM10 10h4v1h-4zM3 11h10v1h-10zM5 12h6v1h-6z"
+let i_hud = "M1 2h14v1h-14zM1 3h14v1h-14zM1 4h2v1h-2zM13 4h2v1h-2zM1 5h2v1h-2zM4 5h4v1h-4zM13 5h2v1h-2zM1 6h2v1h-2zM4 6h4v1h-4zM13 6h2v1h-2zM1 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM13 8h2v1h-2zM1 9h2v1h-2zM8 9h4v1h-4zM13 9h2v1h-2zM1 10h2v1h-2zM8 10h4v1h-4zM13 10h2v1h-2zM1 11h2v1h-2zM13 11h2v1h-2zM1 12h14v1h-14zM1 13h14v1h-14z"
+let i_controls = "M5 3h6v1h-6zM5 4h1v1h-1zM10 4h1v1h-1zM5 5h1v1h-1zM10 5h1v1h-1zM5 6h6v1h-6zM0 8h5v1h-5zM6 8h4v1h-4zM11 8h5v1h-5zM0 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM15 9h1v1h-1zM0 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM15 10h1v1h-1zM0 11h5v1h-5zM6 11h4v1h-4zM11 11h5v1h-5z"
 let i_shield = "M7 1h2v1h-2zM4 2h8v1h-8zM1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM11 5h4v1h-4zM1 6h2v1h-2zM11 6h4v1h-4zM1 7h2v1h-2zM11 7h4v1h-4zM1 8h2v1h-2zM11 8h4v1h-4zM2 9h2v1h-2zM10 9h4v1h-4zM2 10h3v1h-3zM10 10h4v1h-4zM3 11h3v1h-3zM9 11h4v1h-4zM4 12h3v1h-3zM8 12h4v1h-4zM6 13h4v1h-4zM7 14h2v1h-2z"
 let i_person = "M5 1h6v1h-6zM5 2h6v1h-6zM5 3h6v1h-6zM5 4h6v1h-6zM1 6h2v1h-2zM4 6h8v1h-8zM13 6h2v1h-2zM1 7h2v1h-2zM4 7h8v1h-8zM13 7h2v1h-2zM1 8h2v1h-2zM4 8h8v1h-8zM13 8h2v1h-2zM1 9h2v1h-2zM4 9h8v1h-8zM13 9h2v1h-2zM4 10h8v1h-8zM4 12h3v1h-3zM9 12h3v1h-3zM4 13h3v1h-3zM9 13h3v1h-3zM4 14h3v1h-3zM9 14h3v1h-3z"
 let i_folder = "M1 1h6v1h-6zM1 2h7v1h-7zM1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM1 6h2v1h-2zM4 6h11v1h-11zM1 7h2v1h-2zM4 7h11v1h-11zM1 8h2v1h-2zM4 8h11v1h-11zM1 9h2v1h-2zM4 9h11v1h-11zM1 10h14v1h-14zM1 11h14v1h-14z"
@@ -1257,6 +1260,10 @@ part Control(c) {
   if c.kind == "color" {
     row {
       gap: 6  wrap: true  padding: [0, 0, 10, 0]  shrink: 0
+      if contains(c.id, "plugin.") {
+        row { radius: 2  label: c.label + ", follow the theme"  on click { option_choose(c.id, "theme") }
+          row { height: 26  padding: [0, 8]  radius: 2  align: center  fill: hover ? hovered : faint  border: 2  border_color: c.text == "theme" ? accent : clear  Name("Theme") } }
+      }
       each shade in [["#ffffff", #ffffff], ["#000000", #000000], ["#ff4d4d", #ff4d4d], ["#ffa133", #ffa133], ["#ffe14d", #ffe14d], ["#5ce27f", #5ce27f], ["#4dc3ff", #4dc3ff], ["#5a6bff", #5a6bff], ["#c06bff", #c06bff], ["#ff7ad1", #ff7ad1]] {
         row {
           radius: 2  label: c.label + ", " + pick(shade, 0)  on click { option_choose(c.id, pick(shade, 0)) }
@@ -1690,15 +1697,35 @@ part AskSource() {
   }
 }
 // One that a source offers.
+// What a plugin can see, change and bring, one below the other.
+part Tells(list) {
+  column {
+    scroll: true  min_height: 0  shrink: 1  margin: [6, 0, 0, 0]
+    each a in list {
+      let fresh = contains(a.kind, "new")
+      row {
+        gap: 12  padding: [9, 0]  shrink: 0
+        row { color: fresh ? lamp : soft  padding: [2, 0, 0, 0]  Glyph(contains(a.kind, "see") ? i_eye : contains(a.kind, "change") ? i_look : a.kind == "bring" ? i_hud : i_controls, 16) }
+        column { grow: 1  width: 0  gap: 1  row { color: fresh ? lamp : ink  Name(a.name) }  text { text: a.text  size: 13  color: soft  wrap: true } }
+      }
+      Rule()
+    }
+    row {
+      gap: 12  padding: [9, 0]  shrink: 0
+      row { color: soft  padding: [2, 0, 0, 0]  Glyph(i_shield, 16) }
+      column { grow: 1  width: 0  gap: 1  Name("What it never can")  text { text: "Play for you, read chat, open files or use the internet"  size: 13  color: soft  wrap: true } }
+    }
+  }
+}
 part AskOffer(s, p) {
-  Dialog((p.state == "update" ? "Update " : "Add ") + p.name + "?")
+  Dialog(p.state == "update" and p.more ? p.name + " wants to see more" : (p.state == "update" ? "Update " : "Add ") + p.name + "?")
   Note("Version " + p.version + (p.author == "" ? "" : " by " + p.author) + ". " + p.note)
-  Told(p.sees == "" ? "It sees nothing about the game." : p.sees, "It can't play for you, open files or use the internet.", soft)
-  if p.state == "update" { Note("The version you have stays on this computer, so you can go back.") }
+  Tells(p.asks)
+  if p.state == "update" { Note("The version you have stays on this computer, so you can go back." + (p.more ? " The new one is off until you turn it on." : "")) }
   row {
     gap: 8  margin: [14, 0, 0, 0]
-    row { radius: 2  label: p.state == "update" ? "Update it" : "Add it"  default: true  autofocus: true  on click { source_get(s.address, p.id)  set asking = "" }  Push(p.state == "update" ? "" : i_plus, p.state == "update" ? "Update" : "Add", "main") }
-    Cancel()
+    row { radius: 2  label: p.state == "update" ? "Update it" : "Add it"  default: true  autofocus: true  on click { source_get(s.address, p.id)  set asking = "" }  Push(p.state == "update" ? "" : i_plus, p.state == "update" ? (p.more ? "Allow and update" : "Update") : "Add", "main") }
+    if p.state == "update" and p.more { row { radius: 2  label: "Keep the version you have"  on click { set asking = "" }  Button("Keep yours", false) } } else { Cancel() }
   }
 }
 // One from a file.
@@ -1708,14 +1735,14 @@ part AskAdding(a) {
     Note(a.file + " can't be used. " + a.problem + " Nothing was added.")
     row { margin: [14, 0, 0, 0]  row { radius: 2  default: true  autofocus: true  on click { plugin_leave() }  Button("OK", true) } }
   } else {
-    Dialog((a.old == "" ? "Add " : "Update ") + a.name + "?")
+    Dialog(a.more ? a.name + " wants to see more" : (a.old == "" ? "Add " : "Update ") + a.name + "?")
     Note((a.version == "" ? "" : "Version " + a.version + (a.author == "" ? ". " : " by " + a.author + ". ")) + (a.version == "" and a.author != "" ? "By " + a.author + ". " : "") + a.note)
-    Told(a.sees == "" ? "It sees nothing about the game." : a.sees, "It can't play for you, open files or use the internet.", soft)
-    if a.old != "" { Note("You have " + a.old + ". It stays here, so you can go back." + (a.more ? " The new one can see or change more." : "")) }
+    Tells(a.asks)
+    if a.old != "" { Note("You have " + a.old + ". It stays here, so you can go back.") }
     row {
       gap: 8  margin: [14, 0, 0, 0]
-      row { radius: 2  label: a.old == "" ? "Add and turn on" : "Update and turn on"  default: true  autofocus: true  on click { plugin_take() }  Push(a.old == "" ? i_plus : "", a.old == "" ? "Add" : "Update", "main") }
-      row { radius: 2  label: "Don't add it"  on click { plugin_leave() }  Button("Cancel", false) }
+      row { radius: 2  label: a.old == "" ? "Add and turn on" : "Update and turn on"  default: true  autofocus: true  on click { plugin_take() }  Push(a.old == "" ? i_plus : "", a.old == "" ? "Add" : a.more ? "Allow and turn on" : "Update", "main") }
+      row { radius: 2  label: "Don't add it"  on click { plugin_leave() }  Button(a.more ? "Keep " + a.old : "Not now", false) }
     }
   }
 }

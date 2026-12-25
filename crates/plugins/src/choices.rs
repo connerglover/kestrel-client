@@ -1,6 +1,6 @@
 //! Which plugins are on and how they are set, for each profile. The launcher
 //! and the game both change this file, so each change starts from what is there.
-use crate::{About, Result};
+use crate::{About, Kind, Result, Setting};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -10,6 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// What a color setting has while it follows the HUD's text.
+pub const THEME: &str = "theme";
 pub const FILE: &str = "plugins.json";
 const LIMIT: u64 = 1 << 20;
 
@@ -134,6 +136,16 @@ pub struct Choices {
     path: PathBuf,
     profile: u64,
     saved: Saved,
+    /// The color of the HUD's text, as #rrggbb.
+    ink: String,
+}
+
+/// The nearest value a plugin's setting allows. Its colors can follow the theme.
+fn fit(setting: &Setting, value: &Value) -> Option<Value> {
+    if setting.kind == Kind::Color && value == THEME {
+        return Some(THEME.into());
+    }
+    setting.fit(value)
 }
 
 fn from_backup(choices: &Value) -> Result<One> {
@@ -157,6 +169,7 @@ impl Choices {
                 path,
                 profile,
                 saved,
+                ink: "#f2e6cf".into(),
             },
             problem,
         )
@@ -194,13 +207,24 @@ impl Choices {
             return Value::Null;
         };
         let own = self.one().and_then(|o| o.set.get(&about.id)?.get(id));
-        let own = own.and_then(|v| setting.fit(v));
+        let own = own.and_then(|v| fit(setting, v));
         own.unwrap_or_else(|| setting.default.clone())
+    }
+    /// The same with the color that shows, for one that follows the theme.
+    pub fn seen(&self, about: &About, id: &str) -> Value {
+        match self.value(about, id) {
+            v if v == THEME => self.ink.as_str().into(),
+            v => v,
+        }
+    }
+    /// Take over the color of the HUD's text. Returns whether it is another one.
+    pub fn follow(&mut self, ink: String) -> bool {
+        std::mem::replace(&mut self.ink, ink) != self.ink
     }
     /// All settings the way the plugin sees them.
     pub fn numbers(&self, about: &About) -> Vec<f32> {
         let all = about.settings.iter();
-        all.map(|s| s.number(&self.value(about, &s.id))).collect()
+        all.map(|s| s.number(&self.seen(about, &s.id))).collect()
     }
 
     fn change(&mut self, edit: impl FnOnce(&mut One)) -> Result<()> {
@@ -226,7 +250,7 @@ impl Choices {
     }
     /// Values that don't fit the setting are ignored.
     pub fn set(&mut self, about: &About, id: &str, value: &Value) -> Result<()> {
-        let Some(value) = about.setting(id).and_then(|s| s.fit(value)) else {
+        let Some(value) = about.setting(id).and_then(|s| fit(s, value)) else {
             return Ok(());
         };
         if value == self.value(about, id) {

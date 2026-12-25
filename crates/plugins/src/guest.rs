@@ -2,7 +2,7 @@
 use crate::{
     About, Result,
     about::CHANGES,
-    live::{Game, ROOM, Wire},
+    live::{BAD, Game, ROOM, Wire},
     run::{Row, Shown},
 };
 use std::collections::BTreeSet;
@@ -17,6 +17,8 @@ const MEMORY: usize = 8 << 20;
 const FUEL: u64 = 400_000;
 const ROWS: usize = 64;
 const BARS: usize = 120;
+const COLUMNS: usize = 6;
+const LETTERS: usize = 120;
 
 /// Refuse anything unusual before compiling it. Wasmi checks every instruction after this.
 fn inspect(bytes: &[u8]) -> Result<()> {
@@ -172,6 +174,8 @@ impl Guest {
 
     fn understand(&self, text: &str, ignored: &mut BTreeSet<String>) -> Shown {
         let mut shown = Shown::default();
+        // Where the lines go: the HUD, the widget or the plugin's own screen.
+        let mut part = 0;
         let mut leave_out = |why: String| {
             if ignored.len() < 8 {
                 ignored.insert(why);
@@ -182,11 +186,18 @@ impl Guest {
             let num = |s: &str| s.parse::<f32>().ok().filter(|n| n.is_finite());
             let words = |s: &str| {
                 let clean = s.chars().filter(|c| !c.is_control());
-                clean.take(80).collect::<String>()
+                clean.take(LETTERS).collect::<String>()
             };
             let tint = |at: usize| {
-                let tint = parts.get(at)?.parse::<u32>().ok();
-                tint.filter(|t| *t <= 0xff_ffff)
+                let tint = parts.get(at)?.parse::<i32>().ok();
+                tint.filter(|t| (BAD..=0xff_ffff).contains(t))
+            };
+            let bars = |all: &str| {
+                let one = |b: &str| {
+                    let high = num(b.trim_end_matches('!'))? / 100.;
+                    Some((high.clamp(0., 1.), b.ends_with('!')))
+                };
+                all.split(',').filter_map(one).take(BARS).collect()
             };
             let row = match parts[..] {
                 ["row", label, value] | ["row", label, value, _] => Row::Text {
@@ -238,14 +249,47 @@ impl Guest {
                         name: words(name),
                     }
                 }
-                ["bars", all] => {
-                    let one = |b: &str| {
-                        let high = num(b.trim_end_matches('!'))? / 100.;
-                        Some((high.clamp(0., 1.), b.ends_with('!')))
-                    };
-                    Row::Bars(all.split(',').filter_map(one).take(BARS).collect())
+                ["bars", all] => Row::Bars(bars(all)),
+                ["chart", name, all] => Row::Chart(words(name), bars(all)),
+                ["button" | "main", name] | ["button", name, _, _] if !name.is_empty() => {
+                    Row::Button {
+                        name: words(name),
+                        main: parts[0] == "main",
+                        ask: parts.get(3).map(|text| (words(parts[2]), words(text))),
+                    }
                 }
-                ["button", name] if !name.is_empty() => Row::Button(words(name)),
+                ["tab", name, on] if !name.is_empty() => Row::Tab {
+                    name: words(name),
+                    on: on == "1",
+                },
+                [what @ ("head" | "line"), _, ref all @ ..] if !all.is_empty() => Row::Cells {
+                    head: what == "head",
+                    all: all.iter().take(COLUMNS).map(|c| words(c)).collect(),
+                    tint: tint(1),
+                },
+                ["check", id, name, on] => {
+                    let Ok(id) = id.parse() else { continue };
+                    Row::Check {
+                        id,
+                        name: words(name),
+                        on: on == "1",
+                    }
+                }
+                ["field", hint, button] if !button.is_empty() => Row::Field {
+                    hint: words(hint),
+                    button: words(button),
+                },
+                ["huge", text] => Row::Huge(words(text)),
+                ["note", text] => Row::Note(words(text)),
+                ["nothing", text] => Row::Nothing(words(text)),
+                ["widget"] => {
+                    part = 1;
+                    continue;
+                }
+                ["screen"] => {
+                    part = 2;
+                    continue;
+                }
                 ["set", what, value] => {
                     let known = CHANGES.iter().find(|c| c.0 == what);
                     let asked = self.about.changes.iter().any(|c| c == what);
@@ -266,12 +310,91 @@ impl Guest {
                 }
                 _ => continue,
             };
-            if shown.rows.len() < ROWS {
-                shown.rows.push(row);
+            let rows = match part {
+                0 => &mut shown.rows,
+                1 => &mut shown.widget,
+                _ => &mut shown.screen,
+            };
+            if rows.len() < ROWS {
+                rows.push(row);
             } else {
                 leave_out(format!("It shows more than {ROWS} lines."));
             }
         }
         shown
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_go_to_the_hud_the_widget_and_the_screen() {
+        let text = r#"(module (memory (export "memory") 1 4)
+            (func (export "kestrel_input_v2") (result i32) i32.const 0)
+            (func (export "kestrel_update_v2") (param i32) (result i64) i64.const 0))"#;
+        let about = r#"{"id":"a","name":"A","note":"A test","group":"HUD"}"#;
+        let about = serde_json::from_str(about).unwrap();
+        let guest = Guest::new(about, &wat::parse_str(text).unwrap()).unwrap();
+        let mut out = crate::live::Out::new();
+        out.row_in(Some(BAD), "Deaths", 5);
+        out.row_in(Some(-4), "Odd", 1);
+        out.widget();
+        out.huge("0:12.4");
+        out.screen();
+        out.tab("Laps", true);
+        out.head(&[&"Lap", &"Time"]);
+        out.line(Some(0xff8000), &[&1, &"0:28.1"]);
+        out.check(7, "Beds", false);
+        out.field("What to do", "Add");
+        out.main_button("Start");
+        out.careful_button("Clear", "Clear it?", "All laps go.");
+        out.chart("Hits", [(0.5, true)].into_iter());
+        let mut ignored = BTreeSet::new();
+        let text = std::str::from_utf8(out.bytes()).unwrap();
+        let shown = guest.understand(text, &mut ignored);
+        let tints = shown.rows.iter().map(|r| match r {
+            Row::Text { tint, .. } => *tint,
+            _ => panic!("{r:?}"),
+        });
+        assert_eq!(tints.collect::<Vec<_>>(), [Some(BAD), None]);
+        assert_eq!(shown.widget, [Row::Huge("0:12.4".into())]);
+        let s = |text: &str| text.to_string();
+        let button = |name: &str, main, ask| Row::Button {
+            name: s(name),
+            main,
+            ask,
+        };
+        let screen = [
+            Row::Tab {
+                name: s("Laps"),
+                on: true,
+            },
+            Row::Cells {
+                head: true,
+                all: vec![s("Lap"), s("Time")],
+                tint: None,
+            },
+            Row::Cells {
+                head: false,
+                all: vec![s("1"), s("0:28.1")],
+                tint: Some(0xff8000),
+            },
+            Row::Check {
+                id: 7,
+                name: s("Beds"),
+                on: false,
+            },
+            Row::Field {
+                hint: s("What to do"),
+                button: s("Add"),
+            },
+            button("Start", true, None),
+            button("Clear", false, Some((s("Clear it?"), s("All laps go.")))),
+            Row::Chart(s("Hits"), vec![(0.5, true)]),
+        ];
+        assert_eq!(shown.screen, screen);
+        assert!(ignored.is_empty());
     }
 }
