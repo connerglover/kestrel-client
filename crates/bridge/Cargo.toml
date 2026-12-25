@@ -42,5 +42,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6.8", default-features = false, features = ["default-rt", "proxy"] }
 
+# So that it compiles. A Mac's OpenGL can't share pictures, so nothing of Kestrel shows in its game yet.
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "=30.0.2", default-features = false, features = ["vulkan-portability"] }
+
 [target.'cfg(unix)'.dependencies]
 libloading = "0.8.9"

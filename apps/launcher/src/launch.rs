@@ -146,7 +146,7 @@ pub fn start_official(library: &Library, build: &Build, game: &Game, way: &Way) 
     library.check_out()?;
     let command = game.command(&Launch {
         folder: &library.play_folder(),
-        addon: Some(crate::installed::lasting(addon()?, &library.root)?),
+        addon: Some(addon()?),
         session,
         server: address.map(|s| &*s.address),
         java: library.saved.start.java()?,

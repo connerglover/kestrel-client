@@ -7,7 +7,12 @@ const SIZE: [u32; 2] = [320, 200];
 const WINDOW: g::TextureFormat = g::TextureFormat::Bgra8Unorm;
 
 fn gpu(full: bool) -> (g::Device, g::Queue) {
-    let instance = g::Instance::new(g::InstanceDescriptor::new_without_display_handle());
+    let mut wanted = g::InstanceDescriptor::new_without_display_handle();
+    if cfg!(windows) {
+        // As in the game. DirectX's compiler refuses some of these shaders.
+        wanted.backends = g::Backends::VULKAN;
+    }
+    let instance = g::Instance::new(wanted);
     let adapter = pollster::block_on(instance.request_adapter(&g::RequestAdapterOptions {
         power_preference: g::PowerPreference::HighPerformance,
         ..Default::default()

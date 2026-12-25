@@ -1,10 +1,8 @@
 //! How this Kestrel got here. A folder can be replaced by Kestrel itself. The others
-//! can't be written to, and an AppImage is only there while its launcher runs.
+//! can't be written to. The files in an AppImage stay until both the launcher and a game
+//! that it started are closed.
 use crate::library::Result;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
@@ -61,53 +59,6 @@ pub fn program() -> Result<PathBuf> {
     })
 }
 
-/// The add-on for a game that may run longer than this launcher.
-pub fn lasting(addon: PathBuf, data: &Path) -> Result<PathBuf> {
-    let Kind::AppImage(image) = kind() else {
-        return Ok(addon);
-    };
-    let made = fs::metadata(&image).and_then(|m| m.modified());
-    let made = made.map_err(|e| format!("{} can't be read. {e}", image.display()))?;
-    let made = made.duration_since(std::time::UNIX_EPOCH);
-    let made = made.map_or(0, |d| d.as_millis());
-    let name = format!("{}-{made}", crate::update::NOW);
-    let from = addon.parent().ok_or("The add-on has no folder.")?;
-    keep(from, &data.join("addon"), &name)
-        .map(|to| to.join("kestrel.jar"))
-        .map_err(|e| format!("The add-on can't be put in {}. {e}", data.display()))
-}
-/// Copy a folder to `name` in `all`, unless it is there, and remove the older ones.
-fn keep(from: &Path, all: &Path, name: &str) -> std::io::Result<PathBuf> {
-    let to = all.join(name);
-    if to.is_dir() {
-        return Ok(to);
-    }
-    fs::create_dir_all(all)?;
-    // A copy that was cut off never gets the name.
-    let half = tempfile::tempdir_in(all)?;
-    copy(from, &half.path().join("addon"))?;
-    fs::rename(half.path().join("addon"), &to)?;
-    drop(half);
-    for old in fs::read_dir(all)?.flatten().filter(|f| f.path() != to) {
-        // A game that still uses one keeps its open files.
-        let _ = fs::remove_dir_all(old.path());
-    }
-    Ok(to)
-}
-fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
-    fs::create_dir_all(to)?;
-    for file in fs::read_dir(from)? {
-        let file = file?;
-        let to = to.join(file.file_name());
-        if file.file_type()?.is_dir() {
-            copy(&file.path(), &to)?;
-        } else {
-            fs::copy(file.path(), &to)?;
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,24 +82,5 @@ mod tests {
             );
             assert_eq!(kind("/opt/kestrel/kestrel-launcher", ""), Kind::Folder);
         }
-    }
-    #[test]
-    fn the_add_on_is_kept_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let (from, all) = (dir.path().join("from"), dir.path().join("all"));
-        fs::create_dir_all(from.join("plugins")).unwrap();
-        fs::write(from.join("kestrel.jar"), "1").unwrap();
-        fs::write(from.join("plugins/a.wasm"), "a").unwrap();
-        let one = keep(&from, &all, "1").unwrap();
-        assert_eq!(fs::read(one.join("plugins/a.wasm")).unwrap(), b"a");
-        fs::write(from.join("kestrel.jar"), "2").unwrap();
-        // A game may be using it, so it isn't written again.
-        assert_eq!(
-            fs::read(keep(&from, &all, "1").unwrap().join("kestrel.jar")).unwrap(),
-            b"1"
-        );
-        let two = keep(&from, &all, "2").unwrap();
-        assert_eq!(fs::read(two.join("kestrel.jar")).unwrap(), b"2");
-        assert_eq!(fs::read_dir(&all).unwrap().count(), 1);
     }
 }
