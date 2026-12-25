@@ -26,7 +26,7 @@ use kestrel_plugins::{
     About, Choices, Kind, Plugins, Row,
     about::{self, CHANGES, Found, PAUSE},
     choices::{self, THEME},
-    live::{Card, FRAMES, Frames, Game, News, Places, Pressed, SETTINGS, Wheel, Wire},
+    live::{Act, Card, FRAMES, Frames, Game, News, Places, Pressed, SETTINGS, Wheel, Wire},
     panel,
 };
 use kestrel_render::Part;
@@ -225,7 +225,8 @@ fn game(block: &mut Block) -> Result<Game, String> {
         + long::<Places>()
         + long::<News>()
         + long::<Wheel>()
-        + long::<Pressed>();
+        + long::<Pressed>()
+        + long::<Act>();
     let whole = long::<Game>();
     let mut bytes = vec![0; own];
     bytes.extend_from_slice(block.bytes(whole - own - later)?);
@@ -2042,6 +2043,10 @@ impl Host {
             };
             game.wheel.turned = block.int()?;
             let mined = block.int()?;
+            game.act = Act {
+                creature: block.on()?.into(),
+                bow: block.num()?,
+            };
             game.frames = Frames {
                 count: self.frames,
                 times: self.times,
@@ -2129,6 +2134,15 @@ impl Host {
         self.shown.speed = self.speed.panel(now, &self.options);
         self.shown.message = self.book.message(now).into();
         let mut changes = self.plugins.changes();
+        // The crosshair is the player's own drawing. A plugin can't hand over a whole one.
+        if changes.get("crosshair") == Some(&7.)
+            && let Some(about) = self.plugins.all().find(|a| a.id == "crosshair")
+        {
+            let code = self.choices.value(about, "drawing");
+            let names = CHANGES.iter().filter(|c| c.0.starts_with("crosshair_row_"));
+            let rows = about::rows(code.as_str().unwrap_or_default());
+            changes.extend(names.map(|c| c.0).zip(rows));
+        }
         // Kestrel's own light has this already.
         if !self.options.shaders() {
             let now = changes.entry("bright").or_insert(0.);

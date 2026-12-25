@@ -226,6 +226,13 @@ groups! {
         /// Whether the plugin's own screen is open.
         open: u8,
     }
+    /// Also `aim`.
+    Act {
+        /// You aim at a creature in reach that is no player.
+        creature: u8,
+        /// How far your bow is drawn, up to 1. 0 without one.
+        bow: f32,
+    }
     Game {
         settings: [f32; SETTINGS],
         /// Whether each key that belongs to a setting is held.
@@ -244,6 +251,7 @@ groups! {
         news: News,
         wheel: Wheel,
         pressed: Pressed,
+        act: Act,
     }
 }
 

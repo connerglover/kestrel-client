@@ -2,7 +2,7 @@
 //! the game's menu share it, so both show and change the same things.
 use crate::{
     About, Choices, Kind, Result, Setting,
-    about::{self, color},
+    about::{self, GRID, color},
 };
 use kestrel_interface::Value;
 use serde_json::Value as Json;
@@ -10,6 +10,8 @@ use std::{collections::BTreeMap, rc::Rc};
 
 /// Settings are named plugin.ID.SETTING, next to a menu's other settings.
 const START: &str = "plugin.";
+/// The choice that stands for a drawing, in another setting of its plugin.
+const DRAWN: &str = "Drawn";
 
 /// Names for keys, with the numbers the game uses. Mouse buttons are below 0.
 const KEYS: &[(i32, &str)] = &[
@@ -111,7 +113,7 @@ pub fn options(about: Option<(&About, &Choices)>) -> Value {
         let value = match s.kind {
             Kind::Toggle => (value == true).into(),
             Kind::Slider | Kind::Key => value.as_f64().unwrap_or(0.).into(),
-            Kind::Choice => value.as_str().unwrap_or_default().into(),
+            Kind::Choice | Kind::Drawing => value.as_str().unwrap_or_default().into(),
             // Colors that follow the theme come in as what they are now.
             Kind::Color => shade(&value),
         };
@@ -134,6 +136,11 @@ fn painted(id: &str, s: &Setting, value: &Json, seen: &Json) -> Value {
         Kind::Choice => "choice",
         Kind::Color => "color",
         Kind::Key => "key",
+        Kind::Drawing => "drawing",
+    };
+    let picture = |code: &str| match s.kind {
+        Kind::Drawing => Value::from(shape(code).as_str()),
+        _ => "".into(),
     };
     Value::map([
         ("id", id.into()),
@@ -153,7 +160,16 @@ fn painted(id: &str, s: &Setting, value: &Json, seen: &Json) -> Value {
             "choices",
             s.choices.iter().map(|c| Value::from(c.as_str())).collect(),
         ),
+        ("picture", picture(value.as_str().unwrap_or_default())),
+        ("pictures", s.choices.iter().map(|c| picture(c)).collect()),
     ])
+}
+/// A drawing as the path of an icon.
+fn shape(code: &str) -> String {
+    let places = about::drawn(code).unwrap_or_default();
+    let on = places.iter().enumerate().filter(|p| *p.1);
+    on.map(|(i, _)| format!("M{} {}h1v1h-1z", i % GRID, i / GRID))
+        .collect()
 }
 /// A color that is written as #rrggbb.
 pub fn shade(value: &Json) -> Value {
@@ -262,7 +278,12 @@ pub fn act(
     }
     let known = matches!(
         action,
-        "option_press" | "option_choose" | "option_slide" | "option_type" | "option_reset"
+        "option_press"
+            | "option_choose"
+            | "option_slide"
+            | "option_type"
+            | "option_reset"
+            | "option_draw"
     );
     if !known {
         return None;
@@ -271,7 +292,51 @@ pub fn act(
         return Some(Ok(()));
     };
     let now = choices.value(about, &s.id);
+    // Whoever draws wants to see it, whatever shape was chosen before.
+    let user = about
+        .settings
+        .iter()
+        .find(|u| u.choices.iter().any(|c| c == DRAWN));
+    if s.kind == Kind::Drawing
+        && action != "option_reset"
+        && let Some(user) = user
+        && let Err(e) = choices.set(about, &user.id, &DRAWN.into())
+    {
+        return Some(Err(e));
+    }
+    if action == "option_draw" {
+        // The first place of a stroke decides whether it draws or wipes.
+        let Some((mut places, at, mirror, first)) = stroke(&now, args) else {
+            return Some(Ok(()));
+        };
+        if first {
+            choices.brush = !places[at];
+        }
+        let (x, y) = (at % GRID, at / GRID);
+        let across = GRID - 1;
+        let all = [
+            (x, y),
+            (across - x, y),
+            (x, across - y),
+            (across - x, across - y),
+        ];
+        for (x, y) in &all[..if mirror { 4 } else { 1 }] {
+            places[y * GRID + x] = choices.brush;
+        }
+        return Some(choices.set(about, &s.id, &about::code(&places).into()));
+    }
     Some(choices.set(about, &s.id, &changed(s, &now, action, args)))
+}
+/// A drawing, the place that is touched, whether all four quarters change and
+/// whether the stroke begins.
+fn stroke(now: &Json, args: &[Value]) -> Option<(Vec<bool>, usize, bool, bool)> {
+    let places = about::drawn(now.as_str()?)?;
+    let along = |i: usize| {
+        let at = args.get(i).and_then(Value::num).unwrap_or(0.);
+        ((at * GRID as f64) as usize).min(GRID - 1)
+    };
+    let yes = |i: usize| args.get(i).is_some_and(Value::truthy);
+    Some((places, along(2) * GRID + along(1), yes(3), yes(4)))
 }
 /// What one of the `option_` actions makes of a setting. It may not fit yet.
 pub fn changed(s: &Setting, now: &Json, action: &str, args: &[Value]) -> Json {
@@ -282,6 +347,19 @@ pub fn changed(s: &Setting, now: &Json, action: &str, args: &[Value]) -> Json {
     };
     match action {
         "option_press" => (*now != true).into(),
+        "option_choose" if s.kind == Kind::Drawing => {
+            let places = now.as_str().and_then(about::drawn).unwrap_or_default();
+            match &*word(1) {
+                "clear" => about::code(&[false; GRID * GRID]).into(),
+                "turn" => {
+                    let from = |i: usize| (GRID - 1 - i % GRID) * GRID + i / GRID;
+                    let turned = (0..places.len()).map(|i| places[from(i)]);
+                    about::code(&turned.collect::<Vec<_>>()).into()
+                }
+                other => other.into(),
+            }
+        }
+        "option_type" if s.kind == Kind::Drawing => word(1).trim().to_lowercase().into(),
         "option_choose" => word(1).to_lowercase_if(s.kind == Kind::Color).into(),
         "option_slide" => {
             let at = args.get(1).and_then(Value::num).unwrap_or(0.);
@@ -327,6 +405,52 @@ pub fn key(all: &[&About], choices: &mut Choices, id: &str, code: i32) -> Result
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_drawing_is_drawn_turned_and_shared() {
+        let empty = "0".repeat(57);
+        let text = format!(
+            r#"{{"id":"look","name":"Look","note":"A test","group":"Tests","settings":[
+            {{"id":"own","label":"Own","kind":"drawing","default":"{empty}","choices":["{empty}"]}},
+            {{"id":"shape","label":"Shape","kind":"choice","default":"Dot","choices":["Dot","Drawn"]}}]}}"#
+        );
+        let about: About = serde_json::from_str(&text).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let (mut choices, _) = Choices::open(&folder.path().join("plugins.json"), 1);
+        let mut go = |action: &str, args: &[Value]| {
+            let mut all = vec!["plugin.look.own".into()];
+            all.extend_from_slice(args);
+            act(&[&about], &mut choices, action, &all).unwrap().unwrap();
+            let code = choices.value(&about, "own");
+            about::rows(code.as_str().unwrap())
+        };
+        let draw = |x: f64, y: f64, all: bool, first: bool| {
+            [
+                ((x + 0.5) / 15.).into(),
+                ((y + 0.5) / 15.).into(),
+                all.into(),
+                first.into(),
+            ]
+        };
+        // A stroke along the top, in all quarters.
+        go("option_draw", &draw(0., 0., true, true));
+        let rows = go("option_draw", &draw(1., 0., true, false));
+        let both = f32::from(0b110_0000_0000_0011_u16);
+        assert_eq!((rows[0], rows[14], rows[7]), (both, both, 0.));
+        // One that begins on a point wipes.
+        assert_eq!(
+            go("option_draw", &draw(0., 0., false, true))[0],
+            f32::from(0b010_0000_0000_0011_u16)
+        );
+        let turned = go("option_choose", &["turn".into()]);
+        assert_eq!(
+            (turned[0], turned[1], turned[14]),
+            (16385. - 1., 16385., 16385.)
+        );
+        go("option_type", &["not a drawing".into()]);
+        assert_eq!(turned, go("option_type", &["12".into()]));
+        assert_eq!(go("option_choose", &["clear".into()]), [0.; 15]);
+        assert_eq!(choices.value(&about, "shape"), DRAWN);
+    }
     fn choices_follow(about: &About) {
         let folder = tempfile::tempdir().unwrap();
         let (mut choices, _) = Choices::open(&folder.path().join("plugins.json"), 1);

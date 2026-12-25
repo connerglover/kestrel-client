@@ -138,6 +138,8 @@ pub struct Choices {
     saved: Saved,
     /// The color of the HUD's text, as #rrggbb.
     ink: String,
+    /// Whether the stroke in a drawing draws or wipes.
+    pub(crate) brush: bool,
 }
 
 /// The nearest value a plugin's setting allows. Its colors can follow the theme.
@@ -170,6 +172,7 @@ impl Choices {
                 profile,
                 saved,
                 ink: "#f2e6cf".into(),
+                brush: true,
             },
             problem,
         )

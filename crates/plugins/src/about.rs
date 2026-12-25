@@ -21,7 +21,7 @@ pub const READS: &[(&str, &str)] = &[
     ("world", "the time, weather and place you are in"),
     ("server", "the server's address and your ping"),
     ("fight", "your own hits"),
-    ("aim", "whether you aim at a player in reach"),
+    ("aim", "whether you aim at someone in reach and draw a bow"),
     ("frames", "how long frames take"),
     ("card", "how busy your graphics card is"),
     ("places", "the places you marked in your notes"),
@@ -58,7 +58,7 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("outline_color", 0., 16777215.),
     ("outline_strength", 0., 1.),
     ("outline_width", 1., 10.),
-    ("crosshair", 0., 6.),
+    ("crosshair", 0., 7.),
     ("crosshair_color", 0., 16777215.),
     ("crosshair_size", 1., 20.),
     ("crosshair_gap", 0., 12.),
@@ -86,6 +86,22 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("crosshair_grow", 1., 2.),
     ("crosshair_spread", 0., 12.),
     ("crosshair_mark", 0., 1.),
+    // A drawing of 15 by 15, one bit for each place. Kestrel fills these in itself.
+    ("crosshair_row_0", 0., 32767.),
+    ("crosshair_row_1", 0., 32767.),
+    ("crosshair_row_2", 0., 32767.),
+    ("crosshair_row_3", 0., 32767.),
+    ("crosshair_row_4", 0., 32767.),
+    ("crosshair_row_5", 0., 32767.),
+    ("crosshair_row_6", 0., 32767.),
+    ("crosshair_row_7", 0., 32767.),
+    ("crosshair_row_8", 0., 32767.),
+    ("crosshair_row_9", 0., 32767.),
+    ("crosshair_row_10", 0., 32767.),
+    ("crosshair_row_11", 0., 32767.),
+    ("crosshair_row_12", 0., 32767.),
+    ("crosshair_row_13", 0., 32767.),
+    ("crosshair_row_14", 0., 32767.),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -98,7 +114,42 @@ pub enum Kind {
     Color,
     /// A key or mouse button, as the game numbers them. 0 is none.
     Key,
+    /// 15 by 15 places, written as 57 hexadecimal digits. The choices are ones to begin with.
+    Drawing,
 }
+
+/// How many places a drawing has on each side.
+pub const GRID: usize = 15;
+/// The digits of a drawing. The last three bits are left empty.
+const DIGITS: usize = (GRID * GRID).div_ceil(4);
+/// The places of a drawing from the top left, row by row.
+pub fn drawn(code: &str) -> Option<Vec<bool>> {
+    if code.len() != DIGITS {
+        return None;
+    }
+    let mut all = Vec::with_capacity(DIGITS * 4);
+    for c in code.chars() {
+        let n = c.to_digit(16)?;
+        all.extend((0..4).rev().map(|i| n >> i & 1 != 0));
+    }
+    let spare = all.split_off(GRID * GRID);
+    (!spare.contains(&true)).then_some(all)
+}
+pub fn code(places: &[bool]) -> String {
+    let digit =
+        |four: &[bool]| (0..4).fold(0, |n, i| n * 2 + u32::from(four.get(i) == Some(&true)));
+    let digits = places
+        .chunks(4)
+        .map(|four| char::from_digit(digit(four), 16));
+    digits.flatten().collect()
+}
+/// Each row as one number, its left end first.
+pub fn rows(code: &str) -> Vec<f32> {
+    let row = |r: &[bool]| r.iter().fold(0_u16, |n, on| n * 2 + u16::from(*on));
+    let places = drawn(code).unwrap_or_default();
+    places.chunks(GRID).map(|r| f32::from(row(r))).collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Setting {
@@ -231,6 +282,7 @@ impl Setting {
                 let n = color(value.as_str()?)?;
                 Some(format!("#{n:06x}").into())
             }
+            Kind::Drawing => drawn(value.as_str()?).map(|p| code(&p).into()),
             // Mouse buttons are negative.
             Kind::Key => {
                 let n = value.as_i64()?;
@@ -248,6 +300,8 @@ impl Setting {
                 at.unwrap_or(0) as f32
             }
             Kind::Color => value.as_str().and_then(color).unwrap_or(0) as f32,
+            // One number has no room for it.
+            Kind::Drawing => 0.,
         }
     }
     fn check(&self) -> Result<()> {
@@ -264,6 +318,7 @@ impl Setting {
                     && unique.len() == self.choices.len()
                     && self.choices.iter().all(|c| plain(c, 32))
             }
+            Kind::Drawing => self.choices.iter().all(|c| drawn(c).is_some()),
             _ => true,
         };
         let text = plain(&self.label, 48)

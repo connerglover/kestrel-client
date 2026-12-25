@@ -30,7 +30,7 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
   - [x] Five separate shaders instead of looks, all drawn by Kestrel in wgpu: Competitive, Classic, Enhanced, Fantasy and Photoreal ([evidence](docs/real-game.md#how-the-world-is-drawn)). The owner's look is open. The shader is chosen in a dropdown, as the owner asked.
     - 120 FPS on a Celeron N3050 is a goal that nobody has measured. Its Windows driver has no Vulkan, which Kestrel needs, so that takes drawing through OpenGL first.
     - Not compared with Minecraft's picture: the Nether, other resource packs and other graphics cards. Rain and lightning in motion were only seen in still pictures.
-  - [ ] A better crosshair, with one of your own drawn on a grid.
+  - [x] A better crosshair, with one of your own drawn on a grid. Tried in the game on 2026-12-24: drawing, beginning with a ready one, the color on a villager and closing in with a bow. Not tried: a real player, the code pasted by hand, and Hypixel, where reactions are off. It moves to its own page once the new settings are approved.
   - [ ] Performance and bug fixes known from other mods.
   - [ ] Controls as a keyboard, Graphics beside a live scene. Needs a preview that the owner approves.
   - [ ] What is missing from Lunar, OneClient and Sk1er's list ([docs/mods.md](docs/mods.md)).
@@ -80,7 +80,7 @@ Everything not listed here passed. All of it is built. The owner's second look i
 - [x] The pause menu blurs the game behind it.
 - [x] Widgets in the pause menu, from the approved preview: a media player, a clock, six more and widgets from plugins. [Evidence and gaps](docs/real-game.md#widgets-in-the-pause-menu). Still open: the owner's look at it in the game, and the media player with real apps.
 - [x] Old animations, sharing one look for all readouts, and more options for them. [Every mod of Lunar and OneClient](docs/mods.md) has its state there. Measured on 2026-12-23 in the original game: holding attack on a block no longer keeps blocking from starting, and the hand swings every four ticks. The mouse wheel for the zoom was only checked in tests.
-- [ ] The rest of the owner's list: a crosshair to draw, the block indicator, block highlights, waypoints in the world and an item counter. Previews first.
+- [ ] The rest of the owner's list: the block indicator, block highlights, waypoints in the world and an item counter. Previews first.
 - [ ] Skies that a resource pack brings for OptiFine aren't supported.
 - Later: the comparison with Lunar.
 

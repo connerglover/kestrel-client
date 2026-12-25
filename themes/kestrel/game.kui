@@ -490,6 +490,7 @@ part Control(c, place) {
     if not contains(c.id, "hud.") and not contains(c.id, "hud@") { Star(c.id, c.label) } else if c.id == "hud.scale" { box { width: 28 } }
   }
   if c.kind == "color" { Shades(c) }
+  if c.kind == "drawing" { Drawing(c) }
   if dropped == c.id {
     column {
       self: end  width: 260  max_height: 250  scroll: true  padding: 4  margin: [0, 0, 10, 0]  radius: 2  fill: sunk  opacity: away ? 0 : 1
@@ -497,6 +498,43 @@ part Control(c, place) {
     }
   }
   box { height: 1  fill: away ? clear : rule }
+}
+// Fifteen by fifteen points to draw on, and some to begin with.
+state mirrored = true
+part Drawing(c) {
+  column {
+    gap: 10  margin: [2, 0, 12, 0]  shrink: 0  opacity: away ? 0 : 1
+    row {
+      gap: 6  wrap: true
+      each p in c.pictures {
+        let code = pick(c.choices, index)
+        row { radius: 2  label: "Drawing " + (index + 1)  on click { option_choose(c.id, code) }  box { width: 44  height: 44  radius: 2  align: center  justify: center  fill: hover ? hovered : sunk  border: 2  border_color: c.text == code ? accent : clear  icon { path: p  view: 15  width: 30  height: 30  color: ink } } }
+      }
+    }
+    row {
+      gap: 14
+      box {
+        width: 240  height: 240  shrink: 0  fill: sunk  label: "Your drawing"  value: 0.5  step: 0
+        on slide { option_draw(c.id, at, down, mirrored) }
+        box { absolute: true  left: 112  top: 0  width: 16  height: 240  fill: base }
+        box { absolute: true  left: 0  top: 112  width: 240  height: 16  fill: base }
+        each n in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] { box { absolute: true  left: n * 16  top: 0  width: 1  height: 240  fill: rule }  box { absolute: true  left: 0  top: n * 16  width: 240  height: 1  fill: rule } }
+        icon { absolute: true  left: 0  top: 0  path: c.picture  view: 15  width: 240  height: 240  color: accent }
+      }
+      column {
+        gap: 6  grow: 1  width: 0  min_width: 0
+        row { gap: 10  align: center  Name("All quarters")  row { radius: 2  label: "Draw in all quarters" + (mirrored ? ", on" : ", off")  on click { set mirrored = not mirrored }  Switch(mirrored) } }
+        row { radius: 2  on click { option_choose(c.id, "turn") }  Small("Turn", false) }
+        row { radius: 2  on click { option_choose(c.id, "clear") }  Small("Clear", false) }
+        text { text: "Its code, to share or paste"  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] }
+        if typing == c.id {
+          box { height: 30  Field()  input { bind: typed  label: "Code of the drawing"  autofocus: true  limit: 80  height: 30  padding: [0, 8]  size: 13  on submit { option_type(c.id, typed)  set typing = "" }  on leave { option_type(c.id, typed)  set typing = "" } } }
+        } else {
+          row { height: 30  padding: [0, 8]  radius: 2  align: center  clip: true  fill: hover ? faint : sunk  label: "Code of the drawing, change it"  on click { set typed = c.text  set typing = c.id }  text { text: c.text  size: 13  color: soft } }
+        }
+      }
+    }
+  }
 }
 // Every setting on one of the game's pages.
 part Group(id, name) {

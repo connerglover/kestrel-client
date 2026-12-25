@@ -58,7 +58,7 @@ public final class Plugins {
     private static int zoom, zoomSlow, zoomGlide, zoomWheel, steady, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
             fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
             boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong,
-            handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossDot, crossOutline, crossStrength,
+            handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossRows, crossDot, crossOutline, crossStrength,
             crossBlend, crossThird;
 
     private static int[] watched = {};
@@ -134,6 +134,7 @@ public final class Plugins {
         crossGrow = place("crosshair_grow");
         crossSpread = place("crosshair_spread");
         crossMark = place("crosshair_mark");
+        crossRows = place("crosshair_row_0");
         crossDot = place("crosshair_dot");
         crossOutline = place("crosshair_outline");
         crossStrength = place("crosshair_strength");
@@ -361,6 +362,14 @@ public final class Plugins {
         b.putInt(won).putInt(swings).putInt(landed).putFloat(reaches);
         b.putInt(wheel);
         b.putInt(mined);
+        Entity aimed = client.result != null && client.result.type == net.minecraft.util.hit.BlockHitResult.Type.ENTITY
+                ? client.result.entity : null;
+        flag(b, aimed instanceof LivingEntity && !(aimed instanceof PlayerEntity) && !aimed.isInvisible()
+                && !(aimed instanceof net.minecraft.entity.decoration.ArmorStandEntity));
+        ItemStack used = p.isUsingItem() ? p.getUsedItem() : null;
+        float drawn = used != null && used.getItem() instanceof net.minecraft.item.BowItem ? p.getItemUseTicks() / 20f : 0;
+        // As the bow works it out for the arrow.
+        b.putFloat(drawn > 0 ? Math.min(1, Math.max(0.01f, (drawn * drawn + drawn * 2) / 3)) : 0);
     }
 
     private static int chunks;
@@ -1075,6 +1084,8 @@ public final class Plugins {
             edge(-size - wide, size, size + wide, size + wide, more);
             edge(-size - wide, -size, -size, size, more);
             edge(size, -size, size + wide, size, more);
+        } else if (shape == 7) {
+            drawing(wide, more);
         } else {
             float low = size * 1.2f + more;
             float side = size + more;
@@ -1087,8 +1098,31 @@ public final class Plugins {
             GL11.glVertex2f(size - wide * 1.6f - more, low);
             GL11.glEnd();
         }
-        if (on(crossDot) && shape != 0 && shape != 2) {
+        if (on(crossDot) && shape != 0 && shape != 2 && shape != 7) {
             edge(-half, -half, half, half, more);
+        }
+    }
+
+    /** What the player drew. The place in the middle is the one that aims. */
+    private static void drawing(float wide, float more) {
+        float unit = wide * get(crossGrow, 1);
+        float spread = get(crossSpread, 0);
+        for (int y = -7; y <= 7; y++) {
+            int row = Math.round(get(crossRows + y + 7, 0));
+            for (int x = -7; x <= 7; x++) {
+                if ((row >> 7 - x & 1) == 0) {
+                    continue;
+                }
+                int from = x;
+                // Places beside each other are one bar, unless they move apart.
+                while (spread == 0 && x < 7 && (row >> 6 - x & 1) != 0) {
+                    x++;
+                }
+                float right = Math.abs(x) >= Math.abs(y) ? Integer.signum(x) * spread : 0;
+                float down = Math.abs(y) >= Math.abs(x) ? Integer.signum(y) * spread : 0;
+                edge((from - 0.5f) * unit + right, (y - 0.5f) * unit + down, (x + 0.5f) * unit + right,
+                        (y + 0.5f) * unit + down, more);
+            }
         }
     }
 

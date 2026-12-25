@@ -331,7 +331,7 @@ fn a_crosshair_reacts_only_where_it_may() {
     let Some(mut all) = all() else { return };
     let mut game = Game::default();
     let mut names = |game: &Game| -> Vec<_> {
-        let on = [("player", 3.), ("hit", 1.)];
+        let on = [("player", 3.), ("creature", 1.), ("bow", 1.), ("hit", 1.)];
         let shown = with(&mut all, "crosshair", game, &on);
         let reactions = ["tint", "grow", "spread", "mark"];
         let names = shown.changes.into_keys();
@@ -347,6 +347,14 @@ fn a_crosshair_reacts_only_where_it_may() {
     game.aim.player = 1;
     assert_eq!(names(&game), ["crosshair_grow", "crosshair_tint"]);
     game.aim.player = 0;
+    game.act.creature = 1;
+    assert_eq!(names(&game), ["crosshair_tint"]);
+    (game.act.creature, game.act.bow) = (0, 0.5);
+    game.always.now += 50;
+    assert_eq!(names(&game), ["crosshair_spread"]);
+    game.act.bow = 0.;
+    game.always.now += 100;
+    assert!(names(&game).is_empty());
     game.fight.hits += 1;
     assert_eq!(names(&game), ["crosshair_mark"]);
     game.always.now += 300;

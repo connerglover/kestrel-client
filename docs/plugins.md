@@ -106,6 +106,7 @@ A setting has an `id`, `label`, `kind`, `default` and an optional `note`. `under
 | `slider` | `min` `max` `step`, optional `unit` | `g.num(n)` |
 | `choice` | `choices` | `g.choice(n)`, counted from 0 |
 | `color` | A default such as `"#ff4d4d"` | `g.num(n)` |
+| `drawing` | `choices` with the codes of drawings to begin with, and a default. It fills the crosshair when its shape is 7, so it only suits a crosshair | |
 | `key` | A [key number](../crates/plugins/src/panel.rs), or 0 for none | `g.held(n)` |
 
 A plugin only says what it shows. Its letters, colors, corners and border come from the theme of the HUD that the player chose, or from a look of its own that they gave it. Every plugin in the groups HUD and Movement also gets settings for its scale and for the word beside its number. Kestrel adds them, so the plugin does nothing for it. `"look": ["size"]` keeps only some of `size` `word`, for a plugin that has no word.
@@ -125,7 +126,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | `world` | `g.world` | Time, weather, light, biome, resource pack |
 | `server` | `g.server` | Address, ping, player count |
 | `fight` | `g.fight` | Your hits, hits on you, and the reach of your last hit |
-| `aim` | `g.aim` | Whether you aim at a player you can see and reach |
+| `aim` | `g.aim` | Whether you aim at a player you can see and reach. `g.act` has the same for any other creature, and how far a bow is drawn |
 | `frames` | `g.frames` | How long each of the last 120 frames took |
 | `card` | `g.card` | Name, load, heat and memory of the graphics card. What its driver doesn't say is -1 |
 | `places` | `g.places` | Up to 16 places you marked in your notes, nearest first |
@@ -134,7 +135,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.
 
-On Hypixel `aim` is always no and `g.aim.off` is set. Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962) forbid what they don't clearly allow, and a crosshair that reacts to players is not on the list. The servers are in `NO_AIM` in [book.rs](../crates/bridge/src/book.rs).
+On Hypixel `aim` and `g.act.creature` are always no and `g.aim.off` is set. Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962) forbid what they don't clearly allow, and a crosshair that reacts to players is not on the list. The servers are in `NO_AIM` in [book.rs](../crates/bridge/src/book.rs).
 
 # What it can show and change
 

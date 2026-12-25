@@ -137,7 +137,7 @@ impl Guest {
                 "world" => seen.world = game.world,
                 "server" => seen.server = game.server,
                 "fight" => seen.fight = game.fight,
-                "aim" => seen.aim = game.aim,
+                "aim" => (seen.aim, seen.act) = (game.aim, game.act),
                 "frames" => seen.frames = game.frames,
                 "card" => seen.card = game.card,
                 "places" => seen.places = game.places,

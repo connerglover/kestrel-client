@@ -2,19 +2,23 @@
 #![no_std]
 
 const SHAPE: usize = 0;
-const COLOR: usize = 1;
-const SIZE: usize = 2;
-const GAP: usize = 3;
-const WIDTH: usize = 4;
-const DOT: usize = 5;
-const OUTLINE: usize = 6;
-const STRENGTH: usize = 7;
-const BLEND: usize = 8;
-const THIRD: usize = 9;
-const PLAYER: usize = 10;
-const TINT: usize = 11;
-const MOVING: usize = 12;
-const HIT: usize = 13;
+// Kestrel itself reads the drawing, which is setting 1.
+const COLOR: usize = 2;
+const SIZE: usize = 3;
+const GAP: usize = 4;
+const WIDTH: usize = 5;
+const DOT: usize = 6;
+const OUTLINE: usize = 7;
+const STRENGTH: usize = 8;
+const BLEND: usize = 9;
+const THIRD: usize = 10;
+const PLAYER: usize = 11;
+const TINT: usize = 12;
+const CREATURE: usize = 13;
+const CREATURE_TINT: usize = 14;
+const MOVING: usize = 15;
+const BOW: usize = 16;
+const HIT: usize = 17;
 struct Seen {
     hits: i32,
     when: i32,
@@ -26,7 +30,8 @@ struct Seen {
 
 kestrel_sdk::plugin!(
     r##"{"id": "crosshair", "name": "Crosshair", "note": "Your own crosshair, and how it reacts. Reactions are off on servers known to forbid them.", "group": "Game HUD", "reads": ["keys", "fight", "aim"], "changes": ["crosshair", "crosshair_color", "crosshair_size", "crosshair_gap", "crosshair_width", "crosshair_dot", "crosshair_outline", "crosshair_strength", "crosshair_blend", "crosshair_third", "crosshair_tint", "crosshair_grow", "crosshair_spread", "crosshair_mark"], "settings": [
-    {"id": "shape", "label": "Shape", "kind": "choice", "default": "Cross", "choices": ["Minecraft", "Cross", "Dot", "Circle", "Square", "Arrow", "None"]},
+    {"id": "shape", "label": "Shape", "kind": "choice", "default": "Cross", "choices": ["Minecraft", "Cross", "Dot", "Circle", "Square", "Arrow", "None", "Drawn"]},
+    {"id": "drawing", "label": "Your drawing", "note": "Thickness is how large each point is.", "kind": "drawing", "default": "000000000400080010002000001e3c000002000400080010000000000", "choices": ["000000000400080010002000001e3c000002000400080010000000000", "000000000000080010002000400ff8010002000400080000000000000", "0000000000000000000020004003e0010002000000000000000000000", "000000000000000000000000000080000000000000000000000000000", "000000001f0063010106030802100420086030404063007c000000000", "000000001f0063010106030802108420086030404063007c000000000", "000000000000000000000000001e3c000002000400080010000000000", "000000000000808082008800000000000008802080808000000000000", "000000000000000000000000000080028008802080808000000000000", "00000000ffe10042008401080210042008401080210043ff800000000", "00000000e0e1004200800000000000000000008021004383800000000", "000000000400140044010404041004101010401100140010000000000"]},
     {"id": "color", "label": "Color", "kind": "color", "default": "#ffffff"},
     {"id": "size", "label": "Size", "kind": "slider", "default": 5.0, "min": 1, "max": 20, "step": 1},
     {"id": "gap", "label": "Gap", "kind": "slider", "default": 2.0, "min": 0, "max": 12, "step": 1},
@@ -38,7 +43,10 @@ kestrel_sdk::plugin!(
     {"id": "third", "label": "Show in third person", "kind": "toggle", "default": false},
     {"id": "player", "under": "Reactions", "label": "On a player in reach", "kind": "choice", "default": "Stay", "choices": ["Stay", "Color", "Grow", "Both"]},
     {"id": "tint", "label": "Color on a player", "kind": "color", "default": "#ff4d4d"},
+    {"id": "creature", "label": "On a creature in reach", "kind": "choice", "default": "Stay", "choices": ["Stay", "Color", "Grow", "Both"]},
+    {"id": "creature_tint", "label": "Color on a creature", "kind": "color", "default": "#ffc46b"},
     {"id": "moving", "label": "While moving", "kind": "choice", "default": "Stay", "choices": ["Stay", "Spread"]},
+    {"id": "bow", "label": "Close in while drawing a bow", "note": "It is together once the shot is as strong as it gets.", "kind": "toggle", "default": false},
     {"id": "hit", "label": "Short mark after a hit", "kind": "toggle", "default": false}
 ]}"##,
     Seen = Seen {
@@ -70,16 +78,24 @@ kestrel_sdk::plugin!(
         if g.aim.off != 0 {
             return;
         }
-        let way = g.choice(PLAYER);
-        if g.aim.player != 0 && way & 1 != 0 {
-            out.set("crosshair_tint", g.num(TINT));
+        let (way, tint) = if g.aim.player != 0 {
+            (g.choice(PLAYER), TINT)
+        } else if g.act.creature != 0 {
+            (g.choice(CREATURE), CREATURE_TINT)
+        } else {
+            (0, TINT)
+        };
+        if way & 1 != 0 {
+            out.set("crosshair_tint", g.num(tint));
         }
-        if g.aim.player != 0 && way & 2 != 0 {
+        if way & 2 != 0 {
             out.set("crosshair_grow", 1.35);
         }
         let k = &g.keys;
         let moves = k.forward | k.left | k.back | k.right | k.jump != 0;
-        let to = if moves && g.choice(MOVING) == 1 {
+        let to = if g.on(BOW) && g.act.bow > 0. {
+            (1. - g.act.bow) * 7.
+        } else if moves && g.choice(MOVING) == 1 {
             4.
         } else {
             0.

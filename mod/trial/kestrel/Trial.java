@@ -564,6 +564,11 @@ public final class Trial implements Runnable {
                 Hooks.say("Trial build " + rest + " " + (System.nanoTime() - builds) / 1000000 + " ms, "
                         + Terrain.count + " sections");
                 builds = 0;
+            } else if (words[0].equals("draw")) {
+                net.minecraft.client.option.KeyBinding.setKeyPressed(client.options.useKey.getCode(), rest.equals("on"));
+                if (rest.equals("on")) {
+                    net.minecraft.client.option.KeyBinding.onKeyPressed(client.options.useKey.getCode());
+                }
             } else if (words[0].equals("sight")) {
                 Hooks.say("Trial sight " + rest + " hidden " + Sight.hidden + ", declined " + Hooks.outside("level://a/../../x")
                         + Hooks.outside("level://C:/x") + Hooks.outside("level://World 1/resources.zip")

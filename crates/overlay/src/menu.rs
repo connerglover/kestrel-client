@@ -115,6 +115,8 @@ pub const CONTRACT: Contract = Contract {
         ("shader_preset", 1),
         ("options_reset", 0),
         ("option_type", 2),
+        // A drawing, where it is touched from 0 to 1, and whether all quarters change.
+        ("option_draw", 4),
         ("option_reset", 1),
         ("favorite", 1),
         ("look_undo", 0),
@@ -349,6 +351,8 @@ pub struct Menu {
     larges: u32,
     /// The setting whose slider is being dragged.
     holding: String,
+    /// The last press of the mouse button drew something already.
+    drew: bool,
     down: bool,
     now: f64,
     zoom: f32,
@@ -584,6 +588,7 @@ impl Menu {
             asked: BTreeSet::new(),
             larges: 0,
             holding: String::new(),
+            drew: false,
             down: false,
             now: 0.,
             zoom: 1.,
@@ -1154,6 +1159,7 @@ impl Menu {
             self.holding.clear();
         }
         if down {
+            self.drew = false;
             self.ui.pointer_down();
         } else {
             self.ui.pointer_up();
@@ -1284,7 +1290,11 @@ impl Menu {
             self.message = problem;
         }
         let mut asks = Vec::new();
-        for command in self.ui.take_commands() {
+        for mut command in self.ui.take_commands() {
+            if &*command.name == "option_draw" {
+                let first = !std::mem::replace(&mut self.drew, true);
+                command.args.push(first.into());
+            }
             let text = |i: usize| command.args[i].text().to_string();
             self.toggled |= &*command.name == "option_press";
             match &*command.name {
@@ -2254,6 +2264,32 @@ mod tests {
         w.ui.insert("200");
         w.click("Menus");
         assert_eq!(w.options.lens("fov"), 120.);
+    }
+
+    #[test]
+    fn a_crosshair_is_drawn_in_the_menu() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = Walk::new(dir.path());
+        let facts = serde_json::json!({
+            "plugins": [{"id": "crosshair", "name": "Crosshair", "note": "", "group": "HUD", "first": true, "on": true, "settings": [
+                {"id": "plugin.crosshair.drawing", "label": "Drawing", "kind": "drawing", "text": "0", "choices": ["0"], "picture": "", "pictures": [""]}]}],
+        });
+        let facts = facts.as_object().unwrap().iter();
+        w.facts = facts.map(|(k, v)| (k.clone(), value(v))).collect();
+        w.wait();
+        w.click("Settings");
+        w.click("HUD");
+        w.click("Settings of Crosshair");
+        w.ui.pointer_moved(Some([800., 400.]));
+        w.ui.wheel(0., 300.);
+        w.wait();
+        w.point("Your drawing", 0.1);
+        w.ui.pointer_down();
+        assert_eq!(w.done(), ["option_draw"]);
+        w.ui.pointer_moved(Some([0., 0.]));
+        assert_eq!(w.done(), ["option_draw"]);
+        w.ui.pointer_up();
+        assert!(w.done().is_empty());
     }
 
     #[test]

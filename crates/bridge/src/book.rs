@@ -161,6 +161,7 @@ impl Book {
             game.places = self.notes.near(here, self.at, self.dimension);
             if here.server.as_deref().is_some_and(forbids) {
                 game.aim = Aim { player: 0, off: 1 };
+                game.act.creature = 0;
             }
         }
         if now - self.told > NEXT
