@@ -85,6 +85,7 @@ state mark_name = ""
 state span = "Today"     // Which days the stats are about
 state who = ""         // What is asked about a profile, such as "rename 2"
 state who_name = ""
+state more_of = 0      // The profile whose other buttons show
 state sure = ""        // The backup that is about to be used or deleted
 state more_backups = false
 state measured = "Simple" // How much the page about speed says
@@ -188,6 +189,9 @@ let i_general = "M1 2h2v1h-2zM5 2h2v1h-2zM1 3h2v1h-2zM5 3h2v1h-2zM1 4h14v1h-14zM
 let i_check = "M13 3h2v1h-2zM12 4h3v1h-3zM11 5h3v1h-3zM10 6h3v1h-3zM1 7h2v1h-2zM9 7h3v1h-3zM1 8h3v1h-3zM8 8h3v1h-3zM2 9h3v1h-3zM7 9h3v1h-3zM3 10h6v1h-6zM4 11h4v1h-4zM5 12h2v1h-2z"
 let i_clock = "M5 1h6v1h-6zM3 2h10v1h-10zM2 3h3v1h-3zM11 3h3v1h-3zM2 4h2v1h-2zM7 4h2v1h-2zM12 4h2v1h-2zM1 5h2v1h-2zM7 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM7 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM7 7h5v1h-5zM13 7h2v1h-2zM1 8h2v1h-2zM7 8h5v1h-5zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM2 10h2v1h-2zM12 10h2v1h-2zM2 11h3v1h-3zM11 11h3v1h-3zM3 12h10v1h-10zM5 13h6v1h-6z"
 let i_map = "M1 3h4v11h-4zM6 2h4v11h-4zM11 3h4v11h-4z"
+let i_folder = "M1 1h6v1h-6zM1 2h7v1h-7zM1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM1 6h2v1h-2zM4 6h11v1h-11zM1 7h2v1h-2zM4 7h11v1h-11zM1 8h2v1h-2zM4 8h11v1h-11zM1 9h2v1h-2zM4 9h11v1h-11zM1 10h14v1h-14zM1 11h14v1h-14z"
+let i_copy = "M1 0h9v1h-9zM1 1h9v1h-9zM1 2h2v1h-2zM8 2h2v1h-2zM1 3h2v1h-2zM5 3h8v1h-8zM1 4h2v1h-2zM5 4h8v1h-8zM1 5h2v1h-2zM5 5h2v1h-2zM11 5h2v1h-2zM1 6h2v1h-2zM5 6h2v1h-2zM11 6h2v1h-2zM1 7h6v1h-6zM11 7h2v1h-2zM1 8h6v1h-6zM11 8h2v1h-2zM5 9h2v1h-2zM11 9h2v1h-2zM5 10h8v1h-8zM5 11h8v1h-8z"
+let i_record = "M5 0h6v1h-6zM3 1h10v1h-10zM2 2h12v1h-12zM2 3h12v1h-12zM1 4h14v1h-14zM1 5h14v1h-14zM1 6h14v1h-14zM1 7h14v1h-14zM2 8h12v1h-12zM2 9h12v1h-12zM3 10h10v1h-10zM5 11h6v1h-6z"
 let i_right = "M8 3h2v1h-2zM8 4h3v1h-3zM9 5h3v1h-3zM10 6h3v1h-3zM1 7h13v1h-13zM1 8h13v1h-13zM10 9h3v1h-3zM9 10h3v1h-3zM8 11h3v1h-3zM8 12h2v1h-2z"
 
 let title = status == "dead" ? "You died" : status == "save_failed" ? "Your world wasn't saved" : status == "terminal" ? "Crafting in the terminal" : status == "paused" ? "Paused" : "Kestrel"
@@ -271,6 +275,17 @@ part Small(name, danger) {
     height: 34  padding: pressed ? [4, 12, 0, 12] : [0, 12, 4, 12]  radius: 2  clip: true  align: center  justify: center  shrink: 0
     fill: hover ? (danger ? bad : hovered) : faint
     Edge(down, false)
+    Name(name)
+  }
+}
+// A button with a picture before its name.
+part Tool(name, shape, danger) {
+  row {
+    let down = pressed
+    height: 34  padding: pressed ? [4, 12, 0, 10] : [0, 12, 4, 10]  gap: 8  radius: 2  clip: true  align: center  justify: center  shrink: 0
+    fill: hover ? (danger ? bad : hovered) : faint  color: danger and not hover ? bad_ink : ink
+    Edge(down, false)
+    Glyph(shape, 14)
     Name(name)
   }
 }
@@ -840,7 +855,7 @@ part Ended() {
         row { radius: 2  on click { discard() }  Act("Quit without saving", "", true) }
       } else if over {
         row { radius: 4  on click { quit() }  Launch(here.server ? "Disconnect" : "Leave world", i_right) }
-        if not here.server { row { radius: 2  on click { set asking = "delete" }  Act("Delete world", i_trash, true) } }
+        if not here.server { row { radius: 2  on click { set asking = "delete" }  Tool("Delete world", i_trash, true) } }
       } else {
         row { radius: 4  on click { respawn() }  Launch("Respawn", i_heart) }
         if death and notes and notes.here != "" {
@@ -1164,7 +1179,7 @@ part Gap() { box { height: 1  fill: rule  margin: [short ? 4 : 8, slim ? 4 : 10]
 // Pages that the familiar menus reach through Options.
 let options_pages = ["hud", "look", "world", "speed", "controls", "sound", "chat", "player", "packs", "plugins", "profile", "general"]
 // Pages about what you did, instead of settings.
-let journal = contains(["here", "progress", "shots", "notes", "stats"], page)
+let journal = contains(["progress", "shots", "notes", "stats"], page)
 part Window() { if familiar { Old() } else { Frame() } }
 part Frame() {
   box {
@@ -1179,7 +1194,7 @@ part Frame() {
         width: slim ? 52 : 178  padding: [short ? 8 : 16, 8, 10, 8]  gap: 2  shrink: 0  scroll: true  fill: away ? clear : night  opacity: away ? 0 : 1
         if not slim { text { text: journal ? "Journal" : "Settings"  font: big  size: 27  weight: 400  line: 1.1  margin: [0, 10, short ? 4 : 10, 10]  shrink: 0 } }
         if journal {
-          if here { Entry("here", here.server ? "Server" : "This world", i_here)  Entry("progress", "Progress", i_progress) }
+          if here { Entry("progress", "Progress", i_progress) }
           if shots { Entry("shots", "Screenshots", i_shots)  Entry("notes", "Notes", i_note)  Entry("stats", "PvP stats", i_stats) }
         } else {
           Entry("hud", "HUD", i_hud)
@@ -1196,7 +1211,7 @@ part Frame() {
         }
         box { grow: 1 }
         if journal { Gap()  Entry("look", "Settings", i_general) }
-        else if here { Gap()  Entry("here", "Journal", i_note) }
+        else if here { Gap()  Entry("progress", "Journal", i_note) }
         else if shots { Gap()  Entry("shots", "Journal", i_note) }
       }
       column {
@@ -1858,66 +1873,83 @@ part Naming(go, name) {
 }
 part Kept(b) {
   row {
-    min_height: 48  gap: 8  align: center
+    min_height: 50  gap: 8  align: center
     Words(b.name, sure == "use " + b.id ? "Use these settings? How the profile is now is backed up first." : sure == "drop " + b.id ? "Delete this backup? This can't be undone." : b.age + ". " + b.why, "")
     if sure == "use " + b.id {
       row { radius: 2  label: "Yes, restore " + b.name  on click { profile_restore(b.id)  set sure = "" }  Small("Restore", false) }
       row { radius: 2  label: "Leave it"  on click { set sure = "" }  Small("Cancel", false) }
     } else if sure == "drop " + b.id {
-      row { radius: 2  label: "Yes, delete the backup"  on click { profile_unsave(b.id)  set sure = "" }  Small("Delete", true) }
+      row { radius: 2  label: "Yes, delete the backup"  on click { profile_unsave(b.id)  set sure = "" }  Tool("Delete", i_trash, true) }
       row { radius: 2  label: "Leave it"  on click { set sure = "" }  Small("Cancel", false) }
     } else {
       row { radius: 2  label: (b.gone ? "Bring back " : "Restore ") + b.name + ", " + b.age  on click { set sure = "use " + b.id }  Small(b.gone ? "Bring back" : "Restore", false) }
-      row { radius: 2  label: "Delete the backup of " + b.name + ", " + b.age  on click { set sure = "drop " + b.id }  Small("Delete", true) }
+      row { radius: 2  label: "Delete the backup of " + b.name + ", " + b.age  on click { set sure = "drop " + b.id }  Icon(i_trash) }
     }
   }
   box { height: 1  fill: rule }
 }
 part Profile() {
-  row { min_height: 40  gap: 8  align: center  margin: [0, 0, 4, 0]  Title("Profiles")  row { radius: 2  on click { set who_name = ""  set who = "new" }  Btn("New profile", false) } }
-  text { text: "Each has its own settings, look, HUD, theme and plugins. Switching changes them right away. An account changes when you start the game again."  color: soft  wrap: true  margin: [0, 0, 8, 0] }
+  Top("Profiles")
+  Lead2("Each has its own settings, look, HUD and plugins.")
   if who == "new" { Naming("new", 0) }
   each p in profiles {
     row {
-      min_height: 58  gap: 8  padding: [6, 2]  align: center  wrap: narrow
+      min_height: 58  gap: 8  padding: [8, 10, 8, 14]  align: center  radius: 2  clip: true  margin: [0, 0, 8, 0]  shrink: 0
+      fill: p.here ? chosen : raised
+      if p.here { box { absolute: true  left: 0  top: 0  bottom: 0  width: 4  fill: accent } }
       Words(p.name, p.look + ", " + (p.plugins == 0 ? "no plugins on" : p.plugins == 1 ? "1 plugin on" : p.plugins + " plugins on") + (p.account == "" ? "" : ", plays as " + p.account), "")
-      if p.here { text { text: "In use"  size: 13  color: soft  margin: [0, 8, 0, 0] } }
-      else { row { radius: 2  label: "Use " + p.name  on click { profile_use(p.id) }  row { height: 32  padding: [0, 14]  radius: 2  align: center  size: 18.667  font: px  weight: 400  fill: hover ? lighter : accent  color: on_accent  text { text: "Use" } } } }
-      row { radius: 2  label: "Rename " + p.name  on click { set who_name = p.name  set who = "rename " + p.id }  Small("Rename", false) }
-      row { radius: 2  label: "Duplicate " + p.name  on click { set who_name = p.name + " 2"  set who = "copy " + p.id }  Small("Duplicate", false) }
-      if p.here { row { radius: 2  label: "Back up " + p.name  on click { profile_backup() }  Small("Back up", false) } }
-      else { row { radius: 2  label: "Delete " + p.name  on click { set who = "delete " + p.id }  Small("Delete", true) } }
+      if p.here { text { text: "In use"  size: 13  color: soft  margin: [0, 4, 0, 0] } }
+      else { row { radius: 2  label: "Use " + p.name  on click { profile_use(p.id) }  Small("Use", false) } }
+      row { radius: 2  label: "More for " + p.name + (more_of == p.id ? ", open" : ", closed")  on click { set who = ""  set more_of = more_of == p.id ? 0 : p.id }  Icon(more_of == p.id ? i_up : i_down) }
     }
-    if who == "rename " + p.id { Naming("rename", p.id) }
-    if who == "copy " + p.id { Naming("copy", p.id) }
-    if who == "delete " + p.id {
-      row {
-        gap: 8  align: center  padding: [2, 0, 12, 0]
-        text { text: "Delete " + p.name + "? A last backup stays, and so do your worlds, screenshots and packs."  grow: 1  width: 0  wrap: true  size: 13  color: warn_ink }
-        row { radius: 2  label: "Yes, delete " + p.name  on click { profile_remove(p.id)  set who = "" }  Small("Delete", true) }
-        row { radius: 2  label: "Keep " + p.name  on click { set who = "" }  Small("Cancel", false) }
+    if more_of == p.id {
+      if who == "rename " + p.id { Naming("rename", p.id) }
+      else if who == "copy " + p.id { Naming("copy", p.id) }
+      else if who == "delete " + p.id {
+        row {
+          gap: 8  align: center  padding: [2, 0, 14, 0]
+          text { text: "Delete " + p.name + "? A last backup stays, and so do your worlds, screenshots and packs."  grow: 1  width: 0  wrap: true  size: 13  color: warn_ink }
+          row { radius: 2  label: "Yes, delete " + p.name  on click { profile_remove(p.id)  set who = "" }  Tool("Delete", i_trash, true) }
+          row { radius: 2  label: "Keep " + p.name  on click { set who = "" }  Small("Cancel", false) }
+        }
+      } else {
+        row {
+          gap: 8  align: center  padding: [2, 0, 14, 0]
+          row { radius: 2  label: "Rename " + p.name  on click { set who_name = p.name  set who = "rename " + p.id }  Small("Rename", false) }
+          row { radius: 2  label: "Duplicate " + p.name  on click { set who_name = p.name + " 2"  set who = "copy " + p.id }  Small("Duplicate", false) }
+          if p.here { row { radius: 2  label: "Back up " + p.name  on click { profile_backup() }  Small("Back up", false) } }
+          else { row { radius: 2  label: "Delete " + p.name  on click { set who = "delete " + p.id }  Tool("Delete", i_trash, true) } }
+        }
       }
     }
-    box { height: 1  fill: rule }
   }
-  Heading("Backups")
-  if len(backups) == 0 { text { text: "None yet. Kestrel makes one before every larger change, such as the recommended settings."  color: soft  wrap: true } }
-  each b in backups { if index < 6 or more_backups { Kept(b) } }
-  if len(backups) > 6 and not more_backups { row { margin: [10, 0, 0, 0]  row { radius: 2  on click { set more_backups = true }  Small("Show all " + len(backups), false) } } }
-  Heading("Switch by server or world")
-  row { radius: 2  label: "Switch by server or world" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Flip("Switch by itself", "Uses a profile as soon as you join its server or open a world", rules.on) }
-  box { height: 1  fill: rule }
-  each r in rules.list {
-    row { min_height: 50  gap: 14  align: center  opacity: rules.on ? 1 : 0.5  Words(r.server == "" ? "When I open any world of my own" : "When I join " + r.server, r.profile == "" ? "Its profile is gone, so nothing changes" : "Use " + r.profile, "")  row { radius: 2  label: "Remove the rule for " + (r.server == "" ? "my worlds" : r.server)  on click { rule_remove(r.id) }  Small("Remove", false) } }
-    box { height: 1  fill: rule }
+  text { text: "Switching changes everything right away. An account changes when you start the game again."  size: 13  color: soft  wrap: true  margin: [4, 0, 12, 0] }
+  Fold("backups", "Backups", len(backups) == 0 ? "" : "" + len(backups))
+  if contains(folds, "backups") {
+    if len(backups) == 0 { text { text: "None yet. Kestrel makes one before every larger change, such as the recommended settings."  size: 13  color: soft  wrap: true  margin: [10, 0] } }
+    each b in backups { if index < 6 or more_backups { Kept(b) } }
+    if len(backups) > 6 and not more_backups { row { margin: [10, 0]  row { radius: 2  on click { set more_backups = true }  Small("Show all " + len(backups), false) } } }
   }
-  if here {
-    row {
-      min_height: 50  gap: 10  align: center  wrap: true
-      Words(here.server ? "On this server, always use" : "In my own worlds, always use", "", "")
-      each p in profiles { row { radius: 2  label: "Always use " + p.name + " here"  on click { rule_here(p.id) }  Small(p.name, false) } }
+  Fold("rules", "Switch by itself", rules.on ? "On" : "Off")
+  if contains(folds, "rules") {
+    row { radius: 2  label: "Switch by server or world" + (rules.on ? ", on" : ", off")  on click { rules_use(not rules.on) }  Flip("Switch by server or world", "As soon as you join it or open it", rules.on) }
+    box { height: 1  fill: rule }
+    each r in rules.list {
+      row { min_height: 50  gap: 14  align: center  opacity: rules.on ? 1 : 0.5  Words(r.server == "" ? "In my own worlds" : "On " + r.server, r.profile == "" ? "Its profile is gone, so nothing changes" : r.profile, "")  row { radius: 2  label: "Remove the rule for " + (r.server == "" ? "my worlds" : r.server)  on click { rule_remove(r.id) }  Icon(i_cross) } }
+      box { height: 1  fill: rule }
     }
-  } else { text { text: "Open a world or join a server to add a rule for it here. The launcher can add them for any address."  size: 12.5  color: soft  wrap: true  margin: [8, 0, 0, 0] } }
+    if here {
+      row {
+        min_height: 54  gap: 10  align: center  wrap: true
+        Words("Always use here", here.server ? "On this server" : "In your own worlds", "")
+        row { radius: 2  padding: 2  gap: 2  fill: sunk  wrap: true  each p in profiles { row { radius: 2  label: "Always use " + p.name + " here"  on click { rule_here(p.id) }  Pill(p.name, rules.now == p.id) } } }
+      }
+    } else { text { text: "Open a world or join a server to add a rule for it here. The launcher can add them for any address."  size: 13  color: soft  wrap: true  margin: [8, 0, 0, 0] } }
+  }
+}
+// What the page about profiles says first.
+part Lead2(note) {
+  row { gap: 12  align: center  margin: [0, 0, 12, 0]  text { text: note  size: 13  color: soft  grow: 1  width: 0  wrap: true }  row { radius: 2  on click { set who_name = ""  set who = "new" }  Tool("New profile", i_plus, false) } }
 }
 part Way(name, note, on, wanted) {
   row {
@@ -1942,43 +1974,46 @@ part Nothing(name, about) {
   column { grow: 1  min_height: 220  align: center  justify: center  gap: 10  Title2(name)  text { text: about  color: soft  wrap: true  text_align: center  max_width: 420 } }
 }
 part Shots() {
-  row { min_height: 40  align: center  margin: [0, 0, 12, 0]  Title("Screenshots")  row { radius: 2  on click { shots_folder() }  Small("Open folder", false) } }
-  if len(shots.list) == 0 { Nothing("No screenshots yet", "Press F2 while you play. They show up here with the world or server they are from.") }
+  Top("Screenshots")
+  row { gap: 12  align: center  margin: [0, 0, 12, 0]  text { text: "F2 takes one while you play."  size: 13  color: soft  grow: 1  width: 0  wrap: true }  row { radius: 2  on click { shots_folder() }  Tool("Open folder", i_folder, false) } }
+  if len(shots.list) == 0 { Empty("", "No screenshots yet. Press F2 while you play.") }
   row {
-    wrap: true  gap: 12
+    wrap: true  gap: 10
     each s in shots.list {
       column {
-        width: narrow ? 100% : 31.8%  radius: 2  clip: true  shrink: 0  fill: hover ? hovered : faint  label: s.name + ", " + s.day
-        scale: pressed ? 0.98 : 1
+        width: narrow ? 48.6% : 31.9%  radius: 2  clip: true  shrink: 0  fill: hover ? faint : raised  label: s.name + ", " + s.day
         animate fill 140ms
-        animate scale 260ms spring
         on click { shot_show(s.id)  set shot = s.id }
-        box { width: 100%  aspect: 1.778  fill: #4e4e4e  fill2: #979797  angle: 180  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 200ms { opacity: 0 } } }
-        column { padding: [8, 12, 10, 12]  text { text: s.name  font: px  size: 18.667  weight: 400 }  text { text: s.day  size: 12.5  color: soft } }
+        box { width: 100%  aspect: 1.778  fill: night  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 200ms { opacity: 0 } } }
+        column { padding: [8, 10, 9, 10]  gap: 1  Name(s.name)  text { text: s.day  size: 13  color: soft } }
       }
     }
   }
-  if shots.more > 0 { row { margin: [16, 0, 0, 0]  row { radius: 2  on click { shots_more() }  Btn("Show more", false) } } }
+  if shots.more > 0 { row { margin: [16, 0, 0, 0]  row { radius: 2  on click { shots_more() }  Small("Show more", false) } } }
 }
-part Shot(s) {
+part Shot(s, at) {
+  let before = at > 0 ? pick(shots.list, at - 1) : s
+  let after = at + 1 < len(shots.list) ? pick(shots.list, at + 1) : s
   box {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center  fill: #0b0e12e6
     modal: true  on outside { set shot = "" }
     enter 150ms { opacity: 0 }
-    let wide = min(min(width - 48, (height - 170) * 1.778), 1100)
+    let wide = min(min(width - 56, (height - 120) * 1.778), 1500)
     column {
-      width: wide + 32  padding: 16  gap: 14  radius: 4  fill: base
+      width: wide + 32  padding: 16  gap: 12  radius: 4  fill: base
       box {
-        width: wide  height: wide / 1.778  radius: 2  clip: true  fill: #151515
+        width: wide  height: wide / 1.778  radius: 2  clip: true  fill: night
         image { source: s.picture  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
         image { source: shot_large  fit: "contain"  absolute: true  left: 0  top: 0  right: 0  bottom: 0 }
       }
       row {
-        gap: 10  align: center  wrap: true
+        gap: 8  align: center
         Words(s.name, s.day, "")
-        row { radius: 2  on click { shot_copy(s.id) }  Btn("Copy", false) }
-        row { radius: 2  on click { set shot = ""  shot_delete(s.id) }  Btn("Delete", false) }
-        row { radius: 2  autofocus: true  on click { set shot = "" }  Btn("Close", true) }
+        row { radius: 2  label: "Newer screenshot"  disabled: at == 0  opacity: at == 0 ? 0.4 : 1  on click { shot_show(before.id)  set shot = before.id }  Icon(i_back) }
+        row { radius: 2  label: "Older screenshot"  disabled: at + 1 == len(shots.list)  opacity: at + 1 == len(shots.list) ? 0.4 : 1  on click { shot_show(after.id)  set shot = after.id }  Icon(i_right) }
+        row { radius: 2  on click { shot_copy(s.id) }  Tool("Copy", i_copy, false) }
+        row { radius: 2  on click { set shot = ""  shot_delete(s.id) }  Tool("Delete", i_trash, true) }
+        row { radius: 2  autofocus: true  on click { set shot = "" }  Small("Close", false) }
       }
       if message != "" { text { text: message  size: 13  color: soft } }
     }
@@ -1986,9 +2021,8 @@ part Shot(s) {
 }
 part Notes() {
   Top("Notes")
-  text { text: "Kept on this computer, for each world or server."  color: soft  wrap: true  margin: [0, 0, 12, 0] }
-  if len(notes.places) == 0 { Nothing("No notes yet", "Open a world or join a server, and write down what you want to remember about it.") }
-  if len(notes.places) > 1 {
+  if len(notes.places) == 0 { Empty("", "No notes yet. Open a world or join a server, and write down what you want to remember about it.") }
+  if len(notes.places) > 0 {
     row {
       self: start  wrap: true  radius: 2  padding: 2  gap: 2  fill: sunk  margin: [0, 0, 12, 0]
       each p in notes.places { row { radius: 2  label: "Notes for " + p.name  on click { set note_place = p.id  set note_text = p.text }  Pill(p.name, note_place == p.id) } }
@@ -1996,51 +2030,55 @@ part Notes() {
   }
   each p in notes.places {
     if p.id == note_place {
-      if len(notes.places) == 1 { text { text: p.name  font: px  size: 18.667  weight: 400  margin: [0, 0, 8, 0] } }
       box {
-        height: 170  shrink: 0  scroll: true  Field()
-        input { bind: note_text  lines: true  caret: "end"  limit: 4000  min_height: 168  shrink: 0  padding: [10, 12]  line: 1.45  label: "Note for " + p.name  placeholder: "Write something to remember"  on change { note_write(p.id, note_text) } }
+        height: 150  shrink: 0  scroll: true  Field()
+        input { bind: note_text  lines: true  caret: "end"  limit: 4000  min_height: 148  shrink: 0  padding: [10, 12]  line: 1.45  label: "Note for " + p.name  placeholder: "Write something to remember"  on change { note_write(p.id, note_text) } }
       }
       Heading("Places")
-      if len(p.marks) == 0 { text { text: "No places yet."  color: soft } }
+      if len(p.marks) == 0 { text { text: "No places yet."  size: 13  color: soft } }
       each m in p.marks {
-        row { min_height: 50  gap: 14  align: center  Words(m.name, m.at, "")  row { radius: 2  label: "Remove " + m.name  on click { note_unmark(p.id, m.index) }  Small("Remove", false) } }
+        row { min_height: 54  gap: 8  align: center  Words(m.name, m.at, "")  row { radius: 2  label: "Copy where " + m.name + " is"  on click { copy(m.at, "Copied " + m.at + ".") }  Tool("Copy", i_copy, false) }  row { radius: 2  label: "Remove " + m.name  on click { note_unmark(p.id, m.index) }  Icon(i_cross) } }
         box { height: 1  fill: rule }
       }
       if p.id == notes.here {
         row {
-          gap: 10  margin: [14, 0, 0, 0]  align: center
-          box { width: 220  height: 40  shrink: 0  Field()  input { bind: mark_name  label: "Name of the place"  placeholder: "Name, if you like"  height: 40  padding: [0, 12]  limit: 24  on submit { note_mark(mark_name)  set mark_name = "" } } }
-          row { radius: 2  on click { note_mark(mark_name)  set mark_name = "" }  Btn("Mark where I stand", true) }
+          gap: 8  margin: [14, 0, 0, 0]  align: center
+          box { grow: 1  width: 0  height: 36  Field()  input { bind: mark_name  label: "Name of the place"  placeholder: "Name, if you like"  height: 36  padding: [0, 12]  limit: 24  on submit { note_mark(mark_name)  set mark_name = "" } } }
+          row { radius: 2  on click { note_mark(mark_name)  set mark_name = "" }  Tool("Mark where I stand", i_plus, false) }
         }
       }
     }
   }
+  if len(notes.places) > 0 { text { text: "The compass can show your places. Everything here stays on this computer."  size: 13  color: soft  wrap: true  margin: [12, 0, 0, 0] } }
 }
 part Count(value, name) {
-  column { width: narrow ? 48% : 18.9%  min_width: 116  padding: [12, 14]  radius: 2  fill: faint  text { text: value  size: 27  font: big  weight: 400 }  text { text: name  size: 12.5  color: soft  wrap: true } }
+  column { grow: 1  width: 0  min_width: narrow ? 150 : 112  padding: [12, 12]  gap: 3  radius: 2  fill: sunk  text { text: value  size: 27  font: big  weight: 400  line: 1.1 }  text { text: name  size: 13  color: soft  wrap: true  line: 1.35 } }
 }
 part Cells(a, b, c, d, head) {
   row {
-    min_height: 38  gap: 12  align: center  color: head ? soft : ink  size: head ? 12.5 : 14
-    text { text: a  grow: 1  min_width: 0 }
-    each n in [b, c, d] { row { width: 72  justify: end  text { text: n } } }
+    min_height: 38  gap: 12  align: center  color: head ? soft : ink
+    row { grow: 1  width: 0  if head { text { text: a  size: 13 } } else { Name(a) } }
+    each n in [b, c, d] { row { width: 72  justify: end  if head { text { text: n  size: 13 } } else { Name(n) } } }
   }
   box { height: 1  fill: rule }
 }
 part Stats() {
   let now = span == "Today" ? stats.today : span == "This week" ? stats.week : stats.all
-  row { min_height: 40  align: center  margin: [0, 0, 12, 0]  Title("PvP stats")  if stats.any { row { radius: 2  label: "Delete all PvP stats"  on click { set asking = "stats" }  Small("Delete all", true) } } }
-  text { text: "Counted on this computer from what your game sees. Never sent anywhere."  color: soft  wrap: true  margin: [0, 0, 12, 0] }
-  if not stats.any { Nothing("Nothing counted yet", "Play a match and come back.") }
+  Top("PvP stats")
+  if not stats.any { Empty("", "Nothing counted yet. Play a match and come back.") }
   else {
-    row { self: start  radius: 2  padding: 2  gap: 2  fill: sunk  each n in ["Today", "This week", "All"] { row { radius: 2  label: n  on click { set span = n }  Pill(n, span == n) } } }
-    if not now.any { Nothing("Nothing counted yet", "Play a match and come back.") }
+    row {
+      gap: 12  align: center  justify: between
+      row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Today", "This week", "All"] { row { radius: 2  label: n  on click { set span = n }  Pill(n, span == n) } } }
+      row { radius: 2  label: "Delete all PvP stats"  on click { set asking = "stats" }  Tool("Delete all", i_trash, true) }
+    }
+    if not now.any { Empty("", "Nothing counted yet. Play a match and come back.") }
     else {
-      row { wrap: true  gap: 10  margin: [14, 0]  Count(now.hits, "Hits")  Count(now.swings, "Swings that hit")  Count(now.reach, "Usual reach in blocks")  Count(now.combo, "Longest combo")  Count(now.record, "Wins and losses") }
+      row { wrap: true  gap: 8  margin: [12, 0, 10, 0]  Count(now.hits, "Hits")  Count(now.swings, "Swings that hit")  Count(now.reach, "Usual reach in blocks")  Count(now.combo, "Longest combo")  Count(now.record, "Wins and losses") }
       Cells("Server", "Matches", "Won", "Hits", true)
       each s in now.servers { Cells(s.name, s.matches, s.won, s.hits, false) }
     }
+    text { text: "Counted on this computer from what your game sees. Never sent anywhere."  size: 13  color: soft  wrap: true  margin: [12, 0, 0, 0] }
   }
 }
 
@@ -2393,36 +2431,43 @@ part Value(m) {
     }
   }
 }
-part Progress() {
+part Deed(a, how) {
   row {
-    min_height: 40  align: center  gap: 12  margin: [0, 0, 12, 0]
-    Title("Progress")
-    row { radius: 2  padding: 2  gap: 2  fill: sunk  each n in ["Achievements", "Statistics"] { row { radius: 2  label: n  on click { set show = n }  Pill(n, show == n) } } }
+    width: narrow ? 100% : 49.2%  padding: [8, 12, 8, 10]  gap: 12  min_height: 56  align: center  radius: 2  fill: how == "done" ? raised : sunk  opacity: how == "later" ? 0.55 : 1
+    box { width: 32  height: 32  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" }
+    Words(a.name, a.text, "")
+    if how == "done" { row { color: good  Glyph(i_check, 16) } }
+  }
+}
+part Progress() {
+  Top("Progress")
+  row {
+    gap: 12  align: center  margin: [0, 0, 12, 0]
+    row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Achievements", "Statistics"] { row { radius: 2  label: n  on click { set show = n }  Pill(n, show == n) } } }
+    if here { text { text: (here.server ? "On " : "In ") + here.name  size: 13  color: soft } }
   }
   if not progress { text { text: "Looking it up"  color: soft } }
   else if show == "Achievements" {
-    row { gap: 14  align: center  margin: [0, 0, 16, 0]  Meter(progress.done / max(progress.total, 1), 260, accent)  text { text: progress.done + " of " + progress.total  color: soft } }
     row {
-      wrap: true  gap: 8
-      each a in progress.achievements {
-        row {
-          width: narrow ? 100% : 49%  padding: 10  gap: 12  align: center  radius: 2  fill: a.done ? #f2f2f229 : faint  opacity: a.done or a.open ? 1 : 0.5
-          box { width: 32  height: 32  shrink: 0  piece: "item " + a.item + " " + a.data + " 1" }
-          Words(a.name, a.text, "")
-          if a.done { row { color: accent  Glyph("m5 12.500 4.500 4.500L19 7.500", 18) } }
-        }
-      }
+      min_height: 40  gap: 14  align: center
+      Name(progress.done + " of " + progress.total + " done")
+      box { grow: 1  height: 8  fill: lit  box { absolute: true  left: 0  top: 0  height: 8  width: 100% * progress.done / max(progress.total, 1)  fill: accent } }
     }
+    let next = filter(filter(progress.achievements, "open", true), "done", false)
+    let later = filter(filter(progress.achievements, "open", false), "done", false)
+    if len(next) > 0 { Heading("You can do these now")  row { wrap: true  gap: 8  each a in next { Deed(a, "now") } } }
+    if progress.done > 0 { Heading("Done")  row { wrap: true  gap: 8  each a in filter(progress.achievements, "done", true) { Deed(a, "done") } } }
+    if len(later) > 0 { Heading("Later")  row { wrap: true  gap: 8  each a in later { Deed(a, "later") } } }
   } else {
     each g in progress.stats {
       Heading(g.label)
-      if len(g.rows) == 0 { text { text: "Nothing yet"  color: soft } }
+      if len(g.rows) == 0 { text { text: "Nothing yet"  size: 13  color: soft } }
       each r in g.rows {
         row {
-          min_height: 38  gap: 12  align: center
+          min_height: 40  gap: 12  align: center
           if r.item { box { width: 32  height: 32  shrink: 0  piece: "item " + r.item + " " + r.data + " 1" } }
-          text { text: r.name  grow: 1  min_width: 0 }
-          text { text: r.value  color: soft }
+          row { grow: 1  width: 0  Name(r.name) }
+          row { color: soft  Name(r.value) }
         }
         box { height: 1  fill: rule }
       }
@@ -2621,14 +2666,14 @@ part Look() {
 part Bars(list, high) {
   row {
     height: high  gap: 2  align: end
-    each b in list { box { grow: 1  width: 0  height: max(2, high * b.high)  radius: 0  fill: b.slow ? #ffb185 : accent } }
+    each b in list { box { grow: 1  width: 0  height: max(2, high * b.high)  radius: 0  fill: b.slow ? lamp : accent } }
   }
 }
 part Times(name, processor, card, head) {
   row {
-    min_height: 38  gap: 12  align: center  color: head ? soft : ink  size: head ? 12.5 : 14
-    text { text: name  grow: 1  min_width: 0 }
-    each n in [processor, card] { row { width: 104  justify: end  text { text: n } } }
+    min_height: 38  gap: 12  align: center  color: head ? soft : ink
+    row { grow: 1  width: 0  if head { text { text: name  size: 13 } } else { Name(name) } }
+    each n in [processor, card] { row { width: 104  justify: end  if head { text { text: n  size: 13 } } else { Name(n) } } }
   }
   box { height: 1  fill: rule }
 }
@@ -2636,48 +2681,50 @@ part Tell(name, note) {
   column { grow: 1  min_width: 0  gap: 2  text { text: name  font: px  size: 18.667  weight: 400  wrap: true }  if note != "" { text { text: note  size: 13  color: soft  wrap: true  line: 1.4 } } }
 }
 part Speed() {
-  row {
-    min_height: 40  align: center  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1  Title("Speed")
-  }
-  text { text: "Where the time of each frame goes. Measured on this computer and kept here."  color: soft  wrap: true  margin: [0, 0, 12, 0]  opacity: away ? 0 : 1 }
-  if not speed.ready { Nothing("Nothing measured yet", "Play for a few seconds, then come back.") }
+  Top("Speed")
+  if not speed.ready { Empty("", "Nothing measured yet. Play for a few seconds, then come back.") }
   else {
     column {
       opacity: away ? 0 : 1
-      row { self: start  radius: 2  padding: 2  gap: 2  fill: sunk  each n in ["Simple", "Detailed"] { row { radius: 2  label: n  on click { set measured = n }  Pill(n, measured == n) } } }
       column {
-        padding: 16  radius: 2  fill: faint  margin: [14, 0]  gap: 12
-        Bars(speed.bars, 70)
+        padding: 16  radius: 2  fill: sunk  gap: 14
+        Bars(speed.bars, 60)
         row {
           gap: 20  wrap: true  align: center
-          text { text: speed.fps  size: 27  font: big  weight: 400 }
+          text { text: speed.fps  size: 27  font: big  weight: 400  line: 1.1 }
           if speed.low != "" { text { text: "Slowest 1%, " + speed.low  size: 13  color: soft } }
           if speed.lowest != "" { text { text: "Slowest 0.1%, " + speed.lowest  size: 13  color: soft } }
         }
       }
+      row {
+        gap: 12  align: center  margin: [12, 0]
+        row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["Simple", "Detailed"] { row { radius: 2  label: n  on click { set measured = n }  Pill(n, measured == n) } } }
+        text { text: "The last frames, slow ones in yellow"  size: 13  color: soft }
+      }
       if measured == "Simple" {
         row {
-          padding: [14, 16]  gap: 16  radius: 2  align: center  fill: faint
+          padding: [12, 12, 12, 16]  gap: 16  radius: 2  align: center  fill: sunk
           Tell(speed.title, speed.note)
           if speed.lower != "" { row { radius: 2  on click { speed_lower() }  Small(speed.lower, false) } }
         }
       } else {
         Times("Part", "Processor", speed.knows_card ? "Graphics card" : "", true)
         each r in speed.rows { Times(r.name, r.processor, speed.knows_card ? r.card : "", false) }
-        if speed.counts != "" { text { text: speed.counts  size: 12.5  color: soft  wrap: true  margin: [10, 0, 0, 0] } }
-        if not speed.knows_card { text { text: "This graphics driver doesn't say how long its work takes."  size: 12.5  color: soft  wrap: true  margin: [6, 0, 0, 0] } }
+        if speed.counts != "" { text { text: speed.counts  size: 13  color: soft  wrap: true  margin: [10, 0, 0, 0] } }
+        if not speed.knows_card { text { text: "This graphics driver doesn't say how long its work takes."  size: 13  color: soft  wrap: true  margin: [6, 0, 0, 0] } }
       }
     }
   }
   Heading("Settings")
-  row { min_height: 50  gap: 14  padding: [6, 2]  align: center  opacity: away ? 0 : 1  Words("Recommended for this computer", advice.same ? "Your settings already match" : "See what would change first", "")  row { radius: 2  on click { set asking = "advice" }  Small("Look at them", false) } }
+  row { min_height: 50  gap: 14  padding: [6, 0]  align: center  opacity: away ? 0 : 1  Words("Recommended for this computer", advice.same ? "Your settings already match" : "See what would change first", "")  row { radius: 2  on click { set asking = "advice" }  Small("Look at them", false) } }
   box { height: 1  fill: away ? clear : rule }
   Group("speed", "")
   row {
-    gap: 10  wrap: true  margin: [16, 0, 0, 0]  opacity: away ? 0 : 1
-    row { radius: 2  on click { speed_record() }  Btn(speed.recording ? "Stop recording" : "Record 60 seconds", not speed.recording) }
-    if speed.kept { row { radius: 2  on click { speed_save() }  Btn("Save the last recording", false) } }
+    gap: 8  wrap: true  margin: [16, 0, 0, 0]  opacity: away ? 0 : 1
+    row { radius: 2  on click { speed_record() }  if speed.recording { Small("Stop recording", false) } else { Tool("Record 60 seconds", i_record, false) } }
+    if speed.kept { row { radius: 2  on click { speed_save() }  Small("Save the last recording", false) } }
   }
+  text { text: "Measured on this computer and kept here."  size: 13  color: soft  margin: [10, 0, 0, 0]  opacity: away ? 0 : 1 }
 }
 part Advice() {
   box {
@@ -2711,23 +2758,30 @@ part Controls() {
 
 part Pack(p) {
   row {
-    padding: 10  gap: 12  align: center  radius: 2  fill: faint  margin: [0, 0, 8, 0]
-    Words(p.name, p.note, p.warn ? "Made for another Minecraft, so parts may be missing" : "")
+    min_height: 58  padding: [8, 10]  gap: 12  align: center  radius: 2  fill: raised  margin: [0, 0, 8, 0]  shrink: 0
+    row { width: 40  height: 40  radius: 2  clip: true  align: center  justify: center  shrink: 0  fill: night  color: soft  if p.picture { image { source: p.picture  width: 32  height: 32  crisp: true } } else { Glyph(i_chest, 16) } }
+    column {
+      grow: 1  width: 0  gap: 1
+      Name(p.name)
+      if p.note != "" { text { text: p.note  size: 13  color: soft  wrap: true  line: 1.35 } }
+      if p.warn { text { text: "Made for another Minecraft, so parts may be missing"  size: 13  color: lamp  wrap: true  line: 1.35 } }
+    }
     if p.on and not p.fixed {
-      row { radius: 2  label: "Move " + p.name + " up"  on click { pack_move(p.id, 1) }  Square(i_up) }
-      row { radius: 2  label: "Move " + p.name + " down"  on click { pack_move(p.id, -1) }  Square(i_down) }
+      row { radius: 2  label: "Move " + p.name + " up"  on click { pack_move(p.id, 1) }  Icon(i_up) }
+      row { radius: 2  label: "Move " + p.name + " down"  on click { pack_move(p.id, -1) }  Icon(i_down) }
     }
     if not p.fixed { row { radius: 2  label: (p.on ? "Remove " : "Use ") + p.name  on click { pack_use(p.id, not p.on) }  Small(p.on ? "Remove" : "Use", false) } }
   }
 }
 part Packs() {
-  row { min_height: 40  align: center  margin: [0, 0, 12, 0]  Title("Resource packs")  row { radius: 2  on click { packs_folder() }  Btn("Open folder", false) } }
-  text { text: "In use"  size: 18.667  font: px  weight: 400 }
-  text { text: "The top pack wins when two change the same thing."  color: soft  margin: [0, 0, 10, 0] }
+  Top("Resource packs")
+  row { gap: 12  align: center  text { text: "Drop packs on this window to add them."  size: 13  color: soft  grow: 1  width: 0  wrap: true }  row { radius: 2  on click { packs_folder() }  Tool("Open folder", i_folder, false) } }
+  Heading("In use")
+  text { text: "The top pack wins when two change the same thing."  size: 13  color: soft  margin: [0, 0, 10, 0] }
   each p in packs { if p.on { Pack(p) } }
   Heading("Not in use")
-  text { text: "Drop packs on this window to add them, or put them in the folder."  color: soft  margin: [0, 0, 10, 0] }
   each p in packs { if not p.on { Pack(p) } }
+  if len(filter(packs, "on", false)) == 0 { text { text: "All of them are in use."  size: 13  color: soft } }
 }
 
 part General() {
@@ -3666,7 +3720,7 @@ screen game {
   if app_ask != "" { Sure() }
   if asking == "exit" { Ask("Quit Kestrel?", "Everything is saved.", "Quit") }
   if asking == "world" { each w in worlds { if w.id == picked { Ask("Delete " + w.name + "?", "You can restore it under Deleted.", "Delete") } } }
-  if shot != "" { each s in shots.list { if s.id == shot { Shot(s) } } }
+  if shot != "" { each s in shots.list { if s.id == shot { Shot(s, index) } } }
   if asking == "advice" { Advice() }
   if asking == "stats" { Ask("Delete all PvP stats?", "This can't be undone.", "Delete") }
   if asking == "delete" { Ask("Delete " + here.name + "?", "You can restore it under Deleted, in your worlds.", "Delete") }

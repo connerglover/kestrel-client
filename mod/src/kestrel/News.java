@@ -568,11 +568,31 @@ final class News {
         next.addProperty("keys_changed", changed);
     }
 
+    /** A pack's own picture as a file, no larger than a menu shows it. */
+    private static String picture(String id, java.awt.image.BufferedImage image) {
+        String known = ICONS.get(id);
+        if (known == null) {
+            known = "";
+            if (image != null) {
+                java.awt.image.BufferedImage small = new java.awt.image.BufferedImage(64, 64,
+                        java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                java.awt.Graphics2D g = small.createGraphics();
+                g.drawImage(image.getScaledInstance(64, 64, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null);
+                g.dispose();
+                known = Skin.store(small, "pack-" + Integer.toHexString(id.hashCode()));
+            }
+            ICONS.put(id, known);
+        }
+        return known;
+    }
+
     private static JsonObject pack(ResourcePackLoader.Entry entry, boolean on) {
         JsonObject one = new JsonObject();
         one.addProperty("id", entry.getName());
         one.addProperty("name", entry.getName().replaceAll("\\.zip$", ""));
         one.addProperty("note", plain(entry.getDescription()).replace('\n', ' '));
+        one.addProperty("picture", picture("" + entry, Reach.<java.awt.image.BufferedImage>get(entry,
+                ResourcePackLoader.Entry.class, "e")));
         one.addProperty("on", on);
         one.addProperty("warn", entry.getFormat() != 1);
         one.addProperty("fixed", false);
@@ -590,7 +610,12 @@ final class News {
         JsonObject own = new JsonObject();
         own.addProperty("id", "");
         own.addProperty("name", "Minecraft");
-        own.addProperty("note", "The game's own pictures and sounds");
+        own.addProperty("note", "The game's own pictures and sounds, below the others");
+        try {
+            own.addProperty("picture", picture("", loader.defaultResourcePack.getIcon()));
+        } catch (java.io.IOException missing) {
+            own.addProperty("picture", "");
+        }
         own.addProperty("on", true);
         own.addProperty("fixed", true);
         own.addProperty("warn", false);

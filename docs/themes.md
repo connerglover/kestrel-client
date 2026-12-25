@@ -198,7 +198,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `trash` | Deleted worlds: `id` `name` `size` |
 | `servers` | `id` `name` `address` `state` (`wait`, `on`, `off` or empty) `note` `lines` (its message in color, as `runs`) `now` `count` (players on it) `find` (name and address, for `filter`) `ping` `packs` `icon` `picture` `day` `when` (both empty if the player never joined) |
 | `keys` | Groups with `label` and `keys`: `id` `label` `key` `twin` `changed`. `listening` is the one waiting for a key |
-| `packs` | `id` `name` `note` `on` `warn` `fixed` |
+| `packs` | `id` `name` `note` `picture` `on` `warn` `fixed` |
 | `languages` | `id` `name` `on` |
 | `here` | The open world: `server` `name` `mode`, then `level` `fixed` `seed` `cheats` `port` `rules` or `address` `players` `ping` `packs` (`Ask`, `Always` or `Never`). `death`, while the player is dead, has `cause` `score` `at` and `things` (`kept`, `there` or `empty`) |
 | `progress` | After `progress_check()`: `done` `total` `achievements` `stats` |
@@ -212,7 +212,7 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `profile` | `id` and `name` of the one in use |
 | `backups` `themes` | Backups of profiles, as in the launcher, and the themes the profile can use: `id` `name` `note` `here` |
 | `safe` | This game was started without plugins |
-| `rules` | `on` and `list`, each with `server` and `profile`. The launcher changes them |
+| `rules` | `on`, `now` (the `id` of the profile that a rule picks here, or 0) and `list`, each with `server` and `profile`. The launcher changes them |
 | `shots` | `more` (how many aren't listed) and `list`: `id` `name` (the world or server) `day` `picture` |
 | `shot_large` | A large picture after `shot_show(id)` |
 | `notes` | `here` (the open place, or empty) and `places`: `id` `name` `text` `marks`, each with `index` `name` `at` |

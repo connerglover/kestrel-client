@@ -102,6 +102,12 @@ The media player uses what Windows knows about the apps that play something: the
 
 Tried on 2026-12-23 in the real game at 854 x 480, 1280 x 720 and 1920 x 1080: everything above, a plugin with a button, and a timer that ended while playing. The media player was tried with a small player made for the test. Not tried: Spotify, browsers, shuffle and repeat, and two apps at once. An app that doesn't allow something has that button greyed out. The familiar menus and windows narrower than 620 have no widgets.
 
+## Settings and the journal
+
+Settings are one window with a list of pages. The journal is its other half: progress, screenshots, notes and PvP stats. This world, or Server, is a panel of the pause menu instead. A profile's other buttons, its backups and the rules for switching are folded away until they are needed. Packs show their own picture.
+
+Tried on 2026-12-24 in the test game with made-up packs, screenshots and match results: Speed simple and detailed, making a profile and the buttons of two, the rules, using a pack, achievements and statistics of a new world, a screenshot in large, an empty note, and PvP stats of a week. At 1280 x 720, Profiles and PvP stats also at 854 x 480. Switching, deleting and restoring a profile, marking and copying a place, and going from one screenshot to the next were pressed by tests, not in the game. Not tried: many large packs.
+
 ## Profiles
 
 Each profile has a folder, `profiles/<id>` in Kestrel's data folder:

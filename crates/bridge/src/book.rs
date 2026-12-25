@@ -256,9 +256,14 @@ impl Book {
             ])
         };
         let rules = &self.rules.value;
+        let place = self.here.as_ref();
+        let place = place.map(|h| h.server.as_deref().unwrap_or_default());
+        let now = rules.list.iter().find(|r| Some(&*r.server) == place);
         let rules = Value::map([
             ("on", rules.on.into()),
             ("list", rules.list.iter().map(rule).collect()),
+            // The profile that a rule picks here, or 0.
+            ("now", (now.map_or(0, |r| r.profile) as f64).into()),
             // Which address or world a new rule would be about.
             (
                 "here",
@@ -385,6 +390,10 @@ mod tests {
         assert_eq!(book.joined(&summit, |_| false), None);
         let own = json!({"world": "Valley", "name": "Valley"});
         assert_eq!(book.joined(&own, |_| true), None);
+        let picked = |book: &Book| book.data(&[])[3].1.field("now").num();
+        assert_eq!(picked(&book), Some(0.));
+        book.act("rule_here", &[7f64.into()]).unwrap();
+        assert_eq!(picked(&book), Some(7.));
 
         let mut game = Game::default();
         game.aim.player = 1;

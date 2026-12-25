@@ -682,6 +682,8 @@ impl Menu {
         let servers = self.facts.get("servers").cloned().unwrap_or_default();
         let of = |s: &Value| [s.field("picture").text(), s.field("icon").text()];
         let servers = servers.list().iter().flat_map(of);
+        let packs = self.facts.get("packs").cloned().unwrap_or_default();
+        let packs = packs.list().iter().map(|p| p.field("picture").text());
         let skins = self.facts.get("skins").cloned().unwrap_or_default();
         let (skins, face) = (skins.field("all"), skins.field("face"));
         let skins = skins.list().iter().map(|s| s.field("picture").text());
@@ -690,6 +692,7 @@ impl Menu {
             .chain(named)
             .chain(places)
             .chain(servers)
+            .chain(packs)
             .chain(skins)
             .chain([face.text()])
             .collect();
@@ -1772,15 +1775,22 @@ mod tests {
         assert!(!names(&w).contains(&"Use Default".to_string()));
         assert!(!names(&w).contains(&"Delete Default".to_string()));
         assert_eq!(w.click("Use Bed Wars"), ["profile_use"]);
+        w.click("More for Default, closed");
         assert_eq!(w.click("Back up Default"), ["profile_backup"]);
+        w.click("More for Bed Wars, closed");
+        assert!(!names(&w).contains(&"Back up Default".to_string()));
         w.click("Rename Bed Wars");
         assert_eq!(w.ui.state("who_name").text().as_ref(), "Bed Wars");
         assert_eq!(w.click("Save the name"), ["profile_rename"]);
+        w.click("More for Default, closed");
+        assert!(!names(&w).contains(&"Delete Default".to_string()));
         w.click("Duplicate Default");
         assert_eq!(w.click("Save the name"), ["profile_duplicate"]);
+        w.click("More for Bed Wars, closed");
         w.click("Delete Bed Wars");
         assert_eq!(w.click("Yes, delete Bed Wars"), ["profile_remove"]);
         // Backups can be used here too, after a question.
+        w.click("Backups, closed");
         assert!(w.click("Restore Default, Backed up 2 hours ago").is_empty());
         assert_eq!(w.click("Yes, restore Default"), ["profile_restore"]);
         w.click("Bring back Old, Backed up 3 days ago");
@@ -1865,7 +1875,9 @@ mod tests {
                 {"id": "world:Valley", "name": "Valley", "text": "Old", "marks": [{"index": 0, "name": "Home", "at": "1, 64, 2"}]},
                 {"id": "server:summit.example", "name": "Summit", "text": "Ask Robin", "marks": []}]},
             "stats": {"any": true, "today": span(0), "week": span(40), "all": span(900)},
-            "shots": {"list": [{"id": "a.png", "name": "Valley", "day": "Today, 14:02", "picture": ""}], "more": 3},
+            "shots": {"list": [
+                {"id": "a.png", "name": "Valley", "day": "Today, 14:02", "picture": ""},
+                {"id": "b.png", "name": "Summit", "day": "Today, 13:10", "picture": ""}], "more": 3},
             "shot_large": "",
         });
         let facts = facts.as_object().unwrap().iter();
@@ -1895,6 +1907,7 @@ mod tests {
             w.wait();
         }
         assert!((top(&w) - before).abs() < 1.);
+        assert_eq!(w.click("Copy where Home is"), ["copy"]);
         assert_eq!(w.click("Remove Home"), ["note_unmark"]);
         w.click("Name of the place");
         w.ui.insert("Mine");
@@ -1913,6 +1926,12 @@ mod tests {
         w.click("Screenshots");
         assert_eq!(w.click("Show more"), ["shots_more"]);
         assert_eq!(w.click("Valley, Today, 14:02"), ["shot_show"]);
+        // From one to the next without closing it.
+        let has = |w: &Walk, name: &str| w.ui.controls().iter().any(|c| c.0 == name);
+        assert!(!has(&w, "Newer screenshot"));
+        assert_eq!(w.click("Older screenshot"), ["shot_show"]);
+        assert_eq!(w.ui.state("shot").text().as_ref(), "b.png");
+        assert!(!has(&w, "Older screenshot") && has(&w, "Newer screenshot"));
         assert_eq!(w.click("Copy"), ["shot_copy"]);
         assert_eq!(w.click("Delete"), ["shot_delete"]);
         assert_eq!(w.ui.state("shot").text().as_ref(), "");
