@@ -130,6 +130,16 @@ Settings are one window with a list of pages. The journal is its other half: pro
 
 Tried on 2026-12-24 in the test game with made-up packs, screenshots and match results: Speed simple and detailed, making a profile and the buttons of two, the rules, using a pack, achievements and statistics of a new world, a screenshot in large, an empty note, and PvP stats of a week. At 1280 x 720, Profiles and PvP stats also at 854 x 480. Switching, deleting and restoring a profile, marking and copying a place, and going from one screenshot to the next were pressed by tests, not in the game. Not tried: many large packs.
 
+### Controls, Graphics and Crosshair
+
+Built 2026-12-25 from the owner's examples, Keybind Atlas and The Division. The owner asked not to be waited for, so there was no preview on this computer, and their look is open.
+
+- **Controls** shows the whole keyboard and the mouse, with what each key does written on it. A yellow edge means that a key does more than one thing. The groups above light up only their keys. A key that is chosen lists what it does, with a way to take that off or put something else there. Keys of plugins that are on are there too. The list by name is folded below. On a small window the keys only show their letters.
+- **Graphics** stands at the left, with the world or the main menu's scene live beside it and without the HUD. **Side by side** splits that scene: how it was before the first change on the left, how it is now on the right. The line can be dragged. The older half is a still picture, so a moving creature can be in two places.
+- **Crosshair** has a page of its own, with the crosshair four times as large in front of sky, stone and wood.
+
+Tried in the test game at 1918 x 1055: every page, a comparison of Competitive with Fantasy in the main menu, and moving Attack to H and seeing it there. Not tried: the comparison in an open world, dragging the line with a real mouse, a German or French keyboard (the letters are those of an American one) and languages with long names.
+
 ## The mouse
 
 **Up and down speed** in the settings page Controls changes looking up and down next to left and right. **Raw mouse input** reads the mouse through Windows' raw input, without the pointer speed and acceleration set there. It is off at first and only shows on Windows. A tablet or remote desktop, which says where it is instead of how far it moved, keeps Minecraft's way.

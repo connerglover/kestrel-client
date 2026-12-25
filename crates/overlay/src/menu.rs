@@ -1,5 +1,6 @@
 //! In-game menus. Their look comes from a theme's game.kui file.
 use crate::{
+    board::board,
     find::{Places, find, pick},
     hud::{Drawn, Paint, pictures},
     letters::FAMILY,
@@ -59,6 +60,8 @@ pub const CONTRACT: Contract = Contract {
         "keys",
         "keys_changed",
         "listening",
+        // The keyboard and mouse with what each key does, on the page about them.
+        "board",
         "packs",
         "languages",
         "here",
@@ -122,6 +125,8 @@ pub const CONTRACT: Contract = Contract {
         ("option_draw", 4),
         ("option_reset", 1),
         ("favorite", 1),
+        // Compare with the world as it is now.
+        ("compare_again", 0),
         ("look_undo", 0),
         ("look_save", 0),
         ("look_new", 0),
@@ -162,6 +167,8 @@ pub const CONTRACT: Contract = Contract {
         ("server_restore", 0),
         ("servers_check", 0),
         ("key_listen", 1),
+        // Gives something the key with this number, or none with 0.
+        ("key_put", 2),
         ("key_reset", 1),
         ("keys_reset", 0),
         ("pack_use", 2),
@@ -557,10 +564,20 @@ fn data(
         ("favorites".into(), Value::Null),
         ("favorite_ids".into(), Value::Null),
         ("recent".into(), Value::Null),
+        ("board".into(), Value::Null),
     ];
     let missing = FACTS.iter().map(|f| (f.to_string(), Value::Null));
     let own = missing.chain(own);
     own.into_iter().chain(options.data()).collect()
+}
+
+/// What each key does, for the one page that shows it.
+fn keyboard(ui: &Ui, shown: &mut BTreeMap<String, Value>) {
+    if &*ui.state("page").text() == "controls" {
+        let part = |name: &str| shown.get(name).cloned().unwrap_or_default();
+        let board = board(&part("keys"), &part("plugins"));
+        shown.insert("board".into(), board);
+    }
 }
 
 impl Menu {
@@ -754,6 +771,12 @@ impl Menu {
     /// Where the theme wants the camera of the main menu. It says so in `home_view`.
     pub fn home_view(&self) -> String {
         self.ui.named("home_view").text().to_string()
+    }
+    /// Where the theme shows the world from before a change left of the one now,
+    /// from 0 to 1 of the window. It says so in `split_at`, which is below 0
+    /// while there is nothing to compare, and empty on every other page.
+    pub fn split(&self) -> Option<f64> {
+        self.ui.named("split_at").num()
     }
     /// Whether the theme wants no HUD behind this menu. It says so in `hud_hidden`.
     pub fn hides_hud(&self) -> bool {
@@ -1080,6 +1103,7 @@ impl Menu {
             }
             now_shown.extend(more.into_iter().map(|(name, v)| (name.to_string(), v)));
         }
+        keyboard(&self.ui, &mut now_shown);
         let ids = options.favorites().iter().map(|f| Value::from(f.as_str()));
         now_shown.insert("favorite_ids".into(), ids.collect());
         now_shown.insert("looks".into(), self.looks.into());
@@ -1406,6 +1430,7 @@ mod tests {
                 self.now += 2.;
                 let mut shown = data(&self.info, "", &self.options);
                 shown.extend(self.facts.clone());
+                keyboard(&self.ui, &mut shown);
                 self.ui.set_data(shown);
                 self.ui.update(self.now, [1280., 720.]);
             }
@@ -1661,7 +1686,7 @@ mod tests {
                 {"id": "a", "name": "First light", "seed": "5", "mode": "Survival", "level": "Easy", "kind": "flat", "code": "3;minecraft:sand;2;", "picture": ""},
                 {"id": "b", "name": "Skyreach", "picture": ""}],
             "servers": [{"id": 0, "name": "Summit", "address": "summit.example", "state": "on", "now": "4 of 20", "ping": 30, "note": ""}],
-            "keys": [{"label": "Moving", "keys": [{"id": "key.jump", "label": "Jump", "key": "Space", "twin": ""}]}],
+            "keys": [{"label": "Moving", "keys": [{"id": "key.jump", "label": "Jump", "key": "Space", "code": 57, "twin": ""}]}],
             "packs": [{"id": "x", "name": "Warm Woods", "note": "", "on": false}],
             "stage": {"on": true, "id": "world:a", "state": "", "veil": "", "light_top": true, "light_low": false},
             "places": [
@@ -1763,7 +1788,13 @@ mod tests {
         w.ui.set_state("page", "look".into());
         w.wait();
         w.click("Controls");
+        w.click("Every key by what it does, closed");
         assert_eq!(w.click("Jump, Space"), ["key_listen"]);
+        w.click("Space, Jump");
+        assert_eq!(w.click("Take Jump off this key"), ["key_put"]);
+        w.click("F, nothing");
+        w.click("Add something to this key");
+        assert_eq!(w.click("Put Jump on this key"), ["key_put"]);
         w.click("Resource packs");
         assert_eq!(w.click("Use Warm Woods"), ["pack_use"]);
         w.click("Close");

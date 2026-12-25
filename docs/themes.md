@@ -197,7 +197,8 @@ A theme can also have a `game.kui` with a screen called `game`. It replaces the 
 | `worlds` | `id` `name` `mode` (`Damaged` when it can’t be read) `level` `type` `kind` `code` `cheats` `day` `when` `size` `seed` `picture` |
 | `trash` | Deleted worlds: `id` `name` `size` |
 | `servers` | `id` `name` `address` `state` (`wait`, `on`, `off` or empty) `note` `lines` (its message in color, as `runs`) `now` `count` (players on it) `find` (name and address, for `filter`) `ping` `packs` `icon` `picture` `day` `when` (both empty if the player never joined) |
-| `keys` | Groups with `label` and `keys`: `id` `label` `key` `twin` `changed`. `listening` is the one waiting for a key |
+| `keys` | Groups with `label` and `keys`: `id` `label` `key` `code` (its number) `twin` `changed`. `listening` is the one waiting for a key |
+| `board` | The keyboard and mouse, only while `page` is `controls`. `rows` of keys with `code` `at` `wide` (in letter keys) `name` `full` `use` (what it does) `groups` `fixed` `clash`, then `mouse`, `more` (used keys that aren't drawn) and `keys` (all of them). `actions` has `id` `code` `label` `group` `key` `changed` `twin`, also those of plugins that are on, and `groups` their names. `key_put(id, code)` gives an action a key, or none with 0 |
 | `packs` | `id` `name` `note` `picture` `on` `warn` `fixed` |
 | `languages` | `id` `name` `on` |
 | `here` | The open world: `server` `name` `mode`, then `level` `fixed` `seed` `cheats` `port` `rules` or `address` `players` `ping` `packs` (`Ask`, `Always` or `Never`). `death`, while the player is dead, has `cause` `score` `at` and `things` (`kept`, `there` or `empty`) |
@@ -242,6 +243,8 @@ A theme chooses where the camera of the main menu stands with `let home_view`: `
 ## The quick menu
 
 A theme that sets `let hud_hidden` to true has no HUD behind its menu, neither Kestrel's nor the game's. The Kestrel theme does that for the pause menu, the death screen, signs, books and the credits. The HUD comes back when the menu closes.
+
+With `let split_at`, a page compares the world with how it was before a setting changed. Everything left of it, from 0 to 1 of the window, is the older picture. Below 0 it shows nothing and waits for the first change, and it is `""` on every page without a comparison. `compare_again()` starts from how it is now.
 
 Right Shift opens a menu beside the running game, and players can choose another key in Controls. `status` is then `quick`. A theme takes part by having the shortcut `key "quick" { }`, which gets that key while the menu is open and should call `resume()`. Without it, the pause menu opens instead.
 

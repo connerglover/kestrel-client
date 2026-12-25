@@ -154,6 +154,8 @@ fn painted(id: &str, s: &Setting, value: &Json, seen: &Json) -> Value {
         ("kind", kind.into()),
         ("on", (*value == true).into()),
         ("text", text(s, value).as_str().into()),
+        // The number of a key.
+        ("code", if s.kind == Kind::Key { n } else { 0. }.into()),
         ("at", ((n - s.min) / span).into()),
         ("step", (s.step / span).into()),
         ("color", shade(seen)),

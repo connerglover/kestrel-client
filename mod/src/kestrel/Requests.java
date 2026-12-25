@@ -218,7 +218,7 @@ final class Requests {
         } else if (name.startsWith("server")) {
             server(client, name, first, args);
         } else if (name.startsWith("key")) {
-            key(client, name, first);
+            key(client, name, first, args);
         } else if (name.startsWith("pack")) {
             pack(client, name, first, args);
         } else if (name.equals("language_use")) {
@@ -518,7 +518,7 @@ final class Requests {
         }
     }
 
-    private static void key(MinecraftClient client, String name, String id) {
+    private static void key(MinecraftClient client, String name, String id, JsonArray args) {
         GameOptions options = client.options;
         for (KeyBinding key : options.allKeys) {
             if (!News.shown(key)) {
@@ -526,6 +526,8 @@ final class Requests {
             }
             if (name.equals("keys_reset") || (name.equals("key_reset") && key.getTranslationKey().equals(id))) {
                 options.setKeyBindingCode(key, key.getDefaultCode());
+            } else if (name.equals("key_put") && key.getTranslationKey().equals(id)) {
+                options.setKeyBindingCode(key, (int) Double.parseDouble(args.get(2).getAsString()));
             } else if (name.equals("key_listen") && key.getTranslationKey().equals(id)) {
                 listening = key;
                 News.next.addProperty("listening", id);

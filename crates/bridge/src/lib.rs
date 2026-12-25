@@ -9,6 +9,7 @@ mod block;
 mod book;
 mod card;
 mod chat;
+mod compare;
 mod drops;
 mod far;
 mod gl;

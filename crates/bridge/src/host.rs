@@ -6,6 +6,7 @@ use crate::{
     book::{self, Book, Then},
     card,
     chat::Look as Said,
+    compare::Compare,
     far::Far,
     media::Media,
     plain::{Plain, Sight},
@@ -105,6 +106,9 @@ pub struct Host {
     renewed: (Arc<()>, mpsc::Receiver<Found>),
     /// A plugin's setting that takes the next key.
     listening: Option<String>,
+    /// The world before the graphics changed.
+    compare: Compare,
+    again: bool,
     /// The keys that were down in the last frame.
     pushed: BTreeSet<i32>,
     /// The plugin whose screen should open, and when its key went down.
@@ -464,6 +468,8 @@ impl Host {
             added: found.added,
             renewed: (alive, renewed),
             listening: None,
+            compare: Compare::default(),
+            again: false,
             pushed: BTreeSet::new(),
             opening: None,
             colors: Vec::new(),
@@ -1831,7 +1837,7 @@ impl Host {
         let (choices, listening) = (&mut self.choices, &mut self.listening);
         let (mut touched, mut problem, mut layout) = (false, None, None);
         let (mut noted, mut speed, mut placed) = (Vec::new(), None, Vec::new());
-        let mut account = None;
+        let (mut account, mut again) = (None, false);
         let asks = self.menu.work_with(&mut self.options, &mut |name, args| {
             if book::knows(name) {
                 noted.push((name.to_string(), args.to_vec()));
@@ -1871,6 +1877,18 @@ impl Host {
                 touched = true;
                 return true;
             }
+            if name == "compare_again" {
+                again = true;
+                return true;
+            }
+            if let ("key_put", [id, code]) = (name, args)
+                && panel::named(&all, &id.text()).is_some()
+            {
+                let code = code.num().unwrap_or(0.) as i32;
+                problem = panel::key(&all, choices, &id.text(), code).err();
+                touched = true;
+                return true;
+            }
             let done = panel::act(&all, choices, name, args);
             touched |= done.is_some();
             if let Some(Err(e)) = &done {
@@ -1878,6 +1896,7 @@ impl Host {
             }
             done.is_some()
         });
+        self.again |= again;
         self.book_work(noted);
         self.widget_work(placed);
         if let (Some((action, args)), Some(accounts)) = (account, &mut self.accounts) {
@@ -2479,6 +2498,7 @@ impl Host {
                     _ => Status::Paused,
                 },
             };
+            let before = self.options.revision;
             let asks = if self.arrange.is_some() {
                 self.menu.feed(now, &info, &self.options);
                 Vec::new()
@@ -2491,9 +2511,16 @@ impl Host {
                 let calm = self.options.on("calm");
                 self.menu.scenery(now, dpi, size, calm, info.status);
                 self.menu.update(now, logical, &info, &self.options);
-                let menu = &mut self.menu;
-                self.share
-                    .over(size, |behind, output| menu.draw(dpi, size, behind, output))?;
+                let at = self.menu.split();
+                self.compare
+                    .plan(at, before != self.options.revision, self.again);
+                self.again = false;
+                let (menu, compare) = (&mut self.menu, &mut self.compare);
+                let (device, queue) = (self.share.device.clone(), self.share.queue.clone());
+                self.share.over(size, |behind, output| {
+                    compare.draw(&device, &queue, behind.texture(), at);
+                    menu.draw(dpi, size, behind, output);
+                })?;
             }
             let mut answer = self.wants();
             for ask in asks {

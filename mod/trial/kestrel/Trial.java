@@ -694,6 +694,8 @@ public final class Trial implements Runnable {
                 }
             } else if (words[0].equals("pause")) {
                 client.setScreen(new GameMenuScreen());
+            } else if (words[0].equals("page")) {
+                News.next.addProperty("page", rest);
             } else if (words[0].equals("size")) {
                 special(client, words);
             } else if (words[0].equals("shot")) {

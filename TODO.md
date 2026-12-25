@@ -31,8 +31,8 @@ The owner asked for this plan on 2026-12-22. New screens start as one clickable 
     - 120 FPS on a Celeron N3050 is a goal that nobody has measured. Its Windows driver has no Vulkan, which Kestrel needs, so that takes drawing through OpenGL first.
     - Not compared with Minecraft's picture: the Nether, other resource packs and other graphics cards. Rain and lightning in motion were only seen in still pictures.
   - [x] A better crosshair, with one of your own drawn on a grid. Tried in the game on 2026-12-24: drawing, beginning with a ready one, the color on a villager and closing in with a bow. Not tried: a real player, the code pasted by hand, and Hypixel, where reactions are off. It moves to its own page once the new settings are approved.
-  - [ ] Performance and bug fixes known from other mods.
-  - [ ] Controls as a keyboard, Graphics beside a live scene. Needs a preview that the owner approves.
+  - [x] Performance and bug fixes known from other mods ([list](docs/real-game.md#fixes-of-performance-and-bug-fix-mods)). Not done: faster light updates as in Phosphor.
+  - [x] Controls as a keyboard, Graphics beside a live scene with before and now side by side, and the crosshair on its own page. Built 2026-12-25 without waiting for the preview ([evidence](docs/real-game.md#controls-graphics-and-crosshair)). The owner's look is open.
   - [ ] What is missing from Lunar, OneClient and Sk1er's list ([docs/mods.md](docs/mods.md)).
   - [ ] Asked for on 2026-12-24, later that evening:
     - [x] A now playing part on the HUD. Tried in the game with a real app.

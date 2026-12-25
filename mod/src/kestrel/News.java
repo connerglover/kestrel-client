@@ -559,6 +559,7 @@ final class News {
             one.addProperty("id", key.getTranslationKey());
             one.addProperty("label", I18n.translate(key.getTranslationKey()));
             one.addProperty("key", key(key.getCode()));
+            one.addProperty("code", key.getCode());
             one.addProperty("twin", twins.toString());
             one.addProperty("changed", key.getCode() != key.getDefaultCode());
             changed |= key.getCode() != key.getDefaultCode();

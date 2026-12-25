@@ -86,6 +86,10 @@ state span = "Today"     // Which days the stats are about
 state who = ""         // What is asked about a profile, such as "rename 2"
 state who_name = ""
 state more_of = 0      // The profile whose other buttons show
+state comparing = false // The world before a change shows left of the one now
+state split = 0.5
+state cap = 0           // The key that is chosen on the keyboard, by its number
+state caps_of = "All"  // Which group of keys lights up
 state sure = ""        // The backup that is about to be used or deleted
 state more_backups = false
 state measured = "Simple" // How much the page about speed says
@@ -133,7 +137,7 @@ let big = "Jersey 15"    // Titles
 
 let short = height < 600
 let narrow = width < 760
-let slim = narrow
+let slim = narrow or (page == "look" and width < 1100)
 let away = holding != ""      // A slider is being dragged, so show the world
 let full = len(keys) > 0      // The game shares its worlds, keys and packs
 
@@ -161,6 +165,7 @@ let i_look = "M5 3h6v1h-6zM3 4h10v1h-10zM2 5h4v1h-4zM10 5h4v1h-4zM1 6h3v1h-3zM6 
 let i_speed = "M7 2h4v1h-4zM6 3h4v1h-4zM5 4h4v1h-4zM4 5h4v1h-4zM3 6h10v1h-10zM2 7h10v1h-10zM6 8h4v1h-4zM5 9h4v1h-4zM4 10h4v1h-4zM3 11h3v1h-3zM2 12h2v1h-2z"
 let i_display = "M1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM1 11h14v1h-14zM1 12h14v1h-14z"
 let i_controls = "M5 3h6v1h-6zM5 4h1v1h-1zM10 4h1v1h-1zM5 5h1v1h-1zM10 5h1v1h-1zM5 6h6v1h-6zM0 8h5v1h-5zM6 8h4v1h-4zM11 8h5v1h-5zM0 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM15 9h1v1h-1zM0 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM9 10h1v1h-1zM11 10h1v1h-1zM15 10h1v1h-1zM0 11h5v1h-5zM6 11h4v1h-4zM11 11h5v1h-5z"
+let i_aim = "M7 1h2v5h-2zM7 10h2v5h-2zM1 7h5v2h-5zM10 7h5v2h-5z"
 let i_sound = "M7 2h2v1h-2zM6 3h3v1h-3zM13 3h2v1h-2zM5 4h4v1h-4zM14 4h2v1h-2zM1 5h8v1h-8zM11 5h2v1h-2zM14 5h2v1h-2zM1 6h8v1h-8zM12 6h4v1h-4zM1 7h8v1h-8zM12 7h4v1h-4zM1 8h8v1h-8zM12 8h4v1h-4zM1 9h8v1h-8zM12 9h4v1h-4zM1 10h8v1h-8zM11 10h2v1h-2zM14 10h2v1h-2zM5 11h4v1h-4zM14 11h2v1h-2zM6 12h3v1h-3zM13 12h2v1h-2zM7 13h2v1h-2z"
 let i_chat = "M1 2h14v1h-14zM1 3h14v1h-14zM1 4h2v1h-2zM13 4h2v1h-2zM1 5h2v1h-2zM4 5h8v1h-8zM13 5h2v1h-2zM1 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM4 7h6v1h-6zM13 7h2v1h-2zM1 8h2v1h-2zM13 8h2v1h-2zM1 9h14v1h-14zM1 10h14v1h-14zM3 11h4v1h-4zM3 12h3v1h-3zM3 13h2v1h-2z"
 let i_player = "M5 1h6v1h-6zM5 2h6v1h-6zM5 3h6v1h-6zM5 4h6v1h-6zM1 6h2v1h-2zM4 6h8v1h-8zM13 6h2v1h-2zM1 7h2v1h-2zM4 7h8v1h-8zM13 7h2v1h-2zM1 8h2v1h-2zM4 8h8v1h-8zM13 8h2v1h-2zM1 9h2v1h-2zM4 9h8v1h-8zM13 9h2v1h-2zM4 10h8v1h-8zM4 12h3v1h-3zM9 12h3v1h-3zM4 13h3v1h-3zM9 13h3v1h-3zM4 14h3v1h-3zM9 14h3v1h-3z"
@@ -593,12 +598,17 @@ let flying = stage and stage.state == "fly"
 let entering = stage and (stage.state == "play" or stage.veil == "portal")
 // Where the camera stands: in front of the player, near them, or so that they are
 // beside a page. That one says how much room there is, in thousandths of the picture.
-let page_wide = min(width - 24, familiar ? (page == "" or page == "options" ? 652 : 960) : 900)
-let page_high = min(height - 24, 620)
+let page_wide = min(width - 24, familiar ? (page == "" or page == "options" ? 652 : page == "controls" ? 1160 : 960) : page == "controls" ? 1160 : page == "look" ? clamp(width * 0.64, 520, 900) : 900)
+let key_size = clamp((page_wide - (familiar ? 36 : slim ? 88 : 214)) / 18.25, 10, 54)  // A letter's place on the keyboard
+let page_high = min(height - 24, page == "controls" or page == "look" ? 760 : 620)
 // A page moves to the left there when the player needs the room.
-let page_left = familiar or status != "home" ? max(0, width - page_wide) / 2 : max(12, min((width - page_wide) / 2, width - page_wide - 0.32 * height))
+let page_left = page == "look" and not familiar ? 12 : familiar or status != "home" ? max(0, width - page_wide) / 2 : max(12, min((width - page_wide) / 2, width - page_wide - 0.32 * height))
 let beside = "beside " + round(max(0, width - page_wide - page_left) / width * 1000)
 let home_view = page == "skin" ? "you" : page != "" or familiar ? beside : "home"
+// The free part of the window, and where the older picture ends in it.
+let free_left = away or familiar ? 0 : page_left + page_wide
+let split_x = free_left + (width - free_left) * split
+let split_at = page == "look" ? (comparing ? split_x / width : 0 - 1) : ""
 let tiny = width < 900         // Little room, so everything stands closer
 let edge = tiny ? 14 : 24
 // The place on show, or the last one while there is none.
@@ -869,7 +879,7 @@ let pause_room = width - pause_wide - 3 * edge
 // The open world or server beside the menu, where the widgets are otherwise.
 let here_on = page == "here" and status == "paused" and here and not familiar and width >= 620
 // Nothing of the HUD shows behind the pause menu, the death screen, signs, books and the credits.
-let hud_hidden = status == "view" and view and contains(["sign", "book", "credits"], view.kind) or status == "dead" or status == "save_failed" or status == "paused" and not familiar and (page == "" or here_on)
+let hud_hidden = page == "look" or status == "view" and view and contains(["sign", "book", "credits"], view.kind) or status == "dead" or status == "save_failed" or status == "paused" and not familiar and (page == "" or here_on)
 part Pause() {
   if status == "dead" or status == "save_failed" { Ended() }
   else {
@@ -1289,7 +1299,7 @@ part Entry(id, name, shape) {
 }
 part Gap() { box { height: 1  fill: rule  margin: [short ? 4 : 8, slim ? 4 : 10]  shrink: 0 } }
 // Pages that the familiar menus reach through Options.
-let options_pages = ["hud", "look", "world", "speed", "controls", "sound", "chat", "player", "packs", "plugins", "profile", "general"]
+let options_pages = ["hud", "look", "world", "speed", "controls", "aim", "sound", "chat", "player", "packs", "plugins", "profile", "general"]
 // Pages about what you did, instead of settings.
 let journal = contains(["progress", "shots", "notes", "stats"], page)
 part Window() { if familiar { Old() } else { Frame() } }
@@ -1298,6 +1308,7 @@ part Frame() {
     absolute: true  left: 0  top: 0  right: 0  bottom: 0  align: center  justify: center
     padding: [0, max(0, width - 2 * page_left - page_wide), 0, 0]
     modal: true  on outside { set seek = false  set query = ""  set typing = ""  set page = "" }
+    if page == "look" and comparing { Halves() }
     row {
       width: page_wide  height: page_high  radius: 4  clip: true
       fill: away ? clear : base
@@ -1314,6 +1325,7 @@ part Frame() {
           if full { Entry("world", "World", i_world)  Entry("sound", "Sound", i_sound) }
           if speed { Entry("speed", "Speed", i_speed) }
           Entry("controls", "Controls", i_controls)
+          if len(filter(plugins, "id", "crosshair")) > 0 { Entry("aim", "Crosshair", i_aim) }
           if full { Entry("chat", "Chat", i_chat) }
           Entry("general", "Menus", i_menu)
           Gap()
@@ -1352,7 +1364,7 @@ part Icon(shape) {
 part Page() {
   if query != "" { Found() }
   // Each has a list of its own, so that it starts at the top.
-  else { each p in ["here", "progress", "shots", "notes", "stats", "hud", "theme", "colors", "look", "world", "sound", "speed", "controls", "chat", "general", "plugins", "plugin", "profile", "packs", "player"] { if page == p { column {
+  else { each p in ["here", "progress", "shots", "notes", "stats", "hud", "theme", "colors", "look", "world", "sound", "speed", "controls", "aim", "chat", "general", "plugins", "plugin", "profile", "packs", "player"] { if page == p { column {
     grow: 1  min_height: 0  scroll: true  padding: [14, 18, 24, 18]
     if page == "here" { Top(here.name)  Here() }
     if page == "progress" { Progress() }
@@ -1362,6 +1374,7 @@ part Page() {
     if page == "look" { Look() }
     if page == "speed" { Speed() }
     if page == "controls" { Controls() }
+    if page == "aim" { Aiming() }
     if page == "hud" { Hud() }
     if page == "theme" { Theme() }
     if page == "colors" { Colors() }
@@ -2731,8 +2744,25 @@ part Create() {
   }
 }
 
+// The line between both pictures, which can be dragged.
+part Halves() {
+  box {
+    absolute: true  left: free_left  top: 0  width: width - free_left  height: height
+    label: "Where before and now meet"  value: split  step: 0.02
+    on slide { set split = at }
+    box { absolute: true  left: 100% * split  top: 0  width: 2  height: height  margin: [0, 0, 0, -1]  fill: ink }
+    box { absolute: true  left: 100% * split  top: 50%  width: 16  height: 34  margin: [-17, 0, 0, -8]  radius: 2  fill: accent  box { absolute: true  left: 0  right: 0  bottom: 0  height: 4  fill: worn } }
+    row { absolute: true  right: 100% * (1 - split)  top: 14  height: 30  padding: [0, 10]  margin: [0, 10, 0, 0]  radius: 2  align: center  fill: base  Name("Before") }
+    row { absolute: true  left: 100% * split  top: 14  height: 30  padding: [0, 10]  margin: [0, 0, 0, 10]  radius: 2  align: center  fill: base  Name("Now") }
+  }
+}
 part Look() {
-  Top("Graphics")
+  row {
+    min_height: 40  gap: 8  align: center  margin: [0, 0, 6, 0]  opacity: away ? 0 : 1
+    Title("Graphics")
+    if comparing { row { radius: 2  label: "Compare with how it is now"  on click { compare_again() }  Small("Start again", false) } }
+    row { radius: 2  label: "Side by side" + (comparing ? ", on" : ", off")  on click { set comparing = not comparing }  row { gap: 10  align: center  Name("Side by side")  Switch(comparing) } }
+  }
   if looks {
     each now in filter(shader.packs, "on", true) {
       column {
@@ -2881,9 +2911,173 @@ part Advice() {
 
 part Controls() {
   row { min_height: 40  align: center  Title("Controls")  if keys_changed { row { radius: 2  on click { keys_reset() }  Small("Reset keys", false) } } }
+  if board {
+    if len(board.groups) > 0 {
+      row {
+        self: start  max_width: 100%  radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  wrap: true  margin: [0, 0, 10, 0]
+        each n in ["All"] { row { radius: 2  label: "Every key"  on click { set caps_of = "All" }  Pill(n, caps_of == n) } }
+        each n in board.groups { row { radius: 2  label: "Keys of " + n  on click { set caps_of = n  set cap = 0 }  Pill(n, caps_of == n) } }
+      }
+    }
+    column {
+      shrink: 0  gap: 0  align: start
+      each r in board.rows {
+        box { width: key_size * 18.25  height: key_size + (index == 0 ? 6 : 0)  shrink: 0  each k in r { Cap(k, k.at * key_size) } }
+      }
+    }
+    row {
+      gap: 18  margin: [14, 0, 0, 0]  align: start  shrink: 0  wrap: tiny
+      Rodent()
+      Capped()
+    }
+    if len(board.more) > 0 {
+      Heading("Other keys in use")
+      row { gap: 4  wrap: true  each k in board.more { row { width: k.wide * 92  height: 44  Cap2(k, 92, 40) } } }
+    }
+    box { height: 10  shrink: 0 }
+    if caps_of == "All" { Fold("keys", "Every key by what it does", "") }
+    each g in board.groups { if caps_of == g or (caps_of == "All" and contains(folds, "keys")) { Heading(g)  each a in filter(board.actions, "group", g) { Bound(a) } } }
+  }
   Group("controls", "Mouse")
   About("Movement", "Plugins")
-  each g in keys { Heading(g.label)  each k in g.keys { Key(k, "") } }
+}
+// A key of the keyboard. It says what it does, and shows with a yellow edge when that is more than one thing.
+part Cap(k, place) { box { absolute: true  left: place  top: 0  Cap2(k, k.wide * key_size - 4, key_size - 4) } }
+part Cap2(k, wide, high) {
+  column {
+    let on = cap == k.code
+    let lit_up = k.use != "" and (caps_of == "All" or contains(k.groups, caps_of))
+    label: k.full + (k.use == "" ? ", nothing" : ", " + k.use)
+    width: wide  height: high  padding: [high > 36 ? 3 : 0, 4, 4, 5]  radius: 2  clip: true  shrink: 0  justify: high > 36 ? "start" : "center"
+    fill: on ? accent : hover ? hovered : lit_up ? faint : led
+    color: on ? on_accent : lit_up ? ink : soft
+    border: k.clash ? 1.5 : 0  border_color: warn_ink
+    animate fill 140ms
+    on click { set listening_for = ""  set cap = on ? 0 : k.code }
+    if lit_up or on { Edge(false, on) }
+    text { text: k.name  font: px  size: high > 36 ? 17 : 14  weight: 400  line: 1  shrink: 0 }
+    if k.use != "" and high > 36 { text { text: k.use  size: 10  line: 1.15  wrap: high > 44  opacity: lit_up or on ? 1 : 0.6 } }
+  }
+}
+// The mouse, with its five buttons.
+part Rodent() {
+  box {
+    width: 216  height: 176  shrink: 0
+    box { absolute: true  left: 52  top: 0  width: 148  height: 176  radius: 24  fill: led }
+    each k in board.mouse {
+      box {
+        absolute: true
+        left: pick([52, 148, 109, 0, 0], index)  top: pick([0, 0, 8, 92, 48], index)
+        if index == 0 or index == 1 { Cap2(k, 52, 78) }
+        if index == 2 { Cap2(k, 34, 62) }
+        if index > 2 { Cap2(k, 48, 40) }
+      }
+    }
+  }
+}
+// What the chosen key does, and what it could do.
+state listening_for = ""
+// The crosshair as it is set, four times as large, on three things to aim at.
+part Beam(x, y, wide, high, more, tint) { box { absolute: true  left: 100 + (x - more) * 4  top: 100 + (y - more) * 4  width: (wide + 2 * more) * 4  height: (high + 2 * more) * 4  fill: tint } }
+part Hoop(inner, outer, tint) { box { absolute: true  left: 100 - outer * 4  top: 100 - outer * 4  width: outer * 8  height: outer * 8  radius: outer * 4  pixel: 0  border: max(1, (outer - inner) * 4)  border_color: tint } }
+part Aimed(s, more, tint) {
+  let shape = pick(s, 0).text
+  let plain = shape == "Minecraft"
+  let size = plain ? 4.5 : number(pick(s, 3).text)
+  let gap = plain ? 0 : number(pick(s, 4).text)
+  let wide = plain ? 1 : number(pick(s, 5).text)
+  let far = size + wide
+  if plain or shape == "Cross" {
+    Beam(0 - gap - size, 0 - wide / 2, size, wide, more, tint)  Beam(gap, 0 - wide / 2, size, wide, more, tint)
+    Beam(0 - wide / 2, 0 - gap - size, wide, size, more, tint)  Beam(0 - wide / 2, gap, wide, size, more, tint)
+  }
+  if shape == "Dot" { Hoop(0, max(1, size / 2) + more, tint) }
+  if shape == "Circle" { Hoop(max(0, size - more), far + more, tint) }
+  if shape == "Square" { Beam(0 - far, 0 - far, far * 2, wide, more, tint)  Beam(0 - far, size, far * 2, wide, more, tint)  Beam(0 - far, 0 - size, wide, size * 2, more, tint)  Beam(size, 0 - size, wide, size * 2, more, tint) }
+  if shape == "Arrow" { icon { absolute: true  left: 0  top: 0  width: 200  height: 200  view: 200  color: tint  path: "M" + (100 - (size + more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L100 " + (100 - more * 6) + "L" + (100 + (size + more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L" + (100 + (size - wide * 1.6 - more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L100 " + (100 + wide * 7.2 + more * 6) + "L" + (100 - (size - wide * 1.6 - more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "Z" } }
+  if shape == "Drawn" { icon { absolute: true  left: 100 - 30 * wide  top: 100 - 30 * wide  width: 60 * wide  height: 60 * wide  view: 15  color: tint  path: pick(s, 1).picture } }
+  if pick(s, 6).on and not contains(["Minecraft", "Dot", "Drawn"], shape) { Beam(0 - wide / 2, 0 - wide / 2, wide, wide, more, tint) }
+}
+part Aiming() {
+  each p in plugins { if p.id == "crosshair" {
+    row {
+      min_height: 40  gap: 10  align: center  margin: [0, 0, 6, 0]  opacity: away ? 0 : 1
+      Title("Crosshair")
+      row { radius: 2  label: "Kestrel's crosshair" + (p.on ? ", on" : ", off")  on click { plugin_set(p.id, not p.on) }  Switch(p.on) }
+    }
+    row {
+      height: 150  shrink: 0  radius: 2  clip: true  opacity: p.on ? 1 : 0.35
+      each block in ["", "blocks/stone", "blocks/planks_oak"] {
+        box {
+          grow: 1  width: 0  height: 150  clip: true  fill: #86aee8
+          if block != "" { image { absolute: true  left: 0  top: 0  width: 300  height: 300  pack: block  crisp: true } }
+          box {
+            absolute: true  left: 50%  top: 50%  width: 200  height: 200  margin: [-100, 0, 0, -100]  opacity: number(pick(p.settings, 8).at) * 0.9 + 0.1
+            if pick(p.settings, 7).at > 0 { Aimed(p.settings, number(pick(p.settings, 7).text), #000000cc) }
+            Aimed(p.settings, 0, pick(p.settings, 2).color)
+          }
+        }
+      }
+    }
+    if pick(p.settings, 9).on { text { text: "In the game it inverts what is behind it."  size: 13  color: soft  margin: [6, 0, 0, 0]  opacity: away ? 0 : 1 } }
+    box { height: 8  shrink: 0 }
+    Inside(p)
+  } }
+}
+part Capped() {
+  column {
+    grow: 1  width: 0  min_width: 240  min_height: 176  padding: [12, 16]  radius: 2  fill: sunk
+    if cap == 0 { Name("Choose a key")  text { text: "Press one on the keyboard or the mouse to see and change what it does. A yellow edge means it does more than one thing."  size: 13  color: soft  wrap: true  line: 1.4  margin: [4, 0, 0, 0] } }
+    else {
+      each k in board.keys { if k.code == cap {
+        row { align: center  gap: 10  text { text: k.full  font: big  size: 27  weight: 400  line: 1.1  grow: 1 }  row { radius: 2  label: "Done with this key"  on click { set cap = 0 }  Square(i_cross) } }
+        if k.fixed { text { text: k.use + ". Minecraft doesn't let anyone change that."  size: 13  color: soft  wrap: true  margin: [2, 0, 6, 0] } }
+        if k.use == "" { text { text: "This key does nothing yet."  size: 13  color: soft  margin: [2, 0, 6, 0] } }
+        each a in filter(board.actions, "code", cap) {
+          row {
+            min_height: 44  gap: 10  align: center  Words(a.label, a.group, "")
+            row { radius: 2  label: "Take " + a.label + " off this key"  on click { key_put(a.id, 0) }  Small("Remove", false) }
+          }
+        }
+        row {
+          margin: [8, 0, 0, 0]  radius: 2  label: "Add something to this key"  on click { set listening_for = listening_for == "add" ? "" : "add" }
+          row { width: 260  max_width: 100%  height: 34  padding: [0, 12]  gap: 8  radius: 2  align: center  fill: hover ? hovered : faint  text { text: "Add something"  font: px  size: 18.667  weight: 400  grow: 1 }  Glyph(listening_for == "add" ? i_up : i_down, 16) }
+        }
+        if listening_for == "add" {
+          column {
+            width: 260  max_width: 100%  max_height: 230  scroll: true  padding: 4  margin: [4, 0, 0, 0]  radius: 2  fill: night  shrink: 0
+            each a in board.actions { if a.code != cap {
+              row {
+                radius: 2  padding: [6, 10]  gap: 8  align: center  label: "Put " + a.label + " on this key"  fill: hover ? hovered : clear
+                on click { set listening_for = ""  key_put(a.id, cap) }
+                row { grow: 1  width: 0  Name(a.label) }
+                text { text: a.key  size: 13  color: soft }
+              }
+            } }
+          }
+        }
+      } }
+    }
+  }
+}
+// One action, for those who would rather look for its name.
+part Bound(a) {
+  row {
+    let wait = listening == a.id
+    min_height: 46  gap: 14  padding: [5, 2]  align: center
+    Words(a.label, wait ? "Escape keeps it. Delete leaves it empty." : "", a.twin == "" or wait ? "" : "Also " + a.twin)
+    if a.changed { row { radius: 2  label: "Reset " + a.label  color: accent  on click { if a.group == "Plugins" { option_reset(a.id) } else { key_reset(a.id) } }  row { width: 28  height: 28  radius: 2  align: center  justify: center  fill: hover ? faint : clear  Glyph(i_undo, 16) } } }
+    row {
+      label: a.label + ", " + (a.key == "" ? "not set" : a.key)
+      min_width: 92  height: 30  padding: [0, 12]  radius: 2  align: center  justify: center  size: 18.667  font: px  weight: 400  shrink: 0
+      fill: wait ? accent : hover ? hovered : faint  color: wait ? on_accent : a.key == "" ? soft : ink
+      border: a.twin == "" ? 0 : 1.5  border_color: warn_ink
+      animate fill 140ms
+      on click { key_listen(a.id) }
+      text { text: wait ? "Press a key" : a.key == "" ? "Not set" : a.key }
+    }
+  }
+  box { height: 1  fill: rule }
 }
 
 part Pack(p) {
