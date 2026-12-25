@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 record = []
 
 [dependencies]
+kestrel-account = { path = "../account" }
 kestrel-editor = { path = "../editor" }
 kestrel-interface = { path = "../interface" }
 kestrel-overlay = { path = "../overlay" }

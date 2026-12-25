@@ -1553,5 +1553,10 @@ fn several_accounts_can_be_signed_in() {
     if cfg!(windows) {
         assert_eq!(again.library.player(), "WrenFilms");
         assert_eq!(again.library.accounts.len(), 1);
+        // The game added one, and plays as that one now.
+        robin().keep(dir.path()).unwrap();
+        w.desk.refresh();
+        assert_eq!(w.desk.library.player(), "Robin_1");
+        assert_eq!(w.desk.library.accounts.len(), 2);
     }
 }

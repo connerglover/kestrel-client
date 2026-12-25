@@ -139,10 +139,10 @@ final class Lost {
             boolean away = all.contains("down") || all.contains("unavailable");
             title = away ? "Mojang’s servers don’t answer" : guest ? name + " needs an account" : "Sign in again";
             text = away ? name + " can’t check who you are until they do. Try again in a moment."
-                    : guest ? "You play without one, and this server only lets in players it can check. Close the game, "
-                            + "sign in in the launcher and start it again."
-                    : name + " couldn’t check who you are, because your sign-in has run out. Close the game, sign in in "
-                            + "the launcher and start it again. Your worlds and settings stay as they are.";
+                    : guest ? "You play without one, and this server only lets in players it can check. Go to "
+                            + "the main menu and choose your name to sign in."
+                    : name + " couldn’t check who you are, because your sign-in has run out. Go to the "
+                            + "main menu, choose your name and add your account again. Your worlds and settings stay as they are.";
             if (away) {
                 why = "later";
             }

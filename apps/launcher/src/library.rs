@@ -131,6 +131,8 @@ pub struct Library {
     pub saved: Saved,
     /// Everyone who is signed in.
     pub accounts: Vec<Account>,
+    /// When the file with them was written that they come from.
+    accounts_from: Option<std::time::SystemTime>,
     /// The id of the one to play with, unless a profile has its own.
     chosen: Option<String>,
     profiles: Store,
@@ -288,6 +290,7 @@ impl Library {
             root: root.into(),
             saved,
             accounts,
+            accounts_from: Account::changed(root),
             chosen,
             profiles,
             plugins: Vec::new(),
@@ -418,6 +421,19 @@ impl Library {
     pub fn catch_up(&mut self) {
         self.rules.refresh();
         self.choices.refresh();
+        self.reread_accounts();
+    }
+    /// The game can switch and add accounts too.
+    fn reread_accounts(&mut self) {
+        let now = Account::changed(&self.root);
+        if now.is_some() && now != self.accounts_from {
+            let (all, chosen) = Account::load(&self.root);
+            // A list that can't be read is no reason to sign everybody out.
+            if !all.is_empty() {
+                (self.accounts, self.chosen) = (all, chosen);
+            }
+            self.accounts_from = now;
+        }
     }
     /// Someone may have used the game meanwhile, which can switch profiles and
     /// make backups too.
@@ -452,16 +468,11 @@ impl Library {
     }
     /// Read the list of profiles again if the game changed it.
     fn reread(&mut self) -> Result<()> {
-        if !self.profiles.stale() {
-            return Ok(());
+        if self.profiles.stale() {
+            self.profiles = Store::open(&self.root).map_err(stored)?;
         }
-        let before = self.profiles.selected().id;
-        self.profiles = Store::open(&self.root).map_err(stored)?;
-        let now = self.profiles.selected().id;
-        if now != before {
-            return self.shown(now);
-        }
-        Ok(())
+        // It also changes the theme and the account of the profile in use.
+        self.shown(self.profiles.selected().id)
     }
     /// Work out what to show about the profiles and their backups.
     pub fn look_around(&mut self) {
@@ -530,6 +541,7 @@ impl Library {
         ])
     }
     pub fn sign_in(&mut self, account: Account) -> Result<()> {
+        self.reread_accounts();
         let id = account.id().to_string();
         match self.accounts.iter_mut().find(|a| a.id() == id) {
             Some(old) => *old = account,
@@ -539,15 +551,17 @@ impl Library {
     }
     /// An account got a new session. Who plays stays the same.
     pub fn renewed(&mut self, account: Account) -> Result<()> {
+        self.reread_accounts();
         if let Some(old) = self.accounts.iter_mut().find(|a| a.id() == account.id()) {
             *old = account;
         }
         self.keep_accounts()
     }
-    fn keep_accounts(&self) -> Result<()> {
+    fn keep_accounts(&mut self) -> Result<()> {
         let used = self.chosen.as_deref().and_then(|id| self.signed(id));
-        Account::save(&self.accounts, used, &self.root)
-            .map_err(|e| format!("You're signed in until Kestrel closes. {e}"))
+        let done = Account::save(&self.accounts, used, &self.root);
+        self.accounts_from = Account::changed(&self.root);
+        done.map_err(|e| format!("You're signed in until Kestrel closes. {e}"))
     }
     /// Play with this account from now on, also if the profile had its own.
     pub fn use_account(&mut self, id: &str) -> Result<()> {
@@ -562,13 +576,15 @@ impl Library {
         Ok(())
     }
     pub fn sign_out(&mut self, id: &str) -> Result<()> {
+        self.reread_accounts();
         self.accounts.retain(|a| a.id() != id);
         if self.chosen.as_deref() == Some(id) {
             self.chosen = self.accounts.first().map(|a| a.id().into());
         }
         let used = self.chosen.as_deref().and_then(|id| self.signed(id));
-        Account::save(&self.accounts, used, &self.root)
-            .map_err(|e| format!("Could not remove the saved sign-in. {e}"))
+        let done = Account::save(&self.accounts, used, &self.root);
+        self.accounts_from = Account::changed(&self.root);
+        done.map_err(|e| format!("Could not remove the saved sign-in. {e}"))
     }
     /// Where the downloaded game lives.
     pub fn game_folder(&self) -> PathBuf {
@@ -2066,6 +2082,7 @@ mod tests {
         );
         // Change everything in the copy, the way the launcher and the game do.
         lib.look.theme = "kestrel".into();
+        lib.save_look().unwrap();
         lib.apply("setting", &["tone".into(), "dark".into()])
             .unwrap();
         lib.apply("plugin_set", &["zoom".into(), false.into()])

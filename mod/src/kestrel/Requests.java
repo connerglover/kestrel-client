@@ -128,7 +128,8 @@ final class Requests {
         WAITING.clear();
         for (JsonArray one : all) {
             String name = one.get(0).getAsString();
-            if (name.startsWith("world_") && (client.world != null || saving())) {
+            boolean waits = name.startsWith("world_") || name.equals("account");
+            if (waits && (client.world != null || saving())) {
                 WAITING.add(one);
                 continue;
             }
@@ -247,6 +248,8 @@ final class Requests {
             to.add(new com.google.gson.JsonPrimitive(first.startsWith("world:") ? "world_play" : "server_join"));
             to.add(new com.google.gson.JsonPrimitive(first.substring(first.indexOf(':') + 1)));
             WAITING.add(to);
+        } else if (name.equals("account")) {
+            Skin.become(client, first, args.get(2).getAsString(), args.get(3).getAsString());
         } else if (name.startsWith("skin_")) {
             Skin.ask(client, name, first);
         } else if (name.startsWith("home_")) {

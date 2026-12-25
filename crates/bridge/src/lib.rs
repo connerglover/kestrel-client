@@ -4,6 +4,7 @@
 //! The add-on and this library share one block of memory. Both sides write and
 //! read plain values in the same order, see [`Block`].
 #[cfg(windows)]
+mod accounts;
 mod arrange;
 mod block;
 mod book;

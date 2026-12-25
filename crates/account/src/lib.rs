@@ -9,7 +9,8 @@ mod keep;
 mod steps;
 mod web;
 
-pub use web::{Online, Web};
+pub use keep::face;
+pub use web::{Body, Online, Reply, Web};
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,6 +21,21 @@ use std::{
 
 /// Kestrel's registration with Microsoft. It is public and not a secret.
 const CLIENT: &str = "a11cf735-5f7e-48b8-92f9-82bac1fabae9";
+/// Open a page in the player's own browser.
+pub fn open_link(link: &str) -> std::io::Result<()> {
+    let mut command = if cfg!(windows) {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler");
+        c
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    command.arg(link).spawn()?;
+    Ok(())
+}
+
 /// How long the browser page may stay open.
 const PATIENCE: Duration = Duration::from_secs(600);
 /// A session with less time left than this is replaced before playing.

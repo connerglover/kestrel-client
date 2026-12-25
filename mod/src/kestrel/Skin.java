@@ -3,6 +3,7 @@ package kestrel;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.authlib.properties.PropertyMap;
 import java.awt.FileDialog;
 import java.awt.Frame;
 import java.awt.Graphics2D;
@@ -26,6 +27,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.DownloadedSkinParser;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.client.util.DefaultSkinHelper;
+import net.minecraft.client.util.Session;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
 import org.apache.commons.codec.binary.Base64;
@@ -67,6 +69,8 @@ final class Skin {
 
     /** The player's own skin is the first. Only the game's thread changes any of this. */
     private static final List<One> ALL = new ArrayList<One>();
+    /** Those of whoever plays now. Another account has others. */
+    private static final List<One> OWN = new ArrayList<One>();
     private static One worn;
     private static One tried;
     /** What the player in the menu has on. It changes while they turn around. */
@@ -104,6 +108,17 @@ final class Skin {
     }
 
     // ---------- What the menu asks for ----------
+
+    /** Somebody else plays from now on. The token goes nowhere but into the game's session. */
+    static void become(MinecraftClient client, String name, String id, String token) {
+        Reach.set(client, MinecraftClient.class, "ae", new Session(name, id, token, "mojang"));
+        // Properties of the player before. The game asks for new ones by itself.
+        Reach.<PropertyMap>get(client, MinecraftClient.class, "P").clear();
+        tried = null;
+        told = "";
+        started = false;
+        start(client);
+    }
 
     /** Find out what the player wears. */
     static void start(final MinecraftClient client) {
@@ -143,15 +158,30 @@ final class Skin {
                 client.submit(new Runnable() {
                     @Override
                     public void run() {
+                        if (!id.equals(client.getSession().getUuid())) {
+                            // Somebody else plays already.
+                            return;
+                        }
                         if (first != null) {
+                            boolean before = worn != null;
+                            ALL.removeAll(OWN);
+                            OWN.clear();
+                            OWN.add(first);
                             add(client, first, 0);
                             worn = first;
                             if (second != null) {
+                                OWN.add(second);
                                 add(client, second, 1);
                                 worn = second;
                             }
+                            tried = null;
                             face();
-                            change();
+                            if (before) {
+                                Stage.turn();
+                                Stage.wave();
+                            } else {
+                                change();
+                            }
                         }
                         tell();
                     }
@@ -340,7 +370,7 @@ final class Skin {
                         int answer = send(token, one);
                         done = answer / 100 == 2;
                         said = done ? "You wear this skin now. Others may see it only after they or you join again."
-                                : answer == 401 ? "Your sign-in has run out. Start the game from Kestrel again."
+                                : answer == 401 ? "Your sign-in has run out. Add your account again to renew it."
                                 : answer == 429 ? "Mojang wants a break between new skins. Try again in a minute."
                                 : "Mojang didn't take this skin. Try again later.";
                     } else {

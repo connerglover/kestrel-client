@@ -606,7 +606,7 @@ impl Desk {
         self.shots += 1;
         let live = kestrel_interface::gpu::LIVE;
         let all = self.library.accounts.iter().filter_map(|a| {
-            let skin = fs::read(launch::face(&self.library.root, a.id())).ok()?;
+            let skin = fs::read(kestrel_account::face(&self.library.root, a.id())).ok()?;
             let name = format!("{live}face{} {}", a.id(), self.shots);
             Some((a.id().to_string(), (name, Rc::new(home::face(&skin)?))))
         });

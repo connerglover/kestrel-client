@@ -315,6 +315,22 @@ impl Profiles {
         look.theme = id.into();
         self.own.set_look(self.here, &look).map_err(told)
     }
+    /// Who the profile in use always plays as, or nobody.
+    pub fn always(&self) -> String {
+        let look = self.own.peek(self.here);
+        look.and_then(|l| l.account)
+            .map_or(String::new(), |a| a.name)
+    }
+    /// It plays as whoever is chosen, unless it was already set to this one.
+    pub fn free(&mut self, id: &str) -> Result<(), String> {
+        let Some(mut look) = self.own.peek(self.here) else {
+            return Ok(());
+        };
+        if look.account.take_if(|a| a.id != id).is_none() {
+            return Ok(());
+        }
+        self.own.set_look(self.here, &look).map_err(told)
+    }
     /// Back up the profile in use. Returns its name.
     pub fn back_up(&mut self, choices: &Choices) -> Result<String, String> {
         let store = self.store()?;

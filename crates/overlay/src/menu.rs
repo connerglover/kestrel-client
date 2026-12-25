@@ -99,6 +99,8 @@ pub const CONTRACT: Contract = Contract {
         // The pause menu's widgets and what they show.
         "widgets",
         "session",
+        // Who can play, for the main menu.
+        "accounts",
         "media",
         // What the plugin whose own screen is open shows there.
         "app_data",
@@ -133,6 +135,10 @@ pub const CONTRACT: Contract = Contract {
         ("home_step", 1),
         ("home_play", 1),
         ("skin_page", 0),
+        ("account_page", 0),
+        ("account_use", 1),
+        ("account_add", 0),
+        ("account_cancel", 0),
         ("skin_find", 1),
         ("skin_file", 0),
         ("skin_try", 1),
@@ -695,6 +701,9 @@ impl Menu {
         let skins = self.facts.get("skins").cloned().unwrap_or_default();
         let (skins, face) = (skins.field("all"), skins.field("face"));
         let skins = skins.list().iter().map(|s| s.field("picture").text());
+        let accounts = self.facts.get("accounts").cloned().unwrap_or_default();
+        let accounts = accounts.field("list");
+        let accounts = accounts.list().iter().map(|a| a.field("face").text());
         let all: Vec<_> = first
             .into_iter()
             .chain(named)
@@ -703,6 +712,7 @@ impl Menu {
             .chain(packs)
             .chain(skins)
             .chain([face.text()])
+            .chain(accounts)
             .collect();
         let all = all.iter().map(|n| n.to_string()).collect();
         self.load(all, WHOLE);
@@ -1657,6 +1667,8 @@ mod tests {
             "places": [
                 {"id": "world:a", "name": "First light", "note": "Survival", "when": "You left just now", "picture": ""},
                 {"id": "server:summit.example", "name": "Summit", "note": "summit.example", "when": "You left today", "picture": ""}],
+            "accounts": {"waiting": false, "busy": false, "told": "", "always": "Robin_1", "list": [
+                {"id": "1", "name": "Robin_1", "here": true, "face": ""}, {"id": "2", "name": "WrenFilms", "here": false, "face": ""}]},
             "skins": {"face": "", "told": "", "busy": false, "worn": 0, "tried": 1, "all": [
                 {"name": "Yours", "picture": ""}, {"name": "Notch", "picture": ""}]},
         });
@@ -1673,7 +1685,10 @@ mod tests {
         w.ui.shortcut("arrowright");
         assert_eq!(w.done(), ["home_step"]);
         assert_eq!(w.ui.named("home_view").text().as_ref(), "home");
-        assert_eq!(w.click("Your skin, Guest"), ["skin_page"]);
+        assert_eq!(
+            w.click("Account and skin, Guest"),
+            ["skin_page", "account_page"]
+        );
         assert_eq!(w.ui.named("home_view").text().as_ref(), "you");
         w.ui.set_state("page", "options".into());
         w.wait();
@@ -1688,6 +1703,13 @@ mod tests {
         assert_eq!(w.click("Try on Yours"), ["skin_try"]);
         assert_eq!(w.click("Wear it"), ["skin_wear"]);
         assert_eq!(w.click("Go back"), ["skin_undo"]);
+        // Accounts are on the other side. The one that plays does nothing.
+        assert!(w.click("Robin_1, playing now").is_empty());
+        assert_eq!(
+            w.click("WrenFilms, switch to this account"),
+            ["skin_undo", "account_use"]
+        );
+        assert_eq!(w.click("Add an account"), ["account_add"]);
         w.click("Back");
         w.click("Multiplayer");
         // The player stays beside this page too.

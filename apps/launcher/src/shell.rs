@@ -364,20 +364,6 @@ fn show_path(path: &std::path::Path) -> std::io::Result<()> {
     open_path(path.parent().unwrap_or(path))
 }
 
-fn open_link(link: &str) -> std::io::Result<()> {
-    let mut command = if cfg!(windows) {
-        let mut c = std::process::Command::new("rundll32");
-        c.arg("url.dll,FileProtocolHandler");
-        c
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open")
-    } else {
-        std::process::Command::new("xdg-open")
-    };
-    command.arg(link).spawn()?;
-    Ok(())
-}
-
 impl App {
     /// Ask Mojang for news now and then. Only themes that show it cause this.
     fn read_news(&mut self) {
@@ -673,7 +659,7 @@ impl App {
                     }
                 }
                 Ask::Link(link) => {
-                    if let Err(e) = open_link(&link) {
+                    if let Err(e) = kestrel_account::open_link(&link) {
                         self.desk.notice = format!("Could not open {link}. {e}");
                         self.desk.refresh();
                     }
@@ -786,11 +772,12 @@ impl App {
                     let events = self.events.clone();
                     let root = self.desk.library.root.clone();
                     thread::spawn(move || {
-                        let done = Account::sign_in(&Online, scene, open_link, &stop.0);
+                        let done =
+                            Account::sign_in(&Online, scene, kestrel_account::open_link, &stop.0);
                         let who = done.as_ref().ok().cloned();
                         let _ = events.send_event(Event::Signed(stop, done));
                         if let Some(who) = who {
-                            launch::keep_face(&root, &who);
+                            who.keep_face(&root);
                             let _ = events.send_event(Event::Face);
                         }
                     });
@@ -867,7 +854,7 @@ impl App {
             };
             let _ = events.send_event(Event::Got(checked, game));
             if let Some(who) = who {
-                launch::keep_face(&root, &who);
+                who.keep_face(&root);
                 let _ = events.send_event(Event::Face);
             }
         });

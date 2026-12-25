@@ -59,7 +59,17 @@ The main menu is the place where the player stopped playing, drawn by the game's
 | `Sounds.java` | Makes every sound of the menu itself: clicks, wind, crickets, rain, caves and fire. There is no music |
 | `Skin.java` | Finds a skin by username and lets the player try it on. Skins come from Mojang only, and the well-known players' skins are kept for a week |
 
-The camera never stands in a block. It turns the player to where there is room, and near a block it moves toward them. Without enough room, as in a shaft or a small house, `Stage.java` cuts a hole into the menu's copy of the place, up to the player. The real world isn't touched, and its picture in the list is made before that. Plants in front of the lens go too. Tried on 2026-12-24 at the bottom of a shaft one block wide, in a 5 x 5 house, inside solid leaves and in tall grass, after leaving a world. The settings and skin pages were tried in the house. Not tried: under water, and the same places after a fresh start of the game.
+The camera never stands in a block. It turns the player to where there is room, and near a block it moves toward them. Plants and leaves between the camera and the player go too. Without enough room, as in a shaft or a small house, `Stage.java` cuts a hole into the menu's copy of the place, up to the player. The real world isn't touched, and its picture in the list is made before that. Tried on 2026-12-24 at the bottom of a shaft one block wide, in a 5 x 5 house, inside solid leaves and in tall grass, after leaving a world. The settings and skin pages were tried in the house. Not tried: under water, and the same places after a fresh start of the game.
+
+### Accounts in the main menu
+
+The button with the player's name opens skins on the left, the player in the middle and accounts on the right. A click switches, and **Add an account** opens Microsoft's page in the browser. These are the launcher's own accounts in the same encrypted file, so a change on one side shows on the other. Signing out is only in the launcher.
+
+`crates/bridge/src/accounts.rs` reads them, renews a session that is about to end and saves who plays. Themes and plugins see only names and faces. `Skin.java` puts the new session into the game, which happens only while no world is open. A profile that always plays as somebody else follows the switch, as in the launcher.
+
+Tried on 2026-12-25 in the test game with two made-up accounts: switching, trying on a skin afterwards, opening a world and coming back, at 1280 x 720, 854 x 480 and 2560 x 1440. Tests cover the shared file, a renewal without a connection and an account that was signed out meanwhile. Not tried: real accounts, adding one from the game, and joining a server after a switch.
+
+### Skins, sounds and the camera
 
 **Wear it** sends the skin to Mojang for a signed-in player, and otherwise keeps it for this menu. The settings page Main menu has the time of day, sounds, their volume and the kestrel. Reduced motion replaces flights with a fade.
 
@@ -97,6 +107,8 @@ The death screen says what happened, the score and where the player's things are
 Tried on 2026-12-24 in the test game with its approved layout: a world and a world of another test game as the server, This world, Server and its choice about resource packs, the profile list, every widget added, one removed and brought back, dying, keeping the place, respawning, dying in Hardcore and leaving, the quick menu, and the familiar menus with reduced motion. At 1280 x 720, the pause menu also at 854 x 480 and 2560 x 1440. Not tried: a server on a real network, a failed save, a world opened to the network, and deleting a Hardcore world from there.
 
 ## Widgets in the pause menu
+
+The main menu has widgets too since 2026-12-25, with a list of their own: a clock and the media player at first. Notes, the place and plugins' widgets need an open world, so they are only in the pause menu. Tried at 1280 x 720, 854 x 480 and 2560 x 1440: showing them and opening Edit widgets. Moving, removing and adding there were only tried by a test.
 
 Media player, clock, this session and computer show at first. Edit widgets moves them, changes their size, removes them (with Undo), and adds notes, a timer, the latest screenshots, where the player is and widgets from plugins. Each profile keeps its own.
 
@@ -259,12 +271,12 @@ Not tried yet: other graphics cards, other resource packs and long sessions.
 
 `crates/account` opens Microsoft's page in the player's own browser, with PKCE and a new secret each time. The browser comes back to `http://localhost` on this computer. Kestrel never sees the password. The code then becomes a Minecraft session through the servers listed at the top of `crates/account/src/web.rs`.
 
-- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. Other systems don't keep it yet.
+- `account.bin` in Kestrel's data folder keeps the sign-in, encrypted for the current Windows user. Signing out deletes it. `accounts.bin` beside it has everyone who is signed in. Other systems don't keep it yet.
 - A session is renewed before playing when it has under six hours left. Without a connection, single player still works.
 - The game gets the session on its command line, as with Mojang's launcher. Minecraft 1.8.9 writes it to its log, so `crates/stock` adds a rule to the log settings that leaves that line out. Never print or log a session.
 - Kestrel's registration belongs to the owner. Mojang has to approve it before Minecraft accepts it, and answers with 403 until then.
 
-Not tried yet: a real account all the way into a server. One account at a time.
+Not tried yet: a real account all the way into a server.
 
 ## Rules
 

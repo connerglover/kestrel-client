@@ -1,5 +1,6 @@
 //! Kestrel's menu, HUD and plugins, driven by the official game.
 use crate::{
+    accounts::{self, Accounts},
     arrange::{Arrange, Looks, Own, What, examples, mods},
     block::Block,
     book::{self, Book, Then},
@@ -144,6 +145,8 @@ pub struct Host {
     seen: Game,
     /// Whether the pause menu shows.
     paused: bool,
+    /// Those of the launcher. Without one, the game has only the player it started with.
+    accounts: Option<Accounts>,
     /// The main menu shows.
     homely: bool,
     /// When the last frame came, how many there were and how long each took.
@@ -474,6 +477,7 @@ impl Host {
             removed: None,
             seen: Game::default(),
             paused: false,
+            accounts: started.then(|| Accounts::open(home)),
             homely: false,
             last: None,
             frames: 0,
@@ -1138,6 +1142,27 @@ impl Host {
         let session = self.session.data(now, &self.seen, half, &self.times);
         self.menu.fact("session", session);
     }
+    /// Show who can play, and switch once that is possible.
+    fn show_accounts(&mut self, player: &str) {
+        let Some(accounts) = self.accounts.as_mut().filter(|_| self.homely) else {
+            return;
+        };
+        if let Some(a) = accounts.next() {
+            let who = [a.name(), a.id(), a.session()].map(Into::into);
+            self.menu.request("account", who.into());
+            if let Some(Err(e)) = self.profiles.as_mut().map(|p| p.free(a.id())) {
+                self.menu.say(e);
+            }
+            self.list_profiles();
+        }
+        if let Some(accounts) = &mut self.accounts
+            && accounts.news(player)
+        {
+            let always = self.profiles.as_ref().map(Profiles::always);
+            let data = accounts.data(player, &always.unwrap_or_default());
+            self.menu.fact("accounts", data);
+        }
+    }
     /// Carry out what the player did with the widgets.
     fn widget_work(&mut self, all: Vec<(String, Vec<Value>)>) {
         for (action, args) in all {
@@ -1776,6 +1801,7 @@ impl Host {
         let (choices, listening) = (&mut self.choices, &mut self.listening);
         let (mut touched, mut problem, mut layout) = (false, None, None);
         let (mut noted, mut speed, mut placed) = (Vec::new(), None, Vec::new());
+        let mut account = None;
         let asks = self.menu.work_with(&mut self.options, &mut |name, args| {
             if book::knows(name) {
                 noted.push((name.to_string(), args.to_vec()));
@@ -1787,6 +1813,10 @@ impl Host {
                 || matches!(name, "media_do" | "timer_add")
             {
                 placed.push((name.to_string(), args.to_vec()));
+                return true;
+            }
+            if accounts::knows(name) {
+                account = Some((name.to_string(), args.to_vec()));
                 return true;
             }
             if name.starts_with("speed_") {
@@ -1820,6 +1850,10 @@ impl Host {
         });
         self.book_work(noted);
         self.widget_work(placed);
+        if let (Some((action, args)), Some(accounts)) = (account, &mut self.accounts) {
+            let id = args.first().map(Value::text).unwrap_or_default();
+            accounts.act(&action, &id, kestrel_account::Online);
+        }
         if let Some(action) = speed {
             self.speed_work(&action);
         }
@@ -2369,6 +2403,7 @@ impl Host {
         self.paused = kind == 2;
         self.homely = kind == 1;
         self.show_widgets(now);
+        self.show_accounts(&player);
         self.take_drops(now);
         self.renew(now);
         self.save_book(!open);

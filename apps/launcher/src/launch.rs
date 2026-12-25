@@ -11,7 +11,7 @@ use kestrel_stock::{Game, Launch, Session};
 use std::{
     fs,
     io::Write,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Child, Command, Stdio},
 };
 
@@ -107,21 +107,6 @@ pub fn check(account: Option<&Account>) -> Checked {
         Err(Problem::Offline(_)) => Checked::Offline,
         Err(Problem::Ended(e)) => Checked::Ended(e),
         Err(e) => Checked::Failed(e.to_string()),
-    }
-}
-
-/// Where the picture of an account's skin is kept. It is public, unlike the sign-in.
-pub fn face(root: &Path, id: &str) -> PathBuf {
-    root.join("faces").join(format!("{id}.png"))
-}
-/// Keep the skin of an account, for its face in the launcher.
-pub fn keep_face(root: &Path, account: &Account) {
-    let path = face(root, account.id());
-    if let Some(skin) = account.skin()
-        && fs::create_dir_all(root.join("faces")).is_ok()
-    {
-        // Without it the launcher shows a plain figure.
-        let _ = write_whole(&path, &skin);
     }
 }
 

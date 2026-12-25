@@ -48,7 +48,7 @@ import org.lwjgl.input.Mouse;
 final class Stage {
     /** Camera spots as steps from the player's feet, what to look at from there, and the field of view. */
     private static final double[] HOME = {-1.5, 1.75, 6.9, -1.1, 1.22, 0, 42};
-    private static final double[] YOU = {-0.75, 1.55, 3.5, -0.95, 1.22, 0, 40};
+    private static final double[] YOU = {0.35, 1.6, 4.2, 0, 0.98, 0, 40};
     private static final double[] BESIDE = {0, 2.6, 7.6, 0, 1.7, 0, 44};
     /** The least room for the player beside a page, as a part of the picture's height. */
     private static final double ROOM = 0.23;
@@ -397,9 +397,10 @@ final class Stage {
                         double[] cell = {x + 0.5, y + 0.5, z + 0.5};
                         // Rough walls, as in a cave, and the same ones each time.
                         double rough = ((x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 4 & 7) / 10d;
-                        // Plants only go where they would cover the picture.
+                        // Plants and leaves only go where they would cover the picture.
+                        boolean soft = !block.getMaterial().blocksMovement() || block.getMaterial() == Material.FOLIAGE;
                         if (tight ? away(cell, head, to) < 1.5 + rough
-                                : !block.getMaterial().blocksMovement() && away(cell, to, to) < 1.6) {
+                                : soft && (away(cell, to, to) < 2.4 || away(cell, head, to) < 1)) {
                             world.setBlockState(pos, Blocks.AIR.getDefaultState(), 2);
                             count++;
                         }

@@ -5,7 +5,11 @@
 //! yet. There the sign-in lasts until the launcher closes.
 use crate::Account;
 use serde::{Serialize, de::DeserializeOwned};
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 
 /// The account in use. Launchers from before there could be several know only this one.
 const FILE: &str = "account.bin";
@@ -16,14 +20,23 @@ fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {
     serde_json::from_slice(&seal::open(&fs::read(file).ok()?)?).ok()
 }
 fn write(root: &Path, name: &str, what: &impl Serialize) -> io::Result<()> {
+    match seal::close(&serde_json::to_vec(what)?)? {
+        Some(sealed) => put(&root.join(name), &sealed),
+        None => Ok(()),
+    }
+}
+/// Replace a file at once, so that nobody reads half of it.
+fn put(path: &Path, bytes: &[u8]) -> io::Result<()> {
     use io::Write;
-    let Some(sealed) = seal::close(&serde_json::to_vec(what)?)? else {
-        return Ok(());
-    };
-    let mut file = tempfile::NamedTempFile::new_in(root)?;
-    file.write_all(&sealed)?;
-    file.persist(root.join(name)).map_err(|e| e.error)?;
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    file.write_all(bytes)?;
+    file.persist(path).map_err(|e| e.error)?;
     Ok(())
+}
+/// Where the picture of an account's skin is kept. It is public, unlike the sign-in.
+pub fn face(root: &Path, id: &str) -> PathBuf {
+    root.join("faces").join(format!("{id}.png"))
 }
 fn remove(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
@@ -59,6 +72,28 @@ impl Account {
         match used {
             Some(used) => write(root, FILE, used),
             None => remove(&root.join(FILE)),
+        }
+    }
+    /// Play as this one from now on, beside everyone who is signed in already.
+    pub fn keep(&self, root: &Path) -> io::Result<()> {
+        let mut all = Self::load(root).0;
+        match all.iter_mut().find(|a| a.id == self.id) {
+            Some(old) => *old = self.clone(),
+            None => all.push(self.clone()),
+        }
+        Self::save(&all, Some(self), root)
+    }
+    /// When the list last changed. The launcher and the game both change it.
+    pub fn changed(root: &Path) -> Option<SystemTime> {
+        fs::metadata(root.join(ALL)).and_then(|m| m.modified()).ok()
+    }
+    /// Keep the skin, for the face beside the name.
+    pub fn keep_face(&self, root: &Path) {
+        if let Some(skin) = self.skin()
+            && fs::create_dir_all(root.join("faces")).is_ok()
+        {
+            // Without it there is a plain figure.
+            let _ = put(&face(root, &self.id), &skin);
         }
     }
 }

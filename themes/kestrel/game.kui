@@ -701,7 +701,7 @@ part Main() {
       enter 320ms out { opacity: 0  y: -16 }
       row { radius: 2  on click { set page = "look" }  Flat("Settings", i_general) }
       row {
-        radius: 2  label: "Your skin, " + world.player  on click { set page = "skin"  skin_page() }
+        radius: 2  label: "Account and skin, " + world.player  on click { set page = "skin"  skin_page()  account_page() }
         row {
           height: 36  padding: [0, 12]  radius: 2  gap: 10  align: center  fill: hover ? faint : clear  color: hover ? ink : soft
           if skins and skins.face { image { source: skins.face  width: 20  height: 20  crisp: true } }
@@ -746,16 +746,63 @@ part Main() {
     }
   }
 }
-// Another skin, next to the player who tries it on.
+// Skins on the left and accounts on the right of the player, who tries them on.
+let you_wide = width < 620 ? width / 2 - 4 : min(400, width * 0.32)
+part You() {
+  Skins()
+  if accounts { Accounts() }
+}
+// A face from a whole skin: the head, and what is worn over it.
+part Head(source, size) {
+  box {
+    width: size  height: size  shrink: 0
+    if source == "" { Glyph(i_profile, size) }
+    else {
+      image { absolute: true  left: 0  top: 0  width: size  height: size  source: source  cut: [8, 8, 8, 8]  cut_of: 64  crisp: true }
+      image { absolute: true  left: 0  top: 0  width: size  height: size  source: source  cut: [40, 8, 8, 8]  cut_of: 64  crisp: true }
+    }
+  }
+}
+part Accounts() {
+  column {
+    absolute: true  right: 0  top: 0  bottom: 0  width: you_wide  padding: [18, 18, 16, 18]  fill: base
+    enter 320ms out { opacity: 0  x: 30 }
+    row { min_height: 36  align: center  shrink: 0  margin: [0, 0, 12, 0]  Title("Account") }
+    column {
+      grow: 1  min_height: 0  scroll: true  gap: 4
+      each a in accounts.list {
+        row {
+          min_height: 56  padding: [8, 12]  gap: 12  radius: 2  align: center  shrink: 0  label: a.name + (a.here ? ", playing now" : ", switch to this account")
+          disabled: accounts.busy  fill: a.here ? chosen : hover ? hovered : faint
+          on click { if not a.here { skin_undo()  account_use(a.id) } }
+          Head(a.face, 32)
+          Words(a.name, a.here ? "Playing now" : "Click to switch", "")
+          if a.here { Glyph(i_check, 16) }
+        }
+      }
+      if len(accounts.list) == 0 { text { text: "You play as " + world.player + " without an account. Servers that check who you are won't let you in."  size: 13  color: soft  wrap: true  line: 1.5  shrink: 0 } }
+      if accounts.told != "" { text { text: accounts.told  size: 13  color: soft  wrap: true  line: 1.5  shrink: 0  margin: [8, 0, 0, 0] } }
+      else if accounts.always != "" and len(accounts.list) > 1 { text { text: "This profile always plays as " + accounts.always + ". If you switch here, it uses whichever account is chosen."  size: 13  color: soft  wrap: true  line: 1.5  shrink: 0  margin: [8, 0, 0, 0] } }
+    }
+    box { height: 2  fill: rule  shrink: 0  margin: [12, 0] }
+    if accounts.waiting {
+      text { text: "Waiting for your browser. Sign in on Microsoft's page."  size: 13  color: soft  wrap: true  line: 1.5  shrink: 0  margin: [0, 0, 8, 0] }
+      row { shrink: 0  row { radius: 2  label: "Cancel signing in"  on click { account_cancel() }  Btn("Cancel", false) } }
+    } else {
+      text { text: "The launcher has the same accounts. You sign out there."  size: 13  color: soft  wrap: true  line: 1.5  shrink: 0  margin: [0, 0, 8, 0] }
+      row { shrink: 0  row { radius: 2  disabled: accounts.busy  opacity: accounts.busy ? 0.5 : 1  on click { account_add() }  Btn(accounts.busy ? "Switching" : len(accounts.list) ? "Add an account" : "Sign in with Microsoft", len(accounts.list) == 0 and not accounts.busy) } }
+    }
+  }
+}
 part Skins() {
-  let wide = min(440, width * 0.48)
+  let wide = you_wide
   let across = max(2, floor((wide - 30 + 8) / 96))
   column {
     absolute: true  left: 0  top: 0  bottom: 0  width: wide  padding: [18, 12, 16, 18]  fill: base
     enter 320ms out { opacity: 0  x: -30 }
     row { gap: 12  align: center  shrink: 0  margin: [0, 0, 12, 0]
       row { radius: 2  label: "Back"  on click { set page = "" }  Icon(i_back) }
-      Title("Your skin")
+      Title("Skin")
     }
     row { gap: 10  align: center  shrink: 0  margin: [0, 0, 12, 0]
       box { grow: 1  width: 0  height: 40  Field()
@@ -3792,7 +3839,7 @@ screen game {
   if status == "home" { Home()  Light() }
   if status == "view" { }
   else if loading { Loading() }
-  else if page == "skin" { Skins() }
+  else if page == "skin" { You() }
   else if page == "create" { Create() }
   else if here_on { Pause() }
   else if page == "worlds" or page == "servers" { if not entering and not flying { Places() } }

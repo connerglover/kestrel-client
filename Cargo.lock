@@ -1014,6 +1014,7 @@ version = "0.1.0-dev.1"
 dependencies = [
  "ash",
  "image",
+ "kestrel-account",
  "kestrel-editor",
  "kestrel-interface",
  "kestrel-overlay",
