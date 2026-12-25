@@ -1,0 +1,135 @@
+# Packages for every system. A tag such as v0.1.0 also puts them in a draft release, which
+# nobody sees until you publish it. Started by hand, they only stay with the run.
+# docs/shipping.md has the variables and secrets that signing needs.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pack:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Ubuntu that GitHub has, so that older Linux systems can start it too.
+        os: [ubuntu-22.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      KESTREL_UPDATES: https://github.com/${{ github.repository }}/releases/latest/download/updates.json
+      KESTREL_UPDATE_KEY: ${{ vars.KESTREL_UPDATE_KEY }}
+      KESTREL_DISCORD: ${{ vars.KESTREL_DISCORD }}
+      KESTREL_STORE_NAME: ${{ vars.KESTREL_STORE_NAME }}
+      KESTREL_STORE_PUBLISHER: ${{ vars.KESTREL_STORE_PUBLISHER }}
+      KESTREL_STORE_SHOWN: ${{ vars.KESTREL_STORE_SHOWN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the tag with the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libgl-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev squashfs-tools
+      - if: runner.os == 'Windows'
+        run: |
+          choco install nsis -y --no-progress
+          "C:\Program Files (x86)\NSIS" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          python -m pip install dmgbuild==1.6.5
+      - name: Get what signs the Mac app
+        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        env:
+          CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY }}
+          NOTARY_ID: ${{ secrets.MAC_NOTARY_ID }}
+          NOTARY_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then echo "::warning::The Mac app isn't signed, because MAC_CERTIFICATE is missing."; exit; fi
+          chain="$RUNNER_TEMP/sign.keychain-db"; once=$(uuidgen)
+          printf %s "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/sign.p12"
+          security create-keychain -p "$once" "$chain"
+          security set-keychain-settings -lut 7200 "$chain"
+          security unlock-keychain -p "$once" "$chain"
+          security import "$RUNNER_TEMP/sign.p12" -k "$chain" -P "$PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$once" "$chain" > /dev/null
+          security list-keychains -d user -s "$chain" $(security list-keychains -d user | tr -d '"')
+          who=$(security find-identity -v -p codesigning "$chain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          [ -n "$who" ] || { echo "::error::MAC_CERTIFICATE has no Developer ID Application certificate."; exit 1; }
+          echo "KESTREL_MAC_SIGN=$who" >> "$GITHUB_ENV"
+          if [ -z "$NOTARY_KEY" ]; then echo "::warning::Apple didn't check the Mac app, because MAC_NOTARY_KEY is missing."; exit; fi
+          printf %s "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          { echo "KESTREL_NOTARY_KEY=$RUNNER_TEMP/notary.p8"; echo "KESTREL_NOTARY_ID=$NOTARY_ID"; echo "KESTREL_NOTARY_ISSUER=$NOTARY_ISSUER"; } >> "$GITHUB_ENV"
+      - run: rustup target add wasm32-unknown-unknown
+      # The add-on is built against the official game, which comes from Mojang and isn't kept.
+      - run: cargo run --locked -p kestrel-stock --example get -- out/game
+      - run: python -B tools/pack.py build --game out/game
+      - name: Install, open and remove the MSIX
+        if: runner.os == 'Windows'
+        run: ./tools/msix/try.ps1
+      - name: Open the disk image and the app
+        if: runner.os == 'macOS'
+        run: tools/dmg/try.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tried-${{ runner.os }}
+          path: out/tried
+          if-no-files-found: ignore
+          retention-days: 14
+      # The Store takes this one, and nobody can install it before that, so it stays out of releases.
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: for-the-microsoft-store
+          path: out/pack/*.msix
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          path: |
+            out/pack/*.zip
+            out/pack/*.exe
+            out/pack/*.AppImage
+            out/pack/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+  draft:
+    if: github.ref_type == 'tag'
+    needs: pack
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SIGNING_KEY: ${{ secrets.KESTREL_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: out/pack
+      - name: Sign the list for the updater
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then echo "::warning::Without KESTREL_SIGNING_KEY nobody is offered this version."; exit; fi
+          key=$(mktemp); trap 'rm -f "$key"' EXIT; printf '%s\n' "$SIGNING_KEY" > "$key"
+          case $GITHUB_REF_NAME in *-*) test=--test ;; *) test= ;; esac
+          python3 -B tools/pack.py list --key "$key" --note "See the release on GitHub for what is new." $test
+      - name: Draft the release
+        run: |
+          (cd out/pack && sha256sum -- * > SHA256SUMS)
+          case $GITHUB_REF_NAME in *-*) test=--prerelease ;; *) test= ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Kestrel ${GITHUB_REF_NAME#v}" $test out/pack/*

@@ -4,9 +4,13 @@
     python -B tools/pack.py key FILE
     python -B tools/pack.py list --key FILE --note "What is new" [--test]
 
-`build` makes three things in out/pack: the package that the updater uses, a portable
-one, and on Windows an installer (it needs NSIS). FOLDER is where Kestrel installed the
-official game, which only the add-on's build reads. Nothing of Minecraft is packed.
+`build` puts everything for one system in out/pack: a portable package, and
+- on Windows the one that the updater uses, an installer (it needs NSIS) and, with the
+  Windows SDK, an MSIX for the Microsoft Store
+- on Linux the one that the updater uses and an AppImage (it needs mksquashfs)
+- on a Mac, where it has to run, a disk image (it needs dmgbuild)
+FOLDER is where Kestrel installed the official game, which only the add-on's build reads.
+Nothing of Minecraft is packed. docs/shipping.md has what signing needs.
 
 `key` makes the key that signs the list, and prints what goes into KESTREL_UPDATE_KEY
 when building. Keep the file secret: whoever has it can replace everyone's Kestrel.
@@ -23,17 +27,23 @@ import hashlib
 import json
 import os
 import platform
+import plistlib
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "out/pack"
 VERSION = re.search(r'\[workspace\.package\]\s*version = "([^"]+)"', (ROOT / "Cargo.toml").read_text())[1]
+# What makes an AppImage start, pinned.
+RUNTIME = ("https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
+           "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d")
+MAC = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 
 
 def run(*command, **more):
@@ -45,7 +55,9 @@ def system(target):
     if target:
         name = "windows" if "windows" in target else "macos" if "darwin" in target else "linux"
         return f"{name}-{target.split('-')[0]}"
-    name = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+    if sys.platform == "darwin":
+        return "macos-universal"
+    name = {"win32": "windows"}.get(sys.platform, "linux")
     return f"{name}-{ {'AMD64': 'x86_64', 'arm64': 'aarch64'}.get(platform.machine(), platform.machine())}"
 
 
@@ -103,24 +115,175 @@ def pack(folder, to, inside=""):
     print(f"{to} ({to.stat().st_size / 2**20:.1f} MB)")
 
 
+def appimage(stage, to):
+    """One file that starts on its own. The launcher finds what it needs beside itself."""
+    kept = ROOT / "out/tools/appimage-runtime"
+    if not kept.exists():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        request = urllib.request.Request(RUNTIME[0], headers={"User-Agent": "kestrel-build"})
+        with urllib.request.urlopen(request, timeout=120) as reply:
+            kept.write_bytes(reply.read())
+    start = kept.read_bytes()
+    if hashlib.sha256(start).hexdigest() != RUNTIME[1]:
+        sys.exit(f"{kept} isn't the runtime that was expected. Delete it to get it again.")
+    with tempfile.TemporaryDirectory() as folder:
+        inside = Path(folder) / "Kestrel"
+        shutil.copytree(stage, inside, ignore=shutil.ignore_patterns("install.sh"))
+        (inside / "kestrel-launcher").chmod(0o755)
+        (inside / "AppRun").symlink_to("kestrel-launcher")
+        (inside / ".DirIcon").symlink_to("kestrel.svg")
+        (inside / "kestrel.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=Kestrel\nComment=Play Minecraft 1.8.9\n"
+            f"Exec=kestrel-launcher\nIcon=kestrel\nCategories=Game;\nX-AppImage-Version={VERSION}\n")
+        files = Path(folder) / "files"
+        run("mksquashfs", inside, files, "-root-owned", "-noappend", "-no-xattrs", "-quiet", "-no-progress",
+            "-comp", "zstd", "-Xcompression-level", "19", "-mkfs-time", "0", "-all-time", "0")
+        to.write_bytes(start + files.read_bytes())
+    to.chmod(0o755)
+    print(f"{to} ({to.stat().st_size / 2**20:.1f} MB)")
+
+
+def store_version(version):
+    """The Store wants four numbers. The first can't be 0 and the last has to be."""
+    number, _, test = version.partition("-")
+    major, minor, patch = map(int, number.split("."))
+    # shortcut: tests of one version are only told apart by their number, so don't go
+    # from dev.3 to beta.1. Give the next version a new patch number instead.
+    count = int(test.rpartition(".")[2]) if test else 99
+    if not (0 < count < 99 or not test):
+        sys.exit(f"{version} needs a test number from 1 to 98.")
+    return f"{major + 1}.{minor}.{patch * 100 + count}.0"
+
+
+def msix(stage, to):
+    """For the Microsoft Store, which signs it. It can't be installed before that."""
+    kits = Path(os.environ.get("ProgramFiles(x86)", "")) / "Windows Kits/10/bin"
+    found = sorted(kits.glob("10.*/x64/makeappx.exe"))
+    if not found:
+        return print("Without an MSIX, which needs the Windows SDK.")
+    make, resources = found[-1], found[-1].with_name("makepri.exe")
+    own = os.environ.get
+    words = {"NAME": own("KESTREL_STORE_NAME") or "Kestrel.Test", "VERSION": store_version(VERSION),
+             "PUBLISHER": own("KESTREL_STORE_PUBLISHER") or "CN=Kestrel Test",
+             "SHOWN": own("KESTREL_STORE_SHOWN") or "Kestrel Test"}
+    with tempfile.TemporaryDirectory() as folder:
+        inside = Path(folder) / "Kestrel"
+        shutil.copytree(stage, inside)
+        for picture in (ROOT / "tools/msix").glob("*.png"):
+            shutil.copy2(picture, inside)
+        text = (ROOT / "tools/msix/AppxManifest.xml").read_text(encoding="utf-8")
+        for name, value in words.items():
+            text = text.replace(f"{{{name}}}", value.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;"))
+        (inside / "AppxManifest.xml").write_text(text, encoding="utf-8")
+        config = Path(folder) / "pri.xml"
+        run(resources, "createconfig", "/cf", config, "/dq", "en-US", "/pv", "10.0.0", "/o", stdout=subprocess.DEVNULL)
+        run(resources, "new", "/pr", inside, "/cf", config, "/of", inside / "resources.pri",
+            "/mn", inside / "AppxManifest.xml", "/o", stdout=subprocess.DEVNULL)
+        run(make, "pack", "/o", "/h", "SHA256", "/d", inside, "/p", to, stdout=subprocess.DEVNULL)
+    print(to)
+
+
+def mac_app(stage, folder):
+    """Kestrel.app, signed for whoever KESTREL_MAC_SIGN names. Without it only this computer trusts it."""
+    app = folder / "Kestrel.app"
+    inside = app / "Contents"
+    (inside / "MacOS").mkdir(parents=True)
+    shutil.copy2(stage / "kestrel-launcher", inside / "MacOS")
+    shutil.copytree(stage / "addon", inside / "Resources/addon")
+    shutil.copytree(stage / "licenses", inside / "Resources/licenses")
+    shutil.copy2(ROOT / "tools/dmg/kestrel.icns", inside / "Resources")
+    with open(inside / "Info.plist", "wb") as f:
+        plistlib.dump({
+            "CFBundleIdentifier": "io.github.connerglover.kestrel", "CFBundleName": "Kestrel",
+            "CFBundleExecutable": "kestrel-launcher", "CFBundleIconFile": "kestrel", "CFBundlePackageType": "APPL",
+            "CFBundleInfoDictionaryVersion": "6.0", "CFBundleShortVersionString": VERSION.partition("-")[0],
+            "CFBundleVersion": store_version(VERSION).removesuffix(".0"), "LSMinimumSystemVersion": "11.0",
+            "LSApplicationCategoryType": "public.app-category.games", "NSHighResolutionCapable": True,
+        }, f)
+    for part in (*(inside / "Resources/addon").glob("*.dylib"), app):
+        mac_sign(part)
+    if notary():
+        with tempfile.TemporaryDirectory() as place:
+            run("ditto", "-c", "-k", "--keepParent", app, Path(place) / "app.zip")
+            notarize(Path(place) / "app.zip", app)
+    return app
+
+
+def mac_sign(file):
+    who = os.environ.get("KESTREL_MAC_SIGN")
+    run("codesign", "--force", "--sign", who or "-", *(["--options", "runtime", "--timestamp"] if who else []), file)
+
+
+def notary():
+    """What Apple's check of finished apps needs: a key file, its name and who gave it out."""
+    names = {"--key": "KESTREL_NOTARY_KEY", "--key-id": "KESTREL_NOTARY_ID", "--issuer": "KESTREL_NOTARY_ISSUER"}
+    found = [(flag, os.environ.get(name)) for flag, name in names.items()]
+    return [x for pair in found for x in pair] if all(value for _, value in found) else None
+
+
+def notarize(file, staple):
+    run("xcrun", "notarytool", "submit", file, *notary(), "--wait", "--timeout", "30m")
+    run("xcrun", "stapler", "staple", staple)
+
+
+def mac(stage, name):
+    place = OUT / "mac"
+    shutil.rmtree(place, ignore_errors=True)
+    (place / "Kestrel").mkdir(parents=True)
+    app = mac_app(stage, place / "Kestrel")
+    image = OUT / f"{name}.dmg"
+    image.unlink(missing_ok=True)
+    here = ROOT / "tools/dmg"
+    run(sys.executable, "-m", "dmgbuild", "-s", here / "settings.py", "-D", f"app={app}", "-D", f"here={here}",
+        "Kestrel", image)
+    if os.environ.get("KESTREL_MAC_SIGN"):
+        mac_sign(image)
+    if notary():
+        notarize(image, image)
+    print(image)
+    (place / "Kestrel/portable.txt").write_text(PORTABLE)
+    # Python's zip would lose what the signature needs.
+    portable = OUT / f"{name}-portable.zip"
+    portable.unlink(missing_ok=True)
+    run("ditto", "-c", "-k", "--keepParent", place / "Kestrel", portable)
+    print(portable)
+    shutil.rmtree(place)
+
+
+PORTABLE = "Everything that Kestrel keeps is in the folder data beside this file.\n"
+
+
 def build(options):
-    target = ["--target", options.target] if options.target else []
     made_for = system(options.target)
+    if made_for.startswith("macos") and sys.platform != "darwin":
+        sys.exit("Packages for a Mac can only be made on one.")
+    # One build for both kinds of Macs. Mojang's Java for the game is only for Intel.
+    targets = MAC if made_for.startswith("macos") else (options.target,)
     # Programs would name this computer's folders, and with them its user.
     os.environ["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
         f"--remap-path-prefix={path}={name}" for path, name in ((Path.home(), "home"), (ROOT, "kestrel")))
     os.environ["CARGO_TARGET_DIR"] = str(ROOT / "target/pack")
+    os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "11.0")
     run(sys.executable, "-B", ROOT / "tools/build-client-plugins.py")
-    run(sys.executable, "-B", ROOT / "mod/build.py", "--game", options.game, "--release", *target)
-    run("cargo", "build", "--locked", "--release", "-p", "kestrel-launcher", *target, cwd=ROOT)
     exe = "kestrel-launcher" + (".exe" if made_for.startswith("windows") else "")
-    built = ROOT / "target/pack" / (options.target or "") / "release"
+    launchers, bridges = [], []
+    for one in targets:
+        target = ["--target", one] if one else []
+        run(sys.executable, "-B", ROOT / "mod/build.py", "--game", options.game, "--release", *target)
+        run("cargo", "build", "--locked", "--release", "-p", "kestrel-launcher", *target, cwd=ROOT)
+        built = ROOT / "target/pack" / (one or "") / "release"
+        launchers.append(built / exe)
+        bridges.append(built / "libkestrel_bridge.dylib")
     stage = OUT / "stage"
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
-    shutil.copy2(built / exe, stage)
     shutil.copytree(ROOT / "out/mod/addon", stage / "addon")
-    notices(options.target, stage / "licenses")
+    if made_for.startswith("macos"):
+        run("lipo", "-create", "-output", stage / exe, *launchers)
+        run("lipo", "-create", "-output", stage / "addon/libkestrel_bridge.dylib", *bridges)
+    else:
+        shutil.copy2(launchers[0], stage)
+    notices(targets[0], stage / "licenses")
     if made_for.startswith("linux"):
         shutil.copy2(ROOT / "tools/install.sh", stage)
         shutil.copy2(ROOT / "branding/logo/app-icon.svg", stage / "kestrel.svg")
@@ -132,12 +295,18 @@ def build(options):
         if any(str(Path.home()).encode(code) in file.read_bytes() for code in ("utf-8", "utf-16-le")):
             sys.exit(f"{file} names a folder of this computer.")
     name = f"kestrel-{VERSION}-{made_for}"
+    if made_for.startswith("macos"):
+        mac(stage, name)
+        return shutil.rmtree(stage)
     pack(stage, OUT / f"{name}.zip")
     if made_for.startswith("windows"):
         run("makensis", "-V2", f"-DVERSION={VERSION}", f"-DSTAGE={stage}", f"-DOUT={OUT / (name + '-setup.exe')}",
             f"-DICON={ROOT / 'apps/launcher/kestrel.ico'}", ROOT / "tools/install.nsi")
         print(OUT / f"{name}-setup.exe")
-    (stage / "portable.txt").write_text("Everything that Kestrel keeps is in the folder data beside this file.\n")
+        msix(stage, OUT / f"{name}.msix")
+    else:
+        appimage(stage, OUT / f"{name}.AppImage")
+    (stage / "portable.txt").write_text(PORTABLE)
     pack(stage, OUT / f"{name}-portable.zip", "Kestrel/")
     shutil.rmtree(stage)
 
@@ -162,11 +331,15 @@ def make_list(options):
     for file in sorted(OUT.glob(f"kestrel-{VERSION}-*.zip")):
         made_for = file.stem.removeprefix(f"kestrel-{VERSION}-")
         if not made_for.endswith("-portable"):
-            files[made_for] = {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
+            files[made_for] = file
+    for file in OUT.glob(f"kestrel-{VERSION}-*.AppImage"):
+        files[file.stem.removeprefix(f"kestrel-{VERSION}-") + "-appimage"] = file
     if not files:
         sys.exit(f"There are no packages of {VERSION} in {OUT}.")
     one = {"version": VERSION, "test": options.test, "date": datetime.date.today().isoformat(),
-           "notes": options.note, "files": files}
+           "notes": options.note, "files": {
+               made_for: {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
+               for made_for, file in files.items()}}
     releases = [one] + [r for r in old if r["version"] != VERSION]
     text = json.dumps({"kestrel": 1, "releases": releases}, indent=2, ensure_ascii=False) + "\n"
     with tempfile.TemporaryDirectory() as folder:

@@ -1781,7 +1781,7 @@ part UpdatesPage() {
   let n = update.next
   row {
     min_height: 56  gap: 10  align: center  padding: [8, 0]
-    Words("Kestrel " + update.version, not update.on ? "This one was built without a place for updates. Get new versions where you got this one." : update.busy ? "One moment" : n and not n.skipped ? "" : update.looked ? "This is the newest version" : "Kestrel only looks for a new version when you ask")
+    Words("Kestrel " + update.version, update.by == "store" ? "The Microsoft Store brings new versions" : update.by == "mac" ? "Get new versions where you got this one, and put them in Applications" : not update.on ? "This one was built without a place for updates. Get new versions where you got this one." : update.busy ? "One moment" : n and not n.skipped ? "" : update.looked ? "This is the newest version" : "Kestrel only looks for a new version when you ask")
     if update.on and not update.busy { row { radius: 2  on click { update_look() }  Button("Look for updates", not n) } }
   }
   Rule()

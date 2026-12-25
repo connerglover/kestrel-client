@@ -800,6 +800,7 @@ Get a link	Link holen
 Get it	Holen
 Get more	Mehr holen
 Get more packs	Mehr Pakete holen
+Get new versions where you got this one, and put them in Applications	Hol dir neue Versionen dort, wo du diese her hast, und leg sie in Programme
 Get the new version first.	Hole zuerst die neue Version.
 Get {}	{} holen
 Getting it	Wird geholt
@@ -2245,6 +2246,7 @@ That version isn't made for this computer.	Diese Version ist nicht für diesen C
 That you play and for how long, only if you turn on the plugin Discord status. It goes to the Discord app on this computer, which shows it to others. The name of a server only if you turn that on too.	Dass du spielst und wie lange, nur wenn du das Plugin Discord-Status einschaltest. Es geht an die Discord-App auf diesem Computer, die es anderen zeigt. Der Name eines Servers nur, wenn du auch das einschaltest.
 The HUD, {}	Das HUD, {}
 The Java download is missing its program.	Im Java-Download fehlt das Programm.
+The Microsoft Store brings new versions	Neue Versionen kommen über den Microsoft Store
 The account changed while Minecraft was getting ready. Press Play again.	Das Konto hat sich geändert, während Minecraft vorbereitet wurde. Drücke erneut Spielen.
 The add-on and its library don't match (	Das Add-on und seine Bibliothek passen nicht zusammen (
 The backup is deleted.	Das Backup ist gelöscht.

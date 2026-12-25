@@ -391,7 +391,7 @@ impl Desk {
         if crate::data_folder().is_ok_and(|usual| usual != self.library.root) {
             args.extend(["--data".into(), self.library.root.display().to_string()]);
         }
-        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        let program = crate::installed::program()?;
         let file = shortcut::make(&shortcut::desktop()?, &name, &program, &args)?;
         let file = file.file_stem().unwrap_or_default().to_string_lossy();
         self.say(format!("{file} is on your desktop."), None);

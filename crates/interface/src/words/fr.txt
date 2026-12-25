@@ -800,6 +800,7 @@ Get a link	Obtenir un lien
 Get it	L'obtenir
 Get more	En obtenir
 Get more packs	Obtenir plus de packs
+Get new versions where you got this one, and put them in Applications	Prends les nouvelles versions là où tu as eu celle-ci et mets-les dans Applications
 Get the new version first.	Récupère d'abord la nouvelle version.
 Get {}	Obtenir {}
 Getting it	Récupération
@@ -2245,6 +2246,7 @@ That version isn't made for this computer.	Cette version n'est pas faite pour ce
 That you play and for how long, only if you turn on the plugin Discord status. It goes to the Discord app on this computer, which shows it to others. The name of a server only if you turn that on too.	Que tu joues et depuis combien de temps, seulement si tu actives le plugin Statut Discord. Cela va à l'appli Discord de cet ordinateur, qui le montre aux autres. Le nom d'un serveur seulement si tu l'actives aussi.
 The HUD, {}	Le HUD, {}
 The Java download is missing its program.	Le téléchargement de Java n'a pas son programme.
+The Microsoft Store brings new versions	Le Microsoft Store apporte les nouvelles versions
 The account changed while Minecraft was getting ready. Press Play again.	Le compte a changé pendant la préparation de Minecraft. Appuie de nouveau sur Jouer.
 The add-on and its library don't match (	L'extension et sa bibliothèque ne correspondent pas (
 The backup is deleted.	La sauvegarde est supprimée.

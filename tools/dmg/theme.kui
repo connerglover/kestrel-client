@@ -1,0 +1,20 @@
+// What stands behind the icons in the window of the Mac's disk image. To draw it again:
+// copy this folder to themes/dmg in a data folder with the fonts of themes/kestrel, and run
+// kestrel-launcher --data FOLDER --theme my/dmg --hour 10 --size 660x420 --capture tools/dmg/back.png
+// and again with --size 1320x840 --dpi 2 for back@2x.png.
+theme { api: 1  name: "Disk image" }
+window { width: 660  height: 420 }
+font "Jersey15-Regular.ttf"
+
+screen launcher {
+  width: 100%  height: 100%  clip: true  fill: #0f141b  pixel: 2
+  // Twice as large, so that the bird flies between the two icons.
+  if flight { image { absolute: true  left: -72  top: -258  width: flight.w * 2  height: flight.h * 2  source: flight.picture  crisp: true } }
+  // Finder writes the names in black or white, so they stand on something between them.
+  each x in [110, 430] { box { absolute: true  left: x  top: 266  width: 120  height: 26  radius: 2  fill: #7f9aa9 } }
+  icon { absolute: true  left: 290  top: 180  width: 80  height: 64  view: [10, 8]  color: #0f141b  path: "M0 3h5v2h-5zM5 0h1v8h-1zM6 1h1v6h-1zM7 2h1v4h-1zM8 3h1v2h-1z" }
+  row {
+    absolute: true  left: 0  top: 352  width: 100%  justify: center
+    text { text: "Drag Kestrel into Applications"  font: "Jersey 15"  size: 30  color: #f2e6cf }
+  }
+}

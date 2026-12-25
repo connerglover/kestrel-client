@@ -110,10 +110,15 @@ pub fn check(account: Option<&Account>) -> Checked {
     }
 }
 
-/// Kestrel's add-on for the original game. It sits beside the launcher.
+/// Kestrel's add-on for the original game. It sits beside the launcher, or where an app
+/// of a Mac keeps what isn't a program.
 pub fn addon() -> Result<PathBuf> {
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
-    let beside = program.with_file_name("addon").join("kestrel.jar");
+    let beside = match crate::installed::kind() {
+        crate::installed::Kind::Mac => program.with_file_name("../Resources/addon"),
+        _ => program.with_file_name("addon"),
+    };
+    let beside = beside.join("kestrel.jar");
     #[cfg(feature = "unsigned")]
     if !beside.is_file() {
         let own = concat!(
@@ -141,7 +146,7 @@ pub fn start_official(library: &Library, build: &Build, game: &Game, way: &Way) 
     library.check_out()?;
     let command = game.command(&Launch {
         folder: &library.play_folder(),
-        addon: Some(addon()?),
+        addon: Some(crate::installed::lasting(addon()?, &library.root)?),
         session,
         server: address.map(|s| &*s.address),
         java: library.saved.start.java()?,

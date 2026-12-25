@@ -1,5 +1,5 @@
 """Draws the icons of the launcher, apps/launcher/kestrel.ico, and of the game's
-window, mod/icon, from the approved app icon in branding/logo. Run it from the
+window, mod/icon, and those of the packages, tools/msix and tools/dmg, from the approved app icon in branding/logo. Run it from the
 repository root after changing the bird."""
 import io, json, re, struct
 from PIL import Image, ImageDraw
@@ -9,10 +9,12 @@ TILE, BIRD = colors["ink"][0], colors["rust"][0]
 # Icon size: which cut of the bird, and how often each of its pixels repeats.
 SIZES = {16: (11, 1), 20: (16, 1), 24: (16, 1), 32: (24, 1), 40: (16, 2), 48: (16, 2),
          64: (24, 2), 128: (24, 4), 256: (24, 8)}
+# Only for packages.
+MORE = {44: (16, 2), 50: (16, 2), 88: (24, 3), 100: (24, 3), 150: (24, 4), 300: (24, 8), 512: (24, 16), 1024: (24, 32)}
 
 
 def draw(size):
-    cut, step = SIZES[size]
+    cut, step = (SIZES | MORE)[size]
     out = Image.new("RGBA", (size, size))
     pen = ImageDraw.Draw(out)
     unit, last = max(1, size // 32), size - 1
@@ -46,3 +48,11 @@ with open("apps/launcher/kestrel.ico", "wb") as f:
         at += len(data)
     for _, data in pictures:
         f.write(data)
+# Windows picks by the end of the name: how large the screen draws, or the exact size.
+for name, size in (("Square44x44Logo.scale-100", 44), ("Square44x44Logo.scale-200", 88), ("Square150x150Logo.scale-100", 150),
+                   ("Square150x150Logo.scale-200", 300), ("StoreLogo.scale-100", 50), ("StoreLogo.scale-200", 100)):
+    draw(size).save(f"tools/msix/{name}.png")
+for size in (16, 24, 32, 48, 256):
+    for end in ("", "_altform-unplated"):
+        draw(size).save(f"tools/msix/Square44x44Logo.targetsize-{size}{end}.png")
+draw(1024).save("tools/dmg/kestrel.icns", append_images=[draw(size) for size in (16, 32, 64, 128, 256, 512)])

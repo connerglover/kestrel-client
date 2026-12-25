@@ -4,6 +4,7 @@
 //! version waits in `next` beside the program. Using it swaps it with the old one, which
 //! stays in `before`. If the new one can't draw its window, the old one comes back.
 use crate::{
+    installed::{self, Kind},
     library::{Result, write_whole},
     sources::{beside, get},
 };
@@ -30,6 +31,8 @@ pub const NOW: &str = env!("CARGO_PKG_VERSION");
 const STATE: &str = "update.json";
 const NEXT: &str = "next";
 const BEFORE: &str = "before";
+/// Beside an AppImage are the player's own files, so these three get a folder.
+const ASIDE: &str = ".kestrel-update";
 /// What a package may never replace, whatever it says.
 const OWN: [&str; 5] = [STATE, NEXT, BEFORE, crate::PORTABLE, crate::PORTABLE_DATA];
 const LIST_LIMIT: u64 = 1 << 20;
@@ -135,11 +138,36 @@ fn newer(a: &str, than: &str) -> bool {
     matches!((rank(a), rank(than)), (Some(a), Some(b)) if a > b)
 }
 fn system() -> String {
-    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
+    let kind = match installed::kind() {
+        Kind::AppImage(_) => "-appimage",
+        _ => "",
+    };
+    format!("{}-{}{kind}", std::env::consts::OS, std::env::consts::ARCH)
+}
+/// The folder that the player sees Kestrel in.
+pub fn home() -> PathBuf {
+    let program = std::env::current_exe().unwrap_or_default();
+    let program = match installed::kind() {
+        Kind::AppImage(image) => image,
+        // Kestrel.app/Contents/MacOS/kestrel-launcher
+        Kind::Mac => program.ancestors().nth(3).unwrap_or(&program).into(),
+        _ => program,
+    };
+    program.parent().unwrap_or(Path::new("")).into()
+}
+/// Where one of Kestrel's own names is in that folder.
+fn own(name: &str) -> String {
+    match installed::kind() {
+        Kind::AppImage(_) => format!("{ASIDE}/{name}"),
+        _ => name.into(),
+    }
 }
 
 impl Place {
     pub fn usual() -> Option<Self> {
+        if matches!(installed::kind(), Kind::Store | Kind::Mac) {
+            return None;
+        }
         Some(Self {
             address: ADDRESS?.into(),
             key: hex(KEY?)?,
@@ -176,7 +204,11 @@ impl Place {
         if sum != package.sha256.to_ascii_lowercase() {
             return Err("The download is damaged, so it wasn't used. Try it again.".into());
         }
-        unpack(&bytes, &home.join(NEXT))
+        let next = home.join(own(NEXT));
+        match installed::kind() {
+            Kind::AppImage(_) => single(&bytes, &next),
+            _ => unpack(&bytes, &next),
+        }
     }
 }
 impl Job {
@@ -191,6 +223,13 @@ impl Job {
 }
 
 fn program() -> String {
+    if let Kind::AppImage(image) = installed::kind() {
+        return image
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into();
+    }
     format!("kestrel-launcher{}", std::env::consts::EXE_SUFFIX)
 }
 fn clear(folder: &Path) -> Result<()> {
@@ -201,6 +240,18 @@ fn clear(folder: &Path) -> Result<()> {
         )),
         _ => Ok(()),
     }
+}
+/// A new AppImage, under the name that the old one has.
+fn single(bytes: &[u8], to: &Path) -> Result<()> {
+    clear(to)?;
+    let file = to.join(program());
+    let done = fs::create_dir_all(to).and_then(|()| fs::write(&file, bytes));
+    #[cfg(unix)]
+    let done = done.and_then(|()| {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755))
+    });
+    done.map_err(|e| format!("The new version can't be kept in {}. {e}", to.display()))
 }
 fn unpack(bytes: &[u8], to: &Path) -> Result<()> {
     let failed = |e: String| format!("The new version can't be unpacked. {e}");
@@ -248,11 +299,11 @@ fn unpack(bytes: &[u8], to: &Path) -> Result<()> {
 
 impl State {
     fn read(home: &Path) -> Option<Self> {
-        serde_json::from_slice(&fs::read(home.join(STATE)).ok()?).ok()
+        serde_json::from_slice(&fs::read(home.join(own(STATE))).ok()?).ok()
     }
     fn write(&self, home: &Path) -> Result<()> {
         let bytes = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        write_whole(&home.join(STATE), &bytes).map_err(|e| {
+        write_whole(&home.join(own(STATE)), &bytes).map_err(|e| {
             format!(
                 "Kestrel can't change its own folder, {}. {e}",
                 home.display()
@@ -325,12 +376,12 @@ fn put(home: &Path, to: &str) -> Result<()> {
         step: Step::Swapping,
         from: NOW.into(),
         to: to.into(),
-        names: names(&home.join(NEXT))?,
-        out: BEFORE.into(),
-        into: NEXT.into(),
+        names: names(&home.join(own(NEXT)))?,
+        out: own(BEFORE),
+        into: own(NEXT),
         starts: 0,
     };
-    clear(&home.join(BEFORE))?;
+    clear(&home.join(own(BEFORE)))?;
     turn(home, state, Step::Trying)
 }
 fn turn(home: &Path, mut state: State, then: Step) -> Result<()> {
@@ -339,22 +390,22 @@ fn turn(home: &Path, mut state: State, then: Step) -> Result<()> {
     if let Err(e) = state.swap(home) {
         match old {
             Some(old) => old.write(home)?,
-            None => fs::remove_file(home.join(STATE)).map_err(|e| e.to_string())?,
+            None => fs::remove_file(home.join(own(STATE))).map_err(|e| e.to_string())?,
         }
         return Err(e);
     }
     // What was in use is always found in `before`.
-    if state.out != BEFORE {
-        clear(&home.join(BEFORE))?;
-        fs::rename(home.join(&state.out), home.join(BEFORE)).map_err(|e| e.to_string())?;
-        (state.out, state.into) = (BEFORE.into(), NEXT.into());
+    if state.out != own(BEFORE) {
+        clear(&home.join(own(BEFORE)))?;
+        fs::rename(home.join(&state.out), home.join(own(BEFORE))).map_err(|e| e.to_string())?;
+        (state.out, state.into) = (own(BEFORE), own(NEXT));
     }
     state.step = then;
     state.write(home)
 }
 /// The version that the player can go back to.
 fn before(home: &Path) -> Option<String> {
-    let there = home.join(BEFORE).join(program()).is_file();
+    let there = home.join(own(BEFORE)).join(program()).is_file();
     State::read(home).filter(|_| there).map(|s| s.from)
 }
 
@@ -367,7 +418,7 @@ pub fn begin(home: &Path) -> Result<bool> {
     match state.step {
         Step::Swapping => {
             state.mend(home);
-            let _ = fs::remove_file(home.join(STATE));
+            let _ = fs::remove_file(home.join(own(STATE)));
             start(home, &args)?;
             Ok(true)
         }
@@ -439,10 +490,9 @@ pub struct Updates {
 }
 impl Updates {
     pub fn new() -> Self {
-        let program = std::env::current_exe().unwrap_or_default();
         Self {
             place: Place::usual(),
-            home: program.parent().unwrap_or(Path::new("")).into(),
+            home: home(),
             busy: false,
             found: None,
             ready: String::new(),
@@ -504,9 +554,15 @@ impl Updates {
             ])
         });
         let ready = next.is_some_and(|r| r.version == self.ready);
+        let by = match installed::kind() {
+            Kind::Store => "store",
+            Kind::Mac => "mac",
+            _ => "",
+        };
         Value::map([
             ("version", NOW.into()),
             ("on", self.place.is_some().into()),
+            ("by", by.into()),
             ("busy", self.busy.into()),
             ("looked", self.found.is_some().into()),
             ("next", shown),

@@ -8,6 +8,7 @@ mod desk;
 mod desktop;
 mod files;
 mod home;
+mod installed;
 mod last;
 mod launch;
 mod library;
@@ -44,9 +45,9 @@ pub const PORTABLE: &str = "portable.txt";
 pub const PORTABLE_DATA: &str = "data";
 
 pub fn data_folder() -> Result<PathBuf> {
-    let program = std::env::current_exe().unwrap_or_default();
-    if program.with_file_name(PORTABLE).is_file() {
-        return Ok(program.with_file_name(PORTABLE_DATA));
+    let home = update::home();
+    if home.join(PORTABLE).is_file() {
+        return Ok(home.join(PORTABLE_DATA));
     }
     let from = |name: &str| {
         std::env::var_os(name)
@@ -121,11 +122,7 @@ fn start() -> Result<()> {
             _ => return Err(format!("Unknown option {name}.\n{HELP}")),
         }
     }
-    let home = std::env::current_exe().unwrap_or_default();
-    let home = home
-        .parent()
-        .unwrap_or(std::path::Path::new(""))
-        .to_path_buf();
+    let home = update::home();
     let window = file.is_none() && build.is_none();
     if window && update::begin(&home)? {
         return Ok(());
