@@ -123,7 +123,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | Always there | `g.always` | Frames per second, the date and time, and memory use |
 | `keys` | `g.keys` | Movement keys, clicks |
 | `player` | `g.player` | Position, direction, health, food, armor, movement |
-| `items` | `g.items` | What you hold, wear and carry, and your effects |
+| `items` | `g.items` | What you hold, wear and carry, and your effects. `g.extra` has how many you have of the items the player named, and armor protection |
 | `world` | `g.world` | Time, weather, light, biome, resource pack |
 | `server` | `g.server` | Address, ping, player count |
 | `fight` | `g.fight` | Your hits, hits on you, and the reach of your last hit |
@@ -133,6 +133,7 @@ A theme reads every setting of a plugin in `plugins.ID.opt`, such as `plugins.ke
 | `places` | `g.places` | Up to 16 places you marked in your notes, nearest first |
 | `wheel` | `g.wheel` | How far the mouse wheel turned |
 | `sounds` | `g.heard` | Up to 8 sounds you could hear in the last ten seconds, with the side they came from. On Hypixel without the side |
+| `block` | `g.block` | The block you look at, whether your tool can harvest it and how far it is broken |
 | `news` | `g.news` | The last short message from Kestrel, such as the totals after a match |
 
 It never learns who other players are or where they are. `aim` is a yes or no about the player under your crosshair, within your own reach and not invisible.

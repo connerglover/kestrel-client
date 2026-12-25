@@ -2,6 +2,12 @@ package kestrel;
 
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.block.entity.BannerBlockEntity;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.block.entity.EnderChestBlockEntity;
+import net.minecraft.block.entity.SignBlockEntity;
+import net.minecraft.block.entity.SkullBlockEntity;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.LivingEntityRenderer;
@@ -62,6 +68,33 @@ public final class Sight {
             name(by, (LivingEntity) entity, x, y, z);
         }
         return false;
+    }
+
+    private static final Map<BlockEntity, Long> CHESTS = new WeakHashMap<BlockEntity, Long>();
+
+    /** Whether a chest, sign, head or the like is behind solid ground. */
+    static boolean walled(Object which) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        Entity eye = client.getCameraEntity();
+        if (!World.flat && !World.wanted || client.options.perspective != 0 || client.world == null || eye == null
+                || client.player == null || client.player.isSpectator()
+                || !(which instanceof ChestBlockEntity || which instanceof EnderChestBlockEntity
+                || which instanceof SignBlockEntity || which instanceof SkullBlockEntity
+                || which instanceof BannerBlockEntity)) {
+            return false;
+        }
+        BlockEntity chest = (BlockEntity) which;
+        long now = System.nanoTime() - BEGAN;
+        Long last = CHESTS.get(chest);
+        if (last == null || now > Math.abs(last)) {
+            BlockPos at = chest.getPos();
+            boolean shown = visible(client.world, new Box(at.getX(), at.getY(), at.getZ(), at.getX() + 1, at.getY() + 1,
+                    at.getZ() + 1), eye.x, eye.y + eye.getEyeHeight(), eye.z);
+            last = shown ? now + REST : -now - DARK - (at.getX() + at.getZ() & 7) * 2000000L;
+            CHESTS.put(chest, last);
+        }
+        hidden += last > 0 ? 0 : 1;
+        return last <= 0;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

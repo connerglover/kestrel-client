@@ -166,6 +166,10 @@ final class Requests {
     private static void reload(MinecraftClient client) {
         reload = 0;
         client.reloadResources();
+        unicode(client);
+    }
+
+    private static void unicode(MinecraftClient client) {
         boolean unicode = client.getLanguageManager().forcesUnicodeFont() || client.options.forcesUnicodeFont;
         client.textRenderer.setUnicode(unicode);
         News.keys(client);
@@ -223,7 +227,9 @@ final class Requests {
                     client.getLanguageManager().setLanguage(language);
                     client.options.language = first;
                     News.languages(client);
-                    later();
+                    // The game loaded every picture and sound again for this.
+                    client.getLanguageManager().reload(client.getResourceManager());
+                    unicode(client);
                 }
             }
         } else if (name.equals("dropped")) {

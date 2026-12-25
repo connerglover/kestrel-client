@@ -1,0 +1,255 @@
+package kestrel;
+
+import com.mojang.authlib.GameProfile;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.BufferedOutputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.net.IDN;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.FutureTask;
+import net.minecraft.block.RedstoneTorchBlock;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ChatScreen;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.render.entity.PlayerEntityRenderer;
+import net.minecraft.client.texture.Texture;
+import net.minecraft.client.texture.TextureManager;
+import net.minecraft.client.texture.TextureUtil;
+import net.minecraft.entity.Entity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.packet.s2c.play.PlayerSpawnS2CPacket;
+import net.minecraft.util.FileIoCallback;
+import net.minecraft.util.FileIoThread;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.RegionIo;
+import net.minecraft.world.chunk.ThreadedAnvilChunkStorage;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+import paulscode.sound.SoundSystem;
+
+/** Mistakes of this version of the game that players run into, corrected. None changes what a server gets. */
+public final class Fixes {
+    private Fixes() {}
+
+    // Chunks of the player's own worlds
+
+    private static Map<ChunkPos, NbtCompound> waiting(Object storage) {
+        return Reach.get(storage, ThreadedAnvilChunkStorage.class, "b");
+    }
+
+    /** The game forgot a chunk that changed again while it was being written. Now the newest always waits. */
+    public static boolean queue(Object storage, Object place, Object data) {
+        waiting(storage).put((ChunkPos) place, (NbtCompound) data);
+        FileIoThread.getInstance().registerCallback((FileIoCallback) storage);
+        return true;
+    }
+
+    /** Write the next one. It stays in the list until it is on the disk, since the game reads from there first. */
+    public static boolean write(Object storage) {
+        Map<ChunkPos, NbtCompound> all = waiting(storage);
+        // The server also writes, when it stops.
+        synchronized (storage) {
+            if (all.isEmpty()) {
+                return false;
+            }
+            ChunkPos place = all.keySet().iterator().next();
+            NbtCompound data = all.get(place);
+            if (data == null) {
+                return true;
+            }
+            try {
+                File folder = Reach.get(storage, ThreadedAnvilChunkStorage.class, "d");
+                // Its many small pieces went to the compressor one by one.
+                DataOutputStream out = new DataOutputStream(new BufferedOutputStream(RegionIo.write(folder, place.x, place.z), 8192));
+                try {
+                    NbtIo.write(data, out);
+                } finally {
+                    out.close();
+                }
+            } catch (Exception problem) {
+                Hooks.say("Failed to save chunk " + place + ". " + problem);
+            }
+            // A newer one that came meanwhile stays.
+            all.remove(place, data);
+            return true;
+        }
+    }
+
+    /** The place of a chunk in the game's table. Its own way puts many into the same one. */
+    public static int hash(long place) {
+        long mixed = place * 0x9E3779B97F4A7C15L;
+        return (int) (mixed ^ mixed >>> 32);
+    }
+
+    // Tasks from the network
+
+    /** The game held the list while it worked through it, and the network had to wait. */
+    public static boolean none(Queue<?> tasks) {
+        synchronized (tasks) {
+            return tasks.isEmpty();
+        }
+    }
+
+    public static Object next(Queue<?> tasks) {
+        synchronized (tasks) {
+            return tasks.poll();
+        }
+    }
+
+    /** Whether a packet was still waiting when the player left. Hundreds of chunks could fail one by one then. */
+    public static boolean late(Object task) {
+        Object listener = Reach.get(task, task.getClass(), "b");
+        if (!(listener instanceof ClientPlayNetworkHandler)) {
+            return false;
+        }
+        return Reach.get(listener, ClientPlayNetworkHandler.class, "g") == null && (
+                Reach.<Boolean>get(listener, ClientPlayNetworkHandler.class, "h") // It had a world.
+                || !((ClientPlayNetworkHandler) listener).getClientConnection().isOpen());
+    }
+
+    // Things that stayed in memory
+
+    public static boolean closed(Object manager, Object id) {
+        Map<Identifier, Texture> all = Reach.get(manager, TextureManager.class, "b");
+        Texture old = all.remove((Identifier) id);
+        if (old != null) {
+            TextureUtil.deleteTexture(old.getGlId());
+        }
+        return true;
+    }
+
+    /** The player leaves a world, for another one or for the menu. */
+    static void leave(MinecraftClient client, Object next) {
+        if (client.gameRenderer != null && client.gameRenderer.getMapRenderer() != null) {
+            client.gameRenderer.getMapRenderer().clearStateTextures();
+        }
+        if (next == null) {
+            Map<?, ?> torches = Reach.get(null, RedstoneTorchBlock.class, "b");
+            torches.clear();
+        }
+    }
+
+    /** The same as the list's own, which looks through all that go for each one that stays. */
+    public static boolean drop(List<?> from, Collection<?> gone) {
+        return !gone.isEmpty() && from.removeAll(gone.size() < 4 ? gone : new HashSet<Object>(gone));
+    }
+
+    /** Pictures of resource packs are shown small, and some are huge. */
+    public static BufferedImage icon(BufferedImage own) {
+        if (own == null || own.getWidth() <= 128 && own.getHeight() <= 128) {
+            return own;
+        }
+        BufferedImage small = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = small.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(own, 0, 0, 128, 128, null);
+        g.dispose();
+        return small;
+    }
+
+    // Sound
+
+    private static final List<String> paused = new ArrayList<String>();
+
+    private static Set<String> sounds(Object system) {
+        Map<String, ?> all = Reach.get(system, net.minecraft.client.sound.SoundSystem.class, "h");
+        return all.keySet();
+    }
+
+    /** Only what plays is paused, so that a sound that is over doesn't start again after the pause. */
+    public static boolean pause(Object system) {
+        SoundSystem player = Reach.get(system, net.minecraft.client.sound.SoundSystem.class, "e");
+        for (String name : sounds(system)) {
+            if (player.playing(name)) {
+                player.pause(name);
+                paused.add(name);
+            }
+        }
+        return true;
+    }
+
+    public static boolean resume(Object system) {
+        SoundSystem player = Reach.get(system, net.minecraft.client.sound.SoundSystem.class, "e");
+        Set<String> known = sounds(system);
+        for (String name : paused) {
+            if (known.contains(name)) {
+                player.play(name);
+            }
+        }
+        paused.clear();
+        return true;
+    }
+
+    // While playing
+
+    /** Whether a screen stays open in a portal. Chests have to close, and the chat doesn't. */
+    public static boolean keeps(Object screen) {
+        return screen instanceof ChatScreen || screen instanceof MenuScreen || ((Screen) screen).shouldPauseGame();
+    }
+
+    /** What is behind the player's back. Grass and flowers don't stop the camera. */
+    public static BlockHitResult behind(World world, Vec3d from, Vec3d to) {
+        return world.rayTrace(from, to, false, true, false);
+    }
+
+    /** A server showed a player whom it never listed, and the game failed at it. */
+    public static GameProfile profile(Object entry, Object packet) {
+        return entry != null ? ((PlayerListEntry) entry).getProfile()
+                : new GameProfile(((PlayerSpawnS2CPacket) packet).getPlayerUuid(), "Player");
+    }
+
+    /** Some keyboards have keys beyond the ones the game knows. */
+    public static boolean pressed(Object key) {
+        int code = ((KeyBinding) key).getCode();
+        return code < 0 ? code >= -100 && Mouse.isButtonDown(code + 100) : code > 0 && code < 256 && Keyboard.isKeyDown(code);
+    }
+
+    /** An address that can't exist is one that isn't found. */
+    public static String ascii(String address) {
+        try {
+            return IDN.toASCII(address);
+        } catch (IllegalArgumentException problem) {
+            return "invalid.invalid";
+        }
+    }
+
+    /** Above and below the world there is no light, and creatures there were black. */
+    public static int light(Object who) {
+        Entity e = (Entity) who;
+        BlockPos at = new BlockPos(e.x, e.y + e.getEyeHeight(), e.z);
+        return e.world.blockExists(at) ? e.world.getLight(at, 0) : 15 << 20;
+    }
+
+    /** The own hand stays in place while riding. */
+    public static void arm(Object renderer) {
+        ((PlayerEntityRenderer) renderer).getModel().riding = false;
+    }
+
+    /** Running in the air raises no dust. */
+    public static boolean air(Object who) {
+        return !((Entity) who).onGround;
+    }
+
+    /** Asking for errors makes the driver wait, twice in each frame. */
+    public static boolean calm() {
+        return true;
+    }
+}

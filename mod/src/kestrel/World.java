@@ -804,7 +804,7 @@ public final class World {
             double b = from.y + ((i >> 1 & 1) * 2 - 1) * 0.1;
             double c = from.z + ((i >> 2) * 2 - 1) * 0.1;
             Vec3d start = new Vec3d(a, b, c);
-            BlockHitResult hit = world.rayTrace(start, new Vec3d(a + x, b + y, c + z));
+            BlockHitResult hit = Fixes.behind(world, start, new Vec3d(a + x, b + y, c + z));
             if (hit != null) {
                 free = Math.min(free, start.distanceTo(hit.pos) / length);
             }

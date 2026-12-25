@@ -15,11 +15,11 @@ The owner listed what Kestrel should have on 2026-12-23, with pictures of Lunar 
 | Keystrokes | Done. Arrows, spacing, corners, colors, sprint |
 | Potion effects | Done. Level, order, time, red at the end, pictures |
 | Compass and direction | Done before |
-| Crosshair, all in one | The two plugins are one, with outline, dot, inverting and third person. You can draw your own on a grid of 15 by 15, begin with one of 12, turn it and share it as a code. It can react to creatures and players in reach and to drawing a bow. To do: health colors |
-| Block indicator (WAILA) | To do. Starts as a preview |
+| Crosshair, all in one | The two plugins are one, with outline, dot, inverting and third person. You can draw your own on a grid of 15 by 15, begin with one of 12, turn it and share it as a code. It can react to creatures and players in reach, to drawing a bow and to your own health |
+| Block indicator (WAILA) | Done. The block you look at, whether your tool can harvest it, how long it takes and how far you are |
 | Block overlay | Done. The outline has color, strength and width, and one side or the whole block can be filled. Left out: showing it through other blocks |
-| Waypoints | Partly. Places in the notes show on the compass. To do: seeing them in the world. Starts as a preview |
-| Item counter | Partly. Supplies counts six kinds and the block you hold. To do: choosing any item. Starts as a preview |
+| Waypoints | Done. Places in the notes show on the compass and in the world, with a beam, a name and the distance |
+| Item counter | Done. Any items you name, and Supplies counts the usual ones |
 
 # Already there
 
@@ -44,7 +44,7 @@ These are left:
 | --- | --- |
 | 3D skin layers | Built 2026-12-25 for every shader ([evidence](shaders.md#3d-skins)) |
 | Wavy capes | Creature models |
-| Mount opacity, mob size | Creature drawing |
+| Mob size | Creature drawing |
 | Smooth skies | Finer steps of the sky's color |
 
 # Chat
@@ -77,9 +77,34 @@ Built 2026-12-24 and tried in one's own world.
 | Confirm disconnect | Settings, Menus, Ask before leaving a server. Checked only in a test of the menu, not on a server |
 | Tooltip scroll, overflow tooltips | Long descriptions move until they fit the window, and get smaller when they still don't. Nothing to scroll |
 
+# From the comparison with other clients
+
+Research on 2026-12-25 looked at what players use in other clients, launchers and PvP mods. Built the same day and tried in one's own world:
+
+| Common elsewhere | In Kestrel |
+| --- | --- |
+| Overlay remover, clean view, arrow remover, own potion particles | Clutter |
+| Low health alert, low block alert, armor alert | Warnings, with a sound and red corners |
+| Pickup log | Pickups |
+| Mouse strokes | Strokes |
+| Height limit | Build limit |
+| FOV by cause, bobbing only the hand | FOV |
+| Hitbox color, width and kinds | Hitboxes |
+| Label background, shadow, hiding with the HUD | Name tags |
+| Directional hurt tilt | Hurt camera |
+| Fire hidden with Fire Resistance | Low fire |
+| Hotbar wheel off, reversed or without going around | Hotbar |
+| Protection in percent | Armor |
+| World time from the real clock | Time |
+| Mouse stays in place between chests, quieter in the background | Settings, Controls and Sound |
+
+Not tried one by one: the warning sounds, each switch of Clutter, the tilt, the wheel's ways, Fire Resistance, label options, and the last row.
+
+Freelook and the reach of your last hit are off on Hypixel since then. Its rules name perspective and player distance.
+
 # Later, if the owner wants them
 
-Item cooldowns, pictures on the HUD, mouse strokes, a list of entities, minimap, WorldEdit selection, menu search in creative.
+Item cooldowns, pictures on the HUD, a list of entities, minimap, WorldEdit selection, menu search in creative.
 
 A minimap may show only what a server allows.
 

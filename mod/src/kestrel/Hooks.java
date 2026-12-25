@@ -287,6 +287,7 @@ public final class Hooks {
     /** The game is about to change to this world, or to none. */
     public static void world(Object next) {
         try {
+            Fixes.leave(MinecraftClient.getInstance(), next);
             Stage.change(MinecraftClient.getInstance(), next);
         } catch (Throwable problem) {
             stop(problem);

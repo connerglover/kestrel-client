@@ -3,16 +3,16 @@ package kestrel;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Private members of the game's classes. They go by their official names, since
  * only Kestrel's own code is renamed when the add-on is built.
  */
 final class Reach {
-    private static final Map<String, Field> FIELDS = new HashMap<String, Field>();
-    private static final Map<String, Method> METHODS = new HashMap<String, Method>();
+    private static final Map<String, Field> FIELDS = new ConcurrentHashMap<String, Field>();
+    private static final Map<String, Method> METHODS = new ConcurrentHashMap<String, Method>();
 
     private Reach() {}
 

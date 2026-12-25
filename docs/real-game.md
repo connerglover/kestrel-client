@@ -228,10 +228,27 @@ Built in and always on. The lists the owner gave are [UsefulMods for 1.8.9](http
 | Teams and scores that don't exist fail over and over | Ignored |
 | Every line of the log waits for the disk | A thread of its own writes it |
 | Other programs take time from the game | It starts slightly above their priority |
+| A chunk that changes while it is being saved is lost (MC-119971) | The newest one always waits for its turn. Chunks are also written in larger pieces |
+| The network waits while the game works through what arrived | It only waits for the moment in which one task is taken |
+| Hundreds of errors when leaving a world | What arrived for it is dropped |
+| Closed pictures, maps and the lists of redstone torches stay in memory | They are freed, the last two with their world |
+| Large pictures of resource packs fill the memory | The icons in the list are shrunk to 128 pixels |
+| Closing the menu starts sounds that weren't stopped | Only paused sounds go on |
+| Changing the language loads every resource again | Only the language is loaded |
+| A portal closes the chat | It stays open, and so do Kestrel's menus |
+| Grass in front of the camera pulls it closer in third person | The camera passes it |
+| Creatures above and below the world are black | They get the light of its edge |
+| Chests, signs, heads and banners behind walls are drawn | Left out, as creatures are |
+| Banners stop showing after 256 designs | The oldest design makes room |
+| Impossible addresses, players without an entry, keys out of range and very long sign messages cause errors | Ignored |
+| Your own arm is in the wrong place while riding | It is where it belongs |
+| Dust of sprinting while in the air | Left out |
 
-Also there: faster terrain search and chunk lookup, fewer frames in the background, resizing after fullscreen, and Mojang's fix for the hole in the log library.
+Also there: faster terrain search and chunk lookup, faster removal of creatures and chests, two waits for the graphics card less per frame, fewer frames in the background, resizing after fullscreen, and Mojang's fix for the hole in the log library.
 
 With 150 villagers behind a wall, a frame took 0.8 to 0.9 ms, and 1.0 to 1.3 ms without the wall. Six threads that build terrain were slower than Minecraft's two (541 to 740 ms against 323 to 358 ms for 16 chunks), so it stays at two.
+
+The fixes since "A chunk that changes" were built 2026-12-25 in `Fixes.java`. The game was run with all of them on the software renderer: saving and opening a world again, chests behind a wall, grass behind the player and a pig at 300 blocks. The others were only compiled and loaded: no real server, no large pack, no ride and no portal was tried, and none was measured.
 
 Left out: HitDelayFix, since it changes combat. Tick Dynamic, Chunk Pregenerator, NetherPortalFix and Born in a Barn change the world's simulation. Not done yet: faster light updates as in Phosphor.
 

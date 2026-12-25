@@ -114,6 +114,18 @@ public final class Agent implements ClassFileTransformer {
 
     private static final String EXTRAS = "kestrel/Extras";
 
+    private static final String FIXES = "kestrel/Fixes";
+    /** Calls that go somewhere else: the method they are in, the call, where it goes, its type, and how many there are. */
+    private static final String[][] SWAPS = {
+        {"ave.av()V", "java/util/Queue.isEmpty()Z", "none", "(Ljava/util/Queue;)Z", "1"}, // runGameLoop
+        {"ave.av()V", "java/util/Queue.poll()Ljava/lang/Object;", "next", "(Ljava/util/Queue;)Ljava/lang/Object;", "1"},
+        {"adm.i()V", "java/util/List.removeAll(Ljava/util/Collection;)Z", "drop", "(Ljava/util/List;Ljava/util/Collection;)Z", "3"},
+        {"bew.m()V", "axu.d()Z", "keeps", "(Ljava/lang/Object;)Z", "1"}, // tickMovement: shouldPauseGame
+        {"bfk.f(F)V", "bdb.a(Laui;Laui;)Lauh;", "behind", "(Ladm;Laui;Laui;)Lauh;", "1"}, // transformCamera: rayTrace
+        {"bdd.a()Ljava/lang/String;", "java/net/IDN.toASCII(Ljava/lang/String;)Ljava/lang/String;", "ascii",
+            "(Ljava/lang/String;)Ljava/lang/String;", "1"},
+    };
+
     static {
         head("bko.a(Lpr;FFFFFFF)V", EXTRAS + " stuck", "()Z", ""); // StuckArrowsFeatureRenderer.render
         head("bhc.a(Lakw;FI)V", EXTRAS + " furniture", "(Ljava/lang/Object;)Z", "A1"); // BlockEntityRenderDispatcher.renderEntity
@@ -125,6 +137,28 @@ public final class Agent implements ClassFileTransformer {
         head("bcy.a(Lhm;)V", EXTRAS + " pushed", "(Ljava/lang/Object;)V", "A1"); // onVelocityUpdate
         head("avf.a()V", EXTRAS + " closes", "()V", ""); // lockMouse
         head("biu.b(Lpk;DDDFF)V", EXTRAS + " box", "(Ljava/lang/Object;DDDF)Z", "A1D2D4D6F9"); // renderHitbox
+        // A call whose type starts with = takes the place of the whole method.
+        head("anj.a(Ladg;Ldn;)V", FIXES + " queue", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1A2");
+        head("fh$1.run()V", FIXES + " late", "(Ljava/lang/Object;)Z", "A0"); // NetworkThreadUtils: a packet's task
+        head("anj.c()Z", FIXES + " write", "=(Ljava/lang/Object;)Z", "A0"); // saveNextChunk
+        head("nq.g(J)I", FIXES + " hash", "=(J)I", "J0");
+        head("bmj.c(Ljy;)V", FIXES + " closed", "(Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1");
+        head("bpx.e()V", FIXES + " pause", "(Ljava/lang/Object;)Z", "A0");
+        head("bpx.f()V", FIXES + " resume", "(Ljava/lang/Object;)Z", "A0");
+        head("avh.a(Lavb;)Z", FIXES + " pressed", "=(Ljava/lang/Object;)Z", "A0");
+        head("pk.b(F)I", FIXES + " light", "=(Ljava/lang/Object;)I", "A0"); // getLightmapCoordinates
+        head("bln.b(Lbet;)V", FIXES + " arm", "(Ljava/lang/Object;)V", "A0"); // renderRightArm
+        head("pk.Z()V", FIXES + " air", "(Ljava/lang/Object;)Z", "A0"); // spawnSprintingParticles
+        head("ave.b(Ljava/lang/String;)V", FIXES + " calm", "()Z", ""); // setGlErrorMessage
+        for (String[] each : SWAPS) {
+            String owner = each[0].substring(0, each[0].indexOf('.'));
+            CALLS.put(owner, (CALLS.containsKey(owner) ? CALLS.get(owner) : 0) + Integer.parseInt(each[4]));
+        }
+        CALLS.put(NETWORK, CALLS.get(NETWORK) + 2);
+        CALLS.put("no", 1); // Lazy
+        CALLS.put(CLIENT, CALLS.get(CLIENT) + 1);
+        CALLS.put("bnm$a", 2); // ResourcePackLoader.Entry
+        CALLS.put("bha", 2); // BannerBlockEntityRenderer
         // tickStatusEffects, the label of an entity, the creature someone rides, and where the mouse goes in a menu
         CALLS.put("pr", CALLS.get("pr") + 1);
         CALLS.put("biv", CALLS.get("biv") + 6);
@@ -181,6 +215,10 @@ public final class Agent implements ClassFileTransformer {
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(int access, String method, String type, String generic, String[] errors) {
+                if (name.equals("no") && method.equals("c")) {
+                    made[0]++; // Lazy.get: another thread could see that it is ready before it is.
+                    access |= Opcodes.ACC_SYNCHRONIZED;
+                }
                 MethodVisitor next = super.visitMethod(access, method, type, generic, errors);
                 return new Calls(next, name + "." + method + type, made);
             }
@@ -254,10 +292,15 @@ public final class Agent implements ClassFileTransformer {
             if (head != null) {
                 for (int i = 0; i < head[3].length(); i += 2) {
                     char kind = head[3].charAt(i);
-                    super.visitVarInsn(kind == 'A' ? Opcodes.ALOAD : kind == 'I' ? Opcodes.ILOAD
+                    super.visitVarInsn(kind == 'J' ? Opcodes.LLOAD : kind == 'A' ? Opcodes.ALOAD : kind == 'I' ? Opcodes.ILOAD
                             : kind == 'F' ? Opcodes.FLOAD : Opcodes.DLOAD, head[3].charAt(i + 1) - '0');
                 }
-                if (head[2].endsWith("Z")) {
+                if (head[2].startsWith("=")) {
+                    call(head[0], head[1], head[2].substring(1));
+                    super.visitInsn(Opcodes.IRETURN);
+                    super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+                    super.visitInsn(Opcodes.NOP);
+                } else if (head[2].endsWith("Z")) {
                     leave(head[0], head[1], head[2]);
                 } else {
                     call(head[0], head[1], head[2]);
@@ -629,6 +672,11 @@ public final class Agent implements ClassFileTransformer {
             if (id.equals("avt.a(Leu;IIZ)V") && code == Opcodes.BIPUSH && value == 100) {
                 call(PLUGINS, "history", "(I)I");
             }
+            if (id.equals("bha.a(Laku;)Ljy;") && code == Opcodes.SIPUSH && value == 256) { // getTexture
+                made[0]++; // Banners with other patterns than the first 256 weren't drawn.
+                super.visitInsn(Opcodes.POP);
+                super.visitIntInsn(code, 4096);
+            }
             if (id.equals("ave.j()I") && code == Opcodes.BIPUSH && value == 30) { // getMaxFramerate
                 call(HOOKS, "rate", "(I)I");
             }
@@ -637,6 +685,22 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitMethodInsn(int code, String owner, String name, String type, boolean shared) {
             String to = owner + "." + name + type;
+            for (String[] swap : SWAPS) {
+                if (id.equals(swap[0]) && to.equals(swap[1])) {
+                    call(FIXES, swap[2], swap[3]);
+                    return;
+                }
+            }
+            if (id.equals("bcy.a(Lhw;)V") && to.equals("bew.a(Leu;)V")) { // onUpdateSign: sendMessage
+                made[0]++; // A sign that is gone already is nothing to tell the player.
+                super.visitInsn(Opcodes.POP2);
+                return;
+            }
+            if (id.equals("bcy.a(Lfp;)V") && to.equals("bdc.a()Lcom/mojang/authlib/GameProfile;")) { // onPlayerSpawn
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                call(FIXES, "profile", "(Ljava/lang/Object;Ljava/lang/Object;)Lcom/mojang/authlib/GameProfile;");
+                return;
+            }
             if (id.equals("ave.am()V") && to.equals("bqs.a()V")) { // initializeGame: GLX.createContext
                 super.visitMethodInsn(code, owner, name, type, shared);
                 call("kestrel/Start", "begin", "()V");
@@ -763,6 +827,9 @@ public final class Agent implements ClassFileTransformer {
                 call(PLUGINS, "hurt", "(Ljava/nio/FloatBuffer;)Ljava/nio/FloatBuffer;");
             }
             super.visitMethodInsn(code, owner, name, type, shared);
+            if (id.equals("bnm$a.a()V") && to.equals("bnk.a()Ljava/awt/image/BufferedImage;")) { // loadIcon: getIcon
+                call(FIXES, "icon", "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;");
+            }
             if (id.equals("bjl.a(Lpr;FFFFFF)V") && to.equals("pr.ax()Z")) { // renderModel: isInvisible
                 super.visitVarInsn(Opcodes.ALOAD, 1);
                 call(EXTRAS, "unseen", "(ZLjava/lang/Object;)Z");
@@ -778,6 +845,12 @@ public final class Agent implements ClassFileTransformer {
 
         @Override
         public void visitInsn(int code) {
+            // runGameLoop, which has one lock. Fixes.none and Fixes.next only lock for a moment.
+            if (id.equals("ave.av()V") && (code == Opcodes.MONITORENTER || code == Opcodes.MONITOREXIT)) {
+                made[0] += code == Opcodes.MONITORENTER ? 1 : 0;
+                super.visitInsn(Opcodes.POP);
+                return;
+            }
             if (code == Opcodes.FRETURN && id.equals("bfk.a(FZ)F")) { // getFov
                 super.visitVarInsn(Opcodes.ILOAD, 2);
                 call(WORLD, "fov", "(FZ)F");
