@@ -132,6 +132,10 @@ pub struct Host {
     book: Book,
     card: card::Watch,
     media: Media,
+    /// The player listens to something else, so the game holds back its music.
+    quiet: bool,
+    /// When the HUD last got to know what plays.
+    heard: f64,
     session: Session,
     /// The widgets before the last one went, and its plugin, for Undo.
     removed: Option<(widgets::List, Option<String>)>,
@@ -241,6 +245,8 @@ fn facing(yaw: f32) -> &'static str {
 
 /// The plugin whose lines are the player's own words.
 const OWN_TEXT: &str = "own_text";
+/// The plugin that shows what plays. Only the theme gets to know that.
+const NOW_PLAYING: &str = "now_playing";
 /// How long the key for a plugin's screen waits for the menu, in seconds.
 const OPENING: f64 = 0.5;
 /// The add-on adds this to the key that opens the quick menu.
@@ -459,6 +465,8 @@ impl Host {
             book,
             card: card::Watch::default(),
             media: Media::default(),
+            quiet: false,
+            heard: 0.,
             session: Session::default(),
             removed: None,
             seen: Game::default(),
@@ -1085,15 +1093,30 @@ impl Host {
             .undoable("All of them follow the theme.", "colors");
         Ok(())
     }
+    /// Follow what plays in other apps, for as long as anything needs it.
+    fn listen(&mut self, now: f64) {
+        let part = |a: &About| a.id == NOW_PLAYING && self.choices.on(a);
+        let part = !self.safe && self.plugins.all().any(part);
+        let shown = part || self.shows("media");
+        let asked = self.options.on("music_yield");
+        self.media.want(shown, asked);
+        self.quiet = asked && self.media.plays();
+        if let Some((name, picture)) = self.media.picture() {
+            self.hud.picture(&name, Some(Rc::new((*picture).clone())));
+            self.menu.show_picture(&name, picture);
+        }
+        // Its clock counts seconds, so there is no need to draw the HUD anew more often.
+        if now >= self.heard + 0.25 || !part {
+            self.heard = now;
+            self.shown.media = if part { self.media.data() } else { Value::Null };
+        }
+    }
     /// Show the pause menu its widgets.
     fn show_widgets(&mut self, now: f64) {
         self.watch_card();
-        self.media.want(self.shows("media"));
+        self.listen(now);
         if !self.paused {
             return;
-        }
-        if let Some((name, picture)) = self.media.picture() {
-            self.menu.show_picture(&name, picture);
         }
         let list = widgets::data(self.options.widgets(), &self.extras(), EXAMPLE);
         self.menu.fact("widgets", list);
@@ -1331,6 +1354,7 @@ impl Host {
             json!(loud),
             json!(bird),
             json!(o.on("calm")),
+            json!(self.quiet),
         ];
         if choice != self.staged.0 {
             self.staged.0 = choice.clone();
@@ -1985,6 +2009,7 @@ impl Host {
             let now = self.start.elapsed().as_secs_f64();
             self.take_drops(now);
             self.renew(now);
+            self.listen(now);
         }
         let size = [block.int()?, block.int()?].map(|n| n.clamp(0, 16384) as u32);
         // The HUD grows with the game's own and not with the desktop's scale.
@@ -2168,6 +2193,8 @@ impl Host {
             let rows = about::rows(code.as_str().unwrap_or_default());
             changes.extend(names.map(|c| c.0).zip(rows));
         }
+        changes.insert("quiet", self.quiet.into());
+        changes.insert("quick_items", self.options.on("quick_items").into());
         // Kestrel's own light has this already.
         if !self.options.shaders() {
             let now = changes.entry("bright").or_insert(0.);
@@ -2195,6 +2222,11 @@ impl Host {
                 // nothing to show right now.
                 let mut shown = self.shown.clone();
                 shown.game = sample(&shown.game, some);
+                if some && !shown.media.truthy() {
+                    shown.media = menu::value(
+                        &json!({"title": "Name of the song", "artist": "Artist", "picture": "", "playing": true, "at": 0.4, "now": "1:12", "whole": "3:02"}),
+                    );
+                }
                 if let Some(Arrange { editor, .. }) = &mut self.arrange {
                     editor.fact("examples", examples(quiet.iter().cloned()));
                 }

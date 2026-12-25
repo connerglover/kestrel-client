@@ -69,13 +69,16 @@ Built 2026-12-24 and tried in one's own world.
 | Stream hider, name hider | Hide names: You and Player instead of names in chat, the player list, the scoreboard, labels and signs. Skins stay, and so do names that a server splits with color codes |
 | Sound subtitles | Subtitles: what you hear and from which side, on the HUD. On Hypixel without the side |
 | Sound tweaks, sound filters | Single sounds: 16 kinds, each from silent to twice as loud |
+| Now playing | Now playing: the song or video of another app, with its picture. Themes see it and plugins don't |
+| Mouse Tweaks | Settings, Controls: Shift and drag moves each stack you pass, dragging a stack gathers its kind, and the wheel moves single items. Left out: dropping onto the same slot twice with the right button |
+| AppleSkin | Food and air: Saturation, with a gold edge and what the food in your hand would add |
 | Custom text | Your text: three lines on the HUD |
 | Confirm disconnect | Settings, Menus, Ask before leaving a server. Checked only in a test of the menu, not on a server |
 | Tooltip scroll, overflow tooltips | Long descriptions move until they fit the window, and get smaller when they still don't. Nothing to scroll |
 
 # Later, if the owner wants them
 
-Item cooldowns, pictures on the HUD, mouse strokes, a list of entities, media player, minimap, WorldEdit selection, menu search in creative.
+Item cooldowns, pictures on the HUD, mouse strokes, a list of entities, minimap, WorldEdit selection, menu search in creative.
 
 A minimap may show only what a server allows.
 

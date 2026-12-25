@@ -285,6 +285,7 @@ Every screen with items also has `bag` and `hot`, the player's own slots. `own` 
 | `head 0` | A player's face, by place in the player list |
 | `effect 1` | A status effect |
 | `line 7` | A message, by its `id`, whose links can be clicked |
+| `media` | What plays in another app while Now playing is on, or nothing: `title` `artist` `picture` `playing` `at` `now` `whole` |
 | `messages` | The chat, drawn by Minecraft. A theme that uses the [`messages`](#hud) data draws it itself instead |
 
 Actions: `view_press(name)`, `view_text(field, text)`, `view_send(text)`, `view_scroll(at)` and `view_close`. See how [Kestrel's own theme](../themes/kestrel/game.kui) uses them.
@@ -319,6 +320,7 @@ A setting's `id` works with `option_press` (toggle), `option_choose` (choice, or
 | `server` | `on`, `address`, `ping` |
 | `calm` `style` | Reduced motion, and the same `style` as in the menus |
 | `look` | [How the HUD should look](#the-theme-of-the-hud), for everything that isn't from a plugin |
+| `media` | What plays in another app while Now playing is on, or nothing: `title` `artist` `picture` `playing` `at` `now` `whole` |
 | `messages` | The chat: `lines` (`id` `time` `runs` `mention` `left`, which fades from 1 to 0), and what the player chose: `size` `width` `closed` `open` `opacity` `times` `clear`, or `scale` `wide` `rows` in the game's own pixels |
 | `game` | [What Minecraft's own HUD would show](#minecrafts-own-parts) |
 | `message` | What Kestrel says for a moment, such as which profile is in use now |

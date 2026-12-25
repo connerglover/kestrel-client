@@ -14,7 +14,7 @@ let soft = look.words
 let accent = look.text
 
 // Plugins with a place of their own below. Others go to the end of the list.
-let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "own_text", "subtitles", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
+let known = ["fps", "cps", "ping", "coordinates", "direction", "clock", "speed", "reach", "combo", "food", "day", "memory", "address", "pack", "stopwatch", "keystrokes", "armor", "supplies", "effects", "sprint", "sneak", "graphics_card", "frame_graph", "compass", "inventory", "notifications", "playtime", "now_playing", "own_text", "subtitles", "hotbar", "health", "hunger", "experience", "item_name", "boss_bar", "titles", "debug", "scoreboard", "tablist", "chat"]
 
 // Names and numbers are `big`, and the words beside them aren't. `z` makes both larger.
 part T(words, k, big, c, z) {
@@ -207,6 +207,25 @@ part Bag(p) {
     }
   }
 }
+part Playing(p) {
+  let k = p.look
+  let u = k.u
+  row {
+    pixel: k.step * u  radius: k.corner * u  fill: k.back  border: k.line * u  border_color: k.line_color  padding: 5 * u  gap: 7 * u  align: center
+    if p.opt.cover {
+      box {
+        width: 30 * u  height: 30 * u  fill: alpha(k.text, 0.12)
+        if media.picture != "" { image { source: media.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fit: cover } }
+      }
+    }
+    column {
+      width: 112 * u  gap: 4 * u  opacity: media.playing ? 1 : 0.6
+      row { width: 100%  clip: true  T(media.title, k, true, k.text, 1) }
+      if p.opt.artist and media.artist != "" { row { width: 100%  clip: true  T(media.artist, k, false, k.words, 1) } }
+      if p.opt.progress and media.whole != "" { box { width: 100%  height: 2 * u  fill: alpha(k.text, 0.2)  box { absolute: true  left: 0  top: 0  height: 2 * u  width: 100% * media.at  fill: k.text } } }
+    }
+  }
+}
 part Told(p) {
   let k = p.look
   let u = k.u
@@ -319,13 +338,43 @@ part Health(p, s) {
     }
   }
 }
+// The edge of a shank, for saturation, over the first `value` halves from the right.
+let rim = "M0 6H1V5H2V2H3V1H4V0H7V1H8V2H9V5H8V6H7V7H4V8H3V9H2V8H1V7H0ZM1 6V7H2V8H3V6H7V5H8V2H7V1H4V2H3V5H2V6Z"
+part Rich(value, c, s) {
+  each i in game.food.icons {
+    let part = clamp(value - index * 2, 0, 2) / 2
+    if part > 0 { box { absolute: true  left: (i.x - 92 - 9 * part) * s  top: i.y * s  width: 9 * part * s  height: 9 * s  clip: true  box { absolute: true  left: (9 * part - 9) * s  top: 0  width: 9 * s  height: 9 * s  Dots(rim, c, s) } } }
+  }
+}
+// What the food in the hand would add.
+part Meal(s, own) {
+  let food = game.food
+  if food.most {
+    box {
+      absolute: true  left: 0  top: 0  opacity: food.glow
+      each i in food.icons {
+        let will = clamp(food.most - index * 2, 0, 2)
+        if will > clamp(food.value - index * 2, 0, 2) {
+          if classic or not own { Cut("icons", will == 1 ? 61 : 52, 27, 9, 9, i.x - 101, i.y, s) }
+          else {
+            box {
+              absolute: true  left: (i.x - 101 + (will == 1 ? 4 : 0)) * s  top: i.y * s  width: (will == 1 ? 5 : 9) * s  height: 9 * s  clip: true
+              box { absolute: true  left: (will == 1 ? -4 : 0) * s  top: 0  width: 9 * s  height: 9 * s  Dots(pick(meat, 1), #b5602c, s)  Dots(pick(meat, 4), #f3ead9, s) }
+            }
+          }
+        }
+      }
+      Rich(food.richest, #ffd23d, s)
+    }
+  }
+}
 part Hunger(p, s) {
   let own = p.set.icons != 1
   box {
     width: 81 * s  height: 19 * s
     box {
       absolute: true  left: 0  top: 10 * s
-      if game.food { Signs(game.food.icons, meat, game.food.hungry ? #8a9a35 : #b5602c, true, 27, 101, s, own, false) }
+      if game.food { Signs(game.food.icons, meat, game.food.hungry ? #8a9a35 : #b5602c, true, 27, 101, s, own, false)  if p.opt.rich { Meal(s, own)  Rich(game.food.rich, #ffd23d, s) } }
       if game.mount { Signs(game.mount.icons, heart, #ee7a3c, true, 9, 101, s, own, false) }
       if game.air { Bubbles(game.air.icons, s, own) }
       if p.set.number == 1 {
@@ -648,7 +697,9 @@ screen hud {
   if plugins.effects.on { box { label: "Effects"  absolute: true  right: 8  top: 8  Plate(plugins.effects, false) } }
   if plugins.compass.on { box { label: "Compass"  absolute: true  left: 50%  x: -50%  top: 8  Compass(plugins.compass) } }
   let effects = plugins.effects.on ? plugins.effects.look.high + (19 * len(plugins.effects.rows) - 15) * plugins.effects.look.u : 0
-  if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 8  top: 8 + effects  Told(plugins.notifications) } }
+  let plays = plugins.now_playing.on and media and (media.playing or plugins.now_playing.opt.paused)
+  if plays { box { label: "Now playing"  absolute: true  right: 8  top: 8 + effects  Playing(plugins.now_playing) } }
+  if plugins.notifications.on { box { label: "Notifications"  absolute: true  right: 8  top: 8 + effects + (plays ? 42 * plugins.now_playing.look.u : 0)  Told(plugins.notifications) } }
   let worn = max(plugins.armor.on ? plugins.armor.look.high + (plugins.armor.opt.across ? 4 : 19 * len(plugins.armor.rows) - 13) * plugins.armor.look.u : 0, plugins.supplies.on ? plugins.supplies.look.high + (19 * len(plugins.supplies.rows) - 13) * plugins.supplies.look.u : 0)
   if plugins.inventory.on { box { label: "Inventory"  absolute: true  right: 8  bottom: 8 + worn  Bag(plugins.inventory) } }
   if plugins.armor.on { box { label: "Armor"  absolute: true  right: 8  bottom: 8  Plate(plugins.armor, plugins.armor.opt.across) } }

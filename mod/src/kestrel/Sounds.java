@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.sound.MusicTracker;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.AL10;
 
@@ -40,6 +42,14 @@ final class Sounds {
     static void set(boolean on, float loud) {
         Sounds.on = on;
         level = Math.max(0, Math.min(1, loud));
+    }
+
+    /** Stops Minecraft's music and keeps the next piece from starting for as long as this is on. */
+    static void hush(MinecraftClient client, boolean on) {
+        if (on) {
+            client.getMusicTracker().stop();
+            Reach.set(client.getMusicTracker(), MusicTracker.class, "d", 100);
+        }
     }
 
     static void place(String kind) {

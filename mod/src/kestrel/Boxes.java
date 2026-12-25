@@ -625,8 +625,13 @@ final class Boxes {
         if (good != null && down) {
             took = true;
             int pick = MinecraftClient.getInstance().options.pickItemKey.getCode() + 100;
-            take(screen, good, button, button == pick ? 3 : Screen.hasShiftDown() ? 1 : 0);
+            take(screen, good, button, button == pick ? 3 : shift() ? 1 : 0);
             return;
+        }
+        if (button >= 0) {
+            sweep = 0;
+        } else if (sweep != 0 && slot != swept) {
+            sweep(screen, slot);
         }
         if (took && button >= 0) {
             took = down;
@@ -637,6 +642,16 @@ final class Boxes {
         if (button >= 0 && down) {
             pressed = button;
             since = MinecraftClient.getTime();
+            if (button == 0 && slot != null && slot.hasStack() && carried() == null && Plugins.on(quick)
+                    && !MinecraftClient.getInstance().options.touchscreen) {
+                sweep = shift() ? MOVE : GATHER;
+                swept = slot;
+                if (pretend) {
+                    // The game looks at the real key.
+                    press(screen, slot, 0, 1);
+                    return;
+                }
+            }
             Reach.call(screen, Screen.class, "a", POINT, to[0], to[1], button);
         } else if (button >= 0) {
             pressed = -1;
@@ -644,6 +659,92 @@ final class Boxes {
         } else if (pressed >= 0) {
             Reach.call(screen, Screen.class, "a", new Class<?>[] {int.class, int.class, int.class, long.class},
                     to[0], to[1], pressed, MinecraftClient.getTime() - since);
+        }
+    }
+
+    // Holding the button and passing over slots, and the wheel
+
+    static int quick;
+    private static final int MOVE = 1;
+    private static final int GATHER = 2;
+    /** What the slots do that the pointer passes. */
+    private static int sweep;
+    private static Slot swept;
+    /** The self-running test holds Shift. */
+    static boolean pretend;
+
+    private static boolean shift() {
+        return pretend || Screen.hasShiftDown();
+    }
+
+    private static ItemStack carried() {
+        return MinecraftClient.getInstance().player.inventory.getCursorStack();
+    }
+
+    private static void press(HandledScreen screen, Slot slot, int button, int action) {
+        Reach.call(screen, HandledScreen.class, "a", CLICK, slot, slot.id, button, action);
+    }
+
+    private static void sweep(HandledScreen screen, Slot slot) {
+        swept = slot;
+        if (slot == null || !slot.hasStack() || !slot.canTakeItems(MinecraftClient.getInstance().player)) {
+            return;
+        }
+        ItemStack held = carried();
+        if (sweep == MOVE && held == null) {
+            press(screen, slot, 0, 1);
+        } else if (sweep == GATHER && fitting(held, slot.getStack()) && slot.canInsert(held)
+                && held.count + slot.getStack().count <= held.getMaxCount()) {
+            // Everything goes into the slot and then back into the hand.
+            press(screen, slot, 0, 0);
+            press(screen, slot, 0, 0);
+        }
+    }
+
+    /** The two parts of a screen that items go between, or 0. */
+    private static int part(HandledScreen screen, int i) {
+        if (screen instanceof SurvivalInventoryScreen) {
+            return i < 9 || i > 44 ? 0 : i < 36 ? 1 : 2;
+        }
+        return i < screen.screenHandler.slots.size() - 36 ? 1 : 2;
+    }
+
+    /** One step of the wheel over a slot: down gives one item to the other part, and up takes one from there. */
+    static void wheel(HandledScreen screen, int x, int y, boolean gives) {
+        Slot slot = at(screen, x, y);
+        if (slot == null || !slot.hasStack() || carried() != null || !Plugins.on(quick)
+                || screen instanceof CreativeInventoryScreen) {
+            return;
+        }
+        List<Slot> all = screen.screenHandler.slots;
+        ItemStack stack = slot.getStack();
+        int here = part(screen, all.indexOf(slot));
+        Slot other = null;
+        for (int i = 0; i < all.size(); i++) {
+            Slot one = all.get(i);
+            ItemStack there = one.getStack();
+            boolean fits = fitting(stack, there);
+            if (here == 0 || part(screen, i) != 3 - here || !one.canInsert(stack)) {
+                continue;
+            }
+            if (fits && (!gives || there.count < Math.min(there.getMaxCount(), one.getMaxStackAmount()))) {
+                other = one;
+                break;
+            }
+            if (gives && there == null && other == null) {
+                other = one;
+            }
+        }
+        Slot from = gives ? slot : other;
+        Slot to = gives ? other : slot;
+        if (other == null || !from.canTakeItems(MinecraftClient.getInstance().player) || !slot.canInsert(stack)
+                || to.hasStack() && to.getStack().count >= to.getStack().getMaxCount()) {
+            return;
+        }
+        press(screen, from, 0, 0);
+        press(screen, to, 1, 0);
+        if (carried() != null) {
+            press(screen, from, 0, 0);
         }
     }
 

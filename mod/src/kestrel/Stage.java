@@ -20,7 +20,6 @@ import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.client.option.GameOptions;
 import net.minecraft.client.render.WorldRenderer;
 import net.minecraft.client.render.entity.PlayerModelPart;
-import net.minecraft.client.sound.MusicTracker;
 import net.minecraft.client.sound.SoundCategory;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
@@ -879,7 +878,8 @@ final class Stage {
         } else if (name.equals("home_look")) {
             look(first);
         } else if (name.equals("home_choice")) {
-            choose(first, args.get(2).getAsBoolean(), args.get(3).getAsFloat(), args.get(4).getAsBoolean(),
+            quiet = args.get(6).getAsBoolean();
+            choose(first, args.get(2).getAsBoolean() && !quiet, args.get(3).getAsFloat(), args.get(4).getAsBoolean(),
                     args.get(5).getAsBoolean());
         }
     }
@@ -921,6 +921,9 @@ final class Stage {
             }
         }
     }
+
+    /** The player listens to something else. */
+    private static boolean quiet;
 
     static void choose(String hours, boolean sounds, float loud, boolean bird, boolean calm) {
         boolean other = !Stage.hours.equals(hours);
@@ -1217,10 +1220,8 @@ final class Stage {
                 }
             }
         }
-        if (sounds) {
-            // The place has sounds of its own, so no music over them.
-            Reach.set(client.getMusicTracker(), MusicTracker.class, "d", 100);
-        }
+        // The place has sounds of its own, so no music over them.
+        Sounds.hush(client, sounds || quiet);
     }
 
     private static final java.nio.ByteBuffer ROW = org.lwjgl.BufferUtils.createByteBuffer(16384 * 4);

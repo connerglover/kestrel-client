@@ -25,6 +25,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.boss.BossBar;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.FoodItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.resource.ReloadableResourceManager;
 import net.minecraft.resource.ResourceManager;
@@ -391,6 +392,17 @@ final class Parts {
             one.addProperty("value", food);
             one.addProperty("hungry", hungry);
             one.add("icons", icons);
+            float rich = p.getHungerManager().getSaturationLevel();
+            one.addProperty("rich", rich);
+            ItemStack held = p.getMainHandStack();
+            if (held != null && held.getItem() instanceof FoodItem && food < 20) {
+                // As HungerManager.add works it out.
+                FoodItem meal = (FoodItem) held.getItem();
+                int full = Math.min(20, food + meal.getHungerPoints(held));
+                one.addProperty("most", full);
+                one.addProperty("richest", Math.min(full, rich + meal.getHungerPoints(held) * meal.getSaturation(held) * 2));
+                one.addProperty("glow", Math.round(6 + 3 * Math.sin(System.currentTimeMillis() % 1200 / 1200.0 * Math.PI * 2)) / 10f);
+            }
             all.add("food", one);
         } else if (mount instanceof LivingEntity) {
             LivingEntity animal = (LivingEntity) mount;

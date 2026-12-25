@@ -540,6 +540,9 @@ final class Views {
         }
         if (screen instanceof HandledScreen) {
             Boxes.mouse((HandledScreen) screen, x, y, button, down);
+            if (wheel != 0) {
+                Boxes.wheel((HandledScreen) screen, x, y, wheel < 0);
+            }
         } else if (screen instanceof ChatScreen) {
             // Kestrel says what is below the pointer with the next picture.
             clicked |= button == 0 && down;

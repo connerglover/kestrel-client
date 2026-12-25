@@ -314,6 +314,8 @@ public final class Trial implements Runnable {
             } else if (words[0].equals("hold")) {
                 Hooks.mouse(client, Views.mouseX, Views.mouseY, words.length > 2 ? Integer.parseInt(words[2]) : 0,
                         words[1].equals("1"), 0);
+            } else if (words[0].equals("shift")) {
+                Boxes.pretend = words[1].equals("1");
             } else if (words[0].equals("wheel")) {
                 Hooks.mouse(client, Views.mouseX, Views.mouseY, -1, false,
                         Math.round(Float.parseFloat(words[1]) * 120));

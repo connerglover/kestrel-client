@@ -55,7 +55,7 @@ public final class Plugins {
     private static float[] values = {};
 
     // Looked up once, since they are asked for all the time.
-    private static int zoom, zoomSlow, zoomGlide, zoomWheel, steady, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
+    private static int quiet, zoom, zoomSlow, zoomGlide, zoomWheel, steady, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
             fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
             boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong,
             handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossRows, crossDot, crossOutline, crossStrength,
@@ -151,6 +151,8 @@ public final class Plugins {
         Marks.kill = place("kill_sound");
         Names.hide = place("hide_names");
         Ears.places();
+        quiet = place("quiet");
+        Boxes.quick = place("quick_items");
     }
 
     static int place(String name) {
@@ -625,6 +627,7 @@ public final class Plugins {
 
     private static void apply(MinecraftClient client) {
         GameOptions o = client.options;
+        Sounds.hush(client, on(quiet));
         sprinting = hold(client, o.sprintKey, on(sprint), sprinting);
         sneaking = hold(client, o.sneakKey, on(sneak), sneaking);
         if (on(zoomGlide) != gliding) {

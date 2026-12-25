@@ -1,15 +1,23 @@
 //! What plays on this computer, for the media player in the pause menu. Windows
-//! tells and controls it, on a thread that only runs while the player shows.
+//! tells and controls it, on a thread that only runs while something needs to know.
 //! Nothing about it is kept, logged or shown to plugins.
 use kestrel_interface::{Value, theme::Picture};
 use std::{
-    sync::{Arc, Mutex, Weak, mpsc},
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
 
 /// Seconds between two looks.
 const LOOK: Duration = Duration::from_millis(250);
+/// The same while nothing shows it.
+const REST: Duration = Duration::from_secs(1);
+/// Seconds of silence before anything else may play again, since apps pause between songs.
+const SILENCE: Duration = Duration::from_secs(4);
 /// How long a place or volume the player chose counts more than what Windows says.
 const KEEP: Duration = Duration::from_millis(900);
 /// Some apps say where they are every five seconds only, also after a jump.
@@ -46,6 +54,8 @@ struct Now {
     title: String,
     artist: String,
     playing: bool,
+    /// When any app last played something.
+    loud: Option<Instant>,
     shuffle: bool,
     repeat: bool,
     can: Can,
@@ -76,6 +86,8 @@ struct Open {
     now: Arc<Mutex<Now>>,
     /// The thread ends once this is gone.
     ask: mpsc::Sender<Do>,
+    /// Whether anything shows it.
+    seen: Arc<AtomicBool>,
 }
 #[derive(Default)]
 pub struct Media {
@@ -96,8 +108,13 @@ pub fn clock(seconds: f64) -> String {
 }
 
 impl Media {
-    /// Start or stop looking.
-    pub fn want(&mut self, wanted: bool) {
+    /// Start or stop looking, for something that shows it or only to know
+    /// whether anything plays.
+    pub fn want(&mut self, shown: bool, asked: bool) {
+        let wanted = shown || asked;
+        if let Some(open) = &self.open {
+            open.seen.store(shown, Relaxed);
+        }
         if wanted == self.open.is_some() {
             return;
         }
@@ -113,11 +130,13 @@ impl Media {
         let (ask, asked) = mpsc::channel();
         let now = Arc::new(Mutex::new(first));
         let to = Arc::downgrade(&now);
+        let seen = Arc::new(AtomicBool::new(shown));
+        let own = seen.clone();
         let started = thread::Builder::new()
             .name("kestrel-media".into())
-            .spawn(move || look(&asked, &to));
+            .spawn(move || look(&asked, &to, &own));
         if started.is_ok() {
-            self.open = Some(Open { now, ask });
+            self.open = Some(Open { now, ask, seen });
         }
     }
     /// Carry out one of the theme's actions.
@@ -152,6 +171,11 @@ impl Media {
             }
         }
         let _ = open.ask.send(ask);
+    }
+    /// Whether the player listens to something, in any app.
+    pub fn plays(&self) -> bool {
+        let now = self.open.as_ref().and_then(|o| o.now.lock().ok());
+        now.is_some_and(|n| n.loud.is_some_and(|l| l.elapsed() < SILENCE))
     }
     /// A picture that the menu doesn't have yet, with its name.
     pub fn picture(&mut self) -> Option<(String, Arc<Picture>)> {
@@ -458,7 +482,7 @@ fn read(session: &Session, now: &mut Now) -> Result<()> {
     Ok(())
 }
 
-fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>) {
+fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>, seen: &AtomicBool) {
     // SAFETY: this thread is Kestrel's own and ends after its last use of COM.
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let Ok(manager) = Manager::RequestAsync().and_then(|m| m.join()) else {
@@ -483,12 +507,17 @@ fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>) {
             mind.app = first.unwrap_or_default();
         }
         let session = sessions.iter().find(|s| s.0 == mind.app).map(|s| &s.1);
+        let any = sessions.iter().any(|s| {
+            let status = s.1.GetPlaybackInfo().and_then(|p| p.PlaybackStatus());
+            status.is_ok_and(|s| s == Status::Playing)
+        });
+        let shown = seen.load(Relaxed);
         let mut now = Now {
             app: mind.app.clone(),
             ..Now::default()
         };
         let mut cover = Some(None);
-        if let Some(session) = session {
+        if let Some(session) = session.filter(|_| shown) {
             for ask in asks.drain(..) {
                 match ask {
                     // Only where the pointer stops. Some apps stutter otherwise.
@@ -531,6 +560,7 @@ fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>) {
                 (now.at, now.since) = (old.at, old.since);
                 now.sought = old.sought;
             }
+            now.loud = if any { Some(Instant::now()) } else { old.loud };
             now.cover = old.cover;
             now.picture = old.picture.take();
             if let Some(new) = cover
@@ -541,7 +571,7 @@ fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>) {
             }
             *old = now;
         }
-        match asked.recv_timeout(LOOK) {
+        match asked.recv_timeout(if shown { LOOK } else { REST }) {
             Ok(first) => {
                 asks.push(first);
                 asks.extend(asked.try_iter());
@@ -592,7 +622,7 @@ mod tests {
     fn a_real_app_can_be_controlled() {
         let id = std::env::var("KESTREL_MEDIA_TEST").unwrap();
         let mut media = Media::default();
-        media.want(true);
+        media.want(true, false);
         let wait = |media: &mut Media, what: &str, test: &dyn Fn(&Value) -> bool| {
             let end = Instant::now() + Duration::from_secs(8);
             while !test(&media.data()) {
