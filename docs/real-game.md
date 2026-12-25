@@ -12,7 +12,7 @@ If any part fails, Kestrel turns itself off, writes the reason to the log and th
 
 ## What works
 
-Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 80 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
+Every screen of Minecraft that you can reach while playing is Kestrel's: the main menu, worlds, world creation with flat and customized worlds, servers, settings, pause, death, loading, connecting, inventories and every block with items, trading, chat, signs, command blocks, books, achievements, statistics, credits and the list of players. The HUD, 81 [plugins](plugins.md) and themes work too. The demo's screens are left out, since Kestrel never starts the demo.
 
 Minecraft's own screen stays open underneath for the ones that need its rules. `Views.java` and `Boxes.java` tell the theme what it holds and pass clicks and keys on, so items move exactly as they do in Minecraft. `Plugins.java` tells plugins about the game and carries out what they change.
 

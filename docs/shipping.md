@@ -23,7 +23,7 @@ GitHub runs the checks for every push (`.github/workflows/check.yml`). Packages 
 ## Updates
 
 1. `python -B tools/pack.py key FILE` makes the key once. Whoever has this file can replace everyone's Kestrel, so keep it off GitHub and keep a copy somewhere safe. If it is lost, players have to get the next version by hand.
-2. Build with `KESTREL_UPDATES` (the address of `updates.json`) and `KESTREL_UPDATE_KEY` (what the command printed). On GitHub both are variables of the repository. A build without them has no updates, and says so.
+2. Build with `KESTREL_UPDATES` (the address of `updates.json`) and `KESTREL_UPDATE_KEY` (what the command printed). On GitHub both are variables of the repository. A build without them has no updates, and says so. `KESTREL_DISCORD` is the number of Kestrel's app on Discord, for the plugin Discord status. Without it each player enters one.
 3. Put the packages of every system and the older `updates.json` in `out/pack`, and run `python -B tools/pack.py list --key FILE --note "What is new"`. `--test` marks a test version.
 4. Upload the plain packages, `updates.json` and `updates.json.sig` to the same folder of that address.
 

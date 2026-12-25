@@ -1766,6 +1766,7 @@ part PrivacyPage() {
   Fact("Sources of plugins", "Only the ones you add, and only when you look at them or get a plugin.")
   Fact("Modrinth", "The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.")
   Fact("mclo.gs", "Your report after a crash, if you choose to share it. Names, sign-ins and addresses are taken out first.")
+  Fact("Discord", "That you play and for how long, only if you turn on the plugin Discord status. It goes to the Discord app on this computer, which shows it to others. The name of a server only if you turn that on too.")
   Fact("Where Kestrel's updates are", "Only when you look for one, or if you turned on looking when Kestrel opens.")
   Heading("On this computer")
   Fact("Your sign-in", "It is encrypted for you by Windows, or kept in the keyring of your Linux desktop. Signing out deletes it. Profiles you share never have it.")

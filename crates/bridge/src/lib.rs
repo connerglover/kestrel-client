@@ -10,6 +10,7 @@ mod book;
 mod card;
 mod chat;
 mod compare;
+mod discord;
 mod drops;
 mod far;
 mod gl;

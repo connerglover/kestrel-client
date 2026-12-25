@@ -14,6 +14,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       KESTREL_UPDATES: ${{ vars.KESTREL_UPDATES }}
+      KESTREL_DISCORD: ${{ vars.KESTREL_DISCORD }}
       KESTREL_UPDATE_KEY: ${{ vars.KESTREL_UPDATE_KEY }}
     steps:
       - uses: actions/checkout@v4

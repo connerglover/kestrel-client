@@ -7,6 +7,7 @@ use crate::{
     card,
     chat::Look as Said,
     compare::Compare,
+    discord::Discord,
     far::Far,
     media::Media,
     pad::Pad,
@@ -113,6 +114,7 @@ pub struct Host {
     again: bool,
     /// The file of the player's own picture on the HUD.
     pictured: String,
+    discord: Discord,
     /// The keys that were down in the last frame.
     pushed: BTreeSet<i32>,
     /// The plugin whose screen should open, and when its key went down.
@@ -479,6 +481,7 @@ impl Host {
             compare: Compare::default(),
             again: false,
             pictured: String::new(),
+            discord: Discord::default(),
             pushed: BTreeSet::new(),
             opening: None,
             colors: Vec::new(),
@@ -1192,6 +1195,7 @@ impl Host {
         self.menu.fact("media", self.media.data());
         self.seen.card = self.card.now().unwrap_or_default();
         if home {
+            self.show_discord();
             // Minecraft only tells the time to plugins while someone plays.
             let (now, seen) = (clock::local(), &mut self.seen.always);
             (seen.month, seen.day, seen.weekday) = (now.month, now.day, now.weekday);
@@ -1202,6 +1206,26 @@ impl Host {
         let half = clock.is_none_or(|c| self.choices.value(c, "half") != false);
         let session = self.session.data(now, &self.seen, half, &self.times);
         self.menu.fact("session", session);
+    }
+    fn show_discord(&mut self) {
+        let about = self.plugins.all().find(|a| a.id == "discord");
+        let on = about.filter(|a| self.choices.on(a) && !self.safe);
+        let status = on.map(|a| {
+            let server = &self.seen.server;
+            let text = if self.homely {
+                "In the menu".into()
+            } else if server.on == 0 {
+                "In a world of their own".into()
+            } else if self.choices.value(a, "server") == true && server.address.str() != "Hidden" {
+                format!("On {}", server.address.str())
+            } else {
+                "On a server".into()
+            };
+            (self.choices.value(a, "app"), text)
+        });
+        let status = status.map(|(app, text)| (app.as_str().unwrap_or_default().to_string(), text));
+        self.discord
+            .show(status.as_ref().map(|(app, text)| (&**app, text.clone())));
     }
     /// Load the picture for the plugin that shows one of the player's own.
     fn own_picture(&mut self) {
@@ -2328,6 +2352,7 @@ impl Host {
             *rows = lines.map(row).collect();
         }
         self.own_picture();
+        self.show_discord();
         self.shown.calm = self.options.on("calm");
         self.shown.style = self.options.style();
         if std::mem::replace(&mut self.styled, self.options.revision) != self.options.revision {

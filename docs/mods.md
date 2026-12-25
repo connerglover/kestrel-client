@@ -125,11 +125,12 @@ Added after that, the same day:
 | Minimap | Map: the highest blocks around you, turned with you or with north on top, and the places from your notes. No players and no creatures. It doesn't show under a roof such as the Nether's |
 | Entity list | Creatures in sight: how many of each kind you see. Nothing behind walls, nothing invisible and no players |
 | WorldEdit selection (WorldEditCUI) | WorldEdit selection. While it is on, it tells servers that it can show one. Boxes are exact, other shapes get the box around them |
+| Discord status | Discord status: that you play, for how long and, if you want, on which server. Off at first. It needs the number of an app that you or Kestrel's publisher made on Discord |
 | Copy chat as a picture | In the chat's search, Copy as picture: the newest 20 of what was found |
 
 The map and the list are off on Hypixel. Its [rules](https://support.hypixel.net/hc/en-us/articles/6472550754962/) don't name maps, and say that whatever doesn't clearly fit what they allow is forbidden.
 
-The map, the list and the picture were tried in one's own world, the picture by reading the clipboard from another program. The outline was tried with made-up messages in WorldEdit's format, and never with a real server.
+The map, the list and the picture were tried in one's own world, the picture by reading the clipboard from another program. The outline was tried with made-up messages in WorldEdit's format, and never with a real server. The Discord status was tried with a program that stands in for Discord on Linux, not with Discord itself and not on Windows.
 
 Not tried one by one: the warning sounds, each switch of Clutter, the tilt, the wheel's ways, Fire Resistance, label options, and the last row.
 
