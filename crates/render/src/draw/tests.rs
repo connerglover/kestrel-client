@@ -192,6 +192,10 @@ impl Yard {
             let extras = self.r.draw(&mut encoder, &scene, SIZE);
             assert_eq!(extras.color.texture().format(), WINDOW);
             self.r.present(&mut encoder, target.view());
+            // Without a graphics card this can take longer than reading waits.
+            self.queue.submit([encoder.finish()]);
+            self.device.poll(g::PollType::wait_indefinitely()).unwrap();
+            let encoder = self.device.create_command_encoder(&Default::default());
             out = target.read(&self.queue, encoder).unwrap();
         }
         out
