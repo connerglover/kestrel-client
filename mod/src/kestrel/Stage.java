@@ -61,6 +61,8 @@ final class Stage {
     private static final double BRIGHT = 1.6;
     /** How much of the way to the camera has to be free. With less, the menu's copy of the world gets a hole. */
     private static final double TIGHT = 0.6;
+    /** How many places on the way of the camera are checked for blocks. */
+    private static final int WAY = 6;
     /** Half the size of the space that the camera needs around it. */
     private static final double BODY = 0.15;
     private static final int IN = 0;
@@ -513,6 +515,32 @@ final class Stage {
         return out;
     }
 
+    /**
+     * The way to a place. Both ends can be free with a block between them, which the camera
+     * would go through, so it stays in front of that.
+     */
+    private static double[][] around(double[] end) {
+        if (now == null || tight) {
+            return new double[][] {end};
+        }
+        double[][] all = new double[WAY][];
+        boolean blocked = false;
+        double[] head = {at.x, at.y + 1.5, at.z};
+        for (int i = 0; i < WAY; i++) {
+            double part = (i + 1) / (double) WAY;
+            all[i] = new double[7];
+            for (int k = 0; k < 7; k++) {
+                all[i][k] = now[k] + (end[k] - now[k]) * part;
+            }
+            double free = i == WAY - 1 ? 1 : free(all[i]);
+            blocked |= free < 1;
+            for (int k = 0; k < 3; k++) {
+                all[i][k] = head[k] + (all[i][k] - head[k]) * free;
+            }
+        }
+        return blocked ? all : new double[][] {end};
+    }
+
     private static double[] pose(String name) {
         if (name.equals("settings") || name.startsWith("beside")) {
             return pose(beside(room(name)));
@@ -899,7 +927,7 @@ final class Stage {
         if (to.equals("you")) {
             wave();
         }
-        go(1.05, BOTH, null, pose(to));
+        go(1.05, BOTH, null, around(pose(to)));
     }
 
     /** All the way around, with the other skin on. */
