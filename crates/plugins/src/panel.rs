@@ -300,6 +300,14 @@ pub fn act(
         .settings
         .iter()
         .find(|u| u.choices.iter().any(|c| c == DRAWN));
+    // Whoever changes the crosshair wants to see it in the game too.
+    if user.is_some()
+        && action != "option_reset"
+        && !choices.on(about)
+        && let Err(e) = choices.switch(&about.id, true)
+    {
+        return Some(Err(e));
+    }
     if s.kind == Kind::Drawing
         && action != "option_reset"
         && let Some(user) = user
@@ -437,6 +445,7 @@ mod tests {
         };
         // A stroke along the top, in all quarters.
         go("option_draw", &draw(0., 0., true, true));
+        assert!(choices.on(&about));
         let rows = go("option_draw", &draw(1., 0., true, false));
         let both = f32::from(0b110_0000_0000_0011_u16);
         assert_eq!((rows[0], rows[14], rows[7]), (both, both, 0.));

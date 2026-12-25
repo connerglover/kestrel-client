@@ -2081,6 +2081,7 @@ Single sounds	Sons individuais
 Singleplayer	Um jogador
 Sits on your shoulder and leads the way.	Fica no seu ombro e mostra o caminho.
 Size	Tamanho
+Size and thickness make every point larger.	Tamanho e espessura aumentam cada ponto.
 Size of this window's text	Tamanho do texto desta janela
 Size of {}, {}	Tamanho de {}, {}
 Skin	Skin
@@ -2431,7 +2432,6 @@ They come after Kestrel's own, so yours win. Minecraft may not start with wrong 
 They get stronger the less you have.	Ficam mais fortes quanto menos você tem.
 They stay in Kestrel's folder until you delete the files there.	Ficam na pasta do Kestrel até você apagar os arquivos lá.
 Thickness	Espessura
-Thickness is how large each point is.	Espessura é o tamanho de cada ponto.
 Third line	Terceira linha
 Third-person distance	Distância 3ª pessoa
 Third-person shoulder offset	Desvio 3ª pessoa

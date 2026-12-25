@@ -1102,7 +1102,7 @@ public final class Plugins {
         float strength = get(crossStrength, 1);
         // Minecraft's own shape keeps Minecraft's own look until something changes it.
         boolean plain = shape == 0 && tint != tint && grow == 1 && spread == 0 && !on(crossDot) && outline == 0
-                && strength == 1 && get(crossColor, 0xFFFFFF) == 0xFFFFFF && client().options.perspective == 0;
+                && strength == 1 && get(crossSize, 5) == 5 && get(crossColor, 0xFFFFFF) == 0xFFFFFF && client().options.perspective == 0;
         if (!usual || plain && mark <= 0) {
             return usual;
         }
@@ -1113,15 +1113,20 @@ public final class Plugins {
         Window window = new Window(client);
         float unit = window.getScaleFactor();
         int color = (int) (tint == tint ? tint : get(crossColor, 0xFFFFFF));
-        // Without a crosshair of its own, this one looks like Minecraft's.
-        float size = (shape == 0 ? 4.5f : get(crossSize, 5)) * grow;
+        // At the usual size of 5, Minecraft's shape is as large as Minecraft's.
+        float size = get(crossSize, 5) * (shape == 0 ? 0.9f : 1) * grow;
         float gap = (shape == 0 ? 0 : get(crossGap, 2)) + spread;
         float wide = shape == 0 ? 1 : get(crossWidth, 1);
         GlStateManager.pushMatrix();
         // Whole pixels around the exact middle of the window.
         GlStateManager.scale(1 / unit, 1 / unit, 1);
         GlStateManager.translate(client.width / 2, client.height / 2, 0);
-        GlStateManager.scale(Math.max(1, unit / 2), Math.max(1, unit / 2), 1);
+        float zoom = Math.max(1, unit / 2);
+        GlStateManager.scale(zoom, zoom, 1);
+        if (shape == 7) {
+            // Points below a pixel would vanish.
+            size = Math.max(size / 5 * wide, 1 / zoom);
+        }
         GlStateManager.disableTexture();
         GlStateManager.enableBlend();
         GlStateManager.blendFuncSeparate(770, 771, 1, 0);
@@ -1179,7 +1184,7 @@ public final class Plugins {
             edge(-size - wide, -size, -size, size, more);
             edge(size, -size, size + wide, size, more);
         } else if (shape == 7) {
-            drawing(wide, more);
+            drawing(size, more);
         } else {
             float low = size * 1.2f + more;
             float side = size + more;
@@ -1198,8 +1203,7 @@ public final class Plugins {
     }
 
     /** What the player drew. The place in the middle is the one that aims. */
-    private static void drawing(float wide, float more) {
-        float unit = wide * get(crossGrow, 1);
+    private static void drawing(float unit, float more) {
         float spread = get(crossSpread, 0);
         for (int y = -7; y <= 7; y++) {
             int row = Math.round(get(crossRows + y + 7, 0));

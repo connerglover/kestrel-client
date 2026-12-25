@@ -3137,7 +3137,7 @@ part Hoop(inner, outer, tint) { box { absolute: true  left: 100 - outer * 4  top
 part Aimed(s, more, tint) {
   let shape = pick(s, 0).text
   let plain = shape == "Minecraft"
-  let size = plain ? 4.5 : number(pick(s, 3).text)
+  let size = number(pick(s, 3).text) * (plain ? 0.9 : 1)
   let gap = plain ? 0 : number(pick(s, 4).text)
   let wide = plain ? 1 : number(pick(s, 5).text)
   let far = size + wide
@@ -3149,7 +3149,7 @@ part Aimed(s, more, tint) {
   if shape == "Circle" { Hoop(max(0, size - more), far + more, tint) }
   if shape == "Square" { Beam(0 - far, 0 - far, far * 2, wide, more, tint)  Beam(0 - far, size, far * 2, wide, more, tint)  Beam(0 - far, 0 - size, wide, size * 2, more, tint)  Beam(size, 0 - size, wide, size * 2, more, tint) }
   if shape == "Arrow" { icon { absolute: true  left: 0  top: 0  width: 200  height: 200  view: 200  color: tint  path: "M" + (100 - (size + more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L100 " + (100 - more * 6) + "L" + (100 + (size + more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L" + (100 + (size - wide * 1.6 - more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "L100 " + (100 + wide * 7.2 + more * 6) + "L" + (100 - (size - wide * 1.6 - more) * 4) + " " + (100 + (size * 1.2 + more) * 4) + "Z" } }
-  if shape == "Drawn" { icon { absolute: true  left: 100 - 30 * wide  top: 100 - 30 * wide  width: 60 * wide  height: 60 * wide  view: 15  color: tint  path: pick(s, 1).picture } }
+  if shape == "Drawn" { icon { absolute: true  left: 100 - 6 * size * wide  top: 100 - 6 * size * wide  width: 12 * size * wide  height: 12 * size * wide  view: 15  color: tint  path: pick(s, 1).picture } }
   if pick(s, 6).on and not contains(["Minecraft", "Dot", "Drawn"], shape) { Beam(0 - wide / 2, 0 - wide / 2, wide, wide, more, tint) }
 }
 part Aiming() {

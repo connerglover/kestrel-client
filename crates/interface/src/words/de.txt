@@ -2081,6 +2081,7 @@ Single sounds	Einzelne Töne
 Singleplayer	Einzelspieler
 Sits on your shoulder and leads the way.	Sitzt auf deiner Schulter und zeigt den Weg.
 Size	Größe
+Size and thickness make every point larger.	Größe und Dicke machen jeden Punkt größer.
 Size of this window's text	Textgröße dieses Fensters
 Size of {}, {}	Größe von {}, {}
 Skin	Skin
@@ -2431,7 +2432,6 @@ They come after Kestrel's own, so yours win. Minecraft may not start with wrong 
 They get stronger the less you have.	Sie werden stärker, je weniger du hast.
 They stay in Kestrel's folder until you delete the files there.	Sie bleiben in Kestrels Ordner, bis du die Dateien dort löschst.
 Thickness	Dicke
-Thickness is how large each point is.	Die Dicke ist die Größe jedes Punkts.
 Third line	Dritte Zeile
 Third-person distance	Abstand 3. Person
 Third-person shoulder offset	Versatz 3. Person
