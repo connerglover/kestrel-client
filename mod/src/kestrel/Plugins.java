@@ -694,6 +694,12 @@ public final class Plugins {
 
     // Looking around without turning
 
+    /** The way a player looks. The game takes the one of the last tick for the own player as well. */
+    public static float eyes(float usual, Object who, boolean before) {
+        PlayerEntity own = client().player;
+        return who != own || own == null ? usual : before ? own.prevYaw : own.yaw;
+    }
+
     private static boolean looking;
     private static int perspective;
     private static float yaw;

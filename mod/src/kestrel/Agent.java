@@ -47,6 +47,10 @@ public final class Agent implements ClassFileTransformer {
     private static final String CHAT_SCREEN = "awv"; // ChatScreen
     private static final String ARMOR = "bkn"; // ArmorFeatureRenderer
     private static final String[] EYES = {"blf", "bkw", "bkv"}; // Those of spiders, endermen and dragons
+    private static final String DISPATCHER = "biu"; // EntityRenderDispatcher
+    private static final String LIVING_ENTITY = "pr"; // LivingEntity
+    private static final String SCORES = "auo"; // Scoreboard
+    private static final String NETWORK = "bcy"; // ClientPlayNetworkHandler
     private static final Map<String, Integer> CALLS = new HashMap<String, Integer>();
 
     static {
@@ -55,12 +59,16 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 14);
+        CALLS.put(CLIENT, 16);
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 38);
         CALLS.put(WORLD_RENDERER, 10);
         CALLS.put(CHUNK_BUILDER, 3);
+        CALLS.put(DISPATCHER, 2);
+        CALLS.put(LIVING_ENTITY, 4);
+        CALLS.put(SCORES, 3);
+        CALLS.put(NETWORK, 1);
         CALLS.put(SPRITE, 2);
         CALLS.put(HELD_ITEM, 12);
         CALLS.put(ITEMS, 3);
@@ -216,6 +224,23 @@ public final class Agent implements ClassFileTransformer {
                 case "ave.a(Lbdb;Ljava/lang/String;)V": // connect
                     super.visitVarInsn(Opcodes.ALOAD, 1);
                     call(HOOKS, "world", "(Ljava/lang/Object;)V");
+                    break;
+                case "auo.d(Laul;)V": // removeTeam
+                case "auo.k(Lauk;)V": // removeObjective
+                    // Servers remove what isn't there, and the game fails at it over and over.
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    leave(HOOKS, "missing", "(Ljava/lang/Object;)Z");
+                    break;
+                case "auo.a(Ljava/lang/String;Laul;)V": // removePlayerFromTeam
+                    for (int i = 0; i <= 2; i++) {
+                        super.visitVarInsn(Opcodes.ALOAD, i);
+                    }
+                    leave(HOOKS, "stranger", "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)Z");
+                    break;
+                case "bcy.a(Lhd;)V": // onResourcePackSend
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    leave(HOOKS, "snoops", "(Ljava/lang/Object;Ljava/lang/Object;)Z");
                     break;
                 case "avi.a(I)V": // setProgressPercentage
                     super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -482,6 +507,12 @@ public final class Agent implements ClassFileTransformer {
             if (id.equals("bfr.a(Lpk;Lbia;F)V") && code == Opcodes.GETFIELD && name.equals("m")) {
                 call("kestrel/Terrain", "busy", "(Ljava/util/List;)Ljava/util/List;");
             }
+            // getRotationVector: a player looks where the mouse points now, not where it did at the last tick.
+            if (id.equals("pr.d(F)Laui;") && code == Opcodes.GETFIELD && (name.equals("aK") || name.equals("aL"))) {
+                super.visitVarInsn(Opcodes.ALOAD, 0);
+                super.visitInsn(name.equals("aL") ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
+                call(PLUGINS, "eyes", "(FLjava/lang/Object;Z)F");
+            }
             // updateLightmap reads the brightness setting.
             if (id.equals("bfk.g(F)V") && code == Opcodes.GETFIELD && owner.equals("avh") && name.equals("aJ")) {
                 call(PLUGINS, "gamma", "(F)F");
@@ -506,6 +537,11 @@ public final class Agent implements ClassFileTransformer {
             if (id.equals("ave.am()V") && to.equals("bqs.a()V")) { // initializeGame: GLX.createContext
                 super.visitMethodInsn(code, owner, name, type, shared);
                 call("kestrel/Start", "begin", "()V");
+                return;
+            }
+            if (to.equals("java/lang/System.gc()V") && (id.equals("ave.a(Lbdb;Ljava/lang/String;)V") // connect
+                    || id.equals("ave.a(Ljava/lang/String;Ljava/lang/String;Ladp;)V"))) {
+                made[0]++; // Java cleans up by itself. This only stops the game for a moment.
                 return;
             }
             if (id.equals("ave.a(Ljava/lang/String;Ljava/lang/String;Ladp;)V") && to.equals("java/lang/Thread.sleep(J)V")) {
@@ -610,6 +646,13 @@ public final class Agent implements ClassFileTransformer {
             if (code == Opcodes.FRETURN && id.equals("bet.o()F")) { // getSpeed, which only widens the view
                 call(PLUGINS, "steady", "(F)F");
             }
+            if (code == Opcodes.IRETURN && id.equals("biu.a(Lpk;Lbia;DDD)Z")) { // shouldRender
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                for (int i = 3; i <= 7; i += 2) {
+                    super.visitVarInsn(Opcodes.DLOAD, i);
+                }
+                call("kestrel/Sight", "draws", "(ZLjava/lang/Object;DDD)Z");
+            }
             if (code == Opcodes.IRETURN && id.equals("avo.b()Z")) { // showCrosshair
                 call(PLUGINS, "crosshair", "(Z)Z");
             }
@@ -637,6 +680,9 @@ public final class Agent implements ClassFileTransformer {
                 switch (id) {
                     case "bfk.a(IFJ)V": // renderWorld
                         call(WORLD, "finish", "()V");
+                        break;
+                    case "ave.n()V": // closeScreen
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, HOOKS, "held", "()V", false);
                         break;
                     case "bfk.e(F)V": // bobView
                         super.visitInsn(Opcodes.ICONST_0);

@@ -295,7 +295,18 @@ fn without_session(text: &str) -> Result<String> {
     }
     let rule =
         r#"<RegexFilter regex="(?s).*Session ID is.*" onMatch="DENY" onMismatch="NEUTRAL"/>"#;
-    Ok(text.replace(LIST, &format!("{LIST}\n                {rule}")))
+    let text = text.replace(LIST, &format!("{LIST}\n                {rule}"));
+    // Write on a thread of its own, so that a busy chat doesn't hold up the game.
+    let shown = r#"<AppenderRef ref="SysOut"/>"#;
+    let kept = r#"<AppenderRef ref="File"/>"#;
+    if text.matches(shown).count() == 1 && text.matches(kept).count() == 1 {
+        let both = format!("<Async name=\"Aside\">{shown}{kept}</Async>\n    </Appenders>");
+        let text = text
+            .replace(kept, "")
+            .replace(shown, r#"<AppenderRef ref="Aside"/>"#);
+        return Ok(text.replace("</Appenders>", &both));
+    }
+    Ok(text)
 }
 
 /// Folders of other launchers that keep the same files in the same places.
@@ -398,6 +409,12 @@ mod tests {
         assert!(text.contains("Session ID is") && text.contains("<MarkerFilter/>"));
         assert!(text.find("Session ID").unwrap() < text.find("<MarkerFilter").unwrap());
         assert!(without_session("<Root/>").is_err());
+        // Mojang's two ways out both go through one that writes on its own thread.
+        let mojang = r#"<Appenders></Appenders><filters></filters><AppenderRef ref="SysOut"/><AppenderRef ref="File"/>"#;
+        let text = without_session(mojang).unwrap();
+        let (made, used) = text.split_once("</Appenders>").unwrap();
+        assert!(made.contains(r#"ref="SysOut""#) && made.contains(r#"ref="File""#));
+        assert_eq!(used.matches("AppenderRef").count(), 1);
     }
 
     #[test]

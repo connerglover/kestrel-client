@@ -22,6 +22,8 @@ public final class Trial implements Runnable {
     private final File folder;
     private int step;
     private long since = System.nanoTime();
+    private long builds;
+    private int calm;
     private long last;
     private final long[] times = new long[4000];
     private int count;
@@ -519,7 +521,7 @@ public final class Trial implements Runnable {
                     }
                 }.start();
             } else if (words[0].equals("hide")) {
-                client.options.hudHidden = true;
+                client.options.hudHidden = !rest.equals("off");
             } else if (words[0].equals("bare")) {
                 // Nothing but the blocks: no HUD, hand, creatures or outline.
                 client.options.hudHidden = true;
@@ -542,6 +544,31 @@ public final class Trial implements Runnable {
                         client.runDirectory, client.width, client.height, client.getFramebuffer()));
             } else if (words[0].equals("message")) {
                 client.inGameHud.getChatHud().addMessage(new net.minecraft.text.LiteralText(rest));
+            } else if (words[0].equals("build")) {
+                // How long until every visible section of terrain is builds again.
+                if (builds == 0) {
+                    builds = System.nanoTime();
+                    client.worldRenderer.reload();
+                    return;
+                }
+                calm = ((java.util.Set<?>) Reach.get(client.worldRenderer, net.minecraft.client.render.WorldRenderer.class, "l"))
+                        .isEmpty() && Terrain.count > 300 ? calm + 1 : 0;
+                boolean over = calm > 20;
+                for (int i = 0; over && i < Terrain.count; i++) {
+                    net.minecraft.client.world.BuiltChunk[] made = Terrain.storage.chunks;
+                    over = made[Terrain.queue[i]].method_10170() != net.minecraft.client.world.ChunkAssemblyHelper.UNSUPPORTED;
+                }
+                if (!over) {
+                    return;
+                }
+                Hooks.say("Trial build " + rest + " " + (System.nanoTime() - builds) / 1000000 + " ms, "
+                        + Terrain.count + " sections");
+                builds = 0;
+            } else if (words[0].equals("sight")) {
+                Hooks.say("Trial sight " + rest + " hidden " + Sight.hidden + ", declined " + Hooks.outside("level://a/../../x")
+                        + Hooks.outside("level://C:/x") + Hooks.outside("level://World 1/resources.zip")
+                        + Hooks.outside("https://a.invalid/x.zip"));
+                Sight.hidden = 0;
             } else if (words[0].equals("measure")) {
                 if (seconds < Double.parseDouble(words[1])) {
                     return;

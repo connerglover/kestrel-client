@@ -212,6 +212,50 @@ public final class Hooks {
     }
 
     /** The game is about to show a screen. Its pause menu becomes Kestrel's. */
+    /** Keys that are still down after a screen closes keep working, as in later versions. */
+    public static void held() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.options == null || client.player == null) {
+            return;
+        }
+        for (KeyBinding key : client.options.allKeys) {
+            if (key.getCode() > 0 && Keyboard.isKeyDown(key.getCode())) {
+                KeyBinding.setKeyPressed(key.getCode(), true);
+            }
+        }
+    }
+
+    public static boolean missing(Object what) {
+        return what == null;
+    }
+
+    /** Whether a player isn't in the team that a server takes them out of. */
+    public static boolean stranger(Object scores, String player, Object team) {
+        return ((net.minecraft.scoreboard.Scoreboard) scores).getPlayerTeam(player) != team;
+    }
+
+    /** A server may offer the pack of a saved world. Nothing else on this computer is its business. */
+    public static boolean snoops(Object to, Object packet) {
+        net.minecraft.network.packet.s2c.play.ResourcePackSendS2CPacket pack =
+                (net.minecraft.network.packet.s2c.play.ResourcePackSendS2CPacket) packet;
+        if (!outside(pack.getURL())) {
+            return false;
+        }
+        say("A server asked for a file outside of the worlds. Kestrel declined.");
+        ((net.minecraft.client.network.ClientPlayNetworkHandler) to).getClientConnection().send(
+                new net.minecraft.network.packet.c2s.play.ResourcePackStatusC2SPacket(pack.getHash(),
+                        net.minecraft.network.packet.c2s.play.ResourcePackStatusC2SPacket.Status.FAILED_DOWNLOAD));
+        return true;
+    }
+
+    static boolean outside(String url) {
+        if (!url.startsWith("level://")) {
+            return false;
+        }
+        String path = url.substring(8).replace('\\', '/');
+        return path.contains("..") || path.contains(":") || path.startsWith("/") || !path.endsWith("/resources.zip");
+    }
+
     public static Object screen(Object next) {
         Start.loaded();
         if (after != null) {

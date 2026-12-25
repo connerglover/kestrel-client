@@ -33,7 +33,7 @@ public final class Terrain {
     /** Nothing was entered from here. */
     private static final int START = -1;
 
-    private static BuiltChunkStorage storage;
+    static BuiltChunkStorage storage;
     /** What the game keeps for each visible section, made once. */
     private static Object[] infos;
     private static Constructor<?> maker;

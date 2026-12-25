@@ -188,6 +188,27 @@ Tried in the real game on an RTX 5070 Ti. In 28 recorded moments with the cinema
 
 Not tried: a side-by-side session with Lunar, other graphics cards, a card built into the processor and a display with another refresh rate. The refresh rate is that of the main display. Nothing is measured while the HUD is hidden with F1.
 
+### Fixes of performance and bug-fix mods
+
+Built in and always on. The lists the owner gave are [UsefulMods for 1.8.9](https://github.com/TheUsefulLists/UsefulMods) and Fabulously Optimized.
+
+| Problem in 1.8.9 | What Kestrel does |
+| --- | --- |
+| Creatures behind walls are drawn | `Sight.java` leaves them out in first person and keeps their names, which Minecraft shows through walls |
+| Hits use the direction of the last tick, up to 50 ms old | The own player's look is the one the mouse shows |
+| Held keys are forgotten when a screen closes | They keep working |
+| Java's cleanup stops the game when the world changes | Left out |
+| A server can test for files with `level://` addresses | Declined, except for the pack of a world |
+| Teams and scores that don't exist fail over and over | Ignored |
+| Every line of the log waits for the disk | A thread of its own writes it |
+| Other programs take time from the game | It starts slightly above their priority |
+
+Also there: faster terrain search and chunk lookup, fewer frames in the background, resizing after fullscreen, and Mojang's fix for the hole in the log library.
+
+With 150 villagers behind a wall, a frame took 0.8 to 0.9 ms, and 1.0 to 1.3 ms without the wall. Six threads that build terrain were slower than Minecraft's two (541 to 740 ms against 323 to 358 ms for 16 chunks), so it stays at two.
+
+Left out: HitDelayFix, since it changes combat. Tick Dynamic, Chunk Pregenerator, NetherPortalFix and Born in a Barn change the world's simulation. Not done yet: faster light updates as in Phosphor.
+
 ## Themes and the editor
 
 The editor's new layout was tried in the test game on 2026-12-24 at 854 by 480, 1280 by 720 and 2560 by 1440: moving, snapping and scaling, settings beside an element, choosing several, the right-click menu, the lists, the HUD's scale and themes, undoing a plugin's setting and a theme, the preview of a larger screen, examples, the parts of single elements, and the switch to the menus. Items follow the HUD while it is zoomed. That run showed that a scoreboard's lines overlapped when the HUD was larger, which is fixed. The launcher's theme editor was looked at as pictures at 1280 by 800 and 960 by 600. Tests cover locking, lining up, keeping together and copies of shared parts. Not tried in a game: setting a key there, Alt, installed fonts and Minecraft's own menus.

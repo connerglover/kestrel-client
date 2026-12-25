@@ -229,11 +229,16 @@ fn begin(library: &Library, build: &Build, mut command: Command, way: &Way) -> R
         use std::os::windows::process::CommandExt;
         const NEW_CONSOLE: u32 = 0x10;
         const NO_CONSOLE: u32 = 0x0800_0000;
-        command.creation_flags(if build.terminal {
-            NEW_CONSOLE
-        } else {
-            NO_CONSOLE
-        });
+        // A little before other programs, so that their work doesn't make the game stutter.
+        const ABOVE_NORMAL: u32 = 0x8000;
+        command.creation_flags(
+            ABOVE_NORMAL
+                | if build.terminal {
+                    NEW_CONSOLE
+                } else {
+                    NO_CONSOLE
+                },
+        );
     }
     let child = command
         .spawn()
