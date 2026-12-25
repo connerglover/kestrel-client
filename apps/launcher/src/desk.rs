@@ -3,7 +3,7 @@ use crate::{
     bring::Bring,
     designer::{self, Designer, Wanted},
     files::Work,
-    flight::{self, Flight, Moment},
+    flight::{self, Flight, Moment, Start},
     home::{self, Home},
     last::Now,
     launch::{self, Checked, Running, Way},
@@ -198,6 +198,9 @@ pub struct Desk {
     /// The id and face of everyone signed in, where it is known.
     faces: BTreeMap<String, (String, Rc<Picture>)>,
     flight: Option<Flight>,
+    /// The start screen while it shows: since when, how far a press moved it on, and
+    /// its picture as themes know it.
+    start: Option<(Option<Instant>, f64, Value)>,
     /// The latest picture of the flight, and what themes know about it.
     sky: Option<(String, Rc<Picture>, Value)>,
     /// The window's size when the flight was drawn.
@@ -224,6 +227,14 @@ pub struct Desk {
     pub editor: Option<Editor>,
     /// What the editor last put in the theme's file.
     wrote: Option<String>,
+}
+
+/// How much of the start screen's bar is full after `time` seconds, and how long that has
+/// been so. The launcher opens often, so there it goes faster than in the game.
+fn started(time: f64, early: f64) -> (f64, f64) {
+    let end = (time - 0.85) * 1.4;
+    let load = ((time - 0.5) / 0.35).clamp(0., 1.);
+    (load, if end > 0. { end + early } else { 0. })
 }
 
 impl Desk {
@@ -268,6 +279,7 @@ impl Desk {
             talks: Talks::open(root),
             faces: BTreeMap::new(),
             flight: None,
+            start: None,
             sky: None,
             flew: [0; 2],
             looks: Vec::new(),
@@ -318,6 +330,52 @@ impl Desk {
     }
     pub fn shows_flight(&self) -> bool {
         self.ui.theme().uses("flight")
+    }
+    /// Show the start screen with the next picture, if the theme has a place for it.
+    pub fn begin(&mut self) {
+        self.start = (self.shows_flight() && self.ui.theme().uses("opening")).then(|| {
+            (
+                None,
+                0.,
+                Value::map([("on", false.into()), ("open", 0f64.into())]),
+            )
+        });
+        self.refresh();
+    }
+    pub fn starts(&self) -> bool {
+        self.start.is_some()
+    }
+    /// Go on to the end of the start screen.
+    pub fn hurry(&mut self) {
+        if let Some((Some(since), early, _)) = &mut self.start {
+            let end = started(since.elapsed().as_secs_f64(), *early).1;
+            *early += (flight::OPENS - end).max(0.);
+        }
+    }
+    /// The start screen as it is now, or nothing once it is over.
+    fn starting(&mut self, clock: f64, to: [f64; 2]) -> Option<Start> {
+        let (since, early, _) = self.start.as_mut()?;
+        let time = since
+            .get_or_insert_with(Instant::now)
+            .elapsed()
+            .as_secs_f64();
+        let (load, end) = started(time, *early);
+        let still = self.library.saved.calm;
+        if end > if still { 1.4 } else { flight::OVER } {
+            self.start = None;
+            self.refresh();
+            return None;
+        }
+        Some(Start {
+            time,
+            clock,
+            load,
+            end,
+            to,
+            joins: true,
+            still,
+            fades: false,
+        })
     }
     pub fn shows_news(&self) -> bool {
         self.ui.theme().uses("news")
@@ -421,6 +479,13 @@ impl Desk {
             (
                 "flight",
                 self.sky.as_ref().map(|s| s.2.clone()).unwrap_or_default(),
+            ),
+            (
+                "opening",
+                match &self.start {
+                    Some((.., shown)) => shown.clone(),
+                    None => Value::map([("on", false.into()), ("open", 1f64.into())]),
+                },
             ),
             ("account", self.who()),
             ("accounts", self.accounts()),
@@ -601,15 +666,21 @@ impl Desk {
         if self.flight.as_ref().is_none_or(|f| f.size() != cells) {
             self.flight = Some(Flight::new(cells));
         }
-        let Some(flight) = &mut self.flight else {
-            return;
-        };
         let small = (size[0] as f32 / dpi) < 900.;
         let mut now = Moment::now();
         now.hour = self.hour.unwrap_or(now.hour);
         let (bird, sun) = if small { (0.3, 0.36) } else { (0.34, 0.52) };
         let calm = self.library.saved.calm;
-        let picture = Rc::new(flight.draw(now, [bird, 0.4], sun, calm));
+        let mut bird = [bird, 0.4];
+        let start = self.starting(now.clock(), bird);
+        if let Some(start) = &start {
+            let at = start.bird(cells);
+            bird = [0, 1].map(|i| at[i] / f64::from(cells[i]));
+        }
+        let Some(flight) = &mut self.flight else {
+            return;
+        };
+        let picture = Rc::new(flight.draw(now, bird, sun, calm));
         self.shots += 1;
         let name = format!("{}flight {}", kestrel_interface::gpu::LIVE, self.shots);
         let long = |n: u32| Value::from(f64::from((n * pixel) as f32 / dpi));
@@ -621,6 +692,19 @@ impl Desk {
         ]);
         self.ui.set_picture(&name, picture.clone());
         self.ui.set_datum("flight", sky.clone());
+        if let (Some(start), Some(shown)) = (start, &mut self.start) {
+            let name = format!("{}start {}", kestrel_interface::gpu::LIVE, self.shots);
+            shown.2 = Value::map([
+                ("on", true.into()),
+                ("picture", name.as_str().into()),
+                ("w", long(cells[0])),
+                ("h", long(cells[1])),
+                ("open", start.open().into()),
+            ]);
+            let picture = flight::start(cells, start, "");
+            self.ui.set_picture(&name, Rc::new(picture));
+            self.ui.set_datum("opening", shown.2.clone());
+        }
         self.sky = Some((name, picture, sky));
         if self.library.saved.setup && self.looks.is_empty() {
             let all = flight::looks().into_iter().enumerate();

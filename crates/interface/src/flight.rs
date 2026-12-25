@@ -4,6 +4,8 @@
 //! The hour sets the light, the seconds move the bird, and the days since 1970 set the
 //! moon. It is the same scene as `branding/source/scene.js`, so change both together.
 use crate::theme::Picture;
+mod start;
+pub use start::{OPENS, OVER, Start, start};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 type Rgb = [f64; 3];
@@ -72,6 +74,10 @@ impl Moment {
             seconds: (since - 1_767_225_600.).max(0.),
             days: since / 86400.,
         }
+    }
+    /// What keeps the bird moving.
+    pub fn clock(&self) -> f64 {
+        self.seconds
     }
     /// The same day at another hour.
     pub fn at(self, hour: f64) -> Self {

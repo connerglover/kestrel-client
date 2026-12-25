@@ -48,7 +48,7 @@ public final class Hooks {
     private static float scale = 1;
     private static int waiting;
     /** Left side of the fullscreen window. Tests put it beside the screens. */
-    static int corner;
+    static int corner = Integer.getInteger("kestrel.corner", 0);
 
     private Hooks() {}
 
@@ -59,7 +59,7 @@ public final class Hooks {
     private static void start() {
         tried = true;
         try {
-            System.load(new File(Agent.folder, System.mapLibraryName("kestrel_bridge")).getPath());
+            Native.load();
             scale = Math.max(1, Toolkit.getDefaultToolkit().getScreenResolution() / 96f);
             Native.begin();
             Native.text(Agent.folder.getPath());
@@ -75,7 +75,6 @@ public final class Hooks {
             ready = true;
             say("Ready.");
             Requests.first();
-            icon();
             MinecraftClient client = MinecraftClient.getInstance();
             if (client.currentScreen instanceof TitleScreen) {
                 client.setScreen(client.currentScreen);
@@ -119,7 +118,7 @@ public final class Hooks {
     }
 
     /** Give the window Kestrel's icon, small for its title bar and large for the taskbar. */
-    private static void icon() {
+    static void icon() {
         try {
             ByteBuffer[] all = new ByteBuffer[2];
             for (int i = 0; i < 2; i++) {
@@ -143,8 +142,14 @@ public final class Hooks {
      * before the game answers again.
      */
     public static void update() {
+        if (Start.draws()) {
+            Start.breathe();
+            return;
+        }
         Speed.over();
+        Start.over();
         Display.update();
+        Start.input();
         // While the screen sets the pace, drivers hold the game back in the first
         // question after a picture, not in the call above. Otherwise a question
         // would only keep the game from working while the driver does.
@@ -171,7 +176,11 @@ public final class Hooks {
         System.setProperty("org.lwjgl.opengl.Window.undecorated", String.valueOf(on));
         Display.setLocation(on ? corner : -1, on ? 0 : -1);
         // This makes the window again, as wide as the mode says.
+        boolean starts = Start.pause();
         Display.setDisplayMode(on ? Display.getDesktopDisplayMode() : Display.getDisplayMode());
+        if (starts) {
+            Start.resume();
+        }
     }
 
     static void stop(Throwable problem) {
@@ -192,6 +201,7 @@ public final class Hooks {
 
     /** The game is about to show a screen. Its pause menu becomes Kestrel's. */
     public static Object screen(Object next) {
+        Start.loaded();
         if (after != null) {
             say("Screen " + (next == null ? "closed" : next.getClass().getName())
                     + (Display.isActive() ? ", window active" : ""));
@@ -349,6 +359,7 @@ public final class Hooks {
                 stop(problem);
             }
         }
+        Start.finish();
         if (after != null) {
             after.run();
         }

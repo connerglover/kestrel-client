@@ -400,6 +400,7 @@ impl App {
     /// How long one picture of the flight stays.
     fn pace(&self) -> Duration {
         Duration::from_millis(match () {
+            () if self.desk.starts() => 10,
             () if self.desk.library.saved.calm => 60_000,
             () if self.desk.running.is_some() => 1000,
             () => 50,
@@ -498,7 +499,8 @@ impl App {
         let due = self
             .flown
             .is_none_or(|t| t.elapsed() + Duration::from_millis(5) >= pace);
-        if self.desk.shows_flight() && (resized || due && self.desk.flies()) {
+        if self.desk.shows_flight() && (resized || due && (self.desk.starts() || self.desk.flies()))
+        {
             self.desk.fly([size.width, size.height], dpi);
             self.flown = Some(Instant::now());
         }
@@ -1046,6 +1048,7 @@ impl ApplicationHandler<Event> for App {
                 self.look_behind();
                 self.read_news();
                 self.list_again();
+                self.desk.begin();
                 // Draw once before showing, so there is no blank flash.
                 if let Err(e) = self.redraw() {
                     self.error = Some(e);
@@ -1148,6 +1151,13 @@ impl ApplicationHandler<Event> for App {
     }
 
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if self.desk.starts() {
+            let key = matches!(&event, WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed());
+            let button = matches!(&event, WindowEvent::MouseInput { .. });
+            if key || button {
+                return self.desk.hurry();
+            }
+        }
         match event {
             WindowEvent::CloseRequested => {
                 self.desk.close_editor();

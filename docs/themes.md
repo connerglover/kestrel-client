@@ -133,6 +133,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `shots` | The latest three screenshots: `name` `picture` |
 | `connections` | What the launcher sent out today, the latest first: `time` `who` `why`. It is kept for a week in `connections.json` on this computer |
 | `flight` | The land outside, which follows the clock: `picture` `w` `h` `hour` (from 0 to 24). It is only drawn while an image shows it. Use `crisp: true` |
+| `opening` | The start screen: `on` (it covers the window) `picture` `w` `h` `open` (from 0 to 1, how far its light has opened). Only a theme that uses it and `flight` has a start screen. Bring the window in while `open` grows |
 | `playing` | The world or server that the running game was started for, or empty |
 | `plugins` | See [plugins in menus](#plugins-in-menus) |
 | `sources` | `address` `name` `note` `updates` (how many) `plugins`. Those have `id` `name` `note` `author` `version` `sees` `on` `coming` (being downloaded) and `state`: `get`, `have`, `update`, or `other` when a plugin from elsewhere has its id |

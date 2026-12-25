@@ -52,6 +52,7 @@ pub const CONTRACT: Contract = Contract {
         "playing",
         "connections",
         "flight",
+        "opening",
         "damaged",
         "crash",
         "setup",

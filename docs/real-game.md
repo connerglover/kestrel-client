@@ -38,6 +38,14 @@ Not tried yet in these menus: joining a real server, checking whether servers an
 
 Every look and shader setting works in the Overworld, the Nether and the End. **Original** leaves all drawing to Minecraft. Fullbright and Motion blur still work with it. On 2026-12-24 a midnight scene was bright with Fullbright in the test game, and what two old plugins had set moved to the settings. Motion blur with it was only checked as a value, not seen in motion since it became a setting.
 
+## The start screen
+
+A lantern lights up in the dark, the kestrel comes to it, and then the light opens onto the menu. The launcher and the game show the same one on every start. The game's ends sooner. A key or a click skips to the end.
+
+`Start.java` replaces Mojang's logo. It draws on a second thread while the game loads, so the picture keeps moving, and answers Windows between files. `crates/interface/src/flight/start.rs` makes the pictures for both. When the game goes straight into a world, the start fades into the loading screen, which has a kestrel of its own. Reduced motion shows everything standing still and fades.
+
+Tried on 2026-12-24 with a real launcher window and test games on one computer with an NVIDIA card: a start with and without worlds, straight into a world, fullscreen, and reduced motion. It added about 70 pictures over 1.1 s of loading, at most 55 ms apart. Limited to one core, loading took 2.7 s, pictures came at most 461 ms apart, and Windows waited at most 1 s for an answer. The new window is white for a moment before the first picture. Not tried: Intel and AMD graphics, a really slow computer, and large resource packs.
+
 ## The main menu
 
 The main menu is the place where the player stopped playing, drawn by the game's own renderer with the look they chose. Their character stands there, follows the pointer with their head and carries a kestrel. Continue flies into their eyes and opens the world. Cards and the arrow keys fly to the other places played last. Without any place yet, the launcher's flight is behind it.

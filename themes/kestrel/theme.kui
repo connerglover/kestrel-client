@@ -283,44 +283,51 @@ screen launcher {
   // The land outside, which goes along with the clock of this computer.
   if flight { image { absolute: true  left: 0  top: 0  width: flight.w  height: flight.h  source: flight.picture  crisp: true } }
 
-  row {
-    height: bar  align: center  drag: true  fill: night  shrink: 0
+  // Nothing else shows until the light of the start screen has opened this far.
+  if opening.open > 0.45 {
     row {
-      padding: [0, small ? 6 : 18, 0, 14]  gap: 10  align: center
-      icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
-      if not small { text { text: "Kestrel"  font: big  size: 27  weight: 400  line: 1 } }
-    }
-    if not setup.on { each entry in pages { Tab(entry) } }
-    box { grow: 1 }
-    if not setup.on {
+      height: bar  align: center  drag: true  fill: night  shrink: 0  enter 350ms { y: -100% }
       row {
-        label: len(accounts) > 0 ? "Account " + account.name + ". Switch or add one" : "Sign in"
-        height: 34  padding: [0, 10]  gap: 8  radius: 2  align: center  max_width: small ? 150 : 240
-        fill: hover or pop == "accounts" ? base : clear  color: hover or pop == "accounts" ? ink : soft
-        on click { set leaving = ""  set pop = pop == "accounts" ? "" : "accounts" }
-        Face(account.face, 20)
-        Name(len(accounts) > 0 ? account.name : account.state == "waiting" ? "Signing in" : "Sign in")
-        Glyph(i_down, 16)
+        padding: [0, small ? 6 : 18, 0, 14]  gap: 10  align: center
+        icon { path: i_mark  view: [16, 11]  width: 32  height: 22 }
+        if not small { text { text: "Kestrel"  font: big  size: 27  weight: 400  line: 1 } }
       }
-      TitleButton("Search", i_find, false)
+      if not setup.on { each entry in pages { Tab(entry) } }
+      box { grow: 1 }
+      if not setup.on {
+        row {
+          label: len(accounts) > 0 ? "Account " + account.name + ". Switch or add one" : "Sign in"
+          height: 34  padding: [0, 10]  gap: 8  radius: 2  align: center  max_width: small ? 150 : 240
+          fill: hover or pop == "accounts" ? base : clear  color: hover or pop == "accounts" ? ink : soft
+          on click { set leaving = ""  set pop = pop == "accounts" ? "" : "accounts" }
+          Face(account.face, 20)
+          Name(len(accounts) > 0 ? account.name : account.state == "waiting" ? "Signing in" : "Sign in")
+          Glyph(i_down, 16)
+        }
+        TitleButton("Search", i_find, false)
+      }
+      TitleButton("Minimize", i_min, false)
+      TitleButton("Maximize", i_max, false)
+      TitleButton("Close", i_cross, true)
     }
-    TitleButton("Minimize", i_min, false)
-    TitleButton("Maximize", i_max, false)
-    TitleButton("Close", i_cross, true)
-  }
 
-  if setup.on { Setup() }
-  else if page == "home" { Home() }
-  else {
     column {
-      grow: 1  min_height: 0  margin: inset  radius: 4  clip: true  fill: sheet
-      if page == "profiles" { Profiles() }
-      if page == "plugins" { Plugins() }
-      if page == "files" { Files() }
-      if page == "settings" { Settings() }
+      grow: 1  min_height: 0  enter 500ms { y: 90  opacity: 0 }
+      if setup.on { Setup() }
+      else if page == "home" { Home() }
+      else {
+        column {
+          grow: 1  min_height: 0  margin: inset  radius: 4  clip: true  fill: sheet
+          if page == "profiles" { Profiles() }
+          if page == "plugins" { Plugins() }
+          if page == "files" { Files() }
+          if page == "settings" { Settings() }
+        }
+      }
     }
+    if pop == "accounts" { Accounts() }
   }
-  if pop == "accounts" { Accounts() }
+  if opening.on { image { absolute: true  left: 0  top: 0  width: opening.w  height: opening.h  source: opening.picture  crisp: true  label: "Kestrel starts" } }
 
   if dropping {
     column {

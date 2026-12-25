@@ -55,7 +55,8 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put("bld", 1); // SlimeFeatureRenderer
         CALLS.put(ARMOR, 5);
-        CALLS.put(CLIENT, 12);
+        CALLS.put(CLIENT, 26);
+        CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 38);
         CALLS.put(WORLD_RENDERER, 6);
@@ -205,6 +206,12 @@ public final class Agent implements ClassFileTransformer {
                     call(HOOKS, "screen", "(Ljava/lang/Object;)Ljava/lang/Object;");
                     super.visitTypeInsn(Opcodes.CHECKCAST, "axu");
                     super.visitVarInsn(Opcodes.ASTORE, 1);
+                    break;
+                case "bnn.a(Ljy;)Lbnh;": // getResource
+                    call("kestrel/Start", "breathe", "()V");
+                    break;
+                case "ave.a(Lbmj;)V": // loadLogo
+                    leave("kestrel/Start", "draws", "()Z");
                     break;
                 case "ave.a(Lbdb;Ljava/lang/String;)V": // connect
                     super.visitVarInsn(Opcodes.ALOAD, 1);
@@ -458,6 +465,14 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitMethodInsn(int code, String owner, String name, String type, boolean shared) {
             String to = owner + "." + name + type;
+            if (id.equals("ave.am()V") && to.equals("bng.a(Lbnj;)V")) { // initializeGame: registerListener
+                call("kestrel/Start", "step", "()V");
+            }
+            if (id.equals("ave.am()V") && to.equals("bqs.a()V")) { // initializeGame: GLX.createContext
+                super.visitMethodInsn(code, owner, name, type, shared);
+                call("kestrel/Start", "begin", "()V");
+                return;
+            }
             if (id.equals("ave.a(Ljava/lang/String;Ljava/lang/String;Ladp;)V") && to.equals("java/lang/Thread.sleep(J)V")) {
                 call(HOOKS, "nap", type); // startIntegratedServer
                 return;

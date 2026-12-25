@@ -116,6 +116,29 @@ impl Walk {
 }
 
 #[test]
+fn the_start_screen_gives_way_to_the_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.desk.begin();
+    w.desk.fly([840, 520], 1.);
+    w.wait();
+    assert!(w.desk.starts() && !w.has("Plugins"));
+    let since = std::time::Instant::now();
+    w.desk.hurry();
+    while w.desk.starts() {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        w.desk.fly([840, 520], 1.);
+        assert!(
+            since.elapsed().as_secs() < 20,
+            "The start screen never ends"
+        );
+    }
+    w.wait();
+    w.click("Plugins");
+    assert!(w.has("Profile, Default"));
+}
+
+#[test]
 fn the_default_theme_works_with_a_pointer() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");

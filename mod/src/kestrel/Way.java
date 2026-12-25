@@ -84,6 +84,9 @@ final class Way {
 
     private static boolean step(MinecraftClient client, long now) {
         Object screen = client.currentScreen;
+        if (Start.on) {
+            return false;
+        }
         if (kind.equals(LEAVE)) {
             return now - since > 1100 && !Requests.saving();
         }

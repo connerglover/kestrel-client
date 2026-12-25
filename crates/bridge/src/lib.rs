@@ -38,6 +38,7 @@ mod world;
 #[cfg(windows)]
 mod entry {
     use crate::{block::Block, host::Host};
+    use kestrel_interface::flight::{self, Moment, Start};
     use kestrel_render::Part;
     use std::{
         cell::RefCell,
@@ -87,6 +88,58 @@ mod entry {
         work: impl FnOnce(&mut Host) -> Result<i32, String>,
     ) -> Result<i32, String> {
         with(|host| host.under(part, work))
+    }
+
+    /// Draw the start screen into `w` by `h` cells at `at`. It works before there is
+    /// a host, and on another thread.
+    #[unsafe(no_mangle)]
+    #[allow(clippy::too_many_arguments)]
+    pub extern "system" fn Java_kestrel_Native_paint(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        w: i32,
+        h: i32,
+        time: f32,
+        load: f32,
+        end: f32,
+        how: i32,
+        note: i32,
+    ) {
+        if at == 0 {
+            return;
+        }
+        let _ = catch_unwind(|| {
+            let size = [w, h].map(|n| n.max(1) as u32);
+            let start = Start {
+                time: time.into(),
+                clock: Moment::now().clock(),
+                load: load.into(),
+                end: end.into(),
+                to: [1.12, -0.25],
+                joins: false,
+                still: how == 1,
+                fades: how == 2,
+            };
+            let notes = [
+                "",
+                "Opening the game",
+                "Loading textures",
+                "Loading sounds",
+                "Starting your plugins",
+            ];
+            let note = notes.get(note as usize).unwrap_or(&"");
+            let picture = flight::start(size, start, note);
+            // SAFETY: Java keeps a buffer of w * h * 4 bytes there during the call.
+            let to = unsafe { std::slice::from_raw_parts_mut(at as *mut u8, picture.rgba.len()) };
+            to.copy_from_slice(&picture.rgba);
+        });
+    }
+
+    /// Whether the player wants less motion, before there is a host.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_calm(_: *mut c_void, _: *mut c_void) -> u8 {
+        catch_unwind(super::host::calm).unwrap_or(false).into()
     }
 
     /// What the game does next. Never answers, since nothing depends on it.
