@@ -597,6 +597,58 @@ public final class Trial implements Runnable {
                 // As many frames as it can.
                 client.options.maxFramerate = 260;
                 org.lwjgl.opengl.Display.setVSyncEnabled(false);
+            } else if (words[0].equals("light")) {
+                if (words.length > 1) {
+                    Hooks.say("Light: " + wrong(client.world, (int) client.player.x, (int) client.player.z));
+                } else {
+                    light(client);
+                }
+            } else if (words[0].equals("reload")) {
+                final Thread main = Thread.currentThread();
+                final java.util.Map<String, Integer> seen = new java.util.HashMap<String, Integer>();
+                Thread watch = new Thread() {
+                    @Override
+                    public void run() {
+                        try {
+                            while (!isInterrupted()) {
+                                StackTraceElement[] all = main.getStackTrace();
+                                for (int i = 0; i < all.length; i++) {
+                                    String at = all[i].getClassName() + "." + all[i].getMethodName();
+                                    seen.put(at, seen.containsKey(at) ? seen.get(at) + 1 : 1);
+                                }
+                                sleep(10);
+                            }
+                        } catch (InterruptedException done) {
+                            return;
+                        }
+                    }
+                };
+                watch.start();
+                long begin = System.nanoTime();
+                client.reloadResources();
+                watch.interrupt();
+                java.util.List<java.util.Map.Entry<String, Integer>> most =
+                        new java.util.ArrayList<java.util.Map.Entry<String, Integer>>(seen.entrySet());
+                java.util.Collections.sort(most, new java.util.Comparator<java.util.Map.Entry<String, Integer>>() {
+                    @Override
+                    public int compare(java.util.Map.Entry<String, Integer> a, java.util.Map.Entry<String, Integer> b) {
+                        return b.getValue() - a.getValue();
+                    }
+                });
+                Hooks.say("Reload took " + (System.nanoTime() - begin) / 1000000 + " ms, " + most.subList(0, Math.min(60, most.size())));
+            } else if (words[0].equals("skins")) {
+                // Two more of players who left, unless it only counts them.
+                net.minecraft.client.texture.TextureManager textures = client.getTextureManager();
+                for (int i = 0; words.length > 1 && i < 2; i++) {
+                    textures.loadTexture(new net.minecraft.util.Identifier("skins/trial" + i),
+                            new net.minecraft.client.texture.PlayerSkinTexture(null, "http://localhost:1/",
+                                    net.minecraft.client.util.DefaultSkinHelper.getTexture(), null));
+                }
+                int count = 0;
+                for (Object id : Reach.<java.util.Map<?, ?>>get(textures, net.minecraft.client.texture.TextureManager.class, "b").keySet()) {
+                    count += ((net.minecraft.util.Identifier) id).getPath().startsWith("skins/") ? 1 : 0;
+                }
+                Hooks.say("Skins " + count);
             } else if (words[0].equals("names")) {
                 for (Object one : client.world.loadedEntities) {
                     net.minecraft.entity.Entity e = (net.minecraft.entity.Entity) one;
@@ -971,6 +1023,76 @@ public final class Trial implements Runnable {
         {"home", 0f, 20f, 0, "!world 0"},
         {"moved", 45f, 15f, 0, "/tp @p 60 90 60"},
     };
+
+    /** How long the light takes to follow blocks that change, and a sum of all light around. */
+    private static void light(MinecraftClient client) {
+        net.minecraft.client.world.ClientWorld world = client.world;
+        java.util.Random random = new java.util.Random(5);
+        net.minecraft.block.BlockState glow = net.minecraft.block.Blocks.GLOWSTONE.getDefaultState();
+        net.minecraft.block.BlockState air = net.minecraft.block.Blocks.AIR.getDefaultState();
+        int x = (int) client.player.x;
+        int z = (int) client.player.z;
+        for (int round = 0; round < 4; round++) {
+            java.util.List<net.minecraft.util.math.BlockPos> spots = new java.util.ArrayList<net.minecraft.util.math.BlockPos>();
+            for (int i = 0; i < 200; i++) {
+                int px = x + random.nextInt(64) - 32;
+                int pz = z + random.nextInt(64) - 32;
+                spots.add(new net.minecraft.util.math.BlockPos(px,
+                        world.getChunk(px >> 4, pz >> 4).getHighestBlockY(px & 15, pz & 15) + random.nextInt(12) - 8, pz));
+            }
+            long begin = System.nanoTime();
+            for (net.minecraft.util.math.BlockPos at : spots) {
+                world.calculateLightAtPos(net.minecraft.world.LightType.SKY, at);
+                world.calculateLightAtPos(net.minecraft.world.LightType.BLOCK, at);
+            }
+            long still = System.nanoTime() - begin;
+            begin = System.nanoTime();
+            for (net.minecraft.util.math.BlockPos at : spots) {
+                net.minecraft.block.BlockState was = world.getBlockState(at);
+                world.setBlockState(at, glow);
+                world.setBlockState(at, was);
+            }
+            long lamps = System.nanoTime() - begin;
+            begin = System.nanoTime();
+            for (int i = 0; i < 10; i++) {
+                net.minecraft.util.math.BlockPos middle = spots.get(i);
+                for (int n = 0; n < 7 * 7 * 7; n++) {
+                    world.setBlockState(middle.add(n % 7 - 3, 3 - n / 49, n / 7 % 7 - 3), air);
+                }
+            }
+            long holes = System.nanoTime() - begin;
+            Hooks.say("Light: " + still / 200000 + " us for one that stays, " + lamps / 200000
+                    + " us for a lamp that comes and goes, " + holes / 10000 + " us for a hole, " + wrong(world, x, z));
+        }
+    }
+
+    /** Places around the player whose light isn't what the block and its neighbors ask for. */
+    private static String wrong(net.minecraft.client.world.ClientWorld world, int x, int z) {
+        int[] wrong = new int[2];
+        java.util.Map<String, Integer> kinds = new java.util.TreeMap<String, Integer>();
+        int count = 0;
+        for (net.minecraft.world.LightType type : net.minecraft.world.LightType.values()) {
+            for (int n = 0; n < 48 * 48 * 100; n++) {
+                net.minecraft.util.math.BlockPos at = new net.minecraft.util.math.BlockPos(x - 24 + n % 48, 1 + n / 2304,
+                        z - 24 + n / 48 % 48);
+                net.minecraft.block.Block block = world.getBlockState(at).getBlock();
+                boolean sky = type == net.minecraft.world.LightType.SKY;
+                int most = sky ? world.hasDirectSunlight(at) ? 15 : 0 : block.getLightLevel();
+                int loss = Math.max(1, block.getOpacity() >= 15 && block.getLightLevel() > 0 ? 1 : block.getOpacity());
+                for (net.minecraft.util.math.Direction side : net.minecraft.util.math.Direction.values()) {
+                    most = Math.max(most, loss >= 15 ? 0 : world.getLightAtPos(type, at.offset(side)) - loss);
+                }
+                count++;
+                int now = world.getLightAtPos(type, at);
+                wrong[sky ? 0 : 1] += most == now ? 0 : 1;
+                if (most != now) {
+                    String what = "is " + now + " not " + most + " in " + block.getTranslationKey();
+                    kinds.put(what, kinds.containsKey(what) ? kinds.get(what) + 1 : 1);
+                }
+            }
+        }
+        return "wrong " + wrong[0] + " of the sky and " + wrong[1] + " of lamps, of " + count / 2 + " " + kinds;
+    }
 
     private float low = 9;
     private float high = -9;

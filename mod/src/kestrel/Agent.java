@@ -129,6 +129,7 @@ public final class Agent implements ClassFileTransformer {
             "(Ljava/lang/String;)Ljava/lang/String;", "1"},
         {"bnm.h()Ljava/util/List;", "java/io/File.listFiles(Ljava/io/FileFilter;)[Ljava/io/File;", "packs", // getResourcePacks
             "(Ljava/io/File;Ljava/io/FileFilter;)[Ljava/io/File;", "1"},
+        {"bmi.d(I)V", "bml.a(II[[I)[[I", "smaller", "(II[[I)[[I", "1"}, // generateMipmaps
         {SOUND + ".init()V", "org/lwjgl/openal/AL.create()V", "speak", "()V", "1"},
     };
 
@@ -151,6 +152,7 @@ public final class Agent implements ClassFileTransformer {
         head("anj.a(Ladg;Ldn;)V", FIXES + " queue", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1A2");
         head("fh$1.run()V", FIXES + " late", "(Ljava/lang/Object;)Z", "A0"); // NetworkThreadUtils: a packet's task
         head("anj.c()Z", FIXES + " write", "=(Ljava/lang/Object;)Z", "A0"); // saveNextChunk
+        head("adm.c(Lads;Lcj;)Z", "kestrel/Lights follow", "=(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1A2"); // calculateLightAtPos
         head("nq.g(J)I", FIXES + " hash", "=(J)I", "J0");
         head("bmj.c(Ljy;)V", FIXES + " closed", "(Ljava/lang/Object;Ljava/lang/Object;)Z", "A0A1");
         head("bpx.e()V", FIXES + " pause", "(Ljava/lang/Object;)Z", "A0");

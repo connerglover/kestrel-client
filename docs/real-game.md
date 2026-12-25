@@ -269,6 +269,9 @@ Built in and always on. The lists the owner gave are [UsefulMods for 1.8.9](http
 | Impossible addresses, players without an entry, keys out of range and very long sign messages cause errors | Ignored |
 | Your own arm is in the wrong place while riding | It is where it belongs |
 | Dust of sprinting while in the air | Left out |
+| Light that follows a block takes a millisecond and more, and leaves wrong places | `Lights.java` works it out in another way and only tells the world about places that really changed |
+| Skins of players who left stay in memory | They are freed when the world changes, except those of listed players |
+| Large resource packs take long to load | The smaller versions of each picture take a fiftieth of the time and look the same |
 
 Also there: faster terrain search and chunk lookup, faster removal of creatures and chests, two waits for the graphics card less per frame, fewer frames in the background, resizing after fullscreen, and Mojang's fix for the hole in the log library.
 
@@ -276,7 +279,9 @@ With 150 villagers behind a wall, a frame took 0.8 to 0.9 ms, and 1.0 to 1.3 ms 
 
 The fixes since "A chunk that changes" were built 2026-12-25 in `Fixes.java`. The game was run with all of them on the software renderer: saving and opening a world again, chests behind a wall, grass behind the player and a pig at 300 blocks. The others were only compiled and loaded: no real server, no large pack, no ride and no portal was tried, and none was measured.
 
-Left out: HitDelayFix, since it changes combat. Tick Dynamic, Chunk Pregenerator, NetherPortalFix and Born in a Barn change the world's simulation. Not done yet: faster light updates as in Phosphor.
+Left out: HitDelayFix, since it changes combat. Tick Dynamic, Chunk Pregenerator, NetherPortalFix and Born in a Barn change the world's simulation.
+
+Measured on 2026-12-25 on eight cores without a graphics card. A lamp that comes and goes took 0.43 to 0.54 ms instead of 2.6 to 3.4 ms, 200 of them in a row in a new world. Digging ten holes of 7 blocks each and waiting left 17 of 230,400 places with the wrong sky light instead of 95, and none with the wrong lamp light instead of 5. The world as it was made had none of the first and Minecraft's 5 of the second. A made-up pack with 600 pictures of 128 pixels loaded in 1.5 to 1.7 s instead of 6.4 to 6.7 s. Its smaller pictures were compared with Minecraft's: 217,569 pixels the same and 31 one step off. Standing still, the game's main thread made about 8 MB of garbage a second, and uploading animated pictures took 0.06 ms of a tick, so both stayed as they are. Drawing name tags, models and particles in larger pieces needs a real graphics card to measure and isn't done.
 
 ## Themes and the editor
 

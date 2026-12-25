@@ -27,6 +27,7 @@ import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
+import net.minecraft.client.texture.PlayerSkinTexture;
 import net.minecraft.client.texture.Texture;
 import net.minecraft.client.texture.TextureManager;
 import net.minecraft.client.texture.TextureUtil;
@@ -150,9 +151,33 @@ public final class Fixes {
         if (client.gameRenderer != null && client.gameRenderer.getMapRenderer() != null) {
             client.gameRenderer.getMapRenderer().clearStateTextures();
         }
+        skins(client);
         if (next == null) {
             Map<?, ?> torches = Reach.get(null, RedstoneTorchBlock.class, "b");
             torches.clear();
+        }
+    }
+
+    /** Every player who ever came by left a skin and a cape. Those who are still listed keep theirs. */
+    private static void skins(MinecraftClient client) {
+        if (client.player == null || client.player.networkHandler == null) {
+            return;
+        }
+        Set<Object> used = new HashSet<Object>();
+        used.add(client.player.getSkinId());
+        used.add(client.player.getCapeId());
+        for (Object each : client.player.networkHandler.getPlayerList()) {
+            // Straight from the entry: asking it for its skin would download one.
+            used.add(Reach.get(each, PlayerListEntry.class, "e"));
+            used.add(Reach.get(each, PlayerListEntry.class, "f"));
+        }
+        TextureManager textures = client.getTextureManager();
+        Map<Identifier, Texture> all = Reach.get(textures, TextureManager.class, "b");
+        for (Map.Entry<Identifier, Texture> each : new ArrayList<Map.Entry<Identifier, Texture>>(all.entrySet())) {
+            if (each.getKey().getPath().startsWith("skins/") && each.getValue() instanceof PlayerSkinTexture
+                    && !used.contains(each.getKey())) {
+                textures.close(each.getKey());
+            }
         }
     }
 
@@ -172,6 +197,69 @@ public final class Fixes {
         g.drawImage(own, 0, 0, 128, 128, null);
         g.dispose();
         return small;
+    }
+
+    /** How bright each value of a color is, as the game counts it. */
+    private static final double[] BRIGHT = new double[257];
+    private static final byte[] NEAREST = new byte[4096];
+
+    static {
+        for (int i = 0; i < 256; i++) {
+            BRIGHT[i] = Math.pow(i / 255., 2.2);
+        }
+        BRIGHT[256] = 9;
+        for (int i = 0; i < NEAREST.length; i++) {
+            NEAREST[i] = (byte) (Math.pow(i / 4096., 1 / 2.2) * 255);
+        }
+    }
+
+    private static int value(double bright) {
+        int near = NEAREST[Math.min(4095, (int) (bright * 4096))] & 255;
+        // Powers of the same number differ in their last digits.
+        while (BRIGHT[near + 1] <= bright + 1e-7) {
+            near++;
+        }
+        return near;
+    }
+
+    /** Smaller versions of a picture. The game worked out eight powers for each pixel, most of the time that a pack took. */
+    public static int[][] smaller(int levels, int width, int[][] frame) {
+        int[][] all = new int[levels + 1][];
+        all[0] = frame[0];
+        boolean holes = false;
+        // The game only looks at this many, and glass far away would look different otherwise.
+        for (int i = 0; i < frame.length; i++) {
+            holes |= frame[0][i] >>> 24 == 0;
+        }
+        for (int level = 1; level <= levels; level++) {
+            if (frame[level] != null) {
+                all[level] = frame[level];
+                continue;
+            }
+            int[] from = all[level - 1];
+            int[] to = new int[from.length / 4];
+            int wide = width >> level;
+            for (int i = 0; wide > 0 && i < to.length; i++) {
+                int at = i % wide * 2 + i / wide * wide * 4;
+                double a = 0;
+                double r = 0;
+                double g = 0;
+                double b = 0;
+                for (int n = 0; n < 4; n++) {
+                    int pixel = from[at + (n & 1) + (n >> 1) * wide * 2];
+                    if (!holes || pixel >>> 24 != 0) {
+                        a += BRIGHT[pixel >>> 24];
+                        r += BRIGHT[pixel >> 16 & 255];
+                        g += BRIGHT[pixel >> 8 & 255];
+                        b += BRIGHT[pixel & 255];
+                    }
+                }
+                int solid = value(a / 4);
+                to[i] = (holes && solid < 96 ? 0 : solid) << 24 | value(r / 4) << 16 | value(g / 4) << 8 | value(b / 4);
+            }
+            all[level] = to;
+        }
+        return all;
     }
 
     // Sound
@@ -262,7 +350,6 @@ public final class Fixes {
         return !((Entity) who).onGround;
     }
 
-    /** Asking for errors makes the driver wait, twice in each frame. */
     /** Packs in folders of the pack folder count too. The first one of a name wins. */
     public static File[] packs(File folder, FileFilter fits) {
         Map<String, File> all = new LinkedHashMap<String, File>();
@@ -305,6 +392,7 @@ public final class Fixes {
         AL.create();
     }
 
+    /** Asking for errors makes the driver wait, twice in each frame. */
     public static boolean calm() {
         return true;
     }

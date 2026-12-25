@@ -503,7 +503,12 @@ final class Views {
         } else if (what == HEAD) {
             PlayerListEntry who = Players.head(id);
             if (who != null) {
-                client.getTextureManager().bindTexture(who.getSkinTexture());
+                net.minecraft.util.Identifier skin = who.getSkinTexture();
+                // Someone who left the server has none anymore. See Fixes.leave.
+                if (skin.getPath().startsWith("skins/") && client.getTextureManager().getTexture(skin) == null) {
+                    skin = net.minecraft.client.util.DefaultSkinHelper.getTexture(who.getProfile().getId());
+                }
+                client.getTextureManager().bindTexture(skin);
                 GlStateManager.disableLighting();
                 GlStateManager.color(1, 1, 1, 1);
                 DrawableHelper.drawTexture(0, 0, 8, 8, 8, 8, (int) at[2], (int) at[3], 64, 64);
