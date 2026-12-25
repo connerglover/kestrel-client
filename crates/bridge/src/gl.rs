@@ -11,8 +11,10 @@ use std::{
 };
 
 #[cfg_attr(windows, link(name = "opengl32"))]
-#[cfg_attr(not(windows), link(name = "GL"))]
+#[cfg_attr(target_os = "macos", link(name = "OpenGL", kind = "framework"))]
+#[cfg_attr(not(any(windows, target_os = "macos")), link(name = "GL"))]
 unsafe extern "system" {
+    #[cfg(not(target_os = "macos"))]
     #[cfg_attr(windows, link_name = "wglGetProcAddress")]
     #[cfg_attr(not(windows), link_name = "glXGetProcAddressARB")]
     fn look_up(name: *const c_char) -> *const c_void;
@@ -48,6 +50,16 @@ unsafe extern "system" {
         numbers: u32,
         data: *const c_void,
     );
+}
+
+/// A Mac has every call it knows in the framework itself.
+#[cfg(target_os = "macos")]
+unsafe fn look_up(name: *const c_char) -> *const c_void {
+    unsafe extern "C" {
+        fn dlsym(library: *mut c_void, name: *const c_char) -> *const c_void;
+    }
+    // SAFETY: a plain lookup by name, in everything that is loaded (RTLD_DEFAULT).
+    unsafe { dlsym(-2_isize as *mut c_void, name) }
 }
 
 /// Turns the game's depth into blocks, with the first row on top.

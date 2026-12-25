@@ -300,7 +300,7 @@ def build(options):
         return shutil.rmtree(stage)
     pack(stage, OUT / f"{name}.zip")
     if made_for.startswith("windows"):
-        run("makensis", "-V2", f"-DVERSION={VERSION}", f"-DSTAGE={stage}", f"-DOUT={OUT / (name + '-setup.exe')}",
+        run("makensis", "-V2", f"-DVERSION={VERSION}", f"-DFILES={stage / '*'}", f"-DOUT={OUT / (name + '-setup.exe')}",
             f"-DICON={ROOT / 'apps/launcher/kestrel.ico'}", ROOT / "tools/install.nsi")
         print(OUT / f"{name}-setup.exe")
         msix(stage, OUT / f"{name}.msix")

@@ -48,7 +48,7 @@ Section "Kestrel"
   SectionIn RO
   !insertmacro Clear
   SetOutPath "$INSTDIR"
-  File /r "${STAGE}/*"
+  File /r "${FILES}"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Kestrel.lnk" "$INSTDIR\kestrel-launcher.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Kestrel"
