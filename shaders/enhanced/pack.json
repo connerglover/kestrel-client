@@ -1,0 +1,55 @@
+{
+  "name": "Enhanced",
+  "note": "Minecraft with modern light",
+  "game": {"graphics": "Fancy", "smooth": "Full", "old_clouds": "Off", "entity_shadows": true, "alt_blocks": true, "mip": 4, "mc_fog": true, "mc_sky": true, "mc_weather": true, "mc_vignette": false, "mc_moves": true, "mc_clear_water": false, "mc_particles": "All"},
+  "fixed": {"rainfall": "Simple", "lava": "Simple", "particles": "Simple", "lightning": "Simple", "soak": false, "wet": 0, "ores": 0, "depth": 0, "rays": false, "tone": "Natural", "water": "Realistic"},
+  "pages": [
+    {"id": "camera", "label": "Camera", "controls": [
+      "fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"
+    ]},
+    {"id": "picture", "label": "Picture", "controls": [
+      "scale",
+      {"id": "smoothing", "default": "Temporal"},
+      "sharpness"
+    ]},
+    {"id": "light", "label": "Light and shadow", "controls": [
+      "shadows",
+      "shadow_detail",
+      "shadow_range",
+      "shadow_softness",
+      {"id": "bounce", "default": "Low", "label": "Bounced light", "choices": ["Off", "Low", "Medium"]},
+      "contact",
+      "lamps",
+      "held_light",
+      "night"
+    ]},
+    {"id": "world", "label": "Water and plants", "controls": [
+      {"id": "reflections", "default": "Water", "choices": ["Off", "Water"]},
+      "waves",
+      "clarity",
+      "sway",
+      "relief",
+      "gloss"
+    ]},
+    {"id": "air", "label": "Sky and air", "controls": [
+      {"id": "clouds", "default": "Volumetric"},
+      "cover",
+      "fog",
+      {"id": "shafts", "default": 0.35}
+    ]},
+    {"id": "color", "label": "Color and lens", "controls": [
+      "exposure",
+      "saturation",
+      "warmth",
+      "bloom",
+      {"id": "blur", "default": 0.25},
+      "vignette"
+    ]}
+  ],
+  "presets": [
+    {"id": "enhanced1", "label": "1", "values": {"shadow_detail": "1024", "shadow_range": 48, "shadow_softness": 0.5, "smoothing": "Off", "bounce": "Off", "contact": 0, "relief": 0, "gloss": 0.4, "shafts": 0, "bloom": 0}},
+    {"id": "enhanced2", "label": "2", "values": {"shadow_range": 56, "smoothing": "Fast", "bounce": "Off", "contact": 0.5, "relief": 0.15, "gloss": 0.6, "shafts": 0, "bloom": 0.15}},
+    {"id": "enhanced3", "label": "3", "values": {}},
+    {"id": "enhanced4", "label": "4", "values": {"shadow_detail": "4096", "shadow_range": 88, "shadow_softness": 1.5, "bounce": "Medium", "contact": 0.85, "relief": 0.35, "gloss": 1, "shafts": 0.6, "bloom": 0.3}}
+  ]
+}

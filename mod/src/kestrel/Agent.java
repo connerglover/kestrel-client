@@ -59,14 +59,14 @@ public final class Agent implements ClassFileTransformer {
         CALLS.put("bnn", 1); // ReloadableResourceManagerImpl
         CALLS.put(BIPED, 1);
         CALLS.put(GAME_RENDERER, 38);
-        CALLS.put(WORLD_RENDERER, 6);
-        CALLS.put(CHUNK_BUILDER, 1);
-        CALLS.put(SPRITE, 1);
+        CALLS.put(WORLD_RENDERER, 10);
+        CALLS.put(CHUNK_BUILDER, 3);
+        CALLS.put(SPRITE, 2);
         CALLS.put(HELD_ITEM, 12);
         CALLS.put(ITEMS, 3);
         CALLS.put(ENTITY, 2);
         CALLS.put(LIVING, 7);
-        CALLS.put(HUD, 18);
+        CALLS.put(HUD, 19);
         CALLS.put(DEBUG, 1);
         CALLS.put(CHAT, 8);
         CALLS.put(PLAYER_LIST, 2);
@@ -373,15 +373,44 @@ public final class Agent implements ClassFileTransformer {
                     break;
                 case "bhi.a(Lalu;DDDFI)V": // PistonBlockEntityRenderer.render
                 case "bix.a(Luy;DDDFF)V": // FallingBlockEntityRenderer.render
-                case "bjk.a(Luv;DDDFF)V": // LightningEntityRenderer.render
-                case "bfr.a(FI)V": // renderSky
                 case "bfk.a(Lbfr;FI)V": // renderClouds
                 case "bfr.a(Lbfx;Lbfd;Lpk;F)V": // drawBlockDamage
                     leave("skip", "()Z");
                     break;
+                case "bfr.a(FI)V": // renderSky
+                    leave("skyless", "()Z");
+                    break;
+                case "bjk.a(Luv;DDDFF)V": // LightningEntityRenderer.render
+                    leave("struck", "()Z");
+                    break;
+                case "avo.a(FLavr;)V": // renderVignetteOverlay
+                    leave("bare", "()Z");
+                    break;
+                case "bmi.j()V": // Sprite.update
+                    leave("still", "()Z");
+                    break;
+                case "bfr.a(Lpk;DLbia;IZ)V": // setupTerrain
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    super.visitVarInsn(Opcodes.DLOAD, 2);
+                    super.visitVarInsn(Opcodes.ALOAD, 4);
+                    super.visitVarInsn(Opcodes.ILOAD, 6);
+                    leave("kestrel/Terrain", "setup", "(Ljava/lang/Object;Ljava/lang/Object;DLjava/lang/Object;Z)Z");
+                    break;
                 case "bfr.a(Ladf;)V": // renderLayer
                     super.visitVarInsn(Opcodes.ALOAD, 1);
                     leave("layer", "(Ljava/lang/Object;)Z");
+                    break;
+                case "bfr.a(Ladf;DILpk;)I": // renderLayer
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    call(WORLD, "layers", "(Ljava/lang/Object;)Z");
+                    Label on = new Label();
+                    super.visitJumpInsn(Opcodes.IFEQ, on);
+                    super.visitInsn(Opcodes.ICONST_0);
+                    super.visitInsn(Opcodes.IRETURN);
+                    super.visitLabel(on);
+                    super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+                    super.visitInsn(Opcodes.NOP);
                     break;
                 case "bfr.b(IIIIII)V": // updateBlock
                     for (int i = 1; i <= 6; i++) {
@@ -407,6 +436,11 @@ public final class Agent implements ClassFileTransformer {
                         super.visitVarInsn(Opcodes.ALOAD, i);
                     }
                     call(WORLD, "mesh", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V");
+                    break;
+                case "bho.a(Lbfd;ILbht;)V": // uploadGlList
+                case "bho.a(Lbfd;Lbmt;)V": // uploadVertexBuffer
+                    super.visitVarInsn(Opcodes.ALOAD, 1);
+                    leave(WORLD, "had", "(Ljava/lang/Object;)Z");
                     break;
                 default:
                     break;
@@ -444,6 +478,10 @@ public final class Agent implements ClassFileTransformer {
         @Override
         public void visitFieldInsn(int code, String owner, String name, String type) {
             super.visitFieldInsn(code, owner, name, type);
+            // renderEntities goes through the visible sections.
+            if (id.equals("bfr.a(Lpk;Lbia;F)V") && code == Opcodes.GETFIELD && name.equals("m")) {
+                call("kestrel/Terrain", "busy", "(Ljava/util/List;)Ljava/util/List;");
+            }
             // updateLightmap reads the brightness setting.
             if (id.equals("bfk.g(F)V") && code == Opcodes.GETFIELD && owner.equals("avh") && name.equals("aJ")) {
                 call(PLUGINS, "gamma", "(F)F");

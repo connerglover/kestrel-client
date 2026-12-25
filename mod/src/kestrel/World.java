@@ -78,6 +78,8 @@ import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.ChunkSection;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GLContext;
 import com.mojang.blaze3d.platform.GLX;
 import com.mojang.blaze3d.platform.GlStateManager;
 
@@ -92,8 +94,25 @@ public final class World {
     /** Bytes that one described section needs. */
     private static final int SECTION = 4 * 4 + 8192 + 4096;
 
-    /** The player chose a look that Kestrel draws. */
+    /** The player chose a look with light of Kestrel's. */
     static boolean wanted;
+    /** Kestrel draws the blocks of Minecraft's own picture. */
+    static boolean flat;
+    /** That is happening right now. */
+    private static boolean plain;
+    // What the shader wants of Minecraft's own picture. See options.rs.
+    static boolean fog = true;
+    static boolean clearWater;
+    static boolean sky = true;
+    static boolean weather = true;
+    static boolean vignette = true;
+    static boolean moving = true;
+    /** The game's fog is off for what it draws now. */
+    private static boolean clear;
+    /** Lightning looks real. */
+    private static boolean bolts;
+    /** Which of the two Kestrel has the block pictures for. */
+    private static boolean flatly;
     /** Kestrel has the block pictures and hears about changes. */
     private static boolean open;
     /** The game is drawing for Kestrel right now. */
@@ -149,6 +168,12 @@ public final class World {
     private static final Direction[] SIDES = Direction.values();
     private static ChunkAssemblyHelper[] built;
     private static long[] places;
+    /** Which sections have chests, signs or the like. */
+    static boolean[] things = {};
+    /** The visible sections that Kestrel knows, and which other section is checked next. */
+    private static Object told;
+    private static int later;
+    private static final RenderLayer[] LAYERS = RenderLayer.values();
     private static int west;
     private static int north;
     private static final Chunk[] known = new Chunk[WIDE * WIDE];
@@ -158,8 +183,9 @@ public final class World {
 
     static void stop() {
         wanted = false;
-        open = false;
+        flat = false;
         Particles.on = false;
+        plain = false;
         if (drawing) {
             drawing = false;
             relight(false);
@@ -193,14 +219,19 @@ public final class World {
     /** The game is about to draw its world. */
     public static void begin(float part) {
         drawing = false;
-        if (!wanted) {
+        plain = false;
+        if (!wanted && !flat) {
+            if (open && flatly) {
+                // The game doesn't have these blocks itself.
+                MinecraftClient.getInstance().worldRenderer.reload();
+            }
             open = false;
             Particles.on = false;
             return;
         }
         MinecraftClient client = MinecraftClient.getInstance();
         Entity eye = client.getCameraEntity();
-        if (client.world == null || eye == null || !GLX.supportsFbo() || client.options.anaglyph3d) {
+        if (client.world == null || eye == null) {
             return;
         }
         try {
@@ -218,12 +249,23 @@ public final class World {
                 Field errors = MinecraftClient.class.getDeclaredField("U"); // glErrors
                 errors.setAccessible(true);
                 errors.setBoolean(client, false);
+                fogField = GlStateManager.class.getDeclaredField("g"); // FOG
+                fogField.setAccessible(true);
+                betweenField = Sprite.class.getDeclaredField("b"); // The picture between two frames
+                betweenField.setAccessible(true);
+                fogFields = new Field[] {named("Q"), named("R"), named("S")};
+                pixelsField = named("H"); // lightmapTexturePixels
                 feed = ByteBuffer.allocateDirect(1 << 20).order(ByteOrder.nativeOrder());
                 thread = Thread.currentThread();
             }
             Object now = client.getSpriteAtlasTexture().getSprite("minecraft:blocks/stone");
-            if (!open || marker != now) {
-                pictures(client);
+            if (!open || marker != now || flatly != flat) {
+                flatly = flat;
+                if (flat) {
+                    sheet(client);
+                } else {
+                    pictures(client);
+                }
                 marker = now;
                 open = true;
                 storage = null;
@@ -231,14 +273,17 @@ public final class World {
                 // Every mesh is made again, and Kestrel hears about each one.
                 client.worldRenderer.reload();
             }
+            if (flat) {
+                Particles.on = false;
+                plain = true;
+                World.part = part;
+                camera(Native.lens());
+                return;
+            }
             changes(client, eye);
             moving(client, eye, part);
             ByteBuffer lens = Native.lens();
-            distance = lens.getFloat();
-            shoulder = lens.getFloat();
-            bobbing = lens.getFloat();
-            hand = lens.getFloat() > 0;
-            handFov = lens.getFloat();
+            camera(lens);
             boolean shadows = lens.getFloat() > 0;
             range = lens.getFloat();
             rain = lens.getFloat() > 0 && client.world.getRainGradient(part) > 0 && rainy(client.world, eye);
@@ -246,6 +291,7 @@ public final class World {
             flames = lens.getFloat() > 0;
             parts = lens.getFloat() > 0;
             carried = lens.getFloat() > 0;
+            bolts = lens.getFloat() > 0;
             burning = 0;
             drawing = true;
             stage = 0;
@@ -260,6 +306,14 @@ public final class World {
         }
     }
 
+    private static void camera(ByteBuffer lens) {
+        distance = lens.getFloat();
+        shoulder = lens.getFloat();
+        bobbing = lens.getFloat();
+        hand = lens.getFloat() > 0;
+        handFov = lens.getFloat();
+    }
+
     /** The game cleared its picture to the color of the sky. */
     public static void clear() {
         if (drawing) {
@@ -270,7 +324,7 @@ public final class World {
 
     /** The game's camera is in place. */
     public static void camera() {
-        if (drawing) {
+        if (drawing || plain) {
             GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION);
             GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, VIEW);
         }
@@ -279,6 +333,31 @@ public final class World {
     /** Whether Kestrel draws the sky, clouds and other things the game should skip. */
     public static boolean skip() {
         return drawing;
+    }
+
+    /** Whether the game should leave out its sky. */
+    public static boolean skyless() {
+        return drawing || !sky;
+    }
+
+    /** Whether the game should leave out its lightning. */
+    public static boolean struck() {
+        return drawing && bolts;
+    }
+
+    /** Whether the corners stay as bright as the rest. */
+    public static boolean bare() {
+        if (vignette) {
+            return false;
+        }
+        // The game leaves this to whatever it draws there.
+        GlStateManager.blendFuncSeparate(770, 771, 1, 0);
+        return true;
+    }
+
+    /** Whether the pictures of water, fire and the like stand still. */
+    public static boolean still() {
+        return !moving;
     }
 
     /** The game shows flames in front of eyes that burn. Kestrel has real ones. */
@@ -292,13 +371,46 @@ public final class World {
 
     /** Kestrel adds its own fog. */
     public static void fog() {
+        clear = false;
         if (drawing) {
             GlStateManager.disableFog();
+        } else if (!World.fog || clearWater) {
+            MinecraftClient client = MinecraftClient.getInstance();
+            Entity eye = client.getCameraEntity();
+            if (client.world == null || eye instanceof LivingEntity
+                    && ((LivingEntity) eye).hasStatusEffect(StatusEffect.BLINDNESS)) {
+                return;
+            }
+            Material in = Camera.getSubmergedBlock(client.world, eye, part).getMaterial();
+            if (in == Material.WATER && clearWater) {
+                GlStateManager.fogDensity(0.01f);
+            } else if (in != Material.WATER && in != Material.LAVA && !World.fog) {
+                GlStateManager.disableFog();
+                clear = true;
+            }
         }
+    }
+
+    /** The game collects the sections of each layer first. Kestrel has them already. */
+    public static boolean layers(Object layer) {
+        if (!plain || layer == RenderLayer.TRANSLUCENT) {
+            return false;
+        }
+        net.minecraft.client.render.DiffuseLighting.disable();
+        return layer(layer);
     }
 
     /** Solid blocks only leave their depth, so they still hide what is behind them. */
     public static boolean layer(Object layer) {
+        if (plain) {
+            // One call draws all solid ones, so the others have nothing left to do.
+            if (layer == RenderLayer.SOLID) {
+                flat(false);
+            } else if (layer == RenderLayer.TRANSLUCENT) {
+                flat(true);
+            }
+            return true;
+        }
         if (!drawing) {
             return false;
         }
@@ -307,6 +419,87 @@ public final class World {
         }
         GlStateManager.colorMask(false, false, false, false);
         return false;
+    }
+
+    private static Field fogField;
+    private static Field[] fogFields;
+    private static Field pixelsField;
+    private static final Field[] FOG = new Field[4];
+    private static final int FOG_KINDS = 3;
+
+    /** The game's things have a picture of their own on the card already. */
+    private static void flat(boolean water) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        try {
+            if (!water) {
+                visible(client);
+                send();
+            }
+            ByteBuffer b = Native.begin();
+            if (!water) {
+                Entity eye = client.getCameraEntity();
+                b.putInt(client.width).putInt(client.height);
+                for (FloatBuffer matrix : new FloatBuffer[] {PROJECTION, VIEW}) {
+                    for (int i = 0; i < 16; i++) {
+                        b.putFloat(matrix.get(i));
+                    }
+                }
+                double[] at = at(eye, part);
+                for (double n : at) {
+                    b.putInt((int) Math.floor(n));
+                }
+                for (double n : at) {
+                    b.putFloat((float) (n - Math.floor(n)));
+                }
+                b.putInt(Camera.getSubmergedBlock(client.world, eye, part).hasTransparency() ? 1 : 0);
+                fog(client, b);
+                b.asIntBuffer().put((int[]) pixelsField.get(client.gameRenderer));
+            }
+            Native.flat(water);
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        }
+    }
+
+    /** The game's fog as it told OpenGL: color and kind, then start, end, density and how it is measured. */
+    private static void fog(MinecraftClient client, ByteBuffer b) throws ReflectiveOperationException {
+        Object fog = fogField.get(null);
+        if (FOG[0] == null) {
+            String[] names = {"b", "c", "d", "e"}; // mode, density, start, end
+            for (int i = 0; i < 4; i++) {
+                FOG[i] = fog.getClass().getDeclaredField(names[i]);
+                FOG[i].setAccessible(true);
+            }
+        }
+        for (Field f : fogFields) {
+            b.putFloat(f.getFloat(client.gameRenderer));
+        }
+        if (clear) {
+            b.putFloat(1).putFloat(1e8f).putFloat(2e8f).putFloat(0).putFloat(0);
+            return;
+        }
+        int mode = FOG[0].getInt(fog);
+        b.putFloat(mode == GL11.GL_LINEAR ? 1 : mode == GL11.GL_EXP ? 2 : FOG_KINDS);
+        b.putFloat(FOG[2].getFloat(fog)).putFloat(FOG[3].getFloat(fog)).putFloat(FOG[1].getFloat(fog));
+        b.putFloat(GLContext.getCapabilities().GL_NV_fog_distance ? 1 : 0);
+    }
+
+    /** Kestrel has this mesh, so the game doesn't need to give it to OpenGL too. */
+    public static boolean had(Object made) {
+        if (!open || !flatly || !flat) {
+            return false;
+        }
+        ((BufferBuilder) made).reset();
+        return true;
+    }
+
+    /** Where the game draws from. */
+    private static double[] at(Entity eye, float part) {
+        return new double[] {
+            eye.prevTickX + (eye.x - eye.prevTickX) * part,
+            eye.prevTickY + (eye.y - eye.prevTickY) * part,
+            eye.prevTickZ + (eye.z - eye.prevTickZ) * part,
+        };
     }
 
     public static void layered() {
@@ -524,7 +717,7 @@ public final class World {
     /** Walking moves the camera as much as the look wants. */
     public static void bob(boolean start) {
         Entity eye = MinecraftClient.getInstance().getCameraEntity();
-        if (!(eye instanceof PlayerEntity) || (start ? !drawing || bobbing == 1 : !bobbed)) {
+        if (!(eye instanceof PlayerEntity) || (start ? !ours() || bobbing == 1 : !bobbed)) {
             return;
         }
         PlayerEntity p = (PlayerEntity) eye;
@@ -544,24 +737,29 @@ public final class World {
 
     /** Only the hand asks without the player's own setting. */
     public static float fov(float fov, boolean own) {
-        return drawing && !own ? Math.min(fov * handFov / 70, 170) : own ? fov / Plugins.zoom() : fov;
+        return ours() && !own ? Math.min(fov * handFov / 70, 170) : own ? fov / Plugins.zoom() : fov;
     }
 
     /** Whether the look hides the hand. */
     public static boolean handless() {
-        return drawing && !hand;
+        return ours() && !hand;
+    }
+
+    /** The camera is the way the player set it in Kestrel. */
+    private static boolean ours() {
+        return drawing || plain;
     }
 
     /** The game is about to move its camera behind or in front of the player. */
     public static void place(float part) {
         MinecraftClient client = MinecraftClient.getInstance();
         int view = client.options.perspective;
-        if (!drawing && !moved) {
+        if (!ours() && !moved) {
             return;
         }
         try {
             float back = 4;
-            if (drawing && view > 0) {
+            if (ours() && view > 0) {
                 Entity eye = client.getCameraEntity();
                 double yaw = Math.toRadians(eye.prevYaw + (eye.yaw - eye.prevYaw) * part);
                 double pitch = Math.toRadians(eye.prevPitch + (eye.pitch - eye.prevPitch) * part);
@@ -580,7 +778,7 @@ public final class World {
             for (Field f : distanceFields) {
                 f.setFloat(client.gameRenderer, back);
             }
-            moved = drawing;
+            moved = ours();
         } catch (Throwable problem) {
             Hooks.stop(problem);
         }
@@ -619,11 +817,7 @@ public final class World {
                     b.putFloat(matrix.get(i));
                 }
             }
-            double[] at = {
-                eye.prevTickX + (eye.x - eye.prevTickX) * part,
-                eye.prevTickY + (eye.y - eye.prevTickY) * part,
-                eye.prevTickZ + (eye.z - eye.prevTickZ) * part,
-            };
+            double[] at = at(eye, part);
             for (double n : at) {
                 b.putInt((int) Math.floor(n));
             }
@@ -714,7 +908,7 @@ public final class World {
 
     /** Whether Kestrel draws the rain, so the game should not. */
     public static boolean rained() {
-        return drawing && rain;
+        return drawing && rain || !weather;
     }
 
     /** Rain on the ground. Kestrel shows it as rings and shine. */
@@ -1150,9 +1344,60 @@ public final class World {
         }
     }
 
+    /** The sheet of block pictures with its smaller copies, just as the card has it. */
+    private static void sheet(MinecraftClient client) {
+        client.getTextureManager().bindTexture(SpriteAtlasTexture.BLOCK_ATLAS_TEX);
+        int wide = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        int tall = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        int levels = GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL12.GL_TEXTURE_MAX_LEVEL) + 1;
+        levels = Math.max(1, Math.min(levels, client.options.mipmapLevels + 1));
+        int size = 0;
+        for (int i = 0; i < levels; i++) {
+            size += (wide >> i) * (tall >> i) * 4;
+        }
+        ByteBuffer pixels = BufferUtils.createByteBuffer(size);
+        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
+        for (int i = 0; i < levels; i++) {
+            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, i, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+            pixels.position(pixels.position() + (wide >> i) * (tall >> i) * 4);
+        }
+        pixels.clear();
+        ByteBuffer about = ByteBuffer.allocateDirect(4096).order(ByteOrder.nativeOrder());
+        about.putInt(wide).putInt(tall).putInt(levels);
+        frames.clear();
+        feed.clear();
+        Native.atlas(about, pixels);
+    }
+
+    /** What the game just wrote to its sheet. */
+    private static void write(Sprite sprite, int[][] levels) {
+        int bytes = 0;
+        int count = 0;
+        for (int[] level : levels) {
+            if (level.length > 0) {
+                bytes += level.length * 4;
+                count++;
+            }
+        }
+        if (bytes > feed.capacity() / 2) {
+            return;
+        }
+        room(bytes + 32);
+        feed.putInt(11).putInt(sprite.getX()).putInt(sprite.getY())
+                .putInt(sprite.getWidth()).putInt(sprite.getHeight()).putInt(count);
+        for (int i = 0; i < count; i++) {
+            feed.asIntBuffer().put(levels[i]);
+            feed.position(feed.position() + levels[i].length * 4);
+        }
+    }
+
     /** An animated block picture may have moved on. */
     public static void sprite(Object which, int frame, Object about) {
         Sprite sprite = (Sprite) which;
+        if (open && flatly) {
+            moved(sprite, frame, (AnimationMetadata) about);
+            return;
+        }
         Integer old = open ? frames.get(sprite) : null;
         if (old == null) {
             return;
@@ -1179,6 +1424,25 @@ public final class World {
             Hooks.stop(problem);
         }
     }
+
+    private static void moved(Sprite sprite, int frame, AnimationMetadata about) {
+        try {
+            int now = about.getIndex(frame);
+            Integer old = frames.get(sprite);
+            int[][] between = about.shouldInterpolate() ? (int[][]) betweenField.get(sprite) : null;
+            if (between != null) {
+                write(sprite, between);
+            } else if ((old == null || old != now) && now >= 0 && now < sprite.getSize()) {
+                write(sprite, sprite.method_5831(now));
+            }
+            frames.put(sprite, now);
+        } catch (Throwable problem) {
+            Hooks.stop(problem);
+        }
+    }
+
+    private static Field betweenField;
+    private static float part;
 
     private static void room(int bytes) {
         if (feed.remaining() < bytes + 4) {
@@ -1288,6 +1552,9 @@ public final class World {
             int count = now == null ? 0 : now.chunks.length;
             built = new ChunkAssemblyHelper[count];
             places = new long[count];
+            things = new boolean[count];
+            told = null;
+            later = 0;
             Arrays.fill(places, Long.MIN_VALUE);
             room(4);
             feed.putInt(6);
@@ -1300,48 +1567,87 @@ public final class World {
     }
 
     private static void changes(MinecraftClient client, Entity eye) throws IllegalAccessException {
+        unseen(client, eye, meshes(client));
+        ground(client, eye);
+        send();
+    }
+
+    /** Pass on which sections the game has built, moved or emptied. */
+    private static BuiltChunk[] meshes(MinecraftClient client) throws IllegalAccessException {
         follow(client);
         BuiltChunk[] chunks = storage == null ? new BuiltChunk[0] : storage.chunks;
         for (int i = 0; i < chunks.length; i++) {
-            BlockPos pos = chunks[i].getPos();
-            long place = pos == null ? Long.MIN_VALUE : pos.asLong();
-            if (place != places[i]) {
-                if (places[i] != Long.MIN_VALUE) {
-                    BlockPos old = BlockPos.fromLong(places[i]);
-                    room(16);
-                    feed.putInt(4).putInt(old.getX() >> 4).putInt(old.getY() >> 4).putInt(old.getZ() >> 4);
-                }
-                places[i] = place;
-                built[i] = null;
+            section(chunks[i], i);
+        }
+        return chunks;
+    }
+
+    /** The same for what the player sees now. The rest only holds memory, so it takes turns. */
+    private static void visible(MinecraftClient client) throws IllegalAccessException {
+        follow(client);
+        if (storage == null) {
+            return;
+        }
+        BuiltChunk[] chunks = storage.chunks;
+        for (int n = 0; n < Terrain.count; n++) {
+            section(chunks[Terrain.queue[n]], Terrain.queue[n]);
+        }
+        for (int n = Math.min(chunks.length, 256); n > 0; n--) {
+            later = (later + 1) % chunks.length;
+            section(chunks[later], later);
+        }
+        if (told != Terrain.found) {
+            told = Terrain.found;
+            room(8 + Terrain.count * 8);
+            feed.putInt(12).putInt(Terrain.count);
+            for (int n = 0; n < Terrain.count; n++) {
+                BlockPos pos = chunks[Terrain.queue[n]].getPos();
+                feed.putInt(pos.getX() & ~15 | pos.getY() >> 4).putInt(pos.getZ() >> 4);
             }
-            ChunkAssemblyHelper now = chunks[i].field_11070;
-            if (now != built[i]) {
-                built[i] = now;
-                if (now != ChunkAssemblyHelper.UNSUPPORTED && pos != null) {
-                    int used = 0;
-                    for (RenderLayer layer : RenderLayer.values()) {
-                        used |= now.method_10149(layer) ? 0 : 1 << layer.ordinal();
-                    }
-                    room(44);
-                    feed.putInt(5).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4)
-                            .putInt(used);
-                    // Which sides can be seen from each other through it, six bits for each side.
-                    long through = 0;
-                    for (Direction from : SIDES) {
-                        for (Direction to : SIDES) {
-                            if (now.isVisibleThrough(from, to)) {
-                                through |= 1L << from.getId() * 6 + to.getId();
-                            }
-                        }
-                    }
-                    feed.putInt(10).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4)
-                            .putInt((int) through).putInt((int) (through >>> 32));
+        }
+    }
+
+    private static void section(BuiltChunk chunk, int i) {
+        BlockPos pos = chunk.getPos();
+        long place = pos == null ? Long.MIN_VALUE : pos.asLong();
+        if (place != places[i]) {
+            if (places[i] != Long.MIN_VALUE) {
+                BlockPos old = BlockPos.fromLong(places[i]);
+                room(16);
+                feed.putInt(4).putInt(old.getX() >> 4).putInt(old.getY() >> 4).putInt(old.getZ() >> 4);
+            }
+            places[i] = place;
+            built[i] = null;
+        }
+        ChunkAssemblyHelper now = chunk.field_11070;
+        if (now == built[i]) {
+            return;
+        }
+        built[i] = now;
+        things[i] = !now.getBlockEntities().isEmpty();
+        if (now == ChunkAssemblyHelper.UNSUPPORTED || pos == null) {
+            return;
+        }
+        int used = 0;
+        for (RenderLayer layer : LAYERS) {
+            used |= now.method_10149(layer) ? 0 : 1 << layer.ordinal();
+        }
+        room(44);
+        feed.putInt(5).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4).putInt(used);
+        if (plain) {
+            return;
+        }
+        // Which sides can be seen from each other through it, six bits for each side.
+        long through = 0;
+        for (Direction from : SIDES) {
+            for (Direction to : SIDES) {
+                if (now.isVisibleThrough(from, to)) {
+                    through |= 1L << from.getId() * 6 + to.getId();
                 }
             }
         }
-        unseen(client, eye, chunks);
-        ground(client, eye);
-        send();
+        feed.putInt(10).putInt(pos.getX() >> 4).putInt(pos.getY() >> 4).putInt(pos.getZ() >> 4)
+                .putInt((int) through).putInt((int) (through >>> 32));
     }
 
     /**

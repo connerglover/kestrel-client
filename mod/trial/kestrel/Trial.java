@@ -38,6 +38,7 @@ public final class Trial implements Runnable {
     }
 
     /** Every two seconds, write what the game's thread was doing most often. */
+    private static boolean[] worlds = new boolean[2];
     private static void watch(final Thread game, final File to) {
         Thread watcher = new Thread("Trial watch") {
             @Override
@@ -322,6 +323,8 @@ public final class Trial implements Runnable {
                 for (char c : rest.toCharArray()) {
                     press(0, 0, c);
                 }
+            } else if (words[0].equals("same")) {
+                same(client, words[1]);
             } else if (words[0].equals("heard")) {
                 Requests.heard(client, Integer.parseInt(words[1]));
             } else if (words[0].equals("chat")) {
@@ -481,9 +484,57 @@ public final class Trial implements Runnable {
                 client.inGameHud.setTitles(rest, null, 5, 20, 5);
             } else if (words[0].equals("visit")) {
                 Book.enter(null, words[1], words[2]);
+            } else if (words[0].equals("profile")) {
+                // Where the drawing thread spends the next seconds.
+                final Thread drawing = Thread.currentThread();
+                final int millis = (int) (Double.parseDouble(words[1]) * 1000);
+                new Thread("kestrel profile") {
+                    @Override
+                    public void run() {
+                        java.util.Map<String, Integer> all = new java.util.TreeMap<String, Integer>();
+                        long end = System.currentTimeMillis() + millis;
+                        int whole = 0;
+                        while (System.currentTimeMillis() < end) {
+                            StackTraceElement[] at = drawing.getStackTrace();
+                            whole++;
+                            java.util.Set<String> seen = new java.util.HashSet<String>();
+                            for (int i = 0; i < at.length; i++) {
+                                String name = (i == 0 ? "* " : "  ") + at[i].getClassName() + "." + at[i].getMethodName();
+                                if (seen.add(name)) {
+                                    Integer n = all.get(name);
+                                    all.put(name, n == null ? 1 : n + 1);
+                                }
+                            }
+                            try {
+                                sleep(2);
+                            } catch (InterruptedException over) {
+                                return;
+                            }
+                        }
+                        for (java.util.Map.Entry<String, Integer> e : all.entrySet()) {
+                            if (e.getValue() * 100 >= whole * 2) {
+                                Hooks.say("Profile " + e.getValue() * 100 / whole + "% " + e.getKey());
+                            }
+                        }
+                    }
+                }.start();
+            } else if (words[0].equals("hide")) {
+                client.options.hudHidden = true;
+            } else if (words[0].equals("bare")) {
+                // Nothing but the blocks: no HUD, hand, creatures or outline.
+                client.options.hudHidden = true;
+                client.options.cloudMode = 0;
+                client.options.particle = 2;
+                client.player.abilities.flying = true;
             } else if (words[0].equals("original")) {
                 // Leave everything to the game for a moment, to compare.
+                // Without a HUD nothing else would turn the world on again.
                 Hooks.ready = !words[1].equals("1");
+                if (!Hooks.ready) {
+                    worlds = new boolean[] {World.wanted, World.flat};
+                }
+                World.wanted = Hooks.ready && worlds[0];
+                World.flat = Hooks.ready && worlds[1];
             } else if (words[0].equals("f3")) {
                 client.options.debugEnabled = words[1].equals("1");
             } else if (words[0].equals("snap")) {
@@ -973,4 +1024,41 @@ public final class Trial implements Runnable {
             next();
         }
     }
+
+    /** Whether Kestrel finds the same terrain as the game's own search. */
+    private static void same(MinecraftClient client, String name) {
+        net.minecraft.entity.Entity eye = client.getCameraEntity();
+        net.minecraft.client.render.BaseFrustum last =
+                Reach.get(null, net.minecraft.client.render.Frustum.class, "e");
+        net.minecraft.client.render.CullingCameraView view = new net.minecraft.client.render.CullingCameraView(last);
+        view.setPos(eye.x, eye.y, eye.z);
+        Class<?> in = net.minecraft.client.render.WorldRenderer.class;
+        boolean wanted = World.wanted;
+        boolean flat = World.flat;
+        java.util.List<?>[] found = new java.util.List<?>[2];
+        long[] took = new long[2];
+        for (int i = 0; i < 2; i++) {
+            World.wanted = i == 0 && wanted;
+            World.flat = i == 0 && flat;
+            for (int again = 0; again < 20; again++) {
+                Reach.set(client.worldRenderer, in, "ac", true);
+                long start = System.nanoTime();
+                client.worldRenderer.setupTerrain(eye, 1, view, 1000000 + turns++, false);
+                took[i] += System.nanoTime() - start;
+            }
+            found[i] = Reach.get(client.worldRenderer, in, "m");
+        }
+        World.wanted = wanted;
+        World.flat = flat;
+        int first = -1;
+        for (int i = 0; first < 0 && i < Math.min(found[0].size(), found[1].size()); i++) {
+            Object a = Reach.get(found[0].get(i), found[0].get(i).getClass(), "a");
+            Object b = Reach.get(found[1].get(i), found[1].get(i).getClass(), "a");
+            first = a == b ? -1 : i;
+        }
+        Hooks.say("Trial same " + name + ": " + found[0].size() + " and " + found[1].size()
+                + " sections, first difference " + first + ", " + took[0] / 20000 + " and " + took[1] / 20000 + " us");
+    }
+
+    private static int turns;
 }

@@ -4,18 +4,7 @@
       {"id": "gui", "label": "Scale of Minecraft's parts", "kind": "choice", "choices": ["Auto", "Small", "Normal", "Large"], "default": "Auto"}
     ]},
     {"id": "world", "label": "World", "controls": [
-      {"id": "view", "label": "Render distance", "note": "How far you see the world.", "kind": "slider", "min": 2, "max": 32, "step": 1, "default": 12, "unit": " chunks"},
-      {"id": "particles", "label": "Particles", "kind": "choice", "choices": ["Minimal", "Fewer", "All"], "default": "All"},
-      {"id": "alt_blocks", "label": "Vary repeated blocks", "kind": "toggle", "default": true, "note": "Turns some grass and stone so they look less tiled."},
-      {"id": "mip", "label": "Distant texture smoothing", "kind": "slider", "min": 0, "max": 4, "step": 1, "default": 4, "low": "Off"}
-    ]},
-    {"id": "display_old", "label": "Minecraft's graphics", "controls": [
-      {"id": "graphics", "label": "Graphics", "kind": "choice", "choices": ["Fast", "Fancy"], "default": "Fancy"},
-      {"id": "smooth", "label": "Smooth lighting", "kind": "choice", "choices": ["Off", "Some", "Full"], "default": "Full"},
-      {"id": "bright", "label": "Brightness", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 0, "unit": "%"},
-      {"id": "old_clouds", "label": "Clouds", "kind": "choice", "choices": ["Off", "Fast", "Fancy"], "default": "Fancy"},
-      {"id": "entity_shadows", "label": "Round shadows under creatures", "kind": "toggle", "default": true},
-      {"id": "anaglyph", "label": "3D for red and blue glasses", "kind": "toggle", "default": false}
+      {"id": "view", "label": "Render distance", "note": "How far you see the world.", "kind": "slider", "min": 2, "max": 32, "step": 1, "default": 12, "unit": " chunks"}
     ]},
     {"id": "sound", "label": "Sound", "controls": [
       {"id": "s_master", "label": "All sounds", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 100, "unit": "%", "low": "Off"}
@@ -41,7 +30,7 @@
       {"id": "adaptive", "label": "Adaptive quality", "kind": "toggle", "default": false, "note": "Lowers effects for a moment instead of dropping frames. Only with Kestrel's looks."},
       {"id": "adaptive_fps", "label": "Aim for", "kind": "slider", "min": 60, "max": 360, "step": 10, "default": 240, "unit": " FPS", "when": {"id": "adaptive", "equals": true}},
       {"id": "adaptive_may", "label": "May change", "kind": "choice", "choices": ["Shadows only", "Effects", "Resolution too"], "default": "Effects", "when": {"id": "adaptive", "equals": true}},
-      {"id": "skip_hidden", "label": "Skip terrain you can't see", "kind": "toggle", "default": true, "note": "Turn off if something disappears. Only with Kestrel's looks."},
+      {"id": "skip_hidden", "label": "Skip terrain you can't see", "kind": "toggle", "default": true, "note": "Turn off if something disappears. Competitive and Classic always do it."},
       {"id": "speed_panel", "label": "Show speed while playing", "kind": "toggle", "default": false}
     ]},
     {"id": "controls", "label": "Mouse", "controls": [

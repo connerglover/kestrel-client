@@ -99,7 +99,7 @@ pub use keep::{look, things, write};
 ///
 /// - `TAPE`: the recording
 /// - `OUT`: folder for the pictures
-/// - `LOOKS`: looks such as `photoreal,balanced+shadows=false`. With
+/// - `LOOKS`: looks such as `photoreal3,enhanced2+shadows=false`. With
 ///   `+skip_hidden=true` hidden terrain is left out
 /// - `SHOTS`: which moments, such as `0,3`. All of them if left out
 /// - `CARD`: part of a graphics card's name, for trying another one
@@ -157,9 +157,10 @@ mod replay {
                 format!("{k:?}:{}", if plain { v.into() } else { format!("{v:?}") })
             })
             .collect();
-        let pack = std::env::var("PACK").unwrap_or_default();
+        let own = kestrel_store::looks::pack_of(preset).map_or("", |p| p.0);
+        let pack = std::env::var("PACK").unwrap_or(own.into());
         let text = format!(
-            r#"{{"schema":1,"game":{{"skip_hidden":{hidden}}},"pack":{pack:?},"preset":{preset:?},"shader":{{{}}}}}"#,
+            r#"{{"schema":2,"game":{{"skip_hidden":{hidden}}},"pack":{pack:?},"preset":{preset:?},"shader":{{{}}}}}"#,
             changes.join(",")
         );
         fs::write(folder.join("options.json"), text).unwrap();
@@ -187,7 +188,7 @@ mod replay {
         let tape = fs::read(std::env::var("TAPE").unwrap()).unwrap();
         let out = std::env::var("OUT").unwrap();
         fs::create_dir_all(&out).unwrap();
-        let looks = std::env::var("LOOKS").unwrap_or("photoreal".into());
+        let looks = std::env::var("LOOKS").unwrap_or("photoreal3".into());
         let shots: Option<Vec<usize>> = std::env::var("SHOTS")
             .ok()
             .map(|s| s.split(',').filter_map(|n| n.parse().ok()).collect());

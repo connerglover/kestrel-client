@@ -154,7 +154,7 @@ fn clear_look(v: Point, flat_normal: vec3f, wide: f32, bend: f32, tint: vec3f, f
     let hit = find(depth, p + n * 0.05, r, 36, random(v.clip.xy, 3u).x);
     if hit.z > 0. { seen = mix(seen, textureSampleLevel(behind, soft, hit.xy, 0.).rgb, hit.z); }
   }
-  let edge = (0.02 + 0.98 * pow(1. - max(dot(n, -d), 0.), 5.)) * select(1. - 0.7 * saturate(wave.foam), 0., under_ice);
+  let edge = (MIRROR + (1. - MIRROR) * pow(1. - max(dot(n, -d), 0.), 5.)) * select(1. - 0.7 * saturate(wave.foam), 0., under_ice);
   let glint = shine(n, -d, frame.lamp.xyz, 0.09, vec3f(0.02)) * frame.lamp_color.rgb * frame.lamp.w
             * sunlit(p + vec3f(0., 0.05, 0.), v.level.x) * opt.gloss * select(1., 0., under_ice);
   return mix(body, seen, edge) + glint;
@@ -164,7 +164,7 @@ fn hazy(c: vec3f, p: vec3f) -> vec3f {
   let far = distance(p, frame.eye.xyz);
   if frame.fluid.w > 0. { return c; }
   let d = (p - frame.eye.xyz) / far;
-  return mix(c, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))), 1. - exp(-pow(far * haze() * opt.fog, 2.)));
+  return mix(c, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))), fogged(d, far));
 }
 fn wet(from_: Point) -> vec4f {
   var v = from_;
@@ -174,14 +174,20 @@ fn wet(from_: Point) -> vec4f {
   if opt.water < 0.5 {
     let light = mix(around(v.level, vec3f(0., 1., 0.)) + frame.lamp_color.rgb * frame.lamp.w * 0.5 * v.level.x, vec3f(1.), opt.fullbright);
     let below = textureLoad(behind, vec2i(v.clip.xy), 0).rgb;
-    return vec4f(hazy(mix(below, linear(texel.rgb * v.color.rgb) * light, texel.a * v.color.a), v.world), 1.);
+    var c = mix(below, pool(linear(texel.rgb * v.color.rgb)) * light, texel.a * v.color.a);
+    if SHEEN > 0. && frame.fluid.w <= 0. {
+      let d = normalize(v.world - frame.eye.xyz);
+      let edge = MIRROR + (1. - MIRROR) * pow(1. - max(dot(n, -d), 0.), 4.);
+      c = mix(c, sky(reflect(d, n)) * glow(v.level.x), edge * SHEEN);
+    }
+    return vec4f(hazy(c, v.world), 1.);
   }
   // Water holds together less than lava, so its edges are tighter.
   let away = v.world - frame.eye.xyz;
   let body = land_from(v.world, normalize(away), n, v.body, false, 0.2);
   if !body.hit { discard; }
   v.world = body.p; n = body.n;
-  let c = clear_look(v, n, wide, opt.waves, vec3f(0.020, 0.046, 0.048), vec3f(0.26, 0.085, 0.080) / opt.clarity);
+  let c = clear_look(v, n, wide, opt.waves, DEEP, FADES / opt.clarity);
   return vec4f(hazy(c, v.world), 1.);
 }
 @fragment fn water(v: Point) -> @location(0) vec4f { return wet(v); }
@@ -206,7 +212,7 @@ fn wet(from_: Point) -> vec4f {
   let texel = textureSample(tiles, crisp, v.uv, v.tile);
   let id = block_at(v.world - normal_of(v.world) * 0.02);
   let far = distance(v.world, frame.eye.xyz);
-  let fog = 1. - exp(-pow(far * haze() * opt.fog, 2.));
+  let fog = fogged((v.world - frame.eye.xyz) / far, far);
   return vec4f(mix(stain(texel, id), vec3f(1.), fog), 1.);
 }
 // The nearest side also shows its own color and what it reflects.

@@ -1,0 +1,23 @@
+{
+  "name": "Competitive",
+  "note": "Clear view, most frames",
+  "plain": true,
+  "game": {"graphics": "Fast", "smooth": "Off", "old_clouds": "Off", "entity_shadows": false, "alt_blocks": false, "mc_vignette": false, "mc_clear_water": true},
+  "pages": [
+    {"id": "camera", "label": "Camera", "controls": [
+      "fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"
+    ]},
+    {"id": "clarity", "label": "Clarity", "controls": [
+      {"id": "fullbright", "default": 1, "note": "Shows everything as bright as in daylight."},
+      {"id": "mc_fog", "label": "Distance fog", "kind": "toggle", "default": false},
+      {"id": "mc_weather", "label": "Rain and snow", "kind": "toggle", "default": false},
+      {"id": "mc_sky", "label": "Sky, sun, moon and stars", "kind": "toggle", "default": true},
+      {"id": "mc_particles", "label": "Particles", "kind": "choice", "choices": ["Minimal", "Fewer", "All"], "default": "Fewer"},
+      {"id": "mc_moves", "label": "Moving textures", "kind": "toggle", "default": false, "note": "Water, lava, fire and portals."},
+      {"id": "mip", "label": "Distant texture smoothing", "kind": "slider", "min": 0, "max": 4, "step": 1, "default": 4, "low": "Off"}
+    ]}
+  ],
+  "presets": [
+    {"id": "competitive", "label": "Competitive", "values": {}}
+  ]
+}

@@ -8,6 +8,7 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
+    sync::LazyLock,
     time::SystemTime,
 };
 
@@ -23,6 +24,7 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "pack.json",
     "materials.json",
     "common.wgsl",
+    "art.wgsl",
     "surface.wgsl",
     "shadow.wgsl",
     "rays.wgsl",
@@ -40,6 +42,41 @@ const SHIPPED: &[(&str, &str)] = shipped!(
     "game.wgsl",
     "lens.wgsl"
 );
+/// Kestrel's own shaders from the lightest to the heaviest: their manifest, and
+/// how they draw what others leave to `art.wgsl`.
+const OWN: [(&str, &str, Option<&str>); 5] = [
+    (
+        "competitive",
+        include_str!("../../../shaders/competitive/pack.json"),
+        None,
+    ),
+    (
+        "classic",
+        include_str!("../../../shaders/classic/pack.json"),
+        None,
+    ),
+    (
+        "enhanced",
+        include_str!("../../../shaders/enhanced/pack.json"),
+        None,
+    ),
+    (
+        "fantasy",
+        include_str!("../../../shaders/fantasy/pack.json"),
+        Some(include_str!("../../../shaders/fantasy/art.wgsl")),
+    ),
+    (
+        "photoreal",
+        include_str!("../../../shaders/photoreal/pack.json"),
+        Some(include_str!("../../../shaders/photoreal/art.wgsl")),
+    ),
+];
+/// Every setting there is, with its usual value.
+static BASE: LazyLock<Pack> = LazyLock::new(|| {
+    let own = |&(n, t): &(&str, &str)| (n.to_string(), t.to_string());
+    let files = SHIPPED.iter().map(own).collect();
+    Pack::parse(String::new(), None, files).expect("the built-in files are valid")
+});
 const LIMIT: u64 = 1 << 20;
 /// How much a pack may add of its own.
 const MOST: usize = 8;
@@ -148,9 +185,17 @@ impl Step {
 
 #[derive(Clone, Debug)]
 pub struct Pack {
-    /// Folder name, or empty for the built-in pack.
+    /// Folder name, or empty for what all packs have in common.
     pub id: String,
     pub name: String,
+    /// What it is about, in a few words.
+    pub note: String,
+    /// The picture is Minecraft's own, without any light of Kestrel's.
+    pub plain: bool,
+    /// Settings of the game itself that go with it and aren't offered.
+    pub game: Values,
+    /// Values of settings that aren't offered, where the usual ones don't fit.
+    fixed: Values,
     pub settings: Settings,
     /// By block number: what light rays see, and surfaces without maps.
     pub materials: BTreeMap<u8, Material>,
@@ -173,6 +218,14 @@ impl PartialEq for Pack {
 #[derive(Deserialize)]
 struct Manifest {
     name: String,
+    #[serde(default)]
+    note: String,
+    #[serde(default)]
+    plain: bool,
+    #[serde(default)]
+    game: Values,
+    #[serde(default)]
+    fixed: Values,
     #[serde(default)]
     textures: BTreeMap<String, Brought>,
     #[serde(default)]
@@ -215,6 +268,49 @@ impl Manifest {
             }
         }
         Ok(())
+    }
+}
+/// A setting that only has a name is the usual one of that name. One without a
+/// kind differs from it in what it says. It depends on another setting only if
+/// that one is offered too.
+fn borrow(settings: &mut serde_json::Map<String, serde_json::Value>, from_base: bool) {
+    if !from_base {
+        return;
+    }
+    let pages = settings.get_mut("pages").and_then(|p| p.as_array_mut());
+    let offered: Vec<String> = pages
+        .iter()
+        .flat_map(|p| p.iter())
+        .filter_map(|p| p["controls"].as_array())
+        .flatten()
+        .filter_map(|c| Some(c.as_str().or(c["id"].as_str())?.to_string()))
+        .collect();
+    let all = pages.into_iter().flatten();
+    for c in all
+        .filter_map(|p| p.get_mut("controls")?.as_array_mut())
+        .flatten()
+    {
+        if c.get("kind").is_some() {
+            continue;
+        }
+        let id = c.as_str().or(c["id"].as_str()).unwrap_or_default();
+        let base: serde_json::Value =
+            serde_json::from_str(&BASE.files[MANIFEST]).unwrap_or_default();
+        let mut usual = base["pages"].as_array().into_iter().flatten();
+        let usual = usual.find_map(|p| {
+            let mut all = p["controls"].as_array()?.iter();
+            all.find(|b| b["id"] == id).cloned()
+        });
+        if let Some(mut usual) = usual {
+            if let (Some(to), Some(own)) = (usual.as_object_mut(), c.as_object()) {
+                to.extend(own.clone());
+            }
+            let on = usual["when"]["id"].as_str();
+            if on.is_some_and(|on| !offered.iter().any(|o| o == on)) {
+                usual.as_object_mut().map(|to| to.remove("when"));
+            }
+            *c = usual;
+        }
     }
 }
 fn shader_name(name: &str) -> bool {
@@ -267,10 +363,19 @@ fn stamp<'a>(folder: &Path, files: impl Iterator<Item = &'a String>) -> Vec<Opti
 }
 
 impl Pack {
+    /// What all packs start from.
     pub fn shipped() -> Self {
-        let own = |&(n, t): &(&str, &str)| (n.to_string(), t.to_string());
-        Self::parse(String::new(), None, SHIPPED.iter().map(own).collect())
-            .expect("the built-in pack is valid")
+        BASE.clone()
+    }
+    /// One of Kestrel's own shaders.
+    pub fn own(id: &str) -> Option<Self> {
+        let (id, manifest, art) = OWN.iter().find(|o| o.0 == id)?;
+        let mut files = BASE.files.clone();
+        files.insert(MANIFEST.into(), (*manifest).into());
+        if let Some(art) = art {
+            files.insert("art.wgsl".into(), (*art).into());
+        }
+        Some(Self::parse((*id).into(), None, files).expect("Kestrel's own shaders are valid"))
     }
     pub fn open(folder: &Path) -> Result<Self, String> {
         let mut files = BTreeMap::new();
@@ -290,9 +395,10 @@ impl Pack {
         let id = folder.file_name().unwrap_or_default().to_string_lossy();
         Self::parse(id.into(), Some(folder.into()), files)
     }
-    /// Every usable pack in a folder of packs, after the built-in one.
+    /// Every usable pack in a folder of packs, after Kestrel's own.
     pub fn all(folder: &Path) -> (Vec<Self>, Vec<String>) {
-        let (mut packs, mut problems) = (vec![Self::shipped()], Vec::new());
+        let own = OWN.iter().filter_map(|o| Self::own(o.0));
+        let (mut packs, mut problems) = (own.collect::<Vec<_>>(), Vec::new());
         let mut found: Vec<_> = fs::read_dir(folder)
             .into_iter()
             .flatten()
@@ -303,6 +409,10 @@ impl Pack {
         found.sort();
         for path in found.into_iter().take(64) {
             match Self::open(&path) {
+                Ok(pack) if packs.iter().any(|p| p.id == pack.id) => problems.push(format!(
+                    "Shader pack {}: its folder needs another name.",
+                    path.display()
+                )),
                 Ok(pack) => packs.push(pack),
                 Err(e) => problems.push(format!("Shader pack {}: {e}", path.display())),
             }
@@ -332,8 +442,10 @@ impl Pack {
                 pictures.push(picture(name, about, &bytes)?);
             }
         }
-        let settings: Settings = serde_json::from_value(manifest.settings.into())
-            .map_err(|e| format!("{MANIFEST}: {e}"))?;
+        let mut settings = manifest.settings;
+        borrow(&mut settings, !id.is_empty());
+        let settings: Settings =
+            serde_json::from_value(settings.into()).map_err(|e| format!("{MANIFEST}: {e}"))?;
         settings
             .validate()
             .map_err(|e| format!("{MANIFEST}: {e}"))?;
@@ -361,6 +473,10 @@ impl Pack {
         Ok(Self {
             id,
             name: manifest.name,
+            note: manifest.note,
+            plain: manifest.plain,
+            game: manifest.game,
+            fixed: manifest.fixed,
             settings,
             materials,
             rules: Rules(rules),
@@ -435,6 +551,7 @@ impl Pack {
             }
         }
         text += &self.files["common.wgsl"];
+        text += &self.files["art.wgsl"];
         text += if rays {
             &self.files["rays.wgsl"]
         } else {
@@ -449,8 +566,7 @@ impl Pack {
         if self.id.is_empty() {
             return Vec::new();
         }
-        let own = Self::shipped();
-        let ids = own.controls().map(|c| c.id.clone());
+        let ids = BASE.controls().map(|c| c.id.clone());
         ids.filter(|id| self.settings.control(id).is_none())
             .collect()
     }
@@ -458,10 +574,9 @@ impl Pack {
     pub fn numbers(&self, values: &Values) -> Vec<f32> {
         let number = |c| number(c, values);
         let mut out: Vec<f32> = self.controls().map(number).collect();
-        let own = Self::shipped();
         for id in self.missing() {
-            // `values` never holds a setting that this pack doesn't declare.
-            out.extend(own.settings.control(&id).map(number));
+            let usual = BASE.settings.control(&id);
+            out.extend(usual.map(|c| self::number(c, &self.fixed)));
         }
         out.resize(out.len().next_multiple_of(4), 0.);
         out
@@ -473,10 +588,9 @@ pub fn value(pack: &Pack, values: &Values, id: &str) -> f32 {
     if let Some(c) = pack.settings.control(id) {
         return number(c, values);
     }
-    let own = Pack::shipped();
-    own.settings
+    BASE.settings
         .control(id)
-        .map_or(0., |c| number(c, &Values::new()))
+        .map_or(0., |c| number(c, &pack.fixed))
 }
 
 fn number(c: &Control, values: &Values) -> f32 {
@@ -508,8 +622,8 @@ mod tests {
         );
         let (packs, problems) = Pack::all(dir.path());
         assert!(problems.is_empty(), "{problems:?}");
-        let mine = &packs[1];
-        assert_eq!((packs.len(), &*mine.name), (2, "Mine"));
+        let mine = &packs[OWN.len()];
+        assert_eq!((packs.len(), &*mine.name), (OWN.len() + 1, "Mine"));
         assert!(
             mine.source("light.wgsl", false)
                 .contains("scale: f32, fov: f32,")

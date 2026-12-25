@@ -15,6 +15,9 @@ unsafe extern "system" {
     fn wglGetProcAddress(name: *const c_char) -> *const c_void;
     fn glGetIntegerv(name: u32, out: *mut i32);
     fn glDisable(what: u32);
+    fn glEnable(what: u32);
+    fn glDepthFunc(how: u32);
+    fn glBlendFunc(from: u32, to: u32);
     fn glGenTextures(count: i32, out: *mut u32);
     fn glDeleteTextures(count: i32, names: *const u32);
     fn glBindTexture(kind: u32, name: u32);
@@ -122,6 +125,20 @@ void main() {
                         whole(on.y, 65535.0) * 256.0 + fine, 1.0);
 }";
 
+/// Lays a picture over the game's, either where blocks are or by its opacity.
+const LAY: &CStr = c"#version 130
+uniform sampler2D color;
+uniform sampler2D depth;
+uniform int clear;
+in vec2 at;
+void main() {
+  float d = clear == 1 ? 0.0 : textureLod(depth, at, 0.0).r;
+  vec4 c = textureLod(color, at, 0.0);
+  if (d >= 1.0 || (clear == 1 && c.a == 0.0)) discard;
+  gl_FragColor = c;
+  gl_FragDepth = d;
+}";
+
 const TEXTURE_2D: u32 = 0x0DE1;
 const TEXTURE_BINDING: u32 = 0x8069;
 const SCISSOR: u32 = 0x0C11;
@@ -161,11 +178,11 @@ pub const TO_READ: u32 = 0x9591;
 
 macro_rules! calls {
     ($($field:ident $name:literal ($($arg:ty),*) $(-> $out:ty)?;)*) => {
-        pub struct Gl { known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
+        pub struct Gl { known: Cell<Option<u32>>, meter: RefCell<Option<Meter>>, sun: RefCell<Option<Sun>>, hand: RefCell<Option<Hand>>, layer: Cell<Option<(u32, i32)>>, stamps: RefCell<Option<Stamps>>, $($field: unsafe extern "system" fn($($arg),*) $(-> $out)?,)* }
         impl Gl {
             /// Needs the game's OpenGL context on this thread.
             pub fn load() -> Result<Self, String> {
-                Ok(Self { known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), stamps: Stamps::load().into(), $($field: {
+                Ok(Self { known: None.into(), meter: None.into(), sun: None.into(), hand: None.into(), layer: None.into(), stamps: Stamps::load().into(), $($field: {
                     let p = find($name)?;
                     // SAFETY: the types are the ones the extension documents.
                     unsafe { std::mem::transmute::<*const c_void, unsafe extern "system" fn($($arg),*) $(-> $out)?>(p) }
@@ -516,6 +533,75 @@ impl Gl {
             glDrawArrays(TRIANGLES, 0, 3);
             (self.use_program)(0);
         }
+    }
+    /// Wait for a picture of Kestrel's and lay it over what the game has drawn.
+    /// With `depth` the game's next things can be behind it.
+    pub fn lay(
+        &self,
+        color: &Picture,
+        depth: Option<&Picture>,
+        done: u32,
+        part: Part,
+    ) -> Result<(), String> {
+        let (program, clear) = match self.layer.get() {
+            Some(made) => made,
+            None => {
+                let program = self
+                    .program(VERTEX, LAY)
+                    .ok_or("This graphics driver can't show the world.")?;
+                // SAFETY: a new program, and names that end with a zero.
+                unsafe {
+                    (self.use_program)(program);
+                    (self.set_whole)((self.uniform)(program, c"depth".as_ptr()), 1);
+                    let clear = (self.uniform)(program, c"clear".as_ptr());
+                    (self.use_program)(0);
+                    self.layer.set(Some((program, clear)));
+                    (program, clear)
+                }
+            }
+        };
+        let all: Vec<u32> = [Some(color), depth]
+            .iter()
+            .flatten()
+            .map(|p| p.texture)
+            .collect();
+        let layouts = [TO_DRAW; 2];
+        // SAFETY: as many layouts as textures, and every setting is put back.
+        unsafe {
+            (self.wait)(
+                done,
+                0,
+                std::ptr::null(),
+                all.len() as u32,
+                all.as_ptr(),
+                layouts.as_ptr(),
+            );
+            self.mark(Some(part));
+            glPushAttrib(EVERYTHING);
+            for what in [SCISSOR, 0x0BC0, 0x0BE2, 0x0B44, 0x0B90, 0x0BF2, 0x0B60] {
+                glDisable(what);
+            }
+            for i in (0..all.len()).rev() {
+                (self.active)(TEXTURE_0 + i as u32);
+                glBindTexture(TEXTURE_2D, all[i]);
+            }
+            glColorMask(1, 1, 1, 1);
+            if depth.is_some() {
+                glEnable(0x0B71);
+                glDepthFunc(0x0203);
+                glDepthMask(1);
+            } else {
+                glDisable(0x0B71);
+                glEnable(0x0BE2);
+                glBlendFunc(1, 0x0303);
+            }
+            (self.use_program)(program);
+            (self.set_whole)(clear, i32::from(depth.is_none()));
+            glDrawArrays(TRIANGLES, 0, 3);
+            (self.use_program)(0);
+            glPopAttrib();
+        }
+        Ok(())
     }
     /// From here on the game draws into an empty depth picture of the sun's,
     /// until `leave_sun`.

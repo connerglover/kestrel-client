@@ -25,6 +25,8 @@ struct Yard {
     mesh: g::Buffer,
     count: u32,
     corners: Vec<[f32; 10]>,
+    /// Values that differ from the preset.
+    changed: Values,
 }
 fn cube(out: &mut Vec<[f32; 10]>, a: [f32; 3], b: [f32; 3], code: f32) {
     for axis in 0..3 {
@@ -124,11 +126,35 @@ impl Yard {
             r,
             mesh,
             corners: v,
+            changed: Values::new(),
         }
     }
+    /// Every surface in its own colors, without any light.
+    fn bright() -> Self {
+        let mut yard = Self::new();
+        let set = [("fullbright", 1), ("adapt", 0), ("bloom", 0), ("fog", 0)];
+        yard.changed = set.map(|(id, v)| (id.into(), v.into())).into();
+        for (id, v) in [("tone", "Plain"), ("smoothing", "Off")] {
+            yard.changed.insert(id.into(), v.into());
+        }
+        yard
+    }
     fn picture(&mut self, preset: &str, sun: [f32; 3]) -> Vec<u8> {
+        if !self
+            .r
+            .pack()
+            .settings
+            .presets
+            .iter()
+            .any(|p| p.id == preset)
+        {
+            let ids = ["enhanced", "fantasy", "photoreal"];
+            let pack = ids.iter().find(|id| preset.starts_with(**id)).unwrap();
+            self.r.set_pack(Pack::own(pack).unwrap()).unwrap();
+        }
         let settings = &self.r.pack().settings;
-        let values = settings.resolve(preset, &Values::new()).unwrap();
+        let mut values = settings.resolve(preset, &Values::new()).unwrap();
+        values.append(&mut self.changed.clone());
         self.r.set(&values);
         let mut out = Vec::new();
         for i in 0..6 {
@@ -185,7 +211,8 @@ fn every_preset_draws_a_plausible_world() {
     // The sun is low in the west (-x), so the pillar's shadow falls to the east.
     // Facing south, east is on the left.
     let sun = unit([-0.75, 0.6, 0.]);
-    for preset in &Pack::shipped().settings.presets {
+    let own = ["enhanced", "fantasy", "photoreal"].map(|id| Pack::own(id).unwrap());
+    for preset in own.iter().flat_map(|p| &p.settings.presets) {
         let p = yard.picture(&preset.id, sun);
         let (left, right) = (at(&p, 0.34, 0.56), at(&p, 0.66, 0.56));
         assert!(
@@ -193,26 +220,25 @@ fn every_preset_draws_a_plausible_world() {
             "{}: the ground is too dark, {right}",
             preset.id
         );
-        let shadows = !["potato", "competitive"].contains(&&*preset.id);
-        assert_eq!(
-            left < right * 0.75,
-            shadows,
-            "{}: {left} {right}",
-            preset.id
-        );
-        // The sky is blue.
-        let k = (10 * 320 + 20) * 4;
-        assert!(p[k + 2] > p[k], "{}: {:?}", preset.id, &p[k..k + 4]);
-        if preset.id == "competitive" {
-            // Fullbright shows the texture's own color everywhere, day and night.
-            assert!((at(&p, 0.5, 0.9) - 150.).abs() < 6., "{}", at(&p, 0.5, 0.9));
-            let night = yard.picture(&preset.id, [0., -1., 0.]);
-            assert!((at(&night, 0.5, 0.9) - 150.).abs() < 6.);
+        assert!(left < right * 0.75, "{}: {left} {right}", preset.id);
+        // The sky is blue, at least between the clouds.
+        let blue = p[..40 * 320 * 4].as_chunks::<4>().0.iter();
+        let blue = blue.filter(|c| c[2] > c[0].saturating_add(15)).count();
+        assert!(blue > 2000, "{}: {blue}", preset.id);
+        if let Some(dir) = std::env::var_os("KESTREL_PICTURES") {
+            let file = std::path::Path::new(&dir).join(format!("{}.png", preset.id));
+            image::save_buffer(file, &p, 320, 200, image::ColorType::Rgba8).unwrap();
         }
     }
-    let day = yard.picture("photoreal", sun);
-    let night = yard.picture("photoreal", [0.3, -0.9, 0.]);
+    let day = yard.picture("photoreal3", sun);
+    let night = yard.picture("photoreal3", [0.3, -0.9, 0.]);
     assert!(at(&night, 0.6, 0.9) < at(&day, 0.6, 0.9) * 0.7);
+    // Fullbright shows the texture's own color everywhere, day and night.
+    let mut yard = Yard::bright();
+    for sun in [sun, [0., -1., 0.]] {
+        let p = yard.picture("usual", sun);
+        assert!((at(&p, 0.5, 0.9) - 150.).abs() < 6., "{}", at(&p, 0.5, 0.9));
+    }
 }
 
 #[test]
@@ -227,7 +253,7 @@ fn a_broken_pack_says_why_and_changes_nothing() {
     std::fs::write(dir.path().join("air.wgsl"), "fn nonsense(").unwrap();
     let broken = Pack::open(dir.path()).unwrap();
     assert!(yard.r.set_pack(broken).is_err());
-    let p = yard.picture("balanced", [0., 1., 0.]);
+    let p = yard.picture("usual", [0., 1., 0.]);
     assert!(at(&p, 0.6, 0.9) > 40.);
 }
 
@@ -314,7 +340,7 @@ fn things_the_game_drew_are_hidden_lit_and_blended() {
             things: Some([made, reach]),
             ..Default::default()
         });
-        yard.picture("balanced", sun)
+        yard.picture("usual", sun)
     };
     let solid = show([220, 20, 20, 255], 2., noon);
     let night = show([220, 20, 20, 255], 2., [0., -1., 0.]);
@@ -332,14 +358,14 @@ fn things_the_game_drew_are_hidden_lit_and_blended() {
 fn rain_grays_the_sky_and_hides_the_sun() {
     let mut yard = Yard::new();
     let sun = unit([-0.75, 0.6, 0.]);
-    let dry = yard.picture("balanced", sun);
+    let dry = yard.picture("usual", sun);
     yard.r.given(Given {
         rain: 1.,
         ..Default::default()
     });
-    let start = yard.picture("balanced", sun);
+    let start = yard.picture("usual", sun);
     yard.r.weather = None;
-    let wet = yard.picture("balanced", sun);
+    let wet = yard.picture("usual", sun);
     let blue = |p: &[u8]| {
         let k = (10 * 320 + 20) * 4;
         i32::from(p[k + 2]) - i32::from(p[k])
@@ -381,7 +407,7 @@ fn things_the_game_drew_cast_shadows() {
             ..Default::default()
         });
         assert_eq!(yard.r.sun_view(sun).is_some(), place != Place::Nether);
-        at(&yard.picture("balanced", sun), 0.66, 0.6)
+        at(&yard.picture("usual", sun), 0.66, 0.6)
     };
     let open = show(None, Place::Overworld);
     // Something right in front of the sun, then nothing at all.
@@ -408,7 +434,7 @@ fn the_hand_is_in_front_and_lit() {
             hand: Some((part([200, 200, 200, 255], far), [1., 1.6])),
             ..Default::default()
         });
-        yard.picture("balanced", sun)
+        yard.picture("usual", sun)
     };
     let day = show([0., 1., 0.], 0.7);
     let night = show([0., -1., 0.], 0.7);
@@ -424,7 +450,7 @@ fn places_and_effects_change_the_light() {
     let night = [0., -1., 0.];
     let mut show = |given: Given| {
         yard.r.given(given);
-        yard.picture("balanced", night)
+        yard.picture("usual", night)
     };
     let sky = |p: &[u8]| {
         let k = (10 * 320 + 20) * 4;
@@ -457,16 +483,16 @@ fn places_and_effects_change_the_light() {
 
 #[test]
 fn cracks_show_on_their_block_only() {
-    let mut yard = Yard::new();
+    let mut yard = Yard::bright();
     let noon = [0., 1., 0.];
-    let before = yard.picture("competitive", noon);
+    let before = yard.picture("usual", noon);
     // The ground three blocks ahead, and somewhere out of sight.
     let mut show = |cell| {
         yard.r.given(Given {
             cracks: vec![(cell, 0)],
             ..Default::default()
         });
-        yard.picture("competitive", noon)
+        yard.picture("usual", noon)
     };
     let changed = |p: &[u8]| {
         p.iter()
@@ -523,7 +549,7 @@ struct Out { @location(0) c: vec4f }
     );
     std::fs::write(dir.path().join("pack.json"), text).unwrap();
     yard.r.set_pack(Pack::open(dir.path()).unwrap()).unwrap();
-    let p = yard.picture("balanced", [0., 1., 0.]);
+    let p = yard.picture("usual", [0., 1., 0.]);
     let k = (180 * 320 + 160) * 4;
     // The passes counted frames across frames, then dyed the ground but not the sky.
     assert_eq!(&p[k..k + 3], &[255, 0, 0]);
@@ -553,7 +579,7 @@ fn small_lights_shine_where_they_point() {
             lights,
             ..Default::default()
         });
-        let p = yard.picture("balanced", [0.3, -0.9, 0.]);
+        let p = yard.picture("usual", [0.3, -0.9, 0.]);
         let k = (150 * 320 + 160) * 4;
         i32::from(p[k]) - i32::from(p[k + 2])
     };
@@ -614,7 +640,7 @@ fn hardware_rays_find_the_same_world() {
             rays: Some(rays),
             ..Default::default()
         });
-        let p = yard.picture("photoreal", sun);
+        let p = yard.picture("photoreal3", sun);
         (at(&p, 0.34, 0.56), at(&p, 0.66, 0.56))
     };
     // Without shapes there is nothing to throw a shadow.

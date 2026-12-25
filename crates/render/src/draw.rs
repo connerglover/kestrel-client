@@ -365,7 +365,8 @@ pub struct Renderer {
     drawn: Slot<Drawn>,
 }
 
-const READ: [&str; 27] = [
+const READ: [&str; 28] = [
+    "lightning",
     "particles",
     "particle_amount",
     "lava",
@@ -1895,8 +1896,9 @@ impl Renderer {
             let reads = [&screen.depth, self.flow.gas()];
             run.meshes(&mut pass, &p.blaze, &world, meshes, kind, &reads);
         }
+        // Otherwise the game draws its own, and only their light is ours.
         let bolts = storm::shapes(&self.given.bolts);
-        if !bolts.is_empty() {
+        if !bolts.is_empty() && self.value("lightning") > 0. {
             let vertices = self
                 .device
                 .create_buffer_init(&g::util::BufferInitDescriptor {

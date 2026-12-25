@@ -4,6 +4,7 @@ use crate::style::Hud;
 use kestrel_interface::Value;
 use kestrel_render::Pack;
 use kestrel_scene::shader::settings::{Control, Kind, Settings, Values};
+use kestrel_store::looks;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -15,17 +16,19 @@ use std::{
 pub type Result<T> = std::result::Result<T, String>;
 const LIMIT: u64 = 1 << 20;
 const GAME: &str = include_str!("game.json");
-/// The choice that leaves drawing to the game itself. It is also the safe fallback.
-pub const ORIGINAL: &str = "original";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 struct Saved {
-    schema: u32,
+    schema: u64,
     game: Values,
-    /// Folder of the shader pack, or empty for Kestrel's.
+    /// Folder of the shader pack.
     pack: String,
     preset: String,
+    /// The preset that each other pack had last.
+    last: BTreeMap<String, String>,
+    /// Classic has the values that Minecraft had before.
+    taken: bool,
     shader: Values,
     /// Changes to the looks that aren't in use, by look.
     looks: BTreeMap<String, Values>,
@@ -43,6 +46,8 @@ struct Saved {
 struct Own {
     id: String,
     label: String,
+    #[serde(default)]
+    pack: String,
     /// The pack's preset it started from.
     from: String,
     values: Values,
@@ -50,10 +55,12 @@ struct Own {
 impl Default for Saved {
     fn default() -> Self {
         Self {
-            schema: 1,
+            schema: looks::SCHEMA,
             game: Values::new(),
-            pack: String::new(),
-            preset: ORIGINAL.into(),
+            pack: looks::FIRST.0.into(),
+            preset: looks::FIRST.1.into(),
+            last: BTreeMap::new(),
+            taken: false,
             shader: Values::new(),
             looks: BTreeMap::new(),
             own: Vec::new(),
@@ -87,6 +94,8 @@ pub struct Options {
     known: BTreeSet<String>,
     /// What the player changed since the game last asked.
     changed: Values,
+    /// What the game has of the settings that belong to a shader.
+    held: Values,
     /// Why the last typed value came out different.
     limit: Option<(String, String)>,
     /// What keeps settings from doing anything, by setting.
@@ -110,12 +119,53 @@ const BASIC: &[&str] = &[
 ];
 /// Camera settings are the player's own. Every look shares them.
 pub const YOURS: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
-/// What Kestrel can also do to the picture that Minecraft draws.
-pub const EFFECTS: &[&str] = &["fullbright", "blur"];
+/// Settings of Minecraft's own drawing. Every shader has its values for them, and
+/// the game applies them.
+const MINECRAFT: &[&str] = &[
+    "graphics",
+    "smooth",
+    "bright",
+    "old_clouds",
+    "entity_shadows",
+    "alt_blocks",
+    "mip",
+    "mc_particles",
+    "mc_fog",
+    "mc_clear_water",
+    "mc_sky",
+    "mc_weather",
+    "mc_vignette",
+    "mc_moves",
+];
 const OWN_LOOKS: usize = 24;
 const FAVORITES: usize = 40;
 const RECENT: usize = 12;
 
+/// The preset a pack starts with: the one that changes nothing, or its first.
+fn usual(pack: &Pack) -> &str {
+    let all = &pack.settings.presets;
+    let plain = all.iter().find(|p| p.values.is_empty());
+    &plain.unwrap_or(&all[0]).id
+}
+fn has(pack: &Pack, own: &[Own], look: &str) -> bool {
+    pack.settings.presets.iter().any(|p| p.id == look)
+        || own.iter().any(|o| o.id == look && o.pack == pack.id)
+}
+/// Keep what a pack offers, and the camera for when another one does.
+fn offered(pack: &Pack, values: &mut Values) {
+    let camera = values.iter().filter(|(id, _)| YOURS.contains(&&***id));
+    let mut camera: Values = camera.map(|(k, v)| (k.clone(), v.clone())).collect();
+    accept(&Pack::shipped().settings, &mut camera);
+    accept(&pack.settings, values);
+    values.extend(camera);
+}
+/// Numbers are the same however they are written.
+fn same(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(a), Some(b)) => (a - b).abs() < 1e-6,
+        _ => a == b,
+    }
+}
 fn accept(settings: &Settings, values: &mut Values) {
     let preset = settings.presets[0].id.clone();
     values.retain(|id, v| {
@@ -151,7 +201,15 @@ impl Options {
                 let mut bytes = Vec::new();
                 // A failed or partial read ends up in the damaged branch below.
                 let _ = file.take(LIMIT).read_to_end(&mut bytes);
-                serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                if let Err(e) = looks::keep_old(path) {
+                    notice = Some(format!("Could not keep a copy of your older options. {e}"));
+                }
+                let read = |bytes| -> serde_json::Result<Saved> {
+                    let mut all = serde_json::from_slice(bytes)?;
+                    looks::renew(&mut all);
+                    serde_json::from_value(all.into())
+                };
+                read(&bytes).unwrap_or_else(|_| {
                     let _ = fs::rename(path, path.with_extension("json.damaged"));
                     notice = Some(
                         "Your options file was damaged, so options are back to their defaults."
@@ -171,22 +229,27 @@ impl Options {
         }
         saved.hud.settle();
         accept(&game, &mut saved.game);
-        let known = packs.iter().find(|p| p.id == saved.pack);
-        let shader = &known.unwrap_or(&packs[0]).settings;
-        if known.is_none() {
-            saved.pack.clear();
+        // Looks of a pack that is gone wait for its return.
+        for own in &mut saved.own {
+            if let Some(pack) = packs.iter().find(|p| p.id == own.pack) {
+                accept(&pack.settings, &mut own.values);
+                if !pack.settings.presets.iter().any(|p| p.id == own.from) {
+                    own.from = usual(pack).into();
+                }
+            }
         }
-        accept(shader, &mut saved.shader);
-        saved.looks.values_mut().for_each(|v| accept(shader, v));
-        let has = |id: &str| shader.presets.iter().any(|p| p.id == id);
-        saved.own.retain(|o| has(&o.from));
-        saved
-            .own
-            .iter_mut()
-            .for_each(|o| accept(shader, &mut o.values));
-        if !has(&saved.preset) && !saved.own.iter().any(|o| o.id == saved.preset) {
-            saved.preset = ORIGINAL.into();
+        match packs.iter().find(|p| p.id == saved.pack) {
+            Some(pack) if !has(pack, &saved.own, &saved.preset) => {
+                saved.preset = usual(pack).into();
+            }
+            Some(_) => {}
+            None => {
+                let (pack, preset) = looks::FIRST;
+                (saved.pack, saved.preset) = (pack.into(), preset.into());
+            }
         }
+        let now = packs.iter().find(|p| p.id == saved.pack);
+        offered(now.unwrap_or(&packs[0]), &mut saved.shader);
         let mut options = Self {
             path: path.into(),
             saved,
@@ -197,6 +260,7 @@ impl Options {
             revision: 0,
             known: BTreeSet::new(),
             changed: Values::new(),
+            held: Values::new(),
             limit: None,
             blocked: Default::default(),
         };
@@ -251,6 +315,48 @@ impl Options {
         self.now = [self.resolved(false), self.resolved(true)];
         self.eased.1 = self.now[1].clone();
         self.eased.1.extend(self.eased.0.clone());
+        self.sync();
+    }
+    /// Have the game draw the way the shader wants it to.
+    fn sync(&mut self) {
+        if !self.saved.taken {
+            return;
+        }
+        let own = self.now[1].iter();
+        let own = own.filter(|(id, _)| MINECRAFT.contains(&&***id));
+        let mut wanted = self.pack().game.clone();
+        wanted.extend(own.map(|(id, v)| (id.clone(), v.clone())));
+        for (id, value) in wanted {
+            if self.held.get(&id).is_none_or(|had| !same(had, &value)) {
+                self.held.insert(id.clone(), value.clone());
+                self.changed.insert(id, value);
+            }
+        }
+    }
+    /// Classic starts with what the player had set in Minecraft.
+    fn take_over(&mut self) {
+        let Some(classic) = self.packs.iter().find(|p| p.id == looks::FIRST.0) else {
+            return;
+        };
+        let fast = self.held.get("graphics") == Some(&"Fast".into());
+        let preset = if fast { "fast" } else { looks::FIRST.1 };
+        let plain = classic.settings.resolve(preset, &Values::new());
+        let plain = plain.unwrap_or_default();
+        let mut values = self.held.clone();
+        accept(&classic.settings, &mut values);
+        values.retain(|id, v| plain.get(id).is_some_and(|p| !same(p, v)));
+        self.saved.taken = true;
+        if self.saved.pack == classic.id && self.mine().is_none() {
+            self.saved.preset = preset.into();
+            values.extend(std::mem::take(&mut self.saved.shader));
+            self.saved.shader = values;
+        } else {
+            self.saved.last.insert(looks::FIRST.0.into(), preset.into());
+            let kept = self.saved.looks.entry(preset.into()).or_default();
+            values.extend(std::mem::take(kept));
+            *kept = values;
+        }
+        self.revision += 1;
     }
     fn mine(&self) -> Option<&Own> {
         self.saved.own.iter().find(|o| o.id == self.saved.preset)
@@ -264,15 +370,14 @@ impl Options {
         let wanted = |id: &String| changes || YOURS.contains(&&**id);
         let edits = self.saved.shader.iter().filter(|e| wanted(e.0));
         look.extend(edits.map(|(k, v)| (k.clone(), v.clone())));
+        // Not every pack offers the camera.
+        look.retain(|id, _| self.pack().settings.control(id).is_some());
         let (settings, preset, own) = if shader {
             let settings = &self.pack().settings;
             let from = self.mine().map_or(&self.saved.preset, |o| &o.from);
             let chosen = settings.presets.iter().find(|p| p.id == *from);
-            // The original picture still uses the pack's camera settings.
-            let preset = chosen.map_or("balanced", |p| &*p.id);
-            let first = &*settings.presets[0].id;
-            let known = settings.presets.iter().any(|p| p.id == preset);
-            (settings, if known { preset } else { first }, &look)
+            let preset = chosen.map_or_else(|| usual(self.pack()), |p| &p.id);
+            (settings, preset, &look)
         } else {
             (&self.game, "default", &self.saved.game)
         };
@@ -309,14 +414,11 @@ impl Options {
     /// Take over looks that plugins had before the HUD had themes, and the
     /// effects that were plugins.
     pub fn adopt_looks(&mut self, mut old: BTreeMap<String, BTreeMap<String, serde_json::Value>>) {
-        for id in EFFECTS {
-            let Some(set) = old.remove(*id) else { continue };
-            let amount = set.get("amount").and_then(|v| v.as_f64()).unwrap_or(0.) / 100.;
-            self.set(id, amount.into());
-            // The plugins also worked while Minecraft draws the picture.
-            if self.shaders() {
-                let original = self.saved.looks.entry(ORIGINAL.into()).or_default();
-                original.insert((*id).into(), amount.into());
+        for id in ["fullbright", "blur"] {
+            if let Some(set) = old.remove(id) {
+                let amount = set.get("amount").and_then(|v| v.as_f64()).unwrap_or(0.) / 100.;
+                // Only shaders that have the effect take it.
+                self.set(id, amount.into());
             }
         }
         let familiar = self.on("mc_menus");
@@ -350,9 +452,9 @@ impl Options {
         let found = self.packs.iter().find(|p| p.id == self.saved.pack);
         found.unwrap_or(&self.packs[0])
     }
-    /// Whether Kestrel draws the world. Otherwise the game does it on its own.
+    /// Whether the world has Kestrel's light. Otherwise it looks like Minecraft's.
     pub fn shaders(&self) -> bool {
-        self.saved.preset != ORIGINAL
+        !self.pack().plain
     }
     /// The look as it is drawn right now.
     pub fn look(&self) -> &Values {
@@ -406,7 +508,7 @@ impl Options {
             }
             Some(Ok(new)) => {
                 *pack = new;
-                accept(&pack.settings, &mut self.saved.shader);
+                offered(pack, &mut self.saved.shader);
                 self.revision += 1;
                 self.resolve();
                 Ok(true)
@@ -414,19 +516,33 @@ impl Options {
         }
     }
     pub fn choose_pack(&mut self, id: &str) {
-        if let Some(pack) = self.packs.iter().find(|p| p.id == id) {
-            let own = pack.settings.presets.iter().map(|p| &p.id);
-            let default = own
-                .clone()
-                .find(|p| *p == "balanced")
-                .or(own.clone().next());
-            self.saved.preset = default.cloned().unwrap_or_else(|| ORIGINAL.into());
-            self.saved.pack = id.into();
-            self.saved.shader.retain(|id, _| YOURS.contains(&&**id));
-            self.saved.looks.clear();
-            self.revision += 1;
-            self.resolve();
+        if id != self.saved.pack
+            && let Some(pack) = self.packs.iter().find(|p| p.id == id)
+        {
+            let last = self.saved.last.get(id);
+            let last = last.filter(|look| has(pack, &self.saved.own, look));
+            let look = last.map_or_else(|| usual(pack), |l| l).to_string();
+            self.go(id.to_string(), look);
         }
+    }
+    /// Use a look, with whatever the player changed about it earlier.
+    fn go(&mut self, pack: String, look: String) {
+        let edits = self.lift();
+        let old = std::mem::replace(&mut self.saved.pack, pack);
+        let before = std::mem::replace(&mut self.saved.preset, look);
+        if !edits.is_empty() {
+            self.saved.looks.insert(looks::key(&old, &before), edits);
+        }
+        self.saved.last.insert(old, before);
+        let key = looks::key(&self.saved.pack, &self.saved.preset);
+        let earlier = self.saved.looks.remove(&key).unwrap_or_default();
+        self.saved.shader.extend(earlier);
+        let mut values = std::mem::take(&mut self.saved.shader);
+        offered(self.pack(), &mut values);
+        self.saved.shader = values;
+        self.eased.0.clear();
+        self.revision += 1;
+        self.resolve();
     }
 
     fn find(&self, id: &str) -> Option<(bool, &Control)> {
@@ -497,7 +613,21 @@ impl Options {
     /// Take over the game's own values, as near as each control allows.
     pub fn adopt(&mut self, values: &serde_json::Map<String, serde_json::Value>) {
         for (id, value) in values {
-            let Some((shader, c)) = self.find(id) else {
+            // Classic has all of Minecraft's.
+            let classic = self.packs.iter().find(|p| p.id == looks::FIRST.0);
+            let classic = classic.filter(|_| MINECRAFT.contains(&&**id));
+            let found = match classic {
+                Some(pack) => pack.settings.control(id).map(|c| (&pack.settings, true, c)),
+                None => self.find(id).map(|(shader, c)| {
+                    let settings = if shader {
+                        &self.pack().settings
+                    } else {
+                        &self.game
+                    };
+                    (settings, shader, c)
+                }),
+            };
+            let Some((settings, shader, c)) = found else {
                 continue;
             };
             let near = match (value.as_f64(), c.min, c.max, c.step) {
@@ -509,18 +639,18 @@ impl Options {
                 _ => None,
             };
             let mut one: Values = near.into_iter().map(|v| (id.clone(), v)).collect();
-            let settings = if shader {
-                &self.pack().settings
-            } else {
-                &self.game
-            };
             accept(settings, &mut one);
             self.known.insert(id.clone());
-            if shader {
+            if MINECRAFT.contains(&&**id) {
+                self.held.extend(one);
+            } else if shader {
                 self.saved.shader.extend(one);
             } else {
                 self.saved.game.extend(one);
             }
+        }
+        if !self.saved.taken && self.held.contains_key("graphics") {
+            self.take_over();
         }
         self.resolve();
     }
@@ -602,20 +732,18 @@ impl Options {
         self.saved.shader = yours;
         look
     }
-    /// Use a look, with whatever the player changed about it earlier.
+    /// Use one of the shader's presets, one of the player's own looks, or a preset
+    /// of another one of Kestrel's shaders.
     pub fn preset(&mut self, id: &str) {
-        let known = self.pack().settings.presets.iter().any(|p| p.id == id)
-            || self.saved.own.iter().any(|o| o.id == id);
-        if known || id == ORIGINAL {
-            let edits = self.lift();
-            let before = std::mem::replace(&mut self.saved.preset, id.into());
-            if !edits.is_empty() {
-                self.saved.looks.insert(before, edits);
-            }
-            let earlier = self.saved.looks.remove(id).unwrap_or_default();
-            self.saved.shader.extend(earlier);
-            self.revision += 1;
-            self.resolve();
+        let own = self.saved.own.iter().find(|o| o.id == id);
+        let pack = own.map(|o| o.pack.clone()).unwrap_or_else(|| {
+            let here = has(self.pack(), &[], id);
+            let other = looks::pack_of(id).filter(|_| !here).map(|p| p.0.into());
+            other.unwrap_or_else(|| self.pack().id.clone())
+        });
+        let found = self.packs.iter().find(|p| p.id == pack);
+        if found.is_some_and(|p| has(p, &self.saved.own, id)) && id != self.saved.preset {
+            self.go(pack, id.into());
         }
     }
     /// Undo every change to the look in use.
@@ -635,7 +763,7 @@ impl Options {
             .position(|o| !new && o.id == self.saved.preset)
         {
             self.saved.own[at].values.extend(edits);
-        } else if self.shaders() && self.saved.own.len() < OWN_LOOKS {
+        } else if self.saved.own.len() < OWN_LOOKS {
             let (from, mut values) = match self.mine() {
                 Some(o) => (o.from.clone(), o.values.clone()),
                 None => (self.saved.preset.clone(), Values::new()),
@@ -647,6 +775,7 @@ impl Options {
             self.saved.own.push(Own {
                 id: id.clone(),
                 label,
+                pack: self.saved.pack.clone(),
                 from,
                 values,
             });
@@ -663,11 +792,16 @@ impl Options {
     }
     /// The name of the look in use.
     pub fn label(&self) -> String {
-        let presets = &self.pack().settings.presets;
-        let shipped = presets.iter().find(|p| p.id == self.saved.preset);
-        let own = self.mine().map(|o| o.label.clone());
-        own.or(shipped.map(|p| p.label.clone()))
-            .unwrap_or_else(|| "Original".into())
+        let (pack, id) = (self.pack(), &self.saved.preset);
+        let shipped = pack.settings.presets.iter().find(|p| p.id == *id);
+        match (self.mine(), looks::pack_of(id), shipped) {
+            (Some(own), ..) => own.label.clone(),
+            (_, Some((of, _)), _) if of == pack.id => looks::name(id),
+            (_, _, Some(p)) if pack.settings.presets.len() > 1 => {
+                format!("{}, {}", pack.name, p.label)
+            }
+            _ => pack.name.clone(),
+        }
     }
     /// Two looks with one name can't be told apart.
     fn free_label(&self, wanted: &str) -> String {
@@ -676,8 +810,8 @@ impl Options {
         let own = own.filter(|o| o.id != self.saved.preset).map(|o| &o.label);
         let taken: Vec<_> = own
             .chain(self.pack().settings.presets.iter().map(|p| &p.label))
+            .chain(self.packs.iter().map(|p| &p.name))
             .map(|l| l.to_lowercase())
-            .chain(["original".to_string()])
             .collect();
         let mut label = wanted.clone();
         for n in 2.. {
@@ -718,10 +852,12 @@ impl Options {
         for id in YOURS {
             self.reset_one(id);
         }
-        self.saved.pack.clear();
-        self.saved.shader.clear();
         self.saved.looks.clear();
-        self.preset(ORIGINAL);
+        self.lift();
+        let (pack, look) = looks::FIRST;
+        self.go(pack.into(), look.into());
+        self.saved.looks.clear();
+        self.saved.last.clear();
     }
 
     /// Everything the menu shows.
@@ -775,15 +911,10 @@ impl Options {
                 ])
             };
             let page = |p: &kestrel_scene::shader::settings::Page| {
-                // Without shaders only these apply.
+                // Not every game can do what its settings say.
                 let used = |c: &&Control| {
-                    if shader {
-                        self.shaders()
-                            || matches!(&*c.id, "fov" | "bobbing")
-                            || EFFECTS.contains(&&*c.id)
-                    } else {
-                        BASIC.contains(&&*c.id) || self.known.contains(&c.id)
-                    }
+                    let games = MINECRAFT.contains(&&*c.id) || !shader;
+                    !games || BASIC.contains(&&*c.id) || self.known.contains(&c.id)
                 };
                 let on = p.controls.iter().filter(used);
                 let on = on.filter(|c| settings.enabled(&c.id, values));
@@ -799,7 +930,8 @@ impl Options {
             settings.pages.iter().map(page).collect()
         };
         let item = |id: &str, label: &str, on: bool| {
-            let kept = self.saved.looks.contains_key(id);
+            let key = looks::key(&self.saved.pack, id);
+            let kept = self.saved.looks.contains_key(&key);
             Value::map([
                 ("own", false.into()),
                 ("changed", (kept || (on && self.edited())).into()),
@@ -809,10 +941,9 @@ impl Options {
             ])
         };
         let presets = self.pack().settings.presets.iter();
-        let presets = std::iter::once((ORIGINAL, "Original"))
-            .chain(presets.map(|p| (&*p.id, &*p.label)))
-            .map(|(id, label)| item(id, label, id == self.saved.preset));
-        let own = self.saved.own.iter().map(|o| {
+        let presets = presets.map(|p| item(&p.id, &p.label, p.id == self.saved.preset));
+        let own = self.saved.own.iter().filter(|o| o.pack == self.saved.pack);
+        let own = own.map(|o| {
             Value::map([
                 ("own", true.into()),
                 (
@@ -826,9 +957,18 @@ impl Options {
         });
         let presets = presets.chain(own);
         let packs = self.packs.iter();
-        let packs = packs.map(|p| item(&p.id, &p.name, p.id == self.pack().id));
+        let packs = packs.map(|p| {
+            Value::map([
+                ("id", p.id.as_str().into()),
+                ("label", p.name.as_str().into()),
+                ("note", p.note.as_str().into()),
+                ("plain", p.plain.into()),
+                ("on", (p.id == self.saved.pack).into()),
+            ])
+        });
         let shader = Value::map([
             ("on", self.shaders().into()),
+            ("pack", self.saved.pack.as_str().into()),
             ("packs", packs.collect()),
             ("changed", self.edited().into()),
             ("own", self.mine().is_some().into()),
@@ -869,7 +1009,7 @@ fn also(id: &str) -> &'static str {
         "exposure" => "dark darker bright brighter",
         "blur" => "motion",
         "sensitivity" => "speed dpi",
-        "shadows" | "particles" => "lag slow fps",
+        "shadows" | "particles" | "mc_particles" => "lag slow fps",
         _ => "",
     }
 }
@@ -925,7 +1065,7 @@ mod tests {
         assert_eq!(o.lens("fov"), 82.);
         o.slide("sensitivity", 0.);
         o.press("invert");
-        o.preset("cinematic");
+        o.preset("enhanced3");
         o.slide("fov", 1.);
         o.slide("fog", 0.333);
         o.choose("shadow_detail", "1024");
@@ -935,6 +1075,7 @@ mod tests {
         assert_eq!((o.lens("fov"), o.on("invert")), (120., true));
         assert!(o.num("sensitivity") > 0. && o.shaders() && o.edited());
         assert_eq!((o.lens("fog"), o.lens("shadow_detail")), (0.65, 0.));
+        assert_eq!(o.label(), "Enhanced 3");
 
         fs::write(&path, "{").unwrap();
         let (o, notice) = Options::open(&path, 70.).unwrap();
@@ -971,7 +1112,7 @@ mod tests {
     fn a_setting_says_what_keeps_it_from_working() {
         let dir = tempfile::tempdir().unwrap();
         let (mut o, _) = Options::open(&dir.path().join("o.json"), 70.).unwrap();
-        o.preset("balanced");
+        o.preset("photoreal2");
         let warns = |o: &Options| {
             let [_, (_, shader), ..] = o.data();
             let pages = shader.field("pages").list().to_vec();
@@ -999,12 +1140,12 @@ mod tests {
         // Two only show once adaptive quality is on.
         assert_eq!(count(&o), BASIC.len() - 2);
         let from_game = serde_json::json!({
-            "view": 11.6, "particles": "Fewer", "s_music": 900, "gui": "Nonsense",
+            "view": 11.6, "debug_less": true, "s_music": 900, "gui": "Nonsense",
             "fov": 90, "unknown": 1, "chat_links": false
         });
         o.adopt(from_game.as_object().unwrap());
         assert_eq!((o.num("view"), o.lens("fov")), (12., 90.));
-        assert_eq!((o.text("particles"), o.text("gui")), ("Fewer", "Auto"));
+        assert_eq!((o.on("debug_less"), o.text("gui")), (true, "Auto"));
         assert_eq!(count(&o), BASIC.len() + 3);
         assert!(o.take_changed().is_empty());
         o.type_in("view", "99 chunks");
@@ -1028,34 +1169,34 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("o.json");
         let (mut o, _) = Options::open(&path, 70.).unwrap();
-        o.preset("balanced");
+        o.preset("enhanced2");
         o.type_in("fov", "61");
         assert!(
             !o.edited(),
             "The camera belongs to the player, not to a look"
         );
-        let before = o.lens("sunlight");
-        o.type_in("sunlight", "35%");
-        assert!((o.lens("sunlight") - 0.35).abs() < 1e-6 && o.edited());
-        o.preset("cinematic");
-        assert!(!o.edited() && o.lens("sunlight") != 0.35 && o.lens("fov") == 61.);
-        o.preset("balanced");
-        assert!((o.lens("sunlight") - 0.35).abs() < 1e-6);
+        let before = o.lens("lamps");
+        o.type_in("lamps", "35%");
+        assert!((o.lens("lamps") - 0.35).abs() < 1e-6 && o.edited());
+        o.preset("enhanced3");
+        assert!(!o.edited() && o.lens("lamps") != 0.35 && o.lens("fov") == 61.);
+        o.preset("enhanced2");
+        assert!((o.lens("lamps") - 0.35).abs() < 1e-6);
         o.look_save(true);
-        assert_eq!((o.label().as_str(), o.edited()), ("My balanced", false));
-        o.look_rename("Cinematic");
-        assert_eq!(o.label(), "Cinematic 2");
-        o.type_in("sunlight", "50");
+        assert_eq!((o.label().as_str(), o.edited()), ("My enhanced 2", false));
+        o.look_rename("Enhanced");
+        assert_eq!(o.label(), "Enhanced 2");
+        o.type_in("lamps", "50");
         o.look_undo();
-        assert!((o.lens("sunlight") - 0.35).abs() < 1e-6);
+        assert!((o.lens("lamps") - 0.35).abs() < 1e-6);
         o.save().unwrap();
         let (mut o, _) = Options::open(&path, 70.).unwrap();
-        assert_eq!(o.label(), "Cinematic 2");
-        assert!((o.lens("sunlight") - 0.35).abs() < 1e-6);
+        assert_eq!(o.label(), "Enhanced 2");
+        assert!((o.lens("lamps") - 0.35).abs() < 1e-6);
         o.look_delete();
         assert_eq!(
-            (o.label().as_str(), o.lens("sunlight")),
-            ("Balanced", before)
+            (o.label().as_str(), o.lens("lamps")),
+            ("Enhanced 2", before)
         );
     }
 
@@ -1063,28 +1204,90 @@ mod tests {
     fn effects_that_were_plugins_become_settings() {
         let dir = tempfile::tempdir().unwrap();
         let (mut o, _) = Options::open(&dir.path().join("o.json"), 70.).unwrap();
-        o.preset("balanced");
-        let blur = BTreeMap::from([("amount".to_string(), 30.0.into())]);
-        o.adopt_looks(BTreeMap::from([("blur".to_string(), blur)]));
+        o.preset("enhanced2");
+        let set = |n: f64| BTreeMap::from([("amount".to_string(), n.into())]);
+        let old = [("blur", set(30.)), ("fullbright", set(100.))];
+        o.adopt_looks(old.map(|(id, v)| (id.to_string(), v)).into());
+        // Enhanced has no fullbright.
         assert!((o.lens("blur") - 0.3).abs() < 1e-6 && o.lens("fullbright") == 0.);
         assert!(!o.looks().contains_key("blur"), "It is no look of the HUD");
-        o.preset("cinematic");
+        o.preset("fancy");
         assert_eq!(o.lens("blur"), 0.);
-        o.preset(ORIGINAL);
-        assert!((o.lens("blur") - 0.3).abs() < 1e-6);
-        let [_, (_, shader), ..] = o.data();
-        let pages = shader.field("pages");
-        let ids = pages.list().iter().flat_map(|p| {
-            let all = p.field("controls");
-            all.list()
-                .iter()
-                .map(|c| c.field("id").text().to_string())
-                .collect::<Vec<_>>()
+    }
+
+    #[test]
+    fn minecraft_draws_the_way_the_shader_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("o.json");
+        let (mut o, _) = Options::open(&path, 70.).unwrap();
+        let from_game = serde_json::json!({
+            "graphics": "Fast", "smooth": "Full", "bright": 80, "old_clouds": "Fast",
+            "mc_particles": "All", "entity_shadows": true, "mip": 4, "alt_blocks": true,
+            "mc_fog": true, "mc_clear_water": false, "mc_sky": true, "mc_weather": true,
+            "mc_vignette": true, "mc_moves": true
         });
+        let game = from_game.as_object().unwrap();
+        o.adopt(game);
+        // Nothing changes for somebody who had set up Minecraft their way.
+        assert!(o.take_changed().is_empty());
+        assert_eq!((o.label().as_str(), o.edited()), ("Classic fast", true));
+        assert_eq!(o.look()["bright"], 80.);
+        o.preset("fantasy2");
+        let changed = o.take_changed();
         assert_eq!(
-            ids.collect::<Vec<_>>(),
-            ["fov", "bobbing", "fullbright", "blur"]
+            (&changed["graphics"], &changed["old_clouds"]),
+            (&"Fancy".into(), &"Off".into())
         );
+        assert!(!changed.contains_key("smooth"));
+        // Numbers of the game's that a slider can't have don't come back as changes.
+        o.choose_pack("classic");
+        assert_eq!(o.label(), "Classic fast");
+        let changed = o.take_changed();
+        assert_eq!(
+            (&changed["graphics"], changed.contains_key("bright")),
+            (&"Fast".into(), false)
+        );
+        o.save().unwrap();
+        // A new game hears all of it at once.
+        let (mut o, _) = Options::open(&path, 70.).unwrap();
+        assert_eq!(o.take_changed()["bright"], 80.);
+        o.adopt(game);
+        assert!(o.take_changed().is_empty());
+        o.preset("competitive");
+        o.reset();
+        assert_eq!(o.label(), "Classic fancy");
+    }
+
+    #[test]
+    fn options_from_before_the_five_shaders_come_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("o.json");
+        let old = r##"{"schema":1,"game":{"invert":true,"bright":60,"particles":"Fewer"},
+            "pack":"","preset":"own-1","shader":{"fov":95,"bloom":0.7},
+            "looks":{"original":{"fullbright":1,"blur":0.4}},
+            "own":[{"id":"own-1","label":"Dusk","from":"cinematic","values":{"warmth":0.5,"lava":"Realistic"}}]}"##;
+        fs::write(&path, old).unwrap();
+        let (mut o, notice) = Options::open(&path, 70.).unwrap();
+        assert!(notice.is_none(), "{notice:?}");
+        assert_eq!((o.label().as_str(), &*o.pack().id), ("Dusk", "enhanced"));
+        assert_eq!((o.lens("fov"), o.lens("warmth")), (95., 0.5));
+        assert!(o.edited() && o.on("invert"));
+        assert_eq!(
+            fs::read_to_string(path.with_extension("before-shaders.json")).unwrap(),
+            old
+        );
+        o.adopt(
+            serde_json::json!({"graphics": "Fancy", "bright": 60})
+                .as_object()
+                .unwrap(),
+        );
+        o.preset("fancy");
+        assert_eq!(
+            (o.lens("fullbright"), &o.look()["bright"]),
+            (1., &60.0.into())
+        );
+        o.preset("own-1");
+        assert_eq!((o.pack().name.as_str(), o.lens("bloom")), ("Enhanced", 0.7));
     }
 
     #[test]
@@ -1103,13 +1306,13 @@ mod tests {
             let count = |id| shader.field(id).list().len();
             (count("packs"), count("presets"), count("pages"))
         };
-        assert_eq!(shown(&o), (2, 6, 5));
+        assert_eq!(shown(&o), (6, 2, 3));
         o.choose_pack("tiny");
-        assert_eq!(shown(&o), (2, 2, 1));
+        assert_eq!(shown(&o), (6, 1, 1));
         assert!(o.shaders() && o.lens("scale") == 0.5 && o.lens("fov") == 70.);
         o.save().unwrap();
         assert_eq!(Options::open(&path, 70.).unwrap().0.pack().name, "Tiny");
-        // A removed pack falls back to the original picture.
+        // Without its pack it is Minecraft's look again.
         fs::remove_dir_all(&folder).unwrap();
         assert!(!Options::open(&path, 70.).unwrap().0.shaders());
     }

@@ -29,6 +29,9 @@ struct Pair {
     layers: Option<[Side; 3]>,
     /// What the hand is made of, and its color without light.
     parts: Option<[Side; 2]>,
+    /// For Minecraft's own picture: its blocks and how deep they are, how deep
+    /// everything is by the time water comes, and that water.
+    flat: Option<[Side; 4]>,
 }
 /// What the game drew itself, before Kestrel adds the world. Each has a color
 /// and a distance.
@@ -73,6 +76,10 @@ const LOST: &str = "Kestrel needs a Vulkan graphics driver.";
 fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
     let mut wanted = wgpu::InstanceDescriptor::new_without_display_handle();
     wanted.backends = wgpu::Backends::VULKAN;
+    // Kestrel makes every list of draws itself, so nothing in them needs checking.
+    wanted
+        .flags
+        .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
     let instance = wgpu::Instance::new(wanted);
     let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
     let found = adapters.into_iter().find(|a| {
@@ -93,7 +100,7 @@ fn device(cards: &[[u8; 16]]) -> Result<(wgpu::Device, wgpu::Queue), String> {
         return Err("This graphics driver can't share pictures between programs.".into());
     }
     let mut wants = kestrel_render::wants(&adapter, true);
-    wants.required_features |= features;
+    wants.required_features |= features | (crate::plain::LISTS & adapter.features());
     let (features, limits) = (wants.required_features, wants.required_limits.clone());
     let hints = wgpu::MemoryHints::default();
     let signals = khr::external_semaphore_win32::NAME;
@@ -350,6 +357,9 @@ impl Share {
                 for old in old.parts.into_iter().flatten() {
                     self.gl.delete(&old.gl);
                 }
+                for old in old.flat.into_iter().flatten() {
+                    self.gl.delete(&old.gl);
+                }
             }
             self.gl.forget_errors();
             self.pair = Some(Pair {
@@ -358,6 +368,7 @@ impl Share {
                 done: self.side(size, Kind::Color, wgpu::TextureUses::UNINITIALIZED)?,
                 layers: None,
                 parts: None,
+                flat: None,
             });
         }
         Ok(())
@@ -476,6 +487,55 @@ impl Share {
         self.clock.turn(part);
         self.gl.take_back(&pair.done.gl, self.done.1, part);
         Ok(())
+    }
+
+    /// Draw the blocks of Minecraft's own picture, with the depth of each pixel.
+    pub fn blocks(
+        &mut self,
+        size: [u32; 2],
+        draw: impl FnOnce([&wgpu::TextureView; 2]),
+    ) -> Result<(), String> {
+        self.fit(size)?;
+        if self.pair.as_ref().is_some_and(|p| p.flat.is_none()) {
+            self.gl.forget_errors();
+            let (own, game) = (
+                wgpu::TextureUses::UNINITIALIZED,
+                wgpu::TextureUses::RESOURCE,
+            );
+            let flat = [
+                self.side(size, Kind::Color, own)?,
+                self.side(size, Kind::Distance, own)?,
+                self.side(size, Kind::Distance, game)?,
+                self.side(size, Kind::Color, own)?,
+            ];
+            if let Some(pair) = &mut self.pair {
+                pair.flat = Some(flat);
+            }
+        }
+        let Some([color, depth, ..]) = self.pair.as_ref().and_then(|p| p.flat.as_ref()) else {
+            return Ok(());
+        };
+        let part = self.clock.part();
+        self.gl.hand_over(&[], self.ready.1);
+        self.turn(|| draw([&color.view, &depth.view]))?;
+        self.clock.turn(part);
+        self.gl.lay(&color.gl, Some(&depth.gl), self.done.1, part)
+    }
+    /// Draw what is clear in it over everything the game has drawn by now. `draw`
+    /// gets how deep that is and the picture to fill.
+    pub fn water(
+        &mut self,
+        draw: impl FnOnce(&wgpu::TextureView, &wgpu::TextureView),
+    ) -> Result<(), String> {
+        let Some([_, _, there, water]) = self.pair.as_ref().and_then(|p| p.flat.as_ref()) else {
+            return Err("The water came before the blocks.".into());
+        };
+        self.gl.measure(&there.gl, [0.; 2])?;
+        let part = self.clock.part();
+        self.gl.hand_over(&[&there.gl], self.ready.1);
+        self.turn(|| draw(&there.view, &water.view))?;
+        self.clock.turn(part);
+        self.gl.lay(&water.gl, None, self.done.1, part)
     }
 
     /// Run Kestrel's drawing between the game's and the game's next.

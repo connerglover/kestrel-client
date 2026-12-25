@@ -6,6 +6,7 @@ use crate::{
     card,
     chat::Look as Said,
     media::Media,
+    plain::{Plain, Sight},
     profiles::Profiles,
     share::{FORMAT, Share},
     speed::{From, Speed},
@@ -45,6 +46,8 @@ const QUIT: i32 = 2;
 const RESPAWN: i32 = 8;
 /// The player chose a look that Kestrel draws.
 const WORLD: i32 = 16;
+/// Kestrel draws the blocks of Minecraft's own picture.
+const FLAT: i32 = 2048;
 /// Requests follow in the block, as a JSON list of names and values.
 const ASKS: i32 = 32;
 /// Letters go into a text field.
@@ -122,6 +125,8 @@ pub struct Host {
     /// The HUD or the menus, while the player changes them.
     arrange: Option<Arrange>,
     world: Option<World>,
+    /// The same for Minecraft's own picture. There is only one of them.
+    plain: Option<Plain>,
     /// The world the game just drew, until the hand is there too.
     look: Option<(Look, [u32; 2])>,
     book: Book,
@@ -444,6 +449,7 @@ impl Host {
             shaders,
             arrange: None,
             world: None,
+            plain: None,
             look: None,
             book,
             card: card::Watch::default(),
@@ -527,6 +533,9 @@ impl Host {
         if let Some(world) = &self.world {
             self.speed.drew(world.counts());
         }
+        if let Some(plain) = &self.plain {
+            self.speed.drew(plain.counts());
+        }
         if let Some(said) = self.speed.over(now, frame, times) {
             self.book.over(now, said);
         }
@@ -608,7 +617,7 @@ impl Host {
                 }
                 let (machine, mine) = (self.machine(), self.speeds());
                 if let Some(look) = machine.look(&mine) {
-                    self.options.preset(look);
+                    self.options.preset(&look);
                 }
                 let (frames, wait) = machine.frames();
                 self.options.set("view", machine.chunks_for(&mine).into());
@@ -664,6 +673,7 @@ impl Host {
     pub fn wants(&self) -> i32 {
         [
             (self.options.shaders(), WORLD),
+            (!self.options.shaders(), FLAT),
             (self.menu.views() && !self.familiar(), VIEWS),
             (self.familiar(), FAMILIAR),
             (self.clear(), CLEAR),
@@ -688,6 +698,11 @@ impl Host {
         let (d, q) = (&self.share.device, &self.share.queue);
         // Let go of the old one first, since both can be large.
         self.world = None;
+        self.plain = None;
+        if !self.options.shaders() {
+            self.plain = Some(Plain::open(d, q, block, pixels, self.share.clock.clone())?);
+            return Ok(0);
+        }
         #[cfg(feature = "record")]
         let start = block.place();
         self.world = Some(World::open(
@@ -708,6 +723,10 @@ impl Host {
             .ok_or_else(|| "The world came before its pictures.".into())
     }
     pub fn feed(&mut self, block: &mut Block) -> Result<i32, String> {
+        if let Some(plain) = &mut self.plain {
+            plain.feed(block)?;
+            return Ok(0);
+        }
         #[cfg(feature = "record")]
         let start = block.place();
         self.drawn()?.feed(block)?;
@@ -718,6 +737,15 @@ impl Host {
     pub fn mesh(&mut self, block: &mut Block, data: &[u8]) -> Result<i32, String> {
         let at = [block.int()?, block.int()?, block.int()?];
         let layer = block.int()?.clamp(0, 7) as usize;
+        if let Some(plain) = &mut self.plain {
+            if layer < 4 {
+                plain.mesh(at, layer, data);
+            }
+            if layer < 3 {
+                self.speed.builds();
+            }
+            return Ok(0);
+        }
         #[cfg(feature = "record")]
         crate::tape::write(
             b'M',
@@ -735,10 +763,31 @@ impl Host {
         }
         Ok(0)
     }
+    /// Draw the blocks of Minecraft's own picture, or its `water`.
+    pub fn flat(&mut self, block: &mut Block, water: bool) -> Result<i32, String> {
+        let plain = self
+            .plain
+            .as_mut()
+            .ok_or("The world came before its pictures.")?;
+        if water {
+            if plain.clear() {
+                self.share.water(|there, to| plain.glass(there, to))?;
+            }
+            return Ok(0);
+        }
+        let size = [block.int()?, block.int()?].map(|n| n.clamp(1, 16384) as u32);
+        let sight = Sight::read(block)?;
+        plain.light(block.bytes(1024)?);
+        self.share.blocks(size, |to| plain.draw(&sight, size, to))?;
+        Ok(0)
+    }
     /// Camera settings that the game applies itself.
     pub fn lens(&mut self, block: &mut Block) -> Result<i32, String> {
         block.rewind();
-        let world = self.drawn()?;
+        let look = |id: &str| match &self.world {
+            Some(world) => world.lens(id),
+            None => self.options.lens(id),
+        };
         for id in [
             "distance",
             "shoulder",
@@ -751,11 +800,12 @@ impl Host {
             "particles",
             "lava",
         ] {
-            block.put_num(world.lens(id));
+            block.put_num(look(id));
         }
         // Without any light on it, what the hand is made of doesn't matter.
-        block.put_num(f32::from(u8::from(world.lens("fullbright") < 1.)));
-        block.put_num(world.lens("held_light"));
+        block.put_num(f32::from(u8::from(look("fullbright") < 1.)));
+        block.put_num(look("held_light"));
+        block.put_num(look("lightning"));
         Ok(0)
     }
     /// The game drew its world. Answers how wide a picture from the sun should
@@ -2079,13 +2129,10 @@ impl Host {
         self.shown.speed = self.speed.panel(now, &self.options);
         self.shown.message = self.book.message(now).into();
         let mut changes = self.plugins.changes();
-        // Kestrel's own picture has these already.
+        // Kestrel's own light has this already.
         if !self.options.shaders() {
-            for (change, id, most) in [("bright", "fullbright", 1.), ("blur", "blur", 0.9)] {
-                let own = self.options.lens(id) * most;
-                let now = changes.entry(change).or_insert(0.);
-                *now = now.max(own);
-            }
+            let now = changes.entry("bright").or_insert(0.);
+            *now = now.max(self.options.lens("fullbright"));
         }
         let on = |name: &str| changes.get(name).is_some_and(|v| *v > 0.);
         look.times = on("chat_times");

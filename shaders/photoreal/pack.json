@@ -1,0 +1,73 @@
+{
+  "name": "Photoreal",
+  "note": "As if it were real",
+  "game": {"graphics": "Fancy", "smooth": "Full", "old_clouds": "Off", "entity_shadows": true, "alt_blocks": true, "mip": 4, "mc_fog": true, "mc_sky": true, "mc_weather": true, "mc_vignette": false, "mc_moves": true, "mc_clear_water": false, "mc_particles": "All"},
+  "fixed": {"rainfall": "Realistic", "lava": "Realistic", "particles": "Realistic", "lightning": "Realistic", "water": "Realistic", "ores": 0, "tinge": 0.6, "tone": "Filmic"},
+  "pages": [
+    {"id": "camera", "label": "Camera", "controls": [
+      "fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"
+    ]},
+    {"id": "picture", "label": "Picture", "controls": [
+      "scale",
+      {"id": "smoothing", "default": "Temporal"},
+      "sharpness"
+    ]},
+    {"id": "light", "label": "Light and shadow", "controls": [
+      "shadows",
+      {"id": "shadow_detail", "default": "4096"},
+      "shadow_range",
+      {"id": "shadow_softness", "default": 1.5},
+      "bounce",
+      "rays",
+      "ray_shadows",
+      {"id": "contact", "default": 0.9},
+      "sunlight",
+      "skylight",
+      "lamps",
+      "held_light",
+      "night",
+      "flashes"
+    ]},
+    {"id": "surface", "label": "Surfaces", "controls": [
+      {"id": "relief", "default": 0.6},
+      {"id": "depth", "default": 0.4},
+      {"id": "gloss", "default": 1},
+      {"id": "reflections", "default": "Everything"},
+      "glow",
+      "soak",
+      "wet"
+    ]},
+    {"id": "nature", "label": "Water, fire and weather", "controls": [
+      {"id": "waves", "default": 1},
+      "clarity",
+      {"id": "downpour", "default": 1},
+      {"id": "particle_amount", "default": 1},
+      {"id": "sway", "default": 0.9}
+    ]},
+    {"id": "air", "label": "Sky and air", "controls": [
+      {"id": "clouds", "default": "Volumetric"},
+      "cover",
+      {"id": "fog", "default": 0.6},
+      {"id": "shafts", "default": 0.25}
+    ]},
+    {"id": "lens", "label": "Camera lens", "controls": [
+      "exposure",
+      {"id": "adapt", "default": 0.8},
+      {"id": "contrast", "default": 1},
+      {"id": "saturation", "default": 1},
+      "warmth",
+      {"id": "bloom", "default": 0.15},
+      {"id": "blur", "default": 0.2},
+      "focus",
+      {"id": "fringe", "default": 0.1},
+      {"id": "grain", "default": 0.1},
+      {"id": "vignette", "default": 0.2}
+    ]}
+  ],
+  "presets": [
+    {"id": "photoreal1", "label": "1", "values": {"shadow_detail": "2048", "bounce": "Low", "relief": 0.5, "depth": 0, "shafts": 0.15, "reflections": "Water", "fringe": 0, "grain": 0}},
+    {"id": "photoreal2", "label": "2", "values": {"bounce": "Medium", "depth": 0.3}},
+    {"id": "photoreal3", "label": "3", "values": {"rays": true, "bounce": "High"}},
+    {"id": "photoreal4", "label": "4", "values": {"shadow_detail": "8192", "shadow_range": 96, "rays": true, "bounce": "Ultra", "contact": 1, "depth": 0.5, "shafts": 0.7}}
+  ]
+}

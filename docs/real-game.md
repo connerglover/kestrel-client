@@ -36,7 +36,7 @@ Tried on 2026-12-24 in the test game: every settings page, also from the main me
 
 Not tried yet in these menus: joining a real server, checking whether servers answer, opening a world to the network and the buttons that open folders. Only Windows can share pictures so far.
 
-Every look and shader setting works in the Overworld, the Nether and the End. **Original** leaves all drawing to Minecraft. Fullbright and Motion blur still work with it. On 2026-12-24 a midnight scene was bright with Fullbright in the test game, and what two old plugins had set moved to the settings. Motion blur with it was only checked as a value, not seen in motion since it became a setting.
+Every [shader](shaders.md) works in the Overworld, the Nether, the End and under water. A profile from before there were five shaders moves to the closest one, and `kestrel-options.before-shaders.json` keeps the file as it was. Settings that the new shader doesn't have are only in that copy.
 
 ## The start screen
 
@@ -135,7 +135,7 @@ A theme that brings its own `hud.kui` or `game.kui` keeps the changes to them, s
 
 ## First setup, import and files
 
-A new player gets a setup with five steps: things from another launcher, HUD, world, controls and account. Kestrel's HUD is chosen already. So is the Balanced look on a computer with its own graphics card, and the Original one on others. It shows when Kestrel's folder has no settings from before. Settings, General has a button to go through it again. Settings, Theme in the launcher and Theme in the game change between Kestrel's own menus and **Familiar** ones. Those are arranged like Minecraft's and leave the inventories and the open chat to Minecraft.
+A new player gets a setup with five steps: things from another launcher, HUD, world, controls and account. Kestrel's HUD is chosen already. So is the Enhanced shader on a computer with its own graphics card, and Classic on others. It shows when Kestrel's folder has no settings from before. Settings, General has a button to go through it again. Settings, Theme in the launcher and Theme in the game change between Kestrel's own menus and **Familiar** ones. Those are arranged like Minecraft's and leave the inventories and the open chat to Minecraft.
 
 The suggested speed settings come from the graphics card, display and processor cores and stay on the computer. They set the render distance, frame rate limit and VSync, and are off when an import brought settings.
 
@@ -180,7 +180,7 @@ On the test computer all seven plugins together added 0 to 0.1 ms to a frame of 
 - While the game still builds terrain, for half a minute or more after joining a world, the page says so and gives no advice.
 - **Skip terrain you can't see** leaves out ground hidden behind other ground, with the same idea as Minecraft: from the eye through the sides of each section that are open to each other. For shadows it does the same from the sun. Inside a solid block nothing is left out.
 - **Adaptive quality** is off at first. It lowers the detail of shadows, then effects, without changing how bright the world is, and only if allowed the resolution, while the graphics card is too slow for the chosen frame rate. It comes back one step at a time. The settings stay as they were chosen.
-- **Recommended for this computer** is in the game and in the launcher, and shows what would change. It makes a backup of the profile first. It never changes the original look. A look that was measured to be fast enough stays.
+- **Recommended for this computer** is in the game and in the launcher, and shows what would change. It makes a backup of the profile first. It never changes Competitive or Classic. A look that was measured to be fast enough stays.
 
 `crates/render/src/clock.rs` times the parts, `crates/bridge/src/speed.rs` gives the advice, `hide.rs` finds hidden terrain and `crates/store/src/machine.rs` has the recommendations.
 
@@ -220,9 +220,11 @@ The launcher's pages for versions, making a plugin and shader settings were chec
 
 ## How the world is drawn
 
-With any other look, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.
+For Competitive and Classic, Kestrel draws the ground and water from the game's finished meshes, with its light and fog, in `crates/bridge/src/plain.rs`. `mod/src/kestrel/Terrain.java` finds what is in the picture, and one list on the graphics card has all the draws. Minecraft still draws its sky, clouds, creatures, particles and the hand. Compared on 2026-12-24 with the same moments drawn by Minecraft itself (day, dusk, night, under water, the End, chests, a sign, creatures, colored glass and third person), at most 0.4% of the pixels differed visibly, all on things that move. On an RTX 5070 Ti at 1280 x 720, flying above a taiga without a frame limit, the middle frame took 0.97 ms instead of 4.34 ms at 32 chunks and 0.62 ms instead of 0.39 ms at 12 chunks. Sharing the picture costs a fixed 0.2 ms, which only shows above 1,000 FPS. Not compared: the Nether, other resource packs, other graphics cards.
 
-Minecraft still draws creatures, chests and the block outline, and also rain and particles in looks where those are Simple, onto an empty picture without light. Kestrel gets that picture and how far away each point is. Solid parts join the world before it is lit. See-through parts go over the result. The hand comes as a second picture of the same kind, since it has its own lens.
+For the other shaders, `mod/src/kestrel/World.java` passes on the game's finished block meshes, block numbers, light levels, block pictures and camera. Kestrel draws the ground, water, sky, light and shadows from those.
+
+Minecraft still draws creatures, chests and the block outline, and also rain and particles in shaders where those are Simple, onto an empty picture without light. Kestrel gets that picture and how far away each point is. Solid parts join the world before it is lit. See-through parts go over the result. The hand comes as a second picture of the same kind, since it has its own lens.
 
 While the sun or moon casts shadows, Minecraft draws creatures and chests once more from the direction of that light. Kestrel adds the result to its own shadow map and Minecraft's round shadows stay off. Kestrel also draws the cracks in blocks, blindness and night vision, and tells the game which camera settings to use.
 

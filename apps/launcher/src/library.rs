@@ -14,7 +14,7 @@ use kestrel_plugins::{
 };
 pub use kestrel_store::write_whole;
 use kestrel_store::{
-    Kept, Store,
+    Kept, Store, looks,
     machine::Mine,
     own::{self, Backup, Checked, Facts, Look, Own, Part, Player, Why},
     rules::Rules,
@@ -35,8 +35,6 @@ const MOST: usize = 64;
 /// Settings of the game itself, by the names that themes use for them.
 const SENSITIVITY: &str = "game.sensitivity";
 const QUICK_KEY: &str = "game.quick";
-/// Values that belong to the player and stay when the look changes.
-const CAMERA: &[&str] = &["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Build {
@@ -205,29 +203,6 @@ fn set_in(all: &mut Map<String, serde_json::Value>, part: &str, name: &str, to: 
         *part = Map::new().into();
     }
     part[name] = to;
-}
-/// Change the look. What the player changed about the old one waits for its return.
-fn swap_look(all: &mut Map<String, serde_json::Value>, look: &str) {
-    let before = all.get("preset").and_then(|p| p.as_str());
-    let before = before.unwrap_or("original").to_string();
-    if look == before {
-        return;
-    }
-    all.insert("preset".into(), look.into());
-    let edits = all.get_mut("shader").and_then(|s| s.as_object_mut());
-    let edits = edits.map(std::mem::take).unwrap_or_default();
-    let yours = |id: &String| CAMERA.contains(&&**id);
-    let (mut own, edits): (Map<_, _>, Map<_, _>) = edits.into_iter().partition(|(id, _)| yours(id));
-    let looks = all.entry("looks").or_insert_with(|| Map::new().into());
-    if let Some(looks) = looks.as_object_mut() {
-        if !edits.is_empty() {
-            looks.insert(before, edits.into());
-        }
-        if let Some(serde_json::Value::Object(earlier)) = looks.remove(look) {
-            own.extend(earlier);
-        }
-    }
-    all.insert("shader".into(), own.into());
 }
 
 impl Library {
@@ -973,12 +948,12 @@ impl Library {
     }
     /// How the world looks in the profile in use.
     pub fn set_look(&mut self, look: &str) -> Result<()> {
-        if !["original", "balanced", "cinematic"].contains(&look) {
+        if looks::pack_of(look).is_none() {
             return Err(format!("There is no look called {look}."));
         }
         let id = self.profile().0;
         self.idle(id)?;
-        let done = self.own.set_kestrel(id, |all| swap_look(all, look));
+        let done = self.own.set_kestrel(id, |all| looks::swap(all, look));
         done.map_err(stored)?;
         self.look_around();
         Ok(())
@@ -992,18 +967,8 @@ impl Library {
             found.map_or(usual, |v| v as u32)
         };
         let all = self.own.kestrel(id);
-        let look = all.get("preset").and_then(|p| p.as_str());
-        let look = look.unwrap_or("original").to_string();
-        let own = all.get("own").and_then(|o| o.as_array());
-        let own = own.into_iter().flatten().find(|o| o["id"] == *look);
-        let label = own.and_then(|o| o["label"].as_str()).map(String::from);
-        let label = label.unwrap_or_else(|| {
-            let mut letters = look.chars();
-            let first = letters.next().map(|c| c.to_uppercase().to_string());
-            first.unwrap_or_default() + letters.as_str()
-        });
         Mine {
-            look: (look, label),
+            look: looks::now(&all),
             chunks: number("renderDistance", 12),
             frames: number("maxFps", 120),
             wait: game.get("enableVsync").is_none_or(|v| v == "true"),
@@ -1023,10 +988,10 @@ impl Library {
         self.idle(id)?;
         self.back_up(id, Why::Restore)?;
         self.set_game(lines)?;
-        let kestrels = self.speed().look.0 != "original";
+        let kestrels = !looks::plain(&self.speed().look.0);
         let done = self.own.set_kestrel(id, |all| {
             if let Some(look) = look {
-                swap_look(all, look);
+                looks::swap(all, look);
             }
             if kestrels {
                 set_in(all, "game", "adaptive", true.into());

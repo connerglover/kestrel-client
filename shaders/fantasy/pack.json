@@ -1,0 +1,54 @@
+{
+  "name": "Fantasy",
+  "note": "A painting brought to life",
+  "game": {"graphics": "Fancy", "smooth": "Full", "old_clouds": "Off", "entity_shadows": true, "alt_blocks": true, "mip": 4, "mc_fog": true, "mc_sky": true, "mc_weather": true, "mc_vignette": false, "mc_moves": true, "mc_clear_water": false, "mc_particles": "All"},
+  "fixed": {"rainfall": "Simple", "lava": "Simple", "particles": "Simple", "lightning": "Simple", "soak": false, "wet": 0, "ores": 0, "depth": 0, "rays": false, "water": "Simple", "relief": 0.12, "gloss": 0.5, "tinge": 2},
+  "pages": [
+    {"id": "camera", "label": "Camera", "controls": [
+      "fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"
+    ]},
+    {"id": "mood", "label": "Mood", "controls": [
+      {"id": "wonder", "label": "Color and light", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 1, "note": "How far both go beyond Minecraft's."},
+      {"id": "mist", "label": "Mist in low places", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.7},
+      {"id": "stars", "label": "Stars", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 1},
+      {"id": "aurora", "label": "Northern lights", "kind": "slider", "min": 0, "max": 2, "step": 0.1, "default": 0.8},
+      "sway"
+    ]},
+    {"id": "picture", "label": "Picture", "controls": [
+      "scale",
+      {"id": "smoothing", "default": "Temporal"},
+      "sharpness"
+    ]},
+    {"id": "light", "label": "Light and shadow", "controls": [
+      "shadows",
+      {"id": "shadow_detail", "default": "2048"},
+      "shadow_range",
+      {"id": "shadow_softness", "default": 1.5},
+      {"id": "bounce", "default": "Low", "label": "Bounced light"},
+      "contact",
+      "lamps",
+      "held_light",
+      "night"
+    ]},
+    {"id": "air", "label": "Sky and air", "controls": [
+      {"id": "clouds", "default": "Volumetric"},
+      {"id": "cover", "default": 0.5},
+      {"id": "fog", "default": 0.8},
+      {"id": "shafts", "default": 0.45}
+    ]},
+    {"id": "color", "label": "Color and lens", "controls": [
+      "exposure",
+      {"id": "saturation", "default": 1.1},
+      {"id": "bloom", "default": 0.4},
+      "blur",
+      "focus",
+      {"id": "vignette", "default": 0.15}
+    ]}
+  ],
+  "presets": [
+    {"id": "fantasy1", "label": "1", "values": {"shadow_detail": "1024", "shadow_range": 48, "smoothing": "Fast", "bounce": "Off", "contact": 0.4, "shafts": 0, "bloom": 0.25, "clouds": "Flat"}},
+    {"id": "fantasy2", "label": "2", "values": {"bounce": "Off", "shafts": 0.3}},
+    {"id": "fantasy3", "label": "3", "values": {}},
+    {"id": "fantasy4", "label": "4", "values": {"shadow_detail": "4096", "shadow_range": 88, "shadow_softness": 2, "bounce": "High", "contact": 0.85, "shafts": 0.7, "bloom": 0.5}}
+  ]
+}

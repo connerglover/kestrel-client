@@ -330,7 +330,7 @@ mod tests {
         let facts = own.facts(2).unwrap();
         assert_eq!(
             (facts.fov, &*facts.look, facts.hud),
-            (70., "Balanced", true)
+            (70., "Enhanced 2", true)
         );
         own.take_shared(2, &got, &got.parts()).unwrap();
         assert_eq!(own.facts(2).unwrap().fov, 90.);

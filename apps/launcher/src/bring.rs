@@ -9,6 +9,7 @@ use crate::{
 use kestrel_interface::Value;
 use kestrel_store::{
     import::{Found, LAUNCHERS, Place, Step, Wanted},
+    looks,
     machine::{Line, Machine, Mine, limit},
     own::Part,
     share::{self, Shared},
@@ -62,6 +63,10 @@ enum Import {
     Copying(Stop, Step, Vec<Tick>),
     /// It is over. Says how it went, and whether it stopped before the end.
     Over(String, bool),
+}
+/// Which of Kestrel's shaders a look belongs to, for the setup.
+fn shader(look: &str) -> Value {
+    looks::pack_of(look).map_or("", |p| p.0).into()
 }
 /// What the theme shows about the computer. `mine` is what the profile uses now.
 fn advice(m: &Machine, mine: &Mine) -> Value {
@@ -326,16 +331,15 @@ impl Desk {
         let profile = (!self.library.saved.setup).then(|| self.library.profile().1);
         let setup = Value::map([
             ("on", self.library.saved.setup.into()),
-            ("look", self.library.speed().look.0.as_str().into()),
+            ("look", shader(&self.library.speed().look.0)),
             ("hud", self.library.hud().as_str().into()),
             // Only a graphics card of its own has time for more than the original.
             (
                 "best",
-                match &b.machine {
-                    Some(m) if m.strong => "balanced",
-                    _ => "original",
-                }
-                .into(),
+                shader(&match &b.machine {
+                    Some(m) => m.first(),
+                    None => looks::FIRST.1.into(),
+                }),
             ),
             (
                 "looks",
@@ -510,7 +514,13 @@ impl Desk {
                 let done = self.library.take_shared(&shared, &|id| on(&all, id))?;
                 self.say(done, None);
             }
-            "setup_look" => self.library.set_look(&text(0))?,
+            "setup_look" => {
+                // The recommended step of a shader, where there is one.
+                let first = self.bring.machine.as_ref().map(|m| m.first());
+                let first = first.filter(|f| shader(f) == Value::from(&*text(0)));
+                let look = first.or_else(|| looks::usual(&text(0)).map(String::from));
+                self.library.set_look(&look.unwrap_or_else(|| text(0)))?
+            }
             "setup_hud" => self.library.set_hud(&text(0))?,
             "setup_speed" => {
                 if let Some(machine) = &self.bring.machine {
@@ -522,7 +532,8 @@ impl Desk {
                     return Ok(true);
                 };
                 let look = m.look(&self.library.speed());
-                self.library.set_speed(&lines(m), look, m.aim())?;
+                self.library
+                    .set_speed(&lines(m), look.as_deref(), m.aim())?;
                 self.say(
                     "These settings are in use. The old ones are in Backups.",
                     None,

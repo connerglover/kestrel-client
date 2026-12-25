@@ -1329,7 +1329,7 @@ fn real_games_start_after_the_setup() {
     for part in ["jump 44", "view 6", "fov 90.0", "Valley"] {
         assert!(told.contains(part), "{part} in {told}");
     }
-    real.act(&mut desk, "setup_look", &["cinematic".into()]);
+    real.act(&mut desk, "setup_look", &["enhanced".into()]);
     desk.bring.machine = Some(kestrel_store::machine::Machine {
         gpu: "Test".into(),
         strong: true,
@@ -1340,7 +1340,7 @@ fn real_games_start_after_the_setup() {
     });
     real.act(&mut desk, "setup_speed", &[]);
     let steps = "wait 6\nsize 1280 720\nshot 1 title\nstart Valley\nworld\nwait 6\ntell\nshot 2 world\npause\nwait 1\nshot 3 pause\n";
-    let code = real.play(&mut desk, "play", "cinematic", steps);
+    let code = real.play(&mut desk, "play", "enhanced", steps);
     desk.finished(code);
     let log = real.log();
     assert_eq!((code, desk.notice.as_str()), (Some(0), ""), "{log}");
@@ -1406,7 +1406,7 @@ fn real_games_show_where_the_time_goes() {
     let old = "soundCategory_master:0.0\nrenderDistance:12\nmaxFps:260\nenableVsync:false\nlang:en_US\nfancyGraphics:true\n";
     fs::write(real.game().join("options.txt"), old).unwrap();
     let mut desk = Desk::open(&real.root).unwrap();
-    real.act(&mut desk, "setup_look", &["cinematic".into()]);
+    real.act(&mut desk, "setup_look", &["enhanced".into()]);
     let file = std::env::var_os("STEPS").map(|f| fs::read_to_string(f).unwrap());
     let steps = file.as_deref().unwrap_or(include_str!("walk_speed.txt"));
     let code = real.play(&mut desk, "play", "speed", steps);

@@ -7,7 +7,7 @@
 //! backups/before-profiles-<time>/   everything as it was before the first of these
 //! minecraft/game/options.txt        belongs to the profile in `kestrel-profile` there
 //! ```
-use crate::{Error, Result, disk, minecraft};
+use crate::{Error, Result, disk, looks, minecraft};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -119,7 +119,9 @@ pub struct Checked {
 /// and not with the look they are saved beside.
 pub const CAMERA: [&str; 6] = ["fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"];
 /// What Kestrel's options hold about the look, and about the game.
-const LOOKS: [&str; 5] = ["pack", "preset", "shader", "looks", "own"];
+const LOOKS: [&str; 7] = ["pack", "preset", "shader", "looks", "own", "last", "taken"];
+/// Of these, what says nothing about how the look is.
+const ASIDE: [&str; 3] = ["shader", "last", "taken"];
 const GAME: [&str; 3] = ["game", "favorites", "recent"];
 
 /// A part of a profile that another one can take over.
@@ -147,22 +149,18 @@ pub struct Facts {
 }
 
 fn kestrel(files: &Files) -> Option<Map<String, Json>> {
-    serde_json::from_slice(files.get(KESTREL)?).ok()
+    let mut all = serde_json::from_slice(files.get(KESTREL)?).ok()?;
+    looks::renew(&mut all);
+    Some(all)
+}
+fn fresh() -> Map<String, Json> {
+    Map::from_iter([("schema".into(), looks::SCHEMA.into())])
 }
 pub(crate) fn facts(files: &Files) -> Facts {
     let game = minecraft::own(files.get(MINECRAFT).map_or(&[], |b| b));
     let number = |key: &str| game.get(key).and_then(|v| v.parse::<f64>().ok());
     let kestrel = kestrel(files).unwrap_or_default();
-    let text = |v: Option<&Json>| v.and_then(Json::as_str).unwrap_or_default().to_string();
-    let preset = text(kestrel.get("preset"));
-    let own = kestrel.get("own").and_then(Json::as_array);
-    let own = own.into_iter().flatten().find(|o| o["id"] == *preset);
-    let mut letters = preset.chars();
-    let first = letters.next().map(|c| c.to_uppercase().to_string());
-    let look = match own {
-        Some(own) => text(own.get("label")),
-        None => first.map_or("Original".into(), |c| c + letters.as_str()),
-    };
+    let look = looks::now(&kestrel).1;
     let fresh = minecraft::own(&[]);
     let keys = game.iter().filter(|(k, v)| {
         let first = fresh.get(*k);
@@ -172,7 +170,7 @@ pub(crate) fn facts(files: &Files) -> Facts {
     let mut edits = shader.into_iter().flatten();
     Facts {
         keys: keys.count(),
-        changed: look != "Original" && edits.any(|e| !CAMERA.contains(&&**e.0)),
+        changed: edits.any(|e| !CAMERA.contains(&&**e.0)),
         // Minecraft keeps the angle as a place on its slider.
         fov: (number("fov").unwrap_or(0.) * 40. + 70.).round(),
         chunks: number("renderDistance").unwrap_or(12.) as u32,
@@ -200,7 +198,7 @@ fn contents(files: &Files, part: Part) -> Json {
             camera(true)
         ]),
         Part::Look => {
-            let rest = LOOKS.iter().filter(|k| **k != "shader");
+            let rest = LOOKS.iter().filter(|k| !ASIDE.contains(k));
             let rest: Vec<_> = rest.map(|k| all.get(*k)).collect();
             json!([rest, camera(false)])
         }
@@ -231,7 +229,7 @@ fn move_part(from: &Files, to: &mut Files, part: Part) -> Result<()> {
         Part::Look => &LOOKS[..],
     };
     let read = |files: &Files| match files.get(KESTREL) {
-        None => Ok(Map::from_iter([("schema".into(), 1.into())])),
+        None => Ok(fresh()),
         Some(_) => kestrel(files).ok_or(Error::Invalid(
             "The options of one of the profiles are damaged, so nothing was changed.",
         )),
@@ -281,6 +279,7 @@ pub(crate) fn clean(files: &mut Files) -> Result<()> {
 pub(crate) fn pack_of(files: &Files) -> String {
     let all = kestrel(files).unwrap_or_default();
     let pack = all.get("pack").and_then(Json::as_str);
+    let pack = pack.filter(|p| !looks::PACKS.contains(p));
     pack.unwrap_or_default().into()
 }
 /// The folder of a personal theme in the themes folder. Shipped ones have none.
@@ -620,7 +619,7 @@ impl Own {
     pub fn set_kestrel(&self, id: u64, edit: impl FnOnce(&mut Map<String, Json>)) -> Result<()> {
         self.change(id, |files| {
             let mut all = match files.get(KESTREL) {
-                None => Map::from_iter([("schema".into(), 1.into())]),
+                None => fresh(),
                 Some(_) => kestrel(files).ok_or(Error::Invalid(
                     "This profile's options are damaged, so nothing was changed.",
                 ))?,
@@ -643,6 +642,7 @@ impl Own {
     }
     fn change(&self, id: u64, edit: impl FnOnce(&mut Files) -> Result<()>) -> Result<()> {
         let mut files = self.files(id)?;
+        looks::keep_old(&self.folder(id).join(KESTREL))?;
         edit(&mut files)?;
         self.replace(id, &files)?;
         if self.live() == Some(id) {
@@ -1054,7 +1054,7 @@ mod tests {
         let first = own.facts(1).unwrap();
         assert_eq!(
             (first.fov, first.chunks, &*first.look),
-            (90., 12, "Original")
+            (90., 12, "Classic fancy")
         );
         assert!(first.hud && !first.menu);
         let backup = own.backup(1, "Default", Why::Made, json!({})).unwrap();

@@ -115,20 +115,20 @@ fn recommended_settings_are_shown_before_they_change_anything() {
     let dir = tempfile::tempdir().unwrap();
     let mut w = Walk::new(dir.path(), "kestrel");
     w.desk.bring.machine = Some(machine(true));
-    w.desk.library.set_look("cinematic").unwrap();
+    w.desk.library.set_look("photoreal4").unwrap();
     w.desk.refresh();
     w.wait();
     w.click("Settings");
     w.click("General settings");
     let before = w.desk.library.speed();
     w.click("Look at them");
-    assert!(w.sees("Test card, 2560 x 1440 at 144 Hz") && w.sees("Balanced"));
+    assert!(w.sees("Test card, 2560 x 1440 at 144 Hz") && w.sees("Photoreal 2"));
     w.click("Keep mine");
     assert_eq!(w.desk.library.speed(), before);
     w.click("Look at them");
     w.click("Use these");
     let now = w.desk.library.speed();
-    assert_eq!((now.look.0.as_str(), now.chunks), ("balanced", 16));
+    assert_eq!((now.look.0.as_str(), now.chunks), ("photoreal2", 16));
     assert_eq!((now.frames, now.wait, now.adaptive), (150, false, true));
     assert!(w.desk.notice.contains("Backups"));
     // Now there is nothing left to change.
@@ -152,17 +152,17 @@ fn a_new_player_goes_through_the_setup() {
     w.click("Classic HUD");
     assert_eq!(w.desk.library.hud(), "Classic");
     w.click("Go to world");
-    assert!(w.has("Balanced look, chosen"));
-    w.click("Cinematic look");
-    assert_eq!(w.desk.library.speed().look.0, "original", "Not yet");
+    assert!(w.has("Enhanced shader, chosen"));
+    w.click("Fantasy shader");
+    assert_eq!(w.desk.library.speed().look.0, "fancy", "Not yet");
     w.click("Go to hud");
     w.click("Continue");
-    assert!(w.has("Cinematic look, chosen"));
+    assert!(w.has("Fantasy shader, chosen"));
     // A second click works without moving the pointer.
     w.desk.ui.pointer_down();
     w.desk.ui.pointer_up();
     w.done();
-    assert_eq!(w.desk.library.speed().look.0, "cinematic");
+    assert_eq!(w.desk.library.speed().look.0, "fantasy2");
     let options = w.options();
     for line in ["renderDistance:16\n", "maxFps:150\n", "enableVsync:false\n"] {
         assert!(options.contains(line), "{line} in {options}");
@@ -190,7 +190,7 @@ fn a_new_player_goes_through_the_setup() {
     w.desk.bring.machine = Some(machine(false));
     w.desk.refresh();
     w.wait();
-    assert!(w.has("Cinematic look, chosen"));
+    assert!(w.has("Fantasy shader, chosen"));
     assert!(w.has("Use the recommended settings, off"));
     w.click("Continue");
     assert!(w.options().contains("renderDistance:16\n"));

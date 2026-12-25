@@ -401,7 +401,7 @@ impl Speed {
         Value::map(state.into_iter().chain(more))
     }
     fn counts(&self, options: &Options) -> String {
-        if !options.shaders() || self.drawn.draws == 0 {
+        if self.drawn.draws == 0 {
             return String::new();
         }
         let triangles = match self.drawn.triangles {
@@ -411,7 +411,7 @@ impl Speed {
         let [drawn, hidden] = self.sections.map(grouped);
         let draws = grouped(self.drawn.draws);
         let mut text = format!("{draws} draws, {triangles} triangles. {drawn} sections drawn");
-        if options.on("skip_hidden") {
+        if options.on("skip_hidden") && self.sections[1] > 0 {
             let _ = write!(text, ", {hidden} hidden behind others");
         }
         text + "."
@@ -889,7 +889,7 @@ mod tests {
     fn options(change: impl FnOnce(&mut Options)) -> Options {
         let dir = tempfile::tempdir().unwrap();
         let mut o = Options::open(&dir.path().join("o.json"), 70.).unwrap().0;
-        o.preset("balanced");
+        o.preset("enhanced2");
         if o.on("vsync") {
             o.press("vsync");
         }
@@ -1011,14 +1011,14 @@ mod tests {
         assert_eq!(title, "Your graphics card is the limit");
         assert!(note.contains("doesn't say") && step.is_some());
         // The original look has no shadows of Kestrel's to lower.
-        let plain = options(|o| o.preset("original"));
+        let plain = options(|o| o.preset("fancy"));
         assert!(lower(Part::Shadows, &plain).is_none() && lower(Part::Light, &plain).is_none());
     }
 
     #[test]
     fn lowering_a_part_ends() {
-        let mut o = options(|o| o.preset("photoreal"));
-        for part in [Part::Shadows, Part::Light, Part::Water, Part::Terrain] {
+        let mut o = options(|o| o.preset("photoreal4"));
+        for part in [Part::Shadows, Part::Light, Part::Terrain] {
             let mut steps = 0;
             while let Some(step) = lower(part, &o) {
                 let before = (o.look().clone(), o.num("view"));
@@ -1033,7 +1033,7 @@ mod tests {
 
     #[test]
     fn the_ladder_only_goes_down() {
-        let o = options(|o| o.preset("photoreal"));
+        let o = options(|o| o.preset("photoreal4"));
         let few = ladder(o.look(), "Shadows only");
         let some = ladder(o.look(), "Effects");
         let all = ladder(o.look(), "Resolution too");
@@ -1051,14 +1051,14 @@ mod tests {
         assert!(all.iter().all(|v| kept.iter().all(|k| !v.contains_key(*k))));
         assert!(all.iter().all(|v| v.get("bounce") != Some(&"Off".into())));
         // What is already as low as it gets isn't a step.
-        let low = options(|o| o.preset("potato"));
+        let low = options(|o| o.preset("enhanced1"));
         assert!(ladder(low.look(), "Effects").is_empty());
     }
 
     #[test]
     fn quality_follows_the_card_and_comes_back() {
         let mut o = options(|o| {
-            o.preset("photoreal");
+            o.preset("photoreal4");
             o.press("adaptive");
             o.set("adaptive_fps", 200.into());
         });

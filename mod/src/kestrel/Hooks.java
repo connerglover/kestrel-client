@@ -35,6 +35,8 @@ public final class Hooks {
     private static final int FAMILIAR = 512;
     /** Nothing of the HUD shows behind the menu. */
     private static final int CLEAR = 1024;
+    /** Kestrel draws the blocks of Minecraft's own picture. */
+    private static final int FLAT = 2048;
     /** Marks the quick menu's own key for the native half. */
     private static final int QUICK = 1 << 20;
 
@@ -68,6 +70,7 @@ public final class Hooks {
             Native.block().putInt(screen.getWidth()).putInt(screen.getHeight()).putInt(screen.getFrequency());
             int todo = Native.open();
             World.wanted = (todo & WORLD) != 0;
+            World.flat = (todo & FLAT) != 0;
             Views.on = (todo & VIEWS) != 0;
             familiar = (todo & FAMILIAR) != 0;
             Plugins.names(Native.read());
@@ -459,6 +462,7 @@ public final class Hooks {
             Requests.add(Native.read());
         }
         World.wanted = (todo & WORLD) != 0;
+        World.flat = (todo & FLAT) != 0;
         Views.on = (todo & VIEWS) != 0;
         familiar = (todo & FAMILIAR) != 0;
         clear = (todo & CLEAR) != 0;

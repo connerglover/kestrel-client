@@ -1149,7 +1149,7 @@ part OldOptions() {
     each p in shader.pages { each c in p.controls { if c.id == "fov" { Control(c, "") } } }
     column {
       gap: short ? 6 : 9  opacity: away ? 0 : 1  margin: [8, 0, 0, 0]
-      row { gap: 9  To(looks ? "Look and shaders" : "View", "look")  To("Video settings", "speed") }
+      row { gap: 9  To("Graphics", "look")  To("Video settings", "speed") }
       row { gap: 9  if full { To("World", "world")  To("Music and sounds", "sound") } }
       row { gap: 9  To("Controls", "controls")  if full { To("Chat settings", "chat") } }
       if full { row { gap: 9  To("Skin", "player")  To("Resource packs", "packs") } }
@@ -1198,7 +1198,7 @@ part Frame() {
           if shots { Entry("shots", "Screenshots", i_shots)  Entry("notes", "Notes", i_note)  Entry("stats", "PvP stats", i_stats) }
         } else {
           Entry("hud", "HUD", i_hud)
-          Entry("look", "View", i_eye)
+          Entry("look", "Graphics", i_eye)
           if full { Entry("world", "World", i_world)  Entry("sound", "Sound", i_sound) }
           if speed { Entry("speed", "Speed", i_speed) }
           Entry("controls", "Controls", i_controls)
@@ -1286,7 +1286,7 @@ part Hit(r, name) {
       on click {
         if r.kind == "world" { world_play(r.item.id) }
         if r.kind == "server" { server_join(r.item.address) }
-        if r.kind == "look" { shader_preset(r.item.id) }
+        if r.kind == "look" { shader_pack(r.item.id) }
         if r.kind == "create" { set query = ""  set page = "create" }
         if r.kind == "page" { set query = ""  set page = r.item }
       }
@@ -1389,7 +1389,7 @@ part Go(r, name) {
     row {
       radius: 2  label: name + " " + r.title
       on click {
-        if r.kind == "look" { shader_preset(r.item.id) }
+        if r.kind == "look" { shader_pack(r.item.id) }
         if r.kind == "page" { set query = ""  set page = r.item }
         if r.kind == "key" { set query = ""  set page = "controls" }
       }
@@ -2617,20 +2617,37 @@ part Create() {
 }
 
 part Look() {
-  Top("View")
-  if looks and len(shader.packs) > 1 {
-    row { radius: 2  padding: 2  gap: 2  fill: sunk  self: start  margin: [0, 0, 14, 0]  opacity: away ? 0 : 1  each s in shader.packs { row { radius: 2  label: s.label + " pack"  on click { shader_pack(s.id) }  Pill(s.label, s.on) } } }
-  }
+  Top("Graphics")
   if looks {
-    text { text: "Look"  font: px  size: 18.667  weight: 400  color: soft  margin: [4, 0, 8, 0]  opacity: away ? 0 : 1 }
-    row {
-      wrap: true  gap: 8  opacity: away ? 0 : 1  margin: [0, 0, 8, 0]
-      each s in shader.presets {
-        row {
-          width: narrow ? 48.5% : 32.5%  radius: 2  label: s.label
-          on click { shader_preset(s.id)  set look_name = "" }
-          Card(s.label, s.changed ? "With your changes" : s.own ? "Your own look" : s.id == "original" ? "As Minecraft draws it" : s.id == "potato" ? "For slow computers" : s.id == "competitive" ? "Clear view for PvP" : s.id == "balanced" ? "Real light, familiar look" : s.id == "cinematic" ? "Soft shadows, hazy air" : s.id == "photoreal" ? "For strong graphics cards" : "", s.on)
+    each now in filter(shader.packs, "on", true) {
+      column {
+        shrink: 0  opacity: away ? 0 : 1
+        row { min_height: 50  gap: 12  padding: [6, 0]  align: center  Words("Shader", now.note, "")  Drop("shader", "Shader", now.label) }
+        if dropped == "shader" {
+          column {
+            self: end  width: 300  padding: 4  margin: [0, 0, 10, 0]  radius: 2  fill: sunk
+            each s in shader.packs {
+              row {
+                radius: 2  padding: [7, 10]  gap: 8  align: center  label: s.label + ", " + s.note  fill: hover ? hovered : clear
+                on click { set dropped = ""  if not s.on { shader_pack(s.id)  set look_name = "" } }
+                column { grow: 1  width: 0  gap: 1  Name(s.label)  text { text: s.note  size: 13  color: soft  wrap: true  line: 1.35 } }
+                if s.on { Glyph(i_check, 16) }
+              }
+            }
+          }
         }
+        box { height: 1  fill: rule }
+      }
+    }
+    if len(shader.presets) > 1 {
+      column {
+        shrink: 0  opacity: away ? 0 : 1  margin: [0, 0, 10, 0]
+        row {
+          min_height: 50  gap: 12  padding: [6, 0]  align: center
+          Words("Preset", shader.on ? "From best performance to best quality" : "", "")
+          row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each s in shader.presets { row { radius: 2  label: "Preset " + s.label  on click { shader_preset(s.id)  set look_name = "" }  Pill(s.label, s.on) } } }
+        }
+        box { height: 1  fill: rule }
       }
     }
     if shader.changed {
@@ -2649,7 +2666,6 @@ part Look() {
         row { radius: 2  on click { look_delete()  set look_name = "" }  Small("Delete look", true) }
       }
     }
-    if not shader.on { text { text: "Minecraft draws the picture itself. Choose another look for light, shadows and water."  size: 13  color: soft  wrap: true  margin: [0, 0, 6, 0]  opacity: away ? 0 : 1 } }
   }
   each p in shader.pages {
     if not looks { each c in p.controls { if c.id == "fov" { Control(c, "") } } }
@@ -2658,7 +2674,6 @@ part Look() {
       if contains(folds, p.id) { each c in p.controls { Control(c, "") } }
     }
   }
-  if not shader.on { Fold("old", "Minecraft's graphics", "")  if contains(folds, "old") { Group("display_old", "") } }
   About("View", "Plugins")
 }
 

@@ -38,6 +38,8 @@ final class Native {
 
     private static native int lens(long at, int size);
 
+    private static native int flat(long at, int size, int water);
+
     private static native int keep(long at, int size);
 
     private static native int leave(long at, int size);
@@ -158,6 +160,14 @@ final class Native {
 
     static void feed(ByteBuffer changes) {
         check(changes, feed(MemoryUtil.getAddress0(changes), changes.capacity()));
+    }
+
+    /** Draw the blocks of Minecraft's own picture, or its water. */
+    static void flat(boolean water) {
+        known(true);
+        int answer = flat(AT, BLOCK.capacity(), water ? 1 : 0);
+        known(false);
+        check(answer);
     }
 
     static void world() {

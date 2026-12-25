@@ -429,30 +429,49 @@ final class Requests {
             o.setValue(GameOptions.Option.RENDER_DISTANCE, number);
         } else if (id.equals("gui")) {
             o.guiScale = place(word, "Auto", "Small", "Normal", "Large");
-        } else if (id.equals("particles")) {
+        } else if (id.equals("mc_particles")) {
             o.particle = place(word, "All", "Fewer", "Minimal");
         } else if (id.equals("mip")) {
+            if (o.mipmapLevels == Math.round(number)) {
+                return;
+            }
             // The game loads its pictures again for this, so wait for the last value.
             o.mipmapLevels = Math.round(number);
             client.getSpriteAtlasTexture().setMaxTextureSize(o.mipmapLevels);
             later();
         } else if (id.equals("alt_blocks")) {
-            o.setValue(GameOptions.Option.BLOCK_ALTERNATIVES, on ? 1 : 0);
+            if (o.alternativeBlocks != on) {
+                o.setValue(GameOptions.Option.BLOCK_ALTERNATIVES, on ? 1 : 0);
+            }
         } else if (id.equals("graphics")) {
-            o.fancyGraphics = word.equals("Fancy");
-            client.worldRenderer.reload();
+            if (o.fancyGraphics != word.equals("Fancy")) {
+                o.fancyGraphics = !o.fancyGraphics;
+                client.worldRenderer.reload();
+            }
         } else if (id.equals("smooth")) {
-            o.ao = place(word, "Off", "Some", "Full");
-            client.worldRenderer.reload();
+            int smooth = place(word, "Off", "Some", "Full");
+            if (o.ao != smooth) {
+                o.ao = smooth;
+                client.worldRenderer.reload();
+            }
         } else if (id.equals("bright")) {
             o.gamma = number / 100;
         } else if (id.equals("old_clouds")) {
             o.cloudMode = place(word, "Off", "Fast", "Fancy");
         } else if (id.equals("entity_shadows")) {
             o.entityShadows = on;
-        } else if (id.equals("anaglyph")) {
-            o.anaglyph3d = on;
-            later();
+        } else if (id.equals("mc_fog")) {
+            World.fog = on;
+        } else if (id.equals("mc_clear_water")) {
+            World.clearWater = on;
+        } else if (id.equals("mc_sky")) {
+            World.sky = on;
+        } else if (id.equals("mc_weather")) {
+            World.weather = on;
+        } else if (id.equals("mc_vignette")) {
+            World.vignette = on;
+        } else if (id.equals("mc_moves")) {
+            World.moving = on;
         } else if (id.equals("chat_show")) {
             o.chatVisibilityType = PlayerEntity.ChatVisibilityType.getById(place(word, "All", "Commands only", "Hidden"));
             o.onPlayerModelPartChange();

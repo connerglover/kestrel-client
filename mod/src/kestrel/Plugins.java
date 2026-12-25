@@ -845,7 +845,7 @@ public final class Plugins {
 
     /** Rain that isn't drawn makes no splashes or sound either. */
     public static boolean dry() {
-        return get(rain, 1) < 1;
+        return get(rain, 1) < 1 || !kestrel.World.weather;
     }
 
     public static float name(float usual) {

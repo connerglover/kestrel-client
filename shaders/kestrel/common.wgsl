@@ -90,34 +90,6 @@ fn block_at(p: vec3f) -> u32 {
 }
 fn light_at(p: vec3f) -> vec2f { return textureSampleLevel(levels, soft, p / vec3f(WORLD), 0.).rg; }
 
-const LIGHTNING = vec3f(0.62, 0.70, 1.05);
-// The clear sky. Cheap enough to use for every reflected and bounced ray.
-fn sky(d: vec3f) -> vec3f {
-  // Neither place has a sun. This is the color of the air there.
-  if frame.mood.x == 1. { return vec3f(0.055, 0.009, 0.006); }
-  if frame.mood.x == 2. { return vec3f(0.010, 0.008, 0.014); }
-  let s = frame.sun.xyz;
-  let day = frame.sun.w;
-  let edge = 1. - saturate(d.y);
-  let dusk = exp(-pow((s.y - 0.02) * 6., 2.));
-  let near = saturate(dot(d, s) * 0.5 + 0.5);
-  var c = mix(vec3f(0.09, 0.22, 0.6), vec3f(0.42, 0.62, 0.95), pow(edge, 4.)) * 1.15 * day;
-  c = mix(c, vec3f(1.35, 0.5, 0.16) * (0.15 + 0.85 * pow(near, 3.)), dusk * pow(edge, 4.) * 0.85);
-  c += frame.lamp_color.rgb * pow(near, 48.) * 0.5 * day;
-  c += vec3f(0.006, 0.0095, 0.021) * (0.5 + 0.8 * pow(edge, 2.)) * opt.night * (1. - day);
-  // Rain clouds let half of the light through, and those of a storm far less.
-  let storm = frame.more.w;
-  c = mix(c, mix(vec3f(0.90, 0.96, 1.03), vec3f(0.88, 0.96, 1.02), storm) * luma(c) * mix(0.42, 0.15, storm), frame.side.w * 0.95);
-  // Under a closed cover the horizon is no brighter than the rest.
-  c *= mix(1., mix(0.55, 1., smoothstep(0., 0.35, abs(d.y))), frame.side.w);
-  if frame.flash.w > 0.001 {
-    let near_ = saturate(dot(d, normalize(frame.flash.xyz - frame.eye.xyz)) * 0.5 + 0.5);
-    c += LIGHTNING * frame.flash.w * (0.02 + 0.09 * pow(near_, 8.));
-  }
-  return c * (1. + 0.55 * min(d.y, 0.)) * opt.skylight;
-}
-// How quickly the distance fades into the sky.
-fn haze() -> f32 { return array(0.0105, 0.016, 0.007)[i32(frame.mood.x)] * (1. + 0.75 * frame.side.w + 0.35 * frame.more.w); }
 fn sky_around(n: vec3f) -> vec3f {
   // Light from below and the horizon softens the blue of the open sky.
   let c = sky(normalize(vec3f(n.x * 0.6, 0.55 + 0.45 * n.y, n.z * 0.6)));
@@ -134,13 +106,6 @@ fn surroundings(d: vec3f, level: vec2f) -> vec3f {
   let below = (sky_around(vec3f(0., 1., 0.)) + frame.lamp_color.rgb * frame.lamp.w * max(frame.lamp.y, 0.) * 0.6) * glow(level.x) * 0.22;
   return mix(below, above, smoothstep(-0.12, 0.06, d.y)) + lamps(level.y) * 0.5 + everywhere();
 }
-// Light that is everywhere: the glow of the Nether and End, and night vision.
-fn everywhere() -> vec3f {
-  var c = vec3f(0.4, 0.42, 0.5) * frame.mood.z;
-  if frame.mood.x == 1. { c += vec3f(0.050, 0.026, 0.020); }
-  if frame.mood.x == 2. { c += vec3f(0.018, 0.016, 0.026); }
-  return c;
-}
 // How well a blinded player still sees something this far away.
 fn sight(far: f32) -> f32 {
   if frame.mood.y <= 0. { return 1.; }
@@ -156,7 +121,6 @@ fn hand_light(n: vec3f) -> vec3f {
           * sunlit(frame.eye.xyz + frame.lamp.xyz * 0.9, level.x);
   return mix(around(level, world) + sun, vec3f(1.), opt.fullbright);
 }
-fn lamps(level: f32) -> vec3f { return vec3f(1., 0.58, 0.27) * 1.6 * glow(level) * opt.lamps + 0.0015; }
 
 fn in_sun(p: vec3f) -> vec3f {
   let c = frame.to_sun * vec4f(p, 1.);

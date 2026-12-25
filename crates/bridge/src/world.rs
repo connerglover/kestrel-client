@@ -1,7 +1,7 @@
 //! Keeps what the game says about its world and has Kestrel's renderer draw it.
 use crate::{
     block::Block,
-    hide::{OPEN, Walk},
+    hide::{OPEN, Sections, Walk},
     share::{FORMAT, Things},
     tiles::{Kind, Sprite, Tiles, short},
 };
@@ -51,7 +51,7 @@ pub struct World {
     renderer: Renderer,
     tiles: Tiles,
     /// Meshes by section, for each of the game's four kinds of block mesh.
-    sections: HashMap<[i32; 3], [Vec<Part>; 4]>,
+    sections: Sections<[Vec<Part>; 4]>,
     /// Blocks on their way, such as those a piston pushes, for one frame.
     moving: Vec<([i32; 3], Vec<Part>)>,
     /// Two triangles for every four corners, shared by all meshes.
@@ -63,7 +63,7 @@ pub struct World {
     /// Shapes for the card's own ray tracing, while a look asks for them.
     tracer: Option<Tracer>,
     /// Which sides of a section can be seen from each other through it.
-    sides: HashMap<[i32; 3], u64>,
+    sides: Sections<u64>,
     /// What the eye and the sun reach.
     walks: [Walk; 2],
     /// Leave out what other terrain hides.
@@ -753,7 +753,7 @@ fn convert(tiles: &Tiles, layer: usize, data: &[u8], rays: bool) -> Vec<Made> {
     made
 }
 
-fn corners(device: &g::Device, quads: u32) -> g::Buffer {
+pub fn corners(device: &g::Device, quads: u32) -> g::Buffer {
     let list: Vec<u32> = (0..quads)
         .flat_map(|q| [0, 1, 2, 0, 2, 3].map(|i| q * 4 + i))
         .collect();
@@ -797,7 +797,7 @@ fn casts(to_sun: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
         })
 }
 /// Whether any of a box could be in the picture.
-fn seen(to_clip: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
+pub fn seen(to_clip: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
     let mut out = [true; 5];
     for i in 0..8 {
         let p = [0, 1, 2].map(|a| if i >> a & 1 == 0 { low[a] } else { high[a] });
@@ -812,11 +812,11 @@ fn seen(to_clip: &[[f32; 4]; 4], low: [f32; 3], high: [f32; 3]) -> bool {
 }
 
 /// The room that a section takes. Plants and fluids reach slightly past it.
-fn around(corner: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+pub fn around(corner: [f32; 3]) -> ([f32; 3], [f32; 3]) {
     (corner.map(|n| n - 1.), corner.map(|n| n + 17.))
 }
 
-fn count(n: i32) -> Result<u32, String> {
+pub fn count(n: i32) -> Result<u32, String> {
     u32::try_from(n).map_err(|_| "A size was negative.".into())
 }
 
@@ -891,14 +891,14 @@ impl World {
             queue: queue.clone(),
             renderer,
             tiles,
-            sections: HashMap::new(),
+            sections: Sections::default(),
             moving: Vec::new(),
             most,
             origin: [0; 2],
             pack,
             revision: None,
             tracer: None,
-            sides: HashMap::new(),
+            sides: Sections::default(),
             walks: Default::default(),
             hides: true,
             counts: [0; 2],

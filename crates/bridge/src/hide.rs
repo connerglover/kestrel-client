@@ -5,7 +5,27 @@
 //! it, and each lets sight through from the side where the line comes in to the
 //! side where it leaves. The game works out which sides those are when it builds
 //! a section. The same goes for the light of the sun, which comes from far away.
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    hash::{BuildHasherDefault, Hasher},
+};
+
+/// Something for each section, by its place. Those are looked up thousands of
+/// times a frame, and nobody can choose them to make that slow.
+pub type Sections<T> = HashMap<[i32; 3], T, BuildHasherDefault<Quick>>;
+#[derive(Default)]
+pub struct Quick(u64);
+impl Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) {
+        for four in bytes.chunks(4) {
+            let n = four.iter().rev().fold(0, |n, b| n << 8 | u64::from(*b));
+            self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
 
 /// Down, up, north, south, west and east, as the game counts them.
 const SIDES: [(usize, i32); 6] = [(1, -1), (1, 1), (2, -1), (2, 1), (0, -1), (0, 1)];
@@ -58,7 +78,7 @@ impl Walk {
     /// a section are equally long, so each is done when its turn comes.
     fn spread(
         &mut self,
-        sides: &HashMap<[i32; 3], u64>,
+        sides: &Sections<u64>,
         ways: impl Fn([i32; 3], usize, i32) -> bool,
         seen: impl Fn([i32; 3]) -> bool,
     ) {
@@ -116,7 +136,7 @@ impl Walk {
         &mut self,
         [low, high]: [[i32; 3]; 2],
         eye: [i32; 3],
-        sides: &HashMap<[i32; 3], u64>,
+        sides: &Sections<u64>,
         seen: impl Fn([i32; 3]) -> bool,
     ) {
         self.clear(low, high);
@@ -135,7 +155,7 @@ impl Walk {
         &mut self,
         [low, high]: [[i32; 3]; 2],
         toward: [f32; 3],
-        sides: &HashMap<[i32; 3], u64>,
+        sides: &Sections<u64>,
         inside: impl Fn([i32; 3]) -> bool,
     ) {
         self.clear(low, high);
@@ -163,7 +183,7 @@ impl Walk {
         }
     }
     /// Let light into a section from those before it.
-    fn light(&mut self, p: [i32; 3], toward: [f32; 3], sides: &HashMap<[i32; 3], u64>) {
+    fn light(&mut self, p: [i32; 3], toward: [f32; 3], sides: &Sections<u64>) {
         let Some(here) = self.at(p).filter(|i| self.entered[*i] != OUT) else {
             return;
         };
@@ -202,7 +222,7 @@ mod tests {
         let one = |a: u64, b: u64| 1 << (a * 6 + b) | 1 << (b * 6 + a);
         pairs.iter().fold(0, |all, &(a, b)| all | one(a, b))
     }
-    fn wall(x: i32) -> HashMap<[i32; 3], u64> {
+    fn wall(x: i32) -> Sections<u64> {
         let cells = (-1..=5).flat_map(|y| (-4..=4).map(move |z| [x, y, z]));
         cells.map(|p| (p, SHUT)).collect()
     }
@@ -248,14 +268,14 @@ mod tests {
         // A floor at height 2. Only what is above it or in the middle matters, so
         // no light comes in from below its edge.
         let floor = (-4..=4).flat_map(|z| (-4..=4).map(move |x| ([x, 2, z], SHUT)));
-        let mut sides: HashMap<_, _> = floor.collect();
+        let mut sides: Sections<_> = floor.collect();
         let mut walk = Walk::default();
         let sun = [0.01, 0.9, 0.02];
         walk.shine(BOX, sun, &sides, |p| p[1] >= 1);
         assert!(walk.reached([0, 3, 0]) && walk.reached([0, 2, 0]));
         // Where the world ends, light comes in below the floor as well.
         assert!(walk.reached([4, 1, 0]));
-        let all: HashMap<_, _> = floor_around(&sides);
+        let all: Sections<_> = floor_around(&sides);
         walk.shine(BOX, sun, &all, |p| p[1] >= 1);
         assert!(!walk.reached([1, 1, 1]));
         // A hole lets it through, away from the sun.
@@ -268,7 +288,7 @@ mod tests {
         assert!(walk.reached([1, 1, 1]) && !walk.reached([0, 1, 1]) && walk.reached([2, 2, 2]));
     }
     /// The same floor with walls down from its edges.
-    fn floor_around(floor: &HashMap<[i32; 3], u64>) -> HashMap<[i32; 3], u64> {
+    fn floor_around(floor: &Sections<u64>) -> Sections<u64> {
         let edge = |p: &&[i32; 3]| p[0].abs() == 4 || p[2].abs() == 4;
         let walls = floor.keys().filter(edge).map(|p| ([p[0], 1, p[2]], SHUT));
         floor.iter().map(|(p, s)| (*p, *s)).chain(walls).collect()
@@ -297,7 +317,7 @@ mod tests {
                     }
                 }
             }
-            let mut sides = HashMap::new();
+            let mut sides = Sections::default();
             for y in BOX[0][1]..=BOX[1][1] {
                 for z in BOX[0][2]..=BOX[1][2] {
                     for x in BOX[0][0]..=BOX[1][0] {

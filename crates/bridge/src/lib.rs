@@ -19,6 +19,8 @@ mod host;
 mod media;
 mod notes;
 #[cfg(windows)]
+mod plain;
+#[cfg(windows)]
 mod profiles;
 #[cfg(windows)]
 mod share;
@@ -240,6 +242,20 @@ mod entry {
     ) -> i32 {
         call(at, size, |block| {
             under(Part::Terrain, |host| host.world(block))
+        })
+    }
+
+    /// The game is about to draw its blocks, and later its water. Kestrel does both.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_kestrel_Native_flat(
+        _: *mut c_void,
+        _: *mut c_void,
+        at: i64,
+        size: i32,
+        water: i32,
+    ) -> i32 {
+        call(at, size, |block| {
+            under(Part::Terrain, |host| host.flat(block, water != 0))
         })
     }
 

@@ -133,16 +133,6 @@ fn sharp_sample(uv: vec2f) -> vec3f {
 }
 
 @group(1) @binding(3) var bloom: texture_2d<f32>;
-fn filmic(x: vec3f) -> vec3f { // rolls bright light off gently, with deeper darks
-  return saturate(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14));
-}
-fn natural(x: vec3f) -> vec3f {
-  let peak = max(x.r, max(x.g, x.b));
-  let kept = x / max(peak, 1e-4);
-  // Very bright light shifts toward yellow and white, as with a real flame.
-  return mix(kept * roll(vec3f(peak)), roll(x), smoothstep(0.8, 3.5, peak));
-}
-fn roll(x: vec3f) -> vec3f { return select(1. - 0.3 * exp(-(x - 0.7) / 0.3), x, x < vec3f(0.7)); }
 // Falling drops, in rings around the eye. A drop is only a few millimeters
 // wide and falls about nine blocks in a second, so it is a thin, faint streak
 // that shows up in front of dark things. Farther ones melt into the haze. They
@@ -268,8 +258,7 @@ fn burning(color: vec3f, uv: vec2f) -> vec3f {
   let gloom = mix(1., mix(0.88, 0.80, frame.more.w), frame.side.w * outside * opt.adapt);
   color *= mix(1., wanted, opt.adapt) * exp2(opt.exposure) * gloom;
   color *= vec3f(1. + 0.18 * opt.warmth, 1., 1. - 0.18 * opt.warmth);
-  if opt.tone > 1.5 { color = filmic(color * 0.85); } else if opt.tone > 0.5 { color = natural(color); }
-  color = pow(saturate(color), vec3f(1. / 2.2));
+  color = develop(color, uv);
   color = mix(vec3f(luma(color)), color, opt.saturation);
   color = (color - 0.45) * opt.contrast + 0.45;
   color *= 1. - opt.vignette * smoothstep(0.25, 0.9, length(uv - 0.5)) * 0.8;

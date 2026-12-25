@@ -127,52 +127,6 @@ fn crease(p: vec3f, n: vec3f, pixel: vec2f) -> f32 {
   }
   return saturate(1. - sum / 10. * 1.9);
 }
-// One field for all weather: rain lets more of it turn into cloud, so clouds
-// grow where they already are until they close.
-fn cloud_field(p: vec3f, detail: i32) -> f32 {
-  let q = (p + frame.origin.xyz) * vec3f(0.013, 0.03, 0.013) + vec3f(frame.up.w * 0.012, 0., 0.);
-  let f = noise(q) * 0.55 + noise(q * 2.3 + 7.) * 0.28;
-  if detail > 0 { return f + noise(q * 5.1 + 3.) * 0.17; }
-  return f + 0.085;
-}
-fn cloud(p: vec3f, detail: i32) -> f32 {
-  return saturate((cloud_field(p, detail) - (0.84 - 0.5 * opt.cover - 0.35 * frame.side.w)) * 5.);
-}
-fn clouds(d: vec3f, behind: vec3f, pixel: vec2f) -> vec3f {
-  if opt.clouds == 0. || abs(d.y) < 0.01 { return behind; }
-  let low = 192.; let tall = 34.;
-  let a = (low - frame.eye.y) / d.y; let b = (low + tall - frame.eye.y) / d.y;
-  let t0 = max(min(a, b), 0.);
-  let t1 = max(a, b);
-  if t0 > 1400. || t1 <= t0 { return behind; }
-  let fade = smoothstep(1100., 250., t0) * smoothstep(0.02, 0.14, abs(d.y));
-  let sun = frame.lamp_color.rgb * frame.lamp.w;
-  let base = sky_around(vec3f(0., 1., 0.));
-  let toward = pow(saturate(dot(d, frame.lamp.xyz)), 8.);
-  if opt.clouds < 1.5 {
-    if a < 0. { return behind; }
-    let m = cloud(frame.eye.xyz + d * a, 1);
-    return mix(behind, base * 0.9 + sun * 0.22, saturate(m) * 0.9 * fade);
-  }
-  let steps = 18;
-  let stride = min((t1 - t0) / f32(steps), 12.);
-  var t = t0 + stride * random(pixel, 7u).x;
-  var left = 1.; var sum = vec3f(0.);
-  for (var i = 0; i < steps && left > 0.03; i++) {
-    let p = frame.eye.xyz + d * t;
-    let h = saturate((p.y - low) / tall);
-    let m = cloud(p, 1) * smoothstep(0., 0.15, h) * smoothstep(1., 0.45, h);
-    if m > 0.01 {
-      let shade = cloud(p + frame.lamp.xyz * 6., 0) + cloud(p + frame.lamp.xyz * 14., 0);
-      let bright = exp(-shade * 1.3) * (0.3 + 0.9 * toward) + 0.04;
-      let part = exp(-m * stride * 0.09);
-      sum += (sun * bright + base * (0.35 + 0.4 * h)) * left * (1. - part);
-      left *= part;
-    }
-    t += stride;
-  }
-  return mix(behind, behind * left + sum, fade);
-}
 // The underside of rain clouds: lumps of thick and thin cloud. They spread out
 // from the clouds that are already there, at the same height and with the same
 // wind, and a storm only makes them thicker and darker.
@@ -230,35 +184,6 @@ fn flashed(p: vec3f, m: Matter, v: vec3f, level: vec2f) -> vec3f {
   }
   return power * open * (m.albedo * (1. - m.metal) * (facing * clear + 0.10 * m.open) + shine(m.n, v, l, max(m.rough, 0.12), m.f0) * clear * opt.gloss);
 }
-fn heavens(d: vec3f, pixel: vec2f) -> vec3f {
-  if frame.mood.x == 1. { return sky(d); }
-  if frame.mood.x == 2. {
-    // Slow purple mist with faint stars.
-    let mist = noise(d * 4. + 9.) * noise(d * 13. + frame.eye.w * 0.01);
-    let q = d * 150.;
-    let star = smoothstep(0.996, 1., point_noise(floor(q))) * smoothstep(0.45, 0.05, length(fract(q) - 0.5));
-    return sky(d) + vec3f(0.05, 0.028, 0.085) * mist + vec3f(0.35, 0.28, 0.45) * star;
-  }
-  var c = sky(d);
-  let toward = dot(d, frame.sun.xyz);
-  let up = smoothstep(-0.02, 0.03, d.y) * (1. - frame.side.w);
-  c += frame.lamp_color.rgb * 60. * smoothstep(0.99925, 0.9995, toward) * up * step(-0.05, frame.sun.y) * opt.sunlight;
-  let moon = smoothstep(0.9993, 0.9996, -toward) * up;
-  c += vec3f(0.75, 0.82, 1.) * moon * (0.5 + 0.8 * noise(d * 90.)) * (1. - frame.sun.w * 0.8);
-  // Stars turn with the sun.
-  let dark = pow(1. - frame.sun.w, 3.) * (1. - frame.side.w);
-  if dark > 0.01 && d.y > 0. && moon < 0.01 {
-    let axis = vec3f(0., 0., 1.);
-    let east = vec3f(frame.sun.x, frame.sun.y, 0.);
-    let q = vec3f(dot(d, east), dot(d, cross(axis, east)), d.z) * 140.;
-    let r = point_noise(floor(q));
-    let f = length(fract(q) - 0.5);
-    c += smoothstep(0.9965, 1., r) * smoothstep(0.45, 0.05, f) * dark * smoothstep(0., 0.25, d.y)
-       * mix(vec3f(1., 0.8, 0.6), vec3f(0.7, 0.85, 1.), fract(r * 9173.)) * 1.4;
-  }
-  if frame.side.w > 0.98 { return cover(d, c); }
-  return cover(d, clouds(d, c, pixel));
-}
 fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
   let size = vec2f(textureDimensions(guide));
   let spot = uv * size - 0.5; let corner = floor(spot); let f = spot - corner;
@@ -284,7 +209,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
   var far = distance(p, frame.eye.xyz);
   var level = vec2f(1., 0.);
   if z >= 1. {
-    color = select(heavens(d, at.xy), sky(d), water);
+    color = select(cover(d, heavens(d, at.xy)), sky(d), water);
     far = 400.;
   } else {
     let m = matter_of(textureLoad(colors, c, 0), textureLoad(normals, c, 0), textureLoad(light_levels, c, 0), textureLoad(matters, c, 0));
@@ -339,7 +264,7 @@ fn soft_bounce(uv: vec2f, n: vec3f, far: f32) -> vec3f {
     let deep = frame.fluid.rgb * (sky_around(vec3f(0., 1., 0.)) * glow(light_at(frame.eye.xyz).x) + 0.02);
     color = mix(deep, color, exp(-depth_of * vec3f(1.6, 0.8, 0.6)));
   } else if z < 1. && opt.fog > 0. {
-    let amount = 1. - exp(-pow(far * haze() * opt.fog, 2.));
+    let amount = fogged(d, far);
     // Caves close by stay dark. Far away, what is in between is open air.
     let bright = select(max(smoothstep(0., 0.6, level.x), smoothstep(48., 128., far)), 1., frame.mood.x > 0.);
     color = mix(color, sky(normalize(vec3f(d.x, max(d.y, 0.04), d.z))) * bright, amount);

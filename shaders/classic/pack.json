@@ -1,0 +1,33 @@
+{
+  "name": "Classic",
+  "note": "Minecraft's own look",
+  "plain": true,
+  "pages": [
+    {"id": "camera", "label": "Camera", "controls": [
+      "fov", "bobbing", "distance", "shoulder", "hand", "hand_fov"
+    ]},
+    {"id": "video", "label": "Minecraft's graphics", "controls": [
+      {"id": "graphics", "label": "Graphics", "kind": "choice", "choices": ["Fast", "Fancy"], "default": "Fancy"},
+      {"id": "smooth", "label": "Smooth lighting", "kind": "choice", "choices": ["Off", "Some", "Full"], "default": "Full"},
+      {"id": "bright", "label": "Brightness", "kind": "slider", "min": 0, "max": 100, "step": 1, "default": 0, "unit": "%", "low": "Moody", "high": "Bright"},
+      {"id": "old_clouds", "label": "Clouds", "kind": "choice", "choices": ["Off", "Fast", "Fancy"], "default": "Fancy"},
+      {"id": "mc_particles", "label": "Particles", "kind": "choice", "choices": ["Minimal", "Fewer", "All"], "default": "All"},
+      {"id": "entity_shadows", "label": "Round shadows under creatures", "kind": "toggle", "default": true},
+      {"id": "mip", "label": "Distant texture smoothing", "kind": "slider", "min": 0, "max": 4, "step": 1, "default": 4, "low": "Off"},
+      {"id": "alt_blocks", "label": "Vary repeated blocks", "kind": "toggle", "default": true, "note": "Turns some grass and stone so they look less tiled."}
+    ]},
+    {"id": "extras", "label": "Extras", "controls": [
+      {"id": "fullbright", "default": 0, "note": "Shows everything as bright as in daylight."},
+      {"id": "mc_fog", "label": "Distance fog", "kind": "toggle", "default": true},
+      {"id": "mc_clear_water", "label": "Clear water", "kind": "toggle", "default": false},
+      {"id": "mc_sky", "label": "Sky, sun, moon and stars", "kind": "toggle", "default": true},
+      {"id": "mc_weather", "label": "Rain and snow", "kind": "toggle", "default": true},
+      {"id": "mc_vignette", "label": "Dark corners", "kind": "toggle", "default": true},
+      {"id": "mc_moves", "label": "Moving textures", "kind": "toggle", "default": true, "note": "Water, lava, fire and portals."}
+    ]}
+  ],
+  "presets": [
+    {"id": "fast", "label": "Fast", "values": {"graphics": "Fast", "smooth": "Some", "old_clouds": "Fast", "mc_particles": "Fewer", "entity_shadows": false, "mc_vignette": false}},
+    {"id": "fancy", "label": "Fancy", "values": {}}
+  ]
+}

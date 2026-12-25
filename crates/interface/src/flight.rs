@@ -420,9 +420,9 @@ pub fn way([w, h]: [u32; 2], way: Way, land: Option<&Picture>) -> Picture {
 }
 static POSES: std::sync::OnceLock<[Pose; 3]> = std::sync::OnceLock::new();
 
-/// The same view in the original, the balanced and the cinematic look: an idea of
-/// each, not what the game draws.
-pub fn looks() -> [Picture; 3] {
+/// The same view in each of the five shaders, from Competitive to Photoreal: an idea
+/// of each, not what the game draws.
+pub fn looks() -> [Picture; 5] {
     let when = Moment {
         hour: 16.5,
         days: 0.,
@@ -443,9 +443,11 @@ pub fn looks() -> [Picture; 3] {
         picture
     };
     [
+        treat(0.8, 0.85, [1.1; 3]),
         treat(0.94, 0.92, [1.; 3]),
         treat(1.12, 1.2, [1.03, 1., 0.97]),
-        treat(1.3, 1.1, [1.02, 0.86, 0.78]),
+        treat(1.25, 1.6, [1.08, 0.9, 1.04]),
+        treat(1.25, 0.75, [0.98, 0.92, 0.86]),
     ]
 }
 

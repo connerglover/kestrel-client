@@ -1,15 +1,25 @@
 # Shader packs
 
 The game describes its world. A shader pack turns that into the picture, camera included.
-The built-in pack is [shaders/kestrel](../shaders/kestrel). It covers everything from fullbright PvP to ray-traced light.
+Kestrel has five shaders. Players choose one in Settings, Graphics, and then a preset of it.
+
+| Shader | Look | Presets |
+| --- | --- | --- |
+| [Competitive](../shaders/competitive) | Minecraft without fog, clouds, rain or anything else in the way | One |
+| [Classic](../shaders/classic) | The same picture as Minecraft's, with Minecraft's video settings | Fast, Fancy |
+| [Enhanced](../shaders/enhanced) | Minecraft with shadows, modern light and water, thick clouds and waving plants | 1 to 4 |
+| [Fantasy](../shaders/fantasy) | A painting: strong colors, mist, northern lights. Water, fire and particles stay Minecraft's | 1 to 4 |
+| [Photoreal](../shaders/photoreal) | As light, water, fire and weather are in reality | 1 to 4 |
+
+Kestrel's wgpu renderer draws all five. For Competitive and Classic it uses the game's own meshes, light and fog (`crates/bridge/src/plain.rs`). The others share the files in [shaders/kestrel](../shaders/kestrel). What makes each one its own is `art.wgsl`: the sky, fog, clouds, lamp light, water colors and the way the picture is developed.
 
 ## Make one
 
 1. In the game's folder, make a folder such as `minecraft/game/shaders/mine`.
-2. Copy `pack.json` from the built-in pack into it. Any other file is optional. Kestrel's own takes the place of missing ones.
-3. Choose the pack in Settings, Look.
+2. Copy `pack.json` from `shaders/kestrel` into it, and `art.wgsl` for a style of its own. Any other file is optional. Kestrel's own takes the place of missing ones.
+3. Choose the pack in Settings, Graphics.
 
-Edited files take effect within a second while the game runs. If a shader doesn't compile, the last working picture stays and the pause menu shows the error. The Original look never uses a pack.
+Edited files take effect within a second while the game runs. If a shader doesn't compile, the last working picture stays and the pause menu shows the error.
 
 ## Settings
 

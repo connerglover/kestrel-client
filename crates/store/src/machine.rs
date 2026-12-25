@@ -1,5 +1,6 @@
 //! Which settings suit a computer. The launcher and the game ask the same, and
 //! nothing about the computer leaves it.
+use crate::looks;
 
 /// What a computer has.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,14 +43,6 @@ pub struct Line {
     pub new: bool,
 }
 
-/// Kestrel's looks from the lightest to the heaviest.
-const LOOKS: [(&str, &str); 5] = [
-    ("potato", "Potato"),
-    ("competitive", "Competitive"),
-    ("balanced", "Balanced"),
-    ("cinematic", "Cinematic"),
-    ("photoreal", "Photoreal"),
-];
 /// The frame rate limit in words.
 pub fn limit(frames: u32) -> String {
     match frames {
@@ -108,27 +101,43 @@ impl Machine {
     pub fn aim(&self) -> u32 {
         (self.hz / 10 * 10).clamp(60, 360)
     }
-    /// A look to change to, by its place in the list. The original look and the
-    /// player's own ones stay, unless one was measured and is too slow.
-    fn lighter(&self, mine: &Mine) -> Option<usize> {
-        let most = match (self.strong, self.hz) {
+    /// The step of a heavy shader that this computer can be expected to draw, where
+    /// 0 is none of them.
+    fn most(&self) -> u32 {
+        match (self.strong, self.hz) {
             (false, _) => 0,
             (true, 200..) => 1,
             _ => 2,
-        };
-        let at = LOOKS.iter().position(|l| l.0 == mine.look.0);
-        match (at, mine.fast) {
-            _ if mine.look.0 == "original" => None,
-            (_, Some(true)) => None,
-            (Some(at), Some(false)) => Some(at.checked_sub(1)?.min(most)),
-            (Some(at), None) => (at > most).then_some(most),
-            (None, Some(false)) => Some(most),
-            (None, None) => None,
         }
     }
-    /// The id of the look to change to, if another one is better.
-    pub fn look(&self, mine: &Mine) -> Option<&'static str> {
-        Some(LOOKS[self.lighter(mine)?].0)
+    /// What to start with here.
+    pub fn first(&self) -> String {
+        match self.most() {
+            0 => "fancy".into(),
+            step => format!("enhanced{step}"),
+        }
+    }
+    /// The id of the look to change to, if another one is better. Which shader it
+    /// is stays the player's choice for as long as it has a lighter step.
+    pub fn look(&self, mine: &Mine) -> Option<String> {
+        let most = self.most();
+        let to = match (looks::pack_of(&mine.look.0), mine.fast) {
+            (_, Some(true)) | (None, None) => return None,
+            _ if looks::plain(&mine.look.0) => return None,
+            (Some((pack, step)), fast) => {
+                let step = step.unwrap_or(1);
+                let to = if fast.is_some() { step - 1 } else { step }.min(most);
+                match (to, pack) {
+                    _ if to == step => return None,
+                    (0, "photoreal" | "fantasy") if most > 0 => "enhanced1".into(),
+                    (0, _) => "fast".into(),
+                    _ => format!("{pack}{to}"),
+                }
+            }
+            (None, Some(false)) if most > 0 => format!("enhanced{most}"),
+            (None, Some(false)) => "fast".into(),
+        };
+        Some(to)
     }
     /// What would change, and what stays.
     pub fn lines(&self, mine: &Mine) -> Vec<Line> {
@@ -152,7 +161,7 @@ impl Machine {
         };
         // More chunks would only make a slow game slower.
         let chunks = self.chunks_for(mine);
-        let look = self.lighter(mine).map(|at| LOOKS[at].1);
+        let look = self.look(mine).map(|id| looks::name(&id));
         let why = match mine.fast {
             Some(false) => format!("Yours was too slow for {} Hz", self.hz),
             _ => format!("Draws faster, for {} Hz", self.hz),
@@ -163,7 +172,7 @@ impl Machine {
             line(
                 "Look",
                 &why,
-                look.unwrap_or(&mine.look.1).into(),
+                look.unwrap_or_else(|| mine.look.1.clone()),
                 mine.look.1.clone(),
             ),
             line(
@@ -186,7 +195,7 @@ impl Machine {
             ),
         ];
         // Minecraft's own drawing has nothing that Kestrel could lower.
-        if mine.look.0 != "original" {
+        if !looks::plain(&mine.look.0) {
             let note = "Lowers effects for a moment instead of dropping frames";
             all.push(line("Adaptive quality", note, on(true), on(mine.adaptive)));
         }
@@ -239,22 +248,27 @@ mod tests {
             machine(true, 144, 12),
             machine(false, 60, 8),
         );
-        assert_eq!(fast.look(&mine("cinematic", None)), Some("competitive"));
-        assert_eq!(fast.look(&mine("cinematic", Some(true))), None);
-        assert_eq!(usual.look(&mine("cinematic", None)), Some("balanced"));
+        let to = |m: &Machine, look, fast| m.look(&mine(look, fast)).unwrap_or_default();
+        assert_eq!(to(&fast, "enhanced3", None), "enhanced1");
+        assert_eq!(to(&fast, "enhanced3", Some(true)), "");
+        assert_eq!(to(&usual, "fantasy4", None), "fantasy2");
+        assert_eq!(to(&usual, "photoreal2", Some(false)), "photoreal1");
+        assert_eq!(to(&usual, "photoreal1", Some(false)), "enhanced1");
+        assert_eq!(to(&usual, "enhanced1", Some(false)), "fast");
+        assert_eq!(to(&usual, "enhanced2", None), "");
+        assert_eq!(to(&weak, "fantasy2", None), "fast");
+        assert_eq!(to(&usual, "own-1", None), "");
+        assert_eq!(to(&usual, "own-1", Some(false)), "enhanced2");
+        assert_eq!(to(&weak, "fancy", Some(false)), "");
+        assert_eq!(to(&weak, "competitive", Some(false)), "");
         assert_eq!(
-            usual.look(&mine("balanced", Some(false))),
-            Some("competitive")
+            (weak.first(), usual.first()),
+            ("fancy".into(), "enhanced2".into())
         );
-        assert_eq!(weak.look(&mine("balanced", None)), Some("potato"));
-        assert_eq!(weak.look(&mine("potato", Some(false))), None);
-        assert_eq!(usual.look(&mine("own-1", None)), None);
-        assert_eq!(usual.look(&mine("own-1", Some(false))), Some("balanced"));
-        assert_eq!(weak.look(&mine("original", Some(false))), None);
         let few = Mine {
             chunks: 6,
             busy: Some(0.9),
-            ..mine("balanced", Some(false))
+            ..mine("enhanced2", Some(false))
         };
         assert_eq!((usual.chunks_for(&few), weak.chunks_for(&few)), (6, 6));
         assert_eq!(
@@ -264,7 +278,7 @@ mod tests {
             }),
             16
         );
-        let lines = usual.lines(&mine("original", None));
+        let lines = usual.lines(&mine("fancy", None));
         assert_eq!(lines.len(), 4);
         assert_eq!((lines[0].new, lines[1].new), (false, false));
         assert_eq!(lines[1].note, "Stays as it is");
@@ -273,6 +287,6 @@ mod tests {
             lines[2].note,
             "Just above your display, for the least delay. Now 120 FPS"
         );
-        assert_eq!(usual.lines(&mine("balanced", None)).len(), 5);
+        assert_eq!(usual.lines(&mine("enhanced2", None)).len(), 5);
     }
 }

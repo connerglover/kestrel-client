@@ -2174,13 +2174,13 @@ part HudWord(kind, words, unit) {
   }
 }
 part SetupWorld() {
-  SetupTitle("How should the world look?", "The recommended settings fit your graphics card and display. Nothing is sent anywhere.")
+  SetupTitle("How should the world look?", "The recommended settings fit your graphics card and display. You can change the shader in the game at any time. Nothing is sent anywhere.")
   row {
     gap: 8  shrink: 0
-    each l in [["original", "Original", "As Minecraft draws it"], ["balanced", "Balanced", "Real light, familiar look"], ["cinematic", "Cinematic", "Soft shadows, hazy air"]] {
+    each l in [["competitive", "Competitive", "Clear and fast"], ["classic", "Classic", "As Minecraft looks"], ["enhanced", "Enhanced", "With modern light"], ["fantasy", "Fantasy", "Like a painting"], ["photoreal", "Photoreal", "Like a photograph"]] {
       column {
         let here = look_now == pick(l, 0)
-        label: pick(l, 1) + " look" + (here ? ", chosen" : "")
+        label: pick(l, 1) + " shader" + (here ? ", chosen" : "")
         grow: 1  width: 0  padding: 6  radius: 2  border: 2  border_color: here ? accent : clear  fill: hover ? hovered : faint
         on click { set look_pick = pick(l, 0) }
         box { height: short ? 92 : 108  clip: true  fill: slot  if len(setup.looks) > 0 { image { source: pick(setup.looks, index)  width: 100%  height: 100%  crisp: true } } }

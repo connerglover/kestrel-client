@@ -124,7 +124,6 @@ pub struct Places<'a> {
 /// The page where a group of settings is, by the name the menu gives it.
 fn place(page: &Value) -> String {
     match &*page.field("id").text() {
-        "display_old" => "View".into(),
         "sound_mix" | "sound_home" => "Sound".into(),
         "home" | "general_game" => "Menus".into(),
         _ => page.field("label").text().to_string(),
@@ -213,15 +212,16 @@ pub fn find(query: &str, all: &Places) -> Value {
             add(text, "page", title, "Page".into(), &(*id).into());
         }
     }
-    for look in all.shader.field("presets").list() {
-        let title = name(look, "label");
-        let more = match &*look.field("id").text() {
-            "potato" => "lag laggy slow freezing freezes freeze stutter performance fps faster",
-            "competitive" => "pvp fullbright",
+    for pack in all.shader.field("packs").list() {
+        let title = name(pack, "label");
+        let more = match &*pack.field("id").text() {
+            "competitive" => "pvp fullbright lag laggy slow freezing freeze stutter fps faster",
+            "classic" => "original vanilla minecraft lag slow performance fps faster",
+            "photoreal" => "realistic real",
             _ => "",
         };
-        let text = format!("{title} look preset {more}");
-        add(text, "look", &title, "Look".into(), look);
+        let text = format!("{title} shader look preset {more}");
+        add(text, "look", &title, "Shader".into(), pack);
     }
     let pages = all.shader.field("pages");
     let pages = pages.list().iter().map(|p| ("View, ", p));

@@ -1427,6 +1427,7 @@ mod tests {
                         self.options.slide(&id, c.args[1].num().unwrap());
                     }
                     ("shader_preset", Some(id)) => self.options.preset(&id),
+                    ("shader_pack", Some(id)) => self.options.choose_pack(&id),
                     ("option_type", Some(id)) => self.options.type_in(&id, &c.args[1].text()),
                     _ => out.push(c.name.to_string()),
                 }
@@ -1457,8 +1458,11 @@ mod tests {
         w.done();
         assert_eq!(w.options.lens("fov"), 31.);
         assert!(!w.options.shaders());
-        w.click("Balanced");
+        w.click("Shader, Classic");
+        w.click("Enhanced, Minecraft with modern light");
         assert!(w.options.shaders());
+        w.click("Preset 4");
+        assert_eq!(w.options.label(), "Enhanced 4");
         w.click("Camera, open");
         w.click("Light and shadow, closed");
         w.click("Sun and moon shadows, on");
@@ -1745,7 +1749,7 @@ mod tests {
         assert!(!names(&w).iter().any(|n| n.starts_with("Profile")));
         let facts = serde_json::json!({
             "profiles": [
-                {"id": 1, "index": 0, "name": "Default", "here": true, "look": "Balanced", "plugins": 4, "account": ""},
+                {"id": 1, "index": 0, "name": "Default", "here": true, "look": "Enhanced 2", "plugins": 4, "account": ""},
                 {"id": 2, "index": 1, "name": "Bed Wars", "here": false, "look": "Competitive", "plugins": 1, "account": "Robin_1"}],
             "profile": {"id": 1, "name": "Default"}, "safe": true,
             "backups": [
@@ -1764,7 +1768,7 @@ mod tests {
         w.click("Profile, Default");
         assert!(names(&w).contains(&"Use Bed Wars".to_string()));
         w.click("All profiles");
-        assert!(sees(&w, "Balanced, 4 plugins on"));
+        assert!(sees(&w, "Enhanced 2, 4 plugins on"));
         assert!(sees(&w, "Competitive, 1 plugin on, plays as Robin_1"));
         assert!(!names(&w).contains(&"Use Default".to_string()));
         assert!(!names(&w).contains(&"Delete Default".to_string()));
@@ -1805,7 +1809,7 @@ mod tests {
         let mut w = Walk::new(dir.path());
         let facts = serde_json::json!({
             "keys": [{"label": "Movement", "keys": []}],
-            "profiles": [{"id": 1, "index": 0, "name": "Default", "here": true, "look": "Balanced", "plugins": 4, "account": ""}],
+            "profiles": [{"id": 1, "index": 0, "name": "Default", "here": true, "look": "Enhanced 2", "plugins": 4, "account": ""}],
             "profile": {"id": 1, "name": "Default"},
             "plugins": [{"id": "fps", "name": "FPS", "note": "", "on": true, "settings": []}],
             "layout": {"hud": false, "menu": false}, "speed": {"any": false},
@@ -1821,7 +1825,7 @@ mod tests {
         w.click("Done");
         // The same pages as before, one step below Options.
         let pages = [
-            "Look and shaders",
+            "Graphics",
             "Video settings",
             "World",
             "Music and sounds",

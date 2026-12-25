@@ -113,7 +113,7 @@ final class News {
         all.addProperty("max_fps", o.maxFramerate);
         all.addProperty("view", o.viewDistance);
         all.addProperty("gui", new String[] {"Auto", "Small", "Normal", "Large"}[o.guiScale & 3]);
-        all.addProperty("particles", new String[] {"All", "Fewer", "Minimal"}[Math.min(2, Math.max(0, o.particle))]);
+        all.addProperty("mc_particles", new String[] {"All", "Fewer", "Minimal"}[Math.min(2, Math.max(0, o.particle))]);
         all.addProperty("mip", o.mipmapLevels);
         all.addProperty("alt_blocks", o.alternativeBlocks);
         all.addProperty("graphics", o.fancyGraphics ? "Fancy" : "Fast");
@@ -121,7 +121,12 @@ final class News {
         all.addProperty("bright", o.gamma * 100);
         all.addProperty("old_clouds", new String[] {"Off", "Fast", "Fancy"}[Math.min(2, Math.max(0, o.cloudMode))]);
         all.addProperty("entity_shadows", o.entityShadows);
-        all.addProperty("anaglyph", o.anaglyph3d);
+        all.addProperty("mc_fog", World.fog);
+        all.addProperty("mc_clear_water", World.clearWater);
+        all.addProperty("mc_sky", World.sky);
+        all.addProperty("mc_weather", World.weather);
+        all.addProperty("mc_vignette", World.vignette);
+        all.addProperty("mc_moves", World.moving);
         for (Map.Entry<String, SoundCategory> s : SOUNDS.entrySet()) {
             all.addProperty(s.getKey(), o.getSoundVolume(s.getValue()) * 100);
         }
