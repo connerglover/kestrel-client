@@ -14,6 +14,8 @@ const LONG: usize = 5000;
 const SHOWN: usize = 100;
 /// How many show while playing, and for how many seconds.
 const NEW: usize = 24;
+/// How many while the player holds the key for more.
+const PEEK: usize = 60;
 const FILTERS: usize = 200;
 /// The same message this much later is a new one.
 const SAME: f64 = 60.;
@@ -71,6 +73,8 @@ struct Line {
     text: String,
     by: String,
     mention: bool,
+    /// The number of the writer's head, or -1.
+    face: f64,
     /// The player wrote it.
     own: bool,
     /// Its parts with their colors, ready for the theme.
@@ -91,6 +95,14 @@ pub struct Look {
     pub times: bool,
     pub clear: bool,
     pub long: bool,
+    /// The kinds of messages stay above the open chat.
+    pub tabs: bool,
+    pub faces: bool,
+    /// Leave out who joins and leaves, and achievements.
+    pub joins: bool,
+    pub awards: bool,
+    /// The player holds the key to see more.
+    pub peek: bool,
     /// The same message again joins the last one.
     pub compact: bool,
     /// How many seconds a new message stays on the HUD. 0 never hides the newest.
@@ -121,6 +133,28 @@ fn names(text: &str, name: &str) -> bool {
             let after = text[at + name.len()..].chars().next();
             !before.is_some_and(part) && !after.is_some_and(part)
         })
+}
+
+/// Someone joined or left, in the game's words and those of the largest servers.
+fn moves(text: &str) -> bool {
+    let known = [
+        " joined the game",
+        " left the game",
+        " joined the lobby",
+        " has joined",
+        " has left",
+        " has quit",
+    ];
+    known.iter().any(|w| text.contains(w)) && text.split_whitespace().count() <= 8
+}
+/// Only for the player: whispers, and what servers write as "From" and "To".
+fn private(text: &str) -> bool {
+    let start = text.split(':').next().unwrap_or_default();
+    text.contains(':')
+        && (start.starts_with("From ")
+            || start.starts_with("To ")
+            || start.ends_with(" whispers to you")
+            || start.starts_with("You whisper to "))
 }
 
 impl Chat {
@@ -158,6 +192,12 @@ impl Chat {
         let (text, by) = (word("text"), word("by"));
         // What the player wrote and what the game itself says always shows.
         let own = message["own"] == true || by.eq_ignore_ascii_case(me);
+        let plain = by.is_empty()
+            && (self.look.joins && moves(&text)
+                || self.look.awards && text.contains(" has just earned the achievement "));
+        if !own && plain {
+            return true;
+        }
         if !own && self.hides(&text, &by) {
             let hide = &mut self.kept.value;
             if hide.day != today {
@@ -191,6 +231,7 @@ impl Chat {
             id: message["id"].as_f64().unwrap_or(0.),
             time: word("time"),
             mention,
+            face: message["face"].as_f64().unwrap_or(-1.),
             own: by.eq_ignore_ascii_case(me),
             text,
             by,
@@ -214,7 +255,7 @@ impl Chat {
     }
     /// What a theme needs to show messages the way the player chose. The
     /// theme's letters are smaller than the game's, so more of them fit.
-    pub fn look(&self) -> [(&'static str, Value); 10] {
+    pub fn look(&self) -> [(&'static str, Value); 14] {
         let l = &self.look;
         let n = |n: f32| Value::from(f64::from(n));
         [
@@ -227,8 +268,12 @@ impl Chat {
             ("scale", n(l.scale)),
             ("wide", n(l.width.floor())),
             ("rows", n((l.closed / 9.).floor())),
+            ("tall", n((l.open / 9.).floor())),
             ("times", l.times.into()),
             ("clear", l.clear.into()),
+            ("tabs", l.tabs.into()),
+            ("faces", l.faces.into()),
+            ("peek", l.peek.into()),
         ]
     }
     /// The newest messages, which fade before they go.
@@ -237,10 +282,12 @@ impl Chat {
             return Value::Null;
         }
         let stays = match self.look.stay {
+            _ if self.look.peek => f64::INFINITY,
             0. => f64::INFINITY,
             some => some,
         };
-        let new = self.lines.iter().rev().take(NEW);
+        let most = if self.look.peek { PEEK } else { NEW };
+        let new = self.lines.iter().rev().take(most);
         let new: Vec<_> = new.take_while(|l| now - l.came < stays).collect();
         let line = |l: &Line| {
             // Steps, so that the HUD rests in between.
@@ -251,6 +298,11 @@ impl Chat {
                 ("runs", l.runs.clone()),
                 ("mention", l.mention.into()),
                 ("left", (left * left).into()),
+                (
+                    "fresh",
+                    (((now - l.came) / 0.15).clamp(0., 1.) * 8.).ceil().into(),
+                ),
+                ("face", l.face.into()),
             ])
         };
         new.into_iter().rev().map(line).collect()
@@ -300,6 +352,7 @@ impl Chat {
                 "Players" => !l.by.is_empty(),
                 "Server" => l.by.is_empty(),
                 "Mentions" => l.mention,
+                "Private" => private(&l.text),
                 _ => true,
             };
             kind && l.text.to_lowercase().contains(&find)
@@ -316,6 +369,7 @@ impl Chat {
                 ("by", l.by.as_str().into()),
                 ("own", l.own.into()),
                 ("mention", l.mention.into()),
+                ("face", l.face.into()),
             ])
         });
         let lines: Value = lines.collect();
@@ -328,6 +382,7 @@ impl Chat {
             ("words", list(&hide.words)),
             ("players", list(&hide.players)),
             ("hidden", f64::from(hidden).into()),
+            ("kind", self.kind.as_str().into()),
         ])
     }
 }
@@ -405,6 +460,24 @@ mod tests {
         let (mut c, _) = Chat::open(dir.path());
         assert_eq!(c.data(day).field("hidden").num(), Some(2.));
         assert_eq!(c.data("2026-12-24").field("hidden").num(), Some(0.));
+        say(&mut c, "", "From [VIP] Alex: hello");
+        say(&mut c, "", "To Alex: hi");
+        say(&mut c, "Alex", "Alex: From: here");
+        assert_eq!(count(&mut c, "", "Private"), 2);
+        (c.look.joins, c.look.awards) = (true, true);
+        assert!(say(&mut c, "", "Alex joined the game"));
+        assert!(say(&mut c, "", "Alex left the game"));
+        assert!(!say(&mut c, "Alex", "Alex: who left"));
+        assert!(!say(
+            &mut c,
+            "",
+            "There are ten beds in this game and only one of them is left"
+        ));
+        assert!(say(
+            &mut c,
+            "",
+            "Alex has just earned the achievement [Taking Inventory]"
+        ));
         c.show("player", "Spammer");
         assert!(!say(&mut c, "Spammer", "Spammer: hi"));
     }

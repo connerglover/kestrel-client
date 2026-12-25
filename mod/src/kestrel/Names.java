@@ -4,15 +4,36 @@ import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.PlayerListEntry;
+import net.minecraft.client.util.DefaultSkinHelper;
 
 /** Hides player names in every text that is drawn, for streaming and recording. */
 public final class Names {
     static int hide;
+    static int skins;
     /** Every name seen so far, so that messages of players who left stay hidden. */
     private static final Set<String> SEEN = new HashSet<String>();
     private static long looked;
 
     private Names() {}
+
+    private static boolean plain(Object who) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return Plugins.get(skins, 0) > 0 && client.getSession() != null
+                && !((PlayerListEntry) who).getProfile().getName().equalsIgnoreCase(client.getSession().getUsername());
+    }
+
+    /** Other players look like the ones without a skin of their own. */
+    public static Object skin(Object own, Object who) {
+        return plain(who) ? DefaultSkinHelper.getTexture(((PlayerListEntry) who).getProfile().getId()) : own;
+    }
+
+    public static Object model(Object own, Object who) {
+        return plain(who) ? DefaultSkinHelper.getModel(((PlayerListEntry) who).getProfile().getId()) : own;
+    }
+
+    public static Object cape(Object own, Object who) {
+        return plain(who) ? null : own;
+    }
 
     // shortcut: names that a server splits with color codes stay, until someone misses it.
     public static String hide(String text) {

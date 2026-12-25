@@ -29,7 +29,40 @@ final class Players {
     private static String last = "";
     private static boolean held;
 
+    /** Those who wrote in the chat. Their numbers start where the list's end. */
+    private static final List<PlayerListEntry> FACES = new ArrayList<PlayerListEntry>();
+    private static final int FACE = 1000;
+
     private Players() {}
+
+    /** The number of someone's head for a theme, or -1. */
+    static int face(PlayerListEntry who) {
+        if (who == null) {
+            return -1;
+        }
+        for (int i = 0; i < FACES.size(); i++) {
+            if (FACES.get(i).getProfile().getId().equals(who.getProfile().getId())) {
+                FACES.set(i, who);
+                return FACE + i;
+            }
+        }
+        // shortcut: after this many, new ones have no face until the chat starts over.
+        if (FACES.size() >= 500) {
+            return -1;
+        }
+        FACES.add(who);
+        return FACE + FACES.size() - 1;
+    }
+
+    static void forget() {
+        FACES.clear();
+    }
+
+    static PlayerListEntry head(int id) {
+        List<PlayerListEntry> from = id >= FACE ? FACES : all;
+        int at = id >= FACE ? id - FACE : id;
+        return at >= 0 && at < from.size() ? from.get(at) : null;
+    }
 
     static void seen(MinecraftClient client, Object list, Object scores) {
         held = true;

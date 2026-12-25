@@ -200,6 +200,10 @@ final class Parts {
         return all;
     }
 
+    /** How many lines about an item fit above the hotbar. */
+    private static final int DETAILS = 6;
+    static int details;
+
     private static void titles(JsonObject all, MinecraftClient client, boolean watches) {
         InGameHud hud = client.inGameHud;
         Class<?> in = InGameHud.class;
@@ -209,6 +213,15 @@ final class Parts {
             JsonObject name = words(client, (held.hasCustomName() ? "\u00a7o" : "") + held.getCustomName());
             name.addProperty("left", Math.min(1, fade / 10f));
             name.addProperty("low", !client.interactionManager.hasStatusBars());
+            if (Plugins.get(details, 0) > 0) {
+                List<String> lines = new ArrayList<String>();
+                for (Object line : held.getTooltip(client.player, false)) {
+                    if (!Formatting.strip((String) line).trim().isEmpty()) {
+                        lines.add("\u00a77" + line);
+                    }
+                }
+                name.add("lines", list(client, lines.subList(Math.min(1, lines.size()), Math.min(1 + DETAILS, lines.size()))));
+            }
             all.add("item_name", name);
         }
         int left = Reach.<Integer>get(hud, in, "p");

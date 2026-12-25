@@ -56,7 +56,7 @@ public final class Plugins {
     private static float[] values = {};
 
     // Looked up once, since they are asked for all the time.
-    private static int quiet, zoom, zoomSlow, zoomGlide, zoomWheel, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtStrength,
+    private static int quiet, zoom, zoomSlow, zoomGlide, zoomWheel, bright, time, rain, around, sprint, sneak, shake, hurtColor, hurtPlayers, hurtStrength,
             fire, blur, lineColor, lineStrength, lineWidth, cross, crossColor, crossSize, crossGap, crossWidth, particles,
             boxes, ownName, nameSize, pings, boardHidden, boardNumbers, chatTimes, chatClear, chatLong,
             handX, handY, handSize, handSwords, crossTint, crossGrow, crossSpread, crossMark, crossRows, crossDot, crossOutline, crossStrength,
@@ -107,6 +107,7 @@ public final class Plugins {
         Old.items = place("old_items");
         shake = place("hurt_shake");
         hurtColor = place("hurt_color");
+        hurtPlayers = place("hurt_players");
         hurtStrength = place("hurt_strength");
         fire = place("fire_height");
         blur = place("blur");
@@ -151,6 +152,8 @@ public final class Plugins {
         Marks.chunks = place("chunk_lines");
         Marks.kill = place("kill_sound");
         Names.hide = place("hide_names");
+        Names.skins = place("hide_skins");
+        Parts.details = place("item_details");
         Ears.places();
         quiet = place("quiet");
         Boxes.quick = place("quick_items");
@@ -843,8 +846,11 @@ public final class Plugins {
     }
 
     /** The color over something that was just hit. Other colors stay. */
-    public static FloatBuffer hurt(FloatBuffer color) {
+    public static FloatBuffer hurt(FloatBuffer color, Object who) {
         float wanted = get(hurtColor, NONE);
+        if (who instanceof PlayerEntity) {
+            wanted = get(hurtPlayers, wanted);
+        }
         if (wanted == wanted && color.get(0) == 1 && color.get(1) == 0 && color.get(2) == 0) {
             int c = (int) wanted;
             color.put(0, (c >> 16 & 255) / 255f).put(1, (c >> 8 & 255) / 255f).put(2, (c & 255) / 255f);

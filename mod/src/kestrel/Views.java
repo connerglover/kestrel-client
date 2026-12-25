@@ -501,9 +501,9 @@ final class Views {
                 client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, null);
             }
         } else if (what == HEAD) {
-            List<PlayerListEntry> all = Players.all;
-            if (id >= 0 && id < all.size()) {
-                client.getTextureManager().bindTexture(all.get(id).getSkinTexture());
+            PlayerListEntry who = Players.head(id);
+            if (who != null) {
+                client.getTextureManager().bindTexture(who.getSkinTexture());
                 GlStateManager.disableLighting();
                 GlStateManager.color(1, 1, 1, 1);
                 DrawableHelper.drawTexture(0, 0, 8, 8, 8, 8, (int) at[2], (int) at[3], 64, 64);

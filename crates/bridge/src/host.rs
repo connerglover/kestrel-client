@@ -33,7 +33,7 @@ use kestrel_plugins::{
     choices::{self, THEME},
     live::{
         Act, Block as Seeing, Card, Extra as More, FRAMES, Frames, Game, Heard, News, Places,
-        Pressed, SETTINGS, Wheel, Wire,
+        Pressed, SETTINGS, Text, Wheel, Wire,
     },
     panel,
 };
@@ -2241,6 +2241,9 @@ impl Host {
             game.card = self.card.now().unwrap_or_default();
             let now = self.start.elapsed().as_secs_f64();
             self.book.see(now, &mut game, seen);
+            if self.plugins.changes().contains_key("hide_address") {
+                game.server.address = Text::new("Hidden");
+            }
             self.session.see(now, &game, mined);
             self.seen = game;
             self.save_book(false);
@@ -2369,6 +2372,11 @@ impl Host {
         look.clear = on("chat_clear");
         look.long = on("chat_long");
         look.compact = on("chat_compact");
+        look.tabs = on("chat_tabs");
+        look.faces = on("chat_faces");
+        look.joins = on("chat_joins");
+        look.awards = on("chat_awards");
+        look.peek = on("chat_peek");
         look.stay = changes.get("chat_stay").map_or(10., |s| f64::from(*s));
         if self.book.called(now)
             && let Some(sound) = changes.get("chat_ring").copied().filter(|s| *s > 0.)

@@ -65,6 +65,7 @@ final class Talk {
 
     static void clear() {
         PARTS.clear();
+        Players.forget();
         Native.tell(Book.about("chat_cleared").toString());
     }
 

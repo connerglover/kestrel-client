@@ -67,7 +67,7 @@ Built 2026-12-24 and tried in one's own world.
 
 | Mod | In Kestrel |
 | --- | --- |
-| Stream hider, name hider | Hide names: You and Player instead of names in chat, the player list, the scoreboard, labels and signs. Skins stay, and so do names that a server splits with color codes |
+| Stream hider, name hider | Hide names: You and Player instead of names in chat, the player list, the scoreboard, labels and signs, and if wanted without the skins of others and the server address. Names that a server splits with color codes stay |
 | Sound subtitles | Subtitles: what you hear and from which side, on the HUD. On Hypixel without the side |
 | Sound tweaks, sound filters | Single sounds: 16 kinds, each from silent to twice as loud |
 | Now playing | Now playing: the song or video of another app, with its picture. Themes see it and plugins don't |
@@ -104,6 +104,21 @@ Research on 2026-12-25 looked at what players use in other clients, launchers an
 | Messages that stay longer, a sound for your name | Chat |
 | Search in the creative menu | Kestrel's creative menu |
 | Mouse stays in place between chests, quieter in the background | Settings, Controls and Sound |
+
+Added later that day and tried the same way:
+
+| Common elsewhere | In Kestrel |
+| --- | --- |
+| Chat tabs, private messages, faces, sliding messages | Chat. The tab Private knows the game's whispers and lines such as "From Alex:" |
+| Filters for joins, leaves and achievements, a key to see more messages | Chat |
+| Hit color by kind | Hit color, another one for players |
+| Held item tooltips | Item name, Show what it can do |
+| Potion effect filter | Effects, only the good or the bad ones |
+| Scoreboard numbers and background, player list options | Scoreboard and Player list |
+| Resource packs in folders | Up to three folders deep. The list says which folder |
+| Sound device | Settings, Sound. It belongs to the computer, not to a profile |
+
+Left out: copying the chat as a picture, drawing a WorldEdit selection, a list of nearby creatures, Discord status, which needs an app registered with Discord, and a replay recorder.
 
 Not tried one by one: the warning sounds, each switch of Clutter, the tilt, the wheel's ways, Fire Resistance, label options, and the last row.
 

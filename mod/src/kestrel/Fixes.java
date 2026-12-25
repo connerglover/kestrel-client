@@ -7,10 +7,13 @@ import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileFilter;
 import java.net.IDN;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -41,8 +44,10 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.RegionIo;
 import net.minecraft.world.chunk.ThreadedAnvilChunkStorage;
+import org.lwjgl.LWJGLException;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
+import org.lwjgl.openal.AL;
 import paulscode.sound.SoundSystem;
 
 /** Mistakes of this version of the game that players run into, corrected. None changes what a server gets. */
@@ -258,6 +263,48 @@ public final class Fixes {
     }
 
     /** Asking for errors makes the driver wait, twice in each frame. */
+    /** Packs in folders of the pack folder count too. The first one of a name wins. */
+    public static File[] packs(File folder, FileFilter fits) {
+        Map<String, File> all = new LinkedHashMap<String, File>();
+        packs(folder, fits, 3, all);
+        return all.values().toArray(new File[0]);
+    }
+
+    private static void packs(File folder, FileFilter fits, int deep, Map<String, File> all) {
+        File[] files = folder.listFiles();
+        if (files == null) {
+            return;
+        }
+        Arrays.sort(files);
+        List<File> inside = new ArrayList<File>();
+        for (File file : files) {
+            if (fits.accept(file)) {
+                if (!all.containsKey(file.getName())) {
+                    all.put(file.getName(), file);
+                }
+            } else if (deep > 0 && file.isDirectory()) {
+                inside.add(file);
+            }
+        }
+        for (File file : inside) {
+            packs(file, fits, deep - 1, all);
+        }
+    }
+
+    /** Open the sound device that the player chose, or the computer's own if it is gone. */
+    public static void speak() throws LWJGLException {
+        String wanted = Speakers.wanted();
+        if (!wanted.isEmpty()) {
+            try {
+                AL.create(wanted, 44100, 60, false);
+                return;
+            } catch (LWJGLException gone) {
+                Hooks.say("The sound device " + wanted + " is not there. " + gone.getMessage());
+            }
+        }
+        AL.create();
+    }
+
     public static boolean calm() {
         return true;
     }

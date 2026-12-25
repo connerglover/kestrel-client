@@ -64,6 +64,7 @@ pub const CONTRACT: Contract = Contract {
         "board",
         "packs",
         "languages",
+        "speakers",
         "here",
         // The place behind the main menu, and all places to go to.
         "stage",
@@ -175,6 +176,7 @@ pub const CONTRACT: Contract = Contract {
         ("pack_move", 2),
         ("packs_folder", 0),
         ("language_use", 1),
+        ("sound_use", 1),
         ("here_level", 1),
         ("here_rule", 2),
         ("here_packs", 1),
@@ -267,6 +269,7 @@ const FACTS: &[&str] = &[
     "listening",
     "packs",
     "languages",
+    "speakers",
     "here",
     "stage",
     "places",

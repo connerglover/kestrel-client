@@ -7,9 +7,11 @@ const SIZE: usize = 2;
 
 kestrel_sdk::plugin!(
     r##"{"id": "scoreboard", "name": "Scoreboard", "note": "The list at the side that servers use.", "group": "Game HUD", "on": true, "changes": ["board_hidden", "board_numbers"], "settings": [
-    {"id": "numbers", "label": "Show the red numbers", "kind": "toggle", "default": true},
+    {"id": "numbers", "label": "Show the numbers", "kind": "toggle", "default": true},
     {"id": "hide", "label": "Hide all of it", "kind": "toggle", "default": false},
-    {"id": "size", "label": "Scale", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "unit": "x"}
+    {"id": "size", "label": "Scale", "kind": "slider", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.05, "unit": "x"},
+    {"id": "color", "label": "Numbers", "kind": "color", "default": "#ff5555"},
+    {"id": "back", "label": "Background", "kind": "slider", "default": 100.0, "min": 0, "max": 100, "step": 5, "unit": "%"}
 ]}"##,
     () = (),
     |_, g, out| {

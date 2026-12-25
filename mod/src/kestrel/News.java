@@ -599,6 +599,9 @@ final class News {
         one.addProperty("id", entry.getName());
         one.addProperty("name", entry.getName().replaceAll("\\.zip$", ""));
         one.addProperty("note", plain(entry.getDescription()).replace('\n', ' '));
+        File folder = Reach.<File>get(entry, ResourcePackLoader.Entry.class, "b").getParentFile();
+        File top = MinecraftClient.getInstance().getResourcePackLoader().getResourcePackDir();
+        one.addProperty("folder", folder.equals(top) ? "" : folder.getName());
         one.addProperty("picture", picture("" + entry, Reach.<java.awt.image.BufferedImage>get(entry,
                 ResourcePackLoader.Entry.class, "e")));
         one.addProperty("on", on);
@@ -647,6 +650,7 @@ final class News {
             all.add(one);
         }
         next.add("languages", all);
+        next.add("speakers", Speakers.list());
     }
 
     // ---------- The open world ----------

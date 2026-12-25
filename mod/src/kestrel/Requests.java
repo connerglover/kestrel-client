@@ -221,6 +221,9 @@ final class Requests {
             key(client, name, first, args);
         } else if (name.startsWith("pack")) {
             pack(client, name, first, args);
+        } else if (name.equals("sound_use")) {
+            Speakers.use(client, first);
+            News.languages(client);
         } else if (name.equals("language_use")) {
             for (LanguageDefinition language : client.getLanguageManager().getAllLanguages()) {
                 if (language.getCode().equals(first)) {

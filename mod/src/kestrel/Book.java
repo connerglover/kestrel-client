@@ -125,6 +125,9 @@ final class Book {
         news.addProperty("text", said);
         news.addProperty("by", by);
         news.addProperty("own", key.startsWith("screenshot."));
+        if (!by.isEmpty() && client.player != null) {
+            news.addProperty("face", Players.face(client.player.networkHandler.getPlayerListEntry(by)));
+        }
         JsonArray commands = new JsonArray();
         for (Object each : text) {
             ClickEvent click = ((Text) each).getStyle().getClickEvent();

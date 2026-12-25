@@ -1409,7 +1409,7 @@ part Page() {
     if page == "theme" { Theme() }
     if page == "colors" { Colors() }
     if page == "world" { Top("World")  Group("world", "")  About("World", "Plugins") }
-    if page == "sound" { Top("Sound")  Group("sound", "")  Group("sound_mix", "Mix")  Group("sound_home", "Main menu") }
+    if page == "sound" { Top("Sound")  Group("sound", "")  Speakers()  Group("sound_mix", "Mix")  Group("sound_home", "Main menu") }
     if page == "chat" { Top("Chat")  each p in plugins { if p.id == "chat" { Row(p, "") } }  Group("chat", "Messages")  About("Chat", "Plugins") }
     if page == "player" { Top("Skin")  text { text: "Which parts of your skin other players see."  color: soft  margin: [0, 0, 8, 0] }  Group("player", "")  if home { row { margin: [14, 0, 0, 0]  row { radius: 2  on click { set page = "skin"  skin_page() }  Btn("Change your skin", false) } } } }
     if page == "packs" { Packs() }
@@ -3120,6 +3120,7 @@ part Pack(p) {
     column {
       grow: 1  width: 0  gap: 1
       Name(p.name)
+      if p.folder { text { text: "In " + p.folder  size: 13  color: soft } }
       if p.note != "" { text { text: p.note  size: 13  color: soft  wrap: true  line: 1.35 } }
       if p.warn { text { text: "Made for another Minecraft, so parts may be missing"  size: 13  color: lamp  wrap: true  line: 1.35 } }
     }
@@ -3128,6 +3129,12 @@ part Pack(p) {
       row { radius: 2  label: "Move " + p.name + " down"  on click { pack_move(p.id, -1) }  Icon(i_down) }
     }
     if not p.fixed { row { radius: 2  label: (p.on ? "Remove " : "Use ") + p.name  on click { pack_use(p.id, not p.on) }  Small(p.on ? "Remove" : "Use", false) } }
+  }
+}
+part Speakers() {
+  if len(speakers) > 1 {
+    each s in speakers { if s.on { row { min_height: 50  gap: 12  align: center  opacity: away ? 0 : 1  Words("Sound device", "Restarts the game's sound when you change it.", "")  Drop("speaker", "Sound device", s.name) } } }
+    if dropped == "speaker" { column { self: end  width: 320  max_height: 250  scroll: true  padding: 4  margin: [0, 0, 10, 0]  radius: 2  fill: sunk  each s in speakers { row { radius: 2  label: s.name  on click { sound_use(s.id)  set dropped = "" }  column { grow: 1  Choice(s.name, s.on) } } } } }
   }
 }
 part Packs() {
@@ -3665,6 +3672,7 @@ part Boxes() {
 // ---------- Chat, signs and commands ----------
 
 // Every message since you came here. Searching and hiding are one button away.
+part Kinds() { row { self: start  radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["All", "Players", "Server", "Private", "Mentions"] { row { radius: 2  label: n  on click { set chat_kind = n  set chat_at = 1  chat_find(chat_find, n) }  Pill(n, chat_log.kind == n) } } } }
 part Messages() {
   let high = clamp(height - (searching ? hiding ? 330 : 220 : 90), 90, searching ? max(messages.open, 240) : messages.open)
   column {
@@ -3677,18 +3685,20 @@ part Messages() {
           grow: 1  min_width: 150  height: 34  Field()
           row { height: 34  padding: [0, 0, 0, 10]  align: center  color: soft  Glyph(i_find, 16)  input { bind: chat_find  ring: clear  autofocus: true  label: "Search chat"  placeholder: "Search chat"  grow: 1  height: 34  padding: [0, 8]  limit: 60  color: ink  on change { set chat_at = 1  chat_find(chat_find, chat_kind) } } }
         }
-        row { radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  each n in ["All", "Players", "Server", "Mentions"] { row { radius: 2  label: n  on click { set chat_kind = n  set chat_at = 1  chat_find(chat_find, n) }  Pill(n, chat_kind == n) } } }
+        if not messages.tabs { Kinds() }
       }
     }
+    if messages.tabs { Kinds() }
     column {
       max_height: high  scroll: end  bind: chat_at  default: true
-      if len(chat_log.lines) == 0 { text { text: "Nothing matches. Try another word or show all messages."  color: soft  wrap: true  margin: [8, 6] } }
+      if len(chat_log.lines) == 0 { text { text: searching ? "Nothing matches. Try another word or show all messages." : "Nothing here yet."  color: soft  wrap: true  margin: [8, 6] } }
       if chat_log.older { row { radius: 2  self: center  margin: [2, 0, 6, 0]  on click { chat_older() }  Small("Show older messages", false) } }
       each l in chat_log.lines {
         row {
           let over = hover
           gap: 10  padding: [3, 6]  radius: 2  shrink: 0  fill: l.mention ? #3b3324 : hover ? raised : clear  size: messages.size
           if messages.times or searching { text { text: l.time  size: messages.size * 0.86  line: 1.69  color: #8494a2  shrink: 0 } }
+          if messages.faces and l.face >= 0 { box { width: 16  height: 16  shrink: 0  margin: [3, 0, 0, 0]  piece: "head " + l.face } }
           text { runs: l.runs  name_font: px  name_color: l.own ? ink : soft  color: l.by == "" ? soft : ink  piece: "line " + l.id  wrap: true  grow: 1  min_width: 0  line: 1.45  weight: 560  shadow: messages.clear and not searching ? 1 : 0 }
           if over or searching { row { absolute: not searching  right: 3  top: 1  radius: 2  shrink: 0  opacity: over or focus ? 1 : 0.55  label: "Copy " + l.text  on click { copy(l.text, "Copied.") }  row { height: 24  padding: [0, 8]  radius: 2  align: center  size: 18.667  font: px  weight: 400  fill: hover ? hovered : faint  text { text: "Copy" } } } }
         }
@@ -3726,7 +3736,7 @@ part Hidden(name) { row { height: 28  padding: [0, 6, 0, 10]  gap: 4  radius: 2 
 part Say() {
   column {
     absolute: true  left: 12  bottom: 12  width: min(width - 24, max(searching ? 560 : 420, messages.width))  gap: 6
-    if chat_log and messages and (searching or len(chat_log.lines)) { Messages() }
+    if chat_log and messages and (searching or messages.tabs or len(chat_log.lines)) { Messages() }
     if len(view.ideas) {
       column {
         padding: 10  radius: 4  fill: night  piece: "window"

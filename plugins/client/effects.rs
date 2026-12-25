@@ -7,6 +7,9 @@ const TIME: usize = 2;
 const LONG: usize = 3;
 const SOON: usize = 4;
 const ORDER: usize = 5;
+const KIND: usize = 7;
+/// Slowness, Mining Fatigue, Instant Damage, Nausea, Blindness, Hunger, Weakness, Poison and Wither.
+const BAD: [i32; 9] = [2, 4, 7, 9, 15, 17, 18, 19, 20];
 
 /// A name, its level in letters and otherwise as a number.
 struct Title<'a>(&'a str, &'a str, i32);
@@ -36,7 +39,8 @@ kestrel_sdk::plugin!(
     {"id": "long", "label": "Effects that don't end", "note": "Such as from a beacon you stay near.", "kind": "toggle", "default": true},
     {"id": "soon", "label": "Red in the last", "kind": "slider", "default": 5.0, "min": 0, "max": 30, "step": 1, "unit": " s"},
     {"id": "order", "label": "Order", "kind": "choice", "default": "As they came", "choices": ["As they came", "Ends first", "Ends last"]},
-    {"id": "pictures", "label": "Pictures", "kind": "toggle", "default": true}
+    {"id": "pictures", "label": "Pictures", "kind": "toggle", "default": true},
+    {"id": "kind", "label": "Which", "kind": "choice", "default": "All", "choices": ["All", "Good", "Bad"]}
 ]}"##,
     () = (),
     |_, g, out| {
@@ -46,7 +50,7 @@ kestrel_sdk::plugin!(
             2 => all.sort_unstable_by_key(|e| -e.seconds),
             _ => {}
         }
-        for e in all.iter().filter(|e| e.id != 0) {
+        for e in all.iter().filter(|e| e.id != 0 && (g.choice(KIND) == 0 || BAD.contains(&e.id) == (g.choice(KIND) == 2))) {
             // The game itself can't count further than this.
             let endless = e.seconds > 1600;
             if endless && !g.on(LONG) {

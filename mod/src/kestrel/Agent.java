@@ -115,6 +115,7 @@ public final class Agent implements ClassFileTransformer {
     private static final String EXTRAS = "kestrel/Extras";
 
     private static final String FIXES = "kestrel/Fixes";
+    private static final String SOUND = "paulscode/sound/libraries/LibraryLWJGLOpenAL";
     /** Calls that go somewhere else: the method they are in, the call, where it goes, its type, and how many there are. */
     private static final String[][] SWAPS = {
         {"ave.av()V", "java/util/Queue.isEmpty()Z", "none", "(Ljava/util/Queue;)Z", "1"}, // runGameLoop
@@ -126,6 +127,9 @@ public final class Agent implements ClassFileTransformer {
         {"bfr.a(FI)V", "bdb.X()D", "sky", "(Ljava/lang/Object;)D", "1"}, // renderSky: getHorizonHeight
         {"bdd.a()Ljava/lang/String;", "java/net/IDN.toASCII(Ljava/lang/String;)Ljava/lang/String;", "ascii",
             "(Ljava/lang/String;)Ljava/lang/String;", "1"},
+        {"bnm.h()Ljava/util/List;", "java/io/File.listFiles(Ljava/io/FileFilter;)[Ljava/io/File;", "packs", // getResourcePacks
+            "(Ljava/io/File;Ljava/io/FileFilter;)[Ljava/io/File;", "1"},
+        {SOUND + ".init()V", "org/lwjgl/openal/AL.create()V", "speak", "()V", "1"},
     };
 
     static {
@@ -162,6 +166,7 @@ public final class Agent implements ClassFileTransformer {
         }
         CALLS.put(NETWORK, CALLS.get(NETWORK) + 2);
         CALLS.put("no", 1); // Lazy
+        CALLS.put("bdc", 4); // PlayerListEntry
         CALLS.put(CLIENT, CALLS.get(CLIENT) + 1);
         CALLS.put("bnm$a", 2); // ResourcePackLoader.Entry
         CALLS.put("bha", 2); // BannerBlockEntityRenderer
@@ -830,7 +835,8 @@ public final class Agent implements ClassFileTransformer {
                 call(OLD, "swing", "(F)F");
             } else if (id.equals("bjl.a(Lpr;FZ)Z") // The color over things that were hit
                     && to.equals("org/lwjgl/opengl/GL11.glTexEnv(IILjava/nio/FloatBuffer;)V")) {
-                call(PLUGINS, "hurt", "(Ljava/nio/FloatBuffer;)Ljava/nio/FloatBuffer;");
+                super.visitVarInsn(Opcodes.ALOAD, 1);
+                call(PLUGINS, "hurt", "(Ljava/nio/FloatBuffer;Ljava/lang/Object;)Ljava/nio/FloatBuffer;");
             }
             super.visitMethodInsn(code, owner, name, type, shared);
             if (id.equals("bnm$a.a()V") && to.equals("bnk.a()Ljava/awt/image/BufferedImage;")) { // loadIcon: getIcon
@@ -867,6 +873,15 @@ public final class Agent implements ClassFileTransformer {
             }
             if (code == Opcodes.FRETURN && id.equals("bet.o()F")) { // getSpeed, which only widens the view
                 call(PLUGINS, "steady", "(F)F");
+            }
+            if (code == Opcodes.ARETURN && id.startsWith("bdc.")) { // PlayerListEntry: its skin, cape and model
+                String kind = id.equals("bdc.g()Ljy;") ? "skin" : id.equals("bdc.h()Ljy;") ? "cape"
+                        : id.equals("bdc.f()Ljava/lang/String;") ? "model" : null;
+                if (kind != null) {
+                    super.visitVarInsn(Opcodes.ALOAD, 0);
+                    call("kestrel/Names", kind, "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+                    super.visitTypeInsn(Opcodes.CHECKCAST, kind.equals("model") ? "java/lang/String" : "jy");
+                }
             }
             if (code == Opcodes.IRETURN && id.equals("biu.a(Lpk;Lbia;DDD)Z")) { // shouldRender
                 super.visitVarInsn(Opcodes.ALOAD, 1);

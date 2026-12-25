@@ -62,6 +62,8 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("hurt_shake", 0., 1.),
     ("hurt_color", 0., 16777215.),
     ("hurt_strength", 0., 1.),
+    // For players, where they get a color of their own.
+    ("hurt_players", 0., 16777215.),
     ("fire_height", 0., 1.),
     ("blur", 0., 1.),
     ("outline_color", 0., 16777215.),
@@ -117,6 +119,10 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     ("quiet", 0., 1.),
     // 1 hides the player's own name, and 2 everyone's.
     ("hide_names", 0., 2.),
+    ("hide_skins", 0., 1.),
+    ("hide_address", 0., 1.),
+    // What an item can do shows below its name.
+    ("item_details", 0., 1.),
     ("hitboxes", 0., 1.),
     // One bit for each part and each kind of creature. See Extras.java for this and the rest of its kind.
     ("hitbox_parts", 0., 7.),
@@ -168,6 +174,12 @@ pub const CHANGES: &[(&str, f32, f32)] = &[
     // How many seconds a message stays, and a sound when it has the player's name.
     ("chat_stay", 0., 60.),
     ("chat_ring", 0., 5.),
+    ("chat_joins", 0., 1.),
+    ("chat_awards", 0., 1.),
+    ("chat_tabs", 0., 1.),
+    ("chat_faces", 0., 1.),
+    // Shows as many messages as the open chat, however old.
+    ("chat_peek", 0., 1.),
     // The same message again joins the last one.
     ("chat_compact", 0., 1.),
     // Kestrel writes in the chat what the player set up in one of its own plugins. See says.rs.
