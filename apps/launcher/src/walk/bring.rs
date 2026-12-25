@@ -620,3 +620,32 @@ fn text_grows_as_far_as_the_window_has_room() {
     );
     assert!((large(1.2, 1.) - 1.2).abs() < 0.01);
 }
+
+#[test]
+fn another_language_changes_what_shows_and_not_what_people_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut w = Walk::new(dir.path(), "kestrel");
+    w.desk
+        .library
+        .apply("profile_add", &["Home".into()])
+        .unwrap();
+    w.go("Settings");
+    w.click("Language, English");
+    w.click("Deutsch");
+    let german = kestrel_interface::Words::of("de").unwrap();
+    let home = german.say(&"Home".into());
+    assert_ne!(&*home, "Home");
+    assert!(w.sees(&german.say(&"When the game starts".into())));
+    assert_eq!(&*w.desk.ui.state("tab").text(), "General");
+    // It is kept, and English comes back.
+    assert_eq!(w.desk.library.saved.language, "de");
+    let line = format!("{}, Deutsch", german.say(&"Language".into()));
+    w.click(&line);
+    w.click("English");
+    assert!(w.sees("When the game starts"));
+    let odd = w
+        .desk
+        .library
+        .apply("setting", &["language".into(), "xx".into()]);
+    assert!(odd.is_err());
+}

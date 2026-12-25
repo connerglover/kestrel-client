@@ -67,6 +67,12 @@ pub enum After {
     Close,
 }
 
+/// Code and own name of every language the launcher speaks.
+fn languages() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let others = kestrel_interface::words::LANGUAGES.iter();
+    std::iter::once(("en", "English")).chain(others.map(|l| (l.0, l.1)))
+}
+
 /// Something that was taken out of a list, with its place in there.
 #[derive(Clone, Debug)]
 pub enum Taken {
@@ -87,6 +93,8 @@ pub struct Saved {
     pub calm: bool,
     /// How large the launcher is, in percent.
     pub larger: u32,
+    /// The code of the language it speaks, such as "de".
+    pub language: String,
     pub after: After,
     /// Back up profiles once a day.
     daily: bool,
@@ -123,6 +131,7 @@ impl Default for Saved {
             light: false,
             calm: false,
             larger: 100,
+            language: "en".into(),
             after: After::Hide,
             daily: true,
             offer: true,
@@ -1704,6 +1713,9 @@ impl Library {
                 ("larger", size @ ("100" | "125" | "150")) => {
                     self.saved.larger = size.parse().unwrap_or(100);
                 }
+                ("language", code) if languages().any(|l| l.0 == code) => {
+                    self.saved.language = code.into();
+                }
                 ("setup", _) => self.saved.setup = args[1].truthy(),
                 ("keep", count @ ("10" | "30" | "0")) => {
                     self.saved.keep = count.parse().unwrap_or(own::AUTOMATIC);
@@ -1866,6 +1878,18 @@ impl Library {
                     ("updates", s.updates.into()),
                     ("tests", s.tests.into()),
                     ("larger", f64::from(s.larger).into()),
+                    (
+                        "languages",
+                        languages()
+                            .map(|(id, name)| {
+                                Value::map([
+                                    ("id", id.into()),
+                                    ("name", name.into()),
+                                    ("on", (id == s.language).into()),
+                                ])
+                            })
+                            .collect(),
+                    ),
                     ("offer", s.offer.into()),
                     ("keep", (s.keep as f64).into()),
                     ("start", s.start.data()),

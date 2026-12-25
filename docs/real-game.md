@@ -170,6 +170,16 @@ Built 2026-12-25. The settings page Accessibility has text size, less motion, co
 - **Color help** shifts the colors that someone with weak red, green or blue vision mixes up, over the whole picture, menus included. Screenshots keep the real colors. Tried with the kind for weak green vision, the other two only in the calculation.
 - **Controllers** work without other programs (`pad.rs`, `Pad.java`). In a world the sticks walk and look, and sixteen buttons can each do any of fifteen things. In menus the left stick moves the pointer, A clicks, B goes back and the cross moves between controls. Tried in the game with a made-up Xbox controller: walking, turning, changing items, the inventory and the pause menu. Not tried: a real controller. There is no keyboard on the screen and no vibration.
 
+## Languages
+
+Built 2026-12-25. The launcher and Kestrel's menus speak English, German, Spanish, French and Brazilian Portuguese. The launcher has its own choice under General in its settings. In the game Kestrel follows the language chosen in Minecraft. English stays for every other one.
+
+Everything is written in English and looked up right before it is drawn (`crates/interface/src/words.rs`), so themes keep working unchanged and one that brings its own words can use any that are known. Each language is a plain file in `crates/interface/src/words`: English, a tab and the translation, with `{}` for what changes. `python -B tools/phrases.py de` lists what German is missing. Whatever is missing shows in English.
+
+Names of worlds, servers, songs and places, chat, books and signs stay as they were written. A profile called like a word of the interface, such as Default, is translated. A machine made the translations and nobody who speaks these languages has read them. Still English: dates, the line about what a plugin can see, the HUD, the editor of themes and the HUD, plugins from others, and what the game reads aloud for sliders. Search finds settings by their English names and words.
+
+Tried on 2026-12-25: the launcher's five pages in German, the settings also at 720 by 480. In the test game the pause menu, main menu and four settings pages in German, and the graphics page in the other three, changed while the game ran. "Ressourcenpakete" is cut in the narrow list of pages. The other screens weren't looked at.
+
 ## Profiles
 
 Each profile has a folder, `profiles/<id>` in Kestrel's data folder:
@@ -286,6 +296,8 @@ Also there: faster terrain search and chunk lookup, faster removal of creatures 
 With 150 villagers behind a wall, a frame took 0.8 to 0.9 ms, and 1.0 to 1.3 ms without the wall. Six threads that build terrain were slower than Minecraft's two (541 to 740 ms against 323 to 358 ms for 16 chunks), so it stays at two.
 
 The fixes since "A chunk that changes" were built 2026-12-25 in `Fixes.java`. The game was run with all of them on the software renderer: saving and opening a world again, chests behind a wall, grass behind the player and a pig at 300 blocks. The others were only compiled and loaded: no real server, no large pack, no ride and no portal was tried, and none was measured.
+
+Minecraft saves everything every 45 seconds. That was measured on 2026-12-25 before spreading it out: in a world with 12 chunks of view on eight cores, the longest step of the server in each of 24 looks over 96 seconds was 4 to 29 ms, and it has 50. So it stays as it is.
 
 Left out: HitDelayFix, since it changes combat. Tick Dynamic, Chunk Pregenerator, NetherPortalFix and Born in a Barn change the world's simulation.
 

@@ -1,0 +1,2846 @@
+A PNG in the folder pictures, beside your screenshots.	Um PNG na pasta de imagens, junto das suas capturas de tela.
+A button called {}	Um botão chamado {}
+A download list arrived damaged. Try again.	Uma lista de downloads chegou danificada. Tente de novo.
+A download list could not be read. {}	Não foi possível ler uma lista de downloads. {}
+A download was larger than expected.	Um download foi maior que o esperado.
+A few tools and some food near where you start	Algumas ferramentas e um pouco de comida perto de onde você começa
+A file has a bad name.	Um arquivo tem um nome inválido.
+A file in it has a bad name.	Um arquivo dentro dele tem um nome inválido.
+A file of the game or a pack is damaged.	Um arquivo do jogo ou de um pacote está danificado.
+A gold edge shows how long you stay full. Hold food to see what it restores.	Uma borda dourada mostra quanto tempo você fica saciado. Segure uma comida para ver o que ela recupera.
+A larger pyramid opens more.	Uma pirâmide maior libera mais.
+A list is too long.	Uma lista é longa demais.
+A pack can have up to 16 pages.	Um pacote pode ter até 16 páginas.
+A page needs a name.	Uma página precisa de um nome.
+A painting brought to life	Uma pintura que ganha vida
+A part of its files is damaged. Kestrel changed nothing in them.	Parte dos arquivos dele está danificada. O Kestrel não mudou nada neles.
+A part of the replay can't be shown. {}	Uma parte do replay não pode ser mostrada. {}
+A picture of a skin couldn't be saved. {}	Não foi possível salvar a imagem de uma skin. {}
+A picture of your own on the HUD, such as a logo for a stream.	Uma imagem sua no HUD, como um logo para uma live.
+A plugin	Um plugin
+A profile has no part called {}.	Um perfil não tem uma parte chamada {}.
+A quarter	Um quarto
+A report has the game's log, the crash and which plugins are on. Your name, sign-in, home folder and server addresses that are numbers are taken out. Look through it if you wrote something private in the chat.	Um relatório tem o log do jogo, o crash e quais plugins estão ativados. Seu nome, login, pasta pessoal e endereços de servidor numéricos são removidos. Dê uma olhada se você escreveu algo privado no chat.
+A report helps to find it.	Um relatório ajuda a encontrar.
+A rule for one world goes before the one for all.	Uma regra para um mundo vem antes da regra para todos.
+A server asked for a file outside of the worlds. Kestrel declined.	Um servidor pediu um arquivo fora dos mundos. O Kestrel recusou.
+A server's icon can't be shown. {}	Não é possível mostrar o ícone de um servidor. {}
+A setting needs a label.	Uma configuração precisa de um rótulo.
+A size was negative.	Um tamanho era negativo.
+A slightly lower resolution is faster.	Uma resolução um pouco menor é mais rápida.
+A sound when you defeat something.	Um som quando você derrota algo.
+A source is a list of plugins that someone put online.	Uma fonte é uma lista de plugins que alguém colocou online.
+A strip with directions at the top.	Uma faixa com direções no topo.
+A switch counts from your next game.	Uma troca vale a partir da sua próxima partida.
+A text field that says {}, with {}	Um campo de texto que diz {}, com {}
+A text has no length.	Um texto não tem comprimento.
+A text is too long.	Um texto é longo demais.
+A widget is a plugin in the group Pause menu. It shows text, bars, items and buttons, and it can't open files or use the internet. The launcher adds it under Plugins, Get more.	Um widget é um plugin no grupo Menu de pausa. Ele mostra texto, barras, itens e botões, e não pode abrir arquivos nem usar a internet. O launcher o adiciona em Plugins, Obter mais.
+A window of {}	Uma janela de {}
+Aa	Aa
+About Kestrel	Sobre o Kestrel
+Above and below the list.	Acima e abaixo da lista.
+Above twice the usual time	Acima do dobro do tempo normal
+Accept	Aceitar
+Accept or decline invites to a party, a duel or a friendship with a key.	Aceite ou recuse convites para um grupo, um duelo ou uma amizade com uma tecla.
+Accessibility	Acessibilidade
+Account	Conta
+Account and skin, {}	Conta e skin, {}
+Account {}. Switch or add one	Conta {}. Troque ou adicione uma
+Accounts	Contas
+Accounts, server addresses and folders are never in the file.	Contas, endereços de servidor e pastas nunca vão no arquivo.
+Achievements	Conquistas
+Active effects such as Speed, and how long they last.	Efeitos ativos, como Velocidade, e quanto tempo duram.
+Adaptive quality	Qualidade adaptável
+Add	Adicionar
+Add 5 min	Mais 5 min
+Add a build	Adicionar um build
+Add a game build	Adicionar um build do jogo
+Add a layer on top	Adicionar uma camada por cima
+Add a page	Adicionar uma página
+Add a page first.	Adicione uma página primeiro.
+Add a profile from a file	Adicionar um perfil de um arquivo
+Add a rule	Adicionar uma regra
+Add a server	Adicionar um servidor
+Add a server first.	Adicione um servidor primeiro.
+Add a setting	Adicionar uma configuração
+Add a source	Adicionar uma fonte
+Add a theme from a file	Adicionar um tema de um arquivo
+Add a widget	Adicionar um widget
+Add an account	Adicionar uma conta
+Add an ingredient.	Adicione um ingrediente.
+Add and turn on	Adicionar e ativar
+Add as a new profile	Adicionar como novo perfil
+Add from a file	Adicionar de um arquivo
+Add it	Adicionar
+Add something	Adicionar algo
+Add something to this key	Adicionar algo a esta tecla
+Add the {} theme?	Adicionar o tema {}?
+Add theme	Adicionar tema
+Add to your servers	Adicionar aos seus servidores
+Add {}	Adicionar {}
+Add {} from favorites	Adicionar {} dos favoritos
+Add {} to favorites	Adicionar {} aos favoritos
+Add {} to the quick menu	Adicionar {} ao menu rápido
+Add {}?	Adicionar {}?
+Added	Adicionado
+Added by you	Adicionado por você
+Address	Endereço
+After a crash	Depois de um crash
+After a crash, offer to start without plugins, off	Depois de um crash, oferecer iniciar sem plugins, desativado
+After a crash, offer to start without plugins, on	Depois de um crash, oferecer iniciar sem plugins, ativado
+After that	Depois disso
+Aim for	Meta de
+All	Tudo
+All backups	Todos os backups
+All of its weights are zero.	Todos os pesos são zero.
+All of the same kind that you carry. 0 never warns.	Todos do mesmo tipo que você carrega. 0 nunca avisa.
+All of them are in use.	Todos estão em uso.
+All of them follow the theme.	Todos seguem o tema.
+All of them in your inventory.	Todos no seu inventário.
+All profiles	Todos os perfis
+All quarters	Todos os quartos
+All settings and plugins	Todas as configurações e plugins
+All sounds	Todos os sons
+All stacks of it that you carry, not only the one in your hand.	Todas as pilhas dele que você carrega, não só a que está na mão.
+All {}	Todos {}
+Allow and turn on	Permitir e ativar
+Allow and update	Permitir e atualizar
+Allow commands	Permitir comandos
+Allow commands, off	Permitir comandos, desativado
+Allow commands, on	Permitir comandos, ativado
+Allowed	Permitido
+Also what you use up or drop	Também o que você gasta ou solta
+Also when the hit wasn't critical, so they no longer tell you.	Também quando o golpe não foi crítico, então eles não avisam mais.
+Also while it is paused	Também quando está pausado
+Also {}	Também {}
+Always	Sempre
+Always for this server	Sempre neste servidor
+Always for this server, off	Sempre neste servidor, desativado
+Always for this server, on	Sempre neste servidor, ativado
+Always play as {}	Sempre jogar como {}
+Always plays as	Sempre joga como
+Always show it	Sempre mostrar
+Always use	Sempre usar
+Always use {}, {}	Sempre usar {}, {}
+Always {}	Sempre {}
+Amount	Quantidade
+Amplified	Amplificado
+An address has no spaces and can’t be empty.	Um endereço não tem espaços e não pode ficar vazio.
+An address has no spaces or slashes.	Um endereço não tem espaços nem barras.
+An empty place	Um lugar vazio
+An outline around what you selected, on servers that have WorldEdit. It tells the server that you can show it.	Um contorno ao redor do que você selecionou, em servidores com WorldEdit. Ele avisa ao servidor que você pode mostrá-lo.
+Another color for players	Outra cor para jogadores
+Another folder	Outra pasta
+Another profile already has this name.	Outro perfil já tem esse nome.
+Answer invites	Responder convites
+Anvil	Bigorna
+Anvils	Bigornas
+Any	Qualquer
+Any font you have	Qualquer fonte que você tenha
+Any of my worlds	Qualquer um dos meus mundos
+Anyone can make one, and Kestrel doesn't check them. Plugins can't open files or use the internet, and each says what it can see.	Qualquer pessoa pode fazer um, e o Kestrel não os verifica. Plugins não podem abrir arquivos nem usar a internet, e cada um diz o que pode ver.
+Anywhere on this computer	Em qualquer lugar deste computador
+Anywhere on this window works, and on the game too.	Em qualquer lugar desta janela funciona, e no jogo também.
+Armor	Armadura
+Armor stands	Suportes de armadura
+Armor, {} of 20	Armadura, {} de 20
+Arranged by you	Organizado por você
+Arranged like	Organizado como
+Arranged like Minecraft's, with its own inventory. Every setting stays.	Organizado como o do Minecraft, com seu próprio inventário. Todas as configurações são mantidas.
+Arrow	Flecha
+Arrows	Flechas
+Arrows and other things	Flechas e outras coisas
+Arrows in the ground	Flechas no chão
+Arrows instead of letters	Setas em vez de letras
+Arrows stuck in players	Flechas presas nos jogadores
+Arrows while you hold a bow	Flechas enquanto você segura um arco
+Artist	Artista
+As I left it	Como deixei
+As Kestrel has it	Como o Kestrel faz
+As Minecraft looks	Como o Minecraft
+As Minecraft's own does. It stays visible on any background.	Como o do próprio Minecraft. Fica visível em qualquer fundo.
+As if it were real	Como se fosse real
+As on your clock	Como no seu relógio
+As soon as you join it or open it	Assim que você entra ou abre
+As they came	Como vieram
+As usual	Como de costume
+Ask	Perguntar
+Ask before leaving a server	Perguntar antes de sair de um servidor
+Ask before opening a link	Perguntar antes de abrir um link
+Asking for it	Pedindo
+Asks Linux to put the game first while it runs	Pede ao Linux que dê prioridade ao jogo enquanto ele roda
+At 100% it feels as fast as without the zoom.	Em 100% parece tão rápido quanto sem o zoom.
+Attack	Ataque
+Auto	Auto
+Automatic	Automático
+Automatic is right for most players. Large resource packs may need more	Automático é o ideal para a maioria dos jogadores. Pacotes de recursos grandes podem precisar de mais
+Back	Voltar
+Back to game	Voltar ao jogo
+Back to how it came. Your version is in this profile's folder as {}.	Voltou a ser como veio. Sua versão está na pasta deste perfil como {}.
+Back to plugins	Voltar aos plugins
+Back to the HUD	Voltar ao HUD
+Back to the game	Voltar ao jogo
+Back to the main menu	Voltar ao menu principal
+Back to the packs	Voltar aos pacotes
+Back to worlds	Voltar aos mundos
+Back to {}	Voltar para {}
+Back up	Fazer backup
+Back up a profile on its page, and a world in the game.	Faça backup de um perfil na página dele, e de um mundo no jogo.
+Back up now	Fazer backup
+Back up profiles by itself	Fazer backup dos perfis sozinho
+Back up profiles by itself, off	Fazer backup dos perfis sozinho, desativado
+Back up profiles by itself, on	Fazer backup dos perfis sozinho, ativado
+Back up {}	Fazer backup de {}
+Backed up	Backup feito
+Backed up {}	Backup feito de {}
+Backed up {}.	Backup de {} feito.
+Background	Fundo
+Backing up {}	Fazendo backup de {}
+Backups	Backups
+Bad	Ruim
+Bag	Bolsa
+Bag and hotbar	Bolsa e barra de atalhos
+Bar only	Só barra
+Bar while breaking	Barra ao quebrar
+Base height	Altura base
+Beam of light	Feixe de luz
+Bearer {}	Bearer {}
+Bedwars server	Servidor de Bedwars
+Before	Antes
+Before a change	Antes de uma mudança
+Before it was deleted	Antes de ser apagado
+Before the update to profiles	Antes da atualização para perfis
+Behind	Atrás
+Bell	Sino
+Below 15%	Abaixo de 15%
+Between the two	Entre os dois
+Biome	Bioma
+Biome depth offset	Deslocamento de profundidade do bioma
+Biome depth weight	Peso de profundidade do bioma
+Biome in its color	Bioma na cor dele
+Biome scale offset	Deslocamento de escala do bioma
+Biome scale weight	Peso de escala do bioma
+Biome size	Tamanho do bioma
+Bits of blocks while breaking them	Pedaços de blocos ao quebrá-los
+Black sky below sea level	Céu preto abaixo do nível do mar
+Block hitting	Block hit
+Block indicator	Indicador de bloco
+Block outline	Contorno do bloco
+Blocks	Blocos
+Blocks across	Largura em blocos
+Blocks broken	Blocos quebrados
+Blocks like the one you hold	Blocos como o que você segura
+Bloom	Bloom
+Blue	Azul
+Bold Italic	Negrito itálico
+Bonus chest	Baú bônus
+Bonus chest, off	Baú bônus, desativado
+Bonus chest, on	Baú bônus, ativado
+Boots	Botas
+Border	Borda
+Border and shadow	Borda e sombra
+Boss health	Vida do chefe
+Both	Ambos
+Both buttons	Os dois botões
+Bottomless pit	Poço sem fundo
+Bounce light is one step lower.	A luz refletida está um nível abaixo.
+Bounced light	Luz rebatida
+Bows	Arcos
+Bows and arrows	Arcos e flechas
+Bright	Claro
+Brightness	Brilho
+Bring back	Restaurar
+Bring back {}, {}	Restaurar {}, {}
+Bring your things along?	Levar suas coisas junto?
+Build a pyramid below the beacon to give it power.	Construa uma pirâmide abaixo do sinalizador para dar poder a ele.
+Build limit	Limite de construção
+Build your plugin to see it here.	Compile seu plugin para vê-lo aqui.
+Building the land around you	Gerando o terreno ao seu redor
+Bumps	Relevo
+Buttons	Botões
+Buttons in a world	Botões em um mundo
+By {}	Por {}
+By {}, {}	Por {}, {}
+By {}. {}	Por {}. {}
+C, as on the debug screen.	C, como na tela de depuração.
+CPS	CPS
+Calm colors	Cores calmas
+Camera	Câmera
+Camera lens	Lente da câmera
+Can't be read	Não pode ser lido
+Can't reach it	Sem acesso
+Cancel	Cancelar
+Cancel signing in	Cancelar o login
+Cannot create GC thread	Cannot create GC thread
+Cape	Capa
+Capes move like cloth instead of a stiff board.	Capas se movem como tecido em vez de uma tábua rígida.
+Caps Lock	Caps Lock
+Carpets	Tapetes
+Caves and surroundings	Cavernas e arredores
+Change	Mudar
+Change it with the mouse wheel	Mude com a roda do mouse
+Change the menus yourself	Mude os menus você mesmo
+Change the plugins	Mudar os plugins
+Change the theme	Mudar o tema
+Change this rule	Mudar esta regra
+Change to it	Mudar para ele
+Change to version {}	Mudar para a versão {}
+Change view	Mudar visão
+Change your skin	Mudar sua skin
+Change {}	Mudar {}
+Change: {}	Mudar: {}
+Changed	Alterado
+Changes the HUD	Muda o HUD
+Changes the launcher only	Muda só o launcher
+Changes these menus	Muda estes menus
+Changes these menus and the HUD	Muda estes menus e o HUD
+Changes {} to {}	Muda {} para {}
+Chat	Chat
+Chat settings	Configurações do chat
+Check it for a mistake, then try again.	Procure um erro nele e tente de novo.
+Check your controls	Confira seus controles
+Check your network. Your own worlds work without it.	Verifique sua rede. Seus próprios mundos funcionam sem ela.
+Checking	Verificando
+Checks every few seconds whether you’re online	Verifica a cada poucos segundos se você está online
+Checks every few seconds whether {}	Verifica a cada poucos segundos se {}
+Chestplate	Peitoral
+Chime	Carrilhão
+Choice	Escolha
+Choice, {}	Escolha, {}
+Choices, with commas between them	Opções, separadas por vírgulas
+Choose a file	Escolher um arquivo
+Choose a folder	Escolher uma pasta
+Choose a folder to import from	Escolha uma pasta para importar
+Choose a game build	Escolher um build do jogo
+Choose a key	Escolher uma tecla
+Choose a language	Escolha um idioma
+Choose a picture	Escolher uma imagem
+Choose a plugin	Escolher um plugin
+Choose a power.	Escolha um poder.
+Choose a profile first.	Escolha um perfil primeiro.
+Choose a profile or theme	Escolha um perfil ou tema
+Choose a program that ends in .exe.	Escolha um programa que termine em .exe.
+Choose a server to see more about it.	Escolha um servidor para ver mais sobre ele.
+Choose a skin	Escolher uma skin
+Choose a world to see more about it.	Escolha um mundo para ver mais sobre ele.
+Choose another folder	Escolher outra pasta
+Choose another launcher	Escolher outro launcher
+Choose at least one part.	Escolha pelo menos uma parte.
+Choose its type, seed and rules	Escolha o tipo, a semente e as regras
+Choose something to copy first.	Escolha algo para copiar primeiro.
+Choose the plugin you are building	Escolha o plugin que você está criando
+Choose the plugin you are making	Escolha o plugin que você está fazendo
+Choose the star beside any setting or plugin to keep it here.	Escolha a estrela ao lado de qualquer configuração ou plugin para mantê-lo aqui.
+Choose the terrain, ores and places	Escolha o terreno, os minérios e os lugares
+Chunk borders	Bordas de chunks
+Chunks drawn	Chunks renderizados
+Circle	Círculo
+Clarity	Clareza
+Classic	Clássico
+Classic flat	Plano clássico
+Clear	Limpar
+Clear and fast	Limpo e rápido
+Clear search	Limpar busca
+Clear view, most frames	Visão clara, mais FPS
+Clear water	Água clara
+Click	Clique
+Click to switch	Clique para trocar
+Click to write something down.	Clique para anotar algo.
+Clicks per second	Cliques por segundo
+Clicks per second under	Cliques por segundo abaixo de
+Clicks, wind and what the place sounds like. Minecraft's music plays without them.	Cliques, vento e os sons do lugar. A música do Minecraft toca sem eles.
+Clock	Relógio
+Close	Fechar
+Close Minecraft first, since it uses Kestrel's files.	Feche o Minecraft primeiro, pois ele usa os arquivos do Kestrel.
+Close in while drawing a bow	Aproximar ao puxar o arco
+Close other programs, or choose less memory in the settings, under Game.	Feche outros programas ou escolha menos memória nas configurações, em Jogo.
+Close the import	Fechar a importação
+Close the picture	Fechar a imagem
+Close the search	Fechar a busca
+Cloud cover	Nebulosidade
+Clouds	Nuvens
+Clouds are flat now.	As nuvens agora são planas.
+Coal ore	Minério de carvão
+Coarser ones are faster.	Os mais grossos são mais rápidos.
+Code of the drawing	Código do desenho
+Code of the drawing, change it	Código do desenho, mudar
+Color	Cor
+Color and lens	Cor e lente
+Color and light	Cor e luz
+Color by delay	Cor pelo atraso
+Color by speed	Cor pela velocidade
+Color by wear	Cor pelo desgaste
+Color by your own health	Cor pela sua própria vida
+Color for players	Cor para jogadores
+Color fringing	Franjas de cor
+Color of bounced light	Cor da luz rebatida
+Color on a creature	Cor em uma criatura
+Color on a player	Cor em um jogador
+Color vision	Visão de cores
+Colored text	Texto colorido
+Colors	Cores
+Colors that are hard to see	Cores difíceis de ver
+Combo	Combo
+Comes with Kestrel	Vem com o Kestrel
+Comes with Kestrel.	Vem com o Kestrel.
+Coming	A caminho
+Command	Comando
+Command block	Bloco de comandos
+Commands	Comandos
+Commands only	Só comandos
+Compare with how it is now	Comparar com como está agora
+Compass	Bússola
+Competitive	Competitivo
+Conflicting collector combinations	Combinações de coletores em conflito
+Connected textures	Texturas conectadas
+Connected textures: {}	Texturas conectadas: {}
+Connection	Conexão
+Connection lost	Conexão perdida
+Content-Type: image/png\r\n\r\n	Content-Type: image/png\r\n\r\n
+Continue	Continuar
+Continue without these	Continuar sem estes
+Continue {}	Continuar {}
+Contrast	Contraste
+Controller	Controle
+Controller settings	Configurações do controle
+Controls	Controles
+Coordinate scale	Escala de coordenadas
+Coordinates	Coordenadas
+Copy	Copiar
+Copy address	Copiar endereço
+Copy as picture	Copiar como imagem
+Copy example	Copiar exemplo
+Copy from	Copiar de
+Copy from {}	Copiar de {}
+Copy seed	Copiar semente
+Copy settings from	Copiar configurações de
+Copy settings from another profile	Copiar configurações de outro perfil
+Copy the HUD from	Copiar o HUD de
+Copy the HUD from another profile	Copiar o HUD de outro perfil
+Copy the look from	Copiar o visual de
+Copy the look from another profile	Copiar o visual de outro perfil
+Copy these	Copiar estes
+Copy where {} is	Copiar onde {} está
+Copy {}	Copiar {}
+Copying {} of {} {}	Copiando {} de {} {}
+Corner darkening	Escurecer cantos
+Corner shading	Sombreamento dos cantos
+Corners	Cantos
+Could not add Kestrel to {}	Não foi possível adicionar o Kestrel a {}
+Could not add the theme. {}	Não foi possível adicionar o tema. {}
+Could not back up {}. {}	Não foi possível fazer backup de {}. {}
+Could not bring your {} up to date. {}	Não foi possível atualizar seus dados: {}. {}
+Could not capture. {}	Não foi possível capturar. {}
+Could not copy a picture. {}	Não foi possível copiar uma imagem. {}
+Could not copy the theme. {}	Não foi possível copiar o tema. {}
+Could not create context	Could not create context
+Could not delete the replay. {}	Não foi possível apagar o replay. {}
+Could not delete the screenshot. {}	Não foi possível apagar a captura de tela. {}
+Could not do {}	Não foi possível fazer {}
+Could not download from Mojang. Check your connection. {}	Não foi possível baixar da Mojang. Verifique sua conexão. {}
+Could not find a name for the recording.	Não foi possível achar um nome para a gravação.
+Could not find your desktop.	Não foi possível encontrar sua área de trabalho.
+Could not finish with a world's files. {}	Não foi possível terminar com os arquivos de um mundo. {}
+Could not give your profiles their own settings. {}	Não foi possível dar configurações próprias aos seus perfis. {}
+Could not keep a copy of your older options. {}	Não foi possível guardar uma cópia das suas opções antigas. {}
+Could not list the worlds. {}	Não foi possível listar os mundos. {}
+Could not look into {}	Não foi possível olhar dentro de {}
+Could not note how the game ended. {}	Não foi possível registrar como o jogo terminou. {}
+Could not note that the game started. {}	Não foi possível registrar que o jogo iniciou. {}
+Could not note what left this computer. {}	Não foi possível registrar o que saiu deste computador. {}
+Could not open a backup. {}	Não foi possível abrir um backup. {}
+Could not open a graphics device. {}	Não foi possível abrir um dispositivo gráfico. {}
+Could not open a link. {}	Não foi possível abrir um link. {}
+Could not open the data folder. {}	Não foi possível abrir a pasta de dados. {}
+Could not open the folder. {}	Não foi possível abrir a pasta. {}
+Could not open the theme. {}	Não foi possível abrir o tema. {}
+Could not open your browser. {}	Não foi possível abrir seu navegador. {}
+Could not open {}. {}	Não foi possível abrir {}. {}
+Could not prepare the game folder. {}	Não foi possível preparar a pasta do jogo. {}
+Could not prepare the game's log. {}	Não foi possível preparar o log do jogo. {}
+Could not prepare the launch. {}	Não foi possível preparar a inicialização. {}
+Could not prepare this profile's settings. {}	Não foi possível preparar as configurações deste perfil. {}
+Could not put it back. {}	Não foi possível colocar de volta. {}
+Could not read connected textures. {}	Não foi possível ler as texturas conectadas. {}
+Could not read profiles. {}	Não foi possível ler os perfis. {}
+Could not read which world to open. {}	Não foi possível ler qual mundo abrir. {}
+Could not read your options. {}	Não foi possível ler suas opções. {}
+Could not read {FILE}. {}	Não foi possível ler {FILE}. {}
+Could not read {}. {}	Não foi possível ler {}. {}
+Could not remove the saved sign-in. {}	Não foi possível remover o login salvo. {}
+Could not reserve enough space	Could not reserve enough space
+Could not save settings. {}	Não foi possível salvar as configurações. {}
+Could not save the recording. {}	Não foi possível salvar a gravação. {}
+Could not save the theme. {}	Não foi possível salvar o tema. {}
+Could not save this profile. {}	Não foi possível salvar este perfil. {}
+Could not save your changes. {}	Não foi possível salvar suas mudanças. {}
+Could not save your options. {}	Não foi possível salvar suas opções. {}
+Could not save your sources. {}	Não foi possível salvar suas fontes. {}
+Could not save {}. {}	Não foi possível salvar {}. {}
+Could not set aside {FILE}. {}	Não foi possível separar {FILE}. {}
+Could not share the game's picture. {}	Não foi possível compartilhar a imagem do jogo. {}
+Could not show {}	Não foi possível mostrar {}
+Could not show {}. {}	Não foi possível mostrar {}. {}
+Could not start signing in. {}	Não foi possível iniciar o login. {}
+Could not unpack {}. {}	Não foi possível descompactar {}. {}
+Count what you hold everywhere	Contar o que você segura em todo lugar
+Counted on this computer from what your game sees. Never sent anywhere.	Contado neste computador pelo que seu jogo vê. Nunca é enviado a lugar nenhum.
+Counts down after you use an item. This version has no waits of its own, so set what your server uses.	Faz contagem regressiva depois que você usa um item. Esta versão não tem esperas próprias, então defina o que seu servidor usa.
+Crafting	Criação
+Crafting in the terminal	Criação no terminal
+Crash, {}	Crash, {}
+Create	Criar
+Create a world	Criar um mundo
+Create world	Criar mundo
+Creative	Criativo
+Creative inventory	Inventário criativo
+Creatures	Criaturas
+Creatures appear	Criaturas aparecem
+Creatures appear, off	Criaturas aparecem, desativado
+Creatures appear, on	Criaturas aparecem, ativado
+Creatures can change blocks	Criaturas podem mudar blocos
+Creatures can change blocks, off	Criaturas podem mudar blocos, desativado
+Creatures can change blocks, on	Criaturas podem mudar blocos, ativado
+Creatures in sight	Criaturas à vista
+Critical ones	Os críticos
+Cross	Cruz
+Cross, down	Cruz, baixo
+Cross, left	Cruz, esquerda
+Cross, right	Cruz, direita
+Cross, up	Cruz, cima
+Crosshair	Mira
+Customized	Personalizado
+Dark background behind the lines	Fundo escuro atrás das linhas
+Dark corners	Cantos escuros
+Dark outline	Contorno escuro
+Dark plate behind them	Placa escura atrás deles
+Day	Dia
+Days since the world began.	Dias desde que o mundo começou.
+Dead zone	Zona morta
+Deaths	Mortes
+Debug info	Informações de depuração
+Debug screen	Tela de depuração
+December 17, 2026	17 de dezembro de 2026
+Decide what players can change about your look, and in which order.	Decida o que os jogadores podem mudar no seu visual, e em que ordem.
+Decimals	Decimais
+Decline	Recusar
+Default	Padrão
+Delete	Apagar
+Delete all	Apagar tudo
+Delete all PvP stats	Apagar todas as estatísticas de PvP
+Delete all PvP stats?	Apagar todas as estatísticas de PvP?
+Delete it	Apagar
+Delete look	Apagar visual
+Delete the backup of {}, {}	Apagar o backup de {}, {}
+Delete this backup?	Apagar este backup?
+Delete this backup? This can't be undone.	Apagar este backup? Não dá para desfazer.
+Delete this profile	Apagar este perfil
+Delete this theme	Apagar este tema
+Delete world	Apagar mundo
+Delete {}	Apagar {}
+Delete {}, {}	Apagar {}, {}
+Delete {}?	Apagar {}?
+Delete {}? A last backup stays, and so do your worlds, screenshots and packs.	Apagar {}? Um último backup fica, assim como seus mundos, capturas de tela e pacotes.
+Deleted worlds ({})	Mundos apagados ({})
+Deleted {}	{} apagado
+Depth noise strength	Intensidade do ruído de profundidade
+Depth noise, X	Ruído de profundidade, X
+Depth noise, Z	Ruído de profundidade, Z
+Depth of field	Profundidade de campo
+Desert	Deserto
+Detailed	Detalhado
+Details	Detalhes
+Details, closed	Detalhes, fechado
+Details, open	Detalhes, aberto
+Diamond ore	Minério de diamante
+Diamonds	Diamantes
+Difficulty	Dificuldade
+Difficulty, {}	Dificuldade, {}
+Direction	Direção
+Disconnect	Desconectar
+Discord	Discord
+Discord status	Status do Discord
+Dismiss	Dispensar
+Dismiss the crash	Dispensar o crash
+Dismiss the damaged file	Dispensar o arquivo danificado
+Distance fog	Névoa ao longe
+Distant texture smoothing	Suavização de texturas distantes
+Don't add it	Não adicionar
+Done	Pronto
+Done in {}	Pronto em {}
+Done with this key	Terminar esta tecla
+Doors and chests	Portas e baús
+Dot	Ponto
+Dot in the middle	Ponto no meio
+Downloading	Baixando
+Downloading Resource Pack	Baixando pacote de recursos
+Downloads from Mojang the first time you play	Baixa da Mojang na primeira vez que você joga
+Drag a setting to move it.	Arraste uma configuração para movê-la.
+Drag to move, or use the arrow keys	Arraste para mover, ou use as setas
+Draw in all quarters, off	Desenhar em todos os quartos, desativado
+Draw in all quarters, on	Desenhar em todos os quartos, ativado
+Draw it in the game, or begin with one of these.	Desenhe no jogo ou comece com um destes.
+Drawing a bow	Puxando o arco
+Drawn	Desenhado
+Drop a plugin file here	Solte um arquivo de plugin aqui
+Drop files on this window to add them.	Solte arquivos nesta janela para adicioná-los.
+Drop here to destroy	Solte aqui para destruir
+Drop it to add it	Solte para adicionar
+Drop item	Soltar item
+Drop one here, or bring them from another launcher.	Solte um aqui ou traga de outro launcher.
+Drop packs on this window to add them.	Solte pacotes nesta janela para adicioná-los.
+Drop them here, or bring them from another launcher.	Solte-os aqui ou traga de outro launcher.
+Dropped items	Itens soltos
+Duplicate	Duplicar
+Duplicate {}	Duplicar {}
+Each has its own settings, look, HUD and plugins.	Cada um tem suas próprias configurações, visual, HUD e plugins.
+Earlier game, {}	Partida anterior, {}
+Easy	Fácil
+Easy first, deep later	Fácil primeiro, profundo depois
+Edge smoothing	Suavização de bordas
+Edit	Editar
+Edit HUD	Editar HUD
+Edit menus	Editar menus
+Edit server	Editar servidor
+Edit the menus	Editar os menus
+Edit this theme	Editar este tema
+Edit widgets	Editar widgets
+Edit {}	Editar {}
+Effects	Efeitos
+Effects that don't end	Efeitos que não acabam
+Egg	Ovo
+Emeralds	Esmeraldas
+Enchant	Encantar
+Enchanted ones	Os encantados
+Enchantment shine	Brilho de encantamento
+Ender pearl	Pérola do Ender
+Ender pearls	Pérolas do Ender
+Endermen	Endermen
+Ends first	Acaba primeiro
+Ends last	Acaba por último
+Ends without a hit for	Acaba sem um golpe por
+Enhanced	Aprimorado
+Enough for {}	Suficiente para {}
+Enter a server address such as play.example.com.	Digite um endereço de servidor, como play.example.com.
+Enter a web address such as https://example.com/source.json.	Digite um endereço web, como https://example.com/source.json.
+Enter a word with at least two letters.	Digite uma palavra com pelo menos duas letras.
+Enter an address that starts with https://, or the place of a .json file on this computer.	Digite um endereço que comece com https://, ou o local de um arquivo .json neste computador.
+Enter at least two different choices, with commas.	Digite pelo menos duas opções diferentes, com vírgulas.
+Environment variables	Variáveis de ambiente
+Error: Could not find or load main class	Error: Could not find or load main class
+Escape keeps it. Delete leaves it empty.	Escape mantém. Delete deixa vazio.
+Even layers, good for building	Camadas planas, boas para construir
+Evening	Entardecer
+Every 15 minutes, for the players who bought a booster.	A cada 15 minutos, para os jogadores que compraram um booster.
+Every build starts by itself, with made-up data. An open game follows along.	Cada build começa sozinho, com dados inventados. Um jogo aberto acompanha.
+Every key	Todas as teclas
+Every key by what it does	Todas as teclas pelo que fazem
+Every landscape is 16 times bigger	Toda paisagem é 16 vezes maior
+Every picture waits for its turn. For the least mouse delay, stop matching the display's refresh rate in Display.	Cada imagem espera sua vez. Para o menor atraso do mouse, pare de sincronizar com a taxa de atualização do monitor em Tela.
+Every plugin	Todos os plugins
+Everyone already has the themes that come with Kestrel.	Todo mundo já tem os temas que vêm com o Kestrel.
+Everyone on the server, while you hold the key for it.	Todos no servidor, enquanto você segura a tecla para isso.
+Everyone's	De todos
+Everything	Tudo
+Everything else in it grows too, as far as the window has room	Todo o resto nele cresce também, até onde a janela tem espaço
+Everything is done	Está tudo feito
+Everything is here	Está tudo aqui
+Everything is saved.	Está tudo salvo.
+Everything works as it comes. When you want more, you can change every screen, color, widget and shader.	Tudo funciona como vem. Quando quiser mais, você pode mudar cada tela, cor, widget e shader.
+Exact	Exato
+Exact hour	Hora exata
+Experience	Experiência
+Explosions	Explosões
+Exposure	Exposição
+Extras	Extras
+Eye adaptation	Adaptação do olho
+F2 takes one in the game.	F2 tira uma no jogo.
+F2 takes one while you play.	F2 tira uma enquanto você joga.
+FOV {}, {} chunks, sound and chat	FOV {}, {} chunks, som e chat
+FOV {}, {} chunks{}	FOV {}, {} chunks{}
+FPS	FPS
+FPS counter	Contador de FPS
+Face you	Virado para você
+Faces	Rostos
+Faces next to messages	Rostos ao lado das mensagens
+Failed to save chunk {}	Failed to save chunk {}
+Fair play	Jogo limpo
+Familiar	Familiar
+Familiar menus	Menus familiares
+Fancy	Detalhado
+Fantasy	Fantasia
+Far view	Visão distante
+Fast	Rápido
+Faster chunks	Chunks mais rápidos
+Favorites	Favoritos
+Fewer	Menos
+Fewer chunks take less time.	Menos chunks levam menos tempo.
+Fewer than	Menos que
+Fewer {}	Menos {}
+Field of view	Campo de visão
+File name	Nome do arquivo
+Files	Arquivos
+Fill	Preencher
+Film grain	Granulação
+Filmic	Cinematográfico
+Find	Buscar
+Find a font	Buscar uma fonte
+Find a plugin	Buscar um plugin
+Find a plugin online	Buscar um plugin online
+Find a plugin or setting	Buscar um plugin ou configuração
+Find a recipe	Buscar uma receita
+Find a world	Buscar um mundo
+Find an item	Buscar um item
+Find anything	Buscar qualquer coisa
+Find by name	Buscar por nome
+Find one of {} fonts	Buscar uma entre {} fontes
+Finish	Concluir
+Finish without an account	Concluir sem conta
+Fire charge	Bola de fogo
+Fire spreads	Fogo se espalha
+Fire spreads, off	Fogo se espalha, desativado
+Fire spreads, on	Fogo se espalha, ativado
+Firework	Fogo de artifício
+Fireworks	Fogos de artifício
+First line	Primeira linha
+First setup	Primeira configuração
+Fishing rods	Varas de pescar
+Flat	Plano
+Flat clouds are faster.	Nuvens planas são mais rápidas.
+Float	Flutuar
+Fly and build with every block	Voe e construa com todos os blocos
+Fly to {}	Voar até {}
+Flying	Voando
+Follow	Seguir
+Food	Comida
+Food and air	Comida e ar
+Food detail	Detalhe da comida
+Footsteps	Passos
+For builds that take typed commands	Para builds que recebem comandos digitados
+For laptops that have two of them	Para notebooks que têm duas delas
+For news about Minecraft	Para novidades sobre o Minecraft
+For people who know Java	Para quem sabe Java
+For players, the server, private messages and your name.	Para jogadores, o servidor, mensagens privadas e seu nome.
+For the files of Minecraft	Para os arquivos do Minecraft
+For the {} profile, in the launcher and the game.	Para o perfil {}, no launcher e no jogo.
+For this game only. Your choices stay as they are.	Só nesta partida. Suas escolhas ficam como estão.
+Found in {}	Encontrado em {}
+Found, {} instances	Found, {} instances
+Frame graph	Gráfico de quadros
+Frame rate limit	Limite de FPS
+Frames drawn each second.	Quadros desenhados a cada segundo.
+Free camera	Câmera livre
+Freelook	Freelook
+Friendly creatures	Criaturas amigáveis
+From Discord's page for developers. Needed while Kestrel has no app of its own there.	Da página para desenvolvedores do Discord. Necessário enquanto o Kestrel não tem um app próprio lá.
+From a file on this computer, {}. It changes how Kestrel looks and can't run anything.	De um arquivo neste computador, {}. Muda a aparência do Kestrel e não pode executar nada.
+From a file on this computer. It holds settings only and can't run anything.	De um arquivo neste computador. Contém só configurações e não pode executar nada.
+From best performance to best quality	Do melhor desempenho à melhor qualidade
+From green over yellow to red. A color for a player or creature comes first.	De verde a vermelho, passando pelo amarelo. A cor de um jogador ou criatura vem primeiro.
+From green to red. Otherwise only nearly broken things are red.	De verde a vermelho. Caso contrário, só as coisas quase quebradas ficam vermelhas.
+From {}	De {}
+Full	Completo
+Full screen	Tela cheia
+Fullbright	Brilho total
+Fullscreen	Tela cheia
+GET /?	GET /?
+Game	Jogo
+Game HUD	HUD do jogo
+Game menu	Menu do jogo
+Game mode	Modo de jogo
+Game rules	Regras do jogo
+Game settings	Configurações do jogo
+GameMode	GameMode
+Gap	Espaço
+Gather, craft and stay alive	Colete, crie e sobreviva
+General	Geral
+Get	Obter
+Get a link	Obter um link
+Get it	Obter
+Get more	Obter mais
+Get more packs	Obter mais pacotes
+Get the new version first.	Baixe a nova versão primeiro.
+Get {}	Obter {}
+Getting it	Obtendo
+Getting ready, {}%	Preparando, {}%
+Give it more in the settings, under Game. A smaller resource pack or render distance helps too.	Dê mais a ele nas configurações, em Jogo. Um pacote de recursos menor ou menos distância de renderização também ajuda.
+Glass without edges between its blocks, and whatever your resource packs connect.	Vidro sem bordas entre os blocos e o que seus pacotes de recursos conectarem.
+Glide in and out	Entrar e sair deslizando
+Glowing ores	Minérios brilhantes
+Glowing surfaces	Superfícies brilhantes
+Go back	Voltar
+Go back to Kestrel to try again. You can close this page.	Volte ao Kestrel para tentar de novo. Você pode fechar esta página.
+Go back to Kestrel's HUD	Voltar ao HUD do Kestrel
+Go back to Kestrel's HUD?	Voltar ao HUD do Kestrel?
+Go back to Kestrel. You can close this page.	Volte ao Kestrel. Você pode fechar esta página.
+Go back to {}, {}	Voltar para {}, {}
+Go on	Continuar
+Go on in the background	Continuar em segundo plano
+Go on with {}	Continuar com {}
+Go through it again	Passar de novo
+Go through the first setup again	Passar pela primeira configuração de novo
+Go to {}	Ir para {}
+Going to {}	Indo para {}
+Gold	Ouro
+Gold ore	Minério de ouro
+Golden apple	Maçã dourada
+Golden apples	Maçãs douradas
+Good	Bom
+Good game	Good game
+Google Chrome	Google Chrome
+Graphics	Gráficos
+Graphics card	Placa de vídeo
+Green	Verde
+Green below 80 ms, then yellow, orange from 160 and red from 300.	Verde abaixo de 80 ms, depois amarelo, laranja a partir de 160 e vermelho a partir de 300.
+Grow	Crescer
+HUD	HUD
+HUD and menus	HUD e menus
+HUD and theme	HUD e tema
+Half	Metade
+Hand field of view	Campo de visão da mão
+Hands and items the way they looked in 1.7.	Mãos e itens com a aparência que tinham na 1.7.
+Hard	Difícil
+Hardcore	Hardcore
+Hardware ray tracing	Ray tracing por hardware
+Hat	Chapéu
+Hats, jackets, sleeves and trousers stand out from the body instead of lying flat.	Chapéus, jaquetas, mangas e calças se destacam do corpo em vez de ficarem planos.
+Heads on the ground and on walls	Cabeças no chão e nas paredes
+Healing potions	Poções de cura
+Health and armor	Vida e armadura
+Health below	Vida abaixo de
+Health comes back over time	A vida se recupera com o tempo
+Health comes back over time, off	A vida se recupera com o tempo, desativado
+Health comes back over time, on	A vida se recupera com o tempo, ativado
+Heat isn't available on this card's driver, so it is left out.	O calor não está disponível no driver desta placa, então fica de fora.
+Height	Altura
+Height scale	Escala de altura
+Height stretch	Esticamento de altura
+Height while playing	Altura durante o jogo
+Height while typing	Altura ao digitar
+Held at the place and angle of 1.7.	Segurado no lugar e ângulo da 1.7.
+Held item position	Posição do item na mão
+Hello world {}	Hello world {}
+Helmet	Capacete
+Hidden	Oculto
+Hide	Ocultar
+Hide HUD	Ocultar HUD
+Hide achievements	Ocultar conquistas
+Hide all of it	Ocultar tudo
+Hide clutter	Ocultar poluição visual
+Hide empty slots	Ocultar slots vazios
+Hide messages like these	Ocultar mensagens assim
+Hide names	Ocultar nomes
+Hide recipes	Ocultar receitas
+Hide skins and capes of others	Ocultar skins e capas dos outros
+Hide the server address	Ocultar o endereço do servidor
+Hide them with Fire Resistance	Ocultar com Resistência ao fogo
+Hide them with the HUD	Ocultar junto com o HUD
+Hide those farther away than	Ocultar os que estão mais longe que
+Hide who joins and leaves	Ocultar quem entra e sai
+Hides coordinates, for streaming and recording.	Oculta as coordenadas, para lives e gravações.
+High	Alto
+Highest	Mais alta
+Highest height	Altura máxima
+Highest place for a block	Lugar mais alto para um bloco
+Hit color	Cor do golpe
+Hitboxes	Hitboxes
+Hits	Golpes
+Hits you landed in a row without being hit.	Golpes que você acertou seguidos sem ser atingido.
+Hold to see more messages	Segure para ver mais mensagens
+Home	Início
+Home has the list. It goes back a week, and nobody else gets it.	A tela inicial tem a lista. Ela volta uma semana, e mais ninguém a recebe.
+Hostile creatures	Criaturas hostis
+Hotbar	Barra de atalhos
+Hotbar and hearts	Barra de atalhos e corações
+How Minecraft 1.8.9 starts	Como o Minecraft 1.8.9 começa
+How far a stick moves before it counts. Raise it if the view drifts.	Quanto um analógico se move antes de contar. Aumente se a visão deslizar sozinha.
+How far away your last hit landed.	A que distância seu último golpe acertou.
+How far both go beyond Minecraft's.	Quanto os dois vão além do Minecraft.
+How far it is	A distância
+How far you see the world.	Até que distância você vê o mundo.
+How fast you click with each button.	Quão rápido você clica com cada botão.
+How fast you move, in blocks per second.	Quão rápido você se move, em blocos por segundo.
+How high you are.	A que altura você está.
+How long the server takes to answer you.	Quanto tempo o servidor leva para responder.
+How long you have been playing since you started the game.	Há quanto tempo você joga desde que abriu o jogo.
+How loud the game is while another window is in front.	O volume do jogo enquanto outra janela está na frente.
+How many arrows, potions, soups, apples and pearls you carry.	Quantas flechas, poções, sopas, maçãs e pérolas você carrega.
+How many blocks you can still go up before the map ends.	Quantos blocos você ainda pode subir antes do limite do mapa.
+How many of any items you carry.	Quantos itens quaisquer você carrega.
+How many of each kind you see. Nothing behind walls and no players. Stays off on Hypixel.	Quantos de cada tipo você vê. Nada atrás de paredes e nenhum jogador. Fica desligado no Hypixel.
+How many to keep	Quantos manter
+How much	Quanto
+How much health a boss has left.	Quanta vida um chefe ainda tem.
+How much it protects you	Quanto ela protege você
+How much memory the game uses.	Quanta memória o jogo usa.
+How should the world look?	Como o mundo deve ser?
+How should your HUD look?	Como seu HUD deve ser?
+How the profile is now is backed up first.	Antes, é feito um backup de como o perfil está agora.
+How the view tilts when you are hit.	Como a visão inclina quando você é atingido.
+How you'll play	Como você vai jogar
+How {} is now is backed up first.	Antes, é feito um backup de como {} está agora.
+Huge mountains. Needs a fast computer	Montanhas enormes. Precisa de um computador rápido
+Hurt players	Jogadores feridos
+Hurt shake	Tremor de dano
+II	II
+Icons	Ícones
+If two rules fit, the first one counts.	Se duas regras servem, vale a primeira.
+Import	Importar
+Import from a launcher	Importar de um launcher
+Import from {}	Importar de {}
+Import more	Importar mais
+Import {}	Importar {}
+Improperly specified VM option	Improperly specified VM option
+In Kestrel's menus.	Nos menus do Kestrel.
+In Kestrel's own HUD. A server can still write it in its scoreboard.	No HUD do próprio Kestrel. Um servidor ainda pode escrever no placar dele.
+In a new profile	Em um novo perfil
+In a world of their own	Em um mundo próprio
+In all my worlds	Em todos os meus mundos
+In first person.	Em primeira pessoa.
+In half hearts. 0 never warns.	Em meios corações. 0 nunca avisa.
+In its place	No lugar dele
+In menus, the left stick moves the pointer. A clicks, B goes back and the cross moves between controls.	Nos menus, o analógico esquerdo move o cursor. A clica, B volta e o direcional move entre os controles.
+In my own worlds	Nos meus próprios mundos
+In one line	Em uma linha
+In percent, with Protection counted as much as it does on average.	Em porcentagem, com Proteção contando o quanto conta em média.
+In percent. 0 never warns.	Em porcentagem. 0 nunca avisa.
+In the game it inverts what is behind it.	No jogo, inverte o que está atrás.
+In the keyring of this computer	No chaveiro deste computador
+In the menu	No menu
+In the place behind the main menu.	No lugar atrás do menu principal.
+In this world	Neste mundo
+In use	Em uso
+In use by {}	Em uso por {}
+In your notes	Nas suas notas
+In your themes folder	Na sua pasta de temas
+In {}	Em {}
+Install Kestrel again to get its own, or add one.	Instale o Kestrel de novo para ter o dele, ou adicione um.
+Install the newest one from the maker of your graphics card.	Instale o mais novo do fabricante da sua placa de vídeo.
+Install the newest one from the maker of your graphics card. If it is new already, choose a lighter shader.	Instale o mais novo do fabricante da sua placa de vídeo. Se já for novo, escolha um shader mais leve.
+Invalid initial heap size	Invalid initial heap size
+Invalid maximum heap size	Invalid maximum heap size
+Invalid or corrupt jarfile	Invalid or corrupt jarfile
+Inventory	Inventário
+Invert vertical look	Inverter visão vertical
+Invert what is behind it	Inverter o que está atrás
+Iron	Ferro
+Iron ore	Minério de ferro
+Iron, gold, emerald or diamond. One is used up.	Ferro, ouro, esmeralda ou diamante. Um é gasto.
+It asks for more than its source says.	Pede mais do que a fonte dele diz.
+It belongs to {}. Choose another one there first, then delete it.	Pertence a {}. Escolha outro lá primeiro, depois apague.
+It changes how things look and sound on this server only. Some servers don’t let you play without it.	Muda a aparência e os sons só neste servidor. Alguns servidores não deixam jogar sem ele.
+It doesn't run	Não roda
+It gets the whole command after its own options	Recebe o comando inteiro depois das próprias opções
+It has a file for another folder.	Tem um arquivo para outra pasta.
+It has no accounts of its own, no ads, no statistics and no hidden reports. What you do stays on this computer.	Não tem contas próprias, anúncios, estatísticas nem relatórios escondidos. O que você faz fica neste computador.
+It has no launcher.	Não tem launcher.
+It has no pages.	Não tem páginas.
+It has no screen called {SCREEN}.	Não tem uma tela chamada {SCREEN}.
+It has too many files.	Tem arquivos demais.
+It has {}	Tem {}
+It is damaged.	Está danificado.
+It is encrypted for you by Windows, or kept in the keyring of your Linux desktop. Signing out deletes it. Profiles you share never have it.	É criptografado para você pelo Windows, ou guardado no chaveiro da sua área de trabalho Linux. Sair da conta o apaga. Perfis que você compartilha nunca o têm.
+It is from {}. What you did after that is not in it.	É de {}. O que você fez depois disso não está nele.
+It is in the Recycle Bin.	Está na Lixeira.
+It is in use by {}. It moves to {}.	Está em uso por {}. Passa para {}.
+It is no longer there.	Não está mais lá.
+It is together once the shot is as strong as it gets.	Fica unida quando o tiro está o mais forte possível.
+It is too large.	É grande demais.
+It isn't one of Kestrel's files.	Não é um dos arquivos do Kestrel.
+It may be off, or still starting.	Pode estar desligado ou ainda iniciando.
+It may not bring {}.	Pode não trazer {}.
+It moves to {}.	Passa para {}.
+It needs fuel.	Precisa de combustível.
+It never gets or uses a new version by itself	Nunca baixa nem usa uma nova versão sozinho
+It ran for a minute and without plugins, so they aren't the reason.	Rodou por um minuto e sem plugins, então eles não são o motivo.
+It ran for a minute and without plugins, so they aren't the reason. Turned on since it last closed normally: {}.	Rodou por um minuto e sem plugins, então eles não são o motivo. Ativados desde o último fechamento normal: {}.
+It ran for a minute with the {} profile and without plugins, so they aren't the reason.	Rodou por um minuto com o perfil {} e sem plugins, então eles não são o motivo.
+It ran for a minute with the {} profile and without plugins, so they aren't the reason. Turned on since it last closed normally: {}.	Rodou por um minuto com o perfil {} e sem plugins, então eles não são o motivo. Ativados desde o último fechamento normal: {}.
+It ran for a minute with the {} profile.	Rodou por um minuto com o perfil {}.
+It ran for a minute with the {} profile. Turned on since it last closed normally: {}.	Rodou por um minuto com o perfil {}. Ativados desde o último fechamento normal: {}.
+It ran for a minute.	Rodou por um minuto.
+It ran for a minute. Turned on since it last closed normally: {}.	Rodou por um minuto. Ativados desde o último fechamento normal: {}.
+It ran for less than a minute and without plugins, so they aren't the reason.	Rodou por menos de um minuto e sem plugins, então eles não são o motivo.
+It ran for less than a minute and without plugins, so they aren't the reason. Turned on since it last closed normally: {}.	Rodou por menos de um minuto e sem plugins, então eles não são o motivo. Ativados desde o último fechamento normal: {}.
+It ran for less than a minute with the {} profile and without plugins, so they aren't the reason.	Rodou por menos de um minuto com o perfil {} e sem plugins, então eles não são o motivo.
+It ran for less than a minute with the {} profile and without plugins, so they aren't the reason. Turned on since it last closed normally: {}.	Rodou por menos de um minuto com o perfil {} e sem plugins, então eles não são o motivo. Ativados desde o último fechamento normal: {}.
+It ran for less than a minute with the {} profile.	Rodou por menos de um minuto com o perfil {}.
+It ran for less than a minute with the {} profile. Turned on since it last closed normally: {}.	Rodou por menos de um minuto com o perfil {}. Ativados desde o último fechamento normal: {}.
+It ran for less than a minute.	Rodou por menos de um minuto.
+It ran for less than a minute. Turned on since it last closed normally: {}.	Rodou por menos de um minuto. Ativados desde o último fechamento normal: {}.
+It ran for {} minutes and without plugins, so they aren't the reason.	Rodou por {} minutos e sem plugins, então eles não são o motivo.
+It ran for {} minutes and without plugins, so they aren't the reason. Turned on since it last closed normally: {}.	Rodou por {} minutos e sem plugins, então eles não são o motivo. Ativados desde o último fechamento normal: {}.
+It ran for {} minutes with the {} profile and without plugins, so they aren't the reason.	Rodou por {} minutos com o perfil {} e sem plugins, então eles não são o motivo.
+It ran for {} minutes with the {} profile and without plugins, so they aren't the reason. Turned on since it last closed normally: {}.	Rodou por {} minutos com o perfil {} e sem plugins, então eles não são o motivo. Ativados desde o último fechamento normal: {}.
+It ran for {} minutes with the {} profile.	Rodou por {} minutos com o perfil {}.
+It ran for {} minutes with the {} profile. Turned on since it last closed normally: {}.	Rodou por {} minutos com o perfil {}. Ativados desde o último fechamento normal: {}.
+It ran for {} minutes.	Rodou por {} minutos.
+It ran for {} minutes. Turned on since it last closed normally: {}.	Rodou por {} minutos. Ativados desde o último fechamento normal: {}.
+It runs its command each time it gets a redstone signal. @p is the nearest player, @a is everyone, @r is someone at random and @e is every entity.	Executa o comando dele cada vez que recebe um sinal de redstone. @p é o jogador mais próximo, @a é todos, @r é alguém aleatório e @e é toda entidade.
+It starts as soon as the file is there.	Começa assim que o arquivo está lá.
+It stays open until then.	Fica aberto até lá.
+Item cooldowns	Recarga de itens
+Item counter	Contador de itens
+Item frames	Molduras
+Item in your hand	Item na sua mão
+Item name	Nome do item
+Item {}	Item {}
+Items	Itens
+Items and other things	Itens e outras coisas
+Items beside your inventory	Itens ao lado do seu inventário
+Items in third person	Itens em terceira pessoa
+Items in your hand	Itens na sua mão
+Items lie on the ground instead of floating, or stay flat like in old versions.	Os itens ficam no chão em vez de flutuar, ou ficam planos como em versões antigas.
+Its answer made no sense.	A resposta não fez sentido.
+Its author's name is too long.	O nome do autor é longo demais.
+Its axis has no direction	O eixo não tem direção
+Its chest	O peitoral dele
+Its code, to share or paste	O código, para compartilhar ou colar
+Its enchantments and other lines, below the name.	Os encantamentos e outras linhas, abaixo do nome.
+Its file is on an unexpected server.	O arquivo está em um servidor inesperado.
+Its file isn't written correctly.	O arquivo não está escrito corretamente.
+Its key	A chave dele
+Its load, heat and memory.	A carga, o calor e a memória dela.
+Its number	O número dele
+Its own	Próprio
+Its own menus, inventory and HUD	Menus, inventário e HUD próprios
+Its pack.json is too large.	O pack.json é grande demais.
+Its pattern has no size.	O padrão não tem tamanho.
+Its profile is gone, so nothing changes	O perfil não existe mais, então nada muda
+Its settings go too. Your worlds stay.	As configurações também vão. Seus mundos ficam.
+Its settings, look, HUD and plugin choices go. Worlds, screenshots and packs stay.	As configurações, o visual, o HUD e as escolhas de plugins somem. Mundos, capturas de tela e pacotes ficam.
+Its sha256 has to be 64 letters and digits.	O sha256 precisa ter 64 letras e dígitos.
+Its theme doesn't work with this Kestrel. {}	O tema não funciona com este Kestrel. {}
+Its version has to look like 1.2.0.	A versão precisa ter a forma 1.2.0.
+Jacket	Jaqueta
+Java didn't accept its options.	O Java não aceitou as opções.
+Java options	Opções do Java
+Jersey 10	Jersey 10
+Jersey 15	Jersey 15
+Join	Entrar
+Join a server	Entrar em um servidor
+Join again	Entrar de novo
+Join repeated messages	Juntar mensagens repetidas
+Join server	Entrar no servidor
+Join {}	Entrar em {}
+Joined {}. {} is in use.	Você entrou em {}. {} está em uso.
+Journal	Diário
+Jukeboxes and note blocks	Toca-discos e blocos musicais
+Jump	Pular
+Jump back in	Voltar ao jogo rápido
+Just changed	Recém-alterado
+Keep	Manter
+Keep a last backup	Manter um último backup
+Keep a last backup, off	Manter um último backup, desativado
+Keep a last backup, on	Manter um último backup, ativado
+Keep designing	Continuar criando
+Keep far more messages	Manter muito mais mensagens
+Keep for each profile	Guardar por perfil
+Keep items after dying	Manter itens ao morrer
+Keep items after dying, off	Manter itens ao morrer, desativado
+Keep items after dying, on	Manter itens ao morrer, ativado
+Keep its pixels sharp	Manter os pixels nítidos
+Keep mine	Manter o meu
+Keep the last output	Guardar a última saída
+Keep the name	Manter o nome
+Keep the place in notes	Guardar o lugar nas notas
+Keep the version you have	Manter a versão que você tem
+Keep yours	Manter o seu
+Keep {}	Manter {}
+Kestrel	Kestrel
+Kestrel asks	O Kestrel pergunta
+Kestrel can't change its own folder, {}. {}	O Kestrel não pode mudar a própria pasta, {}. {}
+Kestrel checks which launchers are here and only reads the one you choose. Nothing there is changed.	O Kestrel verifica quais launchers há aqui e só lê o que você escolher. Nada lá é alterado.
+Kestrel chooses the memory	O Kestrel escolhe a memória
+Kestrel collects nothing	O Kestrel não coleta nada
+Kestrel could not find the graphics card the game uses.	O Kestrel não encontrou a placa de vídeo que o jogo usa.
+Kestrel couldn't read what this computer has, so your other settings stay as they are.	O Kestrel não conseguiu ler o que este computador tem, então suas outras configurações ficam como estão.
+Kestrel doesn't know that launcher.	O Kestrel não conhece esse launcher.
+Kestrel doesn't know the method {}	O Kestrel não conhece o método {}
+Kestrel doesn't know what to do with {}. It takes worlds, resource packs, plugins, profiles and themes.	O Kestrel não sabe o que fazer com {}. Ele aceita mundos, pacotes de recursos, plugins, perfis e temas.
+Kestrel far view	Visão distante do Kestrel
+Kestrel files	Arquivos do Kestrel
+Kestrel is free, and all of it is yours to use, read, change and share. Its code has the GPL 3 license.	O Kestrel é grátis, e tudo nele é seu para usar, ler, mudar e compartilhar. O código tem a licença GPL 3.
+Kestrel is not made by Mojang or Microsoft, and they have not approved it. The folder licenses beside the program names everyone whose work is in it.	O Kestrel não é feito pela Mojang nem pela Microsoft, e elas não o aprovaram. A pasta licenses ao lado do programa cita todos cujo trabalho está nele.
+Kestrel is now version {}.	O Kestrel agora está na versão {}.
+Kestrel is off. {}	O Kestrel está desligado. {}
+Kestrel isn't running.	O Kestrel não está rodando.
+Kestrel needs a Vulkan graphics driver.	O Kestrel precisa de um driver gráfico Vulkan.
+Kestrel needs at least one profile.	O Kestrel precisa de pelo menos um perfil.
+Kestrel needs one profile.	O Kestrel precisa de um perfil.
+Kestrel only looks for a new version when you ask	O Kestrel só procura uma nova versão quando você pede
+Kestrel only looks for newer versions when you ask	O Kestrel só procura versões mais novas quando você pede
+Kestrel plays 1.8.9, and the server doesn’t take that.	O Kestrel joga a 1.8.9, e o servidor não aceita essa versão.
+Kestrel plugins	Plugins do Kestrel
+Kestrel profile	Perfil do Kestrel
+Kestrel profiles and themes	Perfis e temas do Kestrel
+Kestrel ran into an unexpected problem.	O Kestrel teve um problema inesperado.
+Kestrel replay	Replay do Kestrel
+Kestrel sign-in	Login do Kestrel
+Kestrel skin file	Arquivo de skin do Kestrel
+Kestrel skins	Skins do Kestrel
+Kestrel sounds	Sons do Kestrel
+Kestrel starts	O Kestrel abre
+Kestrel theme	Tema do Kestrel
+Kestrel watches {} and loads it again whenever you build it.	O Kestrel observa {} e carrega de novo sempre que você compila.
+Kestrel works without an account of its own and without a service that could close one day. Nothing is replaced without asking you.	O Kestrel funciona sem conta própria e sem um serviço que poderia fechar um dia. Nada é substituído sem perguntar a você.
+Kestrel {}	Kestrel {}
+Kestrel {} on {} {}\nThe game ran for {} minutes	Kestrel {} em {} {}\nO jogo rodou por {} minutos
+Kestrel's	Do Kestrel
+Kestrel's crosshair, off	Mira do Kestrel, desativada
+Kestrel's crosshair, on	Mira do Kestrel, ativada
+Kestrel's goodbye	Despedida do Kestrel
+Kestrel's last replay	Último replay do Kestrel
+Kestrel's own	Do próprio Kestrel
+Key	Tecla
+Keys of {}	Teclas de {}
+Keystrokes	Teclas pressionadas
+Kicked by the server	Expulso pelo servidor
+Kill sound	Som de abate
+Kind	Tipo
+Kind, {}	Tipo, {}
+Label	Rótulo
+Language	Idioma
+Language and menus	Idioma e menus
+Lapis lazuli ore	Minério de lápis-lazúli
+Large	Grande
+Large biomes	Biomas grandes
+Large text from servers, and the messages above the hotbar.	Textos grandes dos servidores e as mensagens acima da barra de atalhos.
+Larger	Maior
+Largest	O maior
+Last game	Última partida
+Last joined	Último acesso
+Last output	Última saída
+Last played	Jogado por último
+Later	Depois
+Latest screenshots	Capturas recentes
+Launch options	Opções de inicialização
+Lava and fire	Lava e fogo
+Lava lake rarity	Raridade de lagos de lava
+Lava lakes	Lagos de lava
+Lava oceans	Oceanos de lava
+Lay out {}, {}	Organizar {}, {}
+Leave	Sair
+Leave a trail	Deixar um rastro
+Leave bed	Sair da cama
+Leave empty for a random world	Deixe vazio para um mundo aleatório
+Leave it	Deixar
+Leave them	Deixá-los
+Leave this server?	Sair deste servidor?
+Leave this world to watch one.	Saia deste mundo para assistir a um.
+Leave without saving?	Sair sem salvar?
+Leave world	Sair do mundo
+Leaves out things that are in the way. Only what you see changes.	Deixa de fora o que está no caminho. Só o que você vê muda.
+Left	Esquerda
+Left Alt	Alt esquerdo
+Left Ctrl	Ctrl esquerdo
+Left Shift	Shift esquerdo
+Left button	Botão esquerdo
+Left click	Clique esquerdo
+Left of all	À esquerda de tudo
+Left out {}	Ficou de fora {}
+Left out: {}accounts, mods and anything Kestrel doesn't know. A world with a name you already have is added as a second one.	Ficou de fora: {}contas, mods e tudo que o Kestrel não conhece. Um mundo com um nome que você já tem é adicionado como um segundo.
+Left shoulder	Ombro esquerdo
+Left sleeve	Manga esquerda
+Left stick, pressed	Analógico esquerdo, pressionado
+Left trigger	Gatilho esquerdo
+Left trouser leg	Perna esquerda da calça
+Leggings	Calças
+Lens and color	Lente e cor
+Less bounce light is faster.	Menos luz refletida é mais rápido.
+Less than a minute	Menos de um minuto
+Letters	Letras
+Level	Nível
+Level up	Subir de nível
+Library/Application Support/minecraft	Library/Application Support/minecraft
+Lie down	Deitar
+Light	Clara
+Light and effects	Luz e efeitos
+Light and shadow	Luz e sombra
+Light from held and dropped torches	Luz de tochas na mão e no chão
+Light level	Nível de luz
+Light shafts are off.	Os raios de luz estão desligados.
+Lightning	Raios
+Lightning flashes	Clarões dos raios
+Like Minecraft's	Como o do Minecraft
+Like a painting	Como uma pintura
+Like a photograph	Como uma fotografia
+Like most clients	Como a maioria dos clientes
+Like the camera of a film. It follows the mouse a little later.	Como a câmera de um filme. Ela segue o mouse um pouco depois.
+Like the game itself	Como o próprio jogo
+Like the theme	Como o tema
+Line 1	Linha 1
+Line 2	Linha 2
+Line 3	Linha 3
+Line 4	Linha 4
+Line at the height of the eyes	Linha na altura dos olhos
+Line where they look	Linha para onde olham
+Line {}	Linha {}
+Lines around the chunk you are in, with blue ones every 16 blocks up.	Linhas em volta do chunk onde você está, com linhas azuis a cada 16 blocos para cima.
+Links can be opened	Links podem ser abertos
+Lists that people put online. Kestrel doesn't check them, but every plugin says what it can see.	Listas que as pessoas colocam online. O Kestrel não as verifica, mas cada plugin diz o que pode ver.
+Load	Carregar
+Load and heat	Carga e calor
+Loaded again {}	Carregado de novo {}
+Loaded {}	Carregado {}
+Loaded, but one part is left out	Carregado, mas uma parte ficou de fora
+Loading more skins	Carregando mais skins
+Loading the land around you	Carregando o terreno ao seu redor
+Loading the place	Carregando o lugar
+Longest combo	Maior combo
+Look	Visual
+Look around without turning while you hold a key. Some servers, such as Hypixel, don't allow it.	Olhe ao redor sem virar enquanto segura uma tecla. Alguns servidores, como o Hypixel, não permitem.
+Look at the Java options in the settings, under Game.	Veja as opções do Java nas configurações, em Jogo.
+Look at them	Ver
+Look at {}	Ver {}
+Look closer while you hold it	Olhar de perto enquanto segura
+Look closer with a key.	Olhar de perto com uma tecla.
+Look for updates	Procurar atualizações
+Look for updates when Kestrel opens, off	Procurar atualizações quando o Kestrel abre, desativado
+Look for updates when Kestrel opens, on	Procurar atualizações quando o Kestrel abre, ativado
+Look name	Nome do visual
+Look when Kestrel opens	Procurar quando o Kestrel abre
+Looking	Procurando
+Looking for {}	Procurando {}
+Looking in {}	Procurando em {}
+Looking it up	Procurando
+Looks like	Parece
+Low	Baixo
+Low armor	Armadura baixa
+Low fire	Fogo baixo
+Low note	Nota grave
+Low, High	Baixo, Alto
+Lower bounce light	Diminuir a luz refletida
+Lower limit	Limite inferior
+Lower reflections	Diminuir os reflexos
+Lower render distance	Diminuir a distância de renderização
+Lower shadows	Diminuir as sombras
+Lower the flames that cover the view when you burn.	Diminui as chamas que cobrem a visão quando você queima.
+Lower the resolution	Diminuir a resolução
+Lowers effects for a moment instead of dropping frames. Only with Kestrel's looks.	Diminui os efeitos por um momento em vez de perder quadros. Só com os visuais do Kestrel.
+Lowest	Mínima
+Lowest height	Altura mínima
+MMMM d	d 'de' MMMM
+MMMM d, yyyy	d 'de' MMMM 'de' yyyy
+Made by you	Feito por você
+Made for another Minecraft, so parts may be missing	Feito para outro Minecraft, então partes podem faltar
+Made for players	Feito para jogadores
+Made for this client	Feito para este cliente
+Made once a day	Feito uma vez por dia
+Made-up data	Dados inventados
+Main menu	Menu principal
+Main noise, X	Ruído principal, X
+Main noise, Y	Ruído principal, Y
+Main noise, Z	Ruído principal, Z
+Make	Criar
+Make a report of the crash	Fazer um relatório do crash
+Make another	Criar outro
+Make some room, then play again.	Libere espaço e jogue de novo.
+Make your own	Faça o seu
+Makes some sounds quieter or louder than the rest.	Deixa alguns sons mais baixos ou mais altos que o resto.
+Making the world	Criando o mundo
+Manage profiles	Gerenciar perfis
+MangoHud	MangoHud
+Map	Mapa
+Mark places from your notes	Marque lugares pelas suas notas
+Mark places in your notes to see them here.	Marque lugares nas suas notas para vê-los aqui.
+Mark slow frames	Marcar quadros lentos
+Mark where I stand	Marcar onde estou
+Mark yourself	Marque-se
+Marked at {}, {}, {}.	Marcado em {}, {}, {}.
+Match the display's refresh rate	Sincronizar com a taxa de atualização do monitor
+Match {}. {}, longest combo {}	Partida {}. {}, maior combo {}
+Matches	Partidas
+Maximize	Maximizar
+May change	Pode mudar
+Measured on this computer and kept here.	Medido neste computador e guardado aqui.
+Media player	Reprodutor de mídia
+Medium	Médio
+Memory	Memória
+Mentions	Menções
+Menu sounds	Sons de menu
+Menus	Menus
+Menus appear without sliding or bouncing.	Os menus aparecem sem deslizar nem quicar.
+Menus in the game	Menus no jogo
+Message	Mensagem
+Message above the hotbar	Mensagem acima da barra de atalhos
+Message everyone, or type / for commands	Escreva a todos, ou digite / para comandos
+Messages	Mensagens
+Messages from other players and the server.	Mensagens de outros jogadores e do servidor.
+Messages from {} are hidden.	Mensagens de {} estão ocultas.
+Messages with “{}” are hidden.	Mensagens com “{}” estão ocultas.
+Microsoft	Microsoft
+Microsoft Edge	Microsoft Edge
+Microsoft can't be reached. Single player works, but servers may refuse you.	Sem acesso à Microsoft. Um jogador funciona, mas servidores podem recusar você.
+Microsoft couldn't sign you in. Try again in a moment.	A Microsoft não conseguiu fazer seu login. Tente de novo daqui a pouco.
+Middle click	Clique do meio
+Middle height	Altura média
+Midnight	Meia-noite
+Mine	Meu
+Minecarts	Carrinhos
+Minecraft	Minecraft
+Minecraft 1.8.9	Minecraft 1.8.9
+Minecraft 1.8.9 always stays in the list.	O Minecraft 1.8.9 sempre fica na lista.
+Minecraft always tilts to the same side.	O Minecraft sempre inclina para o mesmo lado.
+Minecraft closed unexpectedly the last time.	O Minecraft fechou inesperadamente da última vez.
+Minecraft is open and may be using it. Close the game first.	O Minecraft está aberto e pode estar usando isso. Feche o jogo primeiro.
+Minecraft is still being prepared.	O Minecraft ainda está sendo preparado.
+Minecraft is still open. Close it before you start it again.	O Minecraft ainda está aberto. Feche antes de iniciar de novo.
+Minecraft is using this profile. Close the game first.	O Minecraft está usando este perfil. Feche o jogo primeiro.
+Minecraft ran out of memory	O Minecraft ficou sem memória
+Minecraft ran out of memory.	O Minecraft ficou sem memória.
+Minecraft says	O Minecraft diz
+Minecraft username	Nome de usuário do Minecraft
+Minecraft with modern light	Minecraft com luz moderna
+Minecraft {}	Minecraft {}
+Minecraft's graphics	Gráficos do Minecraft
+Minecraft's music and the main menu's sounds stop while another app plays.	A música do Minecraft e os sons do menu principal param enquanto outro app toca.
+Minecraft's own	Do próprio Minecraft
+Minecraft's own HUD	HUD do próprio Minecraft
+Minecraft's own look	O visual do próprio Minecraft
+Minecraft's own window size	Tamanho de janela do Minecraft
+Minecraft's start screen stays. {}	A tela inicial do Minecraft permanece. {}
+Minimal	Mínimo
+Minimize	Minimizar
+Missing from {}	Faltando em {}
+Mist in low places	Névoa em áreas baixas
+Mix	Mistura
+Modrinth	Modrinth
+Modrinth has no file for it.	O Modrinth não tem arquivo para isso.
+Modrinth no longer has it for 1.8.9.	O Modrinth não o tem mais para a 1.8.9.
+Modrinth's answer can't be read. {}	Não é possível ler a resposta do Modrinth. {}
+Mojang	Mojang
+Mojang changed how the game writes its log.	A Mojang mudou como o jogo escreve o log.
+Mojang couldn't be reached. Check your connection and try again.	Sem acesso à Mojang. Verifique sua conexão e tente de novo.
+Mojang didn't take this skin. Try again later.	A Mojang não aceitou esta skin. Tente mais tarde.
+Mojang has no Java 8 for this system.	A Mojang não tem Java 8 para este sistema.
+Mojang wants a break between new skins. Try again in a minute.	A Mojang quer uma pausa entre skins novas. Tente de novo em um minuto.
+Mojang's news could not be read. {}	Não foi possível ler as notícias da Mojang. {}
+Mojang’s servers don’t answer	Os servidores da Mojang não respondem
+Mood	Clima
+Moody	Sombrio
+More colors	Mais cores
+More for {}, closed	Mais para {}, fechado
+More for {}, open	Mais para {}, aberto
+More or fewer particles on critical and enchanted hits.	Mais ou menos partículas em golpes críticos e encantados.
+More {}	Mais {}
+Morning	Manhã
+Most kinds at once	Mais tipos de uma vez
+Motion blur	Desfoque de movimento
+Mouse	Mouse
+Mouse sensitivity	Sensibilidade do mouse
+Mouse strokes	Movimentos do mouse
+Mouse wheel	Roda do mouse
+Move down	Mover para baixo
+Move earlier	Mover para antes
+Move it with the mouse in the game, under Edit HUD	Mova com o mouse no jogo, em Editar HUD
+Move it with the mouse, beside the others	Mova com o mouse, ao lado dos outros
+Move items by dragging and scrolling	Mover itens arrastando e rolando
+Move later	Mover para depois
+Move or resize your hand and what it holds on the screen.	Mova ou redimensione sua mão e o que ela segura na tela.
+Move or restyle any part. Ctrl+E does this on every page	Mova ou mude o estilo de qualquer parte. Ctrl+E faz isso em todas as páginas
+Move up	Mover para cima
+Move {}	Mover {}
+Move {} down	Mover {} para baixo
+Move {} up	Mover {} para cima
+Movement	Movimento
+Moves them to colors you can tell apart, in the game and its menus. Screenshots stay as they are.	Muda as cores para outras que você distingue, no jogo e nos menus. Capturas de tela ficam como estão.
+Moving textures	Texturas animadas
+Multiplayer	Multijogador
+Mushroom stew	Ensopado de cogumelos
+Music	Música
+Music and sounds	Música e sons
+My clock	Meu relógio
+My look	Meu visual
+My look {}	Meu visual {}
+My theme	Meu tema
+My theme {}	Meu tema {}
+My {}	Meu {}
+Name	Nome
+Name of the item	Nome do item
+Name of the page	Nome da página
+Name of the place	Nome do lugar
+Name of the song	Nome da música
+Name of your theme	Nome do seu tema
+Name or address	Nome ou endereço
+Name tags	Nomes sobre a cabeça
+Name the server you are on	Diz o nome do servidor em que você está
+Name, if you like	Nome, se quiser
+Names	Nomes
+Names have 2 to 16 letters, numbers or underscores.	Nomes têm de 2 a 16 letras, números ou sublinhados.
+Natural	Natural
+Never	Nunca
+Never joined	Nunca acessado
+New	Novo
+New messages slide in	Mensagens novas entram deslizando
+New messages stay for	Mensagens novas ficam por
+New pack	Novo pacote
+New page	Nova página
+New parts could not be added to your {}. {}	Não foi possível adicionar partes novas: {}. {}
+New profile	Novo perfil
+New rule	Nova regra
+New setting	Nova configuração
+New things sooner, with more mistakes in them	Coisas novas antes, com mais erros
+New world	Novo mundo
+Newer screenshot	Captura mais nova
+Next	Próximo
+Next goal	Próxima meta
+Next item	Próximo item
+Next to looking left and right.	Ao lado de olhar para a esquerda e para a direita.
+Night	Noite
+Night brightness	Brilho à noite
+No	Não
+No OpenGL context found	No OpenGL context found
+No answer	Sem resposta
+No answer yet. It stops trying after 30 seconds.	Sem resposta ainda. Para de tentar depois de 30 segundos.
+No backups yet	Nenhum backup ainda
+No connection.	Sem conexão.
+No font has that name.	Nenhuma fonte tem esse nome.
+No hits yet today.	Nenhum golpe hoje ainda.
+No items match.	Nenhum item encontrado.
+No limit	Sem limite
+No logs yet	Nenhum log ainda
+No name yet	Sem nome ainda
+No notes yet. Open a world or join a server, and write down what you want to remember about it.	Nenhuma nota ainda. Abra um mundo ou entre em um servidor e anote o que quiser lembrar sobre ele.
+No number	Sem número
+No picture of the world. {}	Sem imagem do mundo. {}
+No places yet.	Nenhum lugar ainda.
+No plugins	Sem plugins
+No premium version, no paid cosmetics, no sponsored servers and no ads. Nobody plays better because they paid.	Sem versão premium, sem cosméticos pagos, sem servidores patrocinados e sem anúncios. Ninguém joga melhor por ter pago.
+No replay of this. {}	Sem replay disto. {}
+No replays yet. With the plugin on, each world you join is recorded.	Nenhum replay ainda. Com o plugin ativado, cada mundo em que você entra é gravado.
+No resource packs yet	Nenhum pacote de recursos ainda
+No screenshots yet	Nenhuma captura de tela ainda
+No screenshots yet. Press F2 while you play.	Nenhuma captura de tela ainda. Aperte F2 enquanto joga.
+No server has this address	Nenhum servidor tem este endereço
+No servers yet	Nenhum servidor ainda
+No servers yet. Add one to keep it here.	Nenhum servidor ainda. Adicione um para mantê-lo aqui.
+No signals to share.	Nenhum sinal para compartilhar.
+No sources yet	Nenhuma fonte ainda
+No space left on device	No space left on device
+No widgets. Choose Edit widgets to add some.	Nenhum widget. Escolha Editar widgets para adicionar alguns.
+No worlds here.	Nenhum mundo aqui.
+No worlds yet	Nenhum mundo ainda
+No worlds yet.	Nenhum mundo ainda.
+NoClassDefFoundError: net/minecraft	NoClassDefFoundError: net/minecraft
+Nobody	Ninguém
+Nobody can change a signed book anymore, not even you.	Ninguém pode mais mudar um livro assinado, nem você.
+None	Nenhum
+None on	Nenhum ativado
+None yet	Nenhum ainda
+None yet. A backup keeps the settings, look, HUD, theme and plugins. Worlds and accounts are never in it.	Nenhum ainda. Um backup guarda as configurações, o visual, o HUD, o tema e os plugins. Mundos e contas nunca vão nele.
+None yet. Kestrel makes one before every larger change, such as the recommended settings.	Nenhum ainda. O Kestrel faz um antes de cada mudança maior, como as configurações recomendadas.
+None yet. Kestrel makes one before every larger change.	Nenhum ainda. O Kestrel faz um antes de cada mudança maior.
+Noon	Meio-dia
+Normal	Normal
+Normal speed	Velocidade normal
+Normal terrain	Terreno normal
+Northern lights	Aurora boreal
+Not a list	Não é uma lista
+Not a picture of Mojang's	Não é uma imagem da Mojang
+Not created yet	Ainda não criado
+Not found	Não encontrado
+Not in use	Fora de uso
+Not in your list yet.	Ainda não está na sua lista.
+Not kept	Não guardado
+Not now	Agora não
+Not on servers that forbid such help.	Não em servidores que proíbem esse tipo de ajuda.
+Not paused, others can join	Não pausado, outros podem entrar
+Not players. Where they can be hit stays the same.	Não jogadores. Onde eles podem ser atingidos continua igual.
+Not saved	Não salvo
+Not set	Não definido
+Not what was expected	Não era o esperado
+Not yet	Ainda não
+Note blocks	Blocos musicais
+Note for {}	Nota para {}
+Notes	Notas
+Notes for this world	Notas deste mundo
+Notes for {}	Notas de {}
+Nothing	Nada
+Nothing changes this potion anymore.	Nada mais muda esta poção.
+Nothing counted yet. Play a match and come back.	Nada contado ainda. Jogue uma partida e volte.
+Nothing found. Type a whole address to join it.	Nada encontrado. Digite um endereço completo para entrar.
+Nothing has that name. Try a shorter word.	Nada tem esse nome. Tente uma palavra menor.
+Nothing here matches.	Nada aqui corresponde.
+Nothing here yet	Nada aqui ainda
+Nothing here yet.	Nada aqui ainda.
+Nothing in Kestrel plays for you or shows what the game hides. Where a server forbids something, Kestrel turns it off there when it knows.	Nada no Kestrel joga por você nem mostra o que o jogo esconde. Onde um servidor proíbe algo, o Kestrel desativa ali quando sabe.
+Nothing in it right now.	Nada nele agora.
+Nothing is for sale	Nada está à venda
+Nothing is playing	Nada tocando
+Nothing matches {}.	Nada corresponde a {}.
+Nothing matches “{}”	Nada corresponde a “{}”
+Nothing matches. Try another word or show all messages.	Nada corresponde. Tente outra palavra ou mostre todas as mensagens.
+Nothing measured yet. Play for a few seconds, then come back.	Nada medido ainda. Jogue por alguns segundos e volte.
+Nothing right now	Nada agora
+Nothing to trade right now.	Nada para trocar agora.
+Nothing today	Nada hoje
+Nothing was found there	Nada foi encontrado ali
+Nothing was recorded yet.	Nada foi gravado ainda.
+Nothing with that name. Try a shorter word.	Nada com esse nome. Tente uma palavra menor.
+Nothing would change.	Nada mudaria.
+Nothing yet	Nada ainda
+Nothing yet.	Nada ainda.
+Nothing you can make matches.	Nada que você possa criar corresponde.
+Notifications	Notificações
+Now	Agora
+Now playing	Tocando agora
+Now using {}.	Agora usando {}.
+Number of dungeons	Número de masmorras
+Number of the app	Número do app
+Numbers	Números
+Numpad .	Numpad .
+Numpad 0	Numpad 0
+OK	OK
+Ocean monuments	Monumentos oceânicos
+Off	Desativado
+Offer test versions, off	Oferecer versões de teste, desativado
+Offer test versions, on	Oferecer versões de teste, ativado
+Offer to start without plugins	Oferecer iniciar sem plugins
+Old animations	Animações antigas
+Older ones that Kestrel made by itself are deleted	Os mais velhos que o Kestrel fez sozinho são apagados
+Older screenshot	Captura mais antiga
+On	Ativado
+On a creature in reach	Em uma criatura ao alcance
+On a player in reach	Em um jogador ao alcance
+On a server	Em um servidor
+On this computer	Neste computador
+On this server	Neste servidor
+On {}	Em {}
+Once a day, when something changed	Uma vez por dia, quando algo mudou
+One color	Uma cor
+One file could not be read	Não foi possível ler um arquivo
+One moment	Um momento
+One more backup in the folder can't be read. Nothing was done to it.	Mais um backup na pasta não pode ser lido. Nada foi feito nele.
+One side	Um lado
+Online, it goes to mclo.gs, a site that Kestrel doesn't run. Everyone with the link can read it there.	Online, ele vai para mclo.gs, um site que não é do Kestrel. Qualquer um com o link pode ler lá.
+Only backups of worlds come back this way.	Só backups de mundos voltam desta forma.
+Only if you turn on the plugin for them. They hold what you saw and the chat, and nobody else gets them.	Só se você ativar o plugin para eles. Contêm o que você viu e o chat, e mais ninguém os recebe.
+Only items	Só itens
+Only logs open this way.	Só logs abrem desta forma.
+Only open links from people you trust.	Só abra links de pessoas em quem você confia.
+Only plugins you added can be removed.	Só plugins que você adicionou podem ser removidos.
+Only plugins you added have earlier versions.	Só plugins que você adicionou têm versões anteriores.
+Only show from	Mostrar só de
+Only show it with	Mostrar só com
+Only show with {}	Mostrar só com {}
+Only the ones you add, and only when you look at them or get a plugin.	Só os que você adiciona, e só quando você olha ou obtém um plugin.
+Only this profile changes. It is backed up first.	Só este perfil muda. Antes é feito um backup dele.
+Only water reflects now.	Só a água reflete agora.
+Only what it needs to do this. It can't play for you, open files or use the internet.	Só o que precisa para isso. Não pode jogar por você, abrir arquivos nem usar a internet.
+Only when you look for one, or if you turned on looking when Kestrel opens.	Só quando você procura, ou se ativou a procura ao abrir o Kestrel.
+Only while a key is held	Só enquanto uma tecla é segurada
+Only you see it here, since you aren't signed in.	Só você vê isso aqui, já que não fez login.
+Only you see this so far.	Só você vê isso até agora.
+Only your inventory	Só seu inventário
+Only {} changes here.	Só {} muda aqui.
+Open	Abrir
+Open Command	Abrir comando
+Open a shader pack first.	Abra um pacote de shaders primeiro.
+Open a terminal	Abrir um terminal
+Open a terminal, off	Abrir um terminal, desativado
+Open a terminal, on	Abrir um terminal, ativado
+Open a world	Abrir um mundo
+Open a world first.	Abra um mundo primeiro.
+Open a world or join a server to add a rule for it here. The launcher can add them for any address.	Abra um mundo ou entre em um servidor para adicionar aqui uma regra para ele. O launcher pode adicioná-las para qualquer endereço.
+Open a world to move it	Abra um mundo para mover
+Open a world to move things.	Abra um mundo para mover as coisas.
+Open folder	Abrir pasta
+Open in browser	Abrir no navegador
+Open it	Abrir
+Open log	Abrir log
+Open the backup	Abrir o backup
+Open the backup?	Abrir o backup?
+Open this link?	Abrir este link?
+Open to your network	Abrir para sua rede
+Open to your network on port {}	Aberto para sua rede na porta {}
+Open world	Abrir mundo
+Open {}	Abrir {}
+OpenAL Soft on {}	OpenAL Soft em {}
+OpenGL could not {} (error {code:#x}).	OpenGL could not {} (error {code:#x}).
+OpenGL refused a shadow picture.	O OpenGL recusou uma imagem de sombra.
+OpenGL refused a shared picture.	O OpenGL recusou uma imagem compartilhada.
+Opening the world	Abrindo o mundo
+Opens beside the running game	Abre ao lado do jogo rodando
+Options	Opções
+Order	Ordem
+Other flat items	Outros itens planos
+Other items stay as they are	Outros itens ficam como estão
+Other keys in use	Outras teclas em uso
+Other ways to start	Outras formas de iniciar
+Others can join on port {} until you leave the world	Outros podem entrar pela porta {} até você sair do mundo
+Otherwise north is on top.	Senão o norte fica em cima.
+Overworld	Superfície
+Pack from {}	Pacote de {}
+Page	Página
+Page Down	Page Down
+Page Up	Page Up
+Page {}	Página {}
+Page {} of {}	Página {} de {}
+Paintings	Quadros
+Part	Parte
+Particle amount	Quantidade de partículas
+Particles	Partículas
+Pattern under water	Padrão debaixo d'água
+Pause	Pausar
+Pause the music	Pausar a música
+Paused	Pausado
+Paused at {}	Pausado em {}
+Paused on day {}, {}	Pausado no dia {}, {}
+Paused, {}	Pausado, {}
+Peaceful	Pacífico
+Pearls, eggs and arrows show a moment later.	Pérolas, ovos e flechas aparecem um momento depois.
+People on the same network can join until you leave the world	Pessoas na mesma rede podem entrar até você sair do mundo
+Per frame	Por quadro
+Percent	Porcento
+Photoreal	Fotorrealista
+Pick block	Pegar bloco
+Pick the time of day you see. The world keeps its own.	Escolha a hora do dia que você vê. O mundo mantém a dele.
+Pick the weather you see. The world keeps its own.	Escolha o clima que você vê. O mundo mantém o dele.
+Pick {}	Escolher {}
+Pick {}, chosen	Escolher {}, escolhido
+Picked up items	Itens pegos
+Picture	Imagem
+Pictures	Imagens
+Ping	Ping
+Pistons	Pistões
+Pixel	Pixel
+Pixel format not accelerated	Pixel format not accelerated
+Place in the chunk	Lugar no chunk
+Place in the other dimension	Lugar na outra dimensão
+Place in the replay	Lugar no replay
+Place in {}	Lugar em {}
+Place {}	Lugar {}
+Places	Lugares
+Places from your notes stand in the world, with their name and how far away they are.	Lugares das suas notas aparecem no mundo, com o nome e a distância deles.
+Plain	Simples
+Plants move in the wind	Plantas se movem ao vento
+Play	Jogar
+Play again	Jogar de novo
+Play again and Kestrel repairs the game. If that doesn't help, take out the resource pack you added last.	Jogue de novo e o Kestrel repara o jogo. Se não ajudar, tire o pacote de recursos que você adicionou por último.
+Play as whoever is signed in	Jogar como quem estiver conectado
+Play for a few seconds to see the difference. These numbers are from before.	Jogue por alguns segundos para ver a diferença. Estes números são de antes.
+Play for you, read chat, open files or use the internet	Jogar por você, ler o chat, abrir arquivos ou usar a internet
+Play the music	Tocar a música
+Play together	Jogar juntos
+Play with a controller	Jogar com um controle
+Play {}	Jogar {}
+Played	Jogado
+Player	Jogador
+Player list	Lista de jogadores
+Player name	Nome do jogador
+Player names use 3 to 16 letters, numbers or underscores.	Nomes de jogador têm de 3 a 16 letras, números ou sublinhados.
+Player to hide	Jogador a ocultar
+Players	Jogadores
+Players and connection from when you opened this page	Jogadores e conexão de quando você abriu esta página
+Playing	Jogando
+Playing as {}	Jogando como {}
+Playing for {}	Jogando há {}
+Playing now	Jogando agora
+Playing {}	Jogando {}
+Plays as {}	Joga como {}
+Playtime	Tempo de jogo
+Plugin	Plugin
+Plugin by {}	Plugin de {}
+Plugin colors	Cores de plugins
+Plugin problems	Problemas de plugins
+Plugins	Plugins
+Plugins are off for this game.	Os plugins estão desativados nesta partida.
+Plugins are off for this game. Play again from the launcher to use them.	Os plugins estão desativados nesta partida. Jogue de novo pelo launcher para usá-los.
+Plugins are off for this game. Play again from the launcher to use them. Your choices stay as they are.	Os plugins estão desativados nesta partida. Jogue de novo pelo launcher para usá-los. Suas escolhas ficam como estão.
+Plugins, {}	Plugins, {}
+Pointer stays where it was	O cursor fica onde estava
+Pop	Pop
+Portals	Portais
+Position	Posição
+Possibly more	Possivelmente mais
+Potion	Poção
+Potions	Poções
+Powers	Poderes
+Preset	Predefinição
+Preset code	Código da predefinição
+Preset code, to share or paste	Código da predefinição, para compartilhar ou colar
+Preset code, to share or paste. Layers start at the bottom.	Código da predefinição, para compartilhar ou colar. As camadas começam por baixo.
+Preset {}	Predefinição {}
+Press F2 while you play to take one.	Aperte F2 enquanto joga para tirar uma.
+Press a key	Aperte uma tecla
+Press once instead of holding	Apertar uma vez em vez de segurar
+Press one on the keyboard or the mouse to see and change what it does. A yellow edge means it does more than one thing.	Aperte uma no teclado ou no mouse para ver e mudar o que ela faz. Uma borda amarela indica que faz mais de uma coisa.
+Press the game's sneak key once instead of holding it.	Aperte a tecla de agachar do jogo uma vez em vez de segurá-la.
+Press the game's sprint key once instead of holding it.	Aperte a tecla de correr do jogo uma vez em vez de segurá-la.
+Press the star beside a setting to keep it here.	Aperte a estrela ao lado de uma configuração para mantê-la aqui.
+Prevents tearing. Turn it off for the least mouse delay.	Evita cortes na imagem. Desative para o menor atraso do mouse.
+Previous	Anterior
+Previous item	Item anterior
+Privacy	Privacidade
+Private	Privado
+Processor	Processador
+Profile	Perfil
+Profile name	Nome do perfil
+Profile {}. Choose another	Perfil {}. Escolha outro
+Profile, {}	Perfil, {}
+Profiles	Perfis
+Progress	Progresso
+Pumpkin on your head	Abóbora na cabeça
+Purple of a portal	Roxo de portal
+Put a shortcut to this profile on the desktop	Criar um atalho para este perfil na área de trabalho
+Put a shortcut to {} on the desktop	Criar um atalho para {} na área de trabalho
+Put in an item and lapis lazuli.	Coloque um item e lápis-lazúli.
+Put in an item to name it	Coloque um item para nomeá-lo
+Put in bottles of water.	Coloque frascos de água.
+Put in something to smelt or cook.	Coloque algo para fundir ou cozinhar.
+Put in what it costs	Coloque o que custa
+Put in {}	Coloque {}
+Put it	Colocar
+Put the report online	Colocar o relatório online
+Put {} on this key	Colocar {} nesta tecla
+Putting it on	Colocando
+PvP stats	Estatísticas de PvP
+PvP today	PvP hoje
+Quality is lowered right now, {} FPS wanted	A qualidade está reduzida agora, {} FPS desejados
+Quick menu	Menu rápido
+Quick messages	Mensagens rápidas
+Quiet while you listen to something else	Silêncio enquanto você ouve outra coisa
+Quit	Sair
+Quit Kestrel?	Sair do Kestrel?
+Quit game	Sair do jogo
+Quit without saving	Sair sem salvar
+Rain	Chuva
+Rain amount	Quantidade de chuva
+Rain and snow	Chuva e neve
+Rain wets surfaces	A chuva molha as superfícies
+Raised textures	Texturas em relevo
+Random	Aleatório
+Raw mouse input	Entrada bruta do mouse
+Ray-traced bounce light	Luz rebatida com ray tracing
+Ray-traced shadows	Sombras com ray tracing
+Reach	Alcance
+Read about {}	Ler sobre {}
+Read aloud	Ler em voz alta
+Read more	Ler mais
+Reads the mouse directly, without the pointer speed and acceleration set in Windows.	Lê o mouse direto, sem a velocidade e a aceleração do ponteiro definidas no Windows.
+Realistic	Realista
+Recipes	Receitas
+Recommended for this computer	Recomendado para este computador
+Recommended settings	Configurações recomendadas
+Record 60 seconds	Gravar 60 segundos
+Record servers	Gravar servidores
+Record your own worlds	Gravar seus próprios mundos
+Recording for 60 seconds.	Gravando por 60 segundos.
+Recording starts when you close the menu.	A gravação começa quando você fecha o menu.
+Records worlds and servers from when you join, to watch again from any side. Find them in the Journal. They hold the chat too and stay on this computer.	Grava mundos e servidores desde que você entra, para assistir de novo de qualquer lado. Encontre no Diário. Também contêm o chat e ficam neste computador.
+Recreate	Recriar
+Red	Vermelho
+Red corners	Cantos vermelhos
+Red in the last	Vermelho no último
+Redstone ore	Minério de redstone
+Redstone ready	Redstone pronta
+Reduce motion	Reduzir movimento
+Reduce motion, off	Reduzir movimento, desativado
+Reduce motion, on	Reduzir movimento, ativado
+Reflections	Reflexos
+Reflections only in water are faster.	Reflexos só na água são mais rápidos.
+Refresh	Atualizar
+Refused. {}	Recusado. {}
+Remove	Remover
+Remove a build before adding another.	Remova um build antes de adicionar outro.
+Remove a server before adding another.	Remova um servidor antes de adicionar outro.
+Remove a source before adding another.	Remova uma fonte antes de adicionar outra.
+Remove it	Remover
+Remove its settings first.	Remova as configurações dele primeiro.
+Remove the background	Remover o fundo
+Remove the rule: {}	Remover a regra: {}
+Remove this page	Remover esta página
+Remove this setting	Remover esta configuração
+Remove {}	Remover {}
+Remove {} from favorites	Remover {} dos favoritos
+Remove {} from the quick menu	Remover {} do menu rápido
+Remove {} to favorites	Remover {} dos favoritos
+Remove {}?	Remover {}?
+Remove: {}	Remover: {}
+Rename	Renomear
+Rename a profile first.	Renomeie um perfil primeiro.
+Rename {}	Renomear {}
+Render distance	Distância de renderização
+Render distance {} chunks, frame rate limit {}	Distância de renderização {} chunks, limite de FPS {}
+Repair and name	Reparar e nomear
+Repeat, off	Repetir, desativado
+Repeat, on	Repetir, ativado
+Replays	Replays
+Report	Relatório
+Reset	Redefinir
+Reset all	Redefinir tudo
+Reset every setting	Redefinir todas as configurações
+Reset every setting?	Redefinir todas as configurações?
+Reset keys	Redefinir teclas
+Reset {}	Redefinir {}
+Resolution	Resolução
+Resolution too	Resolução também
+Resource pack	Pacote de recursos
+Resource packs	Pacotes de recursos
+Resource packs from this server	Pacotes de recursos deste servidor
+Respawn	Renascer
+Restart to use it	Reinicie para usar
+Restarts the game's sound when you change it.	Reinicia o som do jogo quando você muda.
+Restore	Restaurar
+Restore it	Restaurar
+Restore {}	Restaurar {}
+Restore {}, {}	Restaurar {}, {}
+Restore {}?	Restaurar {}?
+Results for “{}”	Resultados para “{}”
+Resume	Retomar
+Right	Direita
+Right Alt	Alt direito
+Right Ctrl	Ctrl direito
+Right Shift	Shift direito
+Right button	Botão direito
+Right click	Clique direito
+Right shoulder	Ombro direito
+Right sleeve	Manga direita
+Right stick, pressed	Analógico direito, pressionado
+Right trigger	Gatilho direito
+Right trouser leg	Perna direita da calça
+River size	Tamanho do rio
+Round	Redondo
+Round shadows under creatures	Sombras redondas sob as criaturas
+Rows	Linhas
+Same as a default world until you change something	Igual a um mundo padrão até você mudar algo
+Same as the HUD	Igual ao HUD
+Saturation	Saturação
+Save	Salvar
+Save a file to share	Salvar um arquivo para compartilhar
+Save and quit	Salvar e sair
+Save and quit to title	Salvar e sair para o título
+Save as a file	Salvar como arquivo
+Save as new look	Salvar como novo visual
+Save file	Salvar arquivo
+Save launch options	Salvar opções de inicialização
+Save the Java options	Salvar as opções do Java
+Save the environment variables	Salvar as variáveis de ambiente
+Save the last recording	Salvar a última gravação
+Save the name	Salvar o nome
+Save the program to start through	Salvar o programa para iniciar
+Save the report as a file	Salvar o relatório como arquivo
+Save the settings	Salvar as configurações
+Saved places	Lugares salvos
+Saves by itself as you change it.	Salva sozinho conforme você muda.
+Saving the world	Salvando o mundo
+Saving your world	Salvando seu mundo
+Say	Dizer
+Say how	Diga como
+Say it in words	Dizer em palavras
+Say when it needs another tool	Avisar quando precisa de outra ferramenta
+Says each new message.	Lê cada nova mensagem.
+Says gg when a match ends, wishes luck when it begins, and tips on Hypixel. A server's rules may forbid it.	Diz gg quando uma partida acaba, deseja sorte quando começa e dá tip no Hypixel. As regras de um servidor podem proibir.
+Says something or runs a command when you press a key. Some servers forbid it.	Diz algo ou executa um comando quando você aperta uma tecla. Alguns servidores proíbem.
+Says what you point at or reach with the keyboard.	Lê o que você aponta ou alcança com o teclado.
+Scale	Escala
+Scale and position	Escala e posição
+Scale of Minecraft's parts	Escala das partes do Minecraft
+Scale of the clicks	Escala dos cliques
+Scale of the names	Escala dos nomes
+Score {}	Pontuação {}
+Scoreboard	Placar
+Screenshot, {}, {}	Captura de tela, {}, {}
+Screenshots	Capturas de tela
+Scroll	Rolar
+Sea level	Nível do mar
+Search	Buscar
+Search Kestrel	Buscar no Kestrel
+Search Modrinth	Buscar no Modrinth
+Search all items	Buscar todos os itens
+Search chat	Buscar no chat
+Search every setting	Buscar todas as configurações
+Search everything	Buscar tudo
+Search files	Buscar arquivos
+Search packs for 1.8.9 on Modrinth	Buscar pacotes para 1.8.9 no Modrinth
+Search servers or type an address	Busque servidores ou digite um endereço
+Search settings	Buscar configurações
+Search worlds	Buscar mundos
+Second line	Segunda linha
+See more	Ver mais
+See the messages.	Ver as mensagens.
+See what happened	Ver o que aconteceu
+See what would change first	Veja o que mudaria primeiro
+See who is playing	Veja quem está jogando
+See your backups	Ver seus backups
+See your own name from behind and size every tag.	Veja seu próprio nome por trás e ajuste todos os nomes.
+Seed	Semente
+Seen from	Visto de
+Sending it to Mojang.	Enviando para a Mojang.
+Sensitivity	Sensibilidade
+Server	Servidor
+Server address	Endereço do servidor
+Server lost	Servidor perdido
+Server name	Nome do servidor
+Server resource packs, {}	Pacotes de recursos do servidor, {}
+Servers	Servidores
+Servers don't tell it, so set the one of your map. 255 is the end of a usual world.	Os servidores não informam, então defina o do seu mapa. 255 é o fim de um mundo comum.
+Servers in your list	Servidores na sua lista
+Set up	Configurar
+Setting user: Guest\nSession ID is token:abcdef:1234\n	Setting user: Guest\nSession ID is token:abcdef:1234\n
+Settings	Configurações
+Settings and keys	Configurações e teclas
+Settings and keys go to the {} profile, which is backed up first. {}	Configurações e teclas vão para o perfil {}, que antes ganha um backup. {}
+Settings of a shader pack	Configurações de um pacote de shaders
+Settings of {}	Configurações de {}
+Shader	Shader
+Shadow	Sombra
+Shadow below the letters	Sombra abaixo das letras
+Shadow detail	Detalhe das sombras
+Shadow distance	Distância das sombras
+Shadow softness	Suavidade das sombras
+Shadows are off.	As sombras estão desligadas.
+Shadows are one step lower.	As sombras estão um nível abaixo.
+Shadows only	Só sombras
+Shape	Forma
+Shape of the land	Forma do terreno
+Share	Compartilhar
+Share this profile	Compartilhar este perfil
+Share {}	Compartilhar {}
+Sharpness	Nitidez
+Shift and drag moves every stack you pass. Dragging one gathers its kind. The wheel moves single items.	Shift e arrastar move cada pilha por onde passa. Arrastar uma junta as do mesmo tipo. A roda move itens avulsos.
+Shine	Lustro
+Short mark after a hit	Marca curta depois de um golpe
+Short messages in a corner.	Mensagens curtas em um canto.
+Shortcut	Atalho
+Shorter F3 screen	Tela F3 mais curta
+Show	Mostrar
+Show 0 while you don't click	Mostrar 0 enquanto você não clica
+Show a hit for	Mostrar um golpe por
+Show all	Mostrar tudo
+Show all {}	Mostrar todos os {}
+Show degrees	Mostrar graus
+Show flying	Mostrar voo
+Show for	Mostrar por
+Show hand	Mostrar a mão
+Show how many are online	Mostrar quantos estão online
+Show in folder	Mostrar na pasta
+Show in third person	Mostrar em terceira pessoa
+Show it	Mostrar
+Show it as a percentage too	Mostrar também como porcentagem
+Show it from	Mostrar a partir de
+Show it in its folder	Mostrar na pasta dele
+Show its folder	Mostrar a pasta dele
+Show jump	Mostrar pulo
+Show messages from {} again	Mostrar mensagens de {} de novo
+Show messages with {} again	Mostrar mensagens com {} de novo
+Show more	Mostrar mais
+Show older messages	Mostrar mensagens antigas
+Show other sprinting too	Mostrar também a corrida dos outros
+Show others what happened	Mostre aos outros o que aconteceu
+Show riding	Mostrar montaria
+Show sneak	Mostrar agachamento
+Show speed while playing	Mostrar velocidade durante o jogo
+Show sprint	Mostrar corrida
+Show the box around creatures, like F3 and B.	Mostrar a caixa em volta das criaturas, como F3 e B.
+Show the file	Mostrar o arquivo
+Show the level	Mostrar o nível
+Show the mouse buttons	Mostrar os botões do mouse
+Show the number of each place	Mostrar o número de cada lugar
+Show the numbers	Mostrar os números
+Show the pack's file	Mostrar o arquivo do pacote
+Show the ping as a number	Mostrar o ping como número
+Show the server's own lines	Mostrar as linhas do servidor
+Show the shine	Mostrar o brilho
+Show them as numbers too	Mostrar também como números
+Show those you have none of	Mostrar os que você não tem
+Show wear as	Mostrar desgaste como
+Show what it can do	Mostrar o que pode fazer
+Show when each message came	Mostrar quando cada mensagem chegou
+Show when it is on	Mostrar quando está ativado
+Show your own name	Mostrar seu próprio nome
+Show {}	Mostrar {}
+Shows You and Player instead of names, for streaming and recording.	Mostra Você e Jogador em vez de nomes, para lives e gravações.
+Shows above lit TNT how many seconds are left.	Mostra acima da TNT acesa quantos segundos faltam.
+Shows everything as bright as in daylight.	Mostra tudo claro como de dia.
+Shows how even your frames are.	Mostra quão regulares são seus quadros.
+Shows how you move the mouse, beside your keystrokes.	Mostra como você move o mouse, ao lado das teclas pressionadas.
+Shows its own numbers over the game	Mostra os próprios números sobre o jogo
+Shows what you hear, and from which side.	Mostra o que você ouve, e de que lado.
+Shuffle, off	Aleatório, desativado
+Shuffle, on	Aleatório, ativado
+Side by side	Lado a lado
+Side by side, off	Lado a lado, desativado
+Side by side, on	Lado a lado, ativado
+Sideways	De lado
+Sign	Placa
+Sign and close	Assinar e fechar
+Sign in	Entrar
+Sign in again	Entrar de novo
+Sign in to play	Faça login para jogar
+Sign in with Microsoft	Entrar com a Microsoft
+Sign out	Sair da conta
+Sign out of {}	Sair de {}
+Sign out of {}?	Sair de {}?
+Sign this book	Assinar este livro
+Signed in with Microsoft	Conectado com a Microsoft
+Signing in	Entrando
+Signing in took too long. Try again when you're ready.	O login demorou demais. Tente de novo quando quiser.
+Signing in was cancelled.	O login foi cancelado.
+Simple	Simples
+Simple hills and water beyond the render distance, from what you have seen and what your own world has saved.	Colinas e água simples além da distância de renderização, com base no que você viu e no que seu mundo salvou.
+Simple water is faster.	Água simples é mais rápida.
+Single player works	Um jogador funciona
+Single sounds	Sons individuais
+Singleplayer	Um jogador
+Sits on your shoulder and leads the way.	Fica no seu ombro e mostra o caminho.
+Size	Tamanho
+Size of this window's text	Tamanho do texto desta janela
+Size of {}, {}	Tamanho de {}, {}
+Skin	Skin
+Skins stay flat. {}	As skins ficam planas. {}
+Skip	Pular
+Skip setup	Pular configuração
+Skip terrain you can't see	Pular o terreno que você não vê
+Skip this version	Pular esta versão
+Skipped	Pulado
+Skips slides and springs, and the bird stays still	Pula deslizes e molas, e o pássaro fica parado
+Sky and air	Céu e ar
+Sky strength	Intensidade do céu
+Sky, sun, moon and stars	Céu, sol, lua e estrelas
+Slide to the chosen place	Deslizar até o lugar escolhido
+Slider	Controle deslizante
+Slider, {} to {}	Controle deslizante, {} a {}
+Slow the mouse down	Deixar o mouse mais lento
+Slowest 0.1%, {}	0,1% mais lentos, {}
+Slowest 1% too	Os 1% mais lentos também
+Slowest 1%, {}	1% mais lentos, {}
+Small	Pequeno
+Smooth	Suave
+Smooth camera	Câmera suave
+Smooth lighting	Iluminação suave
+Sneak	Agachar
+Snowball	Bola de neve
+Snowy kingdom	Reino nevado
+Sold out	Esgotado
+Sold out. Other trades can open it again.	Esgotado. Outras trocas podem reabrir.
+Solid	Sólido
+Some	Um pouco
+Some of its settings change	Algumas configurações dele mudam
+Some of its times are missing	Faltam alguns dos tempos dele
+Some of the settings change	Algumas das configurações mudam
+Some of their options change	Algumas das opções mudam
+Sort	Ordenar
+Sound	Som
+Sound device	Dispositivo de som
+Sound when a player writes your name	Som quando um jogador escreve seu nome
+Sources	Fontes
+Sources of plugins	Fontes de plugins
+Space between keys	Espaço entre as teclas
+Spacing	Espaçamento
+Speed	Velocidade
+Speed and Slowness	Velocidade e Lentidão
+Speed recording	Gravação de velocidade
+Split	Dividir
+Spread	Dispersão
+Sprint	Correr
+Sprinting	Correndo
+Sprinting (toggled), for example.	Correndo (alternado), por exemplo.
+Sprinting, effects, bows and steps move your view less, or not at all.	Correr, efeitos, arcos e passos movem menos a sua visão, ou nada.
+Square	Quadrado
+Stars	Estrelas
+Start	Iniciar
+Start again	Começar de novo
+Start it again	Iniciar de novo
+Start music or a video in another app.	Comece uma música ou um vídeo em outro app.
+Start of the game, {}	Início do jogo, {}
+Start over	Recomeçar
+Start the game	Iniciar o jogo
+Start through another program	Iniciar por outro programa
+Start with the Java client	Iniciar com o cliente Java
+Start with the Rust client	Iniciar com o cliente Rust
+Start with your hand	Começar pela sua mão
+Start without plugins	Iniciar sem plugins
+Starts as a copy of {}.	Começa como uma cópia de {}.
+Starts, stops and clears with one key.	Inicia, para e zera com uma tecla.
+Statistics	Estatísticas
+Stay	Ficar
+Stay for	Ficar por
+Stay visible at 0	Ficar visível em 0
+Stay visible between hits	Ficar visível entre golpes
+Steady view	Visão estável
+Step	Passo
+Stepped	Em degraus
+Still in the making. Parts of the game are missing.	Ainda em construção. Faltam partes do jogo.
+Still loading. A shorter view distance makes this faster.	Ainda carregando. Uma distância de visão menor deixa isso mais rápido.
+Stop	Parar
+Stop at the ends	Parar nas pontas
+Stop copying	Parar de copiar
+Stop recording	Parar gravação
+Stop watching this plugin	Parar de observar este plugin
+Stopped	Parado
+Stopped. {}	Parado. {}
+Stopwatch	Cronômetro
+Storm	Tempestade
+Strafe Left	Andar para a esquerda
+Strafe Right	Andar para a direita
+Strength	Força
+Strength of the fill	Força do preenchimento
+Subtitles	Legendas
+Such as /gamemode and /give	Como /gamemode e /give
+Such as 1:3.	Como 1:3.
+Such as after pressing forward twice.	Como depois de apertar para frente duas vezes.
+Such as from a beacon you stay near.	Como de um sinalizador perto do qual você fica.
+Sun and moon shadows	Sombras do sol e da lua
+Sun strength	Intensidade do sol
+Sunrise	Nascer do sol
+Sunset	Pôr do sol
+Superflat	Superplano
+Supplies	Suprimentos
+Surfaces	Superfícies
+Surprise me	Me surpreenda
+Survival	Sobrevivência
+Survival on Hard, with one life	Sobrevivência no Difícil, com uma só vida
+Swings that hit	Golpes que acertam
+Swirls of your own effects	Redemoinhos dos seus efeitos
+Switch	Alternar
+Switch by itself	Trocar sozinho
+Switch by itself, off	Trocar sozinho, desativado
+Switch by itself, on	Trocar sozinho, ativado
+Switch by server or world	Trocar por servidor ou mundo
+Switch by server or world, off	Trocar por servidor ou mundo, desativado
+Switch by server or world, on	Trocar por servidor ou mundo, ativado
+Switch to another theme	Trocar para outro tema
+Switching	Trocando
+Switching changes everything right away. An account changes when you start the game again.	A troca muda tudo na hora. Uma conta muda quando você inicia o jogo de novo.
+Swords and tools	Espadas e ferramentas
+Swords only	Só espadas
+TNT and creeper fuses	Pavios de TNT e creepers
+TNT timer	Cronômetro da TNT
+Tab	Tab
+Tabs above the open chat	Abas acima do chat aberto
+Take Screenshot	Capturar tela
+Take all	Pegar tudo
+Take it. {}	Pegue. {}
+Take out what is done first.	Tire primeiro o que está pronto.
+Take {} off this key	Tirar {} desta tecla
+Tells you when your health, your blocks or your armor run low.	Avisa quando sua vida, seus blocos ou sua armadura estão acabando.
+Temporal	Temporal
+Terrain	Terreno
+Terrain is still loading	O terreno ainda está carregando
+Test versions	Versões de teste
+Text scale	Escala do texto
+That account isn't signed in.	Essa conta não está conectada.
+That address doesn't hold a Kestrel source. {}	Esse endereço não tem uma fonte do Kestrel. {}
+That backup can’t be opened. Your world is as it was.	Não é possível abrir esse backup. Seu mundo continua como estava.
+That backup is no longer there.	Esse backup não está mais lá.
+That build was removed.	Esse build foi removido.
+That didn't work. Check that the disk has space.	Não funcionou. Verifique se o disco tem espaço.
+That didn't work. The game's log says why.	Não funcionou. O log do jogo diz o motivo.
+That doesn't work. {}.	Isso não funciona. {}.
+That file is no longer there.	Esse arquivo não está mais lá.
+That file isn't a skin. Skins are 64 by 64 pixels.	Esse arquivo não é uma skin. Skins têm 64 por 64 pixels.
+That folder isn't one a launcher or a game keeps its files in.	Essa pasta não é uma em que um launcher ou jogo guarda arquivos.
+That is not a replay.	Isso não é um replay.
+That pack is no longer there.	Esse pacote não está mais lá.
+That page is empty.	Essa página está vazia.
+That plugin is no longer offered.	Esse plugin não é mais oferecido.
+That profile is no longer there.	Esse perfil não está mais lá.
+That profile was removed.	Esse perfil foi removido.
+That server was removed.	Esse servidor foi removido.
+That setting is no longer there.	Essa configuração não está mais lá.
+That source is made for a newer Kestrel.	Essa fonte é feita para um Kestrel mais novo.
+That source needs a short name, and a note of one sentence.	Essa fonte precisa de um nome curto e uma nota de uma frase.
+That theme is no longer there.	Esse tema não está mais lá.
+That version isn't made for this computer.	Essa versão não é feita para este computador.
+That you play and for how long, only if you turn on the plugin Discord status. It goes to the Discord app on this computer, which shows it to others. The name of a server only if you turn that on too.	Que você joga e por quanto tempo, só se você ativar o plugin Status do Discord. Vai para o app do Discord neste computador, que mostra a outros. O nome de um servidor só se você ativar isso também.
+The HUD, {}	O HUD, {}
+The Java download is missing its program.	O download do Java está sem o programa dele.
+The account changed while Minecraft was getting ready. Press Play again.	A conta mudou enquanto o Minecraft se preparava. Aperte Jogar de novo.
+The add-on and its library don't match (	O add-on e a biblioteca dele não combinam (
+The backup is deleted.	O backup foi apagado.
+The backup of {}	O backup de {}
+The block	O bloco
+The block ended early.	O bloco terminou cedo.
+The color creatures and players flash when hit.	A cor que criaturas e jogadores piscam quando atingidos.
+The color of the shine on enchanted items, armor and potions, or none.	A cor do brilho em itens, armaduras e poções encantados, ou nenhuma.
+The compass can show your places. Everything here stays on this computer.	A bússola pode mostrar seus lugares. Tudo aqui fica neste computador.
+The computer had too little free memory.	O computador tinha pouca memória livre.
+The computer's choice	A escolha do computador
+The damaged world stays, with (damaged) after its name.	O mundo danificado fica, com (damaged) depois do nome.
+The disk is full.	O disco está cheio.
+The download is damaged, so it wasn't used. Try it again.	O download está danificado, então não foi usado. Tente de novo.
+The download list has an unexpected file path.	A lista de downloads tem um caminho de arquivo inesperado.
+The download list has no game file.	A lista de downloads não tem arquivo do jogo.
+The download list names a different game file.	A lista de downloads cita um arquivo de jogo diferente.
+The download list names an unexpected server.	A lista de downloads cita um servidor inesperado.
+The file holds a plugin called {}.	O arquivo contém um plugin chamado {}.
+The file is damaged, so nothing was changed.	O arquivo está danificado, então nada foi mudado.
+The file is saved as {}.	O arquivo foi salvo como {}.
+The file isn't the one its source describes.	O arquivo não é o que a fonte dele descreve.
+The files of Minecraft when you first play, news on Home, and your name and skin when you are signed in. Names and skins of players come from there too.	Os arquivos do Minecraft na primeira vez que você joga, notícias no Início, e seu nome e skin quando você está conectado. Nomes e skins de jogadores também vêm de lá.
+The frame rate limit holds it back	O limite de FPS segura
+The front	A frente
+The fuel is enough for {}	O combustível dá para {}
+The game builds the world around you, which takes time in every frame. Play on for a moment.	O jogo constrói o mundo ao seu redor, o que leva tempo em cada quadro. Jogue mais um pouco.
+The game closed by accident	O jogo fechou por acidente
+The game closed by accident.	O jogo fechou por acidente.
+The game folder's path has a character Java can't use.	O caminho da pasta do jogo tem um caractere que o Java não pode usar.
+The game goes on	O jogo continua
+The game goes on while this is open	O jogo continua enquanto isto está aberto
+The game is already running.	O jogo já está rodando.
+The game itself	O próprio jogo
+The game writes them while you play.	O jogo os escreve enquanto você joga.
+The game's block pictures have an unexpected size.	As imagens de blocos do jogo têm um tamanho inesperado.
+The game's message isn't an object.	A mensagem do jogo não é um objeto.
+The game's own pictures and sounds, below the others	As imagens e sons do próprio jogo, abaixo dos outros
+The graphics device stopped responding.	O dispositivo gráfico parou de responder.
+The graphics driver crashed.	O driver gráfico travou.
+The graphics driver is missing or too old.	O driver gráfico está faltando ou é antigo demais.
+The hand came before the world.	A mão veio antes do mundo.
+The highest value	O maior valor
+The highest value has to be above the lowest.	O maior valor tem que ser acima do menor.
+The hotbar stays where it is meanwhile. The next zoom starts as usual again.	Enquanto isso, a barra de atalhos fica onde está. O próximo zoom começa como sempre.
+The items in your first row and the one you hold.	Os itens da sua primeira linha e o que você segura.
+The keys are back to how they came.	As teclas voltaram a ser como vieram.
+The land around you from above, without players or creatures. Off on Hypixel. Other servers may forbid it too.	O terreno ao seu redor visto de cima, sem jogadores nem criaturas. Desligado no Hypixel. Outros servidores também podem proibir.
+The language of this launcher. In the game, Kestrel follows the one you chose in Minecraft	O idioma deste launcher. No jogo, o Kestrel segue o que você escolheu no Minecraft
+The last frames, slow ones in yellow	Os últimos quadros, os lentos em amarelo
+The last working one keeps running. {}	A última que funcionou continua rodando. {}
+The last working version of this theme is still showing. {}	A última versão que funcionou deste tema continua aparecendo. {}
+The launcher can't follow this game. {}	O launcher não consegue acompanhar este jogo. {}
+The launcher has the same accounts. You sign out there.	O launcher tem as mesmas contas. Você sai delas lá.
+The least is {}	O mínimo é {}
+The line around the block you look at, and a color over it.	A linha em volta do bloco que você olha, e uma cor sobre ele.
+The list at the side that servers use.	A lista ao lado que os servidores usam.
+The list of versions can't be read. {}	Não é possível ler a lista de versões. {}
+The list of versions is made for a newer Kestrel. Get that one by hand.	A lista de versões é feita para um Kestrel mais novo. Baixe esse manualmente.
+The list of versions isn't signed by Kestrel, so it wasn't used.	A lista de versões não é assinada pelo Kestrel, então não foi usada.
+The list of your profiles was damaged, so there is a new one. The old file is now called {}. The backups still have your profiles.	A lista dos seus perfis estava danificada, então há uma nova. O arquivo antigo agora se chama {}. Os backups ainda têm seus perfis.
+The list of your screenshots	A lista das suas capturas de tela
+The logo isn't shown. {}	O logo não é mostrado. {}
+The lowest value	O menor valor
+The menu shows no place. {}	O menu não mostra lugar. {}
+The menu's copy of this place lost {}	A cópia deste lugar no menu perdeu {}
+The menus of the game ask them who is playing and how fast they answer. The launcher only does when you ask it to. A server you join gets what Minecraft always sends.	Os menus do jogo perguntam a eles quem está jogando e quão rápido respondem. O launcher só faz isso quando você pede. Um servidor em que você entra recebe o que o Minecraft sempre envia.
+The mistake is probably Kestrel's.	O erro provavelmente é do Kestrel.
+The most is {}	O máximo é {}
+The name of an item when you switch to it.	O nome de um item quando você troca para ele.
+The name of the block in front of you, and how far you broke it.	O nome do bloco à sua frente e quanto você o quebrou.
+The name of the pack in use.	O nome do pacote em uso.
+The nearest is {}	O mais próximo é {}
+The new build doesn't load	O novo build não carrega
+The new version can't be unpacked. {}	Não é possível descompactar a nova versão. {}
+The oldest one is deleted for a new one.	O mais antigo é apagado para um novo.
+The one you signed in with last	A última com que você entrou
+The ones you add are also in the game's list.	Os que você adiciona também estão na lista do jogo.
+The ones you imported stay	Os que você importou ficam
+The open game uses it too.	O jogo aberto também usa.
+The original game with Kestrel added	O jogo original com o Kestrel adicionado
+The original game with Kestrel in it.	O jogo original com o Kestrel dentro.
+The other version can't start. {}	A outra versão não inicia. {}
+The other way	Ao contrário
+The pack could not be made. {}	Não foi possível criar o pacote. {}
+The paging file is too small	The paging file is too small
+The picture couldn't be copied. Try again.	Não foi possível copiar a imagem. Tente de novo.
+The picture is copied.	A imagem foi copiada.
+The profile stays as it is.	O perfil fica como está.
+The rate of the slowest of the last 1000 frames. It shows stutters that the average hides.	A taxa dos mais lentos dos últimos 1000 quadros. Mostra engasgos que a média esconde.
+The recommended settings are in use.	As configurações recomendadas estão em uso.
+The recommended settings are in use. Your earlier ones are under Profiles, in Backups.	As configurações recomendadas estão em uso. As anteriores estão em Perfis, em Backups.
+The recommended settings fit your graphics card and display. You can change the shader in the game at any time. Nothing is sent anywhere.	As configurações recomendadas combinam com sua placa de vídeo e monitor. Você pode mudar o shader no jogo quando quiser. Nada é enviado a lugar nenhum.
+The recording is done. Save it from Speed in the menu.	A gravação terminou. Salve em Velocidade no menu.
+The recording stopped.	A gravação parou.
+The replay can't go on. {}	O replay não pode continuar. {}
+The replay can't start again. {}	O replay não pode recomeçar. {}
+The replay ends early. {}	O replay termina antes. {}
+The replay ends here, since the disk is too slow for it.	O replay termina aqui, pois o disco é lento demais para ele.
+The replay ends here, since the server changed how it sends.	O replay termina aqui, pois o servidor mudou como envia.
+The replay misses something. {}	Falta algo no replay. {}
+The replay stopped. {}	O replay parou. {}
+The resolution is lower.	A resolução está menor.
+The rule	A regra
+The rule is saved.	A regra foi salva.
+The same as Minecraft's defaults	Igual aos padrões do Minecraft
+The same for every player you see, with the old blocking arm.	Igual para todo jogador que você vê, com o braço de bloqueio antigo.
+The same message again adds a number to the last one.	A mesma mensagem de novo adiciona um número à última.
+The server	O servidor
+The server answered {}.	O servidor respondeu {}.
+The server asks for {}	O servidor pede {}
+The server you are playing on.	O servidor em que você está jogando.
+The server’s message	A mensagem do servidor
+The settings are saved. An open game takes them over.	As configurações foram salvas. Um jogo aberto as adota.
+The settings could not be saved. {}	Não foi possível salvar as configurações. {}
+The skin couldn't be loaded. Check your connection and try again.	Não foi possível carregar a skin. Verifique sua conexão e tente de novo.
+The skin couldn't be loaded. {}	Não foi possível carregar a skin. {}
+The skin couldn't be saved.	Não foi possível salvar a skin.
+The skin of {}	A skin de {}
+The skin wasn't changed. {}	A skin não foi mudada. {}
+The sky stays bright however deep you are.	O céu fica claro por mais fundo que você esteja.
+The song or video that plays in another app.	A música ou o vídeo que toca em outro app.
+The sound device {}	O dispositivo de som {}
+The sound list has an unexpected file name.	A lista de sons tem um nome de arquivo inesperado.
+The step	O passo
+The step has to divide the range evenly.	O passo tem que dividir o intervalo por igual.
+The test did not start. {}	O teste não começou. {}
+The time where you live.	A hora de onde você mora.
+The top pack wins when two change the same thing.	O pacote de cima vence quando dois mudam a mesma coisa.
+The translations were made by a machine. Names, chat and what others wrote stay as they are	As traduções foram feitas por uma máquina. Nomes, chat e o que outros escreveram ficam como estão
+The value	O valor
+The version you have stays on this computer, so you can go back.	A versão que você tem fica neste computador, então dá para voltar.
+The version you have stays on this computer, so you can go back. The new one is off until you turn it on.	A versão que você tem fica neste computador, então dá para voltar. A nova fica desativada até você ativar.
+The water came before the blocks.	A água veio antes dos blocos.
+The window keeps Minecraft's icon. {}	A janela mantém o ícone do Minecraft. {}
+The words you search for and which resource packs you get, only when you open Get more on the page of your packs. Nothing about you or the packs you already had.	As palavras que você busca e quais pacotes de recursos obtém, só quando você abre Obter mais na página dos pacotes. Nada sobre você ou os pacotes que já tinha.
+The world came before its pictures.	O mundo veio antes das imagens dele.
+The world moves with your steps	O mundo se move com seus passos
+The world shows 2 chunks less far.	O mundo mostra 2 chunks a menos.
+The world was closed so that it stays intact. If the game feels odd {}	O mundo foi fechado para ficar intacto. Se o jogo parecer estranho {}
+The world's level.dat can't be read.	Não é possível ler o level.dat do mundo.
+The {} plugin is on, so nothing falls.	O plugin {} está ativado, então nada cai.
+Theme	Tema
+Theme follows your HUD's text color, also when you change it later.	O tema segue a cor do texto do seu HUD, também quando você mudar depois.
+Theme for all	Tema para tudo
+Theme of the HUD	Tema do HUD
+Theme of the menus	Tema dos menus
+Theme of {}	Tema de {}
+Themes	Temas
+There are no settings, worlds or packs there that Kestrel can use.	Não há configurações, mundos ou pacotes ali que o Kestrel possa usar.
+There are no shortcuts to a {}.	Não há atalhos para: {}.
+There are too many copies of this theme.	Há cópias demais deste tema.
+There is insufficient memory for the Java Runtime Environment	There is insufficient memory for the Java Runtime Environment
+There is no HUD called {}.	Não há HUD chamado {}.
+There is no client called {}.	Não há cliente chamado {}.
+There is no crash to report.	Não há crash para relatar.
+There is no kind of files called {}.	Não há tipo de arquivo chamado {}.
+There is no look called {}.	Não há visual chamado {}.
+There is no message to copy.	Não há mensagem para copiar.
+There is no newer version.	Não há versão mais nova.
+There is no place for updates.	Não há de onde obter atualizações.
+There is no player called {}	Não há jogador chamado {}
+There is no profile called {}.	Não há perfil chamado {}.
+There is no room for more places here. Remove one first.	Não há espaço para mais lugares aqui. Remova um primeiro.
+There is no room for more. Remove one first.	Não há espaço para mais. Remova um primeiro.
+There is no start option {}.	Não há opção de inicialização {}.
+There is no such amount of memory.	Não existe essa quantidade de memória.
+There is no such window size.	Não existe esse tamanho de janela.
+There is no version to go back to.	Não há versão para a qual voltar.
+There is no world called {}	Não há mundo chamado {}
+There is not enough space on the disk	Não há espaço suficiente no disco
+There is nothing here	Não há nada aqui
+These are the ones players change most.	São as que os jogadores mais mudam.
+These settings are in use. The old ones are in Backups.	Estas configurações estão em uso. As antigas estão em Backups.
+These two don't go together.	Estes dois não combinam.
+They	Eles
+They blink in its last five seconds.	Piscam nos últimos cinco segundos.
+They can't read files, use the internet or act in the game for you. Each one says what it reads and changes before you add it.	Não podem ler arquivos, usar a internet nem agir no jogo por você. Cada um diz o que lê e muda antes de você adicionar.
+They come after Kestrel's own, so yours win. Minecraft may not start with wrong ones	Vêm depois das do Kestrel, então as suas vencem. O Minecraft pode não iniciar com opções erradas
+They get stronger the less you have.	Ficam mais fortes quanto menos você tem.
+They stay in Kestrel's folder until you delete the files there.	Ficam na pasta do Kestrel até você apagar os arquivos lá.
+Thickness	Espessura
+Thickness is how large each point is.	Espessura é o tamanho de cada ponto.
+Third line	Terceira linha
+Third-person distance	Distância 3ª pessoa
+Third-person shoulder offset	Desvio 3ª pessoa
+This Kestrel was built without a place for updates.	Este Kestrel foi compilado sem lugar para atualizações.
+This backup can't be used	Não é possível usar este backup
+This can't be smelted or cooked.	Isso não pode ser fundido nem cozido.
+This can't be undone.	Não dá para desfazer.
+This computer has time for about {} FPS here. The limit is in Display.	Este computador aguenta cerca de {} FPS aqui. O limite está em Tela.
+This computer is offline	Este computador está offline
+This counts until the game closes. {}	Isso vale até o jogo fechar. {}
+This does nothing with these bottles.	Isso não faz nada com estes frascos.
+This driver doesn't say how long each part takes.	Este driver não diz quanto tempo cada parte leva.
+This file can't be added	Não é possível adicionar este arquivo
+This graphics card can't make such a picture.	Esta placa de vídeo não pode fazer tal imagem.
+This graphics driver can't look at the held item.	Este driver gráfico não pode olhar o item na mão.
+This graphics driver can't measure the game's depth.	Este driver gráfico não pode medir a profundidade do jogo.
+This graphics driver can't share pictures between programs.	Este driver gráfico não pode compartilhar imagens entre programas.
+This graphics driver can't share pictures with Kestrel ({} is missing).	Este driver gráfico não pode compartilhar imagens com o Kestrel ({} está faltando).
+This graphics driver can't share signals.	Este driver gráfico não pode compartilhar sinais.
+This graphics driver can't show the world.	Este driver gráfico não pode mostrar o mundo.
+This graphics driver doesn't say how long its work takes.	Este driver gráfico não diz quanto tempo o trabalho dele leva.
+This is the newest version	Esta é a versão mais nova
+This is the skin you wear.	Esta é a skin que você usa.
+This is what the launcher sent today. The game itself also talks to Mojang and to the servers you join. Kestrel has no server that collects anything about you.	Isto é o que o launcher enviou hoje. O jogo em si também fala com a Mojang e com os servidores em que você entra. O Kestrel não tem nenhum servidor que colete algo sobre você.
+This is {}	Isto é {}
+This item can't be enchanted.	Este item não pode ser encantado.
+This item is already enchanted.	Este item já está encantado.
+This key does nothing yet.	Esta tecla ainda não faz nada.
+This one was built without a place for updates. Get new versions where you got this one.	Este foi compilado sem lugar para atualizações. Baixe novas versões onde você pegou este.
+This pack can't be opened. {}	Não é possível abrir este pacote. {}
+This page is empty. An empty page isn't saved.	Esta página está vazia. Uma página vazia não é salva.
+This page only works while you sign in to Kestrel.	Esta página só funciona enquanto você faz login no Kestrel.
+This place isn't remembered. {}	Este lugar não é lembrado. {}
+This plugin can't be added	Não é possível adicionar este plugin
+This profile always plays as {}. If you switch here, it uses whichever account is chosen.	Este perfil sempre joga como {}. Se você trocar aqui, ele usa a conta que estiver escolhida.
+This profile is no longer there.	Este perfil não está mais lá.
+This profile's theme could not be used, so this is the default one. {}	Não foi possível usar o tema deste perfil, então este é o padrão. {}
+This replay has no world in it.	Este replay não tem mundo.
+This resource pack is too large for Kestrel's looks.	Este pacote de recursos é grande demais para os visuais do Kestrel.
+This server isn't remembered. {}	Este servidor não é lembrado. {}
+This session	Esta sessão
+This theme can't be changed.	Este tema não pode ser mudado.
+This theme can't be edited.	Este tema não pode ser editado.
+This theme has no screen called {SCREEN}.	Este tema não tem uma tela chamada {SCREEN}.
+This theme has no state called {}.	Este tema não tem um estado chamado {}.
+This theme's link goes to a site Kestrel doesn't open.	O link deste tema vai para um site que o Kestrel não abre.
+This was a Hardcore world, so there's no coming back.	Este era um mundo Hardcore, então não há como voltar.
+This week	Esta semana
+This window cannot be drawn to.	Não é possível desenhar nesta janela.
+This world	Este mundo
+This world couldn't be opened to your network.	Não foi possível abrir este mundo para sua rede.
+This world doesn't allow commands, so these can't change.	Este mundo não permite comandos, então isto não pode mudar.
+This world keeps its difficulty	Este mundo mantém a dificuldade
+Those that servers write labels with stay.	Os que servidores usam para escrever rótulos ficam.
+Thunder	Trovão
+Tilt	Inclinação
+Tilt towards the hit	Inclinar na direção do golpe
+Time	Tempo
+Time changer	Mudar a hora
+Time left	Tempo restante
+Time of day	Hora do dia
+Time of day there	Hora do dia lá
+Time passes	O tempo passa
+Time passes, off	O tempo passa, desativado
+Time passes, on	O tempo passa, ativado
+Time played	Tempo jogado
+Time shown	Tempo exibido
+Time to break it	Tempo para quebrar
+Time to glide	Tempo para planar
+Tip everyone on Hypixel	Dar tip a todos no Hypixel
+Title	Título
+Titles	Títulos
+To check that you are signed in	Para verificar se você está conectado
+To find resource packs	Para encontrar pacotes de recursos
+To get a resource pack	Para obter um pacote de recursos
+To look for a new version of Kestrel	Para procurar uma nova versão do Kestrel
+To look for newer resource packs	Para procurar pacotes de recursos mais novos
+To see who is playing	Para ver quem está jogando
+To share your crash report	Para compartilhar seu relatório de crash
+To sign you in	Para fazer seu login
+Today	Hoje
+Toggle Fullscreen	Alternar tela cheia
+Toggle Perspective	Alternar perspectiva
+Toggle sneak	Alternar agachamento
+Toggle sprint	Alternar corrida
+Tone	Tom
+Too expensive. An anvil takes 39 levels at most.	Caro demais. Uma bigorna aceita no máximo 39 níveis.
+Torch and lamp strength	Intensidade de tochas e lâmpadas
+Totals after a match	Totais após uma partida
+Touchscreen	Tela de toque
+Trades	Trocas
+Travelled	Percorrido
+Try a plugin while you write it	Teste um plugin enquanto o escreve
+Try again	Tentar de novo
+Try on {}	Experimentar {}
+Try this address	Tentar este endereço
+Tunnelers' dream	Sonho dos escavadores
+Turn	Girar
+Turn it off	Desativar
+Turn off if something disappears. Competitive and Classic always do it.	Desative se algo sumir. Competitivo e Clássico sempre fazem isso.
+Turn off light shafts	Desativar raios de luz
+Turn off shadows	Desativar sombras
+Turn on Zoom under Plugins to use it	Ative o Zoom em Plugins para usar
+Turn with you	Girar com você
+Turn {} off	Desativar {}
+Turn {} on	Ativar {}
+Turning speed	Velocidade de giro
+Turning speed, dead zone and what each button does.	Velocidade de giro, zona morta e o que cada botão faz.
+Turns some grass and stone so they look less tiled.	Gira parte da grama e da pedra para parecer menos repetido.
+Twice	Duas vezes
+Type /	Digite /
+Type a command	Digite um comando
+Type a name to see the others.	Digite um nome para ver os outros.
+Type a name to try on that player's skin.	Digite um nome para experimentar a skin desse jogador.
+Type a new name, or add the same item, its material or an enchanted book.	Digite um novo nome, ou adicione o mesmo item, o material dele ou um livro encantado.
+Type a number	Digite um número
+Ultra	Ultra
+Undo	Desfazer
+Undo changes	Desfazer mudanças
+Unicode font everywhere	Fonte Unicode em tudo
+Unknown blend {}	Mistura desconhecida {}
+Unknown change {}.	Mudança desconhecida {}.
+Unknown enchantment	Encantamento desconhecido
+Unknown far change {}.	Mudança distante desconhecida {}.
+Unknown host	Host desconhecido
+Unknown title	Título desconhecido
+Unpacking the backup.	Descompactando o backup.
+Unrecognized VM option	Unrecognized VM option
+Unrecognized option	Unrecognized option
+Up and down	Para cima e para baixo
+Up and down speed	Velocidade para cima e para baixo
+Up to eight names with commas between them, such as arrow, light blue wool.	Até oito nomes separados por vírgulas, como arrow, light blue wool.
+Up to {} GB of memory	Até {} GB de memória
+Update	Atualizar
+Update and turn on	Atualizar e ativar
+Update it	Atualizar
+Update them	Atualizar
+Update {}	Atualizar {}
+Update {}?	Atualizar {}?
+Updates	Atualizações
+Upper limit	Limite superior
+Use	Usar
+Use AM and PM	Usar AM e PM
+Use Item/Place Block	Usar item/Colocar bloco
+Use Kestrel's menus instead	Usar os menus do Kestrel
+Use a file	Usar um arquivo
+Use a name of up to 40 characters.	Use um nome de até 40 caracteres.
+Use a picture with four channels.	Use uma imagem com quatro canais.
+Use another profile first, then delete this one.	Use outro perfil primeiro, depois apague este.
+Use flat clouds	Usar nuvens planas
+Use it	Usar
+Use one theme for all	Usar um tema para tudo
+Use simple water	Usar água simples
+Use the original	Usar o original
+Use the original HUD	Usar o HUD original
+Use the original menus	Usar os menus originais
+Use the pack from {}	Usar o pacote de {}
+Use the recommended settings	Usar as configurações recomendadas
+Use the recommended settings, off	Usar as configurações recomendadas, desativado
+Use the recommended settings, on	Usar as configurações recomendadas, ativado
+Use the strongest graphics card	Usar a placa de vídeo mais forte
+Use the {} theme	Usar o tema {}
+Use these	Usar estas
+Use these settings? How the profile is now is backed up first.	Usar estas configurações? Antes, é feito um backup de como o perfil está agora.
+Use this	Usar este
+Use this for the whole HUD	Usar isto no HUD inteiro
+Use this profile	Usar este perfil
+Use {}	Usar {}
+Use {} now	Usar {} agora
+Used in your own worlds while you aren't signed in	Usado nos seus próprios mundos enquanto você não está conectado
+Used when the time is Exact. 0 is sunrise and 6 is noon.	Usado quando a hora é Exata. 0 é o nascer do sol e 6 é meio-dia.
+Uses left	Usos restantes
+Uses left below	Usos restantes abaixo de
+Usual	Normal
+Usual reach in blocks	Alcance normal em blocos
+Vary repeated blocks	Variar blocos repetidos
+Vein size	Tamanho do veio
+Veins per chunk	Veios por chunk
+Version {}	Versão {}
+Version {} by {}. By {}. {}	Versão {} por {}. Por {}. {}
+Version {} by {}. {}	Versão {} por {}. {}
+Version {} didn't start, so version {} is back.	A versão {} não iniciou, então a versão {} voltou.
+Version {} is still here	A versão {} ainda está aqui
+Version {} is there.	A versão {} está lá.
+Version {}. By {}. {}	Versão {}. Por {}. {}
+Version {}. {}	Versão {}. {}
+Versions	Versões
+Video settings	Configurações de vídeo
+View	Visão
+View bobbing	Balanço da visão
+Villages, temples and dungeons	Vilas, templos e masmorras
+Villages, temples and dungeons, off	Vilas, templos e masmorras, desativado
+Villages, temples and dungeons, on	Vilas, templos e masmorras, ativado
+Visibility	Visibilidade
+Visibility of what you ride	Visibilidade da sua montaria
+Volume	Volume
+Volume behind other windows	Volume atrás de outras janelas
+Volume of menu sounds	Volume dos sons de menu
+Volumetric	Volumétrico
+Volumetric light	Luz volumétrica
+Wait first	Espere primeiro
+Waiting for the first build	Aguardando o primeiro build
+Waiting for your browser	Aguardando seu navegador
+Waiting for your browser. Sign in on Microsoft's page.	Aguardando seu navegador. Faça login na página da Microsoft.
+Walk Backwards	Andar para trás
+Walk Forwards	Andar para frente
+Warmth	Calor
+Warnings	Avisos
+Watch	Assistir
+Watch {}, {}	Assistir {}, {}
+Water	Água
+Water and glass	Água e vidro
+Water and plants	Água e plantas
+Water clarity	Clareza da água
+Water is simple now.	A água agora é simples.
+Water lake rarity	Raridade de lagos de água
+Water lakes	Lagos de água
+Water world	Mundo aquático
+Water, fire and weather	Água, fogo e clima
+Water, lava, fire and portals.	Água, lava, fogo e portais.
+Waves	Ondas
+Wavy capes	Capas onduladas
+Waypoints	Pontos de referência
+Wear it	Usar
+Weather	Clima
+Weather changer	Mudar o clima
+Welcome	Boas-vindas
+Wet ground	Chão molhado
+What F3 shows.	O que o F3 mostra.
+What came into your inventory and what left it.	O que entrou no seu inventário e o que saiu.
+What goes in	O que entra
+What happened in a world, to watch again from any side. The oldest ones make room for new ones.	O que aconteceu em um mundo, para assistir de novo de qualquer lado. Os mais antigos dão lugar a novos.
+What it brings	O que traz
+What it can see	O que pode ver
+What it is made of	Do que é feito
+What it never can	O que nunca pode
+What it shows	O que mostra
+What left this computer	O que saiu deste computador
+What left this computer today	O que saiu deste computador hoje
+What left this computer, open	O que saiu deste computador, aberto
+What players see	O que os jogadores veem
+What this window does	O que esta janela faz
+What we hold on to	O que guardamos
+What you choose here is where each setting starts.	O que você escolher aqui é onde cada configuração começa.
+What you wear and hold, and how worn it is.	O que você veste e segura, e o desgaste.
+What {} sent is too large.	O que {} enviou é grande demais.
+When I	Quando eu
+When a match begins	Quando uma partida começa
+When a match ends	Quando uma partida acaba
+When it doesn't start in fullscreen	Quando não inicia em tela cheia
+When one screen follows another, such as in shops. Minecraft puts it in the middle each time.	Quando uma tela segue outra, como em lojas. O Minecraft o coloca no meio a cada vez.
+When the game starts	Quando o jogo começa
+When they are placed or broken.	Quando são colocados ou quebrados.
+When you press F1.	Quando você aperta F1.
+Where Kestrel's updates are	Onde ficam as atualizações do Kestrel
+Where Minecraft has everything	Onde o Minecraft tem tudo
+Where a portal from here leads, in the Nether or back in the Overworld.	Aonde um portal daqui leva, no Nether ou de volta na Superfície.
+Where before and now meet	Onde o antes e o agora se encontram
+Where it comes from	De onde vem
+Where they come from	De onde eles vêm
+Where you are	Onde você está
+Where you are in the world.	Onde você está no mundo.
+Which	Qual
+Which of these?	Qual destes?
+Which one	Qual
+Which one in {}?	Qual em {}?
+Which parts of your skin other players see.	Quais partes da sua skin os outros jogadores veem.
+Which way you face, and whether X and Z go up or down that way.	Para que lado você está virado, e se X e Z aumentam ou diminuem nesse sentido.
+Which way you face.	Para que lado você está virado.
+While moving	Enquanto se move
+While this is hidden: arrow keys jump and change the speed, Enter pauses, clicking a player follows them, and sneaking lets go.	Enquanto isto está oculto: as setas pulam e mudam a velocidade, Enter pausa, clicar em um jogador o segue e agachar solta.
+Who gets something, and when	Quem recebe algo, e quando
+Wide	Amplo
+Width	Largura
+Window size	Tamanho da janela
+Wins and losses	Vitórias e derrotas
+With Minecraft 1.8.9	Com o Minecraft 1.8.9
+With modern light	Com luz moderna
+With the Rust client	Com o cliente Rust
+With what you hold.	Com o que você segura.
+With {}	Com {}
+Without light shafts it is faster.	Sem raios de luz é mais rápido.
+Without plugins	Sem plugins
+Without them there is more time for the rest.	Sem eles sobra mais tempo para o resto.
+Won	Vencidas
+Won and lost	Vencidas e perdidas
+Wool	Lã
+Word	Palavra
+Word to hide	Palavra a ocultar
+Words of your own on the HUD, such as a name or a reminder.	Palavras suas no HUD, como um nome ou um lembrete.
+World	Mundo
+World backup	Backup de mundo
+World day	Dia do mundo
+World name	Nome do mundo
+World type	Tipo de mundo
+WorldEdit selection	Seleção do WorldEdit
+Worlds	Mundos
+Worlds, resource packs, plugins, profiles and themes	Mundos, pacotes de recursos, plugins, perfis e temas
+Write CPS after the clicks	Escrever CPS após os cliques
+Write a note for {}	Escrever uma nota para {}
+Write ms	Escrever ms
+Write something	Escreva algo
+Write something to remember	Escreva algo para lembrar
+Yes	Sim
+Yes, delete the backup	Sim, apagar o backup
+Yes, delete {}	Sim, apagar {}
+Yes, restore {}	Sim, restaurar {}
+You already have another plugin with its id.	Você já tem outro plugin com esse id.
+You can bring the profile back from it	Você pode trazer o perfil de volta por ele
+You can change each of them back at any time.	Você pode voltar cada uma a qualquer momento.
+You can change it in the pause menu	Você pode mudar no menu de pausa
+You can change this at any time, for everything or one plugin at a time.	Você pode mudar isto a qualquer momento, para tudo ou um plugin por vez.
+You can do these now	Você pode fazer estes agora
+You can make	Você pode criar
+You can restore it under Deleted, in your worlds.	Você pode restaurar em Apagados, nos seus mundos.
+You can restore it under Deleted.	Você pode restaurar em Apagados.
+You can use {player}, {profile} and {server}	Você pode usar {player}, {profile} e {server}
+You died	Você morreu
+You died at {}.	Você morreu em {}.
+You don't have enough for one more.	Você não tem o bastante para mais um.
+You don't have enough for this.	Você não tem o bastante para isso.
+You have 1 pack from here	Você tem 1 pacote daqui
+You have it	Você já tem
+You have nothing to make something from.	Você não tem nada para criar algo.
+You have {}	Você tem {}
+You have {} level	Você tem {} nível
+You have {} levels	Você tem {} níveis
+You have {} packs from here	Você tem {} pacotes daqui
+You have {}. It stays here, so you can go back.	Você tem {}. Fica aqui, então dá para voltar.
+You joined it	Você entrou
+You kept your things.	Você manteve suas coisas.
+You left {}	Você saiu de {}
+You moved parts of the HUD	Você moveu partes do HUD
+You need a Microsoft account that owns Minecraft.	Você precisa de uma conta Microsoft que tenha o Minecraft.
+You need level {}	Você precisa do nível {}
+You need {}	Você precisa de {}
+You play as {} without an account. Servers that check who you are won't let you in.	Você joga como {} sem conta. Servidores que verificam quem você é não vão deixar você entrar.
+You play without one, and this server only lets in players it can check. Go to {}	Você joga sem conta, e este servidor só deixa entrar jogadores que ele pode verificar. Vá para {}
+You played	Você jogou
+You sign in on Microsoft's page in your browser, so Kestrel never sees your password. Kestrel has no accounts of its own and sends nothing about you to anyone. Home shows every connection it made.	Você faz login na página da Microsoft no seu navegador, então o Kestrel nunca vê sua senha. O Kestrel não tem contas próprias e não envia nada sobre você a ninguém. O Início mostra cada conexão que ele fez.
+You sign in on Microsoft's page. Kestrel never sees your password and has no accounts of its own.	Você faz login na página da Microsoft. O Kestrel nunca vê sua senha e não tem contas próprias.
+You wear this skin now. Others may see it only after they or you join again.	Você usa esta skin agora. Outros talvez só a vejam depois que eles ou você entrarem de novo.
+You whisper to {}	Você sussurra para {}
+You're not signed in	Você não está conectado
+You're set. Everything can be changed in Settings.	Tudo pronto. Você pode mudar tudo em Configurações.
+You're signed in	Você está conectado
+You're signed in as {}.	Você está conectado como {}.
+You're signed in until Kestrel closes. {}	Você fica conectado até o Kestrel fechar. {}
+Your Discord profile says that you play, and for how long. Only the Discord app on this computer hears it.	Seu perfil do Discord diz que você joga, e por quanto tempo. Só o app do Discord neste computador sabe.
+Your HUD and menus are backed up first, so you can restore them.	Antes é feito um backup do seu HUD e menus, para você poder restaurá-los.
+Your PvP stats	Suas estatísticas de PvP
+Your arrangement from then	Sua organização daquela época
+Your bag while you play.	Sua bolsa enquanto você joga.
+Your changes to this pack's settings would be lost.	Suas mudanças nas configurações deste pacote seriam perdidas.
+Your chat filters	Seus filtros de chat
+Your computer is yours	Seu computador é seu
+Your display is the limit	Seu monitor é o limite
+Your drawing	Seu desenho
+Your eyes	Seus olhos
+Your favorite settings	Suas configurações favoritas
+Your food, your air under water, and the health of what you ride.	Sua comida, seu ar debaixo d'água e a vida da sua montaria.
+Your graphics card	Sua placa de vídeo
+Your graphics card is the limit	Sua placa de vídeo é o limite
+Your hand moves on. Turn off View bobbing in the settings to keep it still too.	Sua mão continua se movendo. Desative o balanço de visão nas configurações para ela ficar parada também.
+Your hand swings while you block, eat, drink or draw a bow, also while you break a block.	Sua mão balança enquanto você bloqueia, come, bebe ou puxa o arco, também enquanto quebra um bloco.
+Your hearts and armor.	Seus corações e armadura.
+Your hidden saturation, which is used up before hunger.	Sua saturação oculta, que é gasta antes da fome.
+Your inventory is full.	Seu inventário está cheio.
+Your inventory is full. The rest stays here.	Seu inventário está cheio. O resto fica aqui.
+Your latest pictures	Suas imagens recentes
+Your launcher settings were damaged, so they were reset. The old file is now called {}.	As configurações do launcher estavam danificadas, então foram redefinidas. O arquivo antigo agora se chama {}.
+Your level and how close the next one is, or how high a horse will jump.	Seu nível e quanto falta para o próximo, ou quão alto um cavalo vai pular.
+Your movement keys and mouse buttons as you press them.	Suas teclas de movimento e botões do mouse conforme você os aperta.
+Your name and skin	Seu nome e skin
+Your notes	Suas notas
+Your old files	Seus arquivos antigos
+Your options file was damaged, so options are back to their defaults.	Seu arquivo de opções estava danificado, então as opções voltaram ao padrão.
+Your own crosshair, and how it reacts. Reactions are off on servers known to forbid them.	Sua própria mira, e como ela reage. As reações ficam desligadas em servidores que as proíbem.
+Your own values	Seus próprios valores
+Your own worlds	Seus próprios mundos
+Your packs	Seus pacotes
+Your picture	Sua imagem
+Your processor is the limit	Seu processador é o limite
+Your profiles, worlds and settings stay as they are	Seus perfis, mundos e configurações ficam como estão
+Your report after a crash, if you choose to share it. Names, sign-ins and addresses are taken out first.	Seu relatório depois de um crash, se você decidir compartilhar. Nomes, logins e endereços são removidos antes.
+Your settings already match	Suas configurações já coincidem
+Your settings are now part of your profile. A copy of the old files is in its backups.	Suas configurações agora fazem parte do seu perfil. Uma cópia dos arquivos antigos está nos backups dele.
+Your settings changed	Suas configurações mudaram
+Your settings stay as they are	Suas configurações ficam como estão
+Your shots until they are out of the way	Seus tiros até saírem da frente
+Your sign-in	Seu login
+Your sign-in has run out. Add your account again to renew it.	Seu login expirou. Adicione sua conta de novo para renová-lo.
+Your sign-in, in your own browser. Kestrel never sees your password. It asks again before you play when the sign-in is about to run out.	Seu login, no seu próprio navegador. O Kestrel nunca vê sua senha. Ele pede de novo antes de você jogar quando o login está para expirar.
+Your skin couldn't be loaded. {}	Não foi possível carregar sua skin. {}
+Your skin couldn't be read. {}	Não foi possível ler sua skin. {}
+Your stats are deleted.	Suas estatísticas foram apagadas.
+Your text	Seu texto
+Your theme could not be used, so this is the default one. {}	Não foi possível usar seu tema, então este é o padrão. {}
+Your things	Suas coisas
+Your things are at {}.	Suas coisas estão em {}.
+Your things, HUD, world, controls and account	Suas coisas, HUD, mundo, controles e conta
+Your timer is over.	Seu cronômetro acabou.
+Your world couldn't be saved.	Não foi possível salvar seu mundo.
+Your world wasn't saved	Seu mundo não foi salvo
+Your worlds and profiles stay.	Seus mundos e perfis ficam.
+Your worlds and servers show up here once you have played. One click brings you back to where you left.	Seus mundos e servidores aparecem aqui depois que você jogar. Um clique leva você de volta para onde saiu.
+Your worlds and servers will be here	Seus mundos e servidores estarão aqui
+Your worlds couldn't be listed. The game's log says why.	Não foi possível listar seus mundos. O log do jogo diz o motivo.
+Your worlds, servers and packs stay.	Seus mundos, servidores e pacotes ficam.
+Yours	Seus
+You’re online again	Você está online de novo
+Zoom	Zoom
+just now	agora mesmo
+today	hoje
+yesterday	ontem
+{} FPS	{} FPS
+{} GB	{} GB
+{} HUD	HUD {}
+{} HUD, chosen	HUD {}, escolhido
+{} It can't play for you, open files or use the internet.	{} Não pode jogar por você, abrir arquivos nem usar a internet.
+{} The game and your other plugins go on.	{} O jogo e seus outros plugins continuam.
+{} always plays as {}. If you switch here, {} uses whichever account is chosen.	{} sempre joga como {}. Se você trocar aqui, {} usa a conta que estiver escolhida.
+{} armor	{} de armadura
+{} background	Fundo {}
+{} blocks	{} blocos
+{} blocks away	a {} blocos
+{} can't be used. {} Nothing was added.	Não é possível usar {}. {} Nada foi adicionado.
+{} changed	{} mudou
+{} chunks	{} chunks
+{} colors	{} cores
+{} connections, none to Kestrel	{} conexões, nenhuma ao Kestrel
+{} corners	{} cantos
+{} font	Fonte {}
+{} for each run, {} of memory	{} por execução, {} de memória
+{} for {}	{} para {}
+{} hidden today	{} ocultos hoje
+{} hits	{} golpes
+{} is changed.	{} foi mudado.
+{} is in use	{} está em uso
+{} it	{} isso
+{} it when the game starts	{} quando o jogo começa
+{} letters	{} letras
+{} letters left	{} letras restantes
+{} level	{} nível
+{} levels	{} níveis
+{} look, 1 plugin on	Visual {}, 1 plugin ativado
+{} look, no plugins on	Visual {}, nenhum plugin ativado
+{} look, {} plugins on	Visual {}, {} plugins ativados
+{} menus in the game	Menus {} no jogo
+{} menus in the game, chosen	Menus {} no jogo, escolhido
+{} more	Mais {}
+{} more backups in the folder can't be read. Nothing was done to it.	Mais {} backups na pasta não podem ser lidos. Nada foi feito neles.
+{} ms	{} ms
+{} of 256 blocks high	{} de 256 blocos de altura
+{} of {}	{} de {}
+{} of {} done	{} de {} feitos
+{} on	{} ativado
+{} opens it too	{} também abre
+{} playing	{} jogando
+{} plugins	{} plugins
+{} plugins are missing	Faltam {} plugins
+{} plugins have a different theme	{} plugins têm um tema diferente
+{} settings	Configurações: {}
+{} shader	Shader {}
+{} shader, chosen	Shader {}, escolhido
+{} stopped	{} parou
+{} text	Texto {}
+{} theme	Tema {}
+{} theme, in use	Tema {}, em uso
+{} times	{} vezes
+{} travelled	{} percorridos
+{} wants to see more	{} quer ver mais
+{} worlds	{} mundos
+{}, 1 plugin	{}, 1 plugin
+{}, 1 plugin on	{}, 1 plugin ativado
+{}, 1 plugin on, plays as {}	{}, 1 plugin ativado, joga como {}
+{}, as a code	{}, como código
+{}, changed	{}, mudado
+{}, changed look, 1 plugin on	{}, visual mudado, 1 plugin ativado
+{}, changed look, no plugins on	{}, visual mudado, nenhum plugin ativado
+{}, changed look, {} plugins on	{}, visual mudado, {} plugins ativados
+{}, closed	{}, fechado
+{}, costs {} level	{}, custa {} nível
+{}, costs {} levels	{}, custa {} níveis
+{}, day {}	{}, dia {}
+{}, deleted	{}, apagado
+{}, empty, change it	{}, vazio, mudar
+{}, exact value	{}, valor exato
+{}, follow the theme	{}, seguir o tema
+{}, in use	{}, em uso
+{}, no plugins on	{}, nenhum plugin ativado
+{}, no plugins on, plays as {}	{}, nenhum plugin ativado, joga como {}
+{}, not set	{}, não definido
+{}, nothing	{}, nada
+{}, off	{}, desativado
+{}, on	{}, ativado
+{}, open	{}, aberto
+{}, page {}	{}, página {}
+{}, playing now	{}, jogando agora
+{}, seed {}	{}, semente {}
+{}, shown	{}, exibido
+{}, switch to this account	{}, trocar para esta conta
+{}, timer	{}, cronômetro
+{}, {} plugins	{}, {} plugins
+{}, {} plugins on	{}, {} plugins ativados
+{}, {} plugins on, plays as {}	{}, {} plugins ativados, joga como {}
+{}, {}, change it	{}, {}, mudar
+{}, {}, done	{}, {}, feito
+{}, {}, not done	{}, {}, não feito
+{}, {}, seed {}	{}, {}, semente {}
+{}, {}, type a code	{}, {}, digite um código
+{}, {}, type a value	{}, {}, digite um valor
+{}, {}. It moves to {}.	{}, {}. Passa para {}.

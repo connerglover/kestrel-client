@@ -246,6 +246,7 @@ pub const PROPS: &[&str] = &[
     "cut_of",
     "crisp",
     "text",
+    "own",
     "runs",
     "name_font",
     "name_color",
@@ -1104,8 +1105,13 @@ impl Check<'_> {
     }
 }
 
+/// A theme file without a look at what its host provides.
+pub fn read(source: &str) -> Result<File> {
+    Parser::new(source)?.file()
+}
+
 pub fn parse(source: &str, contract: Contract) -> Result<File> {
-    let file = Parser::new(source)?.file()?;
+    let file = read(source)?;
     let mut check = Check {
         file: &file,
         contract,

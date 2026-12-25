@@ -8,8 +8,10 @@ mod text;
 pub mod theme;
 pub mod ui;
 pub mod value;
+pub mod words;
 
 pub use syntax::Contract;
 pub use theme::Theme;
 pub use ui::{Command, Ui};
 pub use value::Value;
+pub use words::Words;

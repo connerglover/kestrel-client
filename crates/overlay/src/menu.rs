@@ -7,7 +7,7 @@ use crate::{
     options::{Options, Result},
 };
 use kestrel_interface::{
-    Contract, Theme, Ui, Value,
+    Contract, Theme, Ui, Value, Words,
     flight::{self, Flight, Moment},
     gpu::{LIVE, Renderer},
     theme::{Picture, decode_small, read_from},
@@ -365,6 +365,8 @@ pub struct Menu {
     renderer: Renderer,
     /// What shows above the game's items, and what draws it.
     above: Option<(Ui, Renderer)>,
+    /// The code of Minecraft's language, such as "de_DE".
+    language: std::rc::Rc<str>,
     pointer: [f32; 2],
     message: String,
     /// Whether Kestrel can draw the world here, so its looks have an effect.
@@ -617,6 +619,7 @@ impl Menu {
             ui: Ui::new(theme, SCREEN, first, &Default::default()),
             renderer: Renderer::new(device, queue, output),
             above,
+            language: "".into(),
             pointer: [0.; 2],
             message,
             looks: true,
@@ -707,7 +710,7 @@ impl Menu {
         }
         for name in FACTS {
             if let Some(fact) = news.get(*name) {
-                self.facts.insert(name.to_string(), value(fact));
+                self.fact(name, value(fact));
             }
         }
         if let Some(all) = news.get("players") {
@@ -805,6 +808,19 @@ impl Menu {
     }
     /// Values that whoever runs the menu keeps itself, such as the plugins.
     pub fn fact(&mut self, name: &str, value: Value) {
+        // Kestrel speaks the language that Minecraft is set to.
+        if name == "languages" {
+            let on = value.list().iter().find(|l| l.field("on").truthy());
+            let code = on.map(|l| l.field("id").text()).unwrap_or_default();
+            if self.language != code {
+                let words = Words::of(&code);
+                if let Some((above, _)) = &mut self.above {
+                    above.words = words.clone();
+                }
+                self.ui.words = words;
+                self.language = code;
+            }
+        }
         self.facts.insert(name.into(), value);
     }
     /// What the game still has to do for the player.

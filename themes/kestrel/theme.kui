@@ -151,6 +151,8 @@ key "escape" {
 
 part Glyph(shape, size) { icon { path: shape  view: 16  width: size  height: size  shrink: 0 } }
 part Name(words) { text { text: words  font: px  size: 18.667  weight: 400  line: 1.1  min_width: 0 } }
+// Something that a person named or wrote, so it is never translated.
+part Theirs(words) { text { text: words  own: true  font: px  size: 18.667  weight: 400  line: 1.1  min_width: 0 } }
 
 // The edges of something raised. Pressed, it lies lower.
 part Edge(down, main) {
@@ -521,7 +523,7 @@ part Spot(p, over, off) {
     }
     column {
       grow: 1  width: 0
-      Name(p.name)
+      Theirs(p.name)
       text { text: p.note  size: 13  color: soft }
     }
     row { margin: [0, 6, 0, 0]  color: over ? ink : soft  opacity: off ? 0.4 : 1  Glyph(i_play, 16) }
@@ -537,7 +539,7 @@ part AskPicture() {
       each s in shots {
         if index == picture {
           image { source: s.picture  width: wide - 28  height: (wide - 28) / 1.6  fit: "contain" }
-          row { margin: [10, 0, 0, 0]  Name(s.name) }
+          row { margin: [10, 0, 0, 0]  Theirs(s.name) }
           row {
             gap: 8  margin: [12, 0, 0, 0]
             row { radius: 2  on click { shot_show(index) }  Button("Show in folder", false) }
@@ -895,7 +897,7 @@ part Yours() {
     }
     row {
       radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0  margin: [0, 6, 12, 0]
-      each s in [["All", "All " + len(plugins)], ["On", "On " + len(filter(plugins, "on", true))], ["Added", "Added by you"]] {
+      each s in [["All", "All " + len(plugins)], ["On", len(filter(plugins, "on", true)) + " on"], ["Added", "Added by you"]] {
         row { grow: 1  width: 0  radius: 2  label: "Show " + lower(pick(s, 1))  on click { set show = pick(s, 0) }  Choice(pick(s, 1), show == pick(s, 0)) }
       }
     }
@@ -1433,7 +1435,7 @@ part Packs() {
       row { width: 48  height: 48  radius: 2  clip: true  align: center  justify: center  shrink: 0  fill: sunk  color: soft  margin: [0, 4, 0, 0]  if p.picture != "" { image { source: p.picture  width: 48  height: 48 } } else { Glyph(i_chest, 16) } }
       column {
         grow: 1  width: 0  gap: 1
-        Name(p.name)
+        Theirs(p.name)
         text { text: p.note  size: 13  color: soft }
         text { text: "By " + p.author + ", " + p.downloads  size: 13  color: soft }
       }
@@ -1514,6 +1516,19 @@ part General() {
     row {
       radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
       each c in [[100, "Usual"], [125, "Larger"], [150, "Largest"]] { row { radius: 2  label: pick(c, 1) + " text"  on click { setting("larger", pick(c, 0)) }  Choice(pick(c, 1), settings.larger == pick(c, 0)) } }
+    }
+  }
+  Rule()
+  row {
+    min_height: 50  gap: 10  align: center  padding: [7, 0]
+    Words("Language", "The language of this launcher. In the game, Kestrel follows the one you chose in Minecraft")
+    Drop("language", "Language", pick(pick(filter(settings.languages, "on", true), 0), "name"))
+  }
+  if dropped == "language" {
+    column {
+      padding: 6  radius: 2  fill: sunk  margin: [0, 0, 10, 0]  shrink: 0
+      each l in settings.languages { row { radius: 2  shrink: 0  label: l.name  on click { set dropped = ""  setting("language", l.id) }  Option(l.name, l.on) } }
+      text { text: "The translations were made by a machine. Names, chat and what others wrote stay as they are"  size: 13  color: soft  wrap: true  margin: [6, 10] }
     }
   }
   Rule()
@@ -1814,7 +1829,7 @@ part Hit(name, kind, lit) {
   }
 }
 // What a word can lead to besides the names of things.
-let ways_there = [["General", "Settings", "motion larger text size crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
+let ways_there = [["General", "Settings", "motion larger text size language crash backup recommended first setup"], ["Accounts", "Settings", "sign in out microsoft player"], ["Theme", "Settings", "menus familiar kestrel look"], ["Game", "Settings", "build java rust launch options"], ["Servers", "Settings", "address"], ["Updates", "Settings", "new version go back test"], ["Privacy", "Settings", "data connections tracking"], ["About Kestrel", "Settings", "philosophy license version"]]
 part Search() {
   let all = "updates new version go back test privacy data connections tracking about kestrel philosophy license play home profiles plugins files settings general accounts theme game servers import from a launcher add a server motion crash backup recommended first setup sign in out microsoft player menus familiar kestrel look build java rust launch options address lunar badlion feather prism modrinth"
   let any = contains(all, query) or len(filter(profiles, "name", query)) > 0 or len(filter(plugins, len(query) > 2 ? "find" : "name", query)) > 0 or len(filter(places, "name", query)) > 0 or len(filter(file_kinds, "name", query)) > 0
@@ -2035,7 +2050,7 @@ part AskRule() {
         gap: 12  min_height: 44  padding: [7, 0]  align: center  shrink: 0
         on click { set rule_for = p.id }
         Box(rule_for == p.id, hover)
-        row { grow: 1  width: 0  Name(p.name) }
+        row { grow: 1  width: 0  Theirs(p.name) }
       }
       Rule()
     }

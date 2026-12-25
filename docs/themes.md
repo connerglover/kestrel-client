@@ -97,7 +97,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Border picture | `border_picture` is a picture whose corners keep their size while the rest fits the element. `edge` is how much of the picture's sides the corners take, in its pixels (16 without it). `edges: "repeat"` repeats the sides instead of stretching them |
 | Glass | `glass` is the blur strength. It blurs whatever is behind the element. `saturate` adjusts its color. `bend` makes it a pane with a round edge that refracts what is behind: `bend` is its thickness, `bevel` the width of the round edge, `shine` the highlight and `fringe` the color split |
 | Movement | `x` `y` `scale`. A percentage in `x` or `y` is of the element's own size, so `left: 50%  x: -50%` centers it |
-| Text | `text` or `runs` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` `shadow`. `runs` is a list of pieces, each with `text` `color` and, if needed, `bold` `slanted` `under` `struck`. Pieces with `name: true` use `name_font`, a third larger, and `name_color`. `shadow` is how far down and right a copy lies, in `shadow_color`. With `shadow_tint: 0.25` the copy has each piece's own color, that much as bright |
+| Text | `text` or `runs` `own` `size` `weight` `color` `font` `line` `spacing` `text_align` `wrap` `shadow`. `runs` is a list of pieces, each with `text` `color` and, if needed, `bold` `slanted` `under` `struck`. Pieces with `name: true` use `name_font`, a third larger, and `name_color`. `shadow` is how far down and right a copy lies, in `shadow_color`. With `shadow_tint: 0.25` the copy has each piece's own color, that much as bright. Themes are written in English, and Kestrel translates `text`, `label` and `placeholder` as it draws them. `own: true` keeps what a person named or wrote as it is, and `runs` always stay |
 | Icon | `path` (SVG path data) `view` `stroke`. A stroke of 0 fills the shape |
 | Image | `source` `fit` `zoom` `focus_x` `focus_y`. `cut: [x, y, width, height]` shows a part of the picture, measured as if the whole were `cut_of` wide (256 without it). `crisp: true` keeps its pixels sharp. `pack: "gui/widgets"` takes that picture from the player's resource pack, or from Minecraft, and shows `source` or `border_picture` when neither has it. This works in the HUD and the menus in the game |
 | Input | `bind` (a state) `placeholder` `limit` `autofocus` `text_align`. `lines: true` takes several lines. `caret: "end"` starts after the text instead of selecting it |
@@ -154,6 +154,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | `dropping` | Files are held over the window |
 | `settings.after` | `"hide"`, `"stay"` or `"close"` when the game starts |
 | `settings.daily` `settings.offer` | Back up the profile in use once a day, offer to start without plugins after a crash |
+| `settings.languages` | What the launcher can speak, each with `id` `name` `on` |
 | `settings.larger` | How large the launcher is: 100, 125 or 150 percent |
 | `settings.updates` `settings.tests` | Look for a new version when the launcher opens, offer test versions |
 | `settings.keep` | How many automatic backups to keep for each profile: 10, 30, or 0 for all |

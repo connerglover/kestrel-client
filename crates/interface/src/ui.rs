@@ -5,6 +5,7 @@ use crate::{
     text::{Run, Shaped, Style as TextStyle, Texts},
     theme::{Picture, Theme},
     value::{self, Rgba, Value},
+    words::Words,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, hash_map::DefaultHasher},
@@ -539,6 +540,8 @@ pub struct Ui {
     pub reveal: bool,
     /// Values an editor shows in place of the host's or the theme's own.
     pub pretend: BTreeMap<String, Value>,
+    /// Another language than English for what the theme shows.
+    pub words: Option<Rc<Words>>,
 }
 
 struct Build<'a> {
@@ -590,6 +593,7 @@ impl Ui {
             posed: None,
             reveal: false,
             pretend: BTreeMap::new(),
+            words: None,
             theme: theme.clone(),
         };
         for state in &theme.file.states {
@@ -1080,7 +1084,7 @@ impl Ui {
             };
             node.text = match node.kind {
                 "text" if node.yes("runs") => Some(joined(node.get("runs"))),
-                "text" => Some(node.get("text").text()),
+                "text" => Some(said(&self.words, node, node.get("text"))),
                 "input" => {
                     let value = node.bind.as_ref().and_then(|b| self.states.get(b));
                     let text = value.map(Value::text).unwrap_or_default();
@@ -1952,11 +1956,14 @@ impl Ui {
     }
     fn label(&self, i: usize) -> String {
         match self.nodes[i].get("label") {
-            Value::Null if self.nodes[i].kind == "input" => {
-                self.nodes[i].get("placeholder").text().to_string()
-            }
+            Value::Null if self.nodes[i].kind == "input" => said(
+                &self.words,
+                &self.nodes[i],
+                self.nodes[i].get("placeholder"),
+            )
+            .to_string(),
             Value::Null => self.words(i),
-            v => v.text().to_string(),
+            v => said(&self.words, &self.nodes[i], v).to_string(),
         }
     }
     /// Everything on screen in reading order. While a dialog is open, only what is in it.
@@ -2435,7 +2442,7 @@ impl Ui {
         let focused = self.focus == Some(node.key);
         let color = node.look.color;
         let faint = [color[0], color[1], color[2], color[3] * 0.55];
-        let placeholder = node.get("placeholder").text();
+        let placeholder = said(&self.words, node, node.get("placeholder"));
         let empty = style.text.is_empty();
         let shown = TextStyle {
             text: if empty {
@@ -2795,6 +2802,14 @@ impl Build<'_> {
 type Change = (&'static str, Timing, Option<Value>);
 
 /// Top, right, bottom and left, from one, two or four numbers.
+/// Text in the player's language, unless it belongs to somebody.
+fn said(words: &Option<Rc<Words>>, node: &Node, text: &Value) -> Name {
+    let text = text.text();
+    match words {
+        Some(words) if !node.yes("own") => words.say(&text),
+        _ => text,
+    }
+}
 /// The words of a list of runs.
 fn joined(all: &Value) -> Name {
     let words: String = all

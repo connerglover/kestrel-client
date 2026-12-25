@@ -256,6 +256,8 @@ key "ctrl+k" { set seek = true  if familiar and status != "view" { set page = "o
 
 part Glyph(shape, size) { icon { path: shape  view: 16  width: size  height: size  shrink: 0 } }
 part Name(words) { text { text: words  font: px  size: 18.667  weight: 400  line: 1.1  min_width: 0 } }
+// Something that a person named or wrote, so it is never translated.
+part Theirs(words) { text { text: words  own: true  font: px  size: 18.667  weight: 400  line: 1.1  min_width: 0 } }
 
 // The edges of something raised. Pressed, it lies lower.
 part Edge(down, main) {
@@ -688,7 +690,7 @@ part Stop(p) {
       if on or hover { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  border: 2  border_color: on ? accent : soft } }
     }
     box { height: 7 }
-    Name(p.name)
+    Theirs(p.name)
     text { text: p.day  size: 13  color: soft  line: 1.35 }
   }
 }
@@ -1075,7 +1077,7 @@ part Tray() {
       text { text: "A widget is a plugin in the group Pause menu. It shows text, bars, items and buttons, and it can't open files or use the internet. The launcher adds it under Plugins, Get more."  size: 13  color: soft  wrap: true  line: 1.4 }
       column {
         max_height: short ? 110 : 150  scroll: true  padding: [10, 12]  radius: 2  fill: sunk  size: 12.5
-        each l in widgets.example { row { min_height: 17  shrink: 0  padding: [0, 0, 0, l.deep * 5]  text { text: l.text  line: 1.35 } } }
+        each l in widgets.example { row { min_height: 17  shrink: 0  padding: [0, 0, 0, l.deep * 5]  text { text: l.text  own: true  line: 1.35 } } }
       }
     } else {
       Name("Add a widget")
@@ -1125,7 +1127,7 @@ part Player(w, wide, high) {
     row {
       grow: 1  gap: 14  align: center
       Cover(high - 24)
-      column { grow: 1  width: 0  min_width: 0  height: high - 24  Name(media.title)  text { text: media.artist  size: 13  color: soft }
+      column { grow: 1  width: 0  min_width: 0  height: high - 24  Theirs(media.title)  text { text: media.artist  own: true  size: 13  color: soft }
         box { grow: 1 }
         row { align: center  gap: 10  Keys(false)  if media.can_seek and wide > 330 { column { grow: 1  width: 0  Slim("Place in " + media.title, media.at, "seek") } } } }
     }
@@ -1139,8 +1141,8 @@ part Player(w, wide, high) {
           row { self: start  padding: 2  gap: 2  margin: [0, 0, 8, 0]  radius: 2  fill: sunk  shrink: 0
             each a in media.apps { if index < 3 { row { radius: 2  label: "Show " + a.name  on click { media_do("app", a.id) }  row { height: 26  padding: [0, 8]  align: center  max_width: 92  clip: true  fill: a.on ? accent : hover ? base : clear  color: a.on ? on_accent : hover ? ink : soft  Name(a.name) } } } } }
         }
-        Name(media.title)
-        text { text: media.artist  size: 13  color: soft  shrink: 0 }
+        Theirs(media.title)
+        text { text: media.artist  own: true  size: 13  color: soft  shrink: 0 }
         box { grow: 1 }
         if media.whole != "" {
           if media.can_seek { Slim("Place in " + media.title, media.at, "seek") }
@@ -1206,7 +1208,7 @@ part Widget(w, wide, high) {
       Sort(w.name)
       let here_marks = filter(notes.places, "id", notes.here)
       if notes.here == "" or len(here_marks) == 0 or len(pick(here_marks, 0).marks) == 0 { column { grow: 1  justify: center  text { text: "Mark places in your notes to see them here."  size: 13  color: soft  wrap: true } } }
-      else { column { grow: 1  height: 0  gap: 4  margin: [6, 0, 0, 0]  scroll: true  each m in pick(here_marks, 0).marks { row { min_height: 26  gap: 10  align: center  row { grow: 1  width: 0  Name(m.name) }  text { text: m.at  size: 13  color: soft } } } } }
+      else { column { grow: 1  height: 0  gap: 4  margin: [6, 0, 0, 0]  scroll: true  each m in pick(here_marks, 0).marks { row { min_height: 26  gap: 10  align: center  row { grow: 1  width: 0  Theirs(m.name) }  text { text: m.at  size: 13  color: soft } } } } }
     }
     if w.id == "timer" { Sort(w.name)  box { grow: 1 }  Name(session.timer)
       row { gap: 6  margin: [8, 0, 0, 0]  Tiny("Add 5 min", 300)  if session.timing { Tiny("Stop", 0) } else { Tiny("1 min", 60) } } }
@@ -1221,7 +1223,7 @@ part Widget(w, wide, high) {
         grow: 1  height: 0  margin: [8, 0, 0, 0]  clip: true
         Field()
         if writing { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  scroll: true  input { bind: note_text  lines: true  autofocus: true  caret: "end"  limit: 4000  min_height: high - 52  padding: [8, 10]  shrink: 0  size: 13  line: 1.5  label: "Note for " + p.name  on change { note_write(p.id, note_text) }  on leave { set writing = false } } } }
-        else { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  padding: [8, 10]  clip: true  label: "Write a note for " + p.name  on click { set note_text = p.text  set writing = true }  text { text: p.text == "" ? "Click to write something down." : p.text  wrap: true  size: 13  line: 1.5  color: p.text == "" ? soft : ink } } }
+        else { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  padding: [8, 10]  clip: true  label: "Write a note for " + p.name  on click { set note_text = p.text  set writing = true }  text { text: p.text == "" ? "Click to write something down." : p.text  wrap: true  size: 13  line: 1.5  own: p.text != ""  color: p.text == "" ? soft : ink } } }
       }
     } } }
   }
@@ -2151,7 +2153,7 @@ part Shots() {
         animate fill 140ms
         on click { shot_show(s.id)  set shot = s.id }
         box { width: 100%  aspect: 1.778  fill: night  image { source: s.picture  absolute: true  left: 0  top: 0  right: 0  bottom: 0  enter 200ms { opacity: 0 } } }
-        column { padding: [8, 10, 9, 10]  gap: 1  Name(s.name)  text { text: s.day  size: 13  color: soft } }
+        column { padding: [8, 10, 9, 10]  gap: 1  Theirs(s.name)  text { text: s.day  size: 13  color: soft } }
       }
     }
   }
@@ -2197,7 +2199,7 @@ part Playing() {
   column {
     absolute: true  left: max(12, (width - 820) / 2)  right: max(12, (width - 820) / 2)  bottom: 16  padding: [12, 16, 12, 16]  gap: 8  radius: 4  fill: base
     enter 200ms out { y: 12  opacity: 0 }
-    row { gap: 10  align: center  row { grow: 1  width: 0  Name(replay.name) }  text { text: replay.busy ? "Going to " + replay.time : replay.time + " of " + replay.whole  size: 13  color: soft } }
+    row { gap: 10  align: center  row { grow: 1  width: 0  Theirs(replay.name) }  text { text: replay.busy ? "Going to " + replay.time : replay.time + " of " + replay.whole  size: 13  color: soft } }
     box { label: "Place in the replay"  value: replay.at  step: 0.02  height: 20  justify: center  radius: 2  on slide { replay_go(at) }  Track(replay.at, hover or pressed or focus) }
     row {
       gap: 8  align: center  wrap: true
@@ -2358,7 +2360,7 @@ part WorldBox(w, newest) {
     column {
       radius: 2  label: w.name  on click { set renaming = ""  set picked = on ? "" : w.id }
       View16(w, floor(card * 0.5625), false)
-      column { min_height: 54  padding: [9, 54, 9, 12]  justify: center  gap: 1  Name(w.name)  text { text: w.mode + ", " + (w.day == "Today" or w.day == "Yesterday" ? lower(w.day) : w.day)  size: 13  color: soft } }
+      column { min_height: 54  padding: [9, 54, 9, 12]  justify: center  gap: 1  Theirs(w.name)  text { text: w.mode + ", " + (w.day == "Today" or w.day == "Yesterday" ? lower(w.day) : w.day)  size: 13  color: soft } }
     }
     if newest { Tag("Last played") }
     row { absolute: true  right: 10  bottom: 11  radius: 2  label: "Play " + w.name  on click { set picked = w.id  world_play(w.id) }  Dart(on) }
@@ -2377,7 +2379,7 @@ part ServerBox(s) {
         if s.picture and s.icon { image { source: s.icon  width: 32  height: 32  shrink: 0  crisp: true } }
         column {
           grow: 1  min_width: 0  gap: 1
-          Name(s.name)
+          Theirs(s.name)
           row {
             gap: 7  align: center  color: soft
             if s.state == "on" { Signal(s.ping) }
@@ -2430,7 +2432,7 @@ part WorldSide(w) {
           on submit { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
           on leave { if world_name != "" and world_name != w.name { world_rename(w.id, world_name) }  set renaming = "" }
         } }
-      } else { text { text: w.name  size: 27  font: big  weight: 400  line: 1.1  wrap: true } }
+      } else { text { text: w.name  own: true  size: 27  font: big  weight: 400  line: 1.1  wrap: true } }
       box { height: 10 }
       Fact("Game mode", w.mode)  Fact("Last played", w.when)  Fact("Difficulty", w.level)  Fact("World type", w.type)
       Fact("Commands", w.cheats ? "Allowed" : "Off")  Fact("Size", w.size)
@@ -2467,7 +2469,7 @@ part ServerSide(s) {
     View16(s, short ? 96 : 150, true)
     column {
       padding: [14, 16]  shrink: 0
-      text { text: s.name  size: 27  font: big  weight: 400  line: 1.1  wrap: true }
+      text { text: s.name  own: true  size: 27  font: big  weight: 400  line: 1.1  wrap: true }
       row { row { radius: 2  min_width: 0  label: "Copy address"  on click { copy(s.address, "Copied the address.") }  text { text: s.address  size: 13  color: hover ? ink : soft } } }
       if s.state == "on" and s.note != "" { column { padding: [9, 12]  margin: [10, 0, 0, 0]  radius: 2  fill: sunk  shrink: 0  clip: true  each l in s.lines { text { runs: l  size: 13  line: 1.5  wrap: true } } } }
       box { height: 10 }
@@ -2687,7 +2689,7 @@ part Progress() {
         row {
           min_height: 40  gap: 12  align: center
           if r.item { box { width: 32  height: 32  shrink: 0  piece: "item " + r.item + " " + r.data + " 1" } }
-          row { grow: 1  width: 0  Name(r.name) }
+          row { grow: 1  width: 0  Theirs(r.name) }
           row { color: soft  Name(r.value) }
         }
         box { height: 1  fill: rule }
@@ -2763,7 +2765,7 @@ part Create() {
                 row {
                   min_height: 44  gap: 8  align: center  shrink: 0
                   box { width: 32  height: 32  shrink: 0  piece: "item " + l.item + " " + l.data + " 1" }
-                  row { grow: 1  width: 0  Name(l.name) }
+                  row { grow: 1  width: 0  Theirs(l.name) }
                   row { radius: 2  label: "Move " + l.name + " up"  on click { maker_move(l.id, 1) }  Icon(i_up) }
                   row { radius: 2  label: "Move " + l.name + " down"  on click { maker_move(l.id, -1) }  Icon(i_down) }
                   row { radius: 2  label: "Fewer " + l.name  on click { maker_layer(l.id, l.count - 1) }  Icon("M3 7h10v2h-10z") }
@@ -3179,7 +3181,7 @@ part Pack(p) {
     row { width: 40  height: 40  radius: 2  clip: true  align: center  justify: center  shrink: 0  fill: night  color: soft  if p.picture { image { source: p.picture  width: 32  height: 32  crisp: true } } else { Glyph(i_chest, 16) } }
     column {
       grow: 1  width: 0  gap: 1
-      Name(p.name)
+      Theirs(p.name)
       if p.folder { text { text: "In " + p.folder  size: 13  color: soft } }
       if p.note != "" { text { text: p.note  size: 13  color: soft  wrap: true  line: 1.35 } }
       if p.warn { text { text: "Made for another Minecraft, so parts may be missing"  size: 13  color: lamp  wrap: true  line: 1.35 } }
@@ -3949,8 +3951,8 @@ part Book() {
                 row {
                   wrap: true  min_height: 24  shrink: 0
                   each w in l {
-                    if w.link { row { ring: #7d3f22  on click { view_press("word " + w.id) }  label: w.text  text { text: w.text  color: hover ? #1b55c4 : #2a62c9  line: 1.5 } } }
-                    else { text { text: w.text  color: w.color  weight: w.bold ? 760 : 540  line: 1.5  wrap: true } }
+                    if w.link { row { ring: #7d3f22  on click { view_press("word " + w.id) }  label: w.text  text { text: w.text  own: true  color: hover ? #1b55c4 : #2a62c9  line: 1.5 } } }
+                    else { text { text: w.text  own: true  color: w.color  weight: w.bold ? 760 : 540  line: 1.5  wrap: true } }
                   }
                 }
               }
@@ -3980,7 +3982,7 @@ part Credits() {
     row {
       absolute: true  left: l.center ? 0 : max(24, width / 2 - 300)  right: l.center ? 0 : 24  justify: l.center ? "center" : "start"
       top: height - (view.at - l.at) * 26
-      each w in l.words { text { text: w.text  color: w.color  size: l.head ? 18.667 : 15  font: l.head ? px : ""  weight: l.head ? 400 : w.bold ? 760 : 540 } }
+      each w in l.words { text { text: w.text  own: true  color: w.color  size: l.head ? 18.667 : 15  font: l.head ? px : ""  weight: l.head ? 400 : w.bold ? 760 : 540 } }
     }
   }
   row { absolute: true  right: 20  bottom: 20  radius: 2  on click { view_press("skip") }  Btn("Skip", false) }
@@ -4023,8 +4025,8 @@ part Runs(all) {
   row {
     wrap: true  min_height: 21
     each w in all {
-      if w.link >= 0 { row { on click { view_press("link " + w.link) }  label: w.text  text { text: w.text  color: hover ? lighter : w.color  weight: 700  line: 1.5 }  box { absolute: true  left: 0  right: 0  bottom: 1  height: 2  fill: hover ? lighter : lit } } }
-      else { text { text: w.text  color: w.color  size: 14  weight: w.bold ? 760 : 560  line: 1.5  wrap: true } }
+      if w.link >= 0 { row { on click { view_press("link " + w.link) }  label: w.text  text { text: w.text  own: true  color: hover ? lighter : w.color  weight: 700  line: 1.5 }  box { absolute: true  left: 0  right: 0  bottom: 1  height: 2  fill: hover ? lighter : lit } } }
+      else { text { text: w.text  own: true  color: w.color  size: 14  weight: w.bold ? 760 : 560  line: 1.5  wrap: true } }
     }
   }
 }
@@ -4121,7 +4123,7 @@ screen over {
       top: above ? pointer.y + 12 : max(8, min(pointer.y - 10, height - 8 - tall * fit))  y: above ? -100% : 0
       each l in tip {
         let top_line = index == 0
-        row { min_height: 19 * fit  each w in l { text { text: w.text  color: w.color  font: top_line ? px : ""  size: (top_line ? 18.667 : 13.5) * fit  weight: top_line ? 400 : w.bold ? 760 : 540  line: top_line ? 1.1 : 1.4 } } }
+        row { min_height: 19 * fit  each w in l { text { text: w.text  own: true  color: w.color  font: top_line ? px : ""  size: (top_line ? 18.667 : 13.5) * fit  weight: top_line ? 400 : w.bold ? 760 : 540  line: top_line ? 1.1 : 1.4 } } }
       }
     }
   }

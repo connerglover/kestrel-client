@@ -18,7 +18,7 @@ use crate::{
 use kestrel_account::{Account, Problem};
 use kestrel_editor::{Editor, Out, Setup};
 use kestrel_interface::{
-    Command, Ui, Value,
+    Command, Ui, Value, Words,
     theme::{Picture, WindowSpec},
 };
 use kestrel_plugins::{About, Guest, about};
@@ -182,6 +182,8 @@ pub struct Desk {
     pub window: WindowSpec,
     /// The theme on screen. It differs from the saved choice when that one is broken.
     pub theme: String,
+    /// The language it speaks: its code and its words.
+    words: (String, Option<Rc<Words>>),
     /// The profile's choice that `theme` comes from.
     wanted: String,
     pub notice: String,
@@ -272,6 +274,7 @@ impl Desk {
             },
             library,
             theme: id.clone(),
+            words: Default::default(),
             wanted: String::new(),
             notice,
             passing: None,
@@ -620,6 +623,11 @@ impl Desk {
             data.insert(k.into(), v);
         }
         self.ui.calm = self.library.saved.calm;
+        let code = &self.library.saved.language;
+        if self.words.0 != *code {
+            self.words = (code.clone(), Words::of(code));
+        }
+        self.ui.words = self.words.1.clone();
         self.ui.set_data(data);
     }
 
