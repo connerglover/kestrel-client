@@ -281,6 +281,8 @@ def build(options):
     if made_for.startswith("macos"):
         run("lipo", "-create", "-output", stage / exe, *launchers)
         run("lipo", "-create", "-output", stage / "addon/libkestrel_bridge.dylib", *bridges)
+        # Apple's linker writes the folder it was built in as the library's name.
+        run("install_name_tool", "-id", "@rpath/libkestrel_bridge.dylib", stage / "addon/libkestrel_bridge.dylib")
     else:
         shutil.copy2(launchers[0], stage)
     notices(targets[0], stage / "licenses")
@@ -292,8 +294,10 @@ def build(options):
         if odd or "kestrel/Trial.class" in jar.namelist():
             sys.exit("The add-on holds something that must not be shipped.")
     for file in (f for f in stage.rglob("*") if f.is_file()):
-        if any(str(Path.home()).encode(code) in file.read_bytes() for code in ("utf-8", "utf-16-le")):
-            sys.exit(f"{file} names a folder of this computer.")
+        held = file.read_bytes()
+        for at in (held.find(str(Path.home()).encode(code)) for code in ("utf-8", "utf-16-le")):
+            if at >= 0:
+                sys.exit(f"{file} names a folder of this computer: {held[at:at + 160]}")
     name = f"kestrel-{VERSION}-{made_for}"
     if made_for.startswith("macos"):
         mac(stage, name)
