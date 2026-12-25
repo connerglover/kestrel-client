@@ -174,6 +174,10 @@ impl Choices {
     pub fn profile(&mut self, id: u64) {
         self.profile = id;
     }
+    /// The profile that everything here is about.
+    pub fn at(&self) -> u64 {
+        self.profile
+    }
     fn one(&self) -> Option<&One> {
         self.saved.profiles.get(&self.profile)
     }

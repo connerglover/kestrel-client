@@ -27,7 +27,18 @@ Choose **Edit this theme** in Settings, or press Ctrl+E. A theme that comes with
 - **Try it** lets you click through the page. What its buttons would do in the launcher is left out.
 - Elements inside a part change everywhere the part is used.
 
-Ctrl+Shift+Backspace returns to the default theme if yours becomes unusable. The editor has its own look, so your theme can't break it. In the game it opens from **Edit all** while you arrange the HUD, or with Ctrl+E on a menu page.
+### The HUD
+
+**Edit HUD** in the quick menu or the settings arranges whole elements over the real game. What the editor changes is saved at once, and Ctrl+Z also takes back switches, settings and themes.
+
+- Drag an element to move it. It snaps to the edges, the middle and its neighbors, unless Alt is held. The corner changes its scale.
+- Click an element for its settings, its scale and position, and its theme. Right-click has more, such as copying its look to another. Delete turns it off.
+- Drag over several, or Ctrl+A, to line them up, space them evenly, keep them together, lock them or turn them off. Elements that stay together share a `together` name in `hud.kui`.
+- **Plugins** turns elements on, and adds a text, picture or box of your own. **Theme** changes how the whole HUD looks.
+- **Preview** shows the HUD on another screen, and what only appears sometimes. It changes nothing.
+- **Parts** opens one element with everything above. If other elements use the same part, the first change gives this one a copy, so the others stay. The list at the top left has the other elements and the menus.
+
+Ctrl+Shift+Backspace returns to the default theme if yours becomes unusable. The editor has its own look, so your theme can't break it. In the game it opens from **Parts** while you arrange the HUD, or with Ctrl+E on a menu page.
 
 ## A small theme
 
@@ -81,7 +92,7 @@ A theme is a folder with `theme.kui` and any fonts (`.ttf`, `.otf`) and pictures
 | Size | `width` `height` `min_width` `max_width` `min_height` `max_height` `aspect` `grow` `shrink`. Use numbers or percentages |
 | Layout | `padding` `margin` `gap` `align` `justify` `self` `wrap` `scroll` `clip`. Four sides are `[top, right, bottom, left]` |
 | Placement | `absolute: true` with `left` `top` `right` `bottom` |
-| Surface | `fill` `fill2` `angle` `radius` `border` `border_color` `shadow` `shadow_color` `shadow_y` `opacity` |
+| Surface | `fill` `fill2` `angle` `radius` `border` `border_color` `dash` `shadow` `shadow_color` `shadow_y` `opacity`. `dash` breaks the border into pieces of that length |
 | Effects | `glow` is how far light reaches around the element, in `glow_color`. `rotate` turns it and its contents around its middle, in degrees. `mask` is `"rounded"` or `"circle"` and cuts the contents too. `blend` is `"add"` or `"multiply"`. Glass always blends normally |
 | Border picture | `border_picture` is a picture whose corners keep their size while the rest fits the element. `edge` is how much of the picture's sides the corners take, in its pixels (16 without it). `edges: "repeat"` repeats the sides instead of stretching them |
 | Glass | `glass` is the blur strength. It blurs whatever is behind the element. `saturate` adjusts its color. `bend` makes it a pane with a round edge that refracts what is behind: `bend` is its thickness, `bevel` the width of the round edge, `shine` the highlight and `fringe` the color split |

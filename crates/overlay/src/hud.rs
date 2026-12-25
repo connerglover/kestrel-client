@@ -348,6 +348,12 @@ pub fn scale(unit: f32) -> f32 {
     (unit * 0.75).max(1.)
 }
 
+/// How many of a window's pixels one of the game's own takes, as it chooses by itself.
+pub fn pixel(window: [u32; 2]) -> f32 {
+    let [w, h] = window.map(|n| n as f32);
+    (w / 320.).min(h / 240.).floor().max(1.)
+}
+
 /// How large the game draws its own HUD here, in logical pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Gui {
@@ -561,8 +567,7 @@ impl Hud {
         if self.gui.scale > 0. {
             return self.gui.scale;
         }
-        let [w, h] = window.map(|n| n as f32);
-        scale((w / 320.).min(h / 240.).floor())
+        scale(pixel(window))
     }
     /// Where the theme puts the parts that the game draws.
     pub fn pieces(&self) -> Vec<Piece> {

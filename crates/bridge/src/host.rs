@@ -1,6 +1,6 @@
 //! Kestrel's menu, HUD and plugins, driven by the official game.
 use crate::{
-    arrange::{Arrange, Looks, Own, What, mods},
+    arrange::{Arrange, Looks, Own, What, examples, mods},
     block::Block,
     book::{self, Book, Then},
     card,
@@ -13,12 +13,12 @@ use crate::{
     widgets::{self, Extra, Session},
     world::{Look, World},
 };
-use kestrel_editor::Stage;
+use kestrel_editor::{Out, Stage};
 use kestrel_interface::{Ui, Value};
 use kestrel_overlay::{
     Ask, Hud, Info, Keys, Menu, Options, Shown, Status,
     hud::{self, Drawn, Gui},
-    letters::Letters,
+    letters::{FAMILY, Letters},
     menu::{self, chosen_theme},
 };
 use kestrel_plugins::{
@@ -266,8 +266,8 @@ fn letter_name(code: i32) -> Option<&'static str> {
 
 /// Tell the add-on what to draw into the picture. Each takes twelve numbers.
 /// Stand-ins for parts of the HUD that have nothing to show right now, so that
-/// the player can move them too.
-fn sample(game: &Value) -> Value {
+/// the player can move them too. `some` are those that only appear for a moment.
+fn sample(game: &Value, some: bool) -> Value {
     let Value::Map(now) = game else {
         return game.clone();
     };
@@ -320,7 +320,11 @@ fn sample(game: &Value) -> Value {
         ),
     ];
     let mut map = (**now).clone();
+    let brief = ["item_name", "action", "boss", "title", "air"];
     for (name, stand_in) in all {
+        if !some && brief.contains(&name) {
+            continue;
+        }
         map.entry(name.to_string())
             .or_insert_with(|| menu::value(&stand_in));
     }
@@ -1383,6 +1387,89 @@ impl Host {
         let changed = |what: What| Value::from(self.looks.changed(what.file()));
         let layout = [("hud", changed(What::Hud)), ("menu", changed(What::Menu))];
         self.menu.fact("layout", Value::map(layout));
+        self.brief();
+    }
+    /// Tell the editor how the plugins and the HUD's look are now.
+    fn brief(&mut self) {
+        let Some(Arrange { editor, .. }) = &mut self.arrange else {
+            return;
+        };
+        let added = |id: &str| self.added.contains(id);
+        let list = panel::data(self.plugins.all(), &self.choices, &added);
+        editor.fact("plugins", list);
+        editor.fact("hud", self.options.hud_data());
+        let waiting = self.listening.as_deref().unwrap_or_default();
+        editor.fact("listening", waiting.into());
+    }
+    /// Remember how everything outside of the editor's file is, for undoing.
+    fn keep_outside(&mut self) {
+        if let Some(arrange) = &mut self.arrange {
+            let now = (
+                self.options.hud().clone(),
+                self.choices.export(self.choices.at()),
+            );
+            arrange.kept.insert(arrange.version, now);
+        }
+    }
+    /// Carry out what the editor asked for that isn't in its file.
+    fn outside(&mut self, asks: Vec<Out>) {
+        let mut other = false;
+        for ask in asks {
+            let problem = match ask {
+                Out::Do(n, name, args) => {
+                    let problem = self.outside_one(&name, &args);
+                    if let Some(arrange) = &mut self.arrange {
+                        arrange.version = n;
+                    }
+                    self.keep_outside();
+                    problem
+                }
+                Out::Back(n) => {
+                    let Some(arrange) = &mut self.arrange else {
+                        return;
+                    };
+                    arrange.version = n;
+                    let Some((hud, plugins)) = arrange.kept.get(&n).cloned() else {
+                        continue;
+                    };
+                    self.options.set_hud(hud);
+                    let id = self.choices.at();
+                    let done = self.choices.import(id, &plugins);
+                    self.choose();
+                    done.err()
+                }
+                Out::Other => {
+                    other = true;
+                    None
+                }
+                _ => None,
+            };
+            if let (Some(problem), Some(arrange)) = (problem, &mut self.arrange) {
+                arrange.editor.say(problem);
+            }
+        }
+        self.list_plugins();
+        if other && let Some(what) = self.arrange.as_ref().map(|a| a.what) {
+            self.edited();
+            self.edit(match what {
+                What::Hud => What::Menu,
+                What::Menu => What::Hud,
+            });
+        }
+    }
+    fn outside_one(&mut self, name: &str, args: &[Value]) -> Option<String> {
+        let all: Vec<_> = self.plugins.all().collect();
+        if name == "key_listen" {
+            let id = args.first().map(|a| a.text().to_string());
+            self.listening = id.filter(|id| panel::named(&all, id).is_some());
+            return None;
+        }
+        if self.options.hud_act(name, args) {
+            return None;
+        }
+        let done = panel::act(&all, &mut self.choices, name, args)?;
+        self.choose();
+        done.err()
     }
 
     /// Start changing the HUD or the menus.
@@ -1398,7 +1485,17 @@ impl Host {
         match Arrange::open(what, &self.looks, ui, stage) {
             Ok(arrange) => {
                 page.reset();
+                self.listening = None;
                 self.arrange = Some(arrange);
+                self.keep_outside();
+                let fonts = self.hud.fonts();
+                let fonts = { fonts.iter() }.map(|f| Value::map([("name", f.as_str().into())]));
+                let fonts = fonts.collect();
+                if let Some(Arrange { editor, .. }) = &mut self.arrange {
+                    editor.fact("fonts", fonts);
+                    editor.letters(FAMILY, self.letters.fonts());
+                }
+                self.brief();
             }
             Err(e) => self.menu.say(e),
         }
@@ -1411,6 +1508,7 @@ impl Host {
                 What::Menu => arrange.editor.finish(self.menu.parts().0),
             }
             arrange.work(&self.looks);
+            self.listening = None;
             self.list_plugins();
         }
     }
@@ -1438,15 +1536,16 @@ impl Host {
             return Ok(());
         };
         let window = size.map(|n| n as f32 / dpi);
+        let screen = arrange.editor.screen_size().unwrap_or(size);
         let (ui, page, zoom) = match arrange.what {
             What::Hud => {
-                let zoom = self.hud.scale(size) / dpi;
+                let zoom = self.hud.scale(screen) / dpi;
                 let (ui, page) = self.hud.parts();
                 (ui, page, zoom)
             }
             What::Menu => self.menu.parts(),
         };
-        let whole = window.map(|n| n / zoom);
+        let whole = screen.map(|n| n as f32 / dpi / zoom);
         arrange.editor.update(ui, now, window, whole, zoom);
         self.share.over(size, |behind, output| {
             arrange.draw(ui, page, dpi, size, behind, output);
@@ -1457,6 +1556,9 @@ impl Host {
         }
         if after.paste {
             self.menu.request("paste", Vec::new());
+        }
+        if !after.asks.is_empty() {
+            self.outside(after.asks);
         }
         if after.closed {
             self.edited();
@@ -1543,6 +1645,7 @@ impl Host {
                 self.menu.say(e);
             }
             self.choose();
+            self.keep_outside();
         }
         self.list_plugins();
         true
@@ -1550,6 +1653,23 @@ impl Host {
 
     /// The mouse and keyboard, while the editor is open.
     fn edit_input(&mut self, block: &mut Block) -> Result<(), String> {
+        let kind = block.int()?;
+        if self.listening.is_some() {
+            // The next key or button is for a plugin's setting.
+            let (code, down) = match kind {
+                1 => (-100, block.on()?),
+                5 => (block.int()? - 100, block.on()?),
+                3 => (block.int()?, true),
+                0 => (0, false),
+                _ => return Ok(()),
+            };
+            if down {
+                self.heard(code);
+            }
+            if kind != 0 {
+                return Ok(());
+            }
+        }
         let Some(Arrange { what, editor, .. }) = &mut self.arrange else {
             return Ok(());
         };
@@ -1557,8 +1677,12 @@ impl Host {
             What::Hud => self.hud.parts().0,
             What::Menu => self.menu.parts().0,
         };
-        match block.int()? {
-            0 => editor.pointer_moved(ui, Some([block.num()?, block.num()?])),
+        match kind {
+            0 => {
+                let at = [block.num()?, block.num()?];
+                editor.alt(block.on()?);
+                editor.pointer_moved(ui, Some(at));
+            }
             1 => {
                 let (down, shift, ctrl) = (block.on()?, block.on()?, block.on()?);
                 if down {
@@ -1572,6 +1696,8 @@ impl Host {
                 let (button, down) = (block.int()?, block.on()?);
                 if button == 2 {
                     editor.grab_canvas(down);
+                } else if button == 1 && down {
+                    editor.open_menu(ui);
                 }
             }
             2 => {
@@ -1682,6 +1808,14 @@ impl Host {
         block.num()?;
         // One of the game's own pixels, first in the window's and then in ours.
         let pixel = block.num()?.clamp(0.25, 64.);
+        // The editor can show how the HUD is on another screen.
+        let editing = self.arrange.as_ref().filter(|a| a.what == What::Hud);
+        let other = editing.and_then(|a| a.editor.screen_size());
+        let some = editing.is_some_and(|a| a.editor.examples());
+        let (size, pixel) = match other {
+            Some(s) => (s, hud::pixel(s)),
+            None => (size, pixel),
+        };
         let dpi = hud::scale(pixel);
         let unit = pixel / dpi;
         let chat = [block.num()?, block.num()?];
@@ -1841,10 +1975,15 @@ impl Host {
                 // The editor draws it later, with the names of parts that have
                 // nothing to show right now.
                 let mut shown = self.shown.clone();
-                shown.game = sample(&shown.game);
-                for id in quiet {
+                shown.game = sample(&shown.game, some);
+                if let Some(Arrange { editor, .. }) = &mut self.arrange {
+                    editor.fact("examples", examples(quiet.iter().cloned()));
+                }
+                for id in quiet.into_iter().filter(|_| some) {
                     let mut plugins = self.plugins.all();
-                    if let Some(p) = plugins.find(|p| p.id == id && p.group == "HUD") {
+                    if let Some(p) =
+                        plugins.find(|p| p.id == id && matches!(&*p.group, "HUD" | "Movement"))
+                    {
                         let (label, value) = (String::new(), p.name.clone());
                         let row = Row::Text {
                             label,
@@ -1874,6 +2013,9 @@ impl Host {
         };
         for name in Own::NAMES {
             let (mut how, place) = own.place(name, unit, &pieces);
+            if other.is_some() {
+                how = 2;
+            }
             if name == "chat" {
                 how = match talking {
                     true if self.menu.talks() => 2,
@@ -1898,7 +2040,8 @@ impl Host {
         }
         let new = wanted(self.hud.look(), &mut self.asked);
         block.put_text(&new.join("\n"));
-        let pictures = if self.clear() {
+        // The editor draws the HUD later, and these go over it.
+        let pictures = if self.clear() || self.arranges(What::Hud) {
             Vec::new()
         } else {
             self.hud.pictures(dpi)
@@ -2029,8 +2172,11 @@ impl Host {
                 answer |= ASKS;
                 block.put_text(&serde_json::Value::from(all).to_string());
             }
-            let pictures = if self.arrange.is_some() {
-                Vec::new()
+            let pictures = if let Some(arrange) = &self.arrange {
+                match arrange.what {
+                    What::Hud => arrange.pictures(self.hud.pictures(1.), dpi),
+                    What::Menu => Vec::new(),
+                }
             } else {
                 self.menu.pictures(dpi)
             };

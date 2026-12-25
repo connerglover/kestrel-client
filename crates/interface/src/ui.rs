@@ -161,6 +161,8 @@ pub enum Paint {
         angle: f32,
         border: f32,
         border_color: Rgba,
+        /// How long each piece of a broken border is. 0 draws it whole.
+        dash: f32,
     },
     Shadow {
         color: Rgba,
@@ -2047,6 +2049,7 @@ impl Ui {
                     angle,
                     border,
                     border_color,
+                    dash: node.num("dash", 0.) * scale,
                 },
             );
         }
@@ -2187,6 +2190,7 @@ impl Ui {
                                 angle: 0.,
                                 border: 0.,
                                 border_color: [0.; 4],
+                                dash: 0.,
                             };
                             push(line, 0., fill);
                         }
@@ -2261,6 +2265,7 @@ impl Ui {
                         angle: 0.,
                         border: width,
                         border_color: node.look.ring,
+                        dash: 0.,
                     },
                 });
             }
@@ -2343,6 +2348,7 @@ impl Ui {
             angle: 0.,
             border: 0.,
             border_color: [0.; 4],
+            dash: 0.,
         };
         let (a, b) = self.selection(&style.text);
         let line = shaped.buffer.metrics().line_height * scale;

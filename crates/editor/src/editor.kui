@@ -1,199 +1,637 @@
 // The editor's own look. It is built in, so a broken theme can't break it.
 theme { api: 1  name: "Editor" }
 font "Manrope.ttf"
+font "Jersey10-Regular.ttf"
+font "Jersey15-Regular.ttf"
 
 state typing = ""     // The field being typed in
 state typed = ""
 state more = false    // Show every state, not only the pages
+state folds = []      // The sections that are not as they come
+state dropped = ""    // The setting whose list of choices is open
+state find = ""       // The search in the list of plugins
+state font_find = ""
+state theme_name = ""
 
-let accent = #f2f2f2
-let on_accent = #181818
-let ink = #f6f6f6
-let soft = #ffffffb8
-let faint = #ffffff12
-let hovered = #ffffff24
-let chosen = #ffffff2e
-let rule = #ffffff1c
+let accent = #f2e6cf
+let lighter = #fffaf0
+let worn = #b9ad95
+let on_accent = #0f141b
+let ink = #f2e6cf
+let soft = #a9b8c5
+let night = #0f141b
+let base = #1a222c
+let faint = #27323f
+let hovered = #334152
+let chosen = #334152
+let sunk = #10161e
+let lit = #3a4857
+let led = #141b24
+let rule = #ffffff12
 let clear = #ffffff00
-let sheet = #1f1f1fe6
-let blue = #4c9dff
-let violet = #b18cff
-let pink = #ff5c93
+let warn_ink = #ffc46b
+let good = #5f9e3f
+let bad = #c4493a
+let violet = #c4b2ec
+let guide = #ffc46b
+let px = "Jersey 10"
+let big = "Jersey 15"
+let narrow = width < 900
 
-let i_move = "M6 4l12 7-5.200 1.400L10 18Z"
-let i_hand = "M8 12V6.500a1.300 1.300 0 0 1 2.600 0V11V5a1.300 1.300 0 0 1 2.600 0v6V6a1.300 1.300 0 0 1 2.600 0v6V8.500a1.300 1.300 0 0 1 2.600 0V14c0 4-2 6-5 6-3.500 0-4.500-2-7-6 1-1.300 2.200-1 3 0"
-let i_box = "M5.500 5.500h13v13h-13Z"
-let i_row = "M4.500 6.500h4v11h-4ZM10.500 6.500h4v11h-4ZM16.500 6.500h3v11h-3Z"
-let i_column = "M6.500 4.500h11v4h-11ZM6.500 10.500h11v4h-11ZM6.500 16.500h11v3h-11Z"
-let i_text = "M6 7V5.500h12V7M12 5.500v13M9.500 18.500h5"
-let i_icon = "M12 4l2.400 5 5.600.800-4 3.900 1 5.500-5-2.700-5 2.700 1-5.500-4-3.900 5.600-.800Z"
-let i_image = "M4.500 5.500h15v13h-15ZM5 16l4.500-4.500 3 3 2.500-2.500 4 4"
-let i_part = "M12 4l4 4-4 4-4-4ZM12 12l4 4-4 4-4-4ZM8 8l4 4-4 4-4-4ZM16 8l4 4-4 4-4-4Z"
-let i_input = "M4 8h16v8H4ZM7 10.500v3"
-let i_undo = "M9 7 5 11l4 4M5 11h9a4.500 4.500 0 0 1 0 9h-3"
-let i_redo = "M15 7l4 4-4 4M19 11h-9a4.500 4.500 0 0 0 0 9h3"
-let i_play = "M8 5.500v13l10.500-6.500Z"
-let i_eye = "M3 12c2.500-4 5.500-6 9-6s6.500 2 9 6c-2.500 4-5.500 6-9 6s-6.500-2-9-6M12 9.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5"
-let i_off = "M4 5l16 14M3 12c2.500-4 5.500-6 9-6s6.500 2 9 6"
-let i_right = "m10 7 5 5-5 5"
-let i_down = "m7 10 5 5 5-5"
-let i_plus = "M12 6v12M6 12h12"
-let i_minus = "M6 12h12"
-let i_cross = "m7 7 10 10M17 7 7 17"
-let i_copy = "M8 8h11v11H8ZM5 15V5h10"
-let i_group = "M5 5h14v14H5ZM9 9h6v6H9Z"
-let i_bin = "M5 7h14M9 7V4.500h6V7M7 7l1 12.500h8L17 7"
-let i_lock = "M6.500 11h11v8h-11ZM8.500 11V8.500a3.500 3.500 0 0 1 7 0V11"
-let i_open = "M6.500 11h11v8h-11ZM8.500 11V8.500a3.500 3.500 0 0 1 6.800-1.200"
-let i_window = "M6 6h12v12H6Z"
+// Pixel pictures, 16 by 16.
+let i_redo = "M9 2h2v1h-2zM9 3h3v1h-3zM9 4h4v1h-4zM3 5h11v1h-11zM2 6h13v1h-13zM2 7h12v1h-12zM1 8h3v1h-3zM9 8h4v1h-4zM1 9h2v1h-2zM9 9h3v1h-3zM1 10h2v1h-2zM9 10h2v1h-2zM1 11h3v1h-3zM3 12h8v1h-8zM4 13h7v1h-7z"
+let i_minus = "M2 6h12v1h-12zM2 7h12v1h-12zM2 8h12v1h-12zM2 9h12v1h-12z"
+let i_lock = "M5 2h6v1h-6zM5 3h6v1h-6zM5 4h2v1h-2zM9 4h2v1h-2zM5 5h2v1h-2zM9 5h2v1h-2zM5 6h2v1h-2zM9 6h2v1h-2zM3 7h10v1h-10zM3 8h10v1h-10zM3 9h10v1h-10zM3 10h4v1h-4zM9 10h4v1h-4zM3 11h4v1h-4zM9 11h4v1h-4zM3 12h4v1h-4zM9 12h4v1h-4zM3 13h10v1h-10zM3 14h10v1h-10z"
+let i_open = "M5 2h6v1h-6zM5 3h6v1h-6zM5 4h2v1h-2zM9 4h2v1h-2zM5 5h2v1h-2zM5 6h2v1h-2zM3 7h10v1h-10zM3 8h10v1h-10zM3 9h10v1h-10zM3 10h4v1h-4zM9 10h4v1h-4zM3 11h4v1h-4zM9 11h4v1h-4zM3 12h4v1h-4zM9 12h4v1h-4zM3 13h10v1h-10zM3 14h10v1h-10z"
+let i_left = "M1 1h2v1h-2zM1 2h2v1h-2zM1 3h2v1h-2zM5 3h9v1h-9zM1 4h2v1h-2zM5 4h9v1h-9zM1 5h2v1h-2zM5 5h9v1h-9zM1 6h2v1h-2zM5 6h9v1h-9zM1 7h2v1h-2zM1 8h2v1h-2zM1 9h2v1h-2zM5 9h6v1h-6zM1 10h2v1h-2zM5 10h6v1h-6zM1 11h2v1h-2zM5 11h6v1h-6zM1 12h2v1h-2zM5 12h6v1h-6zM1 13h2v1h-2zM1 14h2v1h-2z"
+let i_center = "M7 1h2v1h-2zM7 2h2v1h-2zM3 3h10v1h-10zM3 4h10v1h-10zM3 5h10v1h-10zM3 6h10v1h-10zM7 7h2v1h-2zM7 8h2v1h-2zM5 9h6v1h-6zM5 10h6v1h-6zM5 11h6v1h-6zM5 12h6v1h-6zM7 13h2v1h-2zM7 14h2v1h-2z"
+let i_end = "M13 1h2v1h-2zM13 2h2v1h-2zM2 3h9v1h-9zM13 3h2v1h-2zM2 4h9v1h-9zM13 4h2v1h-2zM2 5h9v1h-9zM13 5h2v1h-2zM2 6h9v1h-9zM13 6h2v1h-2zM13 7h2v1h-2zM13 8h2v1h-2zM5 9h6v1h-6zM13 9h2v1h-2zM5 10h6v1h-6zM13 10h2v1h-2zM5 11h6v1h-6zM13 11h2v1h-2zM5 12h6v1h-6zM13 12h2v1h-2zM13 13h2v1h-2zM13 14h2v1h-2z"
+let i_top = "M1 1h14v1h-14zM1 2h14v1h-14zM3 5h4v1h-4zM9 5h4v1h-4zM3 6h4v1h-4zM9 6h4v1h-4zM3 7h4v1h-4zM9 7h4v1h-4zM3 8h4v1h-4zM9 8h4v1h-4zM3 9h4v1h-4zM9 9h4v1h-4zM3 10h4v1h-4zM9 10h4v1h-4zM3 11h4v1h-4zM3 12h4v1h-4zM3 13h4v1h-4z"
+let i_middle = "M3 3h4v1h-4zM3 4h4v1h-4zM3 5h4v1h-4zM9 5h4v1h-4zM3 6h4v1h-4zM9 6h4v1h-4zM1 7h14v1h-14zM1 8h14v1h-14zM3 9h4v1h-4zM9 9h4v1h-4zM3 10h4v1h-4zM9 10h4v1h-4zM3 11h4v1h-4zM3 12h4v1h-4z"
+let i_bottom = "M3 2h4v1h-4zM3 3h4v1h-4zM3 4h4v1h-4zM3 5h4v1h-4zM9 5h4v1h-4zM3 6h4v1h-4zM9 6h4v1h-4zM3 7h4v1h-4zM9 7h4v1h-4zM3 8h4v1h-4zM9 8h4v1h-4zM3 9h4v1h-4zM9 9h4v1h-4zM3 10h4v1h-4zM9 10h4v1h-4zM1 13h14v1h-14zM1 14h14v1h-14z"
+let i_even_y = "M1 1h14v1h-14zM1 2h14v1h-14zM4 6h8v1h-8zM4 7h8v1h-8zM4 8h8v1h-8zM4 9h8v1h-8zM1 13h14v1h-14zM1 14h14v1h-14z"
+let i_even_x = "M1 1h2v1h-2zM13 1h2v1h-2zM1 2h2v1h-2zM13 2h2v1h-2zM1 3h2v1h-2zM13 3h2v1h-2zM1 4h2v1h-2zM6 4h4v1h-4zM13 4h2v1h-2zM1 5h2v1h-2zM6 5h4v1h-4zM13 5h2v1h-2zM1 6h2v1h-2zM6 6h4v1h-4zM13 6h2v1h-2zM1 7h2v1h-2zM6 7h4v1h-4zM13 7h2v1h-2zM1 8h2v1h-2zM6 8h4v1h-4zM13 8h2v1h-2zM1 9h2v1h-2zM6 9h4v1h-4zM13 9h2v1h-2zM1 10h2v1h-2zM6 10h4v1h-4zM13 10h2v1h-2zM1 11h2v1h-2zM6 11h4v1h-4zM13 11h2v1h-2zM1 12h2v1h-2zM13 12h2v1h-2zM1 13h2v1h-2zM13 13h2v1h-2zM1 14h2v1h-2zM13 14h2v1h-2z"
+let i_join = "M1 1h4v1h-4zM11 1h4v1h-4zM1 2h4v1h-4zM11 2h4v1h-4zM1 3h2v1h-2zM13 3h2v1h-2zM1 4h2v1h-2zM13 4h2v1h-2zM5 5h6v1h-6zM5 6h6v1h-6zM5 7h6v1h-6zM5 8h6v1h-6zM5 9h6v1h-6zM5 10h6v1h-6zM1 11h2v1h-2zM13 11h2v1h-2zM1 12h2v1h-2zM13 12h2v1h-2zM1 13h4v1h-4zM11 13h4v1h-4zM1 14h4v1h-4zM11 14h4v1h-4z"
+let i_layers = "M2 2h12v1h-12zM2 3h12v1h-12zM2 4h12v1h-12zM4 7h10v1h-10zM4 8h10v1h-10zM4 9h10v1h-10zM4 12h10v1h-10zM4 13h10v1h-10zM4 14h10v1h-10z"
+let i_text = "M2 2h12v1h-12zM2 3h12v1h-12zM2 4h12v1h-12zM2 5h2v1h-2zM6 5h4v1h-4zM12 5h2v1h-2zM2 6h2v1h-2zM6 6h4v1h-4zM12 6h2v1h-2zM6 7h4v1h-4zM6 8h4v1h-4zM6 9h4v1h-4zM6 10h4v1h-4zM6 11h4v1h-4zM5 12h6v1h-6zM5 13h6v1h-6z"
+let i_image = "M1 2h14v1h-14zM1 3h14v1h-14zM1 4h2v1h-2zM13 4h2v1h-2zM1 5h2v1h-2zM4 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM4 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM8 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM8 8h2v1h-2zM13 8h2v1h-2zM1 9h2v1h-2zM6 9h5v1h-5zM13 9h2v1h-2zM1 10h2v1h-2zM4 10h8v1h-8zM13 10h2v1h-2zM1 11h2v1h-2zM4 11h8v1h-8zM13 11h2v1h-2zM1 12h14v1h-14zM1 13h14v1h-14z"
+let i_box = "M2 2h12v1h-12zM2 3h12v1h-12zM2 4h2v1h-2zM12 4h2v1h-2zM2 5h2v1h-2zM12 5h2v1h-2zM2 6h2v1h-2zM12 6h2v1h-2zM2 7h2v1h-2zM12 7h2v1h-2zM2 8h2v1h-2zM12 8h2v1h-2zM2 9h2v1h-2zM12 9h2v1h-2zM2 10h2v1h-2zM12 10h2v1h-2zM2 11h2v1h-2zM12 11h2v1h-2zM2 12h12v1h-12zM2 13h12v1h-12z"
+let i_row = "M1 3h4v1h-4zM6 3h4v1h-4zM11 3h4v1h-4zM1 4h4v1h-4zM6 4h4v1h-4zM11 4h4v1h-4zM1 5h4v1h-4zM6 5h4v1h-4zM11 5h4v1h-4zM1 6h4v1h-4zM6 6h4v1h-4zM11 6h4v1h-4zM1 7h4v1h-4zM6 7h4v1h-4zM11 7h4v1h-4zM1 8h4v1h-4zM6 8h4v1h-4zM11 8h4v1h-4zM1 9h4v1h-4zM6 9h4v1h-4zM11 9h4v1h-4zM1 10h4v1h-4zM6 10h4v1h-4zM11 10h4v1h-4zM1 11h4v1h-4zM6 11h4v1h-4zM11 11h4v1h-4zM1 12h4v1h-4zM6 12h4v1h-4zM11 12h4v1h-4z"
+let i_column = "M3 1h10v1h-10zM3 2h10v1h-10zM3 3h10v1h-10zM3 4h10v1h-10zM3 6h10v1h-10zM3 7h10v1h-10zM3 8h10v1h-10zM3 9h10v1h-10zM3 11h10v1h-10zM3 12h10v1h-10zM3 13h10v1h-10zM3 14h10v1h-10z"
+let i_icon = "M7 2h2v1h-2zM7 3h2v1h-2zM6 4h4v1h-4zM6 5h4v1h-4zM1 6h14v1h-14zM2 7h12v1h-12zM3 8h10v1h-10zM4 9h8v1h-8zM4 10h8v1h-8zM3 11h4v1h-4zM9 11h4v1h-4zM3 12h2v1h-2zM11 12h2v1h-2z"
+let i_part = "M6 1h4v1h-4zM6 2h4v1h-4zM6 3h4v1h-4zM6 4h4v1h-4zM7 5h2v1h-2zM1 6h4v1h-4zM7 6h2v1h-2zM11 6h4v1h-4zM1 7h14v1h-14zM1 8h14v1h-14zM1 9h4v1h-4zM7 9h2v1h-2zM11 9h4v1h-4zM7 10h2v1h-2zM6 11h4v1h-4zM6 12h4v1h-4zM6 13h4v1h-4zM6 14h4v1h-4z"
+let i_input = "M1 4h14v1h-14zM1 5h14v1h-14zM1 6h5v1h-5zM13 6h2v1h-2zM1 7h2v1h-2zM4 7h1v1h-1zM13 7h2v1h-2zM1 8h2v1h-2zM4 8h1v1h-1zM13 8h2v1h-2zM1 9h5v1h-5zM13 9h2v1h-2zM1 10h14v1h-14zM1 11h14v1h-14z"
+let i_copy = "M1 1h10v1h-10zM1 2h10v1h-10zM1 3h2v1h-2zM9 3h2v1h-2zM1 4h2v1h-2zM9 4h2v1h-2zM1 5h2v1h-2zM9 5h6v1h-6zM1 6h2v1h-2zM9 6h6v1h-6zM1 7h2v1h-2zM9 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM9 8h2v1h-2zM13 8h2v1h-2zM1 9h10v1h-10zM13 9h2v1h-2zM1 10h10v1h-10zM13 10h2v1h-2zM5 11h2v1h-2zM13 11h2v1h-2zM5 12h2v1h-2zM13 12h2v1h-2zM5 13h10v1h-10zM5 14h10v1h-10z"
+let i_off = "M5 3h6v1h-6zM3 4h10v1h-10zM2 5h4v1h-4zM10 5h4v1h-4zM1 6h3v1h-3zM6 6h1v1h-1zM9 6h1v1h-1zM12 6h3v1h-3zM1 7h2v1h-2zM5 7h2v1h-2zM9 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM5 8h2v1h-2zM9 8h2v1h-2zM13 8h2v1h-2zM1 9h3v1h-3zM6 9h1v1h-1zM9 9h1v1h-1zM12 9h3v1h-3zM2 10h4v1h-4zM10 10h4v1h-4zM3 11h10v1h-10zM5 12h6v1h-6z"
+let i_window = "M3 3h10v1h-10zM3 4h10v1h-10zM3 5h2v1h-2zM11 5h2v1h-2zM3 6h2v1h-2zM11 6h2v1h-2zM3 7h2v1h-2zM11 7h2v1h-2zM3 8h2v1h-2zM11 8h2v1h-2zM3 9h2v1h-2zM11 9h2v1h-2zM3 10h2v1h-2zM11 10h2v1h-2zM3 11h10v1h-10zM3 12h10v1h-10z"
+let i_undo = "M5 2h2v1h-2zM4 3h3v1h-3zM3 4h4v1h-4zM2 5h11v1h-11zM1 6h13v1h-13zM2 7h12v1h-12zM3 8h4v1h-4zM12 8h3v1h-3zM4 9h3v1h-3zM13 9h2v1h-2zM5 10h2v1h-2zM13 10h2v1h-2zM12 11h3v1h-3zM5 12h8v1h-8zM5 13h7v1h-7z"
+let i_back = "M6 3h2v1h-2zM5 4h3v1h-3zM4 5h3v1h-3zM3 6h3v1h-3zM2 7h13v1h-13zM2 8h13v1h-13zM3 9h3v1h-3zM4 10h3v1h-3zM5 11h3v1h-3zM6 12h2v1h-2z"
+let i_up = "M7 4h2v1h-2zM6 5h4v1h-4zM5 6h6v1h-6zM4 7h3v1h-3zM9 7h3v1h-3zM3 8h3v1h-3zM10 8h3v1h-3zM2 9h3v1h-3zM11 9h3v1h-3zM1 10h3v1h-3zM12 10h3v1h-3zM1 11h2v1h-2zM13 11h2v1h-2z"
+let i_down = "M1 4h2v1h-2zM13 4h2v1h-2zM1 5h3v1h-3zM12 5h3v1h-3zM2 6h3v1h-3zM11 6h3v1h-3zM3 7h3v1h-3zM10 7h3v1h-3zM4 8h3v1h-3zM9 8h3v1h-3zM5 9h6v1h-6zM6 10h4v1h-4zM7 11h2v1h-2z"
+let i_right = "M8 3h2v1h-2zM8 4h3v1h-3zM9 5h3v1h-3zM10 6h3v1h-3zM1 7h13v1h-13zM1 8h13v1h-13zM10 9h3v1h-3zM9 10h3v1h-3zM8 11h3v1h-3zM8 12h2v1h-2z"
+let i_check = "M13 3h2v1h-2zM12 4h3v1h-3zM11 5h3v1h-3zM10 6h3v1h-3zM1 7h2v1h-2zM9 7h3v1h-3zM1 8h3v1h-3zM8 8h3v1h-3zM2 9h3v1h-3zM7 9h3v1h-3zM3 10h6v1h-6zM4 11h4v1h-4zM5 12h2v1h-2z"
+let i_cross = "M2 2h2v1h-2zM12 2h2v1h-2zM2 3h3v1h-3zM11 3h3v1h-3zM3 4h3v1h-3zM10 4h3v1h-3zM4 5h3v1h-3zM9 5h3v1h-3zM5 6h6v1h-6zM6 7h4v1h-4zM6 8h4v1h-4zM5 9h6v1h-6zM4 10h3v1h-3zM9 10h3v1h-3zM3 11h3v1h-3zM10 11h3v1h-3zM2 12h3v1h-3zM11 12h3v1h-3zM2 13h2v1h-2zM12 13h2v1h-2z"
+let i_plus = "M6 2h4v1h-4zM6 3h4v1h-4zM6 4h4v1h-4zM6 5h4v1h-4zM2 6h12v1h-12zM2 7h12v1h-12zM2 8h12v1h-12zM2 9h12v1h-12zM6 10h4v1h-4zM6 11h4v1h-4zM6 12h4v1h-4zM6 13h4v1h-4z"
+let i_plugins = "M1 1h6v1h-6zM9 1h6v1h-6zM1 2h6v1h-6zM9 2h6v1h-6zM1 3h2v1h-2zM5 3h2v1h-2zM9 3h2v1h-2zM13 3h2v1h-2zM1 4h2v1h-2zM5 4h2v1h-2zM9 4h2v1h-2zM13 4h2v1h-2zM1 5h6v1h-6zM9 5h6v1h-6zM1 6h6v1h-6zM9 6h6v1h-6zM1 9h6v1h-6zM11 9h2v1h-2zM1 10h6v1h-6zM11 10h2v1h-2zM1 11h2v1h-2zM5 11h2v1h-2zM9 11h6v1h-6zM1 12h2v1h-2zM5 12h2v1h-2zM9 12h6v1h-6zM1 13h6v1h-6zM11 13h2v1h-2zM1 14h6v1h-6zM11 14h2v1h-2z"
+let i_brush = "M12 1h2v1h-2zM11 2h4v1h-4zM10 3h4v1h-4zM9 4h4v1h-4zM8 5h4v1h-4zM7 6h4v1h-4zM6 7h4v1h-4zM5 8h4v1h-4zM3 9h4v1h-4zM2 10h5v1h-5zM1 11h6v1h-6zM1 12h5v1h-5zM1 13h4v1h-4z"
+let i_display = "M1 3h14v1h-14zM1 4h14v1h-14zM1 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM13 8h2v1h-2zM1 9h2v1h-2zM13 9h2v1h-2zM1 10h2v1h-2zM13 10h2v1h-2zM1 11h14v1h-14zM1 12h14v1h-14z"
+let i_eye = "M5 3h6v1h-6zM3 4h10v1h-10zM2 5h4v1h-4zM10 5h4v1h-4zM1 6h3v1h-3zM6 6h4v1h-4zM12 6h3v1h-3zM1 7h2v1h-2zM5 7h6v1h-6zM13 7h2v1h-2zM1 8h2v1h-2zM5 8h6v1h-6zM13 8h2v1h-2zM1 9h3v1h-3zM6 9h4v1h-4zM12 9h3v1h-3zM2 10h4v1h-4zM10 10h4v1h-4zM3 11h10v1h-10zM5 12h6v1h-6z"
+let i_trash = "M5 1h6v1h-6zM5 2h2v1h-2zM9 2h2v1h-2zM1 3h14v1h-14zM1 4h14v1h-14zM2 6h12v1h-12zM2 7h2v1h-2zM5 7h2v1h-2zM9 7h2v1h-2zM12 7h2v1h-2zM2 8h2v1h-2zM5 8h2v1h-2zM9 8h2v1h-2zM12 8h2v1h-2zM2 9h2v1h-2zM5 9h2v1h-2zM9 9h2v1h-2zM12 9h2v1h-2zM2 10h2v1h-2zM5 10h2v1h-2zM9 10h2v1h-2zM12 10h2v1h-2zM2 11h2v1h-2zM5 11h2v1h-2zM9 11h2v1h-2zM12 11h2v1h-2zM2 12h12v1h-12zM2 13h12v1h-12z"
+let i_play = "M4 2h2v1h-2zM4 3h4v1h-4zM4 4h6v1h-6zM4 5h8v1h-8zM4 6h10v1h-10zM4 7h11v1h-11zM4 8h11v1h-11zM4 9h10v1h-10zM4 10h8v1h-8zM4 11h6v1h-6zM4 12h4v1h-4zM4 13h2v1h-2z"
+let i_find = "M4 1h5v1h-5zM2 2h9v1h-9zM2 3h2v1h-2zM9 3h2v1h-2zM1 4h2v1h-2zM10 4h2v1h-2zM1 5h2v1h-2zM10 5h2v1h-2zM1 6h2v1h-2zM10 6h2v1h-2zM1 7h2v1h-2zM10 7h2v1h-2zM2 8h2v1h-2zM9 8h2v1h-2zM2 9h10v1h-10zM4 10h5v1h-5zM10 10h3v1h-3zM11 11h3v1h-3zM12 12h3v1h-3zM13 13h2v1h-2z"
 
-let tools = [["move", "Move", i_move], ["hand", "Move the canvas", i_hand], ["box", "Box", i_box], ["row", "Row", i_row], ["column", "Column", i_column], ["text", "Text", i_text], ["icon", "Icon", i_icon]]
-
-part Glyph(shape, size) { icon { path: shape  width: size  height: size  stroke: 1.5  shrink: 0 } }
-part Small(name, main, off) {
-  row {
-    height: 30  padding: [0, 12]  radius: 8  align: center  justify: center  shrink: 0  size: 13  weight: 640
-    fill: main ? (hover ? #ffffff : accent) : hover and not off ? hovered : faint
-    color: main ? on_accent : ink  opacity: off ? 0.4 : 1
-    text { text: name }
+part Glyph(shape, size) { icon { path: shape  view: 16  width: size  height: size  shrink: 0 } }
+part Name(words) { text { text: words  font: px  size: 18.667  weight: 400  line: 1.1  min_width: 0 } }
+part Edge(down, main) {
+  if down { box { absolute: true  left: 0  right: 0  top: 0  height: 4  fill: main ? worn : led } }
+  else {
+    box { absolute: true  left: 0  right: 0  top: 0  height: 2  fill: main ? lighter : lit }
+    box { absolute: true  left: 0  right: 0  bottom: 0  height: 4  fill: main ? worn : led }
   }
 }
-part Square(shape, lit, off) {
+part Btn(name, main) {
   row {
-    width: 30  height: 30  radius: 8  align: center  justify: center  shrink: 0
-    fill: lit ? accent : hover and not off ? hovered : clear
-    color: lit ? on_accent : hover ? ink : soft  opacity: off ? 0.35 : 1
-    Glyph(shape, 18)
+    let down = pressed
+    height: 40  padding: pressed ? [4, 14, 0, 14] : [0, 14, 4, 14]  radius: 2  clip: true  align: center  justify: center  shrink: 0
+    fill: main ? (hover ? lighter : accent) : hover ? hovered : faint
+    color: main ? on_accent : ink
+    Edge(down, main)
+    Name(name)
+  }
+}
+part Small(name, danger) {
+  row {
+    let down = pressed
+    height: 34  padding: pressed ? [4, 12, 0, 12] : [0, 12, 4, 12]  radius: 2  clip: true  align: center  justify: center  shrink: 0
+    fill: hover ? (danger ? bad : hovered) : faint
+    Edge(down, false)
+    Name(name)
+  }
+}
+part Switch(on) {
+  box {
+    width: 48  height: 24  radius: 2  shrink: 0  fill: on ? good : bad
+    icon { absolute: true  top: 8  left: on ? 8 : 32  view: 8  width: 8  height: 8  color: #ffffff  path: on ? "M6 1h2v2h-1v1h-1v1h-1v1h-1v1h-2v-1h-1v-1h-1v-2h2v1h1v1h1v-1h1v-1h1v-1h1z" : "M0 0h2v1h1v1h2v-1h1v-1h2v2h-1v1h-1v2h1v1h1v2h-2v-1h-1v-1h-2v1h-1v1h-2v-2h1v-1h1v-2h-1v-1h-1z" }
+    box {
+      absolute: true  top: 4  left: 4  width: 16  height: 16  fill: #ffffff
+      x: on ? 24 : 0
+      animate x 90ms
+      box { absolute: true  left: 0  right: 0  bottom: 0  height: 4  fill: #cfd3d6 }
+    }
+  }
+}
+part Pill(name, on) {
+  row {
+    grow: 1  height: 30  padding: [0, 10]  radius: 0  align: center  justify: center
+    fill: on ? accent : hover ? base : clear
+    color: on ? on_accent : hover ? ink : soft
+    Name(name)
+  }
+}
+part Field() { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 2  clip: true  fill: sunk  box { absolute: true  left: 0  right: 0  top: 0  height: 2  fill: #0000004d } } }
+part Track(at, hot) {
+  box { absolute: true  left: 0  right: 0  top: 50%  height: 8  margin: [-4, 0, 0, 0]  fill: lit }
+  box { absolute: true  left: 0  top: 50%  height: 8  margin: [-4, 0, 0, 0]  fill: accent  width: 100% * at }
+  box {
+    absolute: true  left: 100% * at  top: 50%  width: 12  height: 22  margin: [-11, 0, 0, -6]  fill: hot ? lighter : accent
+    box { absolute: true  left: 0  right: 0  bottom: 0  height: 4  fill: worn }
+  }
+}
+part Choice(name, on) {
+  row { min_height: 34  padding: [0, 12]  gap: 10  align: center  radius: 2  shrink: 0  fill: on ? chosen : hover ? faint : clear  text { text: name  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1  min_width: 0 }  if on { Glyph(i_check, 14) } }
+}
+part Look2(name, on) {
+  column {
+    grow: 1  height: 62  align: center  justify: center  gap: 6  radius: 2  fill: on ? chosen : hover ? hovered : faint  border: 2  border_color: on ? accent : clear
+    animate fill 140ms
+    if name == "Pixel" { text { text: "240"  font: "Jersey 10"  size: 18.667  weight: 400  line: 1 } }
+    if name == "Smooth" { text { text: "240"  font: "Manrope"  size: 15  weight: 700  line: 1 } }
+    if name == "Minecraft" { text { text: "240"  font: "Minecraft"  size: 16  weight: 400  line: 1 } }
+    if name == "Square" { box { width: 40  height: 22  fill: ink } }
+    if name == "Small" { box { width: 40  height: 22  pixel: 2  radius: 2  fill: ink } }
+    if name == "Stepped" { box { width: 40  height: 22  pixel: 2  radius: 4  fill: ink } }
+    if name == "Round" { box { width: 40  height: 22  pixel: 0  radius: 10  fill: ink } }
+    text { text: name  size: 12.5  line: 1  color: on ? ink : soft }
+  }
+}
+part Sample(k) {
+  let g = k.game ? 1.5 : 1
+  row {
+    height: k.tall  min_width: k.wide  gap: 4  padding: [0, k.side + 3]  align: center  justify: center  shrink: 0
+    pixel: k.step  radius: k.corner  fill: k.back  border: k.line  border_color: k.line_color
+    if k.before { text { text: "FPS"  font: k.word_font  size: k.word_size * g  weight: k.word_weight  line: 1  color: k.words  shadow: k.shadow * g  shadow_color: k.shade } }
+    text { text: "240"  font: k.font  size: k.size * g  weight: k.weight  line: 1  color: k.text  shadow: k.shadow * g  shadow_color: k.shade }
+    if not k.before { text { text: "FPS"  font: k.word_font  size: k.word_size * g  weight: k.word_weight  line: 1  color: k.words  shadow: k.shadow * g  shadow_color: k.shade } }
+  }
+}
+
+part Ico(name, shape, lit, off) {
+  row {
+    let down = pressed and not off or lit
+    height: 36  padding: down ? [4, 10, 0, 10] : [0, 10, 4, 10]  gap: 8  radius: 2  clip: true  align: center  justify: center  shrink: 0
+    fill: lit ? accent : hover and not off ? hovered : faint  color: lit ? on_accent : ink  opacity: off ? 0.4 : 1
+    Edge(down, lit)
+    Glyph(shape, 16)
+    if name != "" { Name(name) }
   }
 }
 part Do(name, shape, what, off) {
-  row { label: name  radius: 8  disabled: off  on click { act(what) }  Square(shape, false, off) }
+  row { label: name  radius: 2  disabled: off  on click { act(what) }  Ico("", shape, false, off) }
 }
-part Panel() { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 12  glass: 30  fill: sheet  border: 1  border_color: rule } }
-part Title(name) { text { text: name  weight: 720  size: 13  margin: [14, 0, 6, 0] } }
-
-part Slider(now) {
-  box { absolute: true  left: 0  right: 0  top: 10  height: 4  radius: 2  fill: #ffffff2e }
-  box { absolute: true  left: 0  top: 10  height: 4  radius: 2  fill: accent  width: 100% * now }
-  box { absolute: true  left: 100% * now  x: -50%  top: 4  width: 16  height: 16  radius: 8  fill: #ffffff }
-}
-part Picks(name, now) {
-  row { grow: 1  height: 25  padding: [0, 8]  radius: 6  align: center  justify: center
-    fill: now ? chosen : hover ? faint : clear  color: now or hover ? ink : soft
-    text { text: name  size: 12 } }
-}
-
-part TypeHere(f) {
-  input {
-    bind: typed  label: f.label  autofocus: true  limit: 400  grow: 1  height: 28  size: 13
-    on submit { put(f.id, typed)  set typing = "" }
-    on leave { put(f.id, typed)  set typing = "" }
-  }
-}
-part Value(f) {
+part Panel() { box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  pixel: 2  radius: 4  fill: base  shadow: 18  shadow_color: #00000066 } }
+part Title(name) { text { text: name  font: px  size: 18.667  weight: 400  line: 1.1  color: soft  margin: [14, 0, 6, 0] } }
+part Note(words) { text { text: words  size: 13  color: soft  wrap: true  line: 1.35 } }
+part Rule() { box { height: 1  shrink: 0  fill: rule } }
+part Head(name) {
   row {
-    grow: 1  min_width: 0  height: 28  align: center  radius: 6
-    label: f.label + ", " + (f.text == "" ? "empty" : f.text)
-    on click { set typed = f.text  set typing = f.id }
-    text { text: f.text == "" ? "None" : f.text  color: f.set ? ink : soft  size: 13 }
+    min_height: 36  gap: 8  align: center  shrink: 0
+    text { text: name  font: big  size: 27  weight: 400  line: 1.05  grow: 1  width: 0  wrap: true }
+    if one and one.locked { row { label: "Unlock its place"  radius: 2  on click { act("locks") }  Ico("", i_lock, true, false) } }
+    if one and one.switch { row { radius: 2  label: one.name + ", on"  on click { act("off") }  Switch(true) } }
+    row { label: "Close"  radius: 2  on click { act("close") }  Ico("", i_cross, false, false) }
   }
 }
-part Field(f) {
+// A section that opens and closes. `first` ones are open until someone closes them.
+part Fold(id, name, note, first) {
+  let open = contains(folds, id) != first
+  Rule()
+  row {
+    label: name + (open ? ", open" : ", closed")  min_height: 40  gap: 10  align: center  radius: 2  shrink: 0
+    on click { set folds = toggle(folds, id) }
+    text { text: name  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1 }
+    if note != "" { text { text: note  size: 13  color: soft } }
+    Glyph(open ? i_up : i_down, 14)
+  }
+}
+part Reset(id, name) {
+  row { radius: 2  label: "Reset " + name  on click { option_reset(id) }  color: hover ? ink : soft  row { width: 26  height: 26  align: center  justify: center  shrink: 0  Glyph(i_undo, 14) } }
+}
+part Hex(c) {
+  row {
+    gap: 6  align: center  shrink: 0
+    box { width: 28  height: 28  radius: 2  shrink: 0  fill: c.color  border: 2  border_color: #ffffff33 }
+    box {
+      width: 84  height: 28  shrink: 0  Field()
+      if typing == c.id {
+        input {
+          bind: typed  label: c.label + ", as a code"  autofocus: true  limit: 7  height: 28  padding: [0, 8]  size: 13
+          on submit { option_type(c.id, typed)  set typing = "" }
+          on leave { option_type(c.id, typed)  set typing = "" }
+        }
+      } else {
+        row { height: 28  padding: [0, 8]  align: center  radius: 2  size: 13  color: hover ? ink : soft  label: c.label + ", " + c.text + ", type a code"  on click { set typed = c.text  set typing = c.id }  text { text: c.text } }
+      }
+    }
+  }
+}
+part Told(c) {
+  text { text: c.label  font: px  size: 18.667  weight: 400  line: 1.1  wrap: true  grow: 1  width: 0 }
+  if c.changed { Reset(c.id, c.label) }
+}
+// One setting of a plugin or a theme.
+part Control(c) {
   column {
-    grow: 1  min_width: 0
-    if f.when != "" { text { text: f.when  size: 12  color: soft  margin: [4, 0, 2, 0] } }
-    if f.kind == "switch" {
-      row {
-        height: 30  align: center  gap: 8  radius: 8  label: f.label + (f.on ? ", on" : ", off")
-        on click { flip(f.id) }
-        text { text: f.label  grow: 1  size: 13  color: hover ? ink : soft }
-        box { width: 30  height: 18  radius: 9  shrink: 0  fill: f.on ? accent : #8585857a
-          box { absolute: true  top: 3  left: f.on ? 15 : 3  width: 12  height: 12  radius: 6  fill: f.on ? on_accent : #ffffff } }
-      }
-    } else if f.kind == "choice" {
-      row {
-        height: 30  align: center  gap: 6
-        if f.label != "" { text { text: f.label  size: 12.5  color: soft  width: len(f.choices) < 3 ? 76 : 56  shrink: 0 } } else { box { width: 56  shrink: 0 } }
+    padding: [5, 0]  gap: 4  shrink: 0
+    row {
+      min_height: 30  gap: 8  align: center
+      Told(c)
+      if c.kind == "toggle" { row { radius: 2  label: c.label + (c.on ? ", on" : ", off")  on click { option_press(c.id) }  Switch(c.on) } }
+      if c.kind == "color" { Hex(c) }
+      if c.kind == "key" {
         row {
-          grow: 1  gap: 1  padding: 2  radius: 8  fill: faint
-          each c in f.choices {
-            row {
-              grow: 1  height: 25  radius: 6  align: center  justify: center  label: (f.label == "" ? "" : f.label + " ") + c.name
-              fill: c.here ? chosen : hover ? faint : clear  color: c.here or hover ? ink : soft
-              on click { put(f.id, c.value) }
-              text { text: c.name  size: len(f.choices) > 3 ? 11 : 12 }
+          let wait = listening == c.id
+          label: c.label + ", " + c.text  min_width: 84  height: 30  padding: [0, 10]  radius: 2  align: center  justify: center  shrink: 0
+          fill: wait ? accent : hover ? hovered : faint  color: wait ? on_accent : ink
+          on click { key_listen(c.id) }
+          Name(wait ? "Press a key" : c.text)
+        }
+      }
+      if c.kind == "choice" and len(c.choices) > 3 {
+        row {
+          let down = pressed
+          label: c.label + ", " + c.text  height: 34  padding: pressed ? [4, 10, 0, 10] : [0, 10, 4, 10]  gap: 8  radius: 2  clip: true  align: center  shrink: 0
+          fill: hover or dropped == c.id ? hovered : faint
+          on click { set dropped = dropped == c.id ? "" : c.id }
+          Edge(down, false)  Name(c.text)  Glyph(dropped == c.id ? i_up : i_down, 12)
+        }
+      }
+      if c.kind == "slider" {
+        box {
+          width: 72  height: 28  shrink: 0  Field()
+          if typing == c.id {
+            input {
+              bind: typed  label: c.label + ", exact value"  autofocus: true  limit: 12  height: 28  padding: [0, 8]  size: 13
+              on submit { option_type(c.id, typed)  set typing = "" }
+              on leave { option_type(c.id, typed)  set typing = "" }
             }
+          } else {
+            row { height: 28  padding: [0, 8]  align: center  justify: end  radius: 2  size: 13  color: hover ? ink : soft  label: c.label + ", " + c.text + ", type a value"  on click { set typed = c.text  set typing = c.id }  text { text: c.text } }
           }
         }
       }
-    } else if f.kind == "slide" {
+    }
+    if c.kind == "choice" and len(c.choices) < 4 {
       row {
-        height: 30  align: center  gap: 10
-        text { text: f.label  size: 12.5  color: soft  width: 56  shrink: 0 }
-        box { label: f.label  value: f.at  step: f.step  grow: 1  height: 24  on slide { slide_to(f.id, at) }  Slider(f.at) }
-        row { width: 48  height: 28  padding: [0, 6]  radius: 7  shrink: 0  align: center  fill: faint  border: typing == f.id ? 1.5 : 0  border_color: accent
-          if typing == f.id { TypeHere(f) } else { Value(f) } }
+        radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
+        each name in c.choices { row { grow: 1  width: 0  radius: 2  label: c.label + ", " + name  on click { option_choose(c.id, name) }  Pill(name, c.text == name) } }
       }
-    } else if f.kind == "file" {
-      row {
-        height: 30  align: center  gap: 6
-        column { grow: 1  min_width: 0
-          text { text: f.label  size: 12.5  color: soft }
-          if f.text != "" { text { text: f.text  size: 12 } }
-        }
-        row { label: "Choose " + f.label  radius: 8  on click { act("border_open") }  Small("Choose", false, false) }
-        if f.set { row { label: "Remove " + f.label  radius: 6  on click { clear(f.id) }  color: soft  Glyph(i_minus, 14) } }
-      }
-    } else if f.kind == "warn" {
-      text { text: f.label  size: 12.5  color: #ffd38a  wrap: true  margin: [2, 0, 0, 0] }
-    } else if f.kind == "note" {
-      text { text: f.label + " does several things. Change them in the file."  size: 12.5  color: soft  wrap: true  margin: [6, 0, 0, 0] }
-    } else {
-      row {
-        height: 30  align: center  radius: 8  padding: [0, 8]  gap: 6
-        fill: faint  border: typing == f.id ? 1.5 : 0  border_color: accent
-        if f.kind == "color" {
-          box { width: 18  height: 18  radius: 5  shrink: 0  label: "Pick " + f.label  fill: f.color or clear  border: 1  border_color: #ffffff55  on click { paint_open(f.id) } }
-        }
-        if typing != f.id or f.kind == "num" {
-          row {
-            height: 28  align: center  shrink: 0  min_width: f.kind == "num" ? 16 : 0  radius: 6
-            if f.kind == "num" { on slide { scrub(f.id) } }
-            text { text: f.label  size: 12.5  color: soft }
-          }
-        }
-        if typing == f.id { TypeHere(f) } else { Value(f) }
-        if f.kind == "color" and f.set and contains(f.id, "p:") and typing != f.id { row { label: "Remove " + f.label  radius: 6  on click { clear(f.id) }  color: soft  Glyph(i_minus, 14) } }
-      }
+    }
+    if c.kind == "slider" {
+      box { label: c.label  value: c.at  step: c.step  height: 26  margin: [0, 6]  radius: 2  on slide { option_slide(c.id, at) }  let hot = hover or pressed or focus  Track(c.at, hot) }
+    }
+    if c.note != "" { Note(c.note) }
+    if dropped == c.id {
+      column { max_height: 220  scroll: true  padding: 4  radius: 2  fill: sunk  shrink: 0
+        each name in c.choices { row { radius: 2  label: c.label + ", " + name  on click { option_choose(c.id, name)  set dropped = "" }  column { grow: 1  Choice(name, c.text == name) } } } }
     }
   }
 }
+part Tone(c) { row { min_height: 38  gap: 8  align: center  shrink: 0  Told(c)  Hex(c) } }
 
-part Header() {
+// Making a theme by looking.
+part Maker(m, place) {
+  let c = m.controls
+  Title("Colors")
   row {
-    piece: "panel"  drag: true  absolute: true  left: 8  top: 8  right: 8  height: 44  padding: [0, 7, 0, 14]  gap: 6  align: center
-    Panel()
-    row { grow: 1  gap: 10  align: center  min_width: 0
-      text { text: title  weight: 720 }
-      if width > 980 {
-        row { gap: 1  padding: 2  radius: 8  fill: faint  shrink: 0
-          each s in [["", "Window"], ["1920", "1920"], ["2560", "2560"], ["small", "Small"]] {
-            row { radius: 6  label: "Size " + pick(s, 1)  on click { size(pick(s, 0)) }  Picks(pick(s, 1), sized == pick(s, 0)) }
-          }
+    wrap: true  gap: 6  shrink: 0
+    each p in m.colors {
+      row {
+        width: 23%  radius: 2  label: p.name + " colors"  on click { hud_colors(place, p.name) }
+        column {
+          grow: 1  height: 56  align: center  justify: center  gap: 5  radius: 2  fill: p.on ? chosen : hover ? hovered : faint  border: 2  border_color: p.on ? accent : clear
+          box { width: 34  height: 22  align: center  justify: center  fill: p.back  text { text: "Aa"  font: px  size: 18.667  weight: 400  line: 1  color: p.text } }
+          text { text: p.name  size: 12  line: 1  color: p.on ? ink : soft }
         }
       }
     }
-    each t in tools {
-      row { label: pick(t, 1)  radius: 8  on click { tool(pick(t, 0)) }  Square(pick(t, 2), tool == pick(t, 0) and not trying, false) }
+  }
+  Tone(c.text)
+  Tone(c.back)
+  Title("Letters")
+  row { gap: 6  shrink: 0  each n in ["Pixel", "Smooth", "Minecraft"] { row { grow: 1  width: 0  radius: 2  label: n + " letters"  on click { option_choose(c.letters.id, n) }  Look2(n, c.letters.text == n) } } }
+  box { height: 10  shrink: 0 }
+  Fold("font " + place, "Any font you have", m.fonts ? m.font : "", false)
+  if contains(folds, "font " + place) {
+    column {
+      gap: 6  padding: [0, 0, 8, 0]  shrink: 0
+      box { height: 34  Field()  input { bind: font_find  label: "Find a font"  placeholder: "Find one of " + len(fonts) + " fonts"  limit: 60  height: 34  padding: [0, 10]  size: 13 } }
+      column {
+        max_height: 200  scroll: true  padding: 4  radius: 2  fill: sunk
+        each f in filter(fonts, "name", font_find) { if index < 60 {
+          row {
+            let on = m.fonts and m.font == f.name
+            min_height: 32  padding: [0, 10]  gap: 8  align: center  radius: 2  shrink: 0  fill: on ? chosen : hover ? faint : clear  label: f.name + " font"
+            on click { hud_font(place, f.name) }
+            text { text: f.name  size: 13  grow: 1  min_width: 0 }
+            text { text: "240"  font: f.name  size: 16  line: 1.2 }
+          }
+        } }
+        if len(filter(fonts, "name", font_find)) == 0 { text { text: "No font has that name."  size: 13  color: soft  padding: 8 } }
+        if len(filter(fonts, "name", font_find)) > 60 { text { text: "Type a name to see the others."  size: 13  color: soft  padding: 8 } }
+      }
     }
-    row { grow: 1  gap: 4  justify: end  align: center
-      if width > 1140 { row { radius: 8  disabled: not head or head.count < 3  on click { act("spread") }  Small("Space evenly", false, not head or head.count < 3) } }
+  }
+  if c.grow { Control(c.grow) }
+  if c.weight { Control(c.weight) }
+  Title("Corners")
+  row { gap: 6  shrink: 0  each n in ["Square", "Small", "Stepped", "Round"] { row { grow: 1  width: 0  radius: 2  label: n + " corners"  on click { option_choose(c.corners.id, n) }  Look2(n, c.corners.text == n) } } }
+  if c.radius { Control(c.radius) }
+  Title("Background")
+  row {
+    radius: 2  padding: 2  gap: 2  fill: sunk  shrink: 0
+    each s in [["None", "0"], ["Light", "45"], ["Medium", "70"], ["Solid", "100"]] { row { grow: 1  width: 0  radius: 2  label: pick(s, 0) + " background"  on click { option_type(c.alpha.id, pick(s, 1)) }  Pill(pick(s, 0), c.alpha.text == pick(s, 1) + "%") } }
+  }
+  Control(c.alpha)
+  row { margin: [6, 0, 12, 0]  shrink: 0  row { radius: 2  on click { hud_mix(place) }  Small("Surprise me", false) } }
+  Fold("colors " + place, "More colors", "", false)
+  if contains(folds, "colors " + place) { Tone(c.words)  Tone(c.pressed)  Tone(c.pressed_text) }
+  Fold("line " + place, "Border and shadow", c.line.on ? (c.shadow.on ? "Both" : "Border") : c.shadow.on ? "Shadow" : "None", false)
+  if contains(folds, "line " + place) {
+    Control(c.line)
+    if c.line_color { Tone(c.line_color)  Control(c.thick) }
+    Control(c.shadow)
+    if c.shade { Tone(c.shade) }
+  }
+  Fold("space " + place, "Spacing", "", false)
+  if contains(folds, "space " + place) { Control(c.side)  Control(c.tall)  Control(c.even)  Control(c.word) }
+  if place == "" {
+    Fold("classic", "Hotbar and hearts", c.classic.on ? "Like Minecraft's" : "Like the theme", false)
+    if contains(folds, "classic") { Control(c.classic) }
+  }
+}
+
+// ---------- Whole elements ----------
+part Whole() {
+  let c = hud.scale
+  row {
+    align: center  shrink: 0  gap: 2
+    row { label: "Smaller HUD"  radius: 2  disabled: c.at <= 0  on click { option_slide(c.id, max(0, c.at - 5 * c.step)) }  Ico("", i_minus, false, c.at <= 0) }
+    row { label: "Scale of the HUD, " + c.text + ", reset"  radius: 2  on click { option_reset(c.id) }  row { min_width: 58  height: 36  align: center  justify: center  color: hover ? ink : soft  Name(round((0.5 + 2.5 * c.at) * 100) + "%") } }
+    row { label: "Larger HUD"  radius: 2  disabled: c.at >= 1  on click { option_slide(c.id, min(1, c.at + 5 * c.step)) }  Ico("", i_plus, false, c.at >= 1) }
+  }
+}
+part Bar() {
+  row {
+    absolute: true  left: 0  right: 0  top: bar.y  justify: center  opacity: bar.away ? 0.12 : 1  animate opacity 120ms
+    row {
+      piece: "bar"  padding: 6  gap: 5  align: center
+      Panel()
+      row { label: "Plugins"  radius: 2  on click { side("list") }  Ico("Plugins", i_plugins, side == "list", false) }
+      row { label: "Theme"  radius: 2  on click { side("style") }  Ico("Theme", i_brush, side == "style", false) }
+      row { label: "Parts"  radius: 2  on click { act("parts") }  Ico("Parts", i_layers, false, false) }
+      if not narrow and hud { Whole() }
+      row { label: "Preview"  radius: 2  on click { side("preview") }  Ico("", i_display, side == "preview", false) }
       Do("Undo", i_undo, "undo", not undo)
       Do("Redo", i_redo, "redo", not redo)
-      row { label: "Zoom, " + zoom + ", fit to window"  radius: 8  on click { act("fit") }  row { height: 30  min_width: 48  align: center  justify: center  radius: 8  size: 13  color: soft  fill: hover ? hovered : clear  text { text: zoom } } }
-      row { label: trying ? "Edit" : "Try it"  radius: 8  on click { act("try") }  Square(i_play, trying, false) }
-      row { radius: 8  on click { act("done") }  Small("Done", true, false) }
+      row { label: "Done"  radius: 2  on click { act("done") }  Ico("Done", i_check, true, false) }
+    }
+  }
+}
+part Beside() {
+  column {
+    piece: "beside"  absolute: true  left: beside.x  top: beside.y  width: 300  max_height: beside.high  padding: [10, 12, 12, 12]
+    opacity: bar.away ? 0.12 : 1  animate opacity 120ms
+    Panel()
+    if one { One(one) } else if many { Many(many) } else if side == "list" { List() } else if side == "style" { Style() } else { Preview() }
+  }
+}
+part Number(id, name, now) {
+  row {
+    min_height: 36  gap: 8  align: center  shrink: 0
+    text { text: name  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1 }
+    box {
+      width: 84  height: 28  shrink: 0  Field()
+      if typing == id {
+        input { bind: typed  label: name  autofocus: true  limit: 8  height: 28  padding: [0, 8]  size: 13
+          on submit { if id == "x" { go_x(typed) } else { go_y(typed) }  set typing = "" }
+          on leave { if id == "x" { go_x(typed) } else { go_y(typed) }  set typing = "" } }
+      } else {
+        row { height: 28  padding: [0, 8]  align: center  justify: end  radius: 2  size: 13  label: name + ", " + now  on click { set typed = now  set typing = id }  text { text: now } }
+      }
+    }
+  }
+}
+part One(o) {
+  Head(o.name)
+  column {
+    scroll: true  min_height: 0  margin: [8, 0, 0, 0]
+    if o.example { row { padding: [0, 0, 8, 0]  shrink: 0  Note("Only appears sometimes. This is an example.") } }
+    if o.settings != [] {
+      Fold("settings", "Settings", "", true)
+      if not contains(folds, "settings") { each c in o.settings { if c.under != "" and (index == 0 or pick(o.settings, index - 1).under != c.under) { Title(c.under) }  Control(c) } }
+    }
+    Fold("place", "Scale and position", o.place, false)
+    if contains(folds, "place") {
+      row {
+        min_height: 40  gap: 2  align: center  shrink: 0
+        text { text: "Scale"  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1 }
+        row { label: "Smaller"  radius: 2  on click { act("smaller") }  Ico("", i_minus, false, false) }
+        row { min_width: 58  align: center  justify: center  Name(o.scale) }
+        row { label: "Larger"  radius: 2  on click { act("bigger") }  Ico("", i_plus, false, false) }
+      }
+      Number("x", o.from_x, o.x)
+      Number("y", o.from_y, o.y)
+      row {
+        gap: 8  padding: [6, 0]  shrink: 0
+        text { text: "Move to"  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1 }
+        column {
+          padding: 2  gap: 2  radius: 2  fill: sunk
+          each v in range(3) { row { gap: 2  each h in range(3) {
+            row {
+              let on = o.across == h and o.down == v
+              width: 34  height: 26  radius: 2  align: center  justify: center  fill: on ? accent : hover ? hovered : clear  disabled: o.locked
+              label: pick(["Top", "Middle", "Bottom"], v) + " " + pick(["left", "middle", "right"], h)
+              on click { spot(h, v) }
+              box { width: 8  height: 8  fill: on ? on_accent : soft }
+            }
+          } } }
+        }
+      }
+      row {
+        gap: 6  padding: [4, 0, 12, 0]  wrap: true  shrink: 0
+        row { radius: 2  label: "Reset its place"  on click { act("reset") }  Small("Reset", false) }
+        row { radius: 2  label: o.locked ? "Unlock its place" : "Lock its place"  on click { act("locks") }  Small(o.locked ? "Unlock its place" : "Lock its place", false) }
+      }
+    }
+    if o.looks and hud {
+      Fold("theme", "Theme", o.its ? (o.its.own ? "Its own" : "Always " + o.its.theme) : "Same as the HUD", false)
+      if contains(folds, "theme") {
+        column {
+          padding: 4  radius: 2  fill: sunk  shrink: 0  max_height: 190  scroll: true
+          row { radius: 2  label: "Same as the HUD"  on click { hud_plugin(o.plugin, "") }  column { grow: 1  Choice("Same as the HUD", not o.its) } }
+          each t in hud.themes { row { radius: 2  label: "Always " + t.name  on click { hud_plugin(o.plugin, t.id) }  column { grow: 1  Choice("Always " + t.name, o.its and not o.its.own and o.its.theme == t.id) } } }
+          row { radius: 2  label: "Its own"  on click { hud_plugin(o.plugin, "own") }  column { grow: 1  Choice("Its own", o.its and o.its.own) } }
+        }
+        if o.its and o.its.own { Maker(o.its.maker, o.plugin) }
+        row {
+          gap: 6  padding: [10, 0]  wrap: true  shrink: 0
+          if o.its and o.its.own { row { radius: 2  on click { hud_share(o.plugin) }  Small("Use this for the whole HUD", false) } }
+          row { radius: 2  label: "Theme of the HUD"  on click { side("style") }  Small("Theme of the HUD", false) }
+        }
+      }
+    }
+    Rule()
+    if o.others != "" {
+      column { gap: 6  padding: [10, 0, 0, 0]  align: start  shrink: 0  Note("Moves together with " + o.others + ".")  row { radius: 2  on click { act("apart") }  Small("Take apart", false) } }
+    }
+    column {
+      gap: 8  padding: [12, 0, 0, 0]  shrink: 0
+      row { radius: 2  label: "Edit its parts"  on click { act("parts") }  column { grow: 1  Btn("Edit its parts", false) } }
+      Note("Change, add or remove anything inside it.")
+      if o.mine { row { radius: 2  label: "Delete " + o.name  on click { act("own_delete") }  Small("Delete", true) } }
+    }
+  }
+}
+part Many(m) {
+  Head(m.count + " chosen")
+  column {
+    scroll: true  min_height: 0  gap: 8  margin: [6, 0, 0, 0]
+    Note(m.names)
+    Title("Line up")
+    row { gap: 6  shrink: 0
+      each a in [["Line up at the left", i_left, "align_left"], ["Line up in the middle", i_center, "align_center"], ["Line up at the right", i_end, "align_right"], ["Line up at the top", i_top, "align_top"], ["Line up at half height", i_middle, "align_middle"], ["Line up at the bottom", i_bottom, "align_bottom"]] {
+        Do(pick(a, 0), pick(a, 1), pick(a, 2), false)
+      }
+    }
+    if m.count > 2 {
+      Title("Same space between them")
+      row { gap: 6  shrink: 0
+        row { label: "Same space, down"  radius: 2  on click { act("spread_y") }  Ico("Down", i_even_y, false, false) }
+        row { label: "Same space, across"  radius: 2  on click { act("spread_x") }  Ico("Across", i_even_x, false, false) }
+      }
+    }
+    Rule()
+    row { gap: 6  wrap: true  shrink: 0
+      row { label: m.joined ? "Take apart" : "Keep together"  radius: 2  on click { act(m.joined ? "apart" : "join") }  Ico(m.joined ? "Take apart" : "Keep together", i_join, false, false) }
+      row { label: m.locked ? "Unlock" : "Lock"  radius: 2  on click { act("locks") }  Ico(m.locked ? "Unlock" : "Lock", i_lock, false, false) }
+      row { label: "Turn off"  radius: 2  on click { act("off") }  Small("Turn off", false) }
+    }
+  }
+}
+part List() {
+  Head("Plugins")
+  box { height: 34  margin: [8, 0]  shrink: 0  Field()  input { bind: find  label: "Find a plugin"  placeholder: "Find a plugin"  limit: 40  height: 34  padding: [0, 10]  size: 13 } }
+  column {
+    scroll: true  min_height: 0
+    each group in ["Yours", "Kestrel", "Minecraft"] {
+      each e in filter(filter(elements, "group", group), "name", find) {
+        if index == 0 { Title(group == "Minecraft" ? "Minecraft's own" : group) }
+        row {
+          min_height: 38  gap: 8  align: center  shrink: 0
+          row { grow: 1  min_width: 0  min_height: 34  padding: [0, 6]  align: center  radius: 2  label: "Settings of " + e.name  fill: hover ? faint : clear  color: e.on ? ink : soft  on click { card(e.n) }  Name(e.name) }
+          row { radius: 2  label: e.name + (e.on ? ", on" : ", off")  on click { turn(e.n) }  Switch(e.on) }
+        }
+      }
+    }
+    if len(filter(elements, "name", find)) == 0 { Note("No plugin has that name.") }
+    Title("Make your own")
+    row { gap: 6  shrink: 0
+      row { label: "New text"  radius: 2  on click { act("add_text") }  Ico("Text", i_text, false, false) }
+      row { label: "New picture"  radius: 2  on click { act("add_picture") }  Ico("Picture", i_image, false, false) }
+      row { label: "New box"  radius: 2  on click { act("add_box") }  Ico("Box", i_box, false, false) }
+    }
+    row { padding: [14, 0, 0, 0]  shrink: 0  row { radius: 2  on click { act("places") }  Small("Put everything back", false) } }
+  }
+}
+part Themes() {
+  column {
+    gap: 6  shrink: 0
+    each t in hud.themes {
+      row {
+        padding: 6  gap: 10  align: center  radius: 2  shrink: 0  label: t.name + " theme" + (t.on ? ", in use" : "")
+        fill: t.on ? chosen : hover ? hovered : faint  border: 2  border_color: t.on ? accent : clear
+        on click { hud_theme(t.id) }
+        box { width: 96  height: 42  radius: 2  clip: true  align: center  justify: center  shrink: 0  fill: #7fa8e0  fill2: #a9c4ea  angle: 180  Sample(t.look) }
+        column { grow: 1  width: 0  gap: 1  Name(t.name)  text { text: t.note  size: 13  color: soft } }
+      }
+    }
+  }
+}
+part Style() {
+  Head("Theme")
+  column {
+    scroll: true  min_height: 0  margin: [8, 0, 0, 0]
+    if narrow { row { gap: 8  align: center  padding: [0, 0, 8, 0]  shrink: 0  text { text: "Scale of the HUD"  font: px  size: 18.667  weight: 400  line: 1.1  grow: 1 }  Whole() } }
+    if hud.mine {
+      box { height: 34  shrink: 0  margin: [0, 0, 6, 0]  Field()  input { bind: theme_name  label: "Name of your theme"  placeholder: hud.theme  limit: 24  height: 34  padding: [0, 10]  on submit { hud_rename(theme_name)  set theme_name = "" }  on leave { if theme_name != "" { hud_rename(theme_name)  set theme_name = "" } } } }
+      row { gap: 8  align: center  shrink: 0  row { grow: 1  Note("Saves by itself.") }  row { radius: 2  label: "Delete this theme"  on click { hud_delete() }  Small("Delete", true) } }
+      Maker(hud.maker, "")
+      Fold("themes", "Switch to another theme", "", false)
+      if contains(folds, "themes") { Themes() }
+    } else { Themes() }
+    row { gap: 8  padding: [10, 0]  align: center  shrink: 0  row { radius: 2  on click { hud_make() }  Small(hud.mine ? "Make another" : "Make your own", false) }  row { grow: 1  width: 0  Note("Starts as a copy of " + hud.theme + ".") } }
+    if hud.others > 0 {
+      Rule()
+      column { gap: 6  padding: [10, 0, 0, 0]  align: start  shrink: 0  Note(hud.others == 1 ? "1 plugin has a different theme." : hud.others + " plugins have a different theme.")  row { radius: 2  on click { hud_same() }  Small("Use one theme for all", false) } }
+    }
+  }
+}
+part Preview() {
+  Head("Preview")
+  column {
+    scroll: true  min_height: 0  margin: [4, 0, 0, 0]
+    Title("Screen")
+    each s in [["", "This window"], ["1920 x 1080", "1920 x 1080"], ["2560 x 1440", "2560 x 1440"], ["2560 x 1080", "2560 x 1080"], ["1024 x 768", "1024 x 768"]] {
+      row { radius: 2  shrink: 0  label: "Screen, " + pick(s, 1)  on click { size(pick(s, 0)) }  column { grow: 1  Choice(pick(s, 1), sized == pick(s, 0)) } }
+    }
+    Title("Elements")
+    row { gap: 10  align: center  shrink: 0
+      text { text: "Show what only appears sometimes"  font: px  size: 18.667  weight: 400  line: 1.1  wrap: true  grow: 1  width: 0 }
+      row { radius: 2  label: "Show what only appears sometimes, " + (some ? "on" : "off")  on click { act("examples") }  Switch(some) }
+    }
+    row { padding: [6, 0, 0, 0]  shrink: 0  Note("Titles, the boss bar and the name of the item. Nothing here changes your HUD.") }
+  }
+}
+part Entry(name, what, off) {
+  row { min_height: 34  min_width: 170  padding: [0, 12]  align: center  radius: 2  label: name  disabled: off  opacity: off ? 0.45 : 1  fill: hover and not off ? hovered : clear  on click { act(what) }  Name(name) }
+}
+part Menu() {
+  column {
+    piece: "menu"  absolute: true  left: min(menu.x, width - 186)  top: min(menu.y, height - (one ? 220 : 120))  padding: 4  pixel: 2  radius: 2  fill: night  shadow: 14  shadow_color: #00000066
+    if one {
+      Entry("Edit its parts", "parts", false)
+      if one.plugin != "" {
+        Entry("Copy its look", "copy_look", false)
+        Entry("Paste a look", "paste_look", copied == "")
+      }
+      box { height: 1  margin: [4, 0]  fill: rule }
+      Entry("Reset its place", "reset", false)
+      Entry(one.locked ? "Unlock" : "Lock", "locks", false)
+      Entry("Turn off", "off", false)
+    } else if many {
+      Entry(many.joined ? "Take apart" : "Keep together", many.joined ? "apart" : "join", false)
+      Entry(many.locked ? "Unlock" : "Lock", "locks", false)
+      Entry("Turn off", "off", false)
+    }
+  }
+}
+
+// ---------- Parts ----------
+part Smaller(name, main, off) {
+  row {
+    height: 28  padding: [0, 9]  radius: 2  align: center  justify: center  shrink: 0
+    fill: main ? accent : hover and not off ? hovered : faint  color: main ? on_accent : ink  opacity: off ? 0.4 : 1
+    text { text: name  size: 13 }
+  }
+}
+part Header() {
+  row {
+    absolute: true  left: 8  right: 8  top: 8
+    row {
+      piece: "bar"  drag: windowed  grow: windowed ? 1 : 0  padding: 6  gap: 5  align: center
+      Panel()
+      if within { row { label: "Back to the HUD"  radius: 2  on click { act("outside") }  Ico("HUD", i_back, false, false) } }
+      if windowed { text { text: title  font: big  size: 27  weight: 400  line: 1.05  margin: [0, 8] } }
+      row { label: panels ? "Hide the layers" : "Show the layers"  radius: 2  on click { act("panels") }  Ico("", i_layers, panels, false) }
+      Do("Zoom out", i_minus, "farther", false)
+      row { label: "Zoom, " + zoom + ", fit to window"  radius: 2  on click { act("fit") }  row { min_width: 58  height: 36  align: center  justify: center  color: hover ? ink : soft  Name(zoom) } }
+      Do("Zoom in", i_plus, "closer", false)
+      row { label: trying ? "Edit" : "Try it"  radius: 2  on click { act("try") }  Ico("", i_play, trying, false) }
+      Do("Undo", i_undo, "undo", not undo)
+      Do("Redo", i_redo, "redo", not redo)
+      row { label: "Done"  radius: 2  on click { act("done") }  Ico("Done", i_check, true, false) }
       if windowed {
+        box { grow: 1 }
         Do("Minimize", i_minus, "minimize", false)
         Do("Maximize", i_window, "maximize", false)
       }
@@ -208,85 +646,213 @@ part States() {
       row { gap: 4  wrap: true
         each v in s.values {
           row {
-            height: 26  padding: [0, 9]  radius: 7  align: center  size: 12.5  label: s.name + ", " + v.name
-            fill: v.here ? chosen : hover ? hovered : faint  color: v.here or hover ? ink : soft
+            height: 26  padding: [0, 9]  radius: 2  align: center  label: s.name + ", " + v.name
+            fill: v.here ? accent : hover ? hovered : faint  color: v.here ? on_accent : hover ? ink : soft
             on click { state(s.id, v.value) }
-            text { text: v.name }
+            text { text: v.name  size: 12.5 }
           }
         }
       }
     }
   }
-  if len(states) > 1 {
-    row { height: 28  align: center  radius: 6  margin: [4, 0, 0, 0]  color: hover ? ink : soft  on click { set more = not more }  text { text: more ? "Show fewer states" : "Show more states"  size: 12.5 } }
+  if not within {
+    Title("Screen")
+    row { gap: 2  padding: 2  radius: 2  fill: sunk
+      each s in [["", "Window"], ["1920", "1920"], ["2560", "2560"], ["small", "Small"]] {
+        row { grow: 1  radius: 2  label: "Size " + pick(s, 1)  on click { size(pick(s, 0)) }  Picks(pick(s, 1), sized == pick(s, 0)) }
+      }
+    }
   }
+  if len(states) > 1 {
+    row { height: 28  align: center  radius: 2  margin: [4, 0, 0, 0]  color: hover ? ink : soft  on click { set more = not more }  text { text: more ? "Show fewer states" : "Show more states"  size: 12.5 } }
+  }
+}
+part Picks(name, now) {
+  row { grow: 1  height: 26  padding: [0, 5]  align: center  justify: center
+    fill: now ? accent : hover ? faint : clear  color: now ? on_accent : hover ? ink : soft
+    text { text: name  size: 12.5 } }
 }
 
 part LayerRow(r) {
   row {
-    absolute: true  left: 0  right: 0  top: r.y  height: 26  align: center  gap: 5  radius: 6
+    absolute: true  left: 0  right: 0  top: r.y  height: 26  align: center  gap: 5  radius: 2
     padding: [0, 4, 0, 4 + r.in * 11]  label: "Layer " + r.name
-    fill: r.here ? #ffffff2b : hover ? faint : clear
+    fill: r.here ? chosen : hover ? faint : clear
     opacity: r.seen and not r.hidden ? 1 : 0.45
     on click { row(r.i) }
     if r.more {
-      row { label: (r.open ? "Close " : "Open ") + r.name  width: 14  height: 20  align: center  justify: center  shrink: 0  color: soft  on click { fold(r.i) }  Glyph(r.open ? i_down : i_right, 12) }
+      row { label: (r.open ? "Close " : "Open ") + r.name  width: 14  height: 20  align: center  justify: center  shrink: 0  color: soft  rotate: r.open ? 0 : -90  on click { fold(r.i) }  Glyph(i_down, 10) }
     } else { box { width: 14  shrink: 0 } }
     row { shrink: 0  color: r.part ? violet : soft
-      Glyph(r.part ? i_part : r.kind == "row" ? i_row : r.kind == "column" ? i_column : r.kind == "text" ? i_text : r.kind == "icon" ? i_icon : r.kind == "image" ? i_image : r.kind == "input" ? i_input : i_box, 14) }
+      Glyph(r.part ? i_part : r.kind == "row" ? i_row : r.kind == "column" ? i_column : r.kind == "text" ? i_text : r.kind == "icon" ? i_icon : r.kind == "image" ? i_image : r.kind == "input" ? i_input : i_box, 12) }
     row { grow: 1  min_width: 0  gap: 6  clip: true
-      text { text: r.name  size: 12.5  color: r.part ? #d9c7ff : ink  shrink: 0 }
+      text { text: r.name  size: 12.5  color: r.part ? violet : ink  shrink: 0 }
       text { text: r.note  size: 12.5  color: soft }
     }
-    if hover or r.locked { row { label: (r.locked ? "Unlock " : "Lock ") + r.name  color: soft  on click { lock(r.i) }  Glyph(r.locked ? i_lock : i_open, 14) } }
+    if hover or r.locked { row { label: (r.locked ? "Unlock " : "Lock ") + r.name  color: soft  on click { lock(r.i) }  Glyph(r.locked ? i_lock : i_open, 12) } }
     if hover or r.hidden { row { label: (r.hidden ? "Show " : "Hide ") + r.name  color: soft  on click { eye(r.i) }  Glyph(r.hidden ? i_off : i_eye, 14) } }
   }
 }
 part Left() {
   column {
-    piece: "panel"  absolute: true  left: 8  top: 60  bottom: 8  width: 224  padding: [0, 10, 10, 10]
+    piece: "panel"  absolute: true  left: 8  top: 64  bottom: 8  width: 224  padding: 10  gap: 6
     Panel()
-    column { scroll: true  max_height: 45%  shrink: 0  States() }
-    Title("Layers")
-    box { piece: "layers"  grow: 1  clip: true  fill: #00000001
-      each r in rows { LayerRow(r) }
+    if places != [] {
+      row {
+        let down = pressed
+        label: "What to edit, " + (within ? within.name : "Menus")  height: 34  padding: pressed ? [4, 10, 0, 12] : [0, 10, 4, 12]  gap: 8  radius: 2  clip: true  align: center  shrink: 0
+        fill: hover or dropped == "places" ? hovered : faint
+        on click { set dropped = dropped == "places" ? "" : "places" }
+        Edge(down, false)
+        row { grow: 1  min_width: 0  Name(within ? within.name : "Menus") }
+        Glyph(dropped == "places" ? i_up : i_down, 12)
+      }
+    }
+    if dropped == "places" and places != [] {
+      column { scroll: true  grow: 1  min_height: 0  padding: 4  radius: 2  fill: sunk
+        each p in places { row { radius: 2  shrink: 0  label: "Edit " + p.name  on click { enter(p.id)  set dropped = "" }  column { grow: 1  Choice(p.name, p.here) } } }
+      }
+    } else {
+      if not within { column { scroll: true  max_height: 45%  shrink: 0  States() } }
+      box { piece: "layers"  grow: 1  clip: true  fill: #00000001
+        each r in rows { LayerRow(r) }
+      }
+      Rule()
+      row { gap: 5  align: center  shrink: 0
+        row { label: "Add text"  radius: 2  on click { act("add_text") }  Ico("", i_text, false, false) }
+        row { label: "Add a picture"  radius: 2  on click { act("add_picture") }  Ico("", i_image, false, false) }
+        row { label: "Add a box"  radius: 2  on click { act("add_box") }  Ico("", i_box, false, false) }
+        text { text: "Add"  size: 13  color: soft }
+      }
     }
   }
 }
 
+part Slider(now) {
+  box { absolute: true  left: 0  right: 0  top: 9  height: 6  fill: lit }
+  box { absolute: true  left: 0  top: 9  height: 6  fill: accent  width: 100% * now }
+  box { absolute: true  left: 100% * now  x: -50%  top: 3  width: 10  height: 18  fill: accent }
+}
+part TypeHere(f) {
+  input {
+    bind: typed  label: f.label  autofocus: true  limit: 400  grow: 1  height: 28  size: 13
+    on submit { put(f.id, typed)  set typing = "" }
+    on leave { put(f.id, typed)  set typing = "" }
+  }
+}
+part Value(f) {
+  row {
+    grow: 1  min_width: 0  height: 28  align: center  radius: 2
+    label: f.label + ", " + (f.text == "" ? "empty" : f.text)
+    on click { set typed = f.text  set typing = f.id }
+    text { text: f.text == "" ? "None" : f.text  color: f.set ? ink : soft  size: 13 }
+  }
+}
+part Setting(f) {
+  column {
+    grow: 1  min_width: 0
+    if f.when != "" { text { text: f.when  size: 12  color: soft  margin: [4, 0, 2, 0] } }
+    if f.kind == "switch" {
+      row {
+        height: 32  align: center  gap: 8  radius: 2  label: f.label + (f.on ? ", on" : ", off")
+        on click { flip(f.id) }
+        text { text: f.label  grow: 1  size: 13 }
+        Switch(f.on)
+      }
+    } else if f.kind == "choice" {
+      row {
+        height: 30  align: center  gap: 6
+        if f.label != "" { text { text: f.label  size: 12.5  color: soft  width: len(f.choices) < 3 ? 82 : 60  shrink: 0 } } else { box { width: 60  shrink: 0 } }
+        row {
+          grow: 1  gap: 1  padding: 2  radius: 2  fill: sunk
+          each c in f.choices {
+            row {
+              grow: 1  height: 26  align: center  justify: center  label: (f.label == "" ? "" : f.label + " ") + c.name
+              fill: c.here ? accent : hover ? faint : clear  color: c.here ? on_accent : hover ? ink : soft
+              on click { put(f.id, c.value) }
+              text { text: c.name  size: len(f.choices) > 3 ? 11 : 12 }
+            }
+          }
+        }
+      }
+    } else if f.kind == "slide" {
+      row {
+        height: 30  align: center  gap: 10
+        text { text: f.label  size: 12.5  color: soft  width: 60  shrink: 0 }
+        box { label: f.label  value: f.at  step: f.step  grow: 1  height: 24  on slide { slide_to(f.id, at) }  Slider(f.at) }
+        row { width: 52  height: 28  padding: [0, 6]  radius: 2  shrink: 0  align: center  fill: sunk  border: typing == f.id ? 1.5 : 0  border_color: accent
+          if typing == f.id { TypeHere(f) } else { Value(f) } }
+      }
+    } else if f.kind == "file" {
+      row {
+        height: 30  align: center  gap: 6
+        column { grow: 1  min_width: 0
+          text { text: f.label  size: 12.5  color: soft }
+          if f.text != "" { text { text: f.text  size: 12 } }
+        }
+        row { label: "Choose " + f.label  radius: 2  on click { act("border_open") }  Smaller("Choose", false, false) }
+        if f.set { row { label: "Remove " + f.label  radius: 2  on click { clear(f.id) }  color: soft  Glyph(i_minus, 12) } }
+      }
+    } else if f.kind == "warn" {
+      text { text: f.label  size: 12.5  color: warn_ink  wrap: true  margin: [2, 0, 0, 0] }
+    } else if f.kind == "note" {
+      text { text: f.label + " does several things. Change them in the file."  size: 12.5  color: soft  wrap: true  margin: [6, 0, 0, 0] }
+    } else {
+      row {
+        height: 30  align: center  radius: 2  padding: [0, 8]  gap: 6
+        fill: sunk  border: typing == f.id ? 1.5 : 0  border_color: accent
+        if f.kind == "color" {
+          box { width: 18  height: 18  radius: 2  shrink: 0  label: "Pick " + f.label  fill: f.color or clear  border: 1  border_color: #ffffff55  on click { paint_open(f.id) } }
+        }
+        if typing != f.id or f.kind == "num" {
+          row {
+            height: 28  align: center  shrink: 0  min_width: f.kind == "num" ? 16 : 0  radius: 2
+            if f.kind == "num" { on slide { scrub(f.id) } }
+            text { text: f.label  size: 12.5  color: soft }
+          }
+        }
+        if typing == f.id { TypeHere(f) } else { Value(f) }
+        if f.kind == "color" and f.set and contains(f.id, "p:") and typing != f.id { row { label: "Remove " + f.label  radius: 2  on click { clear(f.id) }  color: soft  Glyph(i_minus, 12) } }
+      }
+    }
+  }
+}
 part Right() {
   column {
-    piece: "panel"  absolute: true  right: 8  top: 60  bottom: 8  width: 244
+    piece: "panel"  absolute: true  right: 8  top: windowed or width < 900 ? 64 : 8  bottom: 8  width: 264  padding: 12
     Panel()
     column {
-      scroll: true  clip: true  grow: 1  padding: [12, 12, 16, 12]
+      scroll: true  clip: true  grow: 1
       if head {
-        row { align: center  gap: 6
-          text { text: head.name  weight: 740  size: 15  color: head.part ? #d9c7ff : ink  grow: 1 }
+        row { align: center  gap: 6  shrink: 0
+          text { text: head.name  font: big  size: 27  weight: 400  line: 1.05  color: head.part ? violet : ink  grow: 1  width: 0 }
           Do(head.locked ? "Unlock" : "Lock", head.locked ? i_lock : i_open, "lock", false)
         }
-        if head.locked { text { text: "Locked. Unlock it to change it."  size: 12.5  color: soft  margin: [3, 0, 0, 0] } }
-        if head.about != "" { text { text: head.about  size: 12.5  color: soft  wrap: true  margin: [3, 0, 0, 0] } }
-        if head.count > 2 and width <= 1140 { row { radius: 8  margin: [6, 0, 0, 0]  on click { act("spread") }  Small("Space evenly", false, false) } }
-        if not head.locked { row { gap: 2  margin: [6, 0, 0, -6]
+        if head.locked { text { text: "Locked. Unlock it to change it."  size: 13  color: soft  margin: [3, 0, 0, 0] } }
+        if head.about != "" { text { text: head.about  size: 13  color: soft  wrap: true  line: 1.35  margin: [3, 0, 0, 0] } }
+        if head.count > 2 { row { radius: 2  margin: [6, 0, 0, 0]  on click { act("spread") }  Small("Space evenly", false) } }
+        if not head.locked { row { gap: 5  margin: [8, 0, 10, 0]  shrink: 0
           Do("Duplicate", i_copy, "duplicate", false)
-          Do("Group", i_group, "group", false)
+          Do("Group", i_join, "group", false)
           Do(head.hidden ? "Show" : "Hide", head.hidden ? i_off : i_eye, "hide", false)
-          Do("Delete", i_bin, "delete", false)
+          Do("Delete", i_trash, "delete", false)
         } }
-        if head.part and not head.locked { row { radius: 8  margin: [6, 0, 0, 0]  on click { act("part") }  Small("Edit this part", false, false) } }
+        if head.part and not head.locked { row { radius: 2  margin: [0, 0, 10, 0]  on click { act("part") }  Small("Edit this part", false) } }
+        if head.back { row { radius: 2  margin: [0, 0, 10, 0]  on click { act("part_back") }  Small("Put it back as it came", false) } }
       } else {
-        text { text: "Theme"  weight: 740  size: 15 }
-        text { text: "Click something to change it. These colors and numbers are used all over the theme."  size: 12.5  color: soft  wrap: true  margin: [3, 0, 0, 0] }
+        text { text: "Theme"  font: big  size: 27  weight: 400  line: 1.05 }
+        text { text: "Click something to change it. These colors and numbers are used all over the theme."  size: 13  color: soft  wrap: true  line: 1.35  margin: [3, 0, 10, 0] }
       }
       each g in groups {
-        Title(g.name)
-        column { gap: 6
-          each line in g.lines { row { gap: 6  align: end  each f in line { Field(f) } } }
-          if g.id == "Look" and len(adds) {
-            row { gap: 4  wrap: true
-              each a in adds { row { radius: 8  label: "Add " + a.name  on click { add(a.id) }
-                row { height: 26  padding: [0, 9, 0, 6]  gap: 3  radius: 7  align: center  fill: hover ? hovered : faint  color: soft  Glyph(i_plus, 13)  text { text: a.name  size: 12.5 } } } }
+        Fold("part " + g.name, g.name, "", true)
+        if not contains(folds, "part " + g.name) {
+          column { gap: 6  padding: [0, 0, 12, 0]  shrink: 0
+            each line in g.lines { row { gap: 6  align: end  each f in line { Setting(f) } } }
+            if g.id == "Look" and len(adds) {
+              row { gap: 4  wrap: true
+                each a in adds { row { radius: 2  label: "Add " + a.name  on click { add(a.id) }
+                  row { height: 26  padding: [0, 9, 0, 6]  gap: 5  radius: 2  align: center  fill: hover ? hovered : faint  color: soft  Glyph(i_plus, 10)  text { text: a.name  size: 12.5 } } } }
+              }
             }
           }
         }
@@ -297,31 +863,31 @@ part Right() {
 
 part Colors() {
   column {
-    piece: "panel"  absolute: true  right: 260  top: 60  width: 232  padding: 12  gap: 10
+    piece: "panel"  absolute: true  right: 280  top: 64  width: 232  padding: 12  gap: 10
     Panel()
-    row { align: center  text { text: "Color"  weight: 720  grow: 1 }  Do("Close", i_cross, "paint_done", false) }
+    row { align: center  text { text: "Color"  font: px  size: 18.667  weight: 400  grow: 1 }  Do("Close", i_cross, "paint_done", false) }
     box {
-      height: 140  radius: 8  label: "Shade"  fill: #ffffff  fill2: paint.pure  angle: 90
+      height: 140  radius: 2  label: "Shade"  fill: #ffffff  fill2: paint.pure  angle: 90
       on slide { paint_spot(at, down) }
-      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 8  fill: #00000000  fill2: #000000  angle: 180 }
-      box { absolute: true  left: 100% * paint.x  top: 100% * paint.y  x: -50%  y: -50%  width: 14  height: 14  radius: 7  border: 2.5  border_color: #ffffff  shadow: 4  shadow_color: #00000090 }
+      box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  radius: 2  fill: #00000000  fill2: #000000  angle: 180 }
+      box { absolute: true  left: 100% * paint.x  top: 100% * paint.y  x: -50%  y: -50%  width: 12  height: 12  border: 2  border_color: #ffffff  shadow: 4  shadow_color: #00000090 }
     }
     row {
       height: 14  label: "Hue"  value: paint.hue  step: 0.01
       on slide { paint_hue(at) }
       each c in [[#ff0000, #ffff00], [#ffff00, #00ff00], [#00ff00, #00ffff], [#00ffff, #0000ff], [#0000ff, #ff00ff], [#ff00ff, #ff0000]] { box { grow: 1  fill: pick(c, 0)  fill2: pick(c, 1)  angle: 90 } }
-      box { absolute: true  left: 100% * paint.hue  top: -2  x: -50%  width: 6  height: 18  radius: 3  fill: #ffffff  shadow: 4  shadow_color: #00000090 }
+      box { absolute: true  left: 100% * paint.hue  top: -2  x: -50%  width: 6  height: 18  fill: #ffffff  shadow: 4  shadow_color: #00000090 }
     }
     box {
-      height: 14  radius: 4  label: "Opacity"  value: paint.see  step: 0.01  fill: alpha(paint.solid, 0)  fill2: paint.solid  angle: 90  border: 1  border_color: rule
+      height: 14  label: "Opacity"  value: paint.see  step: 0.01  fill: alpha(paint.solid, 0)  fill2: paint.solid  angle: 90  border: 1  border_color: rule
       on slide { paint_see(at) }
-      box { absolute: true  left: 100% * paint.see  top: -2  x: -50%  width: 6  height: 18  radius: 3  fill: #ffffff  shadow: 4  shadow_color: #00000090 }
+      box { absolute: true  left: 100% * paint.see  top: -2  x: -50%  width: 6  height: 18  fill: #ffffff  shadow: 4  shadow_color: #00000090 }
     }
     text { text: paint.text  size: 13  color: soft }
     if len(colors) {
       text { text: "Theme colors"  size: 12.5  color: soft }
       row { gap: 6  wrap: true
-        each c in colors { box { width: 20  height: 20  radius: 6  label: "Use " + c.name  fill: c.color  border: 1  border_color: #ffffff55  on click { paint_name(c.name) } } }
+        each c in colors { box { width: 20  height: 20  radius: 2  label: "Use " + c.name  fill: c.color  border: 1  border_color: #ffffff55  on click { paint_name(c.name) } } }
       }
     }
   }
@@ -330,41 +896,39 @@ part Colors() {
 // How far things are from the page's corner.
 part Rulers() {
   let r = rulers
-  box { absolute: true  left: r.left  top: r.top  right: panels ? 260 : 0  height: r.size  fill: #1f1f1f  clip: true
+  box { absolute: true  left: r.left  top: r.top  right: panels ? 280 : 0  height: r.size  fill: base  clip: true
     each t in r.across { box { absolute: true  left: r.size + t.at  top: 0  bottom: 0  width: 1  fill: #ffffff3a
       text { absolute: true  left: 4  top: 1  width: 40  text: t.text  size: 10.5  color: soft } } }
   }
-  box { absolute: true  left: r.left  top: r.top  bottom: 0  width: r.size  fill: #1f1f1f  clip: true
+  box { absolute: true  left: r.left  top: r.top  bottom: 0  width: r.size  fill: base  clip: true
     each t in r.down { box { absolute: true  top: r.size + t.at  left: 0  right: 0  height: 1  fill: #ffffff3a
       text { absolute: true  left: -8  top: 13  width: 34  rotate: -90  text_align: center  text: t.text  size: 10.5  color: soft } } }
   }
-  box { absolute: true  left: r.left  top: r.top  width: r.size  height: r.size  fill: #1f1f1f }
+  box { absolute: true  left: r.left  top: r.top  width: r.size  height: r.size  fill: base }
 }
 
-part Dialog(name) {
-  text { text: name  weight: 740  size: 17 }
-}
+part Dialog(name) { text { text: name  font: big  size: 27  weight: 400  line: 1.05 } }
 part Border() {
   box {
-    piece: "panel"  modal: true  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0000007a  align: center  justify: center
+    piece: "panel"  modal: true  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0f141bb3  align: center  justify: center
     on outside { act("border_close") }
     column {
-      width: 440  max_width: 94%  max_height: 94%  padding: 20  gap: 12  radius: 14  fill: #252525  border: 1  border_color: rule
+      width: 440  max_width: 94%  max_height: 94%  padding: 20  gap: 12  pixel: 2  radius: 4  fill: base
       Dialog("Border that stretches")
       text { text: "Corners keep their size. Edges stretch or repeat."  color: soft  wrap: true }
-      column { height: 140  align: center  justify: center  radius: 8  fill: frame.file == "" ? faint : clear
+      column { height: 140  align: center  justify: center  radius: 2  fill: frame.file == "" ? faint : clear
         border_picture: "border " + frame.file  edge: frame.edge  edges: frame.repeat ? "repeat" : "stretch"
         text { text: frame.file == "" ? "Choose a picture below" : "Preview"  color: soft } }
       column { scroll: true  max_height: 92  shrink: 0
         row { gap: 4  wrap: true
-          each p in frame.files { row { height: 26  padding: [0, 9]  radius: 7  align: center  label: "Use " + p.name
-            fill: p.here ? chosen : hover ? hovered : faint  color: p.here or hover ? ink : soft
+          each p in frame.files { row { height: 26  padding: [0, 9]  radius: 2  align: center  label: "Use " + p.name
+            fill: p.here ? accent : hover ? hovered : faint  color: p.here ? on_accent : hover ? ink : soft
             on click { border_pick(p.name) }  text { text: p.name  size: 12.5 } } }
         }
       }
       row { align: center  gap: 10
         text { text: "Drop a PNG or JPEG picture on the window to add it."  size: 12.5  color: soft  wrap: true  grow: 1 }
-        if windowed { row { radius: 8  on click { act("border_file") }  Small("Choose a file", false, false) } }
+        if windowed { row { radius: 2  on click { act("border_file") }  Smaller("Choose a file", false, false) } }
       }
       row { align: center  gap: 12
         text { text: "Edge"  color: soft  width: 56 }
@@ -373,114 +937,77 @@ part Border() {
       }
       row { align: center  gap: 12
         text { text: "Edges"  color: soft  width: 56 }
-        row { gap: 1  padding: 2  radius: 8  fill: faint  width: 180
-          row { grow: 1  radius: 6  label: "Stretch"  on click { border_repeat(false) }  Picks("Stretch", not frame.repeat) }
-          row { grow: 1  radius: 6  label: "Repeat"  on click { border_repeat(true) }  Picks("Repeat", frame.repeat) }
+        row { gap: 1  padding: 2  radius: 2  fill: sunk  width: 180
+          row { grow: 1  radius: 2  label: "Stretch"  on click { border_repeat(false) }  Picks("Stretch", not frame.repeat) }
+          row { grow: 1  radius: 2  label: "Repeat"  on click { border_repeat(true) }  Picks("Repeat", frame.repeat) }
         }
       }
       row { justify: end  gap: 8
-        row { radius: 8  on click { act("border_close") }  Small("Cancel", false, false) }
-        row { radius: 8  disabled: frame.file == ""  on click { act("border_use") }  Small("Use it", true, frame.file == "") }
+        row { radius: 2  on click { act("border_close") }  Small("Cancel", false) }
+        row { radius: 2  label: "Use it"  disabled: frame.file == ""  opacity: frame.file == "" ? 0.5 : 1  on click { act("border_use") }  Btn("Use it", true) }
       }
     }
   }
 }
 part Refused() {
   box {
-    piece: "panel"  modal: true  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0000007a  align: center  justify: center
+    piece: "panel"  modal: true  absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #0f141bb3  align: center  justify: center
     on outside { act("refused_ok") }
     column {
-      width: 380  max_width: 94%  padding: 20  gap: 12  radius: 14  fill: #252525  border: 1  border_color: rule
+      width: 380  max_width: 94%  padding: 20  gap: 12  pixel: 2  radius: 4  fill: base
       Dialog("This picture can't be used")
       text { text: refused  color: soft  wrap: true }
-      row { justify: end  row { radius: 8  autofocus: true  on click { act("refused_ok") }  Small("OK", true, false) } }
+      row { justify: end  row { radius: 2  autofocus: true  label: "OK"  on click { act("refused_ok") }  Btn("OK", true) } }
     }
   }
 }
 
 part Overlay(m) {
-  let page = m.kind == "page"
-  let color = m.kind == "used" ? violet : m.kind == "guide" ? pink : m.kind == "part" ? #ffffff77 : page ? #ffffff1f : m.kind == "twin" ? #4c9dff80 : blue
-  if m.kind == "grip" {
-    box { absolute: true  left: m.x - 4  top: m.y - 4  width: 8  height: 8  radius: 2  rotate: m.turn  fill: #ffffff  border: 1.5  border_color: blue }
+  let strong = m.kind == "pick" or m.kind == "used"
+  let color = m.kind == "used" ? violet : m.kind == "guide" ? guide : m.kind == "part" ? #ffffffb3 : m.kind == "page" ? #ffffff1f : m.kind == "twin" ? #f2e6cf80 : accent
+  if m.kind == "dim" { box { absolute: true  left: m.x  top: m.y  width: m.w  height: m.h  fill: #0f141bb3 } }
+  else if m.kind == "grip" {
+    box { absolute: true  left: m.x - 5  top: m.y - 5  width: 10  height: 10  rotate: m.turn  fill: accent  border: 2  border_color: on_accent }
   } else if m.kind == "guide" or m.kind == "drop" {
     box { absolute: true  left: m.x - 1  top: m.y - 1  width: max(m.w, 2)  height: max(m.h, 2)  fill: color }
   } else {
     box {
-      absolute: true  left: m.x  top: m.y  width: m.w  height: m.h  rotate: m.turn
-      border: m.kind == "pick" or m.kind == "used" ? 1.5 : 1  border_color: color
+      absolute: true  left: m.x - 1  top: m.y - 1  width: m.w + 2  height: m.h + 2  rotate: m.turn
+      border: strong ? 2 : 1  border_color: color  dash: m.kind == "part" or m.kind == "over" ? 4 : 0  fill: m.kind == "around" ? #f2e6cf26 : clear
       if m.text != "" {
-        row { absolute: true  left: 0  top: m.kind == "part" or not full ? -20 : m.h + 5  height: 18  padding: [0, 6]  radius: 5  align: center
-          fill: m.kind == "part" ? #000000a0 : color  color: m.kind == "part" ? ink : #0f0f0f  text { text: m.text  size: 11.5  weight: 680 } }
+        row { absolute: true  left: m.x + 260 > width and m.w < 260 ? m.w - 252 : 0  width: m.x + 260 > width and m.w < 260 ? 252 : auto  justify: end  top: m.y + m.h + 34 > height ? -30 : m.h + 8
+          row { height: 24  padding: [0, 8]  radius: 2  align: center  fill: night  color: ink  text { text: m.text  size: 13 } } }
       }
-    }
-  }
-}
-
-// The small toolbar for moving whole parts.
-part Tools() {
-  column {
-    piece: "panel"  absolute: true  left: bar.x  top: bar.y  width: 560  height: 92  padding: [10, 10, 10, 16]  gap: 8
-    opacity: bar.away ? 0 : 1
-    animate opacity 120ms
-    Panel()
-    row { align: center  gap: 10  height: 32
-      text { text: head ? head.name : "Choose a part"  weight: 740  grow: 1 }
-      if head {
-        Number("x", "X", head.x)
-        Number("y", "Y", head.y)
-        box {
-          label: "Size"  value: head.at  step: 0.05  width: 110  height: 24  shrink: 0
-          on slide { resize(at) }
-          box { absolute: true  left: 0  right: 0  top: 10  height: 4  radius: 2  fill: #ffffff2e }
-          box { absolute: true  left: 0  top: 10  height: 4  radius: 2  fill: accent  width: 100% * head.at }
-          box { absolute: true  left: 100% * head.at  x: -50%  top: 4  width: 16  height: 16  radius: 8  fill: #ffffff }
-        }
-        text { text: head.scale  size: 13  color: soft  width: 38  shrink: 0 }
-      }
-    }
-    row { align: center  gap: 5
-      text { text: head and head.locked ? "Locked" : "Drag to move"  size: 12.5  color: soft  grow: 1 }
-      if head and head.count > 2 { row { radius: 8  on click { act("spread") }  Small("Space evenly", false, false) } }
-      else { row { radius: 8  disabled: not head  on click { act("lock") }  Small(head and head.locked ? "Unlock" : "Lock", false, not head) } }
-      row { radius: 8  on click { act("hide") }  Small(head and head.hidden ? "Show" : "Hide", false, not head) }
-      row { radius: 8  on click { act("reset") }  Small("Reset", false, not head) }
-      row { radius: 8  on click { act("reset_all") }  Small("Reset all", false, false) }
-      Do("Undo", i_undo, "undo", not undo)
-      row { radius: 8  on click { act("all") }  Small("Edit all", false, false) }
-      row { radius: 8  on click { act("done") }  Small("Done", true, false) }
-    }
-  }
-}
-part Number(id, name, now) {
-  row {
-    width: 66  height: 28  padding: [0, 8]  gap: 6  radius: 7  align: center  fill: faint  shrink: 0
-    text { text: name  size: 12.5  color: soft  shrink: 0 }
-    if typing == id {
-      input { bind: typed  label: name  autofocus: true  limit: 6  grow: 1  height: 28  size: 13
-        on submit { put(id, typed)  set typing = "" }
-        on leave { put(id, typed)  set typing = "" } }
-    } else {
-      row { grow: 1  height: 28  align: center  label: name + ", " + now  on click { set typed = now  set typing = id }  text { text: now  size: 13 } }
     }
   }
 }
 
 screen editor {
-  color: ink  size: 13.5
+  color: ink  size: 14
   // Catches clicks beside the panels, so an open field gives up the keyboard.
   box { absolute: true  left: 0  top: 0  right: 0  bottom: 0  fill: #00000001 }
   each m in marks { Overlay(m) }
   if rulers { Rulers() }
-  if full { Header() } else { Tools() }
-  if panels { Left()  Right() }
+  if full {
+    Header()
+    if panels { Left() }
+    if not within or head { if not (panels and width < 760) { Right() } }
+  } else {
+    Bar()
+    if one or many or side != "" { Beside() }
+    if menu { Menu() }
+  }
   if paint { Colors() }
   if frame { Border() }
   if refused != "" { Refused() }
-  if note != "" {
+  if note != "" or not full and not one and not many and side == "" {
     row {
-      absolute: true  left: 0  right: 0  bottom: 20  justify: center
-      row { max_width: 70%  padding: [9, 16]  radius: 10  glass: 30  fill: sheet  border: 1  border_color: rule  text { text: note  wrap: true } }
+      absolute: true  left: 0  right: 0  bottom: note == "" ? 100 : 60  justify: center
+      row {
+        piece: offers ? "note" : ""  max_width: 70%  padding: [8, 14]  gap: 14  align: center  pixel: 2  radius: 2  fill: note == "" ? night : accent  color: note == "" ? ink : on_accent
+        text { text: note == "" ? "Drag to move, click for settings, drag over several to choose them." : note  size: 13.5  wrap: true }
+        if note != "" and offers { row { radius: 2  label: "Undo this"  on click { act("undo") }  row { height: 26  padding: [0, 8]  align: center  fill: hover ? #0f141b2e : #0f141b1a  Name("Undo") } } }
+      }
     }
   }
 }

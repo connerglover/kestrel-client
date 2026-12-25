@@ -655,9 +655,10 @@ impl Renderer {
                     angle,
                     border,
                     border_color,
+                    dash,
                 } => {
                     (quad.a, quad.b, quad.edge) = (*a, *b, *border_color);
-                    quad.shape[1] = *border;
+                    (quad.shape[1], quad.shape[3]) = (*border, *dash);
                     quad.more[1] = angle.to_radians();
                     quads.push(quad);
                 }

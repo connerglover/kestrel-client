@@ -11,7 +11,7 @@ struct Quad {
   @location(3) a: vec4f,
   @location(4) b: vec4f,
   @location(5) edge: vec4f,
-  // radius, border width, clip radius, shadow blur or saturation
+  // radius, border width, clip radius, shadow blur or saturation or length of a dash
   @location(6) shape: vec4f,
   // kind, gradient angle in radians, opacity, whether pixels stay sharp or a shadow is a glow
   @location(7) more: vec4f,
@@ -177,7 +177,10 @@ fn slice(u: f32, length: f32, edge: f32, cut: f32, tiles: f32) -> f32 {
     let sharp = textureLoad(picture, min(vec2u(uv * vec2f(size)), size - 1u), 0);
     c = solid(select(textureSampleLevel(picture, linear, uv, 0.0), sharp, in.more.w > 0.5)) * inside;
   } else {
-    c = over(solid(in.edge) * line, fill * inside);
+    let off = abs(in.at - in.area.xy - in.area.zw * 0.5) - in.area.zw * 0.5;
+    let along = select(in.at.y, in.at.x, off.y > off.x);
+    let gap = step(0.01, in.shape.w) * step(0.5, fract(along / max(in.shape.w * 2.0, 0.01)));
+    c = over(solid(in.edge) * line * (1.0 - gap), fill * inside);
   }
   let keep = clamp(0.5 - rounded(in.within, in.clip, in.shape.z), 0.0, 1.0);
   return c * keep * in.more.z;

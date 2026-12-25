@@ -372,6 +372,13 @@ impl Hud {
                 }
                 _ => {}
             },
+            // One plugin looks like another.
+            "hud_copy" => {
+                match self.plugins.get(&first).cloned() {
+                    Some(look) => self.plugins.insert(second, look),
+                    None => self.plugins.remove(&second),
+                };
+            }
             "hud_same" => self.plugins.clear(),
             "hud_share" if self.mine.len() < MOST => {
                 if let Some(look) = self.place(&first).cloned() {
@@ -586,6 +593,10 @@ mod tests {
         assert_eq!(looks["fps"], looks[""]);
         assert_ne!(looks["ping"], looks[""]);
         assert_eq!(looks[""].field("scale").num(), Some(1.));
+        let same = go("hud_copy", &["ping".into(), "cps".into()]).looks(false);
+        assert_eq!(same["cps"], same["ping"]);
+        let back = go("hud_copy", &["reach".into(), "cps".into()]);
+        assert!(!back.plugins.contains_key("cps"));
         let mut last = go("hud_delete", &[]);
         assert_eq!(last.name(false), "Kestrel");
         assert_eq!(text(&last.looks(false)["fps"], "font"), "Comic Sans MS");

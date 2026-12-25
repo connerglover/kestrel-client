@@ -323,6 +323,18 @@ impl Options {
         self.saved.hud.adopt(old, familiar);
         self.revision += 1;
     }
+    /// What the player chose about the look of the HUD, to put it back later.
+    pub fn hud(&self) -> &crate::style::Hud {
+        &self.saved.hud
+    }
+    pub fn set_hud(&mut self, hud: crate::style::Hud) {
+        self.saved.hud = hud;
+        self.revision += 1;
+    }
+    /// What the menus and the editor show about it.
+    pub fn hud_data(&self) -> Value {
+        self.saved.hud.data(self.on("mc_menus"))
+    }
     /// Carry out an action about the look of the HUD. False if it isn't one.
     pub fn hud_act(&mut self, action: &str, args: &[Value]) -> bool {
         let familiar = self.on("mc_menus");
@@ -830,7 +842,7 @@ impl Options {
             ("options".into(), pages(false)),
             ("shader".into(), shader),
             ("calm".into(), calm.into()),
-            ("hud".into(), self.saved.hud.data(self.on("mc_menus"))),
+            ("hud".into(), self.hud_data()),
         ]
     }
 }

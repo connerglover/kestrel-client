@@ -20,6 +20,8 @@ pub struct Doc {
     pub theme: Rc<Theme>,
     /// Where the selected things start.
     pub picked: Vec<usize>,
+    /// Which version of the host's own settings goes with it.
+    pub outside: u64,
 }
 
 pub struct Draft {
@@ -469,6 +471,7 @@ impl Draft {
                 text: text.into(),
                 theme: Rc::new(theme),
                 picked: Vec::new(),
+                outside: 0,
             },
             read,
             contract,
@@ -491,6 +494,15 @@ impl Draft {
             self.base = Some(self.now.clone());
         }
     }
+    /// Note that this change also gives the host's settings a new version. False if it
+    /// already did.
+    pub fn outside(&mut self, version: u64) -> bool {
+        let first = { self.base.as_ref() }.is_none_or(|b| b.outside == self.now.outside);
+        if first {
+            self.now.outside = version;
+        }
+        first
+    }
     pub fn going(&self) -> bool {
         self.base.is_some()
     }
@@ -499,7 +511,7 @@ impl Draft {
         let Some(base) = self.base.take() else {
             return false;
         };
-        if base.text == self.now.text {
+        if base.text == self.now.text && base.outside == self.now.outside {
             return false;
         }
         self.past.push(base);
@@ -535,6 +547,7 @@ impl Draft {
             text: text.into(),
             theme,
             picked: self.now.picked.iter().map(|p| moved(*p, splices)).collect(),
+            outside: self.now.outside,
         };
         Ok(())
     }
@@ -546,6 +559,7 @@ impl Draft {
             text: text.into(),
             theme,
             picked: Vec::new(),
+            outside: self.now.outside,
         };
         self.end();
         Ok(())

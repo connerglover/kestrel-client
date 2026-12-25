@@ -54,6 +54,13 @@ impl Value {
             _ => &[],
         }
     }
+    /// What is in a list.
+    pub fn items(&self) -> &[Value] {
+        match self {
+            Self::List(l) => l,
+            _ => &[],
+        }
+    }
     pub fn field(&self, name: &str) -> Value {
         match self {
             Self::Map(m) => m.get(name).cloned().unwrap_or_default(),

@@ -1,8 +1,12 @@
 //! Changes the HUD and the menus from inside the game.
 use kestrel_editor::{Editor, Mods, Out, Setup, Stage};
-use kestrel_interface::{Contract, Ui, gpu::Renderer};
-use kestrel_overlay::{hud, menu, merge};
+use kestrel_interface::{Contract, Ui, Value, gpu::Renderer, ui::Area};
+use kestrel_overlay::{
+    hud::{self, Drawn},
+    menu, merge, style,
+};
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -119,6 +123,10 @@ pub struct Arrange {
     pub what: What,
     pub editor: Editor,
     stage: Stage,
+    /// How the HUD's look and the plugins were in each version of the editor's
+    /// history, and the version now.
+    pub kept: BTreeMap<u64, (style::Hud, serde_json::Value)>,
+    pub version: u64,
 }
 /// What the clipboard has to do, and whether the editor closed.
 #[derive(Default)]
@@ -126,6 +134,8 @@ pub struct After {
     pub copy: Option<String>,
     pub paste: bool,
     pub closed: bool,
+    /// Changes to the host's own settings, in their order.
+    pub asks: Vec<Out>,
 }
 impl Arrange {
     pub fn open(what: What, looks: &Looks, ui: &mut Ui, stage: Stage) -> Result<Self, String> {
@@ -150,6 +160,8 @@ impl Arrange {
             what,
             editor,
             stage,
+            kept: BTreeMap::new(),
+            version: 0,
         })
     }
     /// Save changes and pass on what else the editor asked for.
@@ -165,10 +177,26 @@ impl Arrange {
                 Out::Copy(text) => after.copy = Some(text),
                 Out::Paste => after.paste = true,
                 Out::Close => after.closed = true,
+                Out::Do(..) | Out::Back(_) | Out::Other => after.asks.push(out),
                 Out::Picture | Out::Minimize | Out::Maximize => {}
             }
         }
         after
+    }
+    /// What the game draws for the HUD, where the editor shows it.
+    pub fn pictures(&self, all: Vec<Drawn>, dpi: f32) -> Vec<Drawn> {
+        let place = |[x, y, w, h]: [f32; 4]| {
+            let to = self.editor.shows_at(Area { x, y, w, h })?;
+            Some([to.x, to.y, to.w, to.h].map(|n| n * dpi))
+        };
+        let one = |d: Drawn| {
+            Some(Drawn {
+                at: place(d.at)?,
+                clip: self.editor.clipped(d.clip).map(|n| n * dpi),
+                ..d
+            })
+        };
+        all.into_iter().filter_map(one).collect()
     }
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
@@ -183,6 +211,13 @@ impl Arrange {
         self.stage
             .draw(&mut self.editor, page, ui, dpi, size, Some(behind), output);
     }
+}
+
+/// The plugins whose elements only have something to show sometimes.
+pub fn examples(ids: impl Iterator<Item = String>) -> Value {
+    let game = ["item_name", "titles", "boss_bar"].map(String::from);
+    let all = ids.chain(game).map(|id| Value::from(id.as_str()));
+    all.collect()
 }
 
 pub fn mods(ctrl: bool, shift: bool) -> Mods {

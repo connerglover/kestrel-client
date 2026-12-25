@@ -10,23 +10,24 @@ use kestrel_interface::{
 use std::collections::HashMap;
 
 const NEAR: f32 = 6.;
-const HEADER: f32 = 80.;
+const HEADER: f32 = 88.;
 const LEFT: f32 = 262.;
 /// How wide a ruler is.
 const RULER: f32 = 18.;
-const RIGHT: f32 = 268.;
-const BAR: [f32; 2] = [560., 92.];
-const HOLDERS: [&str; 3] = ["box", "row", "column"];
+const RIGHT: f32 = 290.;
+pub(crate) const HOLDERS: [&str; 3] = ["box", "row", "column"];
 
 /// An element as it was when a change to its place or size began.
 #[derive(Clone)]
 pub struct Start {
     key: Key,
-    area: Area,
+    pub(crate) area: Area,
     frame: Area,
     across: bool,
     scale: f32,
-    own: f32,
+    pub(crate) own: f32,
+    /// The scale that its plugin has.
+    pub(crate) set: f32,
     free: bool,
     /// How its container and it are rotated.
     around: Turn,
@@ -157,6 +158,22 @@ impl Editor {
             (p[1] - self.at[1]) / self.zoom,
         ]
     }
+    /// Where something of the page that the host draws itself has to go. Nothing if it
+    /// would cover a panel, or isn't part of the element being changed.
+    pub fn shows_at(&self, a: Area) -> Option<Area> {
+        let around = self.scope().filter(|_| !self.trying);
+        let around = around.map(|i| self.outline(&self.layers[i]));
+        let to = self.to_window(a);
+        // Panels fade away while something moves.
+        let free =
+            self.drag.is_some() || self.chrome.pieces().iter().all(|p| !p.3 || !p.1.meets(&to));
+        (free && around.is_none_or(|e| e.meets(&to))).then_some(to)
+    }
+    /// The same for a part of the page that something may cover.
+    pub fn clipped(&self, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
+        let a = self.to_window(Area { x, y, w, h });
+        [a.x, a.y, a.w, a.h]
+    }
     fn to_window(&self, a: Area) -> Area {
         Area {
             x: a.x * self.zoom + self.at[0],
@@ -166,12 +183,12 @@ impl Editor {
         }
     }
     /// Where a layer shows in the window, before it is rotated around its middle.
-    fn outline(&self, l: &Layer) -> Area {
+    pub(crate) fn outline(&self, l: &Layer) -> Area {
         self.to_window(l.turn.moved(&l.area))
     }
     /// Lines and numbers along the top and the left side of the canvas.
     pub(crate) fn rulers(&self) -> Value {
-        if self.simple || self.trying {
+        if self.simple || self.trying || self.within.is_some() {
             return Value::Null;
         }
         let left = if self.panels { LEFT - RULER - 8. } else { 0. };
@@ -211,8 +228,42 @@ impl Editor {
     /// Decide where the page and the small toolbar go.
     pub(crate) fn look(&mut self) {
         if self.simple {
-            (self.at, self.zoom) = ([0.; 2], self.base);
+            // Another screen is shown whole, in the middle.
+            let whole = [0, 1].map(|i| self.window[i] / self.page[i]);
+            let fits = whole[0].min(whole[1]);
+            self.zoom = if self.sized.is_empty() {
+                self.base
+            } else {
+                fits
+            };
+            self.at = if self.sized.is_empty() {
+                [0.; 2]
+            } else {
+                [0, 1].map(|i| (self.window[i] - self.page[i] * self.zoom) / 2.)
+            };
             return self.park();
+        }
+        if self.fit && self.scope().is_some() {
+            // One element fills the room beside the panels.
+            let a = self
+                .scope()
+                .map_or(self.layers[0].area, |i| self.layers[i].area);
+            let small = self.window[0] < 760.;
+            let left = if self.panels { 240. } else { 0. };
+            let right = if small && self.panels { 0. } else { 280. };
+            let room = [
+                (self.window[0] - left - right).max(80.),
+                (self.window[1] - 64.).max(80.),
+            ];
+            let most = (room[0] - 80.) / a.w.max(1.);
+            let most = most.min((room[1] - 80.) / a.h.max(1.));
+            self.zoom = most.clamp(self.base * 0.25, self.base * 6.);
+            self.at = [
+                left + (room[0] - a.w * self.zoom) / 2. - a.x * self.zoom,
+                64. + (room[1] - a.h * self.zoom) / 2. - a.y * self.zoom,
+            ];
+            self.fit = false;
+            return;
         }
         if self.fit {
             let sides = if self.panels {
@@ -232,51 +283,6 @@ impl Editor {
             ];
         }
     }
-    /// Put the toolbar where it covers the least, and never over the chosen part.
-    fn park(&mut self) {
-        if self.drag.is_some() {
-            return;
-        }
-        let own = self.main();
-        let parts: Vec<_> = self
-            .tops()
-            .into_iter()
-            .filter(|i| self.layers[*i].shown)
-            .map(|i| {
-                (
-                    if Some(i) == own { 50. } else { 1. },
-                    self.outline(&self.layers[i]),
-                )
-            })
-            .collect();
-        let cost = |[x, y]: [f32; 2]| -> f32 {
-            let over = parts.iter().map(|(k, r)| {
-                let w = (x + BAR[0] + 8.).min(r.x + r.w) - (x - 8.).max(r.x);
-                let h = (y + BAR[1] + 8.).min(r.y + r.h) - (y - 8.).max(r.y);
-                k * w.max(0.) * h.max(0.)
-            });
-            over.sum()
-        };
-        let [w, h] = self.window;
-        let fits = |b: [f32; 2]| b[0] + BAR[0] <= w && b[1] + BAR[1] <= h;
-        if self.bar.is_some_and(|b| fits(b) && cost(b) == 0.) {
-            return;
-        }
-        let (mut best, mut least) = ([8., 8.], f32::MAX);
-        let mut y = 8.;
-        while y <= (h - BAR[1] - 8.).max(8.) {
-            for x in [(w - BAR[0]) / 2., 8., w - BAR[0] - 8.] {
-                let aside = if x == (w - BAR[0]) / 2. { 0. } else { 6. };
-                let c = cost([x, y]) + (y - h * 0.3).abs() * 0.02 + aside;
-                if c < least {
-                    (best, least) = ([x.max(0.), y], c);
-                }
-            }
-            y += 14.;
-        }
-        self.bar = Some(best);
-    }
-
     // Finding things
 
     /// Elements that nothing but the screen arranges.
@@ -311,9 +317,9 @@ impl Editor {
                 || ui.layer_value(l, "border").truthy()
                 || ui.layer_value(l, "piece").truthy()
         };
-        let all = &self.layers;
-        let found = all.iter().rposition(|l| inside(l) && seen(l));
-        let Some(i) = found.or_else(|| all.iter().rposition(inside)) else {
+        let all = || (0..self.layers.len()).filter(|i| self.in_scope(*i)).rev();
+        let found = { all() }.find(|i| inside(&self.layers[*i]) && seen(&self.layers[*i]));
+        let Some(i) = found.or_else(|| { all() }.find(|i| inside(&self.layers[*i]))) else {
             return Vec::new();
         };
         let mut line: Vec<_> = std::iter::once(i).chain(self.above(i)).collect();
@@ -322,7 +328,7 @@ impl Editor {
     }
     /// What a click would select. Like in other design tools, it stays at the
     /// depth of the current selection until a double click goes further in.
-    fn aim(&self, ui: &Ui, p: [f32; 2], deep: bool) -> Option<usize> {
+    pub(crate) fn aim(&self, ui: &Ui, p: [f32; 2], deep: bool) -> Option<usize> {
         if self.simple {
             let near = |i: &usize| {
                 let l = &self.layers[*i];
@@ -362,8 +368,17 @@ impl Editor {
             return None;
         }
         let a = self.outline(l);
-        let a = if self.simple { grown(a, NEAR) } else { a };
         let p = spin(p, middle(a), -l.turn.degrees());
+        if self.simple {
+            // One grip, at the corner towards the middle of the screen.
+            let hand = self.inner_corner(&a);
+            let at = [0, 1].map(|i| {
+                let (from, len) = if i == 0 { (a.x, a.w) } else { (a.y, a.h) };
+                from + if hand[i] > 0 { len } else { 0. }
+            });
+            let near = (p[0] - at[0]).abs() <= 8. && (p[1] - at[1]).abs() <= 8.;
+            return near.then_some(hand);
+        }
         let side = |v: f32, from: f32, len: f32| {
             if (v - from).abs() <= NEAR && (len > 18. || v <= from) {
                 Some(-1)
@@ -377,6 +392,11 @@ impl Editor {
         let corner = hand[0] != 0 && hand[1] != 0;
         (hand != [0, 0] && (corner || !self.simple)).then_some(hand)
     }
+    fn inner_corner(&self, a: &Area) -> [i8; 2] {
+        let to = middle(self.page_area());
+        let own = middle(*a);
+        [0, 1].map(|i| if own[i] <= to[i] { 1 } else { -1 })
+    }
     /// The layer in the left panel at a point, and how far down in its row.
     pub(crate) fn row_at(&self, p: [f32; 2]) -> Option<(usize, f32)> {
         let a = self.panel("layers").filter(|a| a.contains(p))?;
@@ -386,13 +406,13 @@ impl Editor {
 
     // Changing places
 
-    fn starts(&self, ui: &Ui) -> Vec<Start> {
+    pub(crate) fn starts(&self, ui: &Ui, list: &[usize]) -> Vec<Start> {
         const KEEP: [&str; 10] = [
             "left", "right", "top", "bottom", "x", "y", "width", "height", "grow", "scale",
         ];
         let doc = &self.draft.now;
         let mut out: Vec<Start> = Vec::new();
-        for i in self.picked().into_iter().filter_map(|i| self.movable(i)) {
+        for i in list.iter().filter_map(|i| self.movable(*i)) {
             let l = &self.layers[i];
             if l.locked || out.iter().any(|s| s.key == l.key) {
                 continue;
@@ -411,6 +431,7 @@ impl Editor {
                 across: kind == "row",
                 scale: scale.max(0.01),
                 own: l.scale.max(0.01),
+                set: self.scale_now(i),
                 free: ui.layer_value(l, "absolute").truthy(),
                 around,
                 turn: l.turn,
@@ -500,7 +521,7 @@ impl Editor {
         out.extend(a.map(|t| (s.key, near, Some(offset(t, by)))));
         out.extend(b.map(|t| (s.key, far, Some(offset(t, -by)))));
     }
-    fn move_all(&mut self, from: &[Start], by: [f32; 2]) -> Result<()> {
+    pub(crate) fn move_all(&mut self, from: &[Start], by: [f32; 2]) -> Result<()> {
         let mut sets = Vec::new();
         for s in from {
             self.shift(s, true, by[0], &mut sets);
@@ -509,9 +530,9 @@ impl Editor {
         self.assign(sets)
     }
     /// Give three or more parts the same space between them. The outer ones stay.
-    pub(crate) fn spread(&mut self, ui: &mut Ui) {
+    pub(crate) fn spread(&mut self, ui: &mut Ui, across: Option<bool>) {
         self.fresh(ui);
-        let mut from = self.starts(ui);
+        let mut from = self.starts(ui, &self.picked());
         if from.len() < 3 {
             return self.say("Choose three or more parts first. Hold Shift to choose several.");
         }
@@ -524,7 +545,7 @@ impl Editor {
             let used: f32 = from.iter().map(|s| ends(&s.area, across)[1]).sum();
             all.map_or(0., |a| ends(&a, across)[1]) - used
         };
-        let across = room(true) >= room(false);
+        let across = across.unwrap_or(room(true) >= room(false));
         let gap = room(across) / (from.len() - 1) as f32;
         if gap < 0. {
             return self.say("There is no space between these. Move the outer ones apart first.");
@@ -653,7 +674,7 @@ impl Editor {
     }
     pub(crate) fn place(&mut self, ui: &mut Ui, id: &str, new: f32, by: f32) {
         self.fresh(ui);
-        let from = self.starts(ui);
+        let from = self.starts(ui, &self.picked());
         self.once(|e| {
             if matches!(id, "x" | "y") {
                 let scale = from.first().map_or(1., |s| s.scale);
@@ -684,7 +705,7 @@ impl Editor {
     pub(crate) fn size_mode(&mut self, ui: &mut Ui, across: bool, mode: &str) {
         self.fresh(ui);
         let mut sets: Sets = Vec::new();
-        for s in self.starts(ui) {
+        for s in self.starts(ui, &self.picked()) {
             let along = s.across == across && !s.free;
             let (size, len) = if across {
                 ("width", s.area.w)
@@ -747,7 +768,7 @@ impl Editor {
     pub(crate) fn free(&mut self, ui: &mut Ui) {
         self.fresh(ui);
         let mut sets: Sets = Vec::new();
-        for s in self.starts(ui) {
+        for s in self.starts(ui, &self.picked()) {
             if s.free {
                 sets.extend(
                     ["absolute", "left", "right", "top", "bottom"].map(|p| (s.key, p, None)),
@@ -763,7 +784,7 @@ impl Editor {
     }
     pub(crate) fn nudge(&mut self, ui: &mut Ui, by: [f32; 2]) {
         self.fresh(ui);
-        let from = self.starts(ui);
+        let from = self.starts(ui, &self.with_others(&self.picked()));
         if from.is_empty() {
             return;
         }
@@ -803,7 +824,8 @@ impl Editor {
             }
         }
         if let Some(hand) = self.hand_at(at).filter(|_| !again) {
-            let from = self.starts(ui);
+            self.make_own(ui);
+            let from = self.starts(ui, &self.picked());
             self.draft.begin();
             self.drag = Some(Drag::Size {
                 start: at,
@@ -812,7 +834,13 @@ impl Editor {
             });
             return;
         }
-        if again && !self.simple {
+        if again && self.simple {
+            if self.main().is_some() {
+                self.go_in(None);
+            }
+            return;
+        }
+        if again {
             let line = self.line_at(ui, start);
             let own = self.main().and_then(|i| line.iter().position(|l| *l == i));
             let next = own.map_or(line.first(), |n| line.get(n + 1)).copied();
@@ -845,7 +873,7 @@ impl Editor {
                 self.select(&list);
             }
             Some(i) if !list.contains(&i) => self.select(&[i]),
-            None if !self.simple => self.select(&[]),
+            None if !mods.shift => self.select(&[]),
             _ => {}
         }
         self.drag = Some(Drag::Press {
@@ -862,8 +890,11 @@ impl Editor {
         let by = |s: [f32; 2]| [(at[0] - s[0]) / self.zoom, (at[1] - s[1]) / self.zoom];
         match drag {
             Drag::Press { start, hit } if far(at, start) => {
+                if hit {
+                    self.make_own(ui);
+                }
                 self.fresh(ui);
-                let from = self.starts(ui);
+                let from = self.starts(ui, &self.with_others(&self.picked()));
                 if hit && self.stays() {
                     self.drag = None;
                     return;
@@ -884,7 +915,12 @@ impl Editor {
             }
             Drag::Move { start, from } => {
                 let around = from.first().map_or(0., |s| s.around.degrees());
-                let by = self.snap(&from, spin(by(start), [0.; 2], -around));
+                let mut by = spin(by(start), [0.; 2], -around);
+                if self.alt {
+                    self.guides.clear();
+                } else {
+                    by = self.snap(&from, by);
+                }
                 if let Err(e) = self.move_all(&from, by) {
                     self.say(e);
                 }
@@ -899,7 +935,7 @@ impl Editor {
                         // Something held in the middle grows on both sides.
                         let middle = s.texts.get("x").is_some_and(|t| t.contains('%'));
                         let d = by[0] * f32::from(hand[0]) * if middle { 2. } else { 1. };
-                        self.scale_to(s.own * (s.area.w + d) / s.area.w.max(1.));
+                        self.grow_to(s, (s.area.w + d) / s.area.w.max(1.));
                     }
                 } else if let Err(e) = self.resize(&from, hand, by) {
                     self.say(e);
@@ -930,6 +966,12 @@ impl Editor {
                 start,
                 moving,
             } if moving || far(at, start) => {
+                let mut layer = layer;
+                if !moving && self.within.is_some() {
+                    self.select(&[layer]);
+                    self.make_own(ui);
+                    layer = self.main().unwrap_or(layer);
+                }
                 self.drag = Some(Drag::Row {
                     layer,
                     start,
@@ -1102,6 +1144,10 @@ impl Editor {
             }
             Drag::Around { start } => {
                 let around = between(start, end.unwrap_or(start));
+                if self.simple {
+                    let list = self.touched(&around);
+                    return self.select(&list);
+                }
                 let line = self.line_at(ui, start);
                 let scope = line
                     .iter()
@@ -1219,6 +1265,31 @@ impl Editor {
         if !self.simple {
             turned(&mut out, "page", self.page_area(), "", 0.);
         }
+        // Everything around the element whose parts change is darker.
+        if let Some(i) = self.scope().filter(|_| !self.trying) {
+            let a = grown(self.outline(&self.layers[i]), 6.);
+            let [w, h] = self.window;
+            let (r, b) = (a.x + a.w, a.y + a.h);
+            for (x, y, w, h) in [
+                (0., 0., w, a.y),
+                (0., b, w, h - b),
+                (0., a.y, a.x, a.h),
+                (r, a.y, w - r, a.h),
+            ] {
+                turned(
+                    &mut out,
+                    "dim",
+                    Area {
+                        x,
+                        y,
+                        w: w.max(0.),
+                        h: h.max(0.),
+                    },
+                    "",
+                    0.,
+                );
+            }
+        }
         if self.trying {
             return out.into_iter().collect();
         }
@@ -1227,22 +1298,15 @@ impl Editor {
         };
         let turn = |i: usize| self.layers[i].turn.degrees();
         if self.simple {
-            let place = |i: usize| grown(self.outline(&self.layers[i]), 5.);
+            let place = |i: usize| self.outline(&self.layers[i]);
             let tops = self.tops().into_iter();
             let tops: Vec<_> = tops.filter(|i| self.layers[*i].shown).collect();
             let over = self.pointer.filter(|p| !self.over_panel(*p));
             let over = over.and_then(|p| self.aim(ui, self.to_page(p), false));
             for i in tops.iter().filter(|i| !picked.contains(i)) {
-                let a = place(*i);
                 let name = self.name(*i).0;
-                // Names stay away where they would cover another part.
-                let wide = 12. + 7. * name.chars().count() as f32;
-                let free = tops.iter().filter(|o| *o != i).all(|o| {
-                    let b = place(*o);
-                    b.x >= a.x + wide || b.x + b.w <= a.x || b.y >= a.y || b.y + b.h <= a.y - 18.
-                });
-                let name = if free || over == Some(*i) { &name } else { "" };
-                add("part", a, name, turn(*i));
+                let name = if over == Some(*i) { &name } else { "" };
+                add("part", place(*i), name, turn(*i));
             }
         }
         let quiet = matches!(self.drag, None | Some(Drag::Press { .. }));
@@ -1274,12 +1338,18 @@ impl Editor {
                 continue;
             }
             let a = self.outline(l);
-            let a = if self.simple { grown(a, 5.) } else { a };
             let size = format!("{} by {}", l.area.w.round(), l.area.h.round());
             add(
                 if l.part { "used" } else { "pick" },
                 a,
-                &if self.simple { self.name(*i).0 } else { size },
+                &match &self.drag {
+                    _ if !self.simple => size,
+                    Some(Drag::Move { .. }) if Some(i) == picked.last() => self.whereabouts(*i),
+                    Some(Drag::Size { .. }) => {
+                        format!("{}%", (self.scale_now(*i) * l.scale * 100.).round())
+                    }
+                    _ => String::new(),
+                },
                 turn(*i),
             );
             if picked.len() == 1
@@ -1287,7 +1357,9 @@ impl Editor {
                 && !l.locked
                 && !matches!(self.drag, Some(Drag::Move { .. }))
             {
-                for (x, y) in [(0., 0.), (1., 0.), (0., 1.), (1., 1.)] {
+                let one = self.inner_corner(&a).map(|n| f32::from(n.max(0)));
+                let all = [[0., 0.], [1., 0.], [0., 1.], [1., 1.]];
+                for [x, y] in { all }.into_iter().filter(|c| !self.simple || *c == one) {
                     let corner = [a.x + a.w * x, a.y + a.h * y];
                     let [x, y] = spin(corner, middle(a), turn(*i));
                     add("grip", Area { x, y, w: 0., h: 0. }, "", turn(*i));

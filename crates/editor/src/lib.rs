@@ -3,8 +3,10 @@
 //!
 //! The host shows an [`Editor`] around a [`Ui`], passes on input and carries
 //! out what [`Editor::take`] returns.
+mod arrange;
 mod canvas;
 mod fields;
+mod inside;
 mod pictures;
 pub mod source;
 mod stage;
@@ -27,7 +29,24 @@ use std::{
 };
 
 const LOOK: &str = include_str!("editor.kui");
-const FONT: &[u8] = include_bytes!("../../../themes/kestrel/Manrope.ttf");
+const FONTS: [(&str, &[u8]); 3] = [
+    (
+        "Manrope.ttf",
+        include_bytes!("../../../themes/kestrel/Manrope.ttf"),
+    ),
+    (
+        "Jersey10-Regular.ttf",
+        include_bytes!("../../../themes/kestrel/Jersey10-Regular.ttf"),
+    ),
+    (
+        "Jersey15-Regular.ttf",
+        include_bytes!("../../../themes/kestrel/Jersey15-Regular.ttf"),
+    ),
+];
+/// What says where something is, apart from what it is.
+const PLACE: [&str; 9] = [
+    "left", "right", "top", "bottom", "x", "y", "scale", "hidden", "margin",
+];
 const CONTRACT: Contract = Contract {
     data: &[
         "full",
@@ -55,8 +74,49 @@ const CONTRACT: Contract = Contract {
         "rulers",
         "frame",
         "refused",
+        // Arranging whole elements, see `arrange.rs`.
+        "elements",
+        "one",
+        "many",
+        "side",
+        "some",
+        "beside",
+        "menu",
+        "copied",
+        "offers",
+        "hud",
+        "fonts",
+        "listening",
+        // Changing the parts of one, see `inside.rs`.
+        "within",
+        "places",
     ],
     actions: &[
+        ("enter", 1),
+        ("side", 1),
+        ("card", 1),
+        ("turn", 1),
+        ("go_x", 1),
+        ("go_y", 1),
+        ("spot", 2),
+        // These are the host's. See `Out::Do`.
+        ("option_press", 1),
+        ("option_choose", 2),
+        ("option_slide", 2),
+        ("option_type", 2),
+        ("option_reset", 1),
+        ("key_listen", 1),
+        ("plugin_set", 2),
+        ("hud_theme", 1),
+        ("hud_make", 0),
+        ("hud_rename", 1),
+        ("hud_delete", 0),
+        ("hud_colors", 2),
+        ("hud_mix", 1),
+        ("hud_font", 2),
+        ("hud_plugin", 2),
+        ("hud_same", 0),
+        ("hud_share", 1),
         ("tool", 1),
         ("row", 1),
         ("fold", 1),
@@ -101,6 +161,13 @@ pub enum Out {
     Paste,
     /// Let someone choose a picture for [`Editor::bring`].
     Picture,
+    /// Carry out one of the host's own actions, such as `option_press`. The number is the
+    /// version that its settings have afterwards.
+    Do(u64, String, Vec<Value>),
+    /// Edit the menus instead of the HUD, or the other way around.
+    Other,
+    /// Go back to how the host's settings were in this version.
+    Back(u64),
     Close,
     Minimize,
     Maximize,
@@ -185,15 +252,36 @@ pub struct Editor {
     drop: Option<canvas::Drop>,
     paint: Option<Paint>,
     note: (String, f64),
-    bar: Option<[f32; 2]>,
+    /// Whether the note offers to undo what it tells about.
+    offers: bool,
+    /// How far down the bar is.
+    bar: f32,
+    /// Where the panel beside an element is, and how high it can be.
+    beside: [f32; 3],
+    facts: HashMap<&'static str, Value>,
+    owned: (Option<Rc<Theme>>, Vec<arrange::Owned>),
+    /// The list that shows when nothing is chosen.
+    side: String,
+    menu: Option<[f32; 2]>,
+    /// The element whose parts are being changed.
+    within: Option<String>,
+    /// The plugin whose look was copied, and its element's name.
+    copied: Option<(String, String)>,
+    some: bool,
+    alt: bool,
+    /// How many versions the host's settings had.
+    count: u64,
+    /// The text that the host has.
+    saved: Rc<str>,
     now: f64,
     out: Vec<Out>,
 }
 
 fn chrome() -> Result<Theme> {
-    let read = |name: &str| match name {
-        "Manrope.ttf" => Ok(FONT.to_vec()),
-        _ => Err(io::ErrorKind::NotFound.into()),
+    let read = |name: &str| {
+        let font = FONTS.iter().find(|f| f.0 == name);
+        font.map(|f| f.1.to_vec())
+            .ok_or_else(|| io::ErrorKind::NotFound.into())
     };
     Theme::from_source(LOOK, read, CONTRACT, None)
 }
@@ -250,7 +338,19 @@ impl Editor {
             drop: None,
             paint: None,
             note: Default::default(),
-            bar: None,
+            offers: false,
+            bar: 8.,
+            beside: [8., 8., 400.],
+            facts: HashMap::new(),
+            owned: (None, Vec::new()),
+            side: String::new(),
+            menu: None,
+            within: None,
+            copied: None,
+            some: false,
+            alt: false,
+            count: 0,
+            saved: setup.text.into(),
             now: 0.,
             out: Vec::new(),
         })
@@ -273,12 +373,16 @@ impl Editor {
     }
     pub fn say(&mut self, note: impl Into<String>) {
         self.note = (note.into(), self.now + 6.);
+        self.offers = false;
     }
     /// The file changed somewhere else.
     pub fn adopt(&mut self, text: &str) {
         if *text != *self.draft.now.text {
             match self.draft.replace(text) {
-                Ok(()) => self.keys.clear(),
+                Ok(()) => {
+                    self.keys.clear();
+                    self.saved = self.draft.now.text.clone();
+                }
                 Err(e) => self.say(format!(
                     "The file has a problem, so your last version still shows. {e}"
                 )),
@@ -309,7 +413,7 @@ impl Editor {
         self.draft.begin();
         if let Err(e) = f(self) {
             if !inside {
-                self.draft.give_up();
+                self.give_up();
             }
             return self.say(e);
         }
@@ -319,7 +423,25 @@ impl Editor {
     }
     fn keep(&mut self) {
         if self.draft.end() {
-            self.out.push(Out::Save(self.draft.now.text.to_string()));
+            self.save();
+        }
+    }
+    fn save(&mut self) {
+        if *self.saved != *self.draft.now.text {
+            self.saved = self.draft.now.text.clone();
+            self.out.push(Out::Save(self.saved.to_string()));
+        }
+    }
+    /// Take back a change that is still going on.
+    fn give_up(&mut self) {
+        let was = self.draft.now.outside;
+        self.draft.give_up();
+        self.follow_back(was);
+    }
+    fn follow_back(&mut self, was: u64) {
+        let now = self.draft.now.outside;
+        if now != was {
+            self.out.push(Out::Back(now));
         }
     }
     /// Finish whatever is going on.
@@ -413,6 +535,9 @@ impl Editor {
     /// The name of a layer and a note to tell it from others.
     fn name(&self, i: usize) -> (String, String) {
         let layer = &self.layers[i];
+        if let Some(own) = self.owned_of(i).filter(|_| !layer.part) {
+            return (self.title(own), String::new());
+        }
         let doc = &self.draft.now;
         let short = |s: &str| s.chars().take(40).collect::<String>();
         if layer.part {
@@ -449,11 +574,47 @@ impl Editor {
         for command in self.chrome.take_commands() {
             let text = |i: usize| command.args[i].text().to_string();
             let num = |i: usize| command.args[i].num().unwrap_or(0.) as f32;
-            let changes = ["put", "flip", "clear", "add", "scrub", "slide_to", "resize"];
+            let changes = [
+                "put", "flip", "clear", "add", "scrub", "slide_to", "resize", "go_x", "go_y",
+                "spot",
+            ];
+            self.menu = None;
+            if changes.contains(&&*command.name) && *command.name != *"scrub" {
+                self.make_own(ui);
+            }
             if changes.contains(&&*command.name) && self.stays() {
                 continue;
             }
             match &*command.name {
+                "enter" => match &*text(0) {
+                    "hud" | "menus" => {
+                        self.settle();
+                        self.out.push(Out::Other);
+                    }
+                    name => self.go_in(Some(name.into())),
+                },
+                "side" => {
+                    let to = text(0);
+                    self.select(&[]);
+                    self.side = if self.side == to { String::new() } else { to };
+                }
+                "card" => self.card(num(0) as usize, true),
+                "turn" => self.card(num(0) as usize, false),
+                "go_x" | "go_y" => self.go_to(ui, &*command.name == "go_x", &text(0)),
+                "spot" => self.put_spot(ui, num(0) as usize, num(1) as usize),
+                "key_listen" => {
+                    let n = self.draft.now.outside;
+                    self.out.push(Out::Do(n, "key_listen".into(), command.args));
+                }
+                name if name.starts_with("option_")
+                    || name.starts_with("hud_")
+                    || name == "plugin_set" =>
+                {
+                    self.ask(name, command.args);
+                    if name == "hud_delete" {
+                        self.tell("The theme is deleted.");
+                    }
+                }
                 "tool" => {
                     self.tool = text(0);
                     self.trying = false;
@@ -568,14 +729,35 @@ impl Editor {
 
     pub(crate) fn act(&mut self, ui: &mut Ui, name: &str) {
         let changes = [
-            "delete", "cut", "group", "ungroup", "forward", "back", "hide", "reset", "spread",
+            "delete",
+            "cut",
+            "group",
+            "ungroup",
+            "forward",
+            "back",
+            "hide",
+            "reset",
+            "spread",
+            "spread_x",
+            "spread_y",
+            "bigger",
+            "smaller",
+            "own_delete",
         ];
         if changes.contains(&name) && self.stays() {
+            return;
+        }
+        if changes.contains(&name) && !self.simple {
+            self.make_own(ui);
+        }
+        if self.arrange_act(ui, name) {
             return;
         }
         match name {
             "undo" | "redo" => {
                 self.settle();
+                let was = self.draft.now.outside;
+                self.note.0.clear();
                 let done = if name == "undo" {
                     self.draft.undo()
                 } else {
@@ -585,7 +767,8 @@ impl Editor {
                     self.sets.clear();
                     self.keys = vec![0; self.draft.now.picked.len()];
                     self.paint = None;
-                    self.out.push(Out::Save(self.draft.now.text.to_string()));
+                    self.save();
+                    self.follow_back(was);
                 }
             }
             "done" => {
@@ -600,11 +783,10 @@ impl Editor {
                 }
                 self.select(&[]);
             }
-            "all" => {
-                self.simple = false;
-                self.fit = true;
-                ui.reveal = false;
-            }
+            "parts" => self.go_in(None),
+            "outside" => self.go_out(ui),
+            "part_back" => self.part_back(),
+            "add_text" | "add_picture" | "add_box" => self.add_inside(ui, &name[4..]),
             "fit" => self.fit = true,
             "full" => self.zoom_to(self.base, None),
             "closer" => self.zoom_to(self.zoom * 1.25, None),
@@ -635,13 +817,18 @@ impl Editor {
             "forward" | "back" => self.reorder(name == "forward"),
             "hide" => self.toggle(ui, "hidden"),
             "lock" => self.lock(ui),
-            "spread" => self.spread(ui),
+            "spread" => self.spread(ui, None),
+            "spread_x" | "spread_y" => self.spread(ui, Some(name == "spread_x")),
             "border_open" => self.open_border(ui),
             "border_use" => self.use_border(),
             "border_file" => self.out.push(Out::Picture),
             "border_close" => self.border = None,
             "refused_ok" => self.refused.clear(),
-            "reset" => self.reset(false),
+            "reset" => {
+                self.draft.begin();
+                self.reset(false);
+                self.sizes_back(false);
+            }
             "reset_all" => self.reset(true),
             "part" => {
                 let doc = &self.draft.now;
@@ -838,9 +1025,6 @@ impl Editor {
     }
     /// Put positions back to where the theme had them at first.
     fn reset(&mut self, all: bool) {
-        const PLACE: [&str; 9] = [
-            "left", "right", "top", "bottom", "x", "y", "scale", "hidden", "margin",
-        ];
         let Some(first) = self.first.as_ref().map(|f| f.now.clone()) else {
             return;
         };
@@ -1063,6 +1247,9 @@ impl Editor {
             return Grab::None;
         };
         let panel = self.over_panel(at);
+        if !panel && self.menu.take().is_some() {
+            return Grab::None;
+        }
         let grab = self.chrome.pointer_down();
         self.work(ui);
         if panel {
@@ -1107,6 +1294,21 @@ impl Editor {
             }),
             _ => None,
         };
+    }
+    /// The right button shows what can be done with an element.
+    pub fn open_menu(&mut self, ui: &mut Ui) {
+        let Some(at) = self.pointer.filter(|p| self.simple && !self.over_panel(*p)) else {
+            return;
+        };
+        self.settle();
+        self.menu = None;
+        let Some(i) = self.aim(ui, self.to_page(at), false) else {
+            return self.select(&[]);
+        };
+        if !self.picked().contains(&i) {
+            self.select(&[i]);
+        }
+        self.menu = Some(at);
     }
     pub fn wheel(&mut self, ui: &mut Ui, x: f32, y: f32, mods: Mods) {
         let Some(at) = self.pointer else { return };
@@ -1197,7 +1399,8 @@ impl Editor {
             }
             return;
         }
-        let by = if mods.shift { 10. } else { 1. };
+        let far = if self.simple { 8. } else { 10. };
+        let by = if mods.shift { far } else { 1. };
         match name {
             "arrowleft" => return self.nudge(ui, [-by, 0.]),
             "arrowright" => return self.nudge(ui, [by, 0.]),
@@ -1209,29 +1412,38 @@ impl Editor {
                     self.refused.clear();
                 } else if self.border.is_some() {
                     self.border = None;
+                } else if self.menu.take().is_some() {
                 } else if self.drag.is_some() {
                     self.drag = None;
                     self.drop = None;
                     self.guides.clear();
-                    self.draft.give_up();
+                    self.give_up();
                 } else if self.paint.is_some() {
                     self.paint = None;
                 } else if self.tool != "move" {
                     self.tool = "move".into();
-                } else if self.simple {
-                    self.act(ui, "done");
+                } else if self.simple && self.draft.now.picked.is_empty() {
+                    if self.side.is_empty() {
+                        self.act(ui, "done");
+                    }
+                    self.side.clear();
+                } else if self.within.is_some() {
+                    let own = self.main();
+                    let inner = own.is_some() && own != self.scope();
+                    self.act(ui, if inner { "parent" } else { "outside" });
                 } else {
                     self.select(&[]);
                 }
                 return;
             }
             "tab" => return self.act(ui, if mods.shift { "previous" } else { "next" }),
-            "enter" if self.simple => return self.act(ui, "done"),
             _ => {}
         }
         if self.simple {
-            if matches!(name, "delete" | "backspace") {
-                self.act(ui, "hide");
+            match name {
+                "delete" | "backspace" => self.act(ui, "off"),
+                "a" if mods.ctrl => self.act(ui, "select_all"),
+                _ => {}
             }
             return;
         }
@@ -1390,21 +1602,22 @@ impl Editor {
         (self.window, self.page, self.base) = (size, page, base);
         ui.update(now, page);
         ui.take_problem();
-        if !self.trying || self.simple {
-            ui.take_commands();
-        }
         ui.take_commands();
         self.layers = ui.layers();
+        self.own();
         let picked = self.picked();
         for (key, i) in self.keys.iter_mut().zip(&picked) {
             *key = self.layers[*i].key;
         }
-        if self.simple && picked.is_empty() && self.draft.now.picked.is_empty() {
-            let first = self.tops().into_iter().find(|i| self.layers[*i].shown);
-            if let Some(i) = first {
-                self.select(&[i]);
-            }
-        }
+        self.trace(ui);
+        self.look();
+        let data = self.data(ui);
+        self.chrome.calm = false;
+        self.chrome.set_data(data);
+        self.chrome.update(now, size);
+    }
+    /// Find where the properties of what is chosen are written.
+    fn trace(&mut self, ui: &Ui) {
         let list = self.picked();
         self.sets = list
             .iter()
@@ -1415,11 +1628,6 @@ impl Editor {
                     .collect()
             })
             .collect();
-        self.look();
-        let data = self.data(ui);
-        self.chrome.calm = false;
-        self.chrome.set_data(data);
-        self.chrome.update(now, size);
     }
 
     /// The rows of the layers panel: what can be seen of the tree.
@@ -1427,6 +1635,9 @@ impl Editor {
         let mut out = Vec::new();
         let mut closed: Option<usize> = None;
         for (i, l) in self.layers.iter().enumerate() {
+            if !self.in_scope(i) {
+                continue;
+            }
             if closed.is_some_and(|d| l.depth > d) {
                 continue;
             }
@@ -1452,6 +1663,7 @@ impl Editor {
         self.follow = false;
         self.scroll = self.scroll.min(rows.len() as f32 * ROW - high).max(0.);
         let from = (self.scroll / ROW) as usize;
+        let outer = self.scope().map_or(0, |s| self.layers[s].depth);
         let count = (high / ROW) as usize + 2;
         let shown = rows
             .iter()
@@ -1466,7 +1678,7 @@ impl Editor {
                     ("id", l.key.to_string().as_str().into()),
                     ("i", (*i as f64).into()),
                     ("y", f64::from(n as f32 * ROW - self.scroll).into()),
-                    ("in", f64::from(l.depth.min(9) as u8).into()),
+                    ("in", f64::from((l.depth - outer).min(9) as u8).into()),
                     ("name", name.as_str().into()),
                     ("note", note.as_str().into()),
                     ("kind", l.kind.into()),
@@ -1535,7 +1747,6 @@ impl Editor {
             });
         let colors: Value = colors.take(40).collect();
         let percent = format!("{}%", (self.zoom / self.base * 100.).round());
-        let [bx, by] = self.bar.unwrap_or([8., 8.]);
         [
             ("full", (!self.simple).into()),
             ("windowed", self.windowed.into()),
@@ -1550,22 +1761,31 @@ impl Editor {
             ("marks", self.marks(ui, &picked)),
             ("rows", shown),
             ("rows_high", f64::from(rows.len() as f32 * ROW).into()),
-            ("states", self.states(ui)),
+            (
+                "states",
+                match self.within {
+                    Some(_) => Value::List(Default::default()),
+                    None => self.states(ui),
+                },
+            ),
             ("groups", fields::shown(&groups)),
             ("adds", adds),
             ("head", head),
-            (
-                "bar",
-                Value::map([
-                    ("x", f64::from(bx).into()),
-                    ("y", f64::from(by).into()),
-                    ("away", matches!(self.drag, Some(Drag::Move { .. })).into()),
-                ]),
-            ),
             ("paint", paint),
             ("colors", colors),
             ("sized", self.sized.as_str().into()),
             ("rulers", self.rulers()),
+            (
+                "within",
+                self.owned
+                    .1
+                    .iter()
+                    .find(|o| Some(&o.name) == self.within.as_ref())
+                    .map_or(Value::Null, |o| {
+                        Value::map([("name", self.title(o).as_str().into())])
+                    }),
+            ),
+            ("places", self.places()),
             ("frame", self.border_data()),
             ("refused", self.refused.as_str().into()),
             (
@@ -1575,8 +1795,10 @@ impl Editor {
                     .into(),
             ),
         ]
+        .into_iter()
+        .chain(self.arrange_data())
         .map(|(k, v)| (k.to_string(), v))
-        .into()
+        .collect()
     }
     fn head(&self, ui: &Ui, i: usize, count: usize) -> Value {
         let doc = &self.draft.now;
@@ -1597,10 +1819,13 @@ impl Editor {
                     n => format!("A part of this theme, used in {n} places."),
                 });
             } else if let Some(p) = self.above(i).find(|p| self.layers[*p].part) {
-                about.push(format!(
-                    "Inside {}. Changes show everywhere it is used.",
-                    self.name(p).0
-                ));
+                about.push(match &self.within {
+                    Some(own) => format!("Changes only show in {own}."),
+                    None => format!(
+                        "Inside {}. Changes show everywhere it is used.",
+                        self.name(p).0
+                    ),
+                });
             }
             if twins > 1 && !l.part {
                 about.push(format!("Shown {twins} times from one line in the file."));
@@ -1617,6 +1842,10 @@ impl Editor {
             ("note", note.as_str().into()),
             ("about", about.join(" ").as_str().into()),
             ("part", l.part.into()),
+            (
+                "back",
+                (Some(i) == self.scope() && self.as_it_came().is_some()).into(),
+            ),
             ("count", (count as f64).into()),
             ("locked", l.locked.into()),
             (
@@ -1712,7 +1941,7 @@ impl Editor {
         self.chrome
             .pieces()
             .iter()
-            .any(|p| p.0 == "panel" && p.3 && p.1.contains(at))
+            .any(|p| p.0 != "layers" && p.3 && p.1.contains(at))
     }
 }
 
@@ -1738,7 +1967,7 @@ mod tests {
     use super::*;
 
     const PAGE: Contract = Contract {
-        data: &["status"],
+        data: &["status", "plugins"],
         actions: &[("go", 0)],
     };
     const TEXT: &str = r##"theme { api: 1  name: "Test" }
@@ -1766,9 +1995,12 @@ screen main {
             Self::with(simple, std::env::temp_dir().join("kestrel-editor-none"))
         }
         fn with(simple: bool, folder: PathBuf) -> Self {
+            Self::of(TEXT, simple, folder)
+        }
+        fn of(text: &str, simple: bool, folder: PathBuf) -> Self {
             let none = |_: &str| Err(io::ErrorKind::NotFound.into());
             let own = folder.clone();
-            let theme = Theme::from_source(TEXT, none, PAGE, None).unwrap();
+            let theme = Theme::from_source(text, none, PAGE, None).unwrap();
             let mut ui = Ui::new(
                 Rc::new(theme),
                 "main",
@@ -1777,8 +2009,8 @@ screen main {
             );
             let setup = Setup {
                 title: "Test",
-                text: TEXT,
-                first: Some(TEXT),
+                text,
+                first: Some(text),
                 read: Box::new(move |name| std::fs::read(own.join(name))),
                 contract: PAGE,
                 simple,
@@ -2052,7 +2284,8 @@ screen main {
         assert!(!w.editor.text().contains("left: 40"));
         w.has("right: 20");
         w.has("bottom: 35");
-        w.press("Reset");
+        w.press("Scale and position, closed");
+        w.press("Reset its place");
         w.has("left: 40");
         assert!(!w.editor.text().contains("bottom: 35"));
         // Hold the large row over the badge. The badge can still be reached.
@@ -2061,5 +2294,259 @@ screen main {
         w.click(w.on(90., 55.));
         let badge = w.editor.main().map(|i| w.editor.name(i).0);
         assert_eq!(badge.as_deref(), Some("Badge"));
+    }
+
+    /// Two readouts that share a part, and what a host says about their plugins.
+    const HUD: &str = r##"theme { api: 1  name: "Test" }
+part Plate(name) { row { height: 20  padding: [0, 8]  fill: #222222  Word(name) } }
+part Word(name) { text { text: name  size: 12 } }
+screen main {
+  let speed = plugins.speed
+  if plugins.fps.on { box { label: "FPS"  absolute: true  left: 8  top: 8  Plate("240") } }
+  if speed.on { box { label: "Speed"  absolute: true  left: 8  top: 30  Plate("4.3") } }
+  box { label: "Clock"  absolute: true  right: 8  bottom: 8  width: 60  height: 20  fill: #222222 }
+}
+"##;
+    fn hud() -> Walk {
+        let mut w = Walk::of(HUD, true, std::env::temp_dir().join("kestrel-editor-none"));
+        w.tell(true);
+        w.wait();
+        w.wait();
+        w
+    }
+    impl Walk {
+        /// Say which plugins are on, like a host does.
+        fn tell(&mut self, fps: bool) {
+            let plugin = |id: &'static str, on: bool| {
+                let size = Value::map([
+                    ("id", format!("plugin.{id}.look_size").as_str().into()),
+                    ("label", "Scale".into()),
+                    ("kind", "slider".into()),
+                    ("text", "1x".into()),
+                    ("at", 0.2.into()),
+                    ("step", 0.02.into()),
+                ]);
+                let word = Value::map([
+                    ("id", format!("plugin.{id}.word").as_str().into()),
+                    ("label", "Its word".into()),
+                    ("kind", "toggle".into()),
+                    ("on", true.into()),
+                ]);
+                Value::map([
+                    ("id", id.into()),
+                    ("group", "HUD".into()),
+                    ("on", on.into()),
+                    ("settings", [word, size].into_iter().collect()),
+                ])
+            };
+            let list = [plugin("fps", fps), plugin("speed", true)];
+            let on = |on: bool| Value::map([("on", on.into())]);
+            let seen = Value::map([("fps", on(fps)), ("speed", on(true))]);
+            self.ui.set_data([("plugins".to_string(), seen)].into());
+            self.editor.fact("plugins", list.into_iter().collect());
+        }
+        fn asked(&mut self) -> Vec<Out> {
+            self.editor.take()
+        }
+        fn hold(&mut self, name: &str, mods: Mods) {
+            self.editor.key(&mut self.ui, name, mods, false);
+            self.wait();
+            self.wait();
+        }
+        fn sees(&self, text: &str) -> bool {
+            self.editor
+                .chrome
+                .shown_text()
+                .iter()
+                .any(|t| t.contains(text))
+        }
+    }
+
+    #[test]
+    fn an_element_has_its_plugins_settings_beside_it() {
+        let mut w = hud();
+        let of = |w: &Walk| {
+            w.editor
+                .owned
+                .1
+                .iter()
+                .map(|o| o.plugin.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of(&w), ["fps", "speed", ""]);
+        assert!(w.sees("Drag to move"));
+        w.click(w.on(14., 14.));
+        w.press("Its word, on");
+        let word = Value::from("plugin.fps.word");
+        assert_eq!(w.asked(), [Out::Do(1, "option_press".into(), vec![word])]);
+        w.press("Scale and position, closed");
+        w.press("Larger");
+        assert!(matches!(&w.asked()[..], [Out::Do(2, name, _)] if name == "option_slide"));
+        // Places are typed as a distance from the nearest edge.
+        w.press("From the top, 8");
+        w.hold(
+            "a",
+            Mods {
+                ctrl: true,
+                ..Default::default()
+            },
+        );
+        w.editor.insert(&mut w.ui, "90");
+        w.hold("enter", Mods::default());
+        w.has("left: 8  top: 90");
+        w.press("Bottom right");
+        w.has("right: 8  bottom: 30");
+        w.press("FPS, on");
+        assert!(w.sees("FPS is off."));
+        let list = w.asked();
+        assert!(
+            matches!(list.last(), Some(Out::Do(3, name, _)) if name == "plugin_set"),
+            "{list:?}"
+        );
+        w.tell(false);
+        w.wait();
+        // One undo after another, whether the file or the host's settings changed.
+        w.editor.note.1 = f64::MAX;
+        w.press("Undo this");
+        assert_eq!(w.asked(), [Out::Back(2)]);
+        w.tell(true);
+        let ctrl = Mods {
+            ctrl: true,
+            ..Default::default()
+        };
+        w.hold("z", ctrl);
+        assert!(matches!(&w.asked()[..], [Out::Save(_)]));
+        w.hold("z", ctrl);
+        w.hold("z", ctrl);
+        assert_eq!(w.editor.text(), HUD);
+        w.asked();
+        w.hold("z", ctrl);
+        assert_eq!(w.asked(), [Out::Back(0)]);
+        w.hold("y", ctrl);
+        assert_eq!(w.asked(), [Out::Back(1)]);
+    }
+
+    #[test]
+    fn several_are_chosen_lined_up_and_kept_together() {
+        let mut w = hud();
+        w.drag(w.on(300., 200.), w.on(2., 2.));
+        assert!(w.sees("2 chosen"));
+        w.press("Keep together");
+        assert_eq!(w.editor.text().matches("together: \"group 1\"").count(), 2);
+        w.hold("escape", Mods::default());
+        w.drag(w.on(14., 14.), w.on(214., 114.));
+        w.has("left: 208  top: 108");
+        w.has("left: 208  top: 130");
+        w.press("Take apart");
+        assert!(!w.editor.text().contains("together"));
+        w.drag(w.on(214., 114.), w.on(314., 114.));
+        w.has("left: 208  top: 130");
+        w.hold(
+            "a",
+            Mods {
+                ctrl: true,
+                ..Default::default()
+            },
+        );
+        assert!(w.sees("3 chosen"));
+        w.press("Line up at the right");
+        assert_eq!(
+            w.editor.text().matches("right: 8").count(),
+            3,
+            "{}",
+            w.editor.text()
+        );
+        w.press("Lock");
+        assert_eq!(w.editor.text().matches("locked: true").count(), 3);
+        w.hold("delete", Mods::default());
+        assert!(w.sees("3 are off."), "{:?}", w.editor.note);
+    }
+
+    #[test]
+    fn parts_of_one_element_change_without_the_others() {
+        let mut w = hud();
+        w.click(w.on(14., 14.));
+        w.press("Edit its parts");
+        assert!(w.editor.zoom > 2., "It fills the room: {}", w.editor.zoom);
+        assert!(w.sees("FPS") && !w.sees("Clock"));
+        // Straight to the number inside.
+        let at = w.on(20., 18.);
+        w.editor.pointer_moved(&mut w.ui, Some(at));
+        w.editor.pointer_down(
+            &mut w.ui,
+            Mods {
+                ctrl: true,
+                ..Default::default()
+            },
+        );
+        w.editor.pointer_up(&mut w.ui);
+        w.wait();
+        w.press("Size, 12");
+        w.hold(
+            "a",
+            Mods {
+                ctrl: true,
+                ..Default::default()
+            },
+        );
+        w.editor.insert(&mut w.ui, "20");
+        w.hold("enter", Mods::default());
+        w.has("part Word_own1(name) { text { text: name  size: 20 } }");
+        w.has("part Word(name) { text { text: name  size: 12 } }");
+        w.has("top: 8  Plate_own1(\"240\")");
+        w.has("top: 30  Plate(\"4.3\")");
+        for _ in 0..8 {
+            if !w.editor.simple {
+                w.hold("escape", Mods::default());
+            }
+        }
+        assert!(w.editor.simple, "Escape leads back to the HUD");
+        w.press("Edit its parts");
+        w.press("Put it back as it came");
+        assert_eq!(w.editor.text().replace("\n\n", "\n"), HUD);
+        w.press("Add text");
+        w.has("Plate(\"240\")  text { text: \"Text\" }");
+        w.press("What to edit, FPS");
+        w.press("Edit Menus");
+        assert_eq!(w.asked().last(), Some(&Out::Other));
+    }
+
+    #[test]
+    fn changing_the_parts_of_something_off_turns_it_on() {
+        let mut w = hud();
+        w.tell(false);
+        w.wait();
+        w.editor.go_in(Some("FPS".into()));
+        let all = vec!["fps".into(), true.into()];
+        assert_eq!(w.asked(), [Out::Do(1, "plugin_set".into(), all)]);
+    }
+
+    #[test]
+    fn the_right_button_and_the_lists_work() {
+        let mut w = hud();
+        let at = w.on(14., 14.);
+        w.editor.pointer_moved(&mut w.ui, Some(at));
+        w.editor.open_menu(&mut w.ui);
+        w.wait();
+        w.press("Copy its look");
+        let at = w.on(14., 40.);
+        w.editor.pointer_moved(&mut w.ui, Some(at));
+        w.editor.open_menu(&mut w.ui);
+        w.wait();
+        w.press("Paste a look");
+        let all = ["fps", "speed"].map(Value::from).to_vec();
+        assert_eq!(w.asked(), [Out::Do(1, "hud_copy".into(), all)]);
+        w.hold("escape", Mods::default());
+        w.press("Plugins");
+        w.press("Settings of Clock");
+        w.hold("delete", Mods::default());
+        w.has("hidden: true");
+        w.press("Plugins");
+        w.press("Clock, off");
+        assert!(!w.editor.text().contains("hidden"));
+        w.press("New text");
+        w.has("label: \"My text\"");
+        w.press("Delete My text");
+        assert!(!w.editor.text().contains("My text"));
     }
 }

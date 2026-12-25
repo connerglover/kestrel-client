@@ -427,10 +427,12 @@ part Board(p, s) {
     }
   } else {
     let u = look.u * p.set.size
+    // As close as in the game, but never closer than larger letters allow.
+    let line = max(9 * s, 0.64 * look.size * p.set.size)
     column {
       min_width: (wide + 20) * s  padding: [3 * u, (look.side + 1) * u, 5 * u, (look.side + 1) * u]  pixel: look.step * u  radius: look.corner * u  fill: look.back  border: look.line * u  border_color: look.line_color
-      row { height: 12 * s  align: start  justify: center  Runs(b.runs, look, p.set.size) }
-      each r in b.rows { row { height: 9 * s  gap: 10 * u  align: center  Runs(r.runs, look, p.set.size)  box { grow: 1 }  if numbers { T(r.points, look, true, #ff7a6b, p.set.size) } } }
+      row { height: line * 4 / 3  align: start  justify: center  Runs(b.runs, look, p.set.size) }
+      each r in b.rows { row { height: line  gap: 10 * u  align: center  Runs(r.runs, look, p.set.size)  box { grow: 1 }  if numbers { T(r.points, look, true, #ff7a6b, p.set.size) } } }
     }
   }
 }

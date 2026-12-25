@@ -468,6 +468,7 @@ public final class Hooks {
         Views.mouseX = x;
         Views.mouseY = y;
         Native.begin().putInt(0).putFloat(x / scale).putFloat(y / scale);
+        Native.on(Screen.hasAltDown());
         Native.input();
         if (button == 0) {
             Native.begin().putInt(1);

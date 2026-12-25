@@ -163,6 +163,8 @@ Not tried: a side-by-side session with Lunar, other graphics cards, a card built
 
 ## Themes and the editor
 
+The editor's new layout was tried in the test game on 2026-12-24 at 854 by 480, 1280 by 720 and 2560 by 1440: moving, snapping and scaling, settings beside an element, choosing several, the right-click menu, the lists, the HUD's scale and themes, undoing a plugin's setting and a theme, the preview of a larger screen, examples, the parts of single elements, and the switch to the menus. Items follow the HUD while it is zoomed. That run showed that a scoreboard's lines overlapped when the HUD was larger, which is fixed. The launcher's theme editor was looked at as pictures at 1280 by 800 and 960 by 600. Tests cover locking, lining up, keeping together and copies of shared parts. Not tried in a game: setting a key there, Alt, installed fonts and Minecraft's own menus.
+
 Tried in the real game on 2026-12-23 with a profile that has its own `hud.kui`: a rotated hotbar whose items turn with it, a rotated and glowing health bar, a rotated picture from the resource pack, a picture the pack doesn't have (the theme's shows), a round mask, and a border that stretches with the blend mode Add. A locked part stayed in place when dragged, and the full editor opened with rulers and locks. The normal HUD looks the same as before. Multiply, repeating borders, rotated glass, the border dialog and Space evenly were looked at in the launcher's editor.
 
 Limits:

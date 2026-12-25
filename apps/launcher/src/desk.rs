@@ -1118,6 +1118,8 @@ impl Desk {
                 Out::Minimize => asks.push(Ask::Minimize),
                 Out::Maximize => asks.push(Ask::Maximize),
                 Out::Close => self.close_editor(),
+                // Only a HUD in the game has these.
+                Out::Do(..) | Out::Back(_) | Out::Other => {}
             }
         }
         asks
