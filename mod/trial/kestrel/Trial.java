@@ -550,7 +550,8 @@ public final class Trial implements Runnable {
                 World.wanted = Hooks.ready && worlds[0];
                 World.flat = Hooks.ready && worlds[1];
             } else if (words[0].equals("f3")) {
-                client.options.debugEnabled = words[1].equals("1");
+                client.options.debugEnabled = !words[1].equals("0");
+                client.options.debugFpsEnabled = client.options.debugProfilerEnabled = words[1].equals("2");
             } else if (words[0].equals("snap")) {
                 client.inGameHud.getChatHud().addMessage(net.minecraft.client.util.ScreenshotUtils.saveScreenshot(
                         client.runDirectory, client.width, client.height, client.getFramebuffer()));

@@ -135,6 +135,11 @@ public final class Fixes {
         return Extras.sky(world);
     }
 
+    /** The sun or moon is about to be drawn, after what a resource pack has for the sky. */
+    public static void bind(Object textures, Object picture) {
+        Skies.bind(textures, picture);
+    }
+
     // Things that stayed in memory
 
     public static boolean closed(Object manager, Object id) {

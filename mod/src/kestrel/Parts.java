@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mojang.blaze3d.platform.GlStateManager;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -19,6 +20,9 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.hud.DebugHud;
 import net.minecraft.client.gui.hud.InGameHud;
+import net.minecraft.client.gui.hud.SpectatorHud;
+import net.minecraft.client.gui.hud.spectator.SpectatorMenu;
+import net.minecraft.client.gui.hud.spectator.SpectatorMenuCommand;
 import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -34,9 +38,12 @@ import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.scoreboard.ScoreboardObjective;
 import net.minecraft.scoreboard.ScoreboardPlayerScore;
 import net.minecraft.scoreboard.Team;
+import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.MetricsData;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.profiler.Profiler;
 
 /**
  * What the game's own HUD would show, for Kestrel's themes to draw. Places are
@@ -112,6 +119,7 @@ final class Parts {
         JsonObject all = new JsonObject();
         boolean watches = client.interactionManager.isSpectator();
         boolean plays = client.getCameraEntity() instanceof PlayerEntity;
+        watching = watches ? menu(all, client, hud) : null;
         if (!watches && plays) {
             JsonObject bar = new JsonObject();
             bar.addProperty("slot", held);
@@ -150,6 +158,12 @@ final class Parts {
             DebugHud own = Reach.get(hud, InGameHud.class, "t");
             lines.add("left", list(client, Reach.<List<String>>call(own, DebugHud.class, "b", new Class<?>[0])));
             lines.add("right", list(client, Reach.<List<String>>call(own, DebugHud.class, "c", new Class<?>[0])));
+            if (!classic && client.options.debugFpsEnabled) {
+                lines.add("frames", frames(client));
+            }
+            if (!classic && client.options.debugProfilerEnabled) {
+                lines.add("time", time(client));
+            }
             all.add("debug", lines);
         }
         JsonObject weak = Way.weak(client);
@@ -160,6 +174,85 @@ final class Parts {
         if (!text.equals(last)) {
             last = text;
             Native.tell("{\"game\":" + text + "}");
+        }
+    }
+
+    /** How long the last frames took in milliseconds, the latest at the end. */
+    private static JsonArray frames(MinecraftClient client) {
+        MetricsData all = client.getMetricsData();
+        long[] took = all.getSamples();
+        JsonArray list = new JsonArray();
+        for (int i = 0; i < took.length; i++) {
+            list.add(new JsonPrimitive(Math.round(took[all.wrapIndex(all.getCurrentIndex() + i)] / 1e5) / 10.0));
+        }
+        return list;
+    }
+
+    /** Where the time goes. The number keys open a part, and 0 goes back. */
+    private static JsonObject time(MinecraftClient client) {
+        List<?> parts = client.profiler.getData(Reach.<String>get(client, MinecraftClient.class, "aR"));
+        JsonObject time = new JsonObject();
+        JsonArray list = new JsonArray();
+        for (int i = 0; parts != null && i < parts.size(); i++) {
+            Profiler.Section part = (Profiler.Section) parts.get(i);
+            JsonObject one = new JsonObject();
+            one.addProperty("name", part.name.substring(part.name.lastIndexOf('.') + 1));
+            one.addProperty("part", Math.round(part.relativePercentage * 10) / 10.0);
+            one.addProperty("whole", Math.round(part.absolutePercentage * 10) / 10.0);
+            one.addProperty("color", String.format("#%06x", part.getColor() & 0xffffff));
+            if (i > 0) {
+                list.add(one);
+            } else {
+                one.addProperty("name", part.name);
+                time = one;
+            }
+        }
+        time.add("all", list);
+        return time;
+    }
+
+    /** The menu that number keys open for spectators, while it is there. */
+    static SpectatorMenu watching;
+
+    private static SpectatorMenu menu(JsonObject all, MinecraftClient client, InGameHud hud) {
+        SpectatorHud own = hud.getSpectatorHud();
+        SpectatorMenu menu = Reach.get(own, SpectatorHud.class, "i");
+        if (menu == null) {
+            return null;
+        }
+        float left = Reach.<Float>call(own, SpectatorHud.class, "c", new Class<?>[0]);
+        if (left <= 0) {
+            menu.close();
+            return null;
+        }
+        JsonObject bar = new JsonObject();
+        SpectatorMenuCommand chosen = menu.getSelectedCommand();
+        Text name = chosen == SpectatorMenu.BLANK_COMMAND ? menu.getCurrentGroup().getPrompt() : chosen.getName();
+        bar.addProperty("slot", menu.getSelectedSlot());
+        bar.addProperty("left", Math.round(left * 10) / 10f);
+        JsonObject words = words(client, name == null ? "" : name.asFormattedString());
+        words.addProperty("left", 1);
+        bar.add("words", words);
+        JsonArray on = new JsonArray();
+        for (int i = 0; i < 9; i++) {
+            on.add(new JsonPrimitive(menu.getCommand(i).isEnabled()));
+        }
+        bar.add("on", on);
+        all.add("watch", bar);
+        return menu;
+    }
+
+    /** One place of that menu, sixteen of the game's pixels wide. */
+    static void watch(MinecraftClient client, int place) {
+        SpectatorMenuCommand one = watching.getCommand(place);
+        if (one != SpectatorMenu.BLANK_COMMAND) {
+            float light = one.isEnabled() ? 1 : 0.25f;
+            GlStateManager.disableLighting();
+            GlStateManager.enableBlend();
+            GlStateManager.color(light, light, light, 1);
+            client.getTextureManager().bindTexture(SpectatorHud.SPECTATOR_TEXTURE);
+            one.renderIcon(light, 255);
+            GlStateManager.enableLighting();
         }
     }
 
@@ -175,7 +268,7 @@ final class Parts {
         if (!on || !Hooks.ready) {
             return false;
         }
-        if (MinecraftClient.getInstance().options.debugFpsEnabled) {
+        if (classic && MinecraftClient.getInstance().options.debugFpsEnabled) {
             Reach.call(hud, DebugHud.class, "e", new Class<?>[0]);
         }
         return true;

@@ -97,7 +97,7 @@ Everything not listed here passed. All of it is built. The owner's second look i
 - [x] Old animations, sharing one look for all readouts, and more options for them. [Every mod of Lunar and OneClient](docs/mods.md) has its state there. Measured on 2026-12-23 in the original game: holding attack on a block no longer keeps blocking from starting, and the hand swings every four ticks. The mouse wheel for the zoom was only checked in tests.
 - [x] The rest of the owner's list: the block indicator, block highlights, waypoints in the world and an item counter. Built 2026-12-25 without previews, since the owner asked not to be waited for ([docs/mods.md](docs/mods.md)). The owner's look is open.
 - [x] What other clients and launchers have and Kestrel didn't (researched 2026-12-25). In the game: [every mod and what was left out](docs/mods.md) and [fixes and speed](docs/real-game.md). In the launcher: resource packs from Modrinth, time played per profile, who is playing on the servers of the list, larger text, launch options, shortcuts, crash explanations, shared reports and signed updates. Built without previews, since the owner asked not to be waited for. The owner's look is open.
-- [ ] Skies that a resource pack brings for OptiFine aren't supported.
+- [x] Skies that a resource pack brings for OptiFine, while Minecraft draws the sky ([what works](docs/shaders.md#skies-from-resource-packs)).
 - Later: the comparison with Lunar.
 
 Later, once the Rust port is good enough to ship: [make its Minecraft files on the player's computer](docs/prepare.md). Designed, not started.

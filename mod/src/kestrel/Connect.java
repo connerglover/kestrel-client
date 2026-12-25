@@ -131,6 +131,7 @@ public final class Connect {
     /** Instead of the game's own call that places all pictures on one sheet. */
     public static void stitch(Object stitcher, Object atlas, Object resources) {
         Layers.forget();
+        Skies.forget();
         TextureStitcher to = (TextureStitcher) stitcher;
         now = null;
         All all = new All();

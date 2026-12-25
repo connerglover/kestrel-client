@@ -581,6 +581,9 @@ public final class Plugins {
                 GlStateManager.enableDepthTest();
                 client.getItemRenderer().renderInGuiWithOverrides(stack, 0, 0);
                 client.getItemRenderer().renderGuiItemOverlay(client.textRenderer, stack, 0, 0, null);
+            } else if (what == 9 && Parts.watching != null) {
+                GlStateManager.scale(at[2] / 16, at[2] / 16, 1);
+                Parts.watch(client, id);
             } else if (what == 9 && id >= 0 && id < 9 && client.getCameraEntity() instanceof PlayerEntity) {
                 hotbar(client, (PlayerEntity) client.getCameraEntity(), id, at[2] / 16);
             } else if (what == Talk.LINE) {
@@ -1009,6 +1012,16 @@ public final class Plugins {
     /** The game is about to show what F3 does. */
     public static boolean debug(Object hud) {
         return Parts.debug(hud);
+    }
+
+    /** The game is about to draw the menu of spectators. */
+    public static boolean watching() {
+        return Parts.on && Hooks.ready;
+    }
+
+    /** The game is about to draw where its time goes. */
+    public static boolean timed() {
+        return watching() && !Parts.classic;
     }
 
     public static void placed() {

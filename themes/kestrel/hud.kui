@@ -275,17 +275,19 @@ part Plain(words, s, c) { text { text: words  font: "Minecraft"  size: 8 * s  li
 
 part Shady(words, s, c) { text { text: words  font: "Minecraft"  size: 8 * s  line: 1  weight: 400  color: c  shrink: 0  shadow: s  shadow_tint: 0.247 } }
 
+// The hotbar, or the menu of spectators in its place.
 part Hotbar(p, s) {
-  let slot = game.hotbar.slot
+  let bar = game.watch ? game.watch : game.hotbar
+  let slot = bar.slot
   box {
     width: 182 * s  height: 22 * s
     if classic {
       Cut("widgets", 0, 0, 182, 22, 0, 0, s)
-      if p.opt.slide { box { absolute: true  left: 0  top: 0  width: 0  height: 0  x: slot * 20 * s  animate x 90ms  Cut("widgets", 0, 22, 24, 22, 0 - 1, -1, s) } }
-      else { Cut("widgets", 0, 22, 24, 22, slot * 20 - 1, -1, s) }
+      if slot >= 0 and p.opt.slide { box { absolute: true  left: 0  top: 0  width: 0  height: 0  x: slot * 20 * s  animate x 90ms  Cut("widgets", 0, 22, 24, 22, 0 - 1, -1, s) } }
+      else if slot >= 0 { Cut("widgets", 0, 22, 24, 22, slot * 20 - 1, -1, s) }
     } else {
       box { absolute: true  left: 0  top: 0  width: 182 * s  height: 22 * s  pixel: look.step * s  radius: look.corner * s  fill: look.back }
-      box { absolute: true  left: s + (p.opt.slide ? 0 : slot * 20 * s)  x: p.opt.slide ? slot * 20 * s : 0  animate x 90ms  top: s  width: 20 * s  height: 20 * s  pixel: look.step * s  radius: look.corner * s  fill: alpha(look.text, 0.14)  border: s  border_color: look.text }
+      if slot >= 0 { box { absolute: true  left: s + (p.opt.slide ? 0 : slot * 20 * s)  x: p.opt.slide ? slot * 20 * s : 0  animate x 90ms  top: s  width: 20 * s  height: 20 * s  pixel: look.step * s  radius: look.corner * s  fill: alpha(look.text, 0.14)  border: s  border_color: look.text } }
     }
     each n in [0, 1, 2, 3, 4, 5, 6, 7, 8] {
       box { absolute: true  left: (3 + 20 * n) * s  top: 3 * s  width: 16 * s  height: 16 * s  piece: "hot " + n }
@@ -513,6 +515,36 @@ part Board(p, s) {
     }
   }
 }
+// How long the last frames took, with lines at 60 and 30 of them in a second.
+part Frames(all, s) {
+  column {
+    padding: 4 * s  gap: 3 * s  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back
+    box {
+      height: 68 * s  width: len(all) * s
+      box { absolute: true  left: 0  right: 0  bottom: 34 * s  height: max(1, s / 2)  fill: alpha(look.text, 0.35) }
+      box { absolute: true  left: 0  right: 0  top: 0  height: max(1, s / 2)  fill: alpha(look.text, 0.35) }
+      row { absolute: true  left: 0  right: 0  bottom: 0  height: 68 * s  align: end  each ms in all { box { width: s  height: max(1, min(68, ms * 2.04)) * s  fill: ms > 33.4 ? look.bad : ms > 16.7 ? look.warn : look.good } } }
+    }
+    T("Lines at 60 and 30 frames in a second", look, false, look.words, 0.8)
+  }
+}
+// Which part of the game takes how much of its time.
+part Time(t, s) {
+  column {
+    width: 170 * s  padding: 5 * s  gap: 2 * s  pixel: look.step * look.u  radius: look.corner * look.u  fill: look.back
+    row { gap: 4 * s  T(t.name, look, true, look.text, 0.9)  box { grow: 1 }  T(t.whole + "%", look, true, look.text, 0.9) }
+    row { height: 6 * s  each p in t.all { box { width: 160 * s * p.part / 100  height: 6 * s  fill: p.color } } }
+    each p in t.all {
+      row {
+        gap: 4 * s  align: center
+        box { width: 5 * s  height: 5 * s  fill: p.color }
+        T(p.name == "unspecified" ? "Not measured" : index < 9 ? (index + 1) + "  " + p.name : p.name, look, false, look.text, 0.8)
+        box { grow: 1 }
+        T(p.part + "%", look, false, look.words, 0.8)
+      }
+    }
+  }
+}
 // What F3 shows, on one side.
 part Facts(lines, far, back, s) {
   column {
@@ -640,7 +672,8 @@ screen hud {
     let aside = classic ? gui.right : 0
     let below = classic ? gui.down : 0
     let on = plugins.hotbar
-    if on.on and game.hotbar { box { label: "Hotbar"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 0 : 2 * u  box { x: aside  y: below  Hotbar(on, u * on.set.size) } } }
+    if on.on and (game.hotbar or game.watch) { box { label: "Hotbar"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 0 : 2 * u  box { x: aside  y: below  Hotbar(on, u * on.set.size) } } }
+    if on.on and game.watch { box { label: "Menu of spectators"  absolute: true  left: 50%  x: -50%  bottom: 26 * u  box { y: below  Words(game.watch.words, u * on.set.size, true) } } }
     let life = plugins.health
     if life.on and game.health { box { label: "Health and armor"  absolute: true  left: 50%  x: -91 * u  bottom: classic ? 30 * u : 32 * u  box { x: aside  y: below  Health(life, u * life.set.size) } } }
     let food = plugins.hunger
@@ -663,6 +696,8 @@ screen hud {
     if plugins.chat.on and messages.width { box { label: "Chat"  absolute: true  left: classic ? 2 * u : 12  bottom: (not classic and 12 + messages.width * 0.87 > width / 2 - 95 * u ? 54 : 28) * u  width: classic ? (messages.wide + 4) * u * messages.scale : min(messages.width * 0.87, width - 24)  height: classic ? (messages.peek ? messages.tall : messages.rows) * 9 * u * messages.scale : messages.peek ? messages.open : messages.closed  y: below  Chat() } }
     let facts = plugins.debug
     if facts.on and game.debug {
+      if game.debug.frames { box { label: "Debug screen, frames"  absolute: true  left: 2 * u  bottom: 2 * u  Frames(game.debug.frames, u) } }
+      if game.debug.time { box { label: "Debug screen, time"  absolute: true  right: 2 * u  bottom: 2 * u  Time(game.debug.time, u) } }
       box { label: "Debug screen, left"  absolute: true  left: u  top: u  Facts(game.debug.left, false, facts.set.back == 1, u * facts.set.size) }
       box { label: "Debug screen, right"  absolute: true  right: u  top: u  box { x: classic ? gui.w * u - width : 0  Facts(game.debug.right, true, facts.set.back == 1, u * facts.set.size) } }
     }

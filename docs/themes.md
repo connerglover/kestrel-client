@@ -371,13 +371,14 @@ A theme whose `hud.kui` uses `game` draws the whole HUD, and Minecraft leaves it
 | `game` | Contents |
 | --- | --- |
 | `hotbar` | `slot`. A box with the `piece` `hot 0` to `hot 8` gets the item |
+| `watch` | The menu of spectators, in place of the hotbar: `slot` (-1 for none) `on` (nine times) `words` `left`. The `piece` `hot 0` to `hot 8` gets its pictures |
 | `health` | `value` `extra` `state` (`poison`, `wither` or empty) `blink` `icons` |
 | `armor` `food` `mount` `air` | `value` and `icons`. Food also has `hungry` |
 | `experience` `jump` `boss` | `part` from 0 to 1, `fill` in the game's pixels, `level` or `runs` |
 | `item_name` `action` | `runs` `wide` `left` (from 1 to 0 as it fades) |
 | `title` | `title` and `below`, each with `runs` and `wide`, and `left` |
 | `board` | `runs` and `rows`, each with `runs` and `points`. `full` and `thin` are its width with and without points |
-| `debug` | `left` and `right`, the lines of the F3 screen |
+| `debug` | `left` and `right`, the lines of the F3 screen. With Alt also `frames` (milliseconds), and with Shift `time`: `name` `whole` and `all`, each with `name` `part` `whole` `color` |
 | `weak` | While a server says nothing for more than 3 seconds, and shortly after: `server` `seconds` `again` |
 
 An icon has `x` and `y` in the game's pixels, `has` (0 empty, 1 half, 2 full), `kind` (`extra` for absorption) and `parts`, where its pictures are in Minecraft's `icons.png`. A part that has nothing to show is missing.

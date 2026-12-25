@@ -125,6 +125,7 @@ public final class Agent implements ClassFileTransformer {
         {"bew.m()V", "axu.d()Z", "keeps", "(Ljava/lang/Object;)Z", "1"}, // tickMovement: shouldPauseGame
         {"bfk.f(F)V", "bdb.a(Laui;Laui;)Lauh;", "behind", "(Ladm;Laui;Laui;)Lauh;", "1"}, // transformCamera: rayTrace
         {"bfr.a(FI)V", "bdb.X()D", "sky", "(Ljava/lang/Object;)D", "1"}, // renderSky: getHorizonHeight
+        {"bfr.a(FI)V", "bmj.a(Ljy;)V", "bind", "(Ljava/lang/Object;Ljava/lang/Object;)V", "2"}, // renderSky: bindTexture
         {"bdd.a()Ljava/lang/String;", "java/net/IDN.toASCII(Ljava/lang/String;)Ljava/lang/String;", "ascii",
             "(Ljava/lang/String;)Ljava/lang/String;", "1"},
         {"bnm.h()Ljava/util/List;", "java/io/File.listFiles(Ljava/io/FileFilter;)[Ljava/io/File;", "packs", // getResourcePacks
@@ -134,6 +135,9 @@ public final class Agent implements ClassFileTransformer {
     };
 
     static {
+        head("awm.a(Lavr;F)V", "kestrel/Plugins watching", "()Z", ""); // SpectatorHud.render, its bar and its words
+        head("awm.a(Lavr;)V", "kestrel/Plugins watching", "()Z", "");
+        head("ave.a(J)V", "kestrel/Plugins timed", "()Z", ""); // drawProfilerResults
         head("bko.a(Lpr;FFFFFFF)V", EXTRAS + " stuck", "()Z", ""); // StuckArrowsFeatureRenderer.render
         head("bhc.a(Lakw;FI)V", EXTRAS + " furniture", "(Ljava/lang/Object;)Z", "A1"); // BlockEntityRenderDispatcher.renderEntity
         head("bec.a(Lcj;Lalz;)V", EXTRAS + " dust", "()Z", ""); // addBlockBreakParticles

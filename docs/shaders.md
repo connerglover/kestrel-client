@@ -24,6 +24,15 @@ Glass loses the edges between its blocks with every shader, and resource packs c
 
 Tried on 2026-12-25 in one's own world: a glass wall with a hole and another block in it, two colors side by side, and panes, with Classic and Enhanced. A made-up pack with a number on each piece showed `ctm`, `horizontal`, `vertical`, `random` and `repeat` in the right places. Building 637 sections of terrain again took 142 to 154 ms with it and without it. Not tried: a real pack from the internet, zipped packs, the other methods, and the Nether.
 
+## Skies from resource packs
+
+`mod/src/kestrel/Skies.java` draws the skies that packs bring for OptiFine and MCPatcher, in `mcpatcher/sky/world0` or, if that is empty, `optifine/sky/world0`. It shows in Competitive and Classic, where Minecraft draws the sky. The other shaders have skies of their own.
+
+- It knows `source`, the four times, the nine ways to `blend`, `rotate`, `speed`, `axis`, `days`, `daysLoop`, `weather`, `biomes`, `heights` and `transition`. It was written from the public description, and the order of the six sides from the template there.
+- Left out: files for the sun and moon alone, and skies for the End.
+
+Tried on 2026-12-25 in one's own world with Classic: the labelled template pointed the right way to the north, east and top, and a real pack with nine layers changed from day to sunset to night. The other blends than `alpha`, `add` and `replace`, days, biomes and heights were not tried. Nothing was compared with OptiFine side by side.
+
 ## 3D skins
 
 The outer layer of a player's skin (hat, jacket, sleeves, trouser legs) can have real depth: each of its pixels is a small raised block, with rims where a neighbor is missing. `mod/src/kestrel/Layers.java` builds it from the skin and hands it to the game in place of the flat shell, so every shader gets it, with light, shadows and the hand in first person. The switch is in each shader's settings. It is on from the start in Enhanced, Fantasy and Photoreal, and off in Classic and Competitive.
