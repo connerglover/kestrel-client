@@ -12,11 +12,14 @@ mod launch;
 mod library;
 mod making;
 mod shell;
+mod shortcut;
 mod sources;
+mod starting;
 mod talks;
 mod themes;
 #[cfg(test)]
 mod walk;
+mod why;
 
 use desk::Desk;
 use kestrel_interface::flight;
@@ -24,13 +27,15 @@ use library::Result;
 use std::path::PathBuf;
 
 const HELP: &str = "kestrel-launcher [--data FOLDER] [--theme ID]
+  --launch [--profile NAME] [--world FOLDER] [--server ADDRESS]
+                              Play right away, with a profile, world or server
   --add-build NAME PROGRAM [--options TEXT] [--terminal]
                               Add a game build, or update the one with that name
   --check FOLDER              Report problems in a theme and exit
   --capture FILE [--size WxH] [--dpi N] [--set STATE=VALUE] [--hour H]
                               Draw one frame to a PNG without a window";
 
-fn data_folder() -> Result<PathBuf> {
+pub fn data_folder() -> Result<PathBuf> {
     let from = |name: &str| {
         std::env::var_os(name)
             .filter(|v| !v.is_empty())
@@ -53,12 +58,19 @@ fn start() -> Result<()> {
     let (mut build, mut options, mut terminal) = (None, String::new(), false);
     let (mut size, mut dpi, mut sets) = ([1260, 790], 1., Vec::new());
     let (mut behind, mut hour) = (None, None);
+    let (mut launch, mut profile, mut way) = (false, None, None);
     let (mut edit, mut clicks) = (false, Vec::new());
     while let Some(arg) = args.next() {
         let name = arg.to_string_lossy().to_string();
         let mut value = || args.next().ok_or(format!("{name} needs a value."));
         match &*name {
             "--data" => data = Some(PathBuf::from(value()?)),
+            "--launch" => launch = true,
+            "--profile" => profile = Some(value()?.to_string_lossy().to_string()),
+            "--world" | "--server" => {
+                launch = true;
+                way = Some((name == "--world", value()?.to_string_lossy().to_string()));
+            }
             "--add-build" => {
                 let label = value()?.to_string_lossy().to_string();
                 build = Some((label, PathBuf::from(value()?)));
@@ -106,6 +118,12 @@ fn start() -> Result<()> {
             .set_build(&name, &program, &options, terminal)?;
         println!("{name} is ready to play.");
         return Ok(());
+    }
+    if let Some(profile) = profile {
+        desk.use_profile(&profile)?;
+    }
+    if launch {
+        desk.play_first(way);
     }
     if let Some(theme) = theme {
         desk.use_theme(&theme)?;

@@ -68,8 +68,9 @@ impl Moment {
     pub fn now() -> Self {
         let since = SystemTime::now().duration_since(UNIX_EPOCH);
         let since = since.map_or(0., |d| d.as_secs_f64());
+        let t = crate::clock::local();
         Self {
-            hour: hour(since),
+            hour: f64::from(t.hour) + f64::from(t.minute) / 60. + f64::from(t.second) / 3600.,
             // Since a fixed day, so that midnight isn't a jump.
             seconds: (since - 1_767_225_600.).max(0.),
             days: since / 86400.,
@@ -84,22 +85,6 @@ impl Moment {
         Self { hour, ..self }
     }
 }
-#[cfg(windows)]
-fn hour(_: f64) -> f64 {
-    // SAFETY: Windows only fills in the time.
-    let t = unsafe {
-        let mut t = std::mem::zeroed();
-        windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
-        t
-    };
-    f64::from(t.wHour) + f64::from(t.wMinute) / 60. + f64::from(t.wSecond) / 3600.
-}
-/// shortcut: the hour in Greenwich, use the computer's own when Kestrel runs elsewhere too.
-#[cfg(not(windows))]
-fn hour(since: f64) -> f64 {
-    since % 86400. / 3600.
-}
-
 struct Light {
     sky: [Rgb; 6],
     light: Rgb,

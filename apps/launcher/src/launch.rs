@@ -144,7 +144,10 @@ pub fn start_official(library: &Library, build: &Build, game: &Game, way: &Way) 
         addon: Some(addon()?),
         session,
         server: address.map(|s| &*s.address),
+        java: library.saved.start.java()?,
+        size: library.saved.start.size,
     })?;
+    let command = library.saved.start.dress(command)?;
     Last::begin(&library.root, library.profile().0, build.id, way.safe)?;
     begin(library, build, command, way).inspect_err(|_| {
         // It never started, so it can't have crashed.

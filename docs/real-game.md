@@ -44,7 +44,11 @@ Kestrel draws in the original game on Linux since 2026-12-25. Pictures are share
 
 LWJGL needs `xrandr`. Building needs `pkg-config`, `libgl-dev`, `libasound2-dev`, `libxkbcommon-dev`, `libwayland-dev` and a Java development kit.
 
-Tried on 2026-12-25 on Ubuntu 24.04 with Mesa's software driver and a hidden screen: starting, making a world, HUD, menu and settings. Not tried: a graphics card, Wayland and sound. Missing there: the media player and quiet music, the graphics card's load and heat, dropping files on the window, and staying signed in.
+Tried on 2026-12-25 on Ubuntu 24.04 with Mesa's software driver and a hidden screen: starting, making a world, HUD, menu and settings. Not tried: a graphics card, Wayland and sound. Missing there: dropping files on the window.
+
+- The media player and quiet music ask every player that speaks MPRIS. Tried with VLC on a test bus: title, artist, cover, pause, volume and jumping. Covers on the internet, such as Spotify's, aren't fetched.
+- The sign-in stays in the desktop's keyring, which GNOME and KDE offer as the Secret Service. The files beside it only say so. Without a keyring it lasts until the launcher closes. Tried with made-up accounts and GNOME's keyring, not with KDE's and not with one that asks for its password.
+- The graphics card's load, heat and memory come from the files of AMD's driver or NVIDIA's own library. Tested with made-up files only.
 
 ## The start screen
 
@@ -309,6 +313,15 @@ Items in the hand get the same materials and light as blocks. Torches and other 
 Light is traced through the 256 × 256 blocks around the player. Terrain beyond that is drawn with the game's own light levels.
 
 Not tried yet: other graphics cards, other resource packs and long sessions.
+
+## Starting the game
+
+The launcher's settings have these under Game since 2026-12-25: memory, window size, the strongest graphics card, GameMode and MangoHud where Linux has them, Java options, environment variables and a program to start the game through. They are for this computer, not for a profile. Java options come after Kestrel's own, so they win. An option for another garbage collector replaces Kestrel's.
+
+- `kestrel-launcher --launch`, `--profile NAME`, `--world FOLDER` and `--server ADDRESS` play right away. Profiles and servers have a button that puts such a shortcut on the desktop. A shortcut never replaces a file.
+- After a crash the launcher says why when it knows: Java's options, memory, a full disk, the graphics driver, a damaged file or Kestrel itself. Its report has the log, Java's own crash file, Minecraft's report and the plugins. Names, sign-ins, the home folder and numeric addresses are taken out. A report can be saved, or put on mclo.gs after a dialog that says so.
+
+Tried on 2026-12-25 in the real launcher on Linux with `--launch`: the game got the memory, size, options, environment and wrapper that were set. The shortcuts were made by tests on Linux and under Wine. Not tried: a laptop with two graphics cards, GameMode, MangoHud, a real crash of a graphics driver, and mclo.gs itself, since that would publish something.
 
 ## Signing in
 

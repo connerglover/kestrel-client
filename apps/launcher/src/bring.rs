@@ -701,6 +701,14 @@ impl Desk {
                 Ok(done) => self.say(done, Some(After::Show(path))),
                 Err(e) => self.fail(e),
             },
+            Done::Link(Ok(link)) => {
+                self.say(
+                    format!("{link} is copied. Paste it where you want help."),
+                    None,
+                );
+                asks.push(Ask::Copy(link));
+            }
+            Done::Link(Err(e)) => self.fail(e),
             Done::Places(launcher, places) => {
                 if !matches!(self.bring.import, Import::Looking) {
                     return asks;

@@ -127,6 +127,38 @@ pub fn page(url: &str, most: u64) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Put a log on mclo.gs, where everyone with the link can read it. Returns the link.
+pub fn share_log(text: &str) -> Result<String> {
+    let failed = |e: String| format!("mclo.gs didn't take the report. {e}");
+    let mut answer = agent()
+        .post("https://api.mclo.gs/1/log")
+        .send_form([("content", text)])
+        .map_err(|e| failed(e.to_string()))?;
+    let mut bytes = Vec::new();
+    let body = answer.body_mut().as_reader();
+    body.take(64 * 1024)
+        .read_to_end(&mut bytes)
+        .map_err(|e| failed(e.to_string()))?;
+    link_in(&bytes).map_err(failed)
+}
+fn link_in(answer: &[u8]) -> Result<String> {
+    let answer: serde_json::Value =
+        serde_json::from_slice(answer).map_err(|_| "Its answer made no sense.".to_string())?;
+    let link = answer["url"].as_str();
+    match link.filter(|l| l.starts_with("https://mclo.gs/") && l.len() < 100) {
+        Some(link) => Ok(link.into()),
+        None => Err(answer["error"].as_str().unwrap_or_default().into()),
+    }
+}
+#[test]
+fn a_shared_log_has_a_link() {
+    let good = br#"{"success":true,"id":"8FlTowW","url":"https://mclo.gs/8FlTowW"}"#;
+    assert_eq!(link_in(good).unwrap(), "https://mclo.gs/8FlTowW");
+    let bad = br#"{"success":false,"error":"Required POST argument 'content' is empty."}"#;
+    assert!(link_in(bad).unwrap_err().contains("empty"));
+    assert!(link_in(br#"{"url":"https://elsewhere.example/"}"#).is_err());
+}
+
 /// Write beside the destination first, so a stopped download never looks finished.
 pub fn store(path: &Path, bytes: &[u8]) -> Result<()> {
     let failed = |e: std::io::Error| format!("Could not save {}. {e}", path.display());

@@ -7,7 +7,7 @@ mod fetch;
 mod news;
 mod run;
 
-pub use fetch::page;
+pub use fetch::{page, share_log};
 pub use news::{Story, news, old_news};
 pub use run::{Launch, Session};
 
@@ -152,7 +152,7 @@ impl Library {
 /// A complete, checked copy of the game.
 #[derive(Clone, Debug)]
 pub struct Game {
-    pub(crate) java: PathBuf,
+    pub java: PathBuf,
     pub(crate) classpath: Vec<PathBuf>,
     pub(crate) natives: PathBuf,
     pub(crate) assets: PathBuf,

@@ -6,6 +6,8 @@
 //! the four servers in `web.rs`. Nothing here is printed or logged.
 mod browser;
 mod keep;
+#[cfg(target_os = "linux")]
+mod keyring;
 mod steps;
 mod web;
 

@@ -18,7 +18,7 @@ use crate::{
     world::{Look, World},
 };
 use kestrel_editor::{Out, Stage};
-use kestrel_interface::{Ui, Value};
+use kestrel_interface::{Ui, Value, clock};
 use kestrel_overlay::{
     Ask, Hud, Info, Keys, Menu, Options, Shown, Status,
     hud::{self, Drawn, Gui},
@@ -1172,6 +1172,12 @@ impl Host {
         self.menu.fact("widgets", list);
         self.menu.fact("media", self.media.data());
         self.seen.card = self.card.now().unwrap_or_default();
+        if home {
+            // Minecraft only tells the time to plugins while someone plays.
+            let (now, seen) = (clock::local(), &mut self.seen.always);
+            (seen.month, seen.day, seen.weekday) = (now.month, now.day, now.weekday);
+            (seen.hour, seen.minute) = (now.hour, now.minute);
+        }
         // Written the way the player set the clock on the HUD.
         let clock = self.plugins.find("clock");
         let half = clock.is_none_or(|c| self.choices.value(c, "half") != false);

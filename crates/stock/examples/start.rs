@@ -24,6 +24,8 @@ fn main() -> Result<(), String> {
         addon,
         session: kestrel_stock::Session::unsigned("Guest"),
         server: None,
+        java: Vec::new(),
+        size: [0, 0],
     })?;
     let mut child = command.spawn().map_err(|e| e.to_string())?;
     println!("started {}", child.id());

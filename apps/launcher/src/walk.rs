@@ -952,6 +952,9 @@ fn desk_profile(root: &Path, name: &str) -> u64 {
 fn a_crash_and_a_damaged_file_are_explained_on_screen() {
     let dir = tempfile::tempdir().unwrap();
     drop(Desk::open(dir.path()).unwrap());
+    fs::create_dir_all(dir.path().join("logs")).unwrap();
+    let log = dir.path().join("logs/build-1.log");
+    fs::write(log, "java.lang.OutOfMemoryError: Java heap space").unwrap();
     let crash = |safe| {
         crate::last::Last::begin(dir.path(), 1, 1, safe).unwrap();
         fs::write(dir.path().join("game.lock"), "open").unwrap();
@@ -962,6 +965,14 @@ fn a_crash_and_a_damaged_file_are_explained_on_screen() {
     assert_eq!(desk.library.profile().0, 1);
     assert!(w.sees("The game closed by accident") && w.has("Start without plugins"));
     assert!(matches!(&w.click("Open log")[..], [Ask::Open(_)]));
+    assert!(w.sees("Minecraft ran out of memory."));
+    w.click("Make a report of the crash");
+    let asks = w.click("Save the report as a file");
+    let [Ask::Save(_, report)] = &asks[..] else {
+        panic!("{asks:?}")
+    };
+    let report = String::from_utf8_lossy(report);
+    assert!(report.contains("OutOfMemoryError") && report.contains("build-1.log"));
     if crate::launch::GUESTS {
         let asks = w.click("Start without plugins");
         assert!(matches!(&asks[..], [Ask::Get(..)]), "{asks:?}");
@@ -1559,4 +1570,51 @@ fn several_accounts_can_be_signed_in() {
         assert_eq!(w.desk.library.player(), "Robin_1");
         assert_eq!(w.desk.library.accounts.len(), 2);
     }
+}
+
+#[test]
+fn how_minecraft_starts_is_chosen_in_the_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut walk = Walk::new(dir.path(), "kestrel");
+    walk.click("Settings");
+    walk.click("Game settings");
+    walk.click("Memory, Automatic");
+    walk.click("Up to 4 GB of memory");
+    walk.click("Window size, Minecraft's own");
+    walk.click("A window of 1600 x 900");
+    walk.click("For people who know Java, closed");
+    walk.click("Java options");
+    walk.write("-Da=\"open");
+    walk.click("Save the Java options");
+    assert!(walk.sees("missing a closing quote"));
+    walk.click("Java options");
+    walk.write("-Da=b");
+    walk.click("Save the Java options");
+    let start = &Desk::open(dir.path()).unwrap().library.saved.start;
+    assert_eq!(start.java().unwrap(), ["-Xmx4G", "-Da=b"]);
+    assert_eq!(start.size, [1600, 900]);
+}
+
+#[test]
+fn a_shortcut_plays_a_profile_or_a_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut walk = Walk::new(dir.path(), "kestrel");
+    let desk = &mut walk.desk;
+    let library = &mut desk.library;
+    library.apply("profile_add", &["PvP".into()]).unwrap();
+    library.apply("profile_use", &[1.0.into()]).unwrap();
+    library
+        .apply("server_add", &["Summit".into(), "summit.example".into()])
+        .unwrap();
+    desk.use_profile("PvP").unwrap();
+    assert_eq!(desk.library.profile().1, "PvP");
+    assert!(desk.use_profile("Gone").is_err());
+    desk.play_first(Some((false, "gone.example".into())));
+    assert!(desk.first.is_none() && desk.notice.contains("gone.example"));
+    desk.play_first(Some((false, "summit.example".into())));
+    let first = desk.first.take().unwrap();
+    assert_eq!(&*first.name, "join");
+    // Without an account, a normal build says what is missing. A test build plays.
+    let asks = desk.does(&first);
+    assert!(matches!(asks[..], [Ask::Get(..)]) || desk.notice.contains("Sign in"));
 }

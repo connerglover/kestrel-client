@@ -94,6 +94,8 @@ pub struct Saved {
     /// The first setup isn't finished yet.
     #[serde(default)]
     pub setup: bool,
+    /// How Minecraft starts on this computer.
+    pub start: crate::starting::Start,
     theme: String,
     pub builds: Vec<Build>,
     pub build: Option<u64>,
@@ -116,6 +118,7 @@ impl Default for Saved {
             offer: true,
             keep: own::AUTOMATIC,
             setup: false,
+            start: Default::default(),
             theme: crate::themes::DEFAULT.into(),
             builds: Vec::new(),
             build: None,
@@ -656,11 +659,15 @@ impl Library {
         Ok(new.map(|p| p.name.clone()).collect())
     }
     /// Identifiers of the plugins that are on in a profile.
-    fn on_in(&self, id: u64) -> Vec<String> {
+    pub fn on_in(&self, id: u64) -> Vec<String> {
         let mut choices = self.choices.clone();
         choices.profile(id);
         let on = self.plugins.iter().filter(|p| choices.on(p));
         on.map(|p| p.id.clone()).collect()
+    }
+    pub fn profile_named(&self, name: &str) -> Option<u64> {
+        let mut all = self.profiles.profiles().iter();
+        all.find(|p| p.name == name).map(|p| p.id)
     }
     pub fn profile_name(&self, id: u64) -> Option<&str> {
         let mut all = self.profiles.profiles().iter();
@@ -1640,6 +1647,7 @@ impl Library {
                 }
                 self.saved.player = name;
             }
+            "start_set" => self.saved.start.set(&text(0), &args[1])?,
             "setting" => match (&*text(0), &*text(1)) {
                 ("tone", tone @ ("dark" | "light")) => {
                     self.look.light = tone == "light";
@@ -1809,6 +1817,7 @@ impl Library {
                     ("daily", s.daily.into()),
                     ("offer", s.offer.into()),
                     ("keep", (s.keep as f64).into()),
+                    ("start", s.start.data()),
                     (
                         "menus",
                         if self.familiar { "familiar" } else { "kestrel" }.into(),

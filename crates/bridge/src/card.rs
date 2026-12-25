@@ -1,4 +1,4 @@
-//! What Windows says about the graphics card: how busy, how warm and how full
+//! What the system says about the graphics card: how busy, how warm and how full
 //! it is. Asked once a second on its own thread, and only while a plugin wants it.
 use kestrel_plugins::live::{Card, Text};
 use std::{
@@ -13,6 +13,8 @@ pub struct Which {
     pub name: String,
     /// Windows' own number for it, low part first.
     pub luid: [u32; 2],
+    /// Where Linux finds it, such as 0000:01:00.0.
+    pub pci: String,
     /// In gigabytes.
     pub whole: f32,
 }
@@ -68,7 +70,7 @@ impl Watch {
 }
 
 fn look(which: &Which, to: &Weak<Mutex<Card>>) {
-    let mut asked = ask::Asked::new(which.luid);
+    let mut asked = ask::Asked::new(which);
     loop {
         // The first answer about load needs two looks.
         thread::sleep(Duration::from_secs(1));
@@ -152,7 +154,8 @@ mod ask {
     }
 
     impl Asked {
-        pub fn new([low, high]: [u32; 2]) -> Option<Self> {
+        pub fn new(which: &super::Which) -> Option<Self> {
+            let [low, high] = which.luid;
             let mut query = std::ptr::null_mut();
             let (mut load, mut used) = (query, query);
             // SAFETY: the names end with 0 and the handles are used only while
@@ -240,19 +243,144 @@ mod ask {
         }
     }
 }
+/// Linux has files about AMD's cards, and NVIDIA's driver brings a library. Intel's
+/// don't tell their load to everyone.
 #[cfg(not(windows))]
 mod ask {
-    pub struct Asked;
-    impl Asked {
-        pub fn new(_: [u32; 2]) -> Option<Self> {
-            None
+    use super::Which;
+    use std::{
+        ffi::{CString, c_char, c_int, c_uint, c_void},
+        fs,
+        path::PathBuf,
+    };
+
+    pub enum Asked {
+        Files {
+            card: PathBuf,
+            heat: Option<PathBuf>,
+        },
+        Nvidia(Nvidia),
+    }
+    pub struct Nvidia {
+        /// Keeps the functions below there.
+        library: libloading::Library,
+        card: *mut c_void,
+    }
+    #[repr(C)]
+    #[derive(Default)]
+    struct Load {
+        card: c_uint,
+        memory: c_uint,
+    }
+    #[repr(C)]
+    #[derive(Default)]
+    struct Memory {
+        whole: u64,
+        free: u64,
+        used: u64,
+    }
+    impl Nvidia {
+        fn new(pci: &str) -> Option<Self> {
+            let pci = CString::new(pci).ok()?;
+            // SAFETY: NVIDIA's own library, with the signatures from its header.
+            unsafe {
+                let library = libloading::Library::new("libnvidia-ml.so.1").ok()?;
+                let mut card = std::ptr::null_mut();
+                {
+                    type Find = unsafe extern "C" fn(*const c_char, *mut *mut c_void) -> c_int;
+                    let start = library.get::<unsafe extern "C" fn() -> c_int>(b"nvmlInit_v2\0");
+                    let find = library.get::<Find>(b"nvmlDeviceGetHandleByPciBusId_v2\0");
+                    if start.ok()?() != 0 || find.ok()?(pci.as_ptr(), &mut card) != 0 {
+                        return None;
+                    }
+                }
+                Some(Self { library, card })
+            }
         }
+        fn get<T: Default>(&self, name: &[u8]) -> Option<T> {
+            let mut out = T::default();
+            // SAFETY: as above. Both functions take the card and where to write.
+            unsafe {
+                type Get<T> = unsafe extern "C" fn(*mut c_void, *mut T) -> c_int;
+                let get = self.library.get::<Get<T>>(name).ok()?;
+                (get(self.card, &mut out) == 0).then_some(out)
+            }
+        }
+        fn heat(&self) -> Option<f32> {
+            let mut out = 0;
+            // SAFETY: as above. 0 is the sensor on the chip.
+            unsafe {
+                type Get = unsafe extern "C" fn(*mut c_void, c_uint, *mut c_uint) -> c_int;
+                let get = self
+                    .library
+                    .get::<Get>(b"nvmlDeviceGetTemperature\0")
+                    .ok()?;
+                (get(self.card, 0, &mut out) == 0).then_some(out as f32)
+            }
+        }
+    }
+
+    fn number(file: PathBuf) -> Option<f64> {
+        fs::read_to_string(file).ok()?.trim().parse().ok()
+    }
+    impl Asked {
+        pub fn new(which: &Which) -> Option<Self> {
+            if which.pci.is_empty() {
+                return None;
+            }
+            if let Some(nvidia) = Nvidia::new(&which.pci) {
+                return Some(Self::Nvidia(nvidia));
+            }
+            Self::files(PathBuf::from("/sys/bus/pci/devices").join(&which.pci))
+        }
+        pub fn files(card: PathBuf) -> Option<Self> {
+            let sensors = fs::read_dir(card.join("hwmon"));
+            let sensors = sensors.into_iter().flatten().flatten();
+            let heat = sensors.map(|s| s.path().join("temp1_input"));
+            let heat = heat.into_iter().find(|f| f.is_file());
+            card.is_dir().then_some(Self::Files { card, heat })
+        }
+        /// The load in percent and the memory in use in gigabytes.
         pub fn counters(&mut self) -> (f32, f32) {
-            (-1., -1.)
+            let giga = f64::from(1 << 30);
+            let (load, used) = match self {
+                Self::Files { card, .. } => (
+                    number(card.join("gpu_busy_percent")).map(|n| n as f32),
+                    number(card.join("mem_info_vram_used")).map(|n| (n / giga) as f32),
+                ),
+                Self::Nvidia(card) => (
+                    card.get::<Load>(b"nvmlDeviceGetUtilizationRates\0")
+                        .map(|l| l.card as f32),
+                    card.get::<Memory>(b"nvmlDeviceGetMemoryInfo\0")
+                        .map(|m| (m.used as f64 / giga) as f32),
+                ),
+            };
+            (load.unwrap_or(-1.), used.unwrap_or(-1.))
         }
         pub fn heat(&self) -> f32 {
-            -1.
+            let heat = match self {
+                Self::Files { heat, .. } => {
+                    let heat = heat.clone().and_then(number);
+                    heat.map(|n| (n / 1000.) as f32)
+                }
+                Self::Nvidia(card) => card.heat(),
+            };
+            heat.unwrap_or(-1.)
         }
+    }
+
+    #[test]
+    fn the_files_of_a_card_are_understood() {
+        let dir = tempfile::tempdir().unwrap();
+        let card = dir.path().to_path_buf();
+        fs::create_dir_all(card.join("hwmon/hwmon3")).unwrap();
+        fs::write(card.join("hwmon/hwmon3/temp1_input"), "51000\n").unwrap();
+        fs::write(card.join("gpu_busy_percent"), "37\n").unwrap();
+        let mut asked = Asked::files(card.clone()).unwrap();
+        assert_eq!((asked.counters(), asked.heat()), ((37., -1.), 51.));
+        fs::write(card.join("mem_info_vram_used"), "2147483648\n").unwrap();
+        assert_eq!(asked.counters().1, 2.);
+        assert!(Asked::files(card.join("none")).is_none());
     }
 }
 
@@ -265,6 +393,7 @@ mod tests {
         let which = Which {
             name: "NVIDIA GeForce RTX 5070 Ti".into(),
             luid: [0; 2],
+            pci: String::new(),
             whole: 16.,
         };
         assert_eq!(which.short(), "RTX 5070 Ti");

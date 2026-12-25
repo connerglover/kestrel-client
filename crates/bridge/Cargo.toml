@@ -37,3 +37,9 @@ windows-sys = { version = "0.61.2", features = ["Win32_UI_Input_KeyboardAndMouse
 tempfile = "3"
 kestrel-scene = { path = "../scene" }
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "6.8", default-features = false, features = ["default-rt", "proxy"] }
+
+[target.'cfg(unix)'.dependencies]
+libloading = "0.8.9"

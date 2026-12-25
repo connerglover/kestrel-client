@@ -42,6 +42,10 @@ pub struct Launch<'a> {
     pub addon: Option<PathBuf>,
     pub session: Session,
     pub server: Option<&'a str>,
+    /// More options for Java. They come after Kestrel's own.
+    pub java: Vec<String>,
+    /// The window's size, or zeros for Minecraft's own.
+    pub size: [u32; 2],
 }
 
 impl Game {
@@ -62,8 +66,14 @@ impl Game {
             arg.push(value);
             arg
         };
+        command.arg("-Xmx2G");
+        // Java refuses to start with two ways to free memory.
+        let own = |o: &String| o.starts_with("-XX:+Use") && o.ends_with("GC");
+        if !launch.java.iter().any(own) {
+            command.args(["-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20"]);
+        }
         command
-            .args(["-Xmx2G", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20"])
+            .args(&launch.java)
             .arg(setting("-Djava.library.path=", &self.natives))
             .arg(setting("-Dlog4j.configurationFile=", &self.logging))
             .arg("-Dlog4j2.formatMsgNoLookups=true")
@@ -80,6 +90,11 @@ impl Game {
         command.args(["--userType", who.kind]);
         if let Some(id) = &who.id {
             command.args(["--uuid", id]);
+        }
+        let [width, height] = launch.size;
+        if width > 0 && height > 0 {
+            command.args(["--width", &width.to_string()]);
+            command.args(["--height", &height.to_string()]);
         }
         if let Some(address) = launch.server {
             let (host, port) = address.rsplit_once(':').unwrap_or((address, "25565"));

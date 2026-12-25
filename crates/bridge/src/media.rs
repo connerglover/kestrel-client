@@ -1,7 +1,7 @@
-//! What plays on this computer, for the media player in the pause menu. Windows
-//! tells and controls it, on a thread that only runs while something needs to know.
+//! What plays on this computer, for the media player in the pause menu. Windows or the
+//! Linux desktop tells and controls it, on a thread that only runs while something needs to know.
 //! Nothing about it is kept, logged or shown to plugins.
-#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 use kestrel_interface::{Value, theme::Picture};
 use std::{
     sync::{
@@ -273,17 +273,78 @@ fn plain_name(id: &str) -> String {
         c.to_uppercase().chain(letters).collect::<String>()
     })
 }
+#[cfg(any(windows, test))]
 /// Whether a program makes the sound of this app. `own` is its id, if it has one.
 fn belongs(app: &str, own: &str, program: &str) -> bool {
     (!own.is_empty() && own.eq_ignore_ascii_case(app)) || stem(app) == stem(program)
 }
 
-#[cfg(windows)]
+/// Pass on what a look found out. `cover` is a new picture, or that there is none now,
+/// and `any` whether any app plays. Returns whether someone still wants to know.
+fn publish(
+    to: &Weak<Mutex<Now>>,
+    mut now: Now,
+    cover: Option<Option<Arc<Picture>>>,
+    any: bool,
+) -> bool {
+    let Some(shared) = to.upgrade() else {
+        return false;
+    };
+    let Ok(mut old) = shared.lock() else {
+        return false;
+    };
+    if old.chosen.is_some_and(|c| c.elapsed() < KEEP) && old.app == now.app {
+        (now.at, now.since) = (old.at, old.since);
+        now.volume = now.volume.and(old.volume);
+        now.chosen = old.chosen;
+        now.sought = old.sought;
+    } else if let Some((when, told)) = old.sought
+        && (when.elapsed() < SLOW && told == now.told)
+        && (&old.app, &old.title) == (&now.app, &now.title)
+    {
+        (now.at, now.since) = (old.at, old.since);
+        now.sought = old.sought;
+    }
+    now.loud = if any { Some(Instant::now()) } else { old.loud };
+    now.cover = old.cover;
+    now.picture = old.picture.take();
+    if let Some(new) = cover
+        && (new.is_some() || now.picture.is_some())
+    {
+        now.cover += 1;
+        now.picture = new;
+    }
+    *old = now;
+    true
+}
+/// Wait for what the player wants until it is time for the next look. Returns whether
+/// there is something, or nothing at all once nobody listens.
+fn listen(asked: &mpsc::Receiver<Do>, asks: &mut Vec<Do>, shown: bool) -> Option<bool> {
+    match asked.recv_timeout(if shown { LOOK } else { REST }) {
+        Ok(first) => {
+            asks.push(first);
+            asks.extend(asked.try_iter());
+            // Of a moving slider only the last place counts.
+            let last = asks.iter().rposition(|a| matches!(a, Do::Volume(_)));
+            let mut i = 0;
+            asks.retain(|a| {
+                i += 1;
+                !matches!(a, Do::Volume(_)) || Some(i - 1) == last
+            });
+            Some(true)
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => Some(false),
+        Err(mpsc::RecvTimeoutError::Disconnected) => None,
+    }
+}
+
+#[cfg_attr(target_os = "linux", path = "media/linux.rs")]
+#[cfg(any(windows, target_os = "linux"))]
 mod look;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use look::look;
-/// Only Windows is asked so far, so nothing ever plays elsewhere.
-#[cfg(not(windows))]
+/// Nobody is asked elsewhere, so nothing ever plays there.
+#[cfg(not(any(windows, target_os = "linux")))]
 fn look(_: &mpsc::Receiver<Do>, _: &Weak<Mutex<Now>>, _: &AtomicBool) {}
 
 #[cfg(test)]
@@ -333,9 +394,7 @@ mod tests {
         });
         let now = |media: &Media, what: &str| media.data().field(what);
         println!("{:?}", now(&media, "title").text());
-        for what in [
-            "playing", "volume", "can_seek", "can_next", "whole", "picture",
-        ] {
+        for what in ["playing", "volume", "can_seek", "can_next", "whole"] {
             println!("{what}: {:?}", now(&media, what));
         }
         let was = now(&media, "playing").truthy();
@@ -356,5 +415,6 @@ mod tests {
             thread::sleep(Duration::from_millis(200));
             assert!((now(&media, "at").num().unwrap() - 0.5).abs() < 0.1);
         }
+        println!("picture: {:?}", now(&media, "picture"));
     }
 }

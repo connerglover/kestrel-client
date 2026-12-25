@@ -227,21 +227,35 @@ fn device(cards: &[[u8; 16]], signals: bool) -> Result<(wgpu::Device, wgpu::Queu
     }
 }
 
-/// Which card this is, for asking Windows about it.
+/// Which card this is, for asking the system about it.
 fn which(device: &wgpu::Device) -> Option<Which> {
     // SAFETY: only reads what the card is, into complete descriptions.
     unsafe {
         let hal = device.as_hal::<Api>()?;
         let raw = hal.shared_instance().raw_instance();
         let card = hal.raw_physical_device();
+        let known = raw.enumerate_device_extension_properties(card).ok()?;
+        let bus = ash::ext::pci_bus_info::NAME;
+        let on_bus = { known.iter() }.any(|e| e.extension_name_as_c_str() == Ok(bus));
         let mut id = vk::PhysicalDeviceIDProperties::default();
+        let mut place = vk::PhysicalDevicePCIBusInfoPropertiesEXT::default();
         let mut all = vk::PhysicalDeviceProperties2::default().push_next(&mut id);
+        if on_bus {
+            all = all.push_next(&mut place);
+        }
         raw.get_physical_device_properties2(card, &mut all);
         let name = all.properties.device_name_as_c_str().ok()?;
         let name = name.to_string_lossy().into_owned();
-        if id.device_luid_valid == 0 {
+        if cfg!(windows) && id.device_luid_valid == 0 {
             return None;
         }
+        let pci = if on_bus {
+            let (domain, bus) = (place.pci_domain, place.pci_bus);
+            let (device, function) = (place.pci_device, place.pci_function);
+            format!("{domain:04x}:{bus:02x}:{device:02x}.{function}")
+        } else {
+            String::new()
+        };
         let part = |i: usize| u32::from_le_bytes(std::array::from_fn(|n| id.device_luid[i + n]));
         let memory = raw.get_physical_device_memory_properties(card);
         let own = |h: &&vk::MemoryHeap| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL);
@@ -250,6 +264,7 @@ fn which(device: &wgpu::Device) -> Option<Which> {
         Some(Which {
             name,
             luid: [part(0), part(4)],
+            pci,
             whole: whole as f32 / (1u32 << 30) as f32,
         })
     }

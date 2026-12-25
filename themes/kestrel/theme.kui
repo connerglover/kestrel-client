@@ -558,12 +558,14 @@ part Crashed() {
       text: "It ran for " + (crash.minutes == 0 ? "less than a minute" : crash.minutes == 1 ? "a minute" : crash.minutes + " minutes") + (crash.profile == "" ? "" : " with the " + crash.profile + " profile") + (crash.safe ? " and without plugins, so they aren't the reason." : ".") + (crash.names == "" ? "" : " Turned on since it last closed normally: " + crash.names + ".")
       size: 13  color: soft  wrap: true  margin: [6, 0, 14, 0]
     }
+    if crash.reason != "" { column { margin: [-10, 0, 14, 0]  Told(crash.reason, crash.advice, lamp) } }
     row {
       gap: 8  wrap: true
       let offer = settings.offer and not crash.safe
       if offer { row { radius: 2  disabled: running  on click { play_safe() }  Button("Start without plugins", true) } }
       row { radius: 2  disabled: running  on click { play() }  Button("Play again", not offer) }
       row { radius: 2  on click { log_open() }  Button("Open log", false) }
+      row { radius: 2  label: "Make a report of the crash"  on click { set asking = "report" }  Button("Report", false) }
       row { radius: 2  label: "Dismiss the crash"  on click { crash_clear() }  Button("Close", false) }
     }
   }
@@ -807,6 +809,7 @@ part Profile(p) {
           row { radius: 2  on click { set new_name = p.name  set naming = "rename" }  Button("Rename", false) }
           row { radius: 2  on click { set new_name = p.name + " 2"  set naming = "duplicate" }  Button("Duplicate", false) }
           row { radius: 2  label: "Share this profile"  on click { profile_share(p.id) }  Button("Share", false) }
+          row { radius: 2  label: "Put a shortcut to this profile on the desktop"  on click { shortcut("profile", p.id) }  Button("Shortcut", false) }
         }
       }
       row { min_height: 50  gap: 8  align: center  padding: [7, 0]  shrink: 0  Words("Settings", p.game)  if others { row { radius: 2  label: "Copy settings from another profile"  on click { set what = "game"  set asking = "copy" }  Button("Copy from", false) } } }
@@ -1577,8 +1580,57 @@ part GamePage() {
     }
     if b.id == build.id and not b.official { Launching() }
   }
+  if build.official { Starting() }
   row { margin: [14, 0, 0, 0]  row { radius: 2  on click { build_add() }  Push(i_folder, "Add a build", "") } }
 }
+state start_java = settings.start.java
+state start_environment = settings.start.environment
+state start_through = settings.start.through
+part Gigabytes(n) { row { radius: 2  shrink: 0  label: n == 0 ? "Kestrel chooses the memory" : "Up to " + n + " GB of memory"  on click { start_set("memory", n)  set dropped = "" }  Option(n == 0 ? "Automatic" : n + " GB", settings.start.memory == n) } }
+part Starting() {
+  let s = settings.start
+  Heading("How Minecraft 1.8.9 starts")
+  row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Memory", "Automatic is right for most players. Large resource packs may need more")  Drop("memory", "Memory", s.memory == 0 ? "Automatic" : s.memory + " GB") }
+  if dropped == "memory" { column { padding: 6  radius: 2  fill: sunk  margin: [0, 0, 10, 0]  shrink: 0  each n in s.memories { Gigabytes(n) } } }
+  Rule()
+  row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Window size", "When it doesn't start in fullscreen")  Drop("window", "Window size", s.size == "" ? "Minecraft's own" : s.size) }
+  if dropped == "window" { column { padding: 6  radius: 2  fill: sunk  margin: [0, 0, 10, 0]  shrink: 0  each z in s.sizes { row { radius: 2  shrink: 0  label: z == "" ? "Minecraft's own window size" : "A window of " + z  on click { start_set("size", z)  set dropped = "" }  Option(z == "" ? "Minecraft's own" : z, s.size == z) } } } }
+  if s.cards {
+    Rule()
+    row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("Use the strongest graphics card", "For laptops that have two of them")  StartSwitch("strong", "Use the strongest graphics card", s.strong) }
+  }
+  if s.has_gamemode {
+    Rule()
+    row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("GameMode", "Asks Linux to put the game first while it runs")  StartSwitch("gamemode", "GameMode", s.gamemode) }
+  }
+  if s.has_overlay {
+    Rule()
+    row { min_height: 50  gap: 10  align: center  padding: [7, 0]  Words("MangoHud", "Shows its own numbers over the game")  StartSwitch("overlay", "MangoHud", s.overlay) }
+  }
+  Fold("expert", "For people who know Java", s.java + s.environment + s.through == "" ? "" : "Changed")
+  if contains(folds, "expert") {
+    Words("Java options", "They come after Kestrel's own, so yours win. Minecraft may not start with wrong ones")
+    row {
+      gap: 8  margin: [6, 0, 14, 0]
+      box { height: 40  grow: 1  width: 0  Field()  input { bind: start_java  label: "Java options"  placeholder: "None"  height: 40  padding: [0, 12]  limit: 1000  on submit { start_set("java", start_java) } } }
+      row { radius: 2  label: "Save the Java options"  disabled: start_java == s.java  on click { start_set("java", start_java) }  Push("", "Save", start_java == s.java ? "off" : "main") }
+    }
+    Words("Environment variables", "Such as NAME=VALUE, with spaces between them")
+    row {
+      gap: 8  margin: [6, 0, 14, 0]
+      box { height: 40  grow: 1  width: 0  Field()  input { bind: start_environment  label: "Environment variables"  placeholder: "None"  height: 40  padding: [0, 12]  limit: 1000  on submit { start_set("environment", start_environment) } } }
+      row { radius: 2  label: "Save the environment variables"  disabled: start_environment == s.environment  on click { start_set("environment", start_environment) }  Push("", "Save", start_environment == s.environment ? "off" : "main") }
+    }
+    Words("Start through another program", "It gets the whole command after its own options")
+    row {
+      gap: 8  margin: [6, 0, 14, 0]
+      box { height: 40  grow: 1  width: 0  Field()  input { bind: start_through  label: "Start through another program"  placeholder: "None"  height: 40  padding: [0, 12]  limit: 1000  on submit { start_set("through", start_through) } } }
+      row { radius: 2  label: "Save the program to start through"  disabled: start_through == s.through  on click { start_set("through", start_through) }  Push("", "Save", start_through == s.through ? "off" : "main") }
+    }
+  }
+  Rule()
+}
+part StartSwitch(id, name, on) { row { radius: 2  label: name + (on ? ", on" : ", off")  on click { start_set(id, not on) }  Switch(on) } }
 part Launching() {
   column {
     padding: [2, 14, 6, 14]  margin: [-4, 0, 10, 0]  radius: 2  fill: sunk
@@ -1606,6 +1658,7 @@ part ServersPage() {
     row {
       min_height: 56  gap: 8  align: center  padding: [8, 10, 8, 14]  margin: [0, 0, 4, 0]  radius: 2  fill: raised
       Label(s.name, s.address)
+      row { radius: 2  label: "Put a shortcut to " + s.name + " on the desktop"  on click { shortcut("server", s.id) }  Button("Shortcut", false) }
       row { radius: 2  label: "Remove " + s.name  on click { server_remove(s.id) }  Square(i_trash) }
     }
   }
@@ -1692,6 +1745,7 @@ part Ask() {
       if dialog == "offer" { each s in sources { if s.address == source { each p in s.plugins { if p.id == offer { AskOffer(s, p) } } } } }
       if dialog == "unplug" { each p in plugins { if p.id == open_plugin { AskUnplug(p) } } }
       if dialog == "leave" { AskLeave() }
+      if dialog == "report" { AskReport() }
       if dialog == "import" { AskImport() }
       if dialog == "file" { each f in files.rows { if f.id == file { AskFile(f) } } }
       if dialog == "world" { each f in files.rows { if f.id == file { AskWorld(f) } } }
@@ -1720,6 +1774,18 @@ part AskServer() {
     gap: 8  margin: [14, 0, 0, 0]
     row { radius: 2  default: true  disabled: not fine  on click { server_add(new_name, new_address)  set asking = "" }  Push("", "Add", fine ? "main" : "off") }
     Cancel()
+  }
+}
+part AskReport() {
+  Dialog("Show others what happened")
+  Note("A report has the game's log, the crash and which plugins are on. Your name, sign-in, home folder and server addresses that are numbers are taken out. Look through it if you wrote something private in the chat.")
+  box { height: 8 }
+  Note("Online, it goes to mclo.gs, a site that Kestrel doesn't run. Everyone with the link can read it there.")
+  row {
+    gap: 8  wrap: true  justify: end  margin: [16, 0, 0, 0]
+    Cancel()
+    row { radius: 2  label: "Put the report online"  on click { set asking = ""  report_share() }  Button("Get a link", false) }
+    row { radius: 2  label: "Save the report as a file"  on click { set asking = ""  report_save() }  Button("Save as a file", true) }
   }
 }
 part AskSource() {

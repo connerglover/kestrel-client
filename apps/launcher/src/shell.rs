@@ -697,10 +697,10 @@ impl App {
                 }
                 Ask::Save(name, bytes) => {
                     let end = name.rsplit('.').next().unwrap_or_default().to_string();
-                    let kind = if end == "ktheme" {
-                        "Kestrel theme"
-                    } else {
-                        "Kestrel profile"
+                    let kind = match &*end {
+                        "ktheme" => "Kestrel theme",
+                        "txt" => "Text",
+                        _ => "Kestrel profile",
                     };
                     let dialog = rfd::AsyncFileDialog::new()
                         .set_parent(&window)
@@ -1047,6 +1047,10 @@ impl ApplicationHandler<Event> for App {
                     window.set_visible(true);
                     window.request_redraw();
                 }
+                if let Some(command) = self.desk.first.take() {
+                    let asks = self.desk.does(&command);
+                    self.carry_out(events, asks);
+                }
             }
             Err(e) => {
                 self.error = Some(e);
@@ -1082,11 +1086,8 @@ impl ApplicationHandler<Event> for App {
             Event::PickedShared(file) => self.begin(Work::Read(file)),
             Event::Copying(step) => self.desk.copying(step),
             Event::Worked(done) => {
-                for ask in self.desk.worked(done) {
-                    if let Ask::Do(work) = ask {
-                        self.begin(work);
-                    }
-                }
+                let asks = self.desk.worked(done);
+                self.carry_out(events, asks);
             }
             Event::Fetched(done) => self.desk.fetched(done),
             Event::ThemeEdited => {

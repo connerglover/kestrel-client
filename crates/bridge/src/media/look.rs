@@ -268,45 +268,13 @@ pub fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>, seen: &AtomicBool
         }
         asks.clear();
         let long = now.long;
-        {
-            let Some(shared) = to.upgrade() else { return };
-            let Ok(mut old) = shared.lock() else { return };
-            if old.chosen.is_some_and(|c| c.elapsed() < KEEP) && old.app == now.app {
-                (now.at, now.since) = (old.at, old.since);
-                now.volume = now.volume.and(old.volume);
-                now.chosen = old.chosen;
-                now.sought = old.sought;
-            } else if let Some((when, told)) = old.sought
-                && (when.elapsed() < SLOW && told == now.told)
-                && (&old.app, &old.title) == (&now.app, &now.title)
-            {
-                (now.at, now.since) = (old.at, old.since);
-                now.sought = old.sought;
-            }
-            now.loud = if any { Some(Instant::now()) } else { old.loud };
-            now.cover = old.cover;
-            now.picture = old.picture.take();
-            if let Some(new) = cover
-                && (new.is_some() || now.picture.is_some())
-            {
-                now.cover += 1;
-                now.picture = new;
-            }
-            *old = now;
+        if !publish(to, now, cover, any) {
+            return;
         }
-        match asked.recv_timeout(if shown { LOOK } else { REST }) {
-            Ok(first) => {
-                asks.push(first);
-                asks.extend(asked.try_iter());
-                // Of a moving slider only the last place counts.
-                let last = asks.iter().rposition(|a| matches!(a, Do::Volume(_)));
-                let mut i = 0;
-                asks.retain(|a| {
-                    i += 1;
-                    !matches!(a, Do::Volume(_)) || Some(i - 1) == last
-                });
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {
+        match listen(asked, &mut asks, shown) {
+            None => return,
+            Some(true) => {}
+            Some(false) => {
                 if let (Some(at), Some(session)) = (mind.seek.take(), session) {
                     let to = (at * long * TICKS) as i64;
                     let start = session.GetTimelineProperties().and_then(|t| t.StartTime());
@@ -315,7 +283,6 @@ pub fn look(asked: &mpsc::Receiver<Do>, to: &Weak<Mutex<Now>>, seen: &AtomicBool
                     let _ = done.and_then(|d| d.join());
                 }
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
     }
 }

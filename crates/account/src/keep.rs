@@ -1,8 +1,8 @@
 //! Keeps the sign-in between starts.
 //!
 //! On Windows the file is encrypted for this Windows user, so a copy of it is
-//! useless on another computer or to another user. Other systems don't have this
-//! yet. There the sign-in lasts until the launcher closes.
+//! useless on another computer or to another user. On Linux the desktop's keyring
+//! has it. Elsewhere, and without a keyring, it lasts until the launcher closes.
 use crate::Account;
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -17,11 +17,12 @@ const FILE: &str = "account.bin";
 const ALL: &str = "accounts.bin";
 
 fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {
-    serde_json::from_slice(&seal::open(&fs::read(file).ok()?)?).ok()
+    serde_json::from_slice(&seal::open(file, &fs::read(file).ok()?)?).ok()
 }
 fn write(root: &Path, name: &str, what: &impl Serialize) -> io::Result<()> {
-    match seal::close(&serde_json::to_vec(what)?)? {
-        Some(sealed) => put(&root.join(name), &sealed),
+    let file = root.join(name);
+    match seal::close(&file, &serde_json::to_vec(what)?)? {
+        Some(sealed) => put(&file, &sealed),
         None => Ok(()),
     }
 }
@@ -40,8 +41,11 @@ pub fn face(root: &Path, id: &str) -> PathBuf {
 }
 fn remove(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        done => {
+            seal::forget(file);
+            done
+        }
     }
 }
 
@@ -100,7 +104,7 @@ impl Account {
 
 #[cfg(windows)]
 mod seal {
-    use std::{io, ptr::null};
+    use std::{io, path::Path, ptr::null};
     use windows_sys::Win32::{
         Foundation::LocalFree,
         Security::Cryptography::{
@@ -126,7 +130,7 @@ mod seal {
         }
     }
 
-    pub fn close(plain: &[u8]) -> io::Result<Option<Vec<u8>>> {
+    pub fn close(_: &Path, plain: &[u8]) -> io::Result<Option<Vec<u8>>> {
         let mut made = blob(&[]);
         // SAFETY: Windows only reads `plain` and fills in `made`.
         unsafe {
@@ -138,7 +142,8 @@ mod seal {
             Ok(Some(take(made)))
         }
     }
-    pub fn open(sealed: &[u8]) -> Option<Vec<u8>> {
+    pub fn forget(_: &Path) {}
+    pub fn open(_: &Path, sealed: &[u8]) -> Option<Vec<u8>> {
         let mut made = blob(&[]);
         // SAFETY: Windows only reads `sealed` and fills in `made`.
         unsafe {
@@ -151,17 +156,21 @@ mod seal {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+use crate::keyring as seal;
+#[cfg(not(any(windows, target_os = "linux")))]
 mod seal {
-    pub fn close(_: &[u8]) -> std::io::Result<Option<Vec<u8>>> {
+    use std::path::Path;
+    pub fn forget(_: &Path) {}
+    pub fn close(_: &Path, _: &[u8]) -> std::io::Result<Option<Vec<u8>>> {
         Ok(None)
     }
-    pub fn open(_: &[u8]) -> Option<Vec<u8>> {
+    pub fn open(_: &Path, _: &[u8]) -> Option<Vec<u8>> {
         None
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "linux")))]
 mod tests {
     use super::*;
 
@@ -176,11 +185,24 @@ mod tests {
         }
     }
 
+    /// Linux needs a keyring that is unlocked. KESTREL_KEYRING says that there is one.
+    fn keeps(root: &Path) -> bool {
+        let file = root.join("try");
+        let kept = seal::close(&file, b"try").unwrap();
+        seal::forget(&file);
+        let must = cfg!(windows) || std::env::var_os("KESTREL_KEYRING").is_some();
+        assert!(kept.is_some() || !must);
+        kept.is_some()
+    }
+
     #[test]
     fn the_files_hide_their_contents_and_signing_out_removes_them() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         assert_eq!(Account::load(root), (Vec::new(), None));
+        if !keeps(root) {
+            return;
+        }
         let all = [someone("a", 5), someone("b", 5)];
         Account::save(&all, Some(&all[1]), root).unwrap();
         for file in [FILE, ALL] {
@@ -203,6 +225,9 @@ mod tests {
     fn an_older_launcher_and_this_one_get_along() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
+        if !keeps(root) {
+            return;
+        }
         write(root, FILE, &someone("a", 5)).unwrap();
         let (all, used) = Account::load(root);
         assert_eq!((all.len(), used), (1, Some(all[0].id.clone())));

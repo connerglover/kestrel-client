@@ -113,6 +113,8 @@ pub enum Work {
     },
     /// Read a profile or theme that someone shared.
     Read(PathBuf),
+    /// Put a report online for others to read.
+    Report(String),
     /// Put a file or folder from elsewhere where it belongs.
     Take {
         path: PathBuf,
@@ -141,6 +143,8 @@ pub enum Done {
     Looked(Found),
     Copied(Result<Copied>),
     Shared(Box<Result<Shared>>),
+    /// Where a report can be read.
+    Link(Result<String>),
 }
 
 impl Work {
@@ -216,6 +220,7 @@ impl Work {
                 let done = import::copy(&found, wanted, &game, &mut step);
                 Done::Copied(done.map_err(|e| e.to_string()))
             }
+            Self::Report(text) => Done::Link(kestrel_stock::share_log(&text)),
             Self::Read(path) => Done::Shared(Box::new(read_shared(&path))),
             Self::Take { path, root, play } => match take(&path, &root, &play) {
                 Ok((say, kind)) => Done::Said(Ok(say), kind),

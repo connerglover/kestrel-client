@@ -9,9 +9,10 @@ use crate::{
     launch::{self, Checked, Running, Way},
     library::{Library, Result, Taken},
     making::{self, Making},
-    sources,
+    shortcut, sources,
     talks::Talks,
     themes,
+    why::Left,
 };
 use kestrel_account::{Account, Problem};
 use kestrel_editor::{Editor, Out, Setup};
@@ -149,6 +150,7 @@ struct Crash {
     notice: String,
     /// Plugins turned on since a game last closed the normal way.
     plugins: Vec<String>,
+    left: Left,
 }
 
 /// What the button of a message does.
@@ -225,6 +227,8 @@ pub struct Desk {
     shots: u64,
     /// Open while the theme on screen is being edited.
     pub editor: Option<Editor>,
+    /// What a shortcut asked for. The window does it once it is there.
+    pub first: Option<Command>,
     /// What the editor last put in the theme's file.
     wrote: Option<String>,
 }
@@ -295,6 +299,7 @@ impl Desk {
             shot: None,
             shots: 0,
             editor: None,
+            first: None,
             wrote: None,
         };
         desk.wanted = desk.library.look.theme.clone();
@@ -303,6 +308,70 @@ impl Desk {
         desk.look_back();
         desk.refresh();
         Ok(desk)
+    }
+
+    /// Change to a profile by its name.
+    pub fn use_profile(&mut self, name: &str) -> Result<()> {
+        let id = self.library.profile_named(name);
+        let id = id.ok_or(format!("There is no profile called {name}."))?;
+        if id != self.library.profile().0 {
+            self.library.apply("profile_use", &[(id as f64).into()])?;
+            self.follow()?;
+        }
+        Ok(())
+    }
+    /// Play as soon as the window is there. `way` is whether it is a world, and
+    /// its folder or the server's address.
+    pub fn play_first(&mut self, way: Option<(bool, String)>) {
+        let (name, args) = match way {
+            None => ("play", None),
+            Some((true, world)) => ("world_play", Some(world.as_str().into())),
+            Some((false, address)) => {
+                let list = &self.library.saved.servers;
+                let known = list
+                    .iter()
+                    .find(|s| s.address == address || s.name == address);
+                let Some(server) = known else {
+                    self.notice = format!("{address} isn't in your list of servers any more.");
+                    self.refresh();
+                    return;
+                };
+                ("join", Some((server.id as f64).into()))
+            }
+        };
+        self.first = Some(Command {
+            name: name.into(),
+            args: args.into_iter().collect(),
+        });
+    }
+    /// Put something on the desktop that starts right away.
+    fn shortcut(&mut self, kind: &str, id: &Value) -> Result<()> {
+        let number = id.num().unwrap_or(0.) as u64;
+        let (name, mut args) = match kind {
+            "profile" => {
+                let name = self.library.profile_name(number);
+                let name = name.ok_or("That profile was removed.")?.to_string();
+                let args = vec!["--launch".into(), "--profile".into(), name.clone()];
+                (format!("Kestrel {name}"), args)
+            }
+            "server" => {
+                let server = self
+                    .library
+                    .server(number)
+                    .ok_or("That server was removed.")?;
+                let args = vec!["--server".into(), server.address.clone()];
+                (server.name.clone(), args)
+            }
+            _ => return Err(format!("There are no shortcuts to a {kind}.")),
+        };
+        if crate::data_folder().is_ok_and(|usual| usual != self.library.root) {
+            args.extend(["--data".into(), self.library.root.display().to_string()]);
+        }
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        let file = shortcut::make(&shortcut::desktop()?, &name, &program, &args)?;
+        let file = file.file_stem().unwrap_or_default().to_string_lossy();
+        self.say(format!("{file} is on your desktop."), None);
+        Ok(())
     }
 
     /// Load a theme and put it on screen. Nothing changes if it has a problem.
@@ -1047,6 +1116,9 @@ impl Desk {
             Checked::Same => game,
         };
         let started = game.and_then(|game| {
+            if self.library.saved.start.tell_windows(&game.java) {
+                self.library.save()?;
+            }
             let list = &self.library.saved.builds;
             let build = list.iter().find(|b| b.id == g.build);
             let build = build.ok_or("That build was removed.")?;
@@ -1109,6 +1181,7 @@ impl Desk {
             profile: last.profile,
             safe: last.safe,
             minutes: last.minutes(&log),
+            left: Left::find(&log, &self.library.play_folder(), last.started),
             log,
             notice,
             plugins,
@@ -1129,6 +1202,7 @@ impl Desk {
             return Value::Null;
         };
         let name = self.library.profile_name(crash.profile);
+        let reason = crash.left.reason();
         let plugins = crash.plugins.iter().map(|p| Value::from(p.as_str()));
         let names = match crash.plugins.split_last() {
             Some((last, [])) => last.clone(),
@@ -1141,7 +1215,35 @@ impl Desk {
             ("minutes", (crash.minutes as f64).into()),
             ("plugins", plugins.collect()),
             ("names", names.as_str().into()),
+            ("reason", reason.map_or("", |r| r.name).into()),
+            ("advice", reason.map_or("", |r| r.advice).into()),
         ])
+    }
+    /// What helps others to find out why the game crashed.
+    fn report(&self) -> Result<String> {
+        let crash = self.crash.as_ref().ok_or("There is no crash to report.")?;
+        let mut about = format!(
+            "Kestrel {} on {} {}\nThe game ran for {} minutes",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            crash.minutes
+        );
+        if crash.safe {
+            about += " without plugins";
+        }
+        about += &format!(
+            ".\nPlugins: {}",
+            self.library.on_in(crash.profile).join(", ")
+        );
+        if let Some(reason) = crash.left.reason() {
+            about += &format!("\nProbably: {}", reason.name);
+        }
+        let mut secrets = Vec::new();
+        for account in &self.library.accounts {
+            secrets.extend([account.session(), account.id(), account.name()]);
+        }
+        Ok(crash.left.report(&about, &secrets))
     }
 
     /// Edit the theme on screen. One that ships with Kestrel is copied first.
@@ -1229,6 +1331,16 @@ impl Desk {
             }
             self.refresh();
         }
+    }
+
+    /// Carry out one thing that nobody pressed.
+    pub fn does(&mut self, command: &Command) -> Vec<Ask> {
+        let mut asks = Vec::new();
+        if let Err(e) = self.act(command, &mut asks) {
+            self.notice = e;
+        }
+        self.refresh();
+        asks
     }
 
     /// Carry out what the theme asked for since the last call.
@@ -1340,6 +1452,14 @@ impl Desk {
                 self.log = None;
             }
             "crash_clear" => self.crash = None,
+            "report_save" => {
+                let bytes = self.report()?.into_bytes();
+                asks.push(Ask::Save("kestrel-report.txt".into(), Arc::new(bytes)));
+            }
+            "report_share" => {
+                self.talk("mclo.gs", "To share your crash report");
+                asks.push(Ask::Do(Work::Report(self.report()?)));
+            }
             "damaged_open" => {
                 let place = self.library.damaged.as_ref().map(|d| d.1.clone());
                 asks.extend(place.map(Ask::Open));
@@ -1366,6 +1486,7 @@ impl Desk {
             }
             "account_use" => self.library.use_account(&args[0].text())?,
             "account_remove" => self.library.sign_out(&args[0].text())?,
+            "shortcut" => self.shortcut(&args[0].text(), &args[1])?,
             "shot_show" => {
                 let shot = self.home.shot(args[0].num().unwrap_or(-1.) as usize);
                 asks.extend(shot.map(|s| Ask::Show(s.path.clone())));
