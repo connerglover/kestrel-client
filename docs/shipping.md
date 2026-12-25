@@ -2,35 +2,70 @@
 
 Nothing has been published. This is how Kestrel becomes something to install, and how it replaces itself.
 
-## Make a package
+## Release a version
+
+1. Change `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and commit.
+2. `git tag v0.1.0` with that version, and push the tag.
+3. [release.yml](../.github/workflows/release.yml) builds everything on GitHub's machines and drafts a release. A version with a `-`, such as `0.1.0-beta.1`, is marked as a test version. The workflow stops if the tag and `Cargo.toml` differ.
+4. Read the draft on GitHub, write what is new, and publish it. Until then only people who can change the repository see it.
+5. For Windows, send the MSIX of that run (`for-the-microsoft-store`) to the Store.
+
+Start **Release** by hand under Actions to build everything without a release. The packages stay with that run for two weeks.
+
+## Packages
+
+| File | For |
+|---|---|
+| `kestrel-VERSION-windows-x86_64-setup.exe` | An installer for one user, without administrator rights. It needs [NSIS](https://nsis.sourceforge.io) to build |
+| `kestrel-VERSION-windows-x86_64.msix` | The Microsoft Store, which signs it. Windows refuses it before that, so it isn't part of releases. It needs the Windows SDK to build |
+| `kestrel-VERSION-linux-x86_64.AppImage` | One file for most Linux systems from 2022 on. It needs `mksquashfs` to build |
+| `kestrel-VERSION-macos-universal.dmg` | A disk image for Macs with Apple's or Intel's processor. It can only be built on a Mac, with `dmgbuild` |
+| `kestrel-VERSION-SYSTEM-portable.zip` | A folder that keeps everything in `data` beside the program, because `portable.txt` is there. That file works beside an AppImage too. A sign-in still belongs to one user of one computer |
+| `kestrel-VERSION-SYSTEM.zip` | The updater, on Windows and Linux. On Linux `install.sh` puts it in the applications, and `install.sh --remove` takes it away |
 
 ```
 python -B tools/pack.py build --game FOLDER
 ```
 
-FOLDER is where Kestrel installed the official game. `cargo run -p kestrel-stock --example get -- FOLDER` gets one from Mojang without starting it. The add-on is built against it, and nothing of it is packed. Results are in `out/pack`:
+makes all of them for the system it runs on, in `out/pack`. FOLDER is where Kestrel installed the official game. `cargo run -p kestrel-stock --example get -- FOLDER` gets one from Mojang without starting it. The add-on is built against it, and nothing of it is packed. Add `--target x86_64-pc-windows-gnu` to build for Windows on Linux, with MinGW and without the MSIX.
 
-| File | For |
-|---|---|
-| `kestrel-VERSION-SYSTEM.zip` | The updater, and people who want a plain folder. On Linux `install.sh` puts it in the applications, and `install.sh --remove` takes it away |
-| `kestrel-VERSION-SYSTEM-portable.zip` | A folder that keeps everything in `data` beside the program, because `portable.txt` is there. A sign-in still belongs to one Windows user or one Linux keyring |
-| `kestrel-VERSION-windows-x86_64-setup.exe` | An installer for one user, without administrator rights. It needs [NSIS](https://nsis.sourceforge.io) to build |
+Uninstalling leaves profiles, worlds and settings alone. Windows usually deletes what an MSIX wrote, so its manifest asks for that to be off (`unvirtualizedResources`), which the Store has to approve. Packages are refused when they name a folder of the computer that built them, or when the add-on holds the test program or classes of others. `licenses/third-party.txt` has the licenses of every library.
 
-Uninstalling leaves profiles, worlds and settings alone and says where they are. Packages are refused when they name a folder of the computer that built them, or when the add-on holds the test program or classes of others. `licenses/third-party.txt` has the licenses of every library. Add `--target x86_64-pc-windows-gnu` to build for Windows on Linux, with MinGW.
+The window of the disk image is drawn by the launcher, from [tools/dmg/theme.kui](../tools/dmg/theme.kui).
 
-GitHub runs the checks for every push (`.github/workflows/check.yml`). Packages are built when someone starts Pack by hand (`pack.yml`). They stay with that run for two weeks and aren't released.
+**On a Mac, only the launcher and plain Minecraft can work.** Kestrel draws with Vulkan and shares its pictures with the game's OpenGL, and Apple's OpenGL has no way to do that. The game would need another way to share them first.
+
+## Signing
+
+Everything here is optional. Without it the packages are still built, and the run says what is missing. Variables and secrets are in the repository's settings, under Secrets and variables, Actions.
+
+| For | Kind | Name | What |
+|---|---|---|---|
+| Mac | Secret | `MAC_CERTIFICATE` | A **Developer ID Application** certificate with its private key, exported from Keychain Access as .p12, then `base64 -i FILE`. A certificate for iPhone apps doesn't work |
+| | Secret | `MAC_CERTIFICATE_PASSWORD` | The password of that file |
+| | Secret | `MAC_NOTARY_KEY` | The text of the .p8 file of a team key from App Store Connect, Users and Access, Integrations |
+| | Secret | `MAC_NOTARY_ID`, `MAC_NOTARY_ISSUER` | Its Key ID and the Issuer ID above the list |
+| Store | Variable | `KESTREL_STORE_NAME`, `KESTREL_STORE_PUBLISHER`, `KESTREL_STORE_SHOWN` | Package/Identity/Name, Package/Identity/Publisher and PublisherDisplayName, from the app's Product identity page in Partner Center |
+| Updates | Variable | `KESTREL_UPDATE_KEY` | What `pack.py key` prints |
+| | Secret | `KESTREL_SIGNING_KEY` | The text of the file that it makes |
+| Discord | Variable | `KESTREL_DISCORD` | The number of Kestrel's app on Discord, for the plugin Discord status. Without it each player enters one |
+
+The Mac's secrets are only used for tags. The Windows installer has no certificate, so Windows warns about it.
 
 ## Updates
 
-1. `python -B tools/pack.py key FILE` makes the key once. Whoever has this file can replace everyone's Kestrel, so keep it off GitHub and keep a copy somewhere safe. If it is lost, players have to get the next version by hand.
-2. Build with `KESTREL_UPDATES` (the address of `updates.json`) and `KESTREL_UPDATE_KEY` (what the command printed). On GitHub both are variables of the repository. A build without them has no updates, and says so. `KESTREL_DISCORD` is the number of Kestrel's app on Discord, for the plugin Discord status. Without it each player enters one.
-3. Put the packages of every system and the older `updates.json` in `out/pack`, and run `python -B tools/pack.py list --key FILE --note "What is new"`. `--test` marks a test version.
-4. Upload the plain packages, `updates.json` and `updates.json.sig` to the same folder of that address.
+`python -B tools/pack.py key FILE` makes the key once. Whoever has this file can replace everyone's Kestrel, so keep a copy somewhere safe and offline. If it is lost, players have to get the next version by hand. A build without `KESTREL_UPDATE_KEY` has no updates, and says so.
+
+With both parts of the key on GitHub, the workflow signs the list of versions and puts it in the release. The launcher asks for `releases/latest/download/updates.json`, so it finds a version once you publish it. GitHub leaves test versions out of that address, so nobody is offered those.
+
+Keeping the key on GitHub is easier and less safe: someone who takes over the account could sign too. To keep it off GitHub, leave out the secret, download the draft's packages into `out/pack`, run `python -B tools/pack.py list --key FILE --note "What is new"`, and add `updates.json` and `updates.json.sig` to the draft.
+
+The Store updates the MSIX. On a Mac, players get the new disk image themselves.
 
 The launcher only looks when the player asks, or when it opens if they turned that on. It never gets or uses a version by itself. `apps/launcher/src/update.rs` has the details:
 
 - The list has to carry the key's signature, and a package the SHA-256 that the list names. A package can't touch the player's data.
-- A new version waits in `next` beside the program. Restarting swaps it with the old one, which stays in `before`. Settings offer to change back at any time.
+- A new version waits in `next` beside the program, and beside an AppImage in the folder `.kestrel-update`. Restarting swaps it with the old one, which stays in `before`. Settings offer to change back at any time.
 - The old version waits until the new one shows its window. If that closes before, the old one comes back and says so. The same happens when two starts were cut off, and a swap that was cut off is undone.
 
 Tried on 2026-12-25 with packages built here and a list in a local folder. On Linux: updating, a version that quits at once, changing back by hand, installing and removing. The Windows build under Wine: the installer's window, installing, being refused while Kestrel is open, updating and uninstalling. Not tried: Windows itself, a list on the internet, GitHub's machines, a Mac, and Linux systems other than Ubuntu 24.04.
@@ -38,5 +73,3 @@ Tried on 2026-12-25 with packages built here and a list in a local folder. On Li
 On 2026-12-25 the package was also installed on Linux into an empty home folder. The first setup opened in a real window, and removing it left only the player's data. No file of Minecraft was in it.
 
 Before shipping, `cargo audit` compares `Cargo.lock` with the list of known security problems. On 2026-12-25 it found one, in the library that checks the signature of updates (RUSTSEC-2026-0620). The version with the fix is in use since then. Four warnings are left: `ttf-parser`, `zbus_names`, `zvariant` and `zvariant_derive` aren't maintained anymore, and have no known problem. This looks only at Rust libraries, and isn't a review of Kestrel's own code.
-
-Windows warns about installers without a certificate that people pay for. Kestrel has none.

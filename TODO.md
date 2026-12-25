@@ -115,6 +115,8 @@ Needed from the owner: a side-by-side session with Lunar for step 4, Mojang's ap
 - [ ] [Plugin sources](docs/plugins.md#sources): a source published online, review.
 - [ ] Comparison suite and broad hardware checks for the [performance goals](docs/benchmarks.md).
 - [ ] The private Rust port. Its state is in `PORT_TRACKER.md` in its own folder, `../minecraft-1.8.9-rust/rust-port`.
+- [ ] Kestrel in the game on a Mac. Apple's OpenGL can't take pictures from Vulkan, so only the launcher and plain Minecraft can work ([packages](docs/shipping.md#packages)).
+- [ ] [Packages](docs/shipping.md#signing): the Microsoft Store and its approval, Apple's certificate, the key for updates, and the first tagged release.
 - [ ] Clean installs on every platform and a full audit before shipping.
 
 The ledger and checkpoints up to 2026-12-18 covered the first client, Studio and HTML walkthrough, which are gone. They are in git: `git show 50265fe:TODO.md`.

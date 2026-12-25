@@ -1,28 +1,119 @@
-# Kestrel
+<div align="center">
+  <a href="https://github.com/connerglover/kestrel-client">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="branding/logo/kestrel-on-dark.svg" />
+      <img src="branding/logo/kestrel-on-light.svg" width="495" alt="Kestrel" />
+    </picture>
+  </a>
 
-**Local play.** The private offline game lives outside this repository, in `../minecraft-1.8.9-rust/rust-port` on the owner's machine.
+  <br />
 
-| Folder | Contents |
+  <b>A free, open and private client for Minecraft 1.8.9, made for PvP and for people who like to change everything.</b>
+
+  <p>
+    <a href="https://github.com/connerglover/kestrel-client/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/connerglover/kestrel-client/check.yml?branch=main&style=flat-square&label=checks" alt="Checks" /></a>
+    <a href="LICENSES/GPL-3.0-only.txt"><img src="https://img.shields.io/badge/license-GPL--3.0-bd5f31?style=flat-square" alt="License: GPL 3.0" /></a>
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-bd5f31?style=flat-square" alt="Platforms: Windows and Linux" />
+    <img src="https://img.shields.io/badge/Minecraft-1.8.9-bd5f31?style=flat-square" alt="Minecraft 1.8.9" />
+  </p>
+
+  <p>
+    <a href="#-features">Features</a> •
+    <a href="#-installation">Installation</a> •
+    <a href="#-make-it-yours">Make it yours</a> •
+    <a href="#-building">Building</a> •
+    <a href="#-documentation">Documentation</a>
+  </p>
+
+  <img src=".github/assets/home.png" width="800" alt="Kestrel's launcher at sunset: a pixel kestrel carries a lantern over the hills" />
+</div>
+
+> [!IMPORTANT]
+> Kestrel is still in development and has no release yet. Playing needs a Microsoft sign-in, which Mojang has to approve for every new launcher. That approval is pending.
+
+## ✨ Features
+
+- **82 plugins**, from keystrokes, CPS and armor status to zoom, waypoints, old animations and a crosshair you draw yourself
+- **Five shaders** in one renderer, from Competitive, with nothing in the way, to Photoreal
+- **Everything can be restyled**: the launcher, the menus and the HUD, with an editor that works on the running game
+- **Profiles** with their own settings, look and plugins, which can switch by themselves for a world or server
+- **Replays** with a free camera, a camera path and export to video
+- **Skins, journal, screenshots and backups** without leaving the game
+- **Import** from Minecraft, Lunar, Badlion, Feather, Prism, Modrinth and MultiMC, without changing them
+- **Accessible**: screen readers, larger text, color help, controllers and less motion
+- English, Deutsch, Español, Français and Português
+
+**Private by design.** No ads, no tracking, no Kestrel account and nothing to buy. The launcher lists every connection it made, and looks for updates only when you ask it to.
+
+| Plugins | Profiles |
+| :---: | :---: |
+| <img src=".github/assets/plugins.png" alt="The Plugins page with the settings of Zoom" /> | <img src=".github/assets/profiles.png" alt="The Profiles page" /> |
+
+## 📦 Installation
+
+Once there is a release, get it from [Releases](https://github.com/connerglover/kestrel-client/releases). Kestrel downloads the official game from Mojang, so you need to own Minecraft: Java Edition.
+
+| System | Download | Good to know |
+| --- | --- | --- |
+| **Windows** 10 and 11 | `windows-x86_64-setup.exe` | For one user, without administrator rights |
+| **Linux** | `linux-x86_64.AppImage` | Allow it to run as a program, then open it |
+| **macOS** 11 and newer | `macos-universal.dmg` | Only the launcher and plain Minecraft. Kestrel can't draw in the game on a Mac yet |
+| **Portable** | `-portable.zip` | Keeps everything in the folder you unpack |
+
+In the game, Kestrel needs a graphics card with a Vulkan driver.
+
+## 🎨 Make it yours
+
+- [**Themes**](docs/themes.md): one text file describes every screen. Save it, and the launcher shows the change
+- [**Plugins**](docs/plugins.md): small Rust programs that see only what they ask for. They can't open files, use the network, or move and click for you
+- [**Shaders**](docs/shaders.md): packs in WGSL, with their own settings and presets
+
+## 🔨 Building
+
+You need [Rust](https://rustup.rs), Python 3.12 or newer and a Java development kit, version 9 or newer.
+
+<details>
+<summary><b>Extra packages on Linux</b></summary>
+
+```bash
+sudo apt install pkg-config libgl-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev
+```
+
+</details>
+
+```bash
+rustup target add wasm32-unknown-unknown
+
+# Get the official game from Mojang. The add-on is built against it, and nothing of it is kept.
+cargo run --locked -p kestrel-stock --example get -- out/game
+
+# Build the plugins, the add-on and the launcher
+python tools/build-client-plugins.py
+python mod/build.py --game out/game --release
+cargo run --release --locked -p kestrel-launcher
+```
+
+The [release workflow](.github/workflows/release.yml) builds every package and drafts a release for each version tag. [Packages and updates](docs/shipping.md) has the details.
+
+| Folder | What is in it |
 | --- | --- |
-| `apps/launcher` | The [launcher](docs/themes.md) |
-| `crates/` | Theme engine, in-game menus, [renderer](docs/shaders.md), plugin system and shared parts |
-| `mod/` | The add-on that puts Kestrel into the [original game](docs/real-game.md) |
-| `themes/`, `shaders/`, `plugins/` | What ships with Kestrel |
-| `docs/`, `tools/` | Guides and checks |
-| `out/` | Temporary results. Git ignores it |
+| `apps/launcher` | The launcher |
+| `crates` | The renderer, theme language, editor, plugin system and accounts |
+| `mod` | The Java add-on that brings Kestrel into the official game |
+| `plugins`, `shaders`, `themes` | What comes with Kestrel |
 
-Start with the [roadmap](TODO.md), [acceptance ledger](docs/matrix.md) and
-[design](docs/design.md).
+## 📚 Documentation
 
-| From the repository root | Command |
-| --- | --- |
-| Build everything | `cargo build --workspace --locked` |
-| Open the [launcher](docs/themes.md) | `cargo run --release --locked --offline -p kestrel-launcher` |
-| Make [packages](docs/shipping.md) | `python -B tools/pack.py build --game FOLDER` |
-| Build the [add-on](docs/real-game.md#build-it) | `python -B mod/build.py --game FOLDER --release` |
+- [How Kestrel works in the game](docs/real-game.md), with what was tried and what wasn't
+- [Roadmap](TODO.md)
+- [Design](docs/design.md) and [brand](branding/README.md)
 
-The earlier client viewer, Studio, offline tools and HTML previews were removed
-on 2026-12-23. They are in git up to `b4d0f9f`.
+## 🤝 Contributing
 
-Keep the local 1.8.9 reference under `out/local-189/`. The owner handles its
-terms and startup.
+Bug reports and ideas are welcome in [Issues](https://github.com/connerglover/kestrel-client/issues). Before you send a change, run what the [checks](.github/workflows/check.yml) run. Never add files from Minecraft, pictures of the game or decompiled code.
+
+## 📄 License
+
+Kestrel is under the [GPL 3.0](LICENSES/GPL-3.0-only.txt). What plugins are built with is under [MIT](LICENSES/MIT.txt) or [Apache 2.0](LICENSES/Apache-2.0.txt), and the documentation under [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The packages come with the licenses of everything in them.
+
+Kestrel is not an official Minecraft product. It is not approved by or associated with Mojang or Microsoft.
